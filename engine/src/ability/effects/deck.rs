@@ -288,108 +288,41 @@ pub fn execute_draw(
         let destination_before = util::get_zone_card_count(player, destination);
 
         let final_count = if per_unit {
-            let draw_units = if Some("discard") == per_unit_type {
-                let filter = util::CardFilter::from_effect(effect);
-                let tracked = recently_moved_snapshot
-                    .as_ref()
-                    .or(entry_trigger_snapshot.as_ref());
-                let discard_count = util::resolve_discard_per_unit_count(
-                    tracked,
-                    last_discard_count,
-                    &card_db,
-                    &filter,
-                );
-                scale_per_unit_draw_count(discard_count, per_unit_count, per_unit_type)
+            // Shared profile dispatch (E6/E10 round 3): TrackedDiscardPreempt
+            // (from_effect filter, built lazily only for that arm) →
+            // ThisCostWaited → ChangedStateMembers → GroupedStageMembers →
+            // UnfilteredMultiplier. Scaling stays here exactly as before.
+            let tracked_filter;
+            let tracked_ref = if per_unit_type == Some("discard") {
+                tracked_filter = util::CardFilter::from_effect(effect);
+                Some(&tracked_filter)
             } else {
-                // per_unit_source="this_cost_waited" (parsed from
-                // 「これにより…ウェイト状態にしたメンバー1人につき」): the draw is
-                // per member newly waited by this ability's own cost, so the
-                // tracked list replaces the whole-stage wait scan. Effects
-                // without it (e.g. 「ウェイト状態のメンバー1人につき…」) keep
-                // counting all currently-waited members.
-                let multiplier =
-                    if effect.per_unit_source_any() == Some("this_cost_waited") {
-                        cost_waited_members.len().u8_count()
-                    } else if per_unit_type == Some("member")
-                        && !self.selection.changed_state_members.is_empty()
-                        // A grouped per-unit draw (next arm) is more
-                        // specific than this tracked-change count and
-                        // keeps precedence when both could apply.
-                        && effect.group_names_any().is_none_or(|v| v.is_empty())
-                    {
-                        // 「これによりアクティブにしたメンバー1人につき、カードを
-                        // 1枚引く」 (PL!-pb2-018-P＋ 矢澤にこ): the count is what the
-                        // PRECEDING `change_state` leg of this same ability actually
-                        // changed — not the members sitting on the drawing player's
-                        // stage, which is what `calculate_per_unit_multiplier` would
-                        // count for the bare counting noun `member`.
-                        //
-                        // Measured before the fix: with two opponent members
-                        // activated the draw was 1, because the multiplier counted
-                        // にこ herself. `changed_state_members` is per-ability
-                        // resolver state, so an ability with no `change_state` leg
-                        // finds it empty and falls through to the old path.
-                        self.selection.changed_state_members.len().u8_count()
-                    } else if (per_unit_type == Some("member")
-                        || per_unit_type == Some("members"))
-                        && effect
-                            .group_names_any()
-                            .is_some_and(|g| !g.is_empty())
-                    {
-                        // Grouped per-unit member draw (「ほかの『X』の
-                        // メンバー1人につき、カードを引く」): the unit is the
-                        // GROUP's members, not every staged member.
-                        // calculate_per_unit_multiplier's bare `member` arm
-                        // has no group/exclude_self concept, so count here.
-                        let groups = effect.group_names_any().unwrap();
-                        let exclude_self =
-                            effect.exclude_self_any().unwrap_or(false);
-                        let state_filter = effect.state_any();
-                        let n = player
-                            .stage
-                            .stage
-                            .iter()
-                            .filter(|&&cid| cid != -1)
-                            .filter(|&&cid| match state_filter {
-                                Some(s) => orientation_modifiers
-                                    .get(&cid)
-                                    .map_or(s == "active", |o| o.as_str() == s),
-                                None => true,
-                            })
-                            .filter(|&&cid| {
-                                !exclude_self || Some(cid) != activating_id
-                            })
-                            .filter(|&&cid| {
-                                groups.iter().any(|g| {
-                                    util::card_matches_group_str(
-                                        &card_db,
-                                        cid,
-                                        Some(g.as_str()),
-                                    )
-                                })
-                            })
-                            .count();
-                        log::debug!(
-                            "[PER_UNIT_DRAW] group member count={} groups={:?} exclude_self={} activating={:?}",
-                            n,
-                            groups,
-                            exclude_self,
-                            activating_id
-                        );
-                        n.u8_count()
-                    } else {
-                        util::calculate_per_unit_multiplier(
-                            per_unit,
-                            per_unit_type,
-                            player,
-                            &card_db,
-                            &orientation_modifiers,
-                            effect.state_any(),
-                            effect.group_names_any().map(|g| g.as_slice()),
-                        )
-                    };
-                scale_per_unit_draw_count(multiplier, per_unit_count, per_unit_type)
+                None
             };
+            let placeholder_filter = effect.filter_subset();
+            let multiplier = util::resolve_per_unit_matching_count(&util::GainCountRequest {
+                effect,
+                raw_per_unit_type: per_unit_type,
+                player: &*player,
+                card_db: &card_db,
+                filter: &placeholder_filter,
+                tracked_filter: tracked_ref,
+                orientation_modifiers: &orientation_modifiers,
+                mods: None,
+                host: None,
+                activated_this_turn: None,
+                revealed_cards: None,
+                recently_moved: recently_moved_snapshot.as_ref(),
+                entry_snapshot: entry_trigger_snapshot.as_ref(),
+                this_ability_moved: None,
+                cost_waited_members: Some(&cost_waited_members),
+                changed_state_members: Some(&self.selection.changed_state_members),
+                activating_card_id: activating_id,
+                last_energy: 0,
+                last_discard_count,
+                profile: &util::DRAW_PROFILE,
+            });
+            let draw_units = scale_per_unit_draw_count(multiplier, per_unit_count, per_unit_type);
             count.saturating_mul(draw_units)
         } else {
             count

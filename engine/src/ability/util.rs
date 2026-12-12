@@ -2153,7 +2153,8 @@ pub use per_unit::{
 };
 pub(crate) use per_unit::{
     count_filtered, count_filtered_with_mods, moved_member_included_colours, resolve_per_unit,
-    under_member_cards, CountSource, PerUnitRequest,
+    resolve_per_unit_matching_count, under_member_cards, CountSource, PerUnitRequest,
+    GainCountRequest, CONSTANT_PROFILE, DRAW_PROFILE, GAIN_PROFILE,
 };
 
 /// The revealed cards belonging to one seat, in reveal order.

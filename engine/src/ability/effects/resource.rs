@@ -465,117 +465,6 @@ pub(crate) fn execute_gain_surplus_heart(
         Ok(())
     }
 
-    /// E6 extraction: the per-unit SOURCE overrides of
-    /// `calculate_gain_multiplier` (previous_moved_cards / discard /
-    /// waitroom / energy_deck precedence over the zone tally). Verbatim.
-    #[allow(clippy::too_many_arguments)]
-    fn apply_per_unit_source_overrides(
-        effect: &AbilityEffect,
-        per_unit_type_str: Option<&str>,
-        filter: &crate::ability::util::CardFilter<'_>,
-        card_db: &crate::card::CardDatabase,
-        recently_moved: &Option<SmallVec<[i16; 4]>>,
-        entry_snapshot: &Option<SmallVec<[i16; 4]>>,
-        this_ability_moved: &Option<SmallVec<[i16; 4]>>,
-        last_discard_count: u8,
-        matching_count_in: u8,
-    ) -> u8 {
-        let tracked_moved = recently_moved.as_ref().or(entry_snapshot.as_ref());
-        let mut matching_count = matching_count_in;
-        // 「これにより…}:\u3000 「これにより控え室に置いたカード1枚につき」 and its
-        // siblings name the BATCH the preceding step just produced, and the parser
-        // records that as `per_unit_source: "previous_moved_cards"`. Key off it
-        // FIRST, because `per_unit_type` cannot carry it: it is a counting noun
-        // (`"card"`/`"member"`/`"paid_energy"`), not a zone, and the branches
-        // below only recognise `"discard"`, `"waitroom_card"` and `"energy_deck"`.
-        //
-        // PL!S-bp7-007-P 国木田花丸 is the case that shows the cost of the omission.
-        // Its blade clause is 「これによりデッキに置かれたカード1枚につき、ブレードを
-        // 得る」 with `per_unit_type: "card"`, no `location` and no `card_type`
-        // filter, so the count fell through to `resolve_per_unit_count("card", …)`
-        // and `per_unit_zone` mapped it to `Zone::Hand`. The blades were counted
-        // from the hand — a zone the clause never mentions — while the cards
-        // actually placed earned nothing. With two members in hand and two placed
-        // it read as correct by coincidence, which is why no test had caught it.
-        //
-        // Keyed on the field rather than on a new `per_unit_type` spelling because
-        // the field is what the parser already emits for all three affected cards:
-        // PL!S-bp7-007-P (card), PL!N-bp7-008-P (card) and PL!S-bp6-021-L (none).
-        // 「これにより…}: the cards THIS ability moved, and the clause is
-        // authoritative about them. An empty batch is ZERO, never a fall-through to
-        // a zone-derived count: 「3枚まで」 is an upper bound, so when nothing is
-        // placeable the set of 「これにより…置かれたカード」 is empty and the effect
-        // earns nothing. Guarding this on the pool being present would hand the
-        // clause back to `per_unit_type`, which is a counting noun that resolves to
-        // the hand — the exact defect the branch exists to remove.
-        if effect.per_unit_source_any() == Some("previous_moved_cards") {
-            // The clause counts the CARDS THIS ABILITY MOVED (「これにより…置いたカード
-            // 1枚につき」). When the node also names a recipient area/position, its
-            // `card_type` describes the RECIPIENT (a member that gains the blades),
-            // not the counted cards — PL!S-cl1-010-CL moves LIVE cards to the deck and
-            // grants to the centre MEMBER, so filtering the count by `member_card`
-            // found 0 moved cards and the grant was 0 blades. Same reasoning as the
-            // energy_deck branch below. The GROUP filter is kept: it does describe
-            // which moved cards the clause counts.
-            let mut count_filter = filter.clone();
-            if effect.position_any().is_some() {
-                count_filter.card_type = None;
-            }
-            matching_count = util::resolve_discard_per_unit_count(
-                this_ability_moved.as_ref(),
-                last_discard_count,
-                &card_db,
-                &count_filter,
-            );
-            log::debug!(
-                "[GAIN_MULT] per_unit_source=previous_moved_cards over {} cards this \
-                 ability moved -> {}",
-                this_ability_moved.as_ref().map(|v| v.len()).unwrap_or(0),
-                matching_count
-            );
-        } else if Zone::from_str(per_unit_type_str.unwrap_or("")) == Some(Zone::Discard) {
-            let tm_len = tracked_moved.map(|v| v.len()).unwrap_or(0);
-            log::debug!(
-                "[DBG_GR] tracked_moved.len={} last_discard_count={}",
-                tm_len,
-                last_discard_count,
-            );
-            matching_count = util::resolve_discard_per_unit_count(
-                tracked_moved,
-                last_discard_count,
-                &card_db,
-                filter,
-            );
-            log::debug!("[DBG_GR] resolve result: matching_count={}", matching_count);
-        } else if (Zone::from_str(per_unit_type_str.unwrap_or("")) == Some(Zone::Waitroom)
-            || per_unit_type_str == Some("waitroom_card"))
-            && (last_discard_count > 0 || recently_moved.is_some())
-        {
-            matching_count = util::resolve_discard_per_unit_count(
-                recently_moved.as_ref(),
-                last_discard_count,
-                &card_db,
-                filter,
-            );
-        } else if per_unit_type_str == Some("energy_deck") {
-            // 「これによって置いたエネルギーカード1枚につき」 (PL!N-bp3-025-L Awakening
-            // Promise). Cards placed in the energy deck are always energy cards, so the
-            // count is the moved-card pool's length and `card_type` must not filter it —
-            // the effect's own `card_type` may be about the RECIPIENT (a member), not the
-            // cards being counted.
-            //
-            // `recently_moved_cards` is the right pool and NOT `entry_snapshot`: the
-            // snapshot is taken at enqueue time and can hold trigger-setup cards this
-            // ability never moved.
-            if let Some(moved) = recently_moved.as_ref() {
-                matching_count = moved.len().u8_count();
-            } else {
-                matching_count = 0;
-            }
-        }
-        matching_count
-    }
-
     pub(crate) fn calculate_gain_multiplier(
         &self,
         gs: &GameState,
@@ -601,121 +490,32 @@ pub(crate) fn execute_gain_surplus_heart(
         let card_db = self.card_db();
         let player = gs.resolve_target_player(target);
 
-        // If the effect has an explicit location, use that as the count zone
-        // instead of the generic per_unit_type → zone mapping.
-        let loc_binding = effect.location_any();
-        let effective_per_unit_type = loc_binding.or(per_unit_type_str);
-        // 「…のスコアの合計Nにつき」 measures a POINTS total, not a card tally, so
-        // the same zone is walked but the cards' printed scores are summed. Same
-        // zone resolution and same filter as the tally path, so both agree on which
-        // cards are in scope.
-        // 「このターン中に…アクティブにしていたメンバー」 is a per-turn HISTORY
-        // clause, not a state filter. Counting members currently IN WAIT is a
-        // different set of cards and is what this used to do, which is why
-        // PL!-pb2-010-P＋ always granted nothing. The counted set is the
-        // activation history, filtered to the same zone and group.
-        let mut matching_count = if matches!(
-            effective_per_unit_type,
-            Some("member_with_energy_under") | Some("energy_under_member")
-        ) {
-            // 「エネルギーカードが下にある…メンバー1人につき」 — the unit is a
-            // MEMBER HOLDING an energy card, not the energy and not every staged
-            // member. The counter already lives in `calculate_per_unit_multiplier`
-            // (shared with the draw path); without this arm a heart gain silently
-            // fell through to the generic zone tally (PL!N-bp8-007-P).
-            let n = util::calculate_per_unit_multiplier(
-                per_unit,
-                effective_per_unit_type,
-                player,
-                &card_db,
-                orientation_modifiers,
-                effect.state_any(),
-                effect.group_names_any().map(|g| g.as_slice()),
-            );
-            log::debug!(
-                "[GAIN_MULT] member_with_energy_under -> {} (group={:?})",
-                n,
-                effect.group_names_any()
-            );
-            n
-        } else if effect.activated_this_turn_any() == Some(true) {
-            let card_db = self.card_db();
-            gs.cards_activated_this_turn
-                .iter()
-                .copied()
-                .filter(|cid| match effective_per_unit_type {
-                    Some("member") | Some("members") | None => {
-                        card_db.get_card(*cid).is_some_and(|c| c.is_member())
-                    }
-                    _ => true,
-                })
-                .filter(|cid| {
-                    effect
-                        .group_names_any()
-                        .is_none_or(|gs_| gs_.is_empty())
-                        || effect.group_names_any().is_some_and(|gs_| {
-                            gs_.iter().any(|g| {
-                                crate::ability::util::card_matches_group_str(
-                                    &card_db,
-                                    *cid,
-                                    Some(g),
-                                )
-                            })
-                        })
-                })
-                .count() as u8
-        } else if effect.per_unit_aggregate_any().as_deref() == Some("score") {
-            util::resolve_per_unit_score_sum(
-                effective_per_unit_type,
-                player,
-                &card_db,
-                filter,
-                effect.state_any(),
-                orientation_modifiers,
-                None,
-            )
-        } else if effective_per_unit_type == Some("revealed_cards") {
-            // 「エールにより公開された…N枚につき」 counts the REVEAL buffer, which is
-            // on the `GameState` and unreachable through `player`/`zone_cards`. Left
-            // to `resolve_per_unit_count` the zone is unknown and the count becomes
-            // 1, which for `PL!S-sd1-001-SD` meant a flat +1 heart regardless of how
-            // many lives were revealed. See docs/FINDINGS.md PUZ.
-            util::count_filtered(
-                &util::revealed_cards_of(gs, target),
-                &card_db,
-                filter,
-                &[],
-                false,
-            )
-        } else if effective_per_unit_type == Some("paid_energy") {
-            last_energy
-        } else {
-            util::resolve_per_unit_count(
-                true,
-                effective_per_unit_type,
-                player,
-                &card_db,
-                filter,
-                &[],
-                effect.state_any(),
-                orientation_modifiers,
-                None,
-            )
-        };
-        // For per_unit_type="discard": always use tracked move/cost counts,
-        // never the full waitroom. Checks recently_moved first, then the
-        // enqueue-time snapshot (trigger_moved_cards) as fallback.
-        matching_count = Self::apply_per_unit_source_overrides(
+        // Shared profile dispatch (E6/E10 round 3): primary arms
+        // (member-with-energy, activated-history, score, revealed, paid,
+        // tally) then source overrides, all in util::resolve_per_unit_matching_count.
+        let revealed = util::revealed_cards_of(gs, target);
+        let matching_count = util::resolve_per_unit_matching_count(&util::GainCountRequest {
             effect,
-            per_unit_type_str,
+            raw_per_unit_type: per_unit_type_str,
+            player,
+            card_db: &card_db,
             filter,
-            &card_db,
-            recently_moved,
-            entry_snapshot,
-            this_ability_moved,
+            tracked_filter: None,
+            orientation_modifiers,
+            mods: None,
+            host: None,
+            activated_this_turn: Some(&gs.cards_activated_this_turn),
+            revealed_cards: Some(&revealed),
+            recently_moved: recently_moved.as_ref(),
+            entry_snapshot: entry_snapshot.as_ref(),
+            this_ability_moved: this_ability_moved.as_ref(),
+            cost_waited_members: None,
+            changed_state_members: None,
+            activating_card_id: None,
+            last_energy,
             last_discard_count,
-            matching_count,
-        );
+            profile: &util::GAIN_PROFILE,
+        });
         // `.max(1)`: `unwrap_or(1)` only covers an ABSENT field, so a decoded
         // `per_unit_count: 0` reached the division and panicked. Every other
         // per-unit site in the engine (ability/util.rs, effects/deck.rs) already

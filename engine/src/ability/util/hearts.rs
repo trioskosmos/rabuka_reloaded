@@ -107,41 +107,32 @@ pub fn constant_per_unit_units(
     // would silently zero the whole effect out. PL!HS-bp8-002-P 村野さやか
     // prints 「このメンバーのコスト５につき、ブレードを得る」 — cost 15 grants
     // three blades, cost 4 grants none.
-    let per_count = if effect.per_unit_type_any() == Some("cost") {
-        host_cost
-    // 「コストの異なる…1枚につき」 counts DISTINCT COSTS, not cards. Must
-    // precede the tally branch: `per_unit_type` still names a zone here.
-    } else if effect.per_unit_aggregate_any().as_deref() == Some("distinct_cost") {
-        distinct_cost_units(effect, player, card_db, mods, host_card_id)
-    // 「…のスコアの合計Nにつき」 counts a POINTS total, not a card tally: four
-    // score-1 lives are 4 cards but only 4 points, and 「合計5につき」 must not fire
-    // on them. Same zone, same filter, same host scoping as the tally below, so the
-    // two always agree on WHICH cards are in scope.
-    } else if effect.per_unit_aggregate_any().as_deref() == Some("score") {
-        // Printed-cost tally (Q298): per-unit filters read printed cost
-        // even though `mods` is in scope for distinct_cost above.
-        super::resolve_per_unit_score_sum(
-            Some(zone),
-            player,
-            card_db,
-            &filter,
-            effect.state_any(),
-            orientation_modifiers,
-            Some(host_card_id),
-        )
-    } else {
-        super::resolve_per_unit_count(
-            true,
-            Some(zone),
-            player,
-            card_db,
-            &filter,
-            &[],
-            effect.state_any(),
-            orientation_modifiers,
-            Some(host_card_id),
-        )
-    };
+    // Shared profile dispatch (E6/E10 round 3): HostCost → DistinctCost →
+    // ScoreSum → FilteredZoneTally over the Hand-defaulted zone. mods is
+    // honoured ONLY by DistinctCost; score/tally stay printed (Q298).
+    let per_count = super::resolve_per_unit_matching_count(&super::GainCountRequest {
+        effect,
+        raw_per_unit_type: effect.per_unit_type_any(),
+        player,
+        card_db,
+        filter: &filter,
+        tracked_filter: None,
+        orientation_modifiers,
+        mods: Some(mods),
+        host: Some((host_card_id, host_cost)),
+        activated_this_turn: None,
+        revealed_cards: None,
+        recently_moved: None,
+        entry_snapshot: None,
+        this_ability_moved: None,
+        cost_waited_members: None,
+        changed_state_members: None,
+        activating_card_id: None,
+        last_energy: 0,
+        last_discard_count: 0,
+        profile: &super::CONSTANT_PROFILE,
+    });
+    let _ = zone;
     // `i16` because this is a unit COUNT feeding a modifier product, not a
     // score. The divisor is `.max(1)` so it can never be zero, and both
     // operands are `u8`, so the quotient is always in `i16` range — the

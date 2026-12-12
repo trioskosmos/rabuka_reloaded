@@ -317,6 +317,399 @@ fn eval_count_source(req: &PerUnitRequest<'_>, source: CountSource<'_>) -> Optio
     }
 }
 
+/// One primary arm of the shared gain/draw/constant dispatch (E6/E10
+/// round 3). Arms are evaluated in profile order; a non-matching arm
+/// misses. Every profile ends in a terminal arm (`FilteredZoneTally` /
+/// `UnfilteredMultiplier`) that always hits, so resolution never falls off.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum PerUnitArm {
+    HostCost,
+    DistinctCost,
+    MemberWithEnergyUnder,
+    ActivatedThisTurn,
+    ScoreSum,
+    RevealedCards,
+    PaidEnergy,
+    TrackedDiscardPreempt,
+    ThisCostWaited,
+    ChangedStateMembers,
+    GroupedStageMembers,
+    FilteredZoneTally,
+    UnfilteredMultiplier,
+}
+
+/// Post-primary source overrides (gain chain only): evaluated in order
+/// after the primary winner, overwriting it when the predicate holds.
+/// Keyed on the RAW per-unit type, exactly as the original chain was.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum PerUnitOverride {
+    PreviousMovedCards,
+    TrackedDiscardRecentOrEntry,
+    TrackedWaitroomRecentOnly,
+    RecentlyMovedLen,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum EffectiveTypeMode {
+    LocationOrRaw,
+    LocationOrRawOrHand,
+    RawOnly,
+}
+
+pub(crate) struct PerUnitProfile {
+    pub primary: &'static [PerUnitArm],
+    pub overrides: &'static [PerUnitOverride],
+    pub effective: EffectiveTypeMode,
+}
+
+pub(crate) const GAIN_PROFILE: PerUnitProfile = PerUnitProfile {
+    primary: &[
+        PerUnitArm::MemberWithEnergyUnder,
+        PerUnitArm::ActivatedThisTurn,
+        PerUnitArm::ScoreSum,
+        PerUnitArm::RevealedCards,
+        PerUnitArm::PaidEnergy,
+        PerUnitArm::FilteredZoneTally,
+    ],
+    overrides: &[
+        PerUnitOverride::PreviousMovedCards,
+        PerUnitOverride::TrackedDiscardRecentOrEntry,
+        PerUnitOverride::TrackedWaitroomRecentOnly,
+        PerUnitOverride::RecentlyMovedLen,
+    ],
+    effective: EffectiveTypeMode::LocationOrRaw,
+};
+
+pub(crate) const CONSTANT_PROFILE: PerUnitProfile = PerUnitProfile {
+    primary: &[
+        PerUnitArm::HostCost,
+        PerUnitArm::DistinctCost,
+        PerUnitArm::ScoreSum,
+        PerUnitArm::FilteredZoneTally,
+    ],
+    overrides: &[],
+    effective: EffectiveTypeMode::LocationOrRawOrHand,
+};
+
+pub(crate) const DRAW_PROFILE: PerUnitProfile = PerUnitProfile {
+    primary: &[
+        PerUnitArm::TrackedDiscardPreempt,
+        PerUnitArm::ThisCostWaited,
+        PerUnitArm::ChangedStateMembers,
+        PerUnitArm::GroupedStageMembers,
+        PerUnitArm::UnfilteredMultiplier,
+    ],
+    overrides: &[],
+    effective: EffectiveTypeMode::RawOnly,
+};
+
+/// Everything the shared dispatch needs. Pools/scalars a profile doesn't
+/// use stay `None`/0. `mods` is honoured ONLY by the DistinctCost arm
+/// (every tally/score caller pins printed cost — Q298).
+#[allow(clippy::too_many_arguments)]
+pub(crate) struct GainCountRequest<'a> {
+    pub effect: &'a crate::card::AbilityEffect,
+    pub raw_per_unit_type: Option<&'a str>,
+    pub player: &'a crate::player::Player,
+    pub card_db: &'a CardDatabase,
+    pub filter: &'a CardFilter<'a>,
+    pub tracked_filter: Option<&'a CardFilter<'a>>,
+    pub orientation_modifiers: &'a HashMap<i16, crate::core::game_modifiers::CardOrientation>,
+    pub mods: Option<&'a crate::core::game_modifiers::GameModifiers>,
+    pub host: Option<(i16, u8)>,
+    pub activated_this_turn: Option<&'a [i16]>,
+    pub revealed_cards: Option<&'a [i16]>,
+    pub recently_moved: Option<&'a SmallVec<[i16; 4]>>,
+    pub entry_snapshot: Option<&'a SmallVec<[i16; 4]>>,
+    pub this_ability_moved: Option<&'a SmallVec<[i16; 4]>>,
+    pub cost_waited_members: Option<&'a [i16]>,
+    pub changed_state_members: Option<&'a [i16]>,
+    pub activating_card_id: Option<i16>,
+    pub last_energy: u8,
+    pub last_discard_count: u8,
+    pub profile: &'static PerUnitProfile,
+}
+
+fn eval_per_unit_arm(req: &GainCountRequest<'_>, arm: PerUnitArm, effective: Option<&str>) -> Option<u8> {
+    let effect = req.effect;
+    let db = req.card_db;
+    match arm {
+        PerUnitArm::HostCost => {
+            if req.raw_per_unit_type == Some("cost") {
+                req.host.map(|h| h.1)
+            } else {
+                None
+            }
+        }
+        PerUnitArm::DistinctCost => {
+            if effect.per_unit_aggregate_any().as_deref() == Some("distinct_cost") {
+                let (host_id, _) = req.host?;
+                let mods = req.mods?;
+                Some(super::distinct_cost_units(effect, req.player, db, mods, host_id))
+            } else {
+                None
+            }
+        }
+        PerUnitArm::MemberWithEnergyUnder => {
+            if matches!(effective, Some("member_with_energy_under") | Some("energy_under_member")) {
+                let n = calculate_per_unit_multiplier(
+                    true,
+                    effective,
+                    req.player,
+                    db,
+                    req.orientation_modifiers,
+                    effect.state_any(),
+                    effect.group_names_any().map(|g| g.as_slice()),
+                );
+                log::debug!(
+                    "[GAIN_MULT] member_with_energy_under -> {} (group={:?})",
+                    n,
+                    effect.group_names_any()
+                );
+                Some(n)
+            } else {
+                None
+            }
+        }
+        PerUnitArm::ActivatedThisTurn => {
+            if effect.activated_this_turn_any() != Some(true) {
+                return None;
+            }
+            let history = req.activated_this_turn?;
+            Some(
+                history
+                    .iter()
+                    .copied()
+                    .filter(|cid| match effective {
+                        Some("member") | Some("members") | None => {
+                            db.get_card(*cid).is_some_and(|c| c.is_member())
+                        }
+                        _ => true,
+                    })
+                    .filter(|cid| {
+                        effect
+                            .group_names_any()
+                            .is_none_or(|gs| gs.is_empty())
+                            || effect.group_names_any().is_some_and(|gs| {
+                                gs.iter()
+                                    .any(|g| card_matches_group_str(db, *cid, Some(g)))
+                            })
+                    })
+                    .count() as u8,
+            )
+        }
+        PerUnitArm::ScoreSum => {
+            if effect.per_unit_aggregate_any().as_deref() == Some("score") {
+                Some(resolve_per_unit_score_sum(
+                    effective,
+                    req.player,
+                    db,
+                    req.filter,
+                    effect.state_any(),
+                    req.orientation_modifiers,
+                    req.host.map(|h| h.0),
+                ))
+            } else {
+                None
+            }
+        }
+        PerUnitArm::RevealedCards => {
+            if effective == Some("revealed_cards") {
+                let revealed = req.revealed_cards?;
+                Some(count_filtered(revealed, db, req.filter, &[], false))
+            } else {
+                None
+            }
+        }
+        PerUnitArm::PaidEnergy => {
+            if effective == Some("paid_energy") {
+                Some(req.last_energy)
+            } else {
+                None
+            }
+        }
+        PerUnitArm::TrackedDiscardPreempt => {
+            if req.raw_per_unit_type == Some("discard") {
+                let tracked = req.recently_moved.or(req.entry_snapshot);
+                Some(resolve_discard_per_unit_count(
+                    tracked,
+                    req.last_discard_count,
+                    db,
+                    req.tracked_filter.unwrap_or(req.filter),
+                ))
+            } else {
+                None
+            }
+        }
+        PerUnitArm::ThisCostWaited => {
+            if effect.per_unit_source_any() == Some("this_cost_waited") {
+                Some(req.cost_waited_members?.len().u8_count())
+            } else {
+                None
+            }
+        }
+        PerUnitArm::ChangedStateMembers => {
+            let changed = req.changed_state_members?;
+            if req.raw_per_unit_type == Some("member")
+                && !changed.is_empty()
+                && effect.group_names_any().is_none_or(|v| v.is_empty())
+            {
+                Some(changed.len().u8_count())
+            } else {
+                None
+            }
+        }
+        PerUnitArm::GroupedStageMembers => {
+            let groups = effect.group_names_any()?;
+            if !matches!(req.raw_per_unit_type, Some("member") | Some("members")) || groups.is_empty() {
+                return None;
+            }
+            let exclude_self = effect.exclude_self_any().unwrap_or(false);
+            let state_filter = effect.state_any();
+            let om = req.orientation_modifiers;
+            let n = req
+                .player
+                .stage
+                .stage
+                .iter()
+                .filter(|&&cid| cid != -1)
+                .filter(|&&cid| match state_filter {
+                    Some(s) => om.get(&cid).map_or(s == "active", |o| o.as_str() == s),
+                    None => true,
+                })
+                .filter(|&&cid| !exclude_self || Some(cid) != req.activating_card_id)
+                .filter(|&&cid| {
+                    groups
+                        .iter()
+                        .any(|g| card_matches_group_str(db, cid, Some(g.as_str())))
+                })
+                .count();
+            log::debug!(
+                "[PER_UNIT_DRAW] group member count={} groups={:?} exclude_self={} activating={:?}",
+                n,
+                groups,
+                exclude_self,
+                req.activating_card_id
+            );
+            Some(n.u8_count())
+        }
+        PerUnitArm::FilteredZoneTally => Some(resolve_per_unit_count(
+            true,
+            effective,
+            req.player,
+            db,
+            req.filter,
+            &[],
+            effect.state_any(),
+            req.orientation_modifiers,
+            req.host.map(|h| h.0),
+        )),
+        PerUnitArm::UnfilteredMultiplier => Some(calculate_per_unit_multiplier(
+            true,
+            req.raw_per_unit_type,
+            req.player,
+            db,
+            req.orientation_modifiers,
+            effect.state_any(),
+            effect.group_names_any().map(|g| g.as_slice()),
+        )),
+    }
+}
+
+fn eval_per_unit_override(
+    req: &GainCountRequest<'_>,
+    ov: PerUnitOverride,
+) -> Option<u8> {
+    let effect = req.effect;
+    let raw = req.raw_per_unit_type;
+    let db = req.card_db;
+    match ov {
+        PerUnitOverride::PreviousMovedCards => {
+            if effect.per_unit_source_any() != Some("previous_moved_cards") {
+                return None;
+            }
+            // With a recipient position named, `card_type` describes the
+            // RECIPIENT, not the counted cards — clear it (group kept).
+            let mut count_filter = req.filter.clone();
+            if effect.position_any().is_some() {
+                count_filter.card_type = None;
+            }
+            Some(resolve_discard_per_unit_count(
+                req.this_ability_moved,
+                req.last_discard_count,
+                db,
+                &count_filter,
+            ))
+        }
+        PerUnitOverride::TrackedDiscardRecentOrEntry => {
+            if Zone::from_str(raw.unwrap_or("")) == Some(Zone::Discard) {
+                let tracked = req.recently_moved.or(req.entry_snapshot);
+                Some(resolve_discard_per_unit_count(
+                    tracked,
+                    req.last_discard_count,
+                    db,
+                    req.filter,
+                ))
+            } else {
+                None
+            }
+        }
+        PerUnitOverride::TrackedWaitroomRecentOnly => {
+            if (Zone::from_str(raw.unwrap_or("")) == Some(Zone::Waitroom)
+                || raw == Some("waitroom_card"))
+                && (req.last_discard_count > 0 || req.recently_moved.is_some())
+            {
+                Some(resolve_discard_per_unit_count(
+                    req.recently_moved,
+                    req.last_discard_count,
+                    db,
+                    req.filter,
+                ))
+            } else {
+                None
+            }
+        }
+        PerUnitOverride::RecentlyMovedLen => {
+            if raw == Some("energy_deck") {
+                Some(match req.recently_moved {
+                    Some(moved) => moved.len().u8_count(),
+                    None => 0,
+                })
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// Shared raw matching-count resolution for the gain (resource.rs),
+/// constant (hearts.rs) and draw (deck.rs) per-unit chains. Scaling,
+/// caps and per_unit gates stay at the call sites. See `PerUnitProfile`.
+pub(crate) fn resolve_per_unit_matching_count(req: &GainCountRequest<'_>) -> u8 {
+    let effect = req.effect;
+    let effective = match req.profile.effective {
+        EffectiveTypeMode::LocationOrRaw => effect.location_any().or(req.raw_per_unit_type),
+        EffectiveTypeMode::LocationOrRawOrHand => {
+            effect.location_any().or(req.raw_per_unit_type).map(|s| s).or(Some(Zone::Hand.to_str()))
+        }
+        EffectiveTypeMode::RawOnly => req.raw_per_unit_type,
+    };
+    let mut matching_count = 1;
+    for &arm in req.profile.primary {
+        if let Some(n) = eval_per_unit_arm(req, arm, effective) {
+            matching_count = n;
+            break;
+        }
+    }
+    for &ov in req.profile.overrides {
+        if let Some(n) = eval_per_unit_override(req, ov) {
+            matching_count = n;
+            break;
+        }
+    }
+    matching_count
+}
+
 pub fn calculate_per_unit_multiplier(
     per_unit: bool,
     per_unit_type: Option<&str>,
