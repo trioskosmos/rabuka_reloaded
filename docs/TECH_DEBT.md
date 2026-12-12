@@ -553,7 +553,13 @@ that session's; left alone after dedupe.
   Seras debut tutor, Eutopia most-hearts grant, Circle of Love surplus
   scoring, Aiishii wait-cost lock + cost-boost gate) extracted verbatim to
   `ver109_bp08_sections19_24_test.rs` (deps: only `setup()`/`FILLER`
-  duplicated). ver109 now 1,667 lines — sections 1–18 remain.
+  duplicated). ver109 now 1,667 lines. Same day: sections 10–18 (833 lines:
+  Kotori start ability, Rin yell re-colour, Nigi deck-bottom recycle, Izumi
+  wait immunity + sacrifice return, Promise two-branch choice, Honoka
+  required-heart gates, Kosuzu live-start blades, Kaho mill gate) extracted
+  verbatim to `ver109_bp08_sections10_18_test.rs` (deps: `setup()`/`FILLER`/
+  `SERAS` duplicated; orphaned BladeColor/HeartColor/AbilityTrigger imports
+  removed from ver109). ver109 now 832 lines — sections 1–9 remain.
 
 ### T7. Reveal/yell state fabricated instead of driven
 
