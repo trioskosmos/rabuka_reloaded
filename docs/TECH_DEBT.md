@@ -43,7 +43,7 @@ below. Full suite after round 2: see Fix log at the end of this file
 | P2 | PARTIAL | Step order is now data (`_steps` table in `_normalize_parsed_effect`, modes inplace/walk/src1/src2) + phase list. Regen verified byte-identical (`unique_abilities` equal). Folding passes into handlers still pending |
 | P3 | DONE* | Bottom import removed (lazy call-time imports). Monolith split still pending |
 | P4 | DONE* | Conditions: explicit `_CONDITION_FRONT_PRIORITY`. Effects: named bands (1000 front / 2000 rules / 3000 structural / 4000 singletons, ×10 spacing); order verified identical (82 rules) |
-| P5 | PARTIAL | Fallback twin merged into `_apply_shared_finalize_hooks` (regen-identical verified); stale wired-comment fixed. bp8 one-off handler families remain |
+| P5 | PARTIAL | Fallback twin merged into `_apply_shared_finalize_hooks` (regen-identical verified); stale wired-comment fixed. Two handlers promoted to generic rules (`_try_start_ability_lock`, `_try_opponent_draw_choice` with parameterized count; regen-identical). Remaining bp8 one-offs are genuinely card-specific shapes |
 | P6 | DONE | build.rs generates the test-module tree into OUT_DIR with `#[path]` decls; 132 tracked `mod.rs` deleted; `run_all.rs` pulls via inline-mod `include!`. Adding a test file needs no tree edits and dirties nothing |
 | P7 | DONE | Batch D1 (other session): digest mismatch hard-fails, mtime warns. (Found while working: HEAD manifest/abilities pair was inconsistent — regenerated via compile_abilities; bin.z/gen.rs unchanged) |
 | P8 | PARTIAL | `--add` checklist/card-no parity landed round 1. Per-function pin hashing still pending (needs registry format migration + recertification of 192 entries) |
