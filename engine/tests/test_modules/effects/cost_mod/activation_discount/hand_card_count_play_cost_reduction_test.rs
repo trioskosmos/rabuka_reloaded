@@ -1,13 +1,6 @@
 use crate::helpers::*;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 fn make_test_game() -> TestGame {
     let db = load_real_database();

@@ -16,7 +16,13 @@ fn setup_revealed(game: &mut TestGame, n: usize) -> i16 {
     game.assert_card_identity(you, YOU);
     game.add_to_stage(MemberArea::Center, you);
     for _ in 0..n {
-        game.state.revealed_cards.push(game.new_id(FILLER));
+        game.state.push_revealed_card(
+            game.new_id(FILLER),
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
     }
     you
 }

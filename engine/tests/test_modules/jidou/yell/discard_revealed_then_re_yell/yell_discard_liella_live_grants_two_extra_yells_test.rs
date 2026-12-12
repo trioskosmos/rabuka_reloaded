@@ -43,8 +43,20 @@ fn pb2_020_yell_discards_liella_live_for_two_extra_yells() {
     let live = game.new_id(LIELLA_LIVE);
     game.state.player1.hand.cards.push(live);
     // The yell that fires the watcher: Natsumi's 2 blades reveal 2.
-    game.state.revealed_cards.push(game.new_id("PL!-sd1-010-SD"));
-    game.state.revealed_cards.push(game.new_id("PL!-sd1-010-SD"));
+    game.state.push_revealed_card(
+        game.new_id("PL!-sd1-010-SD"),
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
+    game.state.push_revealed_card(
+        game.new_id("PL!-sd1-010-SD"),
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
 
     fire_yell_watchers(&mut game);
     assert!(
@@ -81,8 +93,20 @@ fn pb2_020_decline_discard_no_extra_yells() {
     natsumi_yell_setup(&mut game);
     let live = game.new_id(LIELLA_LIVE);
     game.state.player1.hand.cards.push(live);
-    game.state.revealed_cards.push(game.new_id("PL!-sd1-010-SD"));
-    game.state.revealed_cards.push(game.new_id("PL!-sd1-010-SD"));
+    game.state.push_revealed_card(
+        game.new_id("PL!-sd1-010-SD"),
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
+    game.state.push_revealed_card(
+        game.new_id("PL!-sd1-010-SD"),
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
 
     fire_yell_watchers(&mut game);
     assert!(game.has_pending_choice(), "optional discard prompted");
@@ -109,8 +133,20 @@ fn pb2_020_no_liella_live_in_hand_no_prompt() {
     let mut game = TestGame::new(db);
     natsumi_yell_setup(&mut game);
     game.add_to_hand(game.new_id("PL!-sd1-010-SD"));
-    game.state.revealed_cards.push(game.new_id("PL!-sd1-010-SD"));
-    game.state.revealed_cards.push(game.new_id("PL!-sd1-010-SD"));
+    game.state.push_revealed_card(
+        game.new_id("PL!-sd1-010-SD"),
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
+    game.state.push_revealed_card(
+        game.new_id("PL!-sd1-010-SD"),
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
 
     fire_yell_watchers(&mut game);
     assert!(
@@ -133,8 +169,20 @@ fn pb2_020_use_limit_blocks_second_yell() {
     let live2 = game.new_id(LIELLA_LIVE);
     game.state.player1.hand.cards.push(live1);
     game.state.player1.hand.cards.push(live2);
-    game.state.revealed_cards.push(game.new_id("PL!-sd1-010-SD"));
-    game.state.revealed_cards.push(game.new_id("PL!-sd1-010-SD"));
+    game.state.push_revealed_card(
+        game.new_id("PL!-sd1-010-SD"),
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
+    game.state.push_revealed_card(
+        game.new_id("PL!-sd1-010-SD"),
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
 
     fire_yell_watchers(&mut game);
     assert!(game.has_pending_choice(), "first yell prompts");

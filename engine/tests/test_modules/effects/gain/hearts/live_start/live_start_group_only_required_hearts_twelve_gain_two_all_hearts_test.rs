@@ -14,14 +14,7 @@ fn need_colour_sum(game: &TestGame, card_id: i16, colours: &[HeartColor]) -> u8 
         .sum()
 }
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 fn trigger_ability(game: &mut TestGame, card_id: i16, trigger_str: &str) {
     let card = game.db.get_card(card_id).unwrap();

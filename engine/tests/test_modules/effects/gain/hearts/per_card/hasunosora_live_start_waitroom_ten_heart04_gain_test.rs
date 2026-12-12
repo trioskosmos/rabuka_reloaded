@@ -7,14 +7,7 @@ use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
 
 /// Helper: fill both decks with filler cards.
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 /// Helper: push N hasunosora member cards into player1's waitroom.
 fn setup_waitroom(game: &mut TestGame, count: usize) {

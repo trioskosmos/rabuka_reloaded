@@ -154,8 +154,14 @@ fn strict_joint_sumire_wien_both_gain_no_blade() {
     let filler = g.id("PL!-sd1-010-SD");
     let m_no_blade = g.id("PL!S-bp2-002-R");
     g.state.player1.stage.stage = [filler, sumire, wien];
-    g.state.revealed_cards.clear();
-    g.state.revealed_cards.push(m_no_blade);
+    g.state.clear_revealed_cards();
+    g.state.push_revealed_card(
+        m_no_blade,
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
     g.state.yell_occurred = true;
     g.state.player1.waitroom.cards.push(m_no_blade);
     g.state.trigger_auto_abilities_for_player("p1");

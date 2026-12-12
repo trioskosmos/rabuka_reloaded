@@ -5,14 +5,7 @@
 /// because of exclude_self. With no other qualifying members, the cost fails.
 use crate::helpers::*;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 // =========================================================================
 // ab#1 — Live Start (PL!N-bp3-008 ab#1)

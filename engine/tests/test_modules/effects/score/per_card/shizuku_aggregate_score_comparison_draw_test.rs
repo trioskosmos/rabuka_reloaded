@@ -8,14 +8,7 @@
 /// @covers PL!N-bp4-003 trigger = ライブ成功時
 use crate::helpers::*;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 /// Full live flow that triggers LiveSuccess abilities.
 fn run_live_flow_p1_only(game: &mut TestGame, p1_live_card: i16) {

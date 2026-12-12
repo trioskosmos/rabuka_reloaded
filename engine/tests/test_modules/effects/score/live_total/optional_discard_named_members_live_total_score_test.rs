@@ -1,15 +1,6 @@
 use crate::helpers::*;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 fn trigger_live_start_ability(game: &mut TestGame, card_id: i16) {
     let card = game.db.get_card(card_id).unwrap();

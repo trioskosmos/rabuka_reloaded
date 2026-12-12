@@ -229,14 +229,7 @@ fn mijuku_dreamer_refresh_via_mill_gets_bonus() {
 
 use rabuka_engine::card::HeartColor;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 fn trigger_live_start(game: &mut TestGame, card_id: i16) {
     let card = game.db.get_card(card_id).unwrap();

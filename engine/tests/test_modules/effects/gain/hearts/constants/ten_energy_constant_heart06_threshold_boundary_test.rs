@@ -8,16 +8,7 @@ fn pl_sp_bp5_016_n_advance_to_live_card_set(game: &mut TestGame) {
     }
 }
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 #[test]
 fn pl_sp_bp5_016_n_energy_at_least_ten_grants_heart06() {

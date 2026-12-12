@@ -3,16 +3,7 @@ use rabuka_engine::ability::types::Choice;
 use rabuka_engine::game_state::Phase;
 use rabuka_engine::zones::MemberArea;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 fn advance_to_live_card_set(game: &mut TestGame) {
     for _ in 0..5 {

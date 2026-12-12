@@ -12,14 +12,7 @@ fn outside_main_and_live_phases(game: &mut TestGame) {
     game.state.current_turn_phase = TurnPhase::FirstAttackerNormal;
 }
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 fn source_dest_condition(source: &str, destination: &str) -> Condition {
     source_dest_condition_with_count(source, destination, 1)

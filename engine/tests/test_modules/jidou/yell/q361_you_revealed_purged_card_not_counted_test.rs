@@ -25,7 +25,13 @@ fn setup_revealed(game: &mut TestGame, n: usize) -> (i16, Vec<i16>) {
     let mut ids = Vec::new();
     for _ in 0..n {
         let cid = game.new_id(FILLER);
-        game.state.revealed_cards.push(cid);
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
         ids.push(cid);
     }
     (you, ids)

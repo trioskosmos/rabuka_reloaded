@@ -8,9 +8,15 @@ use rabuka_engine::card::HeartColor;
 fn setup_yell(game: &mut TestGame, sumire: i16, wien: i16, revealed_ids: &[i16]) {
     let bladed = game.id("PL!S-sd1-003-SD"); // placeholder for stage filler, not used for yell
     game.state.player1.stage.stage = [bladed, sumire, wien];
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     for &id in revealed_ids {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(
+            id,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
     }
     game.state.yell_occurred = true;
     // Also push to waitroom as phases.rs does (revealed pool is action detail, but some handlers expect waitroom)
@@ -27,8 +33,14 @@ fn yell_no_blade_heart_gains_heart06() {
     let filler = game.id("PL!-sd1-010-SD");
     let m_no_blade = game.id("PL!S-bp2-002-R"); // Riko, no blade_heart per upper_batch
     game.state.player1.stage.stage = [filler, sumire, -1];
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(m_no_blade);
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(
+        m_no_blade,
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
     game.state.yell_occurred = true;
     game.state.player1.waitroom.cards.push(m_no_blade);
     assert_eq!(game.state.mods.get_heart_modifier(sumire, HeartColor::Heart06), 0);
@@ -73,7 +85,7 @@ fn yell_empty_revealed_no_gain() {
     let wien = game.id("PL!SP-bp2-021-N");
     // Empty yell: per phases.rs yell_occurred = !revealed.is_empty() => false, so no trigger
     game.state.player1.stage.stage = [game.id("PL!S-sd1-003-SD"), sumire, wien];
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     game.state.yell_occurred = false;
     game.state.trigger_auto_abilities_for_player("p1");
     game.state.process_pending_auto_abilities("p1");
@@ -88,16 +100,28 @@ fn yell_turn1_blocks_second_trigger() {
     let filler = game.id("PL!-sd1-010-SD");
     let m_no_blade = game.id("PL!S-bp2-002-R");
     game.state.player1.stage.stage = [filler, sumire, -1];
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(m_no_blade);
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(
+        m_no_blade,
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
     game.state.yell_occurred = true;
     game.state.player1.waitroom.cards.push(m_no_blade);
     game.state.trigger_auto_abilities_for_player("p1");
     game.state.process_pending_auto_abilities("p1");
     assert_eq!(game.state.mods.get_heart_modifier(sumire, HeartColor::Heart06), 1);
     // Second trigger same turn should be blocked by ターン1回 — clear revealed and retrigger, modifier must stay 1
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(m_no_blade);
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(
+        m_no_blade,
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
     game.state.yell_occurred = true;
     game.state.trigger_auto_abilities_for_player("p1");
     game.state.process_pending_auto_abilities("p1");
@@ -113,8 +137,14 @@ fn yell_no_blade_heart_grants_heart03_to_only_present_watcher() {
     let filler = game.id("PL!-sd1-010-SD");
     let m_no_blade = game.id("PL!S-bp2-002-R");
     game.state.player1.stage.stage = [filler, wien, -1];
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(m_no_blade);
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(
+        m_no_blade,
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
     game.state.yell_occurred = true;
     game.state.trigger_auto_abilities_for_player("p1");
     game.state.process_pending_auto_abilities("p1");

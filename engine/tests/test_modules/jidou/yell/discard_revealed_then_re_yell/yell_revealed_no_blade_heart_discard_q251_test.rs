@@ -24,7 +24,13 @@ fn trigger_mitsuki_auto(game: &mut TestGame) {
 
 fn setup_with_revealed(game: &mut TestGame, revealed: &[i16], mitsuki_id: i16) {
     for &cid in revealed {
-        game.state.revealed_cards.push(cid);
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
     }
     game.state.player1.live_card_zone.cards.push(mitsuki_id);
     game.state.yell_occurred = true;

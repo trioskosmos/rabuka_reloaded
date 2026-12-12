@@ -16,7 +16,13 @@ fn setup(game: &mut TestGame, revealed_nos: &[&str]) -> i16 {
     game.assert_card_identity(yoshi, YOSHIKO);
     game.add_to_stage(MemberArea::Center, yoshi);
     for no in revealed_nos {
-        game.state.revealed_cards.push(game.new_id(no));
+        game.state.push_revealed_card(
+            game.new_id(no),
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
     }
     yoshi
 }

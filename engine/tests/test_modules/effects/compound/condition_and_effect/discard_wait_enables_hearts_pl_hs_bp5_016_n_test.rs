@@ -2,16 +2,7 @@ use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
 use rabuka_engine::zones::MemberArea;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 #[test]
 fn pl_hs_bp5_016_n_discard_waits_opponent_and_enables_constant_heart06() {

@@ -1,13 +1,13 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-12T09:29:39.566231+00:00",
+  "generated_at": "2026-12-12T09:49:01.727241+00:00",
   "stats": {
     "total_cards": 2998,
     "cards_with_abilities": 1907,
     "total_abilities": 2459,
     "unique_abilities": 1142
   },
-  "n_files": 1314,
+  "n_files": 1182,
   "n_tests": 5769,
   "total_cards": 942,
   "covered_cards": 942,

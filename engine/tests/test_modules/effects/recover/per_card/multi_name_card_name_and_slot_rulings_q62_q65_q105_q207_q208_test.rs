@@ -13,16 +13,7 @@
 use crate::helpers::*;
 use rabuka_engine::ability::util::CardFilter;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 // ── Card references ──────────────────────────────────────────
 // LL-bp1-001-R+ : 上原歩夢&澁谷かのん&日野下花帆  (μ's / 虹ヶ咲 / 蓮ノ空)

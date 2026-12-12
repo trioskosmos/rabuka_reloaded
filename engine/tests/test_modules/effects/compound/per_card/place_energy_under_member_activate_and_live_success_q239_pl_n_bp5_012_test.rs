@@ -2,16 +2,7 @@ use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
 use rabuka_engine::zones::MemberArea;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 /// Complete live + victory flow so LiveSuccess triggers fire.
 fn run_live_flow(game: &mut TestGame, p1_live_card: i16) {

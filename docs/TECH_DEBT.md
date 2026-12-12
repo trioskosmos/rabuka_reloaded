@@ -586,3 +586,18 @@ that session's; left alone after dedupe.
   session is `can_activate_effect` now threading `chosen_names`, riding
   along uncommitted in `resolver.rs` with that session's diff. Suite at
   commit: 5966 passed / 0 failed (full run over the shared dirty tree).
+- **2026-12-12, Batch D3 (T7 migrations + T5 exact-duplicate hoist)**:
+  T7 — yell seed sites in 8 files migrated from direct
+  `revealed_cards.push/clear` to `push_revealed_card` (owner-tagged
+  `RevealType::Yell`) and `clear_revealed_cards()` (meta-aligned resets):
+  the two You pb2-005 files, Yoshiko pb2-033, the discard-revealed re-yell
+  pair, both no-blade-heart files, the strict pins file, and this session's
+  Q361 file. T5 — deleted 27 local `fill_decks` copies whose bodies were
+  semantically identical to `helpers::fill_decks` (15 split-loop + 12
+  joint-loop variants; call sites now resolve to the central helper via
+  the existing `crate::helpers::*` glob). Remaining local variants differ
+  in deck size (10/12/20/40/50/60) and stay until a count-parameterised
+  helper replaces them. Suite at commit: 5967 passed / 0 failed (full run
+  over the shared dirty tree; one transient q298 failure mid-batch was
+  the parallel session's in-flight E2 constant-count change, since fixed
+  by them — verified isolated + full green).

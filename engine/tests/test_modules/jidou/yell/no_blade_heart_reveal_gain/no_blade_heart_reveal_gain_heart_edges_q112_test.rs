@@ -7,9 +7,15 @@ use rabuka_engine::card::HeartColor;
 fn trigger_yell(game: &mut TestGame, sumire: i16, wien: i16, revealed: &[i16]) {
     // Place both on stage (or individually) — caller sets stage beforehand
     let _ = (sumire, wien);
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     for &id in revealed {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(
+            id,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
     }
     game.state.yell_occurred = !revealed.is_empty();
     // Mirror waitroom push as phases.rs does
@@ -198,8 +204,14 @@ fn yell_turn_limit_resets_next_turn() {
     let m_no_blade = game.id("PL!S-bp2-002-R");
     game.state.player1.stage.stage = [filler, sumire, -1];
     // First turn trigger
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(m_no_blade);
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(
+        m_no_blade,
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
     game.state.yell_occurred = true;
     game.state.player1.waitroom.cards.push(m_no_blade);
     game.state.trigger_auto_abilities_for_player("p1");
@@ -208,8 +220,14 @@ fn yell_turn_limit_resets_next_turn() {
 
     // Second trigger same turn blocked
     let m2 = game.new_id("PL!S-bp2-002-R");
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(m2);
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(
+        m2,
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
     game.state.yell_occurred = true;
     game.state.player1.waitroom.cards.push(m2);
     game.state.trigger_auto_abilities_for_player("p1");
@@ -223,7 +241,13 @@ fn yell_turn_limit_resets_next_turn() {
     let m3 = game2.id("PL!S-bp2-002-R");
     game2.state.player1.stage.stage = [filler2, sumire2, -1];
     game2.state.turn_number = 2;
-    game2.state.revealed_cards.push(m3);
+    game2.state.push_revealed_card(
+        m3,
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
     game2.state.yell_occurred = true;
     game2.state.player1.waitroom.cards.push(m3);
     game2.state.trigger_auto_abilities_for_player("p1");

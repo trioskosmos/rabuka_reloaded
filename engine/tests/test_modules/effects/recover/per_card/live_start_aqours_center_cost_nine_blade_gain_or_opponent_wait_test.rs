@@ -1,14 +1,7 @@
 use crate::helpers::*;
 use rabuka_engine::game_state::Phase;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
+
 
 /// Real LiveStart walk (cycle 102): advance to LiveCardSet, set the
 /// live, then advance into FirstAttackerPerformance where the
