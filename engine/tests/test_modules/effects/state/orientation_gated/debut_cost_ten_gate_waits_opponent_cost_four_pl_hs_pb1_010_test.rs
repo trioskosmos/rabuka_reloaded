@@ -19,6 +19,7 @@
 //! @covers PL!HS-pb1-010 trigger = 登場
 //! @covers PL!HS-pb1-010 trigger = ライブ開始時
 use crate::helpers::*;
+use rabuka_engine::types::Phase;
 use rabuka_engine::zones::MemberArea;
 
 const SAYAKA: &str = "PL!HS-pb1-010-P＋"; // cost 2
@@ -128,9 +129,7 @@ fn live_start_waits_the_opponents_cost_four_member_on_the_same_clause() {
 
     let live = game.id("PL!-sd1-020-SD");
     game.add_to_hand(live);
-    for _ in 0..5 {
-        game.pass();
-    }
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live);
     game.state.player1.main_deck.cards.truncate(6);
     game.pass();
@@ -168,9 +167,7 @@ fn live_start_does_not_wait_an_opponent_member_above_cost_four() {
 
     let live = game.id("PL!-sd1-020-SD");
     game.add_to_hand(live);
-    for _ in 0..5 {
-        game.pass();
-    }
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live);
     game.state.player1.main_deck.cards.truncate(6);
     game.pass();

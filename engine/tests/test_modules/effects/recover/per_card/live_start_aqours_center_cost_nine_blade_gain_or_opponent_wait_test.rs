@@ -46,7 +46,9 @@ fn make_test_game() -> TestGame {
 fn deep_resonance_aqours_center_cost9_fires() {
     let mut game = make_test_game();
     let dr = game.id("PL!S-bp3-024-L");
+    game.assert_card_identity(dr, "PL!S-bp3-024-L");
     let aq_center = game.id("PL!S-bp2-001-R");
+    game.assert_card_identity(aq_center, "PL!S-bp2-001-R");
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.hand.cards.push(dr);
@@ -56,9 +58,10 @@ fn deep_resonance_aqours_center_cost9_fires() {
 
     walk_live_start(&mut game, dr);
 
-    assert!(
-        game.has_pending_choice(),
-        "Aqours cost=9 at center → condition passes → choice"
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectTarget"),
+        "Aqours cost=9 at center → condition passes → branch choice offered"
     );
 }
 
@@ -68,8 +71,11 @@ fn deep_resonance_aqours_center_cost9_fires() {
 fn deep_resonance_aqours_center_cost9_ignores_left() {
     let mut game = make_test_game();
     let dr = game.id("PL!S-bp3-024-L");
+    game.assert_card_identity(dr, "PL!S-bp3-024-L");
     let aq_center = game.id("PL!S-bp2-001-R");
+    game.assert_card_identity(aq_center, "PL!S-bp2-001-R");
     let aq_left = game.id("PL!S-pb1-001-R");
+    game.assert_card_identity(aq_left, "PL!S-pb1-001-R");
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.hand.cards.push(dr);
@@ -78,8 +84,9 @@ fn deep_resonance_aqours_center_cost9_ignores_left() {
 
     walk_live_start(&mut game, dr);
 
-    assert!(
-        game.has_pending_choice(),
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectTarget"),
         "Aqours cost=9 at center, Aqours cost=13 at left → condition passes (only center checked)"
     );
 }
@@ -91,6 +98,7 @@ fn deep_resonance_aqours_center_cost9_ignores_left() {
 fn deep_resonance_empty_center_no_fire() {
     let mut game = make_test_game();
     let dr = game.id("PL!S-bp3-024-L");
+    game.assert_card_identity(dr, "PL!S-bp3-024-L");
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.hand.cards.push(dr);
@@ -107,7 +115,9 @@ fn deep_resonance_empty_center_no_fire() {
 fn deep_resonance_aqours_cost4_below_threshold_no_fire() {
     let mut game = make_test_game();
     let dr = game.id("PL!S-bp3-024-L");
+    game.assert_card_identity(dr, "PL!S-bp3-024-L");
     let aq_low = game.id("PL!S-sd1-010-SD");
+    game.assert_card_identity(aq_low, "PL!S-sd1-010-SD");
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.hand.cards.push(dr);
@@ -128,7 +138,9 @@ fn deep_resonance_aqours_cost4_below_threshold_no_fire() {
 fn deep_resonance_wrong_group_at_center_no_fire() {
     let mut game = make_test_game();
     let dr = game.id("PL!S-bp3-024-L");
+    game.assert_card_identity(dr, "PL!S-bp3-024-L");
     let non_aq = game.id("PL!-sd1-001-SD");
+    game.assert_card_identity(non_aq, "PL!-sd1-001-SD");
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.hand.cards.push(dr);
@@ -149,7 +161,9 @@ fn deep_resonance_wrong_group_at_center_no_fire() {
 fn deep_resonance_aqours_cost13_at_left_no_fire() {
     let mut game = make_test_game();
     let dr = game.id("PL!S-bp3-024-L");
+    game.assert_card_identity(dr, "PL!S-bp3-024-L");
     let aq_left = game.id("PL!S-pb1-001-R");
+    game.assert_card_identity(aq_left, "PL!S-pb1-001-R");
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.hand.cards.push(dr);
@@ -172,7 +186,9 @@ fn deep_resonance_aqours_cost13_at_left_no_fire() {
 fn deep_resonance_option_0_blade_gain_exact_modifier() {
     let mut game = make_test_game();
     let dr = game.id("PL!S-bp3-024-L");
+    game.assert_card_identity(dr, "PL!S-bp3-024-L");
     let aq_center = game.id("PL!S-pb1-001-R");
+    game.assert_card_identity(aq_center, "PL!S-pb1-001-R");
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.hand.cards.push(dr);
@@ -225,7 +241,9 @@ fn deep_resonance_option_0_blade_gain_exact_modifier() {
 fn deep_resonance_option_1_opponent_wait_exact_state() {
     let mut game = make_test_game();
     let dr = game.id("PL!S-bp3-024-L");
+    game.assert_card_identity(dr, "PL!S-bp3-024-L");
     let aq_center = game.id("PL!S-pb1-001-R");
+    game.assert_card_identity(aq_center, "PL!S-pb1-001-R");
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.hand.cards.push(dr);

@@ -1569,6 +1569,22 @@ pub fn card_matches_cost_limit_op_for(
     cost_limit: Option<u8>,
     comparison: Option<&str>,
 ) -> bool {
+    card_matches_cost_limit_op_for_mods(card, 0, cost_limit, comparison, None)
+}
+
+/// [`card_matches_cost_limit_op_for`] with effective (modifier-applied) cost
+/// when `mods` is supplied (E2): the same clause must answer the same way in
+/// `CardFilter` and in the condition paths, so condition/effect callers that
+/// hold the `GameModifiers` pass them instead of re-checking a gate after
+/// the printed-cost match.
+#[inline]
+pub fn card_matches_cost_limit_op_for_mods(
+    card: Option<&crate::core::card::Card>,
+    id: i16,
+    cost_limit: Option<u8>,
+    comparison: Option<&str>,
+    mods: Option<&crate::core::game_modifiers::GameModifiers>,
+) -> bool {
     match cost_limit {
         Some(limit) => card
             .and_then(|c| {
@@ -1576,6 +1592,7 @@ pub fn card_matches_cost_limit_op_for(
                 c.cost.or(c.score)
             })
             .map(|value| {
+                let value = mods.map_or(value, |m| m.effective_cost(id, value));
                 compare_with_operator(comparison.unwrap_or("<="), value, limit)
                     // "min" is a card-text-only spelling of ">=" that the
                     // canonical table does not carry, so it is mapped here.
@@ -2319,7 +2336,26 @@ impl<'a> CardFilter<'a> {
     }
 
     /// Check whether a single card matches ALL present filter fields.
+    /// Cost fields read the PRINTED cost; callers holding the game modifiers
+    /// must use [`Self::matches_with_mods`] so the same clause cannot answer
+    /// differently per path (E2).
     pub fn matches(&self, db: &CardDatabase, id: i16, skip_empty: bool) -> bool {
+        self.matches_with_mods(db, id, skip_empty, None)
+    }
+
+    /// [`Self::matches`] with effective cost: when `mods` is supplied, the
+    /// four cost fields (`cost_limit`, `cost_values`, `cost_limit_min/max`,
+    /// `cost_total`) read `GameModifiers::effective_cost` over the printed
+    /// base. Deliberately printed-only companions are untouched:
+    /// `original_blade_limit`, `original_heart_total` (printed by definition,
+    /// Q195) and `need_heart_total` inside `check_heart_colors`.
+    pub fn matches_with_mods(
+        &self,
+        db: &CardDatabase,
+        id: i16,
+        skip_empty: bool,
+        mods: Option<&crate::core::game_modifiers::GameModifiers>,
+    ) -> bool {
         if skip_empty && id == -1 {
             return false;
         }
@@ -2346,23 +2382,25 @@ impl<'a> CardFilter<'a> {
             return false;
         }
         if let Some(lim) = self.cost_limit {
-            if !card_matches_cost_limit_op_for(card, Some(lim), self.cost_operator) {
+            if !card_matches_cost_limit_op_for_mods(card, id, Some(lim), self.cost_operator, mods) {
                 return false;
             }
         }
         if let Some(vals) = self.cost_values {
-            let card_cost = card.and_then(|c| c.cost.or(c.score));
+            let card_cost = card
+                .and_then(|c| c.cost.or(c.score))
+                .map(|v| mods.map_or(v, |m| m.effective_cost(id, v)));
             if !card_cost.is_some_and(|v| vals.contains(&v)) {
                 return false;
             }
         }
         if let Some(min) = self.cost_limit_min {
-            if !card_matches_cost_limit_op_for(card, Some(min), Some(">=")) {
+            if !card_matches_cost_limit_op_for_mods(card, id, Some(min), Some(">="), mods) {
                 return false;
             }
         }
         if let Some(max) = self.cost_limit_max {
-            if !card_matches_cost_limit_op_for(card, Some(max), Some("<=")) {
+            if !card_matches_cost_limit_op_for_mods(card, id, Some(max), Some("<="), mods) {
                 return false;
             }
         }
@@ -2418,7 +2456,13 @@ impl<'a> CardFilter<'a> {
         if let Some(ct) = self.cost_total {
             if let Some(op) = self.cost_total_operator {
                 // §6.12: `card` is already bound above.
-                let card_cost = card.and_then(|c| c.cost).unwrap_or(99);
+                // E2: cost_total is a CURRENT-cost check (its own from_effect
+                // doc says modified cost) — apply mods when supplied; the
+                // missing-cost sentinel stays 99.
+                let card_cost = card
+                    .and_then(|c| c.cost)
+                    .map(|v| mods.map_or(v, |m| m.effective_cost(id, v)))
+                    .unwrap_or(99);
                 if !compare_counts(Some(op), card_cost, ct) {
                     return false;
                 }
@@ -2437,10 +2481,31 @@ impl<'a> CardFilter<'a> {
         self.matches(db, id, false)
     }
 
+    pub fn matches_card_with_mods(
+        &self,
+        db: &CardDatabase,
+        id: i16,
+        mods: &crate::core::game_modifiers::GameModifiers,
+    ) -> bool {
+        self.matches_with_mods(db, id, false, Some(mods))
+    }
+
     pub fn count(&self, cards: &[i16], db: &CardDatabase) -> u8 {
         cards
             .iter()
             .filter(|&&id| self.matches(db, id, false))
+            .count().u8_count()
+    }
+
+    pub fn count_with_mods(
+        &self,
+        cards: &[i16],
+        db: &CardDatabase,
+        mods: &crate::core::game_modifiers::GameModifiers,
+    ) -> u8 {
+        cards
+            .iter()
+            .filter(|&&id| self.matches_with_mods(db, id, false, Some(mods)))
             .count().u8_count()
     }
 
@@ -2910,28 +2975,47 @@ pub fn dedupe_by_normalized_name<T: Copy>(
 /// through their series, so the instance alone cannot say which of its
 /// constituents the group owns (渡辺曜 is Aqours; her LL cardmates are
 /// not). Empty `groups` admits every constituent.
+/// The set of single-name constituents owned by `groups` (E5): one DB
+/// scan, built once per pool expansion instead of per name per
+/// candidate. `None` means "no group restriction" (admit everything).
+fn qualifying_name_set(
+    db: &CardDatabase,
+    groups: &[String],
+) -> Option<HashSet<String>> {
+    if groups.is_empty() {
+        return None;
+    }
+    let mut set = HashSet::default();
+    for (idx, slot) in db.cards.iter().enumerate() {
+        let Some(c) = slot else { continue };
+        // Single-name prints only: a multi-name card matches several
+        // groups through its series and cannot say which constituent
+        // the group owns.
+        if c.name_key.contains('&') {
+            continue;
+        }
+        let Ok(cid) = i16::try_from(idx) else {
+            continue;
+        };
+        if groups
+            .iter()
+            .any(|g| card_matches_group_str(db, cid, Some(g)))
+        {
+            set.insert(c.name_key.to_string());
+        }
+    }
+    Some(set)
+}
+
 pub fn qualifying_constituent_names(
     db: &CardDatabase,
     card_id: i16,
     groups: &[String],
 ) -> Vec<ArcStr> {
+    let set = qualifying_name_set(db, groups);
     db.get_card_names(card_id)
         .into_iter()
-        .filter(|name| {
-            groups.is_empty()
-                || db.cards.iter().enumerate().any(|(idx, slot)| {
-                    let Some(c) = slot else { return false };
-                    if c.name_key.as_ref() != *name {
-                        return false;
-                    }
-                    let Ok(cid) = i16::try_from(idx) else {
-                        return false;
-                    };
-                    groups
-                        .iter()
-                        .any(|g| card_matches_group_str(db, cid, Some(g)))
-                })
-        })
+        .filter(|name| set.as_ref().is_none_or(|s| s.contains(*name)))
         .map(ArcStr::from)
         .collect()
 }
@@ -2948,11 +3032,20 @@ pub fn expand_constituent_candidates(
     candidates: &[i16],
     groups: &[String],
 ) -> Vec<i16> {
+    // One qualifying-set scan for the whole pool (E5), then a pure
+    // set-membership filter per constituent.
+    let qualifying = qualifying_name_set(db, groups);
     let mut seen = HashSet::<ArcStr>::default();
     let mut out = Vec::new();
     for &cid in candidates {
-        for name in qualifying_constituent_names(db, cid, groups) {
-            if seen.insert(name) {
+        for name in db.get_card_names(cid) {
+            if qualifying
+                .as_ref()
+                .is_some_and(|s| !s.contains(name))
+            {
+                continue;
+            }
+            if seen.insert(ArcStr::from(name)) {
                 out.push(cid);
             }
         }
@@ -3934,6 +4027,31 @@ pub(crate) fn revealed_cards_of(
         _ => None,
     };
     revealed_cards_for_seat(gs, wanted_seat)
+}
+
+/// The full reveal HISTORY for one seat (E9): initial-yell snapshot +
+/// re-yell snapshot + the live pool (owner-filtered through
+/// [`revealed_cards_for_seat`]) + that seat's cheer buffer. The history
+/// vectors carry no owner meta (plain id lists), so those segments stay
+/// unfiltered — callers with a stricter gate (movement cause player)
+/// apply it on top. `None` seat = unscoped: both cheer buffers.
+pub(crate) fn revealed_history_for_seat(
+    gs: &crate::game_state::GameState,
+    wanted_seat: Option<u8>,
+) -> SmallVec<[i16; 12]> {
+    let mut out: SmallVec<[i16; 12]> = SmallVec::new();
+    out.extend(gs.initial_yell_revealed_cards.iter().copied());
+    out.extend(gs.re_yell_revealed_cards.iter().copied());
+    out.extend(revealed_cards_for_seat(gs, wanted_seat).iter().copied());
+    match wanted_seat {
+        Some(0) => out.extend(gs.player1_cheer_revealed_cards.iter().copied()),
+        Some(1) => out.extend(gs.player2_cheer_revealed_cards.iter().copied()),
+        _ => {
+            out.extend(gs.player1_cheer_revealed_cards.iter().copied());
+            out.extend(gs.player2_cheer_revealed_cards.iter().copied());
+        }
+    }
+    out
 }
 
 /// How many of `cards` the effect's filter admits. When the effect named no

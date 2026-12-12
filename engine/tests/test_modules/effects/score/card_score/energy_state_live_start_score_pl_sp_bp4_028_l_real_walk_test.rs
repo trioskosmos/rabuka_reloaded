@@ -119,9 +119,7 @@ fn daisuki_ignores_the_opponents_active_energy() {
 
     let live = game.id(DAISUKI);
     game.add_to_hand(live);
-    for _ in 0..5 {
-        game.pass();
-    }
+    game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live);
     game.state.player1.main_deck.cards.truncate(6);
     game.pass();

@@ -517,10 +517,11 @@ SOFT_GUARD_BASELINE = ROOT / "engine" / "tests" / "SOFT_GUARD_BASELINE.json"
 # A number that includes the correct sites cannot be driven to zero, and a
 # ratchet that cannot reach zero can never become a ban — so the metric measured
 # the wrong thing. It now counts only bodies that answer without ever naming or
-# dispatching on the prompt: 353 of those 629.
+# dispatching on the prompt: 353 of those 629 at the time.
 #
-# It is baselined rather than banned while that backlog is worked down; the count
-# may only go DOWN. See docs/EDGE_CASE_FINDINGS.md C9.
+# Burn-down completed 2026-12-12 (baseline 345 -> 0, commit 0a26d38c): the
+# baseline is now empty and any new blind loop is a violation. See
+# docs/EDGE_CASE_FINDINGS.md C9.
 DRAIN_LOOP_RE = re.compile(
     r"\bwhile\s+[A-Za-z_][\w\.]*\.has_pending_choice\(\)"
 )

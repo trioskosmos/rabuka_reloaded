@@ -47,7 +47,7 @@ fn strict_pb1007_cost_2_with_1_success() {
     g.activate_ability(me);
     assert!(g.has_pending_choice(), "should prompt for cost");
     let cnt = g.pending_choice_count();
-    assert_eq!(cnt, 2, "STRICT: 1 success -> cost 2, engine gives {}", cnt);
+    assert_eq!(cnt, 2, "STRICT: 1 success -> cost 2, got {}", cnt);
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn strict_pb1007_cost_1_with_2_success() {
     let (mut g, me) = setup_pb1007_with_success(2);
     g.activate_ability(me);
     let cnt = g.pending_choice_count();
-    assert_eq!(cnt, 1, "STRICT: 2 success -> cost 1, engine gives {}", cnt);
+    assert_eq!(cnt, 1, "STRICT: 2 success -> cost 1, got {}", cnt);
 }
 
 #[test]
@@ -64,7 +64,7 @@ fn strict_pb1007_cost_0_with_3_success() {
     let (mut g, me) = setup_pb1007_with_success(0);
     g.activate_ability(me);
     let cnt = g.pending_choice_count();
-    assert_eq!(cnt, 3, "STRICT: 0 success -> cost 3, engine gives {}", cnt);
+    assert_eq!(cnt, 3, "STRICT: 0 success -> cost 3, got {}", cnt);
 }
 
 // ---------------------------------------------------------------------------
@@ -123,7 +123,7 @@ fn strict_keke_1_liella_cost_plus1() {
     g.state.player1.stage.under_cards[0].push(liella);
     g.state.recalculate_constants();
     let m = g.state.mods.get_cost_modifier(keke);
-    assert_eq!(m, 1, "STRICT: 1 Liella under -> cost +1, engine gives {}", m);
+    assert_eq!(m, 1, "STRICT: 1 Liella under -> cost +1, got {}", m);
 }
 
 #[test]
@@ -138,7 +138,7 @@ fn strict_keke_2_liella_cost_plus2() {
     g.state.player1.stage.under_cards[0].push(l2);
     g.state.recalculate_constants();
     let m = g.state.mods.get_cost_modifier(keke);
-    assert_eq!(m, 2, "STRICT: 2 Liella under -> cost +2, engine gives {}", m);
+    assert_eq!(m, 2, "STRICT: 2 Liella under -> cost +2, got {}", m);
 }
 
 // ---------------------------------------------------------------------------

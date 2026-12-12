@@ -234,7 +234,11 @@ fn kokoro_non_dollchestra_stage_member_not_choosable() {
     game.add_to_hand(hand_doll);
 
     fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
-    assert!(game.has_pending_choice(), "gate offered (DOLLCHESTRA in hand)");
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectCard"),
+        "gate offered (DOLLCHESTRA in hand)"
+    );
     game.select_option(0); // accept the discard
     assert_eq!(
         game.pending_choice_option_count(),

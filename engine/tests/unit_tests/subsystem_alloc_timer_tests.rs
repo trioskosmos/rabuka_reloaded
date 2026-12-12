@@ -24,8 +24,10 @@ fn pooled_allocator_round_trips_block_for_every_size_class() {
 fn timer_start_and_drop_are_noops_without_profiling() {
     // The default build compiles Timer down to a label; constructing and
     // dropping it in a scope must never panic or disturb global state.
+    // The label round-trips through the accessor in every build flavour.
     {
-        let _t = Timer::start("unit_test_region");
+        let t = Timer::start("unit_test_region");
+        assert_eq!(t.label(), "unit_test_region", "started timer carries its label");
     }
     rabuka_engine::timer::reset();
 }

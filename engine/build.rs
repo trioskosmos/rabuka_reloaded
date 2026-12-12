@@ -241,7 +241,9 @@ fn main() {
         println!("cargo:rerun-if-changed={}", decks_bin_dir.display());
     }
 
-    // C3: staleness warnings are now hard errors — a stale blob paired with fresh code fails far from cause.
+    // C3: digest mismatches are hard errors (below) — a stale blob paired
+    // with fresh code fails far from cause. Mtime-only staleness stays a
+    // warning: mtimes lie after a fresh checkout (see the digest note).
     // The old `cargo:warning` hid the problem until a gameplay test tripped.
     // Known-answer vector (FIPS 180-4): every build self-checks the SHA-256
     // implementation this guard depends on; a wrong digest fails loudly here
@@ -271,6 +273,7 @@ fn main() {
     // 16-hex-char truncation of the abilities.json SHA-256 (cards/build_lib.py
     // write_generation_manifest), verified by digest here.
     let manifest_path = Path::new(&manifest_dir).join("../cards/build/generation_manifest.json");
+    let mut digest_stale = false;
     if let (Ok(abilities_bytes), Ok(manifest_text)) = (
         std::fs::read(&abilities_json),
         std::fs::read_to_string(&manifest_path),
@@ -282,6 +285,7 @@ fn main() {
         if !digest_ok {
             println!("cargo:warning=generation_manifest.json input hash does not match abilities.json ({input_hash}) – re-run `python cards/compile_abilities.py` from cards/");
             stale = true;
+            digest_stale = true;
         }
         if let (Ok(abilities_meta), Ok(manifest_meta)) = (std::fs::metadata(&abilities_json), std::fs::metadata(&manifest_path)) {
             if let (Ok(abilities_time), Ok(manifest_time)) = (abilities_meta.modified(), manifest_meta.modified()) {
@@ -304,10 +308,17 @@ fn main() {
             }
         }
     }
-    // In CI, stale is a hard error; locally it still warns but `cargo test` will surface the warning.
-    // To make it a hard error everywhere, uncomment the next two lines:
-    // if stale { panic!("Stale generated files — regenerate as warned above"); }
-    // For now keep it as warning so local `cargo test` stays green while CI can gate on `cargo:warning` → error via `ci.yml` deny-warnings.
+    // Digest mismatch is a hard error everywhere (P7): unlike mtimes —
+    // which lie after a fresh checkout — the manifest SHA-256 either
+    // matches the abilities.json bytes or the generated blob is stale,
+    // and building on stale card data tests the wrong game. Mtime-only
+    // staleness remains a warning (CI deny-warnings gates it).
+    if digest_stale {
+        panic!(
+            "generation_manifest.json input hash does not match abilities.json - \
+             re-run `python cards/compile_abilities.py` from cards/"
+        );
+    }
     let _ = stale;
 
     // Report current bytecode size (the authoritative metric, not abilities.json)

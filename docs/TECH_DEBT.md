@@ -1,0 +1,531 @@
+# Technical debt ledger
+
+**Recorded 2026-12-12. Status: documented only — nothing here is fixed by
+recording it.** This file is the canonical home for the two ranked audits
+below; fix status, when work starts, is updated here (and defect rows still
+go in [FINDINGS.md](FINDINGS.md)).
+
+Two source lists, both originally numbered 1–12, are preserved verbatim in
+evidence and re-labelled to avoid collision:
+
+- **E1–E12** — engine (`engine/src/...`) debt.
+- **P1–P12** — parser / generated-artifact pipeline debt ("Ranked tech-debt
+  list" in the source audit).
+
+Fix-size tags (`S`/`M`/`L`) are the audit's estimates, kept per item.
+
+---
+
+## E — Engine debt
+
+### E1. Movement tracking is a 5+-system stack with fallback precedence
+
+- Evidence: `engine/src/core/game_state/mod.rs:367` `recently_moved_cards`,
+  `:377` "Typed twin … kept in lockstep", `:392` `batch_movements`, `:395`
+  `turn_area_movements`, `:400` `turn_movements`, `:510` `pending_events:
+  GameEvent`. Counts (excl. llcg): `recently_moved` 180 hits/37 files,
+  `turn_movements` 19, `batch_movements` 29, `cards_moved_this_turn` 18.
+  `ability/condition/movement.rs:80-88` builds the source by fallback chain
+  (`moved_cards` → `entry_trigger_moved_cards` → `recently_moved_cards`), then
+  `:91-136` re-filters against `turn_movements` twice.
+- Why it costs: documented bug at `movement.rs:183-195` — legacy
+  `preceding_moved` path ignored `target`, so P1's watcher fired on P2's card
+  and the card ended up in both `p1.hand` and `p2.waitroom`. Every new
+  watcher must reconcile all sources.
+- Fix: **L**.
+
+### E2. Printed-cost vs effective-cost split-brain (CardFilter has no mods)
+
+- Evidence: `engine/src/ability/util.rs:2322`
+  `pub fn matches(&self, db, id, skip_empty)` — no `GameModifiers`;
+  `:2348-2367` `cost_limit`/`min`/`max` use printed `c.cost`; `:2354`
+  `card.cost.or(c.score)`; `:2421` `card.cost.unwrap_or(99)`. Condition side
+  patches around it: `ability/condition/location.rs:17-22` "The generic
+  CardFilter::matches reads the printed cost … a baton partner reduced from
+  15 to 10 must read as 10 here" via `effective_cost_gate` at `:22-48` (only
+  2 call sites, `:201`, `:1124`); `ability/condition/predicates.rs:116`
+  `printed_cost` vs `:124` `effective_condition_cost`.
+- Why it costs: same clause answers differently depending on which path
+  evaluates it.
+- Fix: **M**.
+
+### E3. `recalculate_constants` is a ~989-line god function on the hot path
+
+- Evidence: `engine/src/core/game_state/modifiers.rs:1056`
+  `pub fn recalculate_constants` through `:2044` (next fn `:2050`); `:110-116`
+  comment admits a prior ~550-line loop "blocked extracting the accumulation
+  half"; call sites: `turn/phases.rs:124,254,1514` are explicit "skipped —
+  deliberately" sites; `:2116` "runs a couple of times per action". 28 textual
+  `recalculate_constants()` call sites engine-wide; file is 3,811 lines.
+- Why it costs: highest change-risk function in the engine; perf-sensitive by
+  its own timers/comments.
+- Fix: **M–L**.
+
+### E4. `ability/util.rs` god file (4,045 lines) mixing ≥8 responsibilities
+
+- Evidence: section headers at `util.rs:31` EFFECT SOURCE, `:62` ACTIVATION
+  GATES, `:184` MODIFY COST, `:706` CARD PREDICATES, `:1932` UNIFIED FILTER
+  STRUCT, `:2735` QUERY, `:2978` ZONE HELPERS, `:3583` PER-UNIT CALCULATION,
+  `:3964` DISTINCT FILTERING. Largest fns: `calculate_play_cost_reduction`
+  `:305` (~149 lines), `CardFilter::matches` `:2322` (~114),
+  `place_card_in_zone` `:3431` (~116).
+- Why it costs: cost, filtering, zone placement, per-unit math, and
+  constituent-name logic collide in one file; merges conflict.
+- Fix: **L** (split along existing headers).
+
+### E5. Full-DB scans + repeated `get_card` on hot filter paths
+
+- Evidence: `util.rs:2913-2934` `qualifying_constituent_names` does
+  `db.cards.iter().enumerate().any(...)` with `card_matches_group_str` per
+  group — per name, per candidate (looped at `:2954` in
+  `expand_constituent_candidates`; also called from
+  `ability/choice/select_card.rs:159`). `util.rs:2335-2339` comment claims
+  "ONE database probe" after previously "up to ten times per candidate", but
+  `check_heart_colors(db, id)` at `:2141-2147` and `check_card_property(db,
+  id)` at `:2294` re-probe by id while `check_group` at `:2115` takes the
+  already-fetched `&Card`. Global: `get_card(` 731 hits / 110 files.
+- Why it costs: O(candidates × names × DB × groups) in constituent expansion;
+  SipHash probes repeated per candidate in bot action enumeration.
+- Fix: **M** (name→indices index; thread `&Card` through helpers).
+
+### E6. God functions cluster in phases / cost / resource
+
+- Evidence: `engine/src/turn/phases.rs:464` `execute_performance_phase`
+  ~525 lines (resumed-pending state, yell, re-yell, resolution-zone reconcile
+  at `:764-789`, `clear_revealed_cards` at `:273,284,407`);
+  `ability/cost/handlers.rs:1384` `pay_cost_inner` ~413 lines; `:1844`
+  `handle_optional_cost_payment` ~307; `ability/effects/resource.rs:867`
+  `execute_gain_resource` ~537 and `:1649` `resolve_gain_resource_targets`
+  ~474.
+- Why it costs: resume/pause logic interleaved with rules logic; hard to
+  test sub-paths.
+- Fix: **M–L each**.
+
+### E7. Event-bus dispatch triplicated across three subscriber loops
+
+- Evidence: `engine/src/core/game_state/abilities/event_bus.rs:537`
+  `dispatch_event_scan` repeats the same skeleton 3× — stage (`:568`), live
+  zone (`:676`), off-board (`:749`): `auto_indices` → `get_card` →
+  `watch_mask` gate → save/restore `activating_card` +
+  `ConditionContext::with_moved_cards` prefilter (`:624-629`, `:696-703`,
+  `:776-783`) → `live_success` claim (`:649-659`, `:722-732`, `:786-796`) →
+  `claim_batch_key` (`:660`, `:733`, `:797`). Only the stage loop computes
+  multiplicity (`:641-642`).
+- Why it costs: any gate fix must be made in 3 places; divergence risk is
+  structural.
+- Fix: **M**.
+
+### E8. `previous_selected` stringly-typed, re-implemented per site
+
+- Evidence: 12 hits / 6 files. `ability/condition/comparison.rs:68,74`
+  classify it; `:234-253` name-match with constituent alignment guard
+  (`selected_names.len() == selected_card_ids.len()`) at `:242`; the identical
+  guard re-implemented at `ability/condition/location.rs:990-1014` (`:1000`);
+  `ability/effects/ability_ops.rs:358` interprets it via a different source
+  (`self.selection.cards` vs `selected_card_ids` elsewhere).
+- Why it costs: Q359 constituent semantics already patched in ≥2 condition
+  sites; effect site uses a third source of truth.
+- Fix: **M** (one resolver returning ids + chosen constituent).
+
+### E9. Revealed-cards owner policy canonicalized but widely bypassed
+
+- Evidence: canonical helper `util.rs:3890-3920` claims "the single
+  owner-filtering policy … rather than keeping a second copy" and
+  `:3895-3897` "fixtures and a few legacy paths fill revealed_cards directly"
+  with unrecorded owner kept (`_ => true`, `:3915`). Counts:
+  `.revealed_cards` 89 textual hits vs `revealed_cards_scoped` 15. Raw
+  unscoped reads remain: `ability/condition/card_count.rs:1635`
+  `total_effective_cost(&revealed_cards)`; `ability/condition/movement.rs:
+  923-929` manually unions 5 revealed vectors (initial/re-yell/current/cheer)
+  bypassing seat scoping.
+- Why it costs: opponent reveals can leak into counts on raw paths;
+  permissive missing-meta default hides bugs instead of failing.
+- Fix: **M**.
+
+### E10. Per-unit counting copied across three layers
+
+- Evidence: `util.rs:3570` `resolve_discard_per_unit_count`, `:3642`
+  `calculate_per_unit_multiplier`, `:3727` `resolve_per_unit_count`, `:3825`
+  `resolve_per_unit_score_sum`; plus `ability/dynamic_count.rs:93-94`,
+  `:102-103`, `:140-141` — the same `recently_moved.len().u8_count()` fallback
+  repeated in three arms (`previous_moved_cards`, `previous_draw`,
+  `these_waitroom_placed_count`), each with different precedence vs
+  `moved_cards`/`last_cost_discard_count`.
+- Why it costs: precedence bugs (documented at `dynamic_count.rs:78-97`,
+  waived-cost drawing incorrectly).
+- Fix: **S–M**.
+
+### E11. Documented residuals: fallback/legacy/deferred are the standing vocabulary
+
+- Evidence (excl. llcg): `fallback` 174 hits/63 files, `legacy` 65/37,
+  `deferred` 81/22, `pre-existing` 3, `latent` 4, `TODO` 0. Top files:
+  `ability/vm.rs` 22 fallback/legacy hits, `ability/condition/card_count.rs`
+  9. Concrete: `ability/condition/mod.rs:178,186` unknown owner passes both
+  arms "preserves the legacy unwrap_or(true)"; `location.rs:999` "otherwise
+  legacy full-name_key equality"; `ability/choice/select_card.rs:206`
+  "latent: no current producer" and `:254` "not yet implemented or
+  unsupported" zone error. Deferred-cost state machine spread across
+  `ability/resolver.rs:208-210` (`deferred_costs` field),
+  `ability/cost/handlers.rs:20` pay / `:35` discard, `ability/choice/mod.rs:
+  219-221` branchy pay-vs-discard, `ability/compound/conditional_on.rs:
+  263-268` clear-on-skip.
+- Why it costs: fallbacks silently accept unknown/wrong states; deferred
+  costs must be cleared on every resume path.
+- Fix: **M per cluster, L unified**.
+
+### E12. Dead / unreachable code with evidence
+
+- Evidence: `engine/src/core/types.rs:273-283` `Duration::ThisLive` —
+  "Currently UNREACHABLE. Nothing constructs this variant … those arms
+  currently prove nothing"; `engine/src/bot/v8_model.rs:743-750`
+  `commitment`/`commit_rate` `#[allow(dead_code)]` — "not yet by production
+  code"; `engine/src/game/game_setup.rs:1752-1756` `AreaCandidate::name`
+  `#[allow(dead_code)]` display-only. Non-bin `#[allow(dead_code)]`: 13 sites
+  (`compat.rs`×3, `bot/v8_live.rs`×3, `bot/v8_model.rs`×3,
+  `bot/solver/main_dag.rs`×3, `game_setup.rs`×1.
+- Why it costs: dead variants force exhaustive-match arms that test nothing;
+  computed-but-unused bot fields burn build time.
+- Fix: **S**.
+
+---
+
+## P — Parser / generated-artifact pipeline debt (ranked list)
+
+### P1. Every parser commit drags an 11-file generated cascade; binary diffs are unreviewable
+
+- Evidence: `943f8df3` changed `parser.py` by only 61 lines but touched 22
+  files (1859 ins / 303 del total), incl. `cards/abilities.json` (84),
+  `cards/build/abilities.bin.z`, `abilities_strings.bin`,
+  `generation_manifest.json`, `docs/ABILITY_MATRIX.md`,
+  `docs/TEST_AUDIT_PLAN.md`, `engine/src/ability/abilities_gen.rs`,
+  `engine/tests/CERTIFIED_ABILITIES.json` (115), `TEST_COVERAGE.md`,
+  `TEST_INVENTORY.json` (582 stat lines), `TEST_INVENTORY.md`. Same shape in
+  `81c46b00` (parser +41 → 19 files) and `f1d64073` (parser +92 → 19 files,
+  `TEST_INVENTORY.json` 461 lines).
+- Chain: `cards.json` → `cards/ability_extraction/extract_card_abilities.py`
+  → `cards/abilities.json` (2,192,175 B) → `cards/compile_abilities.py:1`
+  ("Auto-compiler… generates bytecode + Rust decoder") → tracked
+  `cards/build/{abilities.bin.z, abilities_strings.bin, cards.bin.z,
+  generation_manifest.json}` (only these 4 tracked in `cards/build/`, per
+  `git ls-files`) + `engine/src/ability/abilities_gen.rs` (102,903 B, header
+  L1 "Auto-generated by compile_abilities.py"). Regen commands are spelled in
+  `engine/build.rs:257,265,283,302`.
+- Cost: review noise; a 8-byte binary change (35676 -> 35684) hides inside
+  ~2k lines of generated churn; reviewers cannot tell signal from regen.
+- Fix: **M** (stop tracking derived registries/inventories, or split regen
+  into a separate mechanical commit/CI check).
+
+### P2. Three stacked, order-sensitive post-pass layers in the parser (_normalize → _repair_corpus → _FinalizationPipeline)
+
+- Evidence: `cards/ability_extraction/parser.py:14783-14853`
+  `_normalize_parsed_effect` makes ~26 fix/split/restore/walk calls in 70
+  lines; `parser.py:17776` `_repair_corpus` iterates the `_CORPUS_FIXES`
+  tuple (assembled `parser.py:17742-17773`, incl. wrapper passes at
+  `:16749,:16867`) over every ability; `parser.py:17848-17871`
+  `_FinalizationPipeline.run` adds ~7 more, with comments like "Must follow
+  _fix_condition_enrichment" (`:17859-17861`) and "Run last, over the FINAL
+  tree" (`:17828`). Counts (regex `^\s*def _fix_` / `_split_` / `_restore_`
+  over file text): 46 `_fix_*`, 15 `_split_*` (826, 851, 2212, 5321, 9569,
+  9806, 10044, 11006, 11039, 13958, 14096, 14272, 14569, 14860, 15751), 2
+  `_restore_*` (14128, 14168).
+- Cost: high change risk — reordering or adding a pass can silently undo an
+  earlier one; correctness relies on comment-enforced ordering, not
+  structure.
+- Fix: **L** (fold passes into handlers at source, one pass at a time behind
+  regen-diff).
+
+### P3. `parser.py` monolith (19,309 lines) dwarfs its "split" modules; circular import resolved by bottom-of-file import
+
+- Evidence: `parser.py` = 19,309 lines / 836,008 B / 536 defs (counted via
+  `Path.read_text(encoding='utf-8').splitlines()`; PowerShell
+  `Measure-Object -Line` reports 17,429 — method-dependent). Siblings are
+  small: `parser_utils.py` 1409 lines/59 defs, `parser_rules.py` 802/57,
+  `cost_parser.py` 444/24, `parser_fields.py` 188, `parser_vocab.py` 103 —
+  combined ~2,850 lines vs 19,309. `parser.py` imports them at `:90`
+  (utils), `:155` (cost), `:174` (fields), `:298` (vocab), but
+  `_ACTION_RULES` only at `:19298`, because `parser_rules.py:16` does
+  `from parser import` (…11 names…); `parser.py:19299-19302` documents
+  "deferred circular import… every helper those setters need is defined
+  above this line."
+- Cost: navigation/review burden; the bottom import is a fragile ordering
+  covenant invisible at the rule definitions.
+- Fix: **L** (extract condition/effect handler blocks into modules with
+  explicit helper injection).
+
+### P4. Dispatch is first-match-wins on enumeration index, with runtime `insert(0, …)` reprioritization
+
+- Evidence: `PriorityRegistry` (`cards/ability_extraction/parser_utils.py:
+  1115-1155`) sorts by (priority, name) (`:1141`), dispatch returns first
+  non-None (`:1148-1154`). But priorities are just list indices: conditions
+  `parser.py:5130-5133` ("Registration index IS the priority"), effects
+  `parser.py:12980-12982`. Effect order = `_EFFECT_DISPATCH_ORDER`
+  (`:12902`): 14 hand-placed narrow handlers (`:12905-12940`), then
+  `*_EFFECT_RULES` (`:12941`; 103 `EffectPattern(` occurrences file-wide),
+  `*_STRUCTURAL_EFFECT_RULES` (`:11613`, ~48 rows), then 8 singletons
+  (`:12943-12954`); consumed at `parser.py:1541-1549`. Condition tiering is
+  documentation-only (`parser.py:4775-4779`), and handlers are promoted by
+  `_CONDITION_DISPATCH_ORDER.insert(0, …)` at `:5122`, `:4841` (also
+  `:4912,4988,5075`).
+- Cost: inserting a rule mid-list or at 0 silently reprioritizes everything
+  after it; no explicit priority numbers to diff/review.
+- Fix: **M** (named/stable priorities; ban `insert(0)`).
+
+### P5. Expansion-specific and card-specific handler/fix families; duplicated handler-vs-fallback logic
+
+- Evidence: 86 `_try_*` defs total (`^\s*def _try_`, range `:919-12838`),
+  incl. 8 `_try_bp8_*` (`:12496-12838`, also front-loaded in dispatch at
+  `:12917-12934`) and 10 `_fix_bp8_*` (`:17273-17720`). 232 literal `PL!`
+  card references in `parser.py` comments (counted via regex). Fallback path
+  duplicates finalize logic: `parser.py:1592-1596` calls itself the
+  "Fallback-path twin of the hooks in _finalize_effect." One deliberately
+  unwired helper remains documented dead weight: `parser.py:14807-14809`
+  "_type_count_as_multiple is NOT wired." Negative result: no `_try_*`/
+  `_fix_*` is referenced only once (name-count ≤1 test found none dead by
+  that measure).
+- Cost: per-expansion one-offs accumulate; twin paths must be maintained in
+  sync by hand.
+- Fix: **M** (promote bp8 shapes to generic rules; merge fallback twin).
+
+### P6. `engine/build.rs` writes ~134 tracked `mod.rs` files into the source tree
+
+- Evidence: `engine/build.rs:78-186`
+  `generate_test_module_declarations` regenerates every `mod.rs` under
+  `tests/test_modules` from the directory listing (called `:330-338`), with
+  hardcoded exceptions (`EXCLUDED_MODULES=["pvp_room_test"]` `:89`; cfg-gate
+  hack `:138-145`). It rewrites only when content differs (`:83-84,148-164`),
+  so the "dirties on every build" claim is false — but right now
+  `git status --short -- engine/tests` shows 34 modified `mod.rs` files (93
+  insertions, 0 deletions) out of 134 tracked (`git ls-files
+  "engine/tests/**/mod.rs"`), because the tree carries uncommitted new test
+  files (sample diff: `effects/choice/per_card/mod.rs` +1 `pub mod` line).
+- Cost: generated-but-tracked files must be committed alongside tests;
+  stale/missing entries = confusing dirty trees; build has filesystem side
+  effects in-tree.
+- Fix: **M** (generate into `OUT_DIR` + `include!`, or gitignore + CI regen
+  check).
+
+### P7. Stale-generated-blob guard is warning-only locally
+
+- Evidence: `engine/build.rs:254-306` computes staleness (3 mtime checks +
+  manifest SHA check `:280-281`), then `:307-311`: "if stale { panic!(…) }"
+  is commented out and `let _ = stale;` discards it; comment says CI
+  deny-warnings must gate it instead.
+- Cost: false confidence — a stale `abilities.bin.z`/`abilities_gen.rs`
+  builds and tests green locally, surfacing far from cause (the comment at
+  `:244-245` acknowledges exactly this failure mode). Mtime checks also
+  admitted unreliable (`:278` "mtime lies after a fresh checkout").
+- Fix: **S** (hard-fail on digest mismatch at least; keep mtime as warning).
+
+### P8. Certification registry: coarse whole-file invalidation, 192/1142 coverage, add/validate checklist mismatch
+
+- Evidence: `engine/tests/CERTIFIED_ABILITIES.json` has 192 entries
+  (`len(entries)`), 191,598 B, vs 1142 abilities (`NUM_ABILITIES` in
+  `abilities_gen.rs:15`). `cards/certify_abilities.py:84-111` `--check`
+  invalidates on: idx out of range, `card_no` regrouped (`:91-95`),
+  `ir_hash` mismatch (`:96-98`, canonical JSON hash `:58-62`), any pinned
+  engine file's whole-file SHA-256 changing (`:99-104`; CRLF-normalized
+  only, `:47-55`), pin file missing, or incomplete checklist (`:108-110`).
+  `--check` exits 1 if any invalidated (`:131-135`). Inconsistency: `--add`
+  accepts a subset of checks (`:165-169`) but `validate_entry` then
+  immediately flags the missing ones.
+- Cost: false invalidation churn (one edit anywhere in `phases.rs`
+  decertifies); 83% of abilities uncertified.
+- Fix: **M** (hash per-function/dispatch-arm region; require all 4 checks at
+  `--add`).
+
+### P9. Duplicate generated copies on disk (dual-write), some gitignored
+
+- Evidence: `cards/compile_abilities.py:823` writes
+  `cards/build/abilities_gen.rs` and `:826` writes the identical content to
+  `engine/src/ability/abilities_gen.rs`; `:833-834` writes `bytecode_data.c`
+  to both `cards/build/` and `platforms/snes/`. On disk but gitignored
+  (`.gitignore:133,151,152,214`): `cards/build/{abilities_gen.rs (102,903
+  B), cards_gen.rs (652,150 B), bytecode_data.c (669,615 B), abilities.bin,
+  cards.bin}`. Only `abilities_strings.bin` is un-ignored by exception
+  (`.gitignore:236`).
+- Cost: stale-duplicate risk (which copy did the C port read?); ~2 MB of
+  untracked generated litter per checkout. (Note:
+  `condition_decoder_gen.rs`/`effect_decoder_gen.rs` headers point to their
+  own generators — `generate_condition_decoder.py` L1-5,
+  `generate_effect_decoder.py` L1-2 — separate from `compile_abilities.py`.)
+- Fix: **S** (single canonical output; delete or document the C-side
+  copies).
+
+### P10. Quality ratchets: both baselines are empty `{}` while code comments still describe a 353-site backlog
+
+- Evidence: `engine/tests/SOFT_GUARD_BASELINE.json` and
+  `DRAIN_LOOP_BASELINE.json` are each 4 bytes containing `{}`. Ratchet
+  logic: `cards/test_inventory.py:496` "count may only go DOWN", site-list
+  check `:878-912` (`check_soft_guard_ratchet`), rewrite via
+  `--update-softguard-baseline` `:915-920`. But `test_inventory.py:504-520`
+  still narrates "353 of those 629" blind drain-loop sites as the live
+  backlog. `engine/tests/TEST_QUALITY.md:3-6` is auto-generated and
+  explicitly "Report-only: rows are review prompts, not failures"
+  (currently small: `no_assert` (1), `no_drive` (1), `pendency_only` (3),
+  rest 0) — and it is itself modified in git status.
+- Cost: either the backlog was cleared and the comments are stale (false
+  alarm for future readers), or the baselines were emptied without the sites
+  going away (ratchet silently failing). Needs one verification run to
+  distinguish — flagged, not run.
+- Fix: **S** (verify counts once, then fix comments or restore baselines).
+
+### P11. Two mega-docs with triple roles; FINDINGS has zero open rows but 1,359 lines of closed history
+
+- Evidence: `docs/FINDINGS.md` = 1359 lines / 162,948 B; canonical status
+  home (`:3-6`), yet OPEN table is empty (`:17-20` "No open rows.") and the
+  bulk is long-form closed incidents; internal line refs already stale
+  (e.g. `:478` cites "parser.py L15452"). `docs/TEST_AUDIT_PLAN.md` = 1553
+  lines / 93,745 B; self-described "living maintenance document… policy
+  canonical; dated campaign history and live backlog retained" (`:3-6`),
+  with a QA table carrying a "Remaining edge focus" column (`:37-58`) and an
+  instruction to update it in the same change (`:60`) — and it churns in
+  parser commits (+28 lines in `943f8df3`) despite being a plan/history doc.
+- Cost: navigation/search cost in both; policy, backlog, and history edited
+  together in every batch makes diffs noisy and ownership unclear.
+- Fix: **M** (archive closed FINDINGS rows; split TEST_AUDIT_PLAN into
+  policy vs backlog).
+
+### P12. CRLF: protection is strong on paper, residual risk documented in hashes/mtimes
+
+- Evidence: `.gitattributes:1-27` exists: `* text=auto eol=lf` (`:2`),
+  per-extension `eol=lf` for `.rs`/`.py`/`.json`/`.toml`/`.md`/… (`:5-17`),
+  binary list (`:20-27`). Residual evidence it isn't sufficient in practice:
+  `cards/certify_abilities.py:47-55` comment records `phases.rs` flipping
+  line endings and invalidating entry 572 "with zero content change";
+  `engine/build.rs:278` notes mtime-based freshness "lies after a fresh
+  checkout."
+- Cost: occasional phantom invalidations/warnings on Windows checkouts; no
+  repo-wide churn observed in this sweep.
+- Fix: **S** (already mitigated where it bit; extend content-hash checks
+  instead of mtimes per item P7).
+
+---
+
+## T — Test-suite debt (2026-12-12 sweep, `engine/tests`: 1,314 files / 5,786 tests excl. llcg bridge)
+
+### T1. Generic `drain_choices()` is the dominant prompt idiom (508 sites / 179 files)
+
+- Evidence: bare `.drain_choices();` = 508 occ; `select_indices(&[0])` = 1,104 /
+  438 files; `select_indices(&[])` = 525 / 285. Strict variants are rare by
+  comparison (`drain_choices_taking` 105 / 46 files). The helper
+  (`helpers/choices.rs:60-77`) declines skippable prompts and takes option 0 of
+  mandatory ones for ANY kind; its own doc warns a wrong answer is followed by
+  an absence assertion that still passes. Generated `TEST_QUALITY.md` still
+  lists 93 `drain_zero_may_decline` rows.
+- Cost: unexpected prompt kinds are silently answered instead of failing.
+- Fix: **L** (508 sites; or make `drain_choices()` assert the kinds it saw).
+
+### T2. Blind-loop ratchet at zero, but docs/baseline disagree with the tree
+
+- Evidence: detector replica counts **0 blind loops** (matching
+  `DRAIN_LOOP_BASELINE.json` = `{}` and commit `0a26d38c` "baseline 345->0"),
+  yet `docs/FINDINGS.md` still narrated 345 remaining sites (fixed in Batch D1,
+  see Fix log). Soft-guard detector finds 1 site vs `SOFT_GUARD_BASELINE.json`
+  = `{}`: `rules/phases/live_success_rules_test.rs:604` — present only in the
+  other session's uncommitted tree; HEAD is clean (verified `git show`).
+  The naming regex also credits any `assert` word or `drain_choices(` call.
+- Cost: canonical docs misdirect the next auditor.
+- Fix: **S** (done for docs in Batch D1; site belongs to the other session's
+  in-flight file when they commit it).
+
+### T3. Direct state pokes bypass real flows at suite scale
+
+- Evidence (line counts): `stage.stage[i] =` 1,510 / 388 files + whole-array
+  assignment 2,058 / 522; zone `.cards.push` 6,437 / 852; direct internal
+  triggers 653 / 213; `state.mods.` 2,963 / 591; `recalculate_constants()` 830 /
+  184; `current_phase =` 131 / 82.
+- Cost: impossible boards/windows exercised instead of production paths.
+- Fix: **L** (incremental: route through play helpers).
+
+### T4. Pooled-id aliasing escapes and lenient id fallback
+
+- Evidence: `helpers/mod.rs:356-370` — `new_id()` past pool depth falls back to
+  the shared template id; `.id(` = 8,045 calls / 793 files. Detector rows:
+  same instance in two stage slots (`butterfly_wing_suppress_test.rs`,
+  `formation_change_test.rs`), unresolvable literal `PL!-bp5-003-R` silently
+  staging a different print (`distinct_group_activation_discount_q228_test.rs:323`).
+- Cost: impossible boards measured; typo'd card numbers pass on the wrong card.
+- Fix: **S** for flagged sites; **M** systemic guard (panic on unresolvable id /
+  pool exhaustion is breaking — filler floods rely on the fallback).
+
+### T5. Duplicated setup idioms despite central helpers
+
+- Evidence: `fn setup*` = 262 defs / 246 files (93 distinct names); local
+  `fn fill_decks` = 85–90 defs (some verbatim copies of `helpers/mod.rs:706-713`);
+  drive helpers (`resolve_all`/`drive_to`/`advance_to`/`play_to`) 226 / 145 files.
+- Cost: every helper change is paid dozens of times; copies drift.
+- Fix: **M** (mechanical hoist into `helpers/` or `test_modules/support/`).
+
+### T6. Mega test files mix many cards/waves
+
+- Evidence: `rules/ver109_bp08_test.rs` 5,055 lines / 151 tests;
+  `integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs`
+  3,966 / 66; several more >1,000 lines.
+- Cost: slow fault localisation, merge friction, in-file copy drift.
+- Fix: **M–L** (split by card/wave; mechanical under the single `run_all` crate).
+
+### T7. Reveal/yell state fabricated instead of driven
+
+- Evidence: `revealed_cards` seed ops 180 / 62 files; `yell_occurred = true` 32 /
+  19; seat-tagging door `push_revealed_card` only 19 / 9 files.
+- Cost: owner/scope tagging and reveal lifecycle — the conservation-bug class —
+  bypassed precisely where yell scope is under test.
+- Fix: **M** (migrate seed sites to `push_revealed_card`).
+
+### T8. Confusable card numbers: 2 unpinned files (63 pinned healthy)
+
+- Evidence: `TEST_QUALITY.md` similar-cards detector: 63 rows pinned with
+  `assert_card_identity`; 2 unpinned: `live_start_aqours_center_cost_nine_…`
+  (bp2-001-R vs pb1-001-R) and `rules/bp08_sections/common.rs`
+  (bp1-003-P vs bp8-003-P).
+- Fix: **S** (Batch D1: identity asserts added in both files' staging sites).
+
+### T9. "Characterization / expected-fail" naming is stale
+
+- Evidence: `strict_engine_bug_expected_fail_test.rs` header itself states every
+  named bug is fixed and all ten pass as regression pins; assert messages still
+  said "engine gives {value}".
+- Fix: **S** (Batch D1: renamed to `strict_engine_regression_pins_test.rs`,
+  phrasing fixed).
+
+### T10. Absence-only / pendency-only residue (detector-measured, 5 sites)
+
+- Evidence: generated buckets `no_assert` 1, `no_drive` 1, `pendency_only` 3.
+- Fix: **S** (Batch D1: prompt kinds named at the live_start_aqours and
+  hard_tier sites; timer test asserts via new `Timer::label()`; the sayaka
+  `no_drive` leg is a generation-parity test — documented false positive, the
+  generation gate is the contract and direct activation is not refused).
+
+### T11. Blind fixed-count phase stepping (4 sites)
+
+- Evidence: `TEST_QUALITY.md` `blind_phase_stepping` rows: zero_tested (×1),
+  energy_state (×1), debut_cost_ten (×2) — all `for _ in 0..5 { game.pass() }`
+  to reach LiveCardSet.
+- Fix: **S** (Batch D1: converted to `advance_to_phase(LiveCardSetFirstAttacker)`).
+
+### T12. Warning rot: silenced discards and blanket dead-code allows
+
+- Evidence: `let _ =` 109 / 76 files; `#[allow(dead_code)]` 17 / 14 files incl.
+  whole-impl allows in helpers; `use crate::helpers::*` in 1,125 files hides
+  unused imports. Zero real `#[ignore]`/`assert!(true)`.
+- Cost: dead helpers accumulate invisibly.
+- Fix: **S–M** (narrow impl-level allows in touched files).
+
+---
+
+## Fix log
+
+- **2026-12-12, Batch D1 (test/docs debt quick wins + P7 + E5)**:
+  P7 digest mismatch now hard-fails `engine/build.rs` (mtime-only staleness
+  stays a warning; verified digest matches today). T2/P10 stale backlog text
+  corrected (`docs/FINDINGS.md` DRN/DRN-1, `cards/test_inventory.py` narration;
+  baselines verified correct for the committed tree). T8 identity pins in the
+  Deep Resonance file + `shizuku_look`. T9 rename + phrasing. T10 prompt kinds
+  named (Deep Resonance ×2 as SelectTarget, hard_tier gate as SelectCard),
+  `Timer::label()` added + asserted. T11 four blind-step sites →
+  `advance_to_phase`. E5: `expand_constituent_candidates` now builds the
+  qualifying-constituent set in ONE DB scan per pool instead of per name per
+  candidate (`util.rs`). Suite at commit: 5966 passed / 0 failed (full run).
+  Note: the Q361/Q359 Batch-C changes and this batch are unpushed local
+  commits; `master` was fast-forwarded to include Batch C after a branch
+  switch mid-session.

@@ -1204,9 +1204,12 @@ them would have refilled the baseline from new tests, so all four were rewritten
 with a table choosing between the four drains by intent.
 
 Pinned by `engine/tests/test_modules/harness/drain_helpers_test.rs` (3 tests). Suite: 4856
-passed / 0 failed. Remaining work is the 345 blind sites themselves, tiered: the 76 silent
-fallbacks first (add a panic arm, no behaviour change — **done, see DRN-1**), then the blind
-loops starting with the 108 files that also assert an absence.
+passed / 0 failed. Remaining work at the time was the 345 blind sites themselves, tiered:
+the 76 silent fallbacks first (add a panic arm, no behaviour change — **done, see
+DRN-1**), then the blind loops starting with the 108 files that also assert an absence.
+(**Burn-down completed 2026-12-12**: baseline 345 → 0 in `0a26d38c`; the ratchet
+remains as a guard. The generic `drain_choices()` idiom itself — 508 sites at the
+2026-12-12 tech-debt sweep — is tracked separately in `docs/TECH_DEBT.md` T1.)
 
 ### DRN-1 — the 98 silent fallbacks: 76 were dead (FIXED 2026-11-22)
 
@@ -1235,7 +1238,8 @@ the hand-cost arm and the other member's optional cost. Neither was a wrong *ans
 were invisible. That is the whole argument for the tier: the cost of the change is a `panic!`,
 and the yield is knowing which 22 sites were guessing.
 
-The 345 blind sites are untouched by this and remain the backlog.
+The 345 blind sites were untouched by this tier; the later burn-down took the
+baseline to zero (`0a26d38c`, 2026-12-12).
 
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to

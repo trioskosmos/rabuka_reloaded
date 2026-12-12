@@ -15,6 +15,11 @@ fn shizuku_look(top: &[&str]) -> (TestGame, Vec<i16>) {
     game.assert_card_identity(shizuku, "PL!N-bp8-003-P");
     game.add_to_stage(MemberArea::Center, shizuku);
     let ids: Vec<i16> = top.iter().map(|no| game.new_id(no)).collect();
+    // Identity-pin every seeded print (bp1-003-P vs bp8-003-P class traps):
+    // a transposed literal must fail here, not silently stage another card.
+    for (&id, no) in ids.iter().zip(top.iter()) {
+        game.assert_card_identity(id, no);
+    }
     for (i, id) in ids.iter().enumerate() {
         game.state.player1.main_deck.cards[i] = *id;
     }

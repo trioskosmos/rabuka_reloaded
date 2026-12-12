@@ -165,6 +165,11 @@ pub struct Timer {
 }
 
 impl Timer {
+    /// The region label this timer was started with.
+    pub fn label(&self) -> &'static str {
+        self.label
+    }
+
     pub fn start(label: &'static str) -> Self {
         #[cfg(not(feature = "profiling"))]
         {

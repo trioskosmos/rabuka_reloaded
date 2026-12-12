@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-12T08:23:54.073385+00:00",
+  "generated_at": "2026-12-12T09:13:38.245850+00:00",
   "stats": {
     "total_cards": 2998,
     "cards_with_abilities": 1907,
@@ -446,15 +446,8 @@
   },
   "quality": {
     "no_assert": {
-      "count": 1,
-      "rows": [
-        {
-          "file": "engine/tests/unit_tests/subsystem_alloc_timer_tests.rs",
-          "test": "timer_start_and_drop_are_noops_without_profiling",
-          "line": 23,
-          "detail": ""
-        }
-      ]
+      "count": 0,
+      "rows": []
     },
     "no_drive": {
       "count": 1,
@@ -472,27 +465,8 @@
       "rows": []
     },
     "pendency_only": {
-      "count": 3,
-      "rows": [
-        {
-          "file": "engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs",
-          "test": "deep_resonance_aqours_center_cost9_fires",
-          "line": 45,
-          "detail": ""
-        },
-        {
-          "file": "engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs",
-          "test": "deep_resonance_aqours_center_cost9_ignores_left",
-          "line": 67,
-          "detail": ""
-        },
-        {
-          "file": "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
-          "test": "kokoro_non_dollchestra_stage_member_not_choosable",
-          "line": 216,
-          "detail": ""
-        }
-      ]
+      "count": 0,
+      "rows": []
     },
     "assert_only_negative": {
       "count": 0,
@@ -1082,36 +1056,11 @@
       "rows": []
     },
     "blind_phase_stepping": {
-      "count": 4,
-      "rows": [
-        {
-          "file": "engine/tests/test_modules/characterization/zero_tested_action_types_test.rs",
-          "test": "natsumi_sunshine_paying_nothing_grants_no_score",
-          "line": 346,
-          "detail": ""
-        },
-        {
-          "file": "engine/tests/test_modules/effects/score/card_score/energy_state_live_start_score_pl_sp_bp4_028_l_real_walk_test.rs",
-          "test": "daisuki_ignores_the_opponents_active_energy",
-          "line": 104,
-          "detail": ""
-        },
-        {
-          "file": "engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs",
-          "test": "live_start_does_not_wait_an_opponent_member_above_cost_four",
-          "line": 149,
-          "detail": ""
-        },
-        {
-          "file": "engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs",
-          "test": "live_start_waits_the_opponents_cost_four_member_on_the_same_clause",
-          "line": 106,
-          "detail": ""
-        }
-      ]
+      "count": 0,
+      "rows": []
     },
     "similar_cards": {
-      "count": 63,
+      "count": 64,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
@@ -1226,6 +1175,12 @@
           "test": "<file>",
           "line": 1,
           "detail": "PL!N-bp3-016-N, PL!N-bp7-016-N"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!S-bp2-001-R, PL!S-pb1-001-R"
         },
         {
           "file": "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs",
@@ -1494,14 +1449,8 @@
       ]
     },
     "unpinned_similar_cards": {
-      "count": 2,
+      "count": 1,
       "rows": [
-        {
-          "file": "engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs",
-          "test": "<file>",
-          "line": 1,
-          "detail": "PL!S-bp2-001-R, PL!S-pb1-001-R"
-        },
         {
           "file": "engine/tests/test_modules/rules/bp08_sections/common.rs",
           "test": "<file>",
@@ -1614,7 +1563,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_waitroom_shuffle_gate_niji_heart_pl_n_bp7_028_l_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_cost_reveal_five_conditional_mus_search_pl_bp6_006_test.rs",
@@ -2037,7 +1986,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/characterization/zero_tested_action_types_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/debut_opponent_optional_live_discard_or_total_score_edges_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_boosted_miraku_draws_and_reduces_need_heart_pl_hs_pb1_029_l_test.rs",
@@ -2600,7 +2549,7 @@
         "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
         "engine/tests/test_modules/characterization/corpus_decode_coverage_test.rs",
         "engine/tests/test_modules/characterization/prohibition_layer_characterization_test.rs",
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/choice/any_number_choice_cannot_repeat_same_option_pl_n_bp4_030_l_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_mill_live_recovery_pl_hs_pb1_004_r_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/live_success_success_count_scales_cost_and_lilywhite_live_retrieval_pl_pb1_007_test.rs",
@@ -2734,7 +2683,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/live_success_success_count_scales_cost_and_lilywhite_live_retrieval_pl_pb1_007_test.rs",
         "engine/tests/test_modules/effects/look_select/reorder_top/debut_optional_wait_look_two_reorder_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/lilywhite_gated_live_pl_pb1_007_r_test.rs",
@@ -18068,7 +18017,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/baton_touch_debut_draws_two_pl_s_pr_045_pr_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs",
         "engine/tests/test_modules/effects/energy/place/live_start_optional_payment_wait_energy_test.rs",
@@ -20618,7 +20567,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_boosted_miraku_draws_and_reduces_need_heart_pl_hs_pb1_029_l_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_cost_total_8_and_25_branches_test.rs",
         "engine/tests/test_modules/effects/conditional/state_gated/center_highest_cost_constant_heart_edges_test.rs",
@@ -30314,7 +30263,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/live_success_success_count_scales_cost_and_lilywhite_live_retrieval_pl_pb1_007_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/lilywhite_gated_live_pl_pb1_007_r_test.rs"
       ],
@@ -45334,7 +45283,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/ability_mod/heart02_gated_live_success_invalidation_setup_test.rs",
         "engine/tests/test_modules/effects/ability_mod/reveal_hand_cost_total_grants_score_resolution_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/discard_wait_enables_hearts_pl_hs_bp5_016_n_test.rs",
@@ -51549,7 +51498,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/conditional/state_gated/center_highest_cost_constant_heart_edges_test.rs",
         "engine/tests/test_modules/effects/conditional/state_gated/center_highest_cost_constant_heart_tie_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/center_highest_cost_constant_heart03_test.rs",
@@ -53004,7 +52953,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/baton_touch_debut_draws_two_pl_s_pr_045_pr_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/center_highest_cost_constant_heart03_test.rs",
@@ -55333,7 +55282,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/helpers/assertions.rs",
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/under_card_and_success_live_conditions_test.rs",
         "engine/tests/test_modules/effects/position/area_move/position_change_non_optional_test.rs",
         "engine/tests/test_modules/jidou/movement/ability_chain_combo/ability_chain_combo_test.rs",
@@ -55419,7 +55368,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/helpers/assertions.rs",
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/under_card_and_success_live_conditions_test.rs",
         "engine/tests/test_modules/effects/position/area_move/position_change_non_optional_test.rs",
         "engine/tests/test_modules/jidou/movement/ability_chain_combo/ability_chain_combo_test.rs",
@@ -62640,7 +62589,7 @@
         "engine/tests/test_modules/abilities/new_pr_cards/promo_pr_abilities_test.rs",
         "engine/tests/test_modules/abilities/per_card/per_card_boundaries_test.rs",
         "engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs",
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/choice/per_card/mari_pb2_017_debut_choice_draw_or_heart05_gain_test.rs",
         "engine/tests/test_modules/effects/choice/selection_filter/niko_debut_draw_per_activated_parser_gap_test.rs",
         "engine/tests/test_modules/effects/choice/target_player/opponent_routed_optional_discard_choice_test.rs",
@@ -62851,7 +62800,7 @@
         "engine/tests/test_modules/abilities/new_pr_cards/promo_pr_abilities_test.rs",
         "engine/tests/test_modules/abilities/per_card/per_card_boundaries_test.rs",
         "engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs",
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/choice/per_card/mari_pb2_017_debut_choice_draw_or_heart05_gain_test.rs",
         "engine/tests/test_modules/effects/choice/selection_filter/niko_debut_draw_per_activated_parser_gap_test.rs",
         "engine/tests/test_modules/effects/choice/target_player/opponent_routed_optional_discard_choice_test.rs",
@@ -63059,7 +63008,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/choice/selection_filter/niko_debut_draw_per_activated_parser_gap_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/baton_touch_debut_draws_two_pl_s_pr_045_pr_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/kinako_sp_bp5_006_mill_self_position_change_test.rs",
@@ -63190,7 +63139,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/choice/selection_filter/niko_debut_draw_per_activated_parser_gap_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/baton_touch_debut_draws_two_pl_s_pr_045_pr_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/kinako_sp_bp5_006_mill_self_position_change_test.rs",
@@ -76698,7 +76647,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/baton_touch_debut_draws_two_pl_s_pr_045_pr_test.rs",
         "engine/tests/test_modules/effects/draw/chains/baton_source_cost_gated_draw_discard_test.rs"
       ],
@@ -81654,7 +81603,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/turn_limited_yell_second_activation_blocked_test.rs",
         "engine/tests/test_modules/effects/look_select/unit_filter_look_and_live_only_cost_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/unit_group_recovery_excludes_same_series_test.rs",
@@ -81819,7 +81768,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
+        "engine/tests/test_modules/characterization/strict_engine_regression_pins_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/turn_limited_yell_second_activation_blocked_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/unit_group_recovery_excludes_same_series_test.rs",
         "engine/tests/test_modules/integration/multi_card/sumire_wien_yell_no_blade_gain_through_real_live_test.rs",

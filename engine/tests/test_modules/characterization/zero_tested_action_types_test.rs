@@ -358,9 +358,7 @@ fn natsumi_sunshine_paying_nothing_grants_no_score() {
         game.state.player1.main_deck.cards.push(filler);
         game.state.player2.main_deck.cards.push(filler);
     }
-    for _ in 0..5 {
-        game.pass();
-    }
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live);
     game.pass();
     game.pass();
