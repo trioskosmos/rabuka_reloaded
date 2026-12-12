@@ -1,0 +1,530 @@
+//! Play-cost modification (E4 split from `util.rs` along its section
+//! headers; re-exported from `util` so paths are unchanged).
+
+use super::{card_matches_any_group, card_matches_group_str, compare_with_operator};
+use crate::ability::enums::{ActionType, Zone};
+use crate::card::CardDatabase;
+use crate::core::constants::CountCast;
+
+// ============== MODIFY COST ==============
+
+pub fn find_modify_cost<'a>(
+    effect: &'a crate::card::AbilityEffect,
+    op: Option<&str>,
+    loc: Option<&str>,
+) -> Option<&'a crate::card::AbilityEffect> {
+    if effect.action == crate::ability::enums::ActionType::ModifyCost
+        && op.is_none_or(|o| effect.operation_any() == Some(o))
+        && loc.is_none_or(|l| effect.location_any() == Some(l))
+    {
+        return Some(effect);
+    }
+    if effect.action == ActionType::Sequential {
+        if let Some(actions) = effect.actions() {
+            for sub in actions.iter().map(|b| b.as_ref()) {
+                if let Some(found) = find_modify_cost(sub, op, loc) {
+                    return Some(found);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn play_cost_reduction_matches(
+    effect: &crate::card::AbilityEffect,
+    card_id: i16,
+    card: &crate::card::Card,
+    card_db: &CardDatabase,
+    effective_cost: u8,
+) -> bool {
+    let group_matches = effect
+        .group_names_any()
+        .as_ref()
+        .and_then(|gn| {
+            gn.first()
+                .map(|g| card_matches_group_str(card_db, card_id, Some(g)))
+        })
+        .unwrap_or(true);
+    if !group_matches {
+        return false;
+    }
+    // Q295/Q305 — 「コストが10の…カード」 means the cost as it stands at the
+    // point this aura is applied, which may already have been reduced by an
+    // earlier section (the played card's own hand-size aura). Reading the
+    // PRINTED cost here made Chisato's −2 unreachable on exactly the cards the
+    // ruling is about.
+    if let Some(limit) = effect.cost_limit_any() {
+        if effective_cost != limit {
+            return false;
+        }
+    }
+    if !cost_threshold_met(card, effect, effective_cost) {
+        return false;
+    }
+    if let Some(ct) = effect.card_type_any() {
+        if *ct != crate::card::CardType::Member {
+            return false;
+        }
+    }
+    // ability_filter: e.g. "no_ability" means only reduce cost for members
+    // whose abilities list is empty.
+    if effect.ability_filter_any().as_deref() == Some("no_ability")
+        && !card.abilities.is_empty() {
+            return false;
+        }
+    true
+}
+
+fn per_unit_cost_reduction(
+    effect: &crate::card::AbilityEffect,
+    stage: &crate::core::zones::Stage,
+    hand_count: usize,
+    card_db: &CardDatabase,
+) -> u8 {
+    let pul_binding = effect.per_unit_location_any();
+    let loc_binding = effect.location_any();
+    let count_zone = pul_binding.or(loc_binding).unwrap_or("hand");
+
+    let raw_count = if count_zone == "stage" && effect.group_names_any().is_some() {
+        let group_name = effect.group_name();
+        stage
+            .stage
+            .iter()
+            .filter(|&&id| id != -1)
+            .filter(|&&id| card_matches_group_str(card_db, id, group_name))
+            .count()
+    } else {
+        hand_count
+    };
+
+    let per_unit_count = effect.per_unit_count_any().unwrap_or(1).max(1) as usize;
+    let exclude_self = effect.exclude_self_any().unwrap_or(false);
+    let effective = if exclude_self {
+        raw_count.saturating_sub(1)
+    } else {
+        raw_count
+    };
+    let value = effect.value_any().unwrap_or(1);
+    (effective / per_unit_count).u8_count() * value
+}
+
+/// Zone the EFFECT's affected cards live in, for the self-referential gate:
+/// 「手札にあるこのメンバーカードのコストは２減る」 (source `hand`) only
+/// modifies the card while it IS in hand — a staged copy must not carry the
+/// text as an aura onto whatever is being played. Absent `source` means the
+/// parser did not need to state a zone (unconditional), so no gate applies.
+fn self_effect_zone_ok(
+    effect: &crate::card::AbilityEffect,
+    owner_zone: &str,
+) -> bool {
+    if effect.self_target_any() != Some(true) {
+        return true;
+    }
+    match effect.source_any() {
+        None => true,
+        Some(source) => source == owner_zone,
+    }
+}
+
+pub fn calculate_play_cost_reduction(
+    game_state: &crate::game_state::GameState,
+    card_id: i16,
+    card: &crate::card::Card,
+    card_db: &CardDatabase,
+) -> u8 {
+    let player = game_state.active_player();
+    let stage = &player.stage;
+    let success_live_cards = &player.success_live_card_zone.cards;
+    // Pre-removal hand: the caller computes before the card leaves the hand,
+    // so the count is the plain length (the old post-removal `len() + 1`
+    // reconstructs exactly this number).
+    let hand_count = player.hand.cards.len();
+    // A play-time 「コストは10になる」 override is the cost auras compare
+    // against (Q305); without it the printed cost would be used and Chisato's
+    // `-2` (cost_limit: 10) would not reach a card set to 10.
+    let effective_base = game_state
+        .mods
+        .get_cost_modifier_set(card_id)
+        .filter(|&v| v != 0)
+        .map(|v| crate::constants::saturate_u8(i32::from(v)))
+        .unwrap_or_else(|| card.cost.unwrap_or(0));
+
+    // One context for all three sections: `skip_phase_gate` because 常時
+    // payment conditions are not phase-restricted, and `activating_card_id`
+    // so `check_self` shapes (「このメンバーカード」) judge against the card
+    // being played rather than against `game_state.activating_card`.
+    let mut ctx = crate::ability::condition::ConditionContext::new_with_self(
+        game_state,
+        Some(player),
+    );
+    ctx.skip_phase_gate = true;
+    ctx.activating_card_id = Some(card_id);
+
+    // ── 1. Scan the played card's own abilities for a self-reduction ──────────
+    // NOTE: the condition MUST be evaluated here. These four abilities print
+    // 「…かぎり、手札にあるこのメンバーカードのコストは２減る」 with the
+    // clause in `effect.condition`; skipping it charged the −2 even when the
+    // clause was false (defect D15, proven by
+    // `conditional_self_reduction_payment_test`).
+    let mut cost_reduction: u8 = 0;
+    for ar in &card.abilities {
+        // `peek()` — read-only, and this runs per hand card per play.
+        let owned;
+        let ability = crate::resolve_ability!(ar, owned);
+        if let Some(ref effect) = ability.effect {
+            if let Some(mod_cost) = find_modify_cost(effect, Some("subtract"), Some("hand")) {
+                if !play_cost_reduction_matches(
+                    mod_cost,
+                    card_id,
+                    card,
+                    card_db,
+                    effective_base,
+                ) {
+                    continue;
+                }
+                // The card is in hand at payment: a self-effect whose source
+                // zone is not `hand` (e.g. 「ステージにいるこのメンバー…」)
+                // cannot discount it.
+                if !self_effect_zone_ok(mod_cost, "hand") {
+                    continue;
+                }
+                if !ctx.allows(mod_cost) {
+                    continue;
+                }
+                if mod_cost.per_unit_any().unwrap_or(false) {
+                    cost_reduction = per_unit_cost_reduction(mod_cost, stage, hand_count, card_db);
+                } else {
+                    let reduction = mod_cost.value_any().unwrap_or(1);
+                    cost_reduction = cost_reduction.max(reduction);
+                }
+                break;
+            }
+        }
+    }
+
+    // ── 2. Scan stage cards for cost-reduction auras that apply to card_id ───
+    for &stage_id in &stage.stage {
+        if stage_id == -1 {
+            continue;
+        }
+        // 「このカードが…」 (check_self) in an aura's condition refers to the
+        // aura's OWN card, so each scan activates as the card being scanned —
+        // e.g. [636] μ's live 「このカードが自分の成功ライブカード置き場に
+        // あるかぎり」 must judge the live card, never the card being played.
+        ctx.activating_card_id = Some(stage_id);
+        if let Some(stage_card) = card_db.get_card(stage_id) {
+            if let Some(r) = scan_abilities_for_cost_reduction(
+                &stage_card.abilities,
+                card_id,
+                card,
+                card_db,
+                stage,
+                hand_count,
+                true, // enforce hand-condition guard (the aura card is on stage, not in hand)
+                "stage",
+                &ctx,
+                effective_base.saturating_sub(cost_reduction),
+            ) {
+                // Stack: sum reductions from all qualifying stage cards
+                cost_reduction += r;
+            }
+        }
+    }
+
+    // ── 3. Scan succeeded live cards for cost-reduction auras ─────────────────
+    // Always scanned (the old `if cost_reduction == 0` gate silently masked a
+    // qualifying success-zone reduction whenever §1/§2 had found one, so a
+    // card like [636] μ's “cost ≥ 17 −2” never applied alongside a stage
+    // reduction). Within the success zone the FIRST qualifying effect wins —
+    // that is what 「この効果は重複しない」 prints — while stacking across
+    // zones matches §2's documented sum behaviour.
+    for &live_id in success_live_cards {
+        ctx.activating_card_id = Some(live_id);
+        if let Some(live_card) = card_db.get_card(live_id) {
+            if let Some(r) = scan_abilities_for_cost_reduction(
+                &live_card.abilities,
+                card_id,
+                card,
+                card_db,
+                stage,
+                hand_count,
+                false, // live cards have no hand-condition guard
+                "success_live_card_zone",
+                &ctx,
+                effective_base.saturating_sub(cost_reduction),
+            ) {
+                cost_reduction += r;
+                break;
+            }
+        }
+    }
+
+    cost_reduction
+}
+
+/// 「このカードをプレイする際…」 / 「このカードのプレイに際し…」 — the cost change
+/// belongs to the ACT of playing, not to the card's constant state.
+///
+/// ONE definition, read by both halves of the mechanic:
+/// * `core/game_state/modifiers.rs` uses it to keep the change OUT of the
+///   constant pass (otherwise the discount shows whenever the board merely
+///   matches, without anything ever being paid — docs/FINDINGS.md PLT); and
+/// * `turn/phases.rs` uses it to decide which `modify_cost` the pre-play
+///   payment step is responsible for.
+///
+/// Keyed on the effect's own text rather than a new wire field: the phrase IS
+/// the rule, and a `play_time` flag would have to be threaded through the
+/// effect encoder and decoder for the same information.
+pub(crate) fn is_play_time_cost(effect: &crate::card::AbilityEffect) -> bool {
+    let t = effect.text.as_ref();
+    t.contains("プレイする際") || t.contains("プレイに際し")
+}
+
+/// Compute the full play cost for a member card being played from hand:
+/// `base − self/stage/live-zone reductions`, then apply a constant
+/// set-override ("このカードのコストはNになる") if present.
+///
+/// This is the single source of truth for play-cost — all three inputs
+/// (reduction, set-override, base) are combined here so the flow is obvious
+/// in one place instead of split across player.rs, phases.rs and game_setup.
+///
+/// Q155 (国木田花丸, PL!S-bp3-016-N) settles what is NOT here: the printed
+/// 「ステージにいるこのメンバーのコストを＋１する」 raises the STAGED member's
+/// own cost (read via `mods.get_cost_modifier` when that member is the baton
+/// replacement), and the official answer says the played card's cost is NOT
+/// increased (「いいえ、されません。この能力はステージにいる場合、コストが
+/// ＋１されます。」). The old success-zone increase loop here contradicted it.
+/// Q326 — 南ことり's 常時 grant gives a waited μ's member a baton discount of
+/// `cost + 1`, but ONLY when it baton-touches a μ's member. The constant pass
+/// records the grant per member in `mods.constant_baton_discount_grants`, so
+/// this function returns the bonus when the arriving card matches the grant's
+/// groups and 0 otherwise.
+///
+/// The bonus deliberately does NOT live in the additive cost modifier: that
+/// field feeds `effective_cost`, and 「コストがそれぞれ異なる」 / 「コストN以下」
+/// must keep seeing the member's real cost.
+///
+/// Reading the grant from the map (rather than from `source_id`'s own printed
+/// text) is what makes the group test apply to every μ's member that GAINED the
+/// ability, not just to ことり herself — she is the only card that prints it.
+pub fn baton_grant_adjustment(
+    gs: &crate::game_state::GameState,
+    source_id: i16,
+    arriver_id: i16,
+) -> i16 {
+    let Some(grant) = gs.mods.baton_discount_grant(source_id) else {
+        return 0;
+    };
+    if gs.mods.get_orientation_modifier(source_id) != Some("wait") {
+        return 0;
+    }
+    if grant.groups.is_empty() {
+        return grant.bonus;
+    }
+    let arriver_matches = grant
+        .groups
+        .iter()
+        .any(|g| card_matches_group_str(&gs.card_database, arriver_id, Some(g)));
+    if arriver_matches { grant.bonus } else { 0 }
+}
+
+pub fn compute_play_cost(
+    game_state: &crate::game_state::GameState,
+    card_id: i16,
+    card_db: &CardDatabase,
+) -> u8 {
+    let Some(card) = card_db.get_card(card_id) else {
+        return 0;
+    };
+    let base_cost = card.cost.unwrap_or(0);
+    // Q305 — a 「コストは10になる」 set-override is the cost that later
+    // reductions price against; applying it AFTER the reductions made the
+    // Chisato −2 unreachable and charged 10 where the print says 8.
+    let set_override = game_state
+        .mods
+        .get_cost_modifier_set(card_id)
+        .filter(|&v| v != 0 && v != i16::from(base_cost));
+    let effective_base = set_override
+        .map(|v| crate::constants::saturate_u8(i32::from(v)))
+        .unwrap_or(base_cost);
+    // Pre-removal hand: `calculate_play_cost_reduction` reads the same
+    // `active_player()` state, so the per-unit counts match what the old
+    // post-removal `len() + 1` reconstructed.
+    let reduction = calculate_play_cost_reduction(game_state, card_id, card, card_db);
+    let mut cost = effective_base.saturating_sub(reduction);
+    // Constant cost INCREASE (「手札にあるこのメンバーカードのコストは…1増える」,
+    // PL!N-bp8-005-*): the 常時 pass records the positive delta in the additive
+    // cost modifier. Only the POSITIVE part is added here — reductions live in
+    // the same additive field but are already priced by
+    // `calculate_play_cost_reduction`, so re-adding their (negative) magnitude
+    // would double-discount. Before BP08 no card printed a constant add on a
+    // hand card, which is why this term never existed.
+    let constant_add = game_state.mods.get_cost_modifier_additive(card_id).max(0);
+    cost = cost.saturating_add(constant_add.u8_count());
+    cost
+}
+
+/// Inner predicate shared across the three cost-reduction source scans.
+/// Returns `Some(reduction)` if the first qualifying ModifyCost-subtract-hand
+/// ability is found in `abilities`, or `None` if none match.
+///
+/// `hand_condition_guard`: when `true`, effects whose condition explicitly
+/// requires `location == "hand"` are skipped (the aura card is on stage, not
+/// in hand, so the condition is not met).
+///
+/// `owner_zone`: the zone the CARDS BEING SCANNED occupy (`"stage"` for §2,
+/// `"success_live_card_zone"` for §3). A self-referential effect
+/// (`self_target`, 「このメンバーカード…」) whose `source` names a different
+/// zone is skipped: the scanned copy is not where the text requires it, so
+/// the text is inactive for it and must not act as an aura onto the card
+/// being played (the §2 double-count of D15: a staged 星空凛's own
+/// 「手札にあるこのメンバーカード…−２」 used to discount an unrelated play).
+#[allow(clippy::too_many_arguments)]
+fn scan_abilities_for_cost_reduction(
+    abilities: &[crate::ability::ability_store::AbilityRef],
+    target_id: i16,
+    target_card: &crate::card::Card,
+    card_db: &CardDatabase,
+    stage: &crate::core::zones::Stage,
+    hand_count: usize,
+    hand_condition_guard: bool,
+    owner_zone: &str,
+    ctx: &crate::ability::condition::ConditionContext,
+    effective_cost: u8,
+) -> Option<u8> {
+    for ar in abilities {
+        // `peek()` first: this loop runs once per hand card per stage slot per
+        // ability — the hottest loop in action generation — and `resolve()`
+        // costs an `Arc::clone` (an atomic RMW on a decode slot shared by every
+        // worker thread) purely to read a few fields. The `resolve()` arm
+        // covers a not-yet-decoded slot, and is the only path on `no_std`.
+        //
+        // Both arms bind the effect by value rather than holding a reference
+        // across `resolve()`'s temporary `Arc`.
+        let owned;
+        let ability = crate::resolve_ability!(ar, owned);
+        if let Some(ref effect) = ability.effect {
+            if effect.action != ActionType::ModifyCost
+                || effect.operation_any() != Some("subtract")
+                || effect.location_any().and_then(Zone::from_str) != Some(Zone::Hand)
+            {
+                continue;
+            }
+            // Self-text zone gate: see `self_effect_zone_ok` / `owner_zone`.
+            if !self_effect_zone_ok(effect, owner_zone) {
+                continue;
+            }
+            // Skip if the effect requires the aura-source to be in hand
+            // (the card is on stage/live zone so this condition can't be met).
+            if hand_condition_guard {
+                if let Some(ref cond) = effect.condition {
+                    if cond.get_location() == Some("hand") {
+                        continue;
+                    }
+                }
+            }
+            // Evaluate the full condition (wait state, success-zone group,
+            // temporal move, …) — this used to be handled only by a bespoke
+            // wait-state block, leaving every other clause blind.
+            if !ctx.allows(effect) {
+                continue;
+            }
+            // Group filter: the played card must belong to the aura's group.
+            let group_matches = effect
+                .group_names_any()
+                .map(|gns| card_matches_any_group(card_db, target_id, gns))
+                .unwrap_or(true);
+            if !group_matches {
+                continue;
+            }
+            // Exact cost-limit guard (e.g. "only for cost-N cards"). Q295/Q305:
+            // compare the cost AFTER earlier reductions, not the printed one.
+            if let Some(limit) = effect.cost_limit_any() {
+                if effective_cost != limit {
+                    continue;
+                }
+            }
+            if !cost_threshold_met(target_card, effect, effective_cost) {
+                continue;
+            }
+            // Card-type guard: only applies to member/card types
+            if let Some(ct) = effect.card_type_any() {
+                if *ct != crate::card::CardType::Member {
+                    continue;
+                }
+            }
+            // ability_filter: e.g. "no_ability" means only reduce cost for
+            // members whose abilities list is empty (the TARGET card, not
+            // the stage card providing the aura).
+            if effect.ability_filter_any().as_deref() == Some("no_ability")
+                && !target_card.abilities.is_empty() {
+                    continue;
+                }
+            let reduction = if effect.per_unit_any().unwrap_or(false) {
+                per_unit_cost_reduction(effect, stage, hand_count, card_db)
+            } else {
+                effect.value_any().unwrap_or(1)
+            };
+            return Some(reduction);
+        }
+    }
+    None
+}
+
+fn cost_threshold_met(
+    _card: &crate::card::Card,
+    effect: &crate::card::AbilityEffect,
+    effective_cost: u8,
+) -> bool {
+    match (
+        effect.original_count_any(),
+        effect.original_operator_any().as_deref(),
+    ) {
+        (Some(threshold), Some(op)) => {
+            let cost = effective_cost;
+            // An operator we do not know is a parser gap, not a threshold that
+            // failed, so it accepts rather than filtering the card out.
+            let met = compare_with_operator(op, cost, threshold).unwrap_or(true);
+            if !met {
+                return false;
+            }
+        }
+        (Some(threshold), None) if effective_cost != threshold => {
+            return false;
+        }
+        _ => {}
+    }
+    true
+}
+
+/// Returns 0 for player1, 1 for player2 based on target and ability master.
+pub fn target_player_index(target: &str, master: Option<&str>) -> Option<u8> {
+    match (target, master) {
+        ("self", Some("player2") | Some("p2")) => Some(1),
+        ("self", _) => Some(0),
+        ("opponent", Some("player2") | Some("p2")) => Some(0),
+        ("opponent", _) => Some(1),
+        (t, _) => {
+            // Try to parse player label
+            if t.eq_ignore_ascii_case("player1") || t == "p1" {
+                Some(0)
+            } else if t.eq_ignore_ascii_case("player2") || t == "p2" {
+                Some(1)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+pub fn target_player_label(target: &str, master: Option<&str>) -> &'static str {
+    match (target, master) {
+        ("self", Some("player2") | Some("p2")) => "P2",
+        ("self", _) => "P1",
+        ("opponent", Some("player2") | Some("p2")) => "P1",
+        ("opponent", _) => "P2",
+        (_, _) => "P1",
+    }
+}
+
