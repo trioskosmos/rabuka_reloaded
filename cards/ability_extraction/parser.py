@@ -12569,10 +12569,11 @@ def _try_energy_under_each_of_two_hosts(text):
     }
 
 
-def _try_bp8_energy_return_then_draw(text):
-    """PL!N-bp8-001-P ab#1: 「…メンバー1人の下にあるエネルギーカード1枚を、
-    自分のエネルギー置き場にウェイト状態で置いてもよい。そうしたとき、
-    カードを1枚引き、手札を1枚控え室に置く」.
+def _try_energy_return_then_draw(text):
+    """Generic shape (first user PL!N-bp8-001-P ab#1): 「…メンバー1人の下に
+    あるエネルギーカードN枚を、自分のエネルギー置き場にウェイト状態で置いて
+    もよい。そうしたとき、カードをN枚引き、手札をN枚控え室に置く」. Counts
+    are read from the printed text, not pinned to 1.
 
     The generic parse turned the optional move into a meaningless
     `comparison_condition` and kept only the draw/discard — the energy never
@@ -12590,26 +12591,35 @@ def _try_bp8_energy_return_then_draw(text):
     offer_text = text.split(marker, 1)[0].strip().rstrip("。")
     if not offer_text:
         return None
+    cons_text = text.split(marker, 1)[1]
+    energy_m = re.search(r"エネルギーカード(\d+)枚を", offer_text)
+    energy_count = as_int(energy_m.group(1)) if energy_m else 1
+    draw_m = re.search(r"カードを(\d+)枚引", cons_text)
+    discard_m = re.search(r"手札を(\d+)枚控え室に置く", cons_text)
+    draw_count = as_int(draw_m.group(1)) if draw_m else 1
+    discard_count = as_int(discard_m.group(1)) if discard_m else 1
+    draw_text = f"カードを{draw_count}枚引き"
+    discard_text = f"手札を{discard_count}枚控え室に置く"
     move = {
         "text": offer_text,
         "action": "move_cards",
         "source": "under_member",
         "destination": "energy_zone",
-        "count": 1,
+        "count": energy_count,
         "card_type": "energy_card",
         "target": "self",
         "state_change": "wait",
         "optional": True,
-        "energy_count": 1,
+        "energy_count": energy_count,
         "target_member": "this_member",
     }
-    draw = parse_action("カードを1枚引き")
-    discard = parse_action("手札を1枚控え室に置く")
+    draw = parse_action(draw_text)
+    discard = parse_action(discard_text)
     if not all(isinstance(leg, dict) for leg in (draw, discard)):
         return None
     return make_sequential(
         {"text": text},
-        [move, dict(draw, text="カードを1枚引き"), dict(discard, text="手札を1枚控え室に置く")],
+        [move, dict(draw, text=draw_text), dict(discard, text=discard_text)],
         extras={"conditional": True},
     )
 
@@ -12724,8 +12734,8 @@ def _try_sacrifice_then_same_area_return(text):
 # phrase; none of them touches a shared rule, so the ~1,093 already-shipped
 # unique abilities keep their encodings.
 # ----------------------------------------------------------------------
-def _try_bp8_live_return_then_discard_then_score(text):
-    """PL!HS-bp8-017-L Bloom the smile, Bloom the dream!
+def _try_self_live_return_then_discard_then_score(text):
+    """Generic shape (first user PL!HS-bp8-017-L Bloom the smile, Bloom the dream!):
 
     > 自分のライブカード置き場にカードが2枚以上あり、かつ『蓮ノ空』のみの場合、
     > このカードを手札に戻し、手札を1枚控え室に置く。そうしたとき、
@@ -12741,9 +12751,11 @@ def _try_bp8_live_return_then_discard_then_score(text):
     verbatim and gate the payoff behind `sequential.conditional`, the same
     「そうしたとき」 route the other BP08 two-step handlers take.
     """
-    if "このカードを手札に戻し、手札を1枚控え室に置く" not in text:
+    discard_m = re.search(r"このカードを手札に戻し、手札を(\d+)枚控え室に置く", text)
+    if not discard_m:
         return None
-    if "ライブカード置き場にカードが2枚以上" not in text:
+    discard_count = as_int(discard_m.group(1))
+    if not re.search(r"ライブカード置き場にカードが(\d+)枚以上", text):
         return None
     cond_text, sep, rest = text.partition("場合、")
     if not sep or not cond_text or not rest:
@@ -12762,15 +12774,19 @@ def _try_bp8_live_return_then_discard_then_score(text):
         if sub.get("type") == "group_condition":
             sub.setdefault("location", "live_card_zone")
             sub.setdefault("target", "self")
-    cond.setdefault("group_names", ["蓮ノ空"])
+    groups = re.findall(r"『([^』]+)』", cond_text)
+    if groups:
+        cond.setdefault("group_names", [groups[0]])
     payoff = parse_effect(payoff_text.strip())
     if not isinstance(payoff, dict) or payoff.get("action") != "sequential":
         return None
-    # The two heart0 icons ARE the printed value. The tree post-pass derives it
+    # The heart0 icons ARE the printed value. The tree post-pass derives it
     # from the parent text, but pin it here too so this node is correct on its own.
-    for leg in payoff.get("actions", []):
-        if leg.get("action") == "modify_required_hearts":
-            leg.setdefault("value", 2)
+    heart_value = payoff_text.count("heart_00")
+    if heart_value:
+        for leg in payoff.get("actions", []):
+            if leg.get("action") == "modify_required_hearts":
+                leg.setdefault("value", heart_value)
     return make_sequential(
         {"text": text, "condition": cond},
         [
@@ -12784,10 +12800,10 @@ def _try_bp8_live_return_then_discard_then_score(text):
                 "count": 1,
             },
             {
-                "text": "手札を1枚控え室に置く",
+                "text": f"手札を{discard_count}枚控え室に置く",
                 "source": "hand",
                 "destination": "discard",
-                "count": 1,
+                "count": discard_count,
                 "action": "move_cards",
                 "card_type": "card",
             },
@@ -12837,8 +12853,8 @@ def _try_opponent_draw_choice(text):
     return make_conditional_on_optional(text, draw, _on_accept(draw, consequence))
 
 
-def _try_bp8_return_member_deploy_same_cost(text):
-    """PL!HS-bp8-021-L みらくりえーしょん.
+def _try_return_member_deploy_same_cost(text):
+    """Generic shape (first user PL!HS-bp8-021-L みらくりえーしょん):
 
     > 自分のステージにいる『みらくらぱーく！』のメンバー1人を手札に戻してもよい。
     > そうしたとき、自分の手札から、これにより手札に戻したメンバーと同じコストを
@@ -12862,16 +12878,20 @@ def _try_bp8_return_member_deploy_same_cost(text):
         return None
     opt_text, cons_text = split
     deploy_text, sep, suppress_text = cons_text.partition("。これにより登場した")
-    if not sep or not deploy_text:
+    if not deploy_text:
         return None
     groups = re.findall(r"『([^』]+)』", opt_text)
     if not groups:
         return None
+    return_m = re.search(r"メンバー(\d+)人", opt_text)
+    return_count = as_int(return_m.group(1)) if return_m else 1
+    deploy_m = re.search(r"メンバーカード(\d+)枚を", deploy_text)
+    deploy_count = as_int(deploy_m.group(1)) if deploy_m else 1
     return_move = {
         "text": opt_text,
         "source": "stage",
         "destination": "hand",
-        "count": 1,
+        "count": return_count,
         "card_type": "member_card",
         "target": "self",
         "group_names": groups,
@@ -12882,7 +12902,7 @@ def _try_bp8_return_member_deploy_same_cost(text):
         "text": deploy_text.strip().rstrip("。"),
         "source": "hand",
         "destination": "empty_area",
-        "count": 1,
+        "count": deploy_count,
         "card_type": "member_card",
         "target": "self",
         "group_names": groups,
@@ -12891,14 +12911,19 @@ def _try_bp8_return_member_deploy_same_cost(text):
         "cost_offset": 0,
         "cost_limit_operator": "=",
     }
-    suppress = parse_action("これにより登場した" + suppress_text)
-    if not isinstance(suppress, dict) or suppress.get("action") != "suppress_ability_trigger":
-        return None
-    suppress["group_names"] = groups
-    on_accept = make_sequential({}, [_committed(return_move), deploy, suppress])
-    return make_conditional_on_optional(
-        text, return_move, on_accept, suppress_debut_ability=True
-    )
+    # The debut ban is optional: a same-shape card without the printed
+    # 「これにより登場した…発動しない」 suffix deploys with debuts live.
+    legs = [_committed(return_move), deploy]
+    has_suppress = False
+    if sep:
+        suppress = parse_action("これにより登場した" + suppress_text)
+        if isinstance(suppress, dict) and suppress.get("action") == "suppress_ability_trigger":
+            suppress["group_names"] = groups
+            legs.append(suppress)
+            has_suppress = True
+    on_accept = make_sequential({}, legs)
+    extra = {"suppress_debut_ability": True} if has_suppress else {}
+    return make_conditional_on_optional(text, return_move, on_accept, **extra)
 
 
 # P4: named priority bands. Registration priority = band base + 10*index,
@@ -12922,7 +12947,7 @@ _EFFECT_FRONT_PRIORITY = [
     # generic move / restriction / activate_ability rules.
     EffectPattern(action="custom", handler=_try_start_ability_lock),
     EffectPattern(action="custom", handler=_try_energy_under_each_of_two_hosts),
-    EffectPattern(action="custom", handler=_try_bp8_energy_return_then_draw),
+    EffectPattern(action="custom", handler=_try_energy_return_then_draw),
     # ver.1.09 (PL!-bp8-020-L): a two-step 「Aする。そうしたとき、Bする」 whose
     # first leg the generic change_state rule collapses into a condition gate,
     # losing both the named character and the conditional second leg.
@@ -12935,9 +12960,9 @@ _EFFECT_FRONT_PRIORITY = [
     # handlers must precede `_try_conditional` (p=57), `_try_shi_sequential`
     # (p=53) and `_try_implicit_sequential` (p=56), which would otherwise drop
     # the printed legs. Guards are exact printed phrases, so narrowest-first.
-    EffectPattern(action="custom", handler=_try_bp8_live_return_then_discard_then_score),
+    EffectPattern(action="custom", handler=_try_self_live_return_then_discard_then_score),
     EffectPattern(action="custom", handler=_try_opponent_draw_choice),
-    EffectPattern(action="custom", handler=_try_bp8_return_member_deploy_same_cost),
+    EffectPattern(action="custom", handler=_try_return_member_deploy_same_cost),
     # Ahead of every move handler: it owns a TWO-leg sentence the single-move
     # rules would otherwise claim, keeping the second leg and losing the first.
     EffectPattern(action="custom", handler=_try_two_step_zone_move),
