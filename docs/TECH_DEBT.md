@@ -564,7 +564,13 @@ that session's; left alone after dedupe.
   chain, Seras start-ability lock, LL joint copy sources, Ayumu
   energy-under distribution) extracted verbatim to
   `ver109_bp08_sections5_9_test.rs` (deps: only `setup()` duplicated).
-  ver109 now 458 lines — sections 1–4 remain.
+  ver109 now 458 lines. Same day: sections 2–4 (270 lines: Koton
+  cannot-play gate, Snow halation orange blade-heart grant, Umihare
+  success-zone score-reference bonus) extracted verbatim to
+  `ver109_bp08_sections2_4_test.rs` (deps: `setup()`/`dollchestra_member` +
+  KOTON/SNOW_HALATION/UMIHARE/DOLLCHESTRA_VANILLA consts duplicated;
+  orphans removed from ver109 head). ver109 now 174 lines — section 1
+  (the file's namesake four-effect suite) remains.
 
 ### T7. Reveal/yell state fabricated instead of driven
 
