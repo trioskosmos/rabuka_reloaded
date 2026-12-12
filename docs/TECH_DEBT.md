@@ -540,8 +540,12 @@ that session's; left alone after dedupe.
   duplicated, no reverse deps); ver109 now 3,792 lines, and its orphaned
   local W7 const block + `w7_drain`/`w7_pay_hand_cost` copies (unused since
   the bp08_sections split; six of them re-orphaned by this extraction) were
-  deleted — test warnings 79→51. Remaining mega-file: ver109 head sections
-  (~3,790 lines).
+  deleted — test warnings 79→51. Same day: sections 38–42 (747 lines:
+  Eri/Rin leave-stage offers, Eri live-start gates, Rin waitroom cost,
+  Ranju/Karin/Hime) extracted verbatim to `ver109_bp08_wave9_test.rs`
+  (deps measured: only `setup()`/`FILLER` from the head, duplicated; no
+  reverse deps; orphaned `Choice` import removed from ver109). ver109 now
+  2,931 lines. Suite unchanged (5977).
 
 ### T7. Reveal/yell state fabricated instead of driven
 
