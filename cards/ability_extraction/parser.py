@@ -17090,6 +17090,44 @@ def _fix_conditional_on_result(eff, t):
     _visit_single_member_pick(eff)
     _insert_implicit_single_member_cost_pick(eff)
 
+    # Former corpus pass `_fix_member_with_energy_under_per_unit`:
+    # 「エネルギーカードが下にある…メンバー1人につき」 counts MEMBERS HOLDING an
+    # energy card — a unit no existing `per_unit_type` expressed. It parsed to
+    # `per_unit_type: "member"` plus `card_type: "energy_card"` (the drawn
+    # cards' filter) — retag here, where the unit is set, and drop both
+    # misleading fields. Narrow on purpose: requires 「エネルギーカードが
+    # 下にある」 AND 「人につき」 in the same ability text; the other cards
+    # printing 「エネルギーカードが下にある」 use it as a CONDITION and must
+    # not be touched. (A pure parse-handler fold is not possible here:
+    # `card_type` is stamped by `_per_unit_filters` after
+    # `_per_unit_count_type`, and the gain `location` even later.)
+    if "エネルギーカードが下にある" in (t or "") and "人につき" in (t or ""):
+
+        def _visit_energy_under(node):
+            if isinstance(node, dict):
+                # `per_unit_type` still holds the PRINTED counter at this
+                # point (`"人"` here, normalised to `"member"` by a later
+                # pass), so the guard must not name the engine's spelling —
+                # the text anchor plus `card_type: "energy_card"` already
+                # pin this to the one clause shape that exists in the corpus.
+                if node.get("per_unit") and node.get("card_type") == "energy_card":
+                    node["per_unit_type"] = "member_with_energy_under"
+                    # The card_type was the UNIT's filter, never the drawn card's.
+                    node.pop("card_type", None)
+                    # On a GAIN the clause's 「自分のステージにいる」 also lands
+                    # as a `location`, and `calculate_gain_multiplier` prefers
+                    # `location` over `per_unit_type` (優木せつ菜). Drop it
+                    # here, where the unit is retagged, so the printed unit wins.
+                    if node.get("action") == "gain_resource":
+                        node.pop("location", None)
+                for value in node.values():
+                    _visit_energy_under(value)
+            elif isinstance(node, list):
+                for item in node:
+                    _visit_energy_under(item)
+
+        _visit_energy_under(eff)
+
 
 def _fix_conditional_on_result_pass(ability, eff, t):
     """_repair_corpus entry with the uniform (ability, effect, text) signature."""
@@ -17168,55 +17206,6 @@ def _fix_selected_vs_self_or_gate(ability, eff, t):
                 "text": node.get("text"),
                 "conditions": [cond, blade_cond],
             }
-
-
-def _fix_member_with_energy_under_per_unit(ability, eff, t):
-    """「エネルギーカードが下にある…メンバー1人につき」 counts MEMBERS HOLDING an
-    energy card — a unit no existing `per_unit_type` expressed.
-
-    PL!N-bp8-025-L 虹色Passions！ prints 「自分のステージにいるエネルギーカードが
-    下にある『虹ヶ咲』のメンバー1人につき、カードを1枚引く」. It parsed to
-    `per_unit_type: "member"` **plus** `card_type: "energy_card"`, and both halves
-    are wrong in opposite directions: `member` counts every staged member and
-    ignores the stack entirely, while `card_type` is read by the draw path as a
-    filter on the cards BEING DRAWN — so the effect would draw only energy cards
-    when the printed text draws any card.
-
-    Narrow on purpose: requires 「エネルギーカードが下にある」 AND 「人につき」 in
-    the same ability text. The other three cards that print 「エネルギーカードが
-    下にある」 use it as a CONDITION (「…メンバーがいる場合」, PL!N-bp5-013-N /
-    PL!N-bp8-007-*) and must not be touched.
-    """
-    text = t or ""
-    if "エネルギーカードが下にある" not in text or "人につき" not in text:
-        return
-
-    def visit(node):
-        if isinstance(node, dict):
-            # `per_unit_type` still holds the PRINTED counter at this point
-            # (`"人"` here, normalised to `"member"` by a later pass), so the
-            # guard must not name the engine's spelling — the text anchor plus
-            # `card_type: "energy_card"` already pin this to the one clause
-            # shape that exists in the corpus.
-            if node.get("per_unit") and node.get("card_type") == "energy_card":
-                node["per_unit_type"] = "member_with_energy_under"
-                # The card_type was the UNIT's filter, never the drawn card's.
-                node.pop("card_type", None)
-                # P2 fold (formerly `_fix_bp8_energy_under_gain_not_location`):
-                # on a GAIN the clause's 「自分のステージにいる」 also lands as a
-                # `location`, and `calculate_gain_multiplier` prefers
-                # `location` over `per_unit_type`, replacing the energy-under
-                # tally with a plain stage-member count (優木せつ菜). Drop it
-                # here, where the unit is retagged, so the printed unit wins.
-                if node.get("action") == "gain_resource":
-                    node.pop("location", None)
-            for value in node.values():
-                visit(value)
-        elif isinstance(node, list):
-            for item in node:
-                visit(item)
-
-    visit(eff)
 
 
 # ---------------------------------------------------------------------------
@@ -17635,7 +17624,6 @@ def _fix_different_name_selected_exclusion(ability, eff, t):
 _CORPUS_FIXES = (
     _fix_conditional_on_result_pass,
     _fix_selected_vs_self_or_gate,
-    _fix_member_with_energy_under_per_unit,
     _fix_revealed_to_bottom_then_look,
     _fix_bp8_hime_two_options,
     _fix_bp8_rina_live_start_two_legs,
