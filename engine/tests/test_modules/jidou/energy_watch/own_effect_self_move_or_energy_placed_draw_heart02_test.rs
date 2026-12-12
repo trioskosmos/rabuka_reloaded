@@ -502,7 +502,7 @@ fn own_move_or_energy_draw_heart02_turn_two_limit_resets() {
     game.state.position_change_events.clear();
     game.state.position_change_occurred_this_turn = false;
     game.state.cards_moved_this_turn.clear();
-    game.state.turn_area_movements.clear();
+    game.state.clear_turn_area_movements();
 
     // Increment turn to reset use_limit
     game.state.turn_number += 1;

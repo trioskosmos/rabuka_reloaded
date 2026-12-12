@@ -141,7 +141,7 @@ impl<'a> ConditionContext<'a> {
                 let player = self.resolve_condition_player(target);
                 let card_db = &self.game_state.card_database;
                 let groups = condition.get_group_names().unwrap();
-                return self.game_state.turn_area_movements.iter().any(|m| {
+                return self.game_state.turn_area_movements().any(|m| {
                     m.moved_card_id == activating_card_id
                         && m.effect_only
                         && m.cause_player_id == player.id.as_str()

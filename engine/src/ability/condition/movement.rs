@@ -64,6 +64,28 @@ impl<'a> ConditionContext<'a> {
             .and_then(|entries| entries.iter().rev().find(|m| m.card_id == cid).copied())
     }
 
+    /// E1: THE preceding-moved pool resolution, shared by every
+    /// `preceding_moved` reader (this file's legacy branch, `moved_card_pool`
+    /// in card.rs, and the card_count preceding-moved count). Was hand-copied
+    /// in three places with one divergence: when BOTH the enqueue snapshot
+    /// and the global batch were present, card.rs/card_count.rs preferred the
+    /// global while this file preferred the snapshot. The snapshot wins —
+    /// it is the batch that ENQUEUED this entry; the global may already
+    /// describe a later batch (two watchers on one mill: the first watcher's
+    /// return overwrites the global before the second resolves — the same
+    /// hazard `moved_fact` above documents).
+    pub(crate) fn preceding_moved_pool(&self) -> SmallVec<[i16; 8]> {
+        if !self.moved_cards.is_empty() {
+            return self.moved_cards.iter().copied().collect();
+        }
+        let enqueued = self.game_state.entry_trigger_moved_cards();
+        let global = self.game_state.recently_moved_cards.clone();
+        match &enqueued {
+            Some(ev) if !ev.is_empty() => ev.iter().copied().collect(),
+            _ => global.map_or_else(SmallVec::new, |g| g.iter().copied().collect()),
+        }
+    }
+
     pub(crate) fn resolve_moved_cards_source(
         &self,
         condition: &Condition,
@@ -160,20 +182,8 @@ impl<'a> ConditionContext<'a> {
             } else {
                 SmallVec::new()
             }
-        } else if self.moved_cards.is_empty() {
-            let enqueued = self.game_state.entry_trigger_moved_cards();
-            let global = self.game_state.recently_moved_cards.clone();
-            if let Some(ev) = &enqueued {
-                if !ev.is_empty() {
-                    ev.iter().copied().collect()
-                } else {
-                    global.map_or_else(SmallVec::new, |g| g.iter().copied().collect())
-                }
-            } else {
-                global.map_or_else(SmallVec::new, |g| g.iter().copied().collect())
-            }
         } else {
-            self.moved_cards.iter().copied().collect()
+            self.preceding_moved_pool()
         };
         // When self_target, restrict to the activating card only —
         // don't check ALL moved cards. Applies to all source formats.
@@ -957,7 +967,7 @@ impl<'a> ConditionContext<'a> {
             .map(|e| e.snapshot_movements.iter().any(|m| matches(m)))
             .unwrap_or(false);
         let batch = gs.batch_movements.iter().any(|m| matches(m));
-        let turn = gs.turn_area_movements.iter().any(|m| matches(m));
+        let turn = gs.turn_area_movements().any(|m| matches(m));
         let verdict = snapshot || batch || turn;
         log::debug!(
             "[REVEALED_MOVE] player={} revealed={:?} snapshot={} batch={} turn={} verdict={}",
@@ -1016,7 +1026,7 @@ impl<'a> ConditionContext<'a> {
                                     .as_ref()
                                     .is_some_and(|v| v.contains(&cid)))
                     };
-                    self.game_state.turn_area_movements.iter().any(|m| {
+                    self.game_state.turn_area_movements().any(|m| {
                         self.activating_card_id == Some(m.moved_card_id)
                             && m.effect_only
                             && in_current_batch(m.moved_card_id)
@@ -1056,8 +1066,8 @@ impl<'a> ConditionContext<'a> {
                     self.game_state.entry_snapshot_last_area_move_by_player();
 
                 // Sources: position_change_events (batch-scoped, from position
-                // change executors) + turn_area_movements (turn-scoped, from
-                // push_movement_event) with a batch-scoped guard using the
+                // change executors) + turn_area_movements() (turn-scoped derived
+                // view over turn_movements) with a batch-scoped guard using the
                 // event's moved_cards or recently_moved_cards.
                 // This prevents stale turn-scoped data from matching when
                 // the card did not actually move in the current batch.
@@ -1069,8 +1079,7 @@ impl<'a> ConditionContext<'a> {
                         .any(|e| e.moved_card_id == cid);
                     let in_tam = self
                         .game_state
-                        .turn_area_movements
-                        .iter()
+                        .turn_area_movements()
                         .any(|m| m.moved_card_id == cid);
                     let in_current_batch = self.moved_cards.contains(&cid)
                         || self

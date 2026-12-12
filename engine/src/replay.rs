@@ -73,7 +73,9 @@ pub fn observe(gs: &GameState) -> Result<Value, serde_json::Error> {
         "usage": usage,
         "batch_movements": serde_json::to_value(&gs.batch_movements)?,
         "turn_movements": serde_json::to_value(&gs.turn_movements)?,
-        "turn_area_movements": serde_json::to_value(&gs.turn_area_movements)?,
+        "turn_area_movements": serde_json::to_value(
+            &gs.turn_area_movements().collect::<Vec<_>>(),
+        )?,
         "depth_first_cutoff": gs.depth_first_cutoff,
         "rps": [gs.player1_rps_choice, gs.player2_rps_choice, gs.rps_winner],
         "observations": [

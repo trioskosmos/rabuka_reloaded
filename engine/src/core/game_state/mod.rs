@@ -394,9 +394,10 @@ pub struct GameState {
     /// cost/effect batch, what caused the move (cause_card_id), etc.
     /// recently_moved_cards/from_zone are synced from this vec.
     pub batch_movements: SmallVec<[MovementEvent; 4]>,
-    /// Turn-level record of stage-area-to-stage-area movements.
-    /// Used by conditions checking "this member has moved areas this turn".
-    pub turn_area_movements: SmallVec<[MovementEvent; 4]>,
+    /// Turn-level stage→stage movements are DERIVED from `turn_movements`
+    /// via [`GameState::turn_area_movements`] / `is_turn_area_move` (E1 field
+    /// deletion: it was a strict subset view — every entry was also pushed
+    /// to `turn_movements`, and both turned over in the same function).
     /// Turn-level record of ALL zone-to-zone movements.
     /// Accumulated across the entire turn (not cleared between ability batches).
     /// Used by movement conditions with source+destination zones
@@ -866,7 +867,6 @@ impl GameState {
              position_change_events: SmallVec::new(),
              batch_movements: SmallVec::new(),
 
-            turn_area_movements: SmallVec::new(),
             turn_movements: SmallVec::new(),
             movement_event_counter: 0,
             recently_state_changed: SmallVec::new(),
@@ -1218,9 +1218,30 @@ impl GameState {
         self.mods.last_under_move_host_ids.clear();
     }
 
-    /// Backward-compat: the card that last moved areas (from turn_area_movements).
+    /// E1: the one predicate defining a turn-area (stage→stage) movement.
+    /// Both the writer gate in `push_movement_event` and every reader derive
+    /// through this, so the derived view and the former field cannot drift.
+    pub(crate) fn is_turn_area_move(m: &MovementEvent) -> bool {
+        m.source_zone == crate::types::ZoneId::Stage
+            && m.dest_zone == crate::types::ZoneId::Stage
+    }
+
+    /// E1 derived view: this turn's stage→stage movements, filtered from
+    /// `turn_movements` (replaces the deleted `turn_area_movements` field —
+    /// same turn turnover via `clear_card_movement_tracking`).
+    pub fn turn_area_movements(&self) -> impl Iterator<Item = &MovementEvent> {
+        self.turn_movements.iter().filter(|m| Self::is_turn_area_move(m))
+    }
+
+    /// E1: clear only the derived stage→stage view (test turn-boundary
+    /// simulations); production turnover clears all of `turn_movements`.
+    pub fn clear_turn_area_movements(&mut self) {
+        self.turn_movements.retain(|m| !Self::is_turn_area_move(m));
+    }
+
+    /// Backward-compat: the card that last moved areas (derived view).
     pub fn last_area_move_card_id(&self) -> Option<i16> {
-        self.turn_area_movements.last().map(|m| m.moved_card_id)
+        self.turn_area_movements().last().map(|m| m.moved_card_id)
     }
     /// The member put into wait state last while paying the current ability
     /// cost (Q266 dynamic blade-limit reference: limit = its original blade
@@ -1230,7 +1251,7 @@ impl GameState {
     }
     /// Backward-compat: which player's effect caused the last area move.
     pub fn last_area_move_by_player(&self) -> Option<&str> {
-        self.turn_area_movements
+        self.turn_area_movements()
             .last()
             .map(|m| &*m.cause_player_id)
     }

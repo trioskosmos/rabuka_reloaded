@@ -207,7 +207,7 @@ fn chisato_previous_turn_move_no_bonus() {
     game.drain_auto_ability_choices();
     accept_swap_to(&mut game, "left");
 
-    game.state.turn_area_movements.clear();
+    game.state.clear_turn_area_movements();
     game.state.turn_number += 1;
 
     trigger_live_success(&mut game, chisato);
@@ -233,8 +233,7 @@ fn chisato_move_and_live_success_gives_score() {
 
     let has_move = game
         .state
-        .turn_area_movements
-        .iter()
+        .turn_area_movements()
         .any(|m| m.moved_card_id == chisato && m.effect_only && m.cause_player_id == "p1");
     assert!(
         has_move,

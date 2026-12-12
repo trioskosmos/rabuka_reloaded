@@ -1870,16 +1870,9 @@ pub(crate) fn card_matches_count_filters(
             .get_source()
             .is_some_and(super::is_moved_source)
         {
-            let moved_source: SmallVec<[i16; 8]> = if self.moved_cards.is_empty() {
-                let enqueued = self.game_state.entry_trigger_moved_cards();
-                let global = self.game_state.recently_moved_cards.clone();
-                match (&enqueued, &global) {
-                    (Some(ev), None) if !ev.is_empty() => ev.iter().copied().collect(),
-                    _ => global.map_or_else(SmallVec::new, |g| g.iter().copied().collect()),
-                }
-            } else {
-                self.moved_cards.iter().copied().collect()
-            };
+            // E1: shared resolution — entry snapshot wins over the global
+            // batch (this copy used to prefer global; see preceding_moved_pool).
+            let moved_source: SmallVec<[i16; 8]> = self.preceding_moved_pool();
             // Full filter, not just group + card_type. `count_group_cards_in_cards`
             // silently ignored `cost_limit` and `card_property`, so
             // 「それらの中にコスト9以上のブレードハートを持たない『虹ヶ咲』の

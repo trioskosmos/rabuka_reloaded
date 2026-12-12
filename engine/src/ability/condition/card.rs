@@ -253,15 +253,11 @@ impl<'a> ConditionContext<'a> {
     /// batch loop clears the global lists before the other seat's queue
     /// resolves, so for those the snapshot is the only surviving evidence.
     pub(crate) fn moved_card_pool(&self) -> SmallVec<[i16; 8]> {
-        if !self.moved_cards.is_empty() {
-            return self.moved_cards.iter().copied().collect();
-        }
-        let enqueued = self.game_state.entry_trigger_moved_cards();
-        let global = self.game_state.recently_moved_cards.clone();
-        match (&enqueued, &global) {
-            (Some(ev), None) if !ev.is_empty() => ev.iter().copied().collect(),
-            _ => global.map_or_else(SmallVec::new, |g| g.iter().copied().collect()),
-        }
+        // E1: delegates to the one shared resolution (movement.rs
+        // `preceding_moved_pool`). This copy used to prefer the GLOBAL batch
+        // over the enqueue snapshot when both were present — the opposite of
+        // movement.rs — so the same batch read differently per condition type.
+        self.preceding_moved_pool()
     }
 
     /// Hearts of one colour on the stage, restricted to a named slot.

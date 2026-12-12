@@ -170,8 +170,7 @@ fn position_change_triggered_grant_blade_to_moved_members() {
     // Verify turn_area_movements has both seira cards
     let area_moved_ids: std::collections::HashSet<i16> = game
         .state
-        .turn_area_movements
-        .iter()
+        .turn_area_movements()
         .map(|m| m.moved_card_id)
         .collect();
     assert!(

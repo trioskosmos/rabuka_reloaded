@@ -286,7 +286,7 @@ modified.destination = Some(Zone::from_source_str(dest));
                 // Record the same movement evidence the executor swap
                 // paths record (position.rs swap: events BEFORE the
                 // movement trigger scan): PositionChangeEvents plus
-                // push_movement_event_typed (turn_area_movements etc.).
+                // push_movement_event_typed (turn_movements/derived area view etc.).
                 // Without either, area-move watchers on the MOVED
                 // member (idx542 Ria moved by Dia's debut) never fire —
                 // pce_match and tm_match both read these lists.

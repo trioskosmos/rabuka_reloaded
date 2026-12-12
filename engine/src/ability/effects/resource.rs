@@ -874,8 +874,7 @@ pub(crate) fn execute_gain_surplus_heart(
                 .collect()
         } else if effect.timing_condition_any() == Some("moved_this_turn") {
             let area_moved_ids: HashSet<i16> = gs
-                .turn_area_movements
-                .iter()
+                .turn_area_movements()
                 .map(|m| m.moved_card_id)
                 .collect();
             let p = gs.resolve_target_player(target);
@@ -886,8 +885,8 @@ pub(crate) fn execute_gain_surplus_heart(
                     if cid == -1 {
                         return false;
                     }
-                    // Prefer turn_area_movements (precise area-move tracking),
-                    // fall back to cards_moved_this_turn for backward compat.
+                    // Prefer the derived turn-area view (precise area-move
+                    // tracking), fall back to cards_moved_this_turn for compat.
                     if !area_moved_ids.is_empty() {
                         area_moved_ids.contains(&cid)
                     } else {

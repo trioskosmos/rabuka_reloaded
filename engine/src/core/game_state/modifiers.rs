@@ -2848,9 +2848,8 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         self.movement_event_counter = self.movement_event_counter.wrapping_add(1);
         // `cause_player_id` is the larger per-movement allocation, not
         // `recently_moved_from_zone`: it is a `String`, and the event built here is
-        // cloned twice below (batch_movements, turn_movements) plus once more for
-        // turn_area_movements, so each movement allocates and frees that player id
-        // three or four times. The clones would be free if the field were the
+        // cloned twice below (batch_movements, turn_movements), so each movement
+        // allocates and frees that player id two or three times. The clones would be free if the field were the
         // codebase's existing `compat::ArcStr`, which is refcounted - the `==`
         // comparisons and the two `.as_str()` readers already work unchanged.
         //
@@ -2882,9 +2881,9 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 }),
             cause_card_id,
             // `ArcStr`, not `String`. This runs once per card movement and the event built here is
-        // cloned into `batch_movements` and `turn_movements` (plus `turn_area_movements` for
-        // a position change), so a `String` field allocated and freed that player id three
-        // or four times per movement. `ArcStr` makes every one of those a refcount bump.
+        // cloned into `batch_movements` and `turn_movements`, so a `String` field
+        // allocated and freed that player id two or three times per movement.
+        // `ArcStr` makes every one of those a refcount bump.
         // `ArcStr` already has `From<&str>`, `PartialEq<&str>`, `AsRef<str>` and `Display`,
         // so the comparisons and the two `.as_str()` readers are unchanged.
         cause_player_id: cause_player_id.into(),
@@ -2919,8 +2918,10 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         if self.recently_moved_from_zone.as_deref() != Some(source_zone) {
             self.recently_moved_from_zone = Some(source_zone.to_string());
         }
-        // Track turn-level area movement (stage-area-to-stage-area)
-        let is_area_move = source_zone == "stage" && dest_zone == "stage";
+        // Track turn-level area movement (stage-area-to-stage-area). E1: no
+        // separate vec anymore — the derived view filters turn_movements
+        // (already pushed above) through the same typed predicate.
+        let is_area_move = Self::is_turn_area_move(&event);
         if is_area_move {
             log::debug!(
                 "[AREA_MOVE_RECORDED] card={} cause={} owner_p1={} owner_p2={}",
@@ -2929,7 +2930,6 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 self.player1.contains_card(moved_card_id),
                 self.player2.contains_card(moved_card_id)
             );
-            self.turn_area_movements.push(event.clone());
             self.position_change_occurred_this_turn = true;
             self.emit_event(super::GameEvent::AreaMoved {
                 card_id: moved_card_id,
@@ -3160,7 +3160,8 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         // different zone could never match. The C port clears it
         // (`engine_c_wip/src/core/tracking.c`); Rust never did.
         self.card_appearance_source.clear();
-        self.turn_area_movements.clear();
+        // E1: turn_area_movements was derived from turn_movements and turned
+        // over with it (cleared above) — no separate clear needed.
         // 「このターン中にバトンタッチして登場した…」 spans BOTH players'
         // main phases in the round. It was cleared in reset_keyword_tracking,
         // which runs at every Active-phase entry, so first-attacker arrivals

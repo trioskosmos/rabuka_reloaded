@@ -420,7 +420,7 @@ impl GameState {
         {
             mask |= WatchMask::BATON_TOUCH;
         }
-        if !self.turn_area_movements.is_empty()
+        if self.turn_area_movements().next().is_some()
             || !self.cards_moved_this_turn.is_empty()
             || !moved_cards.is_empty()
         {
@@ -487,10 +487,10 @@ impl GameState {
         {
             return false;
         }
-        self.turn_area_movements
+        self.turn_movements
             .iter()
             .rev()
-            .find(|m| m.moved_card_id == card_id)
+            .find(|m| Self::is_turn_area_move(m) && m.moved_card_id == card_id)
             .is_some_and(|rec| rec.cause_player_id != player_id)
     }
 
