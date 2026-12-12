@@ -54,6 +54,7 @@ fn drain_paying(game: &mut TestGame) {
 // the arriving member gains 2 blades until live end.
 //
 /// @covers PL!SP-PR-034 trigger = 自動
+/// @covers PL!N-PR-038 trigger = 自動
 // ---------------------------------------------------------------------------
 
 #[test]

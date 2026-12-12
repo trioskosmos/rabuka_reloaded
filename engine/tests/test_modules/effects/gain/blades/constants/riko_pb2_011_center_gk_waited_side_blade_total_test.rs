@@ -179,7 +179,7 @@ fn riko_pb2_011_off_center_grants_nothing() {
 }
 
 #[test]
-fn riko_pb2_011_empty_live_zone_grants_vacuously() {
+fn riko_pb2_011_empty_live_zone_still_grants() {
     let mut game = TestGame::new(load_real_database());
     // Settled repo reading: the universal is vacuously true over an
     // empty pool (pb2-024 empty-stage and pb2-037-L empty-reveal pins).

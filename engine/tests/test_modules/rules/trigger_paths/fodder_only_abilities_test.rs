@@ -454,7 +454,7 @@ fn sp_bp7_028_live_success_mixed_reveal_scores_nothing() {
 }
 
 #[test]
-fn sp_bp7_028_live_success_empty_reveal_scores_vacuously() {
+fn sp_bp7_028_live_success_empty_reveal_still_scores() {
     // No yell reveal at all: the universal is vacuously true over an
     // empty pool — the repo's settled reading for 「すべて」/「〜のみ」
     // (pb2-024 empty-stage and pb2-037-L empty-reveal pins).
