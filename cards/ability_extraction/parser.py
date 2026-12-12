@@ -17323,20 +17323,24 @@ def _fix_member_with_energy_under_per_unit(ability, eff, t):
 # ---------------------------------------------------------------------------
 
 
-def _fix_bp8_reveal_to_bottom_then_look(ability, eff, t):
-    """小泉花陽: the revealed COST card goes to the deck bottom, then look 5.
+def _fix_revealed_to_bottom_then_look(ability, eff, t):
+    """The revealed COST card goes to the deck bottom, then look N.
 
-    The generic rule fused 「これにより公開したカードを…一番下に置く」 into
-    the look_action as ``move_cards { deck_top → deck_bottom }``. The engine
-    expands look_and_select into its look_action + select_action steps, so
-    those five looked-at cards were physically reordered and the select saw
-    an empty ``looked_at`` pool. Split into an explicit ``selected_cards →
-    deck_bottom`` move followed by a plain ``look_at`` + the shipped select.
+    Shape-generic (promoted from the bp8 one-off
+    `_fix_bp8_reveal_to_bottom_then_look`, P5): the generic rule fused
+    「これにより公開したカードを…一番下に置く」 into the look_action as
+    ``move_cards { deck_top → deck_bottom }``. The engine expands
+    look_and_select into its look_action + select_action steps, so those
+    looked-at cards were physically reordered and the select saw an empty
+    ``looked_at`` pool. Split into an explicit ``selected_cards →
+    deck_bottom`` move followed by a plain ``look_at`` + the shipped
+    select. The look count is read from the fused look_action (the old
+    bp8 guard's 「5枚見る」 text needle was the only card-specific part).
     """
     text = t or ""
     if "これにより公開したカードを自分のデッキの一番下に置く" not in text:
         return
-    if "5枚見る" not in text or not isinstance(eff, dict):
+    if not isinstance(eff, dict):
         return
     if eff.get("action") != "look_and_select":
         return
@@ -17371,7 +17375,7 @@ def _fix_bp8_reveal_to_bottom_then_look(ability, eff, t):
     follow.update(tail)
     eff.clear()
     eff["action"] = "sequential"
-    eff["text"] = "これにより公開したカードをデッキの一番下に置く。その後、自分のデッキの上からカードを5枚見る"
+    eff["text"] = f"これにより公開したカードをデッキの一番下に置く。その後、自分のデッキの上からカードを{look_n}枚見る"
     eff["actions"] = [move, follow]
 
 
@@ -17554,11 +17558,13 @@ def _fix_bp8_nico_superlative(ability, eff, t):
     eff["text"] = f"{hearts}。その後、{blades}、{costs}についても同じことを行う"
 
 
-def _fix_bp8_dress_code_intersection(ability, eff, t):
-    """Dress Code: 「含まれるハートの色1つにつき」 is a set intersection.
+def _fix_included_heart_colors_intersection(ability, eff, t):
+    """「含まれるハートの色1つにつき」 is a set intersection.
 
-    The `つ → paid_energy` alias made the reduction count energy cards, and
-    the `location_condition{all:true}` had no colour-inclusion meaning.
+    Shape-generic (promoted from the bp8 one-off
+    `_fix_bp8_dress_code_intersection`, P5). The `つ → paid_energy` alias
+    made the reduction count energy cards, and the
+    `location_condition{all:true}` had no colour-inclusion meaning.
     Gate on the moved member's colour set being a subset of the stage set and
     count the included colours as the per-unit.
     """
@@ -17651,14 +17657,17 @@ def _fix_bp8_solitude_rain_recolour(ability, eff, t):
     eff["actions"] = [primary, transform, score]
 
 
-def _fix_bp8_setsuna_chosen_colour_absence(ability, eff, t):
-    """優木せつ菜: 「それらのメンバーが持つハートの中にその色のハートがない場合」.
+def _fix_chosen_colour_absence_gate(ability, eff, t):
+    """「それらのメンバーが持つハートの中にその色のハートがない場合」.
 
-    The chosen colour is produced at runtime by `specify_heart_color`, so the
-    generic negation came out as a colourless "no members on stage" gate —
-    permanently false next to the printed 3-or-more members. Tag the arm with
+    Shape-generic (promoted from the bp8 one-off
+    `_fix_bp8_setsuna_chosen_colour_absence`, P5). The chosen colour is
+    produced at runtime by `specify_heart_color`, so the generic negation
+    came out as a colourless "no members on stage" gate — permanently
+    false next to the printed 3-or-more members. Tag the arm with
     `no_heart_color_from_choice`; the gain_resource leg already picks the
-    chosen colour up from `conditional_choice`.
+    chosen colour up from `conditional_choice`. The group bound is read
+    from the arm being replaced (the old pass hardcoded it).
     """
     text = t or ""
     if "それらのメンバーが持つハートの中にその色のハートがない場合" not in text:
@@ -17681,7 +17690,7 @@ def _fix_bp8_setsuna_chosen_colour_absence(ability, eff, t):
         "target": "self",
         "location": "stage",
         "card_type": "member_card",
-        "group_names": ["虹ヶ咲"],
+        "group_names": arms[1].get("group_names", ["虹ヶ咲"]),
         "count": 1,
         "operator": ">=",
         "no_heart_color_from_choice": True,
@@ -17763,14 +17772,14 @@ _CORPUS_FIXES = (
     _fix_cost_waited_delayed_restriction,
     _fix_single_member_cost_pick_without_target,
     _fix_member_with_energy_under_per_unit,
-    _fix_bp8_reveal_to_bottom_then_look,
+    _fix_revealed_to_bottom_then_look,
     _fix_bp8_hime_two_options,
     _fix_bp8_rina_live_start_two_legs,
     _fix_different_name_selected_exclusion,
     _fix_bp8_nico_superlative,
-    _fix_bp8_setsuna_chosen_colour_absence,
+    _fix_chosen_colour_absence_gate,
     _fix_bp8_solitude_rain_recolour,
-    _fix_bp8_dress_code_intersection,
+    _fix_included_heart_colors_intersection,
 )
 
 
