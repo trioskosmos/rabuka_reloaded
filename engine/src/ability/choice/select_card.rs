@@ -54,8 +54,18 @@ impl super::resolver::AbilityResolver {
 
         let card_db = gs.card_database.clone();
         let validate_filter = choice.as_filter();
-        let mut validate_card =
-            |cid: i16| -> bool { validate_filter.matches(&card_db, cid, false) };
+        // E11/E2: selection validation reads EFFECTIVE cost like the other
+        // condition-context paths. The closure cannot borrow `gs.mods`
+        // (handlers take `&mut gs`), so snapshot the one map
+        // `effective_cost` reads — usually empty, so this is ~free.
+        let cost_mods_snapshot = {
+            let mut m = crate::core::game_modifiers::GameModifiers::default();
+            m.cost_modifiers = gs.mods.cost_modifiers.clone();
+            m
+        };
+        let mut validate_card = |cid: i16| -> bool {
+            validate_filter.matches_with_mods(&card_db, cid, false, Some(&cost_mods_snapshot))
+        };
 
         self.consume_deferred_gate(gs, indices);
 

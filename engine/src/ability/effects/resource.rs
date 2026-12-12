@@ -894,6 +894,31 @@ pub(crate) fn execute_gain_surplus_heart(
         Ok(())
     }
 
+    /// Whether this gain-resource effect targets ALL matching cards
+    /// (E6 extraction from `execute_gain_resource`): the `all` flag, or a
+    /// member-targeting clause with no source/count/exclude limits.
+    fn gain_is_all_targets(effect: &AbilityEffect, is_self_target: bool) -> bool {
+        effect.all_any().unwrap_or(false)
+            || (effect.source_any().is_none()
+                && effect.card_type_any() == Some(&crate::card::CardType::Member)
+                && matches!(
+                    effect.target_name_player(),
+                    Some(TargetPlayer::Self_) | Some(TargetPlayer::Opponent)
+                )
+                && !is_self_target
+                && effect.exclude_self_any().is_none()
+                && effect.target_count_any().is_none())
+            // Also detect "all members" when the effect has no target_count limit
+            // and targets "self"/"opponent" members (e.g. "自分のステージにいるメンバーは")
+            || (effect.card_type_any() == Some(&crate::card::CardType::Member)
+                && matches!(
+                    effect.target_name_player(),
+                    Some(TargetPlayer::Self_) | Some(TargetPlayer::Opponent)
+                )
+                && effect.target_count_any().is_none()
+                && effect.distinct_any().is_none())
+    }
+
     pub fn execute_gain_resource(
         &mut self,
         gs: &mut GameState,
@@ -944,25 +969,7 @@ pub(crate) fn execute_gain_surplus_heart(
         let card_db = self.card_db();
         let is_self_target = effect.is_self_target();
         let last_discard_count = gs.mods.last_cost_discard_count;
-        let is_all = effect.all_any().unwrap_or(false)
-            || (effect.source_any().is_none()
-                && effect.card_type_any() == Some(&crate::card::CardType::Member)
-                && matches!(
-                    effect.target_name_player(),
-                    Some(TargetPlayer::Self_) | Some(TargetPlayer::Opponent)
-                )
-                && !is_self_target
-                && effect.exclude_self_any().is_none()
-                && effect.target_count_any().is_none())
-            // Also detect "all members" when the effect has no target_count limit
-            // and targets "self"/"opponent" members (e.g. "自分のステージにいるメンバーは")
-            || (effect.card_type_any() == Some(&crate::card::CardType::Member)
-                && matches!(
-                    effect.target_name_player(),
-                    Some(TargetPlayer::Self_) | Some(TargetPlayer::Opponent)
-                )
-                && effect.target_count_any().is_none()
-                && effect.distinct_any().is_none());
+        let is_all = Self::gain_is_all_targets(effect, is_self_target);
 
         if resource == "surplus_heart" {
             return self.execute_gain_surplus_heart(
