@@ -523,12 +523,14 @@ that session's; left alone after dedupe.
   3,966 / 66; several more >1,000 lines.
 - Cost: slow fault localisation, merge friction, in-file copy drift.
 - Fix: **M–L** (split by card/wave; mechanical under the single `run_all` crate).
-- **Status 2026-12-13:** re-measured (ver109_bp08_test.rs now 5,127 lines;
-  wave11/sections splits already extracted). Wave-10 tail (lines 4551–EOF,
-  577 lines, 23 local fns) measured extraction-ready: depends only on
-  `setup()` + `FILLER`/`W10_TOMODACHI`/`W7_HASU_LIVE_3`/`W7_MUS_LIVE` from the
-  head. Not executed this session (block move via exact-string edits too
-  transcription-heavy to do safely inline); remains the sized next step.
+- **Status 2026-12-13:** re-measured (ver109_bp08_test.rs was 5,127 lines;
+  wave11/sections splits already extracted). Wave-10 tail executed same day:
+  lines 4551–EOF (577 lines, sections 50–53) moved verbatim to
+  `ver109_bp08_wave10_test.rs` with its `setup()`/`FILLER`/`W10_TOMODACHI`/
+  `W7_HASU_LIVE_3`/`W7_MUS_LIVE` dependencies duplicated; ver109 now 4,550
+  lines (its orphaned `TurnEngine` import removed). Suite unchanged (5977).
+  Remaining mega-files: ver109 head sections, real_card_phase_walkthrough
+  (3,518 lines).
 
 ### T7. Reveal/yell state fabricated instead of driven
 
