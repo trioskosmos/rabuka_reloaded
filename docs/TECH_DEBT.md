@@ -577,7 +577,7 @@ that session's; left alone after dedupe.
   sections5_9,sections10_18,sections19_24,sections26_37,wave9,wave10,
   wave10_first}_test.rs` + `bp08_sections/` + `ver109_bp08_stay_test.rs`.
   Inventory `--check` after the rename: no new ratchet failures (only the
-  foreign uncommitted soft guard in `live_success_rules_test.rs`).
+  foreign uncommitted soft guard in `live_success_rules_test.rs`). Same day: `real_card_phase_walkthrough_and_ability_suite_test.rs` tail (lines 2155–EOF, 775 lines: You Q186/Q129/LiveStart, Bella, LovePeace, Hareruya, Wien, turn-limit — 14 tests) extracted verbatim (line-identical probe) to `real_card_phase_walkthrough_you_onward_test.rs` (deps: `advance_to_live_card_set_p1`/`advance_to_live_start` duplicated). Source now 2,155 lines. Suite unchanged (5987).
 
 ### T7. Reveal/yell state fabricated instead of driven
 
