@@ -981,6 +981,20 @@ eligible candidate auto-recovers without a prompt, traced
 CardMoved Discard->Hand. Suite 5624/0; inventory llcg-WIP-free;
 certification 151/1097, pack 87/135.
 
+**Cycle 137 result (2026-12-12):** PBLS02 QA batch idx1045-1049
+certified. Test-only batch (no engine/parser change; all five
+diag-verified working as printed). Behavioural tests: You
+pay-discard look5 take Aqours-no-blade-heart member (BH-Aqours and
+mu's group decoys both excluded, only match offered; skip-take and
+decline-cost negatives); Yoshiko yell watcher (live-in-reveals ->
+heart05x2, no-live negative, turn-1 limit); Ruby draw-then-bottom
+(drawn card among bottom options pins order); Wake up Challenger
+activate-all-cost≤4 (cost5/cost7 stay, opponent untouched); Heroes
+two independent legs each isolated both ways (Aqours-live draw,
+≥2 bladeless Aqours score). Suite 5829/0; inventory regenerated;
+registry entries 1045-1049 [OK] (--check mass invalidation
+pre-existing). Remaining PBLS02 queue: idx1050-1053.
+
 **Cycle 136 result (2026-12-12):** PBLS02 QA batch idx1039-1044
 certified. ENGINE BUGS fixed end-to-end (no parser/IR change):
 (a) pay_cost_move_cards pins spawn_context.target to the COST's

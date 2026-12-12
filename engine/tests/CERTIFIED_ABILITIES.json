@@ -3634,6 +3634,91 @@
       ],
       "certified_at": "2026-12-12",
       "note": "PBLS02 QA cycle136: Debut optional discard-1 -> look5 take1 live needing heart04 (heart04-less live not offered)"
+    },
+    "1045": {
+      "card_no": "PL!S-pb2-032-N",
+      "trigger": "登場",
+      "ir_hash": "f598afedc2cdc983d6dd575d43f52652a1935546a7f64adbebae95a6f66e8ef4",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/you_pb2_032_look_no_blade_heart_aqours_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle137: Debut optional discard-1 -> look5 take1 Aqours member WITHOUT blade heart (BH-Aqours and noBH-mus decoys both excluded, only match offered); skip-take and decline-cost negatives"
+    },
+    "1046": {
+      "card_no": "PL!S-pb2-033-N",
+      "trigger": "自動",
+      "ir_hash": "2579950c894da6ea9d1d277f71ded8e64760786c20faaa26d9f0c8ced26e6d79",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/yell/yoshiko_pb2_033_yell_live_heart05_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle137: Auto turn1 yell watcher live-in-reveals -> heart05x2 live_end; no-live negative + turn-limit"
+    },
+    "1047": {
+      "card_no": "PL!S-pb2-036-N",
+      "trigger": "ライブ成功時",
+      "ir_hash": "91c48c3bac2d68f46ae1f6ea3c6e705bfc088aa8291297cdb1d8eba990aa98b0",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/draw/flat/ruby_pb2_036_draw_then_bottom_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle137: LiveSuccess draw1 (deck top identity) then bottom chosen hand card (drawn card among bottom options pins order)"
+    },
+    "1048": {
+      "card_no": "PL!S-pb2-037-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "3153f968133c139a1ba06cbf43fa930aa42b1df8e034164e019345631263fdc5",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/wait_activation/wake_challenger_pb2_037_activate_cost4_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle137: LiveStart activates ALL own cost<=4 members (cost4 in, cost5/cost7 stay wait, opponent untouched)"
+    },
+    "1049": {
+      "card_no": "PL!S-pb2-038-L",
+      "trigger": "ライブ成功時",
+      "ir_hash": "a699ddc08e2d1333fc2c588227f1100ba5cf236b1dcb73e0258b7d8a37becfef",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/per_card/heroes_pb2_038_two_leg_draw_score_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle137: LiveSuccess two independent legs (Aqours live in reveals -> draw1; >=2 bladeless Aqours members -> +1 score) each isolated and negative-paired"
     }
   }
 }
