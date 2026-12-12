@@ -569,8 +569,15 @@ that session's; left alone after dedupe.
   success-zone score-reference bonus) extracted verbatim to
   `ver109_bp08_sections2_4_test.rs` (deps: `setup()`/`dollchestra_member` +
   KOTON/SNOW_HALATION/UMIHARE/DOLLCHESTRA_VANILLA consts duplicated;
-  orphans removed from ver109 head). ver109 now 170 lines — section 1
-  (the file's namesake four-effect suite) remains.
+  orphans removed from ver109 head). ver109 now 170 lines. Same day:
+  section 1 extracted verbatim to `ver109_bp08_section1_test.rs`
+  (`setup()`/`AI_COST`/`FILLER` duplicated) and the now-empty
+  `ver109_bp08_test.rs` retired — the 5,127-line mega-file no longer
+  exists; its content lives in `ver109_bp08_{section1,sections2_4,
+  sections5_9,sections10_18,sections19_24,sections26_37,wave9,wave10,
+  wave10_first}_test.rs` + `bp08_sections/` + `ver109_bp08_stay_test.rs`.
+  Inventory `--check` after the rename: no new ratchet failures (only the
+  foreign uncommitted soft guard in `live_success_rules_test.rs`).
 
 ### T7. Reveal/yell state fabricated instead of driven
 
