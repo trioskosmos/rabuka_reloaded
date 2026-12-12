@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-13T02:59:00.560868",
+  "generated_at": "2026-12-13T03:02:29.670072",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "f0e774cc",
+  "engine_commit": "892dfee7",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {

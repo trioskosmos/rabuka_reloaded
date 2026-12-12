@@ -16995,6 +16995,101 @@ def _fix_conditional_on_result(eff, t):
                     node["max_repeats"] = cap
                     break
 
+    # Former corpus pass `_fix_distinct_cost_per_unit`:
+    # 「コストの異なるメンバーカード1枚につき」 counts DISTINCT COSTS, not cards.
+    # The generic per-unit pass emits a plain `under_member` tally, so three
+    # stacked cards sharing one cost were three units. `per_unit_aggregate`
+    # is the existing free-form aggregate field; `"distinct_cost"` = number
+    # of distinct effective costs. Anchor on BOTH the distinctness phrase
+    # and the under-member zone.
+    if "コストの異なる" in (t or "") and "下に置かれている" in (t or ""):
+        for node in iter_dict_nodes(eff):
+            if not node.get("per_unit"):
+                continue
+            if node.get("per_unit_type") != "under_member" and node.get("location") != "under_member":
+                continue
+            node["per_unit_aggregate"] = "distinct_cost"
+            # 「メンバーカード」 — a live/energy card stacked here has no cost
+            # and must never become a phantom unit.
+            node["card_type"] = "member_card"
+
+    # Former corpus pass `_fix_cost_waited_delayed_restriction`:
+    # 「これによりウェイトにしたメンバーは、次のターンのアクティブフェイズに
+    # アクティブしない」 is a RESTRICTION on the members the COST already
+    # waited — not a second wait. The clause splitter reads the anaphora as
+    # a fresh change_state target; rewrite that bogus pair into the single
+    # sibling restriction tagged anaphora=cost_waited. Anchored on BOTH the
+    # anaphora phrase and the delayed-restriction wording.
+    if "これによりウェイトにしたメンバー" in (t or "") and "アクティブフェイズにアクティブしない" in (t or ""):
+
+        def _rewrite_cost_waited(container):
+            for key in ("actions", "options"):
+                items = container.get(key)
+                if not isinstance(items, list):
+                    continue
+                for idx, node in enumerate(items):
+                    if not isinstance(node, dict):
+                        continue
+                    subs = node.get("actions")
+                    if (
+                        node.get("action") == "sequential"
+                        and isinstance(subs, list)
+                        and len(subs) == 2
+                    ):
+                        first, second = subs
+                        if (
+                            isinstance(first, dict)
+                            and isinstance(second, dict)
+                            and first.get("action") == "change_state"
+                            and "これによりウェイトにしたメンバー" in (first.get("text") or "")
+                            and second.get("action") == "restriction"
+                            and second.get("restriction_type") == "cannot_activate"
+                        ):
+                            replacement = dict(second)
+                            # `count` described the bogus wait, not the restriction.
+                            replacement.pop("count", None)
+                            replacement["anaphora"] = "cost_waited"
+                            replacement["text"] = (
+                                "これによりウェイトにしたメンバーは、"
+                                "次のターンのアクティブフェイズにアクティブしない"
+                            )
+                            items[idx] = replacement
+                            continue
+                    _rewrite_cost_waited(node)
+
+        _rewrite_cost_waited(eff)
+
+    # Former corpus pass `_fix_single_member_cost_pick_without_target`:
+    # 「『DOLLCHESTRA』のメンバー1人のコストを＋５する」 names ONE member but
+    # carries no 「自分の」, so `target` stays absent — and
+    # `_insert_implicit_single_member_cost_pick` requires `target == "self"`.
+    # Fill the implied "your own stage" target on the exact structural shape,
+    # then re-run the pick insertion (idempotent).
+    def _visit_single_member_pick(node):
+        if isinstance(node, dict):
+            for child in node.get("actions") or []:
+                if not isinstance(child, dict):
+                    continue
+                if (
+                    child.get("action") == "modify_cost"
+                    and child.get("count") == 1
+                    and not child.get("target")
+                    and not child.get("self_target")
+                    and not child.get("per_unit")
+                    and child.get("card_type") == "member_card"
+                    and (child.get("group_names") or child.get("characters"))
+                    and "1人" in (child.get("text") or "")
+                ):
+                    child["target"] = "self"
+            for value in node.values():
+                _visit_single_member_pick(value)
+        elif isinstance(node, list):
+            for item in node:
+                _visit_single_member_pick(item)
+
+    _visit_single_member_pick(eff)
+    _insert_implicit_single_member_cost_pick(eff)
+
 
 def _fix_conditional_on_result_pass(ability, eff, t):
     """_repair_corpus entry with the uniform (ability, effect, text) signature."""
@@ -17073,145 +17168,6 @@ def _fix_selected_vs_self_or_gate(ability, eff, t):
                 "text": node.get("text"),
                 "conditions": [cond, blade_cond],
             }
-
-
-def _fix_distinct_cost_per_unit(ability, eff, t):
-    """「コストの異なるメンバーカード1枚につき」 counts DISTINCT COSTS, not cards.
-
-    The generic per-unit pass sees 「…メンバーカード1枚につき」 and emits a plain
-    `under_member` card tally, so three stacked cards sharing one cost were
-    three units. The distinctness template is the same one 「名前の異なる…
-    1枚につき」 uses; the corpus already has a `distinct: "cost"` wire value
-    for CONDITIONS (`count_distinct_cost`), but that field on an EFFECT only
-    decodes `card_name`/`true`/`distinct`, so it cannot carry "cost".
-
-    `per_unit_aggregate` is the existing free-form field for "the per-unit
-    counter is an aggregate over the matching cards, not a tally of them"
-    (`"score"` = sum of printed scores). `"distinct_cost"` = number of distinct
-    effective costs. No new wire field and no decoder regeneration needed.
-
-    Anchor on BOTH the distinctness phrase and the under-member zone; in the
-    whole corpus this is exactly one unique ability (the four 矢澤にこ printings).
-    """
-    text = t or ""
-    if "コストの異なる" not in text or "下に置かれている" not in text:
-        return
-    for node in iter_dict_nodes(eff):
-        if not node.get("per_unit"):
-            continue
-        if node.get("per_unit_type") != "under_member" and node.get("location") != "under_member":
-            continue
-        node["per_unit_aggregate"] = "distinct_cost"
-        # 「メンバーカード」 — a live/energy card stacked here has no cost and
-        # must never become a phantom unit.
-        node["card_type"] = "member_card"
-
-
-def _fix_single_member_cost_pick_without_target(ability, eff, t):
-    """「『DOLLCHESTRA』のメンバー1人のコストを＋５する」 names ONE member but
-    carries no 「自分の」, so `target` stays absent — and
-    `_insert_implicit_single_member_cost_pick` requires `target == "self"`.
-
-    Without the pick, `execute_modify_cost` applies the +5 to EVERY matching
-    『DOLLCHESTRA』 member on stage. The card is アイシイ PL!HS-bp8-020-L ab#1;
-    its sibling clause 「…メンバー1人のコストを＋Nする」 (村野さやか
-    PL!HS-bp6-010-R) states the target and gets the pick.
-
-    Fill the implied "your own stage" target, then re-run the pick insertion
-    (idempotent — it skips a node already preceded by a `select`). Anchored on
-    the exact structural shape; in the whole corpus this is one unique ability.
-    """
-    def visit(node):
-        if isinstance(node, dict):
-            for child in node.get("actions") or []:
-                if not isinstance(child, dict):
-                    continue
-                if (
-                    child.get("action") == "modify_cost"
-                    and child.get("count") == 1
-                    and not child.get("target")
-                    and not child.get("self_target")
-                    and not child.get("per_unit")
-                    and child.get("card_type") == "member_card"
-                    and (child.get("group_names") or child.get("characters"))
-                    and "1人" in (child.get("text") or "")
-                ):
-                    child["target"] = "self"
-            for value in node.values():
-                visit(value)
-        elif isinstance(node, list):
-            for item in node:
-                visit(item)
-
-    visit(eff)
-    _insert_implicit_single_member_cost_pick(eff)
-
-
-def _fix_cost_waited_delayed_restriction(ability, eff, t):
-    """「これによりウェイトにしたメンバーは、次のターンのアクティブフェイズに
-    アクティブしない」 is a RESTRICTION on the members the COST already waited —
-    not a second wait.
-
-    The clause splitter sees 「これによりウェイトにしたメンバーは」 and reads the
-    noun phrase as a fresh `change_state` target, producing
-
-        sequential[
-            change_state{state_change: wait, count: 1},   <- WRONG: waits a 3rd member
-            restriction{cannot_activate, delayed: true}
-        ]
-
-    Every other card that prints the same trailing sentence (Guilty Night G,
-    葉月 恋, 米女メイ, 桜小路きな子 …) encodes it as a single sibling
-    `restriction` node. The engine's delayed-restriction arm keys its flags on
-    `last_cost_waited_members` when the effect carries
-    `anaphora: "cost_waited"` — the same field the gain_ability path already
-    uses for 「これによってウェイト状態になったメンバー」 (PL!S-bp3-001-R＋).
-
-    Anchored on BOTH the anaphora phrase and the delayed-restriction wording;
-    in the whole corpus this is exactly one unique ability (アイシイ).
-    """
-    text = t or ""
-    if "これによりウェイトにしたメンバー" not in text:
-        return
-    if "アクティブフェイズにアクティブしない" not in text:
-        return
-
-    def rewrite(container):
-        for key in ("actions", "options"):
-            items = container.get(key)
-            if not isinstance(items, list):
-                continue
-            for idx, node in enumerate(items):
-                if not isinstance(node, dict):
-                    continue
-                subs = node.get("actions")
-                if (
-                    node.get("action") == "sequential"
-                    and isinstance(subs, list)
-                    and len(subs) == 2
-                ):
-                    first, second = subs
-                    if (
-                        isinstance(first, dict)
-                        and isinstance(second, dict)
-                        and first.get("action") == "change_state"
-                        and "これによりウェイトにしたメンバー" in (first.get("text") or "")
-                        and second.get("action") == "restriction"
-                        and second.get("restriction_type") == "cannot_activate"
-                    ):
-                        replacement = dict(second)
-                        # `count` described the bogus wait, not the restriction.
-                        replacement.pop("count", None)
-                        replacement["anaphora"] = "cost_waited"
-                        replacement["text"] = (
-                            "これによりウェイトにしたメンバーは、"
-                            "次のターンのアクティブフェイズにアクティブしない"
-                        )
-                        items[idx] = replacement
-                        continue
-                rewrite(node)
-
-    rewrite(eff)
 
 
 def _fix_member_with_energy_under_per_unit(ability, eff, t):
@@ -17679,9 +17635,6 @@ def _fix_different_name_selected_exclusion(ability, eff, t):
 _CORPUS_FIXES = (
     _fix_conditional_on_result_pass,
     _fix_selected_vs_self_or_gate,
-    _fix_distinct_cost_per_unit,
-    _fix_cost_waited_delayed_restriction,
-    _fix_single_member_cost_pick_without_target,
     _fix_member_with_energy_under_per_unit,
     _fix_revealed_to_bottom_then_look,
     _fix_bp8_hime_two_options,
