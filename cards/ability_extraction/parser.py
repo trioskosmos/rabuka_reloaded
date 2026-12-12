@@ -16942,23 +16942,6 @@ def _fix_conditional_on_result_pass(ability, eff, t):
     _fix_conditional_on_result(eff, t)
 
 
-def _fix_live_card_set_phase_misparse(ability, eff, t):
-    """Parser misclassifies 「ライブカードセットフェイズ…」 as set_card_identity
-    because 「セット」 matches. Re-classify to reduce_live_card_set_limit."""
-    if eff.get("action") != "sequential":
-        return
-    for sub in eff.get("actions", []):
-        if isinstance(sub, dict) and sub.get("action") == "set_card_identity":
-            act_text = sub.get("text", "")
-            if (
-                "ライブカードセットフェイズ" in act_text
-                and ("上限" in act_text or "枚数" in act_text)
-                and ("減る" in act_text or "減らす" in act_text)
-            ):
-                sub["action"] = "reduce_live_card_set_limit"
-                sub.pop("card_type", None)
-
-
 # The post-parse correction pass, in EXECUTION ORDER — the order is part of the
 # contract, not an implementation detail. Each entry rewrites one ability's
 # parsed dict in place; `_fix_conditional_on_result` and `_propagate_context`
@@ -17726,7 +17709,6 @@ def _fix_different_name_selected_exclusion(ability, eff, t):
 
 _CORPUS_FIXES = (
     _fix_conditional_on_result_pass,
-    _fix_live_card_set_phase_misparse,
     _fix_selected_vs_self_or_gate,
     _fix_named_character_exclusion,
     _fix_surplus_heart_per_unit,

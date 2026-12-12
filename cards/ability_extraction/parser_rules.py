@@ -794,6 +794,11 @@ _ACTION_RULES: List[ActionRule] = [
     ActionRule(name='action_073_gain_ability_from_source', condition=lambda t: '持つ' in t and '能力' in t and ('得る' in t) and ('すべて' in t), action='gain_ability_from_source', setter=_set_action_073),
     ActionRule(name='action_074_gain_ability', condition=lambda t: '得る' in t and any((kw in t for kw in ('能力', '常時', 'ライブ成功時', 'ライブ開始時', '登場', '起動'))), action='gain_ability', setter=_set_action_074),
     ActionRule(name='action_075_reduce_live_card_set_limit', match_all=['ライブカードセットフェイズ', '減る'], match_any=['上限', '枚数'], action='reduce_live_card_set_limit'),
+    # 減らす form of the same clause (formerly the corpus pass
+    # _fix_live_card_set_phase_misparse, which reclassified the
+    # set_card_identity hit from action_076 below): without this rule the
+    # bare セット match wins and the clause misparses as identity-setting.
+    ActionRule(name='action_075b_reduce_live_card_set_limit', match_all=['ライブカードセットフェイズ', '減らす'], match_any=['上限', '枚数'], action='reduce_live_card_set_limit'),
     ActionRule(name='action_076_set_card_identity', match_any=['セット', '設定'], exclude='コスト', action='set_card_identity'),
     ActionRule(name='action_077_choose_required_hearts', match='必要ハートを選ぶ', action='choose_required_hearts'),
     ActionRule(name='action_078_all_blade_timing', match_all=['必要ハートを確認する時', 'ALLブレード', '任意の色のハートとして扱う'], action='all_blade_timing', defaults={'timing': 'check_required_hearts', 'treat_as': 'any_heart_color'}),
