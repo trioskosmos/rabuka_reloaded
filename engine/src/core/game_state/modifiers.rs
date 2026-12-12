@@ -1147,218 +1147,7 @@ fn commit_constant_results(
             }
             match effect.action {
                 crate::ability::enums::ActionType::GainResource => {
-                    match effect.resource_any().unwrap_or("") {
-                        "blade" => {
-                            // `i16` end to end. This used to be
-                            // computed as an i32 — including a
-                            // `units * base` product — only to be
-                            // narrowed by a `try_from(..).unwrap()`
-                            // a few lines later, which would have
-                            // panicked rather than clamped on a
-                            // count a card could legally produce.
-                            let n: i16 = if let Some(dc) = effect.dynamic_count_any() {
-                                i16::from(self.resolve_dynamic_count(
-                                    dc,
-                                    &[],
-                                    &[],
-                                    0,
-                                    Some(card_id),
-                                ))
-                            } else if effect.per_unit_any().unwrap_or(false) {
-                                // Per-unit constants count units on a stage.
-                                // `target: "opponent"` (相手のステージにいる…)
-                                // counts the OPPOSING player's stage; anything
-                                // else defaults to the host's own side.
-                                let host_cost = self.constant_host_cost(card_id);
-                                let player = self.constant_per_unit_player(
-                                    card_id,
-                                    effect.target_any(),
-                                );
-                                let units = crate::ability::util::constant_per_unit_units(
-                                    effect,
-                                    player,
-                                    &self.card_database,
-                                    &self.mods.orientation_modifiers,
-                                    &self.mods,
-                                    card_id,
-                                    host_cost,
-                                );
-                                let base = if effect.max.unwrap_or(false) {
-                                    1u8
-                                } else {
-                                    effect
-                                        .resource_icon_count_any()
-                                        .unwrap_or(effect.count_any().unwrap_or(1))
-                                };
-                                units.saturating_mul(i16::from(base))
-                            } else {
-                                i16::from(
-                                    effect
-                                        .resource_icon_count_any()
-                                        .unwrap_or(
-                                            effect.count_any().unwrap_or(1),
-                                        ),
-                                )
-                            };
-                            // "失う" (lose) is represented as sign:negative.
-                            // Apply the sign so the modifier is negative.
-                            let sign_mult: i16 = if matches!(
-                                effect.sign_any(),
-                                Some("negative") | Some("-")
-                            ) {
-                                -1
-                            } else {
-                                1
-                            };
-                            // `saturating_mul`: a per-unit count
-                            // large enough to overflow should clamp,
-                                // not panic the way the `try_from`
-                                // this replaces did.
-                            let delta = n.saturating_mul(sign_mult);
-                            // Determine blade grant targets:
-                            //   - position "front" (正面のエリア): opponent's
-                            //     mirrored slot (your left faces opp right, etc.)
-                            //   - all_any (自分のステージにいる...): all matching
-                            //     members on the ability card's side
-                            //   - otherwise: the activating card itself
-                            let is_front = effect
-                                .position_any()
-                                .as_ref()
-                                .and_then(|p| p.get_position())
-                                == Some("front");
-                            if is_front {
-                                for tid in self.constant_front_targets(card_id, effect) {
-                                    *acc.exp_blade.entry(tid).or_insert(0) += delta;
-                                    acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
-                                        card_id,
-                                        ui_text(&effect.text),
-                                        tid,
-                                        delta,
-                                        None,
-                                        ui_kind("blade"),
-                                    ));
-                                }
-                            } else if effect.all_any().unwrap_or(false) {
-                                // Grant to ALL matching stage members on the
-                                // ability card's side. Optionally restricted to
-                                // members that have a member card underneath
-                                // (requires_under_card, e.g. 渡辺曜 ab#1).
-                                let player = if self.player1.stage.stage.contains(&card_id) {
-                                    &self.player1
-                                } else {
-                                    &self.player2
-                                };
-                                let filter = effect.filter_subset();
-                                let need_under =
-                                    effect.requires_under_card_any().unwrap_or(false);
-                                for (slot, &mid) in player.stage.stage.iter().enumerate() {
-                                    if mid == -1
-                                        || !filter.matches(&self.card_database, mid, true)
-                                    {
-                                        continue;
-                                    }
-                                    if need_under {
-                                        let has_member_under = player.stage.under_cards[slot]
-                                            .iter()
-                                            .any(|&u| {
-                                                self.card_database
-                                                    .get_card(u)
-                                                    .is_some_and(|c| c.is_member())
-                                            });
-                                    if !has_member_under {
-                                        continue;
-                                    }
-                                }
-                                    *acc.exp_blade.entry(mid).or_insert(0) += delta;
-                                    acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
-                                        card_id,
-                                        ui_text(&effect.text),
-                                        mid,
-                                        delta,
-                                        None,
-                                        ui_kind("blade"),
-                                    ));
-                                }
-                            } else {
-                                *acc.exp_blade.entry(card_id).or_insert(0) += delta;
-                                acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
-                                    card_id,
-                                    ui_text(&effect.text),
-                                    card_id,
-                                    delta,
-                                    None,
-                                    ui_kind("blade"),
-                                ));
-                            }
-                        }
-                        "heart" => {
-                            let n: i16 = if let Some(dc) = effect.dynamic_count_any() {
-                                // Unified dynamic_count resolution (dynamic_count.rs).
-                                // The constant path has no resolver step context, so
-                                // pass empty moved/selected and 0 draw count.
-                                i16::from(self.resolve_dynamic_count(
-                                    dc,
-                                    &[],
-                                    &[],
-                                    0,
-                                    Some(card_id),
-                                ))
-                            } else if effect.per_unit_any().unwrap_or(false) {
-                                // Same target=opponent resolution as the
-                                // blade path above.
-                                let host_cost = self.constant_host_cost(card_id);
-                                let player = self.constant_per_unit_player(
-                                    card_id,
-                                    effect.target_any(),
-                                );
-                                crate::ability::util::constant_per_unit_units(
-                                    effect,
-                                    player,
-                                    &self.card_database,
-                                    &self.mods.orientation_modifiers,
-                                    &self.mods,
-                                    card_id,
-                                    host_cost,
-                                )
-                            } else {
-                                i16::from(effect.count_any().unwrap_or(1))
-                            };
-                            if crate::ability::util::is_all_heart_type(effect) {
-                                *acc.exp_heart
-                                    .entry(card_id)
-                                    .or_default()
-                                    .entry(crate::ability::util::HEART_ALL_KEY.to_string())
-                                    .or_insert(0) += i16::try_from(n).unwrap();
-                                acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
-                                    card_id,
-                                    ui_text(&effect.text),
-                                    card_id,
-                                    n,
-                                    Some(crate::ability::util::HEART_ALL_KEY.to_string()),
-                                    ui_kind("heart"),
-                                ));
-                            } else {
-                                let hc_list = effect.heart_colors_any();
-                                let per_entry = n / hc_list.len().max(1).max(1) as i16;
-                                for hc in hc_list {
-                                    *acc.exp_heart
-                                        .entry(card_id)
-                                        .or_default()
-                                        .entry(hc.clone())
-                                        .or_insert(0) += per_entry;
-                                    acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
-                                        card_id,
-                                        ui_text(&effect.text),
-                                        card_id,
-                                        per_entry,
-                                        Some(hc.clone()),
-                                        ui_kind("heart"),
-                                    ));
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
+                    self.accumulate_gain_resource_constant(acc, card_id, effect);
                 }
                 crate::ability::enums::ActionType::ModifyScore => {
                     self.accumulate_modify_score_constant(acc, card_id, effect);
@@ -1375,134 +1164,7 @@ fn commit_constant_results(
                 crate::ability::enums::ActionType::Restriction
                     if !effect.delayed_any().unwrap_or(false) =>
                 {
-                    if let Some(rt) = effect.restriction_type_any() {
-                        let card_name = self
-                            .card_database
-                            .get_card(card_id)
-                            .map(|c| c.name.to_string())
-                            .unwrap_or_default();
-                        // Do NOT push `cannot_activate` to prohibition_effects:
-                        // the auto-activation blocking is already handled by
-                        // constant_cannot_activate_members in phases.rs. Pushing
-                        // to prohibition_effects would incorrectly block manual
-                        // ability activation via is_action_prohibited.
-                        // `block_start_abilities` (PL!HS-bp8-007-P) is a
-                        // LIVE, per-card, cost-bounded 起動 lock — its
-                        // condition is re-evaluated whenever an activation
-                        // is offered/executed (ability/util.rs). Parking it
-                        // as a standing const_restriction would either be a
-                        // no-op or, if a generic prohibition check ever
-                        // matched it, ban every ability in the game.
-                        if rt != "cannot_activate" && rt != "block_start_abilities" {
-                            acc.exp_prohibition.push(format!(
-                                "const_restriction:{},card={},cardname={}:",
-                                rt, card_id, card_name
-                            ));
-                        }
-                        let tgt_opt = effect.target_any();
-                        let tgt = tgt_opt.unwrap_or("self");
-                        if rt == "cannot_activate_by_effect" {
-                            let resolved = self.resolve_target_player(tgt).id.to_string();
-                            if !self.cannot_activate_members.contains(&resolved) {
-                                self.cannot_activate_members.push(resolved);
-                            }
-                        } else if rt == "cannot_activate" {
-                            if tgt == "self" {
-                                // Per-card: only block this specific member
-                                self.constant_cannot_activate_members
-                                    .push(card_id.to_string());
-                            } else {
-                                // Player-level: block all members of the target player
-                                let resolved =
-                                    self.resolve_target_player(tgt).id.to_string();
-                                self.constant_cannot_activate_members.push(resolved);
-                            }
-                        }
-                        if rt == "cannot_live" {
-                            let resolved = self.resolve_target_player(tgt).id.clone();
-                            if !self.cannot_live_players.contains(&resolved) {
-                                self.cannot_live_players.push(resolved);
-                            }
-                        }
-                        // ver.1.09 / PL!HS-bp8-008-P 桂城 泉:
-                        // 「常時 自分のステージに「セラス 柳田 リリエン
-                        // フェルト」がいるかぎり、このメンバーは、相手の
-                        // カードの効果によってはウェイトしない。」
-                        //
-                        // A 常時 never reaches `effects/restriction.rs`
-                        // (that is the triggered path), so this used to
-                        // stop at the `exp_prohibition` string above and
-                        // the printed protection did NOTHING: no wait
-                        // check ever parsed a
-                        // `const_restriction:cannot_wait_by_effect,…`
-                        // entry. Register the protected members here
-                        // instead, into the pass-owned buffer that
-                        // `is_wait_immune` also reads.
-                        if rt == "cannot_wait_by_effect" {
-                            let owner_is_p1 =
-                                self.player1.stage.stage.contains(&card_id);
-                            let owner_id = if owner_is_p1 {
-                                self.player1.id.to_string()
-                            } else {
-                                self.player2.id.to_string()
-                            };
-                            // 「このメンバーは」 protects only the card
-                            // that prints it. A NARROWING filter
-                            // (group / cost / blade / named character)
-                            // means the text protects a SET of stage
-                            // members instead — the same shape the
-                            // triggered arm in effects/restriction.rs
-                            // implements. `card_type: member_card` on
-                            // its own narrows nothing, so it must not
-                            // count as a filter here.
-                            let narrowing =
-                                effect.group_names_any().is_some_and(|g| !g.is_empty())
-                                    || effect.cost_limit_any().is_some()
-                                    || effect.blade_limit_any().is_some()
-                                    || effect.characters_any().is_some();
-                            let protected: Vec<i16> = if narrowing {
-                                let stage = if owner_is_p1 {
-                                    &self.player1.stage.stage
-                                } else {
-                                    &self.player2.stage.stage
-                                };
-                                let ids: Vec<i16> = stage
-                                    .iter()
-                                    .copied()
-                                    .filter(|&c| c != -1)
-                                    .collect();
-                                let filter = effect.filter_subset();
-                                crate::ability::util::matching_ids_filtered(
-                                    &ids,
-                                    &self.card_database,
-                                    &filter,
-                                    true,
-                                    None,
-                                    None,
-                                    None,
-                                )
-                            } else {
-                                vec![card_id]
-                            };
-                            for cid in protected {
-                                if !acc
-                                    .constant_wait_immune
-                                    .iter()
-                                    .any(|(m, _)| *m == cid)
-                                {
-                                    acc.constant_wait_immune
-                                        .push((cid, owner_id.clone()));
-                                }
-                            }
-                        }
-                        // PL!HS-bp8-005 (ver.1.09): 「このカードをプレイできない」
-                        // gated by a live condition (e.g. no DOLLCHESTRA on
-                        // stage). The gate is re-evaluated at play time, so
-                        // only the card id is parked here.
-                        if rt == "cannot_play" {
-                            self.constant_cannot_play_members.push(card_id);
-                        }
-                    }
+                    self.accumulate_restriction_constant(acc, card_id, effect);
                 }
                 // ── gain_ability ──────────────────────────────────
                 // This produces a persistent effect that shows on the
@@ -1942,6 +1604,348 @@ fn commit_constant_results(
                     }
                     _ => {}
                 }
+            }
+        }
+    }
+
+    /// E3 per-arm split: the `GainResource` arm of `accumulate_constant_entry`,
+    /// verbatim (dedented; two misindented comment/`}` lines normalized).
+    fn accumulate_gain_resource_constant(
+        &mut self,
+        acc: &mut ConstantAccum,
+        card_id: i16,
+        effect: &crate::card::AbilityEffect,
+    ) {
+        match effect.resource_any().unwrap_or("") {
+            "blade" => {
+                // `i16` end to end. This used to be
+                // computed as an i32 — including a
+                // `units * base` product — only to be
+                // narrowed by a `try_from(..).unwrap()`
+                // a few lines later, which would have
+                // panicked rather than clamped on a
+                // count a card could legally produce.
+                let n: i16 = if let Some(dc) = effect.dynamic_count_any() {
+                    i16::from(self.resolve_dynamic_count(dc, &[], &[], 0, Some(card_id)))
+                } else if effect.per_unit_any().unwrap_or(false) {
+                    // Per-unit constants count units on a stage.
+                    // `target: "opponent"` (相手のステージにいる…)
+                    // counts the OPPOSING player's stage; anything
+                    // else defaults to the host's own side.
+                    let host_cost = self.constant_host_cost(card_id);
+                    let player =
+                        self.constant_per_unit_player(card_id, effect.target_any());
+                    let units = crate::ability::util::constant_per_unit_units(
+                        effect,
+                        player,
+                        &self.card_database,
+                        &self.mods.orientation_modifiers,
+                        &self.mods,
+                        card_id,
+                        host_cost,
+                    );
+                    let base = if effect.max.unwrap_or(false) {
+                        1u8
+                    } else {
+                        effect
+                            .resource_icon_count_any()
+                            .unwrap_or(effect.count_any().unwrap_or(1))
+                    };
+                    units.saturating_mul(i16::from(base))
+                } else {
+                    i16::from(
+                        effect
+                            .resource_icon_count_any()
+                            .unwrap_or(effect.count_any().unwrap_or(1)),
+                    )
+                };
+                // "失う" (lose) is represented as sign:negative.
+                // Apply the sign so the modifier is negative.
+                let sign_mult: i16 = if matches!(
+                    effect.sign_any(),
+                    Some("negative") | Some("-")
+                ) {
+                    -1
+                } else {
+                    1
+                };
+                // `saturating_mul`: a per-unit count
+                // large enough to overflow should clamp,
+                // not panic the way the `try_from`
+                // this replaces did.
+                let delta = n.saturating_mul(sign_mult);
+                // Determine blade grant targets:
+                //   - position "front" (正面のエリア): opponent's
+                //     mirrored slot (your left faces opp right, etc.)
+                //   - all_any (自分のステージにいる...): all matching
+                //     members on the ability card's side
+                //   - otherwise: the activating card itself
+                let is_front = effect
+                    .position_any()
+                    .as_ref()
+                    .and_then(|p| p.get_position())
+                    == Some("front");
+                if is_front {
+                    for tid in self.constant_front_targets(card_id, effect) {
+                        *acc.exp_blade.entry(tid).or_insert(0) += delta;
+                        acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                            card_id,
+                            ui_text(&effect.text),
+                            tid,
+                            delta,
+                            None,
+                            ui_kind("blade"),
+                        ));
+                    }
+                } else if effect.all_any().unwrap_or(false) {
+                    // Grant to ALL matching stage members on the
+                    // ability card's side. Optionally restricted to
+                    // members that have a member card underneath
+                    // (requires_under_card, e.g. 渡辺曜 ab#1).
+                    let player = if self.player1.stage.stage.contains(&card_id) {
+                        &self.player1
+                    } else {
+                        &self.player2
+                    };
+                    let filter = effect.filter_subset();
+                    let need_under =
+                        effect.requires_under_card_any().unwrap_or(false);
+                    for (slot, &mid) in player.stage.stage.iter().enumerate() {
+                        if mid == -1
+                            || !filter.matches(&self.card_database, mid, true)
+                        {
+                            continue;
+                        }
+                        if need_under {
+                            let has_member_under = player.stage.under_cards[slot]
+                                .iter()
+                                .any(|&u| {
+                                    self.card_database
+                                        .get_card(u)
+                                        .is_some_and(|c| c.is_member())
+                                });
+                            if !has_member_under {
+                                continue;
+                            }
+                        }
+                        *acc.exp_blade.entry(mid).or_insert(0) += delta;
+                        acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                            card_id,
+                            ui_text(&effect.text),
+                            mid,
+                            delta,
+                            None,
+                            ui_kind("blade"),
+                        ));
+                    }
+                } else {
+                    *acc.exp_blade.entry(card_id).or_insert(0) += delta;
+                    acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                        card_id,
+                        ui_text(&effect.text),
+                        card_id,
+                        delta,
+                        None,
+                        ui_kind("blade"),
+                    ));
+                }
+            }
+            "heart" => {
+                let n: i16 = if let Some(dc) = effect.dynamic_count_any() {
+                    // Unified dynamic_count resolution (dynamic_count.rs).
+                    // The constant path has no resolver step context, so
+                    // pass empty moved/selected and 0 draw count.
+                    i16::from(self.resolve_dynamic_count(dc, &[], &[], 0, Some(card_id)))
+                } else if effect.per_unit_any().unwrap_or(false) {
+                    // Same target=opponent resolution as the
+                    // blade path above.
+                    let host_cost = self.constant_host_cost(card_id);
+                    let player =
+                        self.constant_per_unit_player(card_id, effect.target_any());
+                    crate::ability::util::constant_per_unit_units(
+                        effect,
+                        player,
+                        &self.card_database,
+                        &self.mods.orientation_modifiers,
+                        &self.mods,
+                        card_id,
+                        host_cost,
+                    )
+                } else {
+                    i16::from(effect.count_any().unwrap_or(1))
+                };
+                if crate::ability::util::is_all_heart_type(effect) {
+                    *acc.exp_heart
+                        .entry(card_id)
+                        .or_default()
+                        .entry(crate::ability::util::HEART_ALL_KEY.to_string())
+                        .or_insert(0) += i16::try_from(n).unwrap();
+                    acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+                        card_id,
+                        ui_text(&effect.text),
+                        card_id,
+                        n,
+                        Some(crate::ability::util::HEART_ALL_KEY.to_string()),
+                        ui_kind("heart"),
+                    ));
+                } else {
+                    let hc_list = effect.heart_colors_any();
+                    let per_entry = n / hc_list.len().max(1).max(1) as i16;
+                    for hc in hc_list {
+                        *acc.exp_heart
+                            .entry(card_id)
+                            .or_default()
+                            .entry(hc.clone())
+                            .or_insert(0) += per_entry;
+                        acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+                            card_id,
+                            ui_text(&effect.text),
+                            card_id,
+                            per_entry,
+                            Some(hc.clone()),
+                            ui_kind("heart"),
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// E3 per-arm split: the `Restriction` guard-arm of
+    /// `accumulate_constant_entry`, verbatim.
+    fn accumulate_restriction_constant(
+        &mut self,
+        acc: &mut ConstantAccum,
+        card_id: i16,
+        effect: &crate::card::AbilityEffect,
+    ) {
+        if let Some(rt) = effect.restriction_type_any() {
+            let card_name = self
+                .card_database
+                .get_card(card_id)
+                .map(|c| c.name.to_string())
+                .unwrap_or_default();
+            // Do NOT push `cannot_activate` to prohibition_effects:
+            // the auto-activation blocking is already handled by
+            // constant_cannot_activate_members in phases.rs. Pushing
+            // to prohibition_effects would incorrectly block manual
+            // ability activation via is_action_prohibited.
+            // `block_start_abilities` (PL!HS-bp8-007-P) is a
+            // LIVE, per-card, cost-bounded 起動 lock — its
+            // condition is re-evaluated whenever an activation
+            // is offered/executed (ability/util.rs). Parking it
+            // as a standing const_restriction would either be a
+            // no-op or, if a generic prohibition check ever
+            // matched it, ban every ability in the game.
+            if rt != "cannot_activate" && rt != "block_start_abilities" {
+                acc.exp_prohibition.push(format!(
+                    "const_restriction:{},card={},cardname={}:",
+                    rt, card_id, card_name
+                ));
+            }
+            let tgt_opt = effect.target_any();
+            let tgt = tgt_opt.unwrap_or("self");
+            if rt == "cannot_activate_by_effect" {
+                let resolved = self.resolve_target_player(tgt).id.to_string();
+                if !self.cannot_activate_members.contains(&resolved) {
+                    self.cannot_activate_members.push(resolved);
+                }
+            } else if rt == "cannot_activate" {
+                if tgt == "self" {
+                    // Per-card: only block this specific member
+                    self.constant_cannot_activate_members
+                        .push(card_id.to_string());
+                } else {
+                    // Player-level: block all members of the target player
+                    let resolved =
+                        self.resolve_target_player(tgt).id.to_string();
+                    self.constant_cannot_activate_members.push(resolved);
+                }
+            }
+            if rt == "cannot_live" {
+                let resolved = self.resolve_target_player(tgt).id.clone();
+                if !self.cannot_live_players.contains(&resolved) {
+                    self.cannot_live_players.push(resolved);
+                }
+            }
+            // ver.1.09 / PL!HS-bp8-008-P 桂城 泉:
+            // 「常時 自分のステージに「セラス 柳田 リリエン
+            // フェルト」がいるかぎり、このメンバーは、相手の
+            // カードの効果によってはウェイトしない。」
+            //
+            // A 常時 never reaches `effects/restriction.rs`
+            // (that is the triggered path), so this used to
+            // stop at the `exp_prohibition` string above and
+            // the printed protection did NOTHING: no wait
+            // check ever parsed a
+            // `const_restriction:cannot_wait_by_effect,…`
+            // entry. Register the protected members here
+            // instead, into the pass-owned buffer that
+            // `is_wait_immune` also reads.
+            if rt == "cannot_wait_by_effect" {
+                let owner_is_p1 =
+                    self.player1.stage.stage.contains(&card_id);
+                let owner_id = if owner_is_p1 {
+                    self.player1.id.to_string()
+                } else {
+                    self.player2.id.to_string()
+                };
+                // 「このメンバーは」 protects only the card
+                // that prints it. A NARROWING filter
+                // (group / cost / blade / named character)
+                // means the text protects a SET of stage
+                // members instead — the same shape the
+                // triggered arm in effects/restriction.rs
+                // implements. `card_type: member_card` on
+                // its own narrows nothing, so it must not
+                // count as a filter here.
+                let narrowing =
+                    effect.group_names_any().is_some_and(|g| !g.is_empty())
+                        || effect.cost_limit_any().is_some()
+                        || effect.blade_limit_any().is_some()
+                        || effect.characters_any().is_some();
+                let protected: Vec<i16> = if narrowing {
+                    let stage = if owner_is_p1 {
+                        &self.player1.stage.stage
+                    } else {
+                        &self.player2.stage.stage
+                    };
+                    let ids: Vec<i16> = stage
+                        .iter()
+                        .copied()
+                        .filter(|&c| c != -1)
+                        .collect();
+                    let filter = effect.filter_subset();
+                    crate::ability::util::matching_ids_filtered(
+                        &ids,
+                        &self.card_database,
+                        &filter,
+                        true,
+                        None,
+                        None,
+                        None,
+                    )
+                } else {
+                    vec![card_id]
+                };
+                for cid in protected {
+                    if !acc
+                        .constant_wait_immune
+                        .iter()
+                        .any(|(m, _)| *m == cid)
+                    {
+                        acc.constant_wait_immune
+                            .push((cid, owner_id.clone()));
+                    }
+                }
+            }
+            // PL!HS-bp8-005 (ver.1.09): 「このカードをプレイできない」
+            // gated by a live condition (e.g. no DOLLCHESTRA on
+            // stage). The gate is re-evaluated at play time, so
+            // only the card id is parked here.
+            if rt == "cannot_play" {
+                self.constant_cannot_play_members.push(card_id);
             }
         }
     }
