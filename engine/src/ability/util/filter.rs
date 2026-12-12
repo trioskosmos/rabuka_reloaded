@@ -819,6 +819,25 @@ pub fn filter_current_blade(
         .collect()
 }
 
+/// Whether this effect draws its cards from the selected-card pool, at any
+/// depth. Recurses through `compound.actions` because a sequential or
+/// conditional step that reads the pool inherits the property from its parent.
+///
+/// This was duplicated byte-for-byte in `choice.rs` and `cost/handlers.rs`;
+/// both call sites are in the same ability-resolution flow, so a divergence
+/// would have been a silent behavioural split.
+pub fn effect_uses_selected_cards(effect: &AbilityEffect) -> bool {
+    effect.source == Some(crate::ability::enums::Zone::SelectedCards)
+        || effect
+            .compound_branch()
+            .and_then(|c| c.actions.as_ref())
+            .is_some_and(|actions| {
+                actions
+                    .iter()
+                    .any(|action| effect_uses_selected_cards(action))
+            })
+}
+
 fn card_matches_name_fragments(db: &CardDatabase, id: i16, fragments: &[String]) -> bool {
     db.get_card(id).is_some_and(|card| {
         // Both sides canonical: `name_key` at load, `card_names` at parse time.

@@ -102,3 +102,15 @@ pub fn count_in_zone(
     )
 }
 
+// ============== ZONE CARD COUNT ==============
+
+pub fn get_zone_card_count(player: &crate::player::Player, zone: &str) -> usize {
+    if Zone::from_str(zone) == Some(Zone::Stage) {
+        return player.stage.stage.iter().filter(|&&c| c != -1).count();
+    }
+    if Zone::from_str(zone) == Some(Zone::UnderMember) {
+        return player.stage.under_cards.iter().map(|sv| sv.len()).sum();
+    }
+    zone_cards(player, zone).len()
+}
+
