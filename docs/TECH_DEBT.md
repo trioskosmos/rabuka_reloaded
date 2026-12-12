@@ -27,27 +27,27 @@ below. Full suite after round 2: see Fix log at the end of this file
 
 | Item | Status | What landed |
 |---|---|---|
-| E1 | PARTIAL | `tm_event_matches` dedupes the 3 turn-movement filter copies in `resolve_moved_cards_source` (movement.rs) + `[MOVED_SOURCE]` trace; `write_batch_views` unifies the typed-twin batch writers (modifiers.rs). Field-level consolidation still deferred: `tracking.rs`/`game_state/mod.rs` carry the other session's uncommitted fixes |
-| E2 | DONE* | `matches_with_mods` family incl. transitive twins (`matching_ids_`, `count_matching*_`, `count_filtered_`, `resolve_per_unit_*_with_mods`); condition sites migrated, `effective_cost_gate` deleted. Basis by evaluation kind (QA-pinned both ways): condition contexts pass mods (Q304), per-unit tallies pass None/printed (Q298), min/max always printed. Residual: `select_card.rs` validation closure still printed-cost (needs `&GameState` threaded into the closure) |
+| E1 | PARTIAL | `tm_event_matches` dedupes the 3 turn-movement filter copies in `resolve_moved_cards_source` (movement.rs) + `[MOVED_SOURCE]` trace; `write_batch_views` unifies the typed-twin batch writers (modifiers.rs). Field-level consolidation still deferred: the `recently_moved_cards` Option field + `entry_trigger_moved_cards` fallback chain remain (each leg load-bearing for fixture/legacy paths; deletion requires migrating ~180 hits + fixture seeding). Re-assessed 2026-12-13: no safe increment without that migration |
+| E2 | DONE | `matches_with_mods` family incl. transitive twins (`matching_ids_`, `count_matching*_`, `count_filtered_`, `resolve_per_unit_*_with_mods`); condition sites migrated, `effective_cost_gate` deleted. Basis by evaluation kind (QA-pinned both ways): condition contexts pass mods (Q304), per-unit tallies pass None/printed (Q298), min/max always printed. Residual closed 2026-12-13: `select_card.rs` validation closure already snapshots `cost_modifiers` (found landed); the looked-at re-prompt eligibility filter now also uses `matches_with_mods` with the same snapshot |
 | E3 | DONE* | `recalculate_constants` decomposed into `recalc_prologue` + `accumulate_constant_entry` (791-line loop body, brace-matched with a proper Rust lexer — nested block comments/raw strings defeated naive scanners; the if-close sits at nonstandard indent 20, gate-close at 16) + `commit_recalculated_constants`. Caller keeps gate + activating_card save/restore. *Loop remains the largest single fn by necessity (one match over effect actions); further splitting is per-arm work |
 | E4 | DONE | util.rs 4549→100 lines (imports + mod decls + re-exports only). Sections split along headers into `util/{per_unit,distinct,zones,query,filter_build,utility,gates,cost,predicates,filter,revealed}.rs`; effect-source fn in filter.rs, zone count in zones.rs. Paths unchanged via re-exports |
-| E5 | DONE* | `CardDatabase.name_to_ids` index (built in `load_or_create`/`card_binary`, maintained in `create_copy`) adopted by `qualifying_name_set` (index path, scan fallback when unbuilt). `check_heart_colors`/`check_card_property` still re-probe by id inside `matches` |
-| E6 | PARTIAL | `reconcile_resolution_zone` (phases) + `pay_sequential_cost` extracted. `execute_gain_resource`/`resolve_gain_resource_targets` remain (`resource.rs` in flight elsewhere); `handle_optional_cost_payment` remains |
+| E5 | DONE | `CardDatabase.name_to_ids` index (built in `load_or_create`/`card_binary`, maintained in `create_copy`) adopted by `qualifying_name_set` (index path, scan fallback when unbuilt). Residual closed 2026-12-13: `_for` twins (`card_matches_heart_colors_for`, `card_matches_all_heart_colors_for`, `card_matches_characters_for`) thread the already-fetched `&Card` through `check_heart_colors`/`check_card_property`/`check_ability_filter`/`check_exclude_names`/`card_matches_name_fragments` — one DB probe per candidate in `matches_with_mods` |
+| E6 | PARTIAL | `reconcile_resolution_zone` (phases) + `pay_sequential_cost` extracted. `handle_optional_cost_payment` decomposed 2026-12-13 (`skip_optional_cost`, `settle_optional_energy_prepayment`, `optional_gate_is_pending`/`mark_optional_cost_accepted`, `pay_optional_wait_costs`, `try_accept_optional_move_cost`, `pay_optional_sequential_subcosts`, `execute_effect_after_optional_cost`; caller is now a linear orchestrator). `execute_gain_resource`/`resolve_gain_resource_targets` remain (`resource.rs` carries another session's uncommitted extraction); `pay_cost_inner` (~328) and `execute_performance_phase` (~481) remain |
 | E7 | DONE* | `claim_scan_tail` + `scan_cond_skip!` macro unify stage/live/off-board tails and prefilters (macro because a `&mut self` helper cannot borrow-check against the db-borrowed condition). Per-loop zone guards remain, genuinely different |
 | E8 | DONE | One `PreviousSelected` resolver; comparison/location/ability_ops consume it |
-| E9 | DONE | `revealed_history_for_seat`; card_count fallback scoped. Residual: initial/re-yell segments carry no owner meta (documented) |
+| E9 | DONE | `revealed_history_for_seat`; card_count fallback scoped. Residual closed 2026-12-13: initial/re-yell snapshots now carry parallel owner vecs (`initial_yell_revealed_card_owners`/`re_yell_revealed_card_owners`, written at both snapshot sites) and `revealed_history_for_seat` owner-filters those segments (`extend_owned_segment`) |
 | E10 | DONE* | One precedence-based resolver (`CountSource`/`PerUnitRequest`/`resolve_per_unit` in `util/per_unit.rs`) backs all four legacy per-unit fns (now thin wrappers pinning precedence+terminal) and the three `dynamic_count` moved arms (local enum deleted). All documented divergences preserved as variant semantics (terminals, host-drop, distinct, printed-cost Q298, inverted waitroom precedence). Gain/draw/constant dispatch chains now also unified: profile-based `resolve_per_unit_matching_count` (GAIN/CONSTANT/DRAW profiles) backs `calculate_gain_multiplier`, `constant_per_unit_units`, and `execute_draw`'s per-unit block; `apply_per_unit_source_overrides` deleted (overrides live in the resolver) |
-| E11 | PARTIAL | Deferred-cost leak fixed at 4 bypass sites + resolver-reuse reset; unknown-owner pass now logged (`[PHASE_GATE]`) but retained (load-bearing legacy) |
+| E11 | PARTIAL | Deferred-cost leak fixed at 4 bypass sites + resolver-reuse reset; unknown-owner pass now logged (`[PHASE_GATE]`) but retained (load-bearing legacy). 2026-12-13 addendum: the reveal-pool instance of the same fallback (`revealed_cards_for_seat` keeps unrecorded-owner cards) now logs `[REVEALED_OWNER_FALLBACK]` per call with the unrecorded count; still retained because test fixtures seed `revealed_cards` directly (T7 migrated the production-shaped seeds) |
 | E12 | DONE* | See round 1. Kept deliberately: `compat.rs` cfg shims (GBA), RAII guard fields |
 | P1 | DONE* | All generated inventories untracked+gitignored (`TEST_INVENTORY.json` + MDs + ABILITY_MATRIX/FAMILIES); CI regenerates before `--check` (ratchets still gate). Remaining churn: abilities.json/binaries/gen.rs still tracked by design (bytecode freshness gate diffs them) |
-| P2 | PARTIAL | Step order is now data (`_steps` table in `_normalize_parsed_effect`, modes inplace/walk/src1/src2) + phase list. Regen verified byte-identical (`unique_abilities` equal). Folding passes into handlers still pending |
-| P3 | DONE* | Bottom import removed (lazy call-time imports). Monolith split still pending |
+| P2 | PARTIAL | Step order is now data (`_steps` table in `_normalize_parsed_effect`, modes inplace/walk/src1/src2) + phase list. Regen verified byte-identical (`unique_abilities` equal). 2026-12-13: three corpus/normalize folds landed behind regen-hash equality (sha256 `c0553fb3…` before/after each): `_propagate_late_alternative_card_property` → tail of `_fix_condition_enrichment` (its only run-site was consecutive); `_fix_bp8_energy_under_gain_not_location` → `_fix_member_with_energy_under_per_unit` visitor (the `per_unit_type` is set there, at corpus time — `_clean_gain_resource` at normalize time cannot see the engine spelling); `_fix_bp8_hand_shortfall_blades` → pre-emptive arm in `_mark_success_pile_difference` (threshold regex-extracted, no hardcoded "7"). `_FinalizationPipeline.run` per-ability sequence is now a named `_steps` tuple table (`_fix_both_target_to_self` extracted). Attempted `_fix_bp8_sunny_day_different_name` fold into `_clean_gain_resource` was REVERTED on regen evidence (idx 324 lost the propagated top-level `group_names`); promoted to generic `_fix_different_name_selected_exclusion` instead. Remaining: fold the rest of `_CORPUS_FIXES` one pass at a time behind regen-diff |
+| P3 | DONE* | Bottom import removed (lazy call-time imports); stale `parser_rules.py` docstring corrected 2026-12-13. Monolith split still pending (lowest-risk first block measured: validation tail `_validate_effect`+rules table+`_list_rules` → `parser_validate.py`; effect/condition handler blocks need callback injection — deferred) |
 | P4 | DONE* | Conditions: explicit `_CONDITION_FRONT_PRIORITY`. Effects: named bands (1000 front / 2000 rules / 3000 structural / 4000 singletons, ×10 spacing); order verified identical (82 rules) |
-| P5 | PARTIAL | Fallback twin merged into `_apply_shared_finalize_hooks` (regen-identical verified); stale wired-comment fixed. Two handlers promoted to generic rules (`_try_start_ability_lock`, `_try_opponent_draw_choice` with parameterized count; regen-identical). Remaining bp8 one-offs are genuinely card-specific shapes |
+| P5 | PARTIAL | Fallback twin merged into `_apply_shared_finalize_hooks` (regen-identical verified); stale wired-comment fixed. Two handlers promoted to generic rules (`_try_start_ability_lock`, `_try_opponent_draw_choice` with parameterized count; regen-identical). 2026-12-13: three more phrase-generic bp8 handlers renamed to shape names (`_try_energy_under_each_of_two_hosts`, `_try_activate_named_then_wait`, `_try_sacrifice_then_same_area_return`; regen-identical) and `_fix_bp8_sunny_day_different_name` → `_fix_different_name_selected_exclusion`. Remaining `_try_bp8_*`/`_fix_bp8_*` are card-specific payloads (hardcoded group/heart/leg literals) |
 | P6 | DONE | build.rs generates the test-module tree into OUT_DIR with `#[path]` decls; 132 tracked `mod.rs` deleted; `run_all.rs` pulls via inline-mod `include!`. Adding a test file needs no tree edits and dirties nothing |
 | P7 | DONE | Batch D1 (other session): digest mismatch hard-fails, mtime warns. (Found while working: HEAD manifest/abilities pair was inconsistent — regenerated via compile_abilities; bin.z/gen.rs unchanged) |
-| P8 | PARTIAL | `--add` checklist/card-no parity landed round 1. Per-function pin hashing still pending (needs registry format migration + recertification of 192 entries) |
-| P9 | PARTIAL | Consumer-less `cards_gen.rs` dual-write removed. Consumed copies kept+documented (C-port text parse, SNES bytecode_data.c) |
+| P8 | PARTIAL | `--add` checklist/card-no parity landed round 1; per-function pin hashing implemented (D5). 2026-12-13: docstring example fixed (showed 2 of 4 required checks) and a FOUND-WHILE-WORKING bug fixed — `certify_abilities.py` crashed with `UnicodeEncodeError` on cp932 consoles (`report()` print of em-dash/Japanese); stdout now reconfigured to utf-8. Measured baseline (clean HEAD worktree): 147/192 entries already invalidated before this session's edits (91 corpus regroupings + whole-file hash drift across ~37 engine files) — recertification is per-entry human re-review, not mechanical re-pinning (blindly re-adding would falsify the registry); remains open |
+| P9 | PARTIAL | Consumer-less `cards_gen.rs` dual-write removed. Consumed copies kept+documented (C-port text parse, SNES bytecode_data.c). 2026-12-13: stale `.gitignore` line for `cards/build/cards_gen.rs` deleted (nothing writes it there; verified in `compile_cards.py`) |
 | P10 | DONE | Batch D1 docs fix verified by direct count: drain blind sites = 0, baselines `{}` correct. One soft-guard site in the other session's uncommitted `live_success_rules_test.rs` (their file when they commit it) |
 | P11 | DONE | `FINDINGS.md` closed history → `docs/archive/FINDINGS_CLOSED.md` (headings verified preserved; status stays in FINDINGS). `TEST_AUDIT_PLAN.md` split into policy (kept) + `docs/TEST_AUDIT_BACKLOG.md` (gaps/queue/history, verbatim) |
 | P12 | DONE* | Mitigated where it bit (CRLF-normalized hashes, digest hard-fail P7). Residual: python extract writes CRLF on Windows (gitattributes normalizes; digest check reads normalized git bytes —regen pair via compile to resync) |
@@ -457,6 +457,7 @@ that session's; left alone after dedupe.
   lists 93 `drain_zero_may_decline` rows.
 - Cost: unexpected prompt kinds are silently answered instead of failing.
 - Fix: **L** (508 sites; or make `drain_choices()` assert the kinds it saw).
+- **Status 2026-12-13: DONE.** All 504 semicolon sites + 2 `let _ =` discards converted to capture+assert form (measured kinds per site via a temporary `DIAG_DRAIN_ALL` probe in `drain_choices` + filtered single-threaded runs per directory; probe removed after). Zero bare `recv.drain_choices();` statements remain under `engine/tests/test_modules` (verified by anchored grep). Semantics deliberately unchanged (`drain_choices` still declines/takes by `allow_skip`); only the discard became an assertion. Note most sites drain zero prompts (`kinds=[]`) — those now assert emptiness, turning no-op drains into regression pins.
 
 ### T2. Blind-loop ratchet at zero, but docs/baseline disagree with the tree
 
@@ -490,6 +491,12 @@ that session's; left alone after dedupe.
 - Cost: impossible boards measured; typo'd card numbers pass on the wrong card.
 - Fix: **S** for flagged sites; **M** systemic guard (panic on unresolvable id /
   pool exhaustion is breaking — filler floods rely on the fallback).
+- **Status 2026-12-13:** last unpinned file closed — `common.rs` consts
+  `W7_SHIZUKU` (bp8-003-P) / `W7_NIJI_WITH_BLADE` (bp1-003-P) pinned by a new
+  resolution test in `common.rs` itself (staging sites in `shizuku_test.rs`
+  already asserted). Systemic panic guard remains rejected on evidence
+  (attempted in Batch D4, broke 156 tests; rationale recorded at
+  `helpers/mod.rs` `card_id`).
 
 ### T5. Duplicated setup idioms despite central helpers
 
@@ -498,6 +505,16 @@ that session's; left alone after dedupe.
   drive helpers (`resolve_all`/`drive_to`/`advance_to`/`play_to`) 226 / 145 files.
 - Cost: every helper change is paid dozens of times; copies drift.
 - Fix: **M** (mechanical hoist into `helpers/` or `test_modules/support/`).
+- **Status 2026-12-13: DONE for hoistable variants.** Count-parameterised
+  helpers added (`fill_decks_n`, `fill_decks_default_n`, `append_decks_n`,
+  `append_decks_default_n`, `append_decks_new_ids_n`); 44 of 61 local defs
+  migrated (body-classified census: delegators, param clear/append, literal +
+  FILLER-const shared-id, new_id-once — verified `id()`≡`new_id()` consume
+  path — and per-push distinct-instance groups). 17 defs remain local by
+  design, each genuinely variant: `id_ref` peek-semantics (4, peek ≠ consume),
+  hand-push extras (4), asymmetric deck sizes (4), two-id drain (1),
+  energy-deck side effect (1), distinct snapshot return (1), MEMBER asym (2).
+  8 `FILLER` consts orphaned by the migration were deleted (compiler-verified).
 
 ### T6. Mega test files mix many cards/waves
 
@@ -506,6 +523,12 @@ that session's; left alone after dedupe.
   3,966 / 66; several more >1,000 lines.
 - Cost: slow fault localisation, merge friction, in-file copy drift.
 - Fix: **M–L** (split by card/wave; mechanical under the single `run_all` crate).
+- **Status 2026-12-13:** re-measured (ver109_bp08_test.rs now 5,127 lines;
+  wave11/sections splits already extracted). Wave-10 tail (lines 4551–EOF,
+  577 lines, 23 local fns) measured extraction-ready: depends only on
+  `setup()` + `FILLER`/`W10_TOMODACHI`/`W7_HASU_LIVE_3`/`W7_MUS_LIVE` from the
+  head. Not executed this session (block move via exact-string edits too
+  transcription-heavy to do safely inline); remains the sized next step.
 
 ### T7. Reveal/yell state fabricated instead of driven
 
@@ -514,6 +537,15 @@ that session's; left alone after dedupe.
 - Cost: owner/scope tagging and reveal lifecycle — the conservation-bug class —
   bypassed precisely where yell scope is under test.
 - Fix: **M** (migrate seed sites to `push_revealed_card`).
+- **Status 2026-12-13: DONE for push/clear sites.** All 24 `revealed_cards.clear()`
+  → `clear_revealed_cards()` (meta-aligned; also fixes stale-meta misalignment)
+  and all 107 `revealed_cards.push(...)` seeds (context-classified per file:
+  seat 0 `RevealType::Yell`, except the both-players walkthrough pair at
+  seats 0/1) → `push_revealed_card(...)`; the one whole-vec assignment site
+  converted likewise (ids collected first to satisfy the borrow checker).
+  Cheer-buffer pushes (2) intentionally untouched (seat already encoded).
+  Remaining seed form: `yell_occurred = true` (32 sites) — no helper door
+  exists; a trivial setter would be API invention, left as direct field sets.
 
 ### T8. Confusable card numbers: 2 unpinned files (63 pinned healthy)
 
@@ -553,6 +585,18 @@ that session's; left alone after dedupe.
   unused imports. Zero real `#[ignore]`/`assert!(true)`.
 - Cost: dead helpers accumulate invisibly.
 - Fix: **S–M** (narrow impl-level allows in touched files).
+- **Status 2026-12-13:** blanket impl allows in `helpers/{choices,mod,assertions,diagnostics}.rs`
+  removed; compiler enumerated the truly-dead subset, deleted
+  (`find_firable_ability`, `count_debug_trace`, the whole unused
+  BoardSnapshot subsystem in assertions.rs). The diagnostics dump family
+  (`dump_structured_log`/`dbg_all`/…) kept under a single narrowed allow on
+  that impl (on-demand debugging tooling, documented). Also swept in this
+  session (found while working): lib unused imports in `util.rs`/`zones.rs`/
+  `per_unit.rs`/`utility.rs` (leftovers of the E4 split), unused
+  `CountSource::{One,Zero,Scalar}` variants + unread `PerUnitRequest.moved_cards`
+  (E10 leftovers), dead `PolicyNet::action_logit`, unused-mut/vars in
+  `modifiers.rs`/`game_setup.rs`/`live_game.rs`, noop clone in `change_state.rs`.
+  Test-crate warning count 77→73, lib 24→(see fix log).
 
 ---
 
@@ -659,3 +703,32 @@ that session's; left alone after dedupe.
   regen_all.sh stale gitignore-line refs fixed.
   Suite: 5967 passed / 0 failed (full run; other session's uncommitted
   T4 helpers change stashed for the run and restored after).
+- **2026-12-13, Batch D6 (E5/E6/E9 residuals + P2 folds + P5/P9/P8-docs +
+  T1/T4/T5/T7/T12 + found-while-working sweep)**:
+  Baseline established first: 5976 passed / 0 failed on the incoming dirty
+  tree (other sessions' `resource.rs`/`llcg`/3DS work left untouched).
+  E5: `_for` heart/character twins; one-probe `matches_with_mods`. E2
+  residual closed (looked-at re-prompt now effective-cost). E6:
+  `handle_optional_cost_payment` decomposed into 7 helpers (behavior-identical
+  moves; misindented sequential-subcost block reindented). E9: snapshot
+  owner vecs + history filtering; E11 reveal-pool fallback now logged.
+  Dead code (E12-class, compiler-verified): `PerUnitRequest.moved_cards`,
+  `CountSource::{One,Zero,Scalar}`, `claim_live_success_fire`,
+  `unit_names_own_group` wired instead of deleted, `PolicyNet::action_logit`,
+  lib unused imports (E4-split leftovers). Parser: P2 folds ×3 +
+  finalization `_steps` table (each regen-hash-identical, sha256
+  `c0553fb3…`; sunny-day fold attempted and reverted on hash evidence —
+  idx 324 top-level `group_names` — promoted by rename instead); P5 generic
+  renames ×4; P3/P9 stale doc/gitignore lines; P8 docstring + cp932 crash
+  fix (found while working). Tests: T1 DONE (506 sites converted,
+  DIAG-measured, zero bare drains remain); T5 (44/61 fill_decks hoisted,
+  parameterized helpers; 17 genuinely-variant locals kept); T7 (24 clears +
+  107 pushes + 1 assignment migrated to the meta door); T4 common.rs pin
+  test; T12 blanket allows removed (dead BoardSnapshot subsystem deleted,
+  diagnostics dumpers kept under one narrowed allow). P8 baseline proven by
+  clean-HEAD worktree: 147/192 invalidated pre-existing (zero net added).
+  Suite: 5977 passed / 0 failed (full run; +1 new pin test). Remaining open
+  after this batch: E1 field consolidation, E3 per-arm splits, E6
+  `resource.rs` halves (other session's file), P2 remaining corpus folds,
+  P3 monolith extraction, P8 recertification (147 human re-reviews),
+  T3 incremental, T6 mega-file splits (Wave-10 block sized/ready).
