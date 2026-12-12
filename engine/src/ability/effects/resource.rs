@@ -894,6 +894,51 @@ pub(crate) fn execute_gain_surplus_heart(
         Ok(())
     }
 
+    /// E6 extraction: the moved-card pools a gain step counts over —
+    /// `(recently_moved, entry_snapshot, this_ability_moved, preceding_moved)`.
+    /// `this_ability_moved` reads the resolver's own record (not reset between
+    /// steps, so a second step sees exactly the first step's cards); the
+    /// global `recently_moved_cards` misses any-order deck placements, which
+    /// is how PL!S-bp7-007-P credited blades for hand cards instead of the
+    /// two placed 『Aqours』 members.
+    fn moved_pools(
+        &self,
+        gs: &GameState,
+    ) -> (
+        Option<SmallVec<[i16; 4]>>,
+        Option<SmallVec<[i16; 4]>>,
+        Option<SmallVec<[i16; 4]>>,
+        Option<SmallVec<[i16; 4]>>,
+    ) {
+        let recently_moved = gs.recently_moved_cards.clone();
+        let entry_snapshot = gs.entry_trigger_moved_cards();
+        let last_cost_moved = gs.mods.last_cost_moved_card_ids.clone();
+        let this_ability_moved: Option<SmallVec<[i16; 4]>> =
+            if self.selection.moved_cards.is_empty() {
+                None
+            } else {
+                Some(self.selection.moved_cards.iter().copied().collect())
+            };
+        let preceding_moved: Option<SmallVec<[i16; 4]>> = entry_snapshot
+            .clone()
+            .or_else(|| {
+                let rm = recently_moved.clone()?;
+                if rm.is_empty() {
+                    None
+                } else {
+                    Some(rm)
+                }
+            })
+            .or_else(|| {
+                if last_cost_moved.is_empty() {
+                    None
+                } else {
+                    Some(last_cost_moved.clone())
+                }
+            });
+        (recently_moved, entry_snapshot, this_ability_moved, preceding_moved)
+    }
+
     /// E6 extraction: accumulated selection, pre-filtered to this effect's
     /// characters to prevent cross-character leakage in sequential chains.
     /// Returns `(all_selected, selected_for_current)`.
@@ -1089,48 +1134,8 @@ pub(crate) fn execute_gain_surplus_heart(
         let (all_selected, selected_for_current) =
             self.selected_for_current(effect, &card_db);
 
-        let recently_moved = gs.recently_moved_cards.clone();
-        let entry_snapshot = gs.entry_trigger_moved_cards();
-        let last_cost_moved = gs.mods.last_cost_moved_card_ids.clone();
-        // 「これにより…}: the cards THIS ability moved, read from the resolver's own
-        // record rather than from the global movement tracker.
-        //
-        // `selection.moved_cards` is where every placement path deposits what it
-        // moved - the plain move path extends it with the batch, and the
-        // 好きな順番 / any-order deck path extends it once the player finishes
-        // picking the order (choice.rs). It is deliberately NOT reset between an
-        // ability's steps, so for 「…置いて、…これにより置いたカード1枚につき」 the
-        // second step sees exactly the first step's cards.
-        //
-        // The global `gs.recently_moved_cards` is the wrong source: it is populated
-        // only by the paths that call `push_movement_event`, so for an any-order
-        // deck placement it was `None` and the count fell back to `per_unit_type`,
-        // which is a counting noun and resolved to the hand. PL!S-bp7-007-P 国木田
-        // 花丸 credited a blade for every card in hand instead of the two 『Aqours』
-        // members it had just placed.
-        let this_ability_moved: Option<SmallVec<[i16; 4]>> =
-            if self.selection.moved_cards.is_empty() {
-                None
-            } else {
-                Some(self.selection.moved_cards.iter().copied().collect())
-            };
-        let preceding_moved: Option<SmallVec<[i16; 4]>> = entry_snapshot
-            .clone()
-            .or_else(|| {
-                let rm = recently_moved.clone()?;
-                if rm.is_empty() {
-                    None
-                } else {
-                    Some(rm)
-                }
-            })
-            .or_else(|| {
-                if last_cost_moved.is_empty() {
-                    None
-                } else {
-                    Some(last_cost_moved.clone())
-                }
-            });
+        let (recently_moved, entry_snapshot, this_ability_moved, preceding_moved) =
+            self.moved_pools(gs);
 
         let exclude_self_id = if effect.exclude_self_any().unwrap_or(false) {
             gs.activating_card
