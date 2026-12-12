@@ -75,7 +75,7 @@ pub fn distinct_cost_units(
     };
     let mut seen: HashSet<u8> = HashSet::default();
     for cid in cards {
-        if cid == -1 || !filter.matches(card_db, cid, true) {
+        if cid == -1 || !filter.matches_with_mods(card_db, cid, true, Some(mods)) {
             continue;
         }
         let Some(card) = card_db.get_card(cid) else {
@@ -118,6 +118,8 @@ pub fn constant_per_unit_units(
     // on them. Same zone, same filter, same host scoping as the tally below, so the
     // two always agree on WHICH cards are in scope.
     } else if effect.per_unit_aggregate_any().as_deref() == Some("score") {
+        // Printed-cost tally (Q298): per-unit filters read printed cost
+        // even though `mods` is in scope for distinct_cost above.
         super::resolve_per_unit_score_sum(
             Some(zone),
             player,

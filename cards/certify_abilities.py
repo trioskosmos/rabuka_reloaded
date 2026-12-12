@@ -55,6 +55,73 @@ def sha256_engine_file(path) -> str:
     return sha256_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
 
 
+def rust_fn_region(text: str, name: str):
+    """Extract one Rust fn's source region (signature through matching
+    closing brace) from CRLF-normalized text, or None if absent.
+
+    Brace matching skips line/block comments and string/char literals so a
+    brace inside a doc comment or format string cannot truncate the region.
+    """
+    import re
+
+    m = re.search(r"\bfn\s+" + re.escape(name) + r"\s*\(", text)
+    if not m:
+        return None
+    i = text.find("{", m.start())
+    if i < 0:
+        return None
+    depth = 0
+    j = i
+    n = len(text)
+    while j < n:
+        c = text[j]
+        if text.startswith("//", j):
+            k = text.find("\n", j)
+            j = n if k < 0 else k
+            continue
+        if text.startswith("/*", j):
+            k = text.find("*/", j + 2)
+            j = n if k < 0 else k + 2
+            continue
+        if c == '"':
+            j += 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == '"':
+                    j += 1
+                    break
+                j += 1
+            continue
+        if c == "'":
+            # char literal (vs lifetime): 'x' or '\n' — a lifetime has no
+            # closing quote within a few chars, so only skip short forms.
+            k = text.find("'", j + 1, j + 6)
+            if k > 0:
+                j = k + 1
+                continue
+            j += 1
+            continue
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return text[m.start():j + 1]
+        j += 1
+    return None
+
+
+def sha256_engine_region(path, fn_name: str):
+    """sha256 over one named fn's region (P8 per-function pins), or None."""
+    text = path.read_bytes().replace(b"\r\n", b"\n").decode("utf-8", errors="replace")
+    region = rust_fn_region(text, fn_name)
+    if region is None:
+        return None
+    return sha256_bytes(region.encode("utf-8"))
+
+
 def canonical_ir_hash(record) -> str:
     """sha256 over the ability's parsed record, key-order independent."""
     blob = json.dumps(record, ensure_ascii=False, sort_keys=True,
@@ -100,6 +167,15 @@ def validate_entry(idx, entry, abilities):
         path = ROOT / rel
         if not path.exists():
             reasons.append(f"engine file {rel} no longer exists")
+        elif isinstance(expected, str) and expected.startswith("fn:"):
+            # Per-function pin (P8): fn:<name>:<region sha256>. Unrelated
+            # edits elsewhere in the file do not invalidate the review.
+            _, fn_name, _, fn_hash = expected.split(":", 3)
+            current = sha256_engine_region(path, fn_name)
+            if current is None:
+                reasons.append(f"pinned function {fn_name} no longer in {rel}")
+            elif current != fn_hash:
+                reasons.append(f"engine fn changed: {rel}#{fn_name} — re-check the dispatch arm")
         elif sha256_engine_file(path) != expected:
             reasons.append(f"engine branch changed: {rel} — re-check the dispatch arm")
     for rel in entry.get("pinned_by") or []:
@@ -142,21 +218,31 @@ def add_entry(args) -> int:
     reg = load_registry()
     abilities = load_abilities()
     idx = args.add
-    if idx >= len(abilities):
+    if idx < 0 or idx >= len(abilities):
         print(f"ERROR: ability idx {idx} out of range ({len(abilities)} abilities)")
         return 1
     record = abilities[idx]
     cards = [c.split(" | ")[0] for c in record.get("cards", [])]
     engine = {}
-    for rel in (args.engine or "").split(","):
-        rel = rel.strip()
-        if not rel:
+    for spec in (args.engine or "").split(","):
+        spec = spec.strip()
+        if not spec:
             continue
+        # `path` pins the whole file (legacy); `path#fn_name` pins one
+        # function's region (P8) so unrelated edits don't decertify.
+        rel, _, fn_name = spec.partition("#")
         path = ROOT / rel
         if not path.exists():
             print(f"ERROR: engine file {rel} does not exist")
             return 1
-        engine[rel] = sha256_engine_file(path)
+        if fn_name:
+            region_hash = sha256_engine_region(path, fn_name)
+            if region_hash is None:
+                print(f"ERROR: function {fn_name} not found in {rel}")
+                return 1
+            engine[rel] = f"fn:{fn_name}:{region_hash}"
+        else:
+            engine[rel] = sha256_engine_file(path)
     pinned = [p.strip() for p in (args.pinned_by or "").split(",") if p.strip()]
     for rel in pinned:
         if not (ROOT / rel).exists():
@@ -166,6 +252,17 @@ def add_entry(args) -> int:
     bad = [c for c in checks if c not in VALID_CHECKS]
     if bad:
         print(f"ERROR: unknown checks {bad}; valid: {', '.join(VALID_CHECKS)}")
+        return 1
+    # --add must not write an entry validate_entry would immediately flag
+    # (P8): the checklist must be COMPLETE, and a supplied --card-no must be
+    # one of the ability's prints.
+    missing = [c for c in VALID_CHECKS if c not in checks]
+    if missing:
+        print(f"ERROR: incomplete checklist, missing: {', '.join(missing)}; "
+              f"--add requires all of {', '.join(VALID_CHECKS)}")
+        return 1
+    if args.card_no and args.card_no not in cards:
+        print(f"ERROR: --card-no {args.card_no} is not a print of ability {idx}: {cards}")
         return 1
     entry = {
         "card_no": args.card_no or cards[0],
@@ -200,9 +297,9 @@ def main() -> int:
     ap.add_argument("--add", type=int, metavar="IDX", help="certify ability IDX")
     ap.add_argument("--drop", type=int, metavar="IDX", help="remove certification for IDX")
     ap.add_argument("--card-no", help="representative card (default: first print of the ability)")
-    ap.add_argument("--engine", help="comma-separated engine files the dispatch arm lives in")
+    ap.add_argument("--engine", help="comma-separated engine files (or path#fn_name for per-function pins) the dispatch arm lives in")
     ap.add_argument("--pinned-by", help="comma-separated test files pinning the review")
-    ap.add_argument("--checks", help=f"comma-separated subset of {','.join(VALID_CHECKS)}")
+    ap.add_argument("--checks", help=f"comma-separated; all of {','.join(VALID_CHECKS)} required")
     ap.add_argument("--note", help="one-line review summary")
     args = ap.parse_args()
     if args.add is not None:

@@ -234,14 +234,9 @@ impl<'a> ConditionContext<'a> {
             && condition.get_reference_card() == Some("previous_selected")
         {
             let db = &self.game_state.card_database;
-            let met = match (self.selected_card_ids.last(), self.moved_cards.last()) {
-                (Some(&sel), Some(&mov)) => {
-                    // Alignment guard: a recorded constituent only governs
-                    // when the parallel name list is in lockstep with the
-                    // picked cards (a desynced/stale list falls back).
-                    let chosen = (self.selected_names.len() == self.selected_card_ids.len())
-                        .then(|| self.selected_names.last())
-                        .flatten();
+            let met = match (self.previous_selected().last_with_chosen(), self.moved_cards.last()) {
+                (Some((sel, chosen)), Some(&mov)) => {
+                    // Alignment guard lives in PreviousSelected::last_with_chosen.
                     if let Some(chosen) = chosen {
                         db.get_card_names(mov)
                             .iter()

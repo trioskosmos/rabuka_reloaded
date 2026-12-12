@@ -301,6 +301,10 @@ pub(crate) fn handle_choice_string_store(
         }
         log::debug!("[DBG_CHOICE] stored conditional_choice");
     }
+    // Mirror handle_choice_string_selection: settle deferred sub-costs on
+    // every resume path so a stale vec cannot leak into the next entry.
+    log::debug!("[DBG_CHOICE] handle_choice_string_store: clearing deferred_costs={}", resolver.awaiting.deferred_costs.len());
+    resolver.awaiting.deferred_costs.clear();
     resolver.awaiting.choice = None;
     resolver.resume_pending_actions(gs)?;
     Ok(())

@@ -216,6 +216,9 @@ impl GameState {
             // Clear pending_choice: the previous call stored it in the queue,
             // and it must not block re-execution of the effect on the next pass.
             r.awaiting.choice = None;
+            // Deferred binary sub-costs belong to the finished cost payment;
+            // never carry a stale vec across a resolver re-use (E11).
+            r.awaiting.deferred_costs.clear();
             r
         } else {
             crate::Box::new(crate::ability::resolver::AbilityResolver::new(

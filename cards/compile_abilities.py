@@ -820,6 +820,12 @@ pub fn get_string(idx: usize) -> Option<&'static str> {{
 /// Format: flat array of [str_idx, ability_idx, str_idx, ability_idx, ...]
 pub const CARD_ABILITY_PAIRS: &[u16] = &[{pair_strs}];
 """
+    # P9 canonical ownership (identical bytes, distinct consumers):
+    #   engine/src/ability/abilities_gen.rs — THE canonical copy Rust compiles.
+    #   cards/build/abilities_gen.rs        — C-port layer 2 input
+    #     (engine_c_wip/tools/gen_from_rs.py parses it as text; gitignored).
+    #   platforms/snes/bytecode_data.c      — SNES build input (its build.rs).
+    #   cards/build/bytecode_data.c         — C-port gen_bytecode.py input.
     atomic_write_text(build_dir / "abilities_gen.rs", src)
     engine_dir = ENGINE_DIR / "src" / "ability"
     if engine_dir.exists():

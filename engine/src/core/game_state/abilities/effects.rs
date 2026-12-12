@@ -16,7 +16,7 @@ impl GameState {
     /// silent wrong answer the day a caller starts passing one.
     fn effect_has_expired(&self, effect: &crate::core::types::TemporaryEffect) -> bool {
         match effect.duration {
-            Duration::LiveEnd | Duration::ThisLive => self.current_turn_phase != TurnPhase::Live,
+            Duration::LiveEnd => self.current_turn_phase != TurnPhase::Live,
             Duration::ThisTurn => self.turn_number > effect.created_turn,
             Duration::Permanent => false,
             Duration::AsLongAs | Duration::Unless => {
@@ -39,7 +39,7 @@ impl GameState {
     /// calls it does not have to borrow the whole GameState.
     fn invalidation_still_active(phase: TurnPhase, turn: u8, entry: &crate::core::types::AbilityInvalidation) -> bool {
         match entry.duration {
-            Duration::LiveEnd | Duration::ThisLive | Duration::AsLongAs | Duration::Unless => {
+            Duration::LiveEnd | Duration::AsLongAs | Duration::Unless => {
                 phase == TurnPhase::Live
             }
             Duration::ThisTurn => turn == entry.created_turn,
@@ -51,7 +51,7 @@ impl GameState {
     fn is_live_scoped(duration: Duration) -> bool {
         matches!(
             duration,
-            Duration::LiveEnd | Duration::ThisLive | Duration::AsLongAs | Duration::Unless
+            Duration::LiveEnd | Duration::AsLongAs | Duration::Unless
         )
     }
 

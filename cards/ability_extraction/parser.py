@@ -1436,6 +1436,20 @@ def _propagate_effect_duration(result: Dict[str, Any], duration: Optional[str]) 
                 child["duration"] = duration
 
 
+def _apply_shared_finalize_hooks(result: Dict[str, Any], text: str) -> Dict[str, Any]:
+    """The hooks both finalize paths share (P5): the fallback path in
+    `parse_effect` used to carry its own copy ("fallback-path twin") that
+    had to be kept in sync by hand. Order follows `_finalize_effect`;
+    the fallback's `_add_score_threshold`-before-`_strip_coo_child_optional`
+    ordering commuted because neither hook reads the other's fields
+    (verified by byte-identical regen)."""
+    result = _strip_coo_child_optional(result)
+    _add_score_threshold(result, text)
+    _enrich_card_pool_filters(result)
+    _propagate_ability_cap(result, text)
+    return result
+
+
 def _finalize_effect(
     result: Dict[str, Any],
     prefix_effect: Dict[str, Any],
@@ -1454,14 +1468,13 @@ def _finalize_effect(
         if activation_position and "activation_position" not in result:
             result["activation_position"] = activation_position
     _propagate_optional(result)
-    _strip_coo_child_optional(result)
     # 「スコアN以上のライブカード」 filters a card by its printed score. No handler used
     # to carry that clause, so the filter was simply dropped and any live card in the
     # zone qualified. Routed through the central finalizer rather than each builder —
     # see docs/FINDINGS.md §A2.
-    _add_score_threshold(result, result.get("text") or prefix_effect.get("text") or "")
-    _enrich_card_pool_filters(result)
-    _propagate_ability_cap(result, result.get("text") or prefix_effect.get("text") or "")
+    result = _apply_shared_finalize_hooks(
+        result, result.get("text") or prefix_effect.get("text") or ""
+    )
     # 「これにより控え室に置いたカードがコスト13以下の『蓮ノ空』のメンバーカードの
     # 場合」 — the condition is about the ONE card this ability's cost moved, not
     # about every card in the zone. Left as `location: discard` the engine read it
@@ -1589,14 +1602,11 @@ def parse_effect(text: str) -> Dict[str, Any]:
         elif "引く" in fallback_text:
             effect["action"] = "draw_card"
 
-    # Fallback-path twin of the hooks in _finalize_effect. This clause
-    # (「スコアN以上のライブカードを1枚手札に加える」) reaches the engine through
-    # parse_action, not the handler registry, so it never sees _finalize_effect.
+    # Shared finalize hooks (P5): this clause (「スコアN以上のライブカードを1枚
+    # 手札に加える」) reaches the engine through parse_action, not the handler
+    # registry, so it never sees _finalize_effect — it calls the same helper.
     # See docs/FINDINGS.md §A2.
-    _add_score_threshold(effect, effect.get("text") or fallback_text)
-    effect = _strip_coo_child_optional(effect)
-    _enrich_card_pool_filters(effect)
-    _propagate_ability_cap(effect, effect.get("text") or fallback_text)
+    effect = _apply_shared_finalize_hooks(effect, effect.get("text") or fallback_text)
     return effect
 
 
@@ -2311,6 +2321,10 @@ def _is_anaphoric_clause(text) -> bool:
 
 def parse_action(text: str, *, stated_move: bool = True) -> Dict[str, Any]:
     """Parse an action text."""
+    # Deferred circular import (P3): parser_rules imports helpers from this
+    # module at its top, so _ACTION_RULES can only be imported after this
+    # module is fully loaded — i.e. at call time, not at module top/bottom.
+    from parser_rules import _ACTION_RULES
     # (The "カードを1枚引いてもよい" optional-draw phrase is handled by the
     # _ACTION_RULES registry dispatch below; no dedicated early-return needed.)
 
@@ -4838,13 +4852,8 @@ def _try_placed_discard_live_or_member(text):
 # 「控え室に置いたカードの中…」 shape that a generic count handler would
 # otherwise absorb. It used to be registered at priority 1 AFTER the table was
 # built, where it shadowed the entire tier-1 block it was written next to.
-_CONDITION_DISPATCH_ORDER.insert(
-    0,
-    (
-        "placed_discard_live_or_member",
-        ConditionPattern(handler=_try_placed_discard_live_or_member),
-    ),
-)
+# (P4: promoted via _CONDITION_FRONT_PRIORITY at registration below — no
+# runtime insert(0) reprioritization.)
 
 
 def _try_cost_qualified_stage_existence(text):
@@ -4909,13 +4918,7 @@ def _try_cost_qualified_stage_existence(text):
 # Ahead of the generic numeric tier: this clause is an EXISTENCE check, and the
 # generic extractor's cost-comparison fallback turns it into a tautology. Inserted
 # at the front alongside the discard handler above, for the same reason.
-_CONDITION_DISPATCH_ORDER.insert(
-    0,
-    (
-        "cost_qualified_stage_existence",
-        ConditionPattern(handler=_try_cost_qualified_stage_existence),
-    ),
-)
+# (P4: see _CONDITION_FRONT_PRIORITY at registration below.)
 
 # What sits BENEATH a stage member is not a location the count dispatcher can see:
 # `under_member` resolves to the ACTIVATING card's under-cards (「このメンバーの下」),
@@ -4985,13 +4988,7 @@ def _try_under_card_stage_existence(text):
     return result
 
 
-_CONDITION_DISPATCH_ORDER.insert(
-    0,
-    (
-        "under_card_stage_existence",
-        ConditionPattern(handler=_try_under_card_stage_existence),
-    ),
-)
+# (P4: see _CONDITION_FRONT_PRIORITY at registration below.)
 
 def _try_paid_own_ability_cost(text):
     """「…コストを支払うためか、…ウェイト状態になったとき」 — two EVENT branches.
@@ -5072,13 +5069,7 @@ def _try_paid_own_ability_cost(text):
 # Ahead of the generic numeric tier: this clause is an EVENT, and the generic extractor's
 # cost-comparison fallback turns it into a tautology. Inserted at the front alongside the
 # discard and existence handlers above, for the same reason.
-_CONDITION_DISPATCH_ORDER.insert(
-    0,
-    (
-        "paid_own_ability_cost",
-        ConditionPattern(handler=_try_paid_own_ability_cost),
-    ),
-)
+# (P4: see _CONDITION_FRONT_PRIORITY at registration below.)
 
 
 def _try_yell_revealed_area_move(text):
@@ -5119,17 +5110,24 @@ def _try_yell_revealed_area_move(text):
 
 # Must beat `_try_movement` (tier 5): that handler keys off 「移動したとき」
 # and would otherwise replace `movement` with the position-change token.
-_CONDITION_DISPATCH_ORDER.insert(
-    0,
-    (
-        "yell_revealed_area_move",
-        ConditionPattern(handler=_try_yell_revealed_area_move),
-    ),
-)
+# (P4: see _CONDITION_FRONT_PRIORITY at registration below.)
 
 # The one place conditions are registered. Registration index IS the priority.
+#
+# P4: the five narrow handlers below used to be promoted by five separate
+# `_CONDITION_DISPATCH_ORDER.insert(0, ...)` calls scattered next to their
+# definitions, so the effective front order was the REVERSE of definition
+# order and invisible at the registration site. The list is now explicit
+# data, in EFFECTIVE order (identical to the old insert(0) chain):
+_CONDITION_FRONT_PRIORITY = [
+    ("yell_revealed_area_move", ConditionPattern(handler=_try_yell_revealed_area_move)),
+    ("paid_own_ability_cost", ConditionPattern(handler=_try_paid_own_ability_cost)),
+    ("under_card_stage_existence", ConditionPattern(handler=_try_under_card_stage_existence)),
+    ("cost_qualified_stage_existence", ConditionPattern(handler=_try_cost_qualified_stage_existence)),
+    ("placed_discard_live_or_member", ConditionPattern(handler=_try_placed_discard_live_or_member)),
+]
 _condition_registry = PriorityRegistry("condition_rules")
-for _ci, (_name, _rule) in enumerate(_CONDITION_DISPATCH_ORDER):
+for _ci, (_name, _rule) in enumerate(_CONDITION_FRONT_PRIORITY + _CONDITION_DISPATCH_ORDER):
     _condition_registry.register(_ci, _name, _rule)
 
 
@@ -12899,7 +12897,11 @@ def _try_bp8_return_member_deploy_same_cost(text):
     )
 
 
-_EFFECT_DISPATCH_ORDER = [
+# P4: named priority bands. Registration priority = band base + 10*index,
+# so inserting a rule renumbers only its own band (and not even that, if
+# inserted at a gap) instead of shifting every later rule's priority.
+# Band 1000: narrow front handlers (explicit list order = priority order).
+_EFFECT_FRONT_PRIORITY = [
     # Most specific: play-time costs must beat the generic cost/effect
     # handlers, which would otherwise mis-type 「プレイに際し…」.
     EffectPattern(action="custom", handler=_try_play_time_cost_set),
@@ -12938,8 +12940,10 @@ _EFFECT_DISPATCH_ORDER = [
     # Ahead of the generic conditional: the offer is an ACTION, so the generic
     # handler turns it into a gate and the consequence stops depending on it.
     EffectPattern(action="custom", handler=_try_optional_state_change_consequence),
-    *_EFFECT_RULES,
-    *_STRUCTURAL_EFFECT_RULES,
+]
+
+# Band 4000: singleton rules after the structural table.
+_EFFECT_SINGLETONS = [
     _EFFECT_BLADE_CONVERSION,
     _EFFECT_BLADE_SAME_THING_GAIN,
     _EFFECT_BLADE_EQUAL_GAIN,
@@ -12952,6 +12956,14 @@ _EFFECT_DISPATCH_ORDER = [
     _EFFECT_CANNOT_PLAY,
     _EFFECT_GRANT_BLADE_HEART,
     _EFFECT_GLOBAL_MODIFIER,
+]
+
+# Band 2000 = *_EFFECT_RULES, band 3000 = *_STRUCTURAL_EFFECT_RULES.
+_EFFECT_DISPATCH_ORDER = [
+    *_EFFECT_FRONT_PRIORITY,
+    *_EFFECT_RULES,
+    *_STRUCTURAL_EFFECT_RULES,
+    *_EFFECT_SINGLETONS,
 ]
 
 # Stable, searchable name for a registered rule, in descending order of how
@@ -12978,8 +12990,15 @@ def _rule_name(rule, fallback: str) -> str:
 
 
 _effect_registry = PriorityRegistry("effect_rules")
-for _ri, _rule in enumerate(_EFFECT_DISPATCH_ORDER):
-    _effect_registry.register(_ri, _rule_name(_rule, f"effect_rule_{_ri}"), _rule)
+for _band_base, _band in (
+    (1000, _EFFECT_FRONT_PRIORITY),
+    (2000, _EFFECT_RULES),
+    (3000, _STRUCTURAL_EFFECT_RULES),
+    (4000, _EFFECT_SINGLETONS),
+):
+    for _bi, _rule in enumerate(_band):
+        _prio = _band_base + 10 * _bi
+        _effect_registry.register(_prio, _rule_name(_rule, f"effect_rule_{_prio}"), _rule)
 
 # ======================================================================
 # POST-PROCESSING NORMALIZERS & CHAINING
@@ -13848,28 +13867,6 @@ def _mark_under_card_gain(effect, text):
         effect["requires_under_card"] = True
 
 
-def _fix_energy_difference_dynamic_count(effect):
-    """G6: 'エネルギーがN枚より多いかぎり、その差に等しい数のXを得る' — the
-    dynamic_count reference 'その差' is unresolvable prose. Rewrite it to
-    'energy_difference' + base_reference=N (the threshold) when the effect's
-    condition is an energy-count comparison, so the engine computes energy − N."""
-    if not isinstance(effect, dict):
-        return
-    dc = effect.get("dynamic_count")
-    cond = effect.get("condition")
-    if not isinstance(dc, dict) or dc.get("reference") != "その差":
-        return
-    if not isinstance(cond, dict):
-        return
-    if (
-        cond.get("resource_type") == "energy"
-        and cond.get("operator") in (">", ">=")
-        and isinstance(cond.get("count"), int)
-    ):
-        dc["reference"] = "energy_difference"
-        dc["base_reference"] = str(cond["count"])
-
-
 def _fix_select_self_and_other(effect):
     """CLEAN-G19:「このメンバーと…ほかの『X』のメンバー1人を選ぶ」 — select and follow-up activation include this member."""
     if not isinstance(effect, dict):
@@ -14244,7 +14241,18 @@ def _canonicalize_dynamic_counts(node):
             or "その差に等しい枚数" in ref
         ):
             cond = current.get("condition") or {}
-            if "控え室" in str(cond.get("text", "")):
+            if (
+                ref == "その差"
+                and cond.get("resource_type") == "energy"
+                and cond.get("operator") in (">", ">=")
+                and isinstance(cond.get("count"), int)
+            ):
+                # G6 (folded from the former `_fix_energy_difference_dynamic_count`
+                # normalize pass, P2): 「エネルギーがN枚より多いかぎり、その差に
+                # 等しい数」 — engine computes energy - N from base_reference.
+                dc["reference"] = "energy_difference"
+                dc["base_reference"] = str(cond["count"])
+            elif "控え室" in str(cond.get("text", "")):
                 dc["reference"] = "waitroom_count_below_base"
                 match = re.search(r"(\d+)枚未満", str(cond.get("text", "")))
                 dc["base_reference"] = match.group(1) if match else "8"
@@ -14781,6 +14789,22 @@ def _fold_reveal_remainder_sweep(effect):
 
 
 def _normalize_parsed_effect(effect, original_text=None):
+    # P2 — ORDER IS LOAD-BEARING. The steps below run in this sequence and
+    # later steps consume earlier steps' output (typing before enrichment,
+    # splits before folds, restores after splits, baton-touch attach last
+    # among the text-keyed steps). Reordering silently undoes an earlier
+    # pass; there is no structural guard. When adding a step, insert it at
+    # its phase below and update this list in the same change:
+    #   1. walk/collapse, leaked-group strip, replacement/count typing
+    #   2. gain enrichment + gain-target unleak, live-total marking
+    #   3. gain-heart split + chosen-heart/distinct-name restores
+    #   4. dynamic-count canonicalize, walk-splits, shuffle folds
+    #   5. parallel-pick split, position/member-count typing
+    #   6. character enrichment, same-name/activated marking, resource clean
+    #   7. mid-sentence duration stamp, under-card gain mark
+    #   8. baton-touch-from-group condition attach (text-keyed, late)
+    #   9. placement-source inference, implicit cost pick, sono-member bind,
+    #      property-negation split, sequential-leg dedupe
     if not effect or not isinstance(effect, dict):
         return effect
     _full_text = effect.get("text") or original_text or ""
@@ -14801,55 +14825,61 @@ def _normalize_parsed_effect(effect, original_text=None):
                 txt = current.get("text") or ""
                 if not any(g in txt for g in current["group_names"]):
                     current.pop("group_names", None)
-    _strip_leaked_draw_g(effect)
-    _type_replacement_appearance(effect)
-    _type_count_as_multiple(effect)
-    # _type_count_as_multiple is NOT wired — see its docstring. Typing PL!-pb2-041-L
-    # without a working weight would turn `test_no_custom_actions` green while the
-    # mechanic did nothing, so it keeps failing loudly instead.
-    _enrich_gain_abilities(effect)
-    # Post-pass over every gain_ability node: the main builder
-    # (_check_ability_gain_from_text) derives target/filter from the
-    # outer clause, but other paths produce gain_ability nodes too, and
-    # those inherited the GAINED ability's zone/card noun from the full
-    # text (PL!-pb2-005). Added in 6341ced6 without its call site.
-    _unleak_gain_ability_target(effect)
-    _propagate_elided_condition_location(effect)
-    _mark_live_total_score(effect)
-    _mark_live_total_clamp(effect, original_text or effect.get("text", "") or "")
-    _mark_success_pile_difference(effect)
-    _split_gain_ability_heart(effect)
-    _restore_chosen_heart_gain(effect)
-    _restore_distinct_names_condition(effect)
-    _canonicalize_dynamic_counts(effect)
-    effect = _walk_split_mixed(effect)
-    effect = _walk_split_look(effect)
-    effect = _fold_select_shuffle_deck_bottom(effect)
-    effect = _fold_discard_shuffle_deck_bottom(effect)
-    effect = _split_parallel_picks(effect)
-    effect = _type_position_target_member_gains(effect)
-    effect = _type_member_count_gain_target(effect)
-    effect = _mark_same_name_success_zone_selects(effect)
-    _enrich_characters(effect)
-    _mark_activated_this_turn_nodes(effect)
-    _clean_gain_resource(effect)
-    _fix_select_self_and_other(effect)
-    _fix_energy_difference_dynamic_count(effect)
-    src = original_text or effect.get("text", "") or ""
-    _stamp_mid_sentence_duration(effect, src)
-    _mark_under_card_gain(effect, src)
-    # "『X』のメンバーからバトンタッチして登場した場合" — the baton-touch source group
-    # is a GATING CONDITION, not a target filter on the action steps. Attach it as
-    # the effect's condition and strip the leaked baton_touch_trigger/group_names off
-    # the effect + every action step (they would otherwise filter the actions' targets).
-    src = original_text or effect.get("text", "") or ""
-    if "からバトンタッチして登場した場合" in src:
-        _attach_baton_touch_from_group_condition(effect, src)
-    _infer_baton_placement_source(effect)
-    _insert_implicit_single_member_cost_pick(effect)
-    _bind_sono_member_condition(effect)
-    _split_property_negation(effect)
-    _dedupe_sequential_leg_conditions_tree(effect)
+    # P2: the step sequence as DATA. Order is load-bearing (see the phase
+    # list at the function head); modes: "inplace" mutates in place,
+    # "walk" returns the new tree, "src1"/"src2" take the source-text
+    # snapshot captured at the marked points (the original code recomputed
+    # `src` exactly twice — before the duration/under-card stamps, and
+    # again before the baton-touch attach — and the snapshots are kept).
+    _src1 = original_text or effect.get("text", "") or ""
+    _steps = [
+        ("strip_leaked_draw_g", _strip_leaked_draw_g, "inplace"),
+        ("type_replacement_appearance", _type_replacement_appearance, "inplace"),
+        ("type_count_as_multiple", _type_count_as_multiple, "inplace"),
+        ("enrich_gain_abilities", _enrich_gain_abilities, "inplace"),
+        ("unleak_gain_ability_target", _unleak_gain_ability_target, "inplace"),
+        ("propagate_elided_condition_location", _propagate_elided_condition_location, "inplace"),
+        ("mark_live_total_score", _mark_live_total_score, "inplace"),
+        ("mark_live_total_clamp", _mark_live_total_clamp, "src1"),
+        ("mark_success_pile_difference", _mark_success_pile_difference, "inplace"),
+        ("split_gain_ability_heart", _split_gain_ability_heart, "inplace"),
+        ("restore_chosen_heart_gain", _restore_chosen_heart_gain, "inplace"),
+        ("restore_distinct_names_condition", _restore_distinct_names_condition, "inplace"),
+        ("canonicalize_dynamic_counts", _canonicalize_dynamic_counts, "inplace"),
+        ("walk_split_mixed", _walk_split_mixed, "walk"),
+        ("walk_split_look", _walk_split_look, "walk"),
+        ("fold_select_shuffle_deck_bottom", _fold_select_shuffle_deck_bottom, "walk"),
+        ("fold_discard_shuffle_deck_bottom", _fold_discard_shuffle_deck_bottom, "walk"),
+        ("split_parallel_picks", _split_parallel_picks, "walk"),
+        ("type_position_target_member_gains", _type_position_target_member_gains, "walk"),
+        ("type_member_count_gain_target", _type_member_count_gain_target, "walk"),
+        ("mark_same_name_success_zone_selects", _mark_same_name_success_zone_selects, "walk"),
+        ("enrich_characters", _enrich_characters, "inplace"),
+        ("mark_activated_this_turn_nodes", _mark_activated_this_turn_nodes, "inplace"),
+        ("clean_gain_resource", _clean_gain_resource, "inplace"),
+        ("fix_select_self_and_other", _fix_select_self_and_other, "inplace"),
+        ("stamp_mid_sentence_duration", _stamp_mid_sentence_duration, "src1"),
+        ("mark_under_card_gain", _mark_under_card_gain, "src1"),
+        ("attach_baton_touch_from_group_condition", _attach_baton_touch_from_group_condition, "src2"),
+        ("infer_baton_placement_source", _infer_baton_placement_source, "inplace"),
+        ("insert_implicit_single_member_cost_pick", _insert_implicit_single_member_cost_pick, "inplace"),
+        ("bind_sono_member_condition", _bind_sono_member_condition, "inplace"),
+        ("split_property_negation", _split_property_negation, "inplace"),
+        ("dedupe_sequential_leg_conditions_tree", _dedupe_sequential_leg_conditions_tree, "inplace"),
+    ]
+    for _step_name, _step_fn, _step_mode in _steps:
+        if _step_mode == "walk":
+            effect = _step_fn(effect)
+        elif _step_mode == "src1":
+            _step_fn(effect, _src1)
+        elif _step_mode == "src2":
+            _src2 = original_text or effect.get("text", "") or ""
+            # baton-touch attach (late, text-keyed): "attach as gating
+            # condition, strip leaked trigger/group off action steps".
+            if "からバトンタッチして登場した場合" in _src2:
+                _step_fn(effect, _src2)
+        else:
+            _step_fn(effect)
     return effect
 
 
@@ -19258,6 +19288,7 @@ def _print_semantic_report(all_issues, total_abilities):
 def _list_rules() -> None:
     """Dump every registered rule across all four parse layers. Useful for
     seeing the whole phrase → shape mapping at once."""
+    from parser_rules import _ACTION_RULES  # deferred circular import (see parse_action)
     sep = "=" * 80
     print(sep)
     print("ACTION RULES  (_ACTION_RULES — first match wins, so LIST ORDER is the priority)")
@@ -19294,11 +19325,11 @@ def _list_rules() -> None:
         )
 
 
-from parser_rules import _ACTION_RULES
-# Imported at the bottom (not the top) because parser_rules calls back
-# into this module for the shared text/field helpers - a deferred
-# circular import. Every helper those setters need is defined above
-# this line, so by the time this runs the names all resolve.
+# NOTE (P3): `_ACTION_RULES` is imported lazily inside `parse_action` /
+# `_list_rules` (call time), not at module top or bottom. parser_rules
+# imports helpers from this module at its top, so any module-level import
+# here either fails (top: names not yet defined) or imposes a fragile
+# bottom-of-file ordering covenant (the old arrangement).
 
 if __name__ == "__main__":
     if "--list-rules" in sys.argv:

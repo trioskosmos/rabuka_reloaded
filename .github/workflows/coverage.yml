@@ -48,6 +48,10 @@ jobs:
 
       - name: Check inventory is fresh
         run: |
+          # Inventory docs are untracked generated artifacts (P1): generate
+          # first, then --check (docs-compare passes by construction; the
+          # soft-guard/drain-loop/name/trigger-path ratchets still gate).
+          python cards/test_inventory.py
           python cards/test_inventory.py --check
           echo "Coverage inventory is up-to-date."
 
@@ -108,4 +112,4 @@ jobs:
       - name: Summary
         run: |
           echo "Docs generated:"
-          ls -lh docs/ABILITY_MATRIX.md engine/tests/TEST_COVERAGE.md engine/tests/TEST_INVENTORY.json | cat
+          ls -lh docs/ABILITY_MATRIX.md engine/tests/TEST_COVERAGE.md | cat

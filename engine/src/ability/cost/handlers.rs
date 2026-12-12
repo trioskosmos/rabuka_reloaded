@@ -1381,6 +1381,99 @@ impl AbilityResolver {
         Ok(())
     }
 
+    /// E6 extraction: the `SequentialCost` arm of `pay_cost_inner`
+    /// (validate-all, binary-subcost deferral, choice yield/resume).
+    fn pay_sequential_cost(
+        &mut self,
+        gs: &mut GameState,
+        cost: &AbilityEffect,
+    ) -> Result<(), String> {
+        if let Some(costs) = cost.actions() {
+            let start_idx =
+                gs.ability_queue
+                    .current_entry()
+                    .map_or(0, |e| e.cost_paid_index) as usize;
+            for cost_item in &costs[start_idx..] {
+                if let Err(e) = self.validate_cost(gs, cost_item) {
+                    return Err(format!("Cannot pay sequential cost: {}", e));
+                }
+            }
+            let whole_cost_optional = cost.optional.unwrap_or(false);
+            let mut had_binary_auto_pay = false;
+            for i in start_idx..costs.len() {
+                let sub_cost = &costs[i];
+                // An unpayable optional reveal settles the whole
+                // 「〜してもよい」 cost as declined. Do not fall through
+                // to the later sub-costs after the auto-decline.
+                if whole_cost_optional && auto_decline_optional_reveal(gs, sub_cost) {
+                    return Ok(());
+                }
+                // Rule 9.4.2.2: costs execute in order.
+                // Binary sub-costs (pay_energy w/ fixed count, change_state w/
+                // self_cost=true) that are optional AND precede a choice-based
+                // sub-cost are auto-paid without a "pay or skip" prompt.
+                // The choice sub-cost's skip handles skipping the entire cost.
+                let is_binary =
+                    sub_cost.optional.unwrap_or(false) && has_skip_prompt(sub_cost);
+                let has_choice_ahead =
+                    (i + 1..costs.len()).any(|j| !has_skip_prompt(&costs[j]));
+                if is_binary && has_choice_ahead {
+                    // If a deferred optional PayEnergy sub-cost cannot
+                    // be paid (e.g. E2 + discard 1 with <2 active
+                    // energy), auto-decline the whole optional cost now
+                    // instead of opening a doomed hand SelectCard prompt.
+                    if sub_cost.action == ActionType::PayEnergy {
+                        let energy_needed = sub_cost.energy_count_any().unwrap_or(0);
+                        let target = sub_cost.target.as_deref().unwrap_or("self");
+                        let active_energy =
+                            gs.resolve_target_player(target).energy_zone.active_count();
+                        if energy_needed > 0 && active_energy < energy_needed {
+                            log::debug!(
+                                "[COST_AUTO_DECLINE] deferred optional PayEnergy unpayable: need={} have={}",
+                                energy_needed,
+                                active_energy
+                            );
+                            self.discard_deferred_costs();
+                            if let Some(entry) = gs.ability_queue.current_entry_mut() {
+                                entry.mark_cost_paid();
+                                entry.optional_cost_result = Some(false);
+                            }
+                            return Ok(());
+                        }
+                    }
+                    let mut auto = sub_cost.clone();
+                    auto.set_optional(Some(false));
+                    self.awaiting.deferred_costs.push(auto);
+                    had_binary_auto_pay = true;
+                } else {
+                    self.pay_cost(gs, sub_cost)?;
+                }
+                if let Some(entry) = gs.ability_queue.current_entry_mut() {
+                    entry.cost_paid_index = (i + 1).u8_count();
+                }
+                if self.awaiting.choice.is_some() {
+                    // If we auto-paid binary costs before this choice, override
+                    // the choice description to show the combined cost.
+                    if had_binary_auto_pay {
+                        let combined_en =
+                            crate::ability::describe::describe_sequential_cost_en(costs, i);
+                        let combined_ja =
+                            crate::ability::describe::describe_sequential_cost_ja(costs, i);
+                        if let Some(ref mut choice) = self.awaiting.choice {
+                            choice.set_description(combined_en.clone());
+                            choice.set_bilingual_descriptions(
+                                Some(combined_en),
+                                Some(combined_ja),
+                            );
+                        }
+                    }
+                    return Ok(());
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn pay_cost_inner(&mut self, gs: &mut GameState, cost: &AbilityEffect) -> Result<(), String> {
         let mut dbg = AbDebug::new();
         dbg.cost_pay(cost, true);
@@ -1393,92 +1486,7 @@ impl AbilityResolver {
             // Q234: "Deck has only 2 cards, can I pay this cost?" → No.
             //   The cost requires drawing 3+ cards from deck. If the resource
             //   is insufficient, validate_cost rejects the entire cost.
-            ActionType::SequentialCost => {
-                if let Some(costs) = cost.actions() {
-                    let start_idx =
-                        gs.ability_queue
-                            .current_entry()
-                            .map_or(0, |e| e.cost_paid_index) as usize;
-                    for cost_item in &costs[start_idx..] {
-                        if let Err(e) = self.validate_cost(gs, cost_item) {
-                            return Err(format!("Cannot pay sequential cost: {}", e));
-                        }
-                    }
-                    let whole_cost_optional = cost.optional.unwrap_or(false);
-                    let mut had_binary_auto_pay = false;
-                    for i in start_idx..costs.len() {
-                        let sub_cost = &costs[i];
-                        // An unpayable optional reveal settles the whole
-                        // 「〜してもよい」 cost as declined. Do not fall through
-                        // to the later sub-costs after the auto-decline.
-                        if whole_cost_optional && auto_decline_optional_reveal(gs, sub_cost) {
-                            return Ok(());
-                        }
-                        // Rule 9.4.2.2: costs execute in order.
-                        // Binary sub-costs (pay_energy w/ fixed count, change_state w/
-                        // self_cost=true) that are optional AND precede a choice-based
-                        // sub-cost are auto-paid without a "pay or skip" prompt.
-                        // The choice sub-cost's skip handles skipping the entire cost.
-                        let is_binary =
-                            sub_cost.optional.unwrap_or(false) && has_skip_prompt(sub_cost);
-                        let has_choice_ahead =
-                            (i + 1..costs.len()).any(|j| !has_skip_prompt(&costs[j]));
-                        if is_binary && has_choice_ahead {
-                            // If a deferred optional PayEnergy sub-cost cannot
-                            // be paid (e.g. E2 + discard 1 with <2 active
-                            // energy), auto-decline the whole optional cost now
-                            // instead of opening a doomed hand SelectCard prompt.
-                            if sub_cost.action == ActionType::PayEnergy {
-                                let energy_needed = sub_cost.energy_count_any().unwrap_or(0);
-                                let target = sub_cost.target.as_deref().unwrap_or("self");
-                                let active_energy =
-                                    gs.resolve_target_player(target).energy_zone.active_count();
-                                if energy_needed > 0 && active_energy < energy_needed {
-                                    log::debug!(
-                                        "[COST_AUTO_DECLINE] deferred optional PayEnergy unpayable: need={} have={}",
-                                        energy_needed,
-                                        active_energy
-                                    );
-                                    self.discard_deferred_costs();
-                                    if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                                        entry.mark_cost_paid();
-                                        entry.optional_cost_result = Some(false);
-                                    }
-                                    return Ok(());
-                                }
-                            }
-                            let mut auto = sub_cost.clone();
-                            auto.set_optional(Some(false));
-                            self.awaiting.deferred_costs.push(auto);
-                            had_binary_auto_pay = true;
-                        } else {
-                            self.pay_cost(gs, sub_cost)?;
-                        }
-                        if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                            entry.cost_paid_index = (i + 1).u8_count();
-                        }
-                        if self.awaiting.choice.is_some() {
-                            // If we auto-paid binary costs before this choice, override
-                            // the choice description to show the combined cost.
-                            if had_binary_auto_pay {
-                                let combined_en =
-                                    crate::ability::describe::describe_sequential_cost_en(costs, i);
-                                let combined_ja =
-                                    crate::ability::describe::describe_sequential_cost_ja(costs, i);
-                                if let Some(ref mut choice) = self.awaiting.choice {
-                                    choice.set_description(combined_en.clone());
-                                    choice.set_bilingual_descriptions(
-                                        Some(combined_en),
-                                        Some(combined_ja),
-                                    );
-                                }
-                            }
-                            return Ok(());
-                        }
-                    }
-                }
-                Ok(())
-            }
+            ActionType::SequentialCost => self.pay_sequential_cost(gs, cost),
             ActionType::ChoiceCondition => {
                 // Offer only branches payable right now — the resolver
                 // re-derives the same filtered list (choice/target.rs
@@ -1851,6 +1859,10 @@ impl AbilityResolver {
         // following effect draws nothing.
         gs.last_cost_waited_members.clear();
         if selected == "skip_optional_cost" || selected == "0" {
+            // Rule 9.4.2.2: a skipped optional cost drops deferred binary
+            // sub-costs (optional_cost_result=Some(false) below).
+            log::debug!("[COST] optional cost skipped: discarding deferred_costs={}", self.awaiting.deferred_costs.len());
+            self.discard_deferred_costs();
             self.awaiting.choice = None;
             self.awaiting.energy_payment = None;
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
@@ -1881,6 +1893,8 @@ impl AbilityResolver {
                 player.energy_zone.pay_energy(count)?;
             } else {
                 // Insufficient energy: clear remaining commands and return
+                log::debug!("[COST] optional energy cost unpayable: discarding deferred_costs={}", self.awaiting.deferred_costs.len());
+                self.discard_deferred_costs();
                 self.in_flight.cancel_remaining_commands = true;
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.pending_actions.clear();
@@ -2185,6 +2199,14 @@ if let Some(costs) = cost.actions() {
                 // as effect-caused; costs are player actions, not effects.
                 gs.push_movement_event(cid, source, "discard", None, target_str, false);
             }
+        }
+        // Rule 9.4.2.2: settle deferred binary sub-costs with the verdict.
+        if accepted {
+            log::debug!("[COST] pay-cost-all accepted: paying deferred_costs={}", self.awaiting.deferred_costs.len());
+            self.pay_deferred_costs(gs)?;
+        } else {
+            log::debug!("[COST] pay-cost-all skipped: discarding deferred_costs={}", self.awaiting.deferred_costs.len());
+            self.discard_deferred_costs();
         }
         // After the optional cost is settled, only execute the ability's effect
         // if the cost was paid. Per the colon-gated pattern ("may discard X:

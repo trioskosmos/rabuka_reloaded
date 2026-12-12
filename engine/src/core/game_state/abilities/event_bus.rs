@@ -510,6 +510,43 @@ impl GameState {
         true
     }
 
+    /// The shared scan tail (E7): ライブ成功時 per-event claim → batch claim →
+    /// enqueue `multiplicity` times. Was copy-pasted verbatim in the stage,
+    /// live-zone and off-board loops; the loops keep only their genuinely
+    /// different guards. Field-disjoint params (no `&mut self`) because the
+    /// caller still holds the ability borrowed from `card_database`.
+    #[allow(clippy::too_many_arguments)]
+    fn claim_scan_tail(
+        triggered: &mut SmallVec<[u32; 16]>,
+        fired_keys: &[(u32, u8)],
+        claim_side: u8,
+        card_id: i16,
+        ability_idx: usize,
+        watch_mask: WatchMask,
+        multiplicity: u8,
+        skip_key: Option<u32>,
+        same_batch: bool,
+        ls_claimed: &mut SmallVec<[u32; 4]>,
+        to_enqueue: &mut SmallVec<[(i16, usize); 4]>,
+    ) {
+        let num_key = (card_id.u32_count() << 16) | ability_idx.u32_count();
+        // ライブ成功時 watchers fire once per live-success event, not once
+        // per movement batch (see claim_live_success_fire). Immutable check
+        // here; the claim is recorded after the scan.
+        if watch_mask.contains(WatchMask::LIVE_SUCCESS) {
+            if fired_keys.iter().any(|&(k, s)| k == num_key && s == claim_side) {
+                return;
+            }
+            ls_claimed.push(num_key);
+        }
+        if !Self::claim_batch_key(triggered, num_key, skip_key, same_batch) {
+            return;
+        }
+        for _ in 0..multiplicity {
+            to_enqueue.push((card_id, ability_idx));
+        }
+    }
+
     /// Classify an off-board moved card's owning seat (`None` if on stage, in
     /// live zone, or not owned by any off-board zone).
     fn off_board_owner(&self, card_id: i16) -> Option<&'static str> {
@@ -563,6 +600,43 @@ impl GameState {
                 p.live_card_zone.cards.iter().copied().collect::<SmallVec<[i16; 8]>>(),
             )
         };
+
+        // E7: the condition prefilter + self-moved guard, shared by the
+        // stage and live loops. A macro (not a helper fn) because the
+        // condition is borrowed from the card database inside `self` —
+        // a `&mut self` helper taking `&Condition` cannot borrow-check,
+        // while inline expansion keeps the disjoint-field access legal.
+        // `$live_two_loc`: the live loop's extra else-if (self-target with
+        // exactly two locations skips when no prefilter applies).
+        macro_rules! scan_cond_skip {
+            ($cond:ident, $card_id:expr, $watch_mask:expr, $live_two_loc:expr) => {{
+                let mut skip = false;
+                if Self::needs_dispatch_prefilter($watch_mask, $cond) {
+                    let saved = self.activating_card;
+                    self.activating_card = Some($card_id);
+                    let ctx = ConditionContext::with_moved_cards(self, moved_cards);
+                    let passes = ctx.evaluate_condition($cond);
+                    self.activating_card = saved;
+                    if !passes {
+                        skip = true;
+                    }
+                } else if $live_two_loc
+                    && $cond.get_self_target().unwrap_or(false)
+                    && $cond.get_locations().is_some_and(|l| l.len() == 2)
+                {
+                    skip = true;
+                }
+                if !skip
+                    && $cond.get_self_target().unwrap_or(false)
+                    && $cond.get_movement() == Some("moved")
+                    && $cond.get_locations().is_none_or(|l| l.len() < 2)
+                    && !moved_cards.contains(&$card_id)
+                {
+                    skip = true;
+                }
+                skip
+            }};
+        }
 
         // 2. Stage subscribers matching `active_mask`.
         for (slot, &card_id) in stage_ids.iter().enumerate() {
@@ -620,21 +694,7 @@ impl GameState {
                     let mut multiplicity = 1u8;
                     if let Some(ref effect) = ability.effect {
                         if let Some(ref cond) = effect.condition {
-                            if Self::needs_dispatch_prefilter(watch_mask, cond) {
-                                let saved = self.activating_card;
-                                self.activating_card = Some(card_id);
-                                let ctx = ConditionContext::with_moved_cards(self, moved_cards);
-                                let passes = ctx.evaluate_condition(cond);
-                                self.activating_card = saved;
-                                if !passes {
-                                    continue;
-                                }
-                            }
-                            if cond.get_self_target().unwrap_or(false)
-                                && cond.get_movement() == Some("moved")
-                                && cond.get_locations().is_none_or(|l| l.len() < 2)
-                                && !moved_cards.contains(&card_id)
-                            {
+                            if scan_cond_skip!(cond, card_id, watch_mask, false) {
                                 continue;
                             }
                         }
@@ -642,32 +702,19 @@ impl GameState {
                             self.trigger_instance_count(moved_cards, effect, &self.card_database);
                     }
 
-                    let num_key = (card_id.u32_count() << 16) | ability_idx.u32_count();
-                    // ライブ成功時 watchers fire once per live-success event,
-                    // not once per movement batch (see claim_live_success_fire).
-                    // Immutable check here; the claim is recorded after the scan.
-                    if watch_mask.contains(WatchMask::LIVE_SUCCESS) {
-                        let side = self.live_success_claim_side;
-                        if self
-                            .live_success_fired_keys
-                            .iter()
-                            .any(|&(k, s)| k == num_key && s == side)
-                        {
-                            continue;
-                        }
-                        ls_claimed.push(num_key);
-                    }
-                    if !Self::claim_batch_key(
+                    Self::claim_scan_tail(
                         &mut self.this_batch_triggered_ability_ids,
-                        num_key,
+                        &self.live_success_fired_keys,
+                        self.live_success_claim_side,
+                        card_id,
+                        ability_idx,
+                        watch_mask,
+                        multiplicity,
                         skip_key,
                         same_batch,
-                    ) {
-                        continue;
-                    }
-                    for _ in 0..multiplicity {
-                        to_enqueue.push((card_id, ability_idx));
-                    }
+                        &mut ls_claimed,
+                        &mut to_enqueue,
+                    );
                 }
             }
         }
@@ -692,53 +739,27 @@ impl GameState {
                     }
                     if let Some(ref effect) = ability.effect {
                         if let Some(ref cond) = effect.condition {
-                            if Self::needs_dispatch_prefilter(watch_mask, cond) {
-                                let saved = self.activating_card;
-                                self.activating_card = Some(card_id);
-                                let ctx = ConditionContext::with_moved_cards(self, moved_cards);
-                                let passes = ctx.evaluate_condition(cond);
-                                self.activating_card = saved;
-                                if !passes {
-                                    continue;
-                                }
-                            } else if cond.get_self_target().unwrap_or(false)
-                                && cond.get_locations().is_some_and(|l| l.len() == 2)
-                            {
-                                continue;
-                            }
-                            if cond.get_self_target().unwrap_or(false)
-                                && cond.get_movement() == Some("moved")
-                                && cond.get_locations().is_none_or(|l| l.len() < 2)
-                                && !moved_cards.contains(&card_id)
-                            {
+                            if scan_cond_skip!(cond, card_id, watch_mask, true) {
                                 continue;
                             }
                         }
                     }
-                    let num_key = (card_id.u32_count() << 16) | ability_idx.u32_count();
                     // Same per-event gate as the stage section: a live card's
                     // ライブ成功時 watcher must not re-fire on every movement
                     // batch after its live success (audit_1D6A4Q g2 loop).
-                    if watch_mask.contains(WatchMask::LIVE_SUCCESS) {
-                        let side = self.live_success_claim_side;
-                        if self
-                            .live_success_fired_keys
-                            .iter()
-                            .any(|&(k, s)| k == num_key && s == side)
-                        {
-                            continue;
-                        }
-                        ls_claimed.push(num_key);
-                    }
-                    if !Self::claim_batch_key(
+                    Self::claim_scan_tail(
                         &mut self.this_batch_triggered_ability_ids,
-                        num_key,
+                        &self.live_success_fired_keys,
+                        self.live_success_claim_side,
+                        card_id,
+                        ability_idx,
+                        watch_mask,
+                        1,
                         skip_key,
                         same_batch,
-                    ) {
-                        continue;
-                    }
-                    to_enqueue.push((card_id, ability_idx));
+                        &mut ls_claimed,
+                        &mut to_enqueue,
+                    );
                 }
             }
         }
@@ -782,27 +803,19 @@ impl GameState {
                                 continue;
                             }
                         }
-                        let num_key = (moved_card_id.u32_count() << 16) | ability_idx.u32_count();
-                        if watch_mask.contains(WatchMask::LIVE_SUCCESS) {
-                            let side = self.live_success_claim_side;
-                            if self
-                                .live_success_fired_keys
-                                .iter()
-                                .any(|&(k, s)| k == num_key && s == side)
-                            {
-                                continue;
-                            }
-                            ls_claimed.push(num_key);
-                        }
-                        if !Self::claim_batch_key(
+                        Self::claim_scan_tail(
                             &mut self.this_batch_triggered_ability_ids,
-                            num_key,
+                            &self.live_success_fired_keys,
+                            self.live_success_claim_side,
+                            moved_card_id,
+                            ability_idx,
+                            watch_mask,
+                            1,
                             skip_key,
                             same_batch,
-                        ) {
-                            continue;
-                        }
-                        to_enqueue.push((moved_card_id, ability_idx));
+                            &mut ls_claimed,
+                            &mut to_enqueue,
+                        );
                     }
                 }
             }

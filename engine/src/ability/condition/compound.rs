@@ -100,7 +100,7 @@ impl<'a> ConditionContext<'a> {
         };
         cards
             .into_iter()
-            .filter(|&id| id != -1 && filter.matches(db, id, true))
+            .filter(|&id| id != -1 && filter.matches_with_mods(db, id, true, Some(&self.game_state.mods)))
             .collect()
     }
 

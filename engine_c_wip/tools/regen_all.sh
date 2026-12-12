@@ -14,8 +14,8 @@
 #   layer 2  cards/build/{abilities.bin,
 #                          abilities.bin.z,
 #                          abilities_strings.bin,     <-- now TRACKED in git
-#                          abilities_gen.rs,          <-- GITIGNORED (.gitignore:112)
-#                          bytecode_data.c,           <-- GITIGNORED (.gitignore:126)
+#                          abilities_gen.rs,          <-- GITIGNORED (.gitignore: generated-duplicate sources)
+#                          bytecode_data.c,           <-- GITIGNORED (.gitignore: cards/build/bytecode_data.c)
 #                          generation_manifest.json}
 #   layer 3  engine_c_wip/src/core/generated/gen_data.{c,h}      <-- COMMITTED
 #                          engine_c_wip/src/core/generated/bytecode_blob.c <-- COMMITTED

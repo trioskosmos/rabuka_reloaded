@@ -10,7 +10,8 @@ their numbers are old — several are the only record of *why* a rule exists.
 |---|---|
 | **ML / GPU Training & Evaluation Handoff** | **[HANDOFF_ML.md](../HANDOFF_ML.md)** — start here for `v15`/`v18`/`v19`, `pair_residual_v2`, benchmarks, and plugging in trained models. |
 | Current defect status | [FINDINGS.md](FINDINGS.md) — the canonical ledger. Everything else defers to it for OPEN/FIXED status. |
-| Working on tests | [TEST_AUDIT_PLAN.md](TEST_AUDIT_PLAN.md) and [engine/tests/WRITING_TESTS.md](../engine/tests/WRITING_TESTS.md) |
+| Technical-debt backlog | [TECH_DEBT.md](TECH_DEBT.md) — recorded engine (E1–E12) and parser/generated-pipeline (P1–P12) debt, 2026-12-12; documented only, not fixed by recording. |
+| Working on tests | [TEST_AUDIT_PLAN.md](TEST_AUDIT_PLAN.md) (policy) + [TEST_AUDIT_BACKLOG.md](TEST_AUDIT_BACKLOG.md) (gaps/queue/history) and [engine/tests/WRITING_TESTS.md](../engine/tests/WRITING_TESTS.md) |
 | Working on card data or the parser pipeline | [ADDING_AN_EXPANSION.md](ADDING_AN_EXPANSION.md) and [cards/ABILITY_DOCUMENTATION.md](../cards/ABILITY_DOCUMENTATION.md) |
 | Engine performance measurements | [PERF_ENGINE_COMBINED.md](PERF_ENGINE_COMBINED.md) — the single current performance document |
 | Bot solver design & active worklist | [MATH_SOLVER_DESIGN.md](MATH_SOLVER_DESIGN.md), [V15_GAP_WORKLIST.md](V15_GAP_WORKLIST.md), [BOT_STRATEGY.md](BOT_STRATEGY.md) |
@@ -31,6 +32,7 @@ Regenerate with `python cards/test_inventory.py` or `python cards/refresh.py`:
 These carry measurements, retractions, and the reasoning behind current rules.
 They are not status ledgers; check FINDINGS.md first.
 
+- [archive/FINDINGS_CLOSED.md](archive/FINDINGS_CLOSED.md) — closed-incident long-form history split out of FINDINGS.md (P11, 2026-12-12); status still lives in FINDINGS.md
 - [archive/EDGE_CASE_FINDINGS.md](archive/EDGE_CASE_FINDINGS.md) — weak-assertion and edge-case handover, including S11–S15 closure
 - [archive/BP08_STATUS.md](archive/BP08_STATUS.md), [archive/PBLL02_ABILITY_REVIEW.md](archive/PBLL02_ABILITY_REVIEW.md), [archive/QA_TRIAGE_Q283_Q347.md](archive/QA_TRIAGE_Q283_Q347.md)
 - [archive/PARSER_CONSOLIDATION_SWEEP.md](archive/PARSER_CONSOLIDATION_SWEEP.md), [archive/PARSER_ENGINE_COMPARISON.md](archive/PARSER_ENGINE_COMPARISON.md), [archive/PARSER_ENGINE_REWRITE_PLAN.md](archive/PARSER_ENGINE_REWRITE_PLAN.md)

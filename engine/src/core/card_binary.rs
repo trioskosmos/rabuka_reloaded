@@ -450,6 +450,7 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
         next_id,
         card_flags,
         card_group_bits: Vec::new(),
+        name_to_ids: Default::default(),
     };
     // Dense per-card canonical-group bitset — the same second pass
     // `CardDatabase::load_or_create` runs (see
@@ -464,6 +465,8 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
         card_group_bits.push(bits);
     }
     database.card_group_bits = card_group_bits;
+    // E5: same constituent-name index pass as load_or_create.
+    database.build_name_index();
     database
 }
 

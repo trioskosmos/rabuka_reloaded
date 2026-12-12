@@ -16,7 +16,10 @@ use smallvec::SmallVec;
 #[cfg(not(feature = "no_std"))]
 use std::borrow::Cow;
 
+pub mod distinct;
 pub mod duration;
+pub mod zones;
+pub mod per_unit;
 pub mod hearts;
 pub mod labels;
 pub mod selection;
@@ -2344,11 +2347,17 @@ impl<'a> CardFilter<'a> {
     }
 
     /// [`Self::matches`] with effective cost: when `mods` is supplied, the
-    /// four cost fields (`cost_limit`, `cost_values`, `cost_limit_min/max`,
-    /// `cost_total`) read `GameModifiers::effective_cost` over the printed
-    /// base. Deliberately printed-only companions are untouched:
-    /// `original_blade_limit`, `original_heart_total` (printed by definition,
-    /// Q195) and `need_heart_total` inside `check_heart_colors`.
+    /// cost fields (`cost_limit`, `cost_values`, `cost_total`) read
+    /// `GameModifiers::effective_cost` over the printed base — the semantics
+    /// the old location-side `effective_cost_gate` enforced for `cost_limit`
+    /// (Q304/Q319), now inside the one filter. Basis follows EVALUATION
+    /// KIND (QA-pinned both ways): condition-context callers pass mods
+    /// (Q304: SET-to-10 partner fails 「コスト15以上」); effect tallies pass
+    /// `None` and read printed (Q298: per-unit 「コスト4以上」 counts the
+    /// printed 15 lowered to 2). `cost_limit_min/max` always read printed
+    /// (the gate never covered them). Deliberately printed-only companions:
+    /// `original_blade_limit`, `original_heart_total` (Q195) and
+    /// `need_heart_total` in `check_heart_colors`.
     pub fn matches_with_mods(
         &self,
         db: &CardDatabase,
@@ -2382,6 +2391,14 @@ impl<'a> CardFilter<'a> {
             return false;
         }
         if let Some(lim) = self.cost_limit {
+            // Cost basis follows EVALUATION KIND, as the QA pins encode:
+            // condition-context callers pass mods (location/card_count
+            // conditions read the CURRENT cost — a partner SET 15→10 fails
+            // 「コスト15以上」, Q304), while effect tallies (per-unit counts
+            // via resolve_per_unit_*) pass None and read PRINTED (a
+            // printed-15 member lowered to 2 still clears the per-unit
+            // 「コスト4以上」 tally, Q298). The old location-only gate is
+            // now this parameter — callers choose deliberately.
             if !card_matches_cost_limit_op_for_mods(card, id, Some(lim), self.cost_operator, mods) {
                 return false;
             }
@@ -2394,13 +2411,18 @@ impl<'a> CardFilter<'a> {
                 return false;
             }
         }
+        // cost_limit_min/max read the PRINTED cost (Q298: 「コスト4以上」
+        // counts a printed-15 member lowered to effective 2). The old
+        // effective_cost_gate covered only `cost_limit`; applying mods to
+        // the min/max bounds broke that pin, so printed semantics stay
+        // here even under matches_with_mods.
         if let Some(min) = self.cost_limit_min {
-            if !card_matches_cost_limit_op_for_mods(card, id, Some(min), Some(">="), mods) {
+            if !card_matches_cost_limit_op_for(card, Some(min), Some(">=")) {
                 return false;
             }
         }
         if let Some(max) = self.cost_limit_max {
-            if !card_matches_cost_limit_op_for_mods(card, id, Some(max), Some("<="), mods) {
+            if !card_matches_cost_limit_op_for(card, Some(max), Some("<=")) {
                 return false;
             }
         }
@@ -2821,9 +2843,20 @@ pub fn matching_ids(
     filter: &CardFilter,
     skip_empty: bool,
 ) -> Vec<i16> {
+    matching_ids_with_mods(cards, db, filter, skip_empty, None)
+}
+
+/// [`matching_ids`] with effective cost when `mods` is supplied (E2).
+pub fn matching_ids_with_mods(
+    cards: &[i16],
+    db: &CardDatabase,
+    filter: &CardFilter,
+    skip_empty: bool,
+    mods: Option<&crate::core::game_modifiers::GameModifiers>,
+) -> Vec<i16> {
     cards
         .iter()
-        .filter(|&&id| filter.matches(db, id, skip_empty))
+        .filter(|&&id| filter.matches_with_mods(db, id, skip_empty, mods))
         .copied()
         .collect()
 }
@@ -2885,6 +2918,17 @@ pub fn count_matching(
     count_matching_iter(cards.iter().copied(), db, filter, skip_empty)
 }
 
+/// [`count_matching`] with effective cost when `mods` is supplied (E2).
+pub fn count_matching_with_mods(
+    cards: &[i16],
+    db: &CardDatabase,
+    filter: &CardFilter,
+    skip_empty: bool,
+    mods: Option<&crate::core::game_modifiers::GameModifiers>,
+) -> u8 {
+    count_matching_iter_with_mods(cards.iter().copied(), db, filter, skip_empty, mods)
+}
+
 /// Allocation-free counting core of [`count_matching`]: counts ids from an
 /// iterator, so 2-D zones (UnderMember) can flatten inline.
 pub fn count_matching_iter<I: Iterator<Item = i16>>(
@@ -2893,8 +2937,19 @@ pub fn count_matching_iter<I: Iterator<Item = i16>>(
     filter: &CardFilter,
     skip_empty: bool,
 ) -> u8 {
+    count_matching_iter_with_mods(cards, db, filter, skip_empty, None)
+}
+
+/// [`count_matching_iter`] with effective cost when `mods` is supplied (E2).
+pub fn count_matching_iter_with_mods<I: Iterator<Item = i16>>(
+    cards: I,
+    db: &CardDatabase,
+    filter: &CardFilter,
+    skip_empty: bool,
+    mods: Option<&crate::core::game_modifiers::GameModifiers>,
+) -> u8 {
     cards
-        .filter(|&id| filter.matches(db, id, skip_empty))
+        .filter(|&id| filter.matches_with_mods(db, id, skip_empty, mods))
         .count()
         .u8_count()
 }
@@ -2909,12 +2964,23 @@ pub fn count_matching_distinct(
     filter: &CardFilter,
     skip_empty: bool,
 ) -> u8 {
+    count_matching_distinct_with_mods(cards, db, filter, skip_empty, None)
+}
+
+/// [`count_matching_distinct`] with effective cost when supplied (E2).
+pub fn count_matching_distinct_with_mods(
+    cards: &[i16],
+    db: &CardDatabase,
+    filter: &CardFilter,
+    skip_empty: bool,
+    mods: Option<&crate::core::game_modifiers::GameModifiers>,
+) -> u8 {
     if filter.distinct.is_none() {
-        return count_matching(cards, db, filter, skip_empty);
+        return count_matching_with_mods(cards, db, filter, skip_empty, mods);
     }
     let matching: Vec<i16> = cards
         .iter()
-        .filter(|&&id| filter.matches(db, id, skip_empty))
+        .filter(|&&id| filter.matches_with_mods(db, id, skip_empty, mods))
         .copied()
         .collect();
     // Joint-aware count for "名前の異なるカード" mechanics (Q278/Q279): ordinary cards
@@ -2984,6 +3050,28 @@ fn qualifying_name_set(
 ) -> Option<HashSet<String>> {
     if groups.is_empty() {
         return None;
+    }
+    // E5 (index path): walk distinct constituent names via the load-time
+    // name index instead of every card slot. A name qualifies iff some
+    // SINGLE-name print of it (name_key == the constituent) matches a
+    // group — same predicate as the scan below, over far fewer candidates.
+    if !db.name_to_ids.is_empty() {
+        let mut set = HashSet::default();
+        for (name, ids) in &db.name_to_ids {
+            let qualifies = ids.iter().copied().filter(|&cid| {
+                db.get_card(cid)
+                    .is_some_and(|c| c.name_key.as_ref() == name.as_str())
+            }).any(|cid| {
+                groups
+                    .iter()
+                    .any(|g| card_matches_group_str(db, cid, Some(g)))
+            });
+            if qualifies {
+                set.insert(name.clone());
+            }
+        }
+        log::debug!("[E5_NAME_INDEX] groups={:?} qualifying_names={}", groups, set.len());
+        return Some(set);
     }
     let mut set = HashSet::default();
     for (idx, slot) in db.cards.iter().enumerate() {
@@ -3068,100 +3156,9 @@ return ids;
 dedupe_by_normalized_name(&ids, |&i| cards[i], db)
 }
 
-// ============== ZONE HELPERS ==============
-
-/// Resolve a named zone to an immutable card slice.
-pub fn zone_cards<'a>(player: &'a crate::player::Player, zone: &str) -> &'a [i16] {
-    // Try to parse as typed Zone enum for safety
-    let zone_enum = Zone::from_str(zone);
-
-    match zone_enum {
-        Some(Zone::Stage) => &player.stage.stage,
-        Some(Zone::Hand) => &player.hand.cards,
-        Some(Zone::Deck) | Some(Zone::DeckTop) | Some(Zone::DeckBottom) => &player.main_deck.cards,
-        Some(Zone::Discard) | Some(Zone::Waitroom) => &player.waitroom.cards,
-        Some(Zone::EnergyZone) | Some(Zone::Energy) => &player.energy_zone.cards,
-        Some(Zone::EnergyDeck) => &player.energy_deck.cards,
-        Some(Zone::LiveCardZone) => &player.live_card_zone.cards,
-        Some(Zone::SuccessLiveZone) => &player.success_live_card_zone.cards,
-        // UnderMember is a 2D structure (Vec<Vec<i16>>) and cannot be
-        // returned as a flat slice. Callers must use resolve_per_unit_count
-        // or direct iteration instead.
-        // SuccessLiveZone cards are already handled above.
-        Some(Zone::UnderMember) => &[], // Use resolve_per_unit_count instead
-        // Legacy string matches for strings that don't parse to Zone enum
-        None => &[],
-        // All other Zone variants not explicitly listed above
-        _ => &[],
-    }
-}
-
-/// Return owned card IDs from a named zone (avoids borrow issues).
-pub fn zone_card_ids(player: &crate::player::Player, zone: &str) -> Vec<i16> {
-    zone_cards(player, zone).to_vec()
-}
-
-/// `zone_cards`, minus the `-1` placeholders that pad an unoccupied
-/// `stage` slot — the allocation-free iterator form of the old
-/// `zone_card_ids_occupied` (§6.2).
-///
-/// Stage is a fixed 3-slot array holding `-1` for empty positions, so every
-/// caller that counts or sums "cards in the stage" must drop them or it counts
-/// vacant slots as cards. Callers that genuinely want the raw 3 entries (e.g.
-/// checking whether the centre slot is occupied) must use `zone_cards`
-/// directly — the placeholder is meaningful there.
-pub fn zone_cards_occupied<'a>(
-    player: &'a crate::player::Player,
-    zone: &str,
-) -> impl Iterator<Item = i16> + 'a {
-    let strip = crate::ability::enums::Zone::from_str(zone)
-        == Some(crate::ability::enums::Zone::Stage);
-    zone_cards(player, zone)
-        .iter()
-        .copied()
-        .filter(move |&id| !(strip && id == -1))
-}
-
-/// Indices of ACTIVE energy cards. Positional convention: cards
-/// `[0..active_count]` are active, the rest waited. Shared by every energy
-/// menu so offerable sets can't diverge per call site.
-pub fn active_energy_indices(player: &crate::player::Player) -> Vec<usize> {
-    (0..player.energy_zone.active_count() as usize).collect()
-}
-
-/// Count cards matching filter in a zone for a given player.
-pub fn count_in_zone(
-    player: &crate::player::Player,
-    zone: &str,
-    filter: &CardFilter,
-    card_db: &CardDatabase,
-) -> u8 {
-    // §4.13: the same zone string was parsed
-    // twice here; parse it once.
-    let zone_enum = Zone::from_str(zone);
-    if zone_enum == Some(Zone::UnderMember) {
-        // Flatten the 2-D under-cards structure straight into the counter
-        // instead of collecting a temporary Vec first (one heap
-        // allocation per call eliminated — see `count_matching_iter`).
-        return count_matching_iter(
-            player
-                .stage
-                .under_cards
-                .iter()
-                .flat_map(|sv| sv.iter())
-                .copied(),
-            card_db,
-            filter,
-            false,
-        );
-    }
-    count_matching(
-        zone_cards(player, zone),
-        card_db,
-        filter,
-        zone_enum == Some(Zone::Stage),
-    )
-}
+pub use zones::{
+    active_energy_indices, count_in_zone, zone_card_ids, zone_cards, zone_cards_occupied,
+};
 
 // ============== UTILITY ==============
 
@@ -3656,329 +3653,14 @@ pub fn pos_to_area(pos: usize) -> crate::zones::MemberArea {
     crate::zones::MemberArea::from_index(pos).unwrap_or(crate::zones::MemberArea::RightSide)
 }
 
-/// For per_unit_type="discard": count recently-moved cards matching a filter,
-/// falling back to last_cost_discard_count when no recent moves are tracked.
-/// This is the correct behavior for both draw and gain_resource — they should
-/// count only cards moved by the current cost/effect batch, not the full waitroom.
-pub fn resolve_discard_per_unit_count(
-    recently_moved: Option<&SmallVec<[i16; 4]>>,
-    last_discard_count: u8,
-    card_db: &CardDatabase,
-    filter: &CardFilter,
-) -> u8 {
-    if let Some(moved) = recently_moved {
-        count_matching(moved, card_db, filter, false)
-    } else {
-        last_discard_count
-    }
-}
 
-// ============== PER-UNIT CALCULATION ==============
-
-/// Dress Code (PL!N-bp8-028-L): the heart COLOURS of the member card just
-/// moved to the waitroom, intersected with the union of heart colours held by
-/// the target player's stage members.
-///
-/// Returns `(all_included, included_count)`. `all_included` gates the printed
-/// 「すべて含まれる場合」; `included_count` is the per-unit multiplier for
-/// 「その含まれるハートの色1つにつき」. Both sides read printed colours from
-/// `base_heart` — the clause is about which colours the member card HAS, not
-/// about how many heart icons are on stage.
-pub(crate) fn moved_member_included_colours(
-    gs: &crate::game_state::GameState,
-    moved: &[i16],
-    target: &str,
-) -> (bool, usize) {
-    let db = &gs.card_database;
-    let mut moved_colours: crate::HashSet<crate::card::HeartColor> = crate::HashSet::default();
-    for &id in moved {
-        let Some(card) = db.get_card(id) else { continue };
-        if !card.is_member() {
-            continue;
-        }
-        if let Some(base) = &card.base_heart {
-            for (color, count) in &base.hearts {
-                if *count > 0 {
-                    moved_colours.insert(*color);
-                }
-            }
-        }
-    }
-    if moved_colours.is_empty() {
-        return (false, 0);
-    }
-    let player = gs.resolve_target_player(target);
-    let mut stage_colours: crate::HashSet<crate::card::HeartColor> = crate::HashSet::default();
-    for &id in player.stage.stage.iter() {
-        if id == -1 {
-            continue;
-        }
-        let Some(card) = db.get_card(id) else { continue };
-        if !card.is_member() {
-            continue;
-        }
-        if let Some(base) = &card.base_heart {
-            for (color, count) in &base.hearts {
-                if *count > 0 {
-                    stage_colours.insert(*color);
-                }
-            }
-        }
-    }
-    let included = moved_colours
-        .iter()
-        .filter(|&&c| stage_colours.contains(&c))
-        .count();
-    (included == moved_colours.len(), included)
-}
-
-pub fn calculate_per_unit_multiplier(
-    per_unit: bool,
-    per_unit_type: Option<&str>,
-    player: &crate::player::Player,
-    card_db: &CardDatabase,
-    orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
-    state_filter: Option<&str>,
-    group_names: Option<&[String]>,
-) -> u8 {
-    if !per_unit {
-        return 1;
-    }
-    let stage_count = |state: Option<&str>| -> u8 {
-        player
-            .stage
-            .stage
-            .iter()
-            .filter(|&&c| c != -1)
-            .filter(|&&cid| match state {
-                Some(s) => orientation_modifiers
-                    .get(&cid)
-                    .map_or(s == "active", |o| o.as_str() == s),
-                None => true,
-            })
-            .count().u8_count()
-    };
-    match per_unit_type {
-        Some("member") | Some("members") => stage_count(state_filter),
-        // 「エネルギーカードが下にある『虹ヶ咲』のメンバー1人につき」
-        // (PL!N-bp8-025-L 虹色Passions！): the unit is a MEMBER that HOLDS an
-        // energy card under it — not a member, and not an energy card.
-        //
-        // Both wrong readings were previously expressible and both were tried:
-        // `per_unit_type: "member"` counts every staged member and ignores the
-        // stack entirely, while the `card_type: "energy_card"` filter that came
-        // with it names an ENERGY card while the zone named is the stage, so it
-        // selected nothing. `under_cards` is indexed by stage slot, so the slot
-        // that owns the energy is the member the clause asks about.
-        // `group_names` is applied HERE and nowhere else in this function: the
-        // clause is 「『虹ヶ咲』のメンバー1人につき」, so the group belongs to the
-        // UNIT, not to the cards being drawn. Measured before the fix — a
-        // Liella! member with an energy under it still drew a card, because the
-        // multiplier only asked "is there an energy under this slot".
-        //
-        // Scoped to this unit on purpose: the bare `member` arm below is used by
-        // 29 other cards whose group (if any) is filtered at a different layer,
-        // and changing that here would silently narrow them.
-        Some("member_with_energy_under") | Some("energy_under_member") => player
-            .stage
-            .stage
-            .iter()
-            .enumerate()
-            .filter(|&(_, &cid)| cid != -1)
-            .filter(|&(_, &cid)| match group_names {
-                Some(groups) if !groups.is_empty() => groups
-                    .iter()
-                    .any(|g| card_matches_group_str(card_db, cid, Some(g.as_str()))),
-                _ => true,
-            })
-            .filter(|&(slot, _)| {
-                player.stage.under_cards.get(slot).is_some_and(|under| {
-                    under
-                        .iter()
-                        .any(|&u| card_db.get_card(u).is_some_and(|c| c.is_energy()))
-                })
-            })
-            .count().u8_count(),
-        Some("hand") | Some("card") => player.hand.cards.len().u8_count(),
-        Some("energy") => player.energy_zone.cards.len().u8_count(),
-        Some("live_card_zone") => player.live_card_zone.cards.len().u8_count(),
-        Some("discard") => player.waitroom.cards.len().u8_count(),
-        Some("under_member") | Some("下") => player
-            .stage
-            .under_cards
-            .iter()
-            .map(|sv| sv.len())
-            .sum::<usize>()
-            .u8_count(),
-        _ => 1,
-    }
-}
-
-/// Resolve per-unit count with optional card type / group / heart color filtering.
-/// Returns the effective count multiplier.
-#[allow(clippy::too_many_arguments)]
-pub fn resolve_per_unit_count(
-    per_unit: bool,
-    per_unit_type: Option<&str>,
-    player: &crate::player::Player,
-    card_db: &CardDatabase,
-    filter: &CardFilter,
-    heart_colors: &[String],
-    state_filter: Option<&str>,
-    orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
-    host_card_id: Option<i16>,
-) -> u8 {
-    if !per_unit {
-        return 1;
-    }
-    // heart_colors: count unique heart colors across matching stage cards
-    if per_unit_type == Some("heart_colors") {
-        let mut colors_found: HashSet<crate::card::HeartColor> = HashSet::default();
-        let stage_cards = zone_cards(player, Zone::Stage.to_str());
-        for &cid in stage_cards {
-            if filter.matches(card_db, cid, true) {
-                if let Some(card) = card_db.get_card(cid) {
-                    for color_str in heart_colors {
-                        let hc = parse_heart_color(color_str);
-                        let has = card
-                            .base_heart
-                            .as_ref()
-                            .is_some_and(|bh| bh.hearts.contains_key(&hc))
-                            || card
-                                .need_heart
-                                .as_ref()
-                                .is_some_and(|nh| nh.hearts.contains_key(&hc));
-                        if has {
-                            colors_found.insert(hc);
-                        }
-                    }
-                }
-            }
-        }
-        return colors_found.len().u8_count();
-    }
-
-    let zone = match per_unit_zone(per_unit_type) {
-        Some(z) => z,
-        None => return 1,
-    };
-    if Zone::from_str(zone) == Some(Zone::UnderMember) {
-        let cards = under_member_cards(player, host_card_id);
-        count_filtered(&cards, card_db, filter, heart_colors, false)
-    } else {
-        let mut cards: Vec<i16> = zone_cards(player, zone).to_vec();
-        // Apply state filter (wait/active) for stage cards
-        let is_stage = Zone::from_str(zone) == Some(Zone::Stage);
-        if is_stage {
-            if let Some(state) = state_filter {
-                cards.retain(|&cid| {
-                    orientation_matches_state(
-                        orientation_modifiers.get(&cid).map(|o| o.as_str()),
-                        state,
-                    )
-                });
-            }
-            // CardFilter::from_effect encodes exclude_self as the -1
-            // sentinel ("the activating card"), which matches() can
-            // never resolve — the host id passed by the caller is the
-            // concrete card to drop from a stage count (「ほかの…」).
-            if filter.exclude_self == Some(-1) {
-                if let Some(host) = host_card_id {
-                    cards.retain(|&cid| cid != host);
-                }
-            }
-        }
-        count_filtered(&cards, card_db, filter, heart_colors, is_stage)
-    }
-}
-
-/// Which zone a per-unit clause counts over. `None` means the clause names no zone
-/// this engine can count, and the caller treats the count as 1.
-fn per_unit_zone(per_unit_type: Option<&str>) -> Option<&'static str> {
-    Some(match per_unit_type {
-        Some("stage") | Some("member") | Some("members") => Zone::Stage.to_str(),
-        Some("hand") | Some("card") => Zone::Hand.to_str(),
-        Some("under_member") => Zone::UnderMember.to_str(),
-        Some("discard") => Zone::Waitroom.to_str(),
-        // 「自分のエネルギーデッキのカード1枚につき」 (PL!N-bp8-005-*): the
-        // energy deck is a first-class per-unit counting zone.
-        Some("energy_deck") => Zone::EnergyDeck.to_str(),
-        Some("live_card_zone") => Zone::LiveCardZone.to_str(),
-        Some("success_live_zone") | Some("success_live_card_zone") => Zone::SuccessLiveZone.to_str(),
-        _ => return None,
-    })
-}
-
-/// The SUM of the printed scores of the cards a per-unit clause matches, for
-/// 「…のスコアの合計Nにつき」.
-///
-/// This is a different quantity from a card tally: four score-1 lives are 4 cards
-/// but only 4 points, and 「合計5につき」 must not fire on them. Reuses the same zone
-/// resolution and the same filter as the tally so the two agree on WHICH cards.
-pub fn resolve_per_unit_score_sum(
-    per_unit_type: Option<&str>,
-    player: &crate::player::Player,
-    card_db: &CardDatabase,
-    filter: &CardFilter,
-    state_filter: Option<&str>,
-    orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
-    host_card_id: Option<i16>,
-) -> u8 {
-    let Some(zone) = per_unit_zone(per_unit_type) else {
-        return 0;
-    };
-    let cards: Vec<i16> = if Zone::from_str(zone) == Some(Zone::UnderMember) {
-        under_member_cards(player, host_card_id)
-    } else {
-        let mut cards: Vec<i16> = zone_cards(player, zone).to_vec();
-        if Zone::from_str(zone) == Some(Zone::Stage) {
-            if let Some(state) = state_filter {
-                cards.retain(|&cid| {
-                    orientation_matches_state(
-                        orientation_modifiers.get(&cid).map(|o| o.as_str()),
-                        state,
-                    )
-                });
-            }
-        }
-        cards
-    };
-    let matching: Vec<i16> = cards
-        .iter()
-        .copied()
-        .filter(|&cid| filter.matches(card_db, cid, Zone::from_str(zone) == Some(Zone::Stage)))
-        .collect();
-    let total: u32 = matching
-        .iter()
-        .filter_map(|&cid| card_db.get_card(cid).and_then(|c| c.score))
-        .map(u32::from)
-        .sum();
-    // A score total across a live's worth of cards cannot overflow u8, but clamp
-    // rather than wrap: a wrapped small number would silently grant fewer blades.
-    total.min(u32::from(u8::MAX)) as u8
-}
-
-/// The cards sitting under a member: one member's under-cards when the caller
-/// knows which member's ability this is, otherwise every member's.
-///
-/// The scoping matters. 「このメンバーの下に置かれているカード1枚につき」 counts
-/// ONE member's under-cards; falling back to the whole field would multiply
-/// the effect by every member on stage.
-fn under_member_cards(player: &crate::player::Player, host_card_id: Option<i16>) -> Vec<i16> {
-    let host_slot = host_card_id
-        .and_then(|host| player.stage.stage.iter().position(|&id| id == host))
-        .filter(|&idx| idx < player.stage.under_cards.len());
-    match host_slot {
-        Some(idx) => player.stage.under_cards[idx].iter().copied().collect(),
-        None => player
-            .stage
-            .under_cards
-            .iter()
-            .flat_map(|under| under.iter())
-            .copied()
-            .collect(),
-    }
-}
+pub use per_unit::{
+    calculate_per_unit_multiplier, resolve_discard_per_unit_count, resolve_per_unit_count,
+    resolve_per_unit_count_with_mods, resolve_per_unit_score_sum, resolve_per_unit_score_sum_with_mods,
+};
+pub(crate) use per_unit::{
+    count_filtered, count_filtered_with_mods, moved_member_included_colours, under_member_cards,
+};
 
 /// The revealed cards belonging to one seat, in reveal order.
 ///
@@ -4054,98 +3736,9 @@ pub(crate) fn revealed_history_for_seat(
     out
 }
 
-/// How many of `cards` the effect's filter admits. When the effect named no
-/// heart colours the filter alone decides; when it did, a card must also carry
-/// one of them.
-pub(crate) fn count_filtered(
-    cards: &[i16],
-    card_db: &CardDatabase,
-    filter: &CardFilter,
-    heart_colors: &[String],
-    is_stage: bool,
-) -> u8 {
-    if heart_colors.is_empty() {
-        return count_matching_distinct(cards, card_db, filter, is_stage);
-    }
-    let matching: Vec<i16> = cards
-        .iter()
-        .filter(|&&id| {
-            filter.matches(card_db, id, is_stage)
-                && card_matches_heart_colors(card_db, id, heart_colors)
-        })
-        .copied()
-        .collect();
-    let matching = apply_distinct_filter(&matching, filter.distinct, card_db);
-    matching.len().u8_count()
-}
 
-// ============== DISTINCT FILTERING ==============
-
-#[inline]
-pub(crate) fn distinct_should_dedupe(distinct: Option<DistinctType>) -> bool {
-    matches!(
-        distinct,
-        Some(DistinctType::CardName) | Some(DistinctType::True) | Some(DistinctType::Distinct)
-    )
-}
-
-pub fn apply_distinct_filter(
-    cards: &[i16],
-    distinct: Option<DistinctType>,
-    card_db: &CardDatabase,
-) -> Vec<i16> {
-    if !distinct_should_dedupe(distinct) {
-        return cards.to_vec();
-    }
-    dedupe_by_normalized_name(cards, |&id| id, card_db)
-}
-
-/// Count of distinct names among member cards for a "名前の異なるメンバーカード1枚につき"
-/// (per different-named member card) effect, handling JOINT (多種統合, name "A&B&C")
-/// cards correctly. Matches official rulings Q278/Q279:
-///   - each ordinary single-name card contributes its name once (dedup);
-///   - a joint (multi-name) card ("A&...") adds one additional unit ONLY when it
-///     introduces at least one name not already present as a single-name card.
-///
-///   Q278 (歩 + joint{歩,かのん,花帆}) = 2; Q279 (歩+かのん+花帆 + same joint) = 3,
-///   because the joint's constituent names are already present as standalones.
-pub fn count_distinct_member_name_units(cards: &[i16], card_db: &CardDatabase) -> usize {
-    // `get_card_names` borrows from `card_db`, so the dedup sets hold
-    // `&str` keys into the database instead of cloning every name into
-    // an owned `String` — one allocation per card on the per-member
-    // scan of 「名前の異なるメンバーカード1枚につき」 effects.
-    let mut single_names: HashSet<&str> = HashSet::default();
-    let mut joint_names: HashSet<ArcStr> = HashSet::default();
-    let mut joints: Vec<Vec<&str>> = Vec::new();
-    for &id in cards {
-        let Some(card) = card_db.get_card(id) else { continue };
-        let names = card_db.get_card_names(id);
-        if names.len() > 1 {
-            let full_name = card.name_key.clone();
-            if joint_names.insert(full_name) {
-                joints.push(names);
-            }
-        } else if let Some(name) = names.first() {
-            single_names.insert(*name);
-        }
-    }
-    let mut count = single_names.len();
-    for names in &joints {
-        if names
-            .iter()
-            .any(|part| !single_names.contains(*part))
-        {
-            count += 1;
-        }
-    }
-    log::debug!(
-        "[DISTINCT_MEMBER_NAMES] singles={} unique_joints={} units={}",
-        single_names.len(),
-        joint_names.len(),
-        count
-    );
-    count
-}
+pub use distinct::{apply_distinct_filter, count_distinct_member_name_units};
+pub(crate) use distinct::distinct_should_dedupe;
 
 // ============== ZONE CARD COUNT ==============
 

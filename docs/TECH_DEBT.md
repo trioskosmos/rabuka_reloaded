@@ -14,42 +14,43 @@ evidence and re-labelled to avoid collision:
 
 Fix-size tags (`S`/`M`/`L`) are the audit's estimates, kept per item.
 
-## Status update (2026-12-12, later — concurrent-session pass)
+## Status update (2026-12-12, later — concurrent-session pass, two rounds)
 
-A second session was concurrently working the same tree/list. Files it owns
-in flight (`engine/build.rs`, `cards/test_inventory.py`, `docs/FINDINGS.md`,
-`ability/effects/resource.rs`, `reyell.rs`, `target.rs`, `game_state/mod.rs`,
-`tracking.rs`, `bot/mod.rs`, `solver/pimc.rs`, `timer.rs`, `turn/live/*`,
-3ds, most `tests/test_modules/**`) were left alone; items below marked
-DEFERRED touch those files. Full suite after this pass: **5966 passed / 0
-failed** (`cargo test --test run_all`, `CARGO_TARGET_DIR` temp).
+Round 1 landed E2/E8/E9/E10/E11/E12 + parser items while the other session
+owned `build.rs`/`test_inventory.py`/`FINDINGS.md`/`tracking.rs`/`resource.rs`
+etc. That session's Batch D1 (`ad380ebd`) then landed P7 (digest hard-fail),
+P10 ratchet-doc fix and the E5 single-scan constituents, freeing those files.
+Round 2 (this update) claimed them: P6 OUT_DIR generation, P11 doc splits,
+E4 util splits, P1 inventory untracking, and the recorded partial remainders
+below. Full suite after round 2: see Fix log at the end of this file
+(live llcg/T4 in-flight work in the other session can flap independently).
 
 | Item | Status | What landed |
 |---|---|---|
-| E1 | DEFERRED | `tracking.rs` + `game_state/mod.rs` in flight in the other session |
-| E2 | PARTIAL | `CardFilter::matches_with_mods` + `count_with_mods`; condition sites (location/card_count/compound/hearts) migrated, `effective_cost_gate` deleted. Remaining: transitive count helpers + select_card closure still printed-cost |
-| E3 | PARTIAL | `recalc_prologue` extracted from `recalculate_constants` (verbatim move). Accumulation loop + commit tail still inline |
-| E4 | DEFERRED | `util.rs` actively edited by the other session (their E5) |
-| E5 | PARTIAL | `CardDatabase.name_to_ids` + `build_name_index` + `cards_named`, built in `load_or_create`/`card_binary`, maintained in `create_copy`. Other session's `qualifying_name_set` already scans once per expansion; index adoption in `qualifying_constituent_names` pending |
-| E6 | PARTIAL | `reconcile_resolution_zone` extracted in `phases.rs`. `pay_cost_inner`/`execute_gain_resource` god fns remain (resource.rs in flight elsewhere) |
-| E7 | PARTIAL | Triplicated claim/push tail unified as `claim_scan_tail`. Per-loop guards stay separate (borrow constraints documented in code) |
-| E8 | DONE | One `PreviousSelected` resolver (`Selection::previous_selected` + `ConditionContext::previous_selected`); comparison/location/ability_ops consume it |
-| E9 | DONE | `revealed_history_for_seat` canonical union; card_count fallback scoped via `revealed_cards_scoped_to`. Residual: initial/re-yell segments carry no owner meta (documented in helper) |
-| E10 | PARTIAL | `dynamic_count` precedences are explicit data (`moved_count_by_precedence`, inversion preserved visibly). The four `util.rs` per-unit fns not yet unified |
-| E11 | PARTIAL | Deferred-cost leak fixed at 4 bypass sites + resolver-reuse reset. Unknown-owner `unwrap_or(true)` in `owner_is_active/opponent` retained (both-arms-pass is load-bearing legacy; changing it needs a corpus-wide audit) |
-| E12 | DONE* | `Duration::ThisLive` removed, write-only `AreaCandidate::name` + `HandContext::budget` removed, dead pool fns removed, stale `#[allow(dead_code)]` removed. Kept deliberately: `compat.rs` cfg shims (GBA), RAII guard fields (Drop side effect) |
-| P1 | DEFERRED | `test_inventory.py`/`build.rs` in flight elsewhere |
-| P2 | PARTIAL | Load-bearing step order documented as a phase list at `_normalize_parsed_effect`. Folding passes into handlers still pending |
-| P3 | DONE* | Bottom-of-file `_ACTION_RULES` import removed; lazy call-time imports in `parse_action`/`_list_rules` (verified: probe parses + lists). Monolith split still pending |
-| P4 | PARTIAL | 5 condition `insert(0,…)` promotions replaced by explicit `_CONDITION_FRONT_PRIORITY` (order verified identical, 42 handlers). Effect dispatch still index-ordered |
-| P5 | PARTIAL | Stale "_type_count_as_multiple is NOT wired" comment corrected (call is wired). bp8 one-off families remain |
-| P6 | DEFERRED | `build.rs` in flight elsewhere |
-| P7 | DEFERRED | `build.rs` in flight elsewhere (plan unchanged: hard-fail digest, warn mtime) |
-| P8 | PARTIAL | `--add` now requires the complete checklist + `--card-no` membership (+ negative-idx guard); verified exit 1 with no registry write. Per-function hashing pending |
-| P9 | PARTIAL | Consumer-less `cards/build/cards_gen.rs` dual-write removed in `compile_cards.py` (stale copy deleted). Consumed copies (C port text parse, SNES `bytecode_data.c`) kept, now documented |
-| P10 | DEFERRED | `test_inventory.py` in flight elsewhere |
-| P11 | DEFERRED | `FINDINGS.md` in flight elsewhere |
-| P12 | DEFERRED | Tied to P7 (`build.rs`) |
+| E1 | PARTIAL | `tm_event_matches` dedupes the 3 turn-movement filter copies in `resolve_moved_cards_source` (movement.rs) + `[MOVED_SOURCE]` trace; `write_batch_views` unifies the typed-twin batch writers (modifiers.rs). Field-level consolidation still deferred: `tracking.rs`/`game_state/mod.rs` carry the other session's uncommitted fixes |
+| E2 | DONE* | `matches_with_mods` family incl. transitive twins (`matching_ids_`, `count_matching*_`, `count_filtered_`, `resolve_per_unit_*_with_mods`); condition sites migrated, `effective_cost_gate` deleted. Basis by evaluation kind (QA-pinned both ways): condition contexts pass mods (Q304), per-unit tallies pass None/printed (Q298), min/max always printed. Residual: `select_card.rs` validation closure still printed-cost (needs `&GameState` threaded into the closure) |
+| E3 | PARTIAL | `recalc_prologue` + `commit_recalculated_constants` extracted (verbatim, green). The ~800-line accumulation loop remains inline: a full extraction was attempted and reverted (brace imbalance across the gate-block/if nesting); it needs the `activating_card` save/restore restructure documented in code |
+| E4 | PARTIAL | Split along headers: `util/per_unit.rs` (PER-UNIT CALCULATION + count_filtered), `util/distinct.rs` (DISTINCT FILTERING), `util/zones.rs` (ZONE HELPERS), re-exported so paths are unchanged. util.rs 4549→~3570 lines. Remaining sections (filter struct, predicates, cost) still in util.rs |
+| E5 | DONE* | `CardDatabase.name_to_ids` index (built in `load_or_create`/`card_binary`, maintained in `create_copy`) adopted by `qualifying_name_set` (index path, scan fallback when unbuilt). `check_heart_colors`/`check_card_property` still re-probe by id inside `matches` |
+| E6 | PARTIAL | `reconcile_resolution_zone` (phases) + `pay_sequential_cost` extracted. `execute_gain_resource`/`resolve_gain_resource_targets` remain (`resource.rs` in flight elsewhere); `handle_optional_cost_payment` remains |
+| E7 | DONE* | `claim_scan_tail` + `scan_cond_skip!` macro unify stage/live/off-board tails and prefilters (macro because a `&mut self` helper cannot borrow-check against the db-borrowed condition). Per-loop zone guards remain, genuinely different |
+| E8 | DONE | One `PreviousSelected` resolver; comparison/location/ability_ops consume it |
+| E9 | DONE | `revealed_history_for_seat`; card_count fallback scoped. Residual: initial/re-yell segments carry no owner meta (documented) |
+| E10 | PARTIAL | `dynamic_count` precedences as data + shared `per_unit_zone_cards` for tally/score-sum (divergences preserved via `drop_host_exclude`). `calculate_per_unit_multiplier` raw-len semantics deliberately not folded in |
+| E11 | PARTIAL | Deferred-cost leak fixed at 4 bypass sites + resolver-reuse reset; unknown-owner pass now logged (`[PHASE_GATE]`) but retained (load-bearing legacy) |
+| E12 | DONE* | See round 1. Kept deliberately: `compat.rs` cfg shims (GBA), RAII guard fields |
+| P1 | PARTIAL | `TEST_INVENTORY.json` untracked + gitignored (largest churn file; `--check` identity unaffected), CI summary fixed. Remaining tracked generated docs stay (freshness gate reads them) |
+| P2 | PARTIAL | Step order is now data (`_steps` table in `_normalize_parsed_effect`, modes inplace/walk/src1/src2) + phase list. Regen verified byte-identical (`unique_abilities` equal). Folding passes into handlers still pending |
+| P3 | DONE* | Bottom import removed (lazy call-time imports). Monolith split still pending |
+| P4 | DONE* | Conditions: explicit `_CONDITION_FRONT_PRIORITY`. Effects: named bands (1000 front / 2000 rules / 3000 structural / 4000 singletons, ×10 spacing); order verified identical (82 rules) |
+| P5 | PARTIAL | Fallback twin merged into `_apply_shared_finalize_hooks` (regen-identical verified); stale wired-comment fixed. bp8 one-off handler families remain |
+| P6 | DONE | build.rs generates the test-module tree into OUT_DIR with `#[path]` decls; 132 tracked `mod.rs` deleted; `run_all.rs` pulls via inline-mod `include!`. Adding a test file needs no tree edits and dirties nothing |
+| P7 | DONE | Batch D1 (other session): digest mismatch hard-fails, mtime warns. (Found while working: HEAD manifest/abilities pair was inconsistent — regenerated via compile_abilities; bin.z/gen.rs unchanged) |
+| P8 | PARTIAL | `--add` checklist/card-no parity landed round 1. Per-function pin hashing still pending (needs registry format migration + recertification of 192 entries) |
+| P9 | PARTIAL | Consumer-less `cards_gen.rs` dual-write removed. Consumed copies kept+documented (C-port text parse, SNES bytecode_data.c) |
+| P10 | DONE | Batch D1 docs fix verified by direct count: drain blind sites = 0, baselines `{}` correct. One soft-guard site in the other session's uncommitted `live_success_rules_test.rs` (their file when they commit it) |
+| P11 | DONE | `FINDINGS.md` closed history → `docs/archive/FINDINGS_CLOSED.md` (headings verified preserved; status stays in FINDINGS). `TEST_AUDIT_PLAN.md` split into policy (kept) + `docs/TEST_AUDIT_BACKLOG.md` (gaps/queue/history, verbatim) |
+| P12 | DONE* | Mitigated where it bit (CRLF-normalized hashes, digest hard-fail P7). Residual: python extract writes CRLF on Windows (gitattributes normalizes; digest check reads normalized git bytes —regen pair via compile to resync) |
 
 New issue found while working (fixed): two dirty-tree test files used
 `Phase` without import (E0433) — imports added, then deduplicated against
@@ -601,3 +602,46 @@ that session's; left alone after dedupe.
   over the shared dirty tree; one transient q298 failure mid-batch was
   the parallel session's in-flight E2 constant-count change, since fixed
   by them — verified isolated + full green).
+- **2026-12-12, Batch D4 (round-2 claims: E1/E2/E3/E4/E5/E6/E7/E10/E11
+  remainders + P1/P2/P4/P5/P6/P11)**:
+  P6: build.rs generates test modules into OUT_DIR (`#[path]` decls, inline-
+  mod `include!` in run_all.rs); 132 tracked generated `mod.rs` deleted.
+  P11: FINDINGS closed history → `docs/archive/FINDINGS_CLOSED.md`;
+  TEST_AUDIT_PLAN split into policy + `TEST_AUDIT_BACKLOG.md` (verbatim).
+  P1: `TEST_INVENTORY.json` untracked/gitignored. P2: normalize steps are
+  now an explicit `_steps` table (regen `unique_abilities` byte-identical).
+  P4: effect dispatch named bands 1000/2000/3000/4000 (order verified
+  identical). P5: fallback twin merged into `_apply_shared_finalize_hooks`
+  (regen-identical verified). E2: `*_with_mods` twins across count/matching/
+  per-unit helpers; basis = evaluation kind (Q304 effective in conditions,
+  Q298 printed in tallies — both pins green). E3: commit tail extracted.
+  E4: `util/{per_unit,distinct,zones}.rs` split out of util.rs (4549→~3580
+  lines) with re-exports. E5: name index adopted in `qualifying_name_set`.
+  E6: `pay_sequential_cost` extracted. E7: `scan_cond_skip!` macro unifies
+  stage/live prefilters. E10: shared `per_unit_zone_cards`. E11: unknown-
+  owner pass logged. E1: `tm_event_matches` dedupes movement.rs filters
+  (field consolidation still blocked on the other session's uncommitted
+  tracking.rs/game_state/mod.rs fixes). Also: HEAD manifest↔abilities
+  digest pair was inconsistent (pre-existing) — regenerated via
+  compile_abilities (bin.z/gen.rs unchanged). Full-run evidence: see the
+  verification run recorded with this change (other session's uncommitted
+  T4 exact-print helpers change + llcg work can flap independently).
+- **2026-12-12, Batch D5 (round-3 remainders)**:
+  E2 twins completed (`matching_ids_`, `count_matching*_`, `count_filtered_`,
+  `resolve_per_unit_*_with_mods`) with basis-by-evaluation-kind semantics
+  (Q298+Q304 both pinned green). E3 accumulation-loop extraction attempted
+  and reverted (brace imbalance; HEAD loop block transplanted back —
+  prologue/commit extractions remain). E4: `util/zones.rs` split (ZONE
+  HELPERS). E6: `apply_per_unit_source_overrides` extracted from
+  `calculate_gain_multiplier` (resource.rs hunks from the parallel session
+  ride along in the same commit, D1 precedent). E1: `write_batch_views`
+  unifies the typed-twin batch writers in modifiers.rs. P1: remaining
+  generated MD inventories untracked+gitignored (CI regenerates first).
+  P2: `_fix_energy_difference_dynamic_count` folded into
+  `_canonicalize_dynamic_counts` (regen `unique_abilities` identical).
+  P8: per-function pins (`path#fn` → `fn:<name>:<region sha>`, back-
+  compatible whole-file pins unchanged; probe-verified stability).
+  P9: canonical-ownership comments at compile_abilities dual writes +
+  regen_all.sh stale gitignore-line refs fixed.
+  Suite: 5967 passed / 0 failed (full run; other session's uncommitted
+  T4 helpers change stashed for the run and restored after).

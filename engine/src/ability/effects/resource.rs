@@ -465,6 +465,117 @@ pub(crate) fn execute_gain_surplus_heart(
         Ok(())
     }
 
+    /// E6 extraction: the per-unit SOURCE overrides of
+    /// `calculate_gain_multiplier` (previous_moved_cards / discard /
+    /// waitroom / energy_deck precedence over the zone tally). Verbatim.
+    #[allow(clippy::too_many_arguments)]
+    fn apply_per_unit_source_overrides(
+        effect: &AbilityEffect,
+        per_unit_type_str: Option<&str>,
+        filter: &crate::ability::util::CardFilter<'_>,
+        card_db: &crate::card::CardDatabase,
+        recently_moved: &Option<SmallVec<[i16; 4]>>,
+        entry_snapshot: &Option<SmallVec<[i16; 4]>>,
+        this_ability_moved: &Option<SmallVec<[i16; 4]>>,
+        last_discard_count: u8,
+        matching_count_in: u8,
+    ) -> u8 {
+        let tracked_moved = recently_moved.as_ref().or(entry_snapshot.as_ref());
+        let mut matching_count = matching_count_in;
+        // 「これにより…}:\u3000 「これにより控え室に置いたカード1枚につき」 and its
+        // siblings name the BATCH the preceding step just produced, and the parser
+        // records that as `per_unit_source: "previous_moved_cards"`. Key off it
+        // FIRST, because `per_unit_type` cannot carry it: it is a counting noun
+        // (`"card"`/`"member"`/`"paid_energy"`), not a zone, and the branches
+        // below only recognise `"discard"`, `"waitroom_card"` and `"energy_deck"`.
+        //
+        // PL!S-bp7-007-P 国木田花丸 is the case that shows the cost of the omission.
+        // Its blade clause is 「これによりデッキに置かれたカード1枚につき、ブレードを
+        // 得る」 with `per_unit_type: "card"`, no `location` and no `card_type`
+        // filter, so the count fell through to `resolve_per_unit_count("card", …)`
+        // and `per_unit_zone` mapped it to `Zone::Hand`. The blades were counted
+        // from the hand — a zone the clause never mentions — while the cards
+        // actually placed earned nothing. With two members in hand and two placed
+        // it read as correct by coincidence, which is why no test had caught it.
+        //
+        // Keyed on the field rather than on a new `per_unit_type` spelling because
+        // the field is what the parser already emits for all three affected cards:
+        // PL!S-bp7-007-P (card), PL!N-bp7-008-P (card) and PL!S-bp6-021-L (none).
+        // 「これにより…}: the cards THIS ability moved, and the clause is
+        // authoritative about them. An empty batch is ZERO, never a fall-through to
+        // a zone-derived count: 「3枚まで」 is an upper bound, so when nothing is
+        // placeable the set of 「これにより…置かれたカード」 is empty and the effect
+        // earns nothing. Guarding this on the pool being present would hand the
+        // clause back to `per_unit_type`, which is a counting noun that resolves to
+        // the hand — the exact defect the branch exists to remove.
+        if effect.per_unit_source_any() == Some("previous_moved_cards") {
+            // The clause counts the CARDS THIS ABILITY MOVED (「これにより…置いたカード
+            // 1枚につき」). When the node also names a recipient area/position, its
+            // `card_type` describes the RECIPIENT (a member that gains the blades),
+            // not the counted cards — PL!S-cl1-010-CL moves LIVE cards to the deck and
+            // grants to the centre MEMBER, so filtering the count by `member_card`
+            // found 0 moved cards and the grant was 0 blades. Same reasoning as the
+            // energy_deck branch below. The GROUP filter is kept: it does describe
+            // which moved cards the clause counts.
+            let mut count_filter = filter.clone();
+            if effect.position_any().is_some() {
+                count_filter.card_type = None;
+            }
+            matching_count = util::resolve_discard_per_unit_count(
+                this_ability_moved.as_ref(),
+                last_discard_count,
+                &card_db,
+                &count_filter,
+            );
+            log::debug!(
+                "[GAIN_MULT] per_unit_source=previous_moved_cards over {} cards this \
+                 ability moved -> {}",
+                this_ability_moved.as_ref().map(|v| v.len()).unwrap_or(0),
+                matching_count
+            );
+        } else if Zone::from_str(per_unit_type_str.unwrap_or("")) == Some(Zone::Discard) {
+            let tm_len = tracked_moved.map(|v| v.len()).unwrap_or(0);
+            log::debug!(
+                "[DBG_GR] tracked_moved.len={} last_discard_count={}",
+                tm_len,
+                last_discard_count,
+            );
+            matching_count = util::resolve_discard_per_unit_count(
+                tracked_moved,
+                last_discard_count,
+                &card_db,
+                filter,
+            );
+            log::debug!("[DBG_GR] resolve result: matching_count={}", matching_count);
+        } else if (Zone::from_str(per_unit_type_str.unwrap_or("")) == Some(Zone::Waitroom)
+            || per_unit_type_str == Some("waitroom_card"))
+            && (last_discard_count > 0 || recently_moved.is_some())
+        {
+            matching_count = util::resolve_discard_per_unit_count(
+                recently_moved.as_ref(),
+                last_discard_count,
+                &card_db,
+                filter,
+            );
+        } else if per_unit_type_str == Some("energy_deck") {
+            // 「これによって置いたエネルギーカード1枚につき」 (PL!N-bp3-025-L Awakening
+            // Promise). Cards placed in the energy deck are always energy cards, so the
+            // count is the moved-card pool's length and `card_type` must not filter it —
+            // the effect's own `card_type` may be about the RECIPIENT (a member), not the
+            // cards being counted.
+            //
+            // `recently_moved_cards` is the right pool and NOT `entry_snapshot`: the
+            // snapshot is taken at enqueue time and can hold trigger-setup cards this
+            // ability never moved.
+            if let Some(moved) = recently_moved.as_ref() {
+                matching_count = moved.len().u8_count();
+            } else {
+                matching_count = 0;
+            }
+        }
+        matching_count
+    }
+
     pub(crate) fn calculate_gain_multiplier(
         &self,
         gs: &GameState,
@@ -594,98 +705,17 @@ pub(crate) fn execute_gain_surplus_heart(
         // For per_unit_type="discard": always use tracked move/cost counts,
         // never the full waitroom. Checks recently_moved first, then the
         // enqueue-time snapshot (trigger_moved_cards) as fallback.
-        let tracked_moved = recently_moved.as_ref().or(entry_snapshot.as_ref());
-        // 「これにより…}:\u3000 「これにより控え室に置いたカード1枚につき」 and its
-        // siblings name the BATCH the preceding step just produced, and the parser
-        // records that as `per_unit_source: "previous_moved_cards"`. Key off it
-        // FIRST, because `per_unit_type` cannot carry it: it is a counting noun
-        // (`"card"`/`"member"`/`"paid_energy"`), not a zone, and the branches
-        // below only recognise `"discard"`, `"waitroom_card"` and `"energy_deck"`.
-        //
-        // PL!S-bp7-007-P 国木田花丸 is the case that shows the cost of the omission.
-        // Its blade clause is 「これによりデッキに置かれたカード1枚につき、ブレードを
-        // 得る」 with `per_unit_type: "card"`, no `location` and no `card_type`
-        // filter, so the count fell through to `resolve_per_unit_count("card", …)`
-        // and `per_unit_zone` mapped it to `Zone::Hand`. The blades were counted
-        // from the hand — a zone the clause never mentions — while the cards
-        // actually placed earned nothing. With two members in hand and two placed
-        // it read as correct by coincidence, which is why no test had caught it.
-        //
-        // Keyed on the field rather than on a new `per_unit_type` spelling because
-        // the field is what the parser already emits for all three affected cards:
-        // PL!S-bp7-007-P (card), PL!N-bp7-008-P (card) and PL!S-bp6-021-L (none).
-        // 「これにより…}: the cards THIS ability moved, and the clause is
-        // authoritative about them. An empty batch is ZERO, never a fall-through to
-        // a zone-derived count: 「3枚まで」 is an upper bound, so when nothing is
-        // placeable the set of 「これにより…置かれたカード」 is empty and the effect
-        // earns nothing. Guarding this on the pool being present would hand the
-        // clause back to `per_unit_type`, which is a counting noun that resolves to
-        // the hand — the exact defect the branch exists to remove.
-        if effect.per_unit_source_any() == Some("previous_moved_cards") {
-            // The clause counts the CARDS THIS ABILITY MOVED (「これにより…置いたカード
-            // 1枚につき」). When the node also names a recipient area/position, its
-            // `card_type` describes the RECIPIENT (a member that gains the blades),
-            // not the counted cards — PL!S-cl1-010-CL moves LIVE cards to the deck and
-            // grants to the centre MEMBER, so filtering the count by `member_card`
-            // found 0 moved cards and the grant was 0 blades. Same reasoning as the
-            // energy_deck branch below. The GROUP filter is kept: it does describe
-            // which moved cards the clause counts.
-            let mut count_filter = filter.clone();
-            if effect.position_any().is_some() {
-                count_filter.card_type = None;
-            }
-            matching_count = util::resolve_discard_per_unit_count(
-                this_ability_moved.as_ref(),
-                last_discard_count,
-                &card_db,
-                &count_filter,
-            );
-            log::debug!(
-                "[GAIN_MULT] per_unit_source=previous_moved_cards over {} cards this \
-                 ability moved -> {}",
-                this_ability_moved.as_ref().map(|v| v.len()).unwrap_or(0),
-                matching_count
-            );
-        } else if Zone::from_str(per_unit_type_str.unwrap_or("")) == Some(Zone::Discard) {
-            let tm_len = tracked_moved.map(|v| v.len()).unwrap_or(0);
-            log::debug!(
-                "[DBG_GR] tracked_moved.len={} last_discard_count={}",
-                tm_len,
-                last_discard_count,
-            );
-            matching_count = util::resolve_discard_per_unit_count(
-                tracked_moved,
-                last_discard_count,
-                &card_db,
-                filter,
-            );
-            log::debug!("[DBG_GR] resolve result: matching_count={}", matching_count);
-        } else if (Zone::from_str(per_unit_type_str.unwrap_or("")) == Some(Zone::Waitroom)
-            || per_unit_type_str == Some("waitroom_card"))
-            && (last_discard_count > 0 || recently_moved.is_some())
-        {
-            matching_count = util::resolve_discard_per_unit_count(
-                recently_moved.as_ref(),
-                last_discard_count,
-                &card_db,
-                filter,
-            );
-        } else if per_unit_type_str == Some("energy_deck") {
-            // 「これによって置いたエネルギーカード1枚につき」 (PL!N-bp3-025-L Awakening
-            // Promise). Cards placed in the energy deck are always energy cards, so the
-            // count is the moved-card pool's length and `card_type` must not filter it —
-            // the effect's own `card_type` may be about the RECIPIENT (a member), not the
-            // cards being counted.
-            //
-            // `recently_moved_cards` is the right pool and NOT `entry_snapshot`: the
-            // snapshot is taken at enqueue time and can hold trigger-setup cards this
-            // ability never moved.
-            if let Some(moved) = recently_moved.as_ref() {
-                matching_count = moved.len().u8_count();
-            } else {
-                matching_count = 0;
-            }
-        }
+        matching_count = Self::apply_per_unit_source_overrides(
+            effect,
+            per_unit_type_str,
+            filter,
+            &card_db,
+            recently_moved,
+            entry_snapshot,
+            this_ability_moved,
+            last_discard_count,
+            matching_count,
+        );
         // `.max(1)`: `unwrap_or(1)` only covers an ABSENT field, so a decoded
         // `per_unit_count: 0` reached the division and panicked. Every other
         // per-unit site in the engine (ability/util.rs, effects/deck.rs) already
@@ -1076,6 +1106,9 @@ pub(crate) fn execute_gain_surplus_heart(
             None
         };
 
+        let activating_is_member = activating_card_id
+            .and_then(|cid| card_db.get_card(cid))
+            .map_or(false, |c| c.is_member());
         let choice_created = self.try_create_target_selection_choice(
             gs,
             effect,
@@ -1084,6 +1117,7 @@ pub(crate) fn execute_gain_surplus_heart(
             count,
             &target,
             is_self_target,
+            activating_is_member,
             per_unit,
             exclude_self_id,
             &preceding_moved,
@@ -1939,7 +1973,22 @@ pub(crate) fn execute_gain_surplus_heart(
             if effect.target_from_selection_any().unwrap_or(false) {
                 selected_for_current.iter().copied().collect()
             } else if let Some(tgt_count) = tc {
-                if !selected_for_current.is_empty() && all_candidates.is_empty() {
+                // This effect's own target choice just collected its
+                // recipients (per-unit saved effects keep target_count):
+                // the after-save suffix IS the recipient set, never
+                // the preceding discard selection.
+                let after_save =
+                    selected_after_save(&selected_for_current, self.selection.count_at_save);
+                if self.selection.count_at_save.is_some()
+                    && !after_save.is_empty()
+                    && selection_targets_are_valid_recipients
+                {
+                    after_save
+                        .iter()
+                        .take(tgt_count as usize)
+                        .copied()
+                        .collect()
+                } else if !selected_for_current.is_empty() && all_candidates.is_empty() {
                     // Pure-selection shapes with no filter-matched candidates:
                     // inherit the preceding step's selection.
                     selected_for_current

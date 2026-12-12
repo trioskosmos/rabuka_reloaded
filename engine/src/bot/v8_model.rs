@@ -155,7 +155,6 @@ pub fn active_blades(gs: &GameState, me: u8, db: &CardDatabase) -> i32 {
 
 /// Total printed stage cost - the guides' development metric (section 1 / S1).
 /// Exposed because the arena's audit tooling reports the same number.
-#[allow(dead_code)]
 pub fn stage_cost(gs: &GameState, me: u8, db: &CardDatabase) -> i32 {
     gs.seat_player(me)
         .stage
@@ -740,13 +739,9 @@ pub struct OppModel {
     /// so the tie rule and any future diagnostic can tell "they set one card"
     /// from "we assume they set one card" - the two differ in exactly the case
     /// that was broken.
-    // Computed on every build, consumed by the forecast tests but not yet by
-    // production code: the forecast currently only reaches `pass_prob`.
-    #[allow(dead_code)]
     pub commitment: Commitment,
     /// `P(they commit a set at all this check)`. 1.0 when observed; the
     /// forecast rate when they attack second and we cannot see them yet.
-    #[allow(dead_code)]
     pub commit_rate: f64,
     /// How many extra score points the opponent is expected to buy with the
     /// information our own set size gives them.

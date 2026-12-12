@@ -134,9 +134,15 @@ def compile_all(cards_dict: dict) -> tuple[bytes, list[int], list[str]]:
     return blob, lengths, strings
 
 
-def generate_cards_gen(blob: bytes, lengths: list[int], strings: list[str], build_dir: Path):
+def generate_cards_gen(blob: bytes, lengths: list[int], strings: list[str], build_dir: Path, write_rs: bool = True):
     build_dir.mkdir(parents=True, exist_ok=True)
     (build_dir / "cards.bin").write_bytes(blob)
+    if not write_rs:
+        # P9: the cards/build/cards_gen.rs copy had no consumer (only the
+        # engine/src/core copy is compiled; the build copy's include_bytes!
+        # path does not even resolve from cards/build). cards.bin is still
+        # written here — the canonical engine copy includes it by path.
+        return
 
     str_lits = ", ".join(json.dumps(s, ensure_ascii=False) for s in strings)
 
@@ -171,9 +177,8 @@ def main():
     print(f"Avg bytes per card: {avg:.1f}")
 
     build_dir = Path(__file__).parent / "build"
-    generate_cards_gen(blob, lengths, strings, build_dir)
+    generate_cards_gen(blob, lengths, strings, build_dir, write_rs=False)
     print(f"Wrote cards.bin ({len(blob)} bytes)")
-    print("Wrote cards_gen.rs")
 
     engine_dir = Path(__file__).parent.parent / "engine" / "src" / "core"
     generate_cards_gen(blob, lengths, strings, engine_dir)

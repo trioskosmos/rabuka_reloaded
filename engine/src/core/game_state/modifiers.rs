@@ -1053,6 +1053,48 @@ fn commit_constant_results(
         self.mods.effective_cost(card_id, base)
     }
 
+    /// E3 extraction: the former prologue of `recalculate_constants` --
+    /// scratch takes, constant-effect collection, accumulator take and the
+    /// `entry_positions` build. Kept verbatim (incl. phase-timer markers);
+    /// the wall timer itself stays in the caller so it spans the whole pass.
+    fn recalc_prologue(
+        &mut self,
+    ) -> (Vec<(i16, usize)>, ConstantAccum, HashMap<i16, Option<u8>>, crate::Arc<crate::card::CardDatabase>) {
+        let mut entries = core::mem::take(&mut self.scratch_constant_effect_ids);
+        entries.clear();
+        self.collect_reusable_constant_stage_effect_ids(&mut entries);
+        tdbg!("RC:2 COLLECT_EFFECTS_OK len={}", entries.len());
+        self.mods.constant_score_sources.clear();
+
+        // Clone the Arc once (cheap: atomic increment) — all effect lookups
+        // go through this local reference instead of self.card_database,
+        // avoiding 152B × N AbilityEffect clones per recalculation.
+        let card_db = self.card_database.clone();
+
+        // Reuse pre-allocated scratch buffers to avoid allocation storm
+        // All accumulators for the 常時 pass, in one struct. These were a dozen
+        // separate locals threaded through one ~550-line loop, which is what blocked
+        // extracting the accumulation half: any helper needs ten `&mut` arguments.
+        // A single local struct keeps `&mut self` and `&mut acc` disjoint.
+        let acc = ConstantAccum::take_from(self);
+        tdbg!("RC:3 VEC_HASHMAP_INIT_OK");
+
+        let mut entry_positions = core::mem::take(&mut self.scratch_entry_positions);
+        entry_positions.clear();
+        for (pos, &cid) in self.player1.stage.stage.iter().enumerate() {
+            if cid != -1 {
+                entry_positions.insert(cid, Some(u8::try_from(pos).unwrap()));
+            }
+        }
+        for (pos, &cid) in self.player2.stage.stage.iter().enumerate() {
+            if cid != -1 {
+                entry_positions.entry(cid).or_insert(Some(u8::try_from(pos).unwrap()));
+            }
+        }
+        tdbg!("RC:4 ENTRY_POSITIONS_DONE count={}", entry_positions.len());
+        (entries, acc, entry_positions, card_db)
+    }
+
     pub fn recalculate_constants(&mut self) {
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("recalculate_constants");
@@ -1071,38 +1113,7 @@ fn commit_constant_results(
             log::trace!("[SZ_DEBUG] recalculate_constants");
         }
         tdbg!("RC:1 ATOMIC_LOAD_OK");
-        let mut entries = core::mem::take(&mut self.scratch_constant_effect_ids);
-        entries.clear();
-        self.collect_reusable_constant_stage_effect_ids(&mut entries);
-        tdbg!("RC:2 COLLECT_EFFECTS_OK len={}", entries.len());
-        self.mods.constant_score_sources.clear();
-
-        // Clone the Arc once (cheap: atomic increment) — all effect lookups
-        // go through this local reference instead of self.card_database,
-        // avoiding 152B × N AbilityEffect clones per recalculation.
-        let card_db = self.card_database.clone();
-
-        // Reuse pre-allocated scratch buffers to avoid allocation storm
-        // All accumulators for the 常時 pass, in one struct. These were a dozen
-        // separate locals threaded through one ~550-line loop, which is what blocked
-        // extracting the accumulation half: any helper needs ten `&mut` arguments.
-        // A single local struct keeps `&mut self` and `&mut acc` disjoint.
-        let mut acc = ConstantAccum::take_from(self);
-        tdbg!("RC:3 VEC_HASHMAP_INIT_OK");
-
-        let mut entry_positions = core::mem::take(&mut self.scratch_entry_positions);
-        entry_positions.clear();
-        for (pos, &cid) in self.player1.stage.stage.iter().enumerate() {
-            if cid != -1 {
-                entry_positions.insert(cid, Some(u8::try_from(pos).unwrap()));
-            }
-        }
-        for (pos, &cid) in self.player2.stage.stage.iter().enumerate() {
-            if cid != -1 {
-                entry_positions.entry(cid).or_insert(Some(u8::try_from(pos).unwrap()));
-            }
-        }
-        tdbg!("RC:4 ENTRY_POSITIONS_DONE count={}", entry_positions.len());
+        let (mut entries, mut acc, mut entry_positions, card_db) = self.recalc_prologue();
         for &(card_id, ability_idx) in &entries {
             tdbg!("RC:5_LOOP card_id={}", card_id);
             // Re-lookup effect through the local Arc clone — avoids 152B clone.
@@ -1930,9 +1941,23 @@ crate::ability::enums::ActionType::ModifyRequiredHearts => {
                     }
                 }
 
+
             // Restore the previous activating_card
             self.activating_card = prev_activating;
         }
+        self.commit_recalculated_constants(acc, entries, entry_positions);
+    }
+    /// E3 extraction: the commit tail of `recalculate_constants` --
+    /// gained-ability text expiry/registration, scratch recycling,
+    /// under-card constant blades, `commit_constant_results`, cost
+    /// modifiers, success-zone constants, yell sources, delayed gains.
+    /// Verbatim move; `acc`/`entries`/`entry_positions` are the caller's.
+    fn commit_recalculated_constants(
+        &mut self,
+        mut acc: ConstantAccum,
+        mut entries: Vec<(i16, usize)>,
+        mut entry_positions: HashMap<i16, Option<u8>>,
+    ) {
         let previous_gained_texts = core::mem::take(&mut self.constant_gained_abilities);
         for (card_id, texts) in previous_gained_texts {
             for text in texts {
@@ -2938,6 +2963,19 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             .iter()
             .map(|&card_id| self.moved_fact_from_log(card_id))
             .collect();
+        self.write_batch_views(cards, typed, from_zone);
+    }
+
+    /// The one place the three batch views (`recently_moved_cards` id list,
+    /// its typed twin, and the from-zone marker) are written together (E1).
+    /// Both `set_recently_moved_batch*` writers and `accumulate_*` go through
+    /// here or mirror it exactly, so the twin cannot desync by construction.
+    fn write_batch_views(
+        &mut self,
+        cards: SmallVec<[i16; 4]>,
+        typed: SmallVec<[crate::types::MovedCard; 4]>,
+        from_zone: Option<&str>,
+    ) {
         self.recently_moved_cards = Some(cards);
         self.recently_moved_typed = Some(typed);
         // Same guard as push_movement_event: this is the batch-level writer, called
@@ -3010,13 +3048,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         from_zone: Option<&str>,
     ) {
         let ids: SmallVec<[i16; 4]> = entries.iter().map(|m| m.card_id).collect();
-        self.recently_moved_cards = Some(ids);
-        self.recently_moved_typed = Some(entries);
-        if let Some(z) = from_zone {
-            if self.recently_moved_from_zone.as_deref() != Some(z) {
-                self.recently_moved_from_zone = Some(z.to_string());
-            }
-        }
+        self.write_batch_views(ids, entries, from_zone);
     }
 
     /// R1 choke point companion: clears the recently-batch scratch views.

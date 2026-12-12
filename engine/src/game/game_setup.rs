@@ -1750,10 +1750,6 @@ fn double_baton_options(
 /// member card: whether it can be placed there, at what price, and whether the
 /// placement is a baton touch.
     struct AreaCandidate<'a> {
-        /// Display label. Kept for the debug/audit dumps that print the
-        /// candidate table; the placement decision reads `available`/`cost`.
-        #[allow(dead_code)]
-        name: &'static str,
     available: bool,
     cost: u8,
     is_baton_touch: bool,
@@ -1788,7 +1784,6 @@ fn area_candidates_for<'a>(
     display: bool,
 ) -> ([AreaCandidate<'a>; 3], bool) {
     let mut candidates: [AreaCandidate; 3] = core::array::from_fn(|slot| AreaCandidate {
-        name: AREA_NAMES[slot],
         available: false,
         cost: card_cost,
         is_baton_touch: false,

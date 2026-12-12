@@ -251,6 +251,45 @@ pub struct Selection {
     pub keep_shuffle_selected: SmallVec<[u8; 8]>,
 }
 
+/// Borrowed projection of a finished pick: the picked card ids plus the
+/// constituent names chosen alongside them (parallel indices, Q359).
+/// The ONE resolver for `previous_selected` semantics (E8): condition sites
+/// consume [`PreviousSelected::last_with_chosen`], the activate-ability
+/// effect consumes [`PreviousSelected::all_ids`]. The lockstep guard lives
+/// here only — a desynced name list yields `chosen = None` (legacy
+/// full-instance comparison) instead of governing a match it does not own.
+pub struct PreviousSelected<'a> {
+    pub ids: &'a [i16],
+    pub chosen_names: &'a [crate::core::types::ArcStr],
+}
+
+impl PreviousSelected<'_> {
+    /// Last pick plus its chosen constituent, iff the name list is in
+    /// lockstep with the ids (`names.len() == ids.len()`).
+    pub fn last_with_chosen(&self) -> Option<(i16, Option<&crate::core::types::ArcStr>)> {
+        let id = self.ids.last().copied()?;
+        let chosen = (self.chosen_names.len() == self.ids.len())
+            .then(|| self.chosen_names.last())
+            .flatten();
+        Some((id, chosen))
+    }
+
+    /// Every picked id (activate-ability fires each selected card).
+    pub fn all_ids(&self) -> &[i16] {
+        self.ids
+    }
+}
+
+impl Selection {
+    /// The `previous_selected` projection of this selection.
+    pub fn previous_selected(&self) -> PreviousSelected<'_> {
+        PreviousSelected {
+            ids: &self.cards,
+            chosen_names: &self.chosen_names,
+        }
+    }
+}
+
 /// One member's pending move in a formation change (ポジション変更).
 ///
 /// Keyed by the SLOT the member occupied when the plan was built, not by card
@@ -633,10 +672,11 @@ impl AbilityResolver {
             effect.action,
             effect.condition.is_some()
         );
-        let ctx = super::condition::ConditionContext::with_moved_and_selected(
+        let ctx = super::condition::ConditionContext::with_moved_selected_names(
             gs,
             &self.selection.moved_cards,
             &self.selection.cards,
+            &self.selection.chosen_names,
         );
         let mut dbg = AbDebug::new();
         dbg.effect(effect);

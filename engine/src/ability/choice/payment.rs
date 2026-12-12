@@ -207,6 +207,21 @@ impl super::resolver::AbilityResolver {
                     entry.optional_cost_result = Some(false);
                 }
             }
+            // Deferred binary sub-costs (Rule 9.4.2.2): paid on confirm
+            // (Some(true) above), dropped on skip/abort — the non-empty
+            // finishing branch below pays them; this early return must
+            // settle them too or they leak into the next choice/entry.
+            let verdict = gs.ability_queue.current_entry().and_then(|e| e.optional_cost_result);
+            if verdict == Some(false) {
+                log::debug!("[COST] source={:?} hand payment empty finish: discarding deferred_costs={}", self.session.activating_card_id, self.awaiting.deferred_costs.len());
+                self.discard_deferred_costs();
+            } else if verdict == Some(true) {
+                log::debug!("[COST] source={:?} hand payment empty finish: paying deferred_costs={}", self.session.activating_card_id, self.awaiting.deferred_costs.len());
+                self.pay_deferred_costs(gs)?;
+            } else {
+                log::debug!("[COST] source={:?} hand payment empty finish without verdict: discarding deferred_costs={}", self.session.activating_card_id, self.awaiting.deferred_costs.len());
+                self.discard_deferred_costs();
+            }
             self.awaiting.choice = None;
             return Ok(());
         }

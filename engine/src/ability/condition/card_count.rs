@@ -873,7 +873,7 @@ pub(crate) fn card_matches_count_filters(
         filter.cost_operator = cost_limit_operator;
 
         let card_db = &self.game_state.card_database;
-        if !filter.matches(card_db, card_id, true) {
+        if !filter.matches_with_mods(card_db, card_id, true, Some(&self.game_state.mods)) {
             return false;
         }
         self.matches_original_value_filters(condition, card_id, respect_original_value)
@@ -942,7 +942,7 @@ pub(crate) fn card_matches_count_filters(
         };
         let mut matching = SmallVec::new();
         for &card_id in cards {
-            if !filter.matches(card_db, card_id, true) {
+            if !filter.matches_with_mods(card_db, card_id, true, Some(&self.game_state.mods)) {
                 continue;
             }
             if card_property == Some(CardProperty::HasAllBlade) {
@@ -1434,7 +1434,7 @@ pub(crate) fn card_matches_count_filters(
                 filter.groups = groups_vec.as_deref();
                 let mut max_cost: u8 = 0;
                 for id in util::zone_cards_occupied(player, location) {
-                    if !filter.matches(card_db, id, false) {
+                    if !filter.matches_with_mods(card_db, id, false, Some(&self.game_state.mods)) {
                         continue;
                     }
                     if let Some(base) = card_db.get_card(id).and_then(|c| c.cost) {
@@ -1630,9 +1630,12 @@ pub(crate) fn card_matches_count_filters(
         }
         // Fallback for conditions referencing revealed cards without
         // explicit comparison_type (e.g. "選んだ数以下の場合" in Kosuzu).
-        // Use the cost of revealed cards when available.
-        if location.is_empty() && !self.game_state.revealed_cards.is_empty() {
-            return self.total_effective_cost(&self.game_state.revealed_cards);
+        // Use the cost of revealed cards when available — scoped to the
+        // condition's seat (E9), never the raw pooled vector.
+        let scoped_revealed = self.revealed_cards_scoped_to(Some(target));
+        if location.is_empty() && !scoped_revealed.is_empty() {
+            log::debug!("[REVEALED_COST_FALLBACK] target={} scoped_revealed={:?}", target, scoped_revealed);
+            return self.total_effective_cost(&scoped_revealed);
         }
         let player = self.resolve_condition_player(target);
         // Character-name zone count: when a comparison condition specifies

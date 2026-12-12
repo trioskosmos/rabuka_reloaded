@@ -769,6 +769,14 @@ pub struct CardDatabase {
     /// any id not present — so an empty bitset is always correct, just
     /// slower.
     pub card_group_bits: Vec<u8>,
+    /// Constituent name → dense ids of every card carrying that name in its
+    /// `name_key` (E5). Built once at load by [`Self::build_name_index`]
+    /// alongside `card_group_bits`; `create_copy` appends the copy id.
+    /// A database built without that pass (hand-constructed fixture,
+    /// snapshot restore) leaves it empty — [`Self::cards_named`] then
+    /// returns `None` and callers fall back to their scan, so an empty
+    /// index is always correct, just slower.
+    pub name_to_ids: HashMap<String, Vec<i16>>,
     pub next_id: i16,
 }
 
@@ -842,8 +850,42 @@ impl CardDatabase {
             discard_abilities: HashMap::default(),
             card_flags: Vec::new(),
             card_group_bits: Vec::new(),
+            name_to_ids: HashMap::default(),
             next_id: 0,
         }
+    }
+
+    /// (Re)build the constituent-name index over `0..next_id` (E5). One
+    /// pass at load; `create_copy` maintains it incrementally afterwards.
+    pub fn build_name_index(&mut self) {
+        self.name_to_ids.clear();
+        for id in 0..self.next_id {
+            // Collect constituents first: holding `card` (a borrow of
+            // `self`) across the mutable index insert would not compile.
+            let parts: Vec<String> = match self.get_card(id) {
+                Some(card) => card.name_key.split('&').map(String::from).collect(),
+                None => Vec::new(),
+            };
+            for part in parts {
+                self.name_to_ids.entry(part).or_default().push(id);
+            }
+        }
+    }
+
+    /// Ids of every card carrying constituent `name`, when the index was
+    /// built; `None` when it was not (empty index = load pass did not run),
+    /// so callers can fall back to scanning instead of reading a wrong
+    /// empty result.
+    pub fn cards_named(&self, name: &str) -> Option<&[i16]> {
+        if self.name_to_ids.is_empty() {
+            return None;
+        }
+        Some(
+            self.name_to_ids
+                .get(name)
+                .map(|v| v.as_slice())
+                .unwrap_or(&[]),
+        )
     }
 
     /// The **自動** ability indices of a card, in ability order.
@@ -977,6 +1019,16 @@ impl CardDatabase {
                 .unwrap_or(0);
             self.card_group_bits.push(bits);
         }
+        // E5: keep the constituent-name index in sync for copies (only
+        // when the load-time index exists; an unbuilt index stays unbuilt).
+        if !self.name_to_ids.is_empty() {
+            for part in card.name_key.split('&') {
+                self.name_to_ids
+                    .entry(String::from(part))
+                    .or_default()
+                    .push(copy_id);
+            }
+        }
         self.insert_card(copy_id, card);
         copy_id
     }
@@ -1016,6 +1068,8 @@ impl CardDatabase {
             card_group_bits.push(bits);
         }
         db.card_group_bits = card_group_bits;
+        // E5: constituent-name index in the same settled-id pass.
+        db.build_name_index();
 
         // R1-adjacent perf fix: pre-build the normalized lookup index once so
         // get_card_id's fallback is O(1) instead of an allocating scan over

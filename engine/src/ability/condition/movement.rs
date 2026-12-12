@@ -11,6 +11,26 @@ use alloc::{
     vec::Vec,
 };
 
+/// One turn-movement event vs a movement condition's zone/cause asks (E1).
+/// Was hand-copied in three filters in `resolve_moved_cards_source` with one
+/// deliberate divergence: the fallback `result` filter passes
+/// `empty_src_ok=false` (an empty requested source matches nothing there),
+/// the primary filters pass `true`. Cause rule is identical everywhere:
+/// a self-target condition without self-effect-only accepts any cause.
+fn tm_event_matches(
+    m: &crate::types::MovementEvent,
+    source_zone: &str,
+    dest_zone: &str,
+    self_target: bool,
+    require_self_effect: bool,
+    target_id: &str,
+    empty_src_ok: bool,
+) -> bool {
+    let src_ok = (empty_src_ok && source_zone.is_empty()) || m.source_zone.matches_source(source_zone);
+    let cause_ok = (self_target && !require_self_effect) || m.cause_player_id == target_id;
+    src_ok && cause_ok && m.dest_zone.matches_dest(dest_zone)
+}
+
 impl<'a> ConditionContext<'a> {
     /// Typed fact about `cid` from the current `recently_moved` batch.
     ///
@@ -88,19 +108,13 @@ impl<'a> ConditionContext<'a> {
             };
             if !event_cards.is_empty() {
                 let require_self_effect = condition.get_self_effect_only().unwrap_or(false);
+                let self_target = condition.get_self_target().unwrap_or(false);
                 let from_tm: SmallVec<[i16; 8]> = self
                     .game_state
                     .turn_movements
                     .iter()
                     .filter(|m| {
-                        let src_ok =
-                            source_zone.is_empty() || m.source_zone.matches_source(source_zone);
-                        let cause_ok = (condition.get_self_target().unwrap_or(false)
-                            && !require_self_effect)
-                            || m.cause_player_id == target_id;
-                        src_ok
-                            && cause_ok
-                            && m.dest_zone.matches_dest(dest_zone)
+                        tm_event_matches(m, source_zone, dest_zone, self_target, require_self_effect, target_id, true)
                             && event_cards.contains(&m.moved_card_id)
                     })
                     .map(|m| m.moved_card_id)
@@ -118,17 +132,15 @@ impl<'a> ConditionContext<'a> {
                             return true;
                         }
                         tm.iter().any(|m| {
-                            let src_ok = m.source_zone.matches_source(source_zone);
-                            let cause_ok = (condition.get_self_target().unwrap_or(false)
-                                && !require_self_effect)
-                                || m.cause_player_id == target_id;
-                            src_ok
-                                && cause_ok
-                              && m.dest_zone.matches_dest(dest_zone)
+                            tm_event_matches(m, source_zone, dest_zone, self_target, require_self_effect, target_id, false)
                         })
                     })
                     .copied()
                     .collect();
+                log::debug!(
+                    "[MOVED_SOURCE] new_format event_cards={} from_tm={} result={} source_zone={} dest_zone={} target={}",
+                    event_cards.len(), from_tm.len(), result.len(), source_zone, dest_zone, target_id
+                );
                 if !from_tm.is_empty() {
                     from_tm
                 } else {
@@ -136,18 +148,12 @@ impl<'a> ConditionContext<'a> {
                 }
             } else if !self.game_state.turn_movements.is_empty() {
                 let require_self_effect = condition.get_self_effect_only().unwrap_or(false);
+                let self_target = condition.get_self_target().unwrap_or(false);
                 self.game_state
                     .turn_movements
                     .iter()
                     .filter(|m| {
-                        let src_ok =
-                            source_zone.is_empty() || m.source_zone.matches_source(source_zone);
-                        let cause_ok = (condition.get_self_target().unwrap_or(false)
-                            && !require_self_effect)
-                            || m.cause_player_id == target_id;
-                        src_ok
-                            && cause_ok
-                              && m.dest_zone.matches_dest(dest_zone)
+                        tm_event_matches(m, source_zone, dest_zone, self_target, require_self_effect, target_id, true)
                     })
                     .map(|m| m.moved_card_id)
                     .collect()
@@ -919,15 +925,10 @@ impl<'a> ConditionContext<'a> {
     /// guard keeps stale turn-scoped events from matching a later turn.
     fn evaluate_revealed_card_moved(&self, player: &crate::player::Player) -> bool {
         let gs = self.game_state;
-        let mut revealed: SmallVec<[i16; 12]> = SmallVec::new();
-        revealed.extend(gs.initial_yell_revealed_cards.iter().copied());
-        revealed.extend(gs.re_yell_revealed_cards.iter().copied());
-        revealed.extend(gs.revealed_cards.iter().copied());
-        if player.id == gs.player1.id {
-            revealed.extend(gs.player1_cheer_revealed_cards.iter().copied());
-        } else {
-            revealed.extend(gs.player2_cheer_revealed_cards.iter().copied());
-        }
+        // E9: one canonical history union (owner-filtered live segment);
+        // the cause-player + batch gates below remain the strict scoping.
+        let seat = gs.seat_index_by_id(&player.id);
+        let revealed = crate::ability::util::revealed_history_for_seat(gs, Some(seat));
         if revealed.is_empty() {
             return false;
         }

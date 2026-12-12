@@ -167,13 +167,6 @@ struct HandContext {
     density: f64,
     /// Requirement of the life we would most plausibly set, if we hold one.
     best_need: Option<Acc>,
-    /// Energy we can reach in the next few turns, plus the baton discount.
-    /// Computed and carried, but no consumer reads it yet: the energy-reach
-    /// half of the hand valuation ended up being done where the value is
-    /// assembled. Kept because the discount term is not trivially recoverable
-    /// and `reachable_next` below is the same shape.
-    #[allow(dead_code)]
-    budget: i32,
     /// Stage cost we will reach next turn with no help from this card. A
     /// member at or below this is a CLOG: the guides are explicit that a
     /// zero-contribution member must not take a slot, and "we will already
@@ -218,21 +211,11 @@ fn hand_context(gs: &GameState, me: u8, db: &CardDatabase) -> HandContext {
                 None => Some(need),
             }
         });
-    let discount = p
-        .stage
-        .stage
-        .iter()
-        .filter(|&&c| c >= 0)
-        .filter_map(|&c| db.get_card(c).and_then(|card| card.cost))
-        .map(i32::from)
-        .max()
-        .unwrap_or(0);
     HandContext {
         board,
         blades,
         density,
         best_need,
-        budget: i32::from(p.energy_zone.active_count()) + 3 + discount,
         reachable_next: v8_model::reachable_ceiling(gs, me, 1, db),
     }
 }
@@ -795,85 +778,8 @@ fn score_quantile(dist: &[f64; v8_model::SCORE_SLOTS], q: f64) -> i32 {
     (v8_model::SCORE_SLOTS - 1) as i32
 }
 
-#[allow(dead_code)]
-fn response_scenarios_by_pool(
-    gs: &GameState,
-    me: u8,
-    db: &CardDatabase,
-    opp: &OppModel,
-) -> Vec<OppModel> {
-    let scores = live_score_pool(gs, me, db);
-    if scores.is_empty() {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    // m = 0: they fold. Their placement chance is zero, so it cannot hurt us and
-    // including it would only add a constant; the interesting axis is m >= 1.
-    for m in 1..=scores.len().min(3) {
-        let total: i32 = scores.iter().take(m).sum();
-        let mut dist = [0.0f64; v8_model::SCORE_SLOTS];
-        let idx = v8_model::clamp_score(total) as usize;
-        dist[idx] = 1.0;
-        // 8.3.15 pools the requirements, so a wider set is a harder check. The
-        // falloff is first-order and is the one fitted number here; it is a
-        // model of the rules, not of this deck.
-        let pass = (opp.pass_prob * (1.0 - 0.15 * (m - 1) as f64)).clamp(0.0, 1.0);
-        out.push(OppModel {
-            set_size: m,
-            success: opp.success,
-            score_dist: dist,
-            pass_prob: pass,
-            commitment: opp.commitment,
-            commit_rate: opp.commit_rate,
-            counter: 0.0,
-            pressure: [0.0; v8_model::SCORE_SLOTS],
-            pressure_known: false,
-        });
-    }
-    out
-}
-
-/// The distinct live-card SCORES in our hand and in every public zone, largest
-/// first.
-///
-/// **This pool is NOT what the opponent can hold**, which is why
-/// `response_scenarios` no longer uses it: our hand is ours, and a card in a
-/// waiting room or a success zone has left their deck. Kept only for
-/// `response_scenarios_by_pool`, the archived arm that measured -2pp at n=4000
-/// (see the doc comment on `response_scenarios`).
-#[allow(dead_code)]
-fn live_score_pool(gs: &GameState, me: u8, db: &CardDatabase) -> Vec<i32> {
-    let mut out: Vec<i32> = Vec::new();
-    let mut take = |cid: i16| {
-        if let Some(card) = db.get_card(cid) {
-            if card.card_type == CardType::Live {
-                out.push(i32::from(card.get_score()));
-            }
-        }
-    };
-    for seat in 0..2u8 {
-        let p = gs.seat_player(seat);
-        // Only OUR hand: the opponent's is not public. Public zones are, for both
-        // seats - a waiting room and a success zone are face-up (8.3.4, 8.4.7).
-        if seat == me {
-            for &cid in p.hand.cards.iter() {
-                take(cid);
-            }
-        }
-        for &cid in p.waitroom.cards.iter() {
-            take(cid);
-        }
-        for &cid in p.success_live_card_zone.cards.iter() {
-            take(cid);
-        }
-        for &cid in p.live_card_zone.cards.iter() {
-            take(cid);
-        }
-    }
-    out.sort_unstable_by(|a, b| b.cmp(a));
-    out.dedup();
-    out
-}
+// (Deleted: `response_scenarios_by_pool` + `live_score_pool` — the archived
+// inverted-pool arm that measured -2pp; see `response_scenarios` above.)
 
 /// `V8_SELF_REWRITE`: the score and requirement a set's cards will really have
 /// at performance time, for each card in `chosen` in the same order.

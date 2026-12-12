@@ -160,6 +160,16 @@ impl<'a> ConditionContext<'a> {
         ctx
     }
 
+    /// The `previous_selected` projection (E8): picked ids + chosen
+    /// constituent names, with the lockstep guard applied in ONE place
+    /// (`PreviousSelected::last_with_chosen`).
+    pub(crate) fn previous_selected(&self) -> crate::ability::resolver::PreviousSelected<'_> {
+        crate::ability::resolver::PreviousSelected {
+            ids: self.selected_card_ids,
+            chosen_names: self.selected_names,
+        }
+    }
+
     /// Returns true if the effect has no condition, or if its condition passes.
     /// Intended as a single-expression guard in sequential and handler loops:
     ///   `if !ConditionContext::new(gs).allows(action) { continue; }`
@@ -177,18 +187,28 @@ impl<'a> ConditionContext<'a> {
     /// True when the gated ability's owner (`self_player`) is the active player.
     /// Unknown owner (`None`) passes — preserves the legacy `unwrap_or(true)`.
     fn owner_is_active(&self) -> bool {
-        self.self_player
-            .map(|p| p.id == self.game_state.active_player().id)
-            .unwrap_or(true)
+        match self.self_player {
+            Some(p) => p.id == self.game_state.active_player().id,
+            None => {
+                // E11: both-arms-pass retained (load-bearing legacy for
+                // owner-less contexts), but no longer silent.
+                log::debug!("[PHASE_GATE] owner_is_active: unknown owner passes (activating_card={:?})", self.activating_card_id);
+                true
+            }
+        }
     }
 
     /// True when the owner is NOT the active player (unknown owner passes).
     /// Separate from `!owner_is_active()` because the legacy default is
     /// `true` on both arms when the owner is unknown.
     fn owner_is_opponent(&self) -> bool {
-        self.self_player
-            .map(|p| p.id != self.game_state.active_player().id)
-            .unwrap_or(true)
+        match self.self_player {
+            Some(p) => p.id != self.game_state.active_player().id,
+            None => {
+                log::debug!("[PHASE_GATE] owner_is_opponent: unknown owner passes (activating_card={:?})", self.activating_card_id);
+                true
+            }
+        }
     }
 
     /// Phase gate: checks whether the condition's phase restriction (if any) is

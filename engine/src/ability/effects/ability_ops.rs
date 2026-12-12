@@ -357,7 +357,7 @@ impl AbilityResolver {
         // each of their 登場 abilities.
         let use_selected = source_card == Some("previous_selected");
         let card_ids: Vec<i16> = if use_selected {
-            self.selection.cards.iter().copied().collect()
+            self.selection.previous_selected().all_ids().to_vec()
         } else {
             let single = source_card.and_then(|sc| match sc {
                 "cost_card" => gs
