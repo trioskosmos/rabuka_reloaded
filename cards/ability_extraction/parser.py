@@ -16509,6 +16509,29 @@ def _fix_both_target_to_self(condition):
         condition["target"] = "self"
 
 
+def _stamp_allow_occupied_stage(eff):
+    """Q76 rule: a stage-bound move may place on occupied areas.
+
+    P2 fold of the former corpus passes `_fix_self_revival_allow_occupied_
+    stage` + `_fix_occupied_stage_by_text`. Both were root-effect stamps:
+    (a) discard→stage self-revival (`self_target`), and (b) the printed
+    text form 「既にメンバーがいるエリア」 (incl. parenthetical). Root-only,
+    exactly as the corpus passes scoped it.
+    """
+    if eff.get("action") != "move_cards" or eff.get("destination") != "stage":
+        return
+    if (
+        eff.get("source") == "discard"
+        and eff.get("self_target") is True
+    ):
+        eff["allow_occupied_stage"] = True
+        return
+    text = eff.get("text", "")
+    parenthetical = " ".join(eff.get("parenthetical", []) or [])
+    if "既にメンバーがいるエリア" in text + parenthetical:
+        eff["allow_occupied_stage"] = True
+
+
 def _fix_primary_negation(eff):
     # FIX 10: Primary effect fixes — negation condition
     pe = eff.get("primary_effect")
@@ -16917,26 +16940,6 @@ def _fix_conditional_on_result(eff, t):
 def _fix_conditional_on_result_pass(ability, eff, t):
     """_repair_corpus entry with the uniform (ability, effect, text) signature."""
     _fix_conditional_on_result(eff, t)
-
-
-def _fix_self_revival_allow_occupied_stage(ability, eff, t):
-    """Q76 rule: self-revival from discard to stage can place on occupied areas."""
-    if (
-        eff.get("action") == "move_cards"
-        and eff.get("source") == "discard"
-        and eff.get("destination") == "stage"
-        and eff.get("self_target") is True
-    ):
-        eff["allow_occupied_stage"] = True
-
-
-def _fix_occupied_stage_by_text(ability, eff, t):
-    """Text form of the Q76 rule: 「既にメンバーがいるエリアにも登場できる」."""
-    if eff.get("action") == "move_cards" and eff.get("destination") == "stage":
-        text = eff.get("text", "")
-        parenthetical = " ".join(eff.get("parenthetical", []) or [])
-        if "既にメンバーがいるエリア" in text + parenthetical:
-            eff["allow_occupied_stage"] = True
 
 
 def _fix_live_card_set_phase_misparse(ability, eff, t):
@@ -17723,8 +17726,6 @@ def _fix_different_name_selected_exclusion(ability, eff, t):
 
 _CORPUS_FIXES = (
     _fix_conditional_on_result_pass,
-    _fix_self_revival_allow_occupied_stage,
-    _fix_occupied_stage_by_text,
     _fix_live_card_set_phase_misparse,
     _fix_selected_vs_self_or_gate,
     _fix_named_character_exclusion,
@@ -17845,6 +17846,10 @@ class _FinalizationPipeline:
                 lambda ab, eff, cond, tt: _fix_spurious_sequential_change_state(eff),
             ),
             ("fix_auto_condition", lambda ab, eff, cond, tt: _fix_auto_condition(ab, eff, tt)),
+            (
+                "stamp_allow_occupied_stage",
+                lambda ab, eff, cond, tt: _stamp_allow_occupied_stage(eff),
+            ),
         )
         for ability in data["unique_abilities"]:
             effect = ability.get("effect")
