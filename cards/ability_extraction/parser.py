@@ -17128,6 +17128,144 @@ def _fix_conditional_on_result(eff, t):
 
         _visit_energy_under(eff)
 
+    # Former corpus pass `_fix_revealed_to_bottom_then_look`: the revealed
+    # COST card goes to the deck bottom, then look N. The generic rule fused
+    # 「これにより公開したカードを…一番下に置く」 into the look_action as
+    # move_cards {deck_top → deck_bottom}, so the looked-at cards were
+    # physically reordered and the select saw an empty looked_at pool. Split
+    # into an explicit selected_cards → deck_bottom move followed by a plain
+    # look_at + the shipped select. Look count read from the fused
+    # look_action (the old bp8 guard's 「5枚見る」 text needle was the only
+    # card-specific part).
+    if "これにより公開したカードを自分のデッキの一番下に置く" in (t or ""):
+        if eff.get("action") == "look_and_select":
+            _look_action = eff.get("look_action") or {}
+            _select_action = eff.get("select_action")
+            if (
+                _look_action.get("action") == "move_cards"
+                and _look_action.get("source") == "deck_top"
+                and isinstance(_select_action, dict)
+            ):
+                _look_n = _look_action.get("count", 5)
+                _move = {
+                    "action": "move_cards",
+                    "source": "selected_cards",
+                    "destination": "deck_bottom",
+                    "count": 1,
+                    "card_type": "card",
+                    "text": "これにより公開したカードを自分のデッキの一番下に置く",
+                }
+                _look = {
+                    "action": "look_at",
+                    "source": "deck_top",
+                    "count": _look_n,
+                    "target": "self",
+                    "text": f"自分のデッキの上からカードを{_look_n}枚見る",
+                }
+                _tail = {
+                    k: v
+                    for k, v in eff.items()
+                    if k not in ("action", "text", "look_action", "select_action")
+                }
+                _follow = {
+                    "action": "look_and_select",
+                    "look_action": _look,
+                    "select_action": _select_action,
+                }
+                _follow.update(_tail)
+                eff.clear()
+                eff["action"] = "sequential"
+                eff["text"] = (
+                    f"これにより公開したカードをデッキの一番下に置く。"
+                    f"その後、自分のデッキの上からカードを{_look_n}枚見る"
+                )
+                eff["actions"] = [_move, _follow]
+
+    # Former corpus pass `_fix_different_name_selected_exclusion`:
+    # 「そのメンバーと名前の異なるメンバー1人につき」 is not `distinct`
+    # (that dedupes the OPPONENT's members and leaves the blades on the
+    # opponent's side). The printed recipient is the SELECTED member; the
+    # exclusion is the selected member's NAME. Stays at corpus position —
+    # a normalize-time fold into `_clean_gain_resource` would also pop the
+    # propagated top-level `group_names` (the reverted sunny-day attempt).
+    if "そのメンバーと名前の異なるメンバー1人につき" in (t or ""):
+        if eff.get("action") == "sequential":
+            for _node in eff.get("actions") or []:
+                if (
+                    isinstance(_node, dict)
+                    and _node.get("action") == "gain_resource"
+                    and _node.get("resource") == "blade"
+                    and _node.get("per_unit")
+                ):
+                    _node["exclude_by_name_source"] = "selected"
+                    _node["target_from_selection"] = True
+                    _node.pop("distinct", None)
+                    _node.pop("group_names", None)
+
+    # Former corpus pass `_fix_chosen_colour_absence_gate`:
+    # 「それらのメンバーが持つハートの中にその色のハートがない場合」. The chosen
+    # colour is produced at runtime by `specify_heart_color`, so the generic
+    # negation came out as a colourless "no members on stage" gate. Tag the
+    # arm with `no_heart_color_from_choice`; the group bound is read from
+    # the arm being replaced.
+    if "それらのメンバーが持つハートの中にその色のハートがない場合" in (t or ""):
+        if eff.get("action") == "sequential":
+            _actions = eff.get("actions") or []
+            if len(_actions) >= 2 and _actions[0].get("action") == "specify_heart_color":
+                _payoff = _actions[1]
+                _cond = _payoff.get("condition")
+                if isinstance(_cond, dict) and _cond.get("type") == "compound":
+                    _arms = _cond.get("conditions") or []
+                    if len(_arms) >= 2:
+                        _arms[1] = {
+                            "text": _arms[1].get(
+                                "text",
+                                "それらのメンバーが持つハートの中にその色のハートがない場合",
+                            ),
+                            "type": "card_count_condition",
+                            "target": "self",
+                            "location": "stage",
+                            "card_type": "member_card",
+                            "group_names": _arms[1].get("group_names", ["虹ヶ咲"]),
+                            "count": 1,
+                            "operator": ">=",
+                            "no_heart_color_from_choice": True,
+                        }
+
+    # Former corpus pass `_fix_included_heart_colors_intersection`:
+    # 「含まれるハートの色1つにつき」 is a set intersection. The `つ →
+    # paid_energy` alias made the reduction count energy cards, and the
+    # `location_condition{all:true}` had no colour-inclusion meaning. Gate
+    # on the moved member's colour set being a subset of the stage set and
+    # count the included colours as the per-unit.
+    if "その含まれるハートの色1つにつき" in (t or "") and "すべて含まれる場合" in (t or ""):
+        if eff.get("action") == "conditional_on_result":
+            _follow = eff.get("followup_action")
+            _cond = eff.get("result_condition")
+            if (
+                isinstance(_follow, dict)
+                and _follow.get("action") == "modify_required_hearts"
+                and isinstance(_cond, dict)
+            ):
+                eff["result_condition"] = {
+                    "text": _cond.get("text", ""),
+                    "type": "compound",
+                    "operator": "and",
+                    "conditions": [
+                        _cond,
+                        {
+                            "text": "そのメンバーカードが持つハートの色が、自分のステージにいるすべてのメンバーが持つハートの色の中にすべて含まれる場合",
+                            "type": "card_count_condition",
+                            "source": "preceding_moved",
+                            "target": "self",
+                            "all_moved_heart_colors_included": True,
+                        },
+                    ],
+                }
+                _follow["per_unit_type"] = "included_heart_colors"
+                _follow.pop("condition", None)
+                _follow.pop("group_names", None)
+
 
 def _fix_conditional_on_result_pass(ability, eff, t):
     """_repair_corpus entry with the uniform (ability, effect, text) signature."""
@@ -17213,62 +17351,6 @@ def _fix_selected_vs_self_or_gate(ability, eff, t):
 # Every handler is anchored to its exact printed text and registered narrowest
 # first; none of them invents a new wire type (see BP08_STATUS.md §2.1g).
 # ---------------------------------------------------------------------------
-
-
-def _fix_revealed_to_bottom_then_look(ability, eff, t):
-    """The revealed COST card goes to the deck bottom, then look N.
-
-    Shape-generic (promoted from the bp8 one-off
-    `_fix_bp8_reveal_to_bottom_then_look`, P5): the generic rule fused
-    「これにより公開したカードを…一番下に置く」 into the look_action as
-    ``move_cards { deck_top → deck_bottom }``. The engine expands
-    look_and_select into its look_action + select_action steps, so those
-    looked-at cards were physically reordered and the select saw an empty
-    ``looked_at`` pool. Split into an explicit ``selected_cards →
-    deck_bottom`` move followed by a plain ``look_at`` + the shipped
-    select. The look count is read from the fused look_action (the old
-    bp8 guard's 「5枚見る」 text needle was the only card-specific part).
-    """
-    text = t or ""
-    if "これにより公開したカードを自分のデッキの一番下に置く" not in text:
-        return
-    if not isinstance(eff, dict):
-        return
-    if eff.get("action") != "look_and_select":
-        return
-    look_action = eff.get("look_action") or {}
-    if look_action.get("action") != "move_cards" or look_action.get("source") != "deck_top":
-        return
-    select_action = eff.get("select_action")
-    if not isinstance(select_action, dict):
-        return
-    look_n = look_action.get("count", 5)
-    move = {
-        "action": "move_cards",
-        "source": "selected_cards",
-        "destination": "deck_bottom",
-        "count": 1,
-        "card_type": "card",
-        "text": "これにより公開したカードを自分のデッキの一番下に置く",
-    }
-    look = {
-        "action": "look_at",
-        "source": "deck_top",
-        "count": look_n,
-        "target": "self",
-        "text": f"自分のデッキの上からカードを{look_n}枚見る",
-    }
-    tail = {
-        k: v
-        for k, v in eff.items()
-        if k not in ("action", "text", "look_action", "select_action")
-    }
-    follow = {"action": "look_and_select", "look_action": look, "select_action": select_action}
-    follow.update(tail)
-    eff.clear()
-    eff["action"] = "sequential"
-    eff["text"] = f"これにより公開したカードをデッキの一番下に置く。その後、自分のデッキの上からカードを{look_n}枚見る"
-    eff["actions"] = [move, follow]
 
 
 def _fix_bp8_hime_two_options(ability, eff, t):
@@ -17450,49 +17532,6 @@ def _fix_bp8_nico_superlative(ability, eff, t):
     eff["text"] = f"{hearts}。その後、{blades}、{costs}についても同じことを行う"
 
 
-def _fix_included_heart_colors_intersection(ability, eff, t):
-    """「含まれるハートの色1つにつき」 is a set intersection.
-
-    Shape-generic (promoted from the bp8 one-off
-    `_fix_bp8_dress_code_intersection`, P5). The `つ → paid_energy` alias
-    made the reduction count energy cards, and the
-    `location_condition{all:true}` had no colour-inclusion meaning.
-    Gate on the moved member's colour set being a subset of the stage set and
-    count the included colours as the per-unit.
-    """
-    text = t or ""
-    if "その含まれるハートの色1つにつき" not in text:
-        return
-    if "すべて含まれる場合" not in text:
-        return
-    if not isinstance(eff, dict) or eff.get("action") != "conditional_on_result":
-        return
-    follow = eff.get("followup_action")
-    cond = eff.get("result_condition")
-    if not isinstance(follow, dict) or follow.get("action") != "modify_required_hearts":
-        return
-    if not isinstance(cond, dict):
-        return
-    eff["result_condition"] = {
-        "text": cond.get("text", ""),
-        "type": "compound",
-        "operator": "and",
-        "conditions": [
-            cond,
-            {
-                "text": "そのメンバーカードが持つハートの色が、自分のステージにいるすべてのメンバーが持つハートの色の中にすべて含まれる場合",
-                "type": "card_count_condition",
-                "source": "preceding_moved",
-                "target": "self",
-                "all_moved_heart_colors_included": True,
-            },
-        ],
-    }
-    follow["per_unit_type"] = "included_heart_colors"
-    follow.pop("condition", None)
-    follow.pop("group_names", None)
-
-
 def _fix_bp8_solitude_rain_recolour(ability, eff, t):
     """Solitude Rain: a SOURCE-selective heart recolour plus a changed-heart gate.
 
@@ -17549,89 +17588,13 @@ def _fix_bp8_solitude_rain_recolour(ability, eff, t):
     eff["actions"] = [primary, transform, score]
 
 
-def _fix_chosen_colour_absence_gate(ability, eff, t):
-    """「それらのメンバーが持つハートの中にその色のハートがない場合」.
-
-    Shape-generic (promoted from the bp8 one-off
-    `_fix_bp8_setsuna_chosen_colour_absence`, P5). The chosen colour is
-    produced at runtime by `specify_heart_color`, so the generic negation
-    came out as a colourless "no members on stage" gate — permanently
-    false next to the printed 3-or-more members. Tag the arm with
-    `no_heart_color_from_choice`; the gain_resource leg already picks the
-    chosen colour up from `conditional_choice`. The group bound is read
-    from the arm being replaced (the old pass hardcoded it).
-    """
-    text = t or ""
-    if "それらのメンバーが持つハートの中にその色のハートがない場合" not in text:
-        return
-    if not isinstance(eff, dict) or eff.get("action") != "sequential":
-        return
-    actions = eff.get("actions") or []
-    if len(actions) < 2 or actions[0].get("action") != "specify_heart_color":
-        return
-    payoff = actions[1]
-    cond = payoff.get("condition")
-    if not isinstance(cond, dict) or cond.get("type") != "compound":
-        return
-    arms = cond.get("conditions") or []
-    if len(arms) < 2:
-        return
-    arms[1] = {
-        "text": arms[1].get("text", "それらのメンバーが持つハートの中にその色のハートがない場合"),
-        "type": "card_count_condition",
-        "target": "self",
-        "location": "stage",
-        "card_type": "member_card",
-        "group_names": arms[1].get("group_names", ["虹ヶ咲"]),
-        "count": 1,
-        "operator": ">=",
-        "no_heart_color_from_choice": True,
-    }
-
-
-def _fix_different_name_selected_exclusion(ability, eff, t):
-    """「そのメンバーと名前の異なるメンバー1人につき」 is not ``distinct``.
-
-    Shape-generic (promoted from the bp8 one-off `_fix_bp8_sunny_day_
-    different_name`, P5): ``distinct: card_name`` dedupes the OPPONENT's
-    members and leaves the blades on the opponent's side. The printed
-    recipient is the SELECTED member; the exclusion is the selected
-    member's NAME. Both fields already exist on the wire
-    (``target_from_selection`` / ``exclude_by_name_source``).
-
-    Stays a corpus pass, not a `_clean_gain_resource` fold: popping the
-    gain leg's ``group_names`` at normalize time would also remove the
-    copy propagated onto the sequential parent, changing the wire.
-    """
-    text = t or ""
-    if "そのメンバーと名前の異なるメンバー1人につき" not in text:
-        return
-    if not isinstance(eff, dict) or eff.get("action") != "sequential":
-        return
-    for node in eff.get("actions") or []:
-        if (
-            isinstance(node, dict)
-            and node.get("action") == "gain_resource"
-            and node.get("resource") == "blade"
-            and node.get("per_unit")
-        ):
-            node["exclude_by_name_source"] = "selected"
-            node["target_from_selection"] = True
-            node.pop("distinct", None)
-            node.pop("group_names", None)
-
-
 _CORPUS_FIXES = (
     _fix_conditional_on_result_pass,
     _fix_selected_vs_self_or_gate,
-    _fix_revealed_to_bottom_then_look,
     _fix_bp8_hime_two_options,
     _fix_bp8_rina_live_start_two_legs,
-    _fix_different_name_selected_exclusion,
     _fix_bp8_nico_superlative,
-    _fix_chosen_colour_absence_gate,
     _fix_bp8_solitude_rain_recolour,
-    _fix_included_heart_colors_intersection,
 )
 
 
