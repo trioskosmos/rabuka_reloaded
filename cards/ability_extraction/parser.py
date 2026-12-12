@@ -16643,7 +16643,7 @@ def _fix_auto_condition(ability, eff, t):
                     break
 
 
-def _fix_conditional_on_result(eff, t):
+def _fix_cor_restructure(eff, t):
     """Restructure sequential+そうした場合 into conditional_on_result."""
 
     # "ウェイト状態のメンバー1人をアクティブにする。これにより相手の…アクティブに
@@ -16820,75 +16820,79 @@ def _fix_conditional_on_result(eff, t):
         eff.pop("actions", None)
 
 
+def _fix_conditional_on_result(eff, t):
+    """COR restructuring, then its two former corpus successors in order.
+
+    P2 fold: `_fix_dollchestra_primary_split` and `_fix_surplus_heart_
+    revert` were the two corpus passes immediately after this one; both
+    are sequenced here so they run on every path (the restructuring's
+    early returns must not skip them — they guard on the container shape
+    themselves).
+    """
+    _fix_cor_restructure(eff, t)
+
+    # Former `_fix_dollchestra_primary_split`: a DOLLCHESTRA-type
+    # primary_effect (select carrying original_value) splits into
+    # sequential [select, modify_cost]. Only fires on a conditional
+    # container, i.e. after the restructuring above.
+    if eff.get("action") in ("conditional_on_result", "conditional_alternative"):
+        pe = eff.get("primary_effect")
+        if (
+            isinstance(pe, dict)
+            and pe.get("action") == "select"
+            and pe.get("original_value") is True
+        ):
+            pe_text = pe.get("text") or ""
+            parts = pe_text.split("。")
+            if len(parts) >= 2:
+                text_select = parts[0]
+                text_cost = "。".join(parts[1:]).lstrip("。")
+                pe["action"] = "sequential"
+                pe["actions"] = [
+                    {
+                        "text": text_select,
+                        "source": pe.get("source"),
+                        "count": pe.get("count", 1),
+                        "card_type": pe.get("card_type"),
+                        "target": pe.get("target"),
+                        "group_names": pe.get("group_names"),
+                        "action": "select",
+                    },
+                    {
+                        "text": text_cost,
+                        "duration": "live_end",
+                        "card_type": pe.get("card_type"),
+                        "action": "modify_cost",
+                        "group_names": pe.get("group_names"),
+                        "original_value": True,
+                    },
+                ]
+                for k in ("source", "count", "duration", "card_type", "target"):
+                    pe.pop(k, None)
+
+    # Former `_fix_surplus_heart_revert`: revert over-eager
+    # conditional_on_result to sequential (surplus_heart), keeping the
+    # result_condition as a condition on the followup_action.
+    if eff.get("action") == "conditional_on_result":
+        pe = eff.get("primary_effect", {})
+        if isinstance(pe, dict) and pe.get("resource") == "surplus_heart":
+            actions = [pe]
+            fa = eff.get("followup_action")
+            rc = eff.get("result_condition")
+            if isinstance(fa, dict):
+                if isinstance(rc, dict):
+                    fa["condition"] = rc
+                actions.append(fa)
+            if actions:
+                make_sequential(eff, actions)
+                eff.pop("primary_effect", None)
+                eff.pop("result_condition", None)
+                eff.pop("followup_action", None)
+
+
 def _fix_conditional_on_result_pass(ability, eff, t):
     """_repair_corpus entry with the uniform (ability, effect, text) signature."""
     _fix_conditional_on_result(eff, t)
-
-
-def _fix_dollchestra_primary_split(ability, eff, t):
-    """DOLLCHESTRA-type primary_effect: split select+modify_cost into sequential.
-
-    Only fires once the effect is a conditional container, so it must run AFTER
-    _fix_conditional_on_result has done the COR restructuring.
-    """
-    if eff.get("action") not in ("conditional_on_result", "conditional_alternative"):
-        return
-    pe = eff.get("primary_effect")
-    if (
-        isinstance(pe, dict)
-        and pe.get("action") == "select"
-        and pe.get("original_value") is True
-    ):
-        pe_text = pe.get("text") or ""
-        parts = pe_text.split("。")
-        if len(parts) >= 2:
-            text_select = parts[0]
-            text_cost = "。".join(parts[1:]).lstrip("。")
-            pe["action"] = "sequential"
-            pe["actions"] = [
-                {
-                    "text": text_select,
-                    "source": pe.get("source"),
-                    "count": pe.get("count", 1),
-                    "card_type": pe.get("card_type"),
-                    "target": pe.get("target"),
-                    "group_names": pe.get("group_names"),
-                    "action": "select",
-                },
-                {
-                    "text": text_cost,
-                    "duration": "live_end",
-                    "card_type": pe.get("card_type"),
-                    "action": "modify_cost",
-                    "group_names": pe.get("group_names"),
-                    "original_value": True,
-                },
-            ]
-            for k in ("source", "count", "duration", "card_type", "target"):
-                pe.pop(k, None)
-
-
-def _fix_surplus_heart_revert(ability, eff, t):
-    """Revert over-eager conditional_on_result to sequential (surplus_heart).
-
-    Keeps the result_condition as a condition on the followup_action.
-    """
-    if eff.get("action") != "conditional_on_result":
-        return
-    pe = eff.get("primary_effect", {})
-    if isinstance(pe, dict) and pe.get("resource") == "surplus_heart":
-        actions = [pe]
-        fa = eff.get("followup_action")
-        rc = eff.get("result_condition")
-        if isinstance(fa, dict):
-            if isinstance(rc, dict):
-                fa["condition"] = rc
-            actions.append(fa)
-        if actions:
-            make_sequential(eff, actions)
-            eff.pop("primary_effect", None)
-            eff.pop("result_condition", None)
-            eff.pop("followup_action", None)
 
 
 def _fix_cor_followup_self_cost(cor_eff):
@@ -17721,8 +17725,6 @@ def _fix_different_name_selected_exclusion(ability, eff, t):
 
 _CORPUS_FIXES = (
     _fix_conditional_on_result_pass,
-    _fix_dollchestra_primary_split,
-    _fix_surplus_heart_revert,
     _fix_cor_followup_self_cost_pass,
     _fix_propagate_context,
     _fix_self_revival_allow_occupied_stage,
