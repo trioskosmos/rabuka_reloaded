@@ -1474,6 +1474,307 @@ impl AbilityResolver {
         Ok(())
     }
 
+    /// Offer only the choice-condition branches payable right now; the
+    /// resolver re-derives the same filtered list, so indices mate.
+    fn pay_cost_choice_condition(
+        &mut self,
+        gs: &mut GameState,
+        cost: &AbilityEffect,
+    ) -> Result<(), String> {
+        let texts: Vec<String> = cost
+            .compound_branch()
+            .and_then(|c| c.actions.as_ref())
+            .map(|o| {
+                o.iter()
+                    .filter(|opt| Self::choice_cost_branch_payable(gs, opt, gs.activating_card))
+                    .map(|opt| opt.text.to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.awaiting.choice = Some(Choice::SelectTarget {
+            target: "choice_condition".to_string(),
+            description: format!("Choose cost option: {}", texts.join(" OR ")),
+            description_en: Some(format!("Choose cost option: {}", texts.join(" OR "))),
+            description_ja: Some(format!(
+                "コストオプションを選択: {}",
+                texts.join(" または ")
+            )),
+            allow_skip: false,
+            options: Some(texts),
+        });
+        if let Some(entry) = gs.ability_queue.current_entry_mut() {
+            entry.choice_card_no = Some(ChoiceRoute::ChoiceCost);
+        }
+        Ok(())
+    }
+
+    /// Offer the any-number energy payment one card at a time (skippable).
+    /// Returns `true` when handled (caller must return): either nothing was
+    /// payable (recorded as a skip) or the selection prompt is now queued.
+    fn offer_any_number_energy_payment(
+        &mut self,
+        gs: &mut GameState,
+        target: &str,
+    ) -> Result<bool, String> {
+        let player = gs.resolve_target_player_mut(target);
+        let active_count = player.energy_zone.active_count();
+        if active_count == 0 {
+            // No energy to pay — treat as skip
+            if let Some(entry) = gs.ability_queue.current_entry_mut() {
+                entry.mark_cost_paid();
+                entry.optional_cost_result = Some(false);
+            }
+            let pp = gs.player_prefix();
+            gs.push_rule_log_fmt(format_args!(
+                "{}: [[log_cost_skip:reason=no_active_energy,need=any,active=0]]",
+                pp
+            ));
+            return Ok(true);
+        }
+        // Show active energy cards for selection (one by one with skip).
+        // Waited cards are never offerable for payment — only the
+        // active prefix (see active_energy_indices).
+        let filtered_indices = util::active_energy_indices(player);
+        self.awaiting.choice = Some(
+            Choice::select_cards(
+                Zone::Energy.to_str().to_string(),
+                0,
+                format!(
+                    "Select energy card to pay (active: {}). Skip when done",
+                    active_count
+                ),
+                true,
+            )
+            .description_ja(Some(format!(
+                "エネルギーカードを選択（アクティブ: {}）完了でスキップ",
+                active_count
+            )))
+            .filtered_indices(Some(filtered_indices))
+            .target_player_id(Some(target.to_string()))
+            .build(),
+        );
+        if let Some(entry) = gs.ability_queue.current_entry_mut() {
+            entry.choice_card_no = Some(ChoiceRoute::OptionalCost);
+        }
+        Ok(true)
+    }
+
+    fn pay_cost_energy(&mut self, gs: &mut GameState, cost: &AbilityEffect) -> Result<(), String> {
+        let energy = cost.energy_count_any().unwrap_or(0);
+        let target = cost.target.as_deref().unwrap_or("self");
+        let optional = cost.optional.unwrap_or(false);
+        let any_number = cost.any_number_any().unwrap_or(false);
+        let is_activation = self.current_ability_is_activation();
+
+        if any_number && (optional || !is_activation) {
+            if self.offer_any_number_energy_payment(gs, target)? {
+                return Ok(());
+            }
+        }
+
+        if optional && !is_activation {
+            let player = gs.resolve_target_player(target);
+            let active = player.energy_zone.active_count();
+            if active < energy {
+                if let Some(entry) = gs.ability_queue.current_entry_mut() {
+                    entry.mark_cost_paid();
+                    entry.optional_cost_result = Some(false);
+                }
+                let pp = gs.player_prefix();
+                gs.push_rule_log_fmt(format_args!(
+                    "{}: [[log_cost_skip:reason=insufficient_energy,need={},active={}]]",
+                    pp, energy, active
+                ));
+                return Ok(());
+            }
+            self.emit_pay_skip_gate(
+                gs,
+                Some(ChoiceRoute::OptionalCost),
+                format!("Pay {} energy (or skip)?", energy),
+                format!("{}エネルギー支払う（スキップ可）？", energy),
+                true,
+                None,
+            );
+            return Ok(());
+        }
+
+        if gs.baton_touch_zero_cost && energy > 0 {
+            log::debug!(
+                "Skipping pay_energy cost of {} due to baton touch zero cost",
+                energy
+            );
+            return Ok(());
+        }
+
+        let player = gs.resolve_target_player_mut(target);
+
+        if energy > 0 {
+            player.energy_zone.pay_energy(energy)?
+        }
+        // Energy-count constants (「エネルギーがちょうどN枚あるかぎり」)
+        // are live state — re-evaluate right after the payment.
+        gs.recalculate_constants();
+        Ok(())
+    }
+
+    fn pay_cost_energy_condition(
+        &mut self,
+        gs: &mut GameState,
+        cost: &AbilityEffect,
+    ) -> Result<(), String> {
+        let count = cost.count.unwrap_or(1) as usize;
+        let target = cost.target.as_deref().unwrap_or("self");
+        let player = gs.resolve_target_player_mut(target);
+        if player.energy_zone.cards.len() < count {
+            return Err(format!(
+                "Not enough energy cards: need {}, have {}",
+                count,
+                player.energy_zone.cards.len()
+            ));
+        }
+        for _ in 0..count {
+            // Pop from the end; remove_at keeps the counter honest about
+            // whether the popped card was active (old code blindly
+            // decremented even for waited cards).
+            if player.energy_zone.cards.is_empty() {
+                break;
+            }
+            let tail = player.energy_zone.cards.len() - 1;
+            if let Some(card) = player.energy_zone.remove_at(tail) {
+                player.energy_deck.cards.push(card);
+            }
+        }
+        Ok(())
+    }
+
+    /// Auto-reveal every candidate when the cost is mandatory, count-explicit
+    /// and exactly satisfiable — no prompt needed. Returns `true` when applied.
+    fn auto_reveal_all_cost_cards(
+        &mut self,
+        gs: &mut GameState,
+        target: &str,
+        card_ids: &[i16],
+    ) -> bool {
+        let cost_source = gs.current_ability_source_card_id();
+        let cost_owner = util::target_player_index(target, gs.ability_master_id());
+        for &card_id in card_ids {
+            gs.push_revealed_card(
+                card_id,
+                cost_source,
+                false,
+                cost_owner,
+                crate::game_state::RevealType::Cost,
+            );
+            gs.push_revealed_cost_card(
+                card_id,
+                cost_source,
+                false,
+                cost_owner,
+                crate::game_state::RevealType::Cost,
+            );
+        }
+        let effect_uses_selected = gs
+            .entry_effect()
+            .as_ref()
+            .is_some_and(|effect| util::effect_uses_selected_cards(effect))
+            || gs
+                .ability_queue
+                .current_entry()
+                .and_then(|entry| entry.ability.effect.as_deref())
+                .is_some_and(util::effect_uses_selected_cards);
+        if effect_uses_selected {
+            self.selection.cards = card_ids.iter().copied().collect();
+        }
+        true
+    }
+
+    fn pay_cost_reveal(&mut self, gs: &mut GameState, cost: &AbilityEffect) -> Result<(), String> {
+        let source = cost.source_str().unwrap_or(Zone::Hand.to_str());
+        let target = cost.target.as_deref().unwrap_or("self");
+        let card_type = cost.card_type_any().map(|s| s.to_string());
+        // 「このカードを手札から公開する」 names the activating card
+        // itself. The encoder carries that as `self_cost`, not an
+        // explicit `count`, so the generic hand filter below saw no
+        // candidates and rejected the whole ability with
+        // "No cards to reveal" (PL!N-bp8-008-P エマ・ヴェルデ).
+        let self_reveal = cost.self_cost_any().unwrap_or(false);
+        let self_card = gs.current_ability_source_card_id();
+
+        // One shared candidate filter keeps pay-time validation and the
+        // optional auto-decline in agreement about what is revealable.
+        let card_ids = reveal_cost_candidates(gs, cost);
+
+        log::debug!(
+            "[REVEAL_COST_SELF] self_reveal={} source_card={:?} activating={:?} hand={:?} candidates={:?}",
+            self_reveal,
+            self_card,
+            gs.activating_card,
+            gs.resolve_target_player(target).hand.cards,
+            card_ids
+        );
+        if card_ids.is_empty() {
+            if auto_decline_optional_reveal(gs, cost) {
+                return Ok(());
+            }
+            return Err("No cards to reveal".to_string());
+        }
+
+        let has_explicit_count = self_reveal || cost.count.is_some();
+        let explicit_count = if self_reveal {
+            1
+        } else {
+            cost.count.unwrap_or(1) as usize
+        };
+        log::debug!(
+            "[REVEAL_COST] card_ids={:?} self_reveal={} has_explicit_count={} explicit_count={} group={:?} card_type={:?}",
+            card_ids,
+            self_reveal,
+            has_explicit_count,
+            explicit_count,
+            cost.group_names_any(),
+            card_type
+        );
+
+        if !cost.optional.unwrap_or(false)
+            && has_explicit_count
+            && card_ids.len() == explicit_count
+        {
+            self.auto_reveal_all_cost_cards(gs, target, &card_ids);
+            return Ok(());
+        }
+        let group = cost
+            .group_names_any()
+            .as_ref()
+            .and_then(|gn| gn.first().cloned());
+        self.awaiting.choice = Some(
+            Choice::select_cards(
+                source.to_string(),
+                if has_explicit_count {
+                    explicit_count
+                } else {
+                    0
+                },
+                "Select cards to reveal from hand".to_string(),
+                true,
+            )
+            .description_ja(Some("手札からカードを選択して公開".to_string()))
+            .card_type(card_type.clone())
+            .cost_limit(
+                cost.cost_limit_any(),
+                cost.cost_limit_operator_any().map(|s| s.to_string()),
+            )
+            .cost_values(cost.cost_values_any().cloned())
+            .group(group)
+            .characters(cost.characters_any().cloned())
+            .target_player_id(Some(
+                cost.target.as_deref().unwrap_or("self").to_string(),
+            ))
+            .is_reveal(true)
+            .build(),
+        );
+        Ok(())
+    }
+
     fn pay_cost_inner(&mut self, gs: &mut GameState, cost: &AbilityEffect) -> Result<(), String> {
         let mut dbg = AbDebug::new();
         dbg.cost_pay(cost, true);
@@ -1487,38 +1788,7 @@ impl AbilityResolver {
             //   The cost requires drawing 3+ cards from deck. If the resource
             //   is insufficient, validate_cost rejects the entire cost.
             ActionType::SequentialCost => self.pay_sequential_cost(gs, cost),
-            ActionType::ChoiceCondition => {
-                // Offer only branches payable right now — the resolver
-                // re-derives the same filtered list (choice/target.rs
-                // pending_choice_cost_options), so option indices mate.
-                let texts: Vec<String> = cost
-                    .compound_branch()
-                    .and_then(|c| c.actions.as_ref())
-                    .map(|o| {
-                        o.iter()
-                            .filter(|opt| {
-                                Self::choice_cost_branch_payable(gs, opt, gs.activating_card)
-                            })
-                            .map(|opt| opt.text.to_string())
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                self.awaiting.choice = Some(Choice::SelectTarget {
-                    target: "choice_condition".to_string(),
-                    description: format!("Choose cost option: {}", texts.join(" OR ")),
-                    description_en: Some(format!("Choose cost option: {}", texts.join(" OR "))),
-                    description_ja: Some(format!(
-                        "コストオプションを選択: {}",
-                        texts.join(" または ")
-                    )),
-                    allow_skip: false,
-                    options: Some(texts),
-                });
-                if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.choice_card_no = Some(ChoiceRoute::ChoiceCost);
-                }
-                Ok(())
-            }
+            ActionType::ChoiceCondition => self.pay_cost_choice_condition(gs, cost),
             ActionType::MoveCards => self.pay_cost_move_cards(gs, cost),
             // Q144 / Q145 / Q183 / Q257: Change state cost (wait/rest)
             //
@@ -1550,244 +1820,9 @@ impl AbilityResolver {
             // Q215: "Can I place wait-state energy under a member as cost?"
             //   → Yes, energy state (active/wait) doesn't restrict placement.
             //   However, pay_energy specifically only taps ACTIVE energy.
-            ActionType::PayEnergy => {
-                let energy = cost.energy_count_any().unwrap_or(0);
-                let target = cost.target.as_deref().unwrap_or("self");
-        let optional = cost.optional.unwrap_or(false);
-        let any_number = cost.any_number_any().unwrap_or(false);
-        let is_activation = self.current_ability_is_activation();
-
-
-                if any_number && (optional || !is_activation) {
-                    let player = gs.resolve_target_player_mut(target);
-                    let active_count = player.energy_zone.active_count();
-                    if active_count == 0 {
-                        // No energy to pay — treat as skip
-                        if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                            entry.mark_cost_paid();
-                            entry.optional_cost_result = Some(false);
-                        }
-                        let pp = gs.player_prefix();
-                        gs.push_rule_log_fmt(format_args!(
-                            "{}: [[log_cost_skip:reason=no_active_energy,need=any,active=0]]",
-                            pp
-                        ));
-                        return Ok(());
-                    }
-                    // Show active energy cards for selection (one by one with skip).
-                    // Waited cards are never offerable for payment — only the
-                    // active prefix (see active_energy_indices).
-                    let filtered_indices = util::active_energy_indices(player);
-                    self.awaiting.choice = Some(
-                        Choice::select_cards(
-                            Zone::Energy.to_str().to_string(),
-                            0,
-                            format!(
-                                "Select energy card to pay (active: {}). Skip when done",
-                                active_count
-                            ),
-                            true,
-                        )
-                        .description_ja(Some(format!(
-                            "エネルギーカードを選択（アクティブ: {}）完了でスキップ",
-                            active_count
-                        )))
-                        .filtered_indices(Some(filtered_indices))
-                        .target_player_id(Some(target.to_string()))
-                        .build(),
-                    );
-                    if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                        entry.choice_card_no = Some(ChoiceRoute::OptionalCost);
-                    }
-                    return Ok(());
-                }
-
-                if optional && !is_activation {
-                    let player = gs.resolve_target_player(target);
-                    let active = player.energy_zone.active_count();
-                    if active < energy {
-                        if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                            entry.mark_cost_paid();
-                            entry.optional_cost_result = Some(false);
-                        }
-                        let pp = gs.player_prefix();
-                        gs.push_rule_log_fmt(format_args!(
-                            "{}: [[log_cost_skip:reason=insufficient_energy,need={},active={}]]",
-                            pp, energy, active
-                        ));
-                        return Ok(());
-                    }
-                    self.emit_pay_skip_gate(
-                        gs,
-                        Some(ChoiceRoute::OptionalCost),
-                        format!("Pay {} energy (or skip)?", energy),
-                        format!("{}エネルギー支払う（スキップ可）？", energy),
-                        true,
-                        None,
-                    );
-                    return Ok(());
-                }
-
-                if gs.baton_touch_zero_cost && energy > 0 {
-                    log::debug!(
-                        "Skipping pay_energy cost of {} due to baton touch zero cost",
-                        energy
-                    );
-                    return Ok(());
-                }
-
-                let player = gs.resolve_target_player_mut(target);
-
-                if energy > 0 {
-                    player.energy_zone.pay_energy(energy)?
-                }
-                // Energy-count constants (「エネルギーがちょうどN枚あるかぎり」)
-                // are live state — re-evaluate right after the payment.
-                gs.recalculate_constants();
-                Ok(())
-            }
-            ActionType::EnergyCondition => {
-                let count = cost.count.unwrap_or(1) as usize;
-                let target = cost.target.as_deref().unwrap_or("self");
-                let player = gs.resolve_target_player_mut(target);
-                if player.energy_zone.cards.len() < count {
-                    return Err(format!(
-                        "Not enough energy cards: need {}, have {}",
-                        count,
-                        player.energy_zone.cards.len()
-                    ));
-                }
-        for _ in 0..count {
-            // Pop from the end; remove_at keeps the counter honest about
-            // whether the popped card was active (old code blindly
-            // decremented even for waited cards).
-            if player.energy_zone.cards.is_empty() {
-                break;
-            }
-            let tail = player.energy_zone.cards.len() - 1;
-            if let Some(card) = player.energy_zone.remove_at(tail) {
-                player.energy_deck.cards.push(card);
-            }
-        }
-                Ok(())
-            }
-            ActionType::Reveal => {
-                let source = cost.source_str().unwrap_or(Zone::Hand.to_str());
-                let target = cost.target.as_deref().unwrap_or("self");
-                let card_type = cost.card_type_any().map(|s| s.to_string());
-                // 「このカードを手札から公開する」 names the activating card
-                // itself. The encoder carries that as `self_cost`, not an
-                // explicit `count`, so the generic hand filter below saw no
-                // candidates and rejected the whole ability with
-                // "No cards to reveal" (PL!N-bp8-008-P エマ・ヴェルデ).
-                let self_reveal = cost.self_cost_any().unwrap_or(false);
-                let self_card = gs.current_ability_source_card_id();
-
-                // One shared candidate filter keeps pay-time validation and the
-                // optional auto-decline in agreement about what is revealable.
-                let card_ids = reveal_cost_candidates(gs, cost);
-
-                log::debug!(
-                    "[REVEAL_COST_SELF] self_reveal={} source_card={:?} activating={:?} hand={:?} candidates={:?}",
-                    self_reveal,
-                    self_card,
-                    gs.activating_card,
-                    gs.resolve_target_player(target).hand.cards,
-                    card_ids
-                );
-                if card_ids.is_empty() {
-                    if auto_decline_optional_reveal(gs, cost) {
-                        return Ok(());
-                    }
-                    return Err("No cards to reveal".to_string());
-                }
-
-                let has_explicit_count = self_reveal || cost.count.is_some();
-                let explicit_count = if self_reveal {
-                    1
-                } else {
-                    cost.count.unwrap_or(1) as usize
-                };
-                log::debug!(
-                    "[REVEAL_COST] card_ids={:?} self_reveal={} has_explicit_count={} explicit_count={} group={:?} card_type={:?}",
-                    card_ids,
-                    self_reveal,
-                    has_explicit_count,
-                    explicit_count,
-                    cost.group_names_any(),
-                    card_type
-                );
-
-                if !cost.optional.unwrap_or(false)
-                    && has_explicit_count
-                    && card_ids.len() == explicit_count
-                {
-                    let cost_source = gs.current_ability_source_card_id();
-                    let cost_owner =
-                        util::target_player_index(target, gs.ability_master_id());
-                    for &card_id in &card_ids {
-                        gs.push_revealed_card(
-                            card_id,
-                            cost_source,
-                            false,
-                            cost_owner,
-                            crate::game_state::RevealType::Cost,
-                        );
-                        gs.push_revealed_cost_card(
-                            card_id,
-                            cost_source,
-                            false,
-                            cost_owner,
-                            crate::game_state::RevealType::Cost,
-                        );
-                    }
-                    let effect_uses_selected = gs
-                        .entry_effect()
-                        .as_ref()
-                        .is_some_and(|effect| util::effect_uses_selected_cards(effect))
-                        || gs
-                            .ability_queue
-                            .current_entry()
-                            .and_then(|entry| entry.ability.effect.as_deref())
-                            .is_some_and(util::effect_uses_selected_cards);
-                    if effect_uses_selected {
-                        self.selection.cards = card_ids.into();
-                    }
-                    Ok(())
-                } else {
-                    let group = cost
-                        .group_names_any()
-                        .as_ref()
-                        .and_then(|gn| gn.first().cloned());
-                    self.awaiting.choice = Some(
-                        Choice::select_cards(
-                            source.to_string(),
-                            if has_explicit_count {
-                                explicit_count
-                            } else {
-                                0
-                            },
-                            "Select cards to reveal from hand".to_string(),
-                            true,
-                        )
-                        .description_ja(Some("手札からカードを選択して公開".to_string()))
-                        .card_type(card_type.clone())
-                        .cost_limit(
-                            cost.cost_limit_any(),
-                            cost.cost_limit_operator_any().map(|s| s.to_string()),
-                        )
-                        .cost_values(cost.cost_values_any().cloned())
-                        .group(group)
-                        .characters(cost.characters_any().cloned())
-                        .target_player_id(Some(
-                            cost.target.as_deref().unwrap_or("self").to_string(),
-                        ))
-                        .is_reveal(true)
-                        .build(),
-                    );
-                    Ok(())
-                }
-            }
+            ActionType::PayEnergy => self.pay_cost_energy(gs, cost),
+            ActionType::EnergyCondition => self.pay_cost_energy_condition(gs, cost),
+            ActionType::Reveal => self.pay_cost_reveal(gs, cost),
             ActionType::PlaceEnergyUnderMember => {
                 self.execute_place_energy_under_member(gs, cost);
                 Ok(())
