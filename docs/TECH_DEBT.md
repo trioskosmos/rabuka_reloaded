@@ -1116,6 +1116,21 @@ that session's; left alone after dedupe.
   shape-defining), Q60 decline semantics (no prompt exists for single
   autos — engine already auto-resolves mandatorily), E11 revealed-pool
   unrecorded-owner keep (logged, fixture-load-bearing).
+- **2026-12-13, Batch D29 (parser payload derivations, audit #6)**:
+  Hardcoded payloads now read from print, each regen-verified ZERO
+  `unique_abilities` diff: grant-blade-heart `blade_type` derived from
+  the printed blade_heartNN icon (was literal b_heart08);
+  success-zone score-ref sign/operation derived ([＋+−-] capture;
+  a −2 variant no longer parses as +2); character-specific heart gain
+  count from icon occurrences (was pinned 1 while blade counted icons);
+  restored chosen-heart gain count derived (kanji-aware); count-as
+  weight kanji-aware via new `as_int_mixed` (parser_utils: digits,
+  full-width, 一–九, 十 compounds). Suite: 6078 passed / 0 failed (full
+  run, private target dir, jobs=2).
+  Remaining: E11 revealed-pool keep (logged, fixture-load-bearing),
+  P8 staff-or-retire decision, Q60 decline semantics (no prompt exists
+  for single autos; engine auto-resolves mandatorily — matches ruling
+  for non-turn-1 autos by construction).
   Remaining: E1 field deletion (tracking.rs still foreign-modified),
   P8 decision.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:

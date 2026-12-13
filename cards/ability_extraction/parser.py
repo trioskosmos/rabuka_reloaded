@@ -93,6 +93,7 @@ from parser_utils import (
     SPLIT_LIMIT,
     normalize_fullwidth_digits,
     as_int,
+    as_int_mixed,
     squash_name_needles,
     strip_suffix_period,
     extract_by_pattern,
@@ -8331,8 +8332,9 @@ def _try_character_specific(text):
                     _character_gain(eff, "blade", blade_count)
                 )
             if heart_color:
+                heart_count = resources_text.count(heart_m.group(0)) if heart_m else 1
                 char_acts.append(
-                    _character_gain(eff, "heart", 1, heart_color=heart_color)
+                    _character_gain(eff, "heart", heart_count, heart_color=heart_color)
                 )
             if len(char_acts) == 1:
                 per_char_actions.append(char_acts[0])
@@ -11135,7 +11137,8 @@ def _set_grant_blade_heart_fields(text, result):
     自分のコスト4以下のブレードハートを持たないメンバーカードは
     {{blade_heart08.png|b_heart08}}を持つ」 — a CONTINUOUS grant evaluated
     lazily at yell time (the revealed set does not exist at trigger time)."""
-    result["blade_type"] = "b_heart08"
+    blade_m = re.search(r"blade_heart(\d+)\.png\|(b_heart\d+)", text)
+    result["blade_type"] = blade_m.group(2) if blade_m else "b_heart08"
     result["target"] = "self"
     if "ライブ終了時まで" in text:
         result["duration"] = "live_end"
@@ -11159,14 +11162,17 @@ def _try_success_zone_score_ref(text):
     idx = text.find("その合計の値を")
     if idx < 0 or "成功ライブカード置き場" not in text:
         return None
-    m = re.search(r"その合計の値を[＋+]?\s*(\d+)", text)
+    m = re.search(
+        r"その合計の値を([＋+－-]?)(\d+)",
+        normalize_fullwidth_digits(text),
+    )
     if not m:
         return None
     result = {
         "text": text,
         "action": "modify_score",
-        "value": as_int(m.group(1)),
-        "operation": "add",
+        "value": as_int(m.group(2)),
+        "operation": "subtract" if m.group(1) == "-" else "add",
         "target": "success_zone_score_ref",
         "conditional": True,
     }
@@ -13651,14 +13657,18 @@ def _restore_chosen_heart_gain(node):
             ):
                 continue
             parent_text = current.get("text", "")
-            m = re.search(r"(ライブ終了時まで、)?選んだハートを1つ得る", parent_text)
+            m = re.search(
+                r"(ライブ終了時まで、)?選んだハートを(\d+|[一二三四五六七八九十]+)つ得る",
+                normalize_fullwidth_digits(parent_text),
+            )
             if not m:
                 continue
+            gain_count = as_int_mixed(m.group(2))
             gain = {
                 "action": "gain_resource",
                 "resource": "heart",
-                "count": 1,
-                "text": "選んだハートを1つ得る",
+                "count": gain_count,
+                "text": f"選んだハートを{gain_count}つ得る",
             }
             if m.group(1):
                 gain["duration"] = "live_end"
@@ -14819,9 +14829,12 @@ def _type_count_as_multiple(effect):
         text = node.get("text") or ""
         if "枚として扱う" not in text:
             continue
-        weight = re.search(r"(\d+)\s*枚として扱う", text)
+        weight = re.search(
+            r"(\d+|[一二三四五六七八九十]+)\s*枚として扱う",
+            normalize_fullwidth_digits(text),
+        )
         node["action"] = "count_as_multiple"
-        node["count_as"] = as_int(weight.group(1)) if weight else 2
+        node["count_as"] = as_int_mixed(weight.group(1)) if weight else 2
         if node.get("group_names"):
             node["counted_by"] = list(node["group_names"])
             node.pop("group_names", None)
