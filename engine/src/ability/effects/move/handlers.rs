@@ -103,7 +103,12 @@ impl SelectionFilter<'_> {
                             .db
                             .get_card(cid)
                             .is_some_and(|c| !c.has_blade_heart()),
-                        _ => false,
+                        _ => {
+                            log::warn!(
+                                "[CARD_PROPERTY] unknown card_property '{prop}' — rejecting card {cid}"
+                            );
+                            false
+                        }
                     };
                     if self.property_negation {
                         !has

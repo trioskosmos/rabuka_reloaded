@@ -417,7 +417,12 @@ impl AbilityResolver {
                         "has_colourless_blade_heart" => card_db
                             .get_card(id)
                             .is_some_and(|c| c.has_colourless_blade_heart()),
-                        _ => false,
+                        _ => {
+                            log::warn!(
+                                "[CARD_PROPERTY] unknown card_property '{prop}' — rejecting card {id}"
+                            );
+                            false
+                        }
                     };
                     if neg {
                         if has_prop {

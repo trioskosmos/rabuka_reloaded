@@ -372,7 +372,12 @@ impl AbilityResolver {
                 "add" => effective_value as i16,
                 "remove" => -(effective_value as i16),
                 "set" => effective_value as i16,
-                _ => 0,
+                _ => {
+                    log::warn!(
+                        "[MODIFY_SCORE] unknown operation '{operation}' — delta 0"
+                    );
+                    0
+                }
             };
             // A `set` on live_total is NOT the same operation as a `set` on a card.
             //
@@ -606,6 +611,11 @@ impl AbilityResolver {
                     }
                 })
                 .map(|&card_id| {
+                    if !matches!(operation.as_str(), "add" | "remove" | "set") {
+                        log::warn!(
+                            "[MODIFY_SCORE] unknown operation '{operation}' — delta 0"
+                        );
+                    }
                     let delta = match operation.as_str() {
                         "add" => final_value as i16,
                         "remove" => -(final_value as i16),

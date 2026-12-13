@@ -1038,6 +1038,18 @@ that session's; left alone after dedupe.
   parser_front handler payload derivations (audit #5/#6), P1-3 E1
   field deletion (tracking.rs still foreign-modified), P1-5 queue u8,
   P2 thin jidou + latent silences.
+- **2026-12-13, Batch D24 (P2-7 latent silences)**:
+  Visibility-only fixes behind corpus probes: unsupported
+  `modify_yell_source` now warns (was debug; corpus is deck_bottom-only);
+  unknown `modify_score` operations warn at both delta sites (was silent
+  delta 0; corpus ops are add/remove/set); unknown `card_property`
+  warns at both move matchers (was silent reject-all; all six corpus
+  spellings already covered). `grant_blade_heart` already error-logs —
+  unchanged. No behaviour changes. Suite: 6076 passed / 0 failed
+  (full run, private target dir, jobs=2).
+  Remaining: parser_front payload derivations, HS-bp8-018 thin-jidou
+  test, queue u8 widening, E1 field deletion (tracking.rs blocked),
+  P8 decision.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

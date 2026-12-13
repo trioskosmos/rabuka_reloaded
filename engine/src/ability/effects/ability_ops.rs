@@ -311,8 +311,8 @@ impl AbilityResolver {
         // Only the deck-bottom form exists in the corpus; anything else is a
         // source the yell path does not know, so it must not set the flag.
         if effect.yell_source_any() != Some("deck_bottom") {
-            log::debug!(
-                "[YELL_SOURCE] unsupported yell_source {:?} — ignored",
+            log::warn!(
+                "[YELL_SOURCE] unsupported yell_source {:?} — ignored (paid cost buys nothing)",
                 effect.yell_source_any()
             );
             return;
