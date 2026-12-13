@@ -195,6 +195,29 @@ impl AbilityQueueEntry {
     /// false is what lets the resume path re-enter `pay_ability_cost` at
     /// `cost_paid_index`.
     pub fn mark_cost_paid(&mut self) {
+        // Structural guard (was doc-only above): a half-paid
+        // SequentialCost is NOT settled — `cost_paid_index` stops short of
+        // the action list, and marking here would make the resume path
+        // short-circuit past the remaining sub-costs (the trailing move of
+        // 「公開し、デッキの一番下に置いてもよい」 was dropped exactly this
+        // way). Declines (Some(false)) settle by definition and pass.
+        // `AbilityQueue::has_unpaid_sequential_sub_cost` mirrors this rule.
+        if self.optional_cost_result != Some(false)
+            && self.cost_paid_index > 0
+            && self.ability.cost.as_ref().is_some_and(|c| {
+                matches!(
+                    c.action,
+                    crate::ability::enums::ActionType::SequentialCost
+                ) && c.actions()
+                    .is_some_and(|a| a.len() > usize::from(self.cost_paid_index))
+            })
+        {
+            log::debug!(
+                "[COST_MARK] refusing premature mark_cost_paid: sequential sub-costs remain (index={})",
+                self.cost_paid_index
+            );
+            return;
+        }
         self.cost_paid = true;
     }
 

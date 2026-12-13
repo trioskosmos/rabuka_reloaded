@@ -178,6 +178,25 @@ impl super::resolver::AbilityResolver {
         Ok(())
     }
 
+    /// Shared cost-epilogue core: if the current entry's SequentialCost is
+    /// half-paid (a sub-cost choice just resolved mid-payment), pay the
+    /// outstanding sub-costs now. Returns `true` when a resumed sub-cost
+    /// paused on a new prompt — callers must stop there and let the outer
+    /// resume store that choice. Every cost-choice answer path (finalize,
+    /// reveal epilogues, hand-payment finishes) funnels through this so
+    /// trailing sub-costs cannot be dropped by an epilogue that marks the
+    /// cost paid or resumes the effect first.
+    pub(in crate::ability::choice) fn finish_sequential_cost(
+        &mut self,
+        gs: &mut GameState,
+    ) -> Result<bool, String> {
+        if !gs.ability_queue.has_unpaid_sequential_sub_cost() {
+            return Ok(false);
+        }
+        self.resume_sequential_cost(gs)?;
+        Ok(self.awaiting.choice.is_some())
+    }
+
     /// Shared epilogue: clear pending_choice, resume execution, process pending sequential actions.
     pub(in crate::ability::choice) fn finalize_choice(
         &mut self,
@@ -211,7 +230,12 @@ impl super::resolver::AbilityResolver {
         // that case, so the binary steps deferred ahead of the choice are dropped
         // rather than paid. Paying them would make 「このメンバーをウェイトにし、手札を
         // 1枚控え室に置いてもよい」 wait the member even when no card was discarded.
-        self.settle_deferred_costs(gs)?;
+        let settle_pay = gs
+            .ability_queue
+            .current_entry()
+            .and_then(|e| e.optional_cost_result)
+            != Some(false);
+        self.settle_deferred_costs(gs, settle_pay)?;
 
         let sub_choice = self.in_flight.sub_choice_created;
         self.in_flight.sub_choice_created = false;
@@ -258,7 +282,7 @@ impl super::resolver::AbilityResolver {
         // 「手札を1枚控え室に置く」 of 「メンバーをウェイトにし、手札を1枚
         // 控え室に置く」 would be skipped and the effect would run for free.
         if !sub_choice && self.awaiting.choice.is_none() {
-            self.resume_sequential_cost(gs)?;
+            self.finish_sequential_cost(gs)?;
         }
         // No sub-cost left (or the cost is a single one already applied by
         // handle_stage_selection): mark the cost paid so the ability queue

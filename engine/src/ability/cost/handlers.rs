@@ -36,30 +36,34 @@ impl AbilityResolver {
         self.awaiting.deferred_costs.clear();
     }
 
-    /// E11: settle deferred binary sub-costs by the queue entry's
-    /// optional-cost verdict, mirroring `finalize_choice`: declined
-    /// (Some(false)) drops them whole (Rule 9.4.2.2), anything else pays.
+    /// E11: settle deferred binary sub-costs by an EXPLICIT verdict from
+    /// the caller (`pay=true` pays, `false` drops them whole per Rule
+    /// 9.4.2.2). This is the single settlement implementation: every
+    /// cost-choice epilogue passes the verdict it actually observed
+    /// (confirmed payment, recorded decline, auto-decline) instead of
+    /// re-reading `optional_cost_result` under divergent None defaults
+    /// (pay-on-None here vs discard-on-None in the hand-payment finishes).
     /// Resume sites that bypass `finalize_choice` must call this — an
     /// unsettled list otherwise leaks into the next choice/entry, where an
     /// unrelated confirm would pay costs the player never agreed to (or a
     /// later clear would silently drop costs the player DID agree to).
-    pub fn settle_deferred_costs(&mut self, gs: &mut GameState) -> Result<(), String> {
-        if gs
-            .ability_queue
-            .current_entry()
-            .is_some_and(|e| e.optional_cost_result == Some(false))
-        {
-            log::debug!(
-                "[COST] settle deferred: verdict=declined discarding deferred_costs={}",
-                self.awaiting.deferred_costs.len()
-            );
-            self.discard_deferred_costs();
-        } else {
+    pub fn settle_deferred_costs(
+        &mut self,
+        gs: &mut GameState,
+        pay: bool,
+    ) -> Result<(), String> {
+        if pay {
             log::debug!(
                 "[COST] settle deferred: paying deferred_costs={}",
                 self.awaiting.deferred_costs.len()
             );
             self.pay_deferred_costs(gs)?;
+        } else {
+            log::debug!(
+                "[COST] settle deferred: verdict=declined discarding deferred_costs={}",
+                self.awaiting.deferred_costs.len()
+            );
+            self.discard_deferred_costs();
         }
         Ok(())
     }
@@ -1099,13 +1103,23 @@ impl AbilityResolver {
         } else {
             source
         };
-        let matching_count = util::count_in_zone(player, zone_name, &filter, card_db) as usize;
+        let src_zone = Zone::from_str(source);
+        let matching_count = if src_zone == Some(Zone::RevealedCards) {
+            // Cost legs chained after a reveal (「公開し、〜に置いてもよい」)
+            // draw from the GameState revealed pool, not a player zone —
+            // count_in_zone sees none of them and refused the payment.
+            util::revealed_cards_of(gs, target)
+                .iter()
+                .filter(|&&cid| filter.matches(card_db, cid, false))
+                .count()
+        } else {
+            util::count_in_zone(player, zone_name, &filter, card_db) as usize
+        };
 
         // Q104 / Rule 10.2.1 / Q332: For deck draws (top OR bottom), if the
         // deck has fewer cards than needed but the waitroom has cards, allow
         // the cost to proceed — the drawing loop refreshes mid-draw and
         // continues. Only fail if both deck AND waitroom are truly empty.
-        let src_zone = Zone::from_str(source);
         let is_deck_draw = src_zone == Some(Zone::DeckTop) || src_zone == Some(Zone::DeckBottom);
         if matching_count < count && !is_deck_draw {
             return Err(format!(
@@ -1305,14 +1319,17 @@ impl AbilityResolver {
                     // DECLINE, exactly like an answered `skip_optional_cost`
                     // (including any 「unless you pay」 alternative).
                     if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                        entry.mark_cost_paid();
                         let alt = entry
                             .ability
                             .cost
                             .as_ref()
-                            .and_then(|c| c.alternative_effect_any());
+                            .and_then(|c| c.alternative_effect_any())
+                            .cloned();
                         entry.effect_started = false;
+                        // Verdict before mark (decline exception in the
+                        // mark_cost_paid sequential guard).
                         entry.optional_cost_result = Some(false);
+                        entry.mark_cost_paid();
                         if let Some(alt_effect) = alt {
                             entry.pending_actions = vec![alt_effect.clone()];
                         } else {
@@ -1322,7 +1339,7 @@ impl AbilityResolver {
                     // E11: this decline just recorded Some(false) — settle
                     // deferred binaries by verdict (discard) like
                     // skip_optional_cost does, or they leak past the resume.
-                    self.settle_deferred_costs(gs)?;
+                    self.settle_deferred_costs(gs, false)?;
                     return self.resume_pending_actions(gs);
                 }
             }
@@ -1467,8 +1484,10 @@ impl AbilityResolver {
                             );
                             self.discard_deferred_costs();
                             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                                entry.mark_cost_paid();
+                                // Verdict before mark (decline exception in
+                                // the mark_cost_paid sequential guard).
                                 entry.optional_cost_result = Some(false);
+                                entry.mark_cost_paid();
                             }
                             return Ok(());
                         }

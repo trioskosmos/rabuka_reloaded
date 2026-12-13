@@ -766,8 +766,9 @@ impl super::resolver::AbilityResolver {
             self.selection.cards.clear();
             self.selection.chosen_names.clear();
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.mark_cost_paid();
+                // Verdict before mark (mark_cost_paid's decline exception).
                 entry.optional_cost_result = Some(false);
+                entry.mark_cost_paid();
             }
             return self.finalize_choice(gs, context);
         }
@@ -838,10 +839,18 @@ impl super::resolver::AbilityResolver {
             }
         }
 
+        // Shared cost epilogue: a sequential cost may yield MID-cost here
+        // (reveal leg 1 of 2) — pay outstanding sub-costs (e.g. the
+        // revealed-card move of 「公開し、デッキの一番下に置いてもよい」)
+        // before resuming the effect. If a resumed sub-cost pauses for its
+        // own prompt, stop here and let the outer resume store that choice.
+        if self.finish_sequential_cost(gs)? {
+            return Ok(());
+        }
         // E11: reveal confirmed (decline twin above goes through
-        // finalize_choice) — settle deferred binaries by verdict instead of
-        // discarding them via clear_choice_state below.
-        self.settle_deferred_costs(gs)?;
+        // finalize_choice) — settle deferred binaries by explicit pay
+        // verdict instead of discarding them via clear_choice_state below.
+        self.settle_deferred_costs(gs, true)?;
         self.clear_choice_state(gs);
         if !effect_started && selected_effect_uses_chosen {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
@@ -1038,8 +1047,9 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
             self.selection.cards.clear();
             self.selection.chosen_names.clear();
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.mark_cost_paid();
+                // Verdict before mark (mark_cost_paid's decline exception).
                 entry.optional_cost_result = Some(false);
+                entry.mark_cost_paid();
             }
             return self.finalize_choice(gs, context);
         }
@@ -1096,6 +1106,15 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
             );
         }
         self.selection.cards = card_ids.into();
+        // Shared cost epilogue (must run BEFORE the effect_started store
+        // below, which would make resume_sequential_cost bail): pay any
+        // outstanding sequential sub-costs, then settle deferred binaries
+        // by explicit pay verdict (reveal confirmed; the decline twin
+        // above goes through finalize_choice).
+        if self.finish_sequential_cost(gs)? {
+            return Ok(());
+        }
+        self.settle_deferred_costs(gs, true)?;
         if self
             .answering_effect(gs)
             .is_some_and(util::effect_uses_selected_cards)
@@ -1109,10 +1128,6 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
                 gs.ability_queue.set_pending_actions(vec![effect.clone()]);
             }
         }
-        // E11: success resumes directly here (the decline twin above goes
-        // through finalize_choice) — settle deferred binaries by the verdict
-        // recorded at :1047 instead of leaking them past the reveal.
-        self.settle_deferred_costs(gs)?;
         self.resume_pending_actions(gs)
     }
 

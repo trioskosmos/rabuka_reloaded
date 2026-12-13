@@ -531,6 +531,14 @@ cost.compound_branch()
                 }
             }
         }
+        // Branch resolved immediately (no sub-choice): the chosen branch's
+        // payment IS the confirmation of the whole sequential cost, so
+        // settle deferred binaries ahead of this choice by explicit pay
+        // verdict instead of letting clear_choice_state discard them
+        // unpaid. With a sub-choice they stay preserved for its epilogue.
+        if !self.in_flight.sub_choice_created {
+            self.settle_deferred_costs(gs, true)?;
+        }
         self.clear_choice_state(gs);
         Ok(())
     }

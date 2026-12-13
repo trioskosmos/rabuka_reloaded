@@ -17082,6 +17082,30 @@ def _normalize_cost_shape(cost, _is_root=True):
     if isinstance(actions, list):
         for item in actions:
             _normalize_cost_shape(item, _is_root=False)
+    if cost.get("action") == "sequential_cost" and isinstance(actions, list):
+        # 「公開し、デッキの一番下に置いてもよい」: a bare move leg after a
+        # reveal moves the revealed card(s) themselves. The clause handler
+        # only stamps the destination (the subject is implicit in the
+        # print), so link source/count/card_type from the reveal leg —
+        # the cost twin of _walk_propagate_sequential_links, which never
+        # descends into cost subtrees. Without this the leg shipped with
+        # no source and the engine moved nothing (absent count = ZERO).
+        reveal_leg = None
+        for item in actions:
+            if not isinstance(item, dict):
+                continue
+            if item.get("action") == "reveal":
+                reveal_leg = item
+            elif (
+                reveal_leg is not None
+                and item.get("action") == "move_cards"
+                and "source" not in item
+            ):
+                item["source"] = "revealed_cards"
+                if "count" not in item and reveal_leg.get("count") is not None:
+                    item["count"] = reveal_leg["count"]
+                if "card_type" not in item and reveal_leg.get("card_type") is not None:
+                    item["card_type"] = reveal_leg["card_type"]
 
 
 def _clean(obj):

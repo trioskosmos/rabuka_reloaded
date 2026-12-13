@@ -203,8 +203,10 @@ impl super::resolver::AbilityResolver {
             } else if allow_skip {
                 log::debug!("[COST] source={:?} hand payment skipped: no cards moved, optional_cost_result=false", self.session.activating_card_id);
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.mark_cost_paid();
+                    // Verdict before mark: a declined sequential cost is
+                    // settled by definition (mark_cost_paid guard reads it).
                     entry.optional_cost_result = Some(false);
+                    entry.mark_cost_paid();
                 }
             }
             // Deferred binary sub-costs (Rule 9.4.2.2): paid on confirm
@@ -212,16 +214,7 @@ impl super::resolver::AbilityResolver {
             // finishing branch below pays them; this early return must
             // settle them too or they leak into the next choice/entry.
             let verdict = gs.ability_queue.current_entry().and_then(|e| e.optional_cost_result);
-            if verdict == Some(false) {
-                log::debug!("[COST] source={:?} hand payment empty finish: discarding deferred_costs={}", self.session.activating_card_id, self.awaiting.deferred_costs.len());
-                self.discard_deferred_costs();
-            } else if verdict == Some(true) {
-                log::debug!("[COST] source={:?} hand payment empty finish: paying deferred_costs={}", self.session.activating_card_id, self.awaiting.deferred_costs.len());
-                self.pay_deferred_costs(gs)?;
-            } else {
-                log::debug!("[COST] source={:?} hand payment empty finish without verdict: discarding deferred_costs={}", self.session.activating_card_id, self.awaiting.deferred_costs.len());
-                self.discard_deferred_costs();
-            }
+            self.settle_deferred_costs(gs, verdict == Some(true))?;
             self.awaiting.choice = None;
             return Ok(());
         }
@@ -444,18 +437,20 @@ impl super::resolver::AbilityResolver {
             self.store_pending_choice(gs);
             return Ok(());
         }
-        // E11: settle deferred by verdict before clearing (clear_choice_state
-        // discards unconditionally — wrong on a confirmed payment). Mirrors
-        // the hand-payment empty finish above: only Some(true) pays.
+        // Shared cost epilogue: pay any outstanding sequential sub-costs
+        // first (this path resumes pending actions directly, bypassing the
+        // turn-layer reprocess that would re-enter pay_ability_cost), then
+        // settle deferred by explicit verdict before clearing
+        // (clear_choice_state discards unconditionally — wrong on a
+        // confirmed payment). Only Some(true) pays.
+        if self.finish_sequential_cost(gs)? {
+            return Ok(());
+        }
         let verdict = gs
             .ability_queue
             .current_entry()
             .and_then(|e| e.optional_cost_result);
-        if verdict == Some(true) {
-            self.pay_deferred_costs(gs)?;
-        } else {
-            self.discard_deferred_costs();
-        }
+        self.settle_deferred_costs(gs, verdict == Some(true))?;
         self.clear_choice_state(gs);
         self.resume_pending_actions(gs)
     }

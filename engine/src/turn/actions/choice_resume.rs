@@ -76,6 +76,13 @@ pub const fn classify_resume(s: ResumeSignals) -> ResumeDecision {
             return ResumeDecision::Reprocess;
         }
     }
+    if s.cost_paid && s.has_pending_actions_after {
+        // Pending actions survived the choice — they must run, not be
+        // finished-paid away (previously this cell fell through to
+        // FinishPaid, completing the entry and recording use-limit while
+        // sequential actions were still queued).
+        return ResumeDecision::Reprocess;
+    }
     if s.cost_paid {
         ResumeDecision::FinishPaid
     } else {

@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-13T08:55:13.723095",
+  "generated_at": "2026-12-13T17:36:47.409606",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "c48b274c",
+  "engine_commit": "4408526f",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -5719,7 +5719,10 @@
             "text": "デッキの一番下に置いてもよい",
             "destination": "deck_bottom",
             "optional": true,
-            "action": "move_cards"
+            "action": "move_cards",
+            "source": "revealed_cards",
+            "count": 1,
+            "card_type": "live_card"
           }
         ]
       },
