@@ -703,17 +703,23 @@ fn fu_pb1_debut_two_heart06_members_prompts_choice() {
     // Both have heart06, target_count=1 -> player must choose
     assert!(game.has_pending_choice(), "should prompt for which member");
     game.select_indices(&[0]);
-    // Selected member gets +1 heart06, other gets nothing
-    assert!(
+    // Selected member gets +1 heart06, other gets nothing. Prompt index 0
+    // is the first filtered candidate in stage order — the left-side
+    // member — so pin WHICH member received it, not just the total
+    // (a wrong-index mapping would pass a sum-only assert).
+    assert_eq!(
         game.state
             .mods
-            .get_heart_modifier(has_heart06a, rabuka_engine::card::HeartColor::Heart06)
-            + game
-                .state
-                .mods
-                .get_heart_modifier(has_heart06b, rabuka_engine::card::HeartColor::Heart06)
-            == 1,
-        "exactly one member should receive +1 heart06"
+            .get_heart_modifier(has_heart06a, rabuka_engine::card::HeartColor::Heart06),
+        1,
+        "prompt index 0 (left-side member) receives the +1 heart06"
+    );
+    assert_eq!(
+        game.state
+            .mods
+            .get_heart_modifier(has_heart06b, rabuka_engine::card::HeartColor::Heart06),
+        0,
+        "the unchosen member gains nothing"
     );
 }
 

@@ -1031,3 +1031,20 @@ that session's; left alone after dedupe.
   0 failed (full run, private target dir). Remaining: Tier-B parse
   pins (per-item sibling checks), queue u8 index widening, E1 field
   deletion (fixture migration), P8 human recertification.
+- **2026-12-13, Batch D19 (Tier-B parse pins)**:
+  Deleted parse-shape pins whose printed outcomes are driven
+  behaviourally in sibling tests (hand-size look dispatch reference —
+  run() siblings assert offered/hand/waitroom counts through the real
+  debut; pb2-optional wait-shape pin — gate tests drive the printed
+  −2 through real payments; pb2-repeatable prompt-shape fn — a property
+  of every choice prompt, not this card). Replaced the pb2-repeatable
+  three-option parse pin with driven option tests: option 0 grants the
+  centre member +1 blade (asserted), option 2 draws 1 then discards 1
+  (hand/deck/waitroom deltas asserted) — options 0 and 2 previously had
+  no behavioural coverage. Sharpened fu_pb1 debut assert from
+  sum==1 to the named chosen member (prompt index 0 = left-side member
+  receives the heart; unchosen gains nothing) so a wrong-index mapping
+  now fails. Suite: 6069 passed / 0 failed (full run, private target
+  dir). Remaining: kinako multiname + cross-seat mirror + lovepeace
+  total-hearts decisions, n_bp7 fixture premise, queue u8 widening,
+  E1 field deletion, P8 human recertification.

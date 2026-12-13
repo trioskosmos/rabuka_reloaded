@@ -32,7 +32,6 @@
 //! unless the text says 「このメンバー」.
 
 use crate::helpers::*;
-use rabuka_engine::ability::enums::ActionType;
 use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
@@ -139,80 +138,60 @@ fn the_choice_is_presented_and_selecting_an_option_runs_it() {
     );
 }
 
-/// The prompt does not enumerate its options. True of every choice in this engine, so
-/// it is a property of the shape, not a defect in this card.
+/// Option 0: 「自分のセンターエリアにいるメンバーは、ライブ終了時まで、
+/// ブレードを得る」— driven behaviourally (the former parse pin asserted
+/// the option's action enum; the printed outcome is what must hold).
 #[test]
-fn the_prompt_does_not_enumerate_its_options() {
-    let game = fired(&[MUS_LIVE]);
-    assert!(game.has_pending_choice(), "the choice is offered");
+fn option_zero_grants_center_member_a_blade() {
+    let mut game = fired_with_member(&[MUS_LIVE], Some(WAITED_MEMBER));
+    let centre = game.state.player1.stage.stage[MemberArea::Center as usize];
+    assert_ne!(centre, -1, "fixture: centre member staged");
+    assert!(game.has_pending_choice(), "the choice is presented");
+
+    game.select_option(0);
+    let mut g = 0;
+    while game.has_pending_choice() && g < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget", "SelectCard"]);
+        game.select_indices(&[0]);
+        g += 1;
+    }
     assert_eq!(
-        game.pending_choice_count(),
-        0,
-        "the prompt selects by index and does not enumerate its options"
+        game.state.mods.get_blade_modifier(centre),
+        1,
+        "option 0 grants the centre member +1 blade until live end"
     );
 }
 
-/// The parse: a choice with three options, each with its own action.
+/// Option 2: 「カードを1枚引き、手札を1枚控え室に置く」— draw then discard,
+/// driven behaviourally (hand/deck/waitroom deltas are the print).
 #[test]
-fn the_parse_is_a_three_option_choice() {
-    let db = load_real_database();
-    let game = TestGame::new(db);
-    let id = game.id(RESONANCE);
-    let eff = {
-        let owned = game
-            .db
-            .get_card(id)
-            .unwrap()
-            .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"));
-        owned
-            .and_then(|a| a.effect.as_ref().map(|e| (**e).clone()))
-            .expect("ライブ開始時 ability has an effect")
-    };
-    assert_eq!(
-        eff.action,
-        ActionType::Choice,
-        "以下から1つを選ぶ must parse as a choice, not a single action"
-    );
+fn option_two_draws_one_then_discards_one() {
+    let mut game = fired(&[MUS_LIVE]);
+    let filler = game.new_id(FILLER);
+    game.state.player1.hand.cards.push(filler);
+    let deck_before = game.state.player1.main_deck.cards.len();
+    assert!(game.has_pending_choice(), "the choice is presented");
 
-    // `options` lives on the typed `AbilityEffect` through the flattened `compound`
-    // box, so it IS readable here. Assert the option ACTIONS, not just the bullet count
-    // on the text: the bullets survive a parse that mashes three options into one,
-    // which is the exact regression this file exists to prevent.
-    let opts = eff
-        .options_any()
-        .expect("以下から1つを選ぶ keeps its three options");
-    assert_eq!(opts.len(), 3, "three printed options");
+    game.select_option(2);
+    let mut g = 0;
+    while game.has_pending_choice() && g < 8 {
+        game.assert_choice_kind(&["SelectCard", "SelectAutoAbility"]);
+        game.select_indices(&[0]);
+        g += 1;
+    }
     assert_eq!(
-        opts.iter().map(|o| o.action).collect::<Vec<_>>(),
-        vec![
-            ActionType::GainResource,
-            ActionType::ChangeState,
-            ActionType::Sequential,
-        ],
-        "ブレードを得る / メンバー1人をアクティブにする / 1枚引き手札1枚控え室に置く"
+        game.state.player1.hand.cards.len(),
+        1,
+        "1 in hand + 1 drawn − 1 discarded = 1"
     );
     assert_eq!(
-        opts[1].state_change_any(),
-        Some("active"),
-        "アクティブにする — without this the option is a no-op, which is what the \
-         target fix addressed"
+        game.state.player1.main_deck.cards.len(),
+        deck_before - 1,
+        "exactly one card drawn from the deck"
     );
     assert_eq!(
-        opts[1].target, None,
-        "メンバー1人 is CHOSEN by the player; target: self would resolve to the \
-         activating card instead of prompting"
-    );
-
-    let bullets = eff.text.matches('\u{30fb}').count();
-    assert_eq!(
-        bullets, 3,
-        "the three bulleted options are all on the effect: {}\n  text was {:?}",
-        bullets,
-        eff.text
-    );
-    assert!(
-        eff.text.contains("同じ選択肢を2回以上選んでもよい"),
-        "同じ選択肢を2回以上選んでもよい — the repeatable clause the per-unit guard keys on"
+        game.state.player1.waitroom.cards.len(),
+        1,
+        "exactly one card discarded to the waitroom"
     );
 }
