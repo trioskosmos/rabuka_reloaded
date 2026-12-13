@@ -1286,7 +1286,7 @@ pub fn ranked_main_candidates_with_feats(
 /// match, member Baton-ladder unlock + immediate playability) directly to card
 /// selection, avoiding both `strategy_v6`'s blind spots and the 30x recursive
 /// leaf explosion of calling `choose_main_choice_action`.
-pub(crate) fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8) -> Action {
+pub fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8) -> Action {
     let db = &sim.card_database;
     let p = sim.seat_player(me);
     let has_select = acts.iter().any(|a| a.action_type == ActionType::ChoiceSelect);

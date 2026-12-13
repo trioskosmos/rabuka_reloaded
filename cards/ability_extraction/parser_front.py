@@ -17,9 +17,11 @@ from parser_utils import (
     _on_accept,
     _split_optional_offer,
     as_int,
+    as_int_mixed,
     extract_all_quoted_names,
     make_conditional_on_optional,
     make_sequential,
+    normalize_fullwidth_digits,
 )
 
 # Injected by parser.py via bind() at import time (see module docstring).
@@ -59,7 +61,10 @@ def _try_start_ability_lock(text):
     """
     if "能力は起動できない" not in text:
         return None
-    m = re.search(r"コスト(\d+)以下", text)
+    m = re.search(
+        r"コスト(\d+|[一二三四五六七八九十]+)以下",
+        normalize_fullwidth_digits(text),
+    )
     if not m:
         return None
     result = {
@@ -72,7 +77,7 @@ def _try_start_ability_lock(text):
         "duration": "as_long_as",
         "conditional": True,
         "source": "stage",
-        "cost_limit": as_int(m.group(1)),
+        "cost_limit": as_int_mixed(m.group(1)),
         "cost_limit_operator": "<=",
         "card_type": "member_card",
         "target": "both",
@@ -100,18 +105,27 @@ def _try_energy_under_each_of_two_hosts(text):
     one energy per host (this member + one other matching member); the engine
     distributes the selected energy across those two hosts.
     """
-    if "それぞれ1枚まで置く" not in text or "エネルギー" not in text:
+    norm = normalize_fullwidth_digits(text)
+    per_host_m = re.search(r"それぞれ(\d+)枚まで置く", norm)
+    if not per_host_m or "エネルギー" not in text:
         return None
     if "下に" not in text:
         return None
     groups = re.findall(r"『([^』]+)』", text)
+    # Hosts: this member + the counted other members (「ほかの『X』の
+    # メンバーN人」); per-host cap from 「それぞれN枚まで」. Both were
+    # pinned to the first user's 1 + 1.
+    per_host = as_int(per_host_m.group(1))
+    other_m = re.search(r"ほかの[^。]*?メンバー(\d+)人", norm)
+    other_count = as_int(other_m.group(1)) if other_m else 1
+    total_count = per_host * (1 + other_count)
     return {
         "text": text,
         "action": "place_energy_under_member",
         "source": "energy_zone",
         "destination": "under_member",
-        "count": 2,
-        "energy_count": 2,
+        "count": total_count,
+        "energy_count": total_count,
         "card_type": "energy_card",
         "target": "self",
         "optional": True,
@@ -144,12 +158,21 @@ def _try_energy_return_then_draw(text):
     if not offer_text:
         return None
     cons_text = text.split(marker, 1)[1]
-    energy_m = re.search(r"エネルギーカード(\d+)枚を", offer_text)
-    energy_count = as_int(energy_m.group(1)) if energy_m else 1
-    draw_m = re.search(r"カードを(\d+)枚引", cons_text)
-    discard_m = re.search(r"手札を(\d+)枚控え室に置く", cons_text)
-    draw_count = as_int(draw_m.group(1)) if draw_m else 1
-    discard_count = as_int(discard_m.group(1)) if discard_m else 1
+    energy_m = re.search(
+        r"エネルギーカード(\d+|[一二三四五六七八九十]+)枚を",
+        normalize_fullwidth_digits(offer_text),
+    )
+    energy_count = as_int_mixed(energy_m.group(1)) if energy_m else 1
+    draw_m = re.search(
+        r"カードを(\d+|[一二三四五六七八九十]+)枚引",
+        normalize_fullwidth_digits(cons_text),
+    )
+    discard_m = re.search(
+        r"手札を(\d+|[一二三四五六七八九十]+)枚控え室に置く",
+        normalize_fullwidth_digits(cons_text),
+    )
+    draw_count = as_int_mixed(draw_m.group(1)) if draw_m else 1
+    discard_count = as_int_mixed(discard_m.group(1)) if discard_m else 1
     draw_text = f"カードを{draw_count}枚引き"
     discard_text = f"手札を{discard_count}枚控え室に置く"
     move = {
@@ -246,6 +269,11 @@ def _try_sacrifice_then_same_area_return(text):
     groups = re.findall(r"『([^』]+)』", first)
     if not groups:
         return None
+    count_m = re.search(
+        r"メンバー(\d+|[一二三四五六七八九十]+)人を控え室に置く",
+        normalize_fullwidth_digits(first),
+    )
+    sacrifice_count = as_int_mixed(count_m.group(1)) if count_m else 1
     return make_sequential(
         {"text": text},
         [
@@ -254,7 +282,7 @@ def _try_sacrifice_then_same_area_return(text):
                 "action": "move_cards",
                 "source": "stage",
                 "destination": "discard",
-                "count": 1,
+                "count": sacrifice_count,
                 "card_type": "member_card",
                 "target": "self",
                 "group_names": groups,
@@ -265,7 +293,7 @@ def _try_sacrifice_then_same_area_return(text):
                 "action": "move_cards",
                 "source": "preceding_moved",
                 "destination": "same_area",
-                "count": 1,
+                "count": sacrifice_count,
                 "card_type": "member_card",
                 "target": "self",
                 # The card this leg returns is BY CONSTRUCTION the one leg 1
@@ -380,7 +408,10 @@ def _try_opponent_draw_choice(text):
     first step of the accepted branch. The opponent-draw wire is copied from
     HOT PASSION!! (PL!SP-bp5-027-L).
     """
-    _m = re.search(r"相手がカードを(\d+)枚引くことを選んでもよい", text)
+    _m = re.search(
+        r"相手がカードを(\d+|[一二三四五六七八九十]+)枚引くことを選んでもよい",
+        normalize_fullwidth_digits(text),
+    )
     if not _m:
         return None
     split = _split_optional_offer(text)
@@ -394,7 +425,7 @@ def _try_opponent_draw_choice(text):
         return None
     draw = {
         "text": opt_text,
-        "count": as_int(_m.group(1)),
+        "count": as_int_mixed(_m.group(1)),
         "action": "draw_card",
         "source": "deck",
         "destination": "hand",
@@ -435,10 +466,16 @@ def _try_return_member_deploy_same_cost(text):
     groups = re.findall(r"『([^』]+)』", opt_text)
     if not groups:
         return None
-    return_m = re.search(r"メンバー(\d+)人", opt_text)
-    return_count = as_int(return_m.group(1)) if return_m else 1
-    deploy_m = re.search(r"メンバーカード(\d+)枚を", deploy_text)
-    deploy_count = as_int(deploy_m.group(1)) if deploy_m else 1
+    return_m = re.search(
+        r"メンバー(\d+|[一二三四五六七八九十]+)人",
+        normalize_fullwidth_digits(opt_text),
+    )
+    return_count = as_int_mixed(return_m.group(1)) if return_m else 1
+    deploy_m = re.search(
+        r"メンバーカード(\d+|[一二三四五六七八九十]+)枚を",
+        normalize_fullwidth_digits(deploy_text),
+    )
+    deploy_count = as_int_mixed(deploy_m.group(1)) if deploy_m else 1
     return_move = {
         "text": opt_text,
         "source": "stage",

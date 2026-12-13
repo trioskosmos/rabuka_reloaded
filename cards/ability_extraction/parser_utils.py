@@ -242,6 +242,33 @@ def as_int(text):
     return int(normalize_fullwidth_digits(str(text).strip()) or 0)
 
 
+_KANJI_DIGITS = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+
+
+def as_int_mixed(text):
+    """as_int for mixed digit/kanji numerals ("4", "４", "四", "十三").
+
+    Printed counts in this corpus are overwhelmingly Arabic/full-width
+    digits, but a clause may spell a count in kanji — a `\d+`-only regex
+    then misses the clause entirely and the handler falls through to a
+    generic parse with the opposite meaning. Non-numeric input yields 0,
+    matching as_int's convention.
+    """
+    s = normalize_fullwidth_digits(str(text).strip())
+    if s.isdigit():
+        return int(s)
+    if s == "十":
+        return 10
+    if "十" in s:
+        tens, _, ones = s.partition("十")
+        if tens and tens not in _KANJI_DIGITS:
+            return 0
+        if ones and ones not in _KANJI_DIGITS:
+            return 0
+        return _KANJI_DIGITS.get(tens, 1) * 10 + _KANJI_DIGITS.get(ones, 0)
+    return _KANJI_DIGITS.get(s, 0)
+
+
 # Ordered counters for extract_count: the first that appears wins. "N枚まで"
 # ("up to N") is first so it outranks the bare "N枚" it contains, and the bare
 # "N以上" is last because it is a fallback for text with no counter at all

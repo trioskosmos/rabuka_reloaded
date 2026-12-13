@@ -1068,6 +1068,25 @@ that session's; left alone after dedupe.
   dir, jobs=2). Remaining: parser_front payload derivations, queue
   u8 widening, E1 field deletion (tracking.rs still foreign-modified),
   P8 decision.
+- **2026-12-13, Batch D26 (parser_front payload derivations)**:
+  Kanji/fullwidth counts now parse (`as_int_mixed` in parser_utils:
+  digits, full-width, 一–九, 十 compounds) in the front handlers that
+  previously missed kanji-spelled counts entirely and fell through to
+  generic parses (start-ability-lock cost limit — the generic reading
+  is the OPPOSITE restriction; opponent-draw count; energy-return
+  draw/discard counts; return-member-deploy counts). Energy-under
+  handler now derives per-host cap (それぞれN枚まで) × host count
+  (this member + counted others) instead of pinned 2/2, with a
+  regex-shaped gate. Sacrifice/return counts read from the printed
+  clause. Every derivation regen-verified ZERO `unique_abilities`
+  diff (current users all spell digits). Suite: 6078 passed / 0 failed
+  (full run, private target dir, jobs=1 after repeated E0786/rustc
+  resource crashes under concurrent builds; includes one-line visibility
+  widen of `choose_fast_in_dag_choice` to unblock the foreign
+  regret_miner bin).
+  Remaining: handler gate phrases that are still exact (activate-
+  named quoted form, sacrifice このメンバー以外 anchor — shape-defining,
+  kept), queue u8 widening, E1 field deletion, P8 decision.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
