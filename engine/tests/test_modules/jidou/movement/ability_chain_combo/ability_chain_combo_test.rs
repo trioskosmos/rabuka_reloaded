@@ -345,3 +345,57 @@ fn special_color_no_score_when_moved_liella_left_center() {
         "ab#1: the moved Liella! is no longer in center → no +1 score"
     );
 }
+
+/// Printed condition: 「センターエリアにいる『Liella!』のメンバーが、このターン中に
+/// 移動している場合」 — the subject is the member CURRENTLY in center. A
+/// SIDE Liella! moving while the center Liella! stays put does not score.
+#[test]
+fn special_color_no_score_when_only_side_liella_moved() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let special = game.id("PL!SP-bp4-025-L");
+    let center_liella = game.id("PL!SP-bp1-001-R"); // Liella!, blade=3
+    let side_liella = liella_fodder_id(&mut game); // 『Liella!』 member
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage = [side_liella, center_liella, -1];
+    game.state.player1.hand.cards.push(special);
+    game.state.player1.hand.cards.push(filler);
+    for _ in 0..10 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+
+    game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(special);
+    game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
+    while game.has_pending_choice() {
+        game.drain_choices_strict(&["SelectCard", "SelectAutoAbility"], &[0]);
+    }
+
+    // Only the SIDE Liella! moves (slot 0 → 2); the center member never moved.
+    manually_move(&mut game, side_liella, 0, 2);
+
+    fire_trigger(
+        &mut game,
+        special,
+        AbilityTrigger::LiveSuccess,
+        "ライブ成功時",
+    );
+    while game.has_pending_choice() {
+        game.drain_choices_strict(&["SelectCard", "SelectAutoAbility"], &[0]);
+    }
+
+    let total = game
+        .state
+        .mods
+        .score_modifiers
+        .get(&special)
+        .map(|m| m.total())
+        .unwrap_or(0);
+    assert_eq!(
+        total, 0,
+        "ab#1: center Liella! never moved → no +1 score (side move does not count)"
+    );
+}

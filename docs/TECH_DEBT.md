@@ -885,3 +885,25 @@ that session's; left alone after dedupe.
   resolution (temporal exclude_self + standalone subject) with
   distinguishing behavioural tests (Special Color centre-move vs
   side-move; Chisato other-member-move draw).
+- **2026-12-13, Batch D11 (has_moved subject resolution)**:
+  Parser stamps `self_target` on temporal `has_moved` nested nodes whose
+  printed subject is このメンバー (regen diff = exactly idx 1072 Kinako
+  bp4-017, 1074 Natsumi bp4-020, 1134 Chisato sd2-003). Engine: temporal
+  (state.rs) and standalone (movement.rs `evaluate_has_moved`) now resolve
+  the printed subject — `exclude_self` → any OTHER stage member moved;
+  `position` → current slot occupant matching group filter moved (empty
+  slot never widens); `self_target` → activating/triggering member moved;
+  group-only → any group member moved; unqualified temporal keeps the
+  any-member scan (Live with a smile! shape), standalone keeps
+  position_change_events watcher default. Previously both evaluators
+  discarded every qualifier (self-move satisfied 「ほかのメンバー」;
+  other-move satisfied 「このメンバー」). Behavioural distinguishing tests:
+  sd2-003 other-move→no bonus / self-move→bonus, bp5-014 self-move→no
+  debut draw, Special Color side-Liella!-only-move→no score. (Stash-
+  baseline re-run starved twice under concurrent-build contention;
+  distinguishing established by code path — fire_trigger sets no
+  triggering member, so the old any-scan credited both negative cases.)
+  Suite: 6061 passed / 0 failed (full run). Next ranked rewrites:
+  owner-resolution unification (unknown owner⇒P1 across resolve_master_id,
+  phase gate, reveal owner, dynamic counts), Tier-S vacuous-test rewrites,
+  parser `custom` hard-fail guard.

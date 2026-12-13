@@ -1286,34 +1286,69 @@ impl<'a> ConditionContext<'a> {
     /// Japanese text forms that map to this evaluation:
     ///   移動したとき (past tense) — "has_moved" standalone
     ///   登場か、エリアを移動したとき — "has_moved" with appearance OR
-    /// NOT YET ENFORCED — see the note below before changing this.
-    ///
-    /// The subject of 「…が…移動した」 is not always the activating card. Two
-    /// qualifier shapes are parsed and this evaluator discards both:
-    ///   * `exclude_self` — 「このターン、**ほかの**メンバーがエリアを移動して
-    ///     いる場合」 (PL!SP-bp5-014-N 嵐 千砂都): any card but this one.
-    ///   * `group_names` (+ `position` / `location`) — 「自分のステージの
-    ///     センターエリアにいる『Liella!』のメンバーが、このターン中に移動して
-    ///     いる場合」 (PL!SP-bp4-025-L ab#1): the mover is a filtered stage
-    ///     member, not the activating card.
-    ///
-    /// A fix was attempted and reverted: with `subject_is_activating` forced
-    /// true (this original behaviour) and with the qualifier branch active, the
-    /// whole 3613-test suite passes identically, and no test distinguishes the
-    /// two — so the branch is unverified and must not ship. Fixing this needs a
-    /// test that actually reaches the two subject shapes and fails without them
-    /// (drive a REAL position change of a qualifying member into the center, and
-    /// of a non-qualifying member, then check the live-success score).
-    fn evaluate_has_moved(&self, condition: &Condition, _player: &crate::player::Player) -> bool {
-        let _ = condition;
-        self.game_state
-            .ability_queue
+    /// Subject resolution (mirrors the temporal twin in condition/state.rs;
+    /// the parser stamps `self_target` for 「このメンバーが…移動」 subjects):
+    ///   * `exclude_self` — 「ほかのメンバーが…移動している場合」: any OTHER
+    ///     stage member moved this turn.
+    ///   * `position` (+ `group_names`) — the member CURRENTLY at the named
+    ///     slot matching the group filter moved (empty slot never widens).
+    ///   * `self_target` — the activating/triggering member itself moved.
+    ///   * `group_names` only — any group-matching stage member moved.
+    ///   * no qualifiers — triggering member, else activating card, via
+    ///     position_change_events (watcher semantics, unchanged).
+    /// Behavioural pins: Chisato PL!SP-sd2-003-SD2 (self subject),
+    /// PL!SP-bp5-014-N (other-member), Special Color PL!SP-bp4-025-L
+    /// (positioned centre subject) in the has_moved subject tests.
+    fn evaluate_has_moved(&self, condition: &Condition, player: &crate::player::Player) -> bool {
+        let gs = self.game_state;
+        let exclude_self = condition.get_exclude_self().unwrap_or(false);
+        let groups = condition.get_group_names().map(|g| g.to_vec());
+        let card_db = &gs.card_database;
+        let in_group = |cid: i16| {
+            groups.as_ref().is_none_or(|g| {
+                g.iter().any(|name| {
+                    crate::ability::util::card_matches_group_str(card_db, cid, Some(name))
+                })
+            })
+        };
+        if exclude_self {
+            return player.stage.stage.iter().any(|&cid| {
+                cid != -1
+                    && Some(cid) != self.activating_card_id
+                    && in_group(cid)
+                    && gs.has_card_moved_this_turn(cid)
+            });
+        }
+        if let Some(idx) = condition
+            .get_position()
+            .and_then(|p| p.get_position())
+            .and_then(crate::ability::util::stage_position_index)
+        {
+            if idx >= player.stage.stage.len() {
+                return false;
+            }
+            let cid = player.stage.stage[idx];
+            return cid != -1 && in_group(cid) && gs.has_card_moved_this_turn(cid);
+        }
+        if condition.get_self_target().unwrap_or(false) {
+            return gs
+                .ability_queue
+                .current_entry()
+                .and_then(|entry| entry.triggering_member_id)
+                .or(self.activating_card_id)
+                .is_some_and(|cid| gs.has_card_moved_this_turn(cid));
+        }
+        if groups.is_some() {
+            return player.stage.stage.iter().any(|&cid| {
+                cid != -1 && in_group(cid) && gs.has_card_moved_this_turn(cid)
+            });
+        }
+        gs.ability_queue
             .current_entry()
             .and_then(|entry| entry.triggering_member_id)
             .or(self.activating_card_id)
             .is_some_and(|cid| {
-                self.game_state
-                    .position_change_events
+                gs.position_change_events
                     .iter()
                     .any(|event| event.moved_card_id == cid)
             })

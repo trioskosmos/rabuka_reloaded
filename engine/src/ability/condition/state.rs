@@ -112,6 +112,14 @@ impl<'a> ConditionContext<'a> {
                                             })
                                         })
                                     });
+                                let exclude_self = nested_condition
+                                    .get_exclude_self()
+                                    .or_else(|| condition.get_exclude_self())
+                                    .unwrap_or(false);
+                                let self_target = nested_condition
+                                    .get_self_target()
+                                    .or_else(|| condition.get_self_target())
+                                    .unwrap_or(false);
                                 if let Some(card_id) = check_card {
                                     // Positioned subject (「センターエリアにいる…メン
                                     // バー」): the member CURRENTLY at the named slot
@@ -137,7 +145,10 @@ impl<'a> ConditionContext<'a> {
                                         "[TEMPORAL_TURN] has_moved positioned card={} in_group={} moved={}",
                                         card_id, in_group, moved
                                     );
-                                    in_group && moved
+                                    in_group
+                                        && moved
+                                        && !(exclude_self
+                                            && Some(card_id) == self.activating_card_id)
                                 } else if condition.get_position().is_some() {
                                     // Position named but the slot is empty: nobody
                                     // currently satisfies 「<position>にいる」 — never
@@ -147,6 +158,49 @@ impl<'a> ConditionContext<'a> {
                                         "[TEMPORAL_TURN] has_moved position slot empty -> false"
                                     );
                                     false
+                                } else if self_target {
+                                    // 「このメンバーが…移動」: subject is the
+                                    // activating member itself (triggering
+                                    // member when event-driven), never a
+                                    // whole-stage scan.
+                                    match self
+                                        .game_state
+                                        .ability_queue
+                                        .current_entry()
+                                        .and_then(|entry| entry.triggering_member_id)
+                                        .or(self.activating_card_id)
+                                    {
+                                        Some(cid) => {
+                                            self.game_state.has_card_moved_this_turn(cid)
+                                        }
+                                        None => false,
+                                    }
+                                } else if exclude_self {
+                                    // 「ほかのメンバーが…移動」: any OTHER stage
+                                    // member (activating card excluded).
+                                    let target = condition.get_target().unwrap_or("self");
+                                    let player = self.resolve_condition_player(target);
+                                    let groups = nested_condition
+                                        .get_group_names()
+                                        .map(|g| g.to_vec())
+                                        .or_else(|| {
+                                            condition.get_group_names().map(|g| g.to_vec())
+                                        });
+                                    let card_db = &self.game_state.card_database;
+                                    player.stage.stage.iter().any(|&cid| {
+                                        cid != -1
+                                            && Some(cid) != self.activating_card_id
+                                            && self.game_state.has_card_moved_this_turn(cid)
+                                            && groups.as_ref().is_none_or(|g| {
+                                                g.iter().any(|name| {
+                                                    crate::ability::util::card_matches_group_str(
+                                                        card_db,
+                                                        cid,
+                                                        Some(name),
+                                                    )
+                                                })
+                                            })
+                                    })
                                 } else if self.game_state.position_change_occurred_this_turn {
                                     let target = condition.get_target().unwrap_or("self");
                                     let player = self.resolve_condition_player(target);
@@ -174,7 +228,12 @@ impl<'a> ConditionContext<'a> {
                                             })
                                     })
                                 } else if let Some(activating_card_id) = self.activating_card_id {
-                                    self.game_state.has_card_moved_this_turn(activating_card_id)
+                                    // 「ほかのメンバー」: the activating card's own
+                                    // move never satisfies it.
+                                    !exclude_self
+                                        && self
+                                            .game_state
+                                            .has_card_moved_this_turn(activating_card_id)
                                 } else {
                                     false
                                 }

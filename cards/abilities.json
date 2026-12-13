@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-13T17:36:47.409606",
+  "generated_at": "2026-12-13T19:38:59.550482",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "4408526f",
+  "engine_commit": "083e4c86",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -45305,6 +45305,7 @@
           "temporal": "this_turn",
           "condition": {
             "type": "has_moved",
+            "self_target": true,
             "text": "{{leftside.png|左サイド}}このターン、このメンバーがエリアを移動している場合",
             "activation_position": "left_side",
             "position": "left_side"
@@ -45383,6 +45384,7 @@
           "temporal": "this_turn",
           "condition": {
             "type": "has_moved",
+            "self_target": true,
             "text": "{{rightside.png|右サイド}}このターン、このメンバーがエリアを移動している場合",
             "activation_position": "right_side",
             "position": "right_side"
@@ -47771,6 +47773,7 @@
               "temporal": "this_turn",
               "condition": {
                 "type": "has_moved",
+                "self_target": true,
                 "text": "このターン、このメンバーがエリアを移動している場合"
               },
               "text": "このターン、このメンバーがエリアを移動している場合",

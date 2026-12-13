@@ -3419,6 +3419,12 @@ def _try_temporal_this_turn(text):
                 or "余剰ハート" in text
             ):
                 result["condition"]["no_excess_heart"] = True
+            if cond_type == "has_moved" and "このメンバーが" in text:
+                # Subject is the activating member itself (「このメンバーが…
+                # 移動している場合」), unlike the any-member shape
+                # (「メンバーが…移動している場合」). Stamp it so the engine
+                # does not widen to a whole-stage scan.
+                result["condition"]["self_target"] = True
             return result
     return None
 

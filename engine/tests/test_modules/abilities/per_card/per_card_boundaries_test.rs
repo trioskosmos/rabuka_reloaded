@@ -4,6 +4,8 @@
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::card::HeartColor;
+use rabuka_engine::core::types::AbilityTrigger;
+use rabuka_engine::types::PositionChangeEvent;
 use rabuka_engine::zones::MemberArea;
 
 fn game() -> TestGame {
@@ -177,6 +179,107 @@ fn sp_bp5_014_without_an_area_move_draws_nothing() {
     assert_eq!(
         drawn, 0,
         "no other member moved this turn → the draw clause is inert"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// has_moved subject resolution (temporal this_turn):
+//   * PL!SP-bp5-014 self-move must NOT satisfy 「ほかのメンバー」 (exclude_self)
+//   * PL!SP-sd2-003-SD2 self-move MUST satisfy 「このメンバー」 (self_target),
+//     another member's move must NOT
+// These fail under the old any-member scan (which credited any mover).
+// ---------------------------------------------------------------------------
+
+/// Manually move a member between stage slots, recording the same movement
+/// facts a real repositioning ability would (ability_chain_combo idiom).
+fn manually_move_stage(game: &mut TestGame, cid: i16, from: usize, to: usize) {
+    game.state.player1.stage.stage[from] = -1;
+    game.state.player1.stage.stage[to] = cid;
+    game.state.position_change_events.push(PositionChangeEvent {
+        moved_card_id: cid,
+        old_position: from as u8,
+        new_position: to as u8,
+        cause_card_id: None,
+        cause_player_id: "p1".into(),
+        effect_only: false,
+    });
+    game.state.record_card_movement(cid);
+    game.state.push_movement_event(cid, "stage", "stage", None, "p1", false);
+    game.state.position_change_occurred_this_turn = true;
+}
+
+#[test]
+fn sp_bp5_014_self_move_alone_does_not_draw_on_debut() {
+    let mut game = game();
+    const CHISATO: &str = "PL!SP-bp5-014-N";
+    let me = game.id(CHISATO);
+    game.assert_card_identity(me, CHISATO);
+    game.state.player1.stage.stage = [-1, me, -1];
+
+    // Only Chisato herself moved this turn — 「ほかのメンバー」 excludes her.
+    manually_move_stage(&mut game, me, 1, 0);
+    let deck_before = game.state.player1.main_deck.cards.len();
+
+    fire_trigger(&mut game, me, AbilityTrigger::Debut, "登場");
+    let seen = game.drain_choices();
+    assert!(
+        seen.iter().all(|k| *k == "SelectAutoAbility"),
+        "unexpected prompt kinds: {seen:?}"
+    );
+    assert_eq!(
+        deck_before - game.state.player1.main_deck.cards.len(),
+        0,
+        "self-move alone must not satisfy the other-member draw clause"
+    );
+}
+
+#[test]
+fn sp_sd2_003_self_move_draws_bonus_card() {
+    let mut game = game();
+    const CHISATO_SD2: &str = "PL!SP-sd2-003-SD2";
+    let me = game.id(CHISATO_SD2);
+    game.assert_card_identity(me, CHISATO_SD2);
+    game.state.player1.stage.stage = [-1, me, -1];
+
+    manually_move_stage(&mut game, me, 1, 0);
+    let deck_before = game.state.player1.main_deck.cards.len();
+
+    fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    let seen = game.drain_choices();
+    assert!(
+        seen.iter().all(|k| *k == "SelectAutoAbility"),
+        "unexpected prompt kinds: {seen:?}"
+    );
+    assert_eq!(
+        deck_before - game.state.player1.main_deck.cards.len(),
+        2,
+        "「このメンバーが移動している場合」: base draw + bonus draw"
+    );
+}
+
+#[test]
+fn sp_sd2_003_other_member_move_does_not_draw_bonus() {
+    let mut game = game();
+    const CHISATO_SD2: &str = "PL!SP-sd2-003-SD2";
+    let me = game.id(CHISATO_SD2);
+    game.assert_card_identity(me, CHISATO_SD2);
+    let other = game.id("PL!-sd1-010-SD");
+    game.state.player1.stage.stage = [other, me, -1];
+
+    // Only the OTHER member moved; Chisato herself stayed put.
+    manually_move_stage(&mut game, other, 0, 2);
+    let deck_before = game.state.player1.main_deck.cards.len();
+
+    fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    let seen = game.drain_choices();
+    assert!(
+        seen.iter().all(|k| *k == "SelectAutoAbility"),
+        "unexpected prompt kinds: {seen:?}"
+    );
+    assert_eq!(
+        deck_before - game.state.player1.main_deck.cards.len(),
+        1,
+        "another member's move must not satisfy the self-subject bonus draw"
     );
 }
 
