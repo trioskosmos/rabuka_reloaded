@@ -185,7 +185,9 @@ fn vivid_world_all_heart_colors_present() {
     h.hearts.insert(HeartColor::Heart00, 20);
     game.state.player1.stage_hearts = Some(h);
 
-    game.state.revealed_cards.extend([y1, y2, y3, y4, y5]);
+    for cid in [y1, y2, y3, y4, y5] {
+        game.state.push_revealed_card(cid, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    }
 
     game.state.current_phase = Phase::LiveVictoryDetermination;
     TurnEngine::trigger_live_success_abilities(&mut game.state, "p1");
@@ -217,7 +219,9 @@ fn vivid_world_missing_heart_color() {
     h.hearts.insert(HeartColor::Heart00, 20);
     game.state.player1.stage_hearts = Some(h);
 
-    game.state.revealed_cards.extend([y1, y2, y3]);
+    for cid in [y1, y2, y3] {
+        game.state.push_revealed_card(cid, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    }
 
     game.state.current_phase = Phase::LiveVictoryDetermination;
     TurnEngine::trigger_live_success_abilities(&mut game.state, "p1");
@@ -253,7 +257,9 @@ fn vivid_world_half_nijigasaki_half_other() {
 
     // ALL cards collectively cover heart01–heart06, but the non-虹ヶ咲 card
     // supplying heart06 must be filtered out by the group check.
-    game.state.revealed_cards.extend([y1, y2, y3, n1]);
+    for cid in [y1, y2, y3, n1] {
+        game.state.push_revealed_card(cid, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    }
 
     game.state.current_phase = Phase::LiveVictoryDetermination;
     TurnEngine::trigger_live_success_abilities(&mut game.state, "p1");

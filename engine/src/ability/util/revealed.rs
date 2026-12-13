@@ -10,9 +10,10 @@ use alloc::vec::Vec;
 /// Reveals are stored once on the [`GameState`](crate::game_state::GameState) because a single yell can reveal
 /// cards for either player; the owner travels beside them in `revealed_card_meta`.
 /// `wanted_seat` of `None` means the clause did not scope by player, so every
-/// reveal is returned. An index whose owner is unrecorded is **kept**: fixtures
-/// and a few legacy paths fill `revealed_cards` directly, and dropping those
-/// cards would silently zero every count instead of failing loudly.
+/// reveal is returned. An index whose owner is unrecorded is **dropped**
+/// when scoped (fail-closed): it counts for neither seat rather than
+/// leaking into both. Producers record owners via `push_revealed_card`;
+/// the `[REVEALED_OWNER_FALLBACK]` trace below names any that slip through.
 ///
 /// This is the single owner-filtering policy for reveals — the condition side
 /// (`ConditionContext::revealed_cards_scoped_to`) delegates here rather than
@@ -54,6 +55,12 @@ pub(crate) fn revealed_cards_for_seat(
                 gs.revealed_card_meta.get(*index).and_then(|m| m.owner),
             ) {
                 (Some(want), Some(owner)) => owner == want,
+                // Fail-closed (E11 residual closed): an unrecorded owner
+                // counts for NEITHER seat when scoped. The old keep made
+                // opponent reveals leak into own-seat counts; producers
+                // record owners via push_revealed_card (target_player_index
+                // now yields None only for genuinely unresolvable masters).
+                (Some(_), None) => false,
                 _ => true,
             }
         })
@@ -89,8 +96,14 @@ fn extend_owned_segment(
 ) {
     for (index, &card_id) in cards.iter().enumerate() {
         match (wanted_seat, owners.get(index).copied().flatten()) {
-            (Some(want), Some(owner)) if owner != want => continue,
-            _ => out.push(card_id),
+            (Some(want), Some(owner)) => {
+                if owner == want {
+                    out.push(card_id);
+                }
+            }
+            // Unrecorded owner: fail closed (see revealed_cards_for_seat).
+            (Some(_), None) => {}
+            (None, _) => out.push(card_id),
         }
     }
 }

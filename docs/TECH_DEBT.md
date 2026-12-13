@@ -1131,6 +1131,18 @@ that session's; left alone after dedupe.
   P8 staff-or-retire decision, Q60 decline semantics (no prompt exists
   for single autos; engine auto-resolves mandatorily — matches ruling
   for non-turn-1 autos by construction).
+- **2026-12-13, Batch D30 (E11 revealed-owner fail-closed)**:
+  `revealed_cards_for_seat` + snapshot `extend_owned_segment` now DROP
+  unrecorded-owner reveals when seat-scoped (was: kept for both seats,
+  leaking opponent reveals into own-seat counts). Census first: zero
+  direct pool seeds remain in tests (T7 door migration complete) and
+  the one src restore site carries metas in parallel. Test seeds migrated
+  to the push door (extend/push sites in 6 files found via the flip's
+  8 failures — split-line seeds the first census pattern missed).
+  Suite: 6078 passed / 0 failed (full run, private target dir, jobs=2).
+  Remaining genuinely-open: P8 staff-or-retire
+  decision (user call), parser exact-gate leftovers (shape-defining
+  phrases kept deliberately).
   Remaining: E1 field deletion (tracking.rs still foreign-modified),
   P8 decision.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:

@@ -106,9 +106,13 @@ fn empty_energy_deck_skips_revealed_live_placement_pl_s_pb1_007_r() {
 
     let hanamaru = game.id("PL!S-pb1-007-R");
     game.add_to_stage(MemberArea::Center, hanamaru);
-    game.state
-        .revealed_cards
-        .push(game.id("PL!-sd1-019-SD"));
+    game.state.push_revealed_card(
+        game.id("PL!-sd1-019-SD"),
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
 
     let zone_before = game.state.player1.energy_zone.cards.len();
     fire_trigger(

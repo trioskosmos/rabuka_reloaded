@@ -124,9 +124,15 @@ fn ruby_live_success_requires_one_revealed_card_to_match_every_filter() {
     let aqours_without_score_icon = game.id(AQOURS_NO_SCORE_ICON_LIVE);
     let non_aqours_with_score_icon = game.id(NON_AQOURS_SCORE_ICON_LIVE);
     game.state.player1.stage.stage[1] = ruby;
-    game.state
-        .revealed_cards
-        .extend([aqours_without_score_icon, non_aqours_with_score_icon]);
+    for cid in [aqours_without_score_icon, non_aqours_with_score_icon] {
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
+    }
 
     fire_ruby_live_success(&mut game, live_card);
 

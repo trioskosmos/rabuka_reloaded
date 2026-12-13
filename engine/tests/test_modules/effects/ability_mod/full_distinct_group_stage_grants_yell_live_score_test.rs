@@ -576,9 +576,15 @@ fn three_live_cards_plus_two() {
     game.state.player1.live_card_zone.cards.push(live_card);
     game.state.recalculate_constants();
 
-    game.state
-        .revealed_cards
-        .extend([live_card, live_card, live_card]);
+    for _ in 0..3 {
+        game.state.push_revealed_card(
+            live_card,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
+    }
     assert!(evaluate_delayed_mari(&mut game, mari));
 
     assert_eq!(

@@ -49,7 +49,15 @@ fn snow_halation_grant_then_six_orange_reveals_score_plus2() {
         .iter()
         .map(|no| game.id(no))
         .collect();
-    game.state.revealed_cards.extend(ids.iter().copied());
+    for &cid in &ids {
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
+    }
 
     // ab#0 grants the orange blade heart to the qualifying reveals…
     fire_trigger(&mut game, snow, AbilityTrigger::LiveStart, "ライブ開始時");
@@ -70,7 +78,15 @@ fn snow_halation_five_orange_reveals_no_score() {
         .iter()
         .map(|no| game.id(no))
         .collect();
-    game.state.revealed_cards.extend(ids.iter().copied());
+    for &cid in &ids {
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
+    }
 
     fire_trigger(&mut game, snow, AbilityTrigger::LiveStart, "ライブ開始時");
     fire_trigger(&mut game, snow, AbilityTrigger::LiveSuccess, "ライブ成功時");
@@ -91,7 +107,15 @@ fn snow_halation_revealed_bladers_do_not_count_without_the_grant() {
         .iter()
         .map(|no| game.id(no))
         .collect();
-    game.state.revealed_cards.extend(ids.iter().copied());
+    for &cid in &ids {
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
+    }
 
     fire_trigger(&mut game, snow, AbilityTrigger::LiveStart, "ライブ開始時");
     fire_trigger(&mut game, snow, AbilityTrigger::LiveSuccess, "ライブ成功時");
@@ -111,7 +135,15 @@ fn three_distinct_heart_colors_among_reveals_score_plus1() {
         .iter()
         .map(|no| game.id(no))
         .collect();
-    game.state.revealed_cards.extend(ids.iter().copied());
+    for &cid in &ids {
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
+    }
 
     fire_trigger(&mut game, rainbow, AbilityTrigger::LiveSuccess, "ライブ成功時");
 
@@ -129,7 +161,15 @@ fn two_distinct_heart_colors_among_reveals_no_score() {
         .iter()
         .map(|no| game.id(no))
         .collect();
-    game.state.revealed_cards.extend(ids.iter().copied());
+    for &cid in &ids {
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
+    }
 
     fire_trigger(&mut game, rainbow, AbilityTrigger::LiveSuccess, "ライブ成功時");
 
@@ -147,7 +187,15 @@ fn two_non_blade_members_among_reveals_score_plus1() {
         .iter()
         .map(|no| game.id(no))
         .collect();
-    game.state.revealed_cards.extend(ids.iter().copied());
+    for &cid in &ids {
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
+    }
 
     fire_trigger(&mut game, noblade, AbilityTrigger::LiveSuccess, "ライブ成功時");
 
@@ -166,7 +214,15 @@ fn one_non_blade_member_among_reveals_no_score() {
         .iter()
         .map(|no| game.id(no))
         .collect();
-    game.state.revealed_cards.extend(ids.iter().copied());
+    for &cid in &ids {
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
+    }
 
     fire_trigger(&mut game, noblade, AbilityTrigger::LiveSuccess, "ライブ成功時");
 

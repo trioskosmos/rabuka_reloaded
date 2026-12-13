@@ -18,9 +18,13 @@ fn pl_sp_bp5_023_l_live_success_two_success_cards_and_revealed_score_live_grant_
         game.state.player1.success_live_card_zone.cards.push(s);
     }
     game.state.clear_revealed_cards();
-    game.state
-        .revealed_cards
-        .push(game.new_id("PL!SP-bp1-023-L"));
+    game.state.push_revealed_card(
+        game.new_id("PL!SP-bp1-023-L"),
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
 
     // PL!SP-bp1-023-L and the live's own PL!SP-bp5-023-L differ only by a
     // transposed bp number, so pin both before relying on either.
@@ -52,9 +56,13 @@ fn pl_sp_bp5_023_l_live_success_single_success_card_grants_no_score() {
     let s = game.new_id("PL!-sd1-019-SD");
     game.state.player1.success_live_card_zone.cards.push(s);
     game.state.clear_revealed_cards();
-    game.state
-        .revealed_cards
-        .push(game.new_id("PL!SP-bp1-023-L"));
+    game.state.push_revealed_card(
+        game.new_id("PL!SP-bp1-023-L"),
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
 

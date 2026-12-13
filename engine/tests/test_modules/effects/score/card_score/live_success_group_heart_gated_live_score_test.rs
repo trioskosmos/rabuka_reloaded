@@ -14,7 +14,15 @@ fn setup_live_success(game: &mut TestGame, revealed: &[i16]) -> i16 {
     stage_hearts.hearts.insert(HeartColor::Heart00, 10);
     game.state.player1.stage_hearts = Some(stage_hearts);
     game.state.player1.live_card_zone.cards.push(live);
-    game.state.revealed_cards.extend_from_slice(revealed);
+    for &cid in revealed {
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
+    }
     game.state.current_phase = Phase::LiveVictoryDetermination;
     // The wildcard hearts, the zoned live card and the phase above are what OPEN
     // the ライブ成功時 window both tests dispatch through. Asserted here, once, so

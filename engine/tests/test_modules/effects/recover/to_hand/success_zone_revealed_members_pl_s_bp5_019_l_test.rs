@@ -59,7 +59,15 @@ fn p2_success_zone_gate_allows_partial_own_revealed_member_retrieval() {
     let member_a = game.new_id("PL!N-sd1-006-P");
     let member_b = game.new_id("PL!N-bp1-009-R");
     let non_member = game.new_id("PL!-sd1-019-SD");
-    game.state.revealed_cards.extend([member_a, non_member, member_b]);
+    for cid in [member_a, non_member, member_b] {
+        game.state.push_revealed_card(
+            cid,
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
+    }
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     assert!(game.has_pending_choice());

@@ -47,9 +47,13 @@ fn pl_sp_pr_018_pr_six_liella_reveals_add_no_energy() {
     let zone_before = game.state.player1.energy_zone.cards.len();
     game.state.clear_revealed_cards();
     for _ in 0..6 {
-        game.state
-            .revealed_cards
-            .push(game.new_id("PL!SP-bp1-026-L"));
+        game.state.push_revealed_card(
+            game.new_id("PL!SP-bp1-026-L"),
+            None,
+            false,
+            Some(0),
+            rabuka_engine::game_state::RevealType::Yell,
+        );
     }
     fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
     let mut guard = 0;
