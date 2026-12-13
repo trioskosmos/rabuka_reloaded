@@ -1,7 +1,6 @@
 /// Batch 9 — more 1-QA cards with engine behavior
 /// @covers PL!SP-bp1-024 trigger = ライブ成功時
 use crate::helpers::*;
-use rabuka_engine::card::HeartColor;
 /// PL!-pb1-030-L (Cutie Panther) Q36: LiveStart — reduce required hearts
 /// if wait members on stage.
 #[test]
@@ -80,21 +79,6 @@ fn cutie_panther_live_start_no_wait_opponent_no_reduction() {
         game.state.mods.get_need_heart_modifier(cutie, HeartColor::Heart00),
         0,
         "no waited opponent member → no heart00 reduction"
-    );
-}
-
-/// PL!-pb1-031-L (輝夜の城で踊りたい)
-/// ライブ成功時: 手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、
-/// 『μ's』のメンバーカードを1枚手札に加える。
-/// Test: During LiveSuccess, cheer-revealed μ's member card can be recovered.
-#[test]
-fn kaguya_live_success_recover() {
-    let db = load_real_database();
-    let kaguya = db.get_card_id("PL!-pb1-031-L").expect("Card exists");
-    let kaguya_card = db.get_card(kaguya).expect("Kaguya card exists");
-    assert!(
-        !kaguya_card.abilities.is_empty(),
-        "Card should have abilities"
     );
 }
 

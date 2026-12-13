@@ -91,7 +91,6 @@ _KNOWN_ACTIONS = {
     "activation_restriction",
     "all_blade_timing",
     "shuffle",
-    "custom",
     # Special / internal
     "conditional_optional",
     "set_card_identity_all_regions",

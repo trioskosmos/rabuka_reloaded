@@ -1,10 +1,13 @@
 //! Tail of `parser_issues_e2e_test.rs` (T6 split): issues 9–17 (Izumi debut,
-//! Dream with You, Fanfare, Kurage/Yasuki/Ticket existence, Hanamaru cost
-//! comparison, Suzu cost bonus). Assertions unchanged; head helpers
+//! Dream with You, Fanfare, Hanamaru cost comparison, Suzu cost bonus).
+//! The former Kurage/Ticket existence-only fns were deleted (D14): both
+//! cards are driven behaviourally in the reyell both-orders tests.
+//! assertions unchanged for the rest; head helpers
 //! (`advance_*` pair + local `fill_decks` variant) duplicated.
 //! `pay_rina_optional_cost`/`distinct_note_colors` are head-only, not needed here.
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
+use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
@@ -315,57 +318,86 @@ fn issue11_fanfare_few_cards_no_blade() {
 }
 
 // ====================================================================
-// Issue 13: PL!HS-bp6-027-L (月夜見海月)
-// ====================================================================
-// Auto (1/turn): when yell, discard up to 3 蓮ノ空 from revealed → extra yell.
-// Parser fix: perform_yell action type.
-// Hard to gameplay (needs yell). Verify ability fires without crash.
-// ====================================================================
-
-#[test]
-fn issue13_kurage_card_exists() {
-    let db = load_real_database();
-    let card = db
-        .get_card_by_no("PL!HS-bp6-027-L")
-        .expect("13: card must exist");
-    assert_eq!(card.name, "月夜見海月", "13: name mismatch");
-    assert!(card.is_live(), "13: must be live card");
-}
-
-// ====================================================================
 // Issue 14: PL!S-bp6-024-L (コワレヤスキ)
 // ====================================================================
 // LiveSuccess: opponent loses all surplus hearts. If lost 2+ → score +1.
-// Parser fix: delta: true on surplus heart condition.
-// Hard to gameplay (needs LiveSuccess + surplus hearts). Verify no crash.
+// Driven through the real resolver: seed the opponent surplus counter
+// (the snapshot-less fallback execute_gain_surplus_heart reads), fire
+// LiveSuccess, assert the surplus is consumed and the score lands.
 // ====================================================================
 
 #[test]
-fn issue14_koware_yasuki_card_exists() {
+fn issue14_koware_yasuki_opponent_surplus_loss_scores_one() {
     let db = load_real_database();
-    let card = db
-        .get_card_by_no("PL!S-bp6-024-L")
-        .expect("14: card must exist");
-    assert_eq!(card.name, "コワレヤスキ", "14: name mismatch");
-    assert!(card.is_live(), "14: must be live card");
+    let mut game = TestGame::new(db);
+    let koware = game.id("PL!S-bp6-024-L");
+    game.assert_card_identity(koware, "PL!S-bp6-024-L");
+    game.state.player1.hand.cards.push(koware);
+    fill_decks(&mut game);
+
+    // Opponent (P2) surplus: 3 hearts beyond their live requirement.
+    game.state.opponent_live_surplus_count = 3;
+
+    fire_trigger(
+        &mut game,
+        koware,
+        AbilityTrigger::LiveSuccess,
+        "ライブ成功時",
+    );
+    let seen = game.drain_choices();
+    assert!(
+        seen.iter().all(|k| *k == "SelectAutoAbility"),
+        "unexpected prompt kinds: {seen:?}"
+    );
+
+    assert_eq!(
+        game.state.opponent_live_surplus_count, 0,
+        "all surplus hearts lost"
+    );
+    assert_eq!(
+        game.state.mods.last_surplus_loss_count, 3,
+        "delta recorded for the followup condition"
+    );
+    assert_eq!(
+        game.state.mods.get_score_modifier(koware),
+        1,
+        "2+ surplus hearts lost → +1 score"
+    );
 }
 
-// ====================================================================
-// Issue 15: PL!S-bp6-021-L (MIRAI TICKET)
-// ====================================================================
-// Auto (1/turn): when yell, discard Aqours without blade heart → extra yell.
-// Parser fix: perform_yell with per_unit_count, per_unit_source, max_repeats.
-// ====================================================================
-
 #[test]
-fn issue15_mirai_ticket_card_exists() {
+fn issue14_koware_yasuki_single_surplus_loss_no_score() {
     let db = load_real_database();
-    let card = db
-        .get_card_by_no("PL!S-bp6-021-L")
-        .expect("15: card must exist");
-    assert_eq!(card.name, "MIRAI TICKET", "15: name mismatch");
-    assert!(card.is_live(), "15: must be live card");
-    assert!(!card.abilities.is_empty(), "15: must have abilities");
+    let mut game = TestGame::new(db);
+    let koware = game.id("PL!S-bp6-024-L");
+    game.assert_card_identity(koware, "PL!S-bp6-024-L");
+    game.state.player1.hand.cards.push(koware);
+    fill_decks(&mut game);
+
+    game.state.opponent_live_surplus_count = 1;
+
+    fire_trigger(
+        &mut game,
+        koware,
+        AbilityTrigger::LiveSuccess,
+        "ライブ成功時",
+    );
+    let seen = game.drain_choices();
+    assert!(
+        seen.iter().all(|k| *k == "SelectAutoAbility"),
+        "unexpected prompt kinds: {seen:?}"
+    );
+
+    assert_eq!(
+        game.state.opponent_live_surplus_count, 0,
+        "the single surplus heart is still lost"
+    );
+    assert_eq!(game.state.mods.last_surplus_loss_count, 1);
+    assert_eq!(
+        game.state.mods.get_score_modifier(koware),
+        0,
+        "only 1 lost → no +1 score"
+    );
 }
 
 // ====================================================================

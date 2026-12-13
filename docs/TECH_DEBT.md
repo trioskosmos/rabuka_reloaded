@@ -945,3 +945,20 @@ that session's; left alone after dedupe.
   redundant existence tests (behavioural siblings exist — kaguya dup,
   parser-e2e issue13-15 trio, you_bp3_005 verdict-only, maki/hanamaru
   parse pins) + parser `custom` hard-fail guard.
+- **2026-12-13, Batch D14 (Tier-A redundancies + parser custom gate)**:
+  Deleted existence-only fns whose cards are driven behaviourally
+  elsewhere (verified per card): kaguya duplicate (sibling drives the
+  real LiveSuccess recovery), parser-e2e issue13/15 (Mitsuki/MIRAI
+  TICKET driven in reyell both-orders tests), and the whole
+  `live_success_compare_revealed_draw_test.rs` (Maki/Hanamaru parse pins +
+  You verdict-only fn — all superseded by behavioural siblings:
+  q301-crossroads, success-zone stage-cost, and the completed
+  differential test). Issue14 Koware was NOT redundant (its LiveSuccess
+  surplus effect had no behavioural test): replaced with two driven
+  tests (opponent surplus 3→lost+score+1; surplus 1→lost, no score).
+  Parser: `custom` removed from `_KNOWN_ACTIONS`; extraction now
+  hard-fails on any untyped `custom` action node post-normalize
+  (validate-only run verified: 0 nodes in current corpus). Suite: 6071
+  passed / 0 failed (full run, private target dir — shared dir was
+  corrupted by concurrent-session build races, E0786). Next: D15 E1
+  movement-source legs (pool extraction + tm-empty gate + leg tags).

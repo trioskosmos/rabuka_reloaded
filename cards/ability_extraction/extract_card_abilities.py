@@ -575,6 +575,35 @@ def main():
         sys.exit(1)
     print("Clause linter: 0 printed-clause/IR mismatches; 0 new residual qualifiers.")
 
+    # Custom-action gate: an untyped clause must fail extraction, not ship
+    # as a silent in-game no-op (the engine's Custom arm logs and does
+    # nothing; "custom" is no longer whitelisted by the validator either).
+    def _find_custom(node, trail=""):
+        hits = []
+        if isinstance(node, dict):
+            if node.get("action") == "custom":
+                hits.append(trail)
+            for k, v in node.items():
+                hits.extend(_find_custom(v, f"{trail}/{k}"))
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                hits.extend(_find_custom(v, f"{trail}[{i}]"))
+        return hits
+
+    custom_hits = []
+    for _i, _ab in enumerate(result["unique_abilities"]):
+        for _trail in _find_custom(_ab):
+            custom_hits.append(f"idx {_i} {_ab.get('cards')}{_trail}")
+    if custom_hits:
+        print(
+            f"CUSTOM GATE: {len(custom_hits)} untyped (custom) action node(s) "
+            "— hard failure (add a parser handler for the clause shape):"
+        )
+        for h in custom_hits:
+            print(f"  {h}")
+        sys.exit(1)
+    print("Custom gate: 0 untyped action nodes.")
+
     if not args.validate_only:
         # newline="\n" (P12): without it, Windows text mode rewrites every
         # \n json.dump emits to CRLF; gitattributes normalizes on commit, but
