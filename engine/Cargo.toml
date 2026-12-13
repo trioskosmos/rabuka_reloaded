@@ -71,6 +71,19 @@ strip = "symbols"
 # deps at `opt-level = 3`, `panic = "abort"`, stripped symbols).
 # Build only the arena binary with:
 #   cargo test --profile arena --no-run --bin bot_arena
+#
+# Profile choice (2026-12-14, after the all-targets build trap):
+#   dev     — `cargo test` suite (opt-0, fast compile; the only compile gate)
+#   arena   — bot iteration: single binaries via
+#             `cargo run --profile arena --bin bot_arena/sim_bench -- ...`
+#             (units=64 builds in minutes; numbers NOT comparable to the
+#             recorded release baselines — say which profile produced a number)
+#   release — canonical baselines + shipped binaries (units=1 + ThinLTO,
+#             measured +5.6% aps; NEVER build all targets just for one bench
+#             binary — `cargo run --release --bin sim_bench` builds only it)
+# A `cargo test --release --no-run` (all targets) takes ~10x a single-bin
+# build: lib + run_all harness + ~28 serial ThinLTO links. Reserve it for
+# when every binary actually changed.
 [profile.arena]
 inherits = "release"
 opt-level = 2
@@ -96,7 +109,14 @@ cfg-if = "1"
 # Tuned f32 GEMM for the policy net's forward pass. The hand-rolled scalar
 # loops in neural.rs could not auto-vectorise (FP reduction reassociation),
 # and profiling showed the net forward at 40%+ of collector game time.
-matrixmultiply = "0.3"
+#
+# Optional on purpose: it is only reachable from `bot::neural`, which is
+# host-only, but a non-optional dependency is built for *every* target. It has
+# no `no_std`/thumbv4t support, so leaving it unconditional broke the GBA (and
+# would break DS/PSP) with 50 errors before a single line of port code was
+# reached. The `neural` feature carries it, and no console feature set enables
+# that.
+matrixmultiply = { version = "0.3", optional = true }
 miniz_oxide = { version = "0.7", default-features = false, features = ["with-alloc"] }
 log = { version = "=0.4.22", default-features = false }
 env_logger = { version = "0.11", optional = true }
@@ -119,7 +139,7 @@ rmp-serde = { version = "=1.3.1", optional = true }
 criterion = { version = "0.5", optional = true }
 inferno = { version = "0.12", optional = true }
 [features]
-default = ["env_logger", "debug_conditions", "rand", "rmp-serde", "bytecode_abilities", "compact_card_data", "serde_support", "fast_alloc"]
+default = ["env_logger", "debug_conditions", "rand", "rmp-serde", "bytecode_abilities", "compact_card_data", "serde_support", "neural"]
 debug_conditions = []
 # JSON-path ability decode (serde)  Eused only by the bytecode↔JSON deep-compare
 # oracle. Off for ds/no_std targets so the serde decode system is not compiled.
@@ -140,14 +160,25 @@ profiling = ["dep:criterion", "dep:inferno"]
 headless = []
 # Alloc tracker: counts every malloc/free, reports via RABUKA_ALLOC_TRACK env var
 alloc_tracker = []
+# Policy-net inference (bot::neural). Pulls in matrixmultiply, which is host
+# only; console targets build with default-features = false and never enable
+# this, so the GEMM dependency is not built for them at all.
+neural = ["dep:matrixmultiply"]
 # Pooling global allocator for short-lived small allocations. OFF by default.
-# It works and it is correct (full suite green, and the only bug it had  Ea
-# headerless block returned to the system under the caller's smaller Layout  E# is fixed), but on the current tree it is worth only ~1.5% actions-per-second
-# over the system allocator, with overlapping run-to-run spread. That is not
-# worth a hand-written global allocator, which is the highest blast-radius code
-# in a program and the last thing to want on the 3DS/wasm/PSP builds. Kept
-# behind the flag so the A/B can be repeated when the allocation count moves
-# again; re-measure before believing it.
+# It is worth only ~1.5% actions-per-second over the system allocator, with
+# overlapping run-to-run spread — not enough to justify a hand-written global
+# allocator, which is the highest blast-radius code in a program and the last
+# thing to want on the 3DS/wasm/PSP builds.
+#
+# It is also currently BROKEN for any multi-threaded host: `free_lists()`
+# initialises its thread-local through `Box::new`, and that allocation re-enters
+# the global allocator while the TLS cell is still being initialised, so the
+# first allocation on a *new* thread recurses until the stack dies. The symptom
+# is a bare "thread 'main' has overflowed its stack" the moment any thread is
+# spawned — including std's own thread-creation path — which points nowhere near
+# the allocator. Fixing it means making the per-thread state allocation-free
+# (a static array indexed by slot, or a Cell<FreeLists> with no Box). Until
+# then this stays off and is only enabled deliberately for A/B measurement.
 fast_alloc = []
 # Generic no_std flag  Eused in cfg gates so ports don't touch engine source
 no_std = []
@@ -371,4 +402,14 @@ test = false
 [[bin]]
 name = "value_train"
 path = "src/bin/value_train.rs"
+test = false
+
+[[bin]]
+name = "llcg_bridge"
+path = "src/bin/llcg_bridge.rs"
+test = false
+
+[[bin]]
+name = "regret_miner"
+path = "src/bin/regret_miner.rs"
 test = false
