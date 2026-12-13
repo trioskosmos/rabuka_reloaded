@@ -1036,7 +1036,18 @@ impl<'a> ConditionContext<'a> {
                 };
                 (pce_match || tm_match) && self.moved_cards_match_cost_limit(condition)
             }
-            "notmoved" => true,
+            "has_moved" => {
+                self.evaluate_has_moved(condition, player)
+                    && self.moved_cards_match_cost_limit(condition)
+            }
+            // Same semantics as the temporal (this_turn) twin in state.rs:
+            // the activating card itself has not moved this turn. Was an
+            // unconditional `true` for the "notmoved" spelling and fell
+            // through to the occupancy fallback for "not_moved".
+            "not_moved" | "notmoved" => match self.activating_card_id {
+                Some(cid) => !self.game_state.has_card_moved_this_turn(cid),
+                None => true,
+            },
             "live_success" => self.game_state.live_success_triggered_this_turn,
             "baton_touch" => self.evaluate_baton_touch_condition(
                 condition,
@@ -1247,7 +1258,12 @@ impl<'a> ConditionContext<'a> {
                 }
                 Some(Zone::Hand) => !player.hand.cards.is_empty(),
                 Some(Zone::Discard) => !player.waitroom.cards.is_empty(),
-                _ => true,
+                _ => {
+                    log::warn!(
+                        "[MOVEMENT_COND] unknown movement '{movement}' location '{location}' — failing closed"
+                    );
+                    false
+                }
             },
         }
     }

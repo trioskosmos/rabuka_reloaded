@@ -863,3 +863,25 @@ that session's; left alone after dedupe.
   split); Tier-S vacuous test rewrites (s9 tautology, cascade-smoke
   conditional, q39 smoke delete, s_bp2_021 disjunction, replacement
   trio); E1 movement legs (pool extraction + M1d gate).
+- **2026-12-13, Batch D10 (engine fail-open sweep, audit #2/#8/#9/#12/#13)**:
+  `compare_counts` now fails CLOSED on unknown operators (warn + false);
+  five duplicated fail-open sites routed through it (state-change cost
+  limit, required-hearts score filter, constant cost-reduction threshold,
+  heart-colour gate, ability-filter gate). Corpus probe first: only
+  known spellings reach count comparisons (`in`/`values` membership and
+  front-cost comparison already return earlier); full suite green proves
+  no live gate depended on the old default. Also: `energy_state="wait"`
+  arm implemented (was unconditional pass; unknown states fail closed);
+  position condition unknown spellings fail closed (+left/right aliases);
+  unhandled draw/shuffle sources now return `Err` (was silent Ok no-op;
+  corpus draws are deck-only, audited); DynamicCount owner resolved via
+  `locate_card` (was stage-contains/P1-default), centre-slot default and
+  unknown-reference silent-0 now warn + 0; movement dispatch gained
+  `has_moved`/`not_moved` standalone arms (were occupancy-fallback /
+  unconditional true) and unknown movement+location fails closed;
+  `execute_custom` parse-gap now logs at error; `Unsupported` conditions
+  now run field pre-dispatches before failing closed at dispatch.
+  Suite: 6049 passed / 0 failed (full run). Next: D11 has_moved subject
+  resolution (temporal exclude_self + standalone subject) with
+  distinguishing behavioural tests (Special Color centre-move vs
+  side-move; Chisato other-member-move draw).

@@ -29,15 +29,32 @@ pub fn compare_with_operator(operator: &str, actual: u8, expected: u8) -> Option
         "<" => Some(actual < expected),
         "=" | "==" | "exact" => Some(actual == expected),
         "!=" => Some(actual != expected),
+        // Corpus existence spelling (ability-filter 「いずれか」 gates):
+        // at least `expected` matches. Without this the fail-closed
+        // compare_counts policy broke every "any"-gated filter.
+        "any" => Some(actual >= expected),
         _ => None,
     }
 }
 
-/// `compare_with_operator` for counts, defaulting to ">=" and treating an
-/// unrecognised operator as met (a parser gap must not silently disable an
-/// ability).
+/// `compare_with_operator` for counts, defaulting to ">=" when no operator
+/// is carried. An UNRECOGNISED operator fails closed (false) with a warn:
+/// the old treat-unknown-as-met policy silently unlocked every gate using
+/// the misspelled operator (one parser rename became a free pass for a
+/// whole class of conditions). Corpus spellings route here only after the
+/// `values`-membership shapes (「いずれか」/score-in-set) return earlier in
+/// the comparison evaluator, so no live gate depends on the old default.
 pub fn compare_counts(operator: Option<&str>, actual: u8, expected: u8) -> bool {
-    compare_with_operator(operator.unwrap_or(">="), actual, expected).unwrap_or(true)
+    let op = operator.unwrap_or(">=");
+    match compare_with_operator(op, actual, expected) {
+        Some(met) => met,
+        None => {
+            log::warn!(
+                "[COMPARE] unknown operator '{op}' (actual={actual} expected={expected}) — failing closed"
+            );
+            false
+        }
+    }
 }
 
 pub fn remove_card_from_zone(

@@ -1,7 +1,7 @@
 //! Play-cost modification (E4 split from `util.rs` along its section
 //! headers; re-exported from `util` so paths are unchanged).
 
-use super::{card_matches_any_group, card_matches_group_str, compare_with_operator};
+use super::{card_matches_any_group, card_matches_group_str, compare_counts};
 use crate::ability::enums::{ActionType, Zone};
 use crate::card::CardDatabase;
 use crate::core::constants::CountCast;
@@ -483,9 +483,7 @@ fn cost_threshold_met(
     ) {
         (Some(threshold), Some(op)) => {
             let cost = effective_cost;
-            // An operator we do not know is a parser gap, not a threshold that
-            // failed, so it accepts rather than filtering the card out.
-            let met = compare_with_operator(op, cost, threshold).unwrap_or(true);
+            let met = compare_counts(Some(op), cost, threshold);
             if !met {
                 return false;
             }

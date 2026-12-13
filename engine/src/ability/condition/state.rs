@@ -518,7 +518,19 @@ impl<'a> ConditionContext<'a> {
         let player = self.resolve_condition_player(target);
         let result = match energy_state {
             "active" => player.energy_zone.active_count() > 0,
-            _ => true,
+            // Rest-state energy count is derived (total − active); the zone
+            // tracks only the active counter. Previously every non-"active"
+            // spelling — including "wait" — passed unconditionally.
+            "wait" => {
+                player.energy_zone.cards.len()
+                    > usize::from(player.energy_zone.active_count())
+            }
+            _ => {
+                log::warn!(
+                    "[ENERGY_STATE] unknown energy_state '{energy_state}' — failing closed"
+                );
+                false
+            }
         };
         log::debug!(
             "[ENERGY_STATE] target={} energy_state={} active_count={} total={} result={} activating={:?} self_player={:?}",
@@ -660,10 +672,7 @@ impl<'a> ConditionContext<'a> {
                             .get_cost_limit_operator()
                             .map(|o| o.as_str())
                             .unwrap_or("<=");
-                        // An operator we do not know is a parser gap, not a
-                        // cost that failed the limit, so it admits the card.
-                        crate::ability::util::compare_with_operator(op, card_cost, cl)
-                            .unwrap_or(true)
+                        crate::ability::util::compare_counts(Some(op), card_cost, cl)
                     });
                     if !cost_ok {
                         continue;

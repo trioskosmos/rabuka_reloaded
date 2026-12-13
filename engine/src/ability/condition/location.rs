@@ -1358,14 +1358,23 @@ impl<'a> ConditionContext<'a> {
         let player = self.resolve_condition_player(target);
         match position {
             "center" => player.stage.stage[1] != -1,
-            "left_side" => player.stage.stage[0] != -1,
-            "right_side" => player.stage.stage[2] != -1,
+            "left_side" | "left" => player.stage.stage[0] != -1,
+            "right_side" | "right" => player.stage.stage[2] != -1,
             "any" => {
                 player.stage.stage[0] != -1
                     || player.stage.stage[1] != -1
                     || player.stage.stage[2] != -1
             }
-            _ => true,
+            _ => {
+                // Previously passed unconditionally: a misspelled/absent
+                // position silently removed the slot gate. Corpus
+                // PositionCond spellings are canonical (audited), so an
+                // unknown value here is a parser gap — fail closed.
+                log::warn!(
+                    "[POSITION_COND] unknown position '{position}' — failing closed"
+                );
+                false
+            }
         }
     }
 

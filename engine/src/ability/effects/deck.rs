@@ -499,7 +499,11 @@ pub fn execute_draw(
                 }
             }
             _ => {
-                log::debug!("Draw from source '{}' not yet implemented", source);
+                // Previously a silent Ok no-op: the printed draw was lost
+                // and downstream 「ドローした枚数につき」 counts read 0.
+                // Surface the gap as an error instead (corpus draws are
+                // deck-sourced today — audited).
+                return Err(format!("draw: unsupported source '{source}'"));
             }
         }
         let drawn_now = util::get_zone_card_count(player, destination)
@@ -573,7 +577,11 @@ pub fn execute_draw(
         )
     }
 
-    pub(crate) fn execute_shuffle(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
+    pub(crate) fn execute_shuffle(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+    ) -> Result<(), String> {
         let target = effect.target_name();
         let source = effect.source_or(Zone::Deck.to_str());
         let player = gs.resolve_target_player_mut(target);
@@ -585,7 +593,9 @@ pub fn execute_draw(
                 crate::rng::shuffle_slice(&mut player.energy_deck.cards);
             }
             _ => {
-                log::debug!(target: "rabuka_engine::ability::effects::misc","Unknown shuffle zone: {}", source);
+                // Was a debug-logged silent no-op (rule log still claimed
+                // the shuffle happened). Surface it instead.
+                return Err(format!("shuffle: unsupported source '{source}'"));
             }
         }
         let pp = self.player_prefix(gs);
@@ -596,5 +606,6 @@ pub fn execute_draw(
                 .unwrap_or_default();
             gs.push_rule_log_fmt(format_args!("{} {}: [[log_shuffle]]", pp, act_name));
         }
+        Ok(())
     }
 }

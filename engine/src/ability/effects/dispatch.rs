@@ -177,10 +177,7 @@ pub fn execute_effect(
             Ok(())
         }
         ActionType::ModifyLimit => resolver.execute_modify_limit(gs, effect),
-        ActionType::Shuffle => {
-            resolver.execute_shuffle(gs, effect);
-            Ok(())
-        }
+        ActionType::Shuffle => resolver.execute_shuffle(gs, effect),
         ActionType::ReYell => {
             resolver.execute_re_yell(gs, effect);
             Ok(())
@@ -303,7 +300,14 @@ impl AbilityResolver {
         }
 
         // 3) Parse gap: the parser could not type this effect. Nothing to run.
-        log::debug!("Unhandled custom action (parser gap): {}", action_str);
+        // Error (not debug): a custom action is a whole clause silently
+        // doing nothing; it must be visible without RUST_LOG=debug.
+        log::error!(
+            "Unhandled custom action (parser gap) card={:?} action={}: {}",
+            gs.activating_card,
+            action_str,
+            effect.text
+        );
         if crate::core::runtime_flags::logging_enabled() {
             let pp = self.player_prefix(gs);
             let act_name = gs

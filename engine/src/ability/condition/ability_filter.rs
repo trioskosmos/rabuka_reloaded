@@ -167,10 +167,7 @@ impl<'a> ConditionContext<'a> {
             .count()
             .u8_count();
 
-        // An operator we do not know is a parser gap, not a count that fell
-        // short, so it falls back to ">=", which is what this gate defaulted to.
-        crate::ability::util::compare_with_operator(operator, match_count, count_needed)
-            .unwrap_or(match_count >= count_needed)
+        crate::ability::util::compare_counts(Some(operator), match_count, count_needed)
     }
 
 }

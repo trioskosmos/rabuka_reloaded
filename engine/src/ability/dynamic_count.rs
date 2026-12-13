@@ -143,9 +143,18 @@ impl GameState {
                 // かぎり、その差に等しい数…」 — CARD COUNT difference between the
                 // opponent's and the owner's success piles (owner resolved from the
                 // activating card so the semantics hold for either player's copy).
-                let own_is_p1 = match owner_card {
-                    Some(cid) => self.player1.stage.stage.contains(&cid),
-                    None => true,
+                // Owner via locate_card (any zone), not stage-only: the old
+                // stage-contains check misclassified off-stage owners as
+                // P2 and a missing owner as P1 — either way the difference
+                // could silently measure the wrong player's piles.
+                let own_is_p1 = match owner_card.and_then(|cid| self.locate_card(cid)) {
+                    Some((seat, _)) => seat == 0,
+                    None => {
+                        log::warn!(
+                            "[DYN_COUNT] success_pile_count_difference: owner unresolvable (activating={owner_card:?}) — counting 0"
+                        );
+                        return 0;
+                    }
                 };
                 let (own, other) = if own_is_p1 {
                     (&self.player1, &self.player2)
@@ -263,9 +272,17 @@ impl GameState {
             Some("energy_cards_under_this_member") => {
                 let player = self.resolve_target_player("self");
                 let activating_id = self.activating_card;
-                let pos = activating_id
+                // Previously defaulted to the CENTRE slot: an off-stage
+                // activating card silently counted the centre member's
+                // under-cards. Fail to 0 with a warn instead.
+                let Some(pos) = activating_id
                     .and_then(|c| player.stage.stage.iter().position(|&id| id == c))
-                    .unwrap_or(1);
+                else {
+                    log::warn!(
+                        "[DYN_COUNT] energy_cards_under_this_member: activating card {activating_id:?} not on stage — counting 0"
+                    );
+                    return 0;
+                };
                 let area = crate::ability::util::pos_to_area(pos);
                 player.stage.get_under_cards(area).len().u8_count()
             }
@@ -282,7 +299,10 @@ impl GameState {
             }
             _ => match dc.count_type.as_str() {
                 "revealed_cards" => self.revealed_count(),
-                _ => 0,
+                other => {
+                    log::warn!("[DYN_COUNT] unknown count_type '{other}' — counting 0");
+                    0
+                }
             },
         };
         if let Some(ref calculation) = dc.calculation {

@@ -458,10 +458,12 @@ impl<'a> ConditionContext<'a> {
     }
 
     pub fn evaluate_condition(&self, condition: &Condition) -> bool {
-        // Handle aggregate total with heart_colors — runs before type dispatch.
-        if matches!(condition, Condition::Unsupported { .. }) {
-            return false;
-        }
+        // NOTE: no Unsupported early-return here. The decoder's
+        // build_unsupported preserves every common field, and the
+        // field-based pre-dispatches below (no_heart_color_from_choice,
+        // changed_hearts_from_recolour, all_moved_heart_colors_included,
+        // aggregate total) can still evaluate such a condition correctly.
+        // Unsupported fails closed at its dispatch arm further down.
         if condition.get_no_heart_color_from_choice().unwrap_or(false) {
             return self.evaluate_no_heart_color_from_choice(condition);
         }
@@ -620,7 +622,12 @@ impl<'a> ConditionContext<'a> {
             Condition::StageMembersShareHeartColour { .. } => {
                 self.evaluate_stage_members_share_heart_colour(condition)
             }
-            Condition::Unsupported { .. } => false,
+            Condition::Unsupported { .. } => {
+                log::warn!(
+                    "[CONDITION] Unsupported condition kind reached dispatch — failing closed (field pre-dispatches above already ran)"
+                );
+                false
+            }
             Condition::Compound { .. } => {
                 // The decoder CAN produce top-level Compound (variant 0 →
                 // build_compound). The pre-dispatch above normally handles it,
@@ -739,10 +746,7 @@ impl<'a> ConditionContext<'a> {
             .count()
             .u8_count();
 
-        // An operator we do not know is a parser gap, not a threshold that
-        // failed: fall back to ">=", which is what this gate defaulted to.
-        crate::ability::util::compare_with_operator(operator, matching, count.u8_count())
-            .unwrap_or(matching >= count.u8_count())
+        crate::ability::util::compare_counts(Some(operator), matching, count.u8_count())
     }
 
     /// 「それらのメンバーが同じ色のハートを持つ場合」 — the stage members matching this
