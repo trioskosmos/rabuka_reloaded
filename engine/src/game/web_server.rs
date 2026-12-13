@@ -303,21 +303,21 @@ pub struct Room {
 impl Room {
     /// Resolve the room's stored policy name into a registry entry.
     ///
-    /// Deliberately total: an unrecognized name falls back to v7 rather than
+    /// Deliberately total: an unrecognized name falls back to v15 rather than
     /// erroring. This string arrives from a browser dropdown, and a stale tab
     /// or a typo should still produce a playable game — the alternative is a
     /// room that refuses to start, which is a far worse failure than playing
-    /// the default opponent.
+    /// the default opponent. v15 matches the web UI's selected default.
     pub fn ai_policy_kind(&self) -> crate::bot::registry::BotKind {
         let name = self.ai_policy.trim();
         if name.is_empty() {
-            return crate::bot::registry::BotKind::V7;
+            return crate::bot::registry::BotKind::V15;
         }
         if crate::bot::registry::BotKind::ALL.contains(&name) {
             crate::bot::registry::BotKind::parse(name)
         } else {
-            log::warn!("unknown ai_policy {:?}, falling back to v7", self.ai_policy);
-            crate::bot::registry::BotKind::V7
+            log::warn!("unknown ai_policy {:?}, falling back to v15", self.ai_policy);
+            crate::bot::registry::BotKind::V15
         }
     }
 }
@@ -575,6 +575,8 @@ pub struct AppState {
     pub frame_counter: Arc<Mutex<u64>>,
 
     pub frame_history: Arc<Mutex<Vec<FrameSnapshot>>>,
+
+    pub review_log: Arc<Mutex<Vec<crate::bot::solver::analyze::MoveReviewEntry>>>,
 
     pub cached_actions: Arc<Mutex<Vec<ActionIndex>>>,
 
@@ -1395,9 +1397,9 @@ pub async fn execute_action(
                             )
                         })
                     })
-                    .unwrap_or((false, false, crate::bot::registry::BotKind::V7))
+                    .unwrap_or((false, false, crate::bot::registry::BotKind::V15))
                 })
-                .unwrap_or((false, false, crate::bot::registry::BotKind::V7));
+                .unwrap_or((false, false, crate::bot::registry::BotKind::V15));
 
             // VS AI rooms: play the AI's replies inline so one request
             // covers the full exchange — no per-move round trips, no
@@ -1426,6 +1428,23 @@ pub async fn execute_action(
 
             // Release write lock before building display
             drop(game_state);
+
+            // Quackle-style move review: grade non-PvP human moves against v15
+            // (after releasing the write lock so gameplay stays non-blocking).
+            if !is_pvp || room_is_ai {
+                let next_move_no = lock_recover(&data.review_log).len() + 1;
+                if let Some(entry) = crate::bot::solver::analyze::grade_move(
+                    &snapshot,
+                    &action_type,
+                    req.card_id,
+                    req.stage_area.as_deref(),
+                    req.use_baton_touch,
+                    next_move_no,
+                ) {
+                    let mut log = lock_recover(&data.review_log);
+                    log.push(entry);
+                }
+            }
 
             // Notify SSE clients that state changed. All room modes notify
             // (undo/redo/exec_code/set_deck already do); the pvp-only gate
@@ -1685,6 +1704,7 @@ async fn undo(data: web::Data<AppState>, req: actix_web::HttpRequest) -> impl Re
         Ok(s) => s,
         Err(e) => return e,
     };
+    lock_recover(&data.review_log).pop();
     let gs_arc = resolve_game_state_arc(&data, &req);
     let mut game_state = lock_state!(gs_arc, write);
     let is_pvp = pvp_mode_for_room(&data, undo_room_id.as_deref());
@@ -2154,14 +2174,28 @@ fn conditions_on_card(card: &Card) -> Vec<(usize, &'static str, Arc<crate::card:
     found
 }
 
-/// Read-only Stockfish-style `v15` move evaluation for the current position.
-async fn bot_eval(data: web::Data<AppState>) -> impl Responder {
+/// Read-only Quackle/Stockfish-style `v15` move evaluation for the current position.
+async fn bot_eval(data: web::Data<AppState>, http_req: actix_web::HttpRequest) -> impl Responder {
+    let gs_arc = resolve_game_state_arc(&data, &http_req);
     let gs_clone = {
-        let game_state = lock_state!(data.game_state, read);
+        let game_state = lock_state!(gs_arc, read);
         game_state.sim_clone()
     };
     let analysis = crate::bot::solver::analyze::analyze_position(&gs_clone);
     HttpResponse::Ok().json(analysis)
+}
+
+/// Post-game / live blunder review summary for all graded moves in the current game.
+async fn bot_review(data: web::Data<AppState>) -> impl Responder {
+    let entries = lock_recover(&data.review_log).clone();
+    let summary = crate::bot::solver::analyze::summarize_review(&entries);
+    HttpResponse::Ok().json(summary)
+}
+
+/// Clear the move review log manually.
+async fn bot_review_clear(data: web::Data<AppState>) -> impl Responder {
+    lock_recover(&data.review_log).clear();
+    HttpResponse::Ok().json(serde_json::json!({ "ok": true }))
 }
 
 async fn debug_conditions(data: web::Data<AppState>) -> impl Responder {
@@ -2811,7 +2845,7 @@ pub async fn rooms_create(
         ai_policy: req
             .ai_policy
             .clone()
-            .unwrap_or_else(|| crate::bot::registry::BotKind::V7.name().to_string()),
+            .unwrap_or_else(|| crate::bot::registry::BotKind::V15.name().to_string()),
 
         created_at: now,
 
@@ -3413,6 +3447,7 @@ async fn init_game(
     lock_recover(&data.future).clear();
     *lock_recover(&data.frame_counter) = 0;
     lock_recover(&data.frame_history).clear();
+    lock_recover(&data.review_log).clear();
     let frame0 = FrameSnapshot::capture(
         &state_guard,
         0,
@@ -3715,6 +3750,7 @@ pub async fn run_web_server_with_ngrok(ngrok_authtoken: Option<String>) -> std::
         custom_energy_decks: Arc::new(Mutex::new(HashMap::default())),
         frame_counter: Arc::new(Mutex::new(0)),
         frame_history: Arc::new(Mutex::new(Vec::new())),
+        review_log: Arc::new(Mutex::new(Vec::new())),
         cached_actions: Arc::new(Mutex::new(Vec::new())),
         actions_dirty: Arc::new(Mutex::new(true)),
         room_broadcasts: Arc::new(Mutex::new(HashMap::default())),
@@ -3830,6 +3866,8 @@ pub async fn run_web_server_with_ngrok(ngrok_authtoken: Option<String>) -> std::
             .route("/api/debug/dump_frames", web::get().to(debug_dump_frames))
             .route("/api/debug/conditions", web::get().to(debug_conditions))
             .route("/api/bot/eval", web::get().to(bot_eval))
+            .route("/api/bot/review", web::get().to(bot_review))
+            .route("/api/bot/review/clear", web::post().to(bot_review_clear))
             .route("/api/export_game", web::get().to(export_game))
             .route("/api/import_game", web::post().to(import_game))
             .route("/api/get_decks", web::get().to(get_decks))

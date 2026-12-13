@@ -1146,6 +1146,18 @@ that session's; left alone after dedupe.
   phrases kept deliberately).
   Remaining: E1 field deletion (tracking.rs still foreign-modified),
   P8 decision.
+- **2026-12-13, Batch D31 (web wiring: v17/v18/v19 + server default)**:
+  Outside-ledger audit found the playable app lagging the engine: the
+  web UI dropdown stopped at v16 (v17/v18/v19 unexposed despite
+  registry entries) and web_server defaulted unknown/empty ai_policy
+  to BotKind::V7 at five sites. Dropdown now offers v19/v18/v17 above
+  v15 (v15 stays the selected interactive default); server fallbacks
+  unified on V15. Suite: 6077 passed / 0 failed (full run, private
+  target dir, jobs=1; includes analyze.rs index casts from the D27
+  widening). Next by leverage:
+  all-942-card random-draft conservation fuzzing in CI (currently an
+  8-game single-deck smoke), hot-path search speedups
+  (HOT_PATH_AUDIT.md), remaining-deck bot audits.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

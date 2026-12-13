@@ -600,6 +600,9 @@
                                  `vbr` is deliberately absent: it reads the opponent's
                                  hidden zones and is an evaluation tool, not a legal bot. -->
                             <select id="setup-ai-policy" class="form-select highlight-hover">
+                                <option value="v19">v19 &mdash; exact paired-CRN adaptive engine search (slowest)</option>
+                                <option value="v18">v18 &mdash; policy-consistent realized-outcome rollout</option>
+                                <option value="v17">v17 &mdash; fast selective CRN terminal rollouts</option>
                                 <option value="v15" selected>v15 &mdash; exact solver, no lookahead (best rung)</option>
                                 <option value="v16">v16 &mdash; v15 + DAG next turn (ablation, slower)</option>
                                 <option value="v14">v14 &mdash; adversarial live-set solver</option>
@@ -926,23 +929,41 @@
         import { initialize } from './js/main.js';
         initialize().catch(e => console.error('Init failed:', e));
     </script>
-    <!-- Floating Stockfish-style v15 Bot Evaluation Panel -->
-    <div id="bot-eval-panel" style="display:none;flex-direction:column;position:fixed;right:14px;bottom:14px;width:360px;max-height:62vh;z-index:9500;background:rgba(18,22,32,0.96);border:1px solid rgba(46,204,113,0.45);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,0.55);color:#e6edf3;font-family:system-ui,sans-serif;overflow:hidden;">
+    <!-- Floating Quackle-style v15 Coach & Blunder Review Panel -->
+    <div id="bot-eval-panel" style="display:none;flex-direction:column;position:fixed;right:14px;bottom:14px;width:390px;max-height:70vh;z-index:9500;background:rgba(16,20,30,0.97);border:1px solid rgba(46,204,113,0.45);border-radius:10px;box-shadow:0 10px 32px rgba(0,0,0,0.6);color:#e6edf3;font-family:system-ui,sans-serif;overflow:hidden;">
         <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(46,204,113,0.12);border-bottom:1px solid rgba(255,255,255,0.08);">
-            <span style="font-size:12px;font-weight:700;letter-spacing:0.3px;color:#2ecc71;">v15 Bot Eval</span>
-            <div style="display:flex;gap:6px;">
+            <span style="font-size:12px;font-weight:700;letter-spacing:0.3px;color:#2ecc71;">v15 Coach &amp; Review</span>
+            <div style="display:flex;gap:5px;align-items:center;">
+                <button id="bot-eval-tab-live" class="btn btn-sm" style="padding:2px 8px;font-size:11px;border:1px solid #2ecc71;background:rgba(46,204,113,0.25);color:#fff;border-radius:4px;">Live Coach</button>
+                <button id="bot-eval-tab-review" class="btn btn-sm" style="padding:2px 8px;font-size:11px;border:1px solid #444;background:transparent;color:#bbb;border-radius:4px;">Review (0)</button>
                 <button id="bot-eval-refresh" class="btn btn-sm" style="padding:1px 6px;font-size:11px;border:1px solid #555;color:#ccc;" title="Refresh">↻</button>
                 <button id="bot-eval-close" class="btn btn-sm" style="padding:1px 6px;font-size:11px;border:1px solid #555;color:#ccc;" title="Close">✕</button>
             </div>
         </div>
-        <div style="padding:8px 10px 6px 10px;">
-            <div style="position:relative;height:18px;background:#3a2430;border-radius:4px;overflow:hidden;border:1px solid rgba(255,255,255,0.12);">
-                <div id="bot-eval-bar-fill" style="height:100%;width:50%;background:linear-gradient(90deg,#1f8a5b,#2ecc71);transition:width 0.25s ease;"></div>
-                <div id="bot-eval-bar-label" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000;">P1 50.0% | P2 50.0%</div>
+        <!-- Live Coach View -->
+        <div id="bot-eval-live-view" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+            <div style="padding:8px 10px 6px 10px;">
+                <div style="position:relative;height:18px;background:#3a2430;border-radius:4px;overflow:hidden;border:1px solid rgba(255,255,255,0.12);">
+                    <div id="bot-eval-bar-fill" style="height:100%;width:50%;background:linear-gradient(90deg,#1f8a5b,#2ecc71);transition:width 0.25s ease;"></div>
+                    <div id="bot-eval-bar-label" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000;">P1 50.0% | P2 50.0%</div>
+                </div>
+                <div id="bot-eval-summary" style="font-size:11px;color:#9aa7b8;margin-top:5px;font-family:monospace;"></div>
+                <div id="bot-eval-last-move" style="display:none;margin-top:6px;padding:6px 8px;border-radius:6px;font-size:11px;"></div>
             </div>
-            <div id="bot-eval-summary" style="font-size:11px;color:#9aa7b8;margin-top:5px;font-family:monospace;"></div>
+            <div id="bot-eval-list" style="padding:0 10px 10px 10px;overflow-y:auto;flex:1;"></div>
         </div>
-        <div id="bot-eval-list" style="padding:0 10px 10px 10px;overflow-y:auto;flex:1;"></div>
+        <!-- Post-Game Blunder Review View -->
+        <div id="bot-eval-review-view" style="display:none;flex-direction:column;flex:1;min-height:0;padding:8px 10px 10px 10px;">
+            <div id="bot-eval-review-header" style="margin-bottom:6px;"></div>
+            <div id="bot-eval-review-graph" style="margin-bottom:6px;"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <label style="font-size:11px;color:#bbb;cursor:pointer;display:flex;align-items:center;gap:4px;">
+                    <input type="checkbox" id="bot-eval-filter-mistakes" /> Mistakes &amp; Blunders only
+                </label>
+                <button id="bot-eval-review-clear" class="btn btn-sm" style="padding:1px 7px;font-size:10px;border:1px solid #555;color:#bbb;">Clear</button>
+            </div>
+            <div id="bot-eval-review-list" style="overflow-y:auto;flex:1;"></div>
+        </div>
     </div>
     <script src="js/bot_eval.js"></script>
 </body>
