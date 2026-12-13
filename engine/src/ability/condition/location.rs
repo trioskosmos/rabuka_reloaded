@@ -284,17 +284,12 @@ impl<'a> ConditionContext<'a> {
             None => return true,
         };
         let card_db = &self.game_state.card_database;
-        let card_ids: Vec<i16> = match Zone::from_str(location) {
-            Some(Zone::Stage) => player
-                .stage
-                .stage
-                .iter()
-                .filter(|&&id| id != -1)
-                .copied()
-                .collect(),
-            Some(Zone::Hand) => player.hand.cards.to_vec(),
-            Some(Zone::Discard) | Some(Zone::Waitroom) => player.waitroom.cards.to_vec(),
-            _ => return true,
+        // Shared scope with the ability_filter evaluator (stage/hand/
+        // discard/energy/live zones; unknown location falls back to the
+        // activating card). Previously every other zone returned true
+        // here, silently ignoring the filter there.
+        let Some(card_ids) = self.ability_filter_scope(player, location) else {
+            return true;
         };
         let triggers: Vec<&str> = condition
             .get_ability_filter_triggers()
@@ -325,6 +320,24 @@ impl<'a> ConditionContext<'a> {
             AbilityFilter::NoAbility => card_ids
                 .iter()
                 .any(|&id| card_db.get_card(id).is_some_and(|c| c.abilities.is_empty())),
+            AbilityFilter::NoAbilityType => {
+                // Mirror evaluate_ability_filter_condition: SOME scanned
+                // card lacks every listed trigger type. Was `_ => true`
+                // (filter ignored) on this path.
+                if triggers.is_empty() || card_ids.is_empty() {
+                    return false;
+                }
+                card_ids.iter().any(|&id| {
+                    card_db.get_card(id).is_some_and(|c| {
+                        !c.abilities.iter().any(|ar| {
+                            ar.resolve()
+                                .triggers
+                                .as_ref()
+                                .is_some_and(|t| triggers.iter().any(|et| t.contains(et)))
+                        })
+                    })
+                })
+            }
             _ => true,
         }
     }

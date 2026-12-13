@@ -1001,3 +1001,17 @@ that session's; left alone after dedupe.
   timestamp/cross-seat/lovepeace — pending per-item sibling checks),
   queue u8 index widening, parser Kanon two-option representation
   (deliberate encoding today; behavioural outcomes verified equivalent).
+- **2026-12-13, Batch D17 (ability-filter evaluator unification)**:
+  The location-path `check_ability_filter` (location.rs) now shares
+  `ability_filter_scope` with the ability_filter evaluator (stage/hand/
+  discard/energy/live zones; unknown location falls back to the
+  activating card instead of returning true and ignoring the filter),
+  and gained the missing `NoAbilityType` arm (some scanned card lacks
+  every listed trigger type; was `_ => true`). Corpus audit first:
+  location-path ability_filter shapes are stage/has_ability only
+  (Butterfly Wing), so no live gate changes behaviour; standalone
+  NoAbilityType conditions (Eri bp4-002, Rin bp4-014) already routed
+  through the proper evaluator. Suite: 6068 passed / 0 failed (full
+  run, private target dir). Remaining audit items: placement
+  destination validation (unknown destination silently lands in hand),
+  Tier-B parse-pin deletions, queue u8 index widening.

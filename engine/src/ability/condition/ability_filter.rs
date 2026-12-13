@@ -23,7 +23,7 @@ impl<'a> ConditionContext<'a> {
     /// Returns `None` for a location outside the five when there is no
     /// activating card, which callers treat as "the filter has nothing to
     /// inspect, so it passes".
-    fn ability_filter_scope(
+    pub(crate) fn ability_filter_scope(
         &self,
         player: &crate::player::Player,
         location: &str,
