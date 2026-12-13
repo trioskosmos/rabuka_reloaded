@@ -28,9 +28,17 @@ pub fn zone_cards<'a>(player: &'a crate::player::Player, zone: &str) -> &'a [i16
         // SuccessLiveZone cards are already handled above.
         Some(Zone::UnderMember) => &[], // Use resolve_per_unit_count instead
         // Legacy string matches for strings that don't parse to Zone enum
-        None => &[],
-        // All other Zone variants not explicitly listed above
-        _ => &[],
+        None => {
+            log::warn!("[ZONE_CARDS] unknown zone '{zone}' — returning empty slice");
+            &[]
+        }
+        // All other Zone variants not explicitly listed above: known
+        // zones with no flat slice (revealed/selected pools, stage
+        // sub-areas, ...) — callers that pass these generically count 0.
+        _ => {
+            log::debug!("[ZONE_CARDS] zone '{zone}' has no flat slice — returning empty");
+            &[]
+        }
     }
 }
 

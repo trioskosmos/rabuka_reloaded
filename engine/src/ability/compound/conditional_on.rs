@@ -176,6 +176,33 @@ pub(crate) fn execute_conditional_on_optional(
         }
     }
 
+    // Unpayable hand-discard offer (empty/short hand): auto-skip without
+    // presenting the gate — the printed 「〜してもよい」 cannot be paid, so
+    // there is no decision to offer (PL!N-bp7-022-N empty-hand ruling pin).
+    if let Some(opt) = optional_action {
+        if opt.action == ActionType::MoveCards
+            && opt.source_any() == Some("hand")
+            && opt.destination_any() == Some("discard")
+        {
+            let need = opt.count.unwrap_or(0).max(0) as usize;
+            let hand_len = gs
+                .resolve_target_player(opt.target.as_deref().unwrap_or("self"))
+                .hand
+                .cards
+                .len();
+            if need > 0 && hand_len < need {
+                log::debug!(
+                    "[CONDITION] source={:?} action={} optional discard unpayable (hand {} < {}) — auto-skip",
+                    resolver.session.activating_card_id,
+                    effect.action,
+                    hand_len,
+                    need
+                );
+                return Ok(());
+            }
+        }
+    }
+
     if optional_action.is_some() && conditional_action.is_some() {
         let result = gs
             .ability_queue

@@ -496,7 +496,10 @@ impl<'a> ConditionContext<'a> {
                             < player.energy_zone.cards.len().u8_count()
                     }
                 }
-                _ => true,
+                _ => {
+                    log::warn!("[STATE_COND] unknown energy-zone state — failing closed");
+                    false
+                }
             }
         } else {
             match state {
@@ -566,7 +569,10 @@ impl<'a> ConditionContext<'a> {
                         stage_cards.iter().any(|&cid| check_orientation(cid))
                     }
                 }
-                _ => true,
+                _ => {
+                    log::warn!("[STATE_COND] unknown state — failing closed");
+                    false
+                }
             }
         }
     }

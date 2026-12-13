@@ -98,7 +98,11 @@ impl CardState {
     pub fn from_str(s: &str) -> CardState {
         match s {
             "active" => CardState::Active,
-            _ => CardState::Wait,
+            "wait" => CardState::Wait,
+            _ => {
+                log::warn!("[WIRE_DECODE] unknown CardState '{s}' — decoding as Wait");
+                CardState::Wait
+            }
         }
     }
 }
@@ -130,7 +134,11 @@ impl ComparisonTarget {
     pub fn from_str(s: &str) -> ComparisonTarget {
         match s {
             "opponent" => ComparisonTarget::Opponent,
-            _ => ComparisonTarget::Self_,
+            "self" => ComparisonTarget::Self_,
+            _ => {
+                log::warn!("[WIRE_DECODE] unknown ComparisonTarget '{s}' — decoding as Self");
+                ComparisonTarget::Self_
+            }
         }
     }
 }
@@ -203,7 +211,11 @@ impl CardProperty {
             // WRONG predicate rather than into a loud failure.
             "has_colourless_blade_heart" => CardProperty::HasColourlessBladeHeart,
             "no_blade_heart" => CardProperty::NoBladeHeart,
-            _ => CardProperty::HasBladeHeart,
+            "has_blade_heart" => CardProperty::HasBladeHeart,
+            _ => {
+                log::warn!("[WIRE_DECODE] unknown CardProperty '{s}' — decoding as HasBladeHeart");
+                CardProperty::HasBladeHeart
+            }
         }
     }
 }
@@ -404,7 +416,11 @@ impl ComparisonType {
             // the condition then compared scores, silently. Keep this in mind
             // before emitting a new comparison_type from the parser: add it to
             // both tables above, or it will decode as something else.
-            _ => ComparisonType::Score,
+            "score" => ComparisonType::Score,
+            _ => {
+                log::warn!("[WIRE_DECODE] unknown ComparisonType '{s}' — decoding as Score");
+                ComparisonType::Score
+            }
         }
     }
 }
@@ -442,7 +458,11 @@ impl AbilityFilter {
             "has_ability" => AbilityFilter::HasAbility,
             "has_ability_type" => AbilityFilter::HasAbilityType,
             "no_ability_type" => AbilityFilter::NoAbilityType,
-            _ => AbilityFilter::NoAbility,
+            "no_ability" => AbilityFilter::NoAbility,
+            _ => {
+                log::warn!("[WIRE_DECODE] unknown AbilityFilter '{s}' — decoding as NoAbility");
+                AbilityFilter::NoAbility
+            }
         }
     }
 }
@@ -502,7 +522,11 @@ impl ConditionCardType {
         match s {
             "live_card" => ConditionCardType::LiveCard,
             "energy_card" => ConditionCardType::EnergyCard,
-            _ => ConditionCardType::MemberCard,
+            "member_card" | "member" => ConditionCardType::MemberCard,
+            _ => {
+                log::warn!("[WIRE_DECODE] unknown ConditionCardType '{s}' — decoding as MemberCard");
+                ConditionCardType::MemberCard
+            }
         }
     }
 }

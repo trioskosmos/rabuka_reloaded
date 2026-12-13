@@ -907,7 +907,12 @@ impl<'a> ConditionContext<'a> {
                                 if card.abilities.is_empty() => {
                                     return false;
                                 }
-                            _ => {}
+                            _ => {
+                                log::warn!(
+                                    "[BATON_TOUCH_FILTER] unknown ability_filter — failing closed"
+                                );
+                                return false;
+                            }
                         }
                     }
                     if let Some(ct) = condition.get_card_type() {
@@ -916,7 +921,12 @@ impl<'a> ConditionContext<'a> {
                             "live_card" => {
                                 matches!(card.card_type, crate::card::CardType::Live)
                             }
-                            _ => true,
+                            _ => {
+                                log::warn!(
+                                    "[BATON_TOUCH_FILTER] unknown card_type '{ct:?}' — failing closed"
+                                );
+                                false
+                            }
                         };
                         if !card_type_ok {
                             return false;

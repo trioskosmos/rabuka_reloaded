@@ -314,7 +314,15 @@ impl<'a> ConditionContext<'a> {
                 // resolve_moved_cards_source).
                 count_filtered(&player.waitroom.cards, card_type)
             }
-            None | Some(_) => match card_type {
+            None | Some(_) => {
+                // Unlisted/unstated location: the arms below substitute a
+                // default zone (waitroom/stage/energy). Permanent trace so
+                // the substitution is visible in debug captures instead of
+                // silently counting a different zone than printed.
+                log::debug!(
+                    "[CARD_COUNT_ZONE] unhandled location '{location}' card_type={card_type} — substituting default zone count"
+                );
+                match card_type {
                 "live_card" => {
                     if is_both {
                         let opp = self.resolve_condition_player("opponent");
@@ -401,7 +409,8 @@ impl<'a> ConditionContext<'a> {
                     }
                 }
                 _ => 0,
-            },
+                }
+            }
         }
         .u8_count();
         actual

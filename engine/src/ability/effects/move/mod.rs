@@ -792,11 +792,11 @@ if util::distinct_should_dedupe(distinct) {
                     gs.set_orientation(*card_id, "active");
                 }
                 if Zone::from_str(destination) == Some(Zone::Energy) {
-                    let p = match target.unwrap_or("self") {
-                        "self" => &mut gs.player1,
-                        "opponent" => &mut gs.player2,
-                        _ => &mut gs.player1,
-                    };
+                    // Master-resolved owner (NOT seat-hardcoded): counting
+                    // seat 1 for a seat-2 activator granted player1 phantom
+                    // active energy while the placed card counted as waited
+                    // (PL!-bp5-005-P/R, the corpus's one active-placement).
+                    let p = gs.resolve_target_player_mut(target.unwrap_or("self"));
                     p.energy_zone.active_energy_count += moved_cards.len().u8_count();
                 }
             }

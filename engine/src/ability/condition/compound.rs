@@ -27,7 +27,10 @@ impl<'a> ConditionContext<'a> {
         let final_result = match operator {
             "and" => all_pass,
             "or" => any_pass,
-            _ => true,
+            _ => {
+                log::warn!("[COMPOUND_COND] unknown operator '{operator}' — failing closed");
+                false
+            }
         };
         (passed, final_result)
     }

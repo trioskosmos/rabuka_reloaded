@@ -1203,12 +1203,67 @@ that session's; left alone after dedupe.
   scanned): hasunosora_cup 18-0, muse_cup 19-0, 5CP3Z idou 17-0 — zero
   failed decisions, zero stuck/timeout ends on all three; v18 spot
   check (4 games hasunosora_cup, debug build) completes with only
-  debug-slowness timeouts. No new choice_eval bugs found; the three
-  prior-pass claims (SUKI tiebreak, LiveVictoryDetermination
-  score-blindness, Kasumi scry) already have fixes in tree. CI-seed
+  debug-slowness timeouts. The three prior-pass claims (SUKI tiebreak,
+  LiveVictoryDetermination score-blindness, Kasumi scry) already have
+  fixes in tree; a deeper blindness audit followed (D35). CI-seed
   fuzz re-verified post-D33: 200 games clean, either/deck error lines
   3738 -> 0. Suite: 6083 passed / 0 failed (full run, private target
   dir, jobs=2).
+- **2026-12-14, Batch D35 (choice blindness audit + rollout scry fix)**:
+  Subagent audit of choice_eval/live_solver/mulligan found the next
+  blindness class beyond the three fixed tiebreaks: (1) `hand_v` prices
+  hand Lives/Members flat regardless of score/blade/colour identity
+  (main_dag evaluate_end_of_main leaf — fires on essentially every Main
+  choice); (2) the same flat pricing for cards landing in hand at
+  Performance/LiveStart roots (choice_eval hand_val); (3) the fast
+  projection chooser inside every live projection scores stage targets
+  without per-colour need coverage (proj_need default OFF); (4)
+  mulligan roles are binary with max-not-sum colour match and Energy
+  invisible. Items 1–3 and 5 have env-gated mechanisms already
+  (V15_HAND_LIVE_QUALITY, V15_PERF_ENERGY_FREE, V15_PERF_COVER_TIE,
+  V15_PROJ_NEED, V15_MULLIGAN_FIX…) defaulting OFF — candidates for
+  paired A/B, NOT blind flips. Fixed now (same shape as the root fix):
+  `choose_main_choice_rollout` lacked both the scry top-of-deck bonus
+  AND the unexecutable-candidate skip its ranked-root sibling has —
+  the Kasumi dump-hits failure recurred inside PIMC rollouts.
+  `scry_top_bonus` extracted to a shared helper; rollout chooser now
+  skips unexecutable candidates with the same log line. Suite: 6095
+  passed / 0 failed (full run, private target dir, jobs=2; D35–D37
+  verified together).
+- **2026-12-14, Batch D36 (IR audit gaps: optional-prereq legs)**:
+  Subagent IR audit found 5 real parser gaps (verified firsthand):
+  idx974 Shiori sd2-010 (discard leg dropped → free activate+blade),
+  idx881 Sayaka sd1-002 (grant tail leaked into select filter, grant
+  unexecutable), idx147 Kanan bp7-003 (restriction duration missing),
+  idx114/938 (same discard shape, suboptimal encodings). Fixes:
+  `_try_optional_discard_then_consequence` (parser_front; accepted
+  branch re-executes the offer committed, per the engine's Pay-runs-
+  conditional-only contract), `_try_look_then_group_grant`
+  (conditional_on_result over the look, preceding_moved group gate),
+  choice-option restriction duration derivation. Regen diff exactly
+  idx {114,147,881,938,974}. NOTE: the audit's idx115/366 "free
+  discount" claims were FALSE POSITIVES — the old IR shape is exactly
+  what the engine's `play_time_reduction_plan` recognizer consumes
+  (turn/phases.rs ShuffleWaitroom/WaitStage); an attempted parser
+  re-encode broke the prompt offer and was reverted. Behavioural pins
+  for both cards now lock the engine-plan contract in.
+  conditional_on_optional gained the empty-hand auto-skip for
+  unpayable discard offers (idx938 empty-hand pin).
+- **2026-12-14, Batch D37 (silent-fallback sweep + seat energy fix)**:
+  Subagent fallback audit: (1) REACHABLE — move/mod.rs active-energy
+  increment was seat-hardcoded to player1 (seat-2 Rin debut granted
+  player1 phantom energy); now master-resolved. (2) card_count
+  unlisted-location substitution now traces at debug. (3–8) Latent
+  fail-closed batch: unhandled AbilityFilter variants warn+false
+  (×2 evaluators), baton-touch unknown filter/card_type warn+false,
+  zone_cards unknown-zone warn, unknown state/energy-state warn+false,
+  unknown energy state_change/draw destination warn, unknown compound
+  operator warn+false, and explicit legitimate arms + warns in all
+  six wire decoders (condition.rs). Corpus-probed unreachable-today
+  for the latent set. Pooled-clone extension (item 3): clone_for_search
+  (13 sites), pimc determinization clones, v7 playout clone now take
+  pooled sims via take_pooled_raw (value-identical; cold-pool fallback
+  is a single clone, fixing the old double-clone miss path).
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

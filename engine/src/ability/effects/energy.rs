@@ -266,7 +266,9 @@ pub(crate) fn execute_energy_state_change(
                     player.energy_zone.set_indices_active(&wait_positions);
                 }
             }
-            _ => {}
+            _ => {
+                log::warn!("[ENERGY_STATE] unknown state_change — no-op");
+            }
         }
         Ok(())
     }

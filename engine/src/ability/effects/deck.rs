@@ -94,6 +94,7 @@ pub(crate) fn draw_cards_for_player(
                         );
                     }
                     _ => {
+                        log::warn!("[DRAW_FILTER] unknown draw destination — defaulting to hand");
                         player.hand.add_card(card);
                     }
                 }

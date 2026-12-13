@@ -109,7 +109,12 @@ impl<'a> ConditionContext<'a> {
                     })
                 })
             }
-            _ => true,
+            _ => {
+                // `has_ability_type` (and any future variant) was silently
+                // passing here; fail closed until an evaluator exists.
+                log::warn!("[ABILITY_FILTER] unhandled AbilityFilter variant — failing closed");
+                false
+            }
         }
     }
 

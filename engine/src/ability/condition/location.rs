@@ -338,7 +338,10 @@ impl<'a> ConditionContext<'a> {
                     })
                 })
             }
-            _ => true,
+            _ => {
+                log::warn!("[ABILITY_FILTER] unhandled AbilityFilter variant — failing closed");
+                false
+            }
         }
     }
 
