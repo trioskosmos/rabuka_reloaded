@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-14T03:37:46.205354",
+  "generated_at": "2026-12-14T05:49:57.208510",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "d90f2d20",
+  "engine_commit": "e8f918d3",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -5082,25 +5082,25 @@
         "text": "このカードがデッキから控え室に置かれたとき、手札を1枚控え室に置いてもよい。そうしたとき、控え室からこのカードを手札に加える",
         "action": "conditional_on_optional",
         "optional_action": {
+          "text": "手札を1枚控え室に置いてもよい。そうしたとき、",
           "action": "move_cards",
           "source": "hand",
           "destination": "discard",
           "count": 1,
           "card_type": "card",
-          "target": "self",
-          "text": "このカードがデッキから控え室に置かれたとき、手札を1枚控え室に置いてもよい。"
+          "target": "self"
         },
         "conditional_action": {
           "action": "sequential",
           "actions": [
             {
+              "text": "手札を1枚控え室に置いてもよい。そうしたとき、",
               "action": "move_cards",
               "source": "hand",
               "destination": "discard",
               "count": 1,
               "card_type": "card",
-              "target": "self",
-              "text": "このカードがデッキから控え室に置かれたとき、手札を1枚控え室に置いてもよい。"
+              "target": "self"
             },
             {
               "text": "控え室からこのカードを手札に加える",
@@ -5118,7 +5118,7 @@
           "type": "card_count_condition",
           "count": 1,
           "operator": ">=",
-          "text": "このカードがデッキから控え室に置かれたとき、",
+          "text": "このカードがデッキから控え室に置かれたとき",
           "trigger_event": {
             "type": "zone_change"
           },
@@ -6620,6 +6620,7 @@
         "options": [
           {
             "text": "ライブ終了時まで、自分のステージにいる元々持つ{{icon_blade.png|ブレード}}の数が3つ以下の『Aqours』のメンバーは、相手の効果によってはウェイトしない。",
+            "duration": "live_end",
             "source": "stage",
             "count": 3,
             "card_type": "member_card",
@@ -37054,36 +37055,69 @@
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。これにより『蓮ノ空』のカードを手札に加えた場合、ライブ終了時まで、{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}を得る",
-        "action": "look_and_select",
-        "look_action": {
-          "text": "自分のデッキの上からカードを5枚見る。",
-          "source": "deck_top",
-          "count": 5,
-          "target": "self",
-          "action": "look_at"
+        "action": "conditional_on_result",
+        "primary_effect": {
+          "text": "自分のデッキの上からカードを5枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "action": "look_and_select",
+          "look_action": {
+            "text": "自分のデッキの上からカードを5枚見る。",
+            "source": "deck_top",
+            "count": 5,
+            "target": "self",
+            "action": "look_at"
+          },
+          "select_action": {
+            "action": "select_cards",
+            "destination": "hand",
+            "discard_remaining": true,
+            "reveal": true,
+            "count": 1,
+            "card_type": "member_card",
+            "optional": true,
+            "text": "自分のデッキの上からカードを5枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          },
+          "optional": true
         },
-        "select_action": {
-          "action": "select_cards",
-          "destination": "hand",
-          "discard_remaining": true,
-          "reveal": true,
-          "count": 1,
-          "card_type": "member_card",
-          "heart_colors": [
-            "heart05"
-          ],
-          "optional": true,
-          "text": "自分のデッキの上からカードを5枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。これにより『蓮ノ空』のカードを手札に加えた場合、ライブ終了時まで、{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}を得る",
+        "result_condition": {
+          "type": "card_count_condition",
+          "source": "preceding_moved",
           "group_names": [
             "蓮ノ空"
+          ],
+          "card_type": "member_card",
+          "count": 1,
+          "operator": ">="
+        },
+        "followup_action": {
+          "text": "{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}",
+          "action": "sequential",
+          "actions": [
+            {
+              "action": "gain_resource",
+              "resource": "heart",
+              "heart_colors": [
+                "heart05"
+              ],
+              "count": 1,
+              "duration": "live_end",
+              "target": "self",
+              "text": "{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}"
+            },
+            {
+              "action": "gain_resource",
+              "resource": "blade",
+              "count": 1,
+              "duration": "live_end",
+              "target": "self",
+              "text": "{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}"
+            }
           ]
         },
-        "optional": true,
-        "heart_colors": [
-          "heart05"
-        ],
         "group_names": [
           "蓮ノ空"
+        ],
+        "heart_colors": [
+          "heart05"
         ]
       }
     },
@@ -39539,30 +39573,41 @@
       "cost": null,
       "effect": {
         "text": "自分のステージにいる『虹ヶ咲』のメンバー1人がウェイト状態になったとき、手札を1枚控え室に置いてもよい。そうしたとき、そのメンバーをアクティブにする",
-        "action": "sequential",
-        "actions": [
-          {
-            "action": "move_cards",
-            "source": "hand",
-            "destination": "discard",
-            "count": 1,
-            "card_type": "card",
-            "target": "self",
-            "optional": true,
-            "text": "手札を1枚控え室に置いてもよい。"
-          },
-          {
-            "action": "change_state",
-            "state_change": "active",
-            "count": 1,
-            "card_type": "member_card",
-            "group_names": [
-              "虹ヶ咲"
-            ],
-            "target": "self",
-            "text": "そのメンバーをアクティブにする"
-          }
-        ],
+        "action": "conditional_on_optional",
+        "optional_action": {
+          "text": "手札を1枚控え室に置いてもよい。そうしたとき、",
+          "action": "move_cards",
+          "source": "hand",
+          "destination": "discard",
+          "count": 1,
+          "card_type": "card",
+          "target": "self"
+        },
+        "conditional_action": {
+          "action": "sequential",
+          "actions": [
+            {
+              "text": "手札を1枚控え室に置いてもよい。そうしたとき、",
+              "action": "move_cards",
+              "source": "hand",
+              "destination": "discard",
+              "count": 1,
+              "card_type": "card",
+              "target": "self"
+            },
+            {
+              "text": "そのメンバーをアクティブにする",
+              "state_change": "active",
+              "card_type": "member_card",
+              "action": "change_state",
+              "count": 1
+            }
+          ],
+          "text": "自分のステージにいる『虹ヶ咲』のメンバー1人がウェイト状態になったとき、手札を1枚控え室に置いてもよい。そうしたとき、そのメンバーをアクティブにする",
+          "group_names": [
+            "虹ヶ咲"
+          ]
+        },
         "condition": {
           "type": "compound",
           "operator": "and",
@@ -39580,7 +39625,9 @@
               "type": "state_change_condition",
               "text": "自分のステージにいる『虹ヶ咲』のメンバー1人がウェイト状態になったとき",
               "trigger_event": {
-                "type": "state_change"
+                "type": "state_change",
+                "from_state": "active",
+                "to_state": "wait"
               },
               "target": "self",
               "count": 1,
@@ -39590,13 +39637,10 @@
                 "虹ヶ咲"
               ],
               "location": "stage",
-              "card_type": "member_card",
-              "from_state": "active",
-              "to_state": "wait"
+              "card_type": "member_card"
             }
           ]
-        },
-        "conditional": true
+        }
       }
     },
     {
@@ -41143,6 +41187,52 @@
       "cost": null,
       "effect": {
         "text": "自分のステージにいる『虹ヶ咲』のメンバー1人がウェイト状態になったとき、手札を1枚控え室に置いてもよい。そうしたとき、そのメンバーをアクティブにし、ライブ終了時まで、そのメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+        "action": "conditional_on_optional",
+        "optional_action": {
+          "text": "手札を1枚控え室に置いてもよい。そうしたとき、",
+          "action": "move_cards",
+          "source": "hand",
+          "destination": "discard",
+          "count": 1,
+          "card_type": "card",
+          "target": "self",
+          "location": "stage"
+        },
+        "conditional_action": {
+          "action": "sequential",
+          "actions": [
+            {
+              "text": "手札を1枚控え室に置いてもよい。そうしたとき、",
+              "action": "move_cards",
+              "source": "hand",
+              "destination": "discard",
+              "count": 1,
+              "card_type": "card",
+              "target": "self"
+            },
+            {
+              "text": "そのメンバーをアクティブにし",
+              "state_change": "active",
+              "card_type": "member_card",
+              "action": "change_state",
+              "count": 1,
+              "duration": "live_end"
+            },
+            {
+              "text": "そのメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+              "duration": "live_end",
+              "card_type": "member_card",
+              "action": "gain_resource",
+              "resource": "blade",
+              "count": 2
+            }
+          ],
+          "text": "自分のステージにいる『虹ヶ咲』のメンバー1人がウェイト状態になったとき、手札を1枚控え室に置いてもよい。そうしたとき、そのメンバーをアクティブにし、ライブ終了時まで、そのメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+          "group_names": [
+            "虹ヶ咲"
+          ],
+          "location": "stage"
+        },
         "condition": {
           "type": "state_change_condition",
           "text": "自分のステージにいる『虹ヶ咲』のメンバー1人がウェイト状態になったとき",
@@ -41160,26 +41250,7 @@
           ],
           "location": "stage",
           "card_type": "member_card"
-        },
-        "action": "sequential",
-        "actions": [
-          {
-            "text": "そのメンバーをアクティブにし",
-            "state_change": "active",
-            "card_type": "member_card",
-            "action": "change_state",
-            "count": 1,
-            "duration": "live_end"
-          },
-          {
-            "text": "そのメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
-            "duration": "live_end",
-            "card_type": "member_card",
-            "action": "gain_resource",
-            "resource": "blade",
-            "count": 2
-          }
-        ]
+        }
       }
     },
     {

@@ -513,3 +513,122 @@ def _try_return_member_deploy_same_cost(text):
     on_accept = make_sequential({}, legs)
     extra = {"suppress_debut_ability": True} if has_suppress else {}
     return make_conditional_on_optional(text, return_move, on_accept, **extra)
+
+
+def _try_optional_discard_then_consequence(text):
+    """「手札をN枚控え室に置いてもよい。そうしたとき、<consequence>」.
+
+    PL!N-sd2-010-SD2 ab#1 (三船栞子): on a 『虹ヶ咲』 member waiting,
+    optionally discard 1 from hand to activate it and grant blade x2.
+    The generic parse dropped the discard leg entirely — the activate
+    and the grant were free, on every wait event. The offer is a payment
+    (your own hand card), so the container is `conditional_on_optional`
+    (the Pay/Skip prompt), unlike the action-shaped
+    `_try_optional_state_change_consequence`. Any trigger clause before
+    the offer (「…ウェイト状態になったとき、」) is re-parsed as the
+    node's condition so the handler does not eat it.
+    """
+    m = re.search(r"手札を(\d+)枚控え室に置いてもよい。そうしたとき、", text)
+    if not m:
+        return None
+    cons_text = text[m.end():].strip()
+    if not cons_text:
+        return None
+    cons = parse_effect(cons_text)
+    if not isinstance(cons, dict) or cons.get("action") in (None, "custom", "do_nothing"):
+        return None
+    offer = {
+        "text": text[m.start():m.end()],
+        "action": "move_cards",
+        "source": "hand",
+        "destination": "discard",
+        "count": as_int(m.group(1)),
+        "card_type": "card",
+        "target": "self",
+        "optional": True,
+    }
+    # Engine contract: Pay runs ONLY the conditional branch — the offer
+    # must be re-executed committed inside it (the opponent-draw shape),
+    # or the discard never happens and the consequence is free.
+    if cons.get("action") == "sequential" and isinstance(cons.get("actions"), list):
+        accepted = make_sequential({}, [_committed(offer)] + list(cons["actions"]))
+    else:
+        accepted = make_sequential({}, [_committed(offer), cons])
+    node = make_conditional_on_optional(text, offer, accepted)
+    head = text[:m.start()].strip().rstrip("、")
+    if head:
+        cond = parse_condition(head)
+        if _is_real_condition(cond):
+            node["condition"] = cond
+    return node
+
+
+def _try_look_then_group_grant(text):
+    """Look-and-select whose TAIL grants by the added card's group.
+
+    PL!HS-sd1-002-SD ab#0 (村野さやか): look 5, add 1 member to hand;
+    「これにより『蓮ノ空』のカードを手札に加えた場合、ライブ終了時まで、
+    heart05+ブレードを得る」. The generic look_and_select parse swallowed
+    the tail into the select FILTER (heart05/蓮ノ空 became selection
+    requirements) and dropped the conditional grant entirely — the
+    select matched almost nothing and the grant never existed. Encode
+    as `conditional_on_result`: primary = the look on the text BEFORE
+    「これにより」, result = preceding_moved carries the group,
+    followup = the printed icon gains until live end. Icon counts are
+    read from the printed tail, not pinned.
+    """
+    m = re.search(
+        r"これにより『([^』]+)』のカードを手札に加えた場合、ライブ終了時まで、(.+?)を得る",
+        text,
+    )
+    if not m or "デッキの上からカードを" not in text:
+        return None
+    group = m.group(1)
+    tail_icons = m.group(2)
+    primary_text = text[:m.start()].strip()
+    primary = parse_effect(primary_text)
+    if not isinstance(primary, dict) or primary.get("action") in (None, "custom", "do_nothing"):
+        return None
+    heart_counts = {}
+    for digits in re.findall(r"heart_(\d+)\.png\|(heart\d+)", tail_icons):
+        heart_counts[digits[1]] = heart_counts.get(digits[1], 0) + 1
+    blade_count = tail_icons.count("icon_blade.png")
+    if not heart_counts and blade_count == 0:
+        return None
+    gains = []
+    for color, n in sorted(heart_counts.items()):
+        gains.append(
+            {
+                "action": "gain_resource",
+                "resource": "heart",
+                "heart_colors": [color],
+                "count": n,
+                "duration": "live_end",
+                "target": "self",
+            }
+        )
+    if blade_count:
+        gains.append(
+            {
+                "action": "gain_resource",
+                "resource": "blade",
+                "count": blade_count,
+                "duration": "live_end",
+                "target": "self",
+            }
+        )
+    followup = gains[0] if len(gains) == 1 else make_sequential({"text": tail_icons}, gains)
+    return {
+        "text": text,
+        "action": "conditional_on_result",
+        "primary_effect": primary,
+        "result_condition": {
+            "type": "card_count_condition",
+            "source": "preceding_moved",
+            "group_names": [group],
+            "card_type": "member_card",
+            "count": 1,
+            "operator": ">=",
+        },
+        "followup_action": followup,
+    }

@@ -323,7 +323,9 @@ from parser_front import (
     _try_activate_named_then_wait,
     _try_energy_return_then_draw,
     _try_energy_under_each_of_two_hosts,
+    _try_look_then_group_grant,
     _try_opponent_draw_choice,
+    _try_optional_discard_then_consequence,
     _try_return_member_deploy_same_cost,
     _try_sacrifice_then_same_area_return,
     _try_self_live_return_then_discard_then_score,
@@ -10219,6 +10221,18 @@ def _try_choice(text):
                 if len(sub_actions) >= 2:
                     po = make_sequential({"text": ot}, sub_actions)
         po["text"] = ot
+        # A restriction option printed with 「ライブ終了時まで」 carries its
+        # duration explicitly (idx147): the restriction setters read it
+        # from the clause they matched, which for bullet options is a
+        # fragment (and the option may have been rebuilt as a sequential
+        # of sub-actions), so derive it from the printed option text here.
+        if "ライブ終了時まで" in ot:
+            for _node in iter_dict_nodes(po):
+                if _node.get("action") == "restriction":
+                    # Direct assignment: the restriction setters stamp an
+                    # explicit null duration when their clause fragment
+                    # lacked the phrase, so setdefault would no-op.
+                    _node["duration"] = "live_end"
         options.append(po)
     if not options:
         return None
@@ -12444,6 +12458,13 @@ _EFFECT_FRONT_PRIORITY = [
     EffectPattern(action="custom", handler=_try_self_live_return_then_discard_then_score),
     EffectPattern(action="custom", handler=_try_opponent_draw_choice),
     EffectPattern(action="custom", handler=_try_return_member_deploy_same_cost),
+    # Optional discard payment → consequence (PL!N-sd2-010-SD2): the
+    # generic parse dropped the discard leg, making the consequence free.
+    EffectPattern(action="custom", handler=_try_optional_discard_then_consequence),
+    # Look-and-select with a group-conditional grant tail
+    # (PL!HS-sd1-002-SD): the generic parse leaks the tail into the
+    # select filter and drops the grant.
+    EffectPattern(action="custom", handler=_try_look_then_group_grant),
     # Ahead of every move handler: it owns a TWO-leg sentence the single-move
     # rules would otherwise claim, keeping the second leg and losing the first.
     EffectPattern(action="custom", handler=_try_two_step_zone_move),
