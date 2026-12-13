@@ -251,7 +251,7 @@ impl AbilityResolver {
             let selected = self.selection.cards.last().copied();
             let moved = self.selection.moved_cards.last().copied();
             let recently = gs
-                .recently_moved_cards
+                .recently_moved_cards()
                 .as_ref()
                 .and_then(|cards| cards.last().copied());
             let Some(ref_id) = selected.or(moved).or(recently) else {

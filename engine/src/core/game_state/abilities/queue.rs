@@ -141,7 +141,7 @@ impl GameState {
             }
 
             self.process_current_ability();
-            let had_recent_moves = self.recently_moved_cards.is_some();
+            let had_recent_moves = self.recently_moved_cards().is_some();
             let had_recent_appearances = !self.recently_appeared_cards.is_empty();
             self.clear_recently_moved_batch();
             self.recently_appeared_cards.clear();
@@ -216,7 +216,7 @@ impl GameState {
         //   I put all of them back with one trigger?" -- No, only 1 card per
         //   trigger instance. The batch scan fires the ability once per batch,
         //   and the ability selects 1 card from the batch.
-        let moved_marker = self.recently_moved_cards.is_some();
+        let moved_marker = self.recently_moved_cards().is_some();
         let appeared_marker = !self.recently_appeared_cards.is_empty();
         if moved_marker || self.last_energy_placed_by_effect() || appeared_marker {
             // Built from `batch_movements`, NOT the `recently_moved_cards` shadow

@@ -27,7 +27,7 @@ below. Full suite after round 2: see Fix log at the end of this file
 
 | Item | Status | What landed |
 |---|---|---|
-| E1 | PARTIAL | `tm_event_matches` dedupes the 3 turn-movement filter copies in `resolve_moved_cards_source` (movement.rs) + `[MOVED_SOURCE]` trace; `write_batch_views` unifies the typed-twin batch writers (modifiers.rs). Field-level consolidation still deferred: the `recently_moved_cards` Option field + `entry_trigger_moved_cards` fallback chain remain (each leg load-bearing for fixture/legacy paths; deletion requires migrating ~180 hits + fixture seeding). Re-assessed 2026-12-13: no safe increment without that migration. Concurrent session landed `e2ea1a1a`: `turn_area_movements` field deleted, preceding-moved pool unified (15 files, incl. characterization tests). Residual: `recently_moved_cards` Option + `entry_trigger_moved_cards` fallback chain remain; `tracking.rs` carries a further in-flight diff at last check |
+| E1 | PARTIAL | `tm_event_matches` dedupes the 3 turn-movement filter copies in `resolve_moved_cards_source` (movement.rs) + `[MOVED_SOURCE]` trace; `write_batch_views` unifies the typed-twin batch writers (modifiers.rs). Field-level consolidation still deferred: the `recently_moved_cards` Option field + `entry_trigger_moved_cards` fallback chain remain (each leg load-bearing for fixture/legacy paths; deletion requires migrating ~180 hits + fixture seeding). Re-assessed 2026-12-13: no safe increment without that migration. Concurrent session landed `e2ea1a1a`: `turn_area_movements` field deleted, preceding-moved pool unified (15 files, incl. characterization tests). Residual: `recently_moved_cards` Option + `entry_trigger_moved_cards` fallback chain remain; `tracking.rs` carries a further in-flight diff at last check. 2026-12-13 addendum (D28): shadow field DELETED — typed batch is the sole stored form, id lists derive via `recently_moved_cards()`; census showed zero direct test seeds and no tracking.rs references, so the migration was src-only |
 | E2 | DONE | `matches_with_mods` family incl. transitive twins (`matching_ids_`, `count_matching*_`, `count_filtered_`, `resolve_per_unit_*_with_mods`); condition sites migrated, `effective_cost_gate` deleted. Basis by evaluation kind (QA-pinned both ways): condition contexts pass mods (Q304), per-unit tallies pass None/printed (Q298), min/max always printed. Residual closed 2026-12-13: `select_card.rs` validation closure already snapshots `cost_modifiers` (found landed); the looked-at re-prompt eligibility filter now also uses `matches_with_mods` with the same snapshot |
 | E3 | DONE* | `recalculate_constants` decomposed into `recalc_prologue` + `accumulate_constant_entry` (791-line loop body, brace-matched with a proper Rust lexer — nested block comments/raw strings defeated naive scanners; the if-close sits at nonstandard indent 20, gate-close at 16) + `commit_recalculated_constants`. Caller keeps gate + activating_card save/restore. *Loop is now a dispatcher: per-arm splits landed 2026-12-13 (`accumulate_modify_score_constant`, `accumulate_gain_ability_from_source_constant`, `accumulate_modify_required_hearts_global_constant`, `accumulate_gain_ability_constant`, `accumulate_modify_required_hearts_constant`, `accumulate_sequential_constant`, `accumulate_gain_resource_constant`, `accumulate_restriction_constant` — verbatim bodies, all 8 arms); `accumulate_constant_entry` is now a pure dispatcher (jyouji-status prologue + one-line arm calls) |
 | E4 | DONE | util.rs 4549→100 lines (imports + mod decls + re-exports only). Sections split along headers into `util/{per_unit,distinct,zones,query,filter_build,utility,gates,cost,predicates,filter,revealed}.rs`; effect-source fn in filter.rs, zone count in zones.rs. Paths unchanged via re-exports |
@@ -1096,6 +1096,26 @@ that session's; left alone after dedupe.
   JSON numbers, so web/chooser wire format is unchanged. No queue can
   alias entries past 255 any more. Suite: 6078 passed / 0 failed (full
   run, private target dir, jobs=2).
+- **2026-12-13, Batch D28 (E1 shadow-field deletion)**:
+  `GameState.recently_moved_cards: Option<SmallVec<i16>>` DELETED. The
+  typed batch (`recently_moved_typed`) is now the only stored form;
+  `recently_moved_cards()` derives the id list from it (writers always
+  kept the two in lockstep). All production writers migrated
+  (`write_batch_views` no longer stores ids, `push_movement_event` no
+  longer pushes them, `set_recently_moved_cards` setter derives typed
+  only, save/restore in turn actions keeps typed+from_zone only), and
+  ~35 reader sites moved to the getter. `PerUnitRequest.recently_moved`
+  became owned `Option<SmallVec>` (was a borrow of the deleted field).
+  Census first: tests seed exclusively via the setter (zero direct
+  field seeds), and `tracking.rs` never referenced the field — the
+  long-standing blocker did not actually block this. The entry snapshot
+  fallback chain (`entry_trigger_moved_cards`) remains by design
+  (durable enqueue-time evidence). Suite: 6078 passed / 0 failed (full
+  run, private target dir, jobs=2). Remaining genuinely-open items:
+  P8 staff-or-retire decision, parser exact-gate leftovers (kept,
+  shape-defining), Q60 decline semantics (no prompt exists for single
+  autos — engine already auto-resolves mandatorily), E11 revealed-pool
+  unrecorded-owner keep (logged, fixture-load-bearing).
   Remaining: E1 field deletion (tracking.rs still foreign-modified),
   P8 decision.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:

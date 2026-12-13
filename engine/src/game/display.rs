@@ -1929,8 +1929,7 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
             .map(|(k, v)| (*k, *v))
             .collect(),
         recently_moved_cards: game_state
-            .recently_moved_cards
-            .clone()
+            .recently_moved_cards()
             .unwrap_or_default()
             .to_vec(),
         recently_moved_from_zone: game_state.recently_moved_from_zone.clone(),

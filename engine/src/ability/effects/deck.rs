@@ -169,7 +169,7 @@ impl AbilityResolver {
             log::debug!("[DRAW_ZERO] moved_cards={:?}", self.selection.moved_cards);
             log::debug!(
                 "[DRAW_ZERO] gs.recently_moved_cards={:?}",
-                gs.recently_moved_cards
+                gs.recently_moved_cards()
             );
             log::debug!(
                 "[DRAW_ZERO] last_cost_discard_count={}",
@@ -177,7 +177,7 @@ impl AbilityResolver {
             );
             if !self.selection.moved_cards.is_empty() {
                 self.selection.moved_cards.len().u8_count()
-            } else if let Some(ref moved_cards) = gs.recently_moved_cards {
+            } else if let Some(moved_cards) = gs.recently_moved_cards() {
                 moved_cards.len().u8_count()
             } else {
                 gs.mods.last_cost_discard_count
@@ -269,7 +269,7 @@ pub fn execute_draw(
         // waited on stage.
         let cost_waited_members = gs.last_cost_waited_members.clone();
         let (recently_moved_snapshot, entry_trigger_snapshot, last_discard_count) = (
-            gs.recently_moved_cards.clone(),
+            gs.recently_moved_cards(),
             gs.entry_trigger_moved_cards(),
             gs.mods.last_cost_discard_count,
         );

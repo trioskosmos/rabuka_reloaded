@@ -83,7 +83,7 @@ impl<'a> ConditionContext<'a> {
             || self.moved_cards.contains(&cid)
             || self
                 .game_state
-                .recently_moved_cards
+                .recently_moved_cards()
                 .as_ref()
                 .is_some_and(|v| v.contains(&cid))
         {

@@ -1432,7 +1432,6 @@ impl super::TurnEngine {
                 game_state.depth_first_cutoff = Some(u16::try_from(cutoff).unwrap());
                 game_state.ability_queue.promote_entry_by_abs(queue_index);
                 if game_state.ability_queue.start_next() {
-                    let saved_moved = game_state.recently_moved_cards.take();
                     let saved_moved_typed = game_state.recently_moved_typed.take();
                     let saved_from_zone = game_state.recently_moved_from_zone.take();
                     // `recently_state_changed` is deliberately NOT cleared here.
@@ -1445,8 +1444,7 @@ impl super::TurnEngine {
                     // empty record and drop. The normal path clears it after
                     // processing (abilities.rs process_current_ability).
                     game_state.process_current_ability();
-                    if game_state.recently_moved_cards.is_none() {
-                        game_state.recently_moved_cards = saved_moved;
+                    if game_state.recently_moved_typed.is_none() {
                         game_state.recently_moved_typed = saved_moved_typed;
                         game_state.recently_moved_from_zone = saved_from_zone;
                     }
@@ -1696,13 +1694,13 @@ impl super::TurnEngine {
         // Mirrors process_current_ability's post-resolution scan, which is
         // NOT called when a resolver completes via this path.
         // Must run AFTER complete_current() to match process_current_ability ordering.
-        if game_state.recently_moved_cards.is_some()
+        if game_state.recently_moved_cards().is_some()
             || game_state.last_energy_placed_by_effect()
             || !game_state.recently_appeared_cards.is_empty()
             || !game_state.pending_events.is_empty()
         {
             // Inline for batches of <= 4 cards, so no allocation in the common case.
-            let moved = game_state.recently_moved_cards.clone().unwrap_or_default();
+            let moved = game_state.recently_moved_cards().unwrap_or_default();
             game_state.set_just_completed(common.just_completed_key);
             game_state.trigger_auto_abilities_for_player_with_event(player_id, &moved);
             game_state.just_completed_ability_key = None;

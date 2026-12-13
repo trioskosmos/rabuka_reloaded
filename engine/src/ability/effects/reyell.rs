@@ -348,7 +348,7 @@ impl AbilityResolver {
                 dc.reference,
                 resolved,
                 self.selection.moved_cards,
-                gs.recently_moved_cards
+                gs.recently_moved_cards()
             );
             resolved
         } else {

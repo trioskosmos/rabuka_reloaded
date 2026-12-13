@@ -79,7 +79,7 @@ impl<'a> ConditionContext<'a> {
             return self.moved_cards.iter().copied().collect();
         }
         let enqueued = self.game_state.entry_trigger_moved_cards();
-        let global = self.game_state.recently_moved_cards.clone();
+        let global = self.game_state.recently_moved_cards();
         match &enqueued {
             Some(ev) if !ev.is_empty() => ev.iter().copied().collect(),
             _ => global.map_or_else(SmallVec::new, |g| g.iter().copied().collect()),
@@ -131,7 +131,7 @@ impl<'a> ConditionContext<'a> {
                 "ctx"
             } else if enq_snapshot.is_some() {
                 "snapshot"
-            } else if self.game_state.recently_moved_cards.is_some() {
+            } else if self.game_state.recently_moved_cards().is_some() {
                 "global"
             } else {
                 "none"
@@ -670,7 +670,8 @@ impl<'a> ConditionContext<'a> {
             .get_cost_limit_operator()
             .map(|o| o.as_str())
             .unwrap_or(">=");
-        let Some(moved) = self.game_state.recently_moved_cards.as_ref() else {
+        let owned_moved = self.game_state.recently_moved_cards();
+        let Some(moved) = owned_moved.as_ref() else {
             return false;
         };
         moved.iter().any(|&cid| {
@@ -1044,7 +1045,7 @@ impl<'a> ConditionContext<'a> {
         let in_current_batch = |cid: i16| {
             self.moved_cards.contains(&cid)
                 || gs
-                    .recently_moved_cards
+                    .recently_moved_cards()
                     .as_ref()
                     .is_some_and(|v| v.contains(&cid))
                 || gs
@@ -1113,7 +1114,7 @@ impl<'a> ConditionContext<'a> {
                         self.activating_card_id,
                         pce_match,
                         entry_snapshot.as_ref().map(|v| v.to_vec()),
-                        self.game_state.recently_moved_cards.as_ref().map(|v| v.to_vec()),
+                        self.game_state.recently_moved_cards().as_ref().map(|v| v.to_vec()),
                     );
                     let in_current_batch = |cid: i16| {
                         cid == self.activating_card_id.unwrap_or(-1)
@@ -1121,7 +1122,7 @@ impl<'a> ConditionContext<'a> {
                                 || entry_snapshot.as_ref().is_some_and(|v| v.contains(&cid))
                                 || self
                                     .game_state
-                                    .recently_moved_cards
+                                    .recently_moved_cards()
                                     .as_ref()
                                     .is_some_and(|v| v.contains(&cid)))
                     };
@@ -1194,7 +1195,7 @@ impl<'a> ConditionContext<'a> {
                     let in_current_batch = self.moved_cards.contains(&cid)
                         || self
                             .game_state
-                            .recently_moved_cards
+                            .recently_moved_cards()
                             .as_ref()
                             .is_some_and(|v| v.contains(&cid));
                     // Deferred cross-seat resolutions run AFTER the movement

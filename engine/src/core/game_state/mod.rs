@@ -364,15 +364,13 @@ pub struct GameState {
     /// `ability_applications`; the remainder is cleared at
     /// the turn rollover.
     pub considered_abilities: SmallVec<[crate::types::ConsideredAbility; 4]>,
-    /// Synced from batch_movements by push_movement_event().
-    /// R1 slice 1b: writes route through `set_recently_moved_cards` /
-    /// `accumulate_recently_moved` / `clear_recently_moved_batch`; external
-    /// (test-crate) readers use `recently_moved_cards()`.
-    pub(crate) recently_moved_cards: Option<SmallVec<[i16; 4]>>,
-    /// Typed twin of `recently_moved_cards`, kept in lockstep by the same
-    /// writers. Watchers read THIS: a batch entry carries the owner and the
-    /// destination, so a 「自分のカードが…控え室に置かれるたび」 condition never
-    /// has to infer either from where the card happens to sit now.
+    /// The recently-moved batch (typed). This is the ONLY stored form:
+    /// the id list readers used to consult is derived from these entries
+    /// by `recently_moved_cards()` (E1 field deletion — the shadow
+    /// `Option<SmallVec<i16>>` field is gone; writers always kept the
+    /// two in lockstep). Watchers read THIS: a batch entry carries the
+    /// owner and destination, so a 「自分のカードが…控え室に置かれるたび」
+    /// condition never infers either from where the card sits now.
     ///
     /// `None` while no batch is open. Entries whose owner could not be
     /// determined (the card was in no zone when recorded) carry
@@ -859,7 +857,6 @@ impl GameState {
             looked_at_cards: SmallVec::new(),
              ability_applications: SmallVec::new(),
              considered_abilities: SmallVec::new(),
-             recently_moved_cards: None,
              recently_moved_typed: None,
              recently_appeared_cards: SmallVec::new(),
              recently_moved_from_zone: None,
@@ -1259,8 +1256,10 @@ impl GameState {
     /// R1 slice 1b test-facing view of the recently-moved batch. Writes go
     /// through [`Self::set_recently_moved_cards`] /
     /// `accumulate_recently_moved` / `clear_recently_moved_batch`.
-    pub fn recently_moved_cards(&self) -> Option<&SmallVec<[i16; 4]>> {
-        self.recently_moved_cards.as_ref()
+    pub fn recently_moved_cards(&self) -> Option<SmallVec<[i16; 4]>> {
+        self.recently_moved_typed
+            .as_ref()
+            .map(|typed| typed.iter().map(|m| m.card_id).collect())
     }
 
     /// R1-gated write view for the recently-moved batch (tests + internal).
@@ -1290,7 +1289,6 @@ impl GameState {
                 },
             })
             .collect();
-        self.recently_moved_cards = Some(cards.into());
         self.recently_moved_typed = Some(typed);
     }
 

@@ -509,8 +509,7 @@ impl<'a> ConditionContext<'a> {
         if condition.get_all_moved_heart_colors_included().unwrap_or(false) {
             let moved: Vec<i16> = if self.moved_cards.is_empty() {
                 self.game_state
-                    .recently_moved_cards
-                    .clone()
+                    .recently_moved_cards()
                     .unwrap_or_default()
                     .to_vec()
             } else {
@@ -1016,7 +1015,7 @@ impl<'a> ConditionContext<'a> {
                 let mov = condition.get_movement().unwrap_or("?");
                 let count = self
                     .game_state
-                    .recently_moved_cards
+                    .recently_moved_cards()
                     .as_ref()
                     .map(|v| v.len())
                     .unwrap_or(0);

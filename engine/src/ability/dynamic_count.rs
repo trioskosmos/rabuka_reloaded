@@ -18,7 +18,7 @@ impl GameState {
         last_draw_count: u8,
     ) -> crate::ability::util::PerUnitRequest<'a> {
         crate::ability::util::PerUnitRequest {
-            recently_moved: self.recently_moved_cards.as_deref(),
+            recently_moved: self.recently_moved_cards(),
             last_discard_count: self.mods.last_cost_discard_count,
             last_draw_count,
             cost_waived: self
@@ -109,7 +109,7 @@ impl GameState {
                     &[
                         WaivedZero,
                         MovedNonEmpty { pool: moved_cards },
-                        RawLen { pool: req.recently_moved },
+                        RawLen { pool: req.recently_moved.as_deref() },
                         LastDiscardScalar,
                     ],
                     0,
@@ -120,7 +120,7 @@ impl GameState {
                 let req = self.moved_count_request(moved_cards, last_draw_count);
                 crate::ability::util::resolve_per_unit(
                     &req,
-                    &[LastDrawPositive, RawLen { pool: req.recently_moved }],
+                    &[LastDrawPositive, RawLen { pool: req.recently_moved.as_deref() }],
                     0,
                 )
             }
@@ -174,7 +174,7 @@ impl GameState {
                 crate::ability::util::resolve_per_unit(
                     &req,
                     &[
-                        RawLen { pool: req.recently_moved },
+                        RawLen { pool: req.recently_moved.as_deref() },
                         RawLen { pool: Some(moved_cards) },
                     ],
                     0,

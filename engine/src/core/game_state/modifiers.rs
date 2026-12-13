@@ -2907,9 +2907,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             self.turn_limited_abilities_used
                 .retain(|&(cid, _, t), _| !(cid == moved_card_id && t == turn));
         }
-        let cards = self.recently_moved_cards.get_or_insert_with(SmallVec::new);
-        cards.push(moved_card_id);
-        // Typed twin: same entry, same order, with the owner and both zones.
+        // Typed batch entry: owner and both zones, in movement order.
         self.recently_moved_typed
             .get_or_insert_with(SmallVec::new)
             .push(crate::types::MovedCard {
@@ -3035,20 +3033,18 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             .iter()
             .map(|&card_id| self.moved_fact_from_log(card_id))
             .collect();
-        self.write_batch_views(cards, typed, from_zone);
+        self.write_batch_views(typed, from_zone);
     }
 
-    /// The one place the three batch views (`recently_moved_cards` id list,
-    /// its typed twin, and the from-zone marker) are written together (E1).
-    /// Both `set_recently_moved_batch*` writers and `accumulate_*` go through
-    /// here or mirror it exactly, so the twin cannot desync by construction.
+    /// The one place the batch views (typed entries + from-zone marker)
+    /// are written together (E1). Both `set_recently_moved_batch*`
+    /// writers go through here. The id list readers used to consult is
+    /// derived from the typed entries by `recently_moved_cards()`.
     fn write_batch_views(
         &mut self,
-        cards: SmallVec<[i16; 4]>,
         typed: SmallVec<[crate::types::MovedCard; 4]>,
         from_zone: Option<&str>,
     ) {
-        self.recently_moved_cards = Some(cards);
         self.recently_moved_typed = Some(typed);
         // Same guard as push_movement_event: this is the batch-level writer, called
         // once per batch rather than once per card, so the allocation matters far
@@ -3119,13 +3115,11 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         entries: SmallVec<[crate::types::MovedCard; 4]>,
         from_zone: Option<&str>,
     ) {
-        let ids: SmallVec<[i16; 4]> = entries.iter().map(|m| m.card_id).collect();
-        self.write_batch_views(ids, entries, from_zone);
+        self.write_batch_views(entries, from_zone);
     }
 
     /// R1 choke point companion: clears the recently-batch scratch views.
     pub fn clear_recently_moved_batch(&mut self) {
-        self.recently_moved_cards = None;
         self.recently_moved_typed = None;
         self.recently_moved_from_zone = None;
     }
@@ -3139,8 +3133,6 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             .iter()
             .map(|&card_id| self.moved_fact_from_log(card_id))
             .collect();
-        let cards = self.recently_moved_cards.get_or_insert_with(SmallVec::new);
-        cards.extend_from_slice(card_ids);
         self.recently_moved_typed
             .get_or_insert_with(SmallVec::new)
             .extend(typed);

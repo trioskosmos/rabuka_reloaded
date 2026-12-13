@@ -75,8 +75,7 @@ impl AbilityResolver {
             // not paid energy and not a plain zone tally.
             if effect.per_unit_type_any() == Some("included_heart_colors") {
                 let moved: Vec<i16> = if self.selection.moved_cards.is_empty() {
-                    gs.recently_moved_cards
-                        .clone()
+                    gs.recently_moved_cards()
                         .unwrap_or_default()
                         .to_vec()
                 } else {
@@ -125,8 +124,7 @@ impl AbilityResolver {
                     effect.per_unit_source_any() == Some("previous_moved_cards");
                 let source_ids: Vec<(usize, i16)> = if from_previous_moved {
                     let moved: Vec<i16> = if self.selection.moved_cards.is_empty() {
-                        gs.recently_moved_cards
-                            .clone()
+                        gs.recently_moved_cards()
                             .unwrap_or_default()
                             .to_vec()
                     } else {

@@ -172,7 +172,7 @@ impl GameState {
     /// batch — a fresh batch may re-fire the ability (turn2+ budgets).
     pub fn set_just_completed(&mut self, key: Option<u32>) {
         self.just_completed_ability_key = key;
-        self.just_completed_moved = self.recently_moved_cards.clone().unwrap_or_default();
+        self.just_completed_moved = self.recently_moved_cards().unwrap_or_default();
     }
 
     /// Re-scan guard predicate: skip the just-completed ability only when the
@@ -422,14 +422,14 @@ impl GameState {
     /// Wrapper: dispatches event-driven `自動` triggers for `player_id` using
     /// the current `recently_moved_cards` batch.
     pub fn trigger_auto_abilities_for_player(&mut self, player_id: &str) {
-        let moved = self.recently_moved_cards.clone().unwrap_or_default();
+        let moved = self.recently_moved_cards().unwrap_or_default();
         self.dispatch_event_scan(player_id, &moved);
     }
 
     /// Post-movement wrapper: dispatches event-driven `自動` triggers with the
     /// current `recently_moved_cards` batch.
     pub fn trigger_auto_abilities_for_movement(&mut self, player_id: &str) {
-        let moved = self.recently_moved_cards.clone().unwrap_or_default();
+        let moved = self.recently_moved_cards().unwrap_or_default();
         self.dispatch_event_scan(player_id, &moved);
     }
 

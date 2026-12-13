@@ -206,7 +206,7 @@ impl super::TurnEngine {
             }
         }
 
-        let moved_snapshot = game_state.recently_moved_cards.clone();
+        let moved_snapshot = game_state.recently_moved_cards();
         for (ability_index, card_no, stage_card_id) in abilities_to_trigger {
             game_state.trigger_auto_ability_by_index(
                 AbilityTrigger::Debut,
@@ -388,6 +388,20 @@ impl super::TurnEngine {
                     if !seen.insert((card_id, ability_index)) {
                         continue;
                     }
+                    // Cross-scan dedupe within this live (see
+                    // live_start_fired): a re-scan on arm re-entry must
+                    // not enqueue a second copy of the same ability.
+                    let fired_key = (card_id, ability_index, game_state.turn_number);
+                    if game_state.live_start_fired.contains(&fired_key) {
+                        continue;
+                    }
+                    game_state.live_start_fired.push(fired_key);
+                    log::debug!(
+                        "[LIVE_START_SCAN_ONCE] card_id={} ability={} turn={} enqueued (dedupe guard)",
+                        card_id,
+                        ability_index,
+                        game_state.turn_number
+                    );
                     push_trigger_eval_log(
                         &mut game_state.structured_log,
                         game_state.turn_number,

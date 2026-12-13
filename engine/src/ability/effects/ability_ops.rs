@@ -222,7 +222,7 @@ impl AbilityResolver {
         // i.e. the most recent move at effect time. Same resolution the
         // `activate_ability` executor uses for `source_card: "cost_card"`.
         let Some(source_id) = gs
-            .recently_moved_cards
+            .recently_moved_cards()
             .as_ref()
             .and_then(|cards| cards.last().copied())
         else {
@@ -361,7 +361,7 @@ impl AbilityResolver {
         } else {
             let single = source_card.and_then(|sc| match sc {
                 "cost_card" => gs
-                    .recently_moved_cards
+                    .recently_moved_cards()
                     .as_ref()
                     .and_then(|cards| cards.last().copied()),
                 _ => None,

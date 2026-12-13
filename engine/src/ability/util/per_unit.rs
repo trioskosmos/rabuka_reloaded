@@ -118,7 +118,7 @@ pub(crate) enum CountSource<'a> {
 /// Inputs for [`resolve_per_unit`]. `mods: None` = PRINTED cost (Q298) —
 /// every current tally/score caller pins that deliberately; condition
 /// paths that want effective cost pass `Some(&gs.mods)` explicitly (Q304).
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub(crate) struct PerUnitRequest<'a> {
     pub per_unit: bool,
     pub per_unit_type: Option<&'a str>,
@@ -131,7 +131,7 @@ pub(crate) struct PerUnitRequest<'a> {
     pub host_card_id: Option<i16>,
     pub group_names: Option<&'a [String]>,
     pub mods: Option<&'a crate::core::game_modifiers::GameModifiers>,
-    pub recently_moved: Option<&'a [i16]>,
+    pub recently_moved: Option<smallvec::SmallVec<[i16; 4]>>,
     pub last_discard_count: u8,
     pub last_draw_count: u8,
     pub cost_waived: bool,

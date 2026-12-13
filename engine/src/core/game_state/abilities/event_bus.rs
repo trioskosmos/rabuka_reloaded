@@ -272,7 +272,7 @@ impl GameState {
         } else {
             self.player2.main_deck.cards.iter().copied().collect()
         };
-        let batch_already_set = self.recently_moved_cards.as_ref().is_some_and(|b| {
+        let batch_already_set = self.recently_moved_cards().as_ref().is_some_and(|b| {
             b.iter().any(|cid| owner_deck.contains(cid))
         });
         if !batch_already_set && !owner_deck.is_empty() {

@@ -1199,12 +1199,13 @@ impl<'a> ConditionContext<'a> {
             .current_entry()
             .and_then(|e| e.trigger_moved_cards.as_deref())
             .filter(|v| !v.is_empty());
+        let owned_recent = self.game_state.recently_moved_cards();
         let batch: &[i16] = if !self.moved_cards.is_empty() {
             self.moved_cards
         } else if let Some(v) = entry_moved {
             v
         } else {
-            match self.game_state.recently_moved_cards.as_ref() {
+            match owned_recent.as_ref() {
                 Some(v) => v,
                 None => return false,
             }

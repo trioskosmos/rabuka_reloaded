@@ -32,7 +32,7 @@ impl AbilityResolver {
         let offset = effect.cost_offset_any().unwrap_or(0);
         let moved = self.selection.moved_cards.last().copied();
         let recently = gs
-            .recently_moved_cards
+            .recently_moved_cards()
             .as_ref()
             .and_then(|cards| cards.last().copied());
         log::debug!(
@@ -251,8 +251,7 @@ impl AbilityResolver {
         // refers to the specific card that was moved, not any matching
         // card from the zone.
         let cards: Vec<i16> = gs
-            .recently_moved_cards
-            .clone()
+            .recently_moved_cards()
             .unwrap_or_default()
             .into_iter()
             .filter(|&cid| {

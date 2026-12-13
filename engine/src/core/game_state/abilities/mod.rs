@@ -427,7 +427,7 @@ impl GameState {
             // Scan stage watchers (e.g. each_time triggers) BEFORE clearing
             // recently_moved_cards so their preceding_moved conditions pass.
             // Trigger types: each_time:discard, each_time:area_move, each_time:energy_placed
-            if self.recently_moved_cards.is_some()
+            if self.recently_moved_cards().is_some()
                 || self.last_energy_placed_by_effect()
                 || !self.recently_appeared_cards.is_empty()
             {
@@ -436,10 +436,10 @@ impl GameState {
                     log::trace!(
                         "[AUTO_SCAN] scanning stage watchers pid={} moved={:?}",
                         current_pid,
-                        self.recently_moved_cards
+                        self.recently_moved_cards()
                     );
                 }
-                let moved = self.recently_moved_cards.clone().unwrap_or_default();
+                let moved = self.recently_moved_cards().unwrap_or_default();
                 self.set_just_completed(just_completed_key);
                 self.trigger_auto_abilities_for_player_with_event(&current_pid, &moved);
                 // just_completed_ability_key intentionally NOT cleared here --                 // process_pending_auto_abilities' post-loop TAS (line ~803)

@@ -116,7 +116,7 @@ impl AbilityResolver {
                         }
                     }
                     self.selection.changed_state_members.clear();
-                } else if let Some(moved) = gs.recently_moved_cards.as_ref() {
+                } else if let Some(moved) = gs.recently_moved_cards().as_ref() {
                     for &cid in moved.iter() {
                         if cid != -1 {
                             gs.mods.add_delayed_cannot_active(cid, 1);
