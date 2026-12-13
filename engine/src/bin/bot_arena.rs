@@ -123,6 +123,13 @@ struct Options {
     /// JSON batch of matchups whose decks are supplied as data, not filenames.
     /// One process loads the card DB once and plays every job in the file.
     batch: Option<PathBuf>,
+    /// Random-draft conservation fuzzing: both seats get a fresh LEGAL
+    /// deck (48 members + 12 lives, ≤4 copies per base number, default
+    /// energies) sampled from the full card pool, deterministically
+    /// derived from (--seed, game, seat). Exercises the whole corpus
+    /// through the DecisionAudit conservation gate instead of ~20 cards
+    /// from one decklist. Requires --games (fixed count).
+    fuzz_decks: bool,
     /// A failure-recipe file written by a conservation-gate abort. Replays the
     /// recorded action sequence step by step and stops at the first decision
     /// where the invariant breaks — the minimized repro — or reports the
@@ -148,6 +155,7 @@ impl Options {
         let mut trace = false;
         let mut logs = false;
         let mut check_p = false;
+        let mut fuzz_decks = false;
         let mut env: Vec<(String, String)> = Vec::new();
         let mut batch = None;
         let mut replay = None;
@@ -193,6 +201,7 @@ impl Options {
                 // changes outcomes. Use it to locate a cause, then leave it off
                 // and measure the fix on a clean run.
                 "--check-p" => check_p = true,
+                "--fuzz-decks" => fuzz_decks = true,
                 "--games" | "--seed" | "--time" | "--game-timeout" | "--jobs" | "--audit"
                 | "--snapshots" | "--compare" | "--outcomes" | "--vs" | "--deck2" | "--batch"
                 | "--replay" => {
@@ -249,6 +258,15 @@ impl Options {
         // lining up, and every number produced is unreproducible.
         if vs.is_some() && games.is_none() {
             return Err("--vs requires a fixed --games N so the two runs pair game-for-game".into());
+        }
+        // Fuzz decks are generated per game up front, so they need the
+        // fixed count; batch/replay/compare modes own deck selection
+        // themselves and combining would silently ignore one of them.
+        if fuzz_decks && games.is_none() {
+            return Err("--fuzz-decks requires --games N (one seeded deck pair per game)".into());
+        }
+        if fuzz_decks && (batch.is_some() || replay.is_some() || compare.is_some()) {
+            return Err("--fuzz-decks is incompatible with --batch/--replay/--compare".into());
         }
         if compare.is_some()
             && (audit.is_some()
@@ -319,6 +337,7 @@ impl Options {
             trace,
             logs,
             check_p,
+            fuzz_decks,
             env,
             batch,
             replay,
@@ -2230,6 +2249,85 @@ fn build_templates(
     game_setup::build_two_decks(db, n1, n2).expect("build decks")
 }
 
+/// One seeded random-draft deck pair for `--fuzz-decks`: both templates
+/// plus the exact decklists they were built from (recorded in the
+/// failure recipe so `--replay` rebuilds the same deal).
+struct FuzzPair {
+    t1: rabuka_engine::deck_builder::Deck,
+    t2: rabuka_engine::deck_builder::Deck,
+    nums1: Vec<String>,
+    nums2: Vec<String>,
+}
+
+/// The fuzz sampling pool: (base number, printed variants) per card type.
+/// Base = card number without its final `-SUFFIX` segment, because
+/// sibling rarity printings of one number are one card for deckbuilding
+/// (≤4 copies) even though each carries its own card_no string.
+fn fuzz_pool(db: &CardDatabase) -> (Vec<(String, Vec<String>)>, Vec<(String, Vec<String>)>) {
+    use rabuka_engine::card::CardType;
+    let mut members: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    let mut lives: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for (_, card) in db.iter_cards() {
+        let map = match card.card_type {
+            CardType::Member => &mut members,
+            CardType::Live => &mut lives,
+            CardType::Energy => continue,
+        };
+        let no: &str = card.card_no.as_ref();
+        let base = no.rsplit_once('-').map(|(b, _)| b).unwrap_or(no).to_string();
+        let variants = map.entry(base).or_default();
+        if !variants.iter().any(|v| v == no) {
+            variants.push(no.to_string());
+        }
+    }
+    (members.into_iter().collect(), lives.into_iter().collect())
+}
+
+/// Sample `need` cards from one pool leg: shuffled bases, 1–4 copies
+/// each (never past the 4-copy deckbuilding cap per base number), print
+/// variant chosen per copy. Deterministic in (pool order, rng).
+fn fuzz_sample(pool: &[(String, Vec<String>)], need: usize, rng: &mut Lcg) -> Vec<String> {
+    let mut order: Vec<usize> = (0..pool.len()).collect();
+    for i in (1..order.len()).rev() {
+        let j = rng.range(i + 1);
+        order.swap(i, j);
+    }
+    let mut out: Vec<String> = Vec::with_capacity(need);
+    for &idx in &order {
+        if out.len() >= need {
+            break;
+        }
+        let variants = &pool[idx].1;
+        let copies = (1 + rng.range(4)).min(need - out.len());
+        for _ in 0..copies {
+            out.push(variants[rng.range(variants.len())].clone());
+        }
+    }
+    assert_eq!(out.len(), need, "fuzz pool exhausted before filling {need}");
+    out
+}
+
+/// One seat's fuzz decklist for game `game`: 48 members + 12 lives
+/// (energies come from `build_two_decks`' default-energy fill, the same
+/// path every file decklist without energy lines takes).
+fn fuzz_seat_decklist(
+    members: &[(String, Vec<String>)],
+    lives: &[(String, Vec<String>)],
+    base_seed: u32,
+    game: u32,
+    seat: u32,
+) -> Vec<String> {
+    let mut rng = Lcg::new(
+        (base_seed as u64)
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            ^ ((game as u64) << 32)
+            ^ ((seat as u64).wrapping_mul(0x2545_F491_4F6C_DD1D).wrapping_add(1)),
+    );
+    let mut out = fuzz_sample(members, 48, &mut rng);
+    out.extend(fuzz_sample(lives, 12, &mut rng));
+    out
+}
+
 fn deal_from_templates(
     db: &Arc<CardDatabase>,
     t1: &rabuka_engine::deck_builder::Deck,
@@ -2329,6 +2427,9 @@ struct Matchup<'a> {
     /// DB; the recipe records this base and replay shifts every recorded
     /// `card_id` by `new_base - old_base`.
     copy_id_base: i16,
+    /// `--fuzz-decks` per-game deck pairs; game N plays pair N-1
+    /// (modulo length). `None` = the shared t1/t2 templates above.
+    fuzz: Option<&'a [FuzzPair]>,
 }
 
 /// One finished game as pure data - the unit lanes hand back and the merge
@@ -2429,13 +2530,25 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
             "engine_seed": engine_seed, "arena_seed": arena_seed.to_string(),
         }));
     }
-    let mut gs = deal_from_templates(db, m.t1, m.t2);
+    let (t1, t2, nums1, nums2): (
+        &rabuka_engine::deck_builder::Deck,
+        &rabuka_engine::deck_builder::Deck,
+        &[String],
+        &[String],
+    ) = match m.fuzz {
+        Some(pairs) => {
+            let p = &pairs[((game - 1) as usize) % pairs.len()];
+            (&p.t1, &p.t2, &p.nums1, &p.nums2)
+        }
+        None => (m.t1, m.t2, m.deck_nums1, m.deck_nums2),
+    };
+    let mut gs = deal_from_templates(db, t1, t2);
     decisions.conservation = Some(gs.physical_card_multiset());
     decisions.replay_meta = Some(json!({
         "base_seed": m.base_seed,
         "game": game,
-        "deck1": m.deck_nums1,
-        "deck2": m.deck_nums2,
+        "deck1": nums1,
+        "deck2": nums2,
         "copy_id_base": m.copy_id_base,
     }));
     let mut captured_turns = std::collections::HashSet::new();
@@ -3308,6 +3421,7 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
             trace: false,
             logs: false,
             check_p: false,
+            fuzz_decks: false,
             env: Vec::new(),
             batch: None,
             replay: None,
@@ -3330,6 +3444,7 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
             deck_nums1: &n1,
             deck_nums2: &n2,
             copy_id_base,
+            fuzz: None,
         };
         let mut audit = None;
         let stats = run_and_merge(&job_options, &m, &mut audit)?;
@@ -3461,6 +3576,7 @@ fn main() -> ArenaResult<()> {
         std::fs::create_dir_all("../test_output/arena_logs")?;
     }
     if (audit.is_some() || options.snapshots.is_some())
+        && !options.fuzz_decks
         && !std::path::Path::new("../web_ui/decks")
             .join(format!("{deck_name}.txt"))
             .is_file()
@@ -3486,50 +3602,89 @@ fn main() -> ArenaResult<()> {
     let kind_name = |k: BotKind| k.name();
 
     let mut db = fresh_database();
-    let (nums, nums2) = seat_decklists(
-        deck_name,
-        options.deck2.as_deref(),
-        &|name: &str| load_deck(name),
-        &|name: &str| -> ArenaResult<Vec<String>> {
-            // A missing deck file is a hard error, never a synthesized list:
-            // a typo used to measure a different game than the one named.
-            let path = std::path::Path::new("../web_ui/decks").join(format!("{name}.txt"));
-            if !path.is_file() {
-                return Err(format!(
-                    "unknown decklist {name}; no {}. Available: {}",
-                    path.display(),
-                    std::fs::read_dir("../web_ui/decks")
-                        .map(|entries| {
-                            entries
-                                .filter_map(|e| e.ok())
-                                .map(|e| e.file_name().to_string_lossy().to_string())
-                                .filter(|f| f.ends_with(".txt"))
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        })
-                        .unwrap_or_default()
-                )
-                .into());
-            }
-            Ok(load_deck(name))
-        },
-    )?;
-    eprintln!(
-        "ARENA deck={} entries={} distinct={}",
-        deck_name,
-        nums.len(),
-        nums.iter().collect::<std::collections::HashSet<_>>().len()
-    );
-    if nums2 != nums {
-        eprintln!(
-            "ARENA deck2={} entries={} distinct={}  (ASYMMETRIC: seat1 and seat2 differ)",
-            options.deck2.as_deref().unwrap_or(""),
-            nums2.len(),
-            nums2.iter().collect::<std::collections::HashSet<_>>().len()
-        );
-    }
     let copy_id_base = db.next_id;
-    let (t1, t2) = build_templates(&mut db, &nums, &nums2);
+    // `--fuzz-decks`: one seeded legal deck pair per game, sampled from
+    // the full pool BEFORE any copy ids are handed out (the pool must
+    // not see template copies). The shared t1/t2 below then only mirror
+    // pair 0 for reporting; play_game deals from the per-game pair.
+    let fuzz_pairs: Vec<FuzzPair> = if options.fuzz_decks {
+        let games = options.games.expect("--fuzz-decks requires --games N");
+        let (member_pool, live_pool) = fuzz_pool(&db);
+        eprintln!(
+            "ARENA fuzz-decks: {} seeded deck pairs from {} member bases + {} live bases (48M+12L each, <=4/base)",
+            games,
+            member_pool.len(),
+            live_pool.len()
+        );
+        (1..=games)
+            .map(|g| {
+                let n1 = fuzz_seat_decklist(&member_pool, &live_pool, options.seed, g, 0);
+                let n2 = fuzz_seat_decklist(&member_pool, &live_pool, options.seed, g, 1);
+                let (t1, t2) = build_templates(&mut db, &n1, &n2);
+                FuzzPair {
+                    t1,
+                    t2,
+                    nums1: n1,
+                    nums2: n2,
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let (nums, nums2, t1, t2) = if options.fuzz_decks {
+        (
+            fuzz_pairs[0].nums1.clone(),
+            fuzz_pairs[0].nums2.clone(),
+            fuzz_pairs[0].t1.clone(),
+            fuzz_pairs[0].t2.clone(),
+        )
+    } else {
+        let (nums, nums2) = seat_decklists(
+            deck_name,
+            options.deck2.as_deref(),
+            &|name: &str| load_deck(name),
+            &|name: &str| -> ArenaResult<Vec<String>> {
+                // A missing deck file is a hard error, never a synthesized list:
+                // a typo used to measure a different game than the one named.
+                let path = std::path::Path::new("../web_ui/decks").join(format!("{name}.txt"));
+                if !path.is_file() {
+                    return Err(format!(
+                        "unknown decklist {name}; no {}. Available: {}",
+                        path.display(),
+                        std::fs::read_dir("../web_ui/decks")
+                            .map(|entries| {
+                                entries
+                                    .filter_map(|e| e.ok())
+                                    .map(|e| e.file_name().to_string_lossy().to_string())
+                                    .filter(|f| f.ends_with(".txt"))
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            })
+                            .unwrap_or_default()
+                    )
+                    .into());
+                }
+                Ok(load_deck(name))
+            },
+        )?;
+        eprintln!(
+            "ARENA deck={} entries={} distinct={}",
+            deck_name,
+            nums.len(),
+            nums.iter().collect::<std::collections::HashSet<_>>().len()
+        );
+        if nums2 != nums {
+            eprintln!(
+                "ARENA deck2={} entries={} distinct={}  (ASYMMETRIC: seat1 and seat2 differ)",
+                options.deck2.as_deref().unwrap_or(""),
+                nums2.len(),
+                nums2.iter().collect::<std::collections::HashSet<_>>().len()
+            );
+        }
+        let (t1, t2) = build_templates(&mut db, &nums, &nums2);
+        (nums, nums2, t1, t2)
+    };
     if let Some(ref mut network) = neural {
         if network.card_attrs.iter().all(|&x| x == 0.0) {
             network.attach_card_db(&db);
@@ -3566,6 +3721,11 @@ fn main() -> ArenaResult<()> {
         deck_nums1: &nums,
         deck_nums2: &nums2,
         copy_id_base,
+        fuzz: if options.fuzz_decks {
+            Some(&fuzz_pairs)
+        } else {
+            None
+        },
     };
     let RunStats {
         games,

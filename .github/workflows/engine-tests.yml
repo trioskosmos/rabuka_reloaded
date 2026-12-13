@@ -78,6 +78,19 @@ jobs:
         working-directory: engine
         run: cargo run --locked --bin bot_arena -- --games 8 --seed 1 --jobs 4
 
+      # Corpus-scale conservation fuzz: --fuzz-decks deals a fresh LEGAL
+      # deck per seat per game, sampled from the full card pool (1078
+      # member bases + 262 live bases at last count), so multi-card
+      # interactions across the whole corpus run through the same
+      # DecisionAudit multiset gate on every PR. The 8-game smoke above
+      # exercises ~20 distinct cards; this exercises thousands. Fixed
+      # seed = reproducible; a conservation break aborts with Err and
+      # fails the step. First finds (2026-12-14): target:"deck" zone-leak
+      # resolving to player1, and either-target error spam in constants.
+      - name: Random-draft conservation fuzz (bot_arena --fuzz-decks)
+        working-directory: engine
+        run: cargo run --locked --bin bot_arena -- --games 400 --seed 20261213 --jobs 4 --fuzz-decks
+
       # The default-feature gate above NEVER COMPILES the json_path_test code:
       # the bytecode-vs-JSON deep-compare oracle
       # (test_modules/characterization/bytecode_deep_compare_test.rs) is

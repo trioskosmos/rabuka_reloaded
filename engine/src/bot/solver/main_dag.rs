@@ -668,9 +668,11 @@ pub fn evaluate_end_of_main_parts(
         let _t = crate::timer::Timer::start("leaf::live");
         if let Some(rd) = root_deck {
             if !crossed_refresh && p.main_deck.cards.len() < rd.len() {
-                let mut clean = sim.sim_clone();
+                let mut clean = take_pooled_sim(sim);
                 clean.seat_player_mut(me).main_deck.cards = rd.to_vec().into();
-                eval_live(&clean)
+                let v = eval_live(&clean);
+                recycle_sim(clean);
+                v
             } else {
                 eval_live(sim)
             }
@@ -2654,8 +2656,9 @@ pub fn choose_main_action_2ply(gs: &GameState, actions: &[Action], me: u8) -> Ac
         if actions[r_idx].action_type == ActionType::Pass {
             continue;
         }
-        let mut child = gs.sim_clone();
+        let mut child = take_pooled_sim(gs);
         if crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]).is_err() {
+            recycle_sim(child);
             continue;
         }
         settle_main_clone_fast(&mut child, me);
@@ -2670,6 +2673,8 @@ pub fn choose_main_action_2ply(gs: &GameState, actions: &[Action], me: u8) -> Ac
             && child.seat_player(me).energy_zone.active_count() > 0
         {
             p1_children.push((r_idx, val, child));
+        } else {
+            recycle_sim(child);
         }
     }
 
@@ -2694,13 +2699,15 @@ pub fn choose_main_action_2ply(gs: &GameState, actions: &[Action], me: u8) -> Ac
         ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1));
         ranked.truncate(3);
         for (n_i, _) in ranked {
-            let mut g2 = child.sim_clone();
+            let mut g2 = take_pooled_sim(&child);
             if crate::bin_common::execute_and_settle(&mut g2, &next_acts[n_i]).is_err() {
+                recycle_sim(g2);
                 continue;
             }
             settle_main_clone_fast(&mut g2, me);
             let val = cheap_next_board_score(&g2, me, db)
                 + live_solver::evaluate_live_phase_value_fast(&g2, me, db);
+            recycle_sim(g2);
             if val > best_val + 1e-6 {
                 best_val = val;
                 best_idx = r_idx;
@@ -2737,12 +2744,14 @@ pub fn choose_main_action_1ply_v15(gs: &GameState, actions: &[Action], me: u8) -
         if actions[r_idx].action_type == ActionType::Pass {
             continue;
         }
-        let mut child = gs.sim_clone();
+        let mut child = take_pooled_sim(gs);
         if crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]).is_err() {
+            recycle_sim(child);
             continue;
         }
         settle_main_clone_fast(&mut child, me);
         let val = evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db);
+        recycle_sim(child);
         if val > best_val + 1e-6 {
             best_val = val;
             best_idx = r_idx;

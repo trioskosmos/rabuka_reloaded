@@ -792,7 +792,7 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
         let mut sim = if depth == 0 {
             main_dag::make_fair_search_root(gs, me)
         } else {
-            gs.sim_clone()
+            main_dag::take_pooled_sim(gs)
         };
         // An unpayable cost option (e.g. 「E E 支払う OR 手札を2枚控え室に置く」
         // with zero active energy) looks identical to a legal option in the
@@ -809,6 +809,7 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
                 actions[idx].parameters.as_ref().and_then(|x| x.card_id),
                 error
             );
+            main_dag::recycle_sim(sim);
             continue;
         }
         // Resolve chained Performance / LiveStart choices (ability ordering,
@@ -857,6 +858,7 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
             best_val = val;
             best_idx = Some(idx);
         }
+        main_dag::recycle_sim(sim);
     }
 
     // If every candidate failed to execute the real action will fail too, but
