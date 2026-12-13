@@ -45,9 +45,55 @@ fn live_start_optional_group_live_topdeck_offered_with_two_cards() {
 
     trigger_ability(&mut game, dia, "ライブ開始時");
 
+    // The offer must be a real SelectCard prompt — answer it (index 0 =
+    // first eligible live) instead of asserting pendency only.
+    let choice = game
+        .state
+        .get_pending_choice()
+        .cloned()
+        .expect("2+ cards → the optional topdeck offer must be prompted");
     assert!(
-        game.has_pending_choice(),
-        "Condition 2+ cards met → ability should fire"
+        matches!(
+            choice,
+            rabuka_engine::ability::types::Choice::SelectCard { .. }
+        ),
+        "expected the live-select prompt, got {choice:?}"
+    );
+    game.select_indices(&[0]);
+    let seen = game.drain_choices();
+    assert!(
+        seen.iter().all(|k| *k == "SelectAutoAbility"),
+        "unexpected trailing prompt kinds: {seen:?}"
+    );
+
+    // Printed outcomes: exactly one live moved to the deck TOP, and Dia
+    // gained heart02 + heart04 until live end.
+    assert!(
+        !game.state.player1.live_card_zone.cards.contains(&live_a),
+        "the selected live left the live zone"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.first(),
+        Some(&live_a),
+        "the selected live is on top of the deck"
+    );
+    assert!(
+        game.state.player1.live_card_zone.cards.contains(&live_b),
+        "the unselected live stays in the live zone"
+    );
+    assert!(
+        game.state
+            .mods
+            .get_heart_modifier(dia, rabuka_engine::card::HeartColor::Heart02)
+            >= 1,
+        "paying grants heart02 until live end"
+    );
+    assert!(
+        game.state
+            .mods
+            .get_heart_modifier(dia, rabuka_engine::card::HeartColor::Heart04)
+            >= 1,
+        "paying grants heart04 until live end"
     );
 }
 
@@ -115,6 +161,26 @@ fn live_start_optional_group_live_topdeck_offered_with_mixed_ability_cards() {
         !game.state.player1.live_card_zone.cards.contains(&without_ls),
         "the other live is the one placed on the deck"
     );
+    assert_eq!(
+        game.state.player1.main_deck.cards.first(),
+        Some(&without_ls),
+        "the placed live is on top of the deck"
+    );
+    // 「そうした場合、ライブ終了時まで heart02 と heart04 を得る」 half.
+    assert!(
+        game.state
+            .mods
+            .get_heart_modifier(dia, rabuka_engine::card::HeartColor::Heart02)
+            >= 1,
+        "paying grants heart02 until live end"
+    );
+    assert!(
+        game.state
+            .mods
+            .get_heart_modifier(dia, rabuka_engine::card::HeartColor::Heart04)
+            >= 1,
+        "paying grants heart04 until live end"
+    );
 }
 
 #[test]
@@ -163,4 +229,37 @@ fn live_start_optional_group_live_topdeck_choice_can_be_answered() {
             _ => break,
         }
     }
+
+    // Outcome (previously asserted nothing after the blind loop): exactly
+    // one of the two lives was placed on the deck top, the other stayed in
+    // the live zone, and Dia gained heart02 + heart04 until live end.
+    assert_eq!(
+        game.state.player1.live_card_zone.cards.len(),
+        1,
+        "exactly one live remains in the live zone"
+    );
+    let remaining = game.state.player1.live_card_zone.cards[0];
+    assert_eq!(
+        game.state.player1.main_deck.cards.first(),
+        Some(if remaining == live {
+            &game.state.player1.main_deck.cards[1]
+        } else {
+            &live
+        }),
+        "the placed live (not the remaining one) is on top of the deck"
+    );
+    assert!(
+        game.state
+            .mods
+            .get_heart_modifier(dia, rabuka_engine::card::HeartColor::Heart02)
+            >= 1,
+        "paying grants heart02 until live end"
+    );
+    assert!(
+        game.state
+            .mods
+            .get_heart_modifier(dia, rabuka_engine::card::HeartColor::Heart04)
+            >= 1,
+        "paying grants heart04 until live end"
+    );
 }

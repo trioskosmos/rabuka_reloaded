@@ -983,3 +983,21 @@ that session's; left alone after dedupe.
   behavioural test, setsuna/love-wing parse-pin deletions), then
   remaining audit items (ability-filter evaluator split, placement
   destination validation, queue u8 index).
+- **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
+  Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
+  prompt strictly and asserts placement (deck top) + heart02/heart04
+  gains; the blind-answer test gained outcome asserts (exactly one live
+  placed on top, other remains, hearts gained); mixed-ability test
+  gained deck-top + heart asserts. The gain-hearts half of Dia's printed
+  ability now has positive behavioural coverage (was: zero heart asserts
+  anywhere). Deleted Setsuna premise pair (metadata + harness-setter
+  tests; matrix tests below drive the constant behaviourally) and the
+  love-wing debug existence test (siblings drive blade grants).
+  Suite: 6068 passed / 0 failed (full run, private target dir).
+  Remaining audit items: ability-filter evaluator split
+  (location.rs check_ability_filter ignores NoAbilityType/unknown
+  locations vs ability_filter.rs), placement destination validation,
+  Tier-B parse pins (hand_size/pb2_optional/pb2_repeatable/kinako/
+  timestamp/cross-seat/lovepeace — pending per-item sibling checks),
+  queue u8 index widening, parser Kanon two-option representation
+  (deliberate encoding today; behavioural outcomes verified equivalent).

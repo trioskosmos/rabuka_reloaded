@@ -8,27 +8,6 @@
 /// μ's member gains blade.
 use crate::helpers::*;
 
-/// The card must have a 常時 ability with an effect (the success-zone constant).
-#[test]
-fn love_wing_bell_debug_card_abilities() {
-    let db = load_real_database();
-
-    let love_wing = db.get_card_id("PL!-bp4-020-L").expect("card exists");
-    let card = db.get_card(love_wing).unwrap();
-    let constants: Vec<_> = card
-        .resolved_abilities()
-        .filter(|ab| ab.triggers.as_deref() == Some("常時"))
-        .collect();
-    assert!(
-        !constants.is_empty(),
-        "Love wing bell must have a 常時 ability"
-    );
-    assert!(
-        constants.iter().any(|ab| ab.effect.is_some()),
-        "the 常時 ability must have a parsed effect"
-    );
-}
-
 /// Love wing bell in success zone + μ's member in center → gets blade +1
 #[test]
 fn love_wing_bell_grants_blade_to_center_mus_member() {
