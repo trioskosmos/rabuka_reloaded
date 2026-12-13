@@ -962,3 +962,24 @@ that session's; left alone after dedupe.
   passed / 0 failed (full run, private target dir — shared dir was
   corrupted by concurrent-session build races, E0786). Next: D15 E1
   movement-source legs (pool extraction + tm-empty gate + leg tags).
+- **2026-12-13, Batch D15 (E1 movement-source legs)**:
+  `resolve_moved_cards_source` new-format sourcing now goes through the
+  single `preceding_moved_pool()` chain (ctx → enqueue snapshot →
+  global) instead of its open-coded copy, preserving the one divergence
+  (Some(empty) snapshot stays terminal-empty → turn-wide branch) and
+  tagging the `[MOVED_SOURCE]` trace with the supplying leg. The
+  tm-empty per-card pass is gated: an id with no typed movement fact is
+  rejected when the turn log is populated (fixture seeding no longer
+  passes zone filters for free); production ids pass via snapshot leg
+  (enqueue-time typed snapshot — Q358 watchers 2–3 resolve after the
+  batch itself is cleared), a live typed-batch entry (post-live
+  placements derive Unknown-zone facts legitimately), or an entirely
+  empty turn log (fixture world). First gate iteration (typed fact must
+  carry a known destination) broke Q358's three failed-live placements
+  — traced via [MOVED_SOURCE] legs, corrected as above; no test edits.
+  Field deletion (`recently_moved_cards` Option) remains deferred
+  (~180-hit fixture migration). Suite: 6071 passed / 0 failed (full
+  run, private target dir). Next: Tier-A/B leftovers (Dia heart-clause
+  behavioural test, setsuna/love-wing parse-pin deletions), then
+  remaining audit items (ability-filter evaluator split, placement
+  destination validation, queue u8 index).

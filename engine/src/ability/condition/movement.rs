@@ -119,15 +119,31 @@ impl<'a> ConditionContext<'a> {
             let target = condition.get_target().unwrap_or("self");
             let self_pl = self.resolve_condition_player(target);
             let target_id = self_pl.id.as_str();
-            let event_cards: SmallVec<[i16; 8]> = if !self.moved_cards.is_empty() {
-                self.moved_cards.iter().copied().collect()
-            } else if let Some(enq) = self.game_state.entry_trigger_moved_cards() {
-                enq.iter().copied().collect()
-            } else if let Some(global) = self.game_state.recently_moved_cards.clone() {
-                global.iter().copied().collect()
+            // Single sourcing chain via preceding_moved_pool (ctx →
+            // enqueue snapshot → global batch) instead of the open-coded
+            // copy that duplicated it. One preserved divergence: a
+            // Some(empty) snapshot is terminal HERE (empty event_cards,
+            // falling through to the turn-wide branch below) rather than
+            // resurrecting the global batch as the pool would. The leg
+            // tag feeds the [MOVED_SOURCE] trace.
+            let enq_snapshot = self.game_state.entry_trigger_moved_cards();
+            let source_leg = if !self.moved_cards.is_empty() {
+                "ctx"
+            } else if enq_snapshot.is_some() {
+                "snapshot"
+            } else if self.game_state.recently_moved_cards.is_some() {
+                "global"
             } else {
-                SmallVec::new()
+                "none"
             };
+            let event_cards: SmallVec<[i16; 8]> =
+                if enq_snapshot.as_ref().is_some_and(|v| v.is_empty())
+                    && self.moved_cards.is_empty()
+                {
+                    SmallVec::new()
+                } else {
+                    self.preceding_moved_pool()
+                };
             if !event_cards.is_empty() {
                 let require_self_effect = condition.get_self_effect_only().unwrap_or(false);
                 let self_target = condition.get_self_target().unwrap_or(false);
@@ -151,7 +167,26 @@ impl<'a> ConditionContext<'a> {
                             .filter(|m| m.moved_card_id == cid)
                             .collect();
                         if tm.is_empty() {
-                            return true;
+                            // M1d gate: a pooled id with no typed movement
+                            // fact is fixture seeding, not a placement —
+                            // reject it when the turn log is populated.
+                            // Production ids still pass via: the enqueue
+                            // SNAPSHOT leg (ids snapshotted from typed facts
+                            // at enqueue time — the batch itself is cleared
+                            // after the first watcher resolves, Q358), a
+                            // live typed-batch entry (facts may carry
+                            // Unknown zones for unlogged post-live
+                            // placements), or an entirely empty turn log
+                            // (the fixture world).
+                            return source_leg == "snapshot"
+                                || self.game_state.turn_movements.is_empty()
+                                || self
+                                    .game_state
+                                    .recently_moved_typed
+                                    .as_ref()
+                                    .is_some_and(|typed| {
+                                        typed.iter().any(|m| m.card_id == cid)
+                                    });
                         }
                         tm.iter().any(|m| {
                             tm_event_matches(m, source_zone, dest_zone, self_target, require_self_effect, target_id, false)
@@ -160,8 +195,8 @@ impl<'a> ConditionContext<'a> {
                     .copied()
                     .collect();
                 log::debug!(
-                    "[MOVED_SOURCE] new_format event_cards={} from_tm={} result={} source_zone={} dest_zone={} target={}",
-                    event_cards.len(), from_tm.len(), result.len(), source_zone, dest_zone, target_id
+                    "[MOVED_SOURCE] new_format leg={} event_cards={} from_tm={} result={} source_zone={} dest_zone={} target={}",
+                    source_leg, event_cards.len(), from_tm.len(), result.len(), source_zone, dest_zone, target_id
                 );
                 if !from_tm.is_empty() {
                     from_tm
