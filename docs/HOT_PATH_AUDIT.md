@@ -265,6 +265,39 @@ process CPU-time vs wall-clock and per-core sampling:
   the +5.6% LTO/units premium should be dropped or scoped to shipped
   binaries only. Results recorded below when measured.
 
+## Re-profile + pooled-clone A/B (2026-12-14)
+
+One-game-class profile (`sim_bench --features profiling`, units=16,
+v15 aqours_cup seed 1 jobs=1, 3 games + 20 warmup, depth-1 total
+12085 ms): shape unchanged from December — `main::dag` 67.2%,
+`main::choice` 28.0%, everything else noise. Inside the leaves,
+`proj::sim` executions dominate (tens of thousands of ~80–137 µs
+inclusive calls per leaf family); `recalculate_constants` runs
+~119k times (~5% inclusive); no clone timer rows rank. Search cost
+is execution volume, as before — clones were ~18% instrumented in
+the December measurement and pooling (shipped + D35 extension)
+targets only that slice.
+
+Modal-fallback settle bug found by reading the profile rows
+(`proj::sim → execute_and_settle` 47975 calls): `choose_choice_action_
+fast_proj`'s modal fallback passed `proj_need()` (default OFF) as
+`exec_candidate`'s no-overshoot flag, forcing full phase settlement
+per candidate while every other proj-internal execution is
+execute-only. Fixed to `perf_no_overshoot()`.
+
+Interleaved A/B/A/B (40 s budgets, same machine window, units=16):
+A (pooled, settle-per-candidate) 378.4 / 370.0 aps; B (pooled +
+exec-only fix) 371.6 / 361.6 aps — the fix is **within noise**
+(±2%) on aqours_cup v15; modal-fallback candidates are rare on this
+deck/policy. An earlier non-interleaved +40% reading was machine-load
+confounding (baseline ran during concurrent builds) and is retracted.
+The fix stays for consistency with the proj exec-only discipline
+(its covered-need comment already assumed no-overshoot). Units=1 vs
+16 runtime comparison remains unmeasured cleanly — all attempts ran
+under multi-build contention; build-time difference is not in doubt
+(single-bin `cargo run` incremental rebuild: 2m14s vs multi-hour
+all-targets).
+
 ## Method notes / caveats
 
 - Profiling build (`--features profiling`) perturbs timing (timer overhead);

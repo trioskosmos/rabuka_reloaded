@@ -645,7 +645,10 @@ pub fn choose_choice_action_fast_proj(gs: &GameState, actions: &[Action], me: u8
     let mut best_val = f64::NEG_INFINITY;
     for &idx in &candidates {
         let mut sim = main_dag::take_pooled_sim(gs);
-        let _ = exec_candidate(&mut sim, &actions[idx], me, proj_need());
+        // Execute-only (like every other proj-internal execution): passing
+        // `proj_need()` here forced full phase settlement per candidate
+        // whenever the need-coverage flag was off (the default).
+        let _ = exec_candidate(&mut sim, &actions[idx], me, perf_no_overshoot());
         let p = sim.seat_player(me);
         let hearts = v8_model::supply_hearts(&sim, me, db) as f64;
         let blades = v8_model::active_blades(&sim, me, db) as f64;
