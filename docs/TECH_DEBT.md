@@ -1114,3 +1114,19 @@ that session's; left alone after dedupe.
   one — both caught by the eligibility asserts). Suite: 6076 passed
   / 0 failed (full run, private target dir). Next: P0-2 E1 permissive
   movement legs.
+- **2026-12-13, Batch D22 (P0-2 E1 permissive movement legs)**:
+  `resolve_moved_cards_source` downstream pass-throughs gated on typed
+  evidence: unknown owner passes only with an empty turn log (fixture
+  world); discard-match for unlocatable ids requires a typed fact (or
+  empty log); source-zone verification falls back to the typed fact's
+  recorded source and rejects fact-less ids when the log is populated;
+  placement-only (「控え室に置かれる」) rejects fact-less unlocatable ids
+  likewise. Unknown destination zones now fail closed with warn —
+  after adding the missing EnergyDeck/UnderMember arms (3 live corpus
+  condition nodes use them; previously passed unfiltered). Full suite
+  green with zero test edits: no production flow relied on the
+  pass-throughs; Q358-class unlogged placements pass via typed facts /
+  snapshot leg. Suite: 6076 passed / 0 failed (full run, private
+  target dir). Remaining: P1-3 E1 field deletion (blocked on foreign
+  tracking.rs), P1-4 parser fragile gates, P1-5 queue u8, P2 thin
+  jidou + latent silences, P3 decisions.

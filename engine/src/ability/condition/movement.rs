@@ -271,7 +271,15 @@ impl<'a> ConditionContext<'a> {
                     self.moved_fact(cid)
                         .and_then(|m| m.owner_seat)
                         .or_else(|| self.game_state.locate_card(cid).map(|(seat, _)| seat))
-                        .is_none_or(|owner| owner == target_seat)
+                        .map_or_else(
+                            // Unknown owner passes only in the fixture
+                            // world (empty turn log). With a populated log
+                            // an ownerless pooled id is seeding, not a
+                            // placement — it must not satisfy either side's
+                            // 「自分のカード」/「相手のカード」 gate.
+                            || self.game_state.turn_movements.is_empty(),
+                            |owner| owner == target_seat,
+                        )
                 })
                 .collect::<SmallVec<[i16; 8]>>()
         } else {
@@ -388,7 +396,9 @@ impl<'a> ConditionContext<'a> {
                                 self.game_state.player1.waitroom.cards.contains(&cid)
                                     || self.game_state.player2.waitroom.cards.contains(&cid)
                                     || (!is_new_movement
-                                        && self.game_state.locate_card(cid).is_none())
+                                        && self.game_state.locate_card(cid).is_none()
+                                        && (self.game_state.turn_movements.is_empty()
+                                            || self.moved_fact(cid).is_some()))
                             }
                             Some(Zone::Stage) => {
                                 self.game_state.player1.stage.stage.contains(&cid)
@@ -423,7 +433,27 @@ impl<'a> ConditionContext<'a> {
                                         .cards
                                         .contains(&cid)
                             }
-                            _ => true, // Unknown zone — don't filter
+                            Some(Zone::EnergyDeck) => {
+                                self.game_state.player1.energy_deck.cards.contains(&cid)
+                                    || self.game_state.player2.energy_deck.cards.contains(&cid)
+                            }
+                            Some(Zone::UnderMember) => {
+                                self.game_state
+                                    .locate_card(cid)
+                                    .is_some_and(|(_, zone)| {
+                                        zone == crate::types::ZoneId::UnderMember
+                                    })
+                            }
+                            _ => {
+                                // Corpus destinations audited (discard/
+                                // energy_deck/under_member/hand/live_card_zone
+                                // + the arms above); anything else reaching
+                                // here is a parser gap, not a pass.
+                                log::warn!(
+                                    "[MOVEMENT_DEST] unknown destination '{dest}' — failing closed"
+                                );
+                                false
+                            }
                         }
                     };
                     if !zone_match {
@@ -455,6 +485,28 @@ impl<'a> ConditionContext<'a> {
                             if !src_match {
                                 return false;
                             }
+                        } else {
+                            // No turn-log entry: fall back to the typed
+                            // batch fact's recorded source. A known source
+                            // must match; an absent fact with a populated
+                            // log is fixture seeding — reject. (Derived
+                            // Unknown-zone facts carry no source evidence
+                            // either way and pass, as unlogged placements.)
+                            match self.moved_fact(cid) {
+                                Some(fact)
+                                    if fact.from != crate::types::ZoneId::Unknown =>
+                                {
+                                    if !fact.from.matches_source(src_zone) {
+                                        return false;
+                                    }
+                                }
+                                Some(_) => {}
+                                None => {
+                                    if !self.game_state.turn_movements.is_empty() {
+                                        return false;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -485,6 +537,18 @@ impl<'a> ConditionContext<'a> {
                             );
                             return false;
                         }
+                    } else if self.moved_fact(cid).is_none()
+                        && !self.game_state.turn_movements.is_empty()
+                    {
+                        // No typed fact and unlocatable: nothing evidences
+                        // this id was placed into `placed` — fixture
+                        // seeding must not satisfy 「控え室に置かれる」.
+                        log::debug!(
+                            "[PRECEDING_MOVED] reject card={} placed_zone={} but no typed fact and unlocatable",
+                            cid,
+                            placed
+                        );
+                        return false;
                     }
                 }
 
