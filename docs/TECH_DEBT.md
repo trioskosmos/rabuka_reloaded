@@ -1198,9 +1198,17 @@ that session's; left alone after dedupe.
   V15_OPP_LIVE_DEPLETE like the estimate arm), starvation-zero now
   spares a known-held Live, and p_post is 1.0 when a Live is known in
   hand. Tests in bot_belief_depletion_tests (recorder→belief composition,
-  private-draw exclusion, histogram depletion). Remaining item-2 work:
-  remaining-deck bot audits (hasunosora_cup/muse_cup/5CP3Z idou, v18
-  games) for concrete choice_eval bugs. Suite: 6083 passed / 0 failed (full run, private target dir, jobs=2).
+  private-draw exclusion, histogram depletion). Remaining-deck audits
+  run 2026-12-14 (v15 vs random, 24 games/deck, seed 5, audit trails
+  scanned): hasunosora_cup 18-0, muse_cup 19-0, 5CP3Z idou 17-0 — zero
+  failed decisions, zero stuck/timeout ends on all three; v18 spot
+  check (4 games hasunosora_cup, debug build) completes with only
+  debug-slowness timeouts. No new choice_eval bugs found; the three
+  prior-pass claims (SUKI tiebreak, LiveVictoryDetermination
+  score-blindness, Kasumi scry) already have fixes in tree. CI-seed
+  fuzz re-verified post-D33: 200 games clean, either/deck error lines
+  3738 -> 0. Suite: 6083 passed / 0 failed (full run, private target
+  dir, jobs=2).
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
