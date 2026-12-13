@@ -1021,6 +1021,23 @@ that session's; left alone after dedupe.
   behavioural test, setsuna/love-wing parse-pin deletions), then
   remaining audit items (ability-filter evaluator split, placement
   destination validation, queue u8 index).
+- **2026-12-13, Batch D23 (parser fragile gates)**:
+  Corpus fixes generalised from exact phrases to printed shapes, each
+  regen-verified ZERO `unique_abilities` diff: Mia
+  `_fix_selected_vs_self_or_gate` now gates on the two-alternative
+  shape (「場合についても同じことを行う」) with self-targeting scoped by
+  the printed selected-vs-self subjects (both present required —
+  a per-leg 「このメンバー」 check lost Mia's own stamp, caught by diff
+  probe); Hime select count read from 「のうちNつを選ぶ」; Rina leg-1
+  gate regexed for any count and `group_names` carries ALL printed
+  『』 groups (was `[groups[0]]`); Nico blade/cost clause fragments
+  read from text with literal fallbacks. Solitude recolour fix was
+  already fully text-derived. Suite: 6076 passed / 0 failed (full
+  run, private target dir, jobs=2 after repeated E0786 metadata
+  corruption under parallel-build memory pressure). Remaining:
+  parser_front handler payload derivations (audit #5/#6), P1-3 E1
+  field deletion (tracking.rs still foreign-modified), P1-5 queue u8,
+  P2 thin jidou + latent silences.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

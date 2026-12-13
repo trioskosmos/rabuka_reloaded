@@ -44,16 +44,20 @@ def _fix_selected_vs_self_or_gate(ability, eff, t):
        about the chosen card does not make it the gain's recipient: mark the
        legs self-targeted, which is what the printed subject says.
     """
-    # Scope: THIS card's shape only. The printed subject of its gains is
-    # 「このメンバー」 — but other cards use reference_card conditions whose gain
-    # belongs to the SELECTED card (PL!N-bp4-010-R＋ 三船栞子: 「そのカードと
-    # 同じカード名…heart04を得る」 grants to the chosen live card), and
-    # self-targeting those breaks them. The gate-1 clause is unique to this card
-    # in the corpus, so it identifies the shape unambiguously.
-    if "そのメンバーが持つハートと、このメンバーが持つハート" not in (
-        ability.get("triggerless_text") or ""
-    ):
+    # Scope: the two-alternative-gate SHAPE (「A場合、B場合についても同じ
+    # ことを行う」), not this card's exact phrase. Other cards use
+    # reference_card conditions whose gain belongs to the SELECTED card
+    # (PL!N-bp4-010-R＋ 三船栞子: 「そのカードと
+    # 同じカード名…heart04を得る」 grants to the chosen live card), so
+    # self-targeting is additionally gated on the printed comparison's
+    # two subjects — selected (そのメンバーが持つハート) vs self
+    # (このメンバーが持つハート) — both of which must appear.
+    text_all = ability.get("triggerless_text") or ""
+    if "場合についても同じことを行う" not in text_all:
         return
+    self_subjects_present = (
+        "そのメンバーが持つハート" in text_all and "このメンバーが持つハート" in text_all
+    )
     for node in iter_dict_nodes(eff):
         cond = node.get("condition")
         if not isinstance(cond, dict):
@@ -64,9 +68,11 @@ def _fix_selected_vs_self_or_gate(ability, eff, t):
         )
         if not references_selected:
             continue
-        # (2) the gain's recipient is this member, not the chosen one.
-        node.setdefault("target", "self")
-        node.setdefault("self_target", True)
+        # (2) the gain's recipient is this member, not the chosen one —
+        # only where the printed comparison's subjects are selected-vs-self.
+        if self_subjects_present:
+            node.setdefault("target", "self")
+            node.setdefault("self_target", True)
         blade_m = re.search(r"(元々の.+?の数が同じ場合)", node.get("text") or "")
         if (
             cond.get("type") == "comparison_condition"
@@ -120,7 +126,11 @@ def _fix_chosen_heart_or_look_choice(ability, eff, t):
     if not heart_colors:
         return
     joined = "か".join(heart_colors)
-    select_text = f"{joined}のうち、1つを選ぶ"
+    select_count_m = re.search(
+        r"のうち(\d+)つを選ぶ", normalize_fullwidth_digits(text)
+    )
+    select_count = as_int(select_count_m.group(1)) if select_count_m else 1
+    select_text = f"{joined}のうち、{select_count}つを選ぶ"
     gain_m = re.search(r"[^。・]*選んだハートを[^。・]*得る", text)
     gain_text = gain_m.group(0) if gain_m else "選んだハートを1つ得る"
     count_m = re.search(r"選んだハートを(\d+)つ得る", normalize_fullwidth_digits(gain_text))
@@ -135,7 +145,7 @@ def _fix_chosen_heart_or_look_choice(ability, eff, t):
         "actions": [
             {
                 "action": "select",
-                "count": 1,
+                "count": select_count,
                 "heart_colors": heart_colors,
                 "text": select_text,
             },
@@ -170,7 +180,9 @@ def _fix_cost_moved_live_two_legs(ability, eff, t):
     text = t or ""
     if "デッキの一番下のカードを控え室に置いてもよい" not in text:
         return
-    if "ライブカード1枚をデッキの一番上に置く" not in text:
+    if not re.search(
+        r"ライブカード\d+枚をデッキの一番上に置く", normalize_fullwidth_digits(text)
+    ):
         return
     if not isinstance(eff, dict) or eff.get("action") != "move_cards":
         return
@@ -211,7 +223,7 @@ def _fix_cost_moved_live_two_legs(ability, eff, t):
         "target": "self",
         "cost_limit": as_int(score_m.group(1)),
         "cost_limit_operator": "<=",
-        "group_names": [groups[0]],
+        "group_names": groups,
         "condition": {
             "type": "card_count_condition",
             "card_type": cond_card_type,
@@ -315,8 +327,10 @@ def _fix_selected_member_superlatives(ability, eff, t):
         }
 
     hearts = f"自分のステージにいる「{name}」1人を選ぶ。自分と相手のステージの中で、そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ場合"
-    blades = "多くのブレードを持つ場合"
-    costs = "コストが高い場合"
+    blades_m = re.search(r"(多くのブレードを持つ場合)", text)
+    blades = blades_m.group(1) if blades_m else "多くのブレードを持つ場合"
+    costs_m = re.search(r"(コストが高い場合)", text)
+    costs = costs_m.group(1) if costs_m else "コストが高い場合"
     eff["actions"] = [
         {
             "action": "sequential",
