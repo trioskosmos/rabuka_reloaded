@@ -1015,3 +1015,19 @@ that session's; left alone after dedupe.
   run, private target dir). Remaining audit items: placement
   destination validation (unknown destination silently lands in hand),
   Tier-B parse-pin deletions, queue u8 index widening.
+- **2026-12-13, Batch D18 (placement destination validation)**:
+  `place_card_in_zone` unknown non-empty destinations now refuse
+  visibly (warn + waitroom + `false`) instead of silently landing in
+  hand and reporting success — a misspelled/pseudo destination was a
+  free draw. Empty destination keeps the waitroom convention.
+  SameArea full-stage fallback changed hand→waitroom (Stage-arm
+  convention; was an inconsistent free draw). UnderMember placement
+  without a vacated slot warns (centre-first fallback hides callers
+  that forgot their slot; behaviour preserved). Corpus destinations
+  audited first (all live spellings resolve Zone::from_str except
+  pseudo deck_top_or_bottom, which resolves before the writer).
+  Behavioural pins: unknown-dest refusal (waitroom, not hand, false),
+  empty-dest convention, same-area-full waitroom. Suite: 6071 passed /
+  0 failed (full run, private target dir). Remaining: Tier-B parse
+  pins (per-item sibling checks), queue u8 index widening, E1 field
+  deletion (fixture migration), P8 human recertification.

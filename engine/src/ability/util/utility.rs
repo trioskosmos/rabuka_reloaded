@@ -458,20 +458,30 @@ fn place_card_in_zone(
                     player.stage.stage[ep] = card_id;
                     player.track_deployment(card_id);
                 } else {
-                    player.hand.add_card(card_id);
+                    // Stage full: same convention as the Stage arm —
+                    // waitroom, not hand (hand was a silent free draw).
+                    player.waitroom.add_card(card_id);
                 }
             } else if let Some(ep) = stage_first_empty(&player.stage.stage) {
                 player.stage.stage[ep] = card_id;
                 player.track_deployment(card_id);
             } else {
-                player.hand.add_card(card_id);
+                player.waitroom.add_card(card_id);
             }
             log::debug!("[TRACE_SAME_AREA] stage_after={:?}", player.stage.stage);
             true
         }
         Some(Zone::UnderMember) => {
             // Rule 4.5.5: Place card under a member
-            // Fallback: prefer center, then left, then right
+            // Fallback: prefer center, then left, then right. Warn when the
+            // fallback engages: 「このメンバーの下」 without a vacated slot
+            // is underspecified, and silently picking the centre member
+            // hides a caller that forgot to pass its slot.
+            if vacated_stage_area.is_none() {
+                log::warn!(
+                    "[PLACE_UNDER] no vacated slot for under-member placement of card {card_id} — centre-first fallback"
+                );
+            }
             let target_idx = if let Some(pos) = vacated_stage_area {
                 pos
             } else if player.stage.stage[1] != -1 {
@@ -490,11 +500,21 @@ fn place_card_in_zone(
         }
         _ => {
             if destination.is_empty() {
+                // Unspecified destination keeps the waitroom convention.
                 player.waitroom.add_card(card_id);
+                true
             } else {
-                player.hand.add_card(card_id);
+                // Unknown destination: previously landed in hand and
+                // reported success — a misspelled/pseudo destination
+                // silently became a draw. Refuse visibly instead; the
+                // card is conserved in the waitroom (blocked-placement
+                // convention) and the caller sees `false`.
+                log::warn!(
+                    "[PLACE_DEST] unknown destination '{destination}' for card {card_id} — refused to waitroom"
+                );
+                player.waitroom.add_card(card_id);
+                false
             }
-            true
         }
     }
 }
