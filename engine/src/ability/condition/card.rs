@@ -21,10 +21,18 @@ impl<'a> ConditionContext<'a> {
             self.activating_card_id
                 .and_then(|cid| self.game_state.owner_of_card(cid))
                 .unwrap_or_else(|| self.game_state.resolve_target_player(target))
-        } else if target == "both" {
+        } else if target == "both" || target == "either" {
             // For "both" scope in comparison conditions (comparing self vs opponent),
             // resolve to the activating card's owner (self). The comparison_target
             // field handles the opponent side of the comparison.
+            //
+            // "either" (「自分か相手の…」) likewise has no single-player
+            // resolution: the counting paths handle it per-side (max of
+            // both counts), so the single-player GATES that consult this
+            // helper evaluate against the activating owner instead of
+            // falling through to resolve_target_player's player1 default
+            // (which logged an unknown-target error per evaluation and
+            // silently picked seat 1 for a seat-2 activator).
             self.self_player
                 .unwrap_or_else(|| self.game_state.resolve_target_player("self"))
         } else {

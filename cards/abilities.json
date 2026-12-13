@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-14T01:58:18.770366",
+  "generated_at": "2026-12-14T03:37:46.205354",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "45e4fd38",
+  "engine_commit": "d90f2d20",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -18713,7 +18713,7 @@
           "source": "discard",
           "destination": "deck_bottom",
           "card_type": "member_card",
-          "target": "deck",
+          "target": "both",
           "multiple_targets": true,
           "action": "move_cards",
           "shuffle": true,
@@ -35393,7 +35393,7 @@
           "source": "discard",
           "destination": "deck_bottom",
           "card_type": "member_card",
-          "target": "deck",
+          "target": "self",
           "optional": true,
           "action": "move_cards",
           "shuffle": true,
@@ -35589,7 +35589,7 @@
           "source": "discard",
           "destination": "deck_bottom",
           "card_type": "member_card",
-          "target": "deck",
+          "target": "self",
           "action": "move_cards",
           "shuffle": true,
           "all": true
@@ -35784,7 +35784,8 @@
             "all": true,
             "card_type": "member_card",
             "cost_limit": 9,
-            "cost_limit_operator": "<="
+            "cost_limit_operator": "<=",
+            "target": "self"
           }
         ],
         "shuffle": true,

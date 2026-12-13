@@ -7019,6 +7019,18 @@ def _fill_draw_shuffle(action, text, _cached_source, _cached_dest):
             action["action"] = "move_cards"
             action["shuffle"] = True
             action["destination"] = dest
+            # The shuffle leg's target is a ZONE word ("deck" /
+            # "energy_deck" from _set_action_000), never a player. As a
+            # move_cards the owner scope is the printed subject:
+            # 「自分の…」→self, 「自分と相手はそれぞれ…」→both. Leaving
+            # "deck" in place made the engine resolve seat 1 for every
+            # activator (and only the both-players card survived, via
+            # the multiple_targets+deck both-path special case).
+            derived = extract_target(text)
+            if derived in ("self", "opponent", "both"):
+                action["target"] = derived
+            elif action.get("target") in ("deck", "energy_deck"):
+                action.pop("target", None)
             if "source" not in action:
                 s = _cached_source
                 if s:
@@ -14075,6 +14087,16 @@ def _fold_discard_shuffle_deck_bottom(effect):
                 if move.get("all"):
                     move.pop("count", None)
                 if move.get("target") == "energy_deck":
+                    move.pop("target", None)
+                # Owner scope from the printed subject (「自分の…」 /
+                # 「自分と相手はそれぞれ…」). The shuffle leg's "deck"
+                # target is its DESTINATION zone word, never a player:
+                # leaving it in made the engine resolve seat 1 for every
+                # activator.
+                derived = extract_target(move.get("text") or "")
+                if derived in ("self", "opponent", "both"):
+                    move["target"] = derived
+                elif move.get("target") in ("deck", "energy_deck"):
                     move.pop("target", None)
                 acts[i] = move
                 acts.pop(j)

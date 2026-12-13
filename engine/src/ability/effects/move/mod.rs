@@ -469,11 +469,27 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        // Multiple-target move to the deck is handled by the dedicated both path.
-        if effect.multiple_targets_any().unwrap_or(false)
-            && effect.target.as_deref() == Some("deck")
+        // Both-players moves ("both", or legacy multiple-target "deck")
+        // go through the dedicated both path (opponent first, then self).
+        if effect.target.as_deref() == Some("both")
+            || (effect.multiple_targets_any().unwrap_or(false)
+                && effect.target.as_deref() == Some("deck"))
         {
             return self.execute_move_cards_both(gs, effect);
+        }
+        // A lone target:"deck" is the shuffle leg's zone word leaking into
+        // the player field (parser fold); the printed shape is always the
+        // ACTIVATING player's own zones (「自分の控え室…デッキの下に置く」).
+        // Resolve it as "self" with a warn instead of resolve_target_player's
+        // player1 default, which moved the WRONG seat's waitroom whenever
+        // seat 2 played the card.
+        if effect.target.as_deref() == Some("deck") {
+            log::warn!(
+                "[MOVE_TARGET] move_cards target 'deck' (zone leak) — resolving as self"
+            );
+            let mut eff = effect.clone();
+            eff.target = Some("self".into());
+            return self.execute_move_cards(gs, &eff);
         }
         let count = if let Some(c) = effect.count {
             c as usize
