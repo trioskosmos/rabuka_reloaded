@@ -448,26 +448,6 @@ fn lovepeace_q150_self_hearts_greater_than_opponent_score_plus_1() {
 }
 
 #[test]
-fn lovepeace_q149_total_hearts_sum_of_base_hearts() {
-    // Q149: Total hearts = sum of base heart counts ignoring color.
-    // Verify by checking the total_hearts() function on member cards.
-    let db = load_real_database();
-    // PL!-sd1-014-SD: base_heart={heart01=2, heart03=1, heart06=1} → total=4
-    let card = db.get_card_by_no("PL!-sd1-014-SD").expect("Card exists");
-    assert_eq!(
-        card.total_hearts(),
-        4,
-        "total_hearts is sum of all base heart values"
-    );
-    // PL!SP-PR-005-PR: base_heart={heart03=3} → total=3
-    let card2 = db.get_card_by_no("PL!SP-PR-005-PR").expect("Card exists");
-    assert_eq!(card2.total_hearts(), 3, "total_hearts with single color");
-    // PL!-PR-003-PR: base_heart={heart01=2, heart03=3, heart06=1} → total=6
-    let card3 = db.get_card_by_no("PL!-PR-003-PR").expect("Card exists");
-    assert_eq!(card3.total_hearts(), 6, "total_hearts with multiple colors");
-}
-
-#[test]
 fn lovepeace_q172_ability_gained_hearts_count_but_not_blade() {
     let db = load_real_database();
     let mut game = TestGame::new(db);

@@ -52,6 +52,44 @@ below. Full suite after round 2: see Fix log at the end of this file
 | P11 | DONE | `FINDINGS.md` closed history → `docs/archive/FINDINGS_CLOSED.md` (headings verified preserved; status stays in FINDINGS). `TEST_AUDIT_PLAN.md` split into policy (kept) + `docs/TEST_AUDIT_BACKLOG.md` (gaps/queue/history, verbatim) |
 | P12 | DONE* | Mitigated where it bit (CRLF-normalized hashes, digest hard-fail P7). Residual: python extract writes CRLF on Windows (gitattributes normalizes; digest check reads normalized git bytes —regen pair via compile to resync) |
 
+### Reprioritised backlog (2026-12-13)
+
+Test pruning (T6 splits, Tier-S/A/B vacuous deletions) is DONE as a work
+stream — remaining test work below is coverage additions only. Ranked by
+wrong-gameplay risk, not by ease:
+
+- **P0-1 Guilty Night `PL!S-bp7-025-L` behavioural coverage.** Choice
+  (wait a ≤2-cost member / draw) currently has no behavioural test
+  anywhere (the cross-seat fn deleted in D20 asserted only stage
+  assignment). Drive both options through a real live.
+- **P0-2 E1 movement permissive legs.** `movement.rs` owner gate passes
+  on unknown owner (:236), unknown zone passes (:391), dest-None
+  placement passes (:436). These are the documented incident legs;
+  gate each behind typed facts with distinguishing tests (Stay
+  mill→score, second-watcher mill as regression pins).
+- **P1-3 E1 field deletion** (`recently_moved_cards` Option +
+  snapshot fallback chain): blocked on the foreign `tracking.rs` diff
+  and the ~180-hit fixture migration; schedule as its own batch when
+  unblocked.
+- **P1-4 Parser fragile gates** (audit #4/#5/#6): five corpus fixes and
+  several front handlers gate on exact phrases with hardcoded
+  counts/optionality. Derive payloads from text one at a time behind
+  regen-hash equality. Latent until a reprint/errata, then wrong.
+- **P1-5 Queue index u8→usize**: entries past 255 alias the last slot;
+  touches chooser payload + web JSON — schedule deliberately.
+- **P2-6 Thin jidou coverage**: HS-bp8-018 first (5/150 direct tests,
+  fodder risk), then the other <10-direct cards named in the audit;
+  identify Q59/Q60/Q61 ruling cards.
+- **P2-7 Engine latent silences**: modify_yell_source non-deck_bottom
+  ignored, unsupported grant_blade_heart type, unknown modify_score
+  operation delta 0, unknown card_property silent reject — warn/Err
+  each behind corpus probes.
+- **P3-8 Decisions, not engineering**: P8 registry (147 human
+  recertifications — staff it or retire it; blind re-pin falsifies it);
+  P9 dual-write copies (consumed, documented — close out); Kanon
+  pb2-001 representation (deliberate encoding, outcomes verified
+  equivalent — skip unless touching the parser anyway).
+
 New issue found while working (fixed): two dirty-tree test files used
 `Phase` without import (E0433) — imports added, then deduplicated against
 the other session's identical fix. Test files under `test_modules/` are
@@ -1048,3 +1086,18 @@ that session's; left alone after dedupe.
   dir). Remaining: kinako multiname + cross-seat mirror + lovepeace
   total-hearts decisions, n_bp7 fixture premise, queue u8 widening,
   E1 field deletion, P8 human recertification.
+- **2026-12-13, Batch D20 (remaining Tier-B deletions)**:
+  Deleted lovepeace q149 pure-sum fn (Q150 heart comparison driven
+  behaviourally adjacent), cross-seat mirror fn (stage-assignment
+  tautology + abilities-non-empty; HOT PASSION!! driven in round5
+  seat-relative tests — Guilty Night coverage hole recorded in the
+  reprioritised backlog P0-1), n_bp7 fixture premise fn (unit-field
+  pin; debut tests below drive the printed gain), and the whole
+  kinako_hs_test.rs (sole fn asserted DB name shape; subject never
+  staged). `timestamp_singleton` kept deliberately (score drift pin vs
+  roadmap). Reprioritised backlog section added to the status table:
+  test pruning is finished as a work stream; remaining order is
+  P0 Guilty-Night coverage + E1 permissive legs, P1 E1 field deletion /
+  parser fragile gates / queue u8, P2 thin-jidou + latent silences,
+  P3 decisions (P8 staff-or-retire). Suite: 6065 passed / 0 failed
+  (full run, private target dir).

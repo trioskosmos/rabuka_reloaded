@@ -24,80 +24,6 @@ const R3BIRTH_C: &str = "PL!N-PR-012-PR";
 /// The group the parser carries for the printed 「『R3BIRTH』」.
 const PRINTED_GROUP: &str = "R3BIRTH";
 
-/// **Premise audit — RESOLVED (this used to read "not established"; it was wrong).**
-/// The earlier audit looked for 『R3BIRTH』 in the `series` field, found nothing, and left the
-/// premise open. The discriminator is the **`unit` field**, not `series`: every fixture below
-/// carries `unit: "R3BIRTH"`, and `card_matches_group_str`'s FIRST arm is `card.unit == gn`
-/// (`ability/util.rs`, `card_matches_group_str_card`). So the group resolves, the count is a
-/// real count, and the suite's "vacuous satisfaction" worry — every sub-group-gated condition
-/// firing unconditionally — does not occur: the matcher requires a positive per-card match on
-/// unit/group/name/series/`set_card_identity`. The mu's filler (PL!-sd1-010-SD, unit
-/// "Printemps") is the non-matching control the negative test relies on.
-///
-/// What this test pins so the resolution cannot silently rot: the fixtures' `unit` fields, and
-/// the matcher's verdict on both a matching and a non-matching card.
-#[test]
-fn n_bp7_024_n_fixture_group_membership_is_documented() {
-    let db = load_real_database();
-    let game = TestGame::new(db);
-
-    for card_no in [ME, R3BIRTH_A, R3BIRTH_B, R3BIRTH_C] {
-        let id = game.id(card_no);
-        let c = game
-            .db
-            .get_card(id)
-            .unwrap_or_else(|| panic!("{card_no} must resolve in the baked database"));
-        println!(
-            "{card_no:<30} {:<10} series={:?} blade={:?}",
-            c.name, c.series, c.blade_heart
-        );
-        assert!(
-            !format!("{:?}", c.series).contains(PRINTED_GROUP),
-            "If this now reports series containing {PRINTED_GROUP}, the corpus gained a real \
-             R3BIRTH series in addition to the unit tags — worth knowing about, but the premise \
-             of the tests below was never series-based."
-        );
-        assert_eq!(
-            c.unit.as_deref(),
-            Some(PRINTED_GROUP),
-            "『R3BIRTH』 is modelled by the `unit` field, and it is what the group matcher reads \
-             first. If this fixture loses its R3BIRTH unit, the 3人 premise of the tests below \
-             is broken and they must be re-derived."
-        );
-        assert!(
-            rabuka_engine::ability::util::card_matches_group_str(
-                &game.db,
-                id,
-                Some(PRINTED_GROUP)
-            ),
-            "the matcher must agree: card {card_no} carries unit R3BIRTH, so it matches the \
-             printed 『R3BIRTH』 group filter"
-        );
-    }
-
-    // The negative control: a card whose unit is NOT R3BIRTH must not match.
-    let filler_id = game.id(FILLER);
-    assert!(
-        !rabuka_engine::ability::util::card_matches_group_str(
-            &game.db,
-            filler_id,
-            Some(PRINTED_GROUP)
-        ),
-        "the filler ({FILLER}) is not an R3BIRTH member; if it matched, every sub-group-gated \
-         count would be vacuous — the severe case the premise audit feared"
-    );
-
-    // The corpus's 13 contaminated keys are NOT used here — they are byte-exact duplicates
-    // of clean entries (see the fixture note at the top), so reaching for one would pin a
-    // phantom. Recorded rather than asserted: if `PL!N-bp1-023-PRproteinbar` ever stops being
-    // an exact duplicate, that is a corpus change worth knowing about.
-    assert!(
-        format!("{:?}", game.db.get_card(game.id(ME)).unwrap().series)
-            .contains("虹ヶ咲"),
-        "鐘嵐珠's series stays 虹ヶ咲; the R3BIRTH premise rides on `unit`, not series."
-    );
-}
-
 /// The positive case, with the printed amount pinned exactly.
 ///
 /// The parse is `gain_resource { count: 1, heart_colors: [heart01], duration: live_end }` — one
@@ -124,7 +50,7 @@ fn n_bp7_024_n_debut_gains_one_heart01_with_three_r3birth_members() {
         "ライブ終了時まで、heart01を得る — the parse carries count: 1, so the grant is EXACTLY one \
          heart01, not a positive amount. A value of 2+ means the amount is not read from the \
          printed text. All three staged cards carry unit R3BIRTH, so the count: 3 gate is met \
-         for the right reason (see n_bp7_024_n_fixture_group_membership_is_documented)."
+         for the right reason (fixtures carry unit R3BIRTH, which the group matcher reads first)."
     );
 }
 
