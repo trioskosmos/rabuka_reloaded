@@ -926,3 +926,22 @@ that session's; left alone after dedupe.
   / 0 failed (full run). Next: Tier-S vacuous-test rewrites (s9 tautology,
   cascade-smoke conditional, q39 smoke, s_bp2_021 disjunction, replacement
   trio), parser `custom` hard-fail guard.
+- **2026-12-13, Batch D13 (Tier-S vacuous-test rewrites)**:
+  s9 heart test: literal tautology (`check || !check`) replaced with
+  discriminating before/after counts (heart01 1→2 visible to the
+  requirement check, verdict honestly false while heart00 missing,
+  both pipelines pinned colour-for-colour). Replacement/source smokes:
+  hand-pushed movement events replaced with real resolver MoveCards
+  executions (submission-order recording; cause = activating card on a
+  real move). Deleted `replacement_two_on_one_event_choose_order`
+  (hand-push duplicate of the rewritten s9 test) and
+  `q39_q34_q33_q31_q29_basic_pins` (asserted only DB existence for five
+  named rulings). Cascade smoke: conditional body (zero asserts when
+  hand check failed) made unconditional with a loud hand assertion.
+  s_bp2_021: soft `if let Some(choice)` prompts became strict expects;
+  disjunctive asserts (`contains || len+1`, `revealed || !deck`) became
+  exact deck-bottom/length and revealed-pool assertions. Suite: 6068
+  passed / 0 failed (full run; −2 deleted vacuous fns). Next: Tier-A
+  redundant existence tests (behavioural siblings exist — kaguya dup,
+  parser-e2e issue13-15 trio, you_bp3_005 verdict-only, maki/hanamaru
+  parse pins) + parser `custom` hard-fail guard.

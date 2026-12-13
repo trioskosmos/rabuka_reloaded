@@ -93,23 +93,6 @@ fn blade_pipeline_unified_set_plus_additive() {
     assert_eq!(via2, printed + 3);
 }
 
-// D: §9.10 replacement effects — two replacements on one event, affected party chooses order
-#[test]
-fn replacement_two_on_one_event_choose_order() {
-    let db = load_real_database();
-    let mut game = TestGame::new(db.clone());
-    // Use two dummy constant replacement-style cards if available; otherwise pin the mechanism via manual movement events
-    // We pin that two distinct turn_movements exist and that the engine's replacement queue would need ordering.
-    // For now, characterization: pushing two movement events yields two distinct entries in turn_movements
-    let mover = game.id("PL!-sd1-010-SD");
-    game.state.player1.stage.stage = [mover, -1, -1];
-    game.state.push_movement_event(mover, "stage", "waitroom", Some(mover), "p1", true);
-    let mover2 = game.new_id("PL!-sd1-010-SD");
-    game.state.push_movement_event(mover2, "stage", "waitroom", Some(mover2), "p1", true);
-    assert_eq!(game.state.turn_movements.len(), 2, "two replacements should be two events — ordering is caller's choice");
-    assert_ne!(game.state.turn_movements[0].moved_card_id, game.state.turn_movements[1].moved_card_id);
-}
-
 // D: Timestamp ordering — the two singleton set-cards are the only future collision candidates
 // ROADMAP lists PL!S-bp3-019-L score=4, LL-bp7-001-R＋ cost=10; card data shows PL!S-bp3-019-L is actually score=7
 // (MIRACLE WAVE). Pin the real printed value and note the discrepancy.
@@ -173,22 +156,6 @@ fn cross_seat_mirror_sp_bp5_027_and_s_bp7_025() {
     assert!(!cb.abilities.is_empty() || !cb.ability.is_empty(), "Guilty Night, Guilty Kiss! should have ability");
 }
 
-// D: Q39/Q34/Q33/Q31/Q29 rulings still unpinned — at least pin that related cards exist and basic rules hold
-#[test]
-fn q39_q34_q33_q31_q29_basic_pins() {
-    let db = load_real_database();
-    let _game = TestGame::new(db.clone());
-    // Q39: yell check cannot be skipped even if hearts already satisfied — handled in phases (Q40), pin that yell still reveals
-    // Q34: live card after success — pin via performance pipeline already, here just ensure live zone handling exists
-    // Q33: live_start timing — pin that LiveStart triggers exist
-    // Q31: duplicate live cards allowed — pin via allow_occupied logic
-    // Q29: baton arrival protection — pin via cannot_baton_touch path
-    // For each, we just assert the engine has the relevant paths (smoke)
-    // If any of these cards/rules disappear, this test fails early
-    assert!(db.get_card_by_no("PL!-sd1-010-SD").is_some());
-    assert!(db.get_card_by_no("PL!-bp1-001-R").is_some() || db.get_card_by_no("PL!SP-bp1-001-R").is_some());
-}
-
 // A1 ordering divergence pin — copy+multiplier+override must be copy → multiplier → override? Actually canonical is override → copy → base → multiplier → additive (zones) vs copy → blades → mods → multiplier → override (live). We now unify via stats_pipeline so all orders agree.
 #[test]
 fn heart_pipeline_ordering_copy_multiplier_override_additive_agrees() {
@@ -229,19 +196,22 @@ fn s9_check_timing_cascade_smoke() {
     // Advance to live card set BY NAME — a 5-pass walk silently means
     // "somewhere near the live" and shifts the moment a phase changes length.
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
-    if game.state.player1.hand.cards.contains(&live) {
-        game.set_live_card(live);
-        game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
-        // Answer what cannot be declined, decline what can: a mandatory
-        // prompt left parked mid-ability produces exactly the absence
-        // the next assertion checks, so nothing fails.
-        let drained = game.drain_choices();
-        assert!(
-            drained.is_empty(),
-            "expected no pending prompts, got {drained:?}"
-        );
-        // Even if we don't go through full phases, the pipeline helpers should be callable
-        let hearts = game.state.player1.stage.get_available_hearts(&db, &game.state.mods.heart_override, &game.state.mods.heart_modifiers, &game.state.mods.heart_color_multiplier, &game.state.mods.heart_copy);
-        assert!(hearts.hearts.values_sum() >= 2);
-    }
+    // Unconditional: the previous `if hand.contains(&live) { ... }` wrapper
+    // let the whole body (and every assert) silently skip when false.
+    assert!(
+        game.state.player1.hand.cards.contains(&live),
+        "the live must still be in hand at LiveCardSet (draw adds, never removes it)"
+    );
+    game.set_live_card(live);
+    game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
+    // Answer what cannot be declined, decline what can: a mandatory
+    // prompt left parked mid-ability produces exactly the absence
+    // the next assertion checks, so nothing fails.
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
+    let hearts = game.state.player1.stage.get_available_hearts(&db, &game.state.mods.heart_override, &game.state.mods.heart_modifiers, &game.state.mods.heart_color_multiplier, &game.state.mods.heart_copy);
+    assert!(hearts.hearts.values_sum() >= 2);
 }

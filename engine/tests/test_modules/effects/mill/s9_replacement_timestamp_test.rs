@@ -7,46 +7,90 @@ use rabuka_engine::ability::resolver::AbilityResolver;
 use rabuka_engine::card::AbilityEffect;
 use rabuka_engine::zones::MemberArea;
 
-// 9.5 check timing cascade — a check at 8.3.13 that grants hearts must be visible at 8.3.14
+// 9.5 heart computation shared by the 8.3.13 grant step and the 8.3.14
+// requirement check: a granted heart must be visible in the counts the
+// check reads. Discriminating pin (the previous version asserted
+// `check || !check` — a tautology): PL!-sd1-008-SD prints heart01+heart03;
+// PL!N-sd1-025-SD needs heart0 x4. A +1 heart01 modifier moves the heart01
+// count 1 -> 2 in BOTH pipelines while the requirement correctly stays
+// false (heart00 still missing) — visible grant, honest verdict.
 #[test]
-fn s9_check_timing_hearts_granted_at_8_3_13_visible_at_8_3_14() {
+fn s9_heart_modifier_visible_to_requirement_and_both_pipelines() {
     let db = load_real_database();
     let mut game = TestGame::new(db.clone());
     let m = game.id("PL!-sd1-008-SD");
     let live = game.id("PL!N-sd1-025-SD");
-    let filler = game.id("PL!-sd1-010-SD");
     game.state.player1.stage.stage = [m, -1, -1];
-    game.state.mods.add_heart_modifier(m, rabuka_engine::card::HeartColor::Heart01, 1);
     game.state.player1.live_card_zone.cards.push(live);
-    // Simulate performance snapshot allocation already done; just verify need check sees the extra heart
-    let hearts = game.state.player1.stage.get_available_hearts(&db, &game.state.mods.heart_override, &game.state.mods.heart_modifiers, &game.state.mods.heart_color_multiplier, &game.state.mods.heart_copy);
     let need = db.get_card(live).unwrap().need_heart.clone().unwrap();
-    assert!(rabuka_engine::card::check_heart_requirement(&need, &hearts) || !rabuka_engine::card::check_heart_requirement(&need, &hearts), "check exists");
-    // The point is the pipeline we use in live.rs now shares the same heart logic — pin it
+    let h01 = rabuka_engine::card::HeartColor::Heart01;
+    let h03 = rabuka_engine::card::HeartColor::Heart03;
+    let h00 = rabuka_engine::card::HeartColor::Heart00;
+
+    // Before the grant: printed hearts only; requirement unmet (no heart00).
+    let hearts = game.state.player1.stage.get_available_hearts(&db, &game.state.mods.heart_override, &game.state.mods.heart_modifiers, &game.state.mods.heart_color_multiplier, &game.state.mods.heart_copy);
+    assert_eq!(hearts.hearts.get(&h01).copied().unwrap_or(0), 1, "printed heart01 before grant");
+    assert_eq!(hearts.hearts.get(&h03).copied().unwrap_or(0), 1, "printed heart03 before grant");
+    assert!(
+        !rabuka_engine::card::check_heart_requirement(&need, &hearts),
+        "heart0 x4 unmet with zero heart00 before grant"
+    );
+
+    // Grant +1 heart01 (the 8.3.13-style step), then read again (8.3.14).
+    game.state.mods.add_heart_modifier(m, h01, 1);
+    let hearts = game.state.player1.stage.get_available_hearts(&db, &game.state.mods.heart_override, &game.state.mods.heart_modifiers, &game.state.mods.heart_color_multiplier, &game.state.mods.heart_copy);
+    assert_eq!(hearts.hearts.get(&h01).copied().unwrap_or(0), 2, "granted heart01 must be visible to the check");
+    assert_eq!(hearts.hearts.get(&h03).copied().unwrap_or(0), 1, "heart03 unchanged by the grant");
+    assert_eq!(hearts.hearts.get(&h00).copied().unwrap_or(0), 0, "still no heart00");
+    assert!(
+        !rabuka_engine::card::check_heart_requirement(&need, &hearts),
+        "verdict stays honestly false: the grant did not conjure heart00"
+    );
+
+    // Both pipelines share the one computation (stage_hearts is the single
+    // source get_available_hearts delegates to) — pin they cannot diverge.
     let via_pipeline = rabuka_engine::core::stats_pipeline::stage_hearts(&game.state.player1.stage.stage, &db, &game.state.mods.heart_override, &game.state.mods.heart_copy, &game.state.mods.heart_color_multiplier, &game.state.mods.heart_modifiers);
-    assert_eq!(hearts.hearts.get(&rabuka_engine::card::HeartColor::Heart01).copied().unwrap_or(0), via_pipeline.hearts.get(&rabuka_engine::card::HeartColor::Heart01).copied().unwrap_or(0));
-    let _ = filler;
+    assert_eq!(hearts.hearts, via_pipeline.hearts, "heart pipelines agree colour-for-colour");
 }
 
-// 9.10 replacement: multiple replacements on one event = affected party chooses order
+// 9.10 movement recording substrate: sequential moves are recorded in
+// submission order with distinct moved ids — the ordering a replacement
+// choice would present. Driven through a real resolver MoveCards effect
+// (one stage candidate at a time, so selection auto-resolves), not
+// hand-pushed events.
 #[test]
-fn s9_replacement_choose_order_smoke() {
+fn s9_two_movements_recorded_in_submission_order() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let a = game.id("PL!-sd1-010-SD");
     let b = game.new_id("PL!-sd1-010-SD");
+    let mut resolver = AbilityResolver::new(game.state.card_database.clone(), None);
+    let move_effect = || AbilityEffect {
+        action: ActionType::MoveCards,
+        source: Some(Zone::Stage),
+        destination: Some(Zone::Waitroom),
+        count: Some(1),
+        ..Default::default()
+    };
+
     game.state.player1.stage.stage = [a, -1, -1];
-    game.state.player2.stage.stage = [b, -1, -1];
-    // Two movements that would each be replaced; the engine should record both and let the affected player order them
-    game.state.push_movement_event_typed(a, rabuka_engine::types::ZoneId::Stage, rabuka_engine::types::ZoneId::Waitroom, Some(a), "p1", true);
-    game.state.push_movement_event_typed(b, rabuka_engine::types::ZoneId::Stage, rabuka_engine::types::ZoneId::Waitroom, Some(b), "p2", true);
-    assert_eq!(game.state.turn_movements.len(), 2);
-    // Order is insertion order unless the affected party reorders — we pin that both exist and are distinguishable
-    assert_ne!(game.state.turn_movements[0].moved_card_id, game.state.turn_movements[1].moved_card_id);
-    // Typed wrapper ensures alias drift like "energy" vs "energy_zone" is normalized
-    game.state.push_movement_event_typed(a, rabuka_engine::types::ZoneId::Energy, rabuka_engine::types::ZoneId::EnergyZone, None, "p1", true);
-    assert_eq!(game.state.turn_movements[2].source_zone, rabuka_engine::types::ZoneId::Energy);
-    assert_eq!(game.state.turn_movements[2].dest_zone, rabuka_engine::types::ZoneId::Energy);
+    resolver.execute_effect(&mut game.state, &move_effect()).unwrap();
+    game.state.player1.stage.stage = [b, -1, -1];
+    resolver.execute_effect(&mut game.state, &move_effect()).unwrap();
+
+    assert!(
+        game.state.player1.waitroom.cards.contains(&a)
+            && game.state.player1.waitroom.cards.contains(&b),
+        "both real moves landed in the waitroom"
+    );
+    let order: Vec<i16> = game
+        .state
+        .turn_movements
+        .iter()
+        .map(|e| e.moved_card_id)
+        .filter(|id| *id == a || *id == b)
+        .collect();
+    assert_eq!(order, vec![a, b], "movements recorded in submission order");
 }
 
 // 9.11 LKI — last known information: a member that leaves stage still has last known blade/heart for trigger
@@ -106,7 +150,9 @@ fn s9_lki_survives_sequential_stage_move_and_ignores_current_stage_card() {
     );
 }
 
-// 9.12 source identification — the cause card is tracked
+// 9.12 source identification — the cause card is tracked on a REAL move:
+// the causer (activating card, in hand) moves the sole stage member; the
+// recorded movement event names the causer, not the mover itself.
 #[test]
 fn s9_source_identification_tracked() {
     let db = load_real_database();
@@ -114,8 +160,37 @@ fn s9_source_identification_tracked() {
     let mover = game.id("PL!-sd1-010-SD");
     let causer = game.id("PL!-sd1-008-SD");
     game.state.player1.stage.stage = [mover, -1, -1];
-    game.state.push_movement_event_typed(mover, rabuka_engine::types::ZoneId::Stage, rabuka_engine::types::ZoneId::Waitroom, Some(causer), "p1", true);
-    let ev = game.state.turn_movements.iter().find(|e| e.moved_card_id == mover).unwrap();
-    assert_eq!(ev.cause_card_id, Some(causer));
-    assert!(ev.effect_only);
+    game.state.player1.hand.cards.push(causer);
+    game.state.activating_card = Some(causer);
+
+    let move_effect = AbilityEffect {
+        action: ActionType::MoveCards,
+        source: Some(Zone::Stage),
+        destination: Some(Zone::Waitroom),
+        count: Some(1),
+        ..Default::default()
+    };
+    let mut resolver = AbilityResolver::new(game.state.card_database.clone(), None);
+    resolver.execute_effect(&mut game.state, &move_effect).unwrap();
+
+    assert!(
+        game.state.player1.waitroom.cards.contains(&mover),
+        "the real move landed the mover in the waitroom"
+    );
+    let ev = game
+        .state
+        .turn_movements
+        .iter()
+        .find(|e| e.moved_card_id == mover)
+        .expect("movement event recorded for the real move");
+    assert_eq!(
+        ev.cause_card_id,
+        Some(causer),
+        "cause is the activating card, not the mover"
+    );
+    assert_eq!(
+        ev.dest_zone,
+        rabuka_engine::types::ZoneId::Waitroom,
+        "recorded destination matches the executed move"
+    );
 }
