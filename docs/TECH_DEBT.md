@@ -58,37 +58,38 @@ Test pruning (T6 splits, Tier-S/A/B vacuous deletions) is DONE as a work
 stream — remaining test work below is coverage additions only. Ranked by
 wrong-gameplay risk, not by ease:
 
-- **P0-1 Guilty Night `PL!S-bp7-025-L` behavioural coverage.** Choice
-  (wait a ≤2-cost member / draw) currently has no behavioural test
-  anywhere (the cross-seat fn deleted in D20 asserted only stage
-  assignment). Drive both options through a real live.
-- **P0-2 E1 movement permissive legs.** `movement.rs` owner gate passes
-  on unknown owner (:236), unknown zone passes (:391), dest-None
-  placement passes (:436). These are the documented incident legs;
-  gate each behind typed facts with distinguishing tests (Stay
-  mill→score, second-watcher mill as regression pins).
-- **P1-3 E1 field deletion** (`recently_moved_cards` Option +
-  snapshot fallback chain): blocked on the foreign `tracking.rs` diff
-  and the ~180-hit fixture migration; schedule as its own batch when
-  unblocked.
-- **P1-4 Parser fragile gates** (audit #4/#5/#6): five corpus fixes and
-  several front handlers gate on exact phrases with hardcoded
-  counts/optionality. Derive payloads from text one at a time behind
-  regen-hash equality. Latent until a reprint/errata, then wrong.
-- **P1-5 Queue index u8→usize**: entries past 255 alias the last slot;
-  touches chooser payload + web JSON — schedule deliberately.
-- **P2-6 Thin jidou coverage**: HS-bp8-018 first (5/150 direct tests,
-  fodder risk), then the other <10-direct cards named in the audit;
-  identify Q59/Q60/Q61 ruling cards.
-- **P2-7 Engine latent silences**: modify_yell_source non-deck_bottom
-  ignored, unsupported grant_blade_heart type, unknown modify_score
-  operation delta 0, unknown card_property silent reject — warn/Err
-  each behind corpus probes.
-- **P3-8 Decisions, not engineering**: P8 registry (147 human
-  recertifications — staff it or retire it; blind re-pin falsifies it);
-  P9 dual-write copies (consumed, documented — close out); Kanon
-  pb2-001 representation (deliberate encoding, outcomes verified
-  equivalent — skip unless touching the parser anyway).
+- **P0-1 Guilty Night `PL!S-bp7-025-L` behavioural coverage.** — DONE
+  (D21): both printed options driven (wait-two with eligibility +
+  delayed-restriction asserts, draw, single-eligible boundary).
+- **P0-2 E1 movement permissive legs.** — DONE (D22): all five
+  pass-throughs gated on typed evidence; unknown destinations fail
+  closed (EnergyDeck/UnderMember arms added). Full suite green with
+  zero test edits.
+- **P1-3 E1 field deletion** — DONE (D28): shadow field deleted; census
+  showed the tracking.rs blocker never referenced the field and tests
+  seed only via the setter. Snapshot fallback chain remains by design
+  (durable enqueue-time evidence).
+- **P1-4 Parser fragile gates** — DONE (D23/D26/D29): corpus fixes and
+  front handlers derive gates/payloads from printed shapes (regen
+  zero-diff each). Remaining exact phrases are shape-defining anchors
+  (activate-named quoted form — sole corpus user verified; sacrifice
+  このメンバー以外 anchor), kept deliberately.
+- **P1-5 Queue index u8→usize** — DONE (D27): indexes widened; payload
+  JSON numbers unchanged.
+- **P2-6 Thin jidou coverage** — CLOSED as scanner artifact (D25):
+  HS-bp8-018 and the other flagged cards are driven in dedicated files;
+  the direct-count metric under-credits them. Q58/Q59 identified and
+  pinned with an engine fix (stage-exit reset); Q61 documented
+  not-applicable (no decline prompt exists for single autos); Q60
+  matches engine behaviour by construction (autos auto-resolve).
+- **P2-7 Engine latent silences** — DONE (D24): warn-level visibility at
+  all four sites behind corpus probes; grant_blade_heart already
+  error-logged.
+- **P3-8 Decisions, not engineering** — OPEN, needs a human call: P8
+  registry (147 human recertifications — staff it or retire it; blind
+  re-pin falsifies it); P9 dual-write copies (consumed, documented —
+  ready to close out); Kanon pb2-001 representation (deliberate
+  encoding, outcomes verified equivalent — skip).
 
 New issue found while working (fixed): two dirty-tree test files used
 `Phase` without import (E0433) — imports added, then deduplicated against
