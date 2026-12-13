@@ -1087,6 +1087,17 @@ that session's; left alone after dedupe.
   Remaining: handler gate phrases that are still exact (activate-
   named quoted form, sacrifice このメンバー以外 anchor — shape-defining,
   kept), queue u8 widening, E1 field deletion, P8 decision.
+- **2026-12-13, Batch D27 (queue index u8→usize)**:
+  `AbilityQueue.current_index`, `QueueState` entry_index (×4), and the
+  constant-context stack widened u8→usize; saturating/try_from caps and
+  the [QUEUE_CAP] degradations removed (direct assignment at
+  pause_for_choice, push_constant_context, set_current_entry).
+  `AutoAbilityOption.queue_index` was already usize; serde payloads are
+  JSON numbers, so web/chooser wire format is unchanged. No queue can
+  alias entries past 255 any more. Suite: 6078 passed / 0 failed (full
+  run, private target dir, jobs=2).
+  Remaining: E1 field deletion (tracking.rs still foreign-modified),
+  P8 decision.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

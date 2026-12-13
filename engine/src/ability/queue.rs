@@ -67,13 +67,13 @@ pub enum QueueState {
     /// deep-cloning it on every take/restore round trip.
     WaitingForAutoAbilityChoice { choice: Option<Choice> },
     /// Currently paying cost for an ability
-    PayingCost { entry_index: u8 },
+    PayingCost { entry_index: usize },
     /// Waiting for user choice (cost payment, target selection, etc.)
-    WaitingForChoice { entry_index: u8, choice: Option<Choice> },
+    WaitingForChoice { entry_index: usize, choice: Option<Choice> },
     /// Executing the effect of an ability
-    ExecutingEffect { entry_index: u8 },
+    ExecutingEffect { entry_index: usize },
     /// Ability completed, will transition to Idle
-    Completed { entry_index: u8 },
+    Completed { entry_index: usize },
 }
 
 /// Entry in the ability queue
@@ -296,7 +296,7 @@ impl AbilityQueueEntry {
 pub struct AbilityQueue {
     entries: Vec<AbilityQueueEntry>,
     pub state: QueueState,
-    current_index: u8,
+    current_index: usize,
     /// Set by the resolver when a new pending choice is about to be stored.
     /// The web handler checks this after execute_main_phase_action to decide
     /// whether to push an additional history snapshot at the choice boundary.
@@ -306,7 +306,7 @@ pub struct AbilityQueue {
     /// Constant effects can run while an ability is paused on a prompt, and
     /// can nest; the placeholders must not erase any outer pause or context.
     #[cfg_attr(feature = "serde_support", serde(default))]
-    constant_context_stack: Vec<(QueueState, u8)>,
+    constant_context_stack: Vec<(QueueState, usize)>,
 }
 
 impl AbilityQueue {
@@ -578,7 +578,7 @@ impl AbilityQueue {
                     }
                 }
                 self.state = QueueState::WaitingForChoice {
-                    entry_index: u8::try_from(idx).unwrap(),
+                    entry_index: idx,
                     choice: Some(choice),
                 };
             }
@@ -590,7 +590,7 @@ impl AbilityQueue {
                 );
                 self.entries.push(dummy_entry);
                 self.state = QueueState::WaitingForChoice {
-                    entry_index: u8::try_from(self.entries.len() - 1).unwrap(),
+                    entry_index: self.entries.len() - 1,
                     choice: Some(choice),
                 };
             }
@@ -667,15 +667,8 @@ impl AbilityQueue {
             .push((self.state.clone(), self.current_index));
         self.entries
             .push(AbilityQueueEntry::placeholder(player_id, true));
-        let idx_u8 = u8::try_from(idx).unwrap_or_else(|_| {
-            log::error!(
-                "[QUEUE_CAP] push_constant_context with {} entries: current_index is a u8",
-                idx
-            );
-            u8::MAX
-        });
-        self.state = QueueState::ExecutingEffect { entry_index: idx_u8 };
-        self.current_index = idx_u8;
+        self.state = QueueState::ExecutingEffect { entry_index: idx };
+        self.current_index = idx;
     }
 
     /// Pop the temporary constant evaluation context and restore the state
@@ -767,24 +760,10 @@ impl AbilityQueue {
     /// drain loops to process newly-queued entries in-place.
     pub fn set_current_entry(&mut self, absolute: usize) {
         if absolute < self.entries.len() {
-            // `current_index` is a `u8`, so the queue can only ADDRESS 256 entries.
-            // A random-policy playout over many decks reached 256 and panicked here
-            // (`TryFromIntError(PosOverflow)`) with all 4173 tests green — nothing
-            // builds a queue that deep.
-            //
-            // Saturating rather than unwrapping: below the limit this is identical, and
-            // above it the engine degrades to the last addressable entry and says so
-            // instead of dying in a shipped binary. The real fix is widening
-            // `current_index` and the entries' `entry_index` to `usize`, which reaches
-            // the chooser payload and the web JSON.
-            self.current_index = u8::try_from(absolute).unwrap_or_else(|_| {
-                log::error!(
-                    "[QUEUE_CAP] set_current_entry({absolute}) with {} entries: \
-                     current_index is a u8 and saturates at 255. Widen the index type.",
-                    self.entries.len()
-                );
-                u8::MAX
-            });
+            // `current_index`/`entry_index` are `usize` (widened from u8):
+            // a random-policy playout over many decks once reached the old
+            // 256-entry u8 cap here and panicked in a shipped binary.
+            self.current_index = absolute;
         }
     }
 
