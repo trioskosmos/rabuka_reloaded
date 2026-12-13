@@ -1050,6 +1050,24 @@ that session's; left alone after dedupe.
   Remaining: parser_front payload derivations, HS-bp8-018 thin-jidou
   test, queue u8 widening, E1 field deletion (tracking.rs blocked),
   P8 decision.
+- **2026-12-13, Batch D25 (Q58/Q59 turn-limit rulings)**:
+  Identified uncovered Q58–Q61 from qa_data.json (generic rulings,
+  no related cards). Q58 (two copies fire independently) and Q59
+  (leave+return resets ターン1回) now have behavioural tests on
+  Kanon sd2-012. Q59 exposed a real engine gap: turn-limit keys are
+  (instance, ability, turn) with no zone epoch, so a stage-exit+return
+  did NOT reset — fixed at the recorder choke point
+  (`push_movement_event`: stage→non-stage exits clear the card's
+  turn-limit entries; stage↔stage keeps them). Pre-fix Q59 test failed
+  (heart stuck at 1), post-fix passes (2). Q61 (decline at trigger) is
+  not applicable to this engine's prompt model — single autos
+  auto-resolve without a prompt; documented in the test file, no test
+  written. Thin-jidou audit recheck: HS-bp8-018 and the other flagged
+  cards are in fact driven (scanner direct-count artifact) — item
+  closed. Suite: 6078 passed / 0 failed (full run, private target
+  dir, jobs=2). Remaining: parser_front payload derivations, queue
+  u8 widening, E1 field deletion (tracking.rs still foreign-modified),
+  P8 decision.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

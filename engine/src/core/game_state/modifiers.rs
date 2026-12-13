@@ -2899,6 +2899,13 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         // Card left the stage → its gained abilities no longer apply
         if source_zone == "stage" && dest_zone != "stage" {
             self.clear_gained_abilities_for_card(moved_card_id);
+            // Q59: leaving the stage (to any non-stage zone) makes the
+            // returning instance a NEW card for ターン1回 purposes — its
+            // consumed uses this turn reset. Stage↔stage moves keep the
+            // count (dest == "stage" excluded here).
+            let turn = self.turn_number;
+            self.turn_limited_abilities_used
+                .retain(|&(cid, _, t), _| !(cid == moved_card_id && t == turn));
         }
         let cards = self.recently_moved_cards.get_or_insert_with(SmallVec::new);
         cards.push(moved_card_id);
