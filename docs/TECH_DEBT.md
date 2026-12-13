@@ -1101,3 +1101,16 @@ that session's; left alone after dedupe.
   parser fragile gates / queue u8, P2 thin-jidou + latent silences,
   P3 decisions (P8 staff-or-retire). Suite: 6065 passed / 0 failed
   (full run, private target dir).
+- **2026-12-13, Batch D21 (P0-1 Guilty Night coverage)**:
+  New behavioural file for `PL!S-bp7-025-L` ab#0 (previously zero
+  behavioural coverage — only the deleted cross-seat tautology named
+  it): wait option waits exactly the cost<=4 opponents (filtered
+  eligibility count pinned, cost-11 member never waited, delayed
+  cannot-activate restriction asserted via
+  `mods.is_delayed_cannot_active`), draw option draws exactly one and
+  waits nobody, single-eligible boundary (2まで = up to) waits the one
+  cheap opponent only. Fixture costs pinned via assert_card_cost
+  (first cut used a cost-9 "cheap" member and a cost-2 "expensive"
+  one — both caught by the eligibility asserts). Suite: 6076 passed
+  / 0 failed (full run, private target dir). Next: P0-2 E1 permissive
+  movement legs.
