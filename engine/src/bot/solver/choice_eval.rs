@@ -867,6 +867,62 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
     actions[best_idx.unwrap_or(candidates[0])].clone()
 }
 
+/// Scry / top-of-deck price for one executed candidate: when a `LookedAt`
+/// choice grew `me`'s deck (a card was put on top), the known top card's
+/// yell icons/draw/score icons are worth real EV that the unordered-deck
+/// evaluator cannot see. Shared by the ranked root and the PIMC rollout
+/// chooser — the rollout path previously lacked it, so the Kasumi
+/// dump-hits failure recurred downstream of the root fix.
+fn scry_top_bonus(
+    gs: &GameState,
+    action: &Action,
+    sim: &GameState,
+    me: u8,
+    db: &CardDatabase,
+    is_looked_at_choice: bool,
+    base_deck_len: usize,
+) -> f64 {
+    if !(is_looked_at_choice
+        && action.action_type == ActionType::ChoiceSelect
+        && sim.seat_player(me).main_deck.cards.len() > base_deck_len)
+    {
+        return 0.0;
+    }
+    let cid_opt = action.parameters.as_ref().and_then(|p| {
+        p.card_id
+            .or_else(|| p.card_index.and_then(|ci| gs.looked_at_cards.get(ci).copied()))
+    });
+    let Some(card) = cid_opt.and_then(|cid| db.get_card(cid)) else {
+        return 0.0;
+    };
+    let (icons, _) = v8_model::card_yell_icons_fast(card, None);
+    let bh_colored: i32 = icons[1..=6].iter().map(|&x| i32::from(x.max(0))).sum();
+    let bh_all = i32::from(icons[7].max(0));
+    let has_draw = card.blade_heart.as_ref().is_some_and(|m| {
+        m.hearts.get(&crate::card::HeartColor::Draw).copied().unwrap_or(0) > 0
+    });
+    let has_score = card.blade_heart.as_ref().is_some_and(|m| {
+        m.hearts.get(&crate::card::HeartColor::Score).copied().unwrap_or(0) > 0
+    });
+    if bh_colored + bh_all > 0 || has_draw || has_score {
+        let b = 0.025 * f64::from(bh_colored + bh_all)
+            + if bh_all > 0 { 0.010 } else { 0.0 }
+            + if has_score { 0.025 } else { 0.0 }
+            + if has_draw { 0.015 } else { 0.0 };
+        log::debug!(
+            "choice_eval scry_top KEEP t{} me{} card={} bh={} all={} score={} draw={} bonus={:+.4}",
+            gs.turn_number, me, card.card_no, bh_colored, bh_all, has_score, has_draw, b
+        );
+        b
+    } else {
+        log::debug!(
+            "choice_eval scry_top MILL-WHIFF t{} me{} card={} bonus=-0.020",
+            gs.turn_number, me, card.card_no
+        );
+        -0.020
+    }
+}
+
 /// Rank distinct legal `Phase::Main` choice actions best-first as
 /// `(action_idx, score)` using `main_dag::evaluate_end_of_main` + a 1-ply
 /// remaining-energy playout on a fair-shuffled search root.
@@ -958,49 +1014,15 @@ pub fn ranked_main_choice_candidates(
         // so placing a guaranteed blade-heart / `[スコア+1]` / `[ドロー]` hit
         // on top of the deck otherwise earns 0 and loses to `ChoiceSkip` dumping
         // everything into waitroom. Price the known top-of-deck card directly.
-        let scry_top_bonus = if is_looked_at_choice
-            && actions[idx].action_type == ActionType::ChoiceSelect
-            && sim.seat_player(me).main_deck.cards.len() > base_deck_len
-        {
-            let cid_opt = actions[idx].parameters.as_ref().and_then(|p| {
-                p.card_id
-                    .or_else(|| p.card_index.and_then(|ci| gs.looked_at_cards.get(ci).copied()))
-            });
-            if let Some(card) = cid_opt.and_then(|cid| db.get_card(cid)) {
-                let (icons, _) = v8_model::card_yell_icons_fast(card, None);
-                let bh_colored: i32 = icons[1..=6].iter().map(|&x| i32::from(x.max(0))).sum();
-                let bh_all = i32::from(icons[7].max(0));
-                let has_draw = card
-                    .blade_heart
-                    .as_ref()
-                    .is_some_and(|m| m.hearts.get(&crate::card::HeartColor::Draw).copied().unwrap_or(0) > 0);
-                let has_score = card
-                    .blade_heart
-                    .as_ref()
-                    .is_some_and(|m| m.hearts.get(&crate::card::HeartColor::Score).copied().unwrap_or(0) > 0);
-                if bh_colored + bh_all > 0 || has_draw || has_score {
-                    let b = 0.025 * f64::from(bh_colored + bh_all)
-                        + if bh_all > 0 { 0.010 } else { 0.0 }
-                        + if has_score { 0.025 } else { 0.0 }
-                        + if has_draw { 0.015 } else { 0.0 };
-                    log::debug!(
-                        "choice_eval scry_top KEEP t{} me{} card={} bh={} all={} score={} draw={} bonus={:+.4}",
-                        gs.turn_number, me, card.card_no, bh_colored, bh_all, has_score, has_draw, b
-                    );
-                    b
-                } else {
-                    log::debug!(
-                        "choice_eval scry_top MILL-WHIFF t{} me{} card={} bonus=-0.020",
-                        gs.turn_number, me, card.card_no
-                    );
-                    -0.020
-                }
-            } else {
-                0.0
-            }
-        } else {
-            0.0
-        };
+        let scry_top_bonus = scry_top_bonus(
+            gs,
+            &actions[idx],
+            &sim,
+            me,
+            db,
+            is_looked_at_choice,
+            base_deck_len,
+        );
         main_dag::settle_main_clone(&mut sim, me);
         let bonus = cost_condition_bonus(gs, &actions[idx]) + scry_top_bonus;
         let mut val =
@@ -1142,13 +1164,43 @@ pub fn choose_main_choice_rollout(gs: &GameState, actions: &[Action], me: u8) ->
         return actions[candidates.first().copied().unwrap_or(0)].clone();
     }
 
+    let is_looked_at_choice = matches!(
+        gs.get_pending_choice(),
+        Some(crate::ability::types::Choice::SelectCard { zone, .. })
+            if crate::ability::enums::Zone::from_str(zone)
+                == Some(crate::ability::enums::Zone::LookedAt)
+    );
+    let base_deck_len = fair_root.seat_player(me).main_deck.cards.len();
+
     let mut best_idx = candidates[0];
     let mut best_val = f64::NEG_INFINITY;
     for &idx in &candidates {
         let mut sim = main_dag::take_pooled_sim(&fair_root);
-        let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
+        // Same rule as the ranked root: an unexecutable candidate must not
+        // win on its unmodified pre-action board.
+        if let Err(error) = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]) {
+            log::debug!(
+                "choice_eval skip unexecutable rollout candidate t{} me{} act={:?} card_id={:?} err={}",
+                gs.turn_number,
+                me,
+                actions[idx].action_type,
+                actions[idx].parameters.as_ref().and_then(|x| x.card_id),
+                error
+            );
+            main_dag::recycle_sim(sim);
+            continue;
+        }
+        let scry_bonus = scry_top_bonus(
+            gs,
+            &actions[idx],
+            &sim,
+            me,
+            db,
+            is_looked_at_choice,
+            base_deck_len,
+        );
         main_dag::settle_main_clone_fast(&mut sim, me);
-        let bonus = cost_condition_bonus(gs, &actions[idx]);
+        let bonus = cost_condition_bonus(gs, &actions[idx]) + scry_bonus;
         let val = main_dag::evaluate_end_of_main(&sim, Some(&root_deck), root_refreshed, me, db)
             + bonus;
         main_dag::recycle_sim(sim);

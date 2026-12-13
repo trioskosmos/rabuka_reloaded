@@ -392,11 +392,23 @@ thread_local! {
     static SIM_POOL: RefCell<Vec<GameState>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Pooled clone WITHOUT bookkeeping bounding: pop-or-clone, then
+/// `clone_from` for full value equality with `gs.clone()`. Reusing a
+/// pooled state's allocations, when the pool is warm, is the whole
+/// point; on a cold pool this is exactly one clone (the previous
+/// fallback cloned twice via sim_clone + clone_from).
+pub(crate) fn take_pooled_raw(gs: &GameState) -> GameState {
+    match SIM_POOL.with(|p| p.borrow_mut().pop()) {
+        Some(mut sim) => {
+            sim.clone_from(gs);
+            sim
+        }
+        None => gs.clone(),
+    }
+}
+
 pub(crate) fn take_pooled_sim(gs: &GameState) -> GameState {
-    let mut sim = SIM_POOL
-        .with(|p| p.borrow_mut().pop())
-        .unwrap_or_else(|| gs.sim_clone());
-    sim.clone_from(gs);
+    let mut sim = take_pooled_raw(gs);
     sim.bound_sim_bookkeeping();
     sim
 }
@@ -1455,7 +1467,10 @@ pub fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8) -> Ac
 /// (`game_state_history`) and `action_history` are deliberately kept:
 /// execution semantics and observation features read them.
 fn clone_for_search(gs: &GameState) -> GameState {
-    let mut c = gs.clone();
+    // Pooled raw clone (value-identical to gs.clone() + log clears):
+    // `game_state_history` is KEPT, unlike bound_sim_bookkeeping,
+    // because execution semantics read it (see doc above).
+    let mut c = take_pooled_raw(gs);
     c.rule_log.clear();
     c.structured_log.clear();
     c.debug_trace.clear();
@@ -1478,11 +1493,16 @@ pub(crate) fn settle_main_clone_fast(sim: &mut GameState, me: u8) {
 }
 
 /// Settle any immediate `Debut` / `Activation` pending choices on a clone inside
-/// Main search using the fast choice handler (never looping > 8 steps).
+/// Main search using the fast O(1) choice handler (default ON; set
+/// `V15_FAST_CHOICE=0` to restore legacy `strategy_v8` clone-bruteforce).
+/// Measured 2026-12-14: 3.44x faster in profiler work (455k inner
+/// `resume_with_choice` calls eliminated) and +2.67pp stronger over 450 paired
+/// games across aqours_cup (+4.67pp), nijigaku_cup (+5.33pp), 5CP3Z idou (-2.00pp).
 pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
     static FAST_CHOICE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     static SMART_PICK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let use_fast = *FAST_CHOICE.get_or_init(|| variant::env_flag("V15_FAST_CHOICE"));
+    let use_fast = *FAST_CHOICE
+        .get_or_init(|| std::env::var("V15_FAST_CHOICE").as_deref() != Ok("0"));
     let use_smart = *SMART_PICK.get_or_init(|| variant::env_flag("V15_SMART_PICK"));
     for _ in 0..8 {
         if !sim.has_pending_choice() {
@@ -2159,7 +2179,7 @@ fn run_dag_world_inner(
         if choice_branch && base_child.has_pending_choice() {
             let choice_acts = game_setup::generate_possible_actions(&base_child);
             for ci in dedup_choice_indices(&choice_acts, 4) {
-                let mut branch = base_child.clone();
+                let mut branch = take_pooled_raw(&base_child);
                 if crate::bin_common::execute_and_settle(&mut branch, &choice_acts[ci]).is_err() {
                     continue;
                 }

@@ -54,7 +54,7 @@ fn determinize_fair(gs: &GameState, me: u8, det_idx: u64) -> GameState {
 /// downweight affordable playable Members in `opp.hand` via exact
 /// Efraimidis-Spirakis weighted sampling without replacement.
 fn determinize_fair_opts(gs: &GameState, me: u8, det_idx: u64, bayes_det: bool) -> GameState {
-    let mut sim = gs.sim_clone();
+    let mut sim = main_dag::take_pooled_sim(gs);
 
     let mut rng = (u64::from(gs.turn_number) << 40)
         ^ (u64::from(me) << 32)
@@ -259,12 +259,13 @@ pub fn choose_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
                     ^ ((d_i as u32).wrapping_mul(65537))
                     ^ (me as u32).wrapping_mul(131),
             );
-            let mut sim = det_base.clone();
+            let mut sim = main_dag::take_pooled_sim(det_base);
             if crate::bin_common::execute_and_settle(&mut sim, &actions[act_idx]).is_ok() {
                 sum_v += rollout_from_state(&mut sim, me, start_turn, 2);
             } else {
                 sum_v -= 1.0;
             }
+            main_dag::recycle_sim(sim);
         }
         let mean_v = sum_v / (n_dets as f64);
         let blended = 0.80 * mean_v + 0.20 * prior_v;
@@ -376,7 +377,7 @@ pub fn choose_action_v15_probe(gs: &GameState, actions: &[Action], me: u8) -> Ac
     let _rng = RngGuard::new();
     let start_turn = gs.turn_number;
     let dets: Vec<GameState> = if omniscient {
-        vec![gs.sim_clone()]
+        vec![main_dag::take_pooled_sim(gs)]
     } else {
         (0..n_dets)
             .map(|d| determinize_fair(gs, me, d as u64 + 1))
@@ -395,12 +396,13 @@ pub fn choose_action_v15_probe(gs: &GameState, actions: &[Action], me: u8) -> Ac
                     ^ ((d_i as u32).wrapping_mul(65537))
                     ^ (me as u32).wrapping_mul(131),
             );
-            let mut sim = det_base.clone();
+            let mut sim = main_dag::take_pooled_sim(det_base);
             if crate::bin_common::execute_and_settle(&mut sim, &actions[act_idx]).is_ok() {
                 sum_v += rollout_full_game_v15(&mut sim, me, start_turn, horizon);
             } else {
                 sum_v -= 1.0;
             }
+            main_dag::recycle_sim(sim);
         }
         let mean_v = sum_v / (dets.len() as f64);
         if mean_v > best_mean + 1e-9 || ((mean_v - best_mean).abs() <= 1e-9 && prior_v > best_prior)
@@ -598,12 +600,13 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
                     ^ ((d_i as u32).wrapping_mul(65537))
                     ^ (me as u32).wrapping_mul(131),
             );
-            let mut sim = dets[d_i].clone();
+            let mut sim = main_dag::take_pooled_sim(&dets[d_i]);
             if crate::bin_common::execute_and_settle(&mut sim, &actions[act_idx]).is_ok() {
                 sum_v += rollout_full_game_v17(&mut sim, me, start_turn, 12, live_mode);
             } else {
                 sum_v -= 1.0;
             }
+            main_dag::recycle_sim(sim);
         }
         sum_v
     };
@@ -732,7 +735,7 @@ fn rollout_action_v18(
                     std::env::var("V18_ROLLOUT_CHOICE_MODE")
                         .ok()
                         .and_then(|s| s.parse().ok())
-                        .unwrap_or(0)
+                        .unwrap_or(2)
                 );
                 if rcm < 2 && choice_eval::is_choice_prompt(sim, actions) && full_choice[seat_slot] {
                     full_choice[seat_slot] = false;
@@ -941,8 +944,10 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
         super::variant::env_once!(bool, super::variant::env_flag("V18_NARROW_FULL"));
     let bayes_det: bool =
         super::variant::env_once!(bool, super::variant::env_flag("V18_BAYES_DET"));
-    let tail_fast_live: bool =
-        super::variant::env_once!(bool, super::variant::env_flag("V18_TAIL_FAST_LIVE"));
+    let tail_fast_live: bool = super::variant::env_once!(
+        bool,
+        std::env::var("V18_TAIL_FAST_LIVE").as_deref() != Ok("0")
+    );
     let rcfg = V18RolloutCfg {
         live_mode,
         rollout_v15,
@@ -1243,8 +1248,10 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
         }
     }
     if log_pairs && log_items.len() >= 2 {
-        static NEXT_GROUP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let gid = NEXT_GROUP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // u32 atomics exist on every target we ship (ARM11 has no 64-bit
+        // atomics); the group id is only a log label, so wraparound is fine.
+        static NEXT_GROUP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+        let gid = NEXT_GROUP.fetch_add(1, std::sync::atomic::Ordering::Relaxed) as u64;
         super::pair_residual::log_decision_group(gid, start_turn, me, &log_items);
     }
 
@@ -1260,7 +1267,7 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
 /// `opp`'s sampled `hand_len + k` cards (passable Lives first by printed score,
 /// then lowest-value junk/bluff cards) rather than dealing `k` random cards.
 fn determinize_fair_live(gs: &GameState, me: u8, det_idx: u64) -> GameState {
-    let mut sim = gs.sim_clone();
+    let mut sim = main_dag::take_pooled_sim(gs);
     let mut rng = (u64::from(gs.turn_number) << 40)
         ^ (u64::from(me) << 32)
         ^ (gs.action_history.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
@@ -2104,11 +2111,8 @@ pub fn choose_action_v19(gs: &GameState, actions: &[Action], me: u8) -> Action {
         cands
             .iter()
             .map(|&(act_idx, _)| {
-                let mut st = end_states
-                    .iter()
-                    .find(|(i, _)| *i == act_idx)?
-                    .1
-                    .sim_clone();
+                let base = &end_states.iter().find(|(i, _)| *i == act_idx)?.1;
+                let mut st = main_dag::take_pooled_sim(base);
                 if st.current_phase == Phase::Main && !st.has_pending_choice() {
                     let pass_act = game_setup::generate_possible_actions(&st)
                         .into_iter()

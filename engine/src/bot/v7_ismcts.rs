@@ -872,7 +872,7 @@ fn play_out(
     net: Option<&PolicyNet>,
 ) -> f64 {
     let horizon_end = start_turn.saturating_add(cfg.horizon);
-    let mut sim = world.sim_clone();
+    let mut sim = crate::bot::solver::main_dag::take_pooled_sim(world);
 
     if game_setup::execute_action(&mut sim, root).is_err() {
         return -1.0;
