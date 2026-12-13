@@ -595,9 +595,20 @@ impl GameState {
     /// (previously mut lacked the owner fallback and diverged on "both").
     fn resolve_master_id(&self) -> Option<&str> {
         self.ability_master_id().or_else(|| {
-            self.activating_card
-                .and_then(|cid| self.owner_of_card(cid))
-                .map(|p| p.id.as_str())
+            self.activating_card.and_then(|cid| {
+                // locate_card covers decks/exclusion/under-cards too; the
+                // narrower owner_of_card misses e.g. a P2 activating card
+                // sitting in its main deck, which then resolved "self" to
+                // P1 and inverted "opponent". owner_of_card keeps serving
+                // its physical-zone callers (movement recorder preference).
+                self.locate_card(cid).map(|(seat, _)| {
+                    if seat == 0 {
+                        self.player1.id.as_str()
+                    } else {
+                        self.player2.id.as_str()
+                    }
+                })
+            })
         })
     }
 
@@ -611,12 +622,12 @@ impl GameState {
             ("opponent", Some("player2") | Some("p2")) => &mut self.player1,
             ("opponent", _) => &mut self.player2,
             ("both", _) => {
-                log::debug!("WARN: resolve_target_player_mut called with 'both' -- returning player1, use execute_for_targets instead");
+                log::error!("resolve_target_player_mut called with 'both' -- returning player1, use execute_for_targets instead");
                 &mut self.player1
             }
             _ => {
-                log::debug!(
-                    "WARN: resolve_target_player_mut unknown target '{}' -- defaulting to player1",
+                log::error!(
+                    "resolve_target_player_mut unknown target '{}' -- defaulting to player1",
                     target
                 );
                 &mut self.player1
@@ -782,12 +793,12 @@ impl GameState {
             ("opponent", Some("player2") | Some("p2")) => &self.player1,
             ("opponent", _) => &self.player2,
             ("both", _) => {
-                log::debug!("WARN: resolve_target_player called with 'both' -- returning player1, use execute_for_targets instead");
+                log::error!("resolve_target_player called with 'both' -- returning player1, use execute_for_targets instead");
                 &self.player1
             }
             _ => {
-                log::debug!(
-                    "WARN: resolve_target_player unknown target '{}' -- defaulting to player1",
+                log::error!(
+                    "resolve_target_player unknown target '{}' -- defaulting to player1",
                     target
                 );
                 &self.player1

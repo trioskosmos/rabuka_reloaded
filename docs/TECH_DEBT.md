@@ -907,3 +907,22 @@ that session's; left alone after dedupe.
   owner-resolution unification (unknown owner⇒P1 across resolve_master_id,
   phase gate, reveal owner, dynamic counts), Tier-S vacuous-test rewrites,
   parser `custom` hard-fail guard.
+- **2026-12-13, Batch D12 (owner-resolution unification)**:
+  `resolve_master_id` fallback now uses `locate_card` seat (all zones incl.
+  decks/under/exclusion) instead of the narrow `owner_of_card` — which
+  stays narrow for its physical-zone callers (movement recorder prefers
+  non-deck zones by design, modifiers.rs). `resolve_target_player[_mut]`
+  unknown/`both` targets now log at error. Condition `resolve_self_player`
+  prefers the queue entry's recorded player, then `locate_card` (was
+  `contains_card` scan missing deck/under/transient owners). Phase gate
+  fails closed on unknown owner (was pass-on-both-arms) and unknown phase
+  string (corpus spellings audited: main/active_phase/live_phase only).
+  `target_player_index` returns `None` for unresolvable masters instead of
+  defaulting self→P1/opponent→P2. Opponent-live-success owner via
+  `locate_card`, fail-closed when unresolvable (was: off-zone P2 card
+  classified P1-owned, inverting whose success counts). Behavioural pin:
+  Strawberry Trapper owned by P2 sitting in P2's main deck measures P1's
+  success → +2 (old code measured P2's failed result). Suite: 6070 passed
+  / 0 failed (full run). Next: Tier-S vacuous-test rewrites (s9 tautology,
+  cascade-smoke conditional, q39 smoke, s_bp2_021 disjunction, replacement
+  trio), parser `custom` hard-fail guard.

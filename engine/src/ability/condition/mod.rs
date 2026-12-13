@@ -77,14 +77,27 @@ impl<'a> ConditionContext<'a> {
     fn resolve_self_player(
         gs: &'a crate::game_state::GameState,
     ) -> Option<&'a crate::player::Player> {
-        gs.activating_card.and_then(|cid| {
-            if gs.player1.contains_card(cid) {
-                Some(&gs.player1)
-            } else if gs.player2.contains_card(cid) {
-                Some(&gs.player2)
-            } else {
-                None
+        // Queue entry first: the owner is recorded there even when the
+        // activating card sits in a transient buffer (looked-at pool,
+        // ordering lists) that no zone scan can find. Then locate_card
+        // (all zones incl. decks/under-cards) replaces the narrower
+        // contains_card scan, which missed deck-resident owners.
+        if let Some(entry) = gs.ability_queue.current_entry() {
+            if entry.player_id == gs.player1.id {
+                return Some(&gs.player1);
             }
+            if entry.player_id == gs.player2.id {
+                return Some(&gs.player2);
+            }
+        }
+        gs.activating_card.and_then(|cid| {
+            gs.locate_card(cid).map(|(seat, _)| {
+                if seat == 0 {
+                    &gs.player1
+                } else {
+                    &gs.player2
+                }
+            })
         })
     }
 
@@ -185,28 +198,30 @@ impl<'a> ConditionContext<'a> {
 
 impl<'a> ConditionContext<'a> {
     /// True when the gated ability's owner (`self_player`) is the active player.
-    /// Unknown owner (`None`) passes — preserves the legacy `unwrap_or(true)`.
+    /// Unknown owner fails closed: the legacy both-arms-pass meant
+    /// 「自分のメインフェイズ」and「相手のメインフェイズ」restrictions were
+    /// silently ignored in ownerless contexts. `resolve_self_player` now
+    /// finds the owner via the queue entry / locate_card, so a remaining
+    /// `None` is a genuine transient-buffer card whose gate cannot be
+    /// decided — abstaining (false) beats inverting the restriction.
     fn owner_is_active(&self) -> bool {
         match self.self_player {
             Some(p) => p.id == self.game_state.active_player().id,
             None => {
-                // E11: both-arms-pass retained (load-bearing legacy for
-                // owner-less contexts), but no longer silent.
-                log::debug!("[PHASE_GATE] owner_is_active: unknown owner passes (activating_card={:?})", self.activating_card_id);
-                true
+                log::warn!("[PHASE_GATE] owner_is_active: unknown owner fails closed (activating_card={:?})", self.activating_card_id);
+                false
             }
         }
     }
 
-    /// True when the owner is NOT the active player (unknown owner passes).
-    /// Separate from `!owner_is_active()` because the legacy default is
-    /// `true` on both arms when the owner is unknown.
+    /// True when the owner is NOT the active player. Unknown owner fails
+    /// closed (see `owner_is_active`).
     fn owner_is_opponent(&self) -> bool {
         match self.self_player {
             Some(p) => p.id != self.game_state.active_player().id,
             None => {
-                log::debug!("[PHASE_GATE] owner_is_opponent: unknown owner passes (activating_card={:?})", self.activating_card_id);
-                true
+                log::warn!("[PHASE_GATE] owner_is_opponent: unknown owner fails closed (activating_card={:?})", self.activating_card_id);
+                false
             }
         }
     }
@@ -231,7 +246,12 @@ impl<'a> ConditionContext<'a> {
             "main" | "main_phase" => self.game_state.current_phase == Phase::Main,
             "active_phase" => self.game_state.current_phase == Phase::Active,
             "live_phase" => self.game_state.current_phase.is_live_phase(),
-            _ => true,
+            _ => {
+                // Corpus spellings audited (main/active_phase/live_phase
+                // only); anything else is a parser gap, not a pass.
+                log::warn!("[PHASE_GATE] unknown phase '{phase}' — failing closed");
+                false
+            }
         };
         if !phase_ok {
             return false;

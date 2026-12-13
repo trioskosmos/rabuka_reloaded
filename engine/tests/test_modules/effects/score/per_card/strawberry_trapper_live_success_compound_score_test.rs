@@ -9,6 +9,7 @@
 /// Q132: first attacker's live_success fires
 /// Q142: excess heart definition
 use crate::helpers::*;
+use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
 /// Q36: 繝ｩ繧､繝匁・蜉滓凾 fires during LiveVictoryDetermination, NOT during
@@ -283,6 +284,59 @@ fn strawberry_opponent_didnt_win_no_score() {
             "Opponent didn't win 竊・no score bonus"
         );
     }
+}
+
+/// Owner resolution: Strawberry owned by P2, sitting in P2's MAIN DECK at
+/// evaluation (a zone `contains_card` never scanned). P1 — the opponent of
+/// P2 — won with no excess hearts, so the +2 applies. The old owner check
+/// classified the deck-resident card as P1-owned and measured P2's result.
+#[test]
+fn strawberry_p2_deck_resident_owner_measures_p1_success() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let strawberry = game.id("PL!S-pb1-021-L");
+    let chika_p1 = game.id("PL!S-sd1-001-SD");
+    let chika_p2 = game.new_id("PL!S-sd1-001-SD");
+    let filler = game.id("PL!-sd1-013-SD");
+
+    // Group leg (A) source on both stages (heart05 >= 4); the distinguishing
+    // leg is (B) opponent resolution, not the group scan.
+    game.state.player1.stage.stage = [-1, chika_p1, -1];
+    game.state.player2.stage.stage = [-1, chika_p2, -1];
+    game.state
+        .mods
+        .add_heart_modifier(chika_p1, rabuka_engine::card::HeartColor::Heart05, 4);
+    game.state
+        .mods
+        .add_heart_modifier(chika_p2, rabuka_engine::card::HeartColor::Heart05, 4);
+
+    // The activating card itself lives in P2's main deck.
+    game.state.player2.main_deck.cards.push(strawberry);
+    for _ in 0..5 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+
+    // Opponent of the owner (P1) won, no excess; P2's own flags stay false.
+    game.state.p1_live_success_this_turn = true;
+    game.state.p1_live_success_no_excess = true;
+
+    fire_trigger(
+        &mut game,
+        strawberry,
+        AbilityTrigger::LiveSuccess,
+        "ライブ成功時",
+    );
+    let seen = game.drain_choices();
+    assert!(
+        seen.iter().all(|k| *k == "SelectAutoAbility"),
+        "unexpected prompt kinds: {seen:?}"
+    );
+
+    assert_eq!(
+        game.state.mods.get_score_modifier(strawberry),
+        2,
+        "P2-owned (deck-resident) Strawberry: opponent P1 won → +2 score"
+    );
 }
 
 fn advance_to_live_card_set_p1(game: &mut TestGame) {

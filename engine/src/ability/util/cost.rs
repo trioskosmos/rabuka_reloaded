@@ -497,12 +497,18 @@ fn cost_threshold_met(
 }
 
 /// Returns 0 for player1, 1 for player2 based on target and ability master.
+/// An unresolvable master (`None`) now yields `None` (unknown seat) instead
+/// of defaulting to P1: recorded-owner paths downstream treat unknown
+/// owners permissively-but-logged, which beats silently attributing a
+/// P2 reveal/cost to P1.
 pub fn target_player_index(target: &str, master: Option<&str>) -> Option<u8> {
     match (target, master) {
         ("self", Some("player2") | Some("p2")) => Some(1),
-        ("self", _) => Some(0),
+        ("self", Some(_)) => Some(0),
+        ("self", None) => None,
         ("opponent", Some("player2") | Some("p2")) => Some(0),
-        ("opponent", _) => Some(1),
+        ("opponent", Some(_)) => Some(1),
+        ("opponent", None) => None,
         (t, _) => {
             // Try to parse player label
             if t.eq_ignore_ascii_case("player1") || t == "p1" {

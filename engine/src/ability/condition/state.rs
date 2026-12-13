@@ -837,13 +837,23 @@ impl<'a> ConditionContext<'a> {
         // OWNER, not the fixed second attacker. A P2-owned card's opponent is
         // P1 (the first attacker), which the legacy attacker-order globals
         // could never express.
-        let owner_is_p1 = self
+        // Owner via locate_card (all zones): the old contains_card check
+        // classified a P2 card sitting in deck/under/exclusion as P1-owned
+        // (`!p2.contains` ⇒ true), inverting whose success counts as the
+        // opponent's. Unresolvable owner fails closed.
+        let owner_is_p1 = match self
             .activating_card_id
-            .map(|cid| {
-                self.game_state.player1.contains_card(cid)
-                    || !self.game_state.player2.contains_card(cid)
-            })
-            .unwrap_or(true);
+            .and_then(|cid| self.game_state.locate_card(cid))
+        {
+            Some((seat, _)) => seat == 0,
+            None => {
+                log::warn!(
+                    "[OPP_LIVE_SUCCESS] owner unresolvable activating={:?} — failing closed",
+                    self.activating_card_id
+                );
+                return false;
+            }
+        };
         let (opp_won, opp_no_excess) = if owner_is_p1 {
             (
                 self.game_state.p2_live_success_this_turn,
