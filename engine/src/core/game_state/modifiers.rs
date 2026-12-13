@@ -2896,6 +2896,38 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         }
         // Track turn-level ALL-zone movement for ability triggers
         self.turn_movements.push(event.clone());
+        // Public-hand observation (belief input): entering a hand FROM a
+        // public zone is opponent-visible; leaving the hand ends the
+        // knowledge. Deck→hand is private and never recorded.
+        if let Some(seat) = event.owner_seat {
+            use crate::types::ZoneId;
+            let from_public = matches!(
+                src_id,
+                ZoneId::Waitroom
+                    | ZoneId::Discard
+                    | ZoneId::Stage
+                    | ZoneId::StageCenter
+                    | ZoneId::StageLeft
+                    | ZoneId::StageRight
+                    | ZoneId::SuccessLiveZone
+                    | ZoneId::SuccessZone
+                    | ZoneId::LiveCardZone
+                    | ZoneId::RevealedCards
+                    | ZoneId::Energy
+                    | ZoneId::EnergyZone
+            );
+            let seat = seat as usize;
+            if dst_id == ZoneId::Hand && from_public {
+                self.publicly_seen_hand_cards[seat].push(moved_card_id);
+            } else if src_id == ZoneId::Hand {
+                if let Some(pos) = self.publicly_seen_hand_cards[seat]
+                    .iter()
+                    .position(|&c| c == moved_card_id)
+                {
+                    self.publicly_seen_hand_cards[seat].remove(pos);
+                }
+            }
+        }
         // Card left the stage → its gained abilities no longer apply
         if source_zone == "stage" && dest_zone != "stage" {
             self.clear_gained_abilities_for_card(moved_card_id);

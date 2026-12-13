@@ -1158,6 +1158,49 @@ that session's; left alone after dedupe.
   all-942-card random-draft conservation fuzzing in CI (currently an
   8-game single-deck smoke), hot-path search speedups
   (HOT_PATH_AUDIT.md), remaining-deck bot audits.
+- **2026-12-14, Batch D32 (item 1+3: corpus fuzz + pooled-sim swaps)**:
+  `bot_arena --fuzz-decks` deals a fresh legal deck per seat per game
+  (48M+12L, ≤4 per base number, default energies for the missing 12),
+  sampled deterministically from (--seed, game, seat) over 1078 member
+  + 262 live bases, through the existing DecisionAudit conservation
+  gate; failure recipes record the per-game decklists for `--replay`.
+  Requires --games; incompatible with --batch/--replay/--compare. CI
+  gains a 400-game fuzz step beside the 8-game smoke. First 120-game
+  sweep (seed 11) clean in 4.9s debug — and immediately surfaced D33.
+  Item 3 increment: the five remaining discard-after-use `sim_clone`
+  sites in main_dag/choice_eval now take/recycle pooled sims
+  (`take_pooled_sim` is value-identical to `sim_clone`); the audit's
+  bigger options (undo journal, incremental constants) remain measured
+  rejections/scoped projects per HOT_PATH_AUDIT.md. Suite: 6083 passed / 0 failed (full run, private target dir, jobs=2).
+- **2026-12-14, Batch D33 (item 1 finds: target zone-leak + either)**:
+  Fuzz stderr carried 2154× `resolve_target_player unknown target
+  'deck'` + 1584× `'either'`. Root causes: (a) the shuffle leg's
+  zone-word target ("deck") survived the shuffle→move_cards rewrite in
+  `_fill_draw_shuffle` — seat-2 activators of PL!HS-bp6-031-L /
+  PL!HS-bp8-012-N shuffled PLAYER 1's waitroom (PL!HS-pb1-012-R escaped
+  only via the multiple_targets+deck both-path). Parser now derives the
+  printed subject in `_fill_draw_shuffle` + the deck-bottom fold
+  (regen diff: exactly idx 435/841/846/851); engine both-path also
+  triggers on target=="both", and a lone "deck" warns + resolves as
+  self instead of player1. (b) `resolve_condition_player("either")`
+  fell through to the player1 default (error spam + wrong-seat gates;
+  final counts already handled either per-side) — now resolves to the
+  activating owner like "both". Behavioural pins:
+  shuffle_to_deck_bottom_owner_scope_test (seat-2 own-waitroom, both
+  players own-decks, PR-029 either-side cost13). Suite: 6083 passed / 0 failed (full run, private target dir, jobs=2).
+- **2026-12-14, Batch D34 (item 2: belief known-hand tracking)**:
+  `GameState.publicly_seen_hand_cards[2]` records, at the movement
+  choke point, cards entering a hand from PUBLIC zones (waitroom /
+  discard / stage / success / live / revealed / energy) and drops them
+  when they leave the hand; deck→hand is never recorded. Belief gains
+  `opponent_known_hand_live_numbers`: folded unconditionally into the
+  mirror histogram's spent-removal (certain info, not gated by
+  V15_OPP_LIVE_DEPLETE like the estimate arm), starvation-zero now
+  spares a known-held Live, and p_post is 1.0 when a Live is known in
+  hand. Tests in bot_belief_depletion_tests (recorder→belief composition,
+  private-draw exclusion, histogram depletion). Remaining item-2 work:
+  remaining-deck bot audits (hasunosora_cup/muse_cup/5CP3Z idou, v18
+  games) for concrete choice_eval bugs. Suite: 6083 passed / 0 failed (full run, private target dir, jobs=2).
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

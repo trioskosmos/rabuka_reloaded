@@ -6,8 +6,8 @@
 //! process-wide `V15_OPP_LIVE_DEPLETE` env flag.
 
 use rabuka_engine::bot::solver::belief::{
-    chance_hand_holds_a_live, live_score_histogram_with_spent,
-    opponent_public_spent_live_numbers,
+    chance_hand_holds_a_live, live_score_histogram, live_score_histogram_with_spent,
+    opponent_known_hand_live_numbers, opponent_public_spent_live_numbers,
 };
 
 use crate::helpers::{load_real_database, TestGame};
@@ -126,4 +126,79 @@ fn hand_live_probability_reflects_public_live_starvation() {
     assert!(p2 < p4, "more surviving lives must raise commit probability");
     assert!(p4 < 1.0, "four lives in twelve is not a certainty");
     assert_eq!(chance_hand_holds_a_live(3, 4, 2), None, "invalid pool");
+}
+
+// ---------------------------------------------------------------------------
+// Known-hand tracking: a Live the opponent publicly recovers from the
+// waitroom into hand keeps its identity known to belief instead of
+// dissolving into the hidden pool. Deck→hand stays private; leaving the
+// hand ends the knowledge.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn publicly_recovered_live_is_known_in_hand_until_it_leaves() {
+    let mut game = TestGame::new(load_real_database());
+    let live = game.id(LIVE2);
+    game.assert_card_identity(live, LIVE2);
+    game.state.player2.waitroom.cards.push(live);
+
+    // Opponent recovers it waitroom -> hand (public move).
+    game.state.player2.waitroom.cards.retain(|c| *c != live);
+    game.state.player2.hand.cards.push(live);
+    game.state
+        .push_movement_event(live, "waitroom", "hand", None, "p2", true);
+
+    let known = opponent_known_hand_live_numbers(&game.state, 0, &game.db);
+    assert!(
+        known.iter().any(|(no, &n)| n == 1 && &**no == "PL!-sd1-020-SD"),
+        "the recovered Live's printed number is known to seat 1's belief: {known:?}"
+    );
+    assert!(
+        game.state.publicly_seen_hand_cards_for(1).contains(&live),
+        "recorder stores the observation under the hand owner's seat"
+    );
+
+    // It leaves the hand (discarded): knowledge ends.
+    game.state.player2.hand.cards.retain(|c| *c != live);
+    game.state.player2.waitroom.cards.push(live);
+    game.state
+        .push_movement_event(live, "hand", "waitroom", None, "p2", true);
+    let known = opponent_known_hand_live_numbers(&game.state, 0, &game.db);
+    assert!(known.is_empty(), "a card that left the hand is no longer known-held");
+}
+
+#[test]
+fn deck_to_hand_draw_is_never_known() {
+    let mut game = TestGame::new(load_real_database());
+    let live = game.id(LIVE3);
+    game.state.player2.main_deck.cards.push(live);
+    game.state.player2.main_deck.cards.retain(|c| *c != live);
+    game.state.player2.hand.cards.push(live);
+    game.state
+        .push_movement_event(live, "deck", "hand", None, "p2", true);
+
+    let known = opponent_known_hand_live_numbers(&game.state, 0, &game.db);
+    assert!(known.is_empty(), "private draws must not leak into belief");
+}
+
+#[test]
+fn known_hand_live_depletes_the_mirror_histogram() {
+    let mut game = TestGame::new(load_real_database());
+    let my_l2 = game.id(LIVE2);
+    let my_l3 = game.id(LIVE3);
+    game.assert_card_identity(my_l2, LIVE2);
+    game.assert_card_identity(my_l3, LIVE3);
+    game.state.player1.main_deck.cards.extend([my_l2, my_l3]);
+
+    // Opponent publicly holds a score-2 Live (recovered earlier).
+    let opp_live = game.id(LIVE2);
+    game.state.player2.hand.cards.push(opp_live);
+    game.state
+        .push_movement_event(opp_live, "waitroom", "hand", None, "p2", true);
+
+    let (hist, total, removed) = live_score_histogram(&game.state, 0, &game.db);
+    assert_eq!(removed, 1, "the known-held Live leaves the mirror pool");
+    assert_eq!(total, 1.0);
+    assert_eq!(hist[2], 0.0, "score-2 slot emptied by the known hand card");
+    assert_eq!(hist[3], 1.0, "score-3 slot untouched");
 }

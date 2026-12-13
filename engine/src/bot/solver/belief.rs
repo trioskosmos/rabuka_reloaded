@@ -58,6 +58,25 @@ pub fn opponent_public_spent_live_numbers(
     out
 }
 
+/// Live card numbers the opponent is KNOWN to hold in hand: cards watched
+/// entering their hand from a public zone (waitroom recovery, revealed
+/// pool). Unlike spent lives these cards are still in the hidden pool —
+/// but their identity is certain, so the mirror histogram removes them by
+/// the same mechanism, and a known Live in hand makes "holds a live"
+/// certain instead of a hypergeometric estimate. Reads only the recorder's
+/// public-observation list, never the hand itself.
+pub fn opponent_known_hand_live_numbers(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+) -> HashMap<ArcStr, usize> {
+    let mut out = HashMap::new();
+    for &cid in gs.publicly_seen_hand_cards_for((1 - me) as usize) {
+        note_spent_live(&mut out, db, cid);
+    }
+    out
+}
+
 /// Add one mirror-pool Live to the score histogram, unless it is cancelled by
 /// a publicly spent card number of the opponent's.
 fn note_mirror_live(
@@ -130,6 +149,11 @@ pub fn live_score_histogram(
     } else {
         HashMap::new()
     };
+    // Known-hand lives are certain information, not an estimate gated by
+    // the depletion arm: fold them into the same mirror-pool removal.
+    for (no, n) in opponent_known_hand_live_numbers(gs, me, db) {
+        *spent.entry(no).or_insert(0) += n;
+    }
     let (hist, total, removed) = live_score_histogram_with_spent(gs, me, db, &mut spent);
     log::debug!(
         "v15 belief live pool t{} me{} deplete={} removed={} total={:.1} hist={:?}",
@@ -517,7 +541,11 @@ pub fn build_calibrated_opp_model(gs: &GameState, me: u8, db: &CardDatabase) -> 
             + me_player.live_card_zone.cards.len()
             + me_player.stage.stage.iter().filter(|&&c| c >= 0).count();
         let before = opp.pass_prob;
-        if remaining_lives == 0 && total_lives > 0 {
+        // A Live publicly watched into the opponent's hand is certainly
+        // held: "holds a live" is 1.0, never a starvation-zero.
+        let known_hand_lives: usize =
+            opponent_known_hand_live_numbers(gs, me, db).values().sum();
+        if remaining_lives == 0 && total_lives > 0 && known_hand_lives == 0 {
             opp.pass_prob = 0.0;
             log::debug!(
                 "v15 belief starvation-zero t{} me{} removed={} hidden_n={} draw_n={} pass {:.4}->0.0000",
@@ -528,10 +556,11 @@ pub fn build_calibrated_opp_model(gs: &GameState, me: u8, db: &CardDatabase) -> 
                 opp_draw_n,
                 before,
             );
-        } else if let (Some(p_post), Some(p_prior)) = (
+        } else if let (Some(p_post_raw), Some(p_prior)) = (
             chance_hand_holds_a_live(opp_hidden_n, remaining_lives.min(opp_hidden_n), opp_draw_n.min(opp_hidden_n)),
             chance_hand_holds_a_live(full_deck_n, total_lives.min(full_deck_n), opp_draw_n.min(full_deck_n)),
         ) {
+            let p_post = if known_hand_lives > 0 { 1.0 } else { p_post_raw };
             if p_prior > 1e-6 {
                 let ratio = (p_post / p_prior).clamp(0.35, 1.35);
                 opp.pass_prob = (opp.pass_prob * ratio).clamp(0.0, 0.99);

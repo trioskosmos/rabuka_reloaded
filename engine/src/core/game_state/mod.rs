@@ -377,6 +377,16 @@ pub struct GameState {
     /// `owner_seat: None` and are treated as "unknown", never as "someone
     /// else's".
     pub(crate) recently_moved_typed: Option<SmallVec<[crate::types::MovedCard; 4]>>,
+    /// Cards in each seat's hand that the OPPONENT watched arrive from a
+    /// public zone (waitroom/stage/success/revealed-pool → hand), recorded
+    /// at the movement choke point (`push_movement_event`) and removed when
+    /// the card leaves the hand. Indexed by HAND OWNER seat: player `me`'s
+    /// legal read is seat `1-me`'s list. Deck→hand entries are never
+    /// recorded (private draws/looks). Consumed by bot belief
+    /// (`opponent_known_hand_live_numbers`): a card publicly recovered to
+    /// hand keeps its identity known instead of dissolving back into the
+    /// hidden pool the moment it crosses the hand boundary.
+    pub(crate) publicly_seen_hand_cards: [SmallVec<[i16; 4]>; 2],
     pub recently_appeared_cards: SmallVec<[i16; 4]>,
     pub recently_moved_from_zone: Option<String>,
     #[cfg_attr(feature = "serde_support", serde(default))]
@@ -858,6 +868,7 @@ impl GameState {
              ability_applications: SmallVec::new(),
              considered_abilities: SmallVec::new(),
              recently_moved_typed: None,
+             publicly_seen_hand_cards: Default::default(),
              recently_appeared_cards: SmallVec::new(),
              recently_moved_from_zone: None,
              deck_emptied_by_effect: None,
@@ -1260,6 +1271,13 @@ impl GameState {
         self.recently_moved_typed
             .as_ref()
             .map(|typed| typed.iter().map(|m| m.card_id).collect())
+    }
+
+    /// Cards in `seat`'s hand the opponent publicly watched arrive from a
+    /// public zone. Player `me`'s legal belief input is seat `1 - me`'s
+    /// list; the recorder removes each card when it leaves the hand.
+    pub fn publicly_seen_hand_cards_for(&self, seat: usize) -> &[i16] {
+        &self.publicly_seen_hand_cards[seat.min(1)]
     }
 
     /// R1-gated write view for the recently-moved batch (tests + internal).
