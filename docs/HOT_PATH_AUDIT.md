@@ -239,6 +239,32 @@ Re-measure v18 gps after (6) before investing in (1) for v18's sake.
   state hash would cost more than it saves. Settle-loop generation is
   on evolving states (no repeats to memoize).
 
+## Build-cost analysis (2026-12-14)
+
+Why release builds take tens of minutes on this machine, measured by
+process CPU-time vs wall-clock and per-core sampling:
+
+- **Serial codegen by design.** `[profile.release] codegen-units = 1`
+  + ThinLTO (measured +5.6% aps in 2026-10, see Cargo.toml) forces the
+  lib's entire LLVM codegen through one rustc thread. At `jobs=1` the
+  ~28 bin links that follow are also serial, each paying ThinLTO cost.
+  The lib compile is the long pole; bin links are the long tail.
+- **Concurrency oversubscription.** Three simultaneous release builds
+  (HEAD, a pre-change worktree, a codegen-units=16 experiment) plus
+  another session's builds pushed the box into memory compression
+  (>110% sampled) with rustc efficiency at 0.69× — wall-clock worse
+  than running the builds sequentially. The earlier E0786/OOM
+  metadata corruption under parallel builds is the same pressure.
+- **Mitigations already in tree:** `[profile.arena]` (units=64,
+  opt-level 2, no LTO) for iteration; single-bin builds
+  (`cargo test --release --no-run --bin sim_bench`, lib reused) instead
+  of all-targets when only one binary is needed.
+- **Open experiment:** `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`
+  sim_bench build (2026-12-14) vs the units=1 baseline — if aps is
+  within noise, units=16 cuts lib codegen wall-time several-fold and
+  the +5.6% LTO/units premium should be dropped or scoped to shipped
+  binaries only. Results recorded below when measured.
+
 ## Method notes / caveats
 
 - Profiling build (`--features profiling`) perturbs timing (timer overhead);
