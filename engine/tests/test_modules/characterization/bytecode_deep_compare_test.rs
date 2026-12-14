@@ -61,21 +61,21 @@ mod bytecode_deep_compare {
         }
         if let Some(ref mut effect) = ab.effect {
             if let Some(ref actions) = effect.compound.as_ref().and_then(|c| c.actions.clone()) {
-                let fixed: Vec<Box<AbilityEffect>> = actions
+                let fixed: Vec<rabuka_engine::Arc<AbilityEffect>> = actions
                     .iter()
                     .map(|a| {
-                        let mut f = a.clone();
+                        let mut f = (**a).clone();
                         if (f.action == ActionType::DrawCard)
                             && f.count.is_none()
                             && f.dynamic_count_any().is_none()
                         {
                             f.count = Some(1);
                         }
-                        f
+                        rabuka_engine::Arc::new(f)
                     })
                     .collect();
                 if let Some(ref mut cb) = effect.compound.as_mut() {
-                    cb.actions = Some(fixed);
+                    rabuka_engine::Arc::make_mut(cb).actions = Some(fixed);
                 }
             }
         }

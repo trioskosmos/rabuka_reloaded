@@ -1307,16 +1307,16 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
     let mut is_further: Option<bool> = None;
     let mut optional: Option<bool> = None;
     let mut max: Option<bool> = None;
-    let mut effect_steps: Option<Vec<Box<AbilityEffect>>> = None;
-    let mut look_action: Option<Box<AbilityEffect>> = None;
-    let mut select_action: Option<Box<AbilityEffect>> = None;
-    let mut actions: Option<Vec<Box<AbilityEffect>>> = None;
-    let mut primary_effect: Option<Box<AbilityEffect>> = None;
+    let mut effect_steps: Option<Vec<Arc<AbilityEffect>>> = None;
+    let mut look_action: Option<Arc<AbilityEffect>> = None;
+    let mut select_action: Option<Arc<AbilityEffect>> = None;
+    let mut actions: Option<Vec<Arc<AbilityEffect>>> = None;
+    let mut primary_effect: Option<Arc<AbilityEffect>> = None;
     let mut alternative_condition: Option<crate::Arc<Condition>> = None;
     let mut result_condition: Option<crate::Arc<Condition>> = None;
-    let mut followup_action: Option<Box<AbilityEffect>> = None;
-    let mut optional_action: Option<Box<AbilityEffect>> = None;
-    let mut conditional_action: Option<Box<AbilityEffect>> = None;
+    let mut followup_action: Option<Arc<AbilityEffect>> = None;
+    let mut optional_action: Option<Arc<AbilityEffect>> = None;
+    let mut conditional_action: Option<Arc<AbilityEffect>> = None;
     let mut conditional_negation: Option<bool> = None;
     let mut cost_reduction_per_group: Option<u8> = None;
     let mut watches_ability_resolution: Option<bool> = None;
@@ -1435,50 +1435,53 @@ impl AbilityEffect {
         let Some(c) = self.compound.as_mut() else {
             return;
         };
-        if let Some(ref mut sub) = c.look_action {
+        // Children are Arc-shared now: populate through make_mut so the
+        // shared (decoded) subtree is cloned on write, never mutated
+        // in place. Oracle-only path (json_path_test).
+        if let Some(sub) = c.look_action.as_mut() {
             if let Some(sub_json) = json_val.get("look_action") {
-                sub.populate_from_json(sub_json);
+                Arc::make_mut(sub).populate_from_json(sub_json);
             }
         }
-        if let Some(ref mut sub) = c.select_action {
+        if let Some(sub) = c.select_action.as_mut() {
             if let Some(sub_json) = json_val.get("select_action") {
-                sub.populate_from_json(sub_json);
+                Arc::make_mut(sub).populate_from_json(sub_json);
             }
         }
-        if let Some(ref mut sub) = c.followup_action {
+        if let Some(sub) = c.followup_action.as_mut() {
             if let Some(sub_json) = json_val.get("followup_action") {
-                sub.populate_from_json(sub_json);
+                Arc::make_mut(sub).populate_from_json(sub_json);
             }
         }
-        if let Some(ref mut sub) = c.primary_effect {
+        if let Some(sub) = c.primary_effect.as_mut() {
             if let Some(sub_json) = json_val.get("primary_effect") {
-                sub.populate_from_json(sub_json);
+                Arc::make_mut(sub).populate_from_json(sub_json);
             }
         }
-        if let Some(ref mut sub) = c.optional_action {
+        if let Some(sub) = c.optional_action.as_mut() {
             if let Some(sub_json) = json_val.get("optional_action") {
-                sub.populate_from_json(sub_json);
+                Arc::make_mut(sub).populate_from_json(sub_json);
             }
         }
-        if let Some(ref mut sub) = c.conditional_action {
+        if let Some(sub) = c.conditional_action.as_mut() {
             if let Some(sub_json) = json_val.get("conditional_action") {
-                sub.populate_from_json(sub_json);
+                Arc::make_mut(sub).populate_from_json(sub_json);
             }
         }
-        if let Some(ref mut actions) = c.actions {
+        if let Some(actions) = c.actions.as_mut() {
             if let Some(json_actions) = json_val.get("actions").and_then(|a| a.as_array()) {
                 for (i, action) in actions.iter_mut().enumerate() {
                     if i < json_actions.len() {
-                        action.populate_from_json(&json_actions[i]);
+                        Arc::make_mut(action).populate_from_json(&json_actions[i]);
                     }
                 }
             }
         }
-        if let Some(ref mut steps) = self.effect_steps {
+        if let Some(steps) = self.effect_steps.as_mut() {
             if let Some(json_steps) = json_val.get("effect_steps").and_then(|a| a.as_array()) {
                 for (i, step) in steps.iter_mut().enumerate() {
                     if i < json_steps.len() {
-                        step.populate_from_json(&json_steps[i]);
+                        Arc::make_mut(step).populate_from_json(&json_steps[i]);
                     }
                 }
             }

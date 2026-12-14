@@ -166,7 +166,7 @@ impl super::resolver::AbilityResolver {
                 self.awaiting.repeat_actions.len()
             );
             let next = self.awaiting.repeat_actions.remove(0);
-            gs.ability_queue.set_pending_actions(vec![*next]);
+            gs.ability_queue.set_pending_actions(vec![(*next).clone()]);
             self.awaiting.choice = Some(crate::ability::types::repeat_prompt_choice());
         }
         // Set re-prompt choice if one is pending and no other choice was created.
@@ -325,12 +325,12 @@ impl super::resolver::AbilityResolver {
         }
         if !revealed_ids.is_empty() {
             let card_db = &gs.card_database;
-            let names: Vec<String> = revealed_ids
+            // Only the COUNT reaches the log line — don't build Strings.
+            let n_names = revealed_ids
                 .iter()
                 .filter_map(|id| card_db.get_card(*id))
-                .map(|c| c.name.to_string())
-                .collect();
-            if !names.is_empty() {
+                .count();
+            if n_names > 0 {
                 let turn = gs.turn_number;
                 gs.push_rule_log_fmt(format_args!(
                     "[Turn {}] P{} [[log_reveal_looked:n={}]]",
@@ -340,7 +340,7 @@ impl super::resolver::AbilityResolver {
                     } else {
                         2
                     },
-                    names.len()
+                    n_names
                 ));
             }
         }
@@ -351,6 +351,10 @@ impl super::resolver::AbilityResolver {
         gs: &mut GameState,
         result: ChoiceResult,
     ) -> Result<(), String> {
+        // NOTE: take() was tried here (2026-12-14) to halve the
+        // SelectionContext clone cost, but handlers re-read
+        // `awaiting.choice` on resume/reprompt paths — a dozen suite
+        // tests hang or fail without it present. Clone stays.
         let choice = self.awaiting.choice.clone();
         let context = self.in_flight.execution_context.clone();
         let Some(choice) = choice else {
@@ -523,32 +527,32 @@ impl super::resolver::AbilityResolver {
         // rest of this scope, so the two cannot overlap.
         if let Some(ref mut steps) = effect.effect_steps {
             for s in steps.iter_mut() {
-                Self::set_chosen_target(s, target);
+                Self::set_chosen_target(crate::Arc::make_mut(s), target);
             }
         }
         let c = effect.compound_branch_mut();
         if let Some(ref mut la) = c.look_action {
-            Self::set_chosen_target(la, target);
+            Self::set_chosen_target(crate::Arc::make_mut(la), target);
         }
         if let Some(ref mut sa) = c.select_action {
-            Self::set_chosen_target(sa, target);
+            Self::set_chosen_target(crate::Arc::make_mut(sa), target);
         }
         if let Some(ref mut actions) = c.actions {
             for a in actions.iter_mut() {
-                Self::set_chosen_target(a, target);
+                Self::set_chosen_target(crate::Arc::make_mut(a), target);
             }
         }
         if let Some(ref mut oa) = c.optional_action.as_mut() {
-            Self::set_chosen_target(oa, target);
+            Self::set_chosen_target(crate::Arc::make_mut(oa), target);
         }
         if let Some(ref mut pri) = c.primary_effect {
-            Self::set_chosen_target(pri, target);
+            Self::set_chosen_target(crate::Arc::make_mut(pri), target);
         }
         if let Some(ref mut ca) = c.conditional_action {
-            Self::set_chosen_target(ca, target);
+            Self::set_chosen_target(crate::Arc::make_mut(ca), target);
         }
         if let Some(ref mut fu) = c.followup_action {
-            Self::set_chosen_target(fu, target);
+            Self::set_chosen_target(crate::Arc::make_mut(fu), target);
         }
     }
 }

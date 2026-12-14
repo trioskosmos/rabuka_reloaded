@@ -20,11 +20,11 @@ use alloc::{
 )]
 fn save_remaining_actions(
     gs: &mut GameState,
-    remaining: Vec<Box<AbilityEffect>>,
+    remaining: Vec<crate::Arc<AbilityEffect>>,
 ) {
     if !remaining.is_empty() {
         let mut existing = gs.ability_queue.take_pending_actions();
-        existing.extend(remaining.into_iter().map(|b| *b));
+        existing.extend(remaining.into_iter().map(|b| (*b).clone()));
         gs.ability_queue.set_pending_actions(existing);
     }
 }
@@ -37,8 +37,8 @@ fn save_remaining_actions(
 pub(crate) fn pause_for_sequential_choice(
     resolver: &mut AbilityResolver,
     gs: &mut GameState,
-    repeat_actions: &[Box<AbilityEffect>],
-    actions: &[Box<AbilityEffect>],
+    repeat_actions: &[crate::Arc<AbilityEffect>],
+    actions: &[crate::Arc<AbilityEffect>],
     i: usize,
     action: &AbilityEffect,
     conditional: bool,
@@ -76,10 +76,10 @@ pub(crate) fn pause_for_sequential_choice(
         && !is_opponent_action
         && !completes_in_handler
     {
-        let mut acts: Vec<Box<AbilityEffect>> =
+        let mut acts: Vec<crate::Arc<AbilityEffect>> =
             repeat_actions[i..].to_vec();
         if !acts.is_empty() {
-            acts[0].set_optional(None);
+            crate::Arc::make_mut(&mut acts[0]).set_optional(None);
         }
         acts
     } else {
@@ -100,7 +100,7 @@ pub(crate) fn pause_for_sequential_choice(
                     crate::card::Condition::AllRevealedMatchHeartColor { .. }
                 )
             }) {
-                a.condition = None;
+                crate::Arc::make_mut(a).condition = None;
             }
         }
     }

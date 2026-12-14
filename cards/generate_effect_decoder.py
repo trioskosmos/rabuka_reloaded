@@ -47,6 +47,12 @@ READER_MAP = {
     "Option<Vec<Box<AbilityEffect>>>": "bc.read_effect_vec_value()",
     "Option<Box<Vec<Box<AbilityEffect>>>>": "bc.read_effect_vec_boxed_value()",
     "Option<Vec<Box<Box<AbilityEffect>>>>": "bc.read_effect_vec_boxed_value().map(|b| *b)",
+    # Compound/effect_steps children are Arc-shared (effect clones are
+    # refcount bumps, not deep tree copies — the hot execution path
+    # clones effects per step). The wire reader still produces `Box`;
+    # re-wrap on the way out (load-time only, once per ability).
+    "Option<Arc<AbilityEffect>>": "bc.read_effect_value().map(Arc::from)",
+    "Option<Vec<Arc<AbilityEffect>>>": "bc.read_effect_vec_value().map(|v| v.into_iter().map(Arc::from).collect())",
     "Option<Box<PositionInfo>>": "bc.read_position_value()",
     "Option<Box<DynamicCount>>": "bc.read_dynamic_count_value()",
     "Option<Box<EffectState>>": "bc.read_effect_state_value()",

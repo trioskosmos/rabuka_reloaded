@@ -758,7 +758,7 @@ pub fn execute_selected_cards_from_zone(
             .or_else(|| {
                 self.owner.executing.as_ref().and_then(|ef| {
                     if ef.action == crate::ability::enums::ActionType::SelectCards {
-                        Some(Box::new(ef.clone()))
+                        Some(crate::Arc::new(ef.clone()))
                     } else {
                         None
                     }

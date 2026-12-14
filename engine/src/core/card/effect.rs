@@ -323,7 +323,7 @@ impl AbilityCost {
     }
 
     /// Forward of [`AbilityEffect::actions`] for cost handlers.
-    pub fn actions(&self) -> Option<&Vec<Box<AbilityEffect>>> {
+    pub fn actions(&self) -> Option<&Vec<Arc<AbilityEffect>>> {
         self.0.actions()
     }
     /// Build a `CardFilter` containing the same 7 base filter fields that
@@ -353,23 +353,23 @@ impl AbilityCost {
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
 pub struct CompoundBranch {
     #[cfg_attr(feature = "serde_support", serde(default))]
-    pub look_action: Option<Box<AbilityEffect>>,
+    pub look_action: Option<Arc<AbilityEffect>>,
     #[cfg_attr(feature = "serde_support", serde(default))]
-    pub select_action: Option<Box<AbilityEffect>>,
+    pub select_action: Option<Arc<AbilityEffect>>,
     #[cfg_attr(feature = "serde_support", serde(default))]
-    pub actions: Option<Vec<Box<AbilityEffect>>>,
+    pub actions: Option<Vec<Arc<AbilityEffect>>>,
     #[cfg_attr(feature = "serde_support", serde(default))]
-    pub primary_effect: Option<Box<AbilityEffect>>,
+    pub primary_effect: Option<Arc<AbilityEffect>>,
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub alternative_condition: Option<Arc<Condition>>,
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub result_condition: Option<Arc<Condition>>,
     #[cfg_attr(feature = "serde_support", serde(default))]
-    pub followup_action: Option<Box<AbilityEffect>>,
+    pub followup_action: Option<Arc<AbilityEffect>>,
     #[cfg_attr(feature = "serde_support", serde(default))]
-    pub optional_action: Option<Box<AbilityEffect>>,
+    pub optional_action: Option<Arc<AbilityEffect>>,
     #[cfg_attr(feature = "serde_support", serde(default))]
-    pub conditional_action: Option<Box<AbilityEffect>>,
+    pub conditional_action: Option<Arc<AbilityEffect>>,
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub conditional_negation: Option<bool>,
 }
@@ -658,7 +658,7 @@ pub struct AbilityEffect {
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub max: Option<bool>,
     #[cfg_attr(feature = "serde_support", serde(default))]
-    pub effect_steps: Option<Vec<Box<AbilityEffect>>>,
+    pub effect_steps: Option<Vec<Arc<AbilityEffect>>>,
     /// Parsed cost-reduction clause on a pay_energy cost (e.g. 海未 bp5-004:
     /// "グループ名1種類につき、E減る"). Presence means the printed energy is
     /// an upper bound — affordability must not hard-block offers.
@@ -783,19 +783,19 @@ impl AbilityEffect {
     /// `compound_branch().and_then(|c| c.X)`. The `Box` allocation is skipped on the
     /// common case where the effect has no compound branch at all.
     #[inline]
-    pub fn look_action(&self) -> Option<&Box<AbilityEffect>> {
+    pub fn look_action(&self) -> Option<&Arc<AbilityEffect>> {
         self.compound.as_deref().and_then(|c| c.look_action.as_ref())
     }
     #[inline]
-    pub fn select_action(&self) -> Option<&Box<AbilityEffect>> {
+    pub fn select_action(&self) -> Option<&Arc<AbilityEffect>> {
         self.compound.as_deref().and_then(|c| c.select_action.as_ref())
     }
     #[inline]
-    pub fn actions(&self) -> Option<&Vec<Box<AbilityEffect>>> {
+    pub fn actions(&self) -> Option<&Vec<Arc<AbilityEffect>>> {
         self.compound.as_deref().and_then(|c| c.actions.as_ref())
     }
     #[inline]
-    pub fn primary_effect(&self) -> Option<&Box<AbilityEffect>> {
+    pub fn primary_effect(&self) -> Option<&Arc<AbilityEffect>> {
         self.compound.as_deref().and_then(|c| c.primary_effect.as_ref())
     }
     #[inline]
@@ -807,15 +807,15 @@ impl AbilityEffect {
         self.compound.as_deref().and_then(|c| c.result_condition.as_ref())
     }
     #[inline]
-    pub fn followup_action(&self) -> Option<&Box<AbilityEffect>> {
+    pub fn followup_action(&self) -> Option<&Arc<AbilityEffect>> {
         self.compound.as_deref().and_then(|c| c.followup_action.as_ref())
     }
     #[inline]
-    pub fn optional_action(&self) -> Option<&Box<AbilityEffect>> {
+    pub fn optional_action(&self) -> Option<&Arc<AbilityEffect>> {
         self.compound.as_deref().and_then(|c| c.optional_action.as_ref())
     }
     #[inline]
-    pub fn conditional_action(&self) -> Option<&Box<AbilityEffect>> {
+    pub fn conditional_action(&self) -> Option<&Arc<AbilityEffect>> {
         self.compound.as_deref().and_then(|c| c.conditional_action.as_ref())
     }
     #[inline]
@@ -1835,7 +1835,7 @@ impl AbilityEffect {
     ///
     /// Both paths are semantically identical to `normalized_steps()`; the
     /// existing test suite covers every routing arm.
-    pub fn normalized_steps_cow(&self) -> Cow<'_, [Box<AbilityEffect>]> {
+    pub fn normalized_steps_cow(&self) -> Cow<'_, [Arc<AbilityEffect>]> {
         if let Some(ref steps) = self.effect_steps {
             return Cow::Borrowed(&steps[..]);
         }
@@ -1849,7 +1849,7 @@ impl AbilityEffect {
     }
 
     /// Normalized sub-effect steps
-    pub fn normalized_steps(&self) -> Vec<Box<AbilityEffect>> {
+    pub fn normalized_steps(&self) -> Vec<Arc<AbilityEffect>> {
         if let Some(ref steps) = self.effect_steps {
             return steps.clone();
         }
@@ -1859,7 +1859,7 @@ impl AbilityEffect {
                 .and_then(|c| c.actions.clone())
                 .unwrap_or_default(),
             ActionType::LookAndSelect => {
-                let mut out: Vec<Box<AbilityEffect>> = Vec::new();
+                let mut out: Vec<Arc<AbilityEffect>> = Vec::new();
                 if let Some(c) = self.compound_branch() {
                     if let Some(ref la) = c.look_action {
                         out.push(la.clone());
@@ -1874,7 +1874,7 @@ impl AbilityEffect {
                 out
             }
             ActionType::ConditionalAlternative => {
-                let mut out: Vec<Box<AbilityEffect>> = Vec::new();
+                let mut out: Vec<Arc<AbilityEffect>> = Vec::new();
                 let c = self.compound_branch();
                 let mut primary = c.and_then(|c| c.primary_effect.clone());
                 let mut alternative = self.alternative_effect_any().cloned();
@@ -1883,7 +1883,7 @@ impl AbilityEffect {
                     if let Some(cond) = condition {
                         alt.condition = Some(cond);
                     }
-                    out.push(Box::new(alt));
+                    out.push(Arc::new(alt));
                 }
                 if let Some(pri) = primary.take() {
                     out.push(pri);
@@ -1891,7 +1891,7 @@ impl AbilityEffect {
                 out
             }
             ActionType::ConditionalOnResult => {
-                let mut out: Vec<Box<AbilityEffect>> = Vec::new();
+                let mut out: Vec<Arc<AbilityEffect>> = Vec::new();
                 if let Some(c) = self.compound_branch() {
                     if let Some(ref pri) = c.primary_effect {
                         out.push(pri.clone());
@@ -1899,7 +1899,7 @@ impl AbilityEffect {
                     if let Some(ref follow) = c.followup_action {
                         let mut f = follow.clone();
                         if let Some(rc) = c.result_condition.clone() {
-                            f.condition = Some(rc);
+                            Arc::make_mut(&mut f).condition = Some(rc);
                         }
                         out.push(f);
                     }
@@ -1920,7 +1920,7 @@ impl AbilityEffect {
                     step_c.conditional_action = c.conditional_action.clone();
                     step_c.conditional_negation = c.conditional_negation;
                 }
-                vec![Box::new(step)]
+                vec![Arc::new(step)]
             }
             _ => Vec::new(),
         }

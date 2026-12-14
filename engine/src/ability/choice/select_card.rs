@@ -1161,7 +1161,7 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
             .or_else(|| {
                 self.owner.executing.as_ref().and_then(|ef| {
                     if ef.action == ActionType::SelectCards {
-                        Some(Box::new(ef.clone()))
+                        Some(crate::Arc::new(ef.clone()))
                     } else {
                         None
                     }

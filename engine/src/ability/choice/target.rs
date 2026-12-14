@@ -237,7 +237,7 @@ impl super::resolver::AbilityResolver {
                     );
                     if let Some(ref steps) = current.effect_steps {
                         if let Some(inner) = steps.first() {
-                            let mut modified = inner.clone();
+                            let mut modified = (**inner).clone();
                             log::debug!(
                                 "[SELFOR] inner.action={} steps_before={}",
                                 modified.action,
@@ -251,7 +251,7 @@ impl super::resolver::AbilityResolver {
                                 modified.compound_branch().and_then(|c| c.select_action.clone()).is_some()
                             );
                             self.awaiting.choice = None;
-                            gs.ability_queue.set_pending_actions(vec![*modified]);
+                            gs.ability_queue.set_pending_actions(vec![modified]);
                             let res = self.resume_pending_actions(gs);
                             log::debug!(
                                 "[SELFOR] after resume: pending={:?} res={:?}",
@@ -452,7 +452,7 @@ impl super::resolver::AbilityResolver {
     /// stage to change state" — the choice looked live but paid nothing of itself.
     fn pending_choice_cost_options(
         gs: &GameState,
-    ) -> Option<Vec<Box<crate::card::AbilityEffect>>> {
+    ) -> Option<Vec<crate::Arc<crate::card::AbilityEffect>>> {
         let cost = gs.entry_cost()?;
         if cost.action == super::enums::ActionType::ChoiceCondition {
             return cost.compound_branch().and_then(|c| {

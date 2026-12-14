@@ -721,7 +721,8 @@ modified.destination = Some(Zone::from_source_str(dest));
                     .and_then(|c| c.optional_action.as_ref())
                 {
                     if optional.action == ActionType::PayEnergy {
-                        let mut payment = optional.clone();
+                        let mut payment_arc = optional.clone();
+                        let payment = crate::Arc::make_mut(&mut payment_arc);
                         payment.set_optional(Some(false));
                         log::debug!(
                             "[CONDITIONAL_OPTIONAL] source={:?} action=pay_energy energy={:?} target={:?}",
@@ -766,7 +767,7 @@ modified.destination = Some(Zone::from_source_str(dest));
                 }
             }
             if let Some(cmd) = cmd {
-                gs.ability_queue.set_pending_actions(vec![*cmd]);
+                gs.ability_queue.set_pending_actions(vec![(*cmd).clone()]);
             }
         }
         self.resume_pending_actions(gs)?;

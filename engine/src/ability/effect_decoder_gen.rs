@@ -24,21 +24,21 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
     is_further: &mut Option<bool>,
     optional: &mut Option<bool>,
     max: &mut Option<bool>,
-    effect_steps: &mut Option<Vec<Box<AbilityEffect>>>,
+    effect_steps: &mut Option<Vec<Arc<AbilityEffect>>>,
     cost_reduction_per_group: &mut Option<u8>,
     watches_ability_resolution: &mut Option<bool>,
     fires_on_opponent_effects: &mut Option<bool>,
     same_name_from_success_zone: &mut Option<bool>,
     // CompoundBranch fields
-    look_action: &mut Option<Box<AbilityEffect>>,
-    select_action: &mut Option<Box<AbilityEffect>>,
-    actions: &mut Option<Vec<Box<AbilityEffect>>>,
-    primary_effect: &mut Option<Box<AbilityEffect>>,
+    look_action: &mut Option<Arc<AbilityEffect>>,
+    select_action: &mut Option<Arc<AbilityEffect>>,
+    actions: &mut Option<Vec<Arc<AbilityEffect>>>,
+    primary_effect: &mut Option<Arc<AbilityEffect>>,
     alternative_condition: &mut Option<Arc<Condition>>,
     result_condition: &mut Option<Arc<Condition>>,
-    followup_action: &mut Option<Box<AbilityEffect>>,
-    optional_action: &mut Option<Box<AbilityEffect>>,
-    conditional_action: &mut Option<Box<AbilityEffect>>,
+    followup_action: &mut Option<Arc<AbilityEffect>>,
+    optional_action: &mut Option<Arc<AbilityEffect>>,
+    conditional_action: &mut Option<Arc<AbilityEffect>>,
     conditional_negation: &mut Option<bool>,
     // EffectFilter shared fields
     ek: &mut EffectFilterLocals,
@@ -65,20 +65,20 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "is_further" => { *is_further = bc.read_bool_value(); Some(true) }
             "optional" => { *optional = bc.read_bool_value(); Some(true) }
             "max" => { *max = bc.read_bool_value(); Some(true) }
-            "effect_steps" => { *effect_steps = bc.read_effect_vec_value(); Some(true) }
+            "effect_steps" => { *effect_steps = bc.read_effect_vec_value().map(|v| v.into_iter().map(Arc::from).collect()); Some(true) }
             "cost_reduction_per_group" => { *cost_reduction_per_group = bc.read_u8_value(); Some(true) }
             "watches_ability_resolution" => { *watches_ability_resolution = bc.read_bool_value(); Some(true) }
             "fires_on_opponent_effects" => { *fires_on_opponent_effects = bc.read_bool_value(); Some(true) }
             "same_name_from_success_zone" => { *same_name_from_success_zone = bc.read_bool_value(); Some(true) }
-            "look_action" => { *look_action = bc.read_effect_value(); Some(true) }
-            "select_action" => { *select_action = bc.read_effect_value(); Some(true) }
-            "actions" => { *actions = bc.read_effect_vec_value(); Some(true) }
-            "primary_effect" => { *primary_effect = bc.read_effect_value(); Some(true) }
+            "look_action" => { *look_action = bc.read_effect_value().map(Arc::from); Some(true) }
+            "select_action" => { *select_action = bc.read_effect_value().map(Arc::from); Some(true) }
+            "actions" => { *actions = bc.read_effect_vec_value().map(|v| v.into_iter().map(Arc::from).collect()); Some(true) }
+            "primary_effect" => { *primary_effect = bc.read_effect_value().map(Arc::from); Some(true) }
             "alternative_condition" => { *alternative_condition = bc.read_condition_value().map(|c| crate::Arc::new(*c)); Some(true) }
             "result_condition" => { *result_condition = bc.read_condition_value().map(|c| crate::Arc::new(*c)); Some(true) }
-            "followup_action" => { *followup_action = bc.read_effect_value(); Some(true) }
-            "optional_action" => { *optional_action = bc.read_effect_value(); Some(true) }
-            "conditional_action" => { *conditional_action = bc.read_effect_value(); Some(true) }
+            "followup_action" => { *followup_action = bc.read_effect_value().map(Arc::from); Some(true) }
+            "optional_action" => { *optional_action = bc.read_effect_value().map(Arc::from); Some(true) }
+            "conditional_action" => { *conditional_action = bc.read_effect_value().map(Arc::from); Some(true) }
             "conditional_negation" => { *conditional_negation = bc.read_bool_value(); Some(true) }
             "ability_filter" => { ek.ability_filter = bc.read_ability_filter_value(); Some(true) }
             "ability_filter_triggers" => { ek.ability_filter_triggers = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }

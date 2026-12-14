@@ -168,7 +168,7 @@ pub(crate) fn execute_conditional_on_optional(
                             pp, need, active
                         ));
                     }
-                    let cmd = *cond.clone();
+                    let cmd: AbilityEffect = cond.as_ref().clone();
                     gs.ability_queue.set_pending_actions(vec![cmd]);
                     return resolver.resume_pending_actions(gs);
                 }
@@ -213,7 +213,7 @@ pub(crate) fn execute_conditional_on_optional(
             let cmd = crate::ability::compound::conditional::route_conditional_branch(effect, chose_yes, is_negation);
             log::debug!("[CONDITION] source={:?} action={} answer=stored accepted={} negation={} branch={} next_action={:?}", resolver.session.activating_card_id, effect.action, chose_yes, is_negation, if cmd.is_none() { "none" } else if chose_yes && is_negation { "optional" } else { "conditional" }, cmd.as_ref().map(|a| a.action));
             if let Some(cmd) = cmd {
-                gs.ability_queue.set_pending_actions(vec![*cmd]);
+                gs.ability_queue.set_pending_actions(vec![(*cmd).clone()]);
             }
             return resolver.resume_pending_actions(gs);
         }

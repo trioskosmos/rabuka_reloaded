@@ -107,8 +107,8 @@ pub(crate) fn record_step_output(
 pub(crate) fn maybe_prompt_repeat_continue(
     resolver: &mut AbilityResolver,
     gs: &mut GameState,
-    actions: &[Box<AbilityEffect>],
-    repeat_actions: &[Box<AbilityEffect>],
+    actions: &[crate::Arc<AbilityEffect>],
+    repeat_actions: &[crate::Arc<AbilityEffect>],
     repeats_remaining: u8,
 ) -> bool {
     if repeats_remaining == 0 {

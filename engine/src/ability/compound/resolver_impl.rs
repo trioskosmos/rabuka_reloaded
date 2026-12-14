@@ -19,7 +19,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let steps: &[Box<AbilityEffect>] = match effect
+        let steps: &[crate::Arc<AbilityEffect>] = match effect
             .compound_branch()
             .and_then(|c| c.actions.as_deref())
         {

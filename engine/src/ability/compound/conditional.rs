@@ -21,7 +21,7 @@ pub(crate) fn route_conditional_branch(
     effect: &AbilityEffect,
     chose_yes: bool,
     is_negation: bool,
-) -> Option<Box<AbilityEffect>> {
+) -> Option<crate::Arc<AbilityEffect>> {
     let c = effect.compound_branch();
     match (chose_yes, is_negation) {
         (true, true) => c.and_then(|c| c.optional_action.clone()),

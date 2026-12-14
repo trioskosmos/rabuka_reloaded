@@ -65,6 +65,11 @@ impl AbilityResolver {
     /// condition failure info is captured by push_ability_result upstream.
     /// Returns true when the caller must `return Ok(())`.
     fn gate_effect_activation(&mut self, gs: &mut GameState, effect: &AbilityEffect) -> bool {
+        // Consume the Early verdict: already proven against this state.
+        if self.session.pre_gated_pass {
+            self.session.pre_gated_pass = false;
+            return false;
+        }
         if self.can_activate_effect(gs, effect) {
             return false;
         }
@@ -157,7 +162,7 @@ impl AbilityResolver {
     fn normalized_sequential_steps(
         effect: &AbilityEffect,
         action_type: ActionType,
-    ) -> Option<Cow<'_, [Box<AbilityEffect>]>> {
+    ) -> Option<Cow<'_, [crate::Arc<AbilityEffect>]>> {
         // Rule 9.8.1 / Q85 / Q86: Sequential/LookAndSelect routing
         //
         // Q85: LookAndSelect with insufficient deck → refresh mid-look

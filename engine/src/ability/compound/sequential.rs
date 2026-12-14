@@ -16,8 +16,8 @@ use alloc::{
 /// Split trailing `repeat_procedure` off the step list.
 /// Returns `(steps_to_run, total_iterations, has_repeat)`.
 pub(crate) fn split_repeat_actions(
-    actions: &[Box<AbilityEffect>],
-) -> (&[Box<AbilityEffect>], u8, bool) {
+    actions: &[crate::Arc<AbilityEffect>],
+) -> (&[crate::Arc<AbilityEffect>], u8, bool) {
     let has_repeat = actions
         .last()
         .is_some_and(|a| a.action == ActionType::RepeatProcedure);
@@ -52,7 +52,7 @@ pub(crate) enum StepRoute {
 pub(crate) fn route_sequential_step(
     resolver: &mut AbilityResolver,
     gs: &mut GameState,
-    repeat_actions: &[Box<AbilityEffect>],
+    repeat_actions: &[crate::Arc<AbilityEffect>],
     i: usize,
     repeat_idx: u8,
     condition_failed: &mut Option<bool>,
@@ -339,7 +339,7 @@ pub(crate) fn execute_sequential_effect(
     resolver: &mut AbilityResolver,
     gs: &mut GameState,
     effect: &AbilityEffect,
-    steps: &[Box<AbilityEffect>],
+    steps: &[crate::Arc<AbilityEffect>],
     action_for_log: ActionType,
 ) -> Result<(), String> {
     let conditional = effect.conditional.unwrap_or(false);
