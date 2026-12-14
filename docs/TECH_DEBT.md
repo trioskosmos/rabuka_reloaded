@@ -1433,6 +1433,15 @@ that session's; left alone after dedupe.
   `_quoted_names` — probe had missed annotated assignments in
   parser_utils). Regen zero-diff (`d3dfc66f…`); validate-only
   clean. Suite: 6100 passed / 0 failed.
+- **2026-12-14, Batch D48 (parser condition-enrich extraction)**:
+  Enrich band (791 lines: comparison-target helpers,
+  `_extract_*`/`_infer_*`/`_enrich_*`, `_CONDITION_TYPE_RULES`)
+  moved line-identical to new `parser_enrich.py`, with
+  COMPARISON_TARGETS/OPERATORS/TYPES tables; imports parser_text /
+  parser_fields / parser_utils leaves only (the two apparent
+  parser-outside deps were comment mentions). parser.py
+  15,759 -> 14,941 lines. Regen zero-diff (`d3dfc66f…`);
+  validate-only clean. Suite: 6100 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
