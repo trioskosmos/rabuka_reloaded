@@ -1514,6 +1514,15 @@ that session's; left alone after dedupe.
   helpers) bind-injected. parser.py now 10,386 lines. Regen
   zero-diff (`d3dfc66f…`); validate-only clean. Suite: 6101
   passed / 0 failed.
+- **2026-12-14, Batch D59 (parser finalize-B extraction)**: Finalize
+  band (1,322 lines: _propagate_context, _apply_recursive_fixes,
+  COR restructure + conditional-on-result wrapper, _CORPUS_FIXES,
+  _repair_corpus) plus _infer_heart_source/_infer_baton_touch and
+  the ALT_INHERITED_KEYS tables moved line-identical into
+  parser_finalize.py (bind extended with parse_condition +
+  _try_implicit_sequential). parser.py now 9,026 lines (from
+  17,342 at D46). Regen zero-diff (`d3dfc66f…`); validate-only
+  clean. Suite: 6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
