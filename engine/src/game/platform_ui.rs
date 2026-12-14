@@ -58,6 +58,62 @@ pub trait PlatformUi {
     /// [`PlatformUi::render_board`].
     fn set_selected_action(&mut self, _desc: &str, _index: usize, _total: usize) {}
 
+    /// Per-row backing card for the current action list (`rows[i]` =
+    /// card number behind action `i`, `None` for card-less rows), for
+    /// ports whose board taps target cards: a tap on a card navigates
+    /// to the first row backed by it and confirms. Called each frame
+    /// alongside [`PlatformUi::set_actionable_cards`] (which stays the
+    /// deduped highlight set). Default: ignored (text-only ports).
+    fn set_action_rows(&mut self, _rows: &[Option<String>]) {}
+
+    /// Per-row stage area for the current action list (`zones[i]` =
+    /// 0 none, 1 left, 2 center, 3 right), for touchscreen ports whose
+    /// two-tap deploy (tap card, then tap area) targets a specific
+    /// area's row. Called each frame alongside
+    /// [`PlatformUi::set_action_rows`]. Default: ignored.
+    fn set_action_zones(&mut self, _zones: &[u8]) {}
+
+    /// Per-row baton flag for the current action list (`baton[i]` =
+    /// row `i` spends baton touch), for ports presenting baton
+    /// variants graphically (picker sheet). Called each frame
+    /// alongside [`PlatformUi::set_action_zones`]. Default: ignored.
+    fn set_action_baton(&mut self, _baton: &[bool]) {}
+
+    /// Multi-card selection (`Choice::SelectCard` with count > 1:
+    /// mulligan swaps, live sets, discards) on this port's own board
+    /// UI. `items`/`card_nos`/`dimmed` are 1:1 (dimmed = unpickable);
+    /// `shown[i]` is the zone index item `i` came from; `zone` is the
+    /// raw zone string, `target_player_id` the owning player when the
+    /// prompt named one. Returns `None` to fall back to the shared
+    /// toggle list, `Some(None)` for skip, `Some(Some(idxs))` for the
+    /// chosen item positions. Default: fall back.
+    fn select_cards_board(
+        &mut self,
+        _gs: &GameState,
+        _items: &[String],
+        _card_nos: &[String],
+        _dimmed: &[bool],
+        _prompt: &str,
+        _count: usize,
+        _allow_skip: bool,
+        _zone: &str,
+        _target_player_id: Option<&str>,
+        _shown: &[usize],
+    ) -> Option<Option<Vec<usize>>> {
+        None
+    }
+
+    /// The link loop is waiting on the peer (its pick/action has not
+    /// arrived yet). Called periodically from the lockstep wait spins
+    /// right after [`PlatformUi::render_board`] so ports can show a
+    /// waiting indicator instead of a frozen frame that looks like a
+    /// hang. Default: ignored.
+    fn show_waiting_for_peer(&mut self) {}
+
+    /// Latest link-traffic counters from the wait spins (bytes sent /
+    /// received), for perf readouts. Default: ignored.
+    fn set_link_traffic(&mut self, _tx: u64, _rx: u64) {}
+
     /// This port's current UI language. The engine resolves bilingual
     /// action/choice text through it, so language switching works by
     /// default on every port that tracks a language (3DS, GBA, …).
@@ -146,6 +202,14 @@ pub trait PlatformUi {
     /// title line and possibly a ".. N more" line around the list.
     fn option_rows(&self) -> usize {
         7
+    }
+
+    /// Rows visible in the main action list (`select_action`), which
+    /// carries 3 header lines the plain option lists don't. Default
+    /// preserves the historical 9-row cap (small-screen ports);
+    /// tall-screen ports override with their real capacity.
+    fn action_visible_rows(&self) -> usize {
+        self.option_rows().min(9)
     }
 
     /// Draw a card's image at (x, y) with given dimensions (in tiles).

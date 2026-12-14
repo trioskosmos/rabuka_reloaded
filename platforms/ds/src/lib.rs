@@ -32,6 +32,7 @@ pub mod i18n;
 pub mod input;
 pub mod link;
 pub mod jp_font_gen;
+pub mod texticons_gen;
 pub mod names_en_gen;
 pub mod ui;
 

@@ -55,7 +55,12 @@ impl Display {
             ffi::nds_text_upload_jp(
                 crate::jp_font_gen::JP_TILES.0.as_ptr(),
                 crate::jp_font_gen::JP_GLYPHS.len() as i32,
-            )
+            );
+            ffi::nds_text_upload_icons(
+                crate::texticons_gen::ICON_TILES.0.as_ptr(),
+                (crate::texticons_gen::ICON_TILES.0.len() / 32) as i32,
+                crate::board::ICON_TILE_BASE,
+            );
         }
         Display {
             cursor_x: 0,
@@ -111,14 +116,18 @@ impl Display {
     }
 
     fn put_glyph(&mut self, ch: char, pal: i32) {
-        if self.cursor_x >= COLS {
-            self.newline();
-        }
         let tile = match crate::board::jp_tile_index(ch) {
             Some(idx) => JP_TILE_BASE + idx as i32,
             None if (' '..='~').contains(&ch) => self.font_off + ch as i32 - 32,
             None => self.font_off,
         };
+        self.put_tile(tile, pal);
+    }
+
+    fn put_tile(&mut self, tile: i32, pal: i32) {
+        if self.cursor_x >= COLS {
+            self.newline();
+        }
         if !self.map.is_null() {
             unsafe {
                 self.map
@@ -142,6 +151,7 @@ impl Display {
                 // would leak Japanese into the English UI.
                 chars.next();
                 let mut label = String::new();
+                let mut icon = String::new();
                 let mut in_label = false;
                 loop {
                     match chars.next() {
@@ -156,9 +166,17 @@ impl Display {
                         Some(c2) => {
                             if in_label {
                                 label.push(c2);
+                            } else {
+                                icon.push(c2);
                             }
                         }
                     }
+                }
+                // Baked icon (hearts etc.): one tinted glyph cell
+                // instead of the label text ("heart01" meant nothing).
+                if let Some((off, bank)) = crate::texticons_gen::icon_tile(&icon) {
+                    self.put_tile(crate::board::ICON_TILE_BASE + off as i32, bank);
+                    continue;
                 }
                 let show = self.lang == Lang::Japanese || label.chars().all(|c| c.is_ascii());
                 if show {

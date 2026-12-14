@@ -653,7 +653,7 @@ pub fn select_action(
 ) -> usize {
     let mut sel = 0;
     let mut scroll = 0;
-    let vis = ui.option_rows().min(9);
+    let vis = ui.action_visible_rows();
     let cols = ui.option_cols();
 
     // Nothing on this screen changes between frames except the cursor: gs is
@@ -722,6 +722,45 @@ pub fn select_action(
         }
         v
     };
+    // Per-row backing cards for board-tap routing on graphical ports
+    // (tap a card = jump to its first action row and confirm).
+    let action_rows: Vec<Option<String>> = acts
+        .iter()
+        .map(|a| {
+            a.parameters
+                .as_ref()
+                .and_then(|p| p.card_no.as_ref().map(|n| n.to_string()))
+        })
+        .collect();
+    // Per-row stage areas for two-tap zone deployment on touch ports.
+    let action_zones: Vec<u8> = acts
+        .iter()
+        .map(|a| {
+            let p = a.parameters.as_ref();
+            match p.and_then(|p| p.stage_area_index) {
+                Some(0) => 1,
+                Some(1) => 2,
+                Some(2) => 3,
+                Some(_) => 0,
+                None => match p.and_then(|p| p.stage_area.as_deref()) {
+                    Some("left") => 1,
+                    Some("center") => 2,
+                    Some("right") => 3,
+                    _ => 0,
+                },
+            }
+        })
+        .collect();
+    // Per-row baton flags for graphical baton pickers on touch ports.
+    let action_batons: Vec<bool> = acts
+        .iter()
+        .map(|a| {
+            a.parameters
+                .as_ref()
+                .and_then(|p| p.use_baton_touch)
+                == Some(true)
+        })
+        .collect();
     loop {
         ui.clear_screen();
         ui.println(&header_turn);
@@ -745,6 +784,9 @@ pub fn select_action(
             ui.println(&more_line(acts.len() - end, lang));
         }
         ui.set_actionable_cards(&action_cards);
+        ui.set_action_rows(&action_rows);
+        ui.set_action_zones(&action_zones);
+        ui.set_action_baton(&action_batons);
         ui.set_selected_action(
             acts[sel].display_desc_for(lang).lines().next().unwrap_or(""),
             sel,
@@ -979,6 +1021,39 @@ if count <= 1 {
                         TurnEngine::resume_with_choice(gs, None, Some(vec![actual_idx].into())).ok();
                     }
                 }
+            } else if let Some(chosen) = ui.select_cards_board(
+                gs,
+                &items,
+                &card_nos,
+                &dimmed,
+                prompt,
+                count,
+                allow_skip,
+                &zone,
+                target_player_id.as_deref(),
+                &shown,
+            ) {
+                // Board-UI multi-select (ports that override): the
+                // port returns item positions (or skip); map back to
+                // zone indices exactly like the list loop below.
+                match chosen {
+                    None => {
+                        TurnEngine::resume_with_choice(gs, None, Some(Vec::new().into())).ok();
+                    }
+                    Some(idxs) => {
+                        let actual_indices: Vec<usize> = idxs
+                            .iter()
+                            .map(|&i| shown.get(i).copied().unwrap_or(i))
+                            .collect();
+                        TurnEngine::resume_with_choice(
+                            gs,
+                            None,
+                            Some(actual_indices.into()),
+                        )
+                        .ok();
+                    }
+                }
+                return true;
             } else {
                 // Multi-select: A toggles the highlighted card in/out of the
                 // selection ([X] marker follows). The loop ends when exactly

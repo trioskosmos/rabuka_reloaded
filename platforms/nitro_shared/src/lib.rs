@@ -42,7 +42,10 @@ pub mod keys;
 pub mod profile;
 
 pub use blob::load_deck_cards_from_blob;
-pub use board::{live_set_hidden, snapshot as board_snapshot, NitroBoard, NitroCounts, NitroSlot};
+pub use board::{
+    live_set_hidden, snapshot as board_snapshot, snapshot_paged, NitroBoard, NitroCounts,
+    NitroSlot,
+};
 pub use card_no::normalize_card_no;
 pub use keys::{Button, EdgeKeys};
 pub use profile::{NitroProfile, DS_PROFILE, PROFILE_3DS};

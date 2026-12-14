@@ -52,6 +52,13 @@ pub const MSG_QUIT: u8 = 0x04;
 /// Receiver got the action; sender stops waiting. Mirrors the 3DS ack that
 /// exists because UDS is unreliable — cheap insurance on a cable too.
 pub const MSG_ACK: u8 = 0x07;
+/// Receiver got the peer's setup packet; sender may stop resending its
+/// own. The exchange completes only when BOTH the peer setup and this
+/// ack have arrived, so neither side can enter the match while the peer
+/// is still waiting for a setup copy that was lost (the 3DS hello/setup
+/// handshake's guarantee, generalized). Lockstep keeps acking late
+/// setup retransmits (see `poll_inbound`) until the straggler joins.
+pub const MSG_SETUP_ACK: u8 = 0x05;
 
 /// Byte transport. The GBA implements this over SIO multiplayer mode;
 /// tests use a loopback pair.
@@ -67,6 +74,11 @@ pub trait LinkTransport {
     /// the spin budget. Default off (loopback tests never abort).
     fn poll_cancel(&mut self) -> bool {
         false
+    }
+    /// Cumulative (sent, received) payload bytes on this transport,
+    /// for perf readouts. Default: uncounted.
+    fn traffic(&self) -> (u64, u64) {
+        (0, 0)
     }
 }
 
@@ -274,6 +286,13 @@ pub fn decode_setup(data: &[u8]) -> Option<(u64, SavDeck)> {
     })))
 }
 
+/// Setup-exchange acknowledgement (payload-less; see [`MSG_SETUP_ACK`]).
+pub fn setup_ack_packet() -> Vec<u8> {
+    let mut v = Vec::with_capacity(1);
+    v.push(MSG_SETUP_ACK);
+    v
+}
+
 /// Acknowledgement for `seq`.
 fn ack_packet(seq: u32) -> Vec<u8> {
     let mut v: Vec<u8> = Vec::with_capacity(5);
@@ -314,6 +333,14 @@ fn poll_inbound<T: LinkTransport + ?Sized>(link: &mut T, peer_seq: &mut u32) -> 
         Some(&MSG_ACK) if pkt.len() >= 5 => {
             Inbound::Ack(u32::from_le_bytes(pkt[1..5].try_into().unwrap_or([0; 4])))
         }
+        // A peer still in the setup exchange resends its setup until it
+        // sees our ack; if we already entered lockstep (our ack copies
+        // were lost), keep acking so it can join instead of waiting
+        // forever on a setup we will never resend.
+        Some(&MSG_SETUP) => {
+            link.send_packet(&setup_ack_packet());
+            Inbound::None
+        }
         Some(&MSG_QUIT) => Inbound::Quit,
         _ => Inbound::None,
     }
@@ -335,6 +362,7 @@ fn send_reliable<U: PlatformUi, T: LinkTransport + ?Sized>(
     seq: u32,
     peer_seq: &mut u32,
     stashed: &mut Option<LinkAction>,
+    gs: &GameState,
 ) -> bool {
     if !link.send_packet(payload) {
         return false;
@@ -366,6 +394,12 @@ fn send_reliable<U: PlatformUi, T: LinkTransport + ?Sized>(
                 _ => break,
             }
         }
+        if spins % 30 == 0 {
+            ui.render_board(gs);
+            ui.show_waiting_for_peer();
+            let (tx, rx) = link.traffic();
+            ui.set_link_traffic(tx, rx);
+        }
         spins += 1;
         if spins.is_multiple_of(60) && !link.send_packet(payload) {
             return false;
@@ -392,6 +426,7 @@ fn recv_action<U: PlatformUi, T: LinkTransport + ?Sized>(
     link: &mut T,
     peer_seq: &mut u32,
     stashed: &mut Option<LinkAction>,
+    gs: &GameState,
 ) -> RecvOutcome {
     if let Some(la) = stashed.take() {
         return RecvOutcome::Action(la);
@@ -412,6 +447,12 @@ fn recv_action<U: PlatformUi, T: LinkTransport + ?Sized>(
                 Inbound::Quit => return RecvOutcome::Quit,
                 _ => break,
             }
+        }
+        if spins % 30 == 0 {
+            ui.render_board(gs);
+            ui.show_waiting_for_peer();
+            let (tx, rx) = link.traffic();
+            ui.set_link_traffic(tx, rx);
         }
         spins += 1;
         if spins >= SPIN_BUDGET {
@@ -515,7 +556,7 @@ pub fn run_link_match_prebuilt<U: PlatformUi, T: LinkTransport + ?Sized>(
                 gs.player1_rps_choice, gs.player2_rps_choice, gs.rule_log.len()
             );
             my_seq = my_seq.wrapping_add(1);
-            if !send_reliable(ui, link, &la.encode(), la.seq, &mut peer_seq, &mut stashed) {
+            if !send_reliable(ui, link, &la.encode(), la.seq, &mut peer_seq, &mut stashed, &gs) {
                 log::debug!("[LINK-BREAK] local={} reason=send_failed tag={} seq={} phase={:?} rlog={}", local, la.tag, la.seq, gs.current_phase, gs.rule_log.len());
                 break;
             }
@@ -528,7 +569,7 @@ pub fn run_link_match_prebuilt<U: PlatformUi, T: LinkTransport + ?Sized>(
             }
             let _ = game_setup::execute_action(&mut gs, &acts[idx]);
         } else {
-            match recv_action(ui, link, &mut peer_seq, &mut stashed) {
+            match recv_action(ui, link, &mut peer_seq, &mut stashed, &gs) {
                 RecvOutcome::Action(la) => match find_local_action(&acts, &la) {
                     Some(i) => {
                         log::debug!(

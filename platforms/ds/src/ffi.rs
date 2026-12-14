@@ -27,6 +27,8 @@ extern "C" {
     pub fn nds_board_font_offset() -> i32;
     pub fn nds_board_solid_tile() -> i32;
     pub fn nds_board_upload_jp(data: *const u8, tiles: i32);
+    pub fn nds_board_upload_icons(data: *const u8, tiles: i32, base_tile: i32);
+    pub fn nds_text_upload_icons(data: *const u8, tiles: i32, base_tile: i32);
     pub fn nds_text_map() -> *mut u16;
     pub fn nds_text_font_offset() -> i32;
     pub fn nds_text_upload_jp(data: *const u8, tiles: i32);
@@ -54,7 +56,7 @@ extern "C" {
     // Card fronts as sprites (sub OBJ, VRAM_D) + NitroFS IO.
     // kind: 0=stage (32x64), 1=live mini (32x16), 2=hand (32x32).
     pub fn nds_sprite_addr(kind: i32, idx: i32) -> u32;
-    pub fn nds_sprite_set(kind: i32, idx: i32, x: i32, y: i32, hflip: i32, vflip: i32, hide: i32);
+    pub fn nds_sprite_set(kind: i32, idx: i32, x: i32, y: i32, hflip: i32, vflip: i32, hide: i32, rot: i32);
     pub fn nds_oam_update();
     pub fn nds_vram_write(addr: u32, data: *const u8, len: i32);
     pub fn nds_fronts_upload_pal(data: *const u8);

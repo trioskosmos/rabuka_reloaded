@@ -49,6 +49,18 @@ void nds_init(void) {
         BG_PALETTE[6 * 16 + i] = 0x7CE7;     // bank 6 cyan (title)
         BG_PALETTE[7 * 16 + i] = 0x6318;     // bank 7 gray (dim)
     }
+    // Banks 8..15 = same tints as the board layer (nds_board_init),
+    // so baked texticon tiles tint identically on the top screen.
+    {
+        static const u16 tints[8] = {
+            0x5242, 0x1FDF, 0x7CE7, 0x59DF, 0x1442, 0x1C83, 0x2BF1, 0x211F,
+        };
+        for (int b = 0; b < 8; b++) {
+            u16* bank = &BG_PALETTE[(8 + b) * 16];
+            bank[0] = 0x0000;
+            for (int i = 1; i < 16; i++) bank[i] = tints[b];
+        }
+    }
     nds_board_init();
     consoleSelect(&textConsole);
     printf("\x1b[2J");
@@ -214,7 +226,10 @@ unsigned int nds_sprite_addr(int kind, int idx) {
     return (unsigned int)p;
 }
 
-void nds_sprite_set(int kind, int idx, int x, int y, int hflip, int vflip, int hide) {
+// rot: -1 = no affine, 0 = +90deg CCW, 1 = -90deg (stage kind only,
+// affine index = stage slot idx, no other affine users). Used for
+// waited-card rotation (3DS rotates waited members 90 degrees).
+void nds_sprite_set(int kind, int idx, int x, int y, int hflip, int vflip, int hide, int rot) {
     if (kind == 3) {
         // Main-engine top preview (priority 2: above the BG3 text layer
         // only where the panel leaves it empty — DS UI owns placement).
@@ -225,6 +240,16 @@ void nds_sprite_set(int kind, int idx, int x, int y, int hflip, int vflip, int h
     int oam_idx = kind == 0 ? idx : kind == 1 ? 6 + idx : 18 + idx;
     SpriteSize size = kind == 0 ? SpriteSize_32x64 : kind == 1 ? SpriteSize_32x16 : SpriteSize_32x32;
     void* gfx = kind == 0 ? spr_stage[idx] : kind == 1 ? spr_live[idx] : spr_hand[idx];
+    if (rot >= 0 && kind == 0) {
+        // Affine path: flips are ignored by rotoscale sprites, hide
+        // must be false, sizeDouble gives the rotated sprite room.
+        // 0x180 inverse scale shrinks the 64px-wide rotated footprint
+        // toward the 40px stage pitch.
+        oamRotateScale(&oamSub, idx, rot == 0 ? 16384 : -16384, 0x180, 0x180);
+        oamSet(&oamSub, oam_idx, x, y, 2, 0, size, SpriteColorFormat_256Color, gfx, idx,
+               true, false, false, false, false);
+        return;
+    }
     oamSet(&oamSub, oam_idx, x, y, 2, 0, size, SpriteColorFormat_256Color, gfx, -1,
            false, hide != 0, hflip != 0, vflip != 0, false);
 }
@@ -364,6 +389,18 @@ int nds_board_solid_tile(void) { return board_solid_tile; }
 void nds_board_upload_jp(const void* data, int tiles) {
     if (!boardConsole.fontBgGfx) return;
     memcpy((u8*)boardConsole.fontBgGfx + 128 * 32, data, (size_t)tiles * 32);
+}
+
+// Texticon tiles (tools/bake_ds_texticons.py) at an explicit base
+// tile (right after the JP glyphs), same slot in both consoles.
+void nds_board_upload_icons(const void* data, int tiles, int base_tile) {
+    if (!boardConsole.fontBgGfx) return;
+    memcpy((u8*)boardConsole.fontBgGfx + base_tile * 32, data, (size_t)tiles * 32);
+}
+
+void nds_text_upload_icons(const void* data, int tiles, int base_tile) {
+    if (!textConsole.fontBgGfx) return;
+    memcpy((u8*)textConsole.fontBgGfx + base_tile * 32, data, (size_t)tiles * 32);
 }
 
 // Top console custom writer accessors (display.rs): map + font offset

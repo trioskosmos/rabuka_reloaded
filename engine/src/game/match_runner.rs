@@ -20,7 +20,7 @@ use crate::card::Card;
 use crate::card::CardDatabase;
 use crate::game::deck_builder::DeckBuilder;
 use crate::game::game_setup;
-use crate::game::link::{decode_setup, encode_setup, run_link_match_prebuilt, LinkTransport, MSG_SETUP};
+use crate::game::link::{decode_setup, encode_setup, run_link_match_prebuilt, LinkTransport, MSG_SETUP, MSG_SETUP_ACK};
 use crate::game::menu::{handle_choice, human_turn, select_options, show_result, MenuOption};
 use crate::game::sav::SavDeck;
 use crate::game::platform_ui::PlatformUi;
@@ -460,6 +460,14 @@ where
 /// continuously and resend their own packet every ~30 polls; B aborts.
 /// Never checks link liveness while waiting — a peer picking a deck
 /// looks exactly like silence.
+///
+/// Completion requires BOTH the peer's setup and the peer's setup-ack
+/// (`MSG_SETUP_ACK`, sent on first receipt of our setup and resent
+/// alongside it): returning on the peer setup alone let one side enter
+/// the match — and stop resending — while the other was still waiting
+/// for copies lost during its deck pick ("one end in, one end out" on
+/// DS). The straggler side keeps resending; the lockstep loop acks late
+/// copies until it joins (see `poll_inbound`).
 fn link_exchange_setup(
     ui: &mut dyn PlatformUi,
     transport: &mut dyn LinkTransport,
@@ -468,18 +476,37 @@ fn link_exchange_setup(
 ) -> Option<(u64, SavDeck)> {
     let my_packet = encode_setup(0x5EED, own);
     let ja = ui.ui_lang() == crate::game::language::Lang::Japanese;
+    let mut peer: Option<(u64, SavDeck)> = None;
+    let mut acked = false;
     let mut polls = 0u32;
     loop {
         if polls % 30 == 0 {
             let _ = transport.send_packet(&my_packet);
+            if peer.is_some() && !acked {
+                let _ = transport.send_packet(&crate::game::link::setup_ack_packet());
+            }
         }
         polls += 1;
         while let Some(pkt) = transport.recv_packet() {
-            if pkt.first() == Some(&MSG_SETUP) {
-                if let Some(parsed) = decode_setup(&pkt) {
-                    return Some(parsed);
+            match pkt.first() {
+                Some(&MSG_SETUP) => {
+                    if peer.is_none() {
+                        if let Some(parsed) = decode_setup(&pkt) {
+                            peer = Some(parsed);
+                            let _ = transport.send_packet(
+                                &crate::game::link::setup_ack_packet(),
+                            );
+                        }
+                    }
                 }
+                Some(&MSG_SETUP_ACK) => {
+                    acked = true;
+                }
+                _ => {}
             }
+        }
+        if peer.is_some() && acked {
+            return peer;
         }
         ui.clear_screen();
         ui.println(match (is_host, ja) {

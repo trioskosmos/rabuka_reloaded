@@ -148,6 +148,16 @@ fn slot_of<'g>(
 /// Build the snapshot for `gs`. `actionable` is the deduped card-number
 /// list from `PlatformUi::set_actionable_cards` (may be empty).
 pub fn snapshot<'g>(gs: &'g GameState, actionable: &[String]) -> NitroBoard<'g> {
+    snapshot_paged(gs, actionable, None)
+}
+
+/// As [`snapshot`], with an optional hand-window offset override
+/// (manual hand paging; clamped to the last full window).
+pub fn snapshot_paged<'g>(
+    gs: &'g GameState,
+    actionable: &[String],
+    hand_offset_override: Option<usize>,
+) -> NitroBoard<'g> {
     let me = gs.active_player();
     let you = if me.id == gs.player1.id {
         &gs.player2
@@ -187,12 +197,15 @@ pub fn snapshot<'g>(gs: &'g GameState, actionable: &[String]) -> NitroBoard<'g> 
         .collect();
     // Default window: start two before the first actionable hand card
     // (clamped to the last full window), so the card the player is
-    // about to be offered is on screen; hidden when nothing is.
-    let hand_offset = hand
-        .iter()
-        .position(|s| s.actionable)
-        .map(|idx| idx.saturating_sub(2))
-        .unwrap_or(0)
+    // about to be offered is on screen; hidden when nothing is. A
+    // paging override (manual hand browsing) wins over the default.
+    let hand_offset = hand_offset_override
+        .unwrap_or_else(|| {
+            hand.iter()
+                .position(|s| s.actionable)
+                .map(|idx| idx.saturating_sub(2))
+                .unwrap_or(0)
+        })
         .min(hand_total.saturating_sub(HAND_VISIBLE));
 
     NitroBoard {

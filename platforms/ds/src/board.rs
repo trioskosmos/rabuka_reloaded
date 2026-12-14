@@ -23,11 +23,12 @@
 
 use alloc::format;
 use alloc::string::String;
+use alloc::vec::Vec;
 
 use rabuka_engine::card::CardType;
 use rabuka_engine::game::platform_ui::card_stat_text;
 use rabuka_engine::game_state::GameState;
-use rabuka_nitro_shared::{board_snapshot, NitroSlot};
+use rabuka_nitro_shared::{snapshot_paged, NitroSlot};
 
 use crate::ffi;
 use crate::fronts::FrontsCache;
@@ -54,6 +55,12 @@ const SPR_TOP: i32 = 3;
 /// occupy tiles below this.
 const JP_TILE_BASE: i32 = 128;
 
+/// First tile holding baked texticon glyphs (hearts etc., see
+/// `texticons_gen`): right after the JP glyphs in the same slot.
+/// Both consoles (board SUB + top MAIN) use this base.
+pub(crate) const ICON_TILE_BASE: i32 =
+    JP_TILE_BASE + crate::jp_font_gen::JP_GLYPHS.len() as i32;
+
 /// Baked Japanese glyph index for `ch` (table is codepoint-sorted),
 /// or None for ASCII / glyphs missing from the bake.
 pub(crate) fn jp_tile_index(ch: char) -> Option<u32> {
@@ -78,10 +85,44 @@ const STAGE_H: i32 = 6; // tiles
 const LIVE_X: i32 = 16;
 const LIVE_PITCH: i32 = 4;
 
+/// One animated board sprite (3DS `anim.rs` movement tweens, DS
+/// edition): pixel position eases toward the slot target at a fixed
+/// step per vblank tick (`tick_anim`, driven from `DsUi::wait_vblank`).
+/// When a slot's card changes, the sprite starts from wherever that
+/// card was last drawn (e.g. hand -> stage on deploy).
+struct AnimSprite {
+    kind: i32,
+    idx: usize,
+    card: String,
+    cur_x: i32,
+    cur_y: i32,
+    tgt_x: i32,
+    tgt_y: i32,
+    flip: bool,
+    /// Affine code for the shim: -1 none, 0 = +90deg, 1 = -90deg
+    /// (stage waited cards only).
+    rot: i32,
+    active: bool,
+}
+
 pub struct BoardRenderer {
     font_off: i32,
     solid: i32,
     fronts: FrontsCache,
+    anims: Vec<AnimSprite>,
+    /// Visible slot rects (tile x,y,w,h + card_no) from the last
+    /// `draw`, for touchscreen tap routing in `ui.rs` (tap a card =
+    /// jump to its action row). Cleared with the board.
+    tap_slots: Vec<(i32, i32, i32, i32, String)>,
+    /// Our stage-area rects (tile x,y,w,h + zone 1/2/3) from the last
+    /// `draw`, recorded occupied or not, for two-tap zone deployment
+    /// (tap a hand card, then tap the area to play it into).
+    zone_slots: Vec<(i32, i32, i32, i32, u8)>,
+    /// Hand window offset of the last `draw` (snapshot), so a tap on
+    /// a visible hand slot maps back to its zone index.
+    hand_offset: usize,
+    /// Active hand size at the last `draw` (manual paging math).
+    hand_total: usize,
     /// Current UI language (set by `draw`); drives `{{icon|label}}`
     /// token rendering in `text` (JP labels skipped in EN mode).
     lang: rabuka_engine::game::platform_ui::Lang,
@@ -94,12 +135,22 @@ impl BoardRenderer {
             ffi::nds_board_upload_jp(
                 crate::jp_font_gen::JP_TILES.0.as_ptr(),
                 crate::jp_font_gen::JP_GLYPHS.len() as i32,
-            )
+            );
+            ffi::nds_board_upload_icons(
+                crate::texticons_gen::ICON_TILES.0.as_ptr(),
+                (crate::texticons_gen::ICON_TILES.0.len() / 32) as i32,
+                ICON_TILE_BASE,
+            );
         }
         BoardRenderer {
             font_off: unsafe { ffi::nds_board_font_offset() },
             solid: unsafe { ffi::nds_board_solid_tile() },
             fronts: FrontsCache::new(argv0),
+            anims: Vec::new(),
+            tap_slots: Vec::new(),
+            zone_slots: Vec::new(),
+            hand_offset: 0,
+            hand_total: 0,
             lang: rabuka_engine::game::platform_ui::Lang::Japanese,
         }
     }
@@ -126,6 +177,7 @@ impl BoardRenderer {
                 flip as i32,
                 flip as i32,
                 hide as i32,
+                -1,
             )
         }
     }
@@ -134,8 +186,157 @@ impl BoardRenderer {
         self.sprite(kind, idx, 0, 0, false, true);
     }
 
+    /// Place a board-zone sprite showing `card_no` at pixel (px, py),
+    /// registering its animation target. Same card in the slot keeps
+    /// its current (possibly mid-tween) position; a new card starts
+    /// from wherever that card was last drawn, else at the target.
+    fn sprite_card_px(&mut self, kind: i32, idx: usize, px: i32, py: i32, flip: bool, card_no: &str, rot: i32) {
+        let found = self.anims.iter().position(|a| a.kind == kind && a.idx == idx);
+        match found {
+            Some(i) if self.anims[i].card == card_no => {
+                let a = &mut self.anims[i];
+                a.tgt_x = px;
+                a.tgt_y = py;
+                a.flip = flip;
+                a.rot = rot;
+                a.active = true;
+            }
+            Some(i) => {
+                let from = self
+                    .anims
+                    .iter()
+                    .find(|o| o.card == card_no && (o.kind != kind || o.idx != idx))
+                    .map(|o| (o.cur_x, o.cur_y));
+                let a = &mut self.anims[i];
+                a.card = String::from(card_no);
+                let (fx, fy) = from.unwrap_or((px, py));
+                a.cur_x = fx;
+                a.cur_y = fy;
+                a.tgt_x = px;
+                a.tgt_y = py;
+                a.flip = flip;
+                a.rot = rot;
+                a.active = true;
+            }
+            None => {
+                self.anims.push(AnimSprite {
+                    kind,
+                    idx,
+                    card: String::from(card_no),
+                    cur_x: px,
+                    cur_y: py,
+                    tgt_x: px,
+                    tgt_y: py,
+                    flip,
+                    rot,
+                    active: true,
+                });
+            }
+        }
+        let i = self.anims.iter().position(|a| a.kind == kind && a.idx == idx).unwrap();
+        let a = &self.anims[i];
+        unsafe {
+            ffi::nds_sprite_set(kind, idx as i32, a.cur_x, a.cur_y, flip as i32, flip as i32, 0, a.rot);
+        }
+    }
+
+    /// Advance all active sprite tweens one step (called per vblank
+    /// from `DsUi::wait_vblank`). Finished tweens stay parked at
+    /// their target until the next placement.
+    pub fn tick_anim(&mut self) {
+        for a in &mut self.anims {
+            if !a.active {
+                continue;
+            }
+            let dx = a.tgt_x - a.cur_x;
+            let dy = a.tgt_y - a.cur_y;
+            if dx == 0 && dy == 0 {
+                continue;
+            }
+            a.cur_x += dx.clamp(-4, 4);
+            a.cur_y += dy.clamp(-4, 4);
+            unsafe {
+                ffi::nds_sprite_set(
+                    a.kind,
+                    a.idx as i32,
+                    a.cur_x,
+                    a.cur_y,
+                    a.flip as i32,
+                    a.flip as i32,
+                    0,
+                    a.rot,
+                );
+            }
+        }
+    }
+
+    fn note_tap(&mut self, x: i32, y: i32, w: i32, h: i32, card_no: &str) {
+        self.tap_slots.push((x, y, w, h, String::from(card_no)));
+    }
+
+    /// Hand window offset used by the last `draw`.
+    pub fn hand_offset(&self) -> usize {
+        self.hand_offset
+    }
+
+    /// Active hand size at the last `draw`.
+    pub fn hand_total(&self) -> usize {
+        self.hand_total
+    }
+
+    /// Distinct card numbers currently in tap slots (detail-cache
+    /// population in `ui.rs`).
+    pub fn tap_card_nos(&self) -> Vec<String> {
+        self.tap_slots.iter().map(|s| s.4.clone()).collect()
+    }
+
+    /// Zone index of the hand card under bottom-screen pixel
+    /// (px, py) from the last `draw` (visible window + offset), for
+    /// board-hand multi-select toggling.
+    pub fn tap_hand_zone_index(&self, px: i32, py: i32) -> Option<usize> {
+        let (tx, ty) = (px / 8, py / 8);
+        let mut visible = 0usize;
+        for &(x, y, w, h, _) in &self.tap_slots {
+            if y != 15 {
+                continue;
+            }
+            if tx >= x && tx < x + w && ty >= y && ty < y + h {
+                return Some(self.hand_offset + visible);
+            }
+            visible += 1;
+        }
+        None
+    }
+
+    /// Our stage zone (1=left, 2=center, 3=right) under bottom-screen
+    /// pixel (px, py) from the last `draw`, occupied or not.
+    pub fn stage_zone_at(&self, px: i32, py: i32) -> Option<u8> {
+        let (tx, ty) = (px / 8, py / 8);
+        self.zone_slots
+            .iter()
+            .find(|&&(x, y, w, h, _)| tx >= x && tx < x + w && ty >= y && ty < y + h)
+            .map(|s| s.4)
+    }
+
+    /// Card under bottom-screen pixel (px, py) from the last `draw`,
+    /// for tap routing (see `tap_slots`).
+    pub fn tap_slot_at(&self, px: i32, py: i32) -> Option<String> {
+        let (tx, ty) = (px / 8, py / 8);
+        self.tap_slots
+            .iter()
+            .find(|&&(x, y, w, h, _)| tx >= x && tx < x + w && ty >= y && ty < y + h)
+            .map(|s| s.4.clone())
+    }
+
     /// Clear the text layer (transparent field) and hide all sprites.
-    pub fn clear(&self) {
+    pub fn clear(&mut self) {
+        self.tap_slots.clear();
+        self.zone_slots.clear();
+        // Freeze tweens (positions retained for the next placement);
+        // the hide calls below take the sprites off-screen.
+        for a in &mut self.anims {
+            a.active = false;
+        }
         unsafe { ffi::nds_board_clear(BANK_NAVY) }
         for i in 0..6 {
             self.hide_sprite(SPR_STAGE, i);
@@ -194,13 +395,13 @@ impl BoardRenderer {
         }
     }
 
-    /// Actionable highlight: gold TOP bar only (1 tile row), like the
-    /// live minis. A full perimeter at 8px tile granularity would cover
-    /// half the art width (stage 4 tiles wide, hand 3) — the text layer
-    /// sits ABOVE the sprites, so perimeter tiles hide art edges.
-    /// (3DS draws 2px borders; DS tiles can't go thinner than 8px.)
+    /// Actionable highlight: two gold corner ticks on the top edge
+    /// only. (Was a full-width 8px gold bar — at tile granularity that
+    /// read as a giant bezel over the art; corner ticks mark the slot
+    /// without covering it. 3DS borders are 2px for the same reason.)
     fn frame(&self, x: i32, y: i32, w: i32, _h: i32) {
-        self.fill(x, y, w, 1, BANK_GOLD);
+        self.fill(x, y, 1, 1, BANK_GOLD);
+        self.fill(x + w - 1, y, 1, 1, BANK_GOLD);
     }
 
     /// One setup-menu text line on the bottom screen (3DS setup lists
@@ -213,10 +414,9 @@ impl BoardRenderer {
     /// fall through to the navy backdrop, same color as the glyphs).
     pub fn setup_line(&self, row: i32, text: &str) {
         if row > 0 && text.trim_start().starts_with('>') {
-            // Highlight band only as wide as the text (+1 margin each
-            // side), not the full row — full-width bands read as bezels.
-            let tw = text.chars().count() as i32 + 2;
-            self.fill(0, row, tw.min(COLS), 1, BANK_PANEL);
+            // Gold text only (no fill band): the ">" marker + gold
+            // glyphs already read as the cursor; a filled band behind
+            // every cursor row was visual noise at tile size.
             self.text(1, row, text, BANK_GOLD, 30);
             return;
         }
@@ -248,6 +448,7 @@ impl BoardRenderer {
             if c == '{' && chars.peek() == Some(&'{') {
                 chars.next();
                 let mut label = String::new();
+                let mut icon = String::new();
                 let mut in_label = false;
                 loop {
                     match chars.next() {
@@ -262,9 +463,20 @@ impl BoardRenderer {
                         Some(c2) => {
                             if in_label {
                                 label.push(c2);
+                            } else {
+                                icon.push(c2);
                             }
                         }
                     }
+                }
+                // Baked icon (hearts etc.): one tinted glyph cell
+                // instead of the label text ("heart01" meant nothing).
+                if let Some((off, bank)) = crate::texticons_gen::icon_tile(&icon) {
+                    if cx < x + maxw && cx < COLS {
+                        self.cell(cx, y, ICON_TILE_BASE + off as i32, bank);
+                        cx += 1;
+                    }
+                    continue;
                 }
                 // EN mode: JP token labels are skipped (icon has no
                 // text glyph); ASCII labels (E, BLADE, ...) render.
@@ -306,22 +518,36 @@ impl BoardRenderer {
         match slot.card_no {
             None => {
                 self.hide_sprite(SPR_STAGE, spr_idx);
-                // No perimeter bezel: panel fill + dash already read as
-                // an empty slot; a 1-tile gray frame just eats navy gap.
-                self.fill(x, y, STAGE_W, STAGE_H, BANK_PANEL);
+                // Transparent slot (navy backdrop) + dash: no panel
+                // fill — solid 4x6 blocks made empty zones look like
+                // part of the board furniture.
                 self.text(x + 1, y + 1, "-", BANK_GRAY, STAGE_W - 2);
             }
             Some(_) if slot.hidden => {
                 self.hide_sprite(SPR_STAGE, spr_idx);
-                self.fill(x, y, STAGE_W, STAGE_H, BANK_PANEL);
                 self.text(x + 1, y + 2, "????", BANK_GRAY, STAGE_W - 2);
             }
             Some(cn) => {
+                self.note_tap(x, y, STAGE_W, STAGE_H, cn);
                 if self.fronts.ensure_stage(spr_idx, cn) {
-                    // Flipped: art sits in the sprite's TOP 48px, so vflip
+                    // Waited: affine-rotate 90deg about the sprite center
+                    // (art occupies the top 48px, so offset x by 8px to
+                    // re-center the rotated art on the slot; flips are
+                    // ignored under rotoscale, opponent waited uses the
+                    // -90deg code = 180+90 total at the unflipped y).
+                    // Otherwise flipped: art in the TOP 48px, so vflip
                     // would drop it 16px below the slot — shift up 2 tiles.
-                    let sy = if flip180 { y - 2 } else { y };
-                    self.sprite(SPR_STAGE, spr_idx, x, sy, flip180, false);
+                    let (px, py, flip, rot) = if slot.waited {
+                        if flip180 {
+                            (x * 8 + 8, y * 8, false, 1)
+                        } else {
+                            (x * 8 - 8, y * 8, false, 0)
+                        }
+                    } else {
+                        let sy = if flip180 { y - 2 } else { y };
+                        (x * 8, sy * 8, flip180, -1)
+                    };
+                    self.sprite_card_px(SPR_STAGE, spr_idx, px, py, flip, cn, rot);
                     if slot.actionable {
                         self.frame(x, y, STAGE_W, STAGE_H);
                     }
@@ -345,8 +571,8 @@ impl BoardRenderer {
         slot: &NitroSlot,
         bank: i32,
     ) {
-        self.fill(x, y, STAGE_W, STAGE_H, BANK_PANEL);
-        // Top bar only (no perimeter bezel eating the slot).
+        // No-art fallback: type-color top strip + text on transparent
+        // (no panel block behind the text).
         self.fill(x, y, STAGE_W, 1, bank);
         self.text(x + 1, y + 1, cn, BANK_WHITE, STAGE_W - 2);
         if slot.waited {
@@ -366,27 +592,26 @@ impl BoardRenderer {
         match slot.card_no {
             None => {
                 self.hide_sprite(SPR_LIVE, spr_idx);
-                self.fill(x, y, LIVE_PITCH, 2, BANK_PANEL);
                 self.text(x + 1, y + 1, "-", BANK_GRAY, 1);
             }
             Some(_) if slot.hidden => {
                 self.hide_sprite(SPR_LIVE, spr_idx);
-                self.fill(x, y, LIVE_PITCH, 2, BANK_PANEL);
                 self.text(x, y + 1, "???", BANK_GRAY, 3);
             }
             Some(cn) if self.fronts.ensure_live(spr_idx, cn) => {
+                self.note_tap(x, y, LIVE_PITCH, 2, cn);
                 // Flipped: 24px art in a 32px sprite mirrors to the right
                 // half — shift left 1 tile so it lands in the slot.
                 let sx = if flip180 { x - 1 } else { x };
-                self.sprite(SPR_LIVE, spr_idx, sx, y, flip180, false);
+                self.sprite_card_px(SPR_LIVE, spr_idx, sx * 8, y * 8, flip180, cn, -1);
                 if slot.actionable {
-                    self.fill(x, y, LIVE_PITCH, 1, BANK_GOLD);
+                    self.frame(x, y, LIVE_PITCH, 2);
                 }
             }
             Some(cn) => {
+                self.note_tap(x, y, LIVE_PITCH, 2, cn);
                 self.hide_sprite(SPR_LIVE, spr_idx);
                 {
-                    self.fill(x, y, LIVE_PITCH, 2, BANK_PANEL);
                     self.fill(x, y, LIVE_PITCH, 1, BANK_PINK);
                     let tail: String = cn
                         .chars()
@@ -415,19 +640,18 @@ impl BoardRenderer {
         match slot.card_no {
             None => {
                 self.hide_sprite(SPR_HAND, idx);
-                self.fill(x, y, 3, 4, BANK_PANEL);
             }
             Some(cn) if self.fronts.ensure_hand(idx, cn) => {
-                self.sprite(SPR_HAND, idx, x, y, false, false);
+                self.note_tap(x, y, 3, 4, cn);
+                self.sprite_card_px(SPR_HAND, idx, x * 8, y * 8, false, cn, -1);
                 if slot.actionable {
                     self.frame(x, y, 3, 4);
                 }
             }
             Some(cn) => {
+                self.note_tap(x, y, 3, 4, cn);
                 self.hide_sprite(SPR_HAND, idx);
                 {
-                    self.fill(x, y, 3, 4, BANK_PANEL);
-                    self.fill(x, y, 3, 1, BANK_CYAN);
                     let tail: String = cn.chars().rev().take(3).collect::<String>().chars().rev().collect();
                     self.text(x, y + 1, &tail, BANK_WHITE, 3);
                 }
@@ -443,7 +667,6 @@ impl BoardRenderer {
         let w = cols.clamp(2, COLS);
         let h = rows.clamp(2, 24);
         let bank = if gold { BANK_GOLD } else { BANK_CYAN };
-        self.fill(x, y, w, h, BANK_PANEL);
         self.fill(x, y, w, 1, bank);
         if h > 1 && w > 2 {
             self.text(x + 1, y + 1, card_no, BANK_WHITE, w - 2);
@@ -467,13 +690,18 @@ impl BoardRenderer {
     ) -> bool {
         let w = cols.clamp(2, COLS);
         let h = rows.clamp(2, 24);
-        let bank = if gold { BANK_GOLD } else { BANK_CYAN };
-        // Top bar only, NO panel fill and no side/bottom bezel: BG1
-        // sits above sprites, so opaque fills/borders paint over the
-        // art (same trap as the old full-perimeter frames). The sprite
-        // is centered, so the top bar sits in the centering margin
-        // above the art and never covers it.
-        self.fill(x, y, w, 1, bank);
+        // Cursor marker only: four gold corner ticks on the selected
+        // cell, nothing on the others. (Was a full-width bar on every
+        // cell — a row of bezels across the whole grid. BG1 sits above
+        // sprites, so corner ticks in the cell margins never cover art.)
+        if gold {
+            self.fill(x, y, 1, 1, BANK_GOLD);
+            self.fill(x + w - 1, y, 1, 1, BANK_GOLD);
+            if h > 1 {
+                self.fill(x, y + h - 1, 1, 1, BANK_GOLD);
+                self.fill(x + w - 1, y + h - 1, 1, 1, BANK_GOLD);
+            }
+        }
         if slot < 10 && self.fronts.ensure_hand(slot, card_no) {
             // Center the 32x32 art in the cell (choice cells are 5x6).
             let px = x * 8 + (w * 8 - 32) / 2;
@@ -499,12 +727,14 @@ impl BoardRenderer {
         action_index: usize,
         action_total: usize,
         lang: rabuka_engine::game::platform_ui::Lang,
+        hand_offset_override: Option<usize>,
     ) {
         use rabuka_engine::game::platform_ui::Lang;
         self.lang = lang;
         let jp = lang == Lang::Japanese;
         let tr = |en: &'static str, jp_s: &'static str| if jp { jp_s } else { en };
-        let b = board_snapshot(gs, actionable);
+        let b = snapshot_paged(gs, actionable, hand_offset_override);
+        self.hand_total = b.me.hand;
         self.clear();
 
         // Header: turn/phase (snapshot), own blades, live score, action
@@ -536,6 +766,8 @@ impl BoardRenderer {
         self.info_band(gs, 2, &b.you_live, &b.you_live_set, true, 0, lang);
         // Our stage (y8..13) + info band.
         for i in 0..3 {
+            self.zone_slots
+                .push((STAGE_X[i], 8, STAGE_W, STAGE_H, (i + 1) as u8));
             let slot = b.me_stage[i];
             self.stage_slot(gs, STAGE_X[i], 8, &slot, false, i);
         }
@@ -563,6 +795,7 @@ impl BoardRenderer {
 
         // Hand fronts (crops), pitch 3 from x=1, windowed at the
         // snapshot's offset so an actionable card is always visible.
+        self.hand_offset = b.hand_offset;
         for (i, slot) in b
             .hand
             .iter()
@@ -575,8 +808,8 @@ impl BoardRenderer {
             self.hand_mini(x, 15, &slot, i);
         }
 
-        // Selected-action bar.
-        self.fill(0, 19, COLS, 1, BANK_PANEL);
+        // Selected-action bar (gold text on transparent, no full-width
+        // panel strip behind it).
         let act_line = format!(">{}", action_line);
         self.text(1, 19, &act_line, BANK_GOLD, 30);
 
@@ -596,8 +829,8 @@ impl BoardRenderer {
             1,
             21,
             tr(
-                "UP/DN move  A ok  B back  L/R detail  TAP=ok",
-                "上下:移動 A:決定 B:戻る L/R/X:詳細",
+                "UP/DN:A B:back TAP:card SEL:hand",
+                "上下:A決定 B戻る タップ:カード SEL:手札",
             ),
             BANK_GRAY,
             31,

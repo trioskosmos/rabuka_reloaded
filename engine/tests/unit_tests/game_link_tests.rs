@@ -20,6 +20,11 @@ use rabuka_engine::game::link::*;
         alive: bool,
         sent_a: usize,
         sent_b: usize,
+        /// Remaining MSG_SETUP packets to silently drop per direction
+        /// (lossy-link regression: setup copies lost while the peer is
+        /// still picking a deck must not strand one side in exchange).
+        drop_setup_ab: usize,
+        drop_setup_ba: usize,
     }
 
     /// Cross-connected loopback pair: A's sends land in B's inbox and back.
@@ -40,6 +45,8 @@ use rabuka_engine::game::link::*;
                 alive: true,
                 sent_a: 0,
                 sent_b: 0,
+                drop_setup_ab: 0,
+                drop_setup_ba: 0,
             }));
             (
                 TestTransport { hub: hub.clone(), is_a: true },
@@ -60,6 +67,17 @@ use rabuka_engine::game::link::*;
                 return false;
             }
             hub.budget -= 1;
+            if packet.first() == Some(&MSG_SETUP) {
+                let drop = if self.is_a {
+                    &mut hub.drop_setup_ab
+                } else {
+                    &mut hub.drop_setup_ba
+                };
+                if *drop > 0 {
+                    *drop -= 1;
+                    return true;
+                }
+            }
             if self.is_a {
                 hub.to_b.push_back(packet.to_vec());
                 hub.sent_a += 1;
@@ -560,6 +578,58 @@ use rabuka_engine::game::link::*;
         assert_ne!(ra, GameResult::Ongoing, "embedded link match terminated");
         let hub = hub.lock().unwrap();
         assert!(hub.sent_a > 20, "embedded link exchanged real packets");
+    }
+
+    /// Regression (DS "one end in, one end out"): the first setup
+    /// copies each way are lost in transit — the copies sent while
+    /// the peer is still in setup screens. The exchange must not
+    /// complete on one side until the peer has acked receipt of its
+    /// setup; both embedded flows terminate with the same result
+    /// instead of one side playing on while the other waits forever.
+    #[test]
+    fn embedded_link_flow_survives_setup_loss() {
+        let (p1deck, p2deck) = tiny_deck_lists();
+        let p1_static: &'static [String] = Box::leak(p1deck.into_boxed_slice());
+        let p2_static: &'static [String] = Box::leak(p2deck.into_boxed_slice());
+        let p1_refs: &'static [&'static str] =
+            Box::leak(p1_static.iter().map(|s| s.as_str()).collect::<Vec<_>>().into_boxed_slice());
+        let p2_refs: &'static [&'static str] =
+            Box::leak(p2_static.iter().map(|s| s.as_str()).collect::<Vec<_>>().into_boxed_slice());
+        let deck_names: [&str; 2] = ["T1", "T2"];
+        let cards_of = move |i: usize| if i == 0 { p1_refs } else { p2_refs };
+
+        let (ta, tb) = TestTransport::pair(20_000);
+        {
+            let mut hub = ta.hub.lock().unwrap();
+            hub.drop_setup_ab = 3;
+            hub.drop_setup_ba = 2;
+        }
+        let mut ua = ScriptedUi::new(0);
+        ua.link_preset = Some((ta, true));
+        let mut ub = ScriptedUi::new(1);
+        ub.lang = rabuka_engine::game::language::Lang::English;
+        ub.link_preset = Some((tb, false));
+
+        let (ra, rb) = std::thread::scope(|s| {
+            let hb = s.spawn(move || {
+                rabuka_engine::game::platform_ui::run_embedded_game(
+                    &mut ub,
+                    &deck_names,
+                    cards_of,
+                    |_, _| Vec::new(),
+                )
+            });
+            let ra = rabuka_engine::game::platform_ui::run_embedded_game(
+                &mut ua,
+                &deck_names,
+                cards_of,
+                |_, _| Vec::new(),
+            );
+            (ra, hb.join().expect("side B finishes"))
+        });
+
+        assert_eq!(ra, rb, "lossy-setup link sides agree on the result");
+        assert_ne!(ra, GameResult::Ongoing, "lossy-setup link match terminated");
     }
 
 

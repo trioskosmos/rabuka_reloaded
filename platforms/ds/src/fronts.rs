@@ -42,6 +42,10 @@ pub struct FrontsCache {
     live_keys: Vec<Vec<u8>>,
     hand_keys: Vec<Vec<u8>>,
     top_keys: Vec<Vec<u8>>,
+    /// Normalized card numbers in the live index (sorted, as baked),
+    /// read once at open so hand rendering can pick the landscape
+    /// live crop for live cards instead of the portrait stage crop.
+    live_names: Vec<Vec<u8>>,
 }
 
 fn fs_read_at(file: FileHandle, off: i32, buf: &mut [u8]) -> bool {
@@ -68,6 +72,7 @@ impl FrontsCache {
             live_keys: alloc::vec![Vec::new(); LIVE_SLOTS],
             hand_keys: alloc::vec![Vec::new(); HAND_SLOTS],
             top_keys: alloc::vec![Vec::new(); TOP_SLOTS],
+            live_names: Vec::new(),
         };
         cache.open(argv0);
         cache
@@ -158,6 +163,18 @@ impl FrontsCache {
             if fs_read_at(f, 32, &mut pal) {
                 ffi::nds_fronts_upload_pal(pal.as_ptr());
             }
+            // Live-index names (sorted as baked) for is_live_card.
+            let mut entry = [0u8; 32];
+            for i in 0..self.live_count {
+                if !fs_read_at(f, (self.live_index_off + i * 32) as i32, &mut entry) {
+                    break;
+                }
+                let nlen = entry[0] as usize;
+                if nlen == 0 || nlen > 23 {
+                    continue;
+                }
+                self.live_names.push(entry[1..1 + nlen].to_vec());
+            }
         }
     }
 
@@ -245,9 +262,20 @@ impl FrontsCache {
         }
     }
 
+    /// True when `norm` is a live card (present in the live index).
+    pub fn is_live_card(&self, norm: &[u8]) -> bool {
+        self.live_names
+            .binary_search_by(|n| n.as_slice().cmp(norm))
+            .is_ok()
+    }
+
     /// Hand slot (kind 2): top 32x32 crop, only the left 3 tile columns
     /// filled (4th column transparent): hand sprites sit on a 3-tile
     /// (24px) pitch, so a full 4th column would overpaint the next slot.
+    /// Live cards use their landscape live front instead (left 24x16
+    /// crop centered vertically in the sprite): the stage front of a
+    /// live card is a portrait squish of landscape art — wrong aspect
+    /// in hand (and in choice grids, which reuse this slot).
     pub fn ensure_hand(&mut self, idx: usize, card_no: &str) -> bool {
         let norm = normalize_card_no(card_no);
         if self.hand_keys[idx].as_slice() == norm.as_bytes() {
@@ -255,6 +283,25 @@ impl FrontsCache {
         }
         if !self.available() {
             return false;
+        }
+        if self.is_live_card(norm.as_bytes()) {
+            return match self.fetch_raw(true, norm.as_bytes(), LIVE_BYTES) {
+                Some(raw) => {
+                    let mut crop = alloc::vec![0u8; 1024];
+                    // Live art rows 0..2 -> hand sprite rows 1..2 (centered).
+                    for ty in 0..2 {
+                        for tx in 0..3 {
+                            let s = (ty * 6 + tx) * 64;
+                            let d = ((ty + 1) * 4 + tx) * 64;
+                            crop[d..d + 64].copy_from_slice(&raw[s..s + 64]);
+                        }
+                    }
+                    self.slot_write(2, idx, &crop);
+                    self.hand_keys[idx] = norm.into_bytes();
+                    true
+                }
+                None => false,
+            };
         }
         match self.fetch_raw(false, norm.as_bytes(), STAGE_BYTES) {
             Some(raw) => {
