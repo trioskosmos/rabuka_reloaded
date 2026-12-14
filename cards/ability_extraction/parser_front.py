@@ -356,11 +356,14 @@ def _try_self_live_return_then_discard_then_score(text):
     # `partition("場合、")` eats both characters of the marker; put `場合` back
     # so `parse_condition` still sees 「のみの場合」 and emits `all_members`.
     cond = parse_condition(cond_text.strip() + "場合")
-    if not isinstance(cond, dict) or cond.get("type") != "compound":
+    if not isinstance(cond, dict) or not _is_real_condition(cond):
         return None
     # `_try_conditional` hoisted these onto the group leg and the parent; keep
     # them so the 「『蓮ノ空』のみ」 gate still watches the LIVE zone, not the stage.
-    for sub in cond.get("conditions", []):
+    # (D68: any real condition qualifies, not only compound — the sole
+    # corpus user is compound, so this is behaviour-identical today.)
+    _subs = cond.get("conditions", []) if cond.get("type") == "compound" else [cond]
+    for sub in _subs:
         if sub.get("type") == "group_condition":
             sub.setdefault("location", "live_card_zone")
             sub.setdefault("target", "self")

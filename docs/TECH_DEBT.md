@@ -1581,6 +1581,12 @@ that session's; left alone after dedupe.
   (setter already derived the type; its b_heart08 fallback now
   raises instead). Regen zero-diff (`d3dfc66f…`). Suite: 6102
   passed / 0 failed.
+- **2026-12-14, Batch D68 (self-live-return gate relaxation)**:
+  `_try_self_live_return_then_discard_then_score` required a
+  compound condition; now any real condition qualifies (group-leg
+  location patch preserved for both shapes). Legs stay
+  shape-defining (live_zone->hand is the handler's anchor clause).
+  Regen zero-diff (`d3dfc66f…`). Suite: 6102 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
