@@ -410,6 +410,7 @@ from parser_finalize import (
     _enrich_characters,
     _enrich_gain_abilities,
     _fix_member_selection_target,
+    _fix_named_character_exclusion,
     _fix_reference_name_distinction,
     _insert_implicit_single_member_cost_pick,
     _mark_activated_this_turn_nodes,
@@ -2020,7 +2021,8 @@ def _normalize_parsed_effect(effect, original_text=None):
     #   3. gain-heart split + chosen-heart/distinct-name restores
     #   4. dynamic-count canonicalize, walk-splits, shuffle folds
     #   5. parallel-pick split, position/member-count typing
-    #   6. character enrichment, same-name/activated marking, resource clean
+    #   6. character enrichment (+ named-character exclusion), same-name/
+    #      activated marking, resource clean
     #   7. mid-sentence duration stamp, under-card gain mark
     #   8. baton-touch-from-group condition attach (text-keyed, late)
     #   9. placement-source inference, implicit cost pick, sono-member bind,
@@ -2075,6 +2077,7 @@ def _normalize_parsed_effect(effect, original_text=None):
         ("type_member_count_gain_target", _type_member_count_gain_target, "walk"),
         ("mark_same_name_success_zone_selects", _mark_same_name_success_zone_selects, "walk"),
         ("enrich_characters", _enrich_characters, "inplace"),
+        ("fix_named_character_exclusion", _fix_named_character_exclusion, "inplace"),
         ("mark_activated_this_turn_nodes", _mark_activated_this_turn_nodes, "inplace"),
         ("clean_gain_resource", _clean_gain_resource, "inplace"),
         ("fix_select_self_and_other", _fix_select_self_and_other, "inplace"),

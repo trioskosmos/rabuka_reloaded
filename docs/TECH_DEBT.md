@@ -1566,6 +1566,13 @@ that session's; left alone after dedupe.
   `process_current_ability` to `skip_negated_ability` (the doc's
   resolver-borrow warning does not apply: logging-only). Suite:
   6101 passed / 0 failed.
+- **2026-12-14, Batch D65 (COR named-exclusion fold)**: The
+  named-character exclusion block folded out of
+  `_fix_conditional_on_result` into `_fix_named_character_exclusion`
+  (parser_finalize), registered as a normalize step after
+  enrich_characters. Regen zero-diff (`d3dfc66f…`) — the exclusion
+  is order-insensitive w.r.t. the COR restructure (same nodes).
+  Suite: 6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

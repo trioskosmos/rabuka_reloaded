@@ -2118,6 +2118,28 @@ def _fix_cor_restructure(eff, t):
         eff.pop("actions", None)
 
 
+def _fix_named_character_exclusion(eff):
+    """「「X」以外のメンバー」 is an EXCLUSION, not an inclusion — the generic
+    quoted-name extraction put the named character into `characters`
+    (read by the engine as "candidates must be X"). Move 「X」以外
+    entries to `exclude_characters`. (Former corpus pass, folded into
+    `_normalize_parsed_effect` at D65.)"""
+    for node in iter_dict_nodes(eff):
+        chars = node.get("characters")
+        text = node.get("text") or ""
+        if not isinstance(chars, list) or not chars:
+            continue
+        excluded = [c for c in chars if f"「{c}」以外" in text]
+        if not excluded:
+            continue
+        node["exclude_characters"] = excluded
+        remaining = [c for c in chars if c not in excluded]
+        if remaining:
+            node["characters"] = remaining
+        else:
+            node.pop("characters", None)
+
+
 def _fix_conditional_on_result(eff, t):
     """COR restructuring, then its two former corpus successors in order.
 
@@ -2211,25 +2233,9 @@ def _fix_conditional_on_result(eff, t):
     # `_apply_recursive_fixes` ran before COR created this shape).
     _propagate_context(eff, t=t, eff_root=eff)
 
-    # Former corpus pass `_fix_named_character_exclusion`: 「「X」以外の
-    # メンバー」 is an EXCLUSION, not an inclusion — the generic quoted-name
-    # extraction put the named character into `characters` (read by the
-    # engine as "candidates must be X"). Move 「X」以外 entries to
-    # `exclude_characters`.
-    for node in iter_dict_nodes(eff):
-        chars = node.get("characters")
-        text = node.get("text") or ""
-        if not isinstance(chars, list) or not chars:
-            continue
-        excluded = [c for c in chars if f"「{c}」以外" in text]
-        if not excluded:
-            continue
-        node["exclude_characters"] = excluded
-        remaining = [c for c in chars if c not in excluded]
-        if remaining:
-            node["characters"] = remaining
-        else:
-            node.pop("characters", None)
+    # `_fix_named_character_exclusion` folded into
+    # `_normalize_parsed_effect` (D65): it runs there, after
+    # enrich_characters, on the same nodes this wrapper used to visit.
 
     # Former corpus pass `_fix_surplus_heart_per_unit`:
     # 「余剰ハートの{heart02}2つにつき」 counts SURPLUS HEARTS, not energy paid
