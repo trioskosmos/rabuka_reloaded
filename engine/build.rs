@@ -252,10 +252,14 @@ fn main() {
             .join("../cards/build/abilities_strings.bin")
             .display()
     );
-    let decks_bin_dir = Path::new(&manifest_dir).join("baked/decks");
-    if decks_bin_dir.is_dir() {
-        println!("cargo:rerun-if-changed={}", decks_bin_dir.display());
-    }
+    // Per-deck card indices replace the old `baked/decks/` blob directory
+    // (598 MB, removed). Every deck now resolves into this one shared table.
+    println!(
+        "cargo:rerun-if-changed={}",
+        Path::new(&manifest_dir)
+            .join("baked/deck_indices.bin")
+            .display()
+    );
 
     // C3: digest mismatches are hard errors (below) — a stale blob paired
     // with fresh code fails far from cause. Mtime-only staleness stays a

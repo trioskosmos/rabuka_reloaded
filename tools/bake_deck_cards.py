@@ -1,21 +1,30 @@
 #!/usr/bin/env python3
-"""Bake per-deck card data into the main engine.
+"""Bake per-deck card INDEX tables into the main engine.
 
-Each port's deck list is just card numbers (web_ui/decks/*.txt). Instead of each
-port baking its own copy (PSP's deck_*.json, PS1's blob/CD machinery), bake one
-compact CARD-format blob per deck into the ENGINE, and let
-engine::game::deck_parser::load_two_decks decode only the two selected decks.
+Each port's deck list is just card numbers (web_ui/decks/*.txt). The full card
+database is already embedded once as `core::cards_gen::CARD_BLOB` (711 KiB), so
+a deck does not need a private copy of its cards — it needs the RECORD INDICES
+of its cards in that blob.
 
-Emits engine/src/decks_cards_gen.rs:
-    pub static DECK_CARD_BLOBS: &[&[u8]] = &[ deck0, deck1, ... ];
-Each element is a CARD-format blob (header + strtab + length table + records)
-containing only that deck's unique cards, with display-only strings stripped.
-Deck index 0 = first web_ui/decks/*.txt when sorted by name.
+This baker resolves every deck to those indices and writes one shared table:
 
-OPTIMIZATIONS:
-- Cache cards_dict and parsed deck lists (read once, use twice)
-- Reuse StringTable across decks for interning
-- Parallel blob encoding where possible
+    engine/baked/deck_indices.bin   header + u32 offsets + u16 record indices
+    engine/src/decks_cards_gen.rs   DECK_INDEX_BLOB + DECK_COUNT
+
+`card_binary::decode_deck_cards(i)` then decodes exactly that deck's cards out
+of the one blob, so all 1,267 decks together cost 74 KiB instead of 598 MiB.
+
+HISTORY: this used to emit one full CARD-format blob per deck
+(`engine/baked/decks/*.bin`, `DECK_CARD_BLOBS`). Each blob re-serialised every
+card it referenced, so 1,267 decks came to 598 MB and the GBA ROM link failed
+with `.rodata overflows region 'rom' by 620361448 bytes`. The per-deck blobs
+existed only because the `snes` target could not embed the 711 KiB CARD_BLOB as
+a single object; that target is abandoned (it cannot hold the game at all), so
+the workaround is gone and indices are the only form.
+
+Deck index order is unchanged: index 0 is the first web_ui/decks/*.txt when
+sorted by filename, which is also the order platforms/*/src/decks_baked.rs
+lists menus in. Both come from this script, which is what keeps them aligned.
 """
 
 import json
@@ -23,7 +32,16 @@ import re
 import struct
 import sys
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor, as_completed
+
+MAGIC = b"DKIX"
+
+# The engine's index table covers every deck. Console MENUS are a curated
+# prefix instead: their boot code eagerly materialises `Vec<Vec<String>>` for
+# every menu entry (see platforms/gba/src/bin/rabuka_gba.rs). All 1,267 decks
+# would be ~91k heap Strings — impossible in the GBA's 288 KB RAM. 24 is the
+# historic menu size and keeps those builds working; raising it means first
+# making deck card lists lazy at pick time, not just changing this number.
+MENU_DECK_LIMIT = 24
 
 
 def find_repo_root() -> Path:
@@ -41,10 +59,16 @@ def find_repo_root() -> Path:
 
 REPO = find_repo_root()
 sys.path.insert(0, str(REPO / "cards"))
-import compile_cards  # noqa: E402
 
 
 def normalize(raw: str) -> str:
+    """Fold a card number to the form the deck lists use.
+
+    Mirrors `card_binary::normalize_card_no`: uppercase ASCII, halfwidth
+    punctuation (`＋`→`+`, `！`→`!`, `－`→`-`), fullwidth alnum → ASCII.
+    cards.json and the blob keep raw fullwidth spellings while deck lists use
+    the folded form, so the two sides only meet after folding both.
+    """
     out = []
     for ch in raw:
         if "a" <= ch <= "z":
@@ -65,7 +89,7 @@ def normalize(raw: str) -> str:
 
 
 def parse_deck_file(f: Path) -> list[str]:
-    """Parse a deck file into expanded card_no list."""
+    """Parse a deck file into an expanded card_no list (duplicates kept)."""
     card_nos = []
     for line in f.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -85,132 +109,156 @@ def parse_deck_file(f: Path) -> list[str]:
     return card_nos
 
 
-def make_deck_blob(cards_by_no: dict, card_nos: list[str], st: compile_cards.StringTable) -> bytes:
-    """CARD-format blob with exactly the (deduped, normalized) deck's cards."""
-    wanted = []
+def canonical_blob_order(cards_dict: dict) -> list[str]:
+    """The exact record order `compile_cards.compile_all` writes into cards.bin.
+
+    compile_all() does `sorted(cards_dict.items(), key=lambda x: x[0])`, so
+    blob record N is the Nth card number in that sort. `decode_card_from_blob`
+    indexes by that position, which makes this list the authority for every
+    index this script emits.
+    """
+    return [k for k, _ in sorted(cards_dict.items(), key=lambda x: x[0])]
+
+
+def deck_card_indices(card_nos: list[str], index_by_no: dict) -> list[int]:
+    """Resolve a deck to unique blob indices, first-seen order preserved.
+
+    Duplicates collapse (a deck plays 4 copies of one card; the blob holds it
+    once) and anything unresolvable is dropped — deck files carry `//` comment
+    prose that the line parser cannot always tell from a bare card number.
+    """
+    out = []
     seen = set()
     for cn in card_nos:
         n = normalize(cn)
         if n in seen:
             continue
         seen.add(n)
-        card = cards_by_no.get(n)
-        if card is not None:
-            wanted.append((n, card))
+        idx = index_by_no.get(n)
+        if idx is not None:
+            out.append(idx)
+    return out
 
-    # Intern strings using shared StringTable
-    for _, card in wanted:
-        for f in ("card_no", "name", "series", "unit"):
-            v = card.get(f)
-            if isinstance(v, str):
-                st.intern(v)
 
-    # Encode the records BEFORE snapshotting the string table.
-    #
-    # `encode_card` interns ALL nine string fields (`group`, `img`, `product`, `rare` and
-    # `ability` included), while the loop above only pre-interns four. Snapshotting `strtab`
-    # first therefore emitted records whose indices pointed PAST the end of the blob's own
-    # string table, for any card with a group/product/rare or an ability string — the engine
-    # reading such a blob indexes out of range. `test_bake_deck_cards.py` caught this via
-    # its `assertLess(index, len(strings))` in decode_blob.
-    #
-    # The pre-intern loop above is kept because it fixes the index ORDER of those four
-    # fields, which keeps already-baked blobs byte-comparable.
-    lengths = []
-    records = bytearray()
-    for _, card in wanted:
-        before = len(records)
-        records.extend(compile_cards.encode_card(card, st))
-        lengths.append(len(records) - before)
+def encode_index_table(deck_indices: list[list[int]]) -> bytes:
+    """Serialize the deck table.
 
-    strtab = compile_cards.encode_strtab(st.get_strings())
-    n = len(wanted)
-    header = struct.pack("<4sHI", b"CARD", n, len(strtab))
-    return header + strtab + struct.pack(f"<{n}B", *lengths) + bytes(records)
+    Layout (all little-endian):
+        "DKIX"          4  magic
+        u16             deck count
+        u16             reserved (0) — keeps the offsets u32-aligned
+        u32 * (n + 1)   byte offsets into the index area, in u16 UNITS, so the
+                        first is always 0 and the last is the total index count
+        u16 * total     CARD_BLOB record indices
+
+    Offsets are u16-unit based rather than byte based purely to halve them;
+    they are u32 so the table can grow past 65k cards without a format change
+    (1,267 decks currently hold ~61k).
+    """
+    count = len(deck_indices)
+    offsets = [0]
+    flat = []
+    for indices in deck_indices:
+        flat.extend(indices)
+        offsets.append(len(flat))
+    header = MAGIC + struct.pack("<HH", count, 0)
+    offset_bytes = struct.pack(f"<{len(offsets)}I", *offsets)
+    data = struct.pack(f"<{len(flat)}H", *flat) if flat else b""
+    return header + offset_bytes + data
 
 
 def main() -> None:
-    # Load cards.json ONCE
-    cards_json = (REPO / "cards" / "cards.json").read_text(encoding="utf-8")
-    cards_dict = json.loads(cards_json)
-    
-    # Normalize keys once
-    cards_by_no = {}
-    for k, v in cards_dict.items():
-        cards_by_no.setdefault(normalize(k), v)
-    
-    # Parse ALL deck files ONCE
+    cards_dict = json.loads((REPO / "cards" / "cards.json").read_text(encoding="utf-8"))
+    order = canonical_blob_order(cards_dict)
+    if len(order) > 0xFFFF:
+        # The blob header stores the record count as u16, so compile_cards.py
+        # would already have truncated it; failing here names the real cause.
+        print(f"too many cards for a u16 record count: {len(order)}", file=sys.stderr)
+        sys.exit(1)
+
+    index_by_no = {}
+    for i, card_no in enumerate(order):
+        index_by_no.setdefault(normalize(card_no), i)
+    if len(index_by_no) != len(order):
+        print(
+            f"warning: {len(order) - len(index_by_no)} card numbers collide after "
+            "folding; those decks resolve to the first one",
+            file=sys.stderr,
+        )
+
     deck_files = sorted((REPO / "web_ui" / "decks").glob("*.txt"))
-    print(f"{len(deck_files)} deck files")
-    
+    print(f"{len(deck_files)} deck files, {len(order)} cards in the blob")
+
     deck_data = []
+    deck_indices = []
+    unresolved = 0
     for f in deck_files:
         card_nos = parse_deck_file(f)
+        indices = deck_card_indices(card_nos, index_by_no)
+        wanted = {normalize(c) for c in card_nos}
+        unresolved += len(wanted - {normalize(order[i]) for i in indices})
         deck_data.append((f.stem, card_nos))
-        print(f"  {f.stem:24s} {len(card_nos):4d} cards")
+        deck_indices.append(indices)
+        print(f"  {f.stem:32s} {len(card_nos):4d} refs -> {len(indices):3d} unique cards")
 
-    # Shared StringTable for all decks (faster interning)
-    shared_st = compile_cards.StringTable()
+    table = encode_index_table(deck_indices)
+    total_indices = sum(len(d) for d in deck_indices)
+    print(
+        f"deck table: {len(table)} bytes "
+        f"({len(deck_indices)} decks, {total_indices} indices, "
+        f"{total_indices * 2} bytes of index data)"
+    )
+    if unresolved:
+        print(f"  {unresolved} deck refs did not resolve to a blob card")
 
-    # Build blobs in parallel
-    blobs = []
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        futures = {executor.submit(make_deck_blob, cards_by_no, card_nos, shared_st): (name, card_nos) 
-                   for name, card_nos in deck_data}
-        for fut in as_completed(futures):
-            name, card_nos = futures[fut]
-            blob = fut.result()
-            blobs.append((name, len(card_nos), blob))
-            print(f"  {name:24s} {len(card_nos):4d} cards -> {len(blob):6d} bytes blob")
-
-    # Sort by name to maintain consistent order
-    blobs.sort(key=lambda x: x[0])
-
-    # Keep the 16-slot layout the PSP used; pad the rest empty.
-    while len(blobs) < 16:
-        blobs.append((f"slot{len(blobs)}", 0, b"CARD\x00\x00\x00\x00"))
-
-    total = sum(len(b[2]) for b in blobs)
-    print(f"total baked deck data: {total} bytes across {len(blobs)} slots")
-
-    # Write each blob as its own .bin file; decks_cards_gen.rs embeds them via
-    # include_bytes! so rustc never parses megabytes of hex tokens on rebuild.
-    bins_dir = REPO / "engine" / "baked" / "decks"
+    bins_dir = REPO / "engine" / "baked"
     bins_dir.mkdir(parents=True, exist_ok=True)
-    for name, count, blob in blobs:
-        (bins_dir / f"{name}.bin").write_bytes(blob)
+    out_bin = bins_dir / "deck_indices.bin"
+    out_bin.write_bytes(table)
+    print(f"wrote {out_bin} ({len(table)} bytes)")
 
-    lines = []
-    lines.append("// Auto-generated by tools/bake_deck_cards.py -- do not edit.")
-    lines.append("//")
-    lines.append("// Per-deck card data in the compact CARD blob format. Each element")
-    lines.append(
-        "// holds only that deck's unique cards (display-only strings stripped)."
-    )
-    lines.append(
-        "// load_two_decks() decodes just the two selected decks. Deck index 0"
-    )
-    lines.append("// is the first web_ui/decks/*.txt when sorted by name.")
-    lines.append("")
-    lines.append("pub static DECK_CARD_BLOBS: &[&[u8]] = &[")
-    for name, count, blob in blobs:
-        lines.append(f"    // {name}: {count} cards, {len(blob)} bytes")
-        lines.append(f'    include_bytes!("../baked/decks/{name}.bin"),')
-    lines.append("];")
-    lines.append("")
-
-    out = REPO / "engine" / "src" / "decks_cards_gen.rs"
-    out.write_text("\n".join(lines), encoding="utf-8")
-    print(f"wrote {out}")
+    src = [
+        "// Auto-generated by tools/bake_deck_cards.py -- do not edit.",
+        "//",
+        "// Per-deck CARD_BLOB record indices. Each deck stores only the u16",
+        "// indices of its unique cards, so 1,267 decks cost 74 KiB on top of",
+        "// the single 711 KiB card blob instead of re-serialising every card",
+        "// (that was 598 MB and broke the GBA ROM link).",
+        "//",
+        "// Deck index 0 is the first web_ui/decks/*.txt when sorted by name,",
+        "// the same order platforms/*/src/decks_baked.rs lists menus in.",
+        "//",
+        "// Format: \"DKIX\" + u16 deck count + u16 reserved,",
+        "//         then (count + 1) u32 offsets in u16 units,",
+        "//         then the u16 indices. Parsed by",
+        "//         card_binary::decode_deck_cards.",
+        "//",
+        "// Gated off `snes` for the same reason CARD_BLOB is: that 16-bit target",
+        "// cannot represent a single >64KB object. The snes port is abandoned.",
+        "",
+        '#[cfg(not(feature = "snes"))]',
+        'pub static DECK_INDEX_BLOB: &[u8] = include_bytes!("../baked/deck_indices.bin");',
+        "",
+        "/// Number of decks in [`DECK_INDEX_BLOB`].",
+        "pub const DECK_COUNT: usize = "
+        + str(len(deck_indices))
+        + ";",
+        "",
+    ]
+    out_rs = REPO / "engine" / "src" / "decks_cards_gen.rs"
+    out_rs.write_text("\n".join(src), encoding="utf-8")
+    print(f"wrote {out_rs}")
 
     # ---- decks_baked.rs for every platform crate ----
-    # Same glob, same sort order as the blobs above, so menu index i always
-    # corresponds to blob i. Generating these HERE (not elsewhere) is what
+    # Same glob and same sort order as the table above, so menu index i always
+    # corresponds to deck i. Generating these HERE (not elsewhere) is what
     # prevents the menu list and the baked data from drifting apart — that
     # drift caused "AI player has an empty deck" on every console port.
+    # Only a prefix is listed: see MENU_DECK_LIMIT above for the RAM reason.
     template = """// Auto-generated by tools/bake_deck_cards.py -- do not edit.
 // Deck index order is ALIGNED with engine/src/decks_cards_gen.rs
-// (both come from web_ui/decks/*.txt sorted by filename).
+// (both come from web_ui/decks/*.txt sorted by filename). The menu lists a
+// prefix of that table; see MENU_DECK_LIMIT in the baker.
 
 pub struct DeckInfo {{
     pub name: &'static str,
@@ -222,7 +270,7 @@ pub const DECKS: &[DeckInfo] = &[
 ];
 """
     entries = []
-    for name, card_nos in deck_data:
+    for name, card_nos in deck_data[:MENU_DECK_LIMIT]:
         cards_js = ",\n            ".join(f'"{c}"' for c in card_nos)
         entries.append(
             "    DeckInfo {\n"
@@ -232,7 +280,7 @@ pub const DECKS: &[DeckInfo] = &[
             + ",\n        ],\n    },"
         )
     baked_rs = template.format(entries="\n".join(entries))
-    for crate in ("ds", "gba", "jaguar", "ps1", "wasm"):
+    for crate in ("cdi", "ds", "gba", "genesis", "jaguar", "ps1", "wasm"):
         p = REPO / "platforms" / crate / "src" / "decks_baked.rs"
         if p.parent.exists():
             p.write_text(baked_rs, encoding="utf-8")

@@ -36,7 +36,7 @@ pub struct DeckList {
 /// JSON parsing requires the `serde_support` feature; on no-serde targets (DS/PS1/etc)
 /// this returns cards from the embedded compact blob when available, else empty.
 pub fn load_two_decks(deck1_idx: usize, deck2_idx: usize) -> Vec<crate::card::Card> {
-    #[cfg(feature = "serde_support")]
+    #[cfg(all(feature = "serde_support", not(feature = "snes")))]
     {
         let json1 = DECK_CARD_FILES[deck1_idx];
         let mut merged: Vec<crate::card::Card> = serde_json::from_str(json1).unwrap_or_default();
@@ -51,27 +51,30 @@ pub fn load_two_decks(deck1_idx: usize, deck2_idx: usize) -> Vec<crate::card::Ca
         }
         merged
     }
-    #[cfg(not(feature = "serde_support"))]
+    #[cfg(all(not(feature = "serde_support"), not(feature = "snes")))]
     {
-        // Compact builds: decode only the two selected decks' cards from the
-        // engine-baked per-deck blobs. No serde, no full-database load.
-        let _ = (deck1_idx, deck2_idx);
+        // Compact builds: decode only the two selected decks' cards, resolved
+        // through the baked index table into the one shared CARD_BLOB. No
+        // serde, no full-database load, and no per-deck card copies.
         let mut merged: Vec<crate::card::Card> = Vec::new();
         let mut seen: crate::HashSet<String> = crate::HashSet::default();
         for idx in [deck1_idx, deck2_idx] {
-            if idx >= crate::decks_cards_gen::DECK_CARD_BLOBS.len() {
-                continue;
-            }
-            for card in crate::core::card_binary::decode_all_cards_from_slice(
-                crate::decks_cards_gen::DECK_CARD_BLOBS[idx],
-            ) {
+            for card in crate::core::card_binary::decode_deck_cards(idx) {
                 let no = card.card_no.to_string();
-                if seen.insert(no.clone()) {
+                if seen.insert(no) {
                     merged.push(card);
                 }
             }
         }
         merged
+    }
+    #[cfg(feature = "snes")]
+    {
+        // The snes port is abandoned: it cannot embed the 711 KiB CARD_BLOB and
+        // could never hold the deck data either. Kept only so the feature still
+        // type-checks; see tools/bake_deck_cards.py.
+        let _ = (deck1_idx, deck2_idx);
+        Vec::new()
     }
 }
 

@@ -42,6 +42,40 @@ use rabuka_engine::deck_parser::DeckParser;
 // ---------------------------------------------------------------------------
 
 fn main() {
+    // cards.json is ~4 MB of deeply nested JSON and the engine's card
+    // deserialiser walks it recursively. The Windows default main-thread stack
+    // is 1 MB, which overflows mid-parse with no diagnostic beyond
+    // STATUS_STACK_OVERFLOW. Run the real work on a thread with a larger stack.
+    //
+    // The reservation is tried largest-first and degrades: on a host short of
+    // commit charge a large reservation fails outright, and Windows reports
+    // that failure as a stack overflow *on 'main'* — pointing at the wrong
+    // thread entirely. Degrading keeps a tight machine able to bake at all.
+    const STACK_MB: [usize; 3] = [16, 8, 4];
+    for mb in STACK_MB {
+        eprintln!("[bake] trying {mb} MB worker stack");
+        match std::thread::Builder::new()
+            .name("bake".into())
+            .stack_size(mb * 1024 * 1024)
+            .spawn(bake_main)
+        {
+            Ok(worker) => {
+                if worker.join().is_err() {
+                    eprintln!("bake worker panicked");
+                    std::process::exit(1);
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("[bake] {mb} MB stack unavailable ({e}); trying a smaller one");
+            }
+        }
+    }
+    eprintln!("[bake] could not start a worker thread with any stack size");
+    std::process::exit(1);
+}
+
+fn bake_main() {
     let args: Vec<String> = std::env::args().collect();
     let subcommand = args.get(1).map(|s| s.as_str()).unwrap_or("all");
 

@@ -57,20 +57,35 @@ pub fn parse_header() -> Option<(u32, u32, usize, usize, usize)> {
     ))
 }
 
+/// Per-card data offsets (prefix sums over the u8 length table), built
+/// once. The active blob is fixed before first decode on every target
+/// (embedded const, or the PS1 runtime buffer installed at boot), so a
+/// process-wide cache is sound; this turns decode-heavy callers (boot
+/// deck loads, the deck-table audit test) from O(cards^2) into O(cards).
+#[cfg(not(feature = "snes"))]
+fn card_offsets() -> Option<&'static [u32]> {
+    static OFFSETS: crate::OnceLock<Vec<u32>> = crate::OnceLock::new();
+    let (num_cards, _strtab_len, _strtab_start, length_start, data_start) = parse_header()?;
+    Some(
+        OFFSETS
+            .get_or_init(|| {
+                let lengths = &blob()[length_start..length_start + num_cards as usize];
+                let mut out = Vec::with_capacity(num_cards as usize);
+                let mut start = data_start as u32;
+                for &len in lengths {
+                    out.push(start);
+                    start += len as u32;
+                }
+                out
+            })
+            .as_slice(),
+    )
+}
+
 /// Get the byte offset of card `idx`'s data within CARD_BLOB.
-/// O(n) prefix-sum over the u8 length table — cheap (cards are 25-41 bytes).
 #[cfg(not(feature = "snes"))]
 fn card_data_offset(idx: usize) -> Option<usize> {
-    let (num_cards, _strtab_len, _strtab_start, length_start, data_start) = parse_header()?;
-    if idx >= num_cards as usize {
-        return None;
-    }
-    let lengths = &blob()[length_start..length_start + num_cards as usize];
-    let mut start = 0usize;
-    for &len in &lengths[..idx] {
-        start += len as usize;
-    }
-    Some(data_start + start)
+    card_offsets().and_then(|o| o.get(idx).copied()).map(|v| v as usize)
 }
 
 /// Find a string's index in the blob strtab (external mode).
@@ -94,11 +109,46 @@ fn find_string_index_by_no(card_no: &str) -> Option<usize> {
     None
 }
 
+/// Walk a length-prefixed (u16) strtab slice once into borrowed strings
+/// (index 0 = ""). Decoding a card used to re-walk this table per string
+/// field (O(table) per field); callers now parse once and share.
+fn parse_strtab(strtab: &[u8]) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    loop {
+        if pos + 2 > strtab.len() {
+            break;
+        }
+        let len = u16::from_le_bytes([strtab[pos], strtab[pos + 1]]) as usize;
+        pos += 2;
+        if pos + len > strtab.len() {
+            break;
+        }
+        out.push(core::str::from_utf8(&strtab[pos..pos + len]).unwrap_or(""));
+        pos += len;
+    }
+    out
+}
+
+/// The embedded blob's strtab, parsed once (see `card_offsets` for why a
+/// process-wide cache is sound here).
+#[cfg(not(feature = "snes"))]
+fn cached_strtab() -> Option<&'static [&'static str]> {
+    static STRTAB: crate::OnceLock<Vec<&'static str>> = crate::OnceLock::new();
+    let (_num, strtab_len, strtab_start, _, _) = parse_header()?;
+    let strtab_end = strtab_start + strtab_len as usize;
+    Some(
+        STRTAB
+            .get_or_init(|| parse_strtab(&blob()[strtab_start..strtab_end]))
+            .as_slice(),
+    )
+}
+
 /// Decode a single card from a raw record using a string resolver.
 /// The record is a CARD-format card record; `get_str` resolves strtab indices.
-fn decode_card_from_record(rec: &[u8], strtab: &[u8]) -> Option<Card> {
+fn decode_card_from_record(rec: &[u8], strings: &[&str]) -> Option<Card> {
     let data = rec;
-    let get_str = |idx: u16| get_str_from_strtab(strtab, idx);
+    let get_str = |idx: u16| strings.get(idx as usize).copied().unwrap_or("");
 
     if data.len() < 20 {
         return None;
@@ -271,35 +321,15 @@ fn decode_card_from_record(rec: &[u8], strtab: &[u8]) -> Option<Card> {
 pub fn decode_card_from_blob(idx: usize) -> Option<Card> {
     let offset = card_data_offset(idx)?;
     let data = &blob()[offset..];
-    let (_num, strtab_len, strtab_start, _, _) = parse_header()?;
-    let strtab_end = strtab_start + strtab_len as usize;
-    decode_card_from_record(data, &blob()[strtab_start..strtab_end])
+    decode_card_from_record(data, cached_strtab()?)
 }
 
-/// Walk a length-prefixed (u16) strtab slice and return string `idx` (0 = "").
-fn get_str_from_strtab(strtab: &[u8], idx: u16) -> &str {
-    let mut pos = 0usize;
-    for _ in 0..idx {
-        if pos + 2 > strtab.len() {
-            return "";
-        }
-        let len = u16::from_le_bytes([strtab[pos], strtab[pos + 1]]) as usize;
-        pos += 2 + len;
-    }
-    if pos + 2 > strtab.len() {
-        return "";
-    }
-    let len = u16::from_le_bytes([strtab[pos], strtab[pos + 1]]) as usize;
-    pos += 2;
-    if pos + len > strtab.len() {
-        return "";
-    }
-    core::str::from_utf8(&strtab[pos..pos + len]).unwrap_or("")
-}
+
 
 /// Decode every card from a self-contained CARD-format blob slice. Does not use
-/// the active blob/global, so `load_two_decks` can decode just the two selected
-/// decks' cards from the engine-baked per-deck blobs.
+/// the active blob/global — useful for a blob supplied at runtime (e.g. a
+/// platform loading card data from disk) rather than the embedded one.
+/// `decode_deck_cards` is the path for the baked deck index table.
 pub fn decode_all_cards_from_slice(blob_slice: &[u8]) -> Vec<Card> {
     if blob_slice.len() < 10 || &blob_slice[0..4] != MAGIC {
         return Vec::new();
@@ -312,14 +342,14 @@ pub fn decode_all_cards_from_slice(blob_slice: &[u8]) -> Vec<Card> {
     if blob_slice.len() < data_start {
         return Vec::new();
     }
-    let strtab = &blob_slice[10..length_start];
+    let strings = parse_strtab(&blob_slice[10..length_start]);
 
     let mut out = Vec::with_capacity(num_cards);
     let mut start = data_start;
     for idx in 0..num_cards {
         let len = blob_slice[length_start + idx] as usize;
         let end = (start + len).min(blob_slice.len());
-        if let Some(card) = decode_card_from_record(&blob_slice[start..end], strtab) {
+        if let Some(card) = decode_card_from_record(&blob_slice[start..end], &strings) {
             out.push(card);
         }
         start = end;
@@ -468,6 +498,68 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
     // E5: same constituent-name index pass as load_or_create.
     database.build_name_index();
     database
+}
+
+/// Decode the cards of one baked deck, in the deck file's first-seen order.
+///
+/// The deck table (`engine/baked/deck_indices.bin`, generated by
+/// `tools/bake_deck_cards.py`) stores, per deck, the CARD_BLOB record indices
+/// of that deck's unique cards. Decoding therefore costs one record decode per
+/// unique card and nothing else — the cards themselves exist exactly once, in
+/// the shared blob.
+///
+/// This replaces the old `DECK_CARD_BLOBS`, which embedded a private CARD-format
+/// copy of every deck (598 MB for 1,267 decks) and overflowed the GBA ROM.
+#[cfg(not(feature = "snes"))]
+pub fn decode_deck_cards(deck_idx: usize) -> Vec<Card> {
+    let mut out = Vec::new();
+    let table = crate::decks_cards_gen::DECK_INDEX_BLOB;
+    // "DKIX" + u16 deck count + u16 reserved, then (count + 1) u32 offsets in
+    // u16 units, then the u16 indices. See the generator for the rationale.
+    if table.len() < 8 || &table[0..4] != DECK_TABLE_MAGIC {
+        return out;
+    }
+    let count = u16::from_le_bytes([table[4], table[5]]) as usize;
+    if deck_idx >= count {
+        return out;
+    }
+    let offsets_start = 8usize;
+    let data_start = offsets_start + (count + 1) * 4;
+    let read_offset = |i: usize| -> usize {
+        let p = offsets_start + i * 4;
+        u32::from_le_bytes(table[p..p + 4].try_into().unwrap_or([0, 0, 0, 0])) as usize
+    };
+    let mut pos = data_start + read_offset(deck_idx) * 2;
+    let end = data_start + read_offset(deck_idx + 1) * 2;
+    let index_count = (end - pos) / 2;
+    while pos + 2 <= end && pos + 2 <= table.len() {
+        let idx = u16::from_le_bytes([table[pos], table[pos + 1]]) as usize;
+        if let Some(card) = decode_card_from_blob(idx) {
+            out.push(card);
+        }
+        pos += 2;
+    }
+    log::debug!(
+        "[DECK] deck {} -> {} cards from {} indices",
+        deck_idx,
+        out.len(),
+        index_count
+    );
+    out
+}
+
+/// Magic of `decks_cards_gen::DECK_INDEX_BLOB`.
+#[cfg(not(feature = "snes"))]
+const DECK_TABLE_MAGIC: &[u8; 4] = b"DKIX";
+
+/// Number of decks in the baked index table.
+#[cfg(not(feature = "snes"))]
+pub fn deck_count() -> usize {
+    let table = crate::decks_cards_gen::DECK_INDEX_BLOB;
+    if table.len() < 8 || &table[0..4] != DECK_TABLE_MAGIC {
+        return 0;
+    }
+    u16::from_le_bytes([table[4], table[5]]) as usize
 }
 
 /// Number of cards stored in the embedded CARD_BLOB.
