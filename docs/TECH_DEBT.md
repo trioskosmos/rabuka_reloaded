@@ -1468,6 +1468,13 @@ that session's; left alone after dedupe.
   `make_play_member_action`. Sites now differ only in description,
   costs, area/index, baton flag and card indices. Suite: 6101
   passed / 0 failed.
+- **2026-12-14, Batch D52 (shared activation offer gate)**: R1
+  part 2: stage-closure and discard loops duplicated the use-limit
+  + effective-cost payable pair; extracted to
+  `activation_offer_cost` (gate order preserved at both sites —
+  stage keeps its suppression/position/debut gates before the
+  call). generate_main_phase_actions ~922 -> ~700 lines over
+  D51+D52. Suite: 6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

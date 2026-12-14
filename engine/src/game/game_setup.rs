@@ -1955,6 +1955,37 @@ fn make_play_member_action(
     a
 }
 
+/// Shared offer gates for stage and discard activations: the
+/// per-turn use limit, then the effective-cost payable check
+/// (mandatory-unpayable withheld, optional stays offered). Both
+/// loops ran this pair verbatim; the stage closure's additional
+/// gates (suppression, position, debut-parity) stay at its site,
+/// before this call, preserving gate order (D52).
+fn activation_offer_cost(
+    game_state: &GameState,
+    ability: &crate::card::Ability,
+    card_id: i16,
+    ability_index: usize,
+    stage_groups_cache: &mut Option<u8>,
+    active_player: &crate::player::Player,
+) -> Option<(u8, u8)> {
+    let ability_key = (card_id, ability_index, game_state.turn_number);
+    if let Some(use_limit) = ability.use_limit {
+        if !crate::ability::util::ability_under_use_limit(game_state, &ability_key, use_limit) {
+            return None;
+        }
+    }
+    let stage_groups = *stage_groups_cache
+        .get_or_insert_with(|| game_state.distinct_stage_groups(&active_player.id));
+    activation_cost_if_payable(
+        game_state,
+        ability,
+        stage_groups,
+        active_player.energy_zone.active_count(),
+        card_id,
+    )
+}
+
 fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
     #[cfg(not(feature = "no_std"))]
     let _timer = crate::timer::Timer::start("generate_main_phase_actions");
@@ -2454,32 +2485,21 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                     return;
                 }
 
-                let ability_key = (card_id, ability_index, game_state.turn_number);
-                if let Some(use_limit) = ability.use_limit {
-                    if !crate::ability::util::ability_under_use_limit(game_state, &ability_key, use_limit) {
-                        return;
-                    }
-                }
-
                 let trigger_info = ability
                     .triggers
                     .as_ref()
                     .map(|t| action_desc!(" ({})", t))
                     .unwrap_or_default();
 
-                // Effective cost: printed total minus per-group reductions
-                // (single source of truth shared with execution). Mandatory
-                // costs that cannot be paid are NOT offered (rules 9.6.2.3);
-                // optional-payment components keep the ability offered so the
-                // player can skip just that part (wakana bp2-008).
-                let stage_groups = *stage_groups_cache
-                    .get_or_insert_with(|| game_state.distinct_stage_groups(&active_player.id));
-                let Some((base_cost, effective_cost)) = activation_cost_if_payable(
+                // Use-limit + effective-cost payable gate, shared with
+                // the discard loop (see activation_offer_cost).
+                let Some((base_cost, effective_cost)) = activation_offer_cost(
                     game_state,
                     ability,
-                    stage_groups,
-                    active_player.energy_zone.active_count(),
                     card_id,
+                    ability_index,
+                    &mut stage_groups_cache,
+                    active_player,
                 ) else {
                     return;
                 };
@@ -2728,23 +2748,15 @@ let owned;
                     continue;
                 }
 
-                let ability_key = (card_id, ability_index, game_state.turn_number);
-                if let Some(use_limit) = ability.use_limit {
-                    if !crate::ability::util::ability_under_use_limit(game_state, &ability_key, use_limit) {
-                        continue;
-                    }
-                }
-
-                // Same effective-cost gate as stage activations: mandatory
-                // unpayable costs are withheld, optional ones stay offered.
-                let stage_groups = *stage_groups_cache
-                    .get_or_insert_with(|| game_state.distinct_stage_groups(&active_player.id));
-                let Some((base_cost, effective_cost)) = activation_cost_if_payable(
+                // Same use-limit + effective-cost gate as stage
+                // activations (see activation_offer_cost).
+                let Some((base_cost, effective_cost)) = activation_offer_cost(
                     game_state,
                     ability,
-                    stage_groups,
-                    active_player.energy_zone.active_count(),
                     card_id,
+                    ability_index,
+                    &mut stage_groups_cache,
+                    active_player,
                 ) else {
                     continue;
                 };
