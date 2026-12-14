@@ -2140,6 +2140,68 @@ def _fix_named_character_exclusion(eff):
             node.pop("characters", None)
 
 
+def _fix_surplus_heart_per_unit(eff, t):
+    """「余剰ハートの{heart02}2つにつき」 counts SURPLUS HEARTS, not energy paid
+    for a cost (`_per_unit_count_type` reads 「2つ」 and the wire-enum pass
+    would turn 「つ」 into `paid_energy`). Anchor on the reference clause
+    BEFORE the first 「につき」 so this cannot fire on a card that merely
+    LOSES surplus hearts later in the same sentence. At this point the
+    counter is still raw 「つ」; accept the normalised spelling too so the
+    fold does not depend on pass ordering. (Former corpus pass, folded
+    into `_normalize_parsed_effect` at D66.)"""
+    per_clause = (t or "").split("につき", 1)[0]
+    if "余剰ハート" in per_clause:
+        for node in iter_dict_nodes(eff):
+            if not node.get("per_unit"):
+                continue
+            if node.get("per_unit_type") not in ("つ", "paid_energy"):
+                continue
+            if not node.get("per_unit_heart_colors"):
+                continue
+            node["per_unit_type"] = "surplus_heart"
+
+
+def _fix_score_increase_cap(eff, t):
+    """「この能力ではスコアは＋3までしか増えない」 caps the SCORE leg, not the
+    leg whose sub-text happens to carry the trailing sentence. The generic
+    `N(枚|回|つ)?までしか` pass writes `max_repeats` on whatever action text
+    contains the phrase; move it onto the per-unit modify_score (pop and
+    re-set is a no-op for cards whose cap already lives there).
+    (Former corpus pass, folded at D66.)"""
+    if "までしか増えない" in (t or ""):
+        cap = None
+        for node in iter_dict_nodes(eff):
+            if "までしか増えない" in (node.get("text") or "") and isinstance(
+                node.get("max_repeats"), int
+            ):
+                cap = node.pop("max_repeats")
+                break
+        if cap is not None:
+            for node in iter_dict_nodes(eff):
+                if node.get("action") == "modify_score" and node.get("per_unit"):
+                    node["max_repeats"] = cap
+                    break
+
+
+def _fix_distinct_cost_per_unit(eff, t):
+    """「コストの異なるメンバーカード1枚につき」 counts DISTINCT COSTS, not cards.
+    The generic per-unit pass emits a plain `under_member` tally, so three
+    stacked cards sharing one cost were three units. `per_unit_aggregate`
+    is the existing free-form aggregate field; `"distinct_cost"` = number
+    of distinct effective costs. Anchor on BOTH the distinctness phrase
+    and the under-member zone. (Former corpus pass, folded at D66.)"""
+    if "コストの異なる" in (t or "") and "下に置かれている" in (t or ""):
+        for node in iter_dict_nodes(eff):
+            if not node.get("per_unit"):
+                continue
+            if node.get("per_unit_type") != "under_member" and node.get("location") != "under_member":
+                continue
+            node["per_unit_aggregate"] = "distinct_cost"
+            # 「メンバーカード」 — a live/energy card stacked here has no cost
+            # and must never become a phantom unit.
+            node["card_type"] = "member_card"
+
+
 def _fix_conditional_on_result(eff, t):
     """COR restructuring, then its two former corpus successors in order.
 
@@ -2237,62 +2299,9 @@ def _fix_conditional_on_result(eff, t):
     # `_normalize_parsed_effect` (D65): it runs there, after
     # enrich_characters, on the same nodes this wrapper used to visit.
 
-    # Former corpus pass `_fix_surplus_heart_per_unit`:
-    # 「余剰ハートの{heart02}2つにつき」 counts SURPLUS HEARTS, not energy paid
-    # for a cost (`_per_unit_count_type` reads 「2つ」 and the wire-enum pass
-    # would turn 「つ」 into `paid_energy`). Anchor on the reference clause
-    # BEFORE the first 「につき」 so this cannot fire on a card that merely
-    # LOSES surplus hearts later in the same sentence. At this point the
-    # counter is still raw 「つ」; accept the normalised spelling too so the
-    # fold does not depend on pass ordering.
-    per_clause = (t or "").split("につき", 1)[0]
-    if "余剰ハート" in per_clause:
-        for node in iter_dict_nodes(eff):
-            if not node.get("per_unit"):
-                continue
-            if node.get("per_unit_type") not in ("つ", "paid_energy"):
-                continue
-            if not node.get("per_unit_heart_colors"):
-                continue
-            node["per_unit_type"] = "surplus_heart"
-
-    # Former corpus pass `_fix_score_increase_cap`:
-    # 「この能力ではスコアは＋3までしか増えない」 caps the SCORE leg, not the
-    # leg whose sub-text happens to carry the trailing sentence. The generic
-    # `N(枚|回|つ)?までしか` pass writes `max_repeats` on whatever action text
-    # contains the phrase; move it onto the per-unit modify_score (pop and
-    # re-set is a no-op for cards whose cap already lives there).
-    if "までしか増えない" in (t or ""):
-        cap = None
-        for node in iter_dict_nodes(eff):
-            if "までしか増えない" in (node.get("text") or "") and isinstance(
-                node.get("max_repeats"), int
-            ):
-                cap = node.pop("max_repeats")
-                break
-        if cap is not None:
-            for node in iter_dict_nodes(eff):
-                if node.get("action") == "modify_score" and node.get("per_unit"):
-                    node["max_repeats"] = cap
-                    break
-
-    # Former corpus pass `_fix_distinct_cost_per_unit`:
-    # 「コストの異なるメンバーカード1枚につき」 counts DISTINCT COSTS, not cards.
-    # The generic per-unit pass emits a plain `under_member` tally, so three
-    # stacked cards sharing one cost were three units. `per_unit_aggregate`
-    # is the existing free-form aggregate field; `"distinct_cost"` = number
-    # of distinct effective costs. Anchor on BOTH the distinctness phrase
-    # and the under-member zone.
-    if "コストの異なる" in (t or "") and "下に置かれている" in (t or ""):
-        for node in iter_dict_nodes(eff):
-            if not node.get("per_unit"):
-                continue
-            if node.get("per_unit_type") != "under_member" and node.get("location") != "under_member":
-                continue
-            node["per_unit_aggregate"] = "distinct_cost"
-            # 「メンバーカード」 — a live/energy card stacked here has no cost
-            # and must never become a phantom unit.
-            node["card_type"] = "member_card"
+    # `_fix_surplus_heart_per_unit`, `_fix_score_increase_cap` and
+    # `_fix_distinct_cost_per_unit` folded into
+    # `_normalize_parsed_effect` as src1 steps (D66).
 
     # Former corpus pass `_fix_cost_waited_delayed_restriction`:
     # 「これによりウェイトにしたメンバーは、次のターンのアクティブフェイズに
