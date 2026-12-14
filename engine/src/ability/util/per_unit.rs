@@ -799,23 +799,30 @@ pub fn resolve_per_unit_count_with_mods(
 /// divergence: the tally drops the host when `exclude_self` is the -1
 /// sentinel (「ほかの…」); the score-sum relies on `matches` alone.
 #[allow(clippy::too_many_arguments)]
-fn per_unit_zone_cards(
-    player: &crate::player::Player,
+fn per_unit_zone_cards<'a>(
+    player: &'a crate::player::Player,
     zone: &str,
     state_filter: Option<&str>,
     orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
     host_card_id: Option<i16>,
     filter: &CardFilter,
     drop_host_exclude: bool,
-) -> (Vec<i16>, bool) {
+) -> (std::borrow::Cow<'a, [i16]>, bool) {
     if Zone::from_str(zone) == Some(Zone::UnderMember) {
-        return (under_member_cards(player, host_card_id), false);
+        return (
+            std::borrow::Cow::Owned(under_member_cards(player, host_card_id)),
+            false,
+        );
     }
-    let mut cards: Vec<i16> = zone_cards(player, zone).to_vec();
+    // Borrowed unless a retain below actually fires (stage state/host
+    // filters) — the common tally path only iterates.
+    let mut cards: std::borrow::Cow<'a, [i16]> =
+        std::borrow::Cow::Borrowed(zone_cards(player, zone));
     let is_stage = Zone::from_str(zone) == Some(Zone::Stage);
     if is_stage {
         if let Some(state) = state_filter {
-            cards.retain(|&cid| {
+            let owned = cards.to_mut();
+            owned.retain(|&cid| {
                 orientation_matches_state(
                     orientation_modifiers.get(&cid).map(|o| o.as_str()),
                     state,
@@ -824,7 +831,7 @@ fn per_unit_zone_cards(
         }
         if drop_host_exclude && filter.exclude_self == Some(-1) {
             if let Some(host) = host_card_id {
-                cards.retain(|&cid| cid != host);
+                cards.to_mut().retain(|&cid| cid != host);
             }
         }
     }

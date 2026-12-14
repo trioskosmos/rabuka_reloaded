@@ -23,24 +23,41 @@ impl<'a> ConditionContext<'a> {
     /// Returns `None` for a location outside the five when there is no
     /// activating card, which callers treat as "the filter has nothing to
     /// inspect, so it passes".
-    pub(crate) fn ability_filter_scope(
+    pub(crate) fn ability_filter_scope<'p>(
         &self,
-        player: &crate::player::Player,
+        player: &'p crate::player::Player,
         location: &str,
-    ) -> Option<Vec<i16>> {
+    ) -> Option<std::borrow::Cow<'p, [i16]>> {
         Some(match Zone::from_str(location) {
-            Some(Zone::Stage) => player
-                .stage
-                .stage
-                .iter()
-                .filter(|&&id| id != -1)
-                .copied()
-                .collect(),
-            Some(Zone::Hand) => player.hand.cards.to_vec(),
-            Some(Zone::Discard) | Some(Zone::Waitroom) => player.waitroom.cards.to_vec(),
-            Some(Zone::Energy) => player.energy_zone.cards.to_vec(),
-            Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
-            _ => return self.game_state.activating_card.map(|id| vec![id]),
+            Some(Zone::Stage) => {
+                if player.stage.stage.iter().all(|&id| id != -1) {
+                    std::borrow::Cow::Borrowed(&player.stage.stage[..])
+                } else {
+                    std::borrow::Cow::Owned(
+                        player
+                            .stage
+                            .stage
+                            .iter()
+                            .filter(|&&id| id != -1)
+                            .copied()
+                            .collect(),
+                    )
+                }
+            }
+            Some(Zone::Hand) => std::borrow::Cow::Borrowed(&player.hand.cards),
+            Some(Zone::Discard) | Some(Zone::Waitroom) => {
+                std::borrow::Cow::Borrowed(&player.waitroom.cards)
+            }
+            Some(Zone::Energy) => std::borrow::Cow::Borrowed(&player.energy_zone.cards),
+            Some(Zone::LiveCardZone) => {
+                std::borrow::Cow::Borrowed(&player.live_card_zone.cards)
+            }
+            _ => {
+                return self
+                    .game_state
+                    .activating_card
+                    .map(|id| std::borrow::Cow::Owned(vec![id]))
+            }
         })
     }
 

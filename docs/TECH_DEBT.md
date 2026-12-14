@@ -1285,6 +1285,12 @@ that session's; left alone after dedupe.
   unsized self cannot forward as dyn). Suite: 6095 passed / 0 failed
   (full run, private target dir, jobs=2); bytecode-vs-JSON oracle
   green under json_path_test.
+- **2026-12-14, Batch D39 (zone Cow conversions)**: location-condition
+  card list, ability_filter_scope, and per-unit tally zone resolution
+  return `Cow<[i16]>` (borrowed slice on the common path; materialize
+  only on retain/filter branches). Interleaved bench vs Arc2 binary:
+  +0.8%/+2.2% aps (ahead both rounds, small). Suite: 6095 passed / 0
+  failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
