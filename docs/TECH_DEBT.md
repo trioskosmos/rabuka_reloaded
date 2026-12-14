@@ -1461,6 +1461,13 @@ that session's; left alone after dedupe.
   execute_change_state 577 -> ~340 lines; the inline block's
   `let _ = player;` borrow-end made explicit at the call site.
   Suite: 6101 passed / 0 failed.
+- **2026-12-14, Batch D51 (play-action builder dedup)**: Game-code
+  audit R1 part 1: the three `PlayMemberToStage` constructions in
+  `generate_main_phase_actions` (normal / no-baton / double-baton)
+  shared every display-gated field; extracted verbatim to
+  `make_play_member_action`. Sites now differ only in description,
+  costs, area/index, baton flag and card indices. Suite: 6101
+  passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

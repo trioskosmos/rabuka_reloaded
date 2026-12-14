@@ -1889,6 +1889,72 @@ fn activation_cost_if_payable(
     Some((base_cost, effective_cost))
 }
 
+/// Shared `PlayMemberToStage` constructor for the three offer sites in
+/// `generate_main_phase_actions` (normal, no-baton, double-baton). The
+/// sites differed only in description, base/final cost, stage area +
+/// index, baton flag and card indices; every display-gated field
+/// (card_name/card_no, available_areas clone, double_baton_pairs
+/// elision) is identical and lives here once (D51).
+#[allow(clippy::too_many_arguments)]
+fn make_play_member_action(
+    card: &crate::card::Card,
+    card_id: i16,
+    hand_index: usize,
+    base_cost: u8,
+    final_cost: u8,
+    stage_area: Option<String>,
+    stage_area_index: u8,
+    use_baton_touch: Option<bool>,
+    card_indices: Option<smallvec::SmallVec<[usize; 2]>>,
+    display: bool,
+    available_areas: &Option<Arc<Vec<AreaInfo>>>,
+    display_pairs: &Option<Arc<Vec<DoubleBatonPair>>>,
+    desc_en: String,
+    desc_ja: Option<String>,
+) -> Action {
+    let mut a = make_action_params(
+        ActionType::PlayMemberToStage,
+        desc_en,
+        ActionParameters {
+            card_id: Some(card_id),
+            card_index: Some(hand_index),
+            card_name: if cfg!(not(feature = "profiling")) && display {
+                Some(card.name.to_string())
+            } else {
+                None
+            },
+            card_no: if cfg!(not(feature = "profiling")) && display {
+                Some(card.card_no.to_string())
+            } else {
+                None
+            },
+            base_cost: Some(base_cost),
+            // Area-specific price (baton discount + play-cost reductions
+            // applied). Mini buttons and headers read final_cost first.
+            final_cost: Some(final_cost),
+            stage_area,
+            stage_area_index: Some(stage_area_index),
+            use_baton_touch,
+            card_indices,
+            // available_areas is decision data for baton vision, built only
+            // when display is on (see construction in the caller) — this is
+            // a clone of an existing Arc, not a new allocation.
+            // double_baton_pairs is genuinely UI-only and stays gated.
+            available_areas: available_areas.as_ref().map(Arc::clone),
+            double_baton_pairs: if cfg!(feature = "profiling") || !display {
+                None
+            } else {
+                display_pairs.clone()
+            },
+            ..make_params()
+        },
+    );
+    if let Some(ja) = desc_ja {
+        a.description_ja = Some(ja);
+    }
+    a
+}
+
 fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
     #[cfg(not(feature = "no_std"))]
     let _timer = crate::timer::Timer::start("generate_main_phase_actions");
@@ -2151,86 +2217,46 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                             } else {
                                 String::new()
                             };
-                            {
-                                let mut a = make_action_params(
-                                    ActionType::PlayMemberToStage,
-                                    action_desc!(
-                                        "E{} {} → {}{}",
-                                        cost_display,
-                                        card.name,
-                                        area_label,
-                                        bt
-                                    ),
-                                    ActionParameters {
-                                        card_id: Some(*card_id),
-                                        card_index: Some(hand_index),
-                                        card_name: {
-                                            if cfg!(not(feature = "profiling")) && display {
-                                                Some(card.name.to_string())
-                                            } else {
-                                                None
-                                            }
-                                        },
-                                        card_no: {
-                                            if cfg!(not(feature = "profiling")) && display {
-                                                Some(card.card_no.to_string())
-                                            } else {
-                                                None
-                                            }
-                                        },
-                                        base_cost: Some(card_cost),
-                                        // Area-specific price (baton discount + play-cost
-                                        // reductions applied). Mini buttons and headers
-                                        // read final_cost first (see web_ui ActionButtons).
-                                        final_cost: Some(cost_display),
-                                        stage_area: if display {
-                                            Some(AREA_NAMES[slot].to_string())
-                                        } else {
-                                            None
-                                        },
-stage_area_index: Some(slot.u8_count()),
-                                        use_baton_touch: if area.is_baton_touch {
-                                            Some(true)
-                                        } else {
-                                            None
-                                        },
-                                        // available_areas is decision data for baton
-                                        // vision (is_baton_touch on the chosen
-                                        // stage_area), so it is built in every
-                                        // build. It used to be forced to `None`
-                                        // under `profiling`, which meant a
-                                        // profiled run made different decisions
-                                        // from a production one and the
-                                        // profile did not describe the shipping path.
-                                        // double_baton_pairs is genuinely UI-only
-                                        // and stays display-gated. The Arc is built
-                                        // only when display is on — see the
-                                        // construction above — so this is a clone
-                                        // of an existing Arc, not a new allocation.
-                                        available_areas: available_areas
-                                            .as_ref()
-                                            .map(Arc::clone),
-                                        double_baton_pairs: if cfg!(feature = "profiling")
-                                            || !display
-                                        {
-                                            None
-                                        } else {
-                                            display_pairs.clone()
-                                        },
-                                        ..make_params()
-                                    },
-                                );
+                            actions.push(make_play_member_action(
+                                card,
+                                *card_id,
+                                hand_index,
+                                card_cost,
+                                cost_display,
                                 if display {
-                                    a.description_ja = Some(action_desc!(
+                                    Some(AREA_NAMES[slot].to_string())
+                                } else {
+                                    None
+                                },
+                                slot.u8_count(),
+                                if area.is_baton_touch {
+                                    Some(true)
+                                } else {
+                                    None
+                                },
+                                None,
+                                display,
+                                &available_areas,
+                                &display_pairs,
+                                action_desc!(
+                                    "E{} {} → {}{}",
+                                    cost_display,
+                                    card.name,
+                                    area_label,
+                                    bt
+                                ),
+                                if display {
+                                    Some(action_desc!(
                                         "E{} {} → {}{}",
                                         cost_str,
                                         card.name,
                                         area_label_ja,
                                         bt_ja
-                                    ));
-                                }
-                                actions.push(a);
-                            }
+                                    ))
+                                } else {
+                                    None
+                                },
+                            ));
                             // Q336: Legal non-baton play into an occupied area (Rule 9.6.2 +
                             // 10.5.1) — pay full `effective_cost`, place the arriver on stage,
                             // and rule-action the old occupant to waitroom without opening the
@@ -2247,56 +2273,40 @@ stage_area_index: Some(slot.u8_count()),
                                 } else {
                                     String::new()
                                 };
-                                let mut nb = make_action_params(
-                                    ActionType::PlayMemberToStage,
+                                actions.push(make_play_member_action(
+                                    card,
+                                    *card_id,
+                                    hand_index,
+                                    card_cost,
+                                    effective_cost,
+                                    if display {
+                                        Some(AREA_NAMES[slot].to_string())
+                                    } else {
+                                        None
+                                    },
+                                    slot.u8_count(),
+                                    Some(false),
+                                    None,
+                                    display,
+                                    &available_areas,
+                                    &display_pairs,
                                     action_desc!(
                                         "E{} {} → {} (no baton)",
                                         effective_cost,
                                         card.name,
                                         area_label
                                     ),
-                                    ActionParameters {
-                                        card_id: Some(*card_id),
-                                        card_index: Some(hand_index),
-                                        card_name: if cfg!(not(feature = "profiling")) && display {
-                                            Some(card.name.to_string())
-                                        } else {
-                                            None
-                                        },
-                                        card_no: if cfg!(not(feature = "profiling")) && display {
-                                            Some(card.card_no.to_string())
-                                        } else {
-                                            None
-                                        },
-                                        base_cost: Some(card_cost),
-                                        final_cost: Some(effective_cost),
-                                        stage_area: if display {
-                                            Some(AREA_NAMES[slot].to_string())
-                                        } else {
-                                            None
-                                        },
-                                        stage_area_index: Some(slot.u8_count()),
-                                        use_baton_touch: Some(false),
-                                        available_areas: available_areas.as_ref().map(Arc::clone),
-                                        double_baton_pairs: if cfg!(feature = "profiling")
-                                            || !display
-                                        {
-                                            None
-                                        } else {
-                                            display_pairs.clone()
-                                        },
-                                        ..make_params()
+                                    if display {
+                                        Some(action_desc!(
+                                            "E{} {} → {} (バトンなし)",
+                                            full_cost_str,
+                                            card.name,
+                                            area_label_ja
+                                        ))
+                                    } else {
+                                        None
                                     },
-                                );
-                                if display {
-                                    nb.description_ja = Some(action_desc!(
-                                        "E{} {} → {} (バトンなし)",
-                                        full_cost_str,
-                                        card.name,
-                                        area_label_ja
-                                    ));
-                                }
-                                actions.push(nb);
+                                ));
                             }
                         }
                         if let Some(ref pairs) = double_baton_pairs {
@@ -2316,69 +2326,44 @@ stage_area_index: Some(slot.u8_count()),
                                     area_label_ja(pair.areas[1].as_str()),
                                     area_label_ja(pair.placement.as_str()),
                                 );
-                                {
-                                    let mut a = make_action_params(
-                                        ActionType::PlayMemberToStage,
-                                        action_desc!(
-                                            "E{} {} ({}+{})→{}",
-                                            pair.cost,
-                                            card.name,
-                                            src0_en,
-                                            src1_en,
-                                            dst_en
-                                        ),
-                                        ActionParameters {
-                                            card_id: Some(*card_id),
-                                            card_index: Some(hand_index),
-                                            card_name: if cfg!(not(feature = "profiling")) && display {
-                                                Some(card.name.to_string())
-                                            } else {
-                                                None
-                                            },
-                                            card_no: if cfg!(not(feature = "profiling")) && display {
-                                                Some(card.card_no.to_string())
-                                            } else {
-                                                None
-                                            },
-                                            base_cost: Some(pair.cost),
-                                            final_cost: Some(pair.cost),
-                                            stage_area: if display {
-                                                Some(pair.placement.to_string())
-                                            } else {
-                                                None
-                                            },
-                                            stage_area_index: Some(pair.placement.to_index().u8_count()),
-                                            card_indices: Some(area_indices.into()),
-                                            // See the note on available_areas
-                                            // above: decision data, not display
-                                            // data, so never elided by build
-                                            // profile. The Arc is built only when
-                                            // display is on.
-                                            available_areas: available_areas
-                                                .as_ref()
-                                                .map(Arc::clone),
-                                            double_baton_pairs: if cfg!(feature = "profiling")
-                                                || !display
-                                            {
-                                                None
-                                            } else {
-                                                display_pairs.clone()
-                                            },
-                                            ..make_params()
-                                        },
-                                    );
+                                actions.push(make_play_member_action(
+                                    card,
+                                    *card_id,
+                                    hand_index,
+                                    pair.cost,
+                                    pair.cost,
                                     if display {
-                                        a.description_ja = Some(action_desc!(
+                                        Some(pair.placement.to_string())
+                                    } else {
+                                        None
+                                    },
+                                    pair.placement.to_index().u8_count(),
+                                    None,
+                                    Some(area_indices.into()),
+                                    display,
+                                    &available_areas,
+                                    &display_pairs,
+                                    action_desc!(
+                                        "E{} {} ({}+{})→{}",
+                                        pair.cost,
+                                        card.name,
+                                        src0_en,
+                                        src1_en,
+                                        dst_en
+                                    ),
+                                    if display {
+                                        Some(action_desc!(
                                             "E{} {} ({}+{})→{}",
                                             pair.cost,
                                             card.name,
                                             src0_ja,
                                             src1_ja,
                                             dst_ja
-                                        ));
-                                    }
-                                    actions.push(a);
-                                }
+                                        ))
+                                    } else {
+                                        None
+                                    },
+                                ));
                             }
                         }
                     }
