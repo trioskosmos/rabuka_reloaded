@@ -72,19 +72,24 @@ fn score_band_for_hearts(hearts: f64) -> i32 {
 /// `include_multi` gate — i.e. 10 folds where 4 are needed. This is that one
 /// computation.
 #[derive(Clone, Copy)]
-struct BoardStats {
-    my_hearts: i32,
-    my_blades: i32,
-    opp_hearts: i32,
-    opp_blades: i32,
+pub(crate) struct BoardStats {
+    pub(crate) my_hearts: i32,
+    pub(crate) my_blades: i32,
+    pub(crate) opp_hearts: i32,
+    pub(crate) opp_blades: i32,
+    /// `board_pool(me)` from the same fold as `my_hearts` — carried so
+    /// JunkCtx and the DAG leaf board section don't re-fold the stage.
+    pub(crate) my_pool: [i16; 8],
 }
 
-fn board_stats(gs: &GameState, me: u8, db: &CardDatabase) -> BoardStats {
+pub(crate) fn board_stats(gs: &GameState, me: u8, db: &CardDatabase) -> BoardStats {
+    let (my_hearts, my_pool) = v8_model::hearts_and_pool(gs, me, db);
     BoardStats {
-        my_hearts: v8_model::supply_hearts(gs, me, db),
+        my_hearts,
         my_blades: v8_model::active_blades(gs, me, db),
         opp_hearts: v8_model::supply_hearts(gs, 1 - me, db),
         opp_blades: v8_model::active_blades(gs, 1 - me, db),
+        my_pool,
     }
 }
 
@@ -376,6 +381,10 @@ fn fix_junk_flood() -> bool {
 
 impl JunkCtx {
     fn build(gs: &GameState, me: u8, db: &CardDatabase) -> Self {
+        Self::build_with_pool(gs, me, db, v8_model::board_pool(gs, me, db))
+    }
+
+    fn build_with_pool(gs: &GameState, me: u8, db: &CardDatabase, board_hearts: [i16; 8]) -> Self {
         let p = gs.seat_player(me);
         let max_stage_cost = p
             .stage
@@ -402,7 +411,6 @@ impl JunkCtx {
 
         let use_check_keep =
             variant::env_once!(bool, std::env::var("V14_CHECK_KEEP").as_deref() != Ok("0"));
-        let board_hearts = v8_model::board_pool(gs, me, db);
         let (blades, density) = crate::bot::strategy_v4::flip_stats(gs, me, db);
         let best_need = if use_check_keep {
             p.hand
@@ -1598,13 +1606,25 @@ pub fn evaluate_live_phase_value_v14(gs: &GameState, me: u8, db: &CardDatabase) 
 /// the winning live-phase portfolio so `main_dag` can discount next-turn
 /// development on match-point (`千秋楽`) turns.
 pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDatabase) -> (f64, f64) {
+    let st = board_stats(gs, me, db);
+    evaluate_live_phase_value_v14_ext_with(gs, me, db, &st)
+}
+
+/// `evaluate_live_phase_value_v14_ext` with the board folds already
+/// computed by the caller (the DAG leaf needs the same numbers for its
+/// board section — one fold instead of three).
+pub(crate) fn evaluate_live_phase_value_v14_ext_with(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+    st: &BoardStats,
+) -> (f64, f64) {
     let p = gs.seat_player(me);
     let opp_player = gs.seat_player(1 - me);
     let my_succ = p.success_live_card_zone.cards.len();
     let opp_succ = opp_player.success_live_card_zone.cards.len();
     let i_am_first = p.is_first_attacker;
 
-    let st = board_stats(gs, me, db);
     let my_power = st.my_hearts as f64 + 0.72 * st.my_blades as f64;
     let board_adv = board_advantage_from(&st, gs, me);
     let table = MacroValueTable::for_board_advantage(board_adv);
@@ -1667,7 +1687,7 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
     let old_deck_avg = variant::env_once!(bool, std::env::var("V14_OLD_DECK_AVG").as_deref() == Ok("1"));
     let junk_ctx = if !old_deck_avg {
         let _t = crate::timer::Timer::start("v14::junk");
-        Some(JunkCtx::build(gs, me, db))
+        Some(JunkCtx::build_with_pool(gs, me, db, st.my_pool))
     } else {
         None
     };
