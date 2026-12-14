@@ -21,6 +21,7 @@ use crate::ui::grid::{render_card_detail, render_card_grid};
 use crate::ui::hint::{render_hint_bar, HINT_BAR_SCALE, HINT_BAR_Y};
 use crate::ui::layers::Layer;
 use crate::ui::layers::Painter;
+use crate::ui::menu::{row_height, selection_row, MENU_TEXT_X};
 use crate::ui::text::*;
 use crate::util::{cn_or_empty, tl_area};
 
@@ -1044,11 +1045,12 @@ fn render_image_choice_grid(ctx: &RenderCtx, mut text_page: usize) -> usize {
                 } else {
                     HINT_BAR_Y - 4.0
                 };
-                let max_ch = ((grid_floor - grid_iy) / max_rows as f32) - 14.0;
+                let label_h = 26.0f32;
+                let max_ch = ((grid_floor - grid_iy) / max_rows as f32) - label_h - 4.0;
                 let cw = (max_ch * 0.711)
                     .min((400.0 - 8.0 - (cols as f32 - 1.0) * gap) / cols as f32);
                 let ch = cw / 0.711;
-                let row_h = ch + 16.0 + gap;
+                let row_h = ch + label_h + gap;
     
                 // ---- Render card items in grid ----
                 for (ci, &gi) in card_gis.iter().enumerate() {
@@ -1093,12 +1095,24 @@ fn render_image_choice_grid(ctx: &RenderCtx, mut text_page: usize) -> usize {
                                     } else {
                                         crate::ui::stereo::CARD_DEPTH
                                     };
+                                    // Outline the card image only. The caption
+                                    // strip below has its own background, so a
+                                    // long card_no can never make the selected
+                                    // highlight look like it escaped the card.
                                     _3ds_top_queue_rect_depth(
                                         ix,
                                         iy_card,
                                         cw,
-                                        ch + 16.0,
+                                        ch,
                                         border,
+                                        cell_depth,
+                                    );
+                                    _3ds_top_queue_rect_depth(
+                                        ix,
+                                        iy_card + ch + 1.0,
+                                        cw,
+                                        label_h - 1.0,
+                                        if di == display_pos { COL_ABILITY } else { COL_CARD },
                                         cell_depth,
                                     );
                                     // Focused option pops to full stereo depth
@@ -1140,7 +1154,7 @@ fn render_image_choice_grid(ctx: &RenderCtx, mut text_page: usize) -> usize {
                                             dim_depth,
                                         );
                                     }
-                                    let label = if act.action_type
+                                    let raw_label = if act.action_type
                                         == game_setup::ActionType::PlayMemberToStage
                                     {
                                         let cost = act
@@ -1148,18 +1162,53 @@ fn render_image_choice_grid(ctx: &RenderCtx, mut text_page: usize) -> usize {
                                             .as_ref()
                                             .and_then(|p| p.base_cost)
                                             .unwrap_or(0);
-                                        format!("E{} {}\0", cost, cn)
+                                        format!("E{} {}", cost, cn)
                                     } else {
-                                        format!("{}\0", cn)
+                                        cn.clone()
                                     };
-                                    _3ds_top_queue_text_depth(
-                                        ix + 1.0,
-                                        iy_card + ch + 1.0,
-                                        COL_LIGHT,
-                                        SCALE_SMALL,
-                                        label.as_ptr(),
-                                        0.2,
-                                    );
+                                    // Card numbers like PL!S-pb2-000-DUO do not
+                                    // fit a 5-column grid cell. Wrap into at
+                                    // most two short lines inside the caption
+                                    // strip instead of overflowing the cell.
+                                    let max_chars =
+                                        (((cw - 4.0) / 7.0).floor() as usize).max(5);
+                                    let chars: Vec<char> = raw_label.chars().collect();
+                                    let first: String = chars.iter().take(max_chars).collect();
+                                    let mut second = if chars.len() > max_chars {
+                                        let rest: String = chars[max_chars..].iter().collect();
+                                        if rest.chars().count() > max_chars {
+                                            let trimmed: String =
+                                                rest.chars().take(max_chars.saturating_sub(3)).collect();
+                                            format!("{}...", trimmed)
+                                        } else {
+                                            rest
+                                        }
+                                    } else {
+                                        String::new()
+                                    };
+                                    if !first.is_empty() {
+                                        let mut first_nul = first.clone();
+                                        first_nul.push('\0');
+                                        _3ds_top_queue_text_depth(
+                                            ix + 1.0,
+                                            iy_card + ch + 1.0,
+                                            COL_LIGHT,
+                                            SCALE_SMALL,
+                                            first_nul.as_ptr(),
+                                            0.2,
+                                        );
+                                    }
+                                    if !second.is_empty() {
+                                        second.push('\0');
+                                        _3ds_top_queue_text_depth(
+                                            ix + 1.0,
+                                            iy_card + ch + 13.0,
+                                            COL_LIGHT,
+                                            SCALE_SMALL,
+                                            second.as_ptr(),
+                                            0.2,
+                                        );
+                                    }
                                 }
                             }
                         }
@@ -1355,7 +1404,7 @@ fn render_action_list(ctx: &RenderCtx, mut list_scroll: usize, content_y: f32) -
                 if start > 0 {
                     unsafe {
                         _3ds_top_queue_text(
-                            4.0,
+                            MENU_TEXT_X,
                             ty,
                             COL_MED,
                             SCALE_BODY,
@@ -1488,40 +1537,29 @@ fn render_action_list(ctx: &RenderCtx, mut list_scroll: usize, content_y: f32) -
                             };
                             areas.push_str(&area_str);
                         }
-                        let hdr_prefix = "";
-                        for (_li, l) in wrap_text(&hdr, 370.0, line_scale).lines().enumerate() {
-                            if ty > 230.0 {
-                                break;
-                            }
-                            let txt = format!("{}{}", hdr_prefix, l);
-                            if txt.contains("{{") {
-                                render_text_with_icons(4.0, ty, &txt, line_color, line_scale);
-                            } else {
-                                unsafe {
-                                    _3ds_top_queue_text(
-                                        4.0,
-                                        ty,
-                                        line_color,
-                                        line_scale,
-                                        format!("{}\0", txt).as_ptr(),
-                                    );
-                                }
-                            }
-                            ty += line_h;
+                        // Wrap first: the selection band is drawn *behind* the
+                        // whole group, so its height has to be known before any
+                        // of the text enters the draw queue.
+                        let hdr_wrapped = wrap_text(&hdr, 364.0, line_scale);
+                        let area_wrapped = wrap_text(&areas, 364.0, line_scale);
+                        let mut group_lines: Vec<&str> = hdr_wrapped.lines().collect();
+                        group_lines.extend(area_wrapped.lines());
+                        if group_sel {
+                            let h = row_height(group_lines.len(), line_h)
+                                .min(230.0 - ty)
+                                .max(0.0);
+                            selection_row(ty, h);
                         }
-                        let areas_prefix = "";
-                        for (_li, l) in wrap_text(&areas, 370.0, line_scale).lines().enumerate()
-                        {
+                        for txt in group_lines {
                             if ty > 230.0 {
                                 break;
                             }
-                            let txt = format!("{}{}", areas_prefix, l);
                             if txt.contains("{{") {
-                                render_text_with_icons(4.0, ty, &txt, line_color, line_scale);
+                                render_text_with_icons(MENU_TEXT_X, ty, txt, line_color, line_scale);
                             } else {
                                 unsafe {
                                     _3ds_top_queue_text(
-                                        4.0,
+                                        MENU_TEXT_X,
                                         ty,
                                         line_color,
                                         line_scale,
@@ -1542,18 +1580,25 @@ fn render_action_list(ctx: &RenderCtx, mut list_scroll: usize, content_y: f32) -
                             COL_LIGHT
                         };
                         let scale: f32 = SCALE_BODY;
-                        let wrap_w = 392.0;
-                        for (_li, l) in wrap_text(&line, wrap_w, scale).lines().enumerate() {
+                        let wrap_w = 384.0;
+                        let wrapped = wrap_text(&line, wrap_w, scale);
+                        let row_lines: Vec<&str> = wrapped.lines().collect();
+                        if is_sel {
+                            let h = row_height(row_lines.len(), line_h)
+                                .min(230.0 - ty)
+                                .max(0.0);
+                            selection_row(ty, h);
+                        }
+                        for txt in row_lines {
                             if ty > 230.0 {
                                 break;
                             }
-                            let txt = l.to_string();
                             if txt.contains("{{") {
-                                render_text_with_icons(4.0, ty, &txt, color, scale);
+                                render_text_with_icons(MENU_TEXT_X, ty, txt, color, scale);
                             } else {
                                 unsafe {
                                     _3ds_top_queue_text(
-                                        4.0,
+                                        MENU_TEXT_X,
                                         ty,
                                         color,
                                         scale,
@@ -1569,7 +1614,7 @@ fn render_action_list(ctx: &RenderCtx, mut list_scroll: usize, content_y: f32) -
                 if end < n && ty < 230.0 {
                     unsafe {
                         _3ds_top_queue_text(
-                            4.0,
+                            MENU_TEXT_X,
                             ty,
                             COL_MED,
                             SCALE_BODY,

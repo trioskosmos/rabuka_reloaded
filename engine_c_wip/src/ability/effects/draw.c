@@ -166,13 +166,34 @@ static const char *draw_extra(const AbilityEffect *e, const char *k) {
     return NULL;
 }
 
-/* Collect all heart_colors extra values. */
-static int draw_heart_colors(const AbilityEffect *e, const char **out, int max) {
+/* Collect every heart colour named by the `heart_colors` extra.
+ * The vm decoder stores an ARRAY extra as ONE comma-joined row
+ * (vm.c decode_extra_value, RB_TAG_ARRAY arm), so a row's value is
+ * "heart03,heart04,heart05", not one row per colour. The old body
+ * counted ROWS, which read that single row as a single colour: the
+ * dedupe in rb_effect_select_heart_color then took its one-colour
+ * shortcut, parsed the CSV string to heart00, and emitted no prompt
+ * at all (measured on PL!N-pb1-034-N ability 959: set_heart_type
+ * applied heart00 with no preceding choice). Split each row on
+ * commas, mirroring rules.c's r_heart_colors/r_split. */
+static int draw_heart_colors(const AbilityEffect *e, char out[][24], int max) {
     int n = 0;
     if (!e) return 0;
-    for (int i = 0; i < e->n_extra && n < max; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], "heart_colors") && e->extra_v[i])
-            out[n++] = e->extra_v[i];
+    for (int i = 0; i < e->n_extra && n < max; i++) {
+        if (!e->extra_k[i] || strcmp(e->extra_k[i], "heart_colors") || !e->extra_v[i])
+            continue;
+        const char *p = e->extra_v[i];
+        while (*p && n < max) {
+            const char *comma = strchr(p, ',');
+            size_t len = comma ? (size_t)(comma - p) : strlen(p);
+            if (len >= 24) len = 23;
+            memcpy(out[n], p, len);
+            out[n][len] = 0;
+            n++;
+            if (!comma) break;
+            p = comma + 1;
+        }
+    }
     return n;
 }
 
@@ -652,8 +673,10 @@ int rb_execute_draw_wrapper(GameState *g, int actor, AbilityEffect *e, int host_
 
 void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host_cid) {
     if (!g || !e) return;
+    char heart_colors_buf[8][24];
     const char *heart_colors_arr[8];
-    int n_hc = draw_heart_colors(e, heart_colors_arr, 8);
+    int n_hc = draw_heart_colors(e, heart_colors_buf, 8);
+    for (int i = 0; i < n_hc; i++) heart_colors_arr[i] = heart_colors_buf[i];
     int has_heart_colors = n_hc > 0;
     /* Rust selection.rs:45 `effect.source_any()` reads the DECODED `source`
        FIELD, not an extras-table row. vm.c:728-739 is the only writer and it
@@ -689,6 +712,10 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     }
     /* Heart-color select: no source, no card_type, has heart_colors */
     if (!src && !ctype && has_heart_colors) {
+        if (rb_ability_debug_enabled())
+            fprintf(stderr, "[SELECT_HEART] n_colors=%d first=%s action=%s\n",
+                    n_hc, n_hc ? heart_colors_arr[0] : "(none)",
+                    e->action ? e->action : "(null)");
         int count = e->count >= 0 ? e->count : 1;
         rb_effect_select_heart_color(g, actor, count, heart_colors_arr, n_hc, e->target);
         return;

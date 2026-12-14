@@ -1,35 +1,39 @@
 #![no_std]
 
+//! Rabuka DS port library. Module map (one concern per file — start here
+//! when editing):
+//!
+//! - `ffi`     — declarations for the BlocksDS C shim (`nds_shim.c`).
+//! - `display` — top-screen text console (styled menus).
+//! - `board`   — bottom-screen graphical board on the touchscreen (tile
+//!   boxes/labels drawn from the shared
+//!   `rabuka_nitro_shared::board_snapshot`), mirroring the 3DS layout.
+//! - `input`   — pad polling over the shared DS/3DS edge detector.
+//! - `ui`      — `DsUi`, the engine `PlatformUi` adapter.
+//! - `jp_font_gen` — generated 8×8 Japanese glyph tiles (tools/
+//!   bake_ds_jp_font.py) for the board text layer; do not hand-edit.
+//! - `decks_baked` — generated deck table (tools/bake_deck_cards.py; the
+//!   24-deck menu prefix — do not hand-edit).
+//!
+//! The binary (`src/bin/rabuka_ds.rs`) is only init + panic + run.
+
 extern crate alloc;
 
 use alloc::alloc::handle_alloc_error;
 use core::alloc::{GlobalAlloc, Layout};
 
-// ── libnds FFI (BlocksDS via a tiny C shim). ─────────────────────
-pub mod ffi {
-    extern "C" {
-        pub fn nds_init();
-        pub fn nds_printf(fmt: *const u8, ...);
-        pub fn nds_print(text: *const u8);
-        pub fn nds_print_len(text: *const u8, len: i32);
-        pub fn nds_set_cursor(x: i32, y: i32);
-        pub fn nds_clear_line(row: i32);
-        pub fn nds_clear();
-        pub fn nds_wait_vblank();
-        pub fn nds_scan_keys();
-        pub fn nds_keys_held() -> i32;
-        pub fn nds_get_tick() -> u64;
-        pub fn nds_nocash_log(text: *const u8);
-        pub fn nds_set_backdrop_color(color: u16);
-        pub fn malloc(size: usize) -> *mut u8;
-        pub fn free(ptr: *mut u8);
-        pub fn realloc(ptr: *mut u8, size: usize) -> *mut u8;
-    }
-}
+pub mod ffi;
 
+pub mod board;
 pub mod decks_baked;
 pub mod display;
+pub mod fronts;
+pub mod i18n;
 pub mod input;
+pub mod link;
+pub mod jp_font_gen;
+pub mod names_en_gen;
+pub mod ui;
 
 // ── Allocator: BlocksDS picolibc malloc (stable, proper heap) ───
 struct PicolibcAlloc;

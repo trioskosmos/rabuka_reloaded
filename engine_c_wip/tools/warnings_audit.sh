@@ -54,8 +54,10 @@ for f in $SRC_LIST; do
 done
 
 # `file:line:col: warning: ... [-Wclass]` -> `file:line:-Wclass`
+# `sort | uniq`, not `sort -u`: System32\sort.exe shadows the MSYS sort when
+# this runs under a non-MSYS PATH and rejects `-u` (see Makefile check-suite-names).
 sed -n 's/^\([^:]*\):\([0-9][0-9]*\):[0-9][0-9]*: warning:.*\[-\(W[a-z0-9=-]*\)\]/\1:\2:-\3/p' \
-    "$LOG" | sort -u > "$TMP/found.txt"
+    "$LOG" | sort | uniq > "$TMP/found.txt"
 
 FOUND=$(wc -l < "$TMP/found.txt" | tr -d ' ')
 PINCOUNT=0

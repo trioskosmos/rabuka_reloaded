@@ -2,6 +2,8 @@
 // Play state machine (Phase C): the Step::Play handler, moved from the former
 // inline bin handler. PlayState replaces the old 32-field tuple.
 
+pub(crate) mod anim;
+mod baton;
 mod action_list;
 mod input;
 mod overlays;
@@ -54,6 +56,8 @@ pub struct PlayState {
     pub is_host: bool,
     pub waiting_for_opponent: bool,
     pub overlay: Overlay,
+    /// Active bottom-screen baton sheet (paired with Overlay::BatonPicker).
+    pub baton_picker: Option<baton::BatonPicker>,
     pub pending_client_action: Option<Vec<u8>>,
     pub last_client_action_seq: u32,
     pub next_action_seq: u32,
@@ -197,6 +201,7 @@ pub fn play_step(p: PlayState, keys: u32) -> Step {
         is_host,
         mut waiting_for_opponent,
         mut overlay,
+        mut baton_picker,
         mut pending_client_action,
         mut last_client_action_seq,
         mut next_action_seq,
@@ -303,7 +308,7 @@ pub fn play_step(p: PlayState, keys: u32) -> Step {
         quit_to_menu,
     );
     if out.quit_to_menu {
-        return Step::Setup(cards, (*decks).clone(), SetupPhase::PickMode(0), true);
+        return Step::Setup(cards, decks.clone(), SetupPhase::PickMode(0), true);
     }
     cur = out.cur;
     detail_mode = out.detail_mode;
@@ -328,6 +333,44 @@ pub fn play_step(p: PlayState, keys: u32) -> Step {
     dbg_rx_bytes = out.dbg_rx_bytes;
     dirty = out.dirty;
     redraw = out.redraw;
+    // Bottom-screen baton picker. Overlay::BatonPicker is an input gate:
+    // handle_input has already skipped its normal keys/touch this frame.
+    let mut picker_just_opened = false;
+    if overlay == Overlay::BatonPicker {
+        if baton_picker.is_none() {
+            baton_picker = baton::maybe_open(&gs, &acts_cache, viewing_card);
+            picker_just_opened = baton_picker.is_some();
+            if baton_picker.is_none() {
+                overlay = Overlay::None;
+            }
+        }
+        if let (Some(pk), false) = (baton_picker.as_mut(), picker_just_opened) {
+            let executed = baton::handle_input(
+                pk,
+                &mut gs,
+                &acts_cache,
+                keys,
+                is_multiplayer,
+                is_host,
+                &mut waiting_for_opponent,
+                &mut pending_client_action,
+                &mut next_action_seq,
+                &mut dirty,
+                &mut redraw,
+            );
+            if executed {
+                overlay = Overlay::None;
+            }
+        }
+    }
+    if overlay != Overlay::BatonPicker && baton_picker.is_some() {
+        baton_picker = None;
+        unsafe {
+            _3ds_bot_queue_set_overlay(0);
+        }
+        redraw = true;
+    }
+
     // display_pos is only meaningful when the render guard below doesn't
     // recompute it from the freshly rebuilt display_order.
     if !(dirty || redraw) {
@@ -715,6 +758,17 @@ pub fn play_step(p: PlayState, keys: u32) -> Step {
         text_page = new_text_page;
         list_scroll = new_list_scroll;
 
+        // Baton sheet paints last: top becomes context-only, bottom overlays
+        // the C-owned board through the OP_CARD-enabled bottom queue.
+        if let (Some(pk), Some(cur_player)) = (baton_picker.as_ref(), Some(ap)) {
+            baton::render_top_context(&gs, cur_player, pk, atlas);
+            baton::render_sheet(&gs, cur_player, pk, atlas);
+        } else {
+            unsafe {
+                _3ds_bot_queue_set_overlay(0);
+            }
+        }
+
         // Multiplayer debug overlay (last thing drawn, never cleared)
         if zone_viewer.is_none() && is_multiplayer {
             let my_id = if is_host { 0 } else { 1 };
@@ -830,6 +884,7 @@ pub fn play_step(p: PlayState, keys: u32) -> Step {
         is_host,
         waiting_for_opponent,
         overlay,
+        baton_picker,
         pending_client_action,
         last_client_action_seq,
         next_action_seq,

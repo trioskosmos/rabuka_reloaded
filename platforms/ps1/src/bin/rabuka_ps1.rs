@@ -16,6 +16,7 @@ use rabuka_ps1::input::{Button, Input};
 struct Ps1Ui<'a> {
     display: &'a mut Display,
     input: &'a mut Input,
+    lang: platform_ui::Lang,
 }
 
 impl<'a> platform_ui::PlatformUi for Ps1Ui<'a> {
@@ -49,12 +50,18 @@ impl<'a> platform_ui::PlatformUi for Ps1Ui<'a> {
     fn wait_vblank(&mut self) {
         self.display.wait();
     }
+    fn ui_lang(&self) -> platform_ui::Lang {
+        self.lang
+    }
+    fn set_ui_lang(&mut self, lang: platform_ui::Lang) {
+        self.lang = lang;
+    }
 }
 
-// The full card database (532KB) cannot live in RAM next to ~1.8MB of code/data.
-// The engine bakes a compact per-deck blob for each deck (15KB total for all 9);
-// load_two_decks() decodes only the two selected decks' cards, so RAM holds only
-// the cards actually in play. No CD read, no 532KB buffer, no baked subset.
+// The full card database (711 KiB) cannot live in RAM next to ~1.8MB of
+// code/data. The engine bakes one shared u16 index table for every deck (74 KiB
+// for all 1,267); load_two_decks() decodes only the two selected decks' cards
+// out of the CARD_BLOB, so RAM holds only the cards actually in play.
 fn load_deck_cards(
     decks: &[rabuka_ps1::decks_baked::DeckInfo],
     idx1: usize,
@@ -73,11 +80,12 @@ fn main() {
     let decks = DECKS;
     let names: Vec<&str> = decks.iter().map(|d| d.name).collect();
 
-    let ui = Ps1Ui {
+    let mut ui = Ps1Ui {
         display: &mut display,
         input: &mut input,
+        lang: platform_ui::Lang::Japanese,
     };
-    platform_ui::run_embedded_game(ui, &names, |i| decks[i].cards, |a, b| {
+    platform_ui::run_embedded_game(&mut ui, &names, |i| decks[i].cards, |a, b| {
         load_deck_cards(decks, a, b)
     });
 

@@ -7,9 +7,9 @@ exit /b
 #>
 
 param(
-    [int]$IntervalMinutes = 10,
+    [int]$IntervalMinutes = 15,
     [string]$WindowTitle = "",
-    [string]$Message = "continue auditing. actually read the rules and abilties. properly audit and actually do the work."
+    [string]$Message = "continue experimenting, either with the current deck or picking a random deck to experiment with new cards. use these experiments to help improve the bots. actually think and look for things to do, there is no way you are anywhere near done. think big picture: what are they missing? what are they doing poorly? how would you work out what else needs to be done?"
 )
 
 Add-Type -AssemblyName System.Windows.Forms

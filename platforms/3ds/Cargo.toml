@@ -4,17 +4,25 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-rabuka_engine = { path = "../../engine", default-features = false, features = ["bytecode_abilities", "rmp-serde", "serde_support"] }
-serde = { version = "=1.0.228", default-features = false, features = ["alloc", "rc"] }
-serde_json = "1.0"
+rabuka_engine = { path = "../../engine", default-features = false, features = ["bytecode_abilities", "rmp-serde", "serde_support", "neural", "compact_card_data"] }
+# Shared DS/3DS front-end logic (profile, card-number folding, blob deck
+# loading, button edge detection). See platforms/nitro_shared.
+rabuka_nitro_shared = { path = "../nitro_shared", default-features = false }
+# serde itself comes via the engine's serde_support feature (no direct
+# serde:: usage in this crate); serde_json is used directly (i18n/atlas).
+serde_json = { version = "=1.0.99", default-features = false, features = ["alloc"] }
 rmp-serde = "1.3.1"
 # Local stub: satisfies cargo-3ds's ctru_sys unit-graph probe so it stops
 # warning. Never linked; rabuka_3ds links libctru directly via its own FFI shim.
 ctru-sys = { path = "ctru-sys" }
 
+# NOTE on profiles: this crate is the build root for `cargo 3ds build`, so
+# engine/nitro [profile.*] tables do NOT apply here. build_3ds.bat sets
+# the release knobs it wants via env (LTO off, codegen-units=16).
+
 [features]
 default = []
-3ds = ["rabuka_engine/3ds"]
+3ds = ["rabuka_engine/3ds", "rabuka_nitro_shared/p3ds"]
 
 [[bin]]
 name = "rabuka_3ds"

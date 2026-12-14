@@ -3,6 +3,7 @@ pub mod ffi;
 pub mod i18n;
 pub mod lang;
 pub mod net;
+pub mod nitro_ui;
 pub mod pc_transport;
 pub mod setup;
 pub mod steps;

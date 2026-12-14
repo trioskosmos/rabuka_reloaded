@@ -57,11 +57,7 @@ pub fn execute_received_action(gs: &mut GameState, sync: &uds::ActionSync) {
             Some(sync.card_indices.iter().copied().collect())
         },
         stage_area,
-        if sync.use_baton_touch {
-            Some(true)
-        } else {
-            None
-        },
+        sync.use_baton_touch,
         sync.ability_index.map(|x| x as usize),
     );
     gs.reset_loop_detection();
@@ -133,7 +129,7 @@ pub fn route_authoritative_action(
                 .unwrap_or_default()
                 .to_vec(),
             stage_area,
-            use_baton_touch: p.as_ref().and_then(|x| x.use_baton_touch).unwrap_or(false),
+            use_baton_touch: p.as_ref().and_then(|x| x.use_baton_touch),
             ability_index: p.as_ref().and_then(|x| x.ability_index).map(|x| x as u16),
             action_seq: *next_action_seq,
             player_id: my_id as u8,

@@ -80,12 +80,9 @@ impl CardAtlas {
         let mut pairs: Vec<(String, usize)> = Vec::new();
         pairs.try_reserve(n).ok()?;
         for (i, c) in cards.iter().enumerate() {
-            let norm = c
-                .card_no
-                .replace('\u{FF0B}', "+")
-                .replace('\u{FF0D}', "-")
-                .replace('\u{30FC}', "-")
-                .to_uppercase();
+            // Shared DS/3DS fold (superset of the old inline replaces):
+            // fullwidth→ASCII, ー→-, upper-case.
+            let norm = rabuka_nitro_shared::normalize_card_no(&c.card_no);
             pairs.push((norm, i));
         }
         pairs.sort_by(|a, b| a.0.cmp(&b.0));

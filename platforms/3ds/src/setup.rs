@@ -13,7 +13,7 @@ use rabuka_engine::card_loader::CardLoader;
 use rabuka_engine::deck_builder::DeckBuilder;
 use rabuka_engine::deck_parser::{DeckEntry, DeckList, DeckParser};
 use rabuka_engine::game_setup;
-use rabuka_engine::game_state::GameState;
+use rabuka_engine::game_state::{GameState, Phase, TurnPhase};
 use rabuka_engine::player::Player;
 
 use crate::dprintln;
@@ -31,6 +31,81 @@ use crate::ui::grid::{card_grid_input, render_card_detail, render_card_grid, Gri
 use crate::ui::hint::render_hint_bar_bot;
 use crate::ui::text::{SCALE_BODY, SCALE_LARGE, SCALE_SMALL};
 use crate::util::{base64_decode, looks_like_b64, ticks_to_ms};
+
+const MODE_ROWS: [&str; 6] = [
+    "VS AI",
+    "Sandbox",
+    "QR Scan",
+    "Local MP",
+    "PC Multiplayer",
+    "Scenario Debug",
+];
+
+/// Shared top-screen dashboard for static setup screens. Deliberately avoids
+/// inline texticons: the 3DS text parser is for ability text, not menu chrome.
+/// Button prompts are plain letters — no badge textures.
+fn render_top_menu(title: &str, subtitle: &str, selected: &str, hint: &str) {
+    unsafe {
+        _3ds_preload_card(b"icon_lltcg-back.png.t3x\0".as_ptr());
+        _3ds_top_clear();
+        _3ds_top_queue_rect(0.0, 0.0, 400.0, 240.0, COL_TOP_BG);
+        _3ds_top_queue_rect(0.0, 0.0, 400.0, 34.0, COL_PANEL);
+        _3ds_top_queue_rect(0.0, 34.0, 400.0, 2.0, COL_GOLD);
+        _3ds_top_queue_text(
+            12.0,
+            5.0,
+            COL_GOLD,
+            SCALE_LARGE,
+            format!("{}\0", title).as_ptr(),
+        );
+        _3ds_top_queue_text(
+            12.0,
+            44.0,
+            COL_MED,
+            SCALE_SMALL,
+            format!("{}\0", subtitle).as_ptr(),
+        );
+        // Card back starts below the header rule and stays clear of the panel.
+        _3ds_top_queue_card_selected(
+            b"icon_lltcg-back.png.t3x\0".as_ptr(),
+            0,
+            282.0,
+            42.0,
+            100.0,
+            128.0,
+        );
+        _3ds_top_queue_rect(12.0, 82.0, 260.0, 78.0, COL_PANEL);
+        _3ds_top_queue_rect(12.0, 82.0, 260.0, 2.0, COL_HIGHLIGHT);
+        _3ds_top_queue_text(
+            22.0,
+            88.0,
+            COL_LIGHT,
+            SCALE_SMALL,
+            format!("{}\0", tl("NOW SELECTING")).as_ptr(),
+        );
+        _3ds_top_queue_text(
+            22.0,
+            112.0,
+            COL_GOLD,
+            SCALE_LARGE,
+            format!("{}\0", selected).as_ptr(),
+        );
+        // Plain single-line hint, as it was originally. No badges, no letter
+        // glyphs — just the control summary in one place.
+        _3ds_top_queue_rect(12.0, 176.0, 370.0, 34.0, COL_PANEL);
+        _3ds_top_queue_text(
+            20.0,
+            183.0,
+            COL_MED,
+            SCALE_SMALL,
+            format!("{}\0", hint).as_ptr(),
+        );
+    }
+}
+
+fn mode_option_label(i: usize) -> String {
+    tl(MODE_ROWS[i])
+}
 
 /// On-device test suite — runs QA checks in limited 3DS memory.
 /// Accessed via "Run Tests" menu. Each test returns a result line.
@@ -78,56 +153,58 @@ fn run_on_device_tests(cards: Arc<Vec<Card>>, decks: Vec<DeckList>) -> Vec<Strin
 
 fn pick_mode(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     n: usize,
     was_dirty: bool,
     cur: usize,
 ) -> Step {
     unsafe {
-        let cur = cur.min(4);
+        let cur = cur.min(MODE_ROWS.len() - 1);
         if was_dirty {
-                _3ds_bot_clear();
-                _3ds_bot_queue_rect(0.0, 0.0, 320.0, 240.0, COL_TOP_BG);
-                _3ds_bot_queue_text(
-                    90.0,
-                    8.0,
-                    COL_GOLD,
-                    SCALE_BODY,
-                    format!("{}\0", tl("SELECT MODE")).as_ptr(),
-                );
-                for (i, m) in ["VS AI", "Sandbox", "QR Scan", "Local MP", "PC Multiplayer"]
-                    .iter()
-                    .enumerate()
-                {
-                    let y = 40.0 + i as f32 * 38.0;
-                    let bg = if i == cur { COL_SEL } else { COL_DIM };
-                    _3ds_bot_queue_rect(10.0, y, 300.0, 36.0, bg);
-                    if i == cur {
-                        _3ds_bot_queue_rect(10.0, y, 300.0, 36.0, COL_HIGHLIGHT);
-                    }
-                    let color = if i == cur { COL_GOLD } else { COL_LIGHT };
-                    let label = tl(m);
-                    _3ds_bot_queue_text(
-                        20.0,
-                        y + 6.0,
-                        color,
-                        0.6f32,
-                        format!("{}\0", label).as_ptr(),
-                    );
+            render_top_menu(
+                &tl("SELECT MODE"),
+                &tl("CHOOSE YOUR STAGE"),
+                &mode_option_label(cur),
+                &tl("UP/DOWN=move  A/TOUCH=start  B=quit"),
+            );
+            _3ds_bot_clear();
+            _3ds_bot_queue_rect(0.0, 0.0, 320.0, 240.0, COL_TOP_BG);
+            _3ds_bot_queue_rect(0.0, 0.0, 320.0, 30.0, COL_PANEL);
+            _3ds_bot_queue_text(
+                10.0,
+                6.0,
+                COL_GOLD,
+                SCALE_BODY,
+                format!("{}\0", tl("SELECT MODE")).as_ptr(),
+            );
+            for (i, _) in MODE_ROWS.iter().enumerate() {
+                let y = 34.0 + i as f32 * 32.0;
+                let bg = if i == cur { COL_SEL } else { COL_DIM };
+                _3ds_bot_queue_rect(10.0, y, 300.0, 30.0, bg);
+                if i == cur {
+                    _3ds_bot_queue_rect(10.0, y, 300.0, 30.0, COL_HIGHLIGHT);
+                    _3ds_bot_queue_rect(10.0, y, 3.0, 30.0, COL_GOLD);
                 }
-                // Bottom hint bar (touch + buttons)
+                let color = if i == cur { COL_GOLD } else { COL_LIGHT };
+                let label = mode_option_label(i);
                 _3ds_bot_queue_text(
-                    4.0,
-                    224.0,
-                    COL_MED,
-                    0.5f32,
-                    format!(
-                        "{}\0",
-                        tl("Touch=tap  UP/DOWN=move  R=lang/言語  L=help  B=quit")
-                    )
-                    .as_ptr(),
+                    16.0,
+                    y + 4.0,
+                    color,
+                    0.56f32,
+                    format!("{}\0", label).as_ptr(),
                 );
+                _3ds_bot_queue_text(
+                    292.0,
+                    y + 4.0,
+                    if i == cur { COL_GOLD } else { COL_MED },
+                    SCALE_SMALL,
+                    b">\0".as_ptr(),
+                );
+            }
+            // Button prompts live on the top screen only. The touch screen
+            // stays a clean selection surface instead of duplicating chrome.
         }
         // Touch input: tapping a row selects + activates it (like pressing A).
         let mut t_x: u32 = 0;
@@ -137,9 +214,9 @@ fn pick_mode(
         let mut tapped: Option<usize> = None;
         if touch_press {
             if t_x >= 10 && t_x <= 310 {
-                for i in 0..5usize {
-                    let ry = 40u32 + (i as u32) * 38;
-                    if t_y >= ry && t_y <= ry + 36 {
+                for i in 0..6usize {
+                    let ry = 34u32 + (i as u32) * 32;
+                    if t_y >= ry && t_y <= ry + 30 {
                         tapped = Some(i);
                         break;
                     }
@@ -162,7 +239,7 @@ fn pick_mode(
                 SetupPhase::PickMode(cur - 1),
                 true,
             )
-        } else if keys & 0x00000080 != 0 && cur + 1 < 5 {
+        } else if keys & 0x00000080 != 0 && cur + 1 < 6 {
             Step::Setup(
                 cards.clone(),
                 decks.clone(),
@@ -206,6 +283,13 @@ fn pick_mode(
                     SetupPhase::MultiplayerPcPickMode(0),
                     true,
                 )
+            } else if tap_cur == 5 {
+                Step::Setup(
+                    cards.clone(),
+                    decks.clone(),
+                    SetupPhase::ScenarioPick(0),
+                    true,
+                )
             } else if n == 0 {
                 Step::Done(Err("No decks!".into()))
             } else {
@@ -229,7 +313,7 @@ fn pick_mode(
 
 fn pick_deck(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     n: usize,
     was_dirty: bool,
@@ -262,23 +346,20 @@ fn pick_deck(
                         .as_ptr(),
                     );
                 }
-                // Top screen: just the selected deck's name. A full card-image
-                // live preview was removed — loading every deck's atlases on
-                // selection is a perf hit (SD atlas I/O); the X button opens the
-                // scrollable DeckViewer with detail screens instead.
-                unsafe {
-                    _3ds_top_clear();
-                    if cur < n {
-                        _3ds_top_queue_rect(0.0, 0.0, 400.0, 240.0, COL_TOP_BG);
-                        _3ds_top_queue_text(
-                            4.0,
-                            4.0,
-                            COL_GOLD,
-                            SCALE_BODY,
-                            format!("{}\0", decks[cur].name).as_ptr(),
-                        );
-                    }
-                }
+                // Top screen: selected deck context only. No per-deck image
+                // preview here (SD atlas I/O was the old perf hit); X opens
+                // DeckViewer for the full card list.
+                let selected = if cur < n {
+                    decks[cur].name.clone()
+                } else {
+                    tl("Not available")
+                };
+                render_top_menu(
+                    &label,
+                    &format!("DECK {}/{}", cur.saturating_add(1), n.max(1)),
+                    &selected,
+                    &tl("X=preview  A=confirm  B=back  UP/DOWN=select"),
+                );
                 // Show 6 decks max: 240px screen - 30px title - 20px help = 190px
                 // 190 / 6 = ~32px per row at 0.70 scale (~21px glyph)
                 let start = cur.saturating_sub(3).min(n.saturating_sub(6));
@@ -433,7 +514,7 @@ fn pick_deck(
 
 fn multiplayer_deck(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     n: usize,
     was_dirty: bool,
@@ -562,7 +643,7 @@ fn multiplayer_deck(
 
 fn pick_deck2(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     n: usize,
     was_dirty: bool,
@@ -745,7 +826,7 @@ fn prewarm_game_atlases(gs: &GameState, atlas: &CardAtlas) {
 
 fn loading(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     p1_idx: usize,
     p2_idx: usize,
     vs_ai: bool,
@@ -815,13 +896,14 @@ fn loading(
                     is_host: false,
                     waiting_for_opponent: false,
                     overlay: Overlay::None,
+                    baton_picker: None,
                     pending_client_action: None,
                     last_client_action_seq: 0,
                     next_action_seq: 1,
                     dbg_tx_bytes: 0,
                     dbg_rx_bytes: 0,
                     cards: cards.clone(),
-                    decks: Arc::new(decks.clone()),
+                    decks: decks.clone(),
                 })
             }
             Err(e) => Step::Done(Err(e)),
@@ -829,9 +911,9 @@ fn loading(
     }
 }
 
-fn testing(cards: &Arc<Vec<Card>>, decks: &Vec<DeckList>, keys: u32) -> Step {
+fn testing(cards: &Arc<Vec<Card>>, decks: &Arc<Vec<DeckList>>, keys: u32) -> Step {
     {
-        let results = run_on_device_tests(cards.clone(), decks.clone());
+        let results = run_on_device_tests(cards.clone(), (**decks).clone());
         unsafe {
             _3ds_bot_clear();
             _3ds_bot_queue_rect(0.0, 0.0, 320.0, 240.0, COL_TOP_BG);
@@ -861,9 +943,169 @@ fn testing(cards: &Arc<Vec<Card>>, decks: &Vec<DeckList>, keys: u32) -> Step {
     }
 }
 
+/// Deterministic UI scenarios. These build a real GameState through the same
+/// engine path as a normal match, then arrange a specific board so the sheet
+/// under test is reachable in one tap. Save states in the emulator freeze at
+/// the resulting Play step, which makes A/B comparisons cheap.
+fn scenario_pick(
+    cards: &Arc<Vec<Card>>,
+    decks: &Arc<Vec<DeckList>>,
+    keys: u32,
+    _cur: usize,
+) -> Step {
+    let scenarios: [&str; 1] = ["DUO Baton (3+6)"];
+    render_top_menu(
+        &tl("Scenario Debug"),
+        &tl("DETERMINISTIC GAME STATE"),
+        &tl("DUO Baton (3+6)"),
+        &tl("A=run  B/START=back"),
+    );
+    unsafe {
+        _3ds_bot_clear();
+        _3ds_bot_queue_rect(0.0, 0.0, 320.0, 240.0, COL_TOP_BG);
+        _3ds_bot_queue_rect(0.0, 0.0, 320.0, 32.0, COL_PANEL);
+        _3ds_bot_queue_text(
+            10.0,
+            6.0,
+            COL_GOLD,
+            SCALE_BODY,
+            format!("{}\0", tl("Scenario Debug")).as_ptr(),
+        );
+        for (i, label) in scenarios.iter().enumerate() {
+            let y = 48.0 + i as f32 * 44.0;
+            _3ds_bot_queue_rect(10.0, y, 300.0, 38.0, COL_HIGHLIGHT);
+            _3ds_bot_queue_text(
+                20.0,
+                y + 9.0,
+                COL_LIGHT,
+                SCALE_BODY,
+                format!("{}\0", tl(label)).as_ptr(),
+            );
+        }
+        render_hint_bar_bot(&tl("A=run  B/START=back"));
+    }
+    let touch_run = keys & 0x00100000 != 0
+        && unsafe {
+            let mut tx = 0u32;
+            let mut ty = 0u32;
+            _3ds_touch_read(&mut tx, &mut ty);
+            (10..310).contains(&tx) && (48..86).contains(&ty)
+        };
+    if keys & 0x00000001 != 0 || touch_run {
+        scenario_duo(cards, decks)
+    } else if keys & (0x00000002 | 0x00000008) != 0 {
+        Step::Setup(cards.clone(), decks.clone(), SetupPhase::PickMode(5), true)
+    } else {
+        Step::Setup(cards.clone(), decks.clone(), SetupPhase::ScenarioPick(0), false)
+    }
+}
+
+/// Turn 3 / Main phase, p1 active, three baton-able stage members, 15 energy,
+/// and the DUO card in hand. Costs 2/17/11 give three affordable pairs and
+/// three affordable singles, so the picker shows the full 3+6 layout.
+fn scenario_duo(cards: &Arc<Vec<Card>>, decks: &Arc<Vec<DeckList>>) -> Step {
+    let r = (|| -> Result<(GameState, Arc<CardAtlas>), String> {
+        let mut cards_vec = (**cards).clone();
+        CardLoader::attach_abilities(&mut cards_vec);
+        let mut db = Arc::new(CardDatabase::load_or_create(cards_vec));
+        let nums = DeckParser::deck_list_to_card_numbers(&decks[0]);
+        let mut pd1 = DeckBuilder::build_deck_from_database(&mut db, nums.clone())
+            .map_err(|e| format!("Deck1: {}", e))?;
+        let mut pd2 = DeckBuilder::build_deck_from_database(&mut db, nums)
+            .map_err(|e| format!("Deck2: {}", e))?;
+        DeckBuilder::add_default_energy_cards_from_database(&mut pd1, &mut db).ok();
+        DeckBuilder::add_default_energy_cards_from_database(&mut pd2, &mut db).ok();
+        let mut p1 = Player::new("p1".into(), "P1".into(), true);
+        p1.set_main_deck(pd1.main_deck.clone());
+        p1.set_energy_deck(pd1.energy_deck.clone());
+        let mut p2 = Player::new("p2".into(), "P2".into(), false);
+        p2.set_main_deck(pd2.main_deck);
+        p2.set_energy_deck(pd2.energy_deck);
+        let mut gs = GameState::new(p1, p2, db);
+        game_setup::setup_game(&mut gs);
+
+        let copy = |db: &mut Arc<CardDatabase>, no: &str| -> Result<i16, String> {
+            let tid = db
+                .get_card_id(no)
+                .ok_or_else(|| format!("scenario card missing: {}", no))?;
+            Ok(Arc::make_mut(db).create_copy(tid))
+        };
+        let duo = copy(&mut gs.card_database, "PL!S-pb2-000-DUO")?;
+        let left = copy(&mut gs.card_database, "PL!-bp6-001-P")?;
+        let center = copy(&mut gs.card_database, "PL!S-bp6-002-P")?;
+        let right = copy(&mut gs.card_database, "PL!S-bp2-006-P")?;
+
+        gs.ability_queue.clear();
+        gs.current_phase = Phase::Main;
+        gs.current_turn_phase = TurnPhase::FirstAttackerNormal;
+        gs.turn_number = 3;
+        {
+            let p = &mut gs.player1;
+            p.stage.stage = [left, center, right];
+            p.stage.under_cards = Default::default();
+            p.deployed_this_turn.clear();
+            p.hand.cards.clear();
+            p.hand.cards.push(duo);
+            for &cid in pd1.main_deck.iter().take(4) {
+                p.hand.cards.push(cid);
+            }
+            p.energy_zone.set_active_count(15);
+        }
+        gs.rule_log
+            .push("[SCENARIO] DUO baton: 3 singles + 6 doubles".to_string());
+        let atlas = CardAtlas::shared();
+        prewarm_game_atlases(&gs, &atlas);
+        Ok((gs, atlas))
+    })();
+    match r {
+        Ok((gs, atlas)) => {
+            unsafe {
+                _3ds_board_enable(true);
+            }
+            Step::Play(PlayState {
+                gs,
+                cur: 0,
+                acts_cache: Vec::new(),
+                dirty: true,
+                redraw: true,
+                atlas,
+                vs_ai: false,
+                ai_vs_ai: false,
+                detail_mode: false,
+                choice_subview: false,
+                choice_hint_detail: false,
+                text_page: 0,
+                choice_grid_offset: 0,
+                list_scroll: 0,
+                detail_scroll_y: 0.0,
+                hand_offset: 0,
+                hand_offset_p2: 0,
+                touch_tap_count: 0,
+                viewing_card: None,
+                zone_viewer: None,
+                zone_viewer_offset: 0,
+                was_touching: false,
+                is_multiplayer: false,
+                is_host: false,
+                waiting_for_opponent: false,
+                overlay: Overlay::None,
+                baton_picker: None,
+                pending_client_action: None,
+                last_client_action_seq: 0,
+                next_action_seq: 1,
+                dbg_tx_bytes: 0,
+                dbg_rx_bytes: 0,
+                cards: cards.clone(),
+                decks: decks.clone(),
+            })
+        }
+        Err(e) => Step::Done(Err(e)),
+    }
+}
+
 fn qr_scan(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     was_dirty: bool,
     ctx: usize,
@@ -1031,7 +1273,7 @@ fn qr_scan(
 
 fn qr_result(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     was_dirty: bool,
     cards_read: Vec<String>,
@@ -1112,12 +1354,14 @@ fn qr_result(
                 name: "QR Scanned".to_string(),
                 entries,
             };
-            let mut new_decks = decks.clone();
+            // QR adds one deck, so this is the one place the list is really
+            // copied — build a fresh Arc rather than mutating the shared one.
+            let mut new_decks = (**decks).clone();
             new_decks.push(qr_deck);
             unsafe {
                 _3ds_clear_both();
             }
-            Step::Setup(cards.clone(), new_decks, SetupPhase::PickMode(0), true)
+            Step::Setup(cards.clone(), Arc::new(new_decks), SetupPhase::PickMode(0), true)
         } else {
             Step::Setup(
                 cards.clone(),
@@ -1131,7 +1375,7 @@ fn qr_result(
 
 fn qr_not_deck(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     was_dirty: bool,
     scanned_text: String,
@@ -1187,7 +1431,7 @@ fn qr_not_deck(
 
 fn deck_viewer(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     was_dirty: bool,
     card_ids: &Vec<i16>,
@@ -1287,7 +1531,7 @@ fn deck_viewer(
 
 fn control_guide(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     was_dirty: bool,
     page: usize,
@@ -1403,7 +1647,7 @@ fn control_guide(
 
 fn multiplayer_pc_pick_mode(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     was_dirty: bool,
     cur: usize,
@@ -1464,7 +1708,7 @@ fn multiplayer_pc_pick_mode(
 
 fn multiplayer_pc_host_wait(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     was_dirty: bool,
     p1_idx: usize,
@@ -1551,7 +1795,7 @@ fn multiplayer_pc_host_wait(
 
 fn multiplayer_pc_client_connect(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     was_dirty: bool,
     p1_idx: usize,
@@ -1639,7 +1883,7 @@ fn multiplayer_pc_client_connect(
 
 fn multiplayer_pick_role(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     was_dirty: bool,
     deck_idx: usize,
@@ -1778,7 +2022,7 @@ fn multiplayer_pick_role(
 
 fn multiplayer_host_wait(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     was_dirty: bool,
     p1_idx: usize,
@@ -1873,7 +2117,7 @@ fn multiplayer_host_wait(
 
 fn multiplayer_client_scan(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     was_dirty: bool,
     p1_idx: usize,
@@ -1947,7 +2191,7 @@ fn multiplayer_client_scan(
 
 fn multiplayer_client_host_select(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     keys: u32,
     p1_idx: usize,
     hosts: &Vec<u16>,
@@ -2068,7 +2312,7 @@ fn multiplayer_client_host_select(
 
 fn multiplayer_sync_deck(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     was_dirty: bool,
     p1_idx: usize,
     p2_idx: usize,
@@ -2180,7 +2424,7 @@ fn multiplayer_sync_deck(
 
 fn multiplayer_loading(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     p1_idx: usize,
     p2_idx: usize,
     is_host: bool,
@@ -2252,13 +2496,16 @@ fn multiplayer_loading(
                 .map_err(|e| format!("Deck: {}", e))?;
             let mut pd2 = DeckBuilder::build_deck_from_database(&mut db, nums2)
                 .map_err(|e| format!("Deck: {}", e))?;
+            // Canonical order (build_match_state): default energy cards
+            // join BEFORE the seeded shuffle, or host/guest RNG streams
+            // and energy-deck orders diverge from the first draw.
+            DeckBuilder::add_default_energy_cards_from_database(&mut pd1, &mut db).ok();
+            DeckBuilder::add_default_energy_cards_from_database(&mut pd2, &mut db).ok();
             rabuka_engine::rng::seed(seed as u32);
             pd1.shuffle_main_deck();
             pd1.shuffle_energy_deck();
             pd2.shuffle_main_deck();
             pd2.shuffle_energy_deck();
-            DeckBuilder::add_default_energy_cards_from_database(&mut pd1, &mut db).ok();
-            DeckBuilder::add_default_energy_cards_from_database(&mut pd2, &mut db).ok();
             let mut p1 = Player::new("p1".into(), "P1".into(), true);
             p1.set_main_deck(pd1.main_deck);
             p1.set_energy_deck(pd1.energy_deck);
@@ -2310,13 +2557,14 @@ fn multiplayer_loading(
                     is_host,
                     waiting_for_opponent: !is_host,
                     overlay: Overlay::None,
+                    baton_picker: None,
                     pending_client_action: None,
                     last_client_action_seq: 0,
                     next_action_seq: 1,
                     dbg_tx_bytes: 0,
                     dbg_rx_bytes: 0,
                     cards: cards.clone(),
-                    decks: Arc::new(decks.clone()),
+                    decks: decks.clone(),
                 })
             }
             Err(e) => Step::Done(Err(e)),
@@ -2327,7 +2575,7 @@ fn multiplayer_loading(
 /// PC Multiplayer (Direct LAN) — Sync deck templates (both host and client)
 fn multiplayer_pc_sync_deck(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     was_dirty: bool,
     p1_idx: usize,
     p2_idx: usize,
@@ -2402,7 +2650,7 @@ fn multiplayer_pc_sync_deck(
 /// PC Multiplayer — Load game state from deck sync (same as UDS loading)
 fn multiplayer_pc_loading(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     p1_idx: usize,
     p2_idx: usize,
     is_host: bool,
@@ -2449,11 +2697,12 @@ fn multiplayer_pc_loading(
         let nums2 = if p1_idx == p2_idx { nums1.clone() } else { DeckParser::deck_list_to_card_numbers(&decks[p2_idx]) };
         let mut pd1 = DeckBuilder::build_deck_from_database(&mut db, nums1).map_err(|e| format!("Deck: {}", e))?;
         let mut pd2 = DeckBuilder::build_deck_from_database(&mut db, nums2).map_err(|e| format!("Deck: {}", e))?;
+        // Canonical order (build_match_state): defaults before shuffle.
+        DeckBuilder::add_default_energy_cards_from_database(&mut pd1, &mut db).ok();
+        DeckBuilder::add_default_energy_cards_from_database(&mut pd2, &mut db).ok();
         rabuka_engine::rng::seed(seed as u32);
         pd1.shuffle_main_deck(); pd1.shuffle_energy_deck();
         pd2.shuffle_main_deck(); pd2.shuffle_energy_deck();
-        DeckBuilder::add_default_energy_cards_from_database(&mut pd1, &mut db).ok();
-        DeckBuilder::add_default_energy_cards_from_database(&mut pd2, &mut db).ok();
         let mut p1 = Player::new("p1".into(), "P1".into(), true);
         p1.set_main_deck(pd1.main_deck); p1.set_energy_deck(pd1.energy_deck);
         let mut p2 = Player::new("p2".into(), "P2".into(), false);
@@ -2497,13 +2746,14 @@ fn multiplayer_pc_loading(
                 is_host,
                 waiting_for_opponent: !is_host,
                 overlay: Overlay::None,
+                baton_picker: None,
                 pending_client_action: None,
                 last_client_action_seq: 0,
                 next_action_seq: 1,
                 dbg_tx_bytes: 0,
                 dbg_rx_bytes: 0,
                 cards: cards.clone(),
-                decks: Arc::new(decks.clone()),
+                decks: decks.clone(),
             })
         }
         Err(e) => Step::Done(Err(e)),
@@ -2513,7 +2763,7 @@ fn multiplayer_pc_loading(
 /// Route one setup frame to the handler for the active SetupPhase.
 pub fn setup_step(
     cards: &Arc<Vec<Card>>,
-    decks: &Vec<DeckList>,
+    decks: &Arc<Vec<DeckList>>,
     phase: &SetupPhase,
     keys: u32,
     dirty: bool,
@@ -2531,6 +2781,7 @@ pub fn setup_step(
         }
         SetupPhase::Loading(p1_idx, p2_idx, vs_ai) => loading(cards, decks, p1_idx, p2_idx, vs_ai),
         SetupPhase::Testing => testing(cards, decks, keys),
+        SetupPhase::ScenarioPick(cur) => scenario_pick(cards, decks, keys, cur),
         SetupPhase::QrScan(ctx) => qr_scan(cards, decks, keys, was_dirty, ctx),
         SetupPhase::QrResult(cards_read) => qr_result(cards, decks, keys, was_dirty, cards_read),
         SetupPhase::QrNotDeck(scanned_text, frames_left) => {

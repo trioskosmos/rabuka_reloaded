@@ -28,11 +28,13 @@ import subprocess
 import argparse
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 SRC_REL = "../../../web_ui/img/cards_webp"
 CACHE_REL = "../.card_png_cache"
 ATLAS_REL = "../romfs/cards"
+TEXTICON_SRC_REL = "../../../web_ui/img/texticon"
+BUTTON_ICON_CACHE_REL = "../.button_icon_cache"
 MANIFEST_REL = "../romfs/cards_manifest.json"
 # Long-edge target for resized card PNGs (1:1 with the ~188px detail display).
 # Higher = sharper but larger atlases. Override with RABUKA_CARD_RES.
@@ -270,10 +272,127 @@ def generate_atlases(cache_dir: str, atlas_dir: str, by_set: dict[str, list[str]
     return manifest
 
 
+def generate_button_icons(force: bool) -> str:
+    """Generate local, license-free button glyph PNGs for menu chrome.
+
+    These are deliberately generated instead of downloaded: no attribution
+    dependency, exact transparent backgrounds, and sizes chosen for 3DS UI.
+    Output goes to a cache outside RomFS; convert_texticons packs them.
+    """
+    cache = resolve(BUTTON_ICON_CACHE_REL)
+    os.makedirs(cache, exist_ok=True)
+
+    def load_font(size: int):
+        for path in (
+            "C:/Windows/Fonts/arialbd.ttf",
+            "C:/Windows/Fonts/segoeuib.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        ):
+            if os.path.exists(path):
+                try:
+                    return ImageFont.truetype(path, size)
+                except OSError:
+                    pass
+        return ImageFont.load_default()
+
+    def write(name: str, img: Image.Image):
+        path = os.path.join(cache, name)
+        if force or not os.path.exists(path):
+            img.save(path, "PNG")
+
+    face_font = load_font(38)
+    shoulder_font = load_font(34)
+    pill_font = load_font(18)
+    face_colors = {
+        "btn_a.png": (46, 204, 113, 255),
+        "btn_b.png": (231, 76, 60, 255),
+        "btn_x.png": (52, 152, 219, 255),
+        "btn_y.png": (241, 196, 15, 255),
+    }
+    for name, color in face_colors.items():
+        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.ellipse((4, 4, 60, 60), fill=(8, 10, 16, 255), outline=(245, 245, 245, 255), width=3)
+        draw.ellipse((9, 9, 55, 55), fill=color)
+        letter = name[4].upper()
+        draw.text((32, 32), letter, font=face_font, fill=(255, 255, 255, 255), anchor="mm")
+        write(name, img)
+
+    for name, letter in (("btn_l.png", "L"), ("btn_r.png", "R")):
+        img = Image.new("RGBA", (72, 52), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.rounded_rectangle((3, 3, 69, 49), radius=12,
+                               fill=(220, 224, 232, 255), outline=(30, 34, 44, 255), width=3)
+        draw.text((36, 25), letter, font=shoulder_font, fill=(20, 24, 32, 255), anchor="mm")
+        write(name, img)
+
+    for name, text in (("btn_start.png", "START"), ("btn_select.png", "SELECT")):
+        img = Image.new("RGBA", (112, 44), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.rounded_rectangle((3, 3, 109, 41), radius=14,
+                               fill=(42, 50, 66, 255), outline=(245, 158, 11, 255), width=3)
+        draw.text((56, 22), text, font=pill_font, fill=(245, 245, 245, 255), anchor="mm")
+        write(name, img)
+
+    return cache
+
+
+def convert_texticons(atlas_dir: str, force: bool) -> bool:
+    """Convert web_ui/img/texticon/*.png to one .t3x per inline text icon.
+
+    ctru_shim's {{file.png|label}} parser loads romfs:/cards/icon_<file>.t3x,
+    so e.g. icon_energy.png becomes icon_icon_energy.png.t3x. Keeping one
+    sprite per sheet lets the parser use image index 0 for every icon.
+    """
+    tex3ds = os.path.join(
+        os.environ.get("DEVKITPRO", "C:/devkitPro"), "tools", "bin", "tex3ds.exe"
+    )
+    if not os.path.exists(tex3ds):
+        print(f"tex3ds not found at {tex3ds}, skipping texticons", file=sys.stderr)
+        return False
+
+    src_dir = resolve(TEXTICON_SRC_REL)
+    if not os.path.isdir(src_dir):
+        print(f"No texticon source dir at {src_dir}", file=sys.stderr)
+        return False
+
+    # Button prompts are plain text letters now, so no badge textures are
+    # generated or packed. Only the real texticon sources ship.
+    os.makedirs(atlas_dir, exist_ok=True)
+    sources = []
+    for directory in (src_dir,):
+        for name in sorted(f for f in os.listdir(directory) if f.lower().endswith(".png")):
+            sources.append((name, os.path.join(directory, name)))
+    built = 0
+    skipped = 0
+    failed = 0
+    for name, src in sources:
+        dst = os.path.join(atlas_dir, f"icon_{name}.t3x")
+        if not force and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
+            skipped += 1
+            continue
+        args = [
+            tex3ds, "--atlas", "-o", dst,
+            "-f", "rgba5551", "-z", "auto", src,
+        ]
+        result = subprocess.run(args, capture_output=True, text=True)
+        if result.returncode != 0:
+            failed += 1
+            print(f"[WARN] texticon failed: {name}\n{result.stderr}", file=sys.stderr)
+        else:
+            built += 1
+    print(f"Texticons: {built} built, {skipped} unchanged, {failed} failed")
+    return failed == 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Convert card images for 3DS")
     parser.add_argument(
         "--png-only", action="store_true", help="Skip tex3ds atlas step"
+    )
+    parser.add_argument(
+        "--texticons-only", action="store_true",
+        help="Only rebuild inline texticon textures (no card atlases)"
     )
     parser.add_argument(
         "--force", action="store_true",
@@ -285,6 +404,10 @@ def main():
     cache_dir = resolve(CACHE_REL)
     atlas_dir = resolve(ATLAS_REL)
     manifest_path = resolve(MANIFEST_REL)
+
+    convert_texticons(atlas_dir, args.force)
+    if args.texticons_only:
+        return
 
     by_set = convert_webp_to_png(src_dir, cache_dir)
 

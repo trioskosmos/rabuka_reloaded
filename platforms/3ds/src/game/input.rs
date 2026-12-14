@@ -1083,6 +1083,27 @@ pub(crate) fn handle_input(
                             break;
                         }
                     }
+                // Main-phase hand tap on a card with baton plays opens the
+                // bottom-screen picker instead of the top-screen action grid.
+                // The sentinel Overlay::BatonPicker gates all normal input;
+                // game::baton handles the sheet's own keys/touch and routing.
+                } else if tap_active_side
+                    && tapped_hand_idx.is_some()
+                    && choice_executable
+                    && gs.current_phase == Phase::Main
+                    && acts_cache.iter().any(|a| {
+                        a.action_type == game_setup::ActionType::PlayMemberToStage
+                            && a.parameters.as_ref().is_some_and(|p| {
+                                p.card_id == Some(cid)
+                                    && (p.use_baton_touch == Some(true)
+                                        || p.card_indices.as_ref().is_some_and(|v| v.len() == 2))
+                            })
+                    })
+                {
+                    viewing_card = Some(cid);
+                    detail_mode = false;
+                    overlay = Overlay::BatonPicker;
+                    redraw = true;
                 // Choice image mode: board tap executes the choice directly,
                 // but ONLY when the local player is the one choosing.
                 // During the opponent's turn / AI turn the tap falls through

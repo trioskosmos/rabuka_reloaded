@@ -30,7 +30,7 @@
   },
   "llvm-floatabi": "soft",
   "llvm-target": "armv5te-none-eabi",
-  "main-needs-argc-argv": false,
+  "main-needs-argc-argv": true,
   "max-atomic-width": 32,
   "min-atomic-width": 8,
   "metadata": {

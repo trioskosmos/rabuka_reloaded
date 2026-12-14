@@ -9,14 +9,16 @@ use std::collections::HashMap;
 use rabuka_engine::game_state::GameState;
 
 use crate::ffi::*;
+use crate::game::anim;
 use crate::i18n;
+use crate::i18n::Lang;
 use crate::lang::{current_lang, set_lang, tl};
 use crate::steps::{Overlay, PerfTab};
 use crate::ui::card_atlas::CardAtlas;
 use crate::ui::colors::*;
 use crate::ui::grid::{card_grid_input, render_card_detail, render_card_grid, GridAction};
 use crate::ui::hint::render_hint_bar;
-use crate::ui::text::{heart_label_to_icon, segment_text, truncate_to_width, SCALE_BODY, SCALE_LARGE, SCALE_SMALL, TextSeg};
+use crate::ui::text::{heart_label_to_icon, measure_text_width, segment_text, truncate_to_width, SCALE_BODY, SCALE_LARGE, SCALE_SMALL, TextSeg};
 
 /// Number of scrollable entries in a PerfTab for a given snapshot.
 fn perf_tab_len(s: &rabuka_engine::types::PerformanceSnapshot, tab: PerfTab) -> usize {
@@ -128,13 +130,21 @@ pub(crate) fn overlay_input(
 ) {
     if *overlay != Overlay::None {
         match *overlay {
+            Overlay::BatonPicker => {
+                // B/START dismisses the picker. Other keys are consumed by
+                // game::baton::handle_input before the next frame.
+                if keys & (0x00000008 | 0x00000002) != 0 {
+                    *overlay = Overlay::None;
+                    *redraw = true;
+                }
+            }
             Overlay::StartMenu(ref mut sel) => {
                 if keys & 0x00000040 != 0 {
                     *sel = sel.saturating_sub(1);
                     *redraw = true;
                 }
                 if keys & 0x00000080 != 0 {
-                    *sel = sel.saturating_add(1).min(4);
+                    *sel = sel.saturating_add(1).min(5);
                     *redraw = true;
                 }
                 if keys & 0x00000001 != 0 {
@@ -148,8 +158,13 @@ pub(crate) fn overlay_input(
                             i18n::init();
                             Overlay::StartMenu(*sel)
                         }
-                        // Quit back to the mode-select menu
                         4 => {
+                            // Full -> Short -> None -> Full. Default is None.
+                            anim::cycle();
+                            Overlay::StartMenu(*sel)
+                        }
+                        // Quit back to the mode-select menu
+                        5 => {
                             *quit_to_menu = true;
                             Overlay::StartMenu(*sel)
                         }
@@ -345,38 +360,77 @@ pub(crate) fn overlay_input(
 /// Overlay rendering (top screen). Caller guards with `zone_viewer.is_none()`.
 pub(crate) fn render_overlay(gs: &GameState, overlay: Overlay, is_host: bool, atlas: &CardAtlas) {
     match overlay {
+        Overlay::BatonPicker => {
+            // Painted by game::baton::render_top_context after render_board,
+            // so it covers the normal action list instead of mixing with it.
+        }
         Overlay::StartMenu(sel) => unsafe {
-            _3ds_top_queue_rect(0.0, 0.0, 400.0, 240.0, COL_TOP_BG);
-            _3ds_top_queue_rect(40.0, 40.0, 320.0, 190.0, 0xFF333333);
-            _3ds_top_queue_rect(40.0, 40.0, 320.0, 190.0, 0xFF888888);
-            let menu_title = tl("MENU");
+            // Dim the play field behind the sheet so the menu reads as a pause
+            // overlay rather than a grey box dropped on top of the board.
+            _3ds_top_queue_rect(0.0, 0.0, 400.0, 240.0, 0xB8000000);
+
+            // Drop shadow, then the panel itself.
+            _3ds_top_queue_rect(48.0, 28.0, 312.0, 184.0, 0x66000000);
+            _3ds_top_queue_rect(44.0, 24.0, 312.0, 184.0, COL_PANEL);
+
+            // Header band + gold rule, same language as the setup dashboard.
+            _3ds_top_queue_rect(44.0, 24.0, 312.0, 32.0, COL_TOP_BG);
+            _3ds_top_queue_rect(44.0, 56.0, 312.0, 2.0, COL_GOLD);
             _3ds_top_queue_text(
-                160.0,
-                48.0,
+                58.0,
+                28.0,
                 COL_GOLD,
                 SCALE_LARGE,
-                format!("{}\0", menu_title).as_ptr(),
+                format!("{}\0", tl("MENU")).as_ptr(),
             );
+            // Turn/phase readout sits opposite the title, so pausing keeps you
+            // oriented instead of dropping you into a context-free list.
+            let phase_name = if current_lang() == Lang::Japanese {
+                gs.current_phase.label_jp().to_string()
+            } else {
+                format!("{}", gs.current_phase)
+            };
+            let ctx_label = format!("T{} {}", gs.turn_number, phase_name);
+            let ctx_w = measure_text_width(&ctx_label, SCALE_SMALL);
+            let ctx_x = (348.0 - ctx_w).max(160.0);
+            _3ds_top_queue_text(
+                ctx_x,
+                31.0,
+                COL_MED,
+                SCALE_SMALL,
+                format!("{}\0", ctx_label).as_ptr(),
+            );
+
             let lang_label = current_lang().label();
             let items = [
                 tl("Performance"),
                 tl("Game Log"),
                 tl("Revealed Cards"),
                 format!("{}: {}", tl("Language"), lang_label),
+                format!("{}: {}", tl("Animation"), anim::label()),
                 tl("Quit to Menu"),
             ];
             for (i, item) in items.iter().enumerate() {
-                let iy = 75.0 + i as f32 * 28.0;
-                let bg = if i == sel { 0xFF557755 } else { 0xFF555555 };
-                _3ds_top_queue_rect(60.0, iy, 280.0, 26.0, bg);
-                let prefix = "";
+                let iy = 66.0 + i as f32 * 22.0;
+                // Hairlines group the sheet: view tools / settings / exit.
+                if i == 3 || i == 5 {
+                    _3ds_top_queue_rect(52.0, iy - 5.0, 296.0, 1.0, 0x44FFFFFF);
+                }
+                if i == sel {
+                    _3ds_top_queue_rect(52.0, iy, 296.0, 20.0, COL_SEL);
+                    _3ds_top_queue_rect(52.0, iy, 3.0, 20.0, COL_GOLD);
+                }
+                let fg = if i == sel { COL_GOLD } else { COL_LIGHT };
                 _3ds_top_queue_text(
-                    70.0,
-                    iy + 4.0,
-                    COL_LIGHT,
+                    64.0,
+                    iy + 5.0,
+                    fg,
                     SCALE_BODY,
-                    format!("{}{}\0", prefix, item).as_ptr(),
+                    format!("{}\0", item).as_ptr(),
                 );
+                if i == sel {
+                    _3ds_top_queue_text(338.0, iy + 5.0, COL_GOLD, SCALE_BODY, b">\0".as_ptr());
+                }
             }
             render_hint_bar(&tl("UP/DOWN=move, A=select, B/Start=close"));
         },

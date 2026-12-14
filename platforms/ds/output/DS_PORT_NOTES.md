@@ -124,6 +124,151 @@ platforms/ds/
   `platform_ui::PlatformUi` (display/input), and the main loop matching the
   3DS/PSP ports (with `reset_loop_detection` per action).
 
+## 7. 3DS-parity rebuild (2026-12-14): shared crate, board art, NitroFS
+
+Goal: copy the shipped 3DS design onto DS (differences only resolution/
+power), borrowing GBA tile-layout ideas where DS power runs out.
+
+- **Shared crate** `platforms/nitro_shared` (`rabuka_nitro_shared`):
+  `profile` (DS_PROFILE/PROFILE_3DS geometry+power), `card_no`
+  (`normalize_card_no`), `blob` (deck-card blob loader), `keys`
+  (Button/EdgeKeys; DS/3DS bit layouts verified identical), `board`
+  (snapshot: zones, hidden-live rule, counts incl. energy active/total
+  and total blades). Host tests: 9/9 pass. Both ports consume it; the
+  3DS also gained an opt-in text mode (`sdmc:/rabuka_textmode.txt`)
+  running the same shared flow as DS.
+- **Screen roles match shipped 3DS exactly** (verified against
+  `ctru_shim.c` bot target + Azahar match screenshot, not docs):
+  gameplay header/action text on TOP, graphical board on BOTTOM.
+  Setup/main menus are the exception: 3DS `setup.rs` draws choice lists
+  on the BOTTOM screen with detail/header on top, so DS does the same
+  (`ui.rs` setup_phase: engine text → bottom board text layer until
+  first `render_board`; title + selected line duplicated to the top
+  console as the detail header; cursor row = panel band + gold text).
+  X mirrors the 3DS graphical preview button (shared trait
+  `just_pressed_x` → card/deck detail in list menus, card grids and
+  the action list; DS + 3DS textmode wire it). The setup detail panel
+  also draws real art on the TOP screen: one main-engine 64x64 OBJ
+  sprite (VRAM_B, kind 3) showing the selected deck's first card,
+  upscaled from the stage front (the 3DS `render_top_menu` card
+  slot). After a match the bin loops back into `run_embedded_game`,
+  whose `PlatformUi::begin_setup` hook re-enters bottom-screen setup
+  routing (previously post-match menus rendered on top until reboot).
+- **Deck contents + choice grids**: L/R on a deck row opens a paged
+  5x2 grid of the deck's cards with real sprite art (shared engine
+  hook `PlatformUi::show_list_detail`, default = text viewer; DS
+  override renders deck contents like 3DS DeckViewer). Choice-grid
+  cells (`draw_card_image`) likewise show sprite art in bordered
+  cells (hand slots, board hidden during grids), text box fallback.
+- **Language picker + strict separation**: the shared flow now opens
+  with `select_language` (`PlatformUi::set_ui_lang` hook; DS stores
+  it, JP default, persists across looped matches). Every DS chrome
+  string (setup panel, hints, deck viewer, Start menu zones/log,
+  board labels) resolves in the picked language only. EN card names
+  come from a baked table (`tools/bake_ds_names.py` →
+  `names_en_gen.rs`, source: 3DS `romfs/locales/names.json`); EN
+  ability texts from a compressed NitroFS table
+  (`tools/bake_ds_ability_en.py` → `ability_en.bin`, DSAB format,
+  on-disk binary search in `i18n.rs`). Untranslated abilities show
+  an EN placeholder, never JP text. Engine rule-log body text stays
+  JP in EN mode (same as 3DS graphical EN, which translates only
+  `[[markers]]`).
+- **Modes**: shared menu mirrors 3DS graphical names — VS AI /
+  Sandbox (local 2P hotseat) / AI vs AI / Scenario Debug (the
+  deterministic DUO-baton arrangement ported from 3DS
+  `scenario_duo`, driven hotseat via `run_match_state`).
+  QR Scan / Local MP / PC Multiplayer are deferred on SDK evidence:
+  this BlocksDS build ships only libnds7/9 + libmm archives (no wifi
+  archive at all) and no wifi/socket/wireless API headers anywhere
+  in its include tree (checked arm9+arm7 listings); its camera.h is
+  the DSi Aptina camera FIFO/I2C API, unusable from a DS-mode ROM
+  (and absent in melonDS DS mode). DS<->DS wireless would need a
+  wifi-capable SDK or a hand-ported ARM7 wireless driver — revisit
+  only then. DS multiplayer today is Sandbox hotseat (verified:
+  both players alternate on one shared state).
+- **Touch navigation**: taps queue synthetic presses — in setup
+  lists a tap routes the cursor to the tapped row then confirms
+  (3DS touch rows); elsewhere tap = A. Modal viewers treat tap as A.
+- **Hand window**: the shared snapshot now returns the full hand
+  plus `hand_offset` (window starts two before the first actionable
+  card), so playable cards are never windowed off-screen; the DS
+  label shows the offset when the hand overflows.
+- **Start menu from Main**: engine `select_action` now routes Start
+  to `open_start_menu` (previously reachable only from choice
+  grids); DS adds a Perf item (frames + timer seconds).
+- **Card art (GBA-style bake)**: `tools/bake_ds_card_art.py` emits
+  `cards_fronts.bin` (DSF1: shared GBA master palette + per-card zlib
+  8bpp tile fronts; stage 32x48 = 4x6 tiles, live 48x16 = 6x2), packed
+  into NitroFS by ndstool `-d platforms/ds/baked`. Loader
+  (`fronts::FrontsCache`) binary-searches the index, inflates with
+  miniz_oxide, and uploads palette + tiles. Byte path verified on
+  device (FNV-1a of inflated data matches host exactly).
+- **NitroFS marker**: devkitPro ndstool does NOT write the `NitroFS!`
+  string libnds checks after the FAT when falling back to
+  cartridge-command reads (the melonDS path, where `argv[0]` is empty).
+  `tools/patch_nitrofs_magic.py` stamps it into the FAT padding after
+  packing; `build_ds.bat` now runs it automatically.
+- **Cart reads**: CPU/DMA reads of the 0x08000000 cartridge window
+  return open-bus garbage under melonDS direct boot (measured halfword
+  at A = 0xFE08+(A>>1)). Real data only flows through libnds NitroFS
+  cartridge commands. A manual DMA ROM-window reader remains as a
+  fallback for loaders where NitroFS init cannot open the ROM file;
+  it is not expected to work under melonDS direct boot.
+- **Fronts display path**: BG 8bpp palette banking proved unreliable
+  in this SDK/melonDS stack (melonDS ignores the BG palette-bank bits
+  for 256-color BGs without extended palettes, so bank 1 read the text
+  palettes — confirmed in melonDS `GPU2D_Soft.cpp`). Fronts were pivoted
+  to sub-engine OBJ sprites in VRAM_D (GBA approach; sprite palette
+  bank 0 at 0x05000600, fixed slot per board position; stage 32x64
+  sprites with 32x48 art, opponent flip shifted -16px to compensate
+  the 64px canvas; live minis written at sprite stride 4 with a
+  transparent 4th column; hand crops leave the 4th column transparent
+  so 32px sprites on a 24px pitch don't overpaint neighbours).
+  Verified rendering in melonDS (2026-12-14): stage/hand art
+  recognizable, shadow OAM == hardware OAM readback.
+  Root cause of the long invisibility: the engine Main loop
+  (`menu.rs::select_action`) ends iterations with `wait_vblank()`, not
+  `swap_buffers()` — and the OAM push lived only in `swap_buffers`, so
+  sprite shadow state never reached hardware during battle.
+  `DsUi::wait_vblank` now pushes OAM too. (Related trap: multiple
+  stale melonDS processes accumulate if not killed — screenshots then
+  silently come from old ROMs; `ds_drive.ps1` runs must kill prior
+  instances first.)
+- **No tile-thick bezels**: slot frames are text-layer solid tiles
+  (8px minimum) drawn OVER the sprites, so a full perimeter covered
+  half the art width. Actionable highlight is now a gold TOP bar only
+  (like live minis); empty slots are panel fill + dash, no perimeter.
+  (3DS draws 2px borders; DS tiles cannot go thinner.)
+- **Board overlay / Start menu / detail art**: Select in a choice
+  grid shows the live board (`show_board_overlay` override); Start
+  opens a stats + game-log + zone-contents menu (`open_start_menu`
+  override; zones render as the same 5x2 art grid, hidden live sets
+  stay faceless). Card/action detail (`show_detail_screen` /
+  `show_card_detail` overrides) draws the card's stage front on the
+  bottom board under top-console header/body text — previously both
+  hooks were text-only defaults and Select/Start were dead in grids.
+- **Japanese text**: DS defaults to Japanese (like 3DS). Both screens
+  render it via the baked 8x8 JP glyph subset (998 glyphs,
+  `tools/bake_ds_jp_font.py` → `jp_font_gen.rs`, tile 128): bottom
+  board layer in VRAM_C, and the TOP console through a custom
+  tilemap writer (`display.rs`) over the BlocksDS text console BG
+  with the same glyphs uploaded into its char slot (palette banks
+  0/3/6/7 normalized in `nds_init`). 11 glyphs are missing from both
+  source fonts (blank). 8px kanji is crude by hardware necessity
+  (GBA uses 16px glyphs).
+- **Layout (space use)**: stage pitch 5 (x=1,6,11); info column at
+  x=16 with 4-wide mini cells (pitch 4, art 3 tiles + transparent
+  4th sprite column) — no wasted cols 17-19. Header columns no
+  longer overlap (score 20..27, action count 28..31). All slot
+  frames are top-bar only, including the text fallbacks (no
+  perimeter bezels anywhere).
+- **Shared vs per-port**: engine flow + `nitro_shared` (snapshot,
+  profile, keys, blob, card_no) are shared; per-port code is only the
+  renderer (DS tile board/sprites vs 3DS citro board) and setup
+  presentation (DS bottom-text setup routing vs 3DS `setup.rs`).
+  DS verification drives use background `PostMessage` keys +
+  `PrintWindow` captures only — never foreground-stealing taps.
+
 ## 6. Build & run (this machine)
 
 ```bash

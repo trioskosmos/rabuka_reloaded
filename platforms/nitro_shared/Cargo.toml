@@ -1,0 +1,30 @@
+[package]
+name = "rabuka_nitro_shared"
+version = "0.1.0"
+edition = "2021"
+description = "Shared front-end logic for the Nintendo DS and 3DS ports (profile, card numbers, blob deck loading, keys)."
+
+# The engine is pulled in with default-features = false and NO features of its
+# own: the consuming port picks the feature set, because that choice is part
+# of the "power" difference between the machines. DS enables `ds`
+# (no_std + compact), 3DS enables `3ds`/`bytecode_abilities` (full fidelity).
+# Cargo feature unification makes the shared crate compile against whichever
+# set the final binary asked for. Everything here only uses `card_binary`,
+# `CardLoader` and `Card`, which exist in both sets.
+[dependencies]
+rabuka_engine = { path = "../../engine", default-features = false }
+
+# Forwarding switches so this crate can be built/tested standalone on a host
+# (`cargo test --features ds`). The ports themselves select engine features
+# on their own rabuka_engine dependency; unification does the rest.
+[features]
+default = []
+ds = ["rabuka_engine/ds"]
+# 3DS enables compact_card_data too: the embedded CARD_BLOB is what the
+# shared blob loader walks on both machines (the graphical 3DS flow still
+# loads cards.bin itself; it only gains the blob as an extra rodata table).
+p3ds = ["rabuka_engine/3ds", "rabuka_engine/compact_card_data"]
+
+# NOTE: no [profile.*] here — profiles only apply when this crate is the
+# build root. The DS root owns its profile (panic=abort/LTO/size, see
+# platforms/ds/Cargo.toml); the 3DS build script sets its own env.

@@ -166,8 +166,17 @@ STRINGS_BIN    ?= ../cards/build/abilities_strings.bin
 # records the same length as RBKA_STRINGS_TABLE_LEN and the same content digest
 # as RBKA_STRINGS_TABLE_FNV, so these three numbers describe one artifact:
 #
-#   985 abilities / 6032 interned strings / 2116 card-ability pairs
-#   726671 string-table bytes / 98782 bytecode bytes
+#   1142 abilities / 7000 interned strings / 2459 card-ability pairs
+#   857466 string-table bytes / 111562 bytecode bytes
+#
+# ⚠ MOVED 2026-12-13 (at HEAD 4f1d25dc), in the same change as the layer-3
+# regen that made it necessary: the pins below had sat at the 2026-10-04
+# generation (985 abilities) while cards/build moved on through the PBLS02,
+# Anniversary2026 and BP08 corpora, so `make data` had been REFUSING the
+# current blob and src/cards.bin + src/abilities_strings.bin were absent --
+# no suite could even load data. The gen_data.c digests above and these pins
+# are now one generation again, verified by tools/verify_artifacts.py in the
+# same regen run.
 #
 # ⚠ MOVED 2026-10-04, in the same change as the layer-3 regen that made it
 # necessary. These were 726831 / 89204df0bbde08a0, which had become STALE: layer 2
@@ -188,10 +197,10 @@ STRINGS_BIN    ?= ../cards/build/abilities_strings.bin
 #
 # `make data` VERIFIES before it copies. It used to `cp -f` whatever was in
 # cards/build; see the data rule below for why that byte-spliced the table.
-CARDS_BYTES    := 631890
-CARDS_SHA256   := 728208504fee6217
-STRINGS_BYTES  := 726671
-STRINGS_SHA256 := 32fa1a69c0ba9bc2
+CARDS_BYTES    := 727877
+CARDS_SHA256   := 79f247e562d46dc8
+STRINGS_BYTES  := 857466
+STRINGS_SHA256 := a76cb3f867db6468
 
 GUARD          := tools/guard_data_blob.sh
 
@@ -440,6 +449,12 @@ suite-names:
 # ── MANIFEST-VS-GLOB GATE ─────────────────────────────────────────────────
 # This is what makes a rename-only typo impossible to ship: every name in every
 # table is resolved against the real tests/ glob on every full corpus run.
+# The stem count below pipes `sort | uniq`, NOT `sort -u`: on this Windows
+# toolchain System32\sort.exe precedes the MSYS sort in PATH whenever make is
+# launched from a non-MSYS shell, and Windows sort rejects `-u` outright
+# (measured 2026-12-13: empty output -> a false GLOB COLLISION and a dead
+# run-all-tests before any suite built). `sort | uniq` is byte-identical in
+# result under either sort.
 .PHONY: check-suite-names
 check-suite-names:
 	@bad=0; \
@@ -461,7 +476,7 @@ check-suite-names:
 	   done; \
 	 done; \
 	 n_real=`ls tests/test_*.c 2>/dev/null | wc -l`; \
-	 n_stem=`ls tests/test_*.c 2>/dev/null | sed 's|tests/test_||;s|\.c$$||' | sort -u | wc -l`; \
+	 n_stem=`ls tests/test_*.c 2>/dev/null | sed 's|tests/test_||;s|\.c$$||' | sort | uniq | wc -l`; \
 	 if [ "$$n_real" != "$$n_stem" ]; then \
 	   echo "GLOB COLLISION: $$n_real files but $$n_stem distinct stems"; bad=1; fi; \
 	 echo "check-suite-names: $$n_real tests/test_*.c suites; `echo $(SUITE_RENAMES) $(SUITE_GAPS) $(SUITE_ABSENT) | wc -w` names in circulation"; \

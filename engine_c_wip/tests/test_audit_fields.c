@@ -378,36 +378,40 @@ static void test_dynamic_count(void)
 {
     /* Two fixtures, because the two shapes occur on different effects.
      *
-     * PL!-bp5-001-AR ab#0 (unique_abilities[33]) -- look_action:
+     * PL!-bp5-001-AR ab#0 -- look_action:
      *   dynamic_count { type dynamic_count, reference total_live_score,
      *                   mode equals, calculation add, calculation_value 2 }
-     * PL!HS-PR-036-PR ab#0 (unique_abilities[339]) -- first child:
+     * PL!HS-PR-036-PR ab#0 -- first child:
      *   dynamic_count { type dynamic_count, reference waitroom_count_below_base,
      *                   mode equals, base_reference "8" }
-     * Assert the values abilities.json specifies, not merely presence. */
-    static const struct { uint32_t ab; const char *card; const char *key;
+     * Assert the values abilities.json specifies, not merely presence.
+     * Resolved BY CARD NUMBER (ability_of), not by unique_abilities index:
+     * the literal indices this row used to pin (33 and 339) were Oct-corpus
+     * positions and have since drifted to 35 and 381 as the corpus grew --
+     * re-pinning the numbers would rot again on the next insertion. */
+    static const struct { const char *card; const char *key;
                           const char *want; } ROWS[] = {
-        {  33, "PL!-bp5-001-AR",  "reference",         "total_live_score"        },
-        {  33, "PL!-bp5-001-AR",  "mode",              "equals"                 },
-        {  33, "PL!-bp5-001-AR",  "calculation",       "add"                    },
-        {  33, "PL!-bp5-001-AR",  "calculation_value", "2"                      },
-        {  33, "PL!-bp5-001-AR",  "count_type",        "dynamic_count"          },
-        { 339, "PL!HS-PR-036-PR", "reference",         "waitroom_count_below_base" },
-        { 339, "PL!HS-PR-036-PR", "mode",              "equals"                 },
-        { 339, "PL!HS-PR-036-PR", "base_reference",    "8"                      },
-        { 339, "PL!HS-PR-036-PR", "count_type",        "dynamic_count"          },
+        { "PL!-bp5-001-AR",  "reference",         "total_live_score"        },
+        { "PL!-bp5-001-AR",  "mode",              "equals"                 },
+        { "PL!-bp5-001-AR",  "calculation",       "add"                    },
+        { "PL!-bp5-001-AR",  "calculation_value", "2"                      },
+        { "PL!-bp5-001-AR",  "count_type",        "dynamic_count"          },
+        { "PL!HS-PR-036-PR", "reference",         "waitroom_count_below_base" },
+        { "PL!HS-PR-036-PR", "mode",              "equals"                 },
+        { "PL!HS-PR-036-PR", "base_reference",    "8"                      },
+        { "PL!HS-PR-036-PR", "count_type",        "dynamic_count"          },
     };
     for (size_t i = 0; i < sizeof(ROWS) / sizeof(ROWS[0]); i++) {
         Ability a;
-        int ok = rb_decode_ability(ROWS[i].ab, &a);
-        CHECK(ok, "ability index %u (%s ab#0) must decode", ROWS[i].ab, ROWS[i].card);
+        int ok = ability_of(ROWS[i].card, 0, &a);
+        CHECK(ok, "%s ab#0 must decode", ROWS[i].card);
         if (!ok) continue;
         Ctx ctx = { ROWS[i].key, NULL };
         walk_find(a.effect, &ctx, 0);
         if (!ctx.hit && a.cost) walk_find(a.cost, &ctx, 0);
         CHECK(ctx.hit && !strcmp(ctx.hit, ROWS[i].want),
-              "dynamic_count.%s on %s (ability %u) must decode to \"%s\" "
-              "(got [%s])", ROWS[i].key, ROWS[i].card, ROWS[i].ab,
+              "dynamic_count.%s on %s ab#0 must decode to \"%s\" "
+              "(got [%s])", ROWS[i].key, ROWS[i].card,
               ROWS[i].want, ctx.hit ? ctx.hit : "(absent)");
         rb_free_ability(&a);
     }

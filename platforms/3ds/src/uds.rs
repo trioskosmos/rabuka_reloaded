@@ -206,7 +206,12 @@ pub struct ActionSync {
     pub card_id: Option<i16>,
     pub card_indices: Vec<usize>,
     pub stage_area: u8, // 0=none, 1=Left, 2=Center, 3=Right
-    pub use_baton_touch: bool,
+    /// Tri-state, load-bearing for sync: `Some(true)` explicit baton,
+    /// `Some(false)` explicit non-baton (full cost), `None` auto
+    /// (baton iff occupied, discounted). Collapsing false/None to one
+    /// bool made the receiver recompute a baton discount the actor
+    /// never took — a real desync (Ayumu left-play, 2026-12-14).
+    pub use_baton_touch: Option<bool>,
     pub ability_index: Option<u16>,
     pub action_seq: u32,
     pub player_id: u8,
@@ -231,7 +236,13 @@ impl ActionSync {
             v.extend_from_slice(&(*idx as u16).to_le_bytes());
         }
         v.push(self.stage_area);
-        v.push(if self.use_baton_touch { 1 } else { 0 });
+        // Tri-state byte: 0=None (auto), 1=Some(false), 2=Some(true).
+        // Both peers run the same build, so no legacy decoding needed.
+        v.push(match self.use_baton_touch {
+            None => 0,
+            Some(false) => 1,
+            Some(true) => 2,
+        });
         match self.ability_index {
             Some(ai) => {
                 v.push(1);
@@ -269,7 +280,11 @@ impl ActionSync {
         }
         let stage_area = data[off];
         off += 1;
-        let use_baton_touch = data[off] != 0;
+        let use_baton_touch = match data[off] {
+            0 => None,
+            1 => Some(false),
+            _ => Some(true),
+        };
         off += 1;
         let has_abi = data[off];
         off += 1;

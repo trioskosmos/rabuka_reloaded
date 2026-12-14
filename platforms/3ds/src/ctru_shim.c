@@ -239,12 +239,17 @@ typedef struct {
     u32 color;
     float scale;
     const char *text;  // points into bot_string_pool
+    const char *atlas; // atlas name for OP_CARD
+    int   atlas_idx;
 } BotDrawOp;
 static BotDrawOp bot_draw_ops[MAX_BOT_DRAW_OPS];
 static int   bot_draw_op_count = 0;
 static int   bot_draw_op_types[MAX_BOT_DRAW_OPS];
 static char  bot_string_pool[BOT_STRING_POOL_SIZE];
 static int   bot_string_pool_pos = 0;
+// When true the queue is painted after _3ds_render_board(), i.e. an in-game
+// sheet overlays the touch board. Setup menus leave this off.
+static bool  bot_queue_overlay = false;
 static const char* bot_pool_strdup(const char* s) {
     if (!s) return "";
     int len = 0;
@@ -296,9 +301,38 @@ static int   overlay_count = 0;
 static int   overlay_selected = -1;
 static char  overlay_lines[MAX_OVERLAY_LINES][OVERLAY_LINE_LEN];
 
-// ---- Temp text buffer for top screen game-mode rendering ----
+// ---- Temp text buffer for markup / icon parsing ----
 static C2D_TextBuf  tmp_text_buf = NULL;
 static C2D_Text     tmp_text_obj;
+
+// ---- Parsed-text caches for queued draw ops ----
+// The old menu path re-parsed the same rows with C2D_TextFontParse every
+// frame. Plain (non-markup) queue text is parsed once per queue rebuild and
+// reused. Markup text keeps the old path because icon runs are positional.
+typedef struct {
+    const char* key;
+    float scale;
+    bool valid;
+    C2D_Text text;
+} CachedQueueText;
+// Host-driven render isolation flags for emulator perf triage.
+// bit0 skip top queue, bit1 skip bottom queue, bit2 skip cards, bit3 skip text.
+static u32 debug_render_flags = 0;
+void _3ds_debug_set_render_flags(u32 flags) { debug_render_flags = flags; }
+
+static C2D_TextBuf top_queue_text_buf = NULL;
+static C2D_TextBuf bot_queue_text_buf = NULL;
+static CachedQueueText top_queue_text_cache[MAX_DRAW_OPS];
+static CachedQueueText bot_queue_text_cache[MAX_BOT_DRAW_OPS];
+
+static void reset_cached_queue_text(CachedQueueText* cache, int count, C2D_TextBuf buf) {
+    for (int i = 0; i < count; i++) {
+        cache[i].valid = false;
+        cache[i].key = NULL;
+        cache[i].scale = 0.0f;
+    }
+    if (buf) C2D_TextBufClear(buf);
+}
 
 // ---- Forward declarations ----
 C2D_Image _3ds_get_card_image(const char* atlas_name, int index);
@@ -338,6 +372,8 @@ void _3ds_init() {
 
     hl_count = 0;
     tmp_text_buf = C2D_TextBufNew(32768);
+    top_queue_text_buf = C2D_TextBufNew(131072);
+    bot_queue_text_buf = C2D_TextBufNew(65536);
 }
 
 // Measure per-line height for the custom font at scale 0.85.
@@ -364,6 +400,8 @@ void _3ds_exit() {
     }
     C2D_TextBufDelete(top_buf);
     if (tmp_text_buf) C2D_TextBufDelete(tmp_text_buf);
+    if (top_queue_text_buf) C2D_TextBufDelete(top_queue_text_buf);
+    if (bot_queue_text_buf) C2D_TextBufDelete(bot_queue_text_buf);
     if (custom_font) C2D_FontFree(custom_font);
     C2D_Fini();
     C3D_Fini();
@@ -520,7 +558,11 @@ float _3ds_board_get_slot_w(int zone_type) {
 // Queued draw ops are rendered in _3ds_swap_buffers. Text ops carry a scale
 // value which citro2d interprets as: glyph_height = scale * 30.0 pixels.
 // This queue is cleared and re-filled every frame by the Rust game loop.
-void _3ds_top_clear() { draw_op_count = 0; string_pool_pos = 0; }
+void _3ds_top_clear() {
+    draw_op_count = 0;
+    string_pool_pos = 0;
+    reset_cached_queue_text(top_queue_text_cache, MAX_DRAW_OPS, top_queue_text_buf);
+}
 
 void _3ds_top_queue_rect(float x, float y, float w, float h, u32 color) {
     // Flat UI panels sit near the screen plane (see stereo_layer_depth[1]).
@@ -571,7 +613,12 @@ void _3ds_top_queue_card_selected(const char* atlas, int idx, float x, float y, 
     _3ds_top_queue_card_depth(atlas, idx, x, y, w, h, stereo_selected_depth);
 }
 
-void _3ds_bot_clear() { bot_draw_op_count = 0; bot_string_pool_pos = 0; }
+void _3ds_bot_clear() {
+    bot_draw_op_count = 0;
+    bot_string_pool_pos = 0;
+    bot_queue_overlay = false;
+    reset_cached_queue_text(bot_queue_text_cache, MAX_BOT_DRAW_OPS, bot_queue_text_buf);
+}
 
 void _3ds_bot_queue_rect(float x, float y, float w, float h, u32 color) {
     if (bot_draw_op_count >= MAX_BOT_DRAW_OPS) return;
@@ -582,6 +629,17 @@ void _3ds_bot_queue_rect(float x, float y, float w, float h, u32 color) {
     bot_draw_ops[i].color = color;
 }
 
+void _3ds_bot_queue_card(const char* atlas, int idx, float x, float y, float w, float h) {
+    if (!atlas || bot_draw_op_count >= MAX_BOT_DRAW_OPS) return;
+    int i = bot_draw_op_count++;
+    bot_draw_op_types[i] = OP_CARD;
+    bot_draw_ops[i].x = x; bot_draw_ops[i].y = y;
+    bot_draw_ops[i].w = w; bot_draw_ops[i].h = h;
+    bot_draw_ops[i].atlas = atlas; bot_draw_ops[i].atlas_idx = idx;
+}
+
+void _3ds_bot_queue_set_overlay(int on) { bot_queue_overlay = on != 0; }
+
 void _3ds_bot_queue_text(float x, float y, u32 color, float scale, const char* text) {
     if (!text || bot_draw_op_count >= MAX_BOT_DRAW_OPS) return;
     int i = bot_draw_op_count++;
@@ -589,6 +647,141 @@ void _3ds_bot_queue_text(float x, float y, u32 color, float scale, const char* t
     bot_draw_ops[i].x = x; bot_draw_ops[i].y = y;
     bot_draw_ops[i].color = color; bot_draw_ops[i].scale = scale;
     bot_draw_ops[i].text = bot_pool_strdup(text);
+}
+
+// Draw one bottom-screen text run and return its pixel width. The bottom
+// queue used to call C2D_TextFontParse on the whole string every frame, which
+// was the main-menu FPS sink. The auto present path now skips unchanged
+// frames; this helper also gives bottom text the same {{icon.png|label}}
+// markup support as the top screen.
+static float draw_bot_text_segment(const char* text, float x, float y, float s, u32 color) {
+    if (!text || !*text) return 0.0f;
+    C2D_Font f = custom_font ? custom_font : NULL;
+    C2D_TextBufClear(tmp_text_buf);
+    C2D_TextFontParse(&tmp_text_obj, f, tmp_text_buf, text);
+    C2D_TextOptimize(&tmp_text_obj);
+    float max_w = fmaxf(320.0f - x, 0.0f);
+    C2D_DrawText(&tmp_text_obj, C2D_WithColor | C2D_WordWrap,
+        x, y, 0.5f, s, s, color, max_w);
+    float w = 0.0f;
+    C2D_TextGetDimensions(&tmp_text_obj, s, s, &w, NULL);
+    return w;
+}
+
+static void draw_bot_text_markup(const char* full, float x, float y, float s, u32 color) {
+    if (!full || !*full) return;
+    const char* p = full;
+    while (*p) {
+        const char* open = strstr(p, "{{");
+        if (!open) {
+            draw_bot_text_segment(p, x, y, s, color);
+            break;
+        }
+        if (open > p) {
+            char seg[256];
+            int len = (int)(open - p);
+            if (len > 255) len = 255;
+            memcpy(seg, p, (size_t)len);
+            seg[len] = '\0';
+            x += draw_bot_text_segment(seg, x, y, s, color);
+        }
+        const char* close = strstr(open + 2, "}}");
+        if (!close) {
+            draw_bot_text_segment(open, x, y, s, color);
+            break;
+        }
+        char inner[256];
+        int ilen = (int)(close - open - 2);
+        if (ilen > 255) ilen = 255;
+        memcpy(inner, open + 2, (size_t)ilen);
+        inner[ilen] = '\0';
+
+        char file[256];
+        char label[256];
+        const char* bar = strchr(inner, '|');
+        if (bar) {
+            int flen = (int)(bar - inner);
+            if (flen > 255) flen = 255;
+            memcpy(file, inner, (size_t)flen);
+            file[flen] = '\0';
+            strncpy(label, bar + 1, 255);
+            label[255] = '\0';
+        } else {
+            strncpy(file, inner, 255);
+            file[255] = '\0';
+            label[0] = '\0';
+        }
+
+        char atlas_base[256];
+        strncpy(atlas_base, file, 255);
+        atlas_base[255] = '\0';
+        char* dotpng = strstr(atlas_base, ".png");
+        if (dotpng) *dotpng = '\0';
+        char atlas_name[280];
+        snprintf(atlas_name, sizeof(atlas_name), "icon_%s.png.t3x", atlas_base);
+        C2D_Image img = _3ds_get_card_image(atlas_name, 0);
+        if (img.tex && img.subtex && img.subtex->height > 0) {
+            float icon_h = s * 16.0f;
+            if (icon_h < 11.0f) icon_h = 11.0f;
+            float iw = icon_h * ((float)img.subtex->width / (float)img.subtex->height);
+            float icon_y = y + (s * 30.0f - icon_h) / 2.0f;
+            C2D_DrawImageAt(img, x, icon_y, 0.5f, NULL,
+                iw / (float)img.subtex->width, icon_h / (float)img.subtex->height);
+            x += iw + s * 6.0f;
+        } else if (label[0]) {
+            // Missing texture: keep the menu readable instead of dropping text.
+            x += draw_bot_text_segment(label, x, y, s, color) + s * 4.0f;
+        }
+        p = close + 2;
+    }
+}
+
+// Paint the queued bottom-screen ops. Called either for setup menus (no
+// board) or after _3ds_render_board() when an in-game sheet set the overlay
+// flag. Kept separate so the two paths can never drift apart.
+static void render_bot_draw_ops(void) {
+    if (debug_render_flags & 0x2) return;
+    C2D_TextBufClear(tmp_text_buf);
+    float font_scale = 1.2f;
+    for (int i = 0; i < bot_draw_op_count; i++) {
+        if (bot_draw_op_types[i] == OP_RECT) {
+            C2D_DrawRectSolid(bot_draw_ops[i].x, bot_draw_ops[i].y, 0.5f,
+                bot_draw_ops[i].w, bot_draw_ops[i].h, bot_draw_ops[i].color);
+        } else if (bot_draw_op_types[i] == OP_TEXT && !(debug_render_flags & 0x8)) {
+            const char* full = bot_draw_ops[i].text;
+            float s = bot_draw_ops[i].scale * font_scale;
+            if (!strstr(full, "{{")) {
+                CachedQueueText* c = &bot_queue_text_cache[i];
+                if (!c->valid || c->key != full || c->scale != s) {
+                    C2D_TextFontParse(&c->text,
+                        custom_font ? custom_font : NULL, bot_queue_text_buf, full);
+                    C2D_TextOptimize(&c->text);
+                    c->key = full;
+                    c->scale = s;
+                    c->valid = true;
+                }
+                C2D_DrawText(&c->text, C2D_WithColor | C2D_WordWrap,
+                    bot_draw_ops[i].x, bot_draw_ops[i].y, 0.5f, s, s,
+                    bot_draw_ops[i].color, fmaxf(320.0f - bot_draw_ops[i].x, 0.0f));
+            } else {
+                draw_bot_text_markup(full, bot_draw_ops[i].x,
+                    bot_draw_ops[i].y, s, bot_draw_ops[i].color);
+            }
+        } else if (bot_draw_op_types[i] == OP_CARD && !(debug_render_flags & 0x4)) {
+            C2D_Image img = _3ds_get_card_image(bot_draw_ops[i].atlas, bot_draw_ops[i].atlas_idx);
+            if (img.tex != NULL && img.subtex && img.subtex->width > 0 && img.subtex->height > 0) {
+                float iw = (float)img.subtex->width;
+                float ih = (float)img.subtex->height;
+                float bw = bot_draw_ops[i].w, bh = bot_draw_ops[i].h;
+                float scale = (bw / iw) < (bh / ih) ? (bw / iw) : (bh / ih);
+                float dw = iw * scale, dh = ih * scale;
+                C2D_DrawImageAt(img,
+                    bot_draw_ops[i].x + (bw - dw) * 0.5f,
+                    bot_draw_ops[i].y + (bh - dh) * 0.5f,
+                    0.5f, NULL, scale, scale);
+            }
+        }
+    }
 }
 
 static C2D_Image _atlas_get_image(const char* atlas, int idx) {
@@ -1286,16 +1479,30 @@ void _3ds_swap_buffers() {
         C2D_TextBufClear(tmp_text_buf);
         C2D_Font f = custom_font ? custom_font : NULL;
         float font_scale = 1.2f;
-        for (int i = 0; i < draw_op_count; i++) {
+        for (int i = 0; !(debug_render_flags & 0x1) && i < draw_op_count; i++) {
                 float x_off = stereo ? eye_sign * half_base * draw_ops[i].depth : 0.0f;
                 if (draw_op_types[i] == OP_RECT) {
                     C2D_DrawRectSolid(draw_ops[i].x + x_off, draw_ops[i].y, 0.5f,
                         draw_ops[i].w, draw_ops[i].h, draw_ops[i].color);
-                } else if (draw_op_types[i] == OP_TEXT) {
+                } else if (draw_op_types[i] == OP_TEXT && !(debug_render_flags & 0x8)) {
                     const char* full = draw_ops[i].text;
                     float x = draw_ops[i].x + x_off;
                     float y = draw_ops[i].y;
                     float s = draw_ops[i].scale * font_scale;
+                    if (!strstr(full, "{{")) {
+                        CachedQueueText* c = &top_queue_text_cache[i];
+                        if (!c->valid || c->key != full || c->scale != s) {
+                            C2D_TextFontParse(&c->text, f, top_queue_text_buf, full);
+                            C2D_TextOptimize(&c->text);
+                            c->key = full;
+                            c->scale = s;
+                            c->valid = true;
+                        }
+                        C2D_DrawText(&c->text, C2D_WithColor | C2D_WordWrap,
+                            x, y, 0.5f, s, s, draw_ops[i].color,
+                            fmaxf(390.0f - x, 0.0f));
+                        continue;
+                    }
                     float text_h = s * 30.0f;
                     float icon_h = (s * 16.0f);
                     if (icon_h < 11.0f) icon_h = 11.0f;
@@ -1337,8 +1544,15 @@ void _3ds_swap_buffers() {
                         inner[ilen] = '\0';
                         const char* bar = strchr(inner, '|');
                         char file[256];
-                        if (bar) { int flen = (int)(bar - inner); memcpy(file, inner, flen); file[flen] = '\0'; }
-                        else { strncpy(file, inner, 255); file[255] = '\0'; }
+                        char label[256];
+                        if (bar) {
+                            int flen = (int)(bar - inner);
+                            memcpy(file, inner, flen); file[flen] = '\0';
+                            strncpy(label, bar + 1, 255); label[255] = '\0';
+                        } else {
+                            strncpy(file, inner, 255); file[255] = '\0';
+                            label[0] = '\0';
+                        }
                         char atlas_base[256];
                         strncpy(atlas_base, file, 255);
                         atlas_base[255] = '\0';
@@ -1352,10 +1566,21 @@ void _3ds_swap_buffers() {
                             C2D_DrawImageAt(img, x, icon_y, 0.5f, NULL,
                                 iw / (float)img.subtex->width, icon_h / (float)img.subtex->height);
                             x += iw + s * 6.0f;
+                        } else if (label[0]) {
+                            // Missing texticon: draw its short label so cards
+                            // and menus never lose a token entirely.
+                            C2D_TextBufClear(tmp_text_buf);
+                            C2D_TextFontParse(&tmp_text_obj, f, tmp_text_buf, label);
+                            C2D_TextOptimize(&tmp_text_obj);
+                            C2D_DrawText(&tmp_text_obj, C2D_WithColor | C2D_WordWrap,
+                                x, y, 0.5f, s, s, draw_ops[i].color, fmaxf(390.0f - x, 0.0f));
+                            float sw = 0;
+                            C2D_TextGetDimensions(&tmp_text_obj, s, s, &sw, NULL);
+                            x += sw + s * 4.0f;
                         }
                         p = close + 2;
                     }
-                } else if (draw_op_types[i] == OP_CARD) {
+                } else if (draw_op_types[i] == OP_CARD && !(debug_render_flags & 0x4)) {
                     C2D_Image img = _3ds_get_card_image(draw_ops[i].atlas, draw_ops[i].atlas_idx);
                     if (img.tex != NULL && img.subtex && img.subtex->width > 0 && img.subtex->height > 0) {
                         float iw = (float)img.subtex->width;
@@ -1400,30 +1625,15 @@ void _3ds_swap_buffers() {
             }
     }
 
-    // BOTTOM SCREEN: board or text (no 3D effect)
+    // BOTTOM SCREEN: board or text (no 3D effect). In-game sheets set the
+    // overlay flag so their queued panel/cards paint over the C-owned board.
     if (board_mode) {
         _3ds_render_board();
+        if (bot_queue_overlay) render_bot_draw_ops();
     } else {
         C2D_SceneBegin(bot_target);
         C2D_TargetClear(bot_target, C2D_Color32(0, 0, 0, 255));
-        // Setup menus render their draw-op queue onto the bottom screen.
-        C2D_TextBufClear(tmp_text_buf);
-        C2D_Font f = custom_font ? custom_font : NULL;
-        float font_scale = 1.2f;
-        for (int i = 0; i < bot_draw_op_count; i++) {
-            if (bot_draw_op_types[i] == OP_RECT) {
-                C2D_DrawRectSolid(bot_draw_ops[i].x, bot_draw_ops[i].y, 0.5f,
-                    bot_draw_ops[i].w, bot_draw_ops[i].h, bot_draw_ops[i].color);
-            } else if (bot_draw_op_types[i] == OP_TEXT) {
-                C2D_TextBufClear(tmp_text_buf);
-                C2D_TextFontParse(&tmp_text_obj, f, tmp_text_buf, bot_draw_ops[i].text);
-                C2D_TextOptimize(&tmp_text_obj);
-                float s = bot_draw_ops[i].scale * font_scale;
-                C2D_DrawText(&tmp_text_obj, C2D_WithColor | C2D_WordWrap,
-                    bot_draw_ops[i].x, bot_draw_ops[i].y, 0.5f, s, s,
-                    bot_draw_ops[i].color, fmaxf(320.0f - bot_draw_ops[i].x, 0.0f));
-            }
-        }
+        render_bot_draw_ops();
     }
 
     C3D_FrameEnd(0);

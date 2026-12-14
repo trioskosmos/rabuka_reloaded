@@ -13,6 +13,7 @@ extern "C" {
     pub fn _3ds_touch_down() -> bool;
     pub fn _3ds_system_tick() -> u64;
     pub fn _3ds_debug_print(msg: *const u8);
+    pub fn _3ds_debug_set_render_flags(flags: u32);
     pub fn _3ds_tdbg(msg: *const u8);
     pub fn _3ds_clear_console();
     pub fn _3ds_clear_both();
@@ -152,6 +153,11 @@ extern "C" {
     pub fn _3ds_bot_clear();
     pub fn _3ds_bot_queue_rect(x: f32, y: f32, w: f32, h: f32, color: u32);
     pub fn _3ds_bot_queue_text(x: f32, y: f32, color: u32, scale: f32, text: *const u8);
+    // Bottom-screen card op. Lets in-game sheets draw portraits over the
+    // C-owned board without adding a second board renderer.
+    pub fn _3ds_bot_queue_card(atlas: *const u8, idx: i32, x: f32, y: f32, w: f32, h: f32);
+    // While set, the bottom queue is drawn AFTER the board (in-game sheets).
+    pub fn _3ds_bot_queue_set_overlay(on: i32);
     pub fn _3ds_measure_text_width(text: *const u8, scale: f32) -> f32;
     pub fn _3ds_text_wrapped_height(text: *const u8, scale: f32, max_w: f32) -> f32;
     pub fn _3ds_icon_aspect(atlas_name: *const u8) -> f32;

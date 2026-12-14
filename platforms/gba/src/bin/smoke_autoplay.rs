@@ -57,8 +57,8 @@ fn main(mut gba: agb::Gba) -> ! {
     let names: Vec<&str> = decks.iter().map(|d| d.name).collect();
 
     loop {
-        let ui = GbaUi::new(&mut display, &mut input);
-        platform_ui::run_embedded_game(ui, &names, |i| decks[i].cards, |a, b| {
+        let mut ui = GbaUi::new(&mut display, &mut input);
+        platform_ui::run_embedded_game(&mut ui, &names, |i| decks[i].cards, |a, b| {
             rabuka_engine::game::deck_parser::load_two_decks_with_abilities(a, b)
         });
     }

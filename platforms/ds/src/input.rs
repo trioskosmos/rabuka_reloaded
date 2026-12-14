@@ -1,61 +1,57 @@
+//! DS pad input: libnds `scanKeys`/`keysHeld` feeding the shared edge
+//! detector from `rabuka_nitro_shared::keys` (the same detector the 3DS
+//! port uses — the raw bit layouts are identical, see the shared crate).
+
 use crate::ffi;
+use rabuka_nitro_shared::EdgeKeys;
 
-pub const KEY_A: u32 = 1 << 0;
-pub const KEY_B: u32 = 1 << 1;
-pub const KEY_SELECT: u32 = 1 << 2;
-pub const KEY_START: u32 = 1 << 3;
-pub const KEY_RIGHT: u32 = 1 << 4;
-pub const KEY_LEFT: u32 = 1 << 5;
-pub const KEY_UP: u32 = 1 << 6;
-pub const KEY_DOWN: u32 = 1 << 7;
+pub use rabuka_nitro_shared::Button;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Button {
-    Up,
-    Down,
-    Left,
-    Right,
-    A,
-    B,
-    Start,
-    Select,
-}
+pub use rabuka_nitro_shared::keys::KEY_A;
 
 pub struct Input {
-    prev: u32,
-    curr: u32,
+    edges: EdgeKeys,
+    /// Rising-edge touch tap (bottom-screen px), set on poll while
+    /// touching, consumed via `take_tap` by DsUi's touch navigation.
+    tap: Option<(i32, i32)>,
+    was_touching: bool,
 }
 
 impl Input {
     pub fn new() -> Self {
-        Input { prev: 0, curr: 0 }
+        Input {
+            edges: EdgeKeys::new(),
+            tap: None,
+            was_touching: false,
+        }
     }
 
     pub fn poll(&mut self) {
-        self.prev = self.curr;
         unsafe { ffi::nds_scan_keys() }
-        self.curr = unsafe { ffi::nds_keys_held() as u32 };
+        let held = unsafe { ffi::nds_keys_held() } as u32;
+        self.edges.poll(held);
+        // Touch is reported separately (DsUi queues tap-to-row/A from
+        // it): record only the rising edge's coordinates.
+        let (mut px, mut py) = (0i32, 0i32);
+        let touching = unsafe { ffi::nds_touch_xy(&mut px, &mut py) } != 0;
+        if touching && !self.was_touching {
+            self.tap = Some((px, py));
+        }
+        self.was_touching = touching;
+    }
+
+    /// The pending tap (bottom-screen px), if any; clears it.
+    pub fn take_tap(&mut self) -> Option<(i32, i32)> {
+        self.tap.take()
     }
 
     pub fn just_pressed(&self, btn: Button) -> bool {
-        let mask = button_to_mask(btn);
-        (self.curr & mask) != 0 && (self.prev & mask) == 0
-    }
-
-    pub fn held(&self, btn: Button) -> bool {
-        (self.curr & button_to_mask(btn)) != 0
+        self.edges.just_pressed(btn)
     }
 }
 
-fn button_to_mask(btn: Button) -> u32 {
-    match btn {
-        Button::Up => KEY_UP,
-        Button::Down => KEY_DOWN,
-        Button::Left => KEY_LEFT,
-        Button::Right => KEY_RIGHT,
-        Button::A => KEY_A,
-        Button::B => KEY_B,
-        Button::Start => KEY_START,
-        Button::Select => KEY_SELECT,
+impl Default for Input {
+    fn default() -> Self {
+        Self::new()
     }
 }

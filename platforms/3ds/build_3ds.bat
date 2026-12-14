@@ -13,6 +13,27 @@ if not exist "C:\devkitPro\devkitARM\bin\arm-none-eabi-gcc.exe" (
 )
 echo [1/7] devkitPro found
 
+REM Serialise against other builds. rustc needs 1.5-3 GB for this crate, and
+REM this host has 7.3 GB of RAM with a 30 GB commit budget shared with a synced
+REM OneDrive tree and a second agent. Two concurrent rustc processes exhaust
+REM commit and die with "memory allocation of N bytes failed" or a misleading
+REM STATUS_STACK_OVERRUN, which looks like a code fault but is not. Waiting is
+REM cheaper than debugging that. Bounded so a stuck build cannot hang forever.
+echo [0/7] Waiting for other builds to finish...
+set /a BUILD_WAIT=0
+:wait_rustc
+tasklist /FI "IMAGENAME eq rustc.exe" 2>nul | find /i "rustc.exe" >nul
+if errorlevel 1 goto rustc_free
+set /a BUILD_WAIT+=5
+if !BUILD_WAIT! GEQ 600 (
+    echo [0/7] [WARN] rustc still running after !BUILD_WAIT!s - continuing anyway
+    goto rustc_free
+)
+ping -n 6 127.0.0.1 >nul
+goto wait_rustc
+:rustc_free
+if !BUILD_WAIT! GTR 0 echo [0/7] Waited !BUILD_WAIT!s for the other build to finish
+
 REM Fix link.exe shadowing: devkitPro msys2 'link' (hardlink util) shadows MSVC's
 REM link.exe, breaking cargo's host build-script link step. Strip msys2 bins first.
 set "PATH=%PATH:C:\devkitPro\msys2\usr\bin;=%"
@@ -79,6 +100,19 @@ rem Single source of truth: ability translations live in web_ui; the 3DS romfs
 rem copies them at build time (ability_en.json == ability_translations.json).
 if not exist "%~dp0romfs\locales" mkdir "%~dp0romfs\locales"
 copy /Y "%~dp0..\..\web_ui\js\i18n\ability_translations.json" "%~dp0romfs\locales\ability_en.json" >nul
+
+echo [4/7] Texticons (inline icon markup)...
+cd /d "%~dp0"
+set "PY_CMD="
+where py >nul 2>&1 && set "PY_CMD=py"
+if not defined PY_CMD (
+    where python3 >nul 2>&1 && set "PY_CMD=python3"
+)
+if defined PY_CMD (
+    %PY_CMD% scripts\convert_cards.py --texticons-only
+) else (
+    echo [WARN] Python not found - skipping texticon conversion
+)
 
 echo [4/7] Card images (incremental atlas build)...
 if exist "%~dp0..\..\web_ui\img\cards_webp\*.webp" (

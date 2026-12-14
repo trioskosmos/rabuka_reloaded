@@ -5,4 +5,24 @@ edition = "2021"
 
 [dependencies]
 rabuka_engine = { path = "../../engine", default-features = false, features = ["ds"] }
-log = { version = "0.4", default-features = false }
+# Shared DS/3DS front-end logic (profile, card-number folding, blob deck
+# loading, button edge detection). See platforms/nitro_shared.
+rabuka_nitro_shared = { path = "../nitro_shared", default-features = false }
+# Card-front inflation off NitroFS (same decoder/font the engine uses for
+# ability bytecode; version pinned to the engine's to avoid a second copy).
+miniz_oxide = { version = "0.7", default-features = false, features = ["with-alloc"] }
+
+# no_std target: unwinding panics are unsupported (build-std) — abort, like
+# the engine's own release profile. Without this the bin fails to compile
+# with "unwinding panics are not supported without std".
+[profile.release]
+panic = "abort"
+# The whole 3.5 MiB ewram image budget (4 MiB RAM minus the heap reserve in
+# ds_arm9.mem) is load-bearing: without cross-crate dead stripping the
+# engine's unused pub surface overflows the region by >1.6 MiB.
+lto = "thin"
+codegen-units = 1
+opt-level = "z"
+
+[profile.dev]
+panic = "abort"

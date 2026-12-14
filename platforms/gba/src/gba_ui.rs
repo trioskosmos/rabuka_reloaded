@@ -203,6 +203,9 @@ impl<'u, 'd, I: InputSource> platform_ui::PlatformUi for GbaUi<'u, 'd, I> {
     fn ui_lang(&self) -> rabuka_engine::game::language::Lang {
         crate::lang::current_lang()
     }
+    fn set_ui_lang(&mut self, lang: rabuka_engine::game::language::Lang) {
+        crate::lang::set_lang(lang);
+    }
     fn draw_card_image(
         &mut self,
         card_no: &str,

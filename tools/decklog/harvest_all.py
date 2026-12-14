@@ -88,14 +88,23 @@ class Session:
         self.reqs = 0
         self.open_context()
 
+    def _goto_search(self):
+        # fetch() needs a decklog-origin page, and logged_in() inspects the
+        # rendered DOM: an about:blank page satisfies neither. The explicit
+        # user_agent matters just as much - Playwright's default headless UA
+        # ("HeadlessChrome/...") gets a hard CloudFront 403 on the API.
+        self.page.goto("https://decklog.bushiroad.com/search?c=11",
+                       wait_until="domcontentloaded", timeout=60000)
+
     def open_context(self):
         self.close()
         self.ctx = self.pw.chromium.launch_persistent_context(
-            user_data_dir=str(PROFILE), headless=True,
+            user_data_dir=str(PROFILE), headless=True, user_agent=UA,
             args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
         )
         self.ctx.set_default_timeout(45000)
         self.page = self.ctx.new_page()
+        self._goto_search()
 
     def close(self):
         for closer in (self.ctx,):
@@ -118,6 +127,7 @@ class Session:
             pass
         try:
             self.page = self.ctx.new_page()
+            self._goto_search()
         except Exception:
             self.open_context()
 
