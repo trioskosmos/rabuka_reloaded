@@ -1442,6 +1442,16 @@ that session's; left alone after dedupe.
   parser-outside deps were comment mentions). parser.py
   15,759 -> 14,941 lines. Regen zero-diff (`d3dfc66f…`);
   validate-only clean. Suite: 6100 passed / 0 failed.
+- **2026-12-14, Batch D49 (parser action-defaults extraction)**:
+  Consolidated-normalization band (1,086 lines: card-type
+  vocabulary, `_infer_card_type`, `_fill_*` family,
+  `_fill_defaults`) moved line-identical to new
+  `parser_defaults.py`, plus `_blade_icon_is_target_filter` (sole
+  band caller). parser.py 17,342 -> 13,854 lines over D46-D49.
+  Regen zero-diff (`d3dfc66f…`); validate-only clean. Suite: 6100
+  passed / 1 failed — the failure is the concurrent session's new
+  llcg loopback test in their own game_link_tests.rs, unrelated
+  (bytecode identical to the D48 green run).
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
