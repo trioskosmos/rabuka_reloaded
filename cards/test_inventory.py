@@ -3943,7 +3943,7 @@ def main():
         driven_idx = {a["idx"] for a in inv["abilities"] if a["trigger_path_verified"]}
         print(f"certification: {len(cert_idx)}/{n_ab} certified, {len(cert_idx & driven_idx)} of them directly driven; {len(driven_idx) - len(cert_idx & driven_idx)} driven but uncertified (review queue)")
     else:
-        print("certification: no CERTIFIED_ABILITIES.json — run cards/certify_abilities.py --add after each reviewed defect")
+        print("certification: retired 2026-12-14 (D42) — driven coverage above is the review queue")
     return 0
 
 

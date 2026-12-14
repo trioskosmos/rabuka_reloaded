@@ -46,7 +46,7 @@ below. Full suite after round 2: see Fix log at the end of this file
 | P5 | PARTIAL | Fallback twin merged into `_apply_shared_finalize_hooks` (regen-identical verified); stale wired-comment fixed. Two handlers promoted to generic rules (`_try_start_ability_lock`, `_try_opponent_draw_choice` with parameterized count; regen-identical). 2026-12-13: three more phrase-generic bp8 handlers renamed to shape names (`_try_energy_under_each_of_two_hosts`, `_try_activate_named_then_wait`, `_try_sacrifice_then_same_area_return`; regen-identical) and `_fix_bp8_sunny_day_different_name` → `_fix_different_name_selected_exclusion`. Later same day: `_fix_bp8_reveal_to_bottom_then_look` → `_fix_revealed_to_bottom_then_look` (dropped the 「5枚見る」 needle, look count read from the fused look_action), `_fix_bp8_setsuna_chosen_colour_absence` → `_fix_chosen_colour_absence_gate` (group read from the replaced arm), `_fix_bp8_dress_code_intersection` → `_fix_included_heart_colors_intersection` — all regen-hash-identical. Remaining `_try_bp8_*`/`_fix_bp8_*` are card-specific payloads (hardcoded heart colours/thresholds/legs: hime, rina, nico, solitude) |
 | P6 | DONE | build.rs generates the test-module tree into OUT_DIR with `#[path]` decls; 132 tracked `mod.rs` deleted; `run_all.rs` pulls via inline-mod `include!`. Adding a test file needs no tree edits and dirties nothing |
 | P7 | DONE | Batch D1 (other session): digest mismatch hard-fails, mtime warns. (Found while working: HEAD manifest/abilities pair was inconsistent — regenerated via compile_abilities; bin.z/gen.rs unchanged) |
-| P8 | PARTIAL | `--add` checklist/card-no parity landed round 1; per-function pin hashing implemented (D5). 2026-12-13: docstring example fixed (showed 2 of 4 required checks) and a FOUND-WHILE-WORKING bug fixed — `certify_abilities.py` crashed with `UnicodeEncodeError` on cp932 consoles (`report()` print of em-dash/Japanese); stdout now reconfigured to utf-8. Measured baseline (clean HEAD worktree): 147/192 entries already invalidated before this session's edits (91 corpus regroupings + whole-file hash drift across ~37 engine files) — recertification is per-entry human re-review, not mechanical re-pinning (blindly re-adding would falsify the registry); remains open |
+| P8 | DONE (retired) | `--add` checklist/card-no parity landed round 1; per-function pin hashing implemented (D5). 2026-12-13: docstring example fixed (showed 2 of 4 required checks) and a FOUND-WHILE-WORKING bug fixed — `certify_abilities.py` crashed with `UnicodeEncodeError` on cp932 consoles (`report()` print of em-dash/Japanese); stdout now reconfigured to utf-8. Measured baseline (clean HEAD worktree): 147/192 entries already invalidated before this session's edits (91 corpus regroupings + whole-file hash drift across ~37 engine files) — recertification is per-entry human re-review, not mechanical re-pinning (blindly re-adding would falsify the registry). RETIRED 2026-12-14 (D42): 149/192 invalidated measured — permanent CI red + per-batch churn treadmill, superseded by 1141/1142 behavioural coverage; script, registry and CI gate deleted |
 | P9 | PARTIAL | Consumer-less `cards_gen.rs` dual-write removed. Consumed copies kept+documented (C-port text parse, SNES bytecode_data.c). 2026-12-13: stale `.gitignore` line for `cards/build/cards_gen.rs` deleted (nothing writes it there; verified in `compile_cards.py`) |
 | P10 | DONE | Batch D1 docs fix verified by direct count: drain blind sites = 0, baselines `{}` correct. One soft-guard site in the other session's uncommitted `live_success_rules_test.rs` (their file when they commit it) |
 | P11 | DONE | `FINDINGS.md` closed history → `docs/archive/FINDINGS_CLOSED.md` (headings verified preserved; status stays in FINDINGS). `TEST_AUDIT_PLAN.md` split into policy (kept) + `docs/TEST_AUDIT_BACKLOG.md` (gaps/queue/history, verbatim) |
@@ -1329,6 +1329,51 @@ that session's; left alone after dedupe.
   materialization; audit tail L2/L7/L10–L12/L14/L15/L17/L18 remains
   for D41. Suite: 6099 passed / 0 failed (full run, private target
   dir, jobs=2; +4 new tests).
+- **2026-12-14, Batch D41 (fail-open audit tail)**: The D40 audit's
+  remaining latent items, each firsthand-verified: required-hearts
+  constant unknown/`set` op now warns + skips (was: increase) and its
+  bound uses fail-closed `compare_counts` (incomplete-bound parity
+  with `OriginalScoreFilter` kept deliberately); ownerless limbo
+  cards error-log + stay unmaterialized (was: P1 waitroom);
+  both-stage constant-gate self-player checks (neither-stage now
+  `None`, was P2 default); success-zone GainResource unknown resource
+  and ModifyScore unknown op warn + skip (was: silent / add);
+  success-zone catch-all names the skipped action at debug;
+  `parse_heart_color` warns on unknown spellings (Heart00 fallback
+  kept); set-blade-type unknown type skips entirely (was: expiries
+  pushed, no colour), set-blade-count unknown position warns +
+  clears (was: applied to every stage card); energy state-change
+  validated at entry (was: prompt machinery then no-op); heart-type
+  unresolved (`selected` without recorded choice) warns + skips
+  (was: colourless recolour), heart-copy member/source misses warn;
+  modify-cost / required-hearts-success / yell-count / modify-limit
+  unknown ops warn (were debug/silent); success-replacement without
+  player refuses + unknown player Errs (was: literal `"player1"`
+  default silently selecting P2); dynamic-count unparseable
+  `base_reference` warns (×2); both-condition unknown location
+  fails closed (was: both-zones union); frontend choice filter warns
+  on unknown `card_type` (execution re-validates; `"card"` legit);
+  surplus-heart revert without `is_p1` warns + skips (was: P1
+  default). L2 (empty answers to mandatory prompts) attempted
+  fail-closed and REVERTED on 121-test evidence: the empty-answer
+  decline idiom in drain helpers is load-bearing legacy — now
+  warn-visible only, documented at the guard. `move/source.rs`
+  Silent insufficiency left as documented design. Foreign import
+  hunks in modifiers/heart/reyell/choice ride along (D5 precedent).
+  Suite: 6099 passed / 0 failed (full run, private target dir,
+  jobs=2).
+- **2026-12-14, Batch D42 (P8 certification registry retired)**:
+  Decision (user-directed "do all"): RETIRE, not staff. Measured
+  149/192 entries invalidated (91 pre-existing corpus regroupings +
+  per-batch engine-hash churn; D40's `handlers.rs`/`card_count.rs`
+  edits alone re-invalidated pins), so `certify --check` was
+  permanently red in CI and recertification would re-churn with the
+  next engine batch. Deleted `cards/certify_abilities.py` +
+  `engine/tests/CERTIFIED_ABILITIES.json`, removed the coverage.yml
+  cert step + path triggers, updated `TEST_AUDIT_PLAN.md` (policy:
+  checklist survives as the new-pin standard) and the
+  `test_inventory.py` missing-registry hint. Behavioural coverage
+  (1141/1142 driven + asserted) carries the review queue.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

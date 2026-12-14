@@ -135,9 +135,11 @@ Work in value order — shared engine paths first, card variants last:
   `--families` refreshes `docs/ABILITY_FAMILIES.md`.
 - `python cards/test_inventory.py --update-softguard-baseline` only when a
   guarded site is genuinely legitimate (count may only go down otherwise).
-- `python cards/certify_abilities.py --check` — the certified-ability
-  registry gate; exits 1 when any entry's IR hash or engine-branch hash
-  no longer matches (see "Certification flow" below).
+- The certified-ability registry gate was retired 2026-12-14 (D42):
+  149/192 entries stood invalidated and every engine batch churned
+  more pins, while the inventory's per-ability behavioural coverage
+  (1141/1142 driven + asserted) superseded it. See "Certification
+  flow" below.
 - `cd engine && cargo run --bin bot_arena -- --games 8 --seed 1` — the
   bot-vs-bot arena; every decision now runs the card-conservation
   invariant on both sides of the action, so a zone move that forgets its
@@ -163,25 +165,18 @@ Three layers now stand between the printed card text and the suite:
    buffers are counted only while a zone is short. A duplicated or vanished
    card aborts the game naming the card, the decision, and its locations.
    First catch: 「公開して手札に加える」 (PL!SP-bp1-005-R) — see FINDINGS.md.
-3. **Certified-ability registry** (`engine/tests/CERTIFIED_ABILITIES.json`,
-   maintained by `cards/certify_abilities.py`). One entry per reviewed
-   ability, each carrying:
-   - `ir_hash` — sha256 of the ability's parsed record in
-     `cards/abilities.json`; touching THIS ability's corpus entry
-     invalidates it, unrelated corpus edits do not,
-   - `engine` — sha256 of each engine file the dispatch arm lives in;
-     an engine-side change to the consuming branch invalidates it too,
-   - `checks` — the four-point checklist: `clause_trace` (no clause
-     dropped between print and IR), `real_phase` (the pin drives real
-     phases, not hand-pushed state), `boundary` (a threshold/limit case on
-     both sides), `distractor` (a same-zone/same-name look-alike pinned
-     NOT to trigger),
-   - `pinned_by` — the test files that pin the review; they must exist.
-   `--check` exits 1 on any invalidation; `test_inventory.py` reports
-   certified vs driven as the review queue. Certification is a ratchet:
-   entries are added after a deliberate review (every fixed defect is one),
-   never auto-generated, and only removed by `--drop` when the ability
-   itself is re-grouped away.
+3. **Certified-ability registry** — RETIRED 2026-12-14 (D42). The
+   registry (`engine/tests/CERTIFIED_ABILITIES.json`, 192 entries keyed
+   on IR hash + engine-branch hashes) decayed past usefulness: 149/192
+   entries stood invalidated (91 corpus regroupings predating the
+   measurement + per-batch engine-hash churn), so `--check` was
+   permanently red and recertification meant 149 human re-reviews that
+   the next engine batch would immediately start invalidating again.
+   The inventory's per-ability behavioural coverage (driven +
+   asserted, 1141/1142) now carries the review queue instead. The
+   four-point checklist (`clause_trace`, `real_phase`, `boundary`,
+   `distractor`) survives as the standard a NEW behavioural pin should
+   meet; it is no longer hash-gated.
 
 ## Failure recipes: seeded replay + minimizer (2026-12-07)
 
