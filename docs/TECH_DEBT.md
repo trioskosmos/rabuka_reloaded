@@ -1391,6 +1391,27 @@ that session's; left alone after dedupe.
   ~2x faster — KEEP units=1 release profile. Suite: 6099 passed /
   0 failed (D41 run; bot flip is decision-side only, arena-verified
   byte-identical).
+- **2026-12-14, Batch D44 (SelectTargetKind consolidation)**: Game-code
+  audit R3: `generate_pending_choice_actions` dispatched on raw
+  target strings (9 sites) while the resolver already used the typed
+  `SelectTargetKind` enum — which lacked `area_select` (a real
+  produced target, `selection.rs`) and `rule_12_1` (`loop_detect.rs`).
+  Both added as variants; game_setup's offer generation and
+  result_handlers' answer guards now match on the enum; the resolver
+  gains explicit fallthrough arms for both. Behaviour-identical
+  (same strings, same arms). Suite: 6100 passed / 0 failed.
+- **2026-12-14, Batch D45 (parser derived payloads)**: Three
+  sole-user hardcodes generalised behind zero-diff regen (unique
+  sha256 `d3dfc66f…` before/after): blade-limit offsets now read
+  from print (「枚数にNを足した数」, 「Nつ以上少ない」; the
+  activating-member row's offset stays 1 — 「より少ない数」 prints
+  no numeral, semantics fixed); group-wait consequence group taken
+  from the parsed trigger clause (was literal 虹ヶ咲); granted
+  heart colour read from the clause text (was pinned heart01).
+  Bytecode quartet regenerated via compile_abilities (HEAD's tracked
+  bin.z was stale by 30 bytes — compile output reproduces the
+  concurrent session's dirty quartet exactly). Suite: 6100 passed /
+  0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

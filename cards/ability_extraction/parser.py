@@ -5215,10 +5215,14 @@ def _try_discard_live_and_member_optional(text):
         "target": "self",
         "text": "自分の控え室にあるすべてのカードをシャッフルし、デッキの下に置いてもよい",
     }
+    # The granted colour is printed in the clause (「…はheart01を得る」);
+    # read it instead of pinning heart01 (D45).
+    _hm = re.search(r"heart0\d", text)
+    heart_color = _hm.group(0) if _hm else "heart01"
     heart = {
         "action": "gain_resource",
         "resource": "heart",
-        "heart_colors": ["heart01"],
+        "heart_colors": [heart_color],
         # "member_card", not "member": the canonical card_type vocabulary is
         # live_card / member_card / energy_card. "member" reached
         # `card_matches_type_for`'s catch-all, which then matched EVERY card on the
@@ -5229,7 +5233,7 @@ def _try_discard_live_and_member_optional(text):
         "duration": "live_end",
         "group_names": groups,
         "target": "self",
-        "text": "ライブ終了時まで、自分のステージにいるすべてのグループのメンバーはheart01を得る",
+        "text": f"ライブ終了時まで、自分のステージにいるすべてのグループのメンバーは{heart_color}を得る",
     }
     return make_conditional_on_optional(
         text,
@@ -5520,7 +5524,10 @@ def _try_discard_hand_reactivate_optional(text):
         "state_change": "active",
         "count": 1,
         "card_type": "member_card",
-        "group_names": ["虹ヶ咲"],
+        # The group is the trigger clause's own (parsed above and
+        # guaranteed non-empty by the guard); the pre-D45 literal
+        # ["虹ヶ咲"] was correct only for the sole corpus user.
+        "group_names": list(trigger_cond["group_names"]),
         "target": "self",
         "text": cons_text,
     }
@@ -11632,10 +11639,19 @@ _register_effect_rule(
 )
 # C5: dynamic blade-limit wait — "元々持つブレードの数がこのメンバーの下にある
 # エネルギーカードの枚数に1を足した数以下のメンバー1人をウェイトにする".
-# The limit is computed at resolution time as (energy cards under this member) + 1.
+# The limit is computed at resolution time as (energy cards under this member)
+# + N, with N read from the printed 「枚数にNを足した数」 (D45: was pinned 1;
+# a future 「2を足した数」 printed variant would have parsed with offset 1).
+def _set_blade_limit_energy_under(t: str, r: Dict[str, Any]) -> None:
+    _fill_defaults(r, t)
+    m = re.search(r"枚数に([0-9０-９一二三四五六七八九十]+)を足した数", t)
+    if m:
+        r["blade_limit_offset"] = as_int_mixed(m.group(1))
+
+
 _register_effect_rule(
     EffectPattern(
-        match="の下にあるエネルギーカードの枚数に1を足した数以下",
+        match_all=["の下にあるエネルギーカードの枚数に", "を足した数以下"],
         action="change_state",
         defaults={
             "state_change": "wait",
@@ -11648,7 +11664,7 @@ _register_effect_rule(
             "blade_limit_operator": "<=",
             "source": None,
         },
-        setter=lambda t, r: _fill_defaults(r, t),
+        setter=_set_blade_limit_energy_under,
     )
 )
 # Relative blade-limit wait referenced to the ACTIVATING member
@@ -11681,7 +11697,15 @@ _register_effect_rule(
 # Q266: dynamic blade-limit wait referenced to the COSTED member —
 # "元々持つブレードの数がこれによりウェイトにしたメンバーが元々持つブレードの数より2つ以上
 # 少ないメンバー1人をウェイトにする". Limit = (original blade of the member paid as the wait
-# cost) − 2, computed at resolution time. "2つ以上少ない" = at most that many fewer → <=.
+# cost) − N, computed at resolution time. "Nつ以上少ない" = at most that many
+# fewer → <=. N is read from the printed 「Nつ以上少ない」 (D45: was pinned 2).
+def _set_blade_limit_cost_member(t: str, r: Dict[str, Any]) -> None:
+    _fill_defaults(r, t)
+    m = re.search(r"([0-9０-９一二三四五六七八九十]+)つ以上少ない", t)
+    if m:
+        r["blade_limit_offset"] = as_int_mixed(m.group(1))
+
+
 _register_effect_rule(
     EffectPattern(
         match_all=[
@@ -11701,7 +11725,7 @@ _register_effect_rule(
             "blade_limit_operator": "<=",
             "source": None,
         },
-        setter=lambda t, r: _fill_defaults(r, t),
+        setter=_set_blade_limit_cost_member,
     )
 )
 
