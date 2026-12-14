@@ -2563,7 +2563,12 @@ def _fix_conditional_on_result_pass(ability, eff, t):
 
 
 # Corpus-repair passes live in parser_corpus.py (P3 extraction);
-# imported at top. Execution-order contract: see _CORPUS_FIXES below.
+# imported at top. THIS tuple is the execution-order contract — the one
+# place the order is readable (`parser.py --list-rules` prints it).
+# Order is load-bearing where a later pass reads structure an earlier
+# pass produced; every pass must also be a no-op on abilities it does
+# not match. The first entry is finalize-local (wrapped by
+# _fix_conditional_on_result_pass above); the rest are corpus passes.
 
 
 _CORPUS_FIXES = (

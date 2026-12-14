@@ -58,7 +58,11 @@ from parser_text import (
     strip_parenthetical,
 )
 from parser_enrich import _infer_condition_type
-from parser_defaults import _OR_CARD_TYPE_PAIR_RE, _or_card_types_in
+from parser_defaults import (
+    _OR_CARD_TYPE_PAIR_RE,
+    _apply_ability_filter,
+    _or_card_types_in,
+)
 from parser_walk import _walk_propagate_text_context_fields
 from parser_perunit import CHOICE_MARKER, _INERT_ACTIONS
 from parser_finalize import (
@@ -897,42 +901,9 @@ def _add_heart_color_threshold(d, text):
             d["heart_color_count"] = count
 
 
-# 「{{icon.png|…}}能力を持つ」 — the trigger icon an ability-filter clause pins
-# the filter to. The two forms differ: the positive one wants the icon's FILE
-# name, the negative ones the text label printed beside it.
-_ABILITY_ICON_NAME_RE = re.compile(r"\{\{(\w+)\.png\|")
-_ABILITY_ICON_LABEL_RE = re.compile(r"\{\{([^}]+?)\.png\|([^}]+?)\}\}能力")
-_ABILITY_ICON_LABEL_ALL_RE = re.compile(r"\{\{([^}]+?)\.png\|([^}]+?)\}\}能力も")
-
-
-def _apply_ability_filter(d, text):
-    """Read an 「…能力を持つ / 能力を持たない」 ability filter out of the text.
-
-    The filter names a kind of ability and, when a trigger icon pins it, which
-    trigger types that kind is allowed to have. 「能力も持たない」 lists several
-    icons, so its filter is satisfied by any of them; an unadorned
-    「能力を持たない」 is a plain no-ability filter with no trigger restriction.
-    """
-    if "能力を持つ" in text and "能力を持たない" not in text:
-        d["ability_filter"] = "has_ability"
-        icon = _ABILITY_ICON_NAME_RE.search(text)
-        if icon:
-            d["ability_filter_triggers"] = [icon.group(1)]
-        return
-    if "能力を持たない" not in text and "能力も持たない" not in text:
-        return
-    labelled = _ABILITY_ICON_LABEL_RE.search(text)
-    if labelled:
-        d["ability_filter"] = "no_ability_type"
-        d["ability_filter_triggers"] = [labelled.group(2)]
-        return
-    if "能力も" in text:
-        d["ability_filter"] = "no_ability_type"
-        triggers = [label for _, label in _ABILITY_ICON_LABEL_ALL_RE.findall(text)]
-        if triggers:
-            d["ability_filter_triggers"] = triggers
-        return
-    d["ability_filter"] = "no_ability"
+# _apply_ability_filter lives in parser_defaults.py (leaf module); imported
+# at top so _handle_cost_modification there and _enrich_from_text below share
+# the one implementation.
 
 
 def _enrich_from_text(d, text):

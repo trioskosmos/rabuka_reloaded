@@ -1,15 +1,18 @@
 """Rule-dump reporting for ability_extraction (P3 extraction from parser.py).
 
 Leaf module: the live registries are passed in explicitly by the caller
-(parser.py's _list_rules wrapper), and _ACTION_RULES stays a call-time
-import because parser_rules imports helpers from parser at its top.
+(parser.py's _list_rules wrapper). _ACTION_RULES and _CORPUS_FIXES import
+at top — parser_rules is a leaf module now, so there is no cycle to dodge.
 """
+
+from parser_finalize import _CORPUS_FIXES
+from parser_rules import _ACTION_RULES
 
 
 def list_rules(cost_handlers, effect_registry, condition_registry) -> None:
-    """Dump every registered rule across all four parse layers. Useful for
-    seeing the whole phrase → shape mapping at once."""
-    from parser_rules import _ACTION_RULES  # deferred circular import (see parse_action)
+    """Dump every registered rule across all four parse layers, plus the
+    corpus-repair pass order. Useful for seeing the whole phrase → shape
+    mapping and every load-bearing order at once."""
 
     sep = "=" * 80
     print(sep)
@@ -45,3 +48,12 @@ def list_rules(cost_handlers, effect_registry, condition_registry) -> None:
             f"  {i:3}  {name:34} tier={getattr(rule, 'tier', 0)} "
             f"{getattr(getattr(rule, 'handler', None), '__name__', rule)}"
         )
+    print(sep)
+    print("CORPUS-REPAIR PASSES  (_CORPUS_FIXES in parser_finalize — tuple order IS execution order)")
+    print(sep)
+    for i, fix in enumerate(_CORPUS_FIXES):
+        print(f"  {i:3}  {getattr(fix, '__name__', fix)}")
+    print(sep)
+    print("NORMALIZATION / FINALIZATION STEP TABLES (order = execution order, read in place):")
+    print("  _normalize_parsed_effect's _steps      parser.py")
+    print("  _FinalizationPipeline.run's _steps     parser.py")

@@ -44,8 +44,8 @@ is to make the existing pipeline observable and mechanically validated first:
 | Area | Current implementation | Important implication |
 | --- | --- | --- |
 | Authoring input | `cards/cards.json` contains card text and metadata | The Japanese card text is the upstream source for extracted abilities. |
-| Parsing | `cards/ability_extraction/extract_card_abilities.py` calls the large parser in `cards/ability_extraction/parser.py` | `abilities.json` is generated data, not the original source. |
-| Ability data | `cards/abilities.json` contains 936 grouped `unique_abilities` entries in this checkout | One entry can be referenced by many cards. |
+| Parsing | `cards/ability_extraction/extract_card_abilities.py` calls the parser kernel in `cards/ability_extraction/parser.py` plus its 17 `parser_*.py` sibling modules (see `PARSER_NOTES.md` "Current architecture") | `abilities.json` is generated data, not the original source. |
+| Ability data | `cards/abilities.json` contains 1,143 grouped `unique_abilities` entries in this checkout | One entry can be referenced by many cards. |
 | Build format | `cards/compile_abilities.py` writes a compact tagged binary-JSON representation and generates `abilities_gen.rs` | This is serialization of the JSON tree, not a typed instruction VM. |
 | Embedded artifact | `engine/src/ability/abilities_gen.rs` contains the bytecode, offsets, interned strings, and card-to-ability pairs | The Rust binary does not parse `abilities.json` at runtime. |
 | Card loading | `engine/src/core/card_loader.rs` attaches `AbilityRef(u16)` values to cards | Cards keep lightweight indices rather than decoded `Ability` objects. |

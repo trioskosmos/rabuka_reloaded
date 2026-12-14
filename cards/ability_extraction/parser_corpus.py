@@ -2,9 +2,10 @@
 
 Leaf module: imports only parser_utils (+ stdlib). Each pass rewrites one
 ability's parsed dict in place at corpus position, after the generic parse
-and before finalization. The EXECUTION ORDER contract lives with
-_CORPUS_FIXES in parser.py; every pass must be safe on an ability it does
-not match (comes out unchanged).
+and before finalization. The EXECUTION ORDER contract is the _CORPUS_FIXES
+tuple in parser_finalize.py (which also wraps one finalize-local pass into
+the same signature) — `parser.py --list-rules` prints it. Every pass must
+be safe on an ability it does not match (comes out unchanged).
 """
 
 import re
@@ -16,16 +17,12 @@ from parser_utils import (
     normalize_fullwidth_digits,
 )
 
-# The post-parse correction pass, in EXECUTION ORDER — the order is part of the
-# contract, not an implementation detail. Each entry rewrites one ability's
-# parsed dict in place; `_fix_conditional_on_result` and `_propagate_context`
-# sit mid-pass because later entries read the structure they produce, and the
-# COR split is why _fix_dollchestra_primary_split has to follow the first of
-# them. Every entry must be safe to run on a corpus that was already fully
-# parsed, so an ability that no entry matches comes out unchanged.
-#
-# A new correction goes HERE as a named `_fix_*` above, never inline in the
-# caller — that is the only way the order stays readable in one place.
+# Corpus-repair passes. EXECUTION ORDER is NOT defined here — it is the
+# _CORPUS_FIXES tuple in parser_finalize.py, the one place the order is
+# readable (and printed by `parser.py --list-rules`). A new correction goes
+# HERE as a named `_fix_*` function, then gets one entry in that tuple;
+# never inline a fix in the caller, and never rely on definition order in
+# this file meaning anything.
 def _fix_selected_vs_self_or_gate(ability, eff, t):
     """D22 — PL!N-bp3-011-P/R ミア・テイラー's two gain legs.
 

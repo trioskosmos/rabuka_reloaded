@@ -5,25 +5,30 @@ Action dispatch rules and their field setters.
 wins, so LIST ORDER is the priority. Each row names an action, a
 guard (condition / match / match_any / match_all / exclude*), and
 the setter that fills the fields. The setters are pure field
-fills - they read text and write the action dict. They call back
-into parser.py for the shared text/field helpers. The circularity is
-one-directional at import time: this module imports parser at the
-top, and parser.py imports this module only lazily at call time
-(inside `parse_action` / `_list_rules`), so the bottom-of-file
-import covenant no longer exists (P3).
+fills - they read text and write the action dict.
+
+This module imports ONLY leaf modules (parser_utils / parser_fields /
+parser_vocab / parser_text / parser_defaults / parser_condh). It never
+imports parser.py — the helpers it used to take from there now live in
+the leaf that owns them, which is what lets parser.py import
+_ACTION_RULES at module top instead of lazily inside parse_action.
 """
 
 import re
 from typing import List
 
-from parser import (
-    COST_CHANGE_VERBS,
-    _blade_icon_is_target_filter,
+from parser_condh import (
     _extract_place_restriction_destination,
+    _handle_position_change_fields,
+)
+from parser_defaults import (
+    _blade_icon_is_target_filter,
     _handle_cost_modification,
     _handle_dynamic_count,
-    _handle_position_change_fields,
     _ic,
+)
+from parser_text import (
+    COST_CHANGE_VERBS,
     _quoted_group_names,
     _strip_icon_annotations,
     extract_heart_colors_from_text,

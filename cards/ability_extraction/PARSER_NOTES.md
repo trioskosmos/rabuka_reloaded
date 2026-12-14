@@ -1,10 +1,22 @@
 # Parser Notes — canonical debt, history, and status
 
-**File**: `cards/ability_extraction/parser.py` (~14.0K lines)
+**Package**: `cards/ability_extraction/` — `parser.py` kernel (~2.3K lines)
+plus 17 `parser_*.py` modules (~25K lines total, 25 Python files). The
+parser used to be a single ~14K-line `parser.py`; the Dec 2026 P3/D-series
+extractions split it into the modules mapped under "Current architecture"
+below.
 This is the single maintained parser maintenance document. It consolidates
 the former `PARSER_REFACTOR.md`, `PARSER_DEEP_REFACTOR.md`,
 `PARSER_DEBT.md`, and `PARSER_UNTANGLE_PLAN.md` (all completed or rescoped;
 history remains in Git).
+
+**How to read this document**: "Current architecture" (next section) and
+"Remaining debt (live)" are the current-state sections. The dated
+"Session:" sections and "Completed work (history)" are history — they
+record *why* things are the way they are (including rescinded plans), and
+older entries may name files/line counts as they existed at the time.
+Trust the verdict lines ("STALE", "DONE", "still open") over the original
+claims they annotate.
 
 > **2026-10-19 — parse-shape tests pruned.** The card-specific parser-output tests
 > (`test_parser_defects`, `test_parse_action`, `test_parser_coverage`,
@@ -14,6 +26,85 @@ history remains in Git).
 > and dead-rule liveness in `test_registry_coverage.py`. Defect status lives in
 > `docs/FINDINGS.md`. Older session notes below may name the removed files as they
 > existed at the time.
+
+## Current architecture (2026-12-15)
+
+Pipeline: `../cards.json` → `extract_card_abilities.py` (trigger split,
+dedupe by printed text, clause-linter + custom-action hard gates,
+semantic/group validation, then subprocesses `../compile_abilities.py`
+and both decoder generators, then a wire-key check) → `parser.py`
+kernel dispatch → `abilities.json` → bytecode/`abilities_gen.rs`.
+
+There is **no import cycle left in the package**. Leaves import only
+leaves; the extracted handler bands take the kernel's recursive entries
+through `bind()` injection at the **one** site,
+`_bind_recursive_handlers()` in `parser.py` (just above
+`_FinalizationPipeline`). Nothing calls a bound name at import time —
+registries store handler functions, dispatch happens at parse time —
+which is what makes a single late binding site safe. Adding a band:
+import its `bind` alias at the top of `parser.py` and add one block in
+`_bind_recursive_handlers()`. If an ImportError tempts you toward a
+call-time `from parser import …`, move the helper into the leaf module
+that owns its vocabulary instead (that is how `parser_rules` and
+`card_overrides` were de-cycled: their helpers moved to
+`parser_text`/`parser_defaults`/`parser_condh`/`parser_utils`).
+
+| Module(s) | Contents |
+|---|---|
+| `parser.py` | Kernel: `parse_ability`/`parse_effect`/`parse_condition`/`parse_action` dispatch, condition/effect registries, `_normalize_parsed_effect`, `_bind_recursive_handlers`, `_FinalizationPipeline`/`process_abilities` |
+| `parser_rules.py` | `_ACTION_RULES` action dispatch table + field setters (leaf: imports leaves only) |
+| `cost_parser.py` | `_COST_HANDLERS` cost registry + `parse_cost` |
+| `parser_front.py`, `parser_cascade.py`, `parser_effect_rules.py` | Effect handler bands: front-priority `_try_*`, the `_try_*`/`_set_*` cascade, `_EFFECT_RULES`/`_STRUCTURAL_EFFECT_RULES` tables (bind-injected) |
+| `parser_condh.py` | Condition handlers, `CONDITION_PATTERNS`, `_CONDITION_DISPATCH_ORDER` (bind-injected) |
+| `parser_perunit.py` | 「〜につき」 per-unit handlers (bind-injected) |
+| `parser_finalize.py` | Finalization helpers, propagate/normalize steps, and `_CORPUS_FIXES` (the corpus-repair execution order) (bind-injected) |
+| `parser_corpus.py` | Corpus-repair passes (leaf; order NOT defined here — see `_CORPUS_FIXES`) |
+| `parser_walk.py`, `parser_defaults.py`, `parser_enrich.py` | Post-processing walkers; action defaults/`_fill_defaults` + cost-modification/dynamic-count fields + `_apply_ability_filter`; condition enrichment |
+| `parser_text.py`, `parser_fields.py`, `parser_vocab.py`, `parser_utils.py` | Leaves: text extraction/normalization, field extractors, heart-icon vocabulary, shared regexes/registries/utilities |
+| `parser_validate.py`, `clause_linter.py` | Structural/semantic validators; reverse printed-clause→IR linter (hard gate in extraction) |
+| `card_overrides.py` | Per-card post-hoc patches (leaf + bind) |
+| `parser_reports.py` | `py -3 parser.py --list-rules` dump (registries passed in; `_ACTION_RULES`/`_CORPUS_FIXES` top-imported) |
+| `extract_card_abilities.py` | Entry point / orchestrator (above) |
+| `show_ability.py`, `gap_report.py`, `analyze_phrases.py` | Standalone diagnostics (not in CI, not imported by the pipeline) |
+| `tests/` | Wire-contract/registry/shadowing/linter tests via `_runner.py` (no pytest, by design) |
+
+**Dispatch/execution order — sources of truth.** Every layer is
+first-match-wins or a sequential step table; the order is readable off
+exactly one list per layer, and `py -3 cards/ability_extraction/parser.py
+--list-rules` prints the effective order for all of them:
+
+- actions: list order of `_ACTION_RULES` (`parser_rules.py`)
+- costs: `_COST_HANDLERS` registration order (`cost_parser.py`)
+- effects: `_EFFECT_FRONT_PRIORITY` bands then `_EFFECT_RULES` /
+  `_STRUCTURAL_EFFECT_RULES` registration (`parser.py` +
+  `parser_effect_rules.py`; registration index IS the priority)
+- conditions: `_CONDITION_FRONT_PRIORITY + _CONDITION_DISPATCH_ORDER`
+  (`parser_condh.py`, registered in `parser.py`)
+- corpus repairs: `_CORPUS_FIXES` tuple order (`parser_finalize.py`)
+- normalization steps: `_steps` table in `_normalize_parsed_effect`
+  (`parser.py`); finalization steps: `_steps` in
+  `_FinalizationPipeline.run` (`parser.py`)
+
+**Regeneration runbook / expected zero-values.** Regenerate with
+`py -3 cards/ability_extraction/extract_card_abilities.py` and prove
+output-neutrality with `git diff --numstat cards/abilities.json`: a
+no-op refactor changes ONLY `generated_at` and `engine_commit` (both
+rewritten on every run — `generated_at` is `datetime.now()` in
+`extract_card_abilities.py`, `engine_commit` is `git rev-parse`), plus
+any line the change intentionally touches (e.g. the `_warning` text).
+Three zero-values are deliberate, not missing data:
+
+- `input_hash: null` in `abilities.json` — written as `None` by the
+  extractor and consumed by nothing; do not "fix" it into a computed
+  value without a consumer.
+- `validation_baseline.json` = `{}` — the verified zero-state: 0
+  semantic issues and 0 group-filter issues (re-verified 2026-12-15:
+  "Validation complete: 0 issues found", `--check` passed). Empty is
+  the strictest baseline: ANY new issue is a `--check` regression
+  (`extract_card_abilities.py` treats new rules as regressions from 0).
+  Only repopulate via `--update-baseline` alongside a reviewed change.
+- `residual_keyword_baseline.json` lists reviewed benign qualifiers;
+  a NEW pair fails extraction by design (see `clause_linter.py`).
 
 ## Session: untangling pass (2026-09-28)
 

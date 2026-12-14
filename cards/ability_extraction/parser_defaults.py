@@ -28,12 +28,17 @@ from parser_utils import (
     extract_cost_limit,
     extract_count,
     extract_destination,
+    extract_dynamic_count,
     extract_operator,
     extract_source,
     extract_target,
     make_sequential,
 )
-from parser_text import extract_blade_limit, extract_heart_colors_from_text
+from parser_text import (
+    COST_CHANGE_VERBS,
+    extract_blade_limit,
+    extract_heart_colors_from_text,
+)
 from parser_vocab import (
     _heart_count,
     _heart_ids_gained,
@@ -52,6 +57,168 @@ def _blade_icon_is_target_filter(text: str) -> bool:
     # The blade icon sits inside a "持つ" clause that precedes the gain clause.
     gain_head = text.split("得る", 1)[0]
     return bool(re.search(r"{{icon_blade\.png\|ブレード}}[^得]*持つ", gain_head))
+
+
+# ======================================================================
+# COST-MODIFICATION & DYNAMIC-COUNT ACTION FIELDS
+# ======================================================================
+# Moved here from parser.py (and _apply_ability_filter from
+# parser_cascade.py) so parser_rules.py — the _ACTION_RULES dispatch
+# table — imports every helper it needs from leaf modules and never
+# imports parser.py. That removes the last import cycle in the parser
+# package: parser.py now imports parser_rules at module top, and the
+# old call-time lazy import in parse_action is gone. Behaviour is
+# verbatim; regen must stay zero-diff.
+# ======================================================================
+
+
+# 「{{icon.png|…}}能力を持つ」 — the trigger icon an ability-filter clause pins
+# the filter to. The two forms differ: the positive one wants the icon's FILE
+# name, the negative ones the text label printed beside it.
+_ABILITY_ICON_NAME_RE = re.compile(r"\{\{(\w+)\.png\|")
+_ABILITY_ICON_LABEL_RE = re.compile(r"\{\{([^}]+?)\.png\|([^}]+?)\}\}能力")
+_ABILITY_ICON_LABEL_ALL_RE = re.compile(r"\{\{([^}]+?)\.png\|([^}]+?)\}\}能力も")
+
+
+def _apply_ability_filter(d, text):
+    """Read an 「…能力を持つ / 能力を持たない」 ability filter out of the text.
+
+    The filter names a kind of ability and, when a trigger icon pins it, which
+    trigger types that kind is allowed to have. 「能力も持たない」 lists several
+    icons, so its filter is satisfied by any of them; an unadorned
+    「能力を持たない」 is a plain no-ability filter with no trigger restriction.
+    """
+    if "能力を持つ" in text and "能力を持たない" not in text:
+        d["ability_filter"] = "has_ability"
+        icon = _ABILITY_ICON_NAME_RE.search(text)
+        if icon:
+            d["ability_filter_triggers"] = [icon.group(1)]
+        return
+    if "能力を持たない" not in text and "能力も持たない" not in text:
+        return
+    labelled = _ABILITY_ICON_LABEL_RE.search(text)
+    if labelled:
+        d["ability_filter"] = "no_ability_type"
+        d["ability_filter_triggers"] = [labelled.group(2)]
+        return
+    if "能力も" in text:
+        d["ability_filter"] = "no_ability_type"
+        triggers = [label for _, label in _ABILITY_ICON_LABEL_ALL_RE.findall(text)]
+        if triggers:
+            d["ability_filter_triggers"] = triggers
+        return
+    d["ability_filter"] = "no_ability"
+
+
+def _ic(t, tag):
+    return t.count(tag) or None
+
+
+def _handle_dynamic_count(text, action):
+    """Handle dynamic count patterns in look_at actions."""
+    # Check for dynamic count patterns (e.g., "スコアに2を足した数に等しい枚数")
+    dynamic_count = extract_dynamic_count(text)
+    if dynamic_count:
+        action["dynamic_count"] = dynamic_count
+    return action
+
+
+# 「コストはNになる」 — the cost is SET rather than added to or subtracted from.
+_COST_SET_RE = re.compile(r"コスト[はがを](\d+)になる")
+
+# 「コストをN減る/増やす」 and 「コストを+N」 — the amount a cost change is worth.
+_COST_DELTA_RE = re.compile(rf"コスト[はがを](\d+){COST_CHANGE_VERBS}")
+_COST_SIGNED_RE = re.compile(r"コスト[をがは][+＋](\d+)")
+
+# The operator a stated cost limit is qualified with. Ordered: an unqualified
+# 「コスト10の」 means exactly that cost, so it is the fallback rather than a row.
+_COST_LIMIT_OPERATORS = (
+    ("以下", "<="),
+    ("以上", ">="),
+    ("未満", "<"),
+    ("超", ">"),
+)
+
+
+def _apply_cost_operation(action, text):
+    """Name what the cost change does: subtract, add, or set."""
+    if "減る" in text or "減らす" in text or "マイナス" in text:
+        action["operation"] = "subtract"
+        return
+    if "増える" in text or "増やす" in text or "プラス" in text or "コストを+" in text:
+        action["operation"] = "add"
+        return
+    if not (_COST_SET_RE.search(text) or "コストは10になる" in text):
+        return
+    action["operation"] = "set"
+    set_match = _COST_SET_RE.search(text)
+    if set_match:
+        action["value"] = as_int(set_match.group(1))
+    # A hand-cost modifier is about the card being played, so the engine has to
+    # read the card in hand rather than on the stage.
+    if "このカード" in text or "このメンバーカード" in text:
+        action["source"] = "hand"
+        action["location"] = "hand"
+        action["card_type"] = "member_card"
+
+
+def _apply_cost_limit(action, text):
+    """The cost range a modification applies to (e.g. 「コスト10の」)."""
+    limit = extract_cost_limit(text)
+    if limit is None:
+        return
+    action["cost_limit"] = limit
+    for phrase, operator in _COST_LIMIT_OPERATORS:
+        if phrase in text:
+            action["cost_limit_operator"] = operator
+            return
+    action["cost_limit_operator"] = "="
+
+
+def _apply_cost_value(action, text):
+    """The numeric amount the cost change is worth."""
+    delta = _COST_DELTA_RE.search(text)
+    if delta:
+        action["value"] = as_int(delta.group(1))
+        return
+    signed = _COST_SIGNED_RE.search(text)
+    if signed:
+        action["value"] = as_int(signed.group(1))
+
+
+def _handle_cost_modification(text, action):
+    """Handle cost modification patterns."""
+    _apply_cost_operation(action, text)
+    # Set location for hand-based cost reductions (手札にある/手札から)
+    if "手札" in text:
+        action["location"] = "hand"
+    _apply_cost_limit(action, text)
+    _apply_cost_value(action, text)
+    icon_count = text.count(ENERGY_ICON)
+    if icon_count > 0:
+        action["count"] = icon_count
+    # Replace コスト with energy texticon in the action text so the
+    # frontend can render an icon instead of plain kanji for the bonus.
+    # Also set count from value when no explicit icon count was found
+    # (the +N value represents N energy units of cost bonus). Set/cost-becomes
+    # modifiers (コストは10になる) do NOT get a count — only additive deltas do.
+    if "value" in action and "コスト" in action.get("text", text):
+        if "count" not in action and action.get("operation") != "set":
+            action["count"] = action["value"]
+        action["text"] = action.get("text", text).replace(
+            "コスト", ENERGY_ICON, 1
+        )
+    # "このメンバーのコストを+Nする" → self_target (modifies only the activating card)
+    if "このメンバー" in text:
+        action["self_target"] = True
+    # 「（トリガー）能力を持たない」 restricts WHICH cards the cost change
+    # applies to. Derived at parse time rather than as a post-parse backfill
+    # (dissolved FIX 7, formerly in the finalization pipeline).
+    if "ability_filter" not in action and (
+        "能力を持たない" in text or "能力も持たない" in text
+    ):
+        _apply_ability_filter(action, text)
+    return action
 
 
 # CONSOLIDATED NORMALIZATION

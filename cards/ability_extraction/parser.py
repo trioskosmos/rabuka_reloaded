@@ -3,55 +3,82 @@ Parser for ability extraction -- converts raw Japanese card ability text into
 structured JSON consumed by the Rust engine and analysis tooling.
 
 Architecture overview:
-  cards.json (raw text)
-    → extract_card_abilities.py (splits by newline, extracts trigger icons)
-      → parser.py (this file):
-          1. parse_cost()         - cost before colon (：)
-          2. parse_effect()       - effect after colon, dispatched through handler cascade
-          3. parse_condition()    - trigger conditions (場合/とき/たび)
-          4. parse_action()       - individual actions (move, gain, etc.)
+  cards.json (raw text, ../cards.json)
+    → extract_card_abilities.py (splits by newline, extracts trigger icons;
+        runs the clause linter, custom-action gate and validation gates;
+        regenerates bytecode + decoders)
+      → parser.py (this file, the kernel):
+          parse_ability()  - phase gate, then cost/effect split
+          1. parse_cost()      - cost before colon (：)   [cost_parser.py]
+          2. parse_effect()    - effect after colon, dispatched through the
+                                 registry built below from parser_front /
+                                 parser_cascade / parser_effect_rules
+          3. parse_condition() - trigger conditions (場合/とき/たび)
+                                 [parser_condh.py]
+          4. parse_action()    - individual actions (move, gain, etc.)
+                                 [_ACTION_RULES in parser_rules.py]
+      → process_abilities()    - _FinalizationPipeline: corpus repairs
+                                 (parser_corpus + finalize _CORPUS_FIXES),
+                                 card overrides, validation, wire-shape
+                                 normalization (parser_finalize)
       → abilities.json (structured output consumed by Rust engine)
+
+The handler bands that used to live in this file now live in sibling
+modules (parser_front / parser_text / parser_condh / parser_cascade /
+parser_effect_rules / parser_finalize / parser_perunit). They call back
+into the recursive entries above, so parser.py injects those names into
+their module globals in ONE place — _bind_recursive_handlers(), just
+above _FinalizationPipeline. Nothing calls a bound name at import time
+(registries only store handler functions), so that single late binding
+site is safe. Leaf modules (parser_utils / parser_vocab / parser_fields /
+parser_text / parser_enrich / parser_defaults / parser_validate /
+parser_walk / parser_corpus / parser_rules / card_overrides) import no
+parser module at all and are imported at the top of this file. The full
+module map, dispatch-order sources of truth and the remaining-debt list
+live in PARSER_NOTES.md ("Current architecture").
 
 === HOW TO ADD A PHRASE ===
 Every parse layer is a data table now. Adding a new phrase = adding one rule
 row in the right table, then validating (see below).
 
-  Action phrases  →  _ACTION_RULES section (module-level, above parse_action).
-                      Add one ActionRule row with a stable name and explicit
-                      priority. The first match wins.
-  Cost phrases    →  _COST_HANDLERS section (module-level, above parse_cost).
-                     Append a @_register_cost handler (text, cost) -> dict|None.
-  Effect phrases  →  _EFFECT_RULES section (module-level, above _STRUCTURAL_EFFECT_RULES).
-                     Append an EffectPattern(...) row; these are dispatched
-                     before every legacy _try_* handler.
-  Condition phrases → CONDITION_PATTERNS list (each (name, tier, handler)).
+  Action phrases  →  _ACTION_RULES in parser_rules.py. Add one ActionRule
+                      row with a stable name; LIST ORDER is the priority,
+                      first match wins.
+  Cost phrases    →  _COST_HANDLERS in cost_parser.py. Append a
+                     @_register_cost handler (text, cost) -> dict|None.
+  Effect phrases  →  _EFFECT_RULES / _STRUCTURAL_EFFECT_RULES in
+                      parser_effect_rules.py (EffectPattern rows), or a
+                     _try_* handler in parser_cascade.py registered in
+                     _EFFECT_FRONT_PRIORITY below. Narrowest first.
+  Condition phrases → CONDITION_PATTERNS in parser_condh.py (each
+                      (name, tier, handler)); order comes from
+                      _CONDITION_DISPATCH_ORDER there.
+
+`py -3 cards/ability_extraction/parser.py --list-rules` prints the
+EFFECTIVE dispatch order for every layer plus the corpus-repair pass
+order. Trust it over the order rows appear in a file.
 
 After adding a rule, regenerate + validate:
-  cd cards/ability_extraction && python extract_card_abilities.py
-  cd ../../engine && cargo test --test run_all   # gameplay is the proof
-  python cards/ability_extraction/tests/test_ability_compiler.py   # wire contract only
+  py -3 cards/ability_extraction/extract_card_abilities.py
+  (the regen must be zero-diff outside the abilities it intentionally
+   changes: `git diff --numstat cards/abilities.json`)
+  cd engine && cargo test --test run_all   # gameplay is the proof
+  py -3 cards/ability_extraction/tests/test_ability_compiler.py   # wire contract only
 
 Parse-shape unit tests were deliberately pruned: they asserted the JSON the parser
 happened to emit, not that the card plays correctly. Correct gameplay follows from
 the parser being expressed correctly, and the engine suite pins the outcome.
 
-=== FILE STRUCTURE ===
-  Imports / config / shared constants
-  parse_complex_condition, _extract_basic_cost_fields, _try_duration_prefix
-  parse_ability
-  COST RULE REGISTRY (_COST_HANDLERS) + parse_cost
-  parse_effect (dispatches _EFFECT_RULES then _STRUCTURAL_EFFECT_RULES)
-  parse_condition (dispatches _condition_registry)
-  ACTION RULE REGISTRY (_ACTION_RULES) + parse_action
-  Condition handler functions (_try_* for conditions)
-  CONDITION_PATTERNS + _condition_registry
-  _extract_generic_fields, _infer_condition_type, _enrich_* helpers
-  Action utility helpers, _fill_defaults
-  Effect handler functions (_try_effect_*) + _EFFECT_RULES + _STRUCTURAL_EFFECT_RULES
-  _walk, _normalize_parsed_effect, process_abilities (post-hoc fixes)
-  _propagate_optional, _merge_parenthetical
-  Validation helpers + semantic validation
-  __main__ (--list-rules dumps every registered rule)
+=== FILE STRUCTURE (this file) ===
+  Imports (every sibling module; parser_rules + card_overrides included)
+  Config constants, parse_ability, parse_effect, parse_condition
+  parse_action (dispatches _ACTION_RULES from parser_rules.py)
+  Condition/effect registries (registration order IS priority)
+  _normalize_parsed_effect (its _steps table is the normalization order)
+  _bind_recursive_handlers()         — the ONE bind() injection site
+  _FinalizationPipeline / process_abilities (finalization step order)
+  __main__ (--list-rules dumps every registered rule; otherwise delegates
+            to extract_card_abilities.main)
 
 Condition types produced (type field in condition dict):
   complex                - nested compound conditions (AかつBかつC)
@@ -359,8 +386,12 @@ from parser_defaults import (
     _CARD_PROPERTY_PHRASES,
     _OR_CARD_TYPE_PAIR_RE,
     _TYPED_COUNT_RE,
+    _apply_ability_filter,
     _blade_icon_is_target_filter,
     _fill_defaults,
+    _handle_cost_modification,
+    _handle_dynamic_count,
+    _ic,
     _fill_gain_resource,
     _fill_per_unit_extras,
     _infer_card_type,
@@ -473,7 +504,6 @@ from parser_condh import (
 from parser_condh import bind as _bind_condh_handlers
 from parser_cascade import (
     _add_score_threshold,
-    _apply_ability_filter,
     _enrich_card_pool_filters,
     _resolve_preceding_moved_condition,
     _select_move_step,
@@ -547,6 +577,16 @@ from parser_effect_rules import (
     _try_play_time_cost_set,
 )
 from parser_effect_rules import bind as _bind_effect_rules_handlers
+
+# _ACTION_RULES and the card overrides are leaf-module citizens now:
+# neither imports this module (parser_rules imports only leaves;
+# card_overrides takes parse_* via its own bind()), so both import at
+# top like every other sibling. This replaces the old call-time lazy
+# imports in parse_action (parser_rules) and _FinalizationPipeline
+# (card_overrides), which existed only to dodge the import cycle.
+from parser_rules import _ACTION_RULES
+from card_overrides import apply_card_overrides
+from card_overrides import bind as _bind_card_overrides_handlers
 
 
 
@@ -1146,121 +1186,19 @@ def parse_condition(text: str) -> Dict[str, Any]:
     return _infer_condition_type(condition, text)
 
 
-# Inject parse_condition into parser_text (moved D47) before any
-# parse_complex_condition call can happen at runtime.
-_bind_text_handlers(parse_condition_fn=parse_condition)
-_bind_condh_handlers(parse_condition_fn=parse_condition, parse_effect_fn=parse_effect)
+# bind() injection for every extracted handler module happens in ONE
+# place: _bind_recursive_handlers() above _FinalizationPipeline. Nothing
+# calls a bound name at import time, so the old per-band call sites that
+# used to sit here / at the registries below were pure ceremony.
 
 
-def _ic(t, tag):
-    return t.count(tag) or None
+# _ic, _handle_dynamic_count and the cost-modification cluster
+# (_COST_SET_RE … _handle_cost_modification) live in parser_defaults.py:
+# parser_rules.py needs them, and a leaf home is what lets it import
+# without touching this module (see parser_defaults header).
 
 
-def _handle_dynamic_count(text, action):
-    """Handle dynamic count patterns in look_at actions."""
-    # Check for dynamic count patterns (e.g., "スコアに2を足した数に等しい枚数")
-    dynamic_count = extract_dynamic_count(text)
-    if dynamic_count:
-        action["dynamic_count"] = dynamic_count
-    return action
-
-
-# 「コストはNになる」 — the cost is SET rather than added to or subtracted from.
-_COST_SET_RE = re.compile(r"コスト[はがを](\d+)になる")
-
-# 「コストをN減る/増やす」 and 「コストを+N」 — the amount a cost change is worth.
-_COST_DELTA_RE = re.compile(rf"コスト[はがを](\d+){COST_CHANGE_VERBS}")
-_COST_SIGNED_RE = re.compile(r"コスト[をがは][+＋](\d+)")
-
-# The operator a stated cost limit is qualified with. Ordered: an unqualified
-# 「コスト10の」 means exactly that cost, so it is the fallback rather than a row.
-_COST_LIMIT_OPERATORS = (
-    ("以下", "<="),
-    ("以上", ">="),
-    ("未満", "<"),
-    ("超", ">"),
-)
-
-
-def _apply_cost_operation(action, text):
-    """Name what the cost change does: subtract, add, or set."""
-    if "減る" in text or "減らす" in text or "マイナス" in text:
-        action["operation"] = "subtract"
-        return
-    if "増える" in text or "増やす" in text or "プラス" in text or "コストを+" in text:
-        action["operation"] = "add"
-        return
-    if not (_COST_SET_RE.search(text) or "コストは10になる" in text):
-        return
-    action["operation"] = "set"
-    set_match = _COST_SET_RE.search(text)
-    if set_match:
-        action["value"] = as_int(set_match.group(1))
-    # A hand-cost modifier is about the card being played, so the engine has to
-    # read the card in hand rather than on the stage.
-    if "このカード" in text or "このメンバーカード" in text:
-        action["source"] = "hand"
-        action["location"] = "hand"
-        action["card_type"] = "member_card"
-
-
-def _apply_cost_limit(action, text):
-    """The cost range a modification applies to (e.g. 「コスト10の」)."""
-    limit = extract_cost_limit(text)
-    if limit is None:
-        return
-    action["cost_limit"] = limit
-    for phrase, operator in _COST_LIMIT_OPERATORS:
-        if phrase in text:
-            action["cost_limit_operator"] = operator
-            return
-    action["cost_limit_operator"] = "="
-
-
-def _apply_cost_value(action, text):
-    """The numeric amount the cost change is worth."""
-    delta = _COST_DELTA_RE.search(text)
-    if delta:
-        action["value"] = as_int(delta.group(1))
-        return
-    signed = _COST_SIGNED_RE.search(text)
-    if signed:
-        action["value"] = as_int(signed.group(1))
-
-
-def _handle_cost_modification(text, action):
-    """Handle cost modification patterns."""
-    _apply_cost_operation(action, text)
-    # Set location for hand-based cost reductions (手札にある/手札から)
-    if "手札" in text:
-        action["location"] = "hand"
-    _apply_cost_limit(action, text)
-    _apply_cost_value(action, text)
-    icon_count = text.count(ENERGY_ICON)
-    if icon_count > 0:
-        action["count"] = icon_count
-    # Replace コスト with energy texticon in the action text so the
-    # frontend can render an icon instead of plain kanji for the bonus.
-    # Also set count from value when no explicit icon count was found
-    # (the +N value represents N energy units of cost bonus). Set/cost-becomes
-    # modifiers (コストは10になる) do NOT get a count — only additive deltas do.
-    if "value" in action and "コスト" in action.get("text", text):
-        if "count" not in action and action.get("operation") != "set":
-            action["count"] = action["value"]
-        action["text"] = action.get("text", text).replace(
-            "コスト", ENERGY_ICON, 1
-        )
-    # "このメンバーのコストを+Nする" → self_target (modifies only the activating card)
-    if "このメンバー" in text:
-        action["self_target"] = True
-    # 「（トリガー）能力を持たない」 restricts WHICH cards the cost change
-    # applies to. Derived at parse time rather than as a post-parse backfill
-    # (dissolved FIX 7, formerly in the finalization pipeline).
-    if "ability_filter" not in action and (
-        "能力を持たない" in text or "能力も持たない" in text
-    ):
-        _apply_ability_filter(action, text)
-    return action
+# (cost-modification cluster moved to parser_defaults.py — see above)
 
 
 
@@ -1516,10 +1454,8 @@ def _split_period_before_per_unit(text):
 
 def parse_action(text: str, *, stated_move: bool = True) -> Dict[str, Any]:
     """Parse an action text."""
-    # Deferred circular import (P3): parser_rules imports helpers from this
-    # module at its top, so _ACTION_RULES can only be imported after this
-    # module is fully loaded — i.e. at call time, not at module top/bottom.
-    from parser_rules import _ACTION_RULES
+    # _ACTION_RULES is imported at module top (parser_rules is a leaf
+    # module now — see the import block). List order is the priority.
     # (The "カードを1枚引いてもよい" optional-draw phrase is handled by the
     # _ACTION_RULES registry dispatch below; no dedicated early-return needed.)
 
@@ -1861,18 +1797,8 @@ def parse_action(text: str, *, stated_move: bool = True) -> Dict[str, Any]:
 
 
 
-# Inject recursive entries into parser_cascade (D61): parse_action is
-# defined by now (it precedes the condition registry).
-_bind_cascade_handlers(
-    parse_action_fn=parse_action,
-    parse_condition_fn=parse_condition,
-    parse_effect_fn=parse_effect,
-)
-_bind_effect_rules_handlers(
-    parse_ability_fn=parse_ability,
-    parse_action_fn=parse_action,
-    parse_effect_fn=parse_effect,
-)
+# (parser_cascade / parser_effect_rules bind() injection lives in
+# _bind_recursive_handlers() below — the one bind site.)
 
 
 _condition_registry = PriorityRegistry("condition_rules")
@@ -1903,18 +1829,9 @@ for _ci, (_name, _rule) in enumerate(_CONDITION_FRONT_PRIORITY + _CONDITION_DISP
 # ======================================================================
 # ----------------------------------------------------------------------
 # Front-priority handlers live in parser_front.py (P3 extraction);
-# imported at top and bind()ed just before _EFFECT_FRONT_PRIORITY below.
-
-
-# P3: inject parser.py's recursive entry points into the extracted
-# front-priority handlers (they live in parser_front.py, a leaf module
-# imported at top — before parse_action/parse_condition/parse_effect exist).
-_bind_front_handlers(
-    parse_action_fn=parse_action,
-    parse_condition_fn=parse_condition,
-    parse_effect_fn=parse_effect,
-    is_real_condition_fn=_is_real_condition,
-)
+# imported at top, bind()ed in _bind_recursive_handlers() below. The
+# registration list itself needs no bound names — it only stores the
+# handler functions defined in parser_front.
 
 # P4: named priority bands. Registration priority = band base + 10*index,
 # so inserting a rule renumbers only its own band (and not even that, if
@@ -2116,35 +2033,81 @@ def _normalize_parsed_effect(effect, original_text=None):
     return effect
 
 
-# Inject entries into parser_finalize (D58): every bound name is defined by now.
-_bind_finalize_handlers(
-    parse_ability_fn=parse_ability,
-    parse_effect_fn=parse_effect,
-    normalize_parsed_effect_fn=_normalize_parsed_effect,
-    card_property_from_icons_fn=_card_property_from_icons,
-    check_ability_gain_from_text_fn=_check_ability_gain_from_text,
-    mark_activated_this_turn_fn=_mark_activated_this_turn,
-    parse_condition_fn=parse_condition,
-    try_implicit_sequential_fn=_try_implicit_sequential,
-    parse_action_fn=parse_action,
-)
+# ======================================================================
+# RECURSIVE-HANDLER INJECTION — the one bind() site
+# ======================================================================
+# The extracted handler bands (parser_front / parser_text / parser_condh /
+# parser_cascade / parser_effect_rules / parser_finalize / parser_perunit
+# and card_overrides) implement _try_* handlers that recurse into this
+# module's parse_ability / parse_effect / parse_condition / parse_action
+# (plus a few parser-local helpers). They cannot import this module —
+# this module imports them — so each exposes a bind() that stores the
+# callables in its own module globals, and this function injects them,
+# once, here, where every name exists.
+#
+# Why one late site is safe: bind() only stores function objects, and
+# nothing in any bound module calls a bound name at import time —
+# registries store handler functions, dispatch happens at parse time.
+# (This replaces five scattered call sites that sat next to whatever
+# name each band happened to need first; the scattering was the mess,
+# not the injection.) Adding a band = importing its bind alias at the
+# top of this file and adding one block below. Regen must stay
+# zero-diff: injection has no output of its own.
 
 
-# Inject recursive entries into parser_perunit (D57): both
-# _try_look_and_select and _normalize_wire_enums are defined by now.
-_bind_perunit_handlers(
-    parse_action_fn=parse_action,
-    parse_condition_fn=parse_condition,
-    parse_effect_fn=parse_effect,
-    look_and_select_fn=_try_look_and_select,
-    normalize_wire_enums_fn=_normalize_wire_enums,
-)
+def _bind_recursive_handlers():
+    _bind_text_handlers(parse_condition_fn=parse_condition)
+    _bind_condh_handlers(
+        parse_condition_fn=parse_condition, parse_effect_fn=parse_effect
+    )
+    _bind_cascade_handlers(
+        parse_action_fn=parse_action,
+        parse_condition_fn=parse_condition,
+        parse_effect_fn=parse_effect,
+    )
+    _bind_effect_rules_handlers(
+        parse_ability_fn=parse_ability,
+        parse_action_fn=parse_action,
+        parse_effect_fn=parse_effect,
+    )
+    _bind_front_handlers(
+        parse_action_fn=parse_action,
+        parse_condition_fn=parse_condition,
+        parse_effect_fn=parse_effect,
+        is_real_condition_fn=_is_real_condition,
+    )
+    _bind_finalize_handlers(
+        parse_ability_fn=parse_ability,
+        parse_effect_fn=parse_effect,
+        normalize_parsed_effect_fn=_normalize_parsed_effect,
+        card_property_from_icons_fn=_card_property_from_icons,
+        check_ability_gain_from_text_fn=_check_ability_gain_from_text,
+        mark_activated_this_turn_fn=_mark_activated_this_turn,
+        parse_condition_fn=parse_condition,
+        try_implicit_sequential_fn=_try_implicit_sequential,
+        parse_action_fn=parse_action,
+    )
+    _bind_perunit_handlers(
+        parse_action_fn=parse_action,
+        parse_condition_fn=parse_condition,
+        parse_effect_fn=parse_effect,
+        look_and_select_fn=_try_look_and_select,
+        normalize_wire_enums_fn=_normalize_wire_enums,
+    )
+    _bind_card_overrides_handlers(
+        parse_action_fn=parse_action,
+        parse_condition_fn=parse_condition,
+        parse_effect_fn=parse_effect,
+    )
+
+
+_bind_recursive_handlers()
 
 
 class _FinalizationPipeline:
     def _apply_card_specific_overrides(self, data):
-        from card_overrides import apply_card_overrides
-
+        # card_overrides is top-imported (leaf module + bind()); no lazy
+        # import needed any more.
         apply_card_overrides(data)
 
     def _validate_structured_output(self, data):
@@ -2156,7 +2119,7 @@ class _FinalizationPipeline:
 
     def _normalize_generated_metadata(self, data):
         data["_warning"] = (
-            "DO NOT EDIT THIS MANUALLY. Run cards/ability_extraction/parser.py to regenerate."
+            "DO NOT EDIT THIS MANUALLY. Run cards/ability_extraction/extract_card_abilities.py to regenerate."
         )
         _clean_per_unit_source(data["unique_abilities"])
         # Run last, over the FINAL tree, so no later pass can re-add what it strips.
@@ -2243,13 +2206,21 @@ def _list_rules() -> None:
     list_rules(_COST_HANDLERS, _effect_registry, _condition_registry)
 
 
-# NOTE (P3): `_ACTION_RULES` is imported lazily inside `parse_action` /
-# `parser_reports.list_rules` (call time), not at module top or bottom.
-# parser_rules imports helpers from this module at its top, so any
-# module-level import here either fails (top: names not yet defined) or
-# imposes a fragile bottom-of-file ordering covenant (the old arrangement).
+# NOTE: there is no import cycle left to dodge. parser_rules and
+# card_overrides import only leaf modules; the handler bands take the
+# recursive entries via _bind_recursive_handlers() above. If you find
+# yourself reaching for a call-time `from parser import …` to break an
+# ImportError, the fix is to move the needed helper into the leaf module
+# that owns its vocabulary — not to add another lazy import.
 
 if __name__ == "__main__":
+    # --list-rules prints Japanese rule text with em dashes; on a cp932
+    # console that raised UnicodeEncodeError mid-dump (the dump is the
+    # debugging tool — it must not die halfway). Same lossless-console
+    # treatment as tests/_runner.py.
+    _reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if _reconfigure is not None:
+        _reconfigure(errors="replace")
     if "--list-rules" in sys.argv:
         _list_rules()
         sys.exit(0)

@@ -15,19 +15,34 @@ apply_card_overrides(data) runs every override over
 
 data["unique_abilities"] in one pass. Add new card-specific fixes here,
 never in parser.py.
+
+Imports: text helpers come straight from parser_text (the leaf that owns
+them). The recursive parse_* entries cannot be imported from parser.py
+at module top if parser.py is to import this module at its top — so
+they arrive via bind(), injected once by parser.py's
+_bind_recursive_handlers(). Behaviour is unchanged.
 """
 
 import re
 from typing import Any, Dict
 
-from parser import (
-    TRIGGER_GATE_SEPARATORS,
-    categorize_quoted_text,
-    extract_all_quoted_names,
-    parse_action,
-    parse_condition,
-    parse_effect,
-)
+from parser_text import TRIGGER_GATE_SEPARATORS, categorize_quoted_text
+from parser_utils import extract_all_quoted_names
+
+# Injected by parser.py via bind() at import time (same pattern as the
+# extracted handler bands). None until then; apply_card_overrides only
+# runs inside the finalization pipeline, long after injection.
+parse_action = None
+parse_condition = None
+parse_effect = None
+
+
+def bind(*, parse_action_fn, parse_condition_fn, parse_effect_fn):
+    """Inject parser.py's recursive entries. Called once, at import."""
+    global parse_action, parse_condition, parse_effect
+    parse_action = parse_action_fn
+    parse_condition = parse_condition_fn
+    parse_effect = parse_effect_fn
 
 
 def _cards_match(ability, substrings, ab_index=None):
@@ -119,8 +134,8 @@ OVERRIDES: list = [
         "pred": _apply_mari_gain_ability,
     },
     # ll_bp7_001_play_cost removed (with its dead _apply_ll_bp7_001
-    # machinery): replaced by the generic parser._try_play_time_cost_set
-    # handler for 「プレイに際し…コストはNになる」.
+    # machinery): replaced by the generic _try_play_time_cost_set
+    # handler (parser_effect_rules) for 「プレイに際し…コストはNになる」.
     {
         "name": "burn_under_move",
         "cards": ["N-bp7-029-L"],

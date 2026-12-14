@@ -3,8 +3,13 @@
 Extract card abilities from cards.json.
 Splits abilities by newline and extracts triggers.
 
-This script generates: data/abilities_extracted_from_cards.json
-Source: data/cards.json
+This script generates: ../abilities.json (then regenerates the bytecode
+and Rust decoders via ../compile_abilities.py and the decoder generators)
+
+Source: ../cards.json
+
+Entry point: py -3 cards/ability_extraction/extract_card_abilities.py
+(run from anywhere; paths are resolved from this file's location)
 """
 
 import collections
@@ -41,6 +46,7 @@ sys.path.append(str(Path(__file__).parent.parent))
 
 from parser import (
     parse_ability,
+    process_abilities,
     _enrich_effect_type,
     _validate_semantic,
 )
@@ -548,8 +554,6 @@ def main():
     print(f"Unique abilities: {result['statistics']['unique_abilities']}")
 
     # Post-process: infer actions, apply targeted fixes
-    from parser import process_abilities
-
     result = process_abilities(result)
 
     # Clause-to-IR gate. The checks below only see keys that were emitted; this
