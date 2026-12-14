@@ -1488,6 +1488,12 @@ that session's; left alone after dedupe.
   mulligan/live first-second-attacker matches) and
   `build_bonus_triggers` extracted verbatim from
   `game_state_to_display`. Display-only; suite green.
+- **2026-12-14, Batch D55 (describe_effect typed dispatch)**:
+  `describe_effect` matched on wire strings (`effect.action.to_str()`);
+  all 47 arms (incl. 2 combined) now match the typed `ActionType`
+  via the enums wire table, so a renamed variant fails to compile
+  instead of falling through to `effect.text`. Bodies unchanged.
+  Suite: 6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
