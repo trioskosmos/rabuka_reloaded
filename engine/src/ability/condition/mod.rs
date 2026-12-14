@@ -1,12 +1,16 @@
 use core::sync::atomic::Ordering;
 
+#[cfg(feature = "no_std")]
+use alloc::vec::Vec;
+
 use super::debug::AbDebug;
 use crate::ability::debug::ABILITY_DEBUG;
 #[cfg(feature = "serde_support")]
 use crate::ability::enums::ConditionType;
 use crate::ability::enums::Zone;
-use crate::ability::log::push_cond_verdict;
 use crate::ability::queue::ConditionalChoice;
+#[cfg(not(feature = "no_std"))]
+use crate::ability::log::push_cond_verdict;
 use crate::core::constants::CountCast;
 #[cfg(feature = "serde_support")]
 use crate::card::CardState;
@@ -15,8 +19,6 @@ use crate::game_state::Phase;
 // `String` is used by ungated describe helpers, so it is imported for every
 // `no_std` target. `ToString`/`Vec` here are only reached from the serde-gated
 // debug describe paths, so they keep the narrower gate.
-#[cfg(feature = "no_std")]
-use alloc::string::String;
 #[cfg(all(feature = "no_std", feature = "serde_support"))]
 use alloc::{
     string::ToString,

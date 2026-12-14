@@ -1,10 +1,4 @@
 use crate::card::{CardDatabase, DistinctType};
-#[cfg(feature = "no_std")]
-use alloc::{
-    borrow::Cow,
-    string::{String, ToString},
-    vec::Vec,
-};
 
 pub mod cost;
 pub mod distinct;
@@ -89,7 +83,7 @@ pub use per_unit::{
     resolve_per_unit_count_with_mods, resolve_per_unit_score_sum, resolve_per_unit_score_sum_with_mods,
 };
 pub(crate) use per_unit::{
-    count_filtered, count_filtered_with_mods, moved_member_included_colours, resolve_per_unit,
+    count_filtered, moved_member_included_colours, resolve_per_unit,
     resolve_per_unit_matching_count, under_member_cards, CountSource, PerUnitRequest,
     GainCountRequest, CONSTANT_PROFILE, DRAW_PROFILE, GAIN_PROFILE,
 };

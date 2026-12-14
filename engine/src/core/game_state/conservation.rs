@@ -15,7 +15,7 @@ use alloc::collections::BTreeMap;
 #[cfg(feature = "no_std")]
 use alloc::format;
 #[cfg(feature = "no_std")]
-use alloc::string::{String, ToString};
+use alloc::string::String;
 #[cfg(feature = "no_std")]
 use alloc::vec::Vec;
 #[cfg(not(feature = "no_std"))]

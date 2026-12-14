@@ -9,6 +9,7 @@
 //! The two private zone/card-type label helpers stay here because they are
 //! only ever reached from this file.
 
+#[cfg(not(feature = "no_std"))]
 use crate::card::Condition;
 
 /// Produce a user-friendly human-readable expectation string for a condition.

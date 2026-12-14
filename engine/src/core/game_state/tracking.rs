@@ -151,6 +151,22 @@ impl GameState {
                 self.cheer_checks_done += 1;
             }
         }
+        // Exact-empty boundary (mirrors reveal_yell_cards): last yell
+        // card emptied the deck — refresh now, while yell cards are
+        // still in the resolution zone, not after they drain to the
+        // waitroom.
+        if blade_count > 0 {
+            let needs_refresh = if seat_is_p1 {
+                self.player1.main_deck.cards.is_empty()
+                    && !self.player1.waitroom.cards.is_empty()
+            } else {
+                self.player2.main_deck.cards.is_empty()
+                    && !self.player2.waitroom.cards.is_empty()
+            };
+            if needs_refresh {
+                self.refresh_seat_recording_moves(player_id);
+            }
+        }
 
         if self.cheer_checks_done >= self.cheer_checks_required {
             self.cheer_check_completed = true;

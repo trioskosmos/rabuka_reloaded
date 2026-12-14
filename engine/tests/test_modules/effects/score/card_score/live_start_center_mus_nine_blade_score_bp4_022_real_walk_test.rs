@@ -103,7 +103,7 @@ fn center_mus_eight_blade_grants_nothing() {
 #[test]
 fn side_slot_mus_grants_nothing() {
     let w = walk_live_start(MUS, false, 5);
-    let member = w.game.state.player1.stage.stage[0];
+    let _member = w.game.state.player1.stage.stage[0];
     assert_eq!(
         score_bonus(&w.game, w.live),
         0,
@@ -114,7 +114,7 @@ fn side_slot_mus_grants_nothing() {
 /// A high-blade member of another group in center grants nothing.
 #[test]
 fn center_non_mus_member_grants_nothing() {
-    let mut w = walk_live_start(LIELLA, true, 12); // lift to >= 9 total BEFORE the walk
+    let w = walk_live_start(LIELLA, true, 12); // lift to >= 9 total BEFORE the walk
     let member = w.game.state.player1.stage.stage[1];
     w.game.assert_card_in_group(member, "Liella!", "fixture: not a μ's member");
     assert_eq!(

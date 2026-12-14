@@ -10,7 +10,6 @@ use super::placement::log_move_result;
 use super::DeckOrderHint;
 #[cfg(feature = "no_std")]
 use alloc::{
-    boxed::Box,
     string::{String, ToString},
     vec::Vec,
 };

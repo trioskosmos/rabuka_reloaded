@@ -21,9 +21,6 @@ const R3BIRTH_A: &str = "PL!N-bp1-023-N";
 const R3BIRTH_B: &str = "PL!N-bp1-024-PR";
 const R3BIRTH_C: &str = "PL!N-PR-012-PR";
 
-/// The group the parser carries for the printed 「『R3BIRTH』」.
-const PRINTED_GROUP: &str = "R3BIRTH";
-
 /// The positive case, with the printed amount pinned exactly.
 ///
 /// The parse is `gain_resource { count: 1, heart_colors: [heart01], duration: live_end }` — one

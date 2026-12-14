@@ -1,6 +1,9 @@
 //! Unified card filter (E4 split from `util.rs` along its section
 //! headers; re-exported from `util` so paths are unchanged).
 
+#[cfg(feature = "no_std")]
+use alloc::string::ToString;
+
 use super::{
     card_matches_all_heart_colors_for, card_matches_characters_for, card_matches_cost_limit_op_for,
     card_matches_cost_limit_op_for_mods, card_matches_group_str_with_card,

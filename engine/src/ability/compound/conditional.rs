@@ -2,11 +2,7 @@ use crate::ability::resolver::AbilityResolver;
 use crate::card::AbilityEffect;
 use crate::game_state::GameState;
 #[cfg(feature = "no_std")]
-use alloc::{
-    boxed::Box,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::string::String;
 
 /// Routes a settled conditional_on_optional answer to the branch that fires.
 /// ONE definition of the (chose_yes × negation) matrix, used by

@@ -286,17 +286,24 @@ impl AbilityResolver {
         count: u8,
         target: &str,
         is_self_target: bool,
+        activating_is_member: bool,
         per_unit: bool,
         exclude_self_id: Option<i16>,
         preceding_moved: &Option<SmallVec<[i16; 4]>>,
         all_selected: &[i16],
         selected_for_current: &[i16],
     ) -> Result<bool, String> {
+        // A singular member recipient on a NON-member source (e.g. a
+        // Live card's 「メンバー1人は…」 per-discarded blade, parsed
+        // target:self + card_type:member_card + target_count:1) cannot
+        // coherently target the activating card itself — offer the
+        // choice among members instead of silently truncating.
+        let self_incoherent_member_target = !activating_is_member
+            && effect.card_type_any() == Some(&crate::card::CardType::Member);
         if effect.target_count_any().is_none()
-            || is_self_target
-            || per_unit
             || kind == ResourceKind::Other
             || !(selected_for_current.is_empty() || effect.distinct_any().is_some())
+            || ((is_self_target || per_unit) && !self_incoherent_member_target)
         {
             return Ok(false);
         }
@@ -409,7 +416,13 @@ impl AbilityResolver {
             .filter_map(|&cid| stage_snapshot.iter().position(|&s| s == cid))
             .collect();
         let mut saved = effect.clone();
-        saved.set_target_count(None);
+        // Per-unit saved effects keep target_count so the re-run can
+        // narrow recipients to the just-chosen suffix (the discard
+        // selection is the count source and must not leak in as
+        // recipients — see resolve_gain_resource_targets).
+        if !per_unit {
+            saved.set_target_count(None);
+        }
         self.selection.count_at_save = Some(self.selection.cards.len().u8_count());
         let mut pending = gs.ability_queue.take_pending_actions();
         pending.insert(0, saved);

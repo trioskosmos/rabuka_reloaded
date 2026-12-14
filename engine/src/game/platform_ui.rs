@@ -66,6 +66,38 @@ pub trait PlatformUi {
         crate::game::language::Lang::default()
     }
 
+    /// Store the UI language picked in the shared flow's language menu.
+    /// Ports with a language setting override to remember it (the
+    /// engine resolves all prompt text through `ui_lang`).
+    fn set_ui_lang(&mut self, _lang: crate::game::language::Lang) {}
+
+    /// Whether this port can do same-device link multiplayer (adds the
+    /// Local MP row to the shared mode menu). Default off.
+    fn supports_link(&self) -> bool {
+        false
+    }
+
+    /// Open a link transport for Local MP: the port drives its own
+    /// role/pairing UI (host a beacon, or scan+join) and returns the
+    /// transport plus whether this console is the host. `None` aborts
+    /// back to the mode menu. Default: unsupported.
+    fn open_link(&mut self) -> Option<(alloc::boxed::Box<dyn LinkTransport>, bool)> {
+        let _ = self;
+        None
+    }
+
+    /// Resolve the union card set for a link match from the two deck
+    /// card-number lists (host first). Ports with a blob loader
+    /// override; the default empty set only serves ports that never
+    /// enable `supports_link`.
+    fn load_link_cards(
+        &mut self,
+        _p1: &[alloc::string::String],
+        _p2: &[alloc::string::String],
+    ) -> Vec<Card> {
+        Vec::new()
+    }
+
     /// Shoulder buttons. Default off; consoles without them keep the menu
     /// behaviour unchanged. L/R open the full-text detail viewer on the
     /// currently highlighted option.
@@ -84,6 +116,21 @@ pub trait PlatformUi {
     fn just_pressed_select(&self) -> bool {
         false
     }
+
+    /// Face buttons X/Y (DS/3DS hardware). Default off; ports with the
+    /// buttons wire them so the shared menus can treat X like the 3DS
+    /// graphical flow does (X = card/deck preview/detail).
+    fn just_pressed_x(&self) -> bool {
+        false
+    }
+    fn just_pressed_y(&self) -> bool {
+        false
+    }
+
+    /// Called when the shared flow (re)enters setup menus (mode/deck
+    /// select). Ports whose setup presentation differs from gameplay
+    /// (DS bottom-screen setup lists) reset their routing here.
+    fn begin_setup(&mut self) {}
 
     /// Max characters that fit on one menu line, in half-width columns
     /// (a CJK glyph is 2 columns). Used to keep each option on a single
@@ -152,6 +199,8 @@ pub trait PlatformUi {
                 || self.just_pressed_b()
                 || self.just_pressed_l()
                 || self.just_pressed_r()
+                || self.just_pressed_x()
+                || self.just_pressed_y()
                 || self.just_pressed_start()
                 || self.just_pressed_select()
             {
@@ -194,6 +243,8 @@ pub trait PlatformUi {
                 || self.just_pressed_b()
                 || self.just_pressed_l()
                 || self.just_pressed_r()
+                || self.just_pressed_x()
+                || self.just_pressed_y()
                 || self.just_pressed_start()
             {
                 return;
@@ -257,6 +308,8 @@ pub trait PlatformUi {
                 || self.just_pressed_b()
                 || self.just_pressed_l()
                 || self.just_pressed_r()
+                || self.just_pressed_x()
+                || self.just_pressed_y()
                 || self.just_pressed_start()
             {
                 return;

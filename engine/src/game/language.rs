@@ -20,7 +20,7 @@ use alloc::{format, string::String};
 #[cfg(not(feature = "no_std"))]
 use std::{format, string::String};
 
-use crate::game::menu::select_with_initial;
+use crate::game::menu::{select_options, MenuOption};
 use crate::game::platform_ui::PlatformUi;
 
 /// UI language. Default is Japanese (matches the 3DS default and the web
@@ -129,16 +129,20 @@ pub fn skip_row(lang: Lang) -> &'static str {
 
 /// Language picker menu: shows both autonyms (`日本語` / `English`) under a
 /// bilingual title, cursor starting on `current`. Returns the picked language.
-/// A/Start confirms (same contract as [`crate::game::menu::select`]).
+/// A/Start confirms (same contract as [`crate::game::menu::select`]). Rows
+/// are basic options — a language's own name carries no detail text, so
+/// L/R/X stay dead here by construction.
 pub fn select_language(ui: &mut dyn PlatformUi, current: Lang) -> Lang {
     log::debug!("[LANG] picker opened (current={:?})", current);
     // Array (not Vec): this module is no_std-safe for GBA/DS/PS1 targets.
     let items = Lang::SUPPORTED.map(Lang::label);
+    let options = items.map(MenuOption::basic);
     let initial = Lang::SUPPORTED
         .iter()
         .position(|&l| l == current)
         .unwrap_or(0);
-    let picked = Lang::SUPPORTED[select_with_initial(ui, &items, "言語 / Language", initial)];
+    let picked =
+        Lang::SUPPORTED[select_options(ui, &options, "言語 / Language", initial, false).unwrap_or(initial)];
     log::debug!("[LANG] picker picked {:?}", picked);
     picked
 }

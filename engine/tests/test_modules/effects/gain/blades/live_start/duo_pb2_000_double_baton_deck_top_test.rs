@@ -33,7 +33,6 @@ enum PlayMode {
 }
 
 struct Staged {
-    duo: i16,
     live_a: i16,
     live_b: i16,
     decoy: i16,
@@ -148,7 +147,6 @@ fn setup_play(game: &mut TestGame, mode: PlayMode) -> Staged {
     }
     game.drain_choices_strict(&[], &[]);
     Staged {
-        duo,
         live_a,
         live_b,
         decoy,

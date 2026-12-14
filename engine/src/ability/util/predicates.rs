@@ -1,6 +1,9 @@
 //! Individual card predicates (E4 split from `util.rs` along its section
 //! headers; re-exported from `util` so paths are unchanged).
 
+#[cfg(feature = "no_std")]
+use alloc::string::ToString;
+
 use super::{compare_with_operator, CardDatabase};
 use crate::ability::enums::ActionType;
 use crate::card::{parse_heart_color, Card};
@@ -528,6 +531,12 @@ pub fn is_constant_cannot_play(
             None => true,
         };
         if holds {
+            log::debug!(
+                "[cannot_play] {} restriction holds (condition={:?} registered={})",
+                card.card_no,
+                ef.condition.as_deref(),
+                registered
+            );
             return true;
         }
     }

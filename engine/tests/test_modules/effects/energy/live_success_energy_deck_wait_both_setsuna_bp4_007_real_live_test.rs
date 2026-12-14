@@ -24,8 +24,6 @@ const ENERGY: &str = "LL-E-001-SD";
 
 struct Walk {
     game: TestGame,
-    setsuna: i16,
-    live: i16,
 }
 
 /// Stage Setsuna, fill BOTH players' energy decks, set CHASE! as the live card
@@ -59,7 +57,7 @@ fn walk_live_with(live_no: &str) -> Walk {
     game.set_live_card(live);
     game.advance_to_phase(Phase::LiveVictoryDetermination);
 
-    Walk { game, setsuna, live }
+    Walk { game }
 }
 
 fn walk_live() -> Walk {

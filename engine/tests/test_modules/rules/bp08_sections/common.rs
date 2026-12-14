@@ -42,7 +42,7 @@ pub fn setup() -> TestGame {
 /// silently stage the wrong print. Pin both consts to their exact prints.
 #[test]
 fn w7_confusable_consts_resolve_to_their_prints() {
-    let mut game = setup();
+    let game = setup();
     let shizuku = game.id(W7_SHIZUKU);
     game.assert_card_identity(shizuku, "PL!N-bp8-003-P");
     let with_blade = game.id(W7_NIJI_WITH_BLADE);

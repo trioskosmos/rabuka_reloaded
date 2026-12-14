@@ -15,7 +15,6 @@ const NO_BH_B: &str = "PL!-bp6-001-R\u{ff0b}";
 const WITH_BH: &str = "PL!-sd1-010-SD"; // carries b_heart03 — ineligible cost card
 
 struct Staged {
-    kanan: i16,
     a: i16,
     b: i16,
     spare: i16,
@@ -47,7 +46,6 @@ fn setup_debut(game: &mut TestGame, hand_nos: Vec<&str>) -> Staged {
     game.give_energy(25);
     game.play_to_stage(kanan, MemberArea::Center);
     Staged {
-        kanan,
         a: ids.first().copied().unwrap_or(-1),
         b: ids.get(1).copied().unwrap_or(-1),
         spare: ids.last().copied().unwrap_or(-1),

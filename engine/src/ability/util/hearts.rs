@@ -10,7 +10,7 @@ use crate::card::CardDatabase;
 use crate::{HashMap, HashSet};
 #[cfg(feature = "no_std")]
 use alloc::{
-    string::{String, ToString},
+    string::String,
     vec::Vec,
 };
 

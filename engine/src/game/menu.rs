@@ -80,10 +80,101 @@ fn show_lines(ui: &mut dyn PlatformUi, lines: &[String]) {
 }
 
 /// Wrap `text` and show it in a scrollable viewer (L: full action/ability text).
-fn show_detail(ui: &mut dyn PlatformUi, text: &str) {
+pub(crate) fn show_detail(ui: &mut dyn PlatformUi, text: &str) {
     let cols = ui.option_cols();
     let lines = wrap_text(text, cols);
     show_lines(ui, &lines);
+}
+
+/// What an option's detail key (L / R / X) opens. Every row declares
+/// its kind up front, instead of the menu guessing from context:
+/// a row whose whole meaning is its label (a language autonym, a
+/// mode name, the [Skip] row) is [`MenuDetail::None`] and detail
+/// keys are dead on it; a row backed by a card opens the card
+/// viewer; a row with longer text than fits one line opens that
+/// text; a row backed by a collection (a deck) opens the port's
+/// list-detail hook (deck-contents viewer on graphical ports).
+#[derive(Clone, Copy)]
+pub enum MenuDetail<'a> {
+    /// No detail: detail keys do nothing on this row.
+    None,
+    /// Full text viewer over this (untruncated) text.
+    Text(&'a str),
+    /// Card viewer for this card number (R/X; L falls back to the
+    /// list-detail hook, matching the legacy card-list split).
+    Card(&'a str),
+    /// Port list-detail hook over (menu title, row label) — e.g.
+    /// the deck-contents viewer for deck rows.
+    ListRow,
+}
+
+/// One selectable row: its one-line label plus what its detail key
+/// opens (see [`MenuDetail`]). Legacy string-list APIs derive these
+/// per row (skip row = `basic`, card rows = `card`, other rows =
+/// `text`/`list_row` per their historical behavior).
+#[derive(Clone, Copy)]
+pub struct MenuOption<'a> {
+    pub label: &'a str,
+    pub detail: MenuDetail<'a>,
+}
+
+impl<'a> MenuOption<'a> {
+    /// A basic option: label only, no detail.
+    pub const fn basic(label: &'a str) -> Self {
+        MenuOption {
+            label,
+            detail: MenuDetail::None,
+        }
+    }
+    /// An option whose full text (past the one-line row) opens in
+    /// the text viewer.
+    pub const fn text(label: &'a str, detail: &'a str) -> Self {
+        MenuOption {
+            label,
+            detail: MenuDetail::Text(detail),
+        }
+    }
+    /// An option backed by a card: R/X open its card viewer.
+    pub const fn card(label: &'a str, card_no: &'a str) -> Self {
+        MenuOption {
+            label,
+            detail: MenuDetail::Card(card_no),
+        }
+    }
+    /// An option backed by a collection: detail keys open the
+    /// port's list-detail hook (deck contents).
+    pub const fn list_row(label: &'a str) -> Self {
+        MenuOption {
+            label,
+            detail: MenuDetail::ListRow,
+        }
+    }
+}
+
+/// Open one option's declared detail. `prefer_card` (R/X vs L) picks
+/// the card viewer over the list hook for card-backed rows; menus
+/// without a `GameState` (plain option lists) fall back to the hook.
+fn open_option_detail(
+    ui: &mut dyn PlatformUi,
+    gs: Option<&GameState>,
+    title: &str,
+    opt: &MenuOption,
+    prefer_card: bool,
+) {
+    match opt.detail {
+        MenuDetail::None => {}
+        MenuDetail::Text(text) => show_detail(ui, text),
+        MenuDetail::ListRow => ui.show_list_detail(title, opt.label),
+        MenuDetail::Card(card_no) => {
+            if prefer_card {
+                if let Some(gs) = gs {
+                    ui.show_card_detail(gs, card_no);
+                    return;
+                }
+            }
+            ui.show_list_detail(title, opt.label);
+        }
+    }
 }
 
 /// Show the game result screen and wait for a button press.
@@ -141,7 +232,12 @@ pub fn select_with_initial(
     title: &str,
     initial: usize,
 ) -> usize {
-    select_impl(ui, items, title, initial, false).unwrap_or(0)
+    // Legacy string lists: every row carries the list-detail hook,
+    // matching the historical L/R/X behavior of this entry point.
+    // Menus whose rows are basic options or collections with their
+    // own detail semantics should use [`select_options`] instead.
+    let options: Vec<MenuOption> = items.iter().map(|l| MenuOption::list_row(l)).collect();
+    select_options(ui, &options, title, initial, false).unwrap_or(0)
 }
 
 /// Cancelable variant of [`select_with_initial`]: B backs out with None
@@ -153,7 +249,59 @@ pub fn select_opt(
     title: &str,
     initial: usize,
 ) -> Option<usize> {
-    select_impl(ui, items, title, initial, true)
+    let options: Vec<MenuOption> = items.iter().map(|l| MenuOption::list_row(l)).collect();
+    select_options(ui, &options, title, initial, true)
+}
+
+/// Select from descriptor rows ([`MenuOption`]): each row declares
+/// what its detail keys open, so basic options (mode names, language
+/// autonyms) carry no detail while deck rows open the port's
+/// contents viewer. Returns the selected index, or None when
+/// `cancelable` and B is pressed. Start also confirms (like A);
+/// Left/Right page by one window.
+pub fn select_options(
+    ui: &mut dyn PlatformUi,
+    options: &[MenuOption],
+    title: &str,
+    initial: usize,
+    cancelable: bool,
+) -> Option<usize> {
+    if options.is_empty() {
+        return None;
+    }
+    let mut sel: usize = initial.min(options.len() - 1);
+    let mut scroll: usize = 0;
+    let vis = ui.option_rows();
+    let cols = ui.option_cols();
+    // Same hoist as the other selectors: wrap once, swap the cursor
+    // per frame.
+    let rows: Vec<String> = options
+        .iter()
+        .map(|opt| one_line(&format!("   {}", opt.label), cols))
+        .collect();
+    loop {
+        draw_option_page(ui, title, &rows, sel, &mut scroll, vis, |_| "");
+        ui.swap_buffers();
+        ui.poll_input();
+        if ui.just_pressed_up() {
+            sel = if sel == 0 { options.len() - 1 } else { sel - 1 };
+        } else if ui.just_pressed_down() {
+            sel = if sel + 1 == options.len() { 0 } else { sel + 1 };
+        } else if ui.just_pressed_left() {
+            sel = sel.saturating_sub(vis);
+        } else if ui.just_pressed_right() {
+            sel = (sel + vis).min(options.len() - 1);
+        } else if ui.just_pressed_l() {
+            open_option_detail(ui, None, title, &options[sel], false);
+        } else if ui.just_pressed_r() || ui.just_pressed_x() {
+            open_option_detail(ui, None, title, &options[sel], true);
+        } else if ui.just_pressed_a() || ui.just_pressed_start() {
+            return Some(sel);
+        } else if cancelable && ui.just_pressed_b() {
+            return None;
+        }
+        ui.wait_vblank();
+    }
 }
 
 /// Scroll `sel` into view and draw one page of a flat option list — the section
@@ -192,48 +340,6 @@ fn draw_option_page(
     }
 }
 
-fn select_impl(
-    ui: &mut dyn PlatformUi,
-    items: &[&str],
-    title: &str,
-    initial: usize,
-    cancelable: bool,
-) -> Option<usize> {
-    if items.is_empty() {
-        return None;
-    }
-    let mut sel: usize = initial.min(items.len() - 1);
-    let mut scroll: usize = 0;
-    let vis = ui.option_rows();
-    let cols = ui.option_cols();
-    // Same hoist as menu_select: wrap once, swap the cursor per frame.
-    let rows: Vec<String> = items
-        .iter()
-        .map(|item| one_line(&format!("   {item}"), cols))
-        .collect();
-    loop {
-        draw_option_page(ui, title, &rows, sel, &mut scroll, vis, |_| "");
-        ui.swap_buffers();
-        ui.poll_input();
-        if ui.just_pressed_up() {
-            sel = if sel == 0 { items.len() - 1 } else { sel - 1 };
-        } else if ui.just_pressed_down() {
-            sel = if sel + 1 == items.len() { 0 } else { sel + 1 };
-        } else if ui.just_pressed_left() {
-            sel = sel.saturating_sub(vis);
-        } else if ui.just_pressed_right() {
-            sel = (sel + vis).min(items.len() - 1);
-        } else if ui.just_pressed_l() || ui.just_pressed_r() {
-            show_detail(ui, items[sel]);
-        } else if ui.just_pressed_a() || ui.just_pressed_start() {
-            return Some(sel);
-        } else if cancelable && ui.just_pressed_b() {
-            return None;
-        }
-        ui.wait_vblank();
-    }
-}
-
 /// Select from a list of items. Returns the selected index.
 /// Start button also confirms (same as A).
 pub fn select(ui: &mut dyn PlatformUi, items: &[&str], title: &str) -> usize {
@@ -265,6 +371,19 @@ pub fn menu_select(
         .iter()
         .map(|item| one_line(&format!("   {item}"), cols))
         .collect();
+    // Per-row detail kinds: real items open their full text; the
+    // appended [Skip] row is a basic option with no detail.
+    let options: Vec<MenuOption> = all_items
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            if Some(i) == skip_idx {
+                MenuOption::basic(l)
+            } else {
+                MenuOption::text(l, l)
+            }
+        })
+        .collect();
     loop {
         draw_option_page(ui, title, &rows, sel, &mut scroll, vis, |_| "");
         ui.swap_buffers();
@@ -277,8 +396,10 @@ pub fn menu_select(
             sel = sel.saturating_sub(vis);
         } else if ui.just_pressed_right() {
             sel = (sel + vis).min(all_items.len() - 1);
-        } else if ui.just_pressed_l() || ui.just_pressed_r() {
-            show_detail(ui, all_items[sel]);
+        } else if ui.just_pressed_l() {
+            open_option_detail(ui, None, title, &options[sel], false);
+        } else if ui.just_pressed_r() || ui.just_pressed_x() {
+            open_option_detail(ui, None, title, &options[sel], true);
         } else if ui.just_pressed_a() || ui.just_pressed_start() {
             if Some(sel) == skip_idx {
                 return None;
@@ -330,16 +451,23 @@ pub fn menu_select_with_cards(
         .collect();
     let card_nos = card_nos.unwrap_or(&[]);
     let is_dimmed = |n: usize| -> bool { dimmed.and_then(|d| d.get(n).copied()).unwrap_or(false) };
-    // Focused-row art lives in the graphical detail viewer (R), like the
-    // 3DS list + detail split — queuing thumbnails here would trample the
-    // full-width text rows on single-screen ports.
-    let row_card = |n: usize| -> &str {
-        if n < card_nos.len() {
-            &card_nos[n]
-        } else {
-            ""
-        }
-    };
+    // Per-row detail kinds: card-backed rows open the graphical card
+    // viewer on R/X (3DS list + detail split — queuing thumbnails here
+    // would trample the full-width text rows on single-screen ports);
+    // card-less rows open their full text; the [Skip] row is basic.
+    let options: Vec<MenuOption> = all_items
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            if Some(i) == skip_idx {
+                MenuOption::basic(l)
+            } else if let Some(no) = card_nos.get(i).filter(|n| !n.is_empty()) {
+                MenuOption::card(l, no)
+            } else {
+                MenuOption::text(l, l)
+            }
+        })
+        .collect();
     loop {
         draw_option_page(ui, title, &rows, sel, &mut scroll, vis, |n| {
             // Dimmed rows read as unpickable on text-only ports too.
@@ -360,16 +488,11 @@ pub fn menu_select_with_cards(
         } else if ui.just_pressed_right() {
             sel = (sel + vis).min(all_items.len() - 1);
         } else if ui.just_pressed_l() {
-            show_detail(ui, all_items[sel]);
-        } else if ui.just_pressed_r() {
-            // Art detail for card rows (graphical ports show art + stats;
-            // text ports fall back to the same text viewer as L).
-            let no = row_card(sel);
-            if !no.is_empty() {
-                ui.show_card_detail(gs, no);
-            } else {
-                show_detail(ui, all_items[sel]);
-            }
+            open_option_detail(ui, Some(gs), title, &options[sel], false);
+        } else if ui.just_pressed_r() || ui.just_pressed_x() {
+            // X mirrors R: on the 3DS graphical flow X is the
+            // card-preview button.
+            open_option_detail(ui, Some(gs), title, &options[sel], true);
         } else if ui.just_pressed_a() || ui.just_pressed_start() {
             if Some(sel) == skip_idx {
                 return None;
@@ -489,14 +612,19 @@ pub fn menu_select_detailed(
         } else if ui.just_pressed_right() {
             sel = (sel + vis).min(all_items.len() - 1);
         } else if ui.just_pressed_l() {
-            let (header, body, _) = &all_items[sel];
-            show_detail(ui, &format!("{}\n{}", header, body));
-        } else if ui.just_pressed_r() {
-            let (header, body, card_no) = &all_items[sel];
-            if !card_no.is_empty() {
-                ui.show_card_detail(gs, card_no);
-            } else {
+            // The [Skip] row is a basic option: no detail text.
+            if Some(sel) != skip_idx {
+                let (header, body, _) = &all_items[sel];
                 show_detail(ui, &format!("{}\n{}", header, body));
+            }
+        } else if ui.just_pressed_r() || ui.just_pressed_x() {
+            if Some(sel) != skip_idx {
+                let (header, body, card_no) = &all_items[sel];
+                if !card_no.is_empty() {
+                    ui.show_card_detail(gs, card_no);
+                } else {
+                    show_detail(ui, &format!("{}\n{}", header, body));
+                }
             }
         } else if ui.just_pressed_a() || ui.just_pressed_start() {
             if Some(sel) == skip_idx {
@@ -663,7 +791,7 @@ pub fn select_action(
                         ui.show_detail_screen(gs, None, &[], act.display_desc_for(lang));
                     }
                 }
-            } else if ui.just_pressed_r() {
+            } else if ui.just_pressed_r() || ui.just_pressed_x() {
                 let card = acts[sel]
                     .parameters
                     .as_ref()
@@ -679,6 +807,11 @@ pub fn select_action(
                         &card_ability_text(c),
                     );
                 }
+            } else if ui.just_pressed_start() {
+                // In-match Start menu (stats + game log + zones), like
+                // the 3DS/GBA board Start. Ports without an override
+                // no-op here (Start stays inert there).
+                ui.open_start_menu(gs);
             } else if ui.just_pressed_a() {
                 return sel;
             }

@@ -6,7 +6,6 @@
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::game_state::RecordedState;
-use rabuka_engine::zones::MemberArea;
 
 fn drain_combo(game: &mut TestGame) -> Vec<String> {
     let mut seen = Vec::new();

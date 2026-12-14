@@ -693,6 +693,7 @@ pub fn move_card_from_hand_to_stage(
     pub fn refresh(&mut self) {
         // Rule 10.2.2.1: Deck empty AND waitroom has cards
         if self.main_deck.is_empty() && !self.waitroom.cards.is_empty() {
+            let waitroom_cards_len = self.waitroom.cards.len();
             let mut waitroom_cards = self.waitroom.take_all();
             crate::rng::shuffle_slice(&mut waitroom_cards);
             // Rule 10.2.3: Refreshed cards go to the bottom
@@ -702,6 +703,12 @@ pub fn move_card_from_hand_to_stage(
             }
             self.deck_refreshed_this_turn = true;
             self.deck_refresh_pending_event = true;
+            log::debug!(
+                "[DECK_REFRESH] waitroom_moved={} deck_after={} hand={}",
+                waitroom_cards_len,
+                self.main_deck.cards.len(),
+                self.hand.cards.len()
+            );
         }
         // Rule 10.2.2.2: Handled by the caller before look_at operations
         // (see execute_look_at in look.rs which implements the Q85 multi-step)

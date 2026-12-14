@@ -1,7 +1,5 @@
 use crate::helpers::*;
-use rabuka_engine::card::{BaseHeart, HeartColor, HeartMap};
-use rabuka_engine::core::types::Phase;
-use rabuka_engine::turn::TurnEngine;
+use rabuka_engine::card::HeartColor;
 /// Tests for LL-bp5-002-L (Bring the LOVE!) distinct group name condition.
 ///
 /// ab#0 (LiveStart): if 3+ members with different group names on stage,
@@ -32,40 +30,6 @@ fn has_all_heart(game: &TestGame, card_id: i16) -> bool {
         .get(&card_id)
         .and_then(|mods| mods.get(&HeartColor::All))
         .is_some_and(|entry| entry.total() > 0)
-}
-
-/// Bypass the actual live resolution and directly trigger LiveSuccess
-/// abilities.  Injects enough hearts into stage_hearts so the engine's
-/// should_trigger_live_success check passes, then fires the abilities.
-/// The live card must be in live_card_zone for the trigger scan to find it.
-fn force_live_success(game: &mut TestGame, live_card_id: i16) {
-    // Technique: inject stage_hearts directly (heart00=20 wildcard
-    // is enough to satisfy ANY live card's need_heart).
-    let mut heart_map = HeartMap::new();
-    heart_map.insert(HeartColor::Heart00, 20);
-    game.state.player1.stage_hearts = Some(BaseHeart { hearts: heart_map });
-
-    // Place the live card in the zone so trigger_live_success_abilities scans it
-    game.state.player1.live_card_zone.cards.push(live_card_id);
-
-    // Set phase to LiveVictoryDetermination (required by should_trigger_live_success)
-    game.state.current_phase = Phase::LiveVictoryDetermination;
-
-    // The three lines above are what open the ライブ成功時 window; this asserts it.
-    // Without the assertion the dispatch below is a silent no-op if any of them stops
-    // being sufficient, and every NEGATIVE expectation in this file then passes for
-    // the wrong reason. Asserted once here rather than at each call site, because
-    // this helper is the single door the whole file comes through.
-    assert!(
-        game.state.should_trigger_live_success(&game.state.player1),
-        "precondition: the ライブ成功時 window must be OPEN before the dispatch — a \
-         heart00 wildcard plus LiveVictoryDetermination is what opens it, and if this \
-         is false the trigger below does nothing at all"
-    );
-
-    // Fire LiveSuccess and process
-    TurnEngine::trigger_live_success_abilities(&mut game.state, "p1");
-    game.state.process_pending_auto_abilities("p1");
 }
 
 fn advance_to_live_start(game: &mut TestGame) {

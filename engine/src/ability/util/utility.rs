@@ -6,7 +6,7 @@ use super::{zone_cards, CardDatabase};
 use crate::ability::enums::Zone;
 use smallvec::SmallVec;
 #[cfg(feature = "no_std")]
-use alloc::{string::String, vec::Vec};
+use alloc::vec::Vec;
 
 // ============== UTILITY ==============
 

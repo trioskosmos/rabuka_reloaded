@@ -24,3 +24,5 @@ pub mod platform_ui;
 pub mod sav;
 #[cfg(feature = "server")]
 pub mod web_server;
+#[cfg(feature = "serde_support")]
+pub mod llcg;

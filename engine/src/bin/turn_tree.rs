@@ -793,28 +793,6 @@ fn snapshot(gs: &GameState, me: u8, brain: &Brain) -> Check {
     }
 }
 
-/// What a player who is doing nothing does. `Pass` where it exists; in the
-/// live-set window there is no skip row, so confirming an empty set is the
-/// equivalent (and is what an empty zone means on the rules side).
-fn passive(actions: &[Action]) -> Action {
-    actions
-        .iter()
-        .find(|a| a.action_type == ActionType::Pass)
-        .or_else(|| {
-            actions.iter().find(|a| {
-                matches!(
-                    a.action_type,
-                    ActionType::ConfirmLiveCardSet
-                        | ActionType::FinishLiveCardSet
-                        | ActionType::SkipLiveCardSet
-                        | ActionType::ChoiceSkip
-                )
-            })
-        })
-        .unwrap_or(&actions[0])
-        .clone()
-}
-
 /// Play the scripted prefix, then let the network finish the Main phase, then
 /// resolve the rest of the turn with the opponent doing nothing.
 ///

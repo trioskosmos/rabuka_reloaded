@@ -65,33 +65,6 @@ fn drain_choices_picking_first(game: &mut TestGame) {
     );
 }
 
-/// Pre-grant All hearts to a staged card. All (icon_all) covers every COLOURED
-/// need_heart deficit, so a fixture can satisfy a live card's requirement
-/// without depending on which colours the members happen to print — the yell
-/// RE-COMPUTES the stage hearts from the members, so a hand-set
-/// `stage_hearts` is not enough on its own.
-fn grant_all_hearts(game: &mut TestGame, card_id: i16, count: i16) {
-    
-    game.state
-        .mods
-        .heart_modifiers
-        .entry(card_id)
-        .or_default()
-        .entry(HeartColor::All)
-        .or_default()
-        .additive += count;
-}
-
-/// Same walk as `drain_choices`, but it hands back the prompt TYPES it saw in
-/// order. A test that only counts cards cannot say which prompt it answered;
-/// this lets one assert "the window raised exactly this, and never that".
-fn drain_choice_types(game: &mut TestGame) -> Vec<String> {
-    game.drain_choices()
-        .into_iter()
-        .map(|k| k.to_string())
-        .collect()
-}
-
 fn has_all_heart(gs: &rabuka_engine::core::game_state::GameState, cid: i16) -> bool {
     gs.mods
         .heart_modifiers

@@ -291,6 +291,47 @@ fn yell_draw_refreshes_deck_when_empty() {
     assert!(game.state.player1.waitroom.cards.contains(&sr));
 }
 
+/// Exact-empty boundary: the LAST yell card empties the deck (blade ==
+/// deck size, no draw icons). Rule 10.2.2.1 refresh fires at that
+/// moment — the yell card is still in the resolution zone, so only the
+/// pre-yell waitroom (3 fillers) shuffles into the deck; the yell card
+/// itself drains to the waitroom afterwards. Without the trailing
+/// refresh, the next check_timing would sweep the drained yell card
+/// into the deck too (isolated by cross-engine replay diffing).
+#[test]
+fn yell_exact_empty_refresh_excludes_yell_card() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let eri = game.id(ERI); // blade 1
+    let fill = game.id(FILLER);
+
+    stage_p1(&mut game, [None, Some(eri), None]);
+    for _ in 0..25 {
+        game.state.player1.main_deck.cards.push(fill);
+        game.state.player2.main_deck.cards.push(fill);
+    }
+    for _ in 0..3 {
+        game.state.player1.waitroom.cards.push(game.new_id(FILLER));
+    }
+
+    let live = game.new_id(DREAM_BELIEVERS);
+    let yell_card = game.new_id(FILLER);
+    // layout[0] = refill sacrifice; layout[1] = the single yell reveal,
+    // which empties the deck exactly (blade 1 == 1 card left).
+    perform_live(&mut game, live, Some(vec![fill, yell_card]), skip_choices);
+
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        3,
+        "pre-yell waitroom (3) refreshed in at yell end; no draw icons, turn draw not yet taken"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&yell_card),
+        "the yell card drains to the waitroom — it must NOT be swept into the refreshed deck"
+    );
+    assert_eq!(game.state.player1.waitroom.cards.len(), 2);
+}
+
 // ---------------------------------------------------------------------------
 // Re-yell path (黒澤ダイヤ) — must process icons identically to the primary yell
 // ---------------------------------------------------------------------------

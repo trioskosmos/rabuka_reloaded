@@ -226,7 +226,7 @@ fn two_stage_members_blade_recipient_is_chosen() {
 /// is raised at all.
 #[test]
 fn empty_hand_raises_no_prompt_and_grants_nothing() {
-    let (mut game, live, member, _hand) = fired(0);
+    let (game, live, member, _hand) = fired(0);
 
     assert!(
         !game.has_pending_choice(),

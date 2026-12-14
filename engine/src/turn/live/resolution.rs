@@ -76,6 +76,48 @@ impl TurnEngine {
         (p1, p2)
     }
 
+    /// Verdict stored by a previous determination pass for this live.
+    ///
+    /// Victory determination re-enters after the winner's success-zone
+    /// choice pauses placement (`move_live_to_success_and_handle_wins` ->
+    /// `pause_success_zone_choice` -> `handle_live_success_choice` sweeps
+    /// only the winner's zone). Recomputing winners from the zones on
+    /// re-entry sees the winner's zone empty and can award the loser
+    /// instead (isolated by cross-engine replay diffing: both sides
+    /// all-passed, winner score 5 vs loser 1, yet the loser was still
+    /// placed in the success zone). `finalize_snapshot_fields` stamps
+    /// the verdict pair + scores on every snapshot, so a re-entry for
+    /// the same turn reuses them rather than recomputing.
+    fn stored_live_verdict(
+        game_state: &GameState,
+        p1_id: &str,
+        p2_id: &str,
+    ) -> Option<(bool, bool, u8, u8)> {
+        let turn = game_state.turn_number;
+        let s1 = game_state
+            .performance_snapshots
+            .iter()
+            .rev()
+            .find(|s| s.player_id == p1_id && s.turn == turn)?;
+        let s2 = game_state
+            .performance_snapshots
+            .iter()
+            .rev()
+            .find(|s| s.player_id == p2_id && s.turn == turn)?;
+        if s1.p0_wins || s1.p1_wins {
+            log::debug!(
+                "[LIVE_VERDICT_REUSE] turn={turn} p1_won={} p2_won={} scores={}/{}",
+                s1.p0_wins,
+                s1.p1_wins,
+                s1.total_score,
+                s2.total_score
+            );
+            Some((s1.p0_wins, s1.p1_wins, s1.total_score, s2.total_score))
+        } else {
+            None
+        }
+    }
+
     fn determine_winners(
         game_state: &GameState,
         p1_id: &str,
@@ -1104,8 +1146,33 @@ impl TurnEngine {
         // Rule 8.4.13: If only one player moved a card to success this live, they become first attacker
         let p1_now = game_state.player1.success_live_card_zone.cards.len();
         let p2_now = game_state.player2.success_live_card_zone.cards.len();
-        let p1_added = p1_now > p1_before;
-        let p2_added = p2_now > p2_before;
+        // Re-entry after a success-zone choice pause: the winner's card
+        // was already placed by handle_live_success_choice, so the
+        // before-counts above (taken this call) miss it. A card from
+        // this turn's performance snapshot sitting in a success zone
+        // proves that player moved a card this live.
+        let placed_this_live = |player_id: &str, success: &[i16]| -> bool {
+            let turn = game_state.turn_number;
+            let Some(snap) = game_state
+                .performance_snapshots
+                .iter()
+                .rev()
+                .find(|s| s.player_id == player_id && s.turn == turn)
+            else {
+                return false;
+            };
+            snap.lives.iter().any(|l| success.contains(&l.card_id))
+        };
+        let p1_placed_now = placed_this_live(
+            &game_state.player1.id.clone(),
+            &game_state.player1.success_live_card_zone.cards,
+        );
+        let p2_placed_now = placed_this_live(
+            &game_state.player2.id.clone(),
+            &game_state.player2.success_live_card_zone.cards,
+        );
+        let p1_added = p1_now > p1_before || p1_placed_now;
+        let p2_added = p2_now > p2_before || p2_placed_now;
         if p1_added && !p2_added {
             game_state.player1.is_first_attacker = true;
             game_state.player2.is_first_attacker = false;
@@ -1155,29 +1222,38 @@ impl TurnEngine {
         // NOTE: populate_live_verdicts must run before victory determination so
         // snap.lives[i].passed is populated (Q47/Q48). Removed duplicated inline
         // pass/fail block here — the extracted helper above is now the single source.
-        let (player1_score, player2_score) = {
-            // Q36: ライブ成功時 delayed gains (e.g. Mari bp2-008R＋ gained
-            // ライブの合計スコア) resolve in the victory-determination phase
-            // BEFORE the winner is decided, so they must land in the owner
-            // accumulator before compute_pregame_scores reads it. The success
-            // gate inside uses the pass/fail verdicts populated directly above.
-            Self::process_delayed_gained_effects(game_state);
-            Self::compute_pregame_scores(
-                game_state,
-                &need_heart_flat,
-                &pre_score_flat,
-                p1_extra,
-                p2_extra,
-            )
-        };
-
-        let (player1_won, player2_won) = Self::determine_winners(
-            game_state,
-            &player1_id,
-            &player2_id,
-            player1_score,
-            player2_score,
-        );
+        // Re-entry after a success-zone choice pause: reuse the stored
+        // verdict/scores (zones have already been partially swept — see
+        // stored_live_verdict). Fresh determination otherwise.
+        let (player1_score, player2_score, player1_won, player2_won) =
+            match Self::stored_live_verdict(game_state, &player1_id, &player2_id) {
+                Some((w1, w2, sc1, sc2)) => (sc1, sc2, w1, w2),
+                None => {
+                    let (sc1, sc2) = {
+                        // Q36: ライブ成功時 delayed gains (e.g. Mari bp2-008R＋ gained
+                        // ライブの合計スコア) resolve in the victory-determination phase
+                        // BEFORE the winner is decided, so they must land in the owner
+                        // accumulator before compute_pregame_scores reads it. The success
+                        // gate inside uses the pass/fail verdicts populated directly above.
+                        Self::process_delayed_gained_effects(game_state);
+                        Self::compute_pregame_scores(
+                            game_state,
+                            &need_heart_flat,
+                            &pre_score_flat,
+                            p1_extra,
+                            p2_extra,
+                        )
+                    };
+                    let (w1, w2) = Self::determine_winners(
+                        game_state,
+                        &player1_id,
+                        &player2_id,
+                        sc1,
+                        sc2,
+                    );
+                    (sc1, sc2, w1, w2)
+                }
+            };
 
         Self::finalize_snapshot_fields(
             game_state,
@@ -1789,6 +1865,30 @@ impl TurnEngine {
             );
         }
         Self::check_victory_condition(game_state);
+        // Terminal placement: the game just ended (3rd success), so the
+        // determination re-entry that would sweep the other player's
+        // live zone never runs (advance_phase returns early once the
+        // result is decided) — and the PHP referee sweeps it at judging.
+        // Do it here so the terminal state matches: remaining live-zone
+        // cards of the non-choosing player go to their waitroom.
+        if game_state.game_ended
+            || game_state.game_result != crate::game_state::GameResult::Ongoing
+        {
+            let other = if is_p1 {
+                &mut game_state.player2
+            } else {
+                &mut game_state.player1
+            };
+            let swept: Vec<i16> = other.live_card_zone.cards.drain(..).collect();
+            if !swept.is_empty() {
+                log::debug!(
+                    "[LIVE_SUCCESS_CHOICE] game ended by player={} — sweeping other live zone {:?} to waitroom",
+                    player_id,
+                    swept
+                );
+                other.waitroom.cards.extend_from_slice(&swept);
+            }
+        }
         game_state.push_structured_log(crate::types::LogEntry {
             text: format!(
                 "LIVE_SUCCESS_HANDLER player={} card={} success_count={} ended={} result={:?}",

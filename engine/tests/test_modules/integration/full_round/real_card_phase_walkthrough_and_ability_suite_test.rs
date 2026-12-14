@@ -86,11 +86,6 @@ fn assert_score(game: &TestGame, expected: i16) {
     assert_eq!(game.state.mods.get_score_modifier(live_card_id), expected);
 }
 
-fn assert_energy(game: &TestGame, active: u8, total: usize) {
-    assert_eq!(game.state.player1.energy_zone.active_count(), active);
-    assert_eq!(game.state.player1.energy_zone.cards.len(), total);
-}
-
 #[test]
 fn ai_screeam_answer_both_discard() {
     let db = load_real_database();

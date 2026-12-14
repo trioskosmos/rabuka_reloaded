@@ -2,15 +2,14 @@
 // which also pulled in the owning module's own `use` list. A glob on the
 // module does not re-export those, so they are imported here explicitly.
 use rabuka_engine::game_setup::*;
-use rabuka_engine::game::match_runner::*;
 use rabuka_engine::game::sav::*;
-use rabuka_engine::game_state::*;
+use rabuka_engine::game::match_runner::build_match_state;
+use rabuka_engine::game::platform_ui::PlatformUi;
+use rabuka_engine::game_state::{GameResult, GameState};
 
 
 use rabuka_engine::game::link::*;
 
-    use rabuka_engine::game::platform_ui::PlatformUi;
-    use std::cell::Cell;
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
 
@@ -77,93 +76,6 @@ use rabuka_engine::game::link::*;
             } else {
                 hub.to_b.pop_front()
             }
-        }
-    }
-
-    /// Auto-picking console: first row always, except RPS where side 1
-    /// takes the second row (Paper beats Rock: no draw loop). First-row
-    /// picks are the progress options everywhere (Confirm / Pass), so a
-    /// tiny-deck game mills to terminal in dozens of decisions, not
-    /// thousands. The decision count (not frames or headers) would drive
-    /// fancier policies; first-row needs no counting at all.
-    struct TestUi {
-        local: u8,
-        lang: rabuka_engine::game::language::Lang,
-        frame: Cell<usize>,
-        rows: Vec<String>,
-    }
-
-    impl TestUi {
-        fn new(local: u8) -> Self {
-            TestUi {
-                local,
-                lang: rabuka_engine::game::language::Lang::Japanese,
-                frame: Cell::new(0),
-                rows: Vec::new(),
-            }
-        }
-        fn downs(&self) -> usize {
-            if self.rows.iter().any(|r| r.contains("Rock") || r.contains("グー")) {
-                return self.local as usize;
-            }
-            0
-        }
-    }
-
-    impl PlatformUi for TestUi {
-        fn clear_screen(&mut self) {
-            // NOTE: no frame reset here — select_action clears every
-            // frame, so the frame counts polls since the last A press.
-            self.rows.clear();
-        }
-        fn println(&mut self, text: &str) {
-            if self.rows.len() < 12 {
-                self.rows.push(text.to_string());
-            }
-        }
-        fn swap_buffers(&mut self) {}
-        fn poll_input(&mut self) {
-            self.frame.set(self.frame.get() + 1);
-        }
-        fn just_pressed_a(&self) -> bool {
-            // One A press consumes one menu; the frame restarts so the
-            // next menu's policy counts from zero.
-            if self.frame.get() == self.downs() + 1 {
-                self.frame.set(0);
-                true
-            } else {
-                false
-            }
-        }
-        fn just_pressed_b(&self) -> bool {
-            false
-        }
-        fn just_pressed_up(&self) -> bool {
-            false
-        }
-        fn just_pressed_down(&self) -> bool {
-            let f = self.frame.get();
-            f >= 1 && f <= self.downs()
-        }
-        fn just_pressed_start(&self) -> bool {
-            false
-        }
-        fn wait_vblank(&mut self) {
-            // Frame pacing for the loopback harness only: send_reliable's
-            // retransmit cadence (every 60 spins) assumes 60fps vblank waits.
-            // A no-op here makes spins burn CPU and hub budget at millions
-            // per second — a peer stuck in one reschedule can then strand
-            // its counterpart mid-exchange (±1 action break asymmetry).
-            std::thread::sleep(std::time::Duration::from_micros(120));
-        }
-        // Each console keeps its own language: multiplayer must work across a
-        // mixed-language link (P1 English vs P2 Japanese). The wire carries
-        // numeric action tags, never text, so the languages need not agree —
-        // this test exercises exactly that by giving side 1 English and the
-        // other side Japanese. downs() matches both spellings because the
-        // scripted Paper tiebreak must work in EITHER rendering.
-        fn ui_lang(&self) -> rabuka_engine::game::language::Lang {
-            self.lang
         }
     }
 
@@ -258,29 +170,144 @@ use rabuka_engine::game::link::*;
         assert!(ta.is_up() && tb.is_up());
     }
 
-    // The full-match loopback lockstep test was removed: it replays four
-    // complete matches (2x2 language pairs) for ~3.6s, which is a link-stack
-    // integration exercise rather than a card/engine rule test. The codec and
-    // transport round-trips above still cover the wire format.
-    #[allow(dead_code)]
-    /// The 18 cards the removed full-match test used to play with.
-    ///
-    /// `load_cards_from_strs` parses the whole ~2280-card `cards.json`, and
-    /// this used to run inside `assert_loopback_lockstep` — i.e. once per
-    /// language pair, so 2x2 = 4 full database parses for a single test. The
-    /// matches themselves are cheap next to that; hoisting the parse is what
-    /// makes this test tolerable.
-    fn test_deck_cards() -> &'static [rabuka_engine::card::Card] {        static DECK_CARDS: std::sync::OnceLock<Vec<rabuka_engine::card::Card>> =
+    // Lean lockstep regression: ONE full match over the in-memory
+    // transport pair, both sides scripted first-row (Paper on RPS for
+    // side 1). Proves the two GameStates stay identical — the property
+    // 3DS<->3DS UDS and a future DS<->DS cable/wireless transport rely
+    // on. (The earlier 2x2-language-pair version was removed for time;
+    // this keeps one mixed-language pair, blob-decoded decks, and a
+    // single match.) Frame-paced wait_vblank mirrors the old harness:
+    // send_reliable's retransmit cadence assumes ~60fps waits.
+
+    use std::cell::Cell;
+
+    struct ScriptedUi {
+        local: u8,
+        lang: rabuka_engine::game::language::Lang,
+        frame: Cell<usize>,
+        rows: Vec<String>,
+        /// Last menu title (first line after a clear). The frame
+        /// counter resets when the title changes: the embedded flow
+        /// polls input through pairing/exchange waits before the
+        /// match, and an exact-frame A policy would miss its window.
+        menu_title: String,
+        /// Prepaired transport + host flag for `open_link` (embedded
+        /// link-flow test); absent = offline UI.
+        link_preset: Option<(TestTransport, bool)>,
+    }
+
+    impl ScriptedUi {
+        fn new(local: u8) -> Self {
+            ScriptedUi {
+                local,
+                lang: rabuka_engine::game::language::Lang::Japanese,
+                frame: Cell::new(0),
+                rows: Vec::new(),
+                menu_title: String::new(),
+                link_preset: None,
+            }
+        }
+        fn downs(&self) -> usize {
+            // Mode menu: Local MP is row 4 when present.
+            if self.rows.iter().any(|r| r.contains("Local MP")) {
+                return 4;
+            }
+            if self
+                .rows
+                .iter()
+                .any(|r| r.contains("Rock") || r.contains("グー"))
+            {
+                return self.local as usize;
+            }
+            0
+        }
+    }
+
+    impl PlatformUi for ScriptedUi {
+        fn clear_screen(&mut self) {
+            self.rows.clear();
+        }
+        fn println(&mut self, text: &str) {
+            if self.rows.is_empty() && text != self.menu_title {
+                self.menu_title = text.to_string();
+                self.frame.set(0);
+            }
+            if self.rows.len() < 12 {
+                self.rows.push(text.to_string());
+            }
+        }
+        fn swap_buffers(&mut self) {}
+        fn poll_input(&mut self) {
+            self.frame.set(self.frame.get() + 1);
+        }
+        fn just_pressed_a(&self) -> bool {
+            if self.frame.get() == self.downs() + 1 {
+                self.frame.set(0);
+                true
+            } else {
+                false
+            }
+        }
+        fn just_pressed_b(&self) -> bool {
+            false
+        }
+        fn just_pressed_up(&self) -> bool {
+            false
+        }
+        fn just_pressed_down(&self) -> bool {
+            let f = self.frame.get();
+            f >= 1 && f <= self.downs()
+        }
+        fn just_pressed_start(&self) -> bool {
+            false
+        }
+        fn ui_lang(&self) -> rabuka_engine::game::language::Lang {
+            self.lang
+        }
+        fn supports_link(&self) -> bool {
+            self.link_preset.is_some()
+        }
+        fn open_link(&mut self) -> Option<(Box<dyn LinkTransport>, bool)> {
+            self.link_preset
+                .take()
+                .map(|(t, is_host)| (Box::new(t) as Box<dyn LinkTransport>, is_host))
+        }
+        fn load_link_cards(
+            &mut self,
+            p1: &[String],
+            p2: &[String],
+        ) -> Vec<rabuka_engine::card::Card> {
+            let want: std::collections::HashSet<&str> =
+                p1.iter().chain(p2).map(|s| s.as_str()).collect();
+            tiny_deck_cards()
+                .iter()
+                .filter(|c| want.contains(c.card_no.as_ref()))
+                .cloned()
+                .collect()
+        }
+        fn wait_vblank(&mut self) {
+            std::thread::sleep(std::time::Duration::from_micros(120));
+        }
+    }
+
+    /// 12 members + 6 lives from the embedded blob (sorted by card_no),
+    /// parsed once. Blob decode avoids the multi-second cards.json
+    /// parse this test used to pay per side.
+    fn tiny_deck_cards() -> &'static [rabuka_engine::card::Card] {
+        static DECK_CARDS: std::sync::OnceLock<Vec<rabuka_engine::card::Card>> =
             std::sync::OnceLock::new();
         DECK_CARDS.get_or_init(|| {
-            let json = include_str!("../../../cards/cards.json");
-            let all_json = rabuka_engine::card_loader::CardLoader::load_cards_from_strs(json)
-                .expect("cards load");
+            let mut all: Vec<rabuka_engine::card::Card> = Vec::new();
+            for i in 0..rabuka_engine::core::card_binary::blob_card_count() {
+                if let Some(c) = rabuka_engine::core::card_binary::decode_card_from_blob(i) {
+                    all.push(c);
+                }
+            }
             let mut members: Vec<&rabuka_engine::card::Card> =
-                all_json.iter().filter(|c| c.is_member()).collect();
+                all.iter().filter(|c| c.is_member()).collect();
             members.sort_by(|a, b| a.card_no.as_ref().cmp(b.card_no.as_ref()));
             let mut lives: Vec<&rabuka_engine::card::Card> =
-                all_json.iter().filter(|c| c.is_live()).collect();
+                all.iter().filter(|c| c.is_live()).collect();
             lives.sort_by(|a, b| a.card_no.as_ref().cmp(b.card_no.as_ref()));
             assert!(
                 members.len() >= 12 && lives.len() >= 6,
@@ -288,97 +315,251 @@ use rabuka_engine::game::link::*;
                 members.len(),
                 lives.len()
             );
-            let mut picked: Vec<rabuka_engine::card::Card> = members[..12]
+            members[..12]
                 .iter()
                 .chain(lives[..6].iter())
                 .map(|c| (*c).clone())
-                .collect();
-            rabuka_engine::card_loader::CardLoader::attach_abilities(&mut picked);
-            picked
+                .collect()
         })
     }
 
-    fn assert_loopback_lockstep(
-        lang_a: rabuka_engine::game::language::Lang,
-        lang_b: rabuka_engine::game::language::Lang,
-    ) {
-        let deck_cards = test_deck_cards();
-        let all_cards: Vec<rabuka_engine::card::Card> = deck_cards.to_vec();
-        // `picked` is members[..12] then lives[..6], so the two decks are
-        // contiguous slices of it: P1 = members 0..6 + lives 0..3,
-        // P2 = members 6..12 + lives 3..6.
+    /// Strong state fingerprint for sync proofs: phase/turn, full hand
+    /// order, deck-head order (catches shuffle divergence, which pure
+    /// counts would miss), zone counts, RPS picks, result, log length.
+    /// With `sort_ids`, card lists compare as multisets: host std
+    /// HashMap iteration order is per-thread (RandomState), so the
+    /// two lockstep threads legitimately apply order-sensitive
+    /// effects in different orders — on target builds the fixed
+    /// PspHasher makes iteration identical across consoles, which is
+    /// what real link play relies on. The single-threaded equivalence
+    /// test uses the strict ordered form.
+    fn state_digest(gs: &GameState, sort_ids: bool) -> String {
+        let ids = |v: &[i16]| {
+            let mut list: Vec<i16> = v.to_vec();
+            if sort_ids {
+                list.sort_unstable();
+            }
+            list.iter()
+                .map(|i| i.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let head = |v: &[i16]| {
+            let mut list: Vec<i16> = v.iter().take(8).copied().collect();
+            if sort_ids {
+                list.sort_unstable();
+            }
+            list.iter()
+                .map(|i| i.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        format!(
+            "{:?}|{}|H1:{}|H2:{}|M1:{}|E1:{}|A{}|M2:{}|E2:{}|A{}|S{}|{}|W{}|{}|{:?}|{:?}|{:?}|{}",
+            gs.current_phase,
+            gs.turn_number,
+            ids(&gs.player1.hand.cards),
+            ids(&gs.player2.hand.cards),
+            head(&gs.player1.main_deck.cards),
+            ids(&gs.player1.energy_zone.cards),
+            gs.player1.energy_zone.active_count(),
+            head(&gs.player2.main_deck.cards),
+            ids(&gs.player2.energy_zone.cards),
+            gs.player2.energy_zone.active_count(),
+            gs.player1.success_live_card_zone.cards.len(),
+            gs.player2.success_live_card_zone.cards.len(),
+            gs.player1.waitroom.cards.len(),
+            gs.player2.waitroom.cards.len(),
+            gs.player1_rps_choice,
+            gs.player2_rps_choice,
+            gs.game_result,
+            gs.rule_log.len()
+        )
+    }
+
+    /// The tiny two decks (P1 = members 0..6 + lives 0..3,
+    /// P2 = members 6..12 + lives 3..6 of the sorted blob decode).
+    fn tiny_deck_lists() -> (Vec<String>, Vec<String>) {
+        let deck_cards = tiny_deck_cards();
         let card_no = |i: usize| deck_cards[i].card_no.as_ref().to_string();
-        let p1deck: Vec<String> = (0..6).map(card_no).chain((12..15).map(card_no)).collect();
-        let p2deck: Vec<String> = (6..12).map(card_no).chain((15..18).map(card_no)).collect();
+        (
+            (0..6).map(card_no).chain((12..15).map(card_no)).collect(),
+            (6..12).map(card_no).chain((15..18).map(card_no)).collect(),
+        )
+    }
+
+    /// The 3DS graphical MP guest construction (template ids ->
+    /// create_copy in deck order -> default energy -> seeded shuffle),
+    /// rebuilt here so the equivalence test pins it to
+    /// `build_match_state` (the host/canonical path). Shuffle-order
+    /// drift between these two is exactly the desync class a
+    /// two-console match cannot survive.
+    fn build_via_templates(
+        p1: &[&str],
+        p2: &[&str],
+        all: Vec<rabuka_engine::card::Card>,
+        seed: u32,
+    ) -> GameState {
+        use rabuka_engine::card::{CardDatabase, CardType};
+        use rabuka_engine::deck_builder::{Deck, DeckBuilder};
+        use rabuka_engine::player::Player;
+        let mut db = std::sync::Arc::new(CardDatabase::load_or_create(all));
+        let build = |db: &mut std::sync::Arc<CardDatabase>, nos: &[&str]| -> Deck {
+            let mut deck = Deck {
+                main_deck: std::collections::VecDeque::new(),
+                energy_deck: std::collections::VecDeque::new(),
+            };
+            for no in nos {
+                let tid = db.get_card_id(no).expect("template id");
+                let cid = std::sync::Arc::make_mut(db).create_copy(tid);
+                match db.get_card(cid).map(|c| &c.card_type) {
+                    Some(CardType::Energy) => deck.energy_deck.push_back(cid),
+                    _ => deck.main_deck.push_back(cid),
+                }
+            }
+            deck
+        };
+        let mut pd1 = build(&mut db, p1);
+        let mut pd2 = build(&mut db, p2);
+        DeckBuilder::add_default_energy_cards_from_database(&mut pd1, &mut db).ok();
+        DeckBuilder::add_default_energy_cards_from_database(&mut pd2, &mut db).ok();
+        rabuka_engine::rng::seed(seed);
+        pd1.shuffle_main_deck();
+        pd1.shuffle_energy_deck();
+        pd2.shuffle_main_deck();
+        pd2.shuffle_energy_deck();
+        let mut p1p = Player::new("p1".into(), "P1".into(), true);
+        p1p.set_main_deck(pd1.main_deck);
+        p1p.set_energy_deck(pd1.energy_deck);
+        let mut p2p = Player::new("p2".into(), "P2".into(), false);
+        p2p.set_main_deck(pd2.main_deck);
+        p2p.set_energy_deck(pd2.energy_deck);
+        let mut gs = GameState::new(p1p, p2p, db);
+        rabuka_engine::game_setup::setup_game(&mut gs);
+        gs
+    }
+
+    #[test]
+    fn initial_state_identical_across_build_paths() {
+        let deck_cards = tiny_deck_cards();
+        let (p1deck, p2deck) = tiny_deck_lists();
         let p1: Vec<&str> = p1deck.iter().map(|s| s.as_str()).collect();
         let p2: Vec<&str> = p2deck.iter().map(|s| s.as_str()).collect();
-        let p1b: Vec<&str> = p1deck.iter().map(|s| s.as_str()).collect();
-        let p2b: Vec<&str> = p2deck.iter().map(|s| s.as_str()).collect();
+        for seed in [0x5EEDu32, 0xBEEF, 0x1234] {
+            rabuka_engine::rng::seed(seed);
+            let a = build_match_state(&p1, &p2, deck_cards.to_vec());
+            let b = build_via_templates(&p1, &p2, deck_cards.to_vec(), seed);
+            assert_eq!(
+                state_digest(&a, false),
+                state_digest(&b, false),
+                "seed {seed:#x}: canonical vs template-path initial states diverge"
+            );
+        }
+    }
 
-        let (mut ta, mut tb) = TestTransport::pair(20_000);
+    #[test]
+    fn loopback_full_match_stays_in_lockstep() {
+        let deck_cards = tiny_deck_cards();
+        let (p1deck, p2deck) = tiny_deck_lists();
+        for seed in [0x5EEDu32, 0xBEEF, 0x1234] {
+            let p1: Vec<&str> = p1deck.iter().map(|s| s.as_str()).collect();
+            let p2: Vec<&str> = p2deck.iter().map(|s| s.as_str()).collect();
+            let p1b: Vec<&str> = p1deck.iter().map(|s| s.as_str()).collect();
+            let p2b: Vec<&str> = p2deck.iter().map(|s| s.as_str()).collect();
+            let all_cards: Vec<rabuka_engine::card::Card> = deck_cards.to_vec();
+            let all_cards_b = all_cards.clone();
+
+            let (mut ta, mut tb) = TestTransport::pair(20_000);
+            let hub = ta.hub.clone();
+
+            // Identical initial states: same decks, same seed, built
+            // serially (build_match_state draws the shared global RNG).
+            rabuka_engine::rng::seed(seed);
+            let gs_a = build_match_state(&p1, &p2, all_cards);
+            rabuka_engine::rng::seed(seed);
+            let gs_b = build_match_state(&p1b, &p2b, all_cards_b);
+
+            // Mixed languages on purpose: the wire carries numeric
+            // tags, never text, so JP vs EN must not affect sync.
+            let (ra, rb) = std::thread::scope(|s| {
+                let hb = s.spawn(move || {
+                    let mut ub = ScriptedUi::new(1);
+                    ub.lang = rabuka_engine::game::language::Lang::English;
+                    run_link_match_prebuilt(&mut ub, &mut tb, 1, gs_b)
+                });
+                let mut ua = ScriptedUi::new(0);
+                let ra = run_link_match_prebuilt(&mut ua, &mut ta, 0, gs_a);
+                (ra, hb.join().expect("side B finishes"))
+            });
+
+            assert_eq!(ra.result, rb.result, "seed {seed:#x}: sides agree on result");
+            assert_ne!(
+                ra.result,
+                GameResult::Ongoing,
+                "seed {seed:#x}: match must reach a terminal result"
+            );
+            assert!(
+                ra.final_state.game_ended && rb.final_state.game_ended,
+                "seed {seed:#x}: both sides ended"
+            );
+            assert_eq!(
+                state_digest(&ra.final_state, true),
+                state_digest(&rb.final_state, true),
+                "seed {seed:#x}: both sides hold identical states (multiset)"
+            );
+            let hub = hub.lock().unwrap();
+            assert!(hub.sent_a > 20, "seed {seed:#x}: a real exchange happened, not a stub");
+        }
+    }
+
+    /// End-to-end embedded flow: language picker -> mode menu (Local MP
+    /// row present because the UI supports link) -> pairing/open_link ->
+    /// setup-packet exchange -> lockstep match, both sides driven
+    /// through `run_embedded_game` concurrently. This is the exact
+    /// path the DS Local MP mode takes (with dswifi under the preset).
+    #[test]
+    fn embedded_link_flow_stays_in_lockstep() {
+        let (p1deck, p2deck) = tiny_deck_lists();
+        // cards_of must yield &'static slices: leak the tiny lists.
+        let p1_static: &'static [String] = Box::leak(p1deck.into_boxed_slice());
+        let p2_static: &'static [String] = Box::leak(p2deck.into_boxed_slice());
+        let p1_refs: &'static [&'static str] =
+            Box::leak(p1_static.iter().map(|s| s.as_str()).collect::<Vec<_>>().into_boxed_slice());
+        let p2_refs: &'static [&'static str] =
+            Box::leak(p2_static.iter().map(|s| s.as_str()).collect::<Vec<_>>().into_boxed_slice());
+        let deck_names: [&str; 2] = ["T1", "T2"];
+        let cards_of = move |i: usize| if i == 0 { p1_refs } else { p2_refs };
+
+        let (ta, tb) = TestTransport::pair(20_000);
         let hub = ta.hub.clone();
-        let all_cards_b = all_cards.clone();
-
-        // Both sides run concurrently: sequential runs could never
-        // exchange a packet (side A would time out waiting for an ack
-        // side B hasn't started sending yet).
-        //
-        // States are built SERIALLY before the concurrent section:
-        // build_match_state consumes the shared global RNG (deck shuffles),
-        // and two threads drawing from one Mutex-guarded generator
-        // nondeterministically desync the two decks. Seeding + building
-        // each side serially gives both the same deterministic stream.
-        // Languages intentionally differ (P1 Japanese vs P2 English):
-        // multiplayer must work across a mixed-language link — the wire
-        // carries numeric action tags, never text, so the languages need
-        // not agree. downs() matches both spellings of the RPS row so the
-        // scripted Paper tiebreak works in either rendering.
-        rabuka_engine::rng::seed(0x5EED);
-        let gs_a = build_match_state(&p1, &p2, all_cards);
-        rabuka_engine::rng::seed(0x5EED);
-        let gs_b = build_match_state(&p1b, &p2b, all_cards_b);
+        let mut ua = ScriptedUi::new(0);
+        ua.link_preset = Some((ta, true));
+        let mut ub = ScriptedUi::new(1);
+        ub.lang = rabuka_engine::game::language::Lang::English;
+        ub.link_preset = Some((tb, false));
 
         let (ra, rb) = std::thread::scope(|s| {
             let hb = s.spawn(move || {
-                let mut ub = TestUi::new(1);
-                ub.lang = lang_b;
-                run_link_match_prebuilt(&mut ub, &mut tb, 1, gs_b)
+                rabuka_engine::game::platform_ui::run_embedded_game(
+                    &mut ub,
+                    &deck_names,
+                    cards_of,
+                    |_, _| Vec::new(),
+                )
             });
-            let mut ua = TestUi::new(0);
-            ua.lang = lang_a;
-            let ra = run_link_match_prebuilt(&mut ua, &mut ta, 0, gs_a);
+            let ra = rabuka_engine::game::platform_ui::run_embedded_game(
+                &mut ua,
+                &deck_names,
+                cards_of,
+                |_, _| Vec::new(),
+            );
             (ra, hb.join().expect("side B finishes"))
         });
 
-        assert_eq!(ra.result, rb.result, "both sides agree on the result");
-        assert_ne!(ra.result, GameResult::Ongoing, "match must reach a terminal result");
-        assert!(ra.final_state.game_ended && rb.final_state.game_ended);
-
-        fn digest(gs: &GameState) -> String {
-            format!(
-                "{:?}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{:?}|{:?}|{:?}|{}",
-                gs.current_phase,
-                gs.turn_number,
-                gs.player1.hand.cards.len(),
-                gs.player1.main_deck.cards.len(),
-                gs.player1.energy_zone.cards.len(),
-                gs.player1.live_card_zone.cards.len(),
-                gs.player1.success_live_card_zone.cards.len(),
-                gs.player1.waitroom.cards.len(),
-                gs.player2.hand.cards.len(),
-                gs.player2.main_deck.cards.len(),
-                gs.player2.energy_zone.cards.len(),
-                gs.player1_rps_choice,
-                gs.player2_rps_choice,
-                gs.game_result,
-                gs.rule_log.len()
-            )
-        }
-        assert_eq!(
-            digest(&ra.final_state),
-            digest(&rb.final_state),
-            "both sides hold identical states"
-        );
+        assert_eq!(ra, rb, "embedded link sides agree on the result");
+        assert_ne!(ra, GameResult::Ongoing, "embedded link match terminated");
         let hub = hub.lock().unwrap();
-        assert!(hub.sent_a > 20, "a real exchange happened, not a stub");
+        assert!(hub.sent_a > 20, "embedded link exchanged real packets");
     }
+
+

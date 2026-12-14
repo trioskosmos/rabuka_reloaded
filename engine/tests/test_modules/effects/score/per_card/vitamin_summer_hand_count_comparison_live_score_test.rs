@@ -10,7 +10,6 @@
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
 use rabuka_engine::game_state::Phase;
-use rabuka_engine::turn::TurnEngine;
 
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     assert_eq!(game.state.current_phase.to_string(), "Main");

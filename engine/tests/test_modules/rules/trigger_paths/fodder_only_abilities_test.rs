@@ -8,9 +8,6 @@
 //! engine's trigger dispatch with the card's actual printed ability id (the
 //! phase-window dispatch itself is covered by the existing phase tests).
 use crate::helpers::*;
-use rabuka_engine::ability::types::Choice;
-use rabuka_engine::card::HeartColor;
-use rabuka_engine::core::game_modifiers::CardOrientation;
 use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
@@ -18,7 +15,6 @@ const FILLER: &str = "PL!-sd1-010-SD";
 const MUS_LIVE_1: &str = "PL!-sd1-019-SD"; // score 1
 const MUS_LIVE_2: &str = "PL!-sd1-020-SD"; // score 2
 const HASU_LIVE_4: &str = "PL!HS-bp2-024-L"; // score 4
-const AQOURS_LIVE: &str = "PL!S-bp2-020-L"; // score 2
 const NIJI_LIVE: &str = "PL!N-bp1-026-L"; // score 1
 
 fn setup() -> TestGame {
@@ -37,52 +33,6 @@ fn take(game: &mut TestGame) {
         "SelectPosition",
         "SelectAutoAbility",
     ]);
-}
-
-/// Decline every skippable prompt and answer mandatory ones with their first
-/// option (heart-colour prompts need `select_option`).
-fn drain(game: &mut TestGame) {
-    let drained = game.drain_choices();
-    assert!(
-        drained.is_empty(),
-        "expected no pending prompts, got {drained:?}"
-    );
-}
-
-/// Pay the first `pay_optional_cost:skip_optional_cost` gate, then take the
-/// first option at every following prompt. The generic drains decline these
-/// gates, which silently turns 「してもよい」 into "did not".
-fn pay_then_take(game: &mut TestGame) {
-    let mut guard = 0;
-    while game.has_pending_choice() {
-        guard += 1;
-        assert!(guard < 20, "pay_then_take: too many prompts");
-        match game.get_pending_choice().clone() {
-            Choice::SelectTarget { target, .. }
-                if target == "pay_optional_cost:skip_optional_cost" =>
-            {
-                game.select_option(1); // option 1 = pay; indices [0] would skip
-            }
-            Choice::SelectCard { .. }
-            | Choice::SelectTarget { .. }
-            | Choice::SelectPosition { .. }
-            | Choice::SelectAutoAbility { .. } => answer_choice(game, 0),
-            other => panic!("pay_then_take: unexpected prompt {other:?}"),
-        }
-    }
-}
-
-/// Dual `登場/ライブ開始時` abilities are baked as ONE ability whose printed
-/// trigger string is exactly `"ライブ開始時, 登場"`. `fire_live_start()` looks
-/// for a separate `"ライブ開始時"`-only ability and panics on these cards, so
-/// drive the combined trigger explicitly.
-fn fire_dual_live_start(game: &mut TestGame, cid: i16) {
-    fire_trigger(
-        game,
-        cid,
-        AbilityTrigger::LiveStart,
-        "ライブ開始時, 登場",
-    );
 }
 
 #[test]

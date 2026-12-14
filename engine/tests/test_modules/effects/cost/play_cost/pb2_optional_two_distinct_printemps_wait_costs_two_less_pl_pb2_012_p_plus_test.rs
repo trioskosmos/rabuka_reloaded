@@ -29,7 +29,7 @@
 
 use crate::helpers::*;
 use rabuka_engine::ability::condition::ConditionContext;
-use rabuka_engine::card::{Condition, DistinctInfo};
+use rabuka_engine::card::Condition;
 
 const KOTORI: &str = "PL!-pb2-012-P＋";
 /// Two DIFFERENTLY-NAMED Printemps members with no abilities of their own, so
@@ -187,7 +187,7 @@ fn a_third_eligible_member_does_not_break_the_gate() {
 #[test]
 fn no_board_state_produces_a_phantom_discount() {
     let db = load_real_database();
-    let mut game = TestGame::new(db);
+    let game = TestGame::new(db);
     let kotori = game.id(KOTORI);
     game.assert_card_cost(kotori, 13);
 

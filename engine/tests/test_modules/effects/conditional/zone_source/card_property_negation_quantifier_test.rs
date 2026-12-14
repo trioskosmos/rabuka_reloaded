@@ -301,7 +301,7 @@ fn count_zero_of_no_blade_heart_holds_when_nothing_is_revealed() {
 /// `negation` names the count. Dropping either flips the answer.
 #[test]
 fn miracle_wave_condition_carries_both_the_property_and_the_clause_negation() {
-    let mut g = game();
+    let g = game();
     let cond = prop_condition(&g, "PL!S-bp3-019-L", CardProperty::NoBladeHeart);
     assert_eq!(
         cond.get_negation(),
@@ -341,7 +341,7 @@ fn no_blade_heart_at_all_fails_when_one_carries_one() {
 /// `has_blade_heart` with the clause negated.
 #[test]
 fn no_blade_heart_at_all_keeps_the_unnegated_property() {
-    let mut g = game();
+    let g = game();
     let cond = prop_condition(&g, "PL!SP-bp2-020-N", CardProperty::HasBladeHeart);
     assert_eq!(
         cond.get_negation(),

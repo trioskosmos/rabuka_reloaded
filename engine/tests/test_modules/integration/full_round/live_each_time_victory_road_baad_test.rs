@@ -92,14 +92,6 @@ fn drain_choice_types(game: &mut TestGame) -> Vec<String> {
         .collect()
 }
 
-fn has_all_heart(gs: &rabuka_engine::core::game_state::GameState, cid: i16) -> bool {
-    gs.mods
-        .heart_modifiers
-        .get(&cid)
-        .and_then(|h| h.get(&HeartColor::All))
-        .is_some_and(|e| e.total() > 0)
-}
-
 /// T18: ab#1 (LiveSuccess each_time) resolves through the same force-drain the
 ///      LiveStart each_time uses (T15/T16) — the player is never asked to order
 ///      it. Records the prompt TYPES the ライブ成功時 window raises, which a

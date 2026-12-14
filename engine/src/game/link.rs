@@ -292,7 +292,7 @@ enum Inbound {
 /// Drain one inbound packet: ack every valid action (so a lost ack never
 /// stalls the sender), accept it only when its seq is new (retransmits
 /// are re-acked and ignored). Acks surface to the caller for matching.
-fn poll_inbound<T: LinkTransport>(link: &mut T, peer_seq: &mut u32) -> Inbound {
+fn poll_inbound<T: LinkTransport + ?Sized>(link: &mut T, peer_seq: &mut u32) -> Inbound {
     let pkt = match link.recv_packet() {
         Some(p) => p,
         None => return Inbound::None,
@@ -328,7 +328,7 @@ const SPIN_BUDGET: usize = 60 * 30;
 /// receive — without this, simultaneous picks (RPS opener) deadlock, with
 /// both sides waiting for an ack neither will send. Returns false when
 /// the peer quits, the link dies, or budget exhausts.
-fn send_reliable<U: PlatformUi, T: LinkTransport>(
+fn send_reliable<U: PlatformUi, T: LinkTransport + ?Sized>(
     ui: &mut U,
     link: &mut T,
     payload: &[u8],
@@ -387,7 +387,7 @@ enum RecvOutcome {
 /// Spin until the peer's next action arrives, consuming the stash first
 /// (a pick that arrived while we were sending). Every valid receipt is
 /// acked on the way so the sender never stalls on a lost ack.
-fn recv_action<U: PlatformUi, T: LinkTransport>(
+fn recv_action<U: PlatformUi, T: LinkTransport + ?Sized>(
     ui: &mut U,
     link: &mut T,
     peer_seq: &mut u32,
@@ -443,7 +443,7 @@ pub struct LinkMatchReport {
 ///
 /// The final state travels with the report so tests can prove lockstep
 /// (identical digests on both sides) without playing a full match.
-pub fn run_link_match<U: PlatformUi, T: LinkTransport>(
+pub fn run_link_match<U: PlatformUi, T: LinkTransport + ?Sized>(
     ui: &mut U,
     link: &mut T,
     local: u8,
@@ -455,7 +455,7 @@ pub fn run_link_match<U: PlatformUi, T: LinkTransport>(
     run_link_match_prebuilt(ui, link, local, gs)
 }
 
-pub fn run_link_match_prebuilt<U: PlatformUi, T: LinkTransport>(
+pub fn run_link_match_prebuilt<U: PlatformUi, T: LinkTransport + ?Sized>(
     ui: &mut U,
     link: &mut T,
     local: u8,

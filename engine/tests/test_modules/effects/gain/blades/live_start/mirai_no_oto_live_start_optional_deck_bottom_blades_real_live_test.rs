@@ -30,10 +30,8 @@ const FILLER: &str = "PL!-sd1-010-SD";
 
 struct Walk {
     game: TestGame,
-    live: i16,
     liella_stage: i16,
     mus_stage: i16,
-    liella_waitroom: Vec<i16>,
     non_liella_waitroom: Vec<i16>,
 }
 
@@ -79,10 +77,8 @@ fn walk_live_start() -> Walk {
 
     Walk {
         game,
-        live,
         liella_stage,
         mus_stage,
-        liella_waitroom,
         non_liella_waitroom,
     }
 }

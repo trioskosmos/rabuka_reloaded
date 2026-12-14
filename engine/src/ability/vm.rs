@@ -744,6 +744,7 @@ impl<'a> BcReader<'a> {
     }
 
      // deserialization mirror kept for symmetry with the serializer
+    #[cfg(feature = "debug_conditions")]
     fn read_cost_comparison_value(&mut self) -> Option<crate::card::CostComparison> {
         let mut operator = None;
         let mut relative_to = None;
@@ -768,6 +769,7 @@ impl<'a> BcReader<'a> {
     }
 
      // deserialization mirror kept for symmetry with the serializer
+    #[cfg(feature = "debug_conditions")]
     fn read_trigger_event_value(&mut self) -> Option<Box<crate::card::TriggerEvent>> {
         let mut te = crate::card::TriggerEvent::default();
         self.read_object_map(|s, k| {

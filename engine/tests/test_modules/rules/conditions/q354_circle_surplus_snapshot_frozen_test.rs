@@ -19,7 +19,6 @@ const ENERGY: &str = "LL-E-001-SD";
 
 struct Walk {
     game: TestGame,
-    setsuna: i16,
     circle: i16,
     saw_ordering_prompt: bool,
 }
@@ -120,7 +119,7 @@ fn walk(energy_under: usize) -> Walk {
         game.state.p1_live_success_this_turn,
         "premise: Circle's live succeeded"
     );
-    Walk { game, setsuna, circle, saw_ordering_prompt }
+    Walk { game, circle, saw_ordering_prompt }
 }
 
 fn energy_under_count(game: &TestGame, area: MemberArea) -> usize {

@@ -23,7 +23,6 @@ struct Staged {
     self_options: Option<usize>,
     opp_options: Option<usize>,
     self_candidates: Option<usize>,
-    opp_candidates: Option<usize>,
     self_picker: Option<String>,
     opp_picker: Option<String>,
 }
@@ -79,7 +78,6 @@ fn setup_fire(
     let mut self_options = None;
     let mut opp_options = None;
     let mut self_candidates = None;
-    let mut opp_candidates = None;
     let mut self_picker = None;
     let mut opp_picker = None;
     let mut guard = 0;
@@ -101,7 +99,6 @@ fn setup_fire(
                     if opp_options.is_none() {
                         opp_options = Some(count);
                         opp_picker = Some(picker);
-                        opp_candidates = cand;
                     }
                 } else if self_options.is_none() {
                     self_options = Some(count);
@@ -133,7 +130,6 @@ fn setup_fire(
         self_options,
         opp_options,
         self_candidates,
-        opp_candidates,
         self_picker,
         opp_picker,
     }

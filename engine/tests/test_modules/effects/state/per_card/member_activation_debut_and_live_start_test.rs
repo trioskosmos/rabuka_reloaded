@@ -5,12 +5,6 @@ use rabuka_engine::zones::MemberArea;
 
 
 
-fn advance_to_live_card_set(game: &mut TestGame) {
-    for _ in 0..5 {
-        game.pass();
-    }
-}
-
 #[test]
 fn bp3_005_debut_activates_all_waited_members() {
     let db = load_real_database();

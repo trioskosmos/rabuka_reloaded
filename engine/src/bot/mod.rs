@@ -4,6 +4,9 @@ pub mod encoding;
 pub mod evaluation;
 pub mod ismcts;
 pub mod neural;
+// The 3DS lib build disables the optional `rand` dependency; this search
+// module is only used by host-side binaries, so keep it out of the ROM build.
+#[cfg(not(feature = "3ds"))]
 pub mod neural_search;
 pub mod observation;
 pub mod rollout;

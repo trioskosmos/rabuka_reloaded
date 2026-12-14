@@ -5,7 +5,6 @@ use crate::helpers::*;
 use crate::helpers::Side;
 use rabuka_engine::card::HeartColor;
 use rabuka_engine::core::types::AbilityTrigger;
-use rabuka_engine::zones::MemberArea;
 
 fn db() -> std::sync::Arc<rabuka_engine::card::CardDatabase> {
     load_real_database()

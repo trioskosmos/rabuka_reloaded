@@ -21,7 +21,6 @@ struct Fixture {
     game: TestGame,
     sunny: i16,
     live_a: i16,
-    live_b: i16,
 }
 
 fn setup() -> Fixture {
@@ -44,7 +43,6 @@ fn setup() -> Fixture {
         game,
         sunny,
         live_a,
-        live_b,
     }
 }
 

@@ -13,8 +13,6 @@ use super::*;
 use crate::ability::enums::{ActionType, Zone};
 use crate::card::AbilityEffect;
 use super::effect::describe_effect;
-#[cfg(feature = "no_std")]
-use alloc::boxed::Box;
 
 
 /// Describe one cost item in the requested language.

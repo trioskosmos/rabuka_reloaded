@@ -1,0 +1,3268 @@
+{
+  "actions": [
+    {
+      "action": {
+        "action_type": "PaperChoice",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 3464430060
+    },
+    {
+      "action": {
+        "action_type": "RockChoice",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 3464430060
+    },
+    {
+      "action": {
+        "action_type": "ChooseFirstAttacker",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3464430060
+    },
+    {
+      "action": {
+        "action_type": "SelectMulligan",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2939,
+          "card_index": 1,
+          "card_indices": [
+            1
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 3464430060
+    },
+    {
+      "action": {
+        "action_type": "SelectMulligan",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2911,
+          "card_index": 2,
+          "card_indices": [
+            2
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 3464430060
+    },
+    {
+      "action": {
+        "action_type": "SelectMulligan",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2894,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 3464430060
+    },
+    {
+      "action": {
+        "action_type": "SelectMulligan",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2910,
+          "card_index": 4,
+          "card_indices": [
+            4
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 3464430060
+    },
+    {
+      "action": {
+        "action_type": "ConfirmMulligan",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3464430060
+    },
+    {
+      "action": {
+        "action_type": "SelectMulligan",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3003,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 772794488
+    },
+    {
+      "action": {
+        "action_type": "SelectMulligan",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2975,
+          "card_index": 1,
+          "card_indices": [
+            1
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 772794488
+    },
+    {
+      "action": {
+        "action_type": "SelectMulligan",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3007,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 772794488
+    },
+    {
+      "action": {
+        "action_type": "SelectMulligan",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2957,
+          "card_index": 4,
+          "card_indices": [
+            4
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 772794488
+    },
+    {
+      "action": {
+        "action_type": "SelectMulligan",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2959,
+          "card_index": 5,
+          "card_indices": [
+            5
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 772794488
+    },
+    {
+      "action": {
+        "action_type": "ConfirmMulligan",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 772794488
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 4,
+          "card_id": 2977,
+          "card_index": 0,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 4,
+          "stage_area": null,
+          "stage_area_index": 1,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2897,
+          "card_index": 2,
+          "card_indices": [
+            2
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2895,
+          "card_index": 6,
+          "card_indices": [
+            6
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2915,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2972,
+          "card_index": 4,
+          "card_indices": [
+            4
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2978,
+          "card_index": 1,
+          "card_indices": [
+            1
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2990,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 5,
+          "card_id": 2928,
+          "card_index": 0,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 5,
+          "stage_area": null,
+          "stage_area_index": 1,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 4,
+          "card_id": 2971,
+          "card_index": 0,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 4,
+          "stage_area": null,
+          "stage_area_index": 0,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2941,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2929,
+          "card_index": 2,
+          "card_indices": [
+            2
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2908,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3011,
+          "card_index": 5,
+          "card_indices": [
+            5
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2974,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2988,
+          "card_index": 1,
+          "card_indices": [
+            1
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3004,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2975,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSkip",
+        "description": "",
+        "description_ja": "スキップ",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceOption",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 0,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSkip",
+        "description": "",
+        "description_ja": "スキップ",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 5,
+          "card_id": 2920,
+          "card_index": 4,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 5,
+          "stage_area": null,
+          "stage_area_index": 0,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 9,
+          "card_id": 2996,
+          "card_index": 5,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 5,
+          "stage_area": null,
+          "stage_area_index": 0,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3009,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3015,
+          "card_index": 5,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "UseAbility",
+        "description": "",
+        "parameters": {
+          "ability_index": 0,
+          "available_areas": null,
+          "base_cost": 0,
+          "card_id": 2996,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 0,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3004,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSkip",
+        "description": "",
+        "description_ja": "スキップ",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2943,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2909,
+          "card_index": 6,
+          "card_indices": [
+            6
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2891,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3015,
+          "card_index": 6,
+          "card_indices": [
+            6
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2965,
+          "card_index": 5,
+          "card_indices": [
+            5
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2966,
+          "card_index": 1,
+          "card_indices": [
+            1
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3004,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3001,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2976,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 15,
+          "card_id": 2959,
+          "card_index": 8,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 6,
+          "stage_area": null,
+          "stage_area_index": 0,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 11,
+          "card_id": 2912,
+          "card_index": 7,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 6,
+          "stage_area": null,
+          "stage_area_index": 0,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3013,
+          "card_index": 5,
+          "card_indices": [
+            5
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2975,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2998,
+          "card_index": 4,
+          "card_indices": [
+            4
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2939,
+          "card_index": 5,
+          "card_indices": [
+            5
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2888,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2893,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceOption",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 0,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceOption",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 0,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3004,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2964,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2960,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2921,
+          "card_index": 6,
+          "card_indices": [
+            6
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2905,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "description_ja": "公開されたカードから1枚選択",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": [],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceOption",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 0,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 13,
+          "card_id": 2902,
+          "card_index": 1,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 8,
+          "stage_area": null,
+          "stage_area_index": 1,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2886,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2926,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2913,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2930,
+          "card_index": 1,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSkip",
+        "description": "",
+        "description_ja": "スキップ",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 9,
+          "card_id": 2968,
+          "card_index": 5,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 5,
+          "stage_area": null,
+          "stage_area_index": 1,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 2,
+          "card_id": 2956,
+          "card_index": 1,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 2,
+          "stage_area": null,
+          "stage_area_index": 2,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSkip",
+        "description": "",
+        "description_ja": "スキップ",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2932,
+          "card_index": 1,
+          "card_indices": [
+            1
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2901,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2913,
+          "card_index": 5,
+          "card_indices": [
+            5
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2963,
+          "card_index": 5,
+          "card_indices": [
+            5
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2970,
+          "card_index": 6,
+          "card_indices": [
+            6
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2899,
+          "card_index": 1,
+          "card_indices": [
+            1
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2930,
+          "card_index": 2,
+          "card_indices": [
+            2
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 13,
+          "card_id": 2900,
+          "card_index": 4,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 2,
+          "stage_area": null,
+          "stage_area_index": 0,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2892,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2910,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2922,
+          "card_index": 1,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2914,
+          "card_index": 1,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 4,
+          "card_id": 2917,
+          "card_index": 2,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 4,
+          "stage_area": null,
+          "stage_area_index": 2,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "UseAbility",
+        "description": "",
+        "parameters": {
+          "ability_index": 0,
+          "available_areas": null,
+          "base_cost": 0,
+          "card_id": 2917,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 0,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2934,
+          "card_index": 28,
+          "card_indices": [
+            4
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "UseAbility",
+        "description": "",
+        "parameters": {
+          "ability_index": 1,
+          "available_areas": null,
+          "base_cost": 2,
+          "card_id": 2884,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 2,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2922,
+          "card_index": 4,
+          "card_indices": [
+            4
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoicePosition",
+        "description": "",
+        "description_ja": "中須かすみの配置位置を選択",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": "right",
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2528341414
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSkip",
+        "description": "",
+        "description_ja": "スキップ",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSkip",
+        "description": "",
+        "description_ja": "スキップ",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 17,
+          "card_id": 2981,
+          "card_index": 2,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 8,
+          "stage_area": null,
+          "stage_area_index": 1,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3005,
+          "card_index": 16,
+          "card_indices": [
+            2
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2934,
+          "card_index": 5,
+          "card_indices": [
+            5
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2910,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2924,
+          "card_index": 2,
+          "card_indices": [
+            2
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3004,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2980,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3000,
+          "card_index": 4,
+          "card_indices": [
+            4
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 1359377133
+    },
+    {
+      "action": {
+        "action_type": "ChoiceOption",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 0,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 7,
+          "card_id": 2986,
+          "card_index": 2,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 5,
+          "stage_area": null,
+          "stage_area_index": 2,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 9,
+          "card_id": 2926,
+          "card_index": 0,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 7,
+          "stage_area": null,
+          "stage_area_index": 2,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 13,
+          "card_id": 2901,
+          "card_index": 4,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 0,
+          "stage_area": null,
+          "stage_area_index": 0,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2914,
+          "card_index": 1,
+          "card_indices": [
+            1
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2940,
+          "card_index": 3,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "disabled": true,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 15,
+          "card_id": 2887,
+          "card_index": 0,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 2,
+          "stage_area": null,
+          "stage_area_index": 1,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "Pass",
+        "description": "",
+        "parameters": null
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3008,
+          "card_index": 4,
+          "card_indices": [
+            4
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 3006,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2994,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2922,
+          "card_index": 4,
+          "card_indices": [
+            4
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2906,
+          "card_index": 1,
+          "card_indices": [
+            1
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2890,
+          "card_index": 2,
+          "card_indices": [
+            2
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "ConfirmLiveCardSet",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "ChoiceOption",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 0,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2647562392
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2982,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 2647562392
+    }
+  ],
+  "base_seed": 211,
+  "copy_id_base": 2884,
+  "deck1": [
+    "PL！N-BP1-002-P",
+    "PL！N-BP1-002-P",
+    "PL！N-BP3-005-R",
+    "PL！N-BP3-005-R",
+    "PL！N-BP3-017-N",
+    "PL！N-BP3-017-N",
+    "PL！N-BP3-017-N",
+    "PL！N-BP3-017-N",
+    "PL！N-SD1-008-SD",
+    "PL！N-SD1-008-SD",
+    "PL！N-SD1-008-SD",
+    "PL！N-SD1-008-SD",
+    "PL！S-BP2-001-R",
+    "PL！S-BP2-001-R",
+    "PL！S-BP2-002-R",
+    "PL！S-BP2-002-R",
+    "PL！S-BP2-005-P",
+    "PL！S-BP2-005-P",
+    "PL！S-BP2-005-P",
+    "PL！S-BP2-005-P",
+    "PL！S-BP2-007-P",
+    "PL！S-BP2-007-P",
+    "PL！S-BP2-007-P",
+    "PL！S-BP2-007-P",
+    "PL！S-BP2-008-R",
+    "PL！S-BP2-008-R",
+    "PL！S-BP3-003-R",
+    "PL！S-BP3-003-R",
+    "PL！S-BP3-003-R",
+    "PL！S-BP3-003-R",
+    "PL！S-BP3-005-R",
+    "PL！S-BP3-005-R",
+    "PL！S-BP3-008-P",
+    "PL！S-BP3-008-P",
+    "PL！S-BP3-008-P",
+    "PL！S-BP3-008-P",
+    "PL！S-BP3-014-N",
+    "PL！S-BP3-014-N",
+    "PL！S-BP3-014-N",
+    "PL！S-BP3-014-N",
+    "PL！S-PB1-006-R",
+    "PL！S-PB1-006-R",
+    "PL！S-PB1-006-R",
+    "PL！S-PB1-006-R",
+    "PL！S-PB1-011-N",
+    "PL！S-PB1-011-N",
+    "PL！SP-SD1-016-SD",
+    "PL！SP-SD1-016-SD",
+    "PL！S-BP3-019-L",
+    "PL！S-BP3-019-L",
+    "PL！S-BP3-019-L",
+    "PL！S-BP3-019-L",
+    "PL！S-BP3-020-L",
+    "PL！S-BP3-020-L",
+    "PL！S-BP3-020-L",
+    "PL！S-BP3-020-L",
+    "PL！S-PB1-021-L",
+    "PL！S-PB1-021-L",
+    "PL！S-PB1-021-L",
+    "PL！S-PB1-021-L",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD"
+  ],
+  "deck2": [
+    "PL！N-BP1-002-P",
+    "PL！N-BP1-002-P",
+    "PL！N-BP3-005-R",
+    "PL！N-BP3-005-R",
+    "PL！N-BP3-017-N",
+    "PL！N-BP3-017-N",
+    "PL！N-BP3-017-N",
+    "PL！N-BP3-017-N",
+    "PL！N-SD1-008-SD",
+    "PL！N-SD1-008-SD",
+    "PL！N-SD1-008-SD",
+    "PL！N-SD1-008-SD",
+    "PL！S-BP2-001-R",
+    "PL！S-BP2-001-R",
+    "PL！S-BP2-002-R",
+    "PL！S-BP2-002-R",
+    "PL！S-BP2-005-P",
+    "PL！S-BP2-005-P",
+    "PL！S-BP2-005-P",
+    "PL！S-BP2-005-P",
+    "PL！S-BP2-007-P",
+    "PL！S-BP2-007-P",
+    "PL！S-BP2-007-P",
+    "PL！S-BP2-007-P",
+    "PL！S-BP2-008-R",
+    "PL！S-BP2-008-R",
+    "PL！S-BP3-003-R",
+    "PL！S-BP3-003-R",
+    "PL！S-BP3-003-R",
+    "PL！S-BP3-003-R",
+    "PL！S-BP3-005-R",
+    "PL！S-BP3-005-R",
+    "PL！S-BP3-008-P",
+    "PL！S-BP3-008-P",
+    "PL！S-BP3-008-P",
+    "PL！S-BP3-008-P",
+    "PL！S-BP3-014-N",
+    "PL！S-BP3-014-N",
+    "PL！S-BP3-014-N",
+    "PL！S-BP3-014-N",
+    "PL！S-PB1-006-R",
+    "PL！S-PB1-006-R",
+    "PL！S-PB1-006-R",
+    "PL！S-PB1-006-R",
+    "PL！S-PB1-011-N",
+    "PL！S-PB1-011-N",
+    "PL！SP-SD1-016-SD",
+    "PL！SP-SD1-016-SD",
+    "PL！S-BP3-019-L",
+    "PL！S-BP3-019-L",
+    "PL！S-BP3-019-L",
+    "PL！S-BP3-019-L",
+    "PL！S-BP3-020-L",
+    "PL！S-BP3-020-L",
+    "PL！S-BP3-020-L",
+    "PL！S-BP3-020-L",
+    "PL！S-PB1-021-L",
+    "PL！S-PB1-021-L",
+    "PL！S-PB1-021-L",
+    "PL！S-PB1-021-L",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD",
+    "LL-E-001-SD"
+  ],
+  "error": "ARENA game=10 decision=147 action=select_card: card conservation violated: card 2957 (PL!N-bp1-002-P): expected 1, found 0 at []; card 2958 (PL!N-bp3-005-P): expected 1, found 0 at []; card 2970 (PL!S-bp2-002-R): expected 1, found 0 at []; card 2980 (PL!S-bp2-008-P): expected 1, found 0 at []; card 2983 (PL!S-bp3-003-P): expected 1, found 0 at []; card 2987 (PL!S-bp3-005-R): expected 1, found 0 at []; card 2989 (PL!S-bp3-008-P): expected 1, found 0 at []; card 2997 (PL!S-pb1-006-R): expected 1, found 0 at []; card 3003 (PL!SP-sd1-016-SD): expected 1, found 0 at []; card 3009 (PL!S-bp3-020-L): expected 1, found 0 at [] | recent trace: [T7]gate BLOCK card=Some(2959) action=draw_until_count cond_type=Some(TemporalCondition) location=Some(\"stage\") | [T7]resolve ok card=Some(2959) idx=0 pending_choice=false | [T7]gate BLOCK card=Some(2959) action=draw_until_count cond_type=Some(TemporalCondition) location=Some(\"stage\") | [T7]resolve ok card=Some(2959) idx=0 pending_choice=false | [T7]resolve ok card=Some(3008) idx=0 pending_choice=true | [T7]resolve ok card=Some(2887) idx=0 pending_choice=false | [T7]phase phase_performance_second | [T7]phase phase_victory",
+  "game": 10
+}

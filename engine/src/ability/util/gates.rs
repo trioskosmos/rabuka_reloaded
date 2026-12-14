@@ -1,6 +1,9 @@
 //! Ability activation gates + filter-matching vocabulary (E4 split from
 //! `util.rs` along its section headers; re-exported from `util`).
 
+#[cfg(feature = "no_std")]
+use alloc::string::ToString;
+
 use crate::ability::enums::Zone;
 use crate::card::Ability;
 

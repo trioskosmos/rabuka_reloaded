@@ -7,10 +7,7 @@ use crate::types::{
 };
 use crate::HashMap;
 #[cfg(feature = "no_std")]
-use alloc::{
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::vec::Vec;
 
 use super::scoring::EMPTY_H8;
 pub struct YellIconOutcome {
@@ -384,6 +381,21 @@ impl TurnEngine {
             if let Some(card_id) = card_id {
                 resolution_zone.add_card_for_owner(card_id, owner);
             }
+        }
+        // Exact-empty boundary: the last yell card emptied the deck.
+        // Rule 10.2.2.1 refresh fires the moment the deck empties —
+        // the yell cards are still in the resolution zone (they drain
+        // to the waitroom only in check_live_success), so the refresh
+        // shuffles only the pre-yell waitroom. Without this, the next
+        // check_timing refresh (after the drain) would sweep the yell
+        // cards themselves back into the deck. Isolated by cross-engine
+        // replay diffing against the PHP referee (deck 12 = yell 12).
+        if total_blade > 0
+            && player.main_deck.cards.is_empty()
+            && !player.waitroom.cards.is_empty()
+        {
+            refreshed.extend_from_slice(&player.waitroom.cards);
+            player.refresh();
         }
         refreshed
     }

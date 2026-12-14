@@ -133,7 +133,7 @@ fn discard_to_activate_opponent_recovers_chosen_live() {
     while g.has_pending_choice() && guard < 12 {
         guard += 1;
         match g.get_pending_choice().clone() {
-            Choice::SelectCard { zone, filtered_indices, .. } if zone == "hand" => {
+            Choice::SelectCard { zone, filtered_indices: _, .. } if zone == "hand" => {
                 g.select_indices(&[0]);
             }
             Choice::SelectCard { zone, filtered_indices, .. }
@@ -195,8 +195,8 @@ fn answer_activation(game: &mut TestGame, pick: Option<i16>) {
         match game.get_pending_choice().clone() {
             Choice::SelectCard {
                 zone,
-                filtered_indices,
-                target_player_id,
+                filtered_indices: _,
+                target_player_id: _,
                 ..
             } if zone == "hand" => {
                 game.select_indices(&[0]);

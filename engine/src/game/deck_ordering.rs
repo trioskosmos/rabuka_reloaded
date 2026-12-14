@@ -8,8 +8,6 @@ extern crate alloc;
 
 #[cfg(feature = "no_std")]
 use alloc::string::{String, ToString};
-#[cfg(feature = "no_std")]
-use alloc::vec::Vec;
 
 /// Official series order (matches GBA builder's SERIES_LIST).
 /// Order by popularity/frequency to minimize Up/Down presses.

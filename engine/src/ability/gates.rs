@@ -8,10 +8,8 @@ use smallvec::SmallVec;
 
 #[cfg(feature = "no_std")]
 use alloc::{
-    boxed::Box,
     format,
     string::{String, ToString},
-    vec::Vec,
 };
 
 /// Result of a gate check — either continue or stop with a reason.

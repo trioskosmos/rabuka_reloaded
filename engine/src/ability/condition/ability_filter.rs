@@ -27,13 +27,13 @@ impl<'a> ConditionContext<'a> {
         &self,
         player: &'p crate::player::Player,
         location: &str,
-    ) -> Option<std::borrow::Cow<'p, [i16]>> {
+    ) -> Option<alloc::borrow::Cow<'p, [i16]>> {
         Some(match Zone::from_str(location) {
             Some(Zone::Stage) => {
                 if player.stage.stage.iter().all(|&id| id != -1) {
-                    std::borrow::Cow::Borrowed(&player.stage.stage[..])
+                    alloc::borrow::Cow::Borrowed(&player.stage.stage[..])
                 } else {
-                    std::borrow::Cow::Owned(
+                    alloc::borrow::Cow::Owned(
                         player
                             .stage
                             .stage
@@ -44,19 +44,19 @@ impl<'a> ConditionContext<'a> {
                     )
                 }
             }
-            Some(Zone::Hand) => std::borrow::Cow::Borrowed(&player.hand.cards),
+            Some(Zone::Hand) => alloc::borrow::Cow::Borrowed(&player.hand.cards),
             Some(Zone::Discard) | Some(Zone::Waitroom) => {
-                std::borrow::Cow::Borrowed(&player.waitroom.cards)
+                alloc::borrow::Cow::Borrowed(&player.waitroom.cards)
             }
-            Some(Zone::Energy) => std::borrow::Cow::Borrowed(&player.energy_zone.cards),
+            Some(Zone::Energy) => alloc::borrow::Cow::Borrowed(&player.energy_zone.cards),
             Some(Zone::LiveCardZone) => {
-                std::borrow::Cow::Borrowed(&player.live_card_zone.cards)
+                alloc::borrow::Cow::Borrowed(&player.live_card_zone.cards)
             }
             _ => {
                 return self
                     .game_state
                     .activating_card
-                    .map(|id| std::borrow::Cow::Owned(vec![id]))
+                    .map(|id| alloc::borrow::Cow::Owned(vec![id]))
             }
         })
     }

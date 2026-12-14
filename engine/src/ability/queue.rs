@@ -12,7 +12,7 @@ use crate::game_state::AbilityTrigger;
 #[cfg(feature = "no_std")]
 use alloc::{
     boxed::Box,
-    string::{String, ToString},
+    string::String,
     vec::Vec,
 };
 

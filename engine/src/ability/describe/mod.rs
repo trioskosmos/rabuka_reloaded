@@ -12,7 +12,6 @@
 
 #[cfg(feature = "no_std")]
 use alloc::{
-    boxed::Box,
     string::{String, ToString},
     vec::Vec,
 };

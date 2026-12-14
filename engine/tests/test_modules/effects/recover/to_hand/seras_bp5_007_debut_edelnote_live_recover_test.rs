@@ -12,7 +12,6 @@ const DECOY_LIVE: &str = "PL!-sd1-020-SD"; // μ's live (not Edel Note)
 const FILLER: &str = "PL!-sd1-010-SD";
 
 struct Staged {
-    seras: i16,
     f1: i16,
     f2: i16,
     spare: i16,
@@ -48,7 +47,6 @@ fn setup_debut(game: &mut TestGame, with_edel: bool) -> Staged {
     game.give_energy(20);
     game.play_to_stage(seras, MemberArea::Center);
     Staged {
-        seras,
         f1,
         f2,
         spare,

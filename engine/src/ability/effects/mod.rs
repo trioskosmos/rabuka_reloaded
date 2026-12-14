@@ -45,7 +45,6 @@ use super::resolver::AbilityResolver;
 // `crate::Box` is the compat alias: `alloc::boxed::Box` under `no_std`,
 // `std::boxed::Box` on host. The `Cow<[Box<AbilityEffect>]>` signature below
 // needs it in scope on every target.
-use crate::Box;
 
 use super::util;
 use crate::card::AbilityEffect;
@@ -55,10 +54,7 @@ use std::borrow::Cow;
 use alloc::borrow::Cow;
 use crate::game_state::GameState;
 #[cfg(feature = "no_std")]
-use alloc::{
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::string::String;
 
 impl AbilityResolver {
     /// Activation gate: skipped effects resolve to Ok without verdicts —

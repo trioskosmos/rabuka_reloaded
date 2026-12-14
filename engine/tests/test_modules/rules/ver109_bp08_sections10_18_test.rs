@@ -5,7 +5,6 @@
 //! gate. Assertions unchanged.
 use crate::helpers::*;
 use rabuka_engine::card::{BladeColor, HeartColor};
-use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
 const FILLER: &str = "PL!-sd1-010-SD";

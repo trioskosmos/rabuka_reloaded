@@ -70,7 +70,7 @@ fn n_bp8_014_bottomdeck_bladeless_member_grants_two_blades() {
 
         fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
         let mut guard = 0;
-        while let Some(choice) = game.state.get_pending_choice().cloned() {
+        while let Some(_choice) = game.state.get_pending_choice().cloned() {
             guard += 1;
             assert!(guard < 8, "n-bp8-014: runaway prompt");
             let ty = game.pending_choice_type().unwrap_or_default();

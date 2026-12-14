@@ -8,7 +8,6 @@ use crate::HashSet;
 use smallvec::SmallVec;
 #[cfg(feature = "no_std")]
 use alloc::{
-    borrow::ToOwned,
     string::{String, ToString},
     vec::Vec,
 };
@@ -1014,21 +1013,21 @@ impl<'a> ConditionContext<'a> {
             }
         });
 
-        let cards: std::borrow::Cow<[i16]> = if Zone::from_str(location) == Some(Zone::RevealedCards) {
+        let cards: alloc::borrow::Cow<[i16]> = if Zone::from_str(location) == Some(Zone::RevealedCards) {
             if condition.get_yell_trigger() == Some(true) && !self.game_state.yell_occurred {
                 log::debug!("[LOC_COND] yell_trigger true but yell_occurred false → fail");
                 return false;
             }
-            std::borrow::Cow::Owned(self.revealed_cards_scoped(condition))
+            alloc::borrow::Cow::Owned(self.revealed_cards_scoped(condition))
         } else if is_both {
             let self_p = self.resolve_condition_player("self");
             let opp_p = self.resolve_condition_player("opponent");
             let mut combined: Vec<i16> = util::zone_cards(self_p, location).to_vec();
             combined.extend_from_slice(util::zone_cards(opp_p, location));
-            std::borrow::Cow::Owned(combined)
+            alloc::borrow::Cow::Owned(combined)
         } else {
             // Borrowed: every consumer below only iterates/counts.
-            std::borrow::Cow::Borrowed(util::zone_cards(player, location))
+            alloc::borrow::Cow::Borrowed(util::zone_cards(player, location))
         };
 
         let effective_group = group_override.or_else(|| {

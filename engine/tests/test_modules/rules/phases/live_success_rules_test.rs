@@ -431,6 +431,271 @@ fn two_live_cards_choose_second() {
     assert_two_live_placement(1);
 }
 
+/// Sole winner with a 2-live zone (SelectLiveSuccess pause): victory
+/// determination re-enters after the winner's choice sweeps only the
+/// winner's zone. The stored verdict must be reused on re-entry —
+/// recomputing from zones would see the winner's zone empty and award
+/// the all-passed loser a success card too. (Isolated by cross-engine
+/// replay diffing against the PHP referee.)
+#[test]
+fn sole_winner_choice_pause_does_not_award_loser_on_reentry() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.id("PL!-sd1-010-SD");
+
+    // Mirrored boards: three support members per side, 40-card decks.
+    let m1 = game.id("PL!-sd1-001-SD");
+    let m2 = game.new_id("PL!-sd1-001-SD");
+    let m3 = game.new_id("PL!-sd1-001-SD");
+    game.state.player1.stage.stage = [m1, m2, m3];
+    let m4 = game.new_id("PL!-sd1-001-SD");
+    let m5 = game.new_id("PL!-sd1-001-SD");
+    let m6 = game.new_id("PL!-sd1-001-SD");
+    game.state.player2.stage.stage = [m4, m5, m6];
+    for seat in [0usize, 1] {
+        let player = if seat == 0 {
+            &mut game.state.player1
+        } else {
+            &mut game.state.player2
+        };
+        player.main_deck.cards.clear();
+        player.hand.cards.clear();
+        player.waitroom.cards.clear();
+        player.success_live_card_zone.cards.clear();
+        for _ in 0..40 {
+            player.main_deck.cards.push(filler);
+        }
+    }
+    // P2 already holds two successes: the chosen placement is their
+    // third, ending the game INSIDE handle_live_success_choice. The
+    // determination re-entry that normally sweeps the loser's live
+    // zone never runs (advance_phase short-circuits once decided), so
+    // the handler itself must sweep it.
+    for _ in 0..2 {
+        let prior = game.new_id("PL!-sd1-019-SD");
+        game.state.player2.success_live_card_zone.cards.push(prior);
+    }
+
+    // P2 sets two lives (score 2 total, needs the choice pause);
+    // P1 sets one (score 1). Both sides all-pass their hearts.
+    let p1_a = game.id("PL!-sd1-019-SD");
+    let p2_a = game.new_id("PL!-sd1-019-SD");
+    let p2_b = game.new_id("PL!-sd1-019-SD");
+    game.state.player1.hand.cards.push(p1_a);
+    game.state.player2.hand.cards.push(p2_a);
+
+    game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(p1_a);
+    game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetSecondAttacker);
+    game.set_live_card(p2_a);
+    // Second P2 live joins the zone mid-phase (effect-provided idiom).
+    game.state.player2.live_card_zone.cards.push(p2_b);
+    assert_eq!(game.state.player1.live_card_zone.cards.len(), 1);
+    assert_eq!(game.state.player2.live_card_zone.cards.len(), 2);
+
+    let mut guard = 0;
+    while game.state.current_turn_phase == rabuka_engine::game_state::TurnPhase::Live
+        && !game.state.game_ended
+        && guard < 24
+    {
+        guard += 1;
+        game.pass();
+        while game.has_pending_choice() {
+            match game.pending_choice_type().as_deref() {
+                Some("SelectLiveSuccess") => game.select_indices(&[0]),
+                Some("SelectAutoAbility") => {
+                    let n = game.pending_choice_count();
+                    let idxs: Vec<usize> = (0..n.max(1)).collect();
+                    game.select_indices(&idxs);
+                }
+                Some("SelectCard") => game.select_indices(&[]),
+                _ => panic!("unreachable: no other prompt kind is expected here"),
+            }
+        }
+    }
+
+    // (Terminal placement ends the game inside the handler, so the turn
+    // phase legitimately remains Live — the success-zone assertions
+    // below are what pin the flow.)
+    assert_eq!(
+        game.state.player2.success_live_card_zone.cards.len(),
+        3,
+        "sole winner (score 2 > 1) places exactly one success (third total)"
+    );
+    assert!(
+        game.state.game_ended,
+        "third success ends the game inside the choice handler"
+    );
+    assert!(
+        game.state.player1.success_live_card_zone.cards.is_empty(),
+        "loser must NOT be awarded a success on determination re-entry"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&p1_a),
+        "loser's live card belongs in the waitroom"
+    );
+    assert!(
+        game.state.player1.live_card_zone.cards.is_empty(),
+        "terminal sweep: loser's live zone is emptied into the waitroom in the handler"
+    );
+}
+
+/// Duplicate live-start entry skip must not revert the first entry's
+/// grant: Ayumu (pay 1E, others +1 Blade) resolves before Karin
+/// (discard 1, self +2 Blade). A SECOND Karin queue entry is offered
+/// during the same Live Start window; skipping it must leave Karin's
+/// additive blade modifier at +3 (Ayumu +1, self +2), not drop the
+/// self-grant. (Isolated by cross-engine replay diffing: clone yell
+/// was 12 vs PHP 14 with the grant missing.)
+#[test]
+fn duplicate_live_start_entry_skip_keeps_first_grant() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.id("PL!N-sd1-010-SD");
+    let ayumu = game.id("PL!N-sd1-001-SD");
+    let karin = game.id("PL!N-sd1-004-SD");
+    let p2member = game.new_id("PL!N-sd1-010-SD");
+
+    game.state.player1.stage.stage = [-1, ayumu, karin];
+    game.state.player2.stage.stage = [-1, p2member, -1];
+    for seat in [0usize, 1] {
+        let player = if seat == 0 {
+            &mut game.state.player1
+        } else {
+            &mut game.state.player2
+        };
+        player.main_deck.cards.clear();
+        player.hand.cards.clear();
+        player.waitroom.cards.clear();
+        player.success_live_card_zone.cards.clear();
+        for _ in 0..40 {
+            player.main_deck.cards.push(filler);
+        }
+    }
+    game.give_energy(4);
+
+    let live_a = game.id("PL!N-sd1-025-SD");
+    let live_b = game.new_id("PL!N-sd1-028-SD");
+    let p2_live = game.new_id("PL!N-sd1-025-SD");
+    let fodder = game.new_id("PL!N-sd1-010-SD");
+    game.state.player1.hand.cards.push(live_a);
+    game.state.player1.hand.cards.push(fodder);
+    game.state.player2.hand.cards.push(p2_live);
+
+    game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(live_a);
+    game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetSecondAttacker);
+    game.set_live_card(p2_live);
+    // Second P1 live (distinct card, as in the replay) joins mid-phase.
+    game.state.player1.live_card_zone.cards.push(live_b);
+
+    let mut karin_discards = 0usize;
+    let mut additive_after_karin: i16 = -1;
+    let mut additive_after_duplicate_skip: i16 = -1;
+    let mut guard = 0;
+    while guard < 40 {
+        guard += 1;
+        if !game.has_pending_choice()
+            && game.state.current_phase
+                == rabuka_engine::game_state::Phase::FirstAttackerPerformance
+        {
+            break;
+        }
+        if game.has_pending_choice() {
+            match game.pending_choice_type().as_deref() {
+                Some("SelectAutoAbility") => {
+                    let mut pick = 0usize;
+                    if let rabuka_engine::ability::types::Choice::SelectAutoAbility {
+                        options,
+                        ..
+                    } = game.get_pending_choice()
+                    {
+                        if let Some(pos) =
+                            options.iter().position(|o| o.card_id == Some(ayumu))
+                        {
+                            pick = pos;
+                        }
+                    }
+                    game.select_option(pick as i16);
+                }
+                Some("SelectTarget") => game.select_option(1), // PAY_SKIP: card_id 1 = pay
+                Some("SelectCard") => {
+                    karin_discards += 1;
+                    if karin_discards == 1 {
+                        // Replay-drain style: raw indices channel resume.
+                        rabuka_engine::turn::TurnEngine::resume_with_choice(
+                            &mut game.state,
+                            None,
+                            Some(smallvec::smallvec![0]),
+                        )
+                        .expect("Karin discard resume");
+                        additive_after_karin = game.state.mods.get_blade_modifier(karin);
+                    } else {
+                        game.select_indices(&[]); // duplicate entry: skip
+                        additive_after_duplicate_skip =
+                            game.state.mods.get_blade_modifier(karin);
+                    }
+                }
+                other => panic!("unexpected live-start prompt kind: {other:?}"),
+            }
+            // Replay-drain mirror: settle after every answer.
+            rabuka_engine::game_setup::settle_single_player_state(&mut game.state);
+            continue;
+        }
+        game.pass();
+    }
+
+    assert!(
+        additive_after_karin >= 0,
+        "live-start window must reach Karin's discard (choices seen={karin_discards}, phase={:?})",
+        game.state.current_phase
+    );
+    assert_eq!(
+        additive_after_karin, 3,
+        "Ayumu +1 and Karin self +2 applied after Karin discard (pendings={karin_discards})"
+    );
+    if additive_after_duplicate_skip >= 0 {
+        assert_eq!(
+            additive_after_duplicate_skip, 3,
+            "skipping the duplicate Karin entry must not revert the first grant"
+        );
+    }
+}
+
+/// The live-start scan must enqueue each (card, ability) at most once
+/// per live: re-scans (phase-arm re-entry after a pending choice, or
+/// solver re-scans) must not duplicate entries. Direct scan-level pin.
+#[test]
+fn live_start_scan_enqueues_once_per_live() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.id("PL!N-sd1-010-SD");
+    let ayumu = game.id("PL!N-sd1-001-SD");
+    let karin = game.id("PL!N-sd1-004-SD");
+    let live_a = game.new_id("PL!N-sd1-025-SD");
+    let live_b = game.new_id("PL!N-sd1-028-SD");
+
+    game.state.player1.stage.stage = [-1, ayumu, karin];
+    game.state.player1.live_card_zone.cards.push(live_a);
+    game.state.player1.live_card_zone.cards.push(live_b);
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    let pid = game.state.player1.id.clone();
+
+    rabuka_engine::turn::TurnEngine::trigger_live_start_abilities(&mut game.state, &pid);
+    let after_first = game.state.ability_queue.len();
+    assert!(after_first > 0, "first scan enqueues live-start abilities");
+
+    rabuka_engine::turn::TurnEngine::trigger_live_start_abilities(&mut game.state, &pid);
+    assert_eq!(
+        game.state.ability_queue.len(),
+        after_first,
+        "second scan in the same live must not duplicate entries"
+    );
+}
+
 /// Daydream Mermaid (PL!N-bp4-030-L): Live success — conditional_alternative choice.
 /// No nijigasaki in success zone → pick 1 option, then end.
 #[test]

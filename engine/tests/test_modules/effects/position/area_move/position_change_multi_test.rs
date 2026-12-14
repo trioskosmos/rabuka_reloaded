@@ -613,12 +613,6 @@ fn position_change_tracks_card_movement() {
     assert!(!moved.is_empty(), "At least one card should have moved");
 }
 
-fn game_state_ref(
-    game: &mut crate::helpers::TestGame,
-) -> &mut rabuka_engine::game_state::GameState {
-    &mut game.state
-}
-
 fn pending_target_options(game: &crate::helpers::TestGame) -> Vec<String> {
     match game.get_pending_choice() {
         rabuka_engine::ability::types::Choice::SelectTarget { options, .. } => {

@@ -807,17 +807,17 @@ fn per_unit_zone_cards<'a>(
     host_card_id: Option<i16>,
     filter: &CardFilter,
     drop_host_exclude: bool,
-) -> (std::borrow::Cow<'a, [i16]>, bool) {
+) -> (alloc::borrow::Cow<'a, [i16]>, bool) {
     if Zone::from_str(zone) == Some(Zone::UnderMember) {
         return (
-            std::borrow::Cow::Owned(under_member_cards(player, host_card_id)),
+            alloc::borrow::Cow::Owned(under_member_cards(player, host_card_id)),
             false,
         );
     }
     // Borrowed unless a retain below actually fires (stage state/host
     // filters) — the common tally path only iterates.
-    let mut cards: std::borrow::Cow<'a, [i16]> =
-        std::borrow::Cow::Borrowed(zone_cards(player, zone));
+    let mut cards: alloc::borrow::Cow<'a, [i16]> =
+        alloc::borrow::Cow::Borrowed(zone_cards(player, zone));
     let is_stage = Zone::from_str(zone) == Some(Zone::Stage);
     if is_stage {
         if let Some(state) = state_filter {

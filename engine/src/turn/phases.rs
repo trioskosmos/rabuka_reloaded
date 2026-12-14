@@ -9,6 +9,42 @@ use alloc::{
     vec::Vec,
 };
 use smallvec::SmallVec;
+
+/// Replay-only performance park stage: 0 = off (native), 1 = park
+/// after the 8.3.14 yell auto-scan, 2 = additionally park after
+/// re-yell+reconcile (before `check_live_success` drains). Lets
+/// differential replay step in PHP resim order (yell -> drain ->
+/// success per performer). Never set in native play; the bridge
+/// replay sets it for the duration of one replay_rust call.
+///
+/// `AtomicU8` does not exist at all on targets without atomics (thumbv4t,
+/// i.e. the GBA), where this static failed to compile. Those ports are
+/// single-threaded and never run the PHP replay bridge, so a plain cell with
+/// the same store/load surface is exactly equivalent there.
+#[cfg(target_has_atomic = "8")]
+static REPLAY_PARK_PERFORMANCE: core::sync::atomic::AtomicU8 =
+    core::sync::atomic::AtomicU8::new(0);
+
+#[cfg(not(target_has_atomic = "8"))]
+struct ReplayPark(core::cell::UnsafeCell<u8>);
+
+#[cfg(not(target_has_atomic = "8"))]
+// SAFETY: only reachable on single-threaded targets, which have no atomics to
+// begin with; there is no second thread that could race this cell.
+unsafe impl Sync for ReplayPark {}
+
+#[cfg(not(target_has_atomic = "8"))]
+impl ReplayPark {
+    fn store(&self, v: u8, _order: core::sync::atomic::Ordering) {
+        unsafe { *self.0.get() = v }
+    }
+    fn load(&self, _order: core::sync::atomic::Ordering) -> u8 {
+        unsafe { *self.0.get() }
+    }
+}
+
+#[cfg(not(target_has_atomic = "8"))]
+static REPLAY_PARK_PERFORMANCE: ReplayPark = ReplayPark(core::cell::UnsafeCell::new(0));
 #[cfg(feature = "3ds")]
 extern "C" {
     fn _3ds_tdbg(msg: *const u8);
@@ -55,6 +91,7 @@ enum PlayTimeReduction {
 /// `PendingPerformance` snapshot.
 struct PerfSetup {
     performer_id: String,
+    drained: bool,
     turn: u8,
     nhm_flat: Vec<(
         i16,
@@ -813,6 +850,7 @@ impl super::TurnEngine {
         let p = *pending;
         Some(Some(PerfSetup {
             performer_id: p.performer_id,
+            drained: p.drained,
             turn: p.turn,
             nhm_flat: p.nhm_flat,
             yell_data: p.yell_data,
@@ -976,6 +1014,26 @@ impl super::TurnEngine {
                 crate::types::PendingPerformance {
                     is_first,
                     performer_id: performer_id.to_string(),
+                    drained: false,
+                    turn,
+                    nhm_flat,
+                    yell_data,
+                    resolution_zone,
+                },
+            ));
+            return None;
+        }
+        if Self::replay_park_performance() >= 1 {
+            log::debug!(
+                "[PERF_PARK] replay park after 8.3.14 yell scan performer={} is_first={}",
+                performer_id,
+                is_first
+            );
+            game_state.pending_performance = Some(Box::new(
+                crate::types::PendingPerformance {
+                    is_first,
+                    performer_id: performer_id.to_string(),
+                    drained: false,
                     turn,
                     nhm_flat,
                     yell_data,
@@ -986,11 +1044,21 @@ impl super::TurnEngine {
         }
         Some(PerfSetup {
             performer_id: performer_id.to_string(),
+            drained: false,
             turn,
             nhm_flat,
             yell_data,
             resolution_zone,
         })
+    }
+
+    #[cfg(feature = "serde_support")]
+    pub(crate) fn set_replay_park_performance(stage: u8) {
+        REPLAY_PARK_PERFORMANCE.store(stage, core::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn replay_park_performance() -> u8 {
+        REPLAY_PARK_PERFORMANCE.load(core::sync::atomic::Ordering::Relaxed)
     }
 
     pub(crate) fn execute_performance_phase(game_state: &mut GameState, is_first: bool) {
@@ -1010,6 +1078,7 @@ impl super::TurnEngine {
         };
         let PerfSetup {
             performer_id,
+            drained,
             turn,
             nhm_flat,
             mut yell_data,
@@ -1020,6 +1089,34 @@ impl super::TurnEngine {
         Self::apply_pending_reyell_rebuild(game_state, &performer_id, &mut yell_data);
 
         Self::reconcile_resolution_zone(game_state, &mut resolution_zone, &performer_id);
+
+        // Replay park stage 2: pause after re-yell+reconcile, before
+        // check_live_success drains resolution_zone — the resim frame
+        // sequence presents drain as its own step after yell.
+        // MEASURED WORSE than stage 1 for trace alignment (succ
+        // mismatches 5->51 with ack stepping: resim yell presentation
+        // lags engine yell by ~4 acks regardless of sub-stepping).
+        // Retained flag-gated for future resim-cadence work; replay
+        // currently runs stage 1.
+        if Self::replay_park_performance() >= 2 && !drained {
+            log::debug!(
+                "[PERF_PARK2] replay park after re-yell/reconcile performer={} is_first={}",
+                performer_id,
+                is_first
+            );
+            game_state.pending_performance = Some(Box::new(
+                crate::types::PendingPerformance {
+                    is_first,
+                    performer_id,
+                    drained: true,
+                    turn,
+                    nhm_flat,
+                    yell_data,
+                    resolution_zone,
+                },
+            ));
+            return;
+        }
 
         // Rule 8.3.14-8.3.16: Heart calculation + live success check.
         // hm (captured above from player_perform_live) is reused here — same data.

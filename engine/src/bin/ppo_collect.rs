@@ -30,7 +30,6 @@ use rand::{Rng, SeedableRng};
 // not perfectly precise.
 #[derive(Clone, Copy, PartialEq)]
 enum Seg {
-    Env,     // per-step std::env::var reads in the hot loop
     Auto,    // auto_advance_one / advance_phase
     Gen,     // generate_possible_actions
     Obs,     // PublicObservation + state encode + action encodes
@@ -44,7 +43,7 @@ enum Seg {
 
 #[derive(Default)]
 struct Prof {
-    seg_us: [u64; 10],
+    seg_us: [u64; 9],
     iters: u64,
 }
 
@@ -1829,7 +1828,7 @@ let num_games: u32 = std::env::args()
         if let Some(p) = prof {
             let total: u64 = p.seg_us.iter().sum();
             let names = [
-                "env", "auto", "gen_actions", "obs_encode", "net", "opp_bot", "execute",
+                "auto", "gen_actions", "obs_encode", "net", "opp_bot", "execute",
                 "setup", "victory", "game_total",
             ];
             eprintln!("\nprofile ({} engine iterations, {:.1} ms/iter total accounted):",

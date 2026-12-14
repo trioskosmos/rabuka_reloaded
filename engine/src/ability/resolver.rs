@@ -7,7 +7,6 @@ use smallvec::SmallVec;
 // PSP stubs — no debug logging on console
 #[cfg(feature = "no_std")]
 use alloc::{
-    boxed::Box,
     string::{String, ToString},
     vec::Vec,
 };
@@ -17,12 +16,6 @@ use alloc::{
 pub struct AbilityLogItem;
 #[cfg(feature = "no_std")]
 fn drain_verdicts() -> Vec<AbilityLogItem> {
-    Vec::new()
-}
-#[cfg(feature = "no_std")]
-fn push_verdict(_item: AbilityLogItem) {}
-#[cfg(feature = "no_std")]
-fn drain_verdicts_since(_snapshot: usize) -> Vec<AbilityLogItem> {
     Vec::new()
 }
 

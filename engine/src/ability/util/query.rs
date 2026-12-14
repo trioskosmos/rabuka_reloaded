@@ -1,6 +1,9 @@
 //! Filter query helpers (E4 split from `util.rs` along its section
 //! headers; re-exported from `util` so paths are unchanged).
 
+#[cfg(feature = "no_std")]
+use alloc::string::ToString;
+
 use super::{
     apply_distinct_filter, card_matches_group_str, count_distinct_member_name_units,
     distinct_should_dedupe, CardDatabase, CardFilter, DistinctType,

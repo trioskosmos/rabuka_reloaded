@@ -27,7 +27,6 @@ const ABILITY_INDEX: usize = 2;
 const NIJI_A: &str = "PL!N-PR-008-PR"; // 近江彼方, 虹ヶ咲
 const NIJI_B: &str = "PL!N-PR-014-PR"; // 虹ヶ咲, second eligible candidate
 const MUS: &str = "PL!-sd1-010-SD"; // 高坂穂乃果, μ's — must not be offered
-const ENERGY: &str = "LL-E-001-SD";
 const FILLER: &str = "PL!-sd1-010-SD";
 
 struct Fixture {

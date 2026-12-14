@@ -11,7 +11,6 @@
 
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
-use rabuka_engine::zones::MemberArea;
 
 const HIMENO: &str = "PL!HS-bp6-006-R＋";
 const DISTRACTOR: &str = "PL!-sd1-010-SD";
@@ -123,7 +122,7 @@ fn live_failure_neither_waits_nor_flags_himeno() {
 #[test]
 fn delayed_flag_expires_at_owner_next_active_and_himeno_activates_after() {
     let mut game = TestGame::new(load_real_database());
-    let (himeno, distractor) = setup(&mut game, false);
+    let (himeno, _distractor) = setup(&mut game, false);
     walk(&mut game, himeno, true);
     assert!(game.state.mods.is_delayed_cannot_active(himeno));
 

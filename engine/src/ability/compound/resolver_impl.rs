@@ -6,7 +6,6 @@ use crate::card::AbilityEffect;
 use crate::game_state::GameState;
 // `crate::Box` is the compat alias: `alloc::boxed::Box` under `no_std`,
 // `std::boxed::Box` on host, so the signature below compiles on both.
-use crate::Box;
 #[cfg(feature = "no_std")]
 use alloc::string::String;
 

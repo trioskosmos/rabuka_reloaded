@@ -20,7 +20,9 @@ use crate::card::Card;
 use crate::card::CardDatabase;
 use crate::game::deck_builder::DeckBuilder;
 use crate::game::game_setup;
-use crate::game::menu::{handle_choice, human_turn, select, show_result};
+use crate::game::link::{decode_setup, encode_setup, run_link_match_prebuilt, LinkTransport, MSG_SETUP};
+use crate::game::menu::{handle_choice, human_turn, select_options, show_result, MenuOption};
+use crate::game::sav::SavDeck;
 use crate::game::platform_ui::PlatformUi;
 use crate::game_state::{GameResult, GameState, Phase};
 use crate::player::Player;
@@ -315,6 +317,12 @@ pub enum MatchMode {
     VsAi,
     TwoPlayer,
     AiVsAi,
+    /// Deterministic DUO-baton scenario (3DS graphical Scenario Debug):
+    /// a real match state arranged at Turn 3 / Main, driven hotseat.
+    Scenario,
+    /// Same-device link lockstep (transport supplied by the port via
+    /// `PlatformUi::open_link`); never reaches `run_match_state`.
+    LocalMp,
 }
 
 /// Run a full embedded match, converging on the web server's loop sequence.
@@ -325,7 +333,7 @@ pub enum MatchMode {
 ///
 /// Returns once a terminal `GameResult` is reached.
 pub fn run_embedded_game<U, C, A>(
-    ui: U,
+    ui: &mut U,
     deck_names: &[&str],
     cards_of: C,
     load_all: A,
@@ -335,19 +343,55 @@ where
     C: Fn(usize) -> &'static [&'static str],
     A: FnOnce(usize, usize) -> Vec<Card>,
 {
-    let mut ui = ui;
+    // Ports with setup-specific presentation (DS bottom-screen lists)
+    // (re)enter setup routing here — also on the loop-back after a match.
+    ui.begin_setup();
 
-    let modes = ["VS AI", "2 Player", "AI vs AI"];
-    let mode_idx = select(&mut ui, &modes, "Mode");
+    // Language first (shared picker; ports store it via `set_ui_lang`).
+    // Every later prompt resolves through `ui_lang`, so the whole flow
+    // runs in the picked language only.
+    let cur_lang = ui.ui_lang();
+    let lang = crate::game::language::select_language(ui, cur_lang);
+    ui.set_ui_lang(lang);
+
+    // Labels mirror the 3DS graphical mode list where the shared flow
+    // has an equivalent: Sandbox is the local 2-player hotseat. Titles
+    // resolve in the picked language (no cross-language leakage).
+    let (mode_title, your_deck_title, p2_deck_title) =
+        match crate::game::language::Lang::from(ui.ui_lang()) {
+            crate::game::language::Lang::Japanese => ("モード", "あなたのデッキ", "相手のデッキ"),
+            crate::game::language::Lang::English => ("Mode", "Your Deck", "P2 Deck"),
+        };
+    // Per-option detail kinds: mode names are basic options (their
+    // whole meaning is the label); deck rows open the port's
+    // deck-contents viewer via the list-detail hook. Local MP joins
+    // the list only on ports whose `supports_link` is true.
+    let mut modes: Vec<&str> = ["VS AI", "Sandbox", "AI vs AI", "Scenario Debug"].to_vec();
+    if ui.supports_link() {
+        modes.push("Local MP");
+    }
+    let mode_options: Vec<MenuOption> =
+        modes.iter().map(|m| MenuOption::basic(m)).collect();
+    let mode_idx = select_options(ui, &mode_options, mode_title, 0, false).unwrap_or(0);
     let mode = match mode_idx {
         1 => MatchMode::TwoPlayer,
         2 => MatchMode::AiVsAi,
+        3 => MatchMode::Scenario,
+        4 => MatchMode::LocalMp,
         _ => MatchMode::VsAi,
     };
 
-    let d1 = select(&mut ui, deck_names, "Your Deck");
+    if matches!(mode, MatchMode::LocalMp) {
+        return run_embedded_link_match(ui, deck_names, cards_of);
+    }
+
+    let deck_options: Vec<MenuOption> =
+        deck_names.iter().map(|n| MenuOption::list_row(n)).collect();
+    let d1 = select_options(ui, &deck_options, your_deck_title, 0, false).unwrap_or(0);
     let d2 = if matches!(mode, MatchMode::TwoPlayer) {
-        select(&mut ui, deck_names, "P2 Deck")
+        select_options(ui, &deck_options, p2_deck_title, 0, false).unwrap_or(0)
+    } else if matches!(mode, MatchMode::Scenario) {
+        d1
     } else {
         rng::rand_range(deck_names.len())
     };
@@ -355,7 +399,138 @@ where
     let p1_cards = cards_of(d1);
     let p2_cards = cards_of(d2);
     let all_cards = load_all(d1, d2);
-    run_match(&mut ui, p1_cards, p2_cards, all_cards, mode)
+    if matches!(mode, MatchMode::Scenario) {
+        let mut gs = build_match_state(p1_cards, p2_cards, all_cards);
+        arrange_duo_scenario(&mut gs);
+        run_match_state(ui, gs, mode)
+    } else {
+        run_match(ui, p1_cards, p2_cards, all_cards, mode)
+    }
+}
+
+/// Local MP branch of the embedded flow: pair via the port's transport
+/// (`open_link` drives role/pairing UI), pick a deck, exchange setup
+/// packets (own deck + seed; host seed wins), seed identically, and
+/// play the shared lockstep loop. Any abort returns `Draw` so the
+/// caller's loop re-enters setup (GBA bin flow parity).
+fn run_embedded_link_match<U, C>(
+    ui: &mut U,
+    deck_names: &[&str],
+    cards_of: C,
+) -> GameResult
+where
+    U: PlatformUi,
+    C: Fn(usize) -> &'static [&'static str],
+{
+    let (mut transport, is_host) = match ui.open_link() {
+        Some(t) => t,
+        None => return GameResult::Draw,
+    };
+    let lang = ui.ui_lang();
+    let your_deck_title = match lang {
+        crate::game::language::Lang::Japanese => "あなたのデッキ",
+        crate::game::language::Lang::English => "Your Deck",
+    };
+    let deck_options: Vec<MenuOption> =
+        deck_names.iter().map(|n| MenuOption::list_row(n)).collect();
+    let d1 = select_options(ui, &deck_options, your_deck_title, 0, false).unwrap_or(0);
+    let own = SavDeck {
+        name: deck_names[d1].to_string(),
+        cards: cards_of(d1).iter().map(|s| s.to_string()).collect(),
+    };
+    let (peer_seed, peer_deck) = match link_exchange_setup(ui, &mut *transport, &own, is_host) {
+        Some(p) => p,
+        None => return GameResult::Draw,
+    };
+    let seed = if is_host { 0x5EED } else { peer_seed };
+    let (host_cards, guest_cards) = if is_host {
+        (own.cards.clone(), peer_deck.cards)
+    } else {
+        (peer_deck.cards, own.cards.clone())
+    };
+    let all_cards = ui.load_link_cards(&host_cards, &guest_cards);
+    let p1: Vec<&str> = host_cards.iter().map(|s| s.as_str()).collect();
+    let p2: Vec<&str> = guest_cards.iter().map(|s| s.as_str()).collect();
+    rng::seed(seed as u32);
+    let gs = build_match_state(&p1, &p2, all_cards);
+    run_link_match_prebuilt(ui, &mut *transport, if is_host { 0 } else { 1 }, gs).result
+}
+
+/// Setup-packet exchange (mirrors the GBA bin flow): both sides pump
+/// continuously and resend their own packet every ~30 polls; B aborts.
+/// Never checks link liveness while waiting — a peer picking a deck
+/// looks exactly like silence.
+fn link_exchange_setup(
+    ui: &mut dyn PlatformUi,
+    transport: &mut dyn LinkTransport,
+    own: &SavDeck,
+    is_host: bool,
+) -> Option<(u64, SavDeck)> {
+    let my_packet = encode_setup(0x5EED, own);
+    let ja = ui.ui_lang() == crate::game::language::Lang::Japanese;
+    let mut polls = 0u32;
+    loop {
+        if polls % 30 == 0 {
+            let _ = transport.send_packet(&my_packet);
+        }
+        polls += 1;
+        while let Some(pkt) = transport.recv_packet() {
+            if pkt.first() == Some(&MSG_SETUP) {
+                if let Some(parsed) = decode_setup(&pkt) {
+                    return Some(parsed);
+                }
+            }
+        }
+        ui.clear_screen();
+        ui.println(match (is_host, ja) {
+            (true, true) => "ホスト: ゲスト待機 B:中止",
+            (true, false) => "HOST: waiting for guest  B:Abort",
+            (false, true) => "参加: ホスト待機 B:中止",
+            (false, false) => "JOIN: waiting for host  B:Abort",
+        });
+        ui.swap_buffers();
+        ui.poll_input();
+        if ui.just_pressed_b() {
+            return None;
+        }
+        ui.wait_vblank();
+    }
+}
+
+/// Arrange the deterministic DUO-baton scenario state (3DS graphical
+/// `scenario_duo`): Turn 3 / Main, P1 active, three stage members,
+/// 15 energy, DUO card + 4 deck cards in hand — every baton pair/single
+/// for the DUO is affordable, so the picker shows its full layout.
+/// No-op (plain match) if a scenario card is missing from the decks.
+fn arrange_duo_scenario(gs: &mut GameState) {
+    let copy = |gs: &mut GameState, no: &str| -> Option<i16> {
+        let tid = gs.card_database.get_card_id(no)?;
+        Some(Arc::make_mut(&mut gs.card_database).create_copy(tid))
+    };
+    let (duo, left, center, right) = match (
+        copy(gs, "PL!S-pb2-000-DUO"),
+        copy(gs, "PL!-bp6-001-P"),
+        copy(gs, "PL!S-bp6-002-P"),
+        copy(gs, "PL!S-bp2-006-P"),
+    ) {
+        (Some(d), Some(l), Some(c), Some(r)) => (d, l, c, r),
+        _ => return,
+    };
+    gs.ability_queue.clear();
+    gs.current_phase = Phase::Main;
+    gs.current_turn_phase = crate::game_state::TurnPhase::FirstAttackerNormal;
+    gs.turn_number = 3;
+    let extra: Vec<i16> = gs.player1.main_deck.cards.iter().take(4).copied().collect();
+    let p = &mut gs.player1;
+    p.stage.stage = [left, center, right];
+    p.stage.under_cards = Default::default();
+    p.deployed_this_turn.clear();
+    p.hand.cards.clear();
+    p.hand.cards.push(duo);
+    p.hand.cards.extend(extra);
+    p.energy_zone.set_active_count(15);
+    gs.rule_log
+        .push("[SCENARIO] DUO baton: 3 singles + 6 doubles".to_string());
 }
 
 /// Assemble a match from two deck card-number lists plus the complete `Card`
@@ -407,8 +582,18 @@ pub fn run_match<U: PlatformUi>(
     all_cards: Vec<Card>,
     mode: MatchMode,
 ) -> GameResult {
-    let mut gs = build_match_state(p1_cards, p2_cards, all_cards);
+    let gs = build_match_state(p1_cards, p2_cards, all_cards);
+    run_match_state(ui, gs, mode)
+}
 
+/// Drive an already-assembled match state to a terminal `GameResult`
+/// (the shared loop; `run_embedded_game`'s Scenario mode enters here
+/// with an arranged state instead of a fresh setup).
+pub fn run_match_state<U: PlatformUi>(
+    ui: &mut U,
+    mut gs: GameState,
+    mode: MatchMode,
+) -> GameResult {
     // ---- the shared, honest loop (mirrors the web server's per-request walk) ----
     loop {
         TurnEngine::check_victory_condition(&mut gs);
@@ -443,7 +628,7 @@ pub fn run_match<U: PlatformUi>(
             let is_ai_choice = match mode {
                 MatchMode::AiVsAi => true,
                 MatchMode::VsAi => !gs.can_player_act(0),
-                MatchMode::TwoPlayer => false,
+                MatchMode::TwoPlayer | MatchMode::Scenario | MatchMode::LocalMp => false,
             };
             if is_ai_choice {
                 log::debug!(

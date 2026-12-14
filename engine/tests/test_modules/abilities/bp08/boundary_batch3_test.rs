@@ -2,17 +2,9 @@
 
 use crate::helpers::*;
 use rabuka_engine::core::types::AbilityTrigger;
-use rabuka_engine::zones::MemberArea;
 
 fn db() -> std::sync::Arc<rabuka_engine::card::CardDatabase> {
     load_real_database()
-}
-
-fn stock(game: &mut TestGame, n: usize) {
-    let f = game.id("PL!-sd1-010-SD");
-    for _ in 0..n {
-        game.state.player1.main_deck.cards.push(f);
-    }
 }
 
 #[test]
@@ -66,7 +58,7 @@ fn hs_bp8_016_live_success_recovers_score_three_or_less_hasunosora_live() {
 
         fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
         let mut guard = 0;
-        while let Some(choice) = game.state.get_pending_choice().cloned() {
+        while let Some(_choice) = game.state.get_pending_choice().cloned() {
             guard += 1;
             assert!(guard < 8, "hs-bp8-016: runaway prompt");
             game.select_indices(&[0, 1]);

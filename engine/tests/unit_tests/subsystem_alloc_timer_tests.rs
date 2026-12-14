@@ -1,9 +1,12 @@
 //! Minimal unit coverage for the two infrastructure subsystems that have no
 //! gameplay surface: the pooled allocator and the scope timer.
+#[cfg(feature = "fast_alloc")]
 use rabuka_engine::pool_alloc::PoolAllocator;
 use rabuka_engine::timer::Timer;
+#[cfg(feature = "fast_alloc")]
 use std::alloc::{GlobalAlloc, Layout};
 
+#[cfg(feature = "fast_alloc")]
 #[test]
 fn pooled_allocator_round_trips_block_for_every_size_class() {
     // A pooled block carries a width header; a size mismatch on deallocation

@@ -5,11 +5,7 @@ use crate::ability::resolver::AbilityResolver;
 use crate::card::AbilityEffect;
 use crate::game_state::GameState;
 #[cfg(feature = "no_std")]
-use alloc::{
-    boxed::Box,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::vec::Vec;
 
 /// Save remaining actions back to the queue.
 #[allow(

@@ -2,11 +2,7 @@ use crate::card::{AbilityEffect, HeartColor};
 use crate::core::game_modifiers::ModifierEntry;
 use crate::Arc;
 #[cfg(feature = "no_std")]
-use alloc::{
-    boxed::Box,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::{boxed::Box, string::String, vec::Vec};
 #[cfg(feature = "serde_support")]
 use serde::de::Deserializer;
 #[cfg(feature = "serde_support")]
@@ -120,15 +116,15 @@ pub enum AbilityTrigger {
 pub enum RevealType {
     /// Padded / untracked slot — serializes as the empty string.
     #[default]
-    #[serde(rename = "")]
+    #[cfg_attr(feature = "serde_support", serde(rename = ""))]
     Untracked,
-    #[serde(rename = "ability")]
+    #[cfg_attr(feature = "serde_support", serde(rename = "ability"))]
     Ability,
-    #[serde(rename = "cost")]
+    #[cfg_attr(feature = "serde_support", serde(rename = "cost"))]
     Cost,
-    #[serde(rename = "yell")]
+    #[cfg_attr(feature = "serde_support", serde(rename = "yell"))]
     Yell,
-    #[serde(rename = "re_yell")]
+    #[cfg_attr(feature = "serde_support", serde(rename = "re_yell"))]
     ReYell,
 }
 
@@ -632,6 +628,9 @@ pub struct PendingReyellRebuild {
 pub struct PendingPerformance {
     pub is_first: bool,
     pub performer_id: String,
+    /// Replay park stage 2: re-yell rebuild + reconcile already applied;
+    /// resume must not re-park at the drain boundary.
+    pub drained: bool,
     pub turn: u8,
     pub nhm_flat: Vec<(
         i16,

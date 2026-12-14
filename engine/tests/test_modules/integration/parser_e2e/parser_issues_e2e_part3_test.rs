@@ -1,9 +1,6 @@
 /// E2E gameplay tests for manual guide Issues 4,6,7,9,11,12,13.
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
-use rabuka_engine::game_setup::ActionType;
-use rabuka_engine::turn::TurnEngine;
-use rabuka_engine::zones::MemberArea;
 
 fn fill_decks(game: &mut TestGame) {
     let f = game.id_ref("PL!-sd1-010-SD");

@@ -47,54 +47,6 @@ const HAZUKI: &str = "PL!SP-pb2-005-R";
 const KINOKO: &str = "PL!SP-sd1-006-SD";
 const FILLER: &str = "PL!-sd1-010-SD";
 const ENERGY: &str = "LL-E-001-SD";
-/// 若菜四季 — a 『Liella!』 member (unit 5yncri5e!) printing a 起動 AND an 自動.
-/// The discriminator for 葉月恋's 「起動能力」 filter: a source with a single
-/// printed ability cannot tell a working filter from an ignored one, and this
-/// source's 自動 is a self-area-move watcher, so a wrongly-copied filter would
-/// hand 葉月恋 a phantom watcher she never printed.
-const SHIKI_SOURCE: &str = "PL!SP-bp7-008-R";
-/// 優木せつ菜 — an 虹ヶ咲 member (unit A・ZU・NA) costing 7, inside 天王寺璃奈's
-/// コスト9以下 ceiling, printing a ライブ成功時 AND a ライブ開始時. The same
-/// discriminator for her 「ライブ成功時」 filter.
-const SETSUNA_SOURCE: &str = "PL!N-bp5-007-R＋";
-
-
-/// The triggers of everything currently copied onto `host`, in registration order.
-fn copied_triggers(game: &TestGame, host: i16) -> Vec<Option<String>> {
-    game.state
-        .gained_card_abilities
-        .get(&host)
-        .map(|list| {
-            list.iter()
-                .map(|a| a.triggers.as_ref().map(|t| t.to_string()))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// The triggerless text registration currently held for `host` — the other half
-/// of the grant from the `Ability` table. Kept as a separate reader so a test can
-/// assert the two halves AGREE, which is the invariant a partial fix breaks.
-fn granted_texts(game: &TestGame, host: i16) -> Vec<String> {
-    game.state
-        .gained_abilities
-        .get(&host)
-        .cloned()
-        .unwrap_or_default()
-}
-
-/// Every trigger `card` prints, so a premise can state that a source really does
-/// carry a non-matching trigger — without which "only the 起動 was copied" would
-/// also hold for a source that had nothing else to copy.
-fn printed_triggers(game: &TestGame, card: i16) -> Vec<String> {
-    game.db
-        .get_card(card)
-        .unwrap_or_else(|| panic!("card id {card} is not in the database"))
-        .resolved_abilities()
-        .filter_map(|a| a.triggers.as_ref().map(|t| t.to_string()))
-        .collect()
-}
-
 /// How many 起動 abilities `card` prints, read from the database. The copy
 /// count is asserted against THIS rather than a literal, so a card-pool update
 /// that adds or removes a printed 起動 changes the expectation with the card

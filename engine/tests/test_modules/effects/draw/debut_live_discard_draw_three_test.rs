@@ -8,7 +8,6 @@
 //! and a staged-without-debut negative control.
 
 use crate::helpers::*;
-use rabuka_engine::ability::types::Choice;
 use rabuka_engine::zones::MemberArea;
 
 const KANAN: &str = "PL!S-bp3-003-R＋";

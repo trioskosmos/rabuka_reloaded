@@ -22,7 +22,6 @@
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::card::HeartColor;
-use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
 const FILLER: &str = "PL!-sd1-010-SD";
@@ -30,7 +29,6 @@ const ENERGY_CARD: &str = "PL!-PR-019-PR";
 const NIJI_A: &str = "PL!N-bp1-018-N";
 const NIJI_B: &str = "PL!N-bp1-020-N";
 const MUSE_A: &str = "PL!-PR-001-PR"; // 高坂 穂乃果, Printemps
-const MUSE_B: &str = "PL!-PR-009-PR"; // 矢澤 にこ, BiBi — a different printed name
 const BLADELESS: &str = "PL!S-PR-046-PR"; // 渡辺 曜 — the only blade-0 member print
 const NIJI_LIVE_2: &str = "PL!N-bp3-027-L"; // La Bella Patria, score 2, 虹ヶ咲
 

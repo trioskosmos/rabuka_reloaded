@@ -6,10 +6,7 @@ use crate::core::constants::CountCast;
 use crate::HashSet;
 use smallvec::SmallVec;
 #[cfg(feature = "no_std")]
-use alloc::{
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::vec::Vec;
 
 impl<'a> ConditionContext<'a> {
     pub(crate) fn resolve_condition_player(&self, target: &str) -> &crate::player::Player {

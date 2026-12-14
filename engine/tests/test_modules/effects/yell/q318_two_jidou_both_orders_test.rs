@@ -89,7 +89,7 @@ fn run(umi_first: bool) -> Outcome {
     }
 
     // 海月's 「3枚まで」 optional discard prompt is the observable.
-    let (eligible, take) = match game.get_pending_choice().clone() {
+    let (eligible, _take) = match game.get_pending_choice().clone() {
         Choice::SelectCard {
             count,
             filtered_indices,

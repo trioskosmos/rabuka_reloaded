@@ -7,17 +7,6 @@ use rabuka_engine::card::{BaseHeart, HeartColor, HeartMap};
 use rabuka_engine::core::types::Phase;
 use rabuka_engine::turn::TurnEngine;
 
-fn fill_deck(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-    for _ in 0..30 {
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 /// Bypass the actual live resolution and directly trigger LiveSuccess
 /// abilities.  Injects enough hearts into stage_hearts so the engine's
 /// should_trigger_live_success check passes, then fires the abilities.

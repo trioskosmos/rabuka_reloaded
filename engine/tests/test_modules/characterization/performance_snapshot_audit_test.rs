@@ -62,50 +62,6 @@ fn run_to_end(game: &mut TestGame, live_cards: &[i16]) {
     }
 }
 
-/// run_to_end variant for stages carrying conditional
-/// abilities: two live_start abilities on one stage queue
-/// simultaneously, which raises the SelectAutoAbility
-/// order prompt on top of START:DASH!!'s looked_at
-/// arrange. Both are answered with an empty selection
-/// (default order / decline).
-///
-/// Returns the performer's hand size measured right
-/// after the live cards are set, so a caller can prove
-/// a live_start draw fired (final hand = returned + 1;
-/// the two normal-phase Draw steps already happened
-/// during advance_to_live_card_set_p1).
-fn run_to_end_abilities(game: &mut TestGame, live_cards: &[i16]) -> usize {
-    advance_to_live_card_set_p1(game);
-    for &lc in live_cards {
-        game.set_live_card(lc);
-    }
-    let hand_after_set = game.state.player1.hand.cards.len();
-    game.pass(); // LiveCardSetFirstAttacker -> LiveCardSetSecondAttacker
-    game.pass(); // LiveCardSetSecondAttacker -> FirstAttackerPerformance
-
-    for _ in 0..20 {
-        if game.state.current_phase == rabuka_engine::game_state::Phase::Active
-            && !game.has_pending_choice()
-        {
-            break;
-        }
-        match game.pending_choice_type().as_deref() {
-            Some("SelectCard") => game.select_indices(&[]),
-            Some("SelectAutoAbility") => game.select_indices(&[]),
-            Some("SelectIndices") => game.select_indices(&[]),
-            Some(other) => panic!(
-                "unexpected prompt during run_to_end_abilities (expected SelectCard/SelectAutoAbility or none), got {:?}",
-                other
-            ),
-            None => {}
-        }
-        if !game.has_pending_choice() {
-            game.pass();
-        }
-    }
-    hand_after_set
-}
-
 fn dump_perf(game: &mut TestGame, label: &str) {
     eprintln!("\n===== {} =====", label);
     for snap in &game.state.performance_snapshots {

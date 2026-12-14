@@ -167,8 +167,9 @@ pub fn render_card_choice_grid(
                 None => title.to_string(),
             };
             ui.show_detail_screen(gs, source_card_no.as_deref(), &header, &body);
-        } else if ui.just_pressed_r() {
-            // Detail of the cursor card (stats + ability).
+        } else if ui.just_pressed_r() || ui.just_pressed_x() {
+            // Detail of the cursor card (stats + ability). X mirrors R
+            // (3DS graphical flow: X = preview highlighted card).
             if sel < cards.len() && !cards[sel].card_no.is_empty() {
                 if let Some(c) = db.get_card_by_no(&cards[sel].card_no) {
                     let header: Vec<String> = alloc::vec![

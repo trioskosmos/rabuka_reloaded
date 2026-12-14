@@ -17,8 +17,6 @@ const NICO_LIVE: &str = "PL!-bp8-025-L";
 const NICO: &str = "PL!-PR-009-PR";
 /// 園田海未 — cost 2, 1 heart, 1 blade. Loses blade and cost, ties hearts.
 const WEAK: &str = "PL!-PR-014-PR";
-/// 南ことり — cost 2, 0 hearts, 2 blades. Loses hearts and cost, ties blade.
-const ZERO_HEART: &str = "PL!-bp3-012-N";
 /// 朝香果林 — cost 4, 0 hearts, 2 blades. Loses hearts only; blade/cost tie.
 const ZERO_HEART_SAME_COST: &str = "PL!N-PR-027-PR";
 /// 高坂穂乃果 — cost 4, 2 hearts, 1 blade. Beats Nico on hearts only.

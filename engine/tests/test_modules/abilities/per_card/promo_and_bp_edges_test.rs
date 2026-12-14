@@ -6,7 +6,6 @@
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
 use rabuka_engine::core::types::AbilityTrigger;
-use rabuka_engine::turn::TurnEngine;
 use rabuka_engine::zones::MemberArea;
 
 /// 常時: while 2+ of your members are on stage, gain heart05 and a blade.
@@ -85,7 +84,7 @@ fn bp8_015_live_success_draws_one_then_discards_one() {
 
     fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
     let mut guard = 0;
-    while let Some(choice) = game.state.get_pending_choice().cloned() {
+    while let Some(_choice) = game.state.get_pending_choice().cloned() {
         guard += 1;
         assert!(guard < 8, "bp8-015: runaway prompt");
         game.select_indices(&[0]);
@@ -116,7 +115,7 @@ fn bp6_011_live_success_draws_two_then_discards_two() {
 
     fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
     let mut guard = 0;
-    while let Some(choice) = game.state.get_pending_choice().cloned() {
+    while let Some(_choice) = game.state.get_pending_choice().cloned() {
         guard += 1;
         assert!(guard < 8, "bp6-011: runaway prompt");
         game.select_indices(&[0]);
@@ -160,7 +159,7 @@ fn bp4_016_debut_draws_only_when_success_zone_total_meets_the_printed_gate() {
         game.play_to_stage(me, MemberArea::Center);
         game.state.process_pending_auto_abilities("p1");
         let mut guard = 0;
-        while let Some(choice) = game.state.get_pending_choice().cloned() {
+        while let Some(_choice) = game.state.get_pending_choice().cloned() {
             guard += 1;
             assert!(guard < 8, "bp4-016: runaway prompt");
             game.select_indices(&[]);
@@ -185,7 +184,7 @@ fn bp4_010_paying_the_optional_energy_grants_exactly_two_blades() {
 
         fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
         let mut guard = 0;
-        while let Some(choice) = game.state.get_pending_choice().cloned() {
+        while let Some(_choice) = game.state.get_pending_choice().cloned() {
             guard += 1;
             assert!(guard < 8, "bp4-010: runaway prompt");
             game.select_option(if pay { 1 } else { 0 });
@@ -212,7 +211,7 @@ fn s_bp6_012_debut_mills_exactly_five_to_waitroom() {
     game.play_to_stage(me, MemberArea::Center);
     game.state.process_pending_auto_abilities("p1");
     let mut guard = 0;
-    while let Some(choice) = game.state.get_pending_choice().cloned() {
+    while let Some(_choice) = game.state.get_pending_choice().cloned() {
         guard += 1;
         assert!(guard < 8, "bp6-012: runaway prompt");
         game.select_indices(&[]);

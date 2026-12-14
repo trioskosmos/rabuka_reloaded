@@ -7,10 +7,7 @@ use crate::types::{
 use crate::HashMap;
 use smallvec::SmallVec;
 #[cfg(feature = "no_std")]
-use alloc::{
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::vec::Vec;
 
 pub(crate) const EMPTY_H8: [u8; 8] = [0u8; 8];
 

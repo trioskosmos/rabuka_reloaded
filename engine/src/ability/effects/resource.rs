@@ -329,7 +329,7 @@ fn apply_heart_to_card(
         let target = effect.target_name().to_string();
         let activating_card_id = gs.activating_card;
 
-        let recently_moved = gs.recently_moved_cards.clone();
+        let recently_moved = gs.recently_moved_cards();
         let distinct_colors = Self::distinct_discarded_colors(&card_db, recently_moved.as_ref());
 
         log::debug!(
@@ -710,7 +710,7 @@ pub(crate) fn execute_gain_surplus_heart(
         Option<SmallVec<[i16; 4]>>,
         Option<SmallVec<[i16; 4]>>,
     ) {
-        let recently_moved = gs.recently_moved_cards.clone();
+        let recently_moved = gs.recently_moved_cards();
         let entry_snapshot = gs.entry_trigger_moved_cards();
         let last_cost_moved = gs.mods.last_cost_moved_card_ids.clone();
         let this_ability_moved: Option<SmallVec<[i16; 4]>> =

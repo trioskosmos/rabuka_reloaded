@@ -20,7 +20,6 @@
 //! dedicated audit rather than a synthetic flag write.
 use crate::helpers::*;
 use rabuka_engine::game_state::Phase;
-use rabuka_engine::zones::MemberArea;
 
 const LIVE: &str = "LL-bp5-001-L";
 /// 渡辺 曜 (heart02+04+05, blade 1, ability-free) — need_heart heart02 + 3 total.
@@ -28,7 +27,7 @@ const YOU: &str = "PL!S-bp3-014-N";
 /// 高海千歌 (heart02×3, blade 1, ability-free) — shares 曜's types (keeps B false).
 const CHIKA: &str = "PL!S-pb1-010-N";
 /// 西木野真姫 (heart03+06, blade 1, ability-free) — adds the 4th/5th types (B on).
-const Maki: &str = "PL!-bp3-015-N";
+const MAKI: &str = "PL!-bp3-015-N";
 const NIJI_LIVE_A: &str = "PL!N-bp1-025-L"; // 虹色Passions！
 const NIJI_LIVE_B: &str = "PL!N-bp1-026-L"; // Poppin' Up!
 const FILLER: &str = "PL!-sd1-010-SD";
@@ -101,10 +100,10 @@ fn smile_branch_b_five_heart_types_score_plus_one() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let you = game.id(YOU);
-    let maki = game.id(Maki);
+    let maki = game.id(MAKI);
     let filler_a = game.id(FILLER);
     let filler_b = game.id(FILLER);
-    let smile = game.id(LIVE);
+    let _smile = game.id(LIVE);
 
     // 曜+真姫 cover heart02/03/04/05/06 (5 types → branch B true); the deck
     // top holds two MEMBER cards so branch A stays false.
@@ -125,7 +124,7 @@ fn smile_no_branch_matches_score_unchanged() {
     let chika = game.id(CHIKA);
     let niji_live = game.id(NIJI_LIVE_A);
     let filler = game.id(FILLER);
-    let smile = game.id(LIVE);
+    let _smile = game.id(LIVE);
 
     // 3 heart types (< 5) and only ONE live revealed (< 2): no branch holds.
     run_live(&mut game, [you, chika], [niji_live, filler]);

@@ -4,27 +4,6 @@
 //! filters, Rise Up High turn gate, Kosuzu choose-number. Assertions unchanged.
 use crate::helpers::*;
 
-/// Advance from Main (turn 1) to LiveCardSetFirstAttacker.
-/// This requires 5 passes: Main→P2Act→P2Ene→P2Drw→P2Main→LiveP1
-fn advance_to_live_card_set_p1(game: &mut TestGame) {
-    assert_eq!(game.state.current_phase.to_string(), "Main");
-    game.pass();
-    assert_eq!(game.state.current_phase.to_string(), "Active");
-    game.pass();
-    assert_eq!(game.state.current_phase.to_string(), "Energy");
-    game.pass();
-    assert_eq!(game.state.current_phase.to_string(), "Draw");
-    game.pass();
-    assert_eq!(game.state.current_phase.to_string(), "Main");
-    game.pass();
-    assert!(game.state.current_phase.to_string().contains("LiveCardSet"));
-}
-
-fn advance_to_live_start(game: &mut TestGame) {
-    game.pass();
-    game.pass();
-}
-
 // ====================================================================
 //  Edge case: energy zone capacity
 // ====================================================================

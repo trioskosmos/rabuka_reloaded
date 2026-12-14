@@ -3,9 +3,8 @@
 //! the exact printed amount, so a dropped gate or wrong count fails.
 
 use crate::helpers::*;
-use rabuka_engine::card::{HeartColor, BladeColor};
+use rabuka_engine::card::HeartColor;
 use rabuka_engine::core::types::AbilityTrigger;
-use rabuka_engine::zones::MemberArea;
 
 const BP8_001: &str = "PL!-bp8-001-R";
 const BP8_022: &str = "PL!-bp8-022-L";
@@ -140,7 +139,7 @@ fn cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades() {
             guard += 1;
             assert!(guard < 8, "cl1-006: runaway prompt");
             match choice {
-                rabuka_engine::ability::types::Choice::SelectTarget { options, .. } => {
+                rabuka_engine::ability::types::Choice::SelectTarget { options: _, .. } => {
                     // Options are ["No","Yes"] — index 0 skips, 1 pays.
                     let idx = if pay { 1 } else { 0 };
                     game.select_option(idx);
