@@ -1507,6 +1507,13 @@ that session's; left alone after dedupe.
   _normalize_wire_enums bind-injected. parser.py now 11,469 lines.
   Regen zero-diff (`d3dfc66f…`); validate-only clean. Suite: 6101
   passed / 0 failed.
+- **2026-12-14, Batch D58 (parser finalize-A extraction)**: Normalize
+  helpers after _normalize_parsed_effect (1,101 lines) moved
+  line-identical to new `parser_finalize.py`; kernel entries
+  (parse_ability/parse_effect/_normalize_parsed_effect + 3 handler
+  helpers) bind-injected. parser.py now 10,386 lines. Regen
+  zero-diff (`d3dfc66f…`); validate-only clean. Suite: 6101
+  passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
