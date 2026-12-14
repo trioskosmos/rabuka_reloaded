@@ -529,8 +529,12 @@ def _set_waitroom_to_deck_bottom_followup(t: str, r: Dict[str, Any]) -> None:
     cm = re.search(r"コスト(\d+)以下", t)
     cost_limit = as_int(cm.group(1)) if cm else None
     hm = re.search(r"\{\{heart_(\d+)\.png\|(heart\d+)\}\}", t)
-    heart_color = hm.group(2) if hm else "heart04"
-    heart_icon = hm.group(0) if hm else "{{heart_04.png|heart04}}"
+    if not hm:
+        # Fail loud at regen (D67): the pre-D67 fallback silently
+        # stamped heart04 — a wrong colour with no signal.
+        raise ValueError(f"_set_waitroom_to_deck_bottom_followup: no heart icon in text: {t[:80]!r}")
+    heart_color = hm.group(2)
+    heart_icon = hm.group(0)
     split_at = t.find("。そうしたとき、")
     leg1 = t[:split_at].strip() if split_at >= 0 else t
     leg2 = t[split_at + len("。そうしたとき、"):].strip() if split_at >= 0 else ""
@@ -604,8 +608,10 @@ def _set_both_totals_score_and_heart(t: str, r: Dict[str, Any]) -> None:
     target/scope both (engine sums both players for those).
     """
     hm = re.search(r"\{\{heart_(\d+)\.png\|(heart\d+)\}\}", t)
-    heart_color = hm.group(2) if hm else "heart02"
-    heart_icon = hm.group(0) if hm else "{{heart_02.png|heart02}}"
+    if not hm:
+        raise ValueError(f"_set_both_totals_score_and_heart: no heart icon in text: {t[:80]!r}")
+    heart_color = hm.group(2)
+    heart_icon = hm.group(0)
     parts = t.split("、自分と相手のエネルギーの合計が", 1)
     leg_texts = [parts[0]]
     if len(parts) > 1:
@@ -893,7 +899,12 @@ _EFFECT_CANNOT_PLAY = EffectPattern(
 # halves of the sentence — 「ブレードハートを持たない」 (the grant's own
 # filter) and the granted icon — so an ordinary 「Xを持つ」 text cannot hit it.
 _EFFECT_GRANT_BLADE_HEART = EffectPattern(
-    match_all=["ブレードハートを持たない", "blade_heart08.png"],
+    # Gate on the SHAPE (any blade-heart icon), not the literal
+    # blade_heart08.png: the setter derives blade_type from the
+    # printed icon, so a future b_heart05 grant parses correctly
+    # instead of falling through (D67).
+    condition=lambda t: "ブレードハートを持たない" in t
+    and re.search(r"blade_heart\d+\.png", t) is not None,
     action="grant_blade_heart",
     defaults={"blade_type": "b_heart08"},
     setter=_set_grant_blade_heart_fields,

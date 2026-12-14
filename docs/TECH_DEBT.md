@@ -1573,6 +1573,14 @@ that session's; left alone after dedupe.
   enrich_characters. Regen zero-diff (`d3dfc66f…`) — the exclusion
   is order-insensitive w.r.t. the COR restructure (same nodes).
   Suite: 6101 passed / 0 failed.
+- **2026-12-14, Batch D67 (parser loud fallbacks + grant gate)**: The
+  heart04/heart02 silent fallbacks in the waitroom/both-totals
+  setters now raise at regen (corpus-verified dead today — both
+  sole users print the icon). The grant-blade-heart gate generalises
+  from literal `blade_heart08.png` to any `blade_heartNN.png` icon
+  (setter already derived the type; its b_heart08 fallback now
+  raises instead). Regen zero-diff (`d3dfc66f…`). Suite: 6102
+  passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

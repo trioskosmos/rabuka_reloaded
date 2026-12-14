@@ -3266,7 +3266,12 @@ def _set_grant_blade_heart_fields(text, result):
     {{blade_heart08.png|b_heart08}}を持つ」 — a CONTINUOUS grant evaluated
     lazily at yell time (the revealed set does not exist at trigger time)."""
     blade_m = re.search(r"blade_heart(\d+)\.png\|(b_heart\d+)", text)
-    result["blade_type"] = blade_m.group(2) if blade_m else "b_heart08"
+    if not blade_m:
+        # Fail loud at regen (D67): the gate now admits any blade-heart
+        # icon, so a miss here is a spelling variant to teach, not a
+        # silent b_heart08 stamp.
+        raise ValueError(f"_set_grant_blade_heart_fields: no blade icon in text: {text[:80]!r}")
+    result["blade_type"] = blade_m.group(2)
     result["target"] = "self"
     if "ライブ終了時まで" in text:
         result["duration"] = "live_end"
