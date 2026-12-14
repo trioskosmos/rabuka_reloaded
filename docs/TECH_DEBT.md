@@ -1561,6 +1561,11 @@ that session's; left alone after dedupe.
   parser.py is now kernel-only (~2,200 lines: parse entry points,
   registries, pipeline). Regen zero-diff (`d3dfc66f…`);
   validate-only clean. Suite: 6101 passed / 0 failed.
+- **2026-12-14, Batch D64 (negated-skip extraction)**: The
+  negated-ability logging/completion block extracted verbatim from
+  `process_current_ability` to `skip_negated_ability` (the doc's
+  resolver-borrow warning does not apply: logging-only). Suite:
+  6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

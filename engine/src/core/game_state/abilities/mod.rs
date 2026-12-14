@@ -36,6 +36,100 @@ fn _prohibition_destination_blocks(prohibition: &str, zone: &str) -> bool {
 
 impl GameState {
 
+    /// Negated-ability skip logging/completion, extracted verbatim from
+    /// `process_current_ability` (D64). Logging-only: it never touches
+    /// the resolver borrow the doc below warns about.
+    fn skip_negated_ability(
+        &mut self,
+        card_id: Option<i16>,
+        ability: &crate::card::Ability,
+        ability_index: usize,
+    ) {
+        log::debug!(
+            "[NEGATED] card_id={:?} is negated -- skipping ability resolution",
+            card_id
+        );
+        // Update the matching trigger_evaluation entry so it doesn't stay "pending"
+        let card_name = card_id
+            .and_then(|id| self.card_database.get_card(id))
+            .map(|c| c.name.to_string())
+            .unwrap_or_default();
+        let pp = self.player_prefix();
+        let trigger_str = match ability.triggers.as_deref() {
+            Some(raw) => crate::triggers::canonical_trigger(raw),
+            None => "unknown".to_string(),
+        };
+        let ability_text = ability.full_text.clone();
+        let zone = card_id
+            .map(|cid| {
+                if self.player1.stage.stage.contains(&cid) {
+                    "stage"
+                } else if self.player1.live_card_zone.cards.contains(&cid) {
+                    "live_card_zone"
+                } else if self.player2.stage.stage.contains(&cid) {
+                    "stage"
+                } else if self.player2.live_card_zone.cards.contains(&cid) {
+                    "live_card_zone"
+                } else {
+                    "?"
+                }
+            })
+            .unwrap_or("?");
+        // Push ability_resolution entry
+        if crate::core::runtime_flags::logging_enabled()
+            || crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed)
+        {
+            let log_text = format!(
+                "{pp} {card_name} [{zone}]: [[log_ability_result:trigger=trigger_{trigger_str},result=result_skipped_negated]]"
+            );
+            self.push_rule_log_fmt(format_args!("{}", log_text));
+            if !crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed) {
+                self.ability_queue.complete_current();
+                self.activating_card = None;
+                self.activating_ability_index = None;
+                return;
+            }
+            let fallback_entry = crate::types::LogEntry {
+                text: log_text,
+                turn: self.turn_number,
+                player_label: pp.clone(),
+                source_card_id: card_id,
+                source_card_name: Some(card_name),
+                category: "ability_resolution".to_string(),
+                metadata: Some(crate::core::types::LogMetadata::AbilityResolution {
+                    result: "skipped".to_string(),
+                    trigger: trigger_str.clone(),
+                    #[cfg(feature = "serde_support")]
+                    items: Vec::new(),
+                    ability_text: ability_text.to_string(),
+                    zone: zone.to_string(),
+                    error: Some("cards".to_string()),
+                    resolved: Some(false),
+                }),
+            };
+            // Commit to the matching trigger_evaluation entry, or push standalone.
+            self.commit_or_push_structured(
+                card_id,
+                &trigger_str,
+                Some(ability_index),
+                crate::core::types::LogMetadata::AbilityResolution {
+                    result: "skipped".to_string(),
+                    trigger: trigger_str.clone(),
+                    #[cfg(feature = "serde_support")]
+                    items: Vec::new(),
+                    ability_text: ability_text.to_string(),
+                    zone: zone.to_string(),
+                    error: Some("card negated".to_string()),
+                    resolved: Some(false),
+                },
+                fallback_entry,
+            );
+        }
+        self.ability_queue.complete_current();
+        self.activating_card = None;
+        self.activating_ability_index = None;
+    }
+
     /// Resolve the active queue entry while keeping its resolver and completion
     /// state in one borrow of `GameState`. A helper split is not safe without
     /// transferring part of that state out: `resolve_ability` mutably borrows
@@ -107,89 +201,7 @@ impl GameState {
         };
 
         if card_id.is_some_and(|id| self.is_ability_invalidated(id, &trigger_type)) {
-            log::debug!(
-                "[NEGATED] card_id={:?} is negated -- skipping ability resolution",
-                card_id
-            );
-            // Update the matching trigger_evaluation entry so it doesn't stay "pending"
-            let card_name = card_id
-                .and_then(|id| self.card_database.get_card(id))
-                .map(|c| c.name.to_string())
-                .unwrap_or_default();
-            let pp = self.player_prefix();
-            let trigger_str = match ability.triggers.as_deref() {
-                Some(raw) => crate::triggers::canonical_trigger(raw),
-                None => "unknown".to_string(),
-            };
-            let ability_text = ability.full_text.clone();
-            let zone = card_id
-                .map(|cid| {
-                    if self.player1.stage.stage.contains(&cid) {
-                        "stage"
-                    } else if self.player1.live_card_zone.cards.contains(&cid) {
-                        "live_card_zone"
-                    } else if self.player2.stage.stage.contains(&cid) {
-                        "stage"
-                    } else if self.player2.live_card_zone.cards.contains(&cid) {
-                        "live_card_zone"
-                    } else {
-                        "?"
-                    }
-                })
-                .unwrap_or("?");
-            // Push ability_resolution entry
-            if crate::core::runtime_flags::logging_enabled()
-                || crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed)
-            {
-                let log_text = format!(
-                    "{pp} {card_name} [{zone}]: [[log_ability_result:trigger=trigger_{trigger_str},result=result_skipped_negated]]"
-                );
-                self.push_rule_log_fmt(format_args!("{}", log_text));
-                if !crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed) {
-                    self.ability_queue.complete_current();
-                    self.activating_card = None;
-                    self.activating_ability_index = None;
-                    return;
-                }
-                let fallback_entry = crate::types::LogEntry {
-                    text: log_text,
-                    turn: self.turn_number,
-                    player_label: pp.clone(),
-                    source_card_id: card_id,
-                    source_card_name: Some(card_name),
-                    category: "ability_resolution".to_string(),
-                    metadata: Some(crate::core::types::LogMetadata::AbilityResolution {
-                        result: "skipped".to_string(),
-                        trigger: trigger_str.clone(),
-                        #[cfg(feature = "serde_support")]
-                        items: Vec::new(),
-                        ability_text: ability_text.to_string(),
-                        zone: zone.to_string(),
-                        error: Some("cards".to_string()),
-                        resolved: Some(false),
-                    }),
-                };
-                // Commit to the matching trigger_evaluation entry, or push standalone.
-                self.commit_or_push_structured(
-                    card_id,
-                    &trigger_str,
-                    Some(ability_index),
-                    crate::core::types::LogMetadata::AbilityResolution {
-                        result: "skipped".to_string(),
-                        trigger: trigger_str.clone(),
-                        #[cfg(feature = "serde_support")]
-                        items: Vec::new(),
-                        ability_text: ability_text.to_string(),
-                        zone: zone.to_string(),
-                        error: Some("card negated".to_string()),
-                        resolved: Some(false),
-                    },
-                    fallback_entry,
-                );
-            }
-            self.ability_queue.complete_current();
-            self.activating_card = None;
-            self.activating_ability_index = None;
+            self.skip_negated_ability(card_id, &ability, ability_index);
             return;
         }
 
