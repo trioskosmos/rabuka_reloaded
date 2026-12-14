@@ -1,3 +1,4 @@
+#[cfg(not(feature = "no_std"))]
 use crate::core::constants::CountCast;
 use crate::ability::debug::AbDebug;
 use crate::ability::queue::QueueState;
@@ -1401,8 +1402,9 @@ fn modifier_totals_and_sets(
     (totals, sets)
 }
 
-pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
-    // Collect publicly visible revealed cards + pending_choice selection cards
+/// Publicly visible revealed/looked-at card ids plus any pending-choice
+/// selection cards, sorted + deduped. Extracted verbatim (D54).
+fn collect_looked_ids(game_state: &GameState) -> Vec<i16> {
     let mut looked_ids: Vec<i16> = game_state.looked_at_cards.to_vec();
     looked_ids.extend(&game_state.revealed_cards);
     #[cfg(feature = "serde_support")]
@@ -1423,6 +1425,75 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
     }
     looked_ids.sort();
     looked_ids.dedup();
+    looked_ids
+}
+
+/// Which player acts in a first/second-attacker phase pair: the first
+/// attacker in `first`, the other player in `second`. Extracted from
+/// the two identical matches in `game_state_to_display` (D54).
+fn phase_actor_id(
+    game_state: &GameState,
+    first: crate::game_state::Phase,
+    second: crate::game_state::Phase,
+) -> Option<String> {
+    match game_state.current_phase {
+        p if p == first => Some(game_state.first_attacker().id.to_string()),
+        p if p == second => {
+            Some(if game_state.first_attacker().id == game_state.player1.id {
+                game_state.player2.id.to_string()
+            } else {
+                game_state.player1.id.to_string()
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Bonus-trigger texticons for gained abilities (flat-text scan, then
+/// structured entries preferred, deduped). Extracted verbatim (D54).
+fn build_bonus_triggers(game_state: &GameState) -> HashMap<i16, Vec<String>> {
+    let mut bonus_triggers: HashMap<i16, Vec<String>> = HashMap::default();
+    // Also scan gained_abilities (flat strings, used by older code path)
+    // for trigger keywords and record matching texticons.
+    for (&card_id, texts) in &game_state.gained_abilities {
+        for text in texts {
+            if text.contains("【常時】") || text.contains("[Always]") || text.contains("常時")
+            {
+                bonus_triggers
+                    .entry(card_id)
+                    .or_default()
+                    .push("jyouji".to_string());
+            } else if text.contains("【ライブ成功時】") || text.contains("live_success") {
+                bonus_triggers
+                    .entry(card_id)
+                    .or_default()
+                    .push("live_success".to_string());
+            }
+        }
+    }
+    // Prefer structured Ability entries (LIVE_SUCCESS trigger path in
+    // execute_gain_ability) over the flat text scan above.
+    for (&card_id, abilities) in &game_state.gained_card_abilities {
+        for ability in abilities {
+            if let Some(ref triggers) = ability.triggers {
+                let icon_name = crate::triggers::trigger_to_texticon(triggers);
+                bonus_triggers.entry(card_id).or_default().push(icon_name);
+            }
+        }
+    }
+    // De-duplicate trigger texticons so a trigger (e.g. "常時" → jyouji) renders
+    // exactly one badge no matter how many times the gained ability was recorded
+    // or how many recalculate_constants passes ran.
+    for triggers in bonus_triggers.values_mut() {
+        let mut seen: HashSet<String> = HashSet::default();
+        triggers.retain(|t| seen.insert(t.clone()));
+    }
+    bonus_triggers
+}
+
+pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
+    // Collect publicly visible revealed cards + pending_choice selection cards
+    let looked_ids = collect_looked_ids(game_state);
 
     // Create a mutable copy of rule_log to add ability debug logs
     let mut rule_log = game_state.rule_log.clone();
@@ -1450,19 +1521,11 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
         perf_results = Some(map);
     }
 
-    let mulligan_player_id = match game_state.current_phase {
-        crate::game_state::Phase::MulliganFirstAttacker => {
-            Some(game_state.first_attacker().id.to_string())
-        }
-        crate::game_state::Phase::MulliganSecondAttacker => {
-            Some(if game_state.first_attacker().id == game_state.player1.id {
-                game_state.player2.id.to_string()
-            } else {
-                game_state.player1.id.to_string()
-            })
-        }
-        _ => None,
-    };
+    let mulligan_player_id = phase_actor_id(
+        game_state,
+        crate::game_state::Phase::MulliganFirstAttacker,
+        crate::game_state::Phase::MulliganSecondAttacker,
+    );
     let mulligan_indices_usize: Vec<usize> = game_state
         .mulligan_selected_indices
         .iter()
@@ -1482,19 +1545,11 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
         .is_some_and(|id| *id == game_state.player2.id)
         .then_some(mulligan_indices_usize.as_slice());
 
-    let live_card_player_id = match game_state.current_phase {
-        crate::game_state::Phase::LiveCardSetFirstAttacker => {
-            Some(game_state.first_attacker().id.to_string())
-        }
-        crate::game_state::Phase::LiveCardSetSecondAttacker => {
-            Some(if game_state.first_attacker().id == game_state.player1.id {
-                game_state.player2.id.to_string()
-            } else {
-                game_state.player1.id.to_string()
-            })
-        }
-        _ => None,
-    };
+    let live_card_player_id = phase_actor_id(
+        game_state,
+        crate::game_state::Phase::LiveCardSetFirstAttacker,
+        crate::game_state::Phase::LiveCardSetSecondAttacker,
+    );
     let p1_live_selection = live_card_player_id
         .as_ref()
         .is_some_and(|id| *id == game_state.player1.id)
@@ -1570,42 +1625,7 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
     // Without this, gain_ability effects would leave NO visible indicator
     // that the card has a gained ability, even though the effect (e.g.
     // +1 score, extra blade) applies.
-    let mut bonus_triggers: HashMap<i16, Vec<String>> = HashMap::default();
-    // Also scan gained_abilities (flat strings, used by older code path)
-    // for trigger keywords and record matching texticons.
-    for (&card_id, texts) in &game_state.gained_abilities {
-        for text in texts {
-            if text.contains("【常時】") || text.contains("[Always]") || text.contains("常時")
-            {
-                bonus_triggers
-                    .entry(card_id)
-                    .or_default()
-                    .push("jyouji".to_string());
-            } else if text.contains("【ライブ成功時】") || text.contains("live_success") {
-                bonus_triggers
-                    .entry(card_id)
-                    .or_default()
-                    .push("live_success".to_string());
-            }
-        }
-    }
-    // Prefer structured Ability entries (LIVE_SUCCESS trigger path in
-    // execute_gain_ability) over the flat text scan above.
-    for (&card_id, abilities) in &game_state.gained_card_abilities {
-        for ability in abilities {
-            if let Some(ref triggers) = ability.triggers {
-                let icon_name = crate::triggers::trigger_to_texticon(triggers);
-                bonus_triggers.entry(card_id).or_default().push(icon_name);
-            }
-        }
-    }
-    // De-duplicate trigger texticons so a trigger (e.g. "常時" → jyouji) renders
-    // exactly one badge no matter how many times the gained ability was recorded
-    // or how many recalculate_constants passes ran.
-    for triggers in bonus_triggers.values_mut() {
-        let mut seen: HashSet<String> = HashSet::default();
-        triggers.retain(|t| seen.insert(t.clone()));
-    }
+    let bonus_triggers = build_bonus_triggers(game_state);
     let temp_effects: Vec<TempEffectDisplay> = game_state
         .temporary_effects
         .iter()

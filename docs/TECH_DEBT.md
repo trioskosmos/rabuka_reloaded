@@ -1483,6 +1483,11 @@ that session's; left alone after dedupe.
   dispatcher now reads as rule-log -> watcher -> destination
   routing -> select/both/this/named calls -> direct move.
   Suite: 6101 passed / 0 failed.
+- **2026-12-14, Batch D54 (display prelude extraction)**: Game-code
+  audit R5: `collect_looked_ids`, `phase_actor_id` (the duplicated
+  mulligan/live first-second-attacker matches) and
+  `build_bonus_triggers` extracted verbatim from
+  `game_state_to_display`. Display-only; suite green.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
