@@ -13,6 +13,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from parser_utils import (
+    _split_optional_offer,
     BLADE_HEART_ICON_COLOUR,
     COUNT_PATTERN,
     BLADE_HEART_ICON_RE,
@@ -3520,4 +3521,164 @@ def _try_heart_choice(text):
     if optional:
         result["optional"] = True
     return result
+
+
+
+
+# ======================================================================
+# Dispatch handlers (moved D63): two-step zone move, optional
+# state-change consequence, and the rule-naming helper.
+# ======================================================================
+
+
+def _try_two_step_zone_move(text):
+    """「<zone>にあるカードをN枚<dest>に加える。そうしたとき、これにより<...>」
+
+    A MANDATORY two-step effect, gated by 「そうしたとき」 on the second leg. 星空 凛
+    `PL!-pb2-014-P＋` (登場):
+
+    > 手札の『lily white』のライブカードを1枚公開してもよい：
+    > (1) 自分の成功ライブカード置き場にあるカードを1枚手札に加える。
+    > (2) そうしたとき、これにより公開したカードを自分の成功ライブカード置き場に置く。
+
+    The 「してもよい」 belongs to the COST (the optional reveal), so the EFFECT text is
+    the plain two-step sentence above — and this is **not** the shape the existing
+    「そうしたとき」 family handles. Every one of those splits 「<optional>そうしたとき、
+    <consequence>」 and builds a `conditional_on_optional`; here both legs are mandatory
+    and the marker only means "if leg (1) happened".
+
+    What went wrong without this rule: the generic path kept only leg (2) — the
+    `selected_cards` → `success_live_zone` move — and DROPPED leg (1), the take from the
+    success zone to hand. It then tried to express 「そうしたとき」 as a condition and
+    produced `{ locations: [success_live_card_zone, hand], count: 1, operator: "=" }`: a
+    card-count comparison with `=` and no value, which decides nothing. So the card took
+    one card out of the success zone and put nothing into hand.
+
+    The gate on leg (2) is `source: "preceding_moved"` with `count: 1, operator: ">="` —
+    "at least one card moved by the step before". That is the engine's existing spelling
+    for a preceding-step result (`condition::is_moved_source`), so no new vocabulary.
+
+    Scoped tightly: both legs must parse as `move_cards`, and the marker must be the
+    sentence-initial 「。そうしたとき、」 that follows a complete clause — not the
+    「してもよい」 offers the conditional family owns. A 「N人に/枚」 headcount or 「以下」
+    bound in leg (1) is refused so it cannot claim the `previous_moved_cards` batch forms
+    the generic `preceding_moved` handling already covers.
+    """
+    if "そうしたとき" not in text or "してもよい" in text:
+        return None
+    marker = "。そうしたとき、"
+    if marker not in text:
+        return None
+    first, _, rest = text.partition(marker)
+    first = first.strip()
+    rest = rest.strip()
+    if not first or not rest:
+        return None
+    # Both legs are card moves out of a named zone.
+    if ".Success_Live" not in text and "成功ライブカード置き場" not in text:
+        return None
+    if re.search(r"\d+\s*(?:人|名)以上", first) or "以下" in first:
+        return None
+    leg_a = parse_action(first)
+    leg_b = parse_action(rest)
+    if not isinstance(leg_a, dict) or not isinstance(leg_b, dict):
+        return None
+    if leg_a.get("action") != "move_cards" or leg_b.get("action") != "move_cards":
+        return None
+    # 「そうしたとき」 gates the second leg on the first having moved something.
+    leg_b = dict(leg_b)
+    leg_b["condition"] = {
+        "type": "card_count_condition",
+        "source": "preceding_moved",
+        "count": 1,
+        "operator": ">=",
+        "text": "そうしたとき",
+    }
+    return make_sequential(
+        {"text": text},
+        [
+            dict(leg_a, text=first),
+            dict(leg_b, text=rest),
+        ],
+        # This one node historically carried a stray `type` duplicating its
+        # action; preserved so the migration is output-neutral. It is the only
+        # such node in the corpus — an effect is typed by `action`, so `type`
+        # here is a leftover worth deleting separately if anything ever reads it.
+        extras={"type": "sequential"},
+    )
+
+
+def _try_optional_state_change_consequence(text):
+    """「〜のメンバーをN人まで(状態)にしてもよい。そうしたとき、…」
+
+    矢澤にこ `PL!-pb2-018-P＋`/`-R` (登場):
+
+    > 相手のステージにいるウェイト状態のメンバーを3人までアクティブにしてもよい。
+    > そうしたとき、これによりアクティブにしたメンバー1人につき、カードを1枚引く。
+
+    The offer is the effect the player MAY take — waking members on the opponent's stage
+    — not a payment. So this must NOT be `conditional_on_optional`: the engine's
+    `execute_conditional_on_optional` presents that shape as a Skip/Pay CHOICE and runs
+    the consequence on Pay, which is a cost-shaped contract. Action-shaped optionals go
+    through `sequential` + `conditional: True`, the same route DIVE! takes (see the NOTE
+    above `_try_conditional`'s caller). Misfiling this as a cost would let a player
+    "pay" by waking nobody.
+
+    **What the parse did before this rule:** the whole sentence collapsed to a bare
+    `draw_card` behind a condition `{ state: wait, count: 1, operator: ">=" }`. So the
+    「3人まで」 cap was lost, the 「てもよい」 was lost, and she drew 1 even when the player
+    woke nobody — the consequence no longer depended on the offer at all.
+
+    The offer node is handed to `parse_action` with the optionality stripped, so the
+    existing `change_state` rules own the 「アクティブにする」/「ウェイトにする」/「能源にする」
+    vocabulary and this rule owns only the optionality and the 「そうしたとき」 wiring.
+
+    Scoped tightly: the offer must parse to `change_state`, and the consequence must be
+    present. 「〜してもよい。そうしたとき、」 clauses whose offer is a payment or a move are
+    already claimed by the `make_conditional_on_optional` family (ミア, 花帆, 澁谷かのん),
+    and those must keep that shape — so a non-`change_state` offer is refused here rather
+    than re-filed.
+    """
+    if "そうしたとき" not in text or "にしてもよい" not in text:
+        return None
+    if not re.search(r"(?:人|枚)まで", text):
+        return None
+    split = _split_optional_offer(text)
+    if split is None:
+        return None
+    opt_text, cons_text = split
+    # 「N人までアクティブにする」 — drop the optionality and let parse_action own the verb.
+    offer_text = opt_text.replace("にしてもよい", "にする").strip()
+    offer = parse_action(offer_text)
+    if not isinstance(offer, dict) or offer.get("action") != "change_state":
+        return None
+    offer = dict(offer)
+    offer["text"] = opt_text
+    # 「N人まで」 is a CAP on the offer, not its count: waking fewer is allowed.
+    m = re.search(r"(\d+)(?:人|枚)まで", opt_text)
+    if m:
+        offer["count"] = as_int(m.group(1))
+        offer["max"] = True
+    offer["optional"] = True
+    cons = parse_effect(cons_text)
+    if not isinstance(cons, dict) or not _parsed_to_something(cons):
+        return None
+    node = make_sequential({"text": text}, [offer, cons])
+    node["conditional"] = True
+    return node
+
+
+def _rule_name(rule, fallback: str) -> str:
+    for candidate in (
+        getattr(rule, "handler", None),
+        getattr(rule, "setter", None),
+        rule,
+    ):
+        name = getattr(candidate, "__name__", None)
+        # `<lambda>` identifies nothing; keep looking.
+        if name and name != "<lambda>":
+            return name
+    action = getattr(rule, "action", None)
+    return f"{action}#{fallback}" if action else fallback
+
 

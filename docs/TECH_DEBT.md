@@ -1550,6 +1550,17 @@ that session's; left alone after dedupe.
   and re-run with descending-order deletion, probe-verified.
   parser.py now 2,722 lines. Regen zero-diff (`d3dfc66f…`);
   validate-only clean. Suite: 6101 passed / 0 failed.
+- **2026-12-14, Batch D63 (parser dispatch+tail extraction)**:
+  Dispatch handlers (_try_two_step_zone_move,
+  _try_optional_state_change_consequence, _rule_name) appended to
+  parser_cascade.py; tail helpers (_normalize_wire_enums, prune/
+  dedupe, cost-shape, parenthetical merge) appended to
+  parser_finalize.py. Two bind calls sat inside the moved ranges
+  (perunit bind before _prune_dead_event_keys, front bind before
+  _EFFECT_FRONT_PRIORITY) — relocated back to parser.py verbatim.
+  parser.py is now kernel-only (~2,200 lines: parse entry points,
+  registries, pipeline). Regen zero-diff (`d3dfc66f…`);
+  validate-only clean. Suite: 6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
