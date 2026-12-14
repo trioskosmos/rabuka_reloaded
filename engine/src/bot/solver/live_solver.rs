@@ -811,6 +811,24 @@ pub(crate) fn project_live_start_full_cached(
                 None => exact_pass_probability_with_refresh(sim_ref, me, db, &board, &need, blades),
             };
             (sd, pp)
+        } else if sim_owned.is_some() {
+            // Sim ran (deck shrank by set-draws, so the root cache is
+            // invalid): build the categories ONCE from the sim deck
+            // instead of rescanning it in both DP entry points (and a
+            // third time inside the ALL-blade bonus estimate).
+            let c = DeckYellCache::build(sim_ref, me, db);
+            let sd = yell_score_distribution_from_count(total_score, n_draws, c.deck_len, c.score_icon_cards);
+            let pp = match v10_live_solver::exact_pass_probability_from_categories(
+                &c.cats,
+                c.deck_len,
+                n_draws,
+                &board,
+                &need,
+            ) {
+                Some(p) => p,
+                None => exact_pass_probability_with_refresh(sim_ref, me, db, &board, &need, blades),
+            };
+            (sd, pp)
         } else {
             (
                 yell_score_distribution(sim_ref, me, db, total_score, blades),

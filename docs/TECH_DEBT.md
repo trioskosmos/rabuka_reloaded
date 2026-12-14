@@ -1264,6 +1264,27 @@ that session's; left alone after dedupe.
   (13 sites), pimc determinization clones, v7 playout clone now take
   pooled sims via take_pooled_raw (value-identical; cold-pool fallback
   is a single clone, fixing the old double-clone miss path).
+- **2026-12-14, Batch D38 (Arc-shared effect children + gate/dedup/yell
+  micro-opts)**: allocator share measured 23.5% of wall (alloc_tracker
+  build, 44.5M allocs/31 games). `AbilityEffect` compound children +
+  `effect_steps` converted Box→Arc (generator map entries re-wrap
+  Box→Arc at decode; `compound` itself stayed Box because
+  `compound_branch_mut` make_mut per setup made full-Arc SLOWER in
+  interleaved A/B). Effect clones on the execution path are now
+  refcount bumps for the tree children. Also: triple condition-gate
+  elimination (Early verdict threaded via `session.pre_gated_pass` —
+  same effect was gated up to 3× per resolution); proj fallback builds
+  yell categories once from the sim deck instead of 2–3 rescans;
+  dedup keys use inline SmallVec (no per-action heap Vec); double-baton
+  hand+deck scan flag-gated first; stage top-2 costs without Vec+sort;
+  looked-at reveal log counts instead of building Strings. A
+  `choice.take()` optimization was tried and REVERTED same-day (a
+  dozen suite hangs — handlers re-read `awaiting.choice` on
+  resume/reprompt paths). Includes a minimal compile-unblock of the
+  foreign platform_ui.rs trait-default (inlined show_detail body;
+  unsized self cannot forward as dyn). Suite: 6095 passed / 0 failed
+  (full run, private target dir, jobs=2); bytecode-vs-JSON oracle
+  green under json_path_test.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

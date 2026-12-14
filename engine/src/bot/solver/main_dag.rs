@@ -715,26 +715,30 @@ pub fn evaluate_end_of_main_parts(
     // instead replace TWO members, so it unlocks `next_energy + c1 + c2`.
     // Both anchors must survive from this turn (Q194), which the next-turn
     // advance already guarantees by clearing `deployed_this_turn`.
-    let mut stage_costs: Vec<i32> = p
-        .stage
-        .stage
-        .iter()
-        .filter(|&&c| c >= 0)
-        .filter_map(|&c| db.get_card(c).and_then(|card| card.cost))
-        .map(i32::from)
-        .collect();
-    stage_costs.sort_unstable_by(|a, b| b.cmp(a));
-    let max_stage_cost = stage_costs.first().copied().unwrap_or(0);
-    let second_stage_cost = stage_costs.get(1).copied().unwrap_or(0);
+    // Top-2 in one pass (stage holds ≤3 members; no Vec + sort).
+    let (mut max_stage_cost, mut second_stage_cost) = (0i32, 0i32);
+    for &c in p.stage.stage.iter().filter(|&&c| c >= 0) {
+        if let Some(cost) = db.get_card(c).and_then(|card| card.cost).map(i32::from) {
+            if cost > max_stage_cost {
+                second_stage_cost = max_stage_cost;
+                max_stage_cost = cost;
+            } else if cost > second_stage_cost {
+                second_stage_cost = cost;
+            }
+        }
+    }
     let next_energy = p.energy_zone.cards.len() as i32 + 1;
     let single_budget = next_energy + max_stage_cost;
-    let deck_for_double = root_deck.unwrap_or(&p.main_deck.cards);
-    let has_double_baton = p.hand.cards.iter().chain(deck_for_double.iter()).any(|&cid| {
-        db.get_card(cid)
-            .is_some_and(|c| c.ability.contains("2人のメンバーとバトンタッチ"))
-    });
-    let double_baton_reach = has_double_baton
-        && *DOUBLE_BATON_REACH.get_or_init(|| variant::env_flag("V15_DOUBLE_BATON"));
+    // Flag first: the hand+deck substring scan (~45 searches) only runs
+    // when the mechanism is enabled (default OFF).
+    let double_baton_reach = *DOUBLE_BATON_REACH.get_or_init(|| variant::env_flag("V15_DOUBLE_BATON"))
+        && {
+            let deck_for_double = root_deck.unwrap_or(&p.main_deck.cards);
+            p.hand.cards.iter().chain(deck_for_double.iter()).any(|&cid| {
+                db.get_card(cid)
+                    .is_some_and(|c| c.ability.contains("2人のメンバーとバトンタッチ"))
+            })
+        };
     let next_budget = if double_baton_reach {
         single_budget + second_stage_cost
     } else {
@@ -1152,7 +1156,7 @@ pub fn evaluate_end_of_main_parts(
 /// that changes the decision (modal choices carry `card_id=None`).
 fn dedup_choice_indices(actions: &[Action], cap: usize) -> Vec<usize> {
     let mut seen: HashSet<(
-        u8, Option<i16>, Option<u8>, Option<usize>, Option<Vec<usize>>,
+        u8, Option<i16>, Option<u8>, Option<usize>, Option<smallvec::SmallVec<[usize; 2]>>,
         Option<usize>, Option<bool>, Option<bool>,
     )> = HashSet::new();
     let mut out = Vec::new();
@@ -1163,7 +1167,8 @@ fn dedup_choice_indices(actions: &[Action], cap: usize) -> Vec<usize> {
             p.and_then(|x| x.card_id),
             p.and_then(|x| x.stage_area_index),
             p.and_then(|x| x.card_index),
-            p.and_then(|x| x.card_indices.as_ref()).map(|v| v.to_vec()),
+            p.and_then(|x| x.card_indices.as_ref())
+                .map(|v| v.iter().copied().collect::<smallvec::SmallVec<[usize; 2]>>()),
             p.and_then(|x| x.ability_index),
             act.selected,
             p.and_then(|x| x.use_baton_touch),

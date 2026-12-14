@@ -200,7 +200,7 @@ impl ConstantAccum {
 /// Looking only one level deep saw the second `sequential` instead of the gains,
 /// so the whole aura was silently dropped.
 fn collect_constant_sequential_leaves<'a>(
-    actions: &'a [Box<crate::card::AbilityEffect>],
+    actions: &'a [crate::Arc<crate::card::AbilityEffect>],
     wrapper: Option<&'a crate::card::AbilityEffect>,
     out: &mut Vec<(
         &'a crate::card::AbilityEffect,

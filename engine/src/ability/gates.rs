@@ -264,9 +264,8 @@ pub fn record_use_limit(
     cost_already_paid: bool,
     phase: UseLimitPhase,
     choice_target: Option<&str>,
-) {
-    let Some(ref key) = ability_key else { return };
-    if ability.use_limit.is_none() { return; }
+) -> Option<bool> {
+    let Some(ref key) = ability_key else { return None };
 
     let is_conditional_optional = ability
         .effect
@@ -279,16 +278,21 @@ pub fn record_use_limit(
 
     match phase {
         UseLimitPhase::Early => {
-            // Early recording: only for non-conditional, non-optional, no pending choice, cost not paid
+            // Early recording: only for non-conditional, non-optional, no pending choice, cost not paid.
+            // The verdict is returned so downstream gates can skip
+            // re-evaluating the same condition against unchanged state
+            // (the same effect was gated up to 3x per resolution).
             if cost_already_paid || resolver.awaiting.choice.is_some() || is_conditional_optional || is_optional_effect {
-                return;
+                return None;
             }
             let can_activate = ability.effect.as_ref().is_none_or(|e| resolver.can_activate_effect(gs, e));
-            if can_activate {
+            if can_activate && ability.use_limit.is_some() {
                 gs.record_ability_use(*key);
             }
+            Some(can_activate)
         }
         UseLimitPhase::Pending => {
+            if ability.use_limit.is_none() { return None; }
             // On pending choice: skip for conditional_optional and optional position choices
             let skip_use_limit = matches!(
                 choice_target,
@@ -297,8 +301,10 @@ pub fn record_use_limit(
             if !skip_use_limit {
                 gs.record_ability_use(*key);
             }
+            None
         }
         UseLimitPhase::Final => {
+            if ability.use_limit.is_none() { return None; }
             // Final recording: after effect execution
             let can_activate = ability.effect.as_ref().is_none_or(|e| resolver.can_activate_effect(gs, e));
             let should_record = if cost_already_paid && is_conditional_optional {
@@ -310,6 +316,7 @@ pub fn record_use_limit(
             if should_record {
                 gs.record_ability_use(*key);
             }
+            None
         }
     }
 }
@@ -361,9 +368,9 @@ pub fn handle_pending_choice(
                 _ => None,
             }).map(|s| s.to_string());
             if let Some(target) = choice_target {
-                record_use_limit(resolver, gs, ability, ability_key, cost_already_paid, UseLimitPhase::Pending, Some(&target));
+                let _ = record_use_limit(resolver, gs, ability, ability_key, cost_already_paid, UseLimitPhase::Pending, Some(&target));
             } else {
-                record_use_limit(resolver, gs, ability, ability_key, cost_already_paid, UseLimitPhase::Pending, None);
+                let _ = record_use_limit(resolver, gs, ability, ability_key, cost_already_paid, UseLimitPhase::Pending, None);
             }
         }
     }

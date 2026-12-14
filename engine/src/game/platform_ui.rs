@@ -161,6 +161,47 @@ pub trait PlatformUi {
         }
     }
 
+    /// List-row detail viewer (L/R in list selectors). Default: the
+    /// shared scrollable text viewer over the row text. Ports with a
+    /// graphical contents viewer (DS deck contents, 3DS DeckViewer)
+    /// override with art.
+    fn show_list_detail(&mut self, _title: &str, selected: &str) {
+        // Same scrollable viewer as menu::show_detail, inlined via self
+        // (a trait default method cannot forward unsized `self` as
+        // `&mut dyn PlatformUi`). Mirrors show_detail_screen below.
+        let cols = self.option_cols();
+        let lines = wrap_text(selected, cols);
+        let lang = self.ui_lang();
+        let mut off = 0usize;
+        const H: usize = 8;
+        loop {
+            self.clear_screen();
+            self.println(scroll_hint(lang));
+            let end = (off + H).min(lines.len());
+            for l in &lines[off..end] {
+                self.println(l);
+            }
+            if lines.len() > end {
+                self.println(&more_line(lines.len() - end, lang));
+            }
+            self.swap_buffers();
+            self.poll_input();
+            if self.just_pressed_up() {
+                off = off.saturating_sub(1);
+            } else if self.just_pressed_down() && off + H < lines.len() {
+                off += 1;
+            } else if self.just_pressed_a()
+                || self.just_pressed_b()
+                || self.just_pressed_l()
+                || self.just_pressed_r()
+                || self.just_pressed_start()
+            {
+                return;
+            }
+            self.wait_vblank();
+        }
+    }
+
     /// Reset VRAM tile pressure (commit an empty frame so the previous
     /// screen's dead tiles are collected before the next screen allocates).
     /// Ports with a pooled tile allocator (GBA) override this and call it

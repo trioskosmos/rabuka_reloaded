@@ -1492,8 +1492,8 @@ impl AbilityResolver {
                             return Ok(());
                         }
                     }
-                    let mut auto = sub_cost.clone();
-                    auto.set_optional(Some(false));
+                    let mut auto = crate::Arc::new((**sub_cost).clone());
+                    crate::Arc::make_mut(&mut auto).set_optional(Some(false));
                     self.awaiting.deferred_costs.push(auto);
                     had_binary_auto_pay = true;
                 } else {

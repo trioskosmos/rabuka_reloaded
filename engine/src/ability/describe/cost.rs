@@ -90,7 +90,7 @@ pub fn describe_cost(cost: &AbilityEffect, ja: bool) -> String {
 /// Combined description of a `sequential_cost` up to the choice sub-cost.
 /// Binary costs before the choice are included; the choice cost's
 /// "(or skip)" is appended at the end if the choice sub-cost is optional.
-pub fn describe_sequential_cost(costs: &[Box<AbilityEffect>], choice_index: usize, ja: bool) -> String {
+pub fn describe_sequential_cost(costs: &[crate::Arc<AbilityEffect>], choice_index: usize, ja: bool) -> String {
     let parts: Vec<String> = (0..=choice_index)
         .map(|i| describe_cost(&costs[i], ja))
         .collect();
@@ -114,10 +114,10 @@ pub fn describe_cost_ja(cost: &AbilityEffect) -> String {
     describe_cost(cost, true)
 }
 
-pub fn describe_sequential_cost_en(costs: &[Box<AbilityEffect>], choice_index: usize) -> String {
+pub fn describe_sequential_cost_en(costs: &[crate::Arc<AbilityEffect>], choice_index: usize) -> String {
     describe_sequential_cost(costs, choice_index, false)
 }
 
-pub fn describe_sequential_cost_ja(costs: &[Box<AbilityEffect>], choice_index: usize) -> String {
+pub fn describe_sequential_cost_ja(costs: &[crate::Arc<AbilityEffect>], choice_index: usize) -> String {
     describe_sequential_cost(costs, choice_index, true)
 }

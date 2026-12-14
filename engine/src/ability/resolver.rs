@@ -154,6 +154,11 @@ pub struct ResolverSession {
     /// may change during effect execution (e.g. process_pending_auto_abilities).
     pub current_ability_index: Option<usize>,
     pub debug_trace: bool,
+    /// The Early use-limit pass already evaluated `can_activate_effect`
+    /// true for this resolution against unchanged state; the two
+    /// downstream gates (run_ability_effect, execute_effect) skip
+    /// re-evaluation. Consumed (cleared) by the execute gate.
+    pub pre_gated_pass: bool,
 }
 
 /// What is executing right now.
@@ -207,9 +212,9 @@ pub struct AwaitingChoice {
     /// Binary sub-costs (e.g. change_state self_cost) in a sequential_cost that
     /// were deferred until the choice sub-cost is confirmed by the player.
     /// Paid on confirm, cleared on skip.
-    pub deferred_costs: Vec<Box<AbilityEffect>>,
+    pub deferred_costs: Vec<crate::Arc<AbilityEffect>>,
     /// Repeat actions fed one-at-a-time after each iteration completes.
-    pub repeat_actions: Vec<Box<AbilityEffect>>,
+    pub repeat_actions: Vec<crate::Arc<AbilityEffect>>,
     pub replacement: Option<(usize, AbilityEffect)>,
     pub resolving_replacement: bool,
     pub replacement_original_suppressed: bool,
@@ -496,6 +501,7 @@ impl AbilityResolver {
                 current_ability_index: None,
                 activating_card_id,
                 debug_trace: false,
+                pre_gated_pass: false,
             },
             in_flight: InFlight {
                 execution_context: ExecutionContext::None,
@@ -1390,7 +1396,10 @@ impl AbilityResolver {
         // Check the effect's condition BEFORE executing. The condition must
         // be met in the current game state (after cost payment). This prevents
         // effects like "choice" from being shown when the condition fails.
-        if effect.condition.is_some() || effect.activation_condition_parsed_any().is_some() {
+        // Skipped when the Early pass already proved it against this state.
+        if !self.session.pre_gated_pass
+            && (effect.condition.is_some() || effect.activation_condition_parsed_any().is_some())
+        {
             let passed = self.can_activate_effect(gs, effect);
             if !passed {
                 // For 起動 (activation) abilities, the player deliberately paid the
@@ -1588,8 +1597,14 @@ impl AbilityResolver {
         #[cfg(not(feature = "no_std"))]
         drop(_t);
 
-        // Early use limit recording
-        record_use_limit(self, gs, &ability, ability_key, cost_already_paid, UseLimitPhase::Early, None);
+        // Early use limit recording; thread its verdict downstream so
+        // the run/execute gates don't re-evaluate the same condition
+        // against unchanged state (post-cost gates above are pure
+        // predicates; handle_pending_choice returns before execution).
+        self.session.pre_gated_pass = false;
+        if record_use_limit(self, gs, &ability, ability_key, cost_already_paid, UseLimitPhase::Early, None) == Some(true) {
+            self.session.pre_gated_pass = true;
+        }
 
         if handle_pending_choice(self, gs, &ability, ability_key, cost_already_paid, true) {
             return Ok(());
@@ -1648,7 +1663,7 @@ impl AbilityResolver {
         drop(_t);
 
         // Final use limit recording
-        record_use_limit(self, gs, &ability, ability_key, cost_already_paid, UseLimitPhase::Final, None);
+        let _ = record_use_limit(self, gs, &ability, ability_key, cost_already_paid, UseLimitPhase::Final, None);
         self.finish_ability_resolution(gs);
 
         Ok(())
@@ -1726,7 +1741,7 @@ impl AbilityResolver {
                 match self.apply_cost_reduction_per_group(gs, step) {
                     Some(reduced) => {
                         any = true;
-                        adjusted_steps.push(Box::new(reduced));
+                        adjusted_steps.push(crate::Arc::new(reduced));
                     }
                     None => adjusted_steps.push(step.clone()),
                 }
