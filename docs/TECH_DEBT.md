@@ -1494,6 +1494,12 @@ that session's; left alone after dedupe.
   via the enums wire table, so a renamed variant fails to compile
   instead of falling through to `effect.text`. Bodies unchanged.
   Suite: 6101 passed / 0 failed.
+- **2026-12-14, Batch D56 (parser walk extraction)**: Post-processing
+  band (1,814 lines: _walk propagators, split/restore/collapse
+  normalizers, field-propagation schema) plus the clause-text
+  helpers moved line-identical to new `parser_walk.py`. parser.py
+  17,342 -> 11,977 lines over D46-D56. Regen zero-diff
+  (`d3dfc66f…`); validate-only clean. Suite: 6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
