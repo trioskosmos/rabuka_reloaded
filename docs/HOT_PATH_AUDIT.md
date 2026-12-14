@@ -259,11 +259,20 @@ process CPU-time vs wall-clock and per-core sampling:
   opt-level 2, no LTO) for iteration; single-bin builds
   (`cargo test --release --no-run --bin sim_bench`, lib reused) instead
   of all-targets when only one binary is needed.
-- **Open experiment:** `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`
-  sim_bench build (2026-12-14) vs the units=1 baseline — if aps is
-  within noise, units=16 cuts lib codegen wall-time several-fold and
-  the +5.6% LTO/units premium should be dropped or scoped to shipped
-  binaries only. Results recorded below when measured.
+- **Open experiment — MEASURED 2026-12-14 (D43):**
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16` vs units=1, sim_bench v15
+  aqours_cup seed 1 jobs=1, interleaved 60 s pairs (A=units1,
+  B=units16): A 417 aps → B 344 → A 313 → B 268 → B 183 → A 277.
+  Units=1 won all three adjacent pairs (−18%/−14%/−34% for units=16);
+  absolute aps drifted hard under concurrent-session load
+  (183–417 range), so the penalty magnitude is unresolvable here but
+  its direction is consistent. Build wall: units=16 rebuild 119 s
+  cargo vs units=1 cold test-harness build 258 s (scopes differ:
+  warm deps vs cold; directionally ~2×). Verdict: KEEP units=1 in
+  the release profile — bot throughput is the scarcer resource and
+  the aps penalty is real; use units=16/`[profile.arena]` for local
+  iteration builds only. Revisit only on a quiet machine if build
+  time becomes the binding constraint again.
 
 ## Re-profile + pooled-clone A/B (2026-12-14)
 

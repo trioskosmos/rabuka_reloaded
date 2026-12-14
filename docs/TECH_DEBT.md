@@ -1374,6 +1374,23 @@ that session's; left alone after dedupe.
   checklist survives as the new-pin standard) and the
   `test_inventory.py` missing-registry hint. Behavioural coverage
   (1141/1142 driven + asserted) carries the review queue.
+- **2026-12-14, Batch D43 (bot A/Bs + units experiment)**: Paired
+  A/Bs vs v8 (aqours_cup, seed 11, jobs=12, time-boxed via measured
+  gps per AGENTS): `V15_PERF_ENERGY_FREE` +0.25pp p=0.625 (800g,
+  noise, stays OFF); `V15_PERF_COVER_TIE` 0 discordant/800 (inert on
+  this deck, stays OFF); `V15_PROJ_NEED` −0.25pp p=0.82 (800g, OFF);
+  `V15_MULLIGAN_FIX` −0.50pp p=0.81 (800g, 84-80 discordant, OFF);
+  `V15_HAND_LIVE_QUALITY` +1.21pp at 2400 paired games (82.4% ->
+  83.6%, discordant 64-35, McNemar p=0.0046, no measurable gps
+  cost) — FLIPPED default ON behind `V15_OLD_HAND_LIVE_QUALITY=1`
+  restore flag; verified byte-identical to the env-armed candidate
+  (0 discordant/800). Concurrent session's board_st fold in
+  main_dag.rs rides along (D5 precedent). Units experiment
+  (details in HOT_PATH_AUDIT.md): units=16 aps penalty real (won by
+  units=1 in 3/3 interleaved pairs under heavy load drift), build
+  ~2x faster — KEEP units=1 release profile. Suite: 6099 passed /
+  0 failed (D41 run; bot flip is decision-side only, arena-verified
+  byte-identical).
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

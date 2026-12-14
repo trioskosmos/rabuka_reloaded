@@ -669,9 +669,18 @@ pub fn evaluate_end_of_main_parts(
     // `live_v` against the unperturbed root deck multiset to eliminate 1-sample
     // deck-density jitter (stops spurious `mill-3` spam).
     let use_v14_live = variant::use_v14_live();
+    // One board fold set serves leaf::live (inside v14), JunkCtx, AND
+    // the leaf::board section below — computed once per leaf instead
+    // of 3–4×. The rooted `clean` clone only swaps the deck, so the
+    // same stats stay valid for it.
+    let board_st = if use_v14_live {
+        Some(super::live_game::board_stats(sim, me, db))
+    } else {
+        None
+    };
     let eval_live = |st: &GameState| -> (f64, f64) {
-        if use_v14_live {
-            super::live_game::evaluate_live_phase_value_v14_ext(st, me, db)
+        if let Some(ref bs) = board_st {
+            super::live_game::evaluate_live_phase_value_v14_ext_with(st, me, db, bs)
         } else {
             (live_solver::evaluate_live_phase_value(st, me, db), 1.0)
         }
@@ -695,18 +704,29 @@ pub fn evaluate_end_of_main_parts(
 
     let (hearts, board_hearts, blades, stage_cost, opp_blades, total_energy) = {
         let _t = crate::timer::Timer::start("leaf::board");
-        // One `stage_hearts` fold serves both the scalar heart total and the
-        // 8-slot pool the colour-match term below needs; they used to be two
-        // separate folds of the same map.
-        let (hearts, pool) = v8_model::hearts_and_pool(sim, me, db);
-        (
-            hearts as f64,
-            pool,
-            v8_model::active_blades(sim, me, db) as f64,
-            v8_model::stage_cost(sim, me, db) as f64,
-            v8_model::active_blades(sim, 1 - me, db) as f64,
-            p.energy_zone.cards.len() as f64,
-        )
+        if let Some(ref bs) = board_st {
+            (
+                bs.my_hearts as f64,
+                bs.my_pool,
+                bs.my_blades as f64,
+                v8_model::stage_cost(sim, me, db) as f64,
+                bs.opp_blades as f64,
+                p.energy_zone.cards.len() as f64,
+            )
+        } else {
+            // One `stage_hearts` fold serves both the scalar heart total and the
+            // 8-slot pool the colour-match term below needs; they used to be two
+            // separate folds of the same map.
+            let (hearts, pool) = v8_model::hearts_and_pool(sim, me, db);
+            (
+                hearts as f64,
+                pool,
+                v8_model::active_blades(sim, me, db) as f64,
+                v8_model::stage_cost(sim, me, db) as f64,
+                v8_model::active_blades(sim, 1 - me, db) as f64,
+                p.energy_zone.cards.len() as f64,
+            )
+        }
     };
 
     // Exact next-turn Baton-ladder reachability:
@@ -788,9 +808,14 @@ pub fn evaluate_end_of_main_parts(
         covered as f64 / total_req as f64
     };
 
+    // Shipped default ON (D43): paired A/B vs v8, aqours_cup seed 11,
+    // 2400 games — +1.21pp (82.4% -> 83.6%), discordant 64-35,
+    // McNemar p=0.0046, no measurable gps cost. Flat hand-Live pricing
+    // is restored by V15_OLD_HAND_LIVE_QUALITY=1 (the tree's ablation
+    // convention); V15_HAND_LIVE_QUALITY=1 is now a no-op.
     static HAND_LIVE_QUALITY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let use_live_quality =
-        *HAND_LIVE_QUALITY.get_or_init(|| variant::env_flag("V15_HAND_LIVE_QUALITY"));
+        *HAND_LIVE_QUALITY.get_or_init(|| !variant::env_flag("V15_OLD_HAND_LIVE_QUALITY"));
 
     let mut best_unlocked_hand_cost = 0i32;
     let mut lives = 0usize;
