@@ -1475,6 +1475,14 @@ that session's; left alone after dedupe.
   stage keeps its suppression/position/debut gates before the
   call). generate_main_phase_actions ~922 -> ~700 lines over
   D51+D52. Suite: 6101 passed / 0 failed.
+- **2026-12-14, Batch D53 (execute_position_change decomposition)**:
+  Game-code audit R4: six mode arms extracted verbatim from the
+  543-line dispatcher — each-time watcher, opponent-front choice,
+  select-source choice, both-targets, this_member (formation /
+  source / stored-area / activating), named-member choice. The
+  dispatcher now reads as rule-log -> watcher -> destination
+  routing -> select/both/this/named calls -> direct move.
+  Suite: 6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

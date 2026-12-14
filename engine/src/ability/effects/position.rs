@@ -112,6 +112,452 @@ impl AbilityResolver {
         });
     }
 
+    /// Each-time resolution watcher mode of `execute_position_change`,
+    /// extracted verbatim (D53). Returns `Ok(true)` when handled
+    /// (prompt emitted, or resolver not on stage); `Ok(false)` falls
+    /// through to the main flow when no triggering member is carried.
+    fn execute_each_time_watcher(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        target: &str,
+    ) -> Result<bool, String> {
+        if effect.trigger_type_any() == Some("each_time") {
+            if let Some(triggering_member) = gs
+                .ability_queue
+                .current_entry()
+                .and_then(|e| e.triggering_member_id)
+            {
+                let cur_idx = {
+                    let player = gs.resolve_target_player_mut(target);
+                    player
+                        .stage
+                        .stage
+                        .iter()
+                        .position(|&id| id == triggering_member)
+                };
+                let Some(cur_idx) = cur_idx else {
+                    log::debug!(
+                        "[RESOLVE_WATCHER] triggering member {} not on {} stage — nothing to move",
+                        triggering_member,
+                        target
+                    );
+                    return Ok(true);
+                };
+                let cur_area = util::pos_to_area(cur_idx).to_string();
+                let valid_destinations: Vec<String> = ["left", "center", "right"]
+                    .iter()
+                    .filter(|p| **p != cur_area.as_str())
+                    .map(|p| p.to_string())
+                    .collect();
+                if let Some(entry) = gs.ability_queue.current_entry_mut() {
+                    entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
+                        "position_change:{}:{}",
+                        target, cur_area
+                    )));
+                }
+                let member_name = self.card_name(triggering_member);
+                self.emit_position_destination_choice(
+                    effect.optional.unwrap_or(false),
+                    format!(
+                        "Choose destination for {} (currently at {})",
+                        member_name,
+                        util::pos_to_area(cur_idx)
+                    ),
+                    format!(
+                        "{}の移動先を選択（現在: {}）",
+                        member_name,
+                        util::pos_to_area(cur_idx)
+                    ),
+                    valid_destinations,
+                );
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Opponent "front" destination source choice, extracted verbatim
+    /// from `execute_position_change` (D53).
+    fn execute_front_destination_choice(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        target: &str,
+    ) -> Result<(), String> {
+        // "front" destination for opponent: the destination is fixed (front area of
+        // activating card). Create a choice to select which OPPONENT member to move.
+        let valid_sources: Vec<String> = {
+            let player = gs.resolve_target_player(target);
+            (0..3)
+                .filter(|&i| player.stage.stage[i] != -1)
+                .map(|i| util::pos_to_area(i).to_string())
+                .collect()
+        };
+        if valid_sources.is_empty() {
+            return Ok(());
+        }
+        if let Some(entry) = gs.ability_queue.current_entry_mut() {
+            entry.choice_card_no = Some(ChoiceRoute::Raw(
+                "position_change:opponent:front".to_string(),
+            ));
+        }
+        self.emit_position_destination_choice(
+            effect.optional.unwrap_or(false),
+            "Choose which opponent member to move".to_string(),
+            "移動する相手のメンバーを選択".to_string(),
+            valid_sources,
+        );
+        Ok(())
+    }
+
+    /// `target_member: "select"` source choice, extracted verbatim
+    /// from `execute_position_change` (D53).
+    fn execute_select_source_choice(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        target: &str,
+    ) -> Result<(), String> {
+        let valid_sources: Vec<String> = {
+            let card_db = self.card_db();
+            let gns_binding = effect.group_names_any();
+            let group_names = gns_binding.as_ref();
+            let exclude_self = effect.exclude_self_any().unwrap_or(false);
+            let activating_card_id = gs.activating_card;
+            let has_explicit_target = effect.target_any().is_some();
+
+            // When target is null (no "自分の" qualifier in card text),
+            // the ability can target ANY member on either player's stage.
+            // When target is explicitly set, only that player's stage.
+            let players_to_check: Vec<&str> = if has_explicit_target {
+                vec![target]
+            } else {
+                vec!["self", "opponent"]
+            };
+
+            let mut sources = Vec::new();
+            for player_key in &players_to_check {
+                let player = gs.resolve_target_player(player_key);
+                for i in 0..3 {
+                    let card_id = player.stage.stage[i];
+                    if card_id == -1 {
+                        continue;
+                    }
+                    if exclude_self && Some(card_id) == activating_card_id {
+                        continue;
+                    }
+                    if let Some(gn) = group_names {
+                        if !gn.iter().any(|g| {
+                            util::card_matches_group_str(&card_db, card_id, Some(g.as_str()))
+                        }) {
+                            continue;
+                        }
+                    }
+                    let pos = util::pos_to_area(i);
+                    if has_explicit_target {
+                        sources.push(pos.to_string());
+                    } else {
+                        sources.push(format!("{}:{}", player_key, pos));
+                    }
+                }
+            }
+            sources
+        };
+        if valid_sources.is_empty() {
+            return Ok(());
+        }
+        if let Some(entry) = gs.ability_queue.current_entry_mut() {
+            entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
+                "position_change:{}:select",
+                target
+            )));
+        }
+        self.emit_position_destination_choice(
+            effect.optional.unwrap_or(false),
+            "Choose which member to move".to_string(),
+            "移動するメンバーを選択".to_string(),
+            valid_sources,
+        );
+        Ok(())
+    }
+
+    /// `target: "both"` mode (opponent first, then self), extracted
+    /// verbatim from `execute_position_change` (D53).
+    fn execute_both_targets(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        position: Option<&crate::card::PositionInfo>,
+        target_member: &str,
+    ) -> Result<(), String> {
+        let mut opp_effect = effect.clone();
+        opp_effect.target = Some("opponent".into());
+        self.execute_position_change(gs, &opp_effect, position, "opponent", target_member)?;
+        if self.awaiting.choice.is_some() {
+            let mut self_effect = effect.clone();
+            self_effect.target = Some("self".into());
+            gs.ability_queue.set_pending_actions(vec![self_effect]);
+        } else {
+            let mut self_effect = effect.clone();
+            self_effect.target = Some("self".into());
+            self.execute_position_change(gs, &self_effect, position, "self", target_member)?;
+        }
+        Ok(())
+    }
+
+    /// `target_member: "this_member"` mode (formation / source-position /
+    /// stored-area / activating-card destination choices), extracted
+    /// verbatim from `execute_position_change` (D53).
+    fn execute_this_member(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        target: &str,
+        position_str: &str,
+    ) -> Result<(), String> {
+        // Handle "multiple_targets=true" (それぞれ) pattern: iterate all stage members.
+        if effect.multiple_targets_any().unwrap_or(false) {
+            // Check for predetermined rotation: multiple_targets + position specified.
+            // e.g. 003-R: center→left, left→right, right→center
+            if effect.position_any().is_some() || effect.source_position_any().is_some() {
+                return self.execute_rotation(gs, effect, target);
+            }
+
+            let target_m = effect.target_any().unwrap_or("self");
+            let card_db = self.card_db();
+            // One plan entry per OCCUPIED SLOT -- the slot, not the card
+            // id, is what a formation change permutes. An id-keyed plan
+            // cannot distinguish two slots holding the same id, which is
+            // what stalled audit_1D6A4Q g2 (stage [2979, 2979, 2995]):
+            // every answer resolved to the first slot and the prompts
+            // looped. Slot identity also keeps this correct if such a
+            // duplicate ever reaches the board again.
+            let mut entries: Vec<crate::ability::resolver::FormationEntry> = Vec::new();
+            {
+                let player = gs.resolve_target_player_mut(target_m);
+                for i in 0..3 {
+                    let cid = player.stage.stage[i];
+                    if cid != -1 {
+                        entries.push(crate::ability::resolver::FormationEntry {
+                            from: i as u8,
+                            card_id: cid,
+                            dest: String::new(),
+                        });
+                    }
+                }
+            }
+            if entries.is_empty() {
+                return Ok(());
+            }
+
+            // Initialize formation_plan with all members (no destination yet).
+            // This drives zone exclusion in compute_valid_position_destinations
+            // and tracks which members still need assignment.
+            self.carried.formation_plan = entries.into();
+
+            // First member: create destination choice.
+            let first_card_id = self.carried.formation_plan[0].card_id;
+            let pos_name = match self.carried.formation_plan[0].from {
+                0 => "Left",
+                1 => "Center",
+                2 => "Right",
+                _ => "?",
+            };
+            let _first_card_name = card_db
+                .get_card(first_card_id)
+                .map(|c| c.name.to_string())
+                .unwrap_or_else(|| "member".to_string());
+
+            let valid_destinations =
+                self.compute_valid_position_destinations(gs, effect, target_m);
+            if valid_destinations.is_empty() {
+                self.carried.formation_plan.clear();
+                return Ok(());
+            }
+            if let Some(entry) = gs.ability_queue.current_entry_mut() {
+                entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
+                    "position_change:self:{}",
+                    first_card_id
+                )));
+            }
+            self.emit_position_destination_choice(
+                effect.optional.unwrap_or(false),
+                format!(
+                    "Choose destination for {} (currently at {})",
+                    card_db
+                        .get_card(first_card_id)
+                        .map(|c| c.name.as_ref())
+                        .unwrap_or("member"),
+                    pos_name
+                ),
+                format!(
+                    "{}の移動先を選択（現在: {}）",
+                    card_db
+                        .get_card(first_card_id)
+                        .map(|c| c.name.as_ref())
+                        .unwrap_or("member"),
+                    pos_name
+                ),
+                valid_destinations,
+            );
+            return Ok(());
+        }
+
+        if !position_str.is_empty() {
+            // Position is SOURCE ("member AT center"). Find that member on
+            // the target's stage and create choice to pick destination.
+            let player = gs.resolve_target_player_mut(target);
+            let pos_idx = util::stage_position_index(position_str)
+                .ok_or_else(|| format!("Unknown position: {}", position_str))?;
+            if player.stage.stage[pos_idx] == -1 {
+                return Ok(()); // no member at source → skip this side
+            }
+            let valid_destinations =
+                self.compute_valid_position_destinations(gs, effect, target);
+            if valid_destinations.is_empty() {
+                return Ok(());
+            }
+            if let Some(entry) = gs.ability_queue.current_entry_mut() {
+                entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
+                    "position_change:{}:{}",
+                    target, position_str
+                )));
+            }
+            let from_label = match position_str.to_lowercase().as_str() {
+                "center" => "Center",
+                "left" | "left_side" => "Left",
+                "right" | "right_side" => "Right",
+                _ => position_str,
+            };
+            self.emit_position_destination_choice(
+                effect.optional.unwrap_or(false),
+                format!(
+                    "Choose destination for position change (currently at {})",
+                    from_label
+                ),
+                format!("移動先を選択（現在: {}）", from_label),
+                valid_destinations,
+            );
+            return Ok(());
+        }
+
+        // No position specified: check if a previous area_select stored the destination.
+        let stored_area = self.selection.area.clone();
+        if let Some(ref area) = stored_area {
+            self.selection.area = None;
+            let mut copy = effect.clone();
+            copy.destination = Some(Zone::from_source_str(area));
+            return self.execute_position_change_with_destination(gs, &copy, area);
+        }
+
+        // No position specified: create choice for destination (move activating card).
+        // Delegates to compute_valid_position_destinations which handles empty slots,
+        // source exclusion, and group filtering consistently across all code paths.
+        let valid_destinations = self.compute_valid_position_destinations(gs, effect, target);
+        if valid_destinations.is_empty() {
+            return Ok(());
+        }
+        // Find the activating card's current position on stage.
+        let activating_card_id = gs.activating_card;
+        let from_label = {
+            let player = gs.resolve_target_player_mut(target);
+            let pos = player
+                .stage
+                .stage
+                .iter()
+                .position(|&id| Some(id) == activating_card_id);
+            match pos {
+                Some(0) => "Left".to_string(),
+                Some(1) => "Center".to_string(),
+                Some(2) => "Right".to_string(),
+                _ => "?".to_string(),
+            }
+        };
+        if let Some(entry) = gs.ability_queue.current_entry_mut() {
+            entry.choice_card_no = Some(ChoiceRoute::Raw("position_change:self".to_string()));
+        }
+        self.emit_position_destination_choice(
+            effect.optional.unwrap_or(false),
+            format!(
+                "Choose destination for position change (currently at {})",
+                from_label
+            ),
+            format!("移動先を選択（現在: {}）", from_label),
+            valid_destinations,
+        );
+        Ok(())
+    }
+
+    /// Specific card_no target with no destination: destination choice
+    /// for the named member, extracted verbatim (D53).
+    fn execute_named_member_choice(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        target: &str,
+    ) -> Result<(), String> {
+        let target_m = target.to_string();
+        let card_no = effect.target_member_any().unwrap_or("").to_string();
+        let optional = effect.optional.unwrap_or(false);
+        let card_db = gs.card_database.clone();
+        // Collect stage card info before mutable borrow
+        let stage_snapshot: Vec<(i16, String)> = {
+            let player = gs.resolve_target_player_mut(&target_m);
+            (0..3)
+                .filter_map(|i| {
+                    let cid = player.stage.stage[i];
+                    if cid == -1 {
+                        None
+                    } else {
+                        let cn = card_db
+                            .get_card(cid)
+                            .map(|c| c.card_no.to_string())
+                            .unwrap_or_default();
+                        Some((cid, cn))
+                    }
+                })
+                .collect()
+        };
+        let target_pos = stage_snapshot.iter().position(|(_, cn)| cn == &card_no);
+        if let Some(current_idx) = target_pos {
+            let card_id = stage_snapshot[current_idx].0;
+            let pos_name = match current_idx {
+                0 => "Left",
+                1 => "Center",
+                _ => "Right",
+            };
+            let card_name = card_db
+                .get_card(card_id)
+                .map(|c| c.name.to_string())
+                .unwrap_or_else(|| "member".to_string());
+            let valid_destinations =
+                self.compute_valid_position_destinations(gs, effect, &target_m);
+            if valid_destinations.is_empty() {
+                return Ok(());
+            }
+            if let Some(entry) = gs.ability_queue.current_entry_mut() {
+                entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
+                    "position_change:self:{}",
+                    card_no
+                )));
+            }
+            self.emit_position_destination_choice(
+                optional,
+                format!(
+                    "Choose destination for {} (currently at {})",
+                    card_name, pos_name
+                ),
+                format!(
+                    "{}の移動先を選択（現在: {}）",
+                    card_name, pos_name
+                ),
+                valid_destinations,
+            );
+        }
+        Ok(())
+    }
+
     pub fn execute_position_change(
         &mut self,
         gs: &mut GameState,
@@ -142,57 +588,8 @@ impl AbilityResolver {
         // The parsed `position` field belongs to the TRIGGER clause
         // (「センターエリアにいる…」) and must not be read as a source or
         // destination here (Q255: the resolver may already have left center).
-        if effect.trigger_type_any() == Some("each_time") {
-            if let Some(triggering_member) = gs
-                .ability_queue
-                .current_entry()
-                .and_then(|e| e.triggering_member_id)
-            {
-                let cur_idx = {
-                    let player = gs.resolve_target_player_mut(target);
-                    player
-                        .stage
-                        .stage
-                        .iter()
-                        .position(|&id| id == triggering_member)
-                };
-                let Some(cur_idx) = cur_idx else {
-                    log::debug!(
-                        "[RESOLVE_WATCHER] triggering member {} not on {} stage — nothing to move",
-                        triggering_member,
-                        target
-                    );
-                    return Ok(());
-                };
-                let cur_area = util::pos_to_area(cur_idx).to_string();
-                let valid_destinations: Vec<String> = ["left", "center", "right"]
-                    .iter()
-                    .filter(|p| **p != cur_area.as_str())
-                    .map(|p| p.to_string())
-                    .collect();
-                if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                        "position_change:{}:{}",
-                        target, cur_area
-                    )));
-                }
-                let member_name = self.card_name(triggering_member);
-                self.emit_position_destination_choice(
-                    effect.optional.unwrap_or(false),
-                    format!(
-                        "Choose destination for {} (currently at {})",
-                        member_name,
-                        util::pos_to_area(cur_idx)
-                    ),
-                    format!(
-                        "{}の移動先を選択（現在: {}）",
-                        member_name,
-                        util::pos_to_area(cur_idx)
-                    ),
-                    valid_destinations,
-                );
-                return Ok(());
-            }
+        if self.execute_each_time_watcher(gs, effect, target)? {
+            return Ok(());
         }
 
         // Check source_position from effect (new parser field), fall back to position param
@@ -206,30 +603,7 @@ impl AbilityResolver {
         // EXCEPTION: "front" destination for opponent needs source selection first.
         if let Some(dest) = effect.destination_any() {
             if dest == "front" && target == "opponent" {
-                // "front" destination for opponent: the destination is fixed (front area of
-                // activating card). Create a choice to select which OPPONENT member to move.
-                let valid_sources: Vec<String> = {
-                    let player = gs.resolve_target_player(target);
-                    (0..3)
-                        .filter(|&i| player.stage.stage[i] != -1)
-                        .map(|i| util::pos_to_area(i).to_string())
-                        .collect()
-                };
-                if valid_sources.is_empty() {
-                    return Ok(());
-                }
-                if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.choice_card_no = Some(ChoiceRoute::Raw(
-                        "position_change:opponent:front".to_string(),
-                    ));
-                }
-                self.emit_position_destination_choice(
-                    effect.optional.unwrap_or(false),
-                    "Choose which opponent member to move".to_string(),
-                    "移動する相手のメンバーを選択".to_string(),
-                    valid_sources,
-                );
-                return Ok(());
+                return self.execute_front_destination_choice(gs, effect, target);
             } else {
                 return self.execute_position_change_with_destination(gs, effect, dest);
             }
@@ -237,337 +611,22 @@ impl AbilityResolver {
 
         // "target_member: select" from parser — player must pick which member to move
         if target_member == "select" {
-            let valid_sources: Vec<String> = {
-                let card_db = self.card_db();
-                let gns_binding = effect.group_names_any();
-                let group_names = gns_binding.as_ref();
-                let exclude_self = effect.exclude_self_any().unwrap_or(false);
-                let activating_card_id = gs.activating_card;
-                let has_explicit_target = effect.target_any().is_some();
-
-                // When target is null (no "自分の" qualifier in card text),
-                // the ability can target ANY member on either player's stage.
-                // When target is explicitly set, only that player's stage.
-                let players_to_check: Vec<&str> = if has_explicit_target {
-                    vec![target]
-                } else {
-                    vec!["self", "opponent"]
-                };
-
-                let mut sources = Vec::new();
-                for player_key in &players_to_check {
-                    let player = gs.resolve_target_player(player_key);
-                    for i in 0..3 {
-                        let card_id = player.stage.stage[i];
-                        if card_id == -1 {
-                            continue;
-                        }
-                        if exclude_self && Some(card_id) == activating_card_id {
-                            continue;
-                        }
-                        if let Some(gn) = group_names {
-                            if !gn.iter().any(|g| {
-                                util::card_matches_group_str(&card_db, card_id, Some(g.as_str()))
-                            }) {
-                                continue;
-                            }
-                        }
-                        let pos = util::pos_to_area(i);
-                        if has_explicit_target {
-                            sources.push(pos.to_string());
-                        } else {
-                            sources.push(format!("{}:{}", player_key, pos));
-                        }
-                    }
-                }
-                sources
-            };
-            if valid_sources.is_empty() {
-                return Ok(());
-            }
-            if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                    "position_change:{}:select",
-                    target
-                )));
-            }
-            self.emit_position_destination_choice(
-                effect.optional.unwrap_or(false),
-                "Choose which member to move".to_string(),
-                "移動するメンバーを選択".to_string(),
-                valid_sources,
-            );
-            return Ok(());
+            return self.execute_select_source_choice(gs, effect, target);
         }
 
         // Handle "both" target: opponent first (choice), then self (choice via pending).
         if target == "both" {
-            let mut opp_effect = effect.clone();
-            opp_effect.target = Some("opponent".into());
-            self.execute_position_change(
-                gs,
-                &opp_effect,
-                position,
-                "opponent",
-                target_member,
-            )?;
-            if self.awaiting.choice.is_some() {
-                let mut self_effect = effect.clone();
-                self_effect.target = Some("self".into());
-                gs.ability_queue.set_pending_actions(vec![self_effect]);
-            } else {
-                let mut self_effect = effect.clone();
-                self_effect.target = Some("self".into());
-                self.execute_position_change(
-                    gs,
-                    &self_effect,
-                    position,
-                    "self",
-                    target_member,
-                )?;
-            }
-            return Ok(());
+            return self.execute_both_targets(gs, effect, position, target_member);
         }
 
         if target_member == "this_member" {
-            // Handle "multiple_targets=true" (それぞれ) pattern: iterate all stage members.
-            if effect.multiple_targets_any().unwrap_or(false) {
-                // Check for predetermined rotation: multiple_targets + position specified.
-                // e.g. 003-R: center→left, left→right, right→center
-                if effect.position_any().is_some() || effect.source_position_any().is_some() {
-                    return self.execute_rotation(gs, effect, target);
-                }
-
-                let target_m = effect.target_any().unwrap_or("self");
-                let card_db = self.card_db();
-                // One plan entry per OCCUPIED SLOT -- the slot, not the card
-                // id, is what a formation change permutes. An id-keyed plan
-                // cannot distinguish two slots holding the same id, which is
-                // what stalled audit_1D6A4Q g2 (stage [2979, 2979, 2995]):
-                // every answer resolved to the first slot and the prompts
-                // looped. Slot identity also keeps this correct if such a
-                // duplicate ever reaches the board again.
-                let mut entries: Vec<crate::ability::resolver::FormationEntry> = Vec::new();
-                {
-                    let player = gs.resolve_target_player_mut(target_m);
-                    for i in 0..3 {
-                        let cid = player.stage.stage[i];
-                        if cid != -1 {
-                            entries.push(crate::ability::resolver::FormationEntry {
-                                from: i as u8,
-                                card_id: cid,
-                                dest: String::new(),
-                            });
-                        }
-                    }
-                }
-                if entries.is_empty() {
-                    return Ok(());
-                }
-
-                // Initialize formation_plan with all members (no destination yet).
-                // This drives zone exclusion in compute_valid_position_destinations
-                // and tracks which members still need assignment.
-                self.carried.formation_plan = entries.into();
-
-                // First member: create destination choice.
-                let first_card_id = self.carried.formation_plan[0].card_id;
-                let pos_name = match self.carried.formation_plan[0].from {
-                    0 => "Left",
-                    1 => "Center",
-                    2 => "Right",
-                    _ => "?",
-                };
-                let _first_card_name = card_db
-                    .get_card(first_card_id)
-                    .map(|c| c.name.to_string())
-                    .unwrap_or_else(|| "member".to_string());
-
-                let valid_destinations =
-                    self.compute_valid_position_destinations(gs, effect, target_m);
-                if valid_destinations.is_empty() {
-                    self.carried.formation_plan.clear();
-                    return Ok(());
-                }
-                if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                        "position_change:self:{}",
-                        first_card_id
-                    )));
-                }
-                self.emit_position_destination_choice(
-                    effect.optional.unwrap_or(false),
-                    format!(
-                        "Choose destination for {} (currently at {})",
-                        card_db
-                            .get_card(first_card_id)
-                            .map(|c| c.name.as_ref())
-                            .unwrap_or("member"),
-                        pos_name
-                    ),
-                    format!(
-                        "{}の移動先を選択（現在: {}）",
-                        card_db
-                            .get_card(first_card_id)
-                            .map(|c| c.name.as_ref())
-                            .unwrap_or("member"),
-                        pos_name
-                    ),
-                    valid_destinations,
-                );
-                return Ok(());
-            }
-
-            if !position_str.is_empty() {
-                // Position is SOURCE ("member AT center"). Find that member on
-                // the target's stage and create choice to pick destination.
-                let player = gs.resolve_target_player_mut(target);
-                let pos_idx = util::stage_position_index(position_str)
-                    .ok_or_else(|| format!("Unknown position: {}", position_str))?;
-                if player.stage.stage[pos_idx] == -1 {
-                    return Ok(()); // no member at source → skip this side
-                }
-                let valid_destinations =
-                    self.compute_valid_position_destinations(gs, effect, target);
-                if valid_destinations.is_empty() {
-                    return Ok(());
-                }
-                if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                        "position_change:{}:{}",
-                        target, position_str
-                    )));
-                }
-                let from_label = match position_str.to_lowercase().as_str() {
-                    "center" => "Center",
-                    "left" | "left_side" => "Left",
-                    "right" | "right_side" => "Right",
-                    _ => position_str,
-                };
-                self.emit_position_destination_choice(
-                    effect.optional.unwrap_or(false),
-                    format!(
-                        "Choose destination for position change (currently at {})",
-                        from_label
-                    ),
-                    format!("移動先を選択（現在: {}）", from_label),
-                    valid_destinations,
-                );
-                return Ok(());
-            }
-
-            // No position specified: check if a previous area_select stored the destination.
-            let stored_area = self.selection.area.clone();
-            if let Some(ref area) = stored_area {
-                self.selection.area = None;
-                let mut copy = effect.clone();
-                copy.destination = Some(Zone::from_source_str(area));
-                return self.execute_position_change_with_destination(gs, &copy, area);
-            }
-
-            // No position specified: create choice for destination (move activating card).
-            // Delegates to compute_valid_position_destinations which handles empty slots,
-            // source exclusion, and group filtering consistently across all code paths.
-            let valid_destinations = self.compute_valid_position_destinations(gs, effect, target);
-            if valid_destinations.is_empty() {
-                return Ok(());
-            }
-            // Find the activating card's current position on stage.
-            let activating_card_id = gs.activating_card;
-            let from_label = {
-                let player = gs.resolve_target_player_mut(target);
-                let pos = player
-                    .stage
-                    .stage
-                    .iter()
-                    .position(|&id| Some(id) == activating_card_id);
-                match pos {
-                    Some(0) => "Left".to_string(),
-                    Some(1) => "Center".to_string(),
-                    Some(2) => "Right".to_string(),
-                    _ => "?".to_string(),
-                }
-            };
-            if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_card_no = Some(ChoiceRoute::Raw("position_change:self".to_string()));
-            }
-            self.emit_position_destination_choice(
-                effect.optional.unwrap_or(false),
-                format!(
-                    "Choose destination for position change (currently at {})",
-                    from_label
-                ),
-                format!("移動先を選択（現在: {}）", from_label),
-                valid_destinations,
-            );
-            return Ok(());
+            return self.execute_this_member(gs, effect, target, position_str);
         }
 
         // Handle specific card_no target with no destination specified:
         // find the card's current position and create a destination choice.
         if effect.target_member_any().is_some() && position_str.is_empty() {
-            let target_m = target.to_string();
-            let card_no = effect
-                .target_member_any()
-                .unwrap_or("")
-                .to_string();
-            let optional = effect.optional.unwrap_or(false);
-            let card_db = gs.card_database.clone();
-            // Collect stage card info before mutable borrow
-            let stage_snapshot: Vec<(i16, String)> = {
-                let player = gs.resolve_target_player_mut(&target_m);
-                (0..3)
-                    .filter_map(|i| {
-                        let cid = player.stage.stage[i];
-                        if cid == -1 {
-                            None
-                        } else {
-                            let cn = card_db
-                                .get_card(cid)
-                                .map(|c| c.card_no.to_string())
-                                .unwrap_or_default();
-                            Some((cid, cn))
-                        }
-                    })
-                    .collect()
-            };
-            let target_pos = stage_snapshot.iter().position(|(_, cn)| cn == &card_no);
-            if let Some(current_idx) = target_pos {
-                let card_id = stage_snapshot[current_idx].0;
-                let pos_name = match current_idx {
-                    0 => "Left",
-                    1 => "Center",
-                    _ => "Right",
-                };
-                let card_name = card_db
-                    .get_card(card_id)
-                    .map(|c| c.name.to_string())
-                    .unwrap_or_else(|| "member".to_string());
-                let valid_destinations =
-                    self.compute_valid_position_destinations(gs, effect, &target_m);
-                if valid_destinations.is_empty() {
-                    return Ok(());
-                }
-                if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                        "position_change:self:{}",
-                        card_no
-                    )));
-                }
-                self.emit_position_destination_choice(
-                    optional,
-                    format!(
-                        "Choose destination for {} (currently at {})",
-                        card_name, pos_name
-                    ),
-                    format!(
-                        "{}の移動先を選択（現在: {}）",
-                        card_name, pos_name
-                    ),
-                    valid_destinations,
-                );
-            }
-            return Ok(());
+            return self.execute_named_member_choice(gs, effect, target);
         }
 
         let card_db = self.card_db();
