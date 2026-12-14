@@ -199,6 +199,271 @@ impl AbilityResolver {
         })
     }
 
+    /// Collect stage candidates for a member state change: prior
+    /// selection first, stage scan as fallback, then the self-cost
+    /// restriction and the Q275 wait-immune retain. Returns `None`
+    /// when the caller must stop here (self-cost member absent or
+    /// already in the target state) — the two early `return Ok(())`
+    /// exits of the pre-extraction inline block (D50).
+    #[allow(clippy::too_many_arguments)]
+    fn collect_member_candidates(
+        &self,
+        gs: &GameState,
+        effect: &AbilityEffect,
+        player: &crate::player::Player,
+        filter: &crate::ability::util::CardFilter,
+        card_db: &crate::card::CardDatabase,
+        state_change: &str,
+        target: &str,
+        self_cost: bool,
+    ) -> Option<Vec<(usize, i16)>> {
+        let mut candidates: Vec<(usize, i16)> = Vec::new();
+
+        // If we have selected cards from a previous choice, use them
+        if !self.selection.cards.is_empty() {
+            for &card_id in &self.selection.cards {
+                if let Some(pos) = player.stage.stage.iter().position(|&id| id == card_id) {
+                    candidates.push((pos, card_id));
+                }
+            }
+            // A prior step's selection that left NO card on the target
+            // stage cannot be the object of a stage rest (waiting requires
+            // the stage). Fall through to the stage scan so stage-scoped
+            // follow-up clauses like 「（そうした場合、）相手のステージにいる
+            // 元々…ブレード3つ以下のメンバー1人をウェイトにする」
+            // (百生吟子 PL!HS-PR-035-PR, whose select/move steps populate
+            // selected_cards from the DISCARD) still resolve correctly.
+            if candidates.is_empty() {
+                log::debug!(
+                    "[EXEC_CHANGE_STATE] prior selection {:?} has no card on the target stage; scanning the stage instead",
+                    self.selection.cards
+                );
+            }
+        }
+        if candidates.is_empty() {
+            // Collect all potential candidates (filter by card_type, group, etc.)
+            // in a first pass, then filter by orientation in a second pass
+            // to avoid borrow conflicts with gs.mods.
+            let stage_snapshot: Vec<(usize, i16)> = player
+                .stage
+                .stage
+                .iter()
+                .copied()
+                .enumerate()
+                .filter(|(_, id)| *id != -1 && filter.matches(card_db, *id, false))
+                .collect();
+            for (i, card_id) in &stage_snapshot {
+                // State-based candidate filtering:
+                //   wait→active (state_change=="active"): only "wait" members.
+                //   active→wait with state=="active" filter: only active members.
+                //   Everything else: accept any member.
+                let matches_state = if state_change == "active" {
+                    let ori = gs.mods.get_orientation_modifier(*card_id);
+                    ori.is_some_and(|o| o == "wait")
+                } else if effect.state_any() == Some("active") {
+                    // e.g. "アクティブ状態のメンバーをウェイトにする"
+                    // Only members currently in active state (no wait modifier).
+                    let ori = gs.mods.get_orientation_modifier(*card_id);
+                    ori.is_none_or(|o| o != "wait")
+                } else if state_change == "wait" {
+                    // For "wait" state change, exclude cards already in wait state
+                    // so previously waited targets don't remain selectable.
+                    let ori = gs.mods.get_orientation_modifier(*card_id);
+                    ori.is_none_or(|o| o != "wait")
+                } else {
+                    true
+                };
+                if matches_state {
+                    candidates.push((*i, *card_id));
+                }
+            }
+        }
+
+        // When self_cost or self_target explicitly restricts to "this member"
+        // (e.g. "このメンバーをウェイトにする"), filter candidates to only the
+        // activating card. If the card is already in the target state, skip.
+        if (self_cost || effect.is_self_target()) && self.selection.cards.is_empty() {
+            if let Some(act_id) = gs.activating_card {
+                if candidates.iter().any(|(_, cid)| *cid == act_id) {
+                    candidates.retain(|(_, cid)| *cid == act_id);
+                } else {
+                    let player = gs.resolve_target_player(target);
+                    let on_stage = player.stage.stage.contains(&act_id);
+                    if !on_stage {
+                        log::debug!(
+                            "[EXEC_CHANGE_STATE] self_cost: activating card not on stage"
+                        );
+                        return None;
+                    }
+                    let ori = gs.mods.get_orientation_modifier(act_id);
+                    let already_target = match state_change {
+                        "wait" => ori.is_some_and(|o| o == "wait"),
+                        "active" => ori.is_none_or(|o| o != "wait"),
+                        _ => false,
+                    };
+                    if already_target {
+                        log::debug!(
+                            "[EXEC_CHANGE_STATE] self_cost: already {}, skipping",
+                            state_change
+                        );
+                        return None;
+                    }
+                    // Should be in candidates but wasn't — add it back
+                    if let Some(pos) = player.stage.stage.iter().position(|&id| id == act_id) {
+                        candidates.push((pos, act_id));
+                    }
+                }
+            }
+        }
+
+        // Q275: when an effect makes the TARGET player select members of their OWN
+        // stage to be waited (e.g. セラス "action_by: opponent" — "相手は、自分の
+        // ステージのアクティブなメンバーをウェイトにする"), a member that is
+        // wait-immune against the effect's controller is NOT a legal choice. Exclude
+        // it from the offered candidates so the sacrificing player must pick a
+        // waitable member. This is the inverse of Q274 (opponent freely picking a
+        // victim): there `action_by` is self and the member stays selectable, with
+        // the wait suppressed only at application time below.
+        if state_change == "wait" && matches!(effect.action_by_any(), Some("opponent")) {
+            let controller = gs.ability_master_id();
+            candidates.retain(|(_, cid)| !gs.is_wait_immune(*cid, controller));
+        }
+
+        Some(candidates)
+    }
+
+    /// Apply a resolved member state change: orientation writes,
+    /// wait→active history, constants recalc, both-activation budget,
+    /// selection bookkeeping, auto re-trigger and the rule-log line.
+    /// Extracted verbatim from `execute_change_state` (D50).
+    fn apply_change_state_targets(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        state_change: &str,
+        card_type_filter: Option<&str>,
+        actual_targets: &[&(usize, i16)],
+        is_cannot_activate_by_effect: bool,
+    ) {
+        // Count how many are in wait state before changing (for wait→active tracking)
+        let wait_before_count = actual_targets
+            .iter()
+            .filter(|(_, card_id)| {
+                let o = gs.mods.get_orientation_modifier(*card_id);
+                // None = active (no modifier), Some("wait") = wait
+                o.is_some_and(|o| o == "wait")
+            })
+            .count();
+
+        for (_, card_id) in actual_targets {
+            if is_cannot_activate_by_effect {
+                log::debug!(
+                    "[EXEC_CHANGE_STATE] blocked by cannot_activate_by_effect: card_id={}",
+                    card_id
+                );
+                continue;
+            }
+            log::debug!(
+                "[EXEC_CHANGE_STATE] applying: card_id={} state={} before_ori={:?}",
+                card_id,
+                state_change,
+                gs.mods.get_orientation_modifier(*card_id)
+            );
+            gs.set_orientation(*card_id, state_change);
+            log::debug!(
+                "[EXEC_CHANGE_STATE] after: card_id={} ori={:?}",
+                card_id,
+                gs.mods.get_orientation_modifier(*card_id)
+            );
+            // Record wait -> active so the per-turn history clause can see it:
+            // 「このターン中に…ウェイト状態からアクティブにしていたメンバー」. A
+            // card already in the list is left alone, so the history is a SET and
+            // not a tally — activating a card twice in one turn still counts once.
+            if state_change == "active" && !gs.cards_activated_this_turn.contains(card_id) {
+                gs.cards_activated_this_turn.push(*card_id);
+            }
+        }
+
+        // Conditional constants read wait/active orientations, so they must be
+        // re-evaluated as soon as the orientation change is applied — otherwise
+        // a card whose own effect satisfies its 「~が2人以上いる」 常時 stays stale.
+        log::debug!(
+            "[EXEC_CHANGE_STATE] recalculating constants after state={}",
+            state_change
+        );
+        gs.recalculate_constants();
+
+        // Immediate (non-prompted) self-half application of a
+        // both-activation spends the combined budget.
+        if effect.action_by_any() == Some("self")
+            && state_change == "active"
+            && card_type_filter == Some("member_card")
+            && !actual_targets.is_empty()
+        {
+            self.carried.both_activation_spent = true;
+        }
+        // Push changed cards to selected_cards so subsequent sequential
+        // actions (e.g. gain_resource with target_from_selection: true)
+        // can target the affected member(s).
+        for (_, card_id) in actual_targets {
+            log::debug!(
+                "[EXEC_CHANGE_STATE] pushing card_id={} to selected_cards (len={})",
+                card_id,
+                self.selection.cards.len()
+            );
+            if !self.selection.cards.contains(card_id) {
+                self.selection.cards.push(*card_id);
+            }
+        }
+        // Record the members this step changed so a following delayed
+        // restriction step ("そのメンバーは次のターンのアクティブフェイズに
+        // アクティブしない") can key its flags on exactly these victims.
+        self.selection.changed_state_members =
+            actual_targets.iter().map(|(_, cid)| *cid).collect();
+
+        // Track how many members were actually changed from wait→active
+        // (activations blocked by cannot_activate_by_effect don't count)
+        if state_change == "active" {
+            let actual_count = if is_cannot_activate_by_effect {
+                0
+            } else {
+                wait_before_count.u8_count()
+            };
+            gs.last_state_change_wait_to_active_count = actual_count;
+        }
+
+        // Transitions are recorded by `set_orientation` as each modifier is
+        // applied (recently_state_changed + turn_state_changes + the
+        // [STATE_CHANGE] log), which is the only consumer transition
+        // detection ever had — the pre-change orientation snapshot this
+        // function used to build, store on `GameState`, and immediately
+        // discarded was read by nothing.
+
+        // Re-trigger auto abilities for both players — a member's state
+        // change may satisfy state_change_condition on an auto ability
+        // (e.g. "when opponent cost ≤4 member is waited → draw").
+        log::debug!(
+            "[STATE_CHANGE] modifier applied, re-triggering auto abilities (state={})",
+            state_change
+        );
+        let p1 = gs.player1.id.clone();
+        let p2 = gs.player2.id.clone();
+        gs.trigger_auto_abilities_for_player(&p1);
+        gs.trigger_auto_abilities_for_player(&p2);
+
+        if crate::core::runtime_flags::logging_enabled() {
+            let pp = self.player_prefix(gs);
+            let act_name = gs
+                .activating_card
+                .map(|c| self.card_name(c))
+                .unwrap_or_default();
+            gs.push_rule_log_fmt(format_args!(
+                "{} {}: 状態変更→{}",
+                pp, act_name, state_change
+            ));
+        }
+    }
+
     pub(crate) fn execute_change_state(
         &mut self,
         gs: &mut GameState,
@@ -377,123 +642,22 @@ impl AbilityResolver {
                     effect.heart_total_limit_any(),
                     effect.heart_total_operator_any().or(Some("<=")),
                 );
-            let mut candidates: Vec<(usize, i16)> = Vec::new();
-
-            // If we have selected cards from a previous choice, use them
-            if !self.selection.cards.is_empty() {
-                for &card_id in &self.selection.cards {
-                    if let Some(pos) = player.stage.stage.iter().position(|&id| id == card_id) {
-                        candidates.push((pos, card_id));
-                    }
-                }
-                // A prior step's selection that left NO card on the target
-                // stage cannot be the object of a stage rest (waiting requires
-                // the stage). Fall through to the stage scan so stage-scoped
-                // follow-up clauses like 「（そうした場合、）相手のステージにいる
-                // 元々…ブレード3つ以下のメンバー1人をウェイトにする」
-                // (百生吟子 PL!HS-PR-035-PR, whose select/move steps populate
-                // selected_cards from the DISCARD) still resolve correctly.
-            if candidates.is_empty() {
-                    log::debug!(
-                        "[EXEC_CHANGE_STATE] prior selection {:?} has no card on the target stage; scanning the stage instead",
-                        self.selection.cards
-                    );
-                }
-            }
-            if candidates.is_empty() {
-                // Collect all potential candidates (filter by card_type, group, etc.)
-                // in a first pass, then filter by orientation in a second pass
-                // to avoid borrow conflicts with gs.mods.
-                let stage_snapshot: Vec<(usize, i16)> = player
-                    .stage
-                    .stage
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .filter(|(_, id)| *id != -1 && filter.matches(&card_db, *id, false))
-                    .collect();
-                let _ = card_db;
-                let _ = player;
-                for (i, card_id) in &stage_snapshot {
-                    // State-based candidate filtering:
-                    //   wait→active (state_change=="active"): only "wait" members.
-                    //   active→wait with state=="active" filter: only active members.
-                    //   Everything else: accept any member.
-                    let matches_state = if state_change == "active" {
-                        let ori = gs.mods.get_orientation_modifier(*card_id);
-                        ori.is_some_and(|o| o == "wait")
-                    } else if effect.state_any() == Some("active") {
-                        // e.g. "アクティブ状態のメンバーをウェイトにする"
-                        // Only members currently in active state (no wait modifier).
-                        let ori = gs.mods.get_orientation_modifier(*card_id);
-                        ori.is_none_or(|o| o != "wait")
-                    } else if state_change == "wait" {
-                        // For "wait" state change, exclude cards already in wait state
-                        // so previously waited targets don't remain selectable.
-                        let ori = gs.mods.get_orientation_modifier(*card_id);
-                        ori.is_none_or(|o| o != "wait")
-                    } else {
-                        true
-                    };
-                    if matches_state {
-                        candidates.push((*i, *card_id));
-                    }
-                }
-            }
-
-            // When self_cost or self_target explicitly restricts to "this member"
-            // (e.g. "このメンバーをウェイトにする"), filter candidates to only the
-            // activating card. If the card is already in the target state, skip.
-            if (self_cost || effect.is_self_target())
-                && self.selection.cards.is_empty()
-            {
-                if let Some(act_id) = gs.activating_card {
-                    if candidates.iter().any(|(_, cid)| *cid == act_id) {
-                        candidates.retain(|(_, cid)| *cid == act_id);
-                    } else {
-                        let player = gs.resolve_target_player(&target);
-                        let on_stage = player.stage.stage.contains(&act_id);
-                        if !on_stage {
-                            log::debug!(
-                                "[EXEC_CHANGE_STATE] self_cost: activating card not on stage"
-                            );
-                            return Ok(());
-                        }
-                        let ori = gs.mods.get_orientation_modifier(act_id);
-                        let already_target = match state_change {
-                            "wait" => ori.is_some_and(|o| o == "wait"),
-                            "active" => ori.is_none_or(|o| o != "wait"),
-                            _ => false,
-                        };
-                        if already_target {
-                            log::debug!(
-                                "[EXEC_CHANGE_STATE] self_cost: already {}, skipping",
-                                state_change
-                            );
-                            return Ok(());
-                        }
-                        // Should be in candidates but wasn't — add it back
-                        if let Some(pos) = player.stage.stage.iter().position(|&id| id == act_id) {
-                            candidates.push((pos, act_id));
-                        }
-                    }
-                }
-            }
-
-            // Q275: when an effect makes the TARGET player select members of their OWN
-            // stage to be waited (e.g. セラス "action_by: opponent" — "相手は、自分の
-            // ステージのアクティブなメンバーをウェイトにする"), a member that is
-            // wait-immune against the effect's controller is NOT a legal choice. Exclude
-            // it from the offered candidates so the sacrificing player must pick a
-            // waitable member. This is the inverse of Q274 (opponent freely picking a
-            // victim): there `action_by` is self and the member stays selectable, with
-            // the wait suppressed only at application time below.
-            if state_change == "wait"
-                && matches!(effect.action_by_any(), Some("opponent"))
-            {
-                let controller = gs.ability_master_id();
-                candidates.retain(|(_, cid)| !gs.is_wait_immune(*cid, controller));
-            }
+            // End the &mut player borrow before the immutable-gs helper call
+            // (the inline block's `let _ = player;` did the same job).
+            let _ = player;
+            let player_ref = gs.resolve_target_player(&target);
+            let Some(candidates) = self.collect_member_candidates(
+                gs,
+                effect,
+                player_ref,
+                &filter,
+                &card_db,
+                state_change,
+                target,
+                self_cost,
+            ) else {
+                return Ok(());
+            };
 
             if candidates.is_empty() {
                 // Energy state change (parser emits card_type="energy_card"
@@ -645,122 +809,18 @@ impl AbilityResolver {
                 state_change
             );
 
-            // Count how many are in wait state before changing (for wait→active tracking)
-            let wait_before_count = actual_targets
-                .iter()
-                .filter(|(_, card_id)| {
-                    let o = gs.mods.get_orientation_modifier(*card_id);
-                    // None = active (no modifier), Some("wait") = wait
-                    o.is_some_and(|o| o == "wait")
-                })
-                .count();
+            // Application extracted to apply_change_state_targets (D50).
 
-            for (_, card_id) in &actual_targets {
-                if is_cannot_activate_by_effect {
-                    log::debug!(
-                        "[EXEC_CHANGE_STATE] blocked by cannot_activate_by_effect: card_id={}",
-                        card_id
-                    );
-                    continue;
-                }
-                log::debug!(
-                    "[EXEC_CHANGE_STATE] applying: card_id={} state={} before_ori={:?}",
-                    card_id,
-                    state_change,
-                    gs.mods.get_orientation_modifier(*card_id)
-                );
-                gs.set_orientation(*card_id, &state_change);
-                log::debug!(
-                    "[EXEC_CHANGE_STATE] after: card_id={} ori={:?}",
-                    card_id,
-                    gs.mods.get_orientation_modifier(*card_id)
-                );
-                // Record wait -> active so the per-turn history clause can see it:
-                // 「このターン中に…ウェイト状態からアクティブにしていたメンバー」. A
-                // card already in the list is left alone, so the history is a SET and
-                // not a tally — activating a card twice in one turn still counts once.
-                if state_change == "active" && !gs.cards_activated_this_turn.contains(card_id) {
-                    gs.cards_activated_this_turn.push(*card_id);
-                }
-            }
-
-            // Conditional constants read wait/active orientations, so they must be
-            // re-evaluated as soon as the orientation change is applied — otherwise
-            // a card whose own effect satisfies its 「~が2人以上いる」 常時 stays stale.
-            log::debug!(
-                "[EXEC_CHANGE_STATE] recalculating constants after state={}",
-                state_change
+            self.apply_change_state_targets(
+                gs,
+                effect,
+                &state_change,
+                card_type_filter.as_deref(),
+                &actual_targets,
+                is_cannot_activate_by_effect,
             );
-            gs.recalculate_constants();
 
-            // Immediate (non-prompted) self-half application of a
-            // both-activation spends the combined budget.
-            if effect.action_by_any() == Some("self")
-                && state_change == "active"
-                && card_type_filter.as_deref() == Some("member_card")
-                && !actual_targets.is_empty()
-            {
-                self.carried.both_activation_spent = true;
-            }
-            // Push changed cards to selected_cards so subsequent sequential
-            // actions (e.g. gain_resource with target_from_selection: true)
-            // can target the affected member(s).
-            for (_, card_id) in &actual_targets {
-                log::debug!(
-                    "[EXEC_CHANGE_STATE] pushing card_id={} to selected_cards (len={})",
-                    card_id,
-                    self.selection.cards.len()
-                );
-                if !self.selection.cards.contains(card_id) {
-                    self.selection.cards.push(*card_id);
-                }
-            }
-            // Record the members this step changed so a following delayed
-            // restriction step ("そのメンバーは次のターンのアクティブフェイズに
-            // アクティブしない") can key its flags on exactly these victims.
-            self.selection.changed_state_members = actual_targets.iter().map(|(_, cid)| *cid).collect();
-
-            // Track how many members were actually changed from wait→active
-            // (activations blocked by cannot_activate_by_effect don't count)
-            if state_change == "active" {
-                let actual_count = if is_cannot_activate_by_effect {
-                    0
-                } else {
-                    wait_before_count.u8_count()
-                };
-                gs.last_state_change_wait_to_active_count = actual_count;
-            }
-
-            // Transitions are recorded by `set_orientation` as each modifier is
-            // applied (recently_state_changed + turn_state_changes + the
-            // [STATE_CHANGE] log), which is the only consumer transition
-            // detection ever had — the pre-change orientation snapshot this
-            // function used to build, store on `GameState`, and immediately
-            // discard was read by nothing.
-
-            // Re-trigger auto abilities for both players — a member's state
-            // change may satisfy state_change_condition on an auto ability
-            // (e.g. "when opponent cost ≤4 member is waited → draw").
-            log::debug!(
-                "[STATE_CHANGE] modifier applied, re-triggering auto abilities (state={})",
-                state_change
-            );
-            let p1 = gs.player1.id.clone();
-            let p2 = gs.player2.id.clone();
-            gs.trigger_auto_abilities_for_player(&p1);
-            gs.trigger_auto_abilities_for_player(&p2);
-
-            if crate::core::runtime_flags::logging_enabled() {
-                let pp = self.player_prefix(gs);
-                let act_name = gs
-                    .activating_card
-                    .map(|c| self.card_name(c))
-                    .unwrap_or_default();
-                gs.push_rule_log_fmt(format_args!(
-                    "{} {}: 状態変更→{}",
-                    pp, act_name, state_change
-                ));
-            }
+            // (re-trigger + rule log live in apply_change_state_targets)
             return Ok(());
         }
 

@@ -1452,6 +1452,15 @@ that session's; left alone after dedupe.
   passed / 1 failed — the failure is the concurrent session's new
   llcg loopback test in their own game_link_tests.rs, unrelated
   (bytecode identical to the D48 green run).
+- **2026-12-14, Batch D50 (execute_change_state decomposition)**:
+  Game-code audit R2: candidate collection (prior-selection -> stage
+  scan -> self-cost restrict -> Q275 retain) extracted verbatim to
+  `collect_member_candidates` (None = the two self-cost early exits)
+  and application (orientation writes, history, recalc, budget,
+  bookkeeping, re-trigger) to `apply_change_state_targets`.
+  execute_change_state 577 -> ~340 lines; the inline block's
+  `let _ = player;` borrow-end made explicit at the call site.
+  Suite: 6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
