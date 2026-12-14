@@ -214,6 +214,26 @@ impl core::str::FromStr for HeartColor {
 
 /// Canonical string→HeartColor conversion. Use `s.parse::<HeartColor>()` instead.
 pub fn parse_heart_color(s: &str) -> HeartColor {
+    // Warn on unknown spellings (D41): Heart00 is colourless and
+    // satisfies heart0 requirements, so a typo silently becomes a
+    // wildcard everywhere this is used. Corpus spellings are all in
+    // the known set (audited); the Heart00 fallback stays for
+    // compatibility.
+    let known = matches!(
+        s,
+        "heart00" | "heart01" | "heart02" | "heart03" | "heart04" | "heart05" | "heart06"
+            | "heart07" | "b_heart07" | "heart08" | "b_heart08" | "橙" | "b_all" | "draw"
+            | "score" | "all" | "orange"
+    ) || s.strip_prefix("b_").is_some_and(|rest| {
+        matches!(
+            rest,
+            "heart00" | "heart01" | "heart02" | "heart03" | "heart04" | "heart05" | "heart06"
+                | "all" | "orange" | "draw" | "score"
+        )
+    });
+    if !known {
+        log::warn!("[HEART_COLOR] unknown heart color '{s}' — treating as heart00");
+    }
     s.parse().unwrap_or(HeartColor::Heart00)
 }
 

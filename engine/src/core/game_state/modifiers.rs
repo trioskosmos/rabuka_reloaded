@@ -4,7 +4,6 @@ use super::{
 };
 #[cfg(feature = "no_std")]
 use alloc::{
-    boxed::Box,
     string::{String, ToString},
     vec::Vec,
 };
@@ -288,6 +287,8 @@ impl GameState {
 
 
     /// Grant blade to host members from constant under-card abilities. See call site.
+    /// Gated with its sole call site (host-only pass in `recalculate_constants`).
+    #[cfg(not(feature = "no_std"))]
     fn grant_under_card_constant_blades(
         &mut self,
         exp_blade: &mut HashMap<i16, i16>,
@@ -671,10 +672,16 @@ impl GameState {
         effect: &crate::card::AbilityEffect,
         entry_positions: &HashMap<i16, Option<u8>>,
     ) -> bool {
+        // Both stages checked (D41): the pre-D41 else defaulted to P2
+        // when the card was on neither stage. Callers iterate stage
+        // entries so it was unreachable, but `None` (owner fallback in
+        // the context) is the honest answer.
         let self_player = if self.player1.stage.stage.contains(&card_id) {
             Some(&self.player1)
-        } else {
+        } else if self.player2.stage.stage.contains(&card_id) {
             Some(&self.player2)
+        } else {
+            None
         };
         let mut ctx = crate::ability::condition::ConditionContext::new_with_self(self, self_player);
         // Constant abilities register regardless of the current phase — the phase gate only
@@ -1431,7 +1438,17 @@ fn commit_constant_results(
         let delta = match op_str {
             "increase" => value,
             "decrease" => value.saturating_neg(),
-            _ => value,
+            // Fail closed (D41): `set` and unknown spellings previously
+            // fell into `_ => value` — an increase. A 常時 `set` has no
+            // constant-accumulator field, so skip with a warn (cf. the
+            // live-start `set` handling in effects/required_hearts.rs).
+            other => {
+                log::warn!(
+                    "[REQ_HEARTS_CONST] unknown operation '{other}' — skipping (card={})",
+                    effect.text
+                );
+                return;
+            }
         };
         let heart_colors = effect.heart_colors_any();
         let colors: Vec<String> = heart_colors
@@ -1468,8 +1485,10 @@ fn commit_constant_results(
                     orig_op.as_deref(),
                 ) {
                     (Some(score), Some(thr), Some(op)) => {
-                        crate::ability::util::compare_with_operator(op, score, thr)
-                            .unwrap_or(true)
+                        // Fail-closed operator policy (`compare_counts`):
+                        // an unknown spelling warns + rejects instead of
+                        // the pre-D41 `unwrap_or(true)` accepting it.
+                        crate::ability::util::compare_counts(Some(op), score, thr)
                     }
                     // No printed score, or a bound the
                     // parser did not complete: accept, the
@@ -1513,10 +1532,13 @@ fn commit_constant_results(
             // inside `constant_entry_gate_met` is gone by the time
             // the accumulation half runs. Same construction as that
             // helper — `skip_phase_gate` for the same reason.
+            // Both stages checked (D41, same fix as the gate helper above).
             let self_player = if self.player1.stage.stage.contains(&card_id) {
                 Some(&self.player1)
-            } else {
+            } else if self.player2.stage.stage.contains(&card_id) {
                 Some(&self.player2)
+            } else {
+                None
             };
             let mut ctx =
                 crate::ability::condition::ConditionContext::new_with_self(self, self_player);
@@ -2017,6 +2039,8 @@ fn commit_constant_results(
     /// under-card constant blades, `commit_constant_results`, cost
     /// modifiers, success-zone constants, yell sources, delayed gains.
     /// Verbatim move; `acc`/`entries`/`entry_positions` are the caller's.
+    /// `mut acc` is only needed by the host-only under-card blade pass.
+    #[cfg_attr(feature = "no_std", allow(unused_mut))]
     fn commit_recalculated_constants(
         &mut self,
         mut acc: ConstantAccum,
@@ -3311,7 +3335,19 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             if in_place || self.locate_card(cid).is_some() {
                 continue;
             }
-            let seat = meta.and_then(|m| m.owner).unwrap_or(0);
+            let Some(seat) = meta.and_then(|m| m.owner) else {
+                // Fail closed (D41): an ownerless limbo card previously
+                // materialized into P1's waitroom (`unwrap_or(0)`) — a
+                // silent wrong-seat placement if it was the opponent's.
+                // Visible loss (stays in the revealed pool, error logged)
+                // beats silent misplacement; producers record owners via
+                // `push_revealed_card`.
+                log::error!(
+                    "[MATERIALIZE_LIMBO] ownerless limbo card {} — not materialized",
+                    cid
+                );
+                continue;
+            };
             limbo.push((seat, cid));
         }
         if !limbo.is_empty() {
@@ -3832,7 +3868,12 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                             }
                         }
                     }
-                    _ => {}
+                    _ => {
+                        log::warn!(
+                            "[SZ_RESOURCE] unknown resource '{resource}' — skipping (card={})",
+                            effect.text
+                        );
+                    }
                 }
             }
             ActionType::ModifyScore => {
@@ -3903,7 +3944,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                 );
                             }
                         }
-                        _ => {
+                        "add" => {
                             self.mods.add_score_modifier(target_id, value);
                             *self
                                 .mods
@@ -3924,6 +3965,16 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                 );
                             }
                         }
+                        other => {
+                            // Fail closed (D41): unknown ops (`remove` on
+                            // this path, typos) previously fell into the
+                            // add arm. The corpus `remove` node lives on
+                            // the live-success dispatch, not this scan.
+                            log::warn!(
+                                "[SZ_SCORE] unknown operation '{other}' — skipping (card={})",
+                                effect.text
+                            );
+                        }
                     }
                 }
             }
@@ -3934,7 +3985,16 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                     }
                 }
             }
-            _ => {}
+            _ => {
+                // Other 常時 actions on success-zone lives are handled by
+                // dedicated scans; name the skip at debug so a future
+                // unhandled action is visible in traces (D41).
+                log::debug!(
+                    "[SZ_EFFECT] unhandled success-zone action {:?} (card={})",
+                    effect.action,
+                    effect.text
+                );
+            }
         }
     }
 }

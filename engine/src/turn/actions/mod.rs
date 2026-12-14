@@ -811,6 +811,27 @@ impl super::TurnEngine {
                 | crate::ability::types::Choice::SelectPosition { allow_skip, .. } => *allow_skip,
                 _ => true,
             };
+            // D41 visibility-only: SelectHeartColor/Type,
+            // SelectAutoAbility and SelectLiveSuccess carry no
+            // allow_skip field (always mandatory), yet empty answers
+            // reach them as the decline idiom (test drain helpers and
+            // legacy callers). Failing closed here was attempted in
+            // D41 and broke 121 tests — the empty-answer/default-0
+            // handling is load-bearing legacy. Warn so the path stays
+            // visible instead of silent.
+            if empty_answer
+                && matches!(
+                    choice,
+                    crate::ability::types::Choice::SelectHeartColor { .. }
+                        | crate::ability::types::Choice::SelectHeartType { .. }
+                        | crate::ability::types::Choice::SelectAutoAbility { .. }
+                        | crate::ability::types::Choice::SelectLiveSuccess { .. }
+                )
+            {
+                log::warn!(
+                    "[CHOICE] empty answer to mandatory prompt — legacy decline/default handling applies"
+                );
+            }
             if empty_answer && !skippable {
                 let kind = match &choice {
                     crate::ability::types::Choice::SelectCard { .. } => "SelectCard",
@@ -903,10 +924,14 @@ impl super::TurnEngine {
 
         // Handle success zone replacement choices (e.g. 錯覚CROSSROADS)
         if let Some(replaced_card_id) = game_state.pending_success_replacement_card_id.take() {
-            let player_id = game_state
-                .pending_success_replacement_player_id
-                .take()
-                .unwrap_or_else(|| "player1".to_string());
+            let Some(player_id) = game_state.pending_success_replacement_player_id.take() else {
+                // Producers set card+player together; a missing player
+                // is a flow gap. The pre-D41 default literal "player1"
+                // never equalled player1.id ("p1"), silently picking P2.
+                log::error!("[SUCCESS_REPLACEMENT] replacement without player — refusing");
+                game_state.pending_success_replacement_return_to_hand = false;
+                return Err("success replacement without player".to_string());
+            };
             let result = Self::build_choice_result(&choice, card_id, card_indices, None)?;
             let filtered_indices = match &choice {
                 crate::ability::types::Choice::SelectCard {
@@ -932,10 +957,14 @@ impl super::TurnEngine {
             // concealed to the hand. Compute this BEFORE borrowing the player mutably.
             let returns_to_hand = game_state.pending_success_replacement_return_to_hand;
             game_state.pending_success_replacement_return_to_hand = false;
-            let player = if player_id == game_state.player1.id {
-                &mut game_state.player1
-            } else {
-                &mut game_state.player2
+            let player = match game_state.try_player_by_id_mut(&player_id) {
+                Some(p) => p,
+                None => {
+                    game_state.pending_success_replacement_return_to_hand = false;
+                    return Err(format!(
+                        "success replacement for unknown player '{player_id}'"
+                    ));
+                }
             };
             // Deferred placement: the card that ends up in the success zone is
             // decided below, but `can_place_card_in_zone` needs `&GameState`

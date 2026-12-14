@@ -292,7 +292,9 @@ impl AbilityResolver {
                 gs.prohibition_effects
                     .push(format!("limit_increase:{}", count));
             }
-            _ => {}
+            _ => {
+                log::warn!("[MODIFY_LIMIT] unknown operation '{operation}' — no-op");
+            }
         }
         Ok(())
     }

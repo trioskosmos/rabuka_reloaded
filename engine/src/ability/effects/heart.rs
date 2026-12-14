@@ -15,7 +15,7 @@ use crate::game_state::GameState;
 
 #[cfg(feature = "no_std")]
 use alloc::{
-    string::{String, ToString},
+    string::ToString,
     vec::Vec,
 };
 
@@ -160,7 +160,17 @@ impl AbilityResolver {
             }
             other => other,
         };
-        let ht = resolved_heart_type.unwrap_or("heart00").to_string();
+        let Some(resolved_heart_type) = resolved_heart_type else {
+            // `selected` with no recorded choice (or no heart type at
+            // all): applying heart00 would silently recolour the
+            // target colourless. Corpus flows record the choice; a
+            // miss here is a parser/flow gap (D41).
+            log::warn!(
+                "[SET_HEART_TYPE] no resolvable heart type (heart_type={heart_type:?}) — skipping"
+            );
+            return;
+        };
+        let ht = resolved_heart_type.to_string();
         gs.push_rule_log_fmt(format_args!(
             "{} {}: [[log_set_heart_type:type={}]]",
             pp, act_name, ht
@@ -236,6 +246,7 @@ impl AbilityResolver {
             .or(self.session.activating_card_id)
             .unwrap_or(-1);
         if member_card == -1 {
+            log::warn!("[SET_HEART_COPY] no member card — skipping");
             return;
         }
         let pp = self.player_prefix(gs);
@@ -262,6 +273,10 @@ impl AbilityResolver {
             }
         };
         let Some(source) = source_card else {
+            log::warn!(
+                "[SET_HEART_COPY] no source card under member {} — skipping",
+                member_card
+            );
             return;
         };
         gs.push_rule_log_fmt(format_args!(

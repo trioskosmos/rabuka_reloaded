@@ -264,7 +264,14 @@ impl GameState {
                 let threshold = dc
                     .base_reference
                     .as_deref()
-                    .and_then(|s| s.parse::<u8>().ok())
+                    .map(|s| {
+                        s.parse::<u8>().unwrap_or_else(|_| {
+                            log::warn!(
+                                "[DYN_COUNT] waitroom_count_below_base: unparseable base_reference '{s}' — counting 0"
+                            );
+                            0
+                        })
+                    })
                     .unwrap_or(0);
                 let player = self.resolve_target_player("self");
                 threshold.saturating_sub(player.waitroom.cards.len().u8_count())
@@ -292,7 +299,14 @@ impl GameState {
                 let threshold = dc
                     .base_reference
                     .as_deref()
-                    .and_then(|s| s.parse::<u8>().ok())
+                    .map(|s| {
+                        s.parse::<u8>().unwrap_or_else(|_| {
+                            log::warn!(
+                                "[DYN_COUNT] hand_size_below_base: unparseable base_reference '{s}' — counting 0"
+                            );
+                            0
+                        })
+                    })
                     .unwrap_or(0);
                 let player = self.resolve_target_player("self");
                 threshold.saturating_sub(player.hand.cards.len().u8_count())

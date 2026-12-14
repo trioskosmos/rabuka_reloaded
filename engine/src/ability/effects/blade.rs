@@ -46,10 +46,16 @@ impl AbilityResolver {
             "yellow" | "黄ブレード" => Some(crate::card::BladeColor::Yellow),
             "purple" | "紫ブレード" => Some(crate::card::BladeColor::Purple),
             _ => {
-                log::debug!("[set_blade_type] Unknown blade type: {:?}", bt);
+                log::warn!("[SET_BLADE_TYPE] unknown blade type: {:?}", bt);
                 None
             }
         });
+        if blade_type.is_some() && blade_color.is_none() {
+            // Unrecognized type (D41): the loop below would still push
+            // per-card temporary expiries (and the rule log above claims
+            // a set happened) while applying no colour. Skip entirely.
+            return;
+        }
         let mut stage_card_ids: Vec<(i16, String)> = {
             let player = gs.resolve_target_player(target);
             (0..3)
@@ -210,13 +216,24 @@ impl AbilityResolver {
         }
         if let Some(pos) = effect.position_any() {
             if let Some(p) = pos.get_position() {
-                if let Some(stage_idx) = util::stage_position_index(p) {
-                    let player = gs.resolve_target_player(target);
-                    let expected = player.stage.stage[stage_idx];
-                    if expected == -1 {
+                match util::stage_position_index(p) {
+                    Some(stage_idx) => {
+                        let player = gs.resolve_target_player(target);
+                        let expected = player.stage.stage[stage_idx];
+                        if expected == -1 {
+                            stage_cards.clear();
+                        } else {
+                            stage_cards.retain(|cid| *cid == expected);
+                        }
+                    }
+                    None => {
+                        // Specified-but-unrecognized position (D41):
+                        // previously the filter was skipped entirely and
+                        // the set applied to EVERY stage card.
+                        log::warn!(
+                            "[SET_BLADE_COUNT] unknown position '{p}' — no targets"
+                        );
                         stage_cards.clear();
-                    } else {
-                        stage_cards.retain(|cid| *cid == expected);
                     }
                 }
             }

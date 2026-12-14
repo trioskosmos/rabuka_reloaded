@@ -159,13 +159,24 @@ impl GameState {
             "gain_surplus_heart" => {
                 if let Some(ref data) = effect.effect_data {
                     if let Some(old) = data.old_value() {
-                        let is_p1 = data.is_p1().unwrap_or(true);
-                        if is_p1 {
-                            self.self_live_surplus_count = old;
-                        } else {
-                            self.opponent_live_surplus_count = old;
+                        // The producing variant always sets is_p1; a
+                        // missing flag previously restored to P1 by
+                        // default (D41). Skip + warn instead.
+                        match data.is_p1() {
+                            Some(true) => {
+                                self.self_live_surplus_count = old;
+                                log::debug!("Restored surplus count (is_p1=true) to {}", old);
+                            }
+                            Some(false) => {
+                                self.opponent_live_surplus_count = old;
+                                log::debug!("Restored surplus count (is_p1=false) to {}", old);
+                            }
+                            None => {
+                                log::warn!(
+                                    "[SURPLUS_REVERT] gain_surplus_heart data without is_p1 — restore skipped"
+                                );
+                            }
                         }
-                        log::debug!("Restored surplus count (is_p1={}) to {}", is_p1, old);
                     }
                 }
             }

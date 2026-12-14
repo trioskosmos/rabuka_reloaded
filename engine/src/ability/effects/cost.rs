@@ -353,7 +353,7 @@ impl AbilityResolver {
             "subtract" => -(value as i16),
             "set" => value as i16,
             _ => {
-                log::debug!("Unknown operation: {}", operation);
+                log::warn!("[MODIFY_COST] unknown operation '{operation}' — no-op");
                 return;
             }
         };

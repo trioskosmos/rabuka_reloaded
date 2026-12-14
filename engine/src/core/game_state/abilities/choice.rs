@@ -1,6 +1,5 @@
-#[cfg(feature = "no_std")]
-use alloc::{string::ToString, vec::Vec};
 use crate::core::game_state::GameState;
+#[cfg(not(feature = "no_std"))]
 use crate::ability::enums::Zone;
 impl GameState {
     pub fn get_pending_choice(&self) -> Option<&crate::ability::types::Choice> {
@@ -235,6 +234,19 @@ impl GameState {
                             card_ids
                         } else {
                             let card_db = &self.card_database;
+                            // Frontend-only filter (execution-side
+                            // SelectionFilter re-validates). Unknown
+                            // type spellings warn once here instead of
+                            // silently passing every candidate (D41);
+                            // "card" is a legitimate corpus spelling
+                            // (any type) and stays unfiltered.
+                            if let Some(ct) = card_type.as_deref() {
+                                if !matches!(ct, "member_card" | "live_card" | "energy_card" | "card") {
+                                    log::warn!(
+                                        "[CHOICE_FRONTEND] unknown card_type '{ct}' — candidates unfiltered by type"
+                                    );
+                                }
+                            }
                             card_ids
                                 .into_iter()
                                 .filter(|&cid| {

@@ -454,7 +454,10 @@ impl AbilityResolver {
             "increase" => value as i16,
             "decrease" => -(value as i16),
             _ => {
-                log::debug!("Unknown operation: {}", operation);
+                // Void signature (siblings at :280/:397 Err); warn is
+                // the visible ceiling here (D41). Corpus: 0
+                // modify_required_hearts_success nodes.
+                log::warn!("[REQ_HEARTS_SUCCESS] unknown operation '{operation}' — no-op");
                 return;
             }
         };

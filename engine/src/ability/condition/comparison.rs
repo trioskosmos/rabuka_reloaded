@@ -196,13 +196,14 @@ impl<'a> ConditionContext<'a> {
         let cards: Vec<i16> = match Zone::from_str(location) {
             Some(Zone::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
             Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
-            _ => player
-                .success_live_card_zone
-                .cards
-                .iter()
-                .chain(player.live_card_zone.cards.iter())
-                .copied()
-                .collect(),
+            _ => {
+                // Fail closed (D41): an unknown/missing location
+                // previously scanned BOTH live zones, widening the
+                // value pool. The sole corpus node uses
+                // success_live_card_zone (audited).
+                log::warn!("[BOTH_COND] unknown location '{location}' — failing closed");
+                return false;
+            }
         };
         values.iter().all(|&val| {
             cards.iter().any(|&cid| {

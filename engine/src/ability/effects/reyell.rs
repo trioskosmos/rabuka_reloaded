@@ -18,7 +18,7 @@ use crate::game_state::GameState;
 
 #[cfg(feature = "no_std")]
 use alloc::{
-    string::{String, ToString},
+    string::ToString,
     vec::Vec,
 };
 
@@ -376,7 +376,7 @@ impl AbilityResolver {
         match operation {
             "add" => gs.add_yell_count_modifier(slot, count as i32),
             "subtract" => gs.add_yell_count_modifier(slot, -(count as i32)),
-            other => log::debug!("Unknown yell-count operation: {}", other),
+            other => log::warn!("[YELL_COUNT] unknown operation '{other}' — no-op"),
         }
     }
 }

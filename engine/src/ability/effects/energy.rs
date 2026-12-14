@@ -71,6 +71,16 @@ pub(crate) fn execute_energy_state_change(
         card_type_filter: Option<&str>,
         group_filter: Option<&str>,
     ) -> Result<(), String> {
+        // Validate at entry (D41): anything but wait/active previously
+        // ran the selection/prompt machinery treating it as "wait",
+        // then no-op'd in the final match. Corpus values are
+        // wait×125 / active×65 only (audited).
+        if state_change != "wait" && state_change != "active" {
+            log::warn!(
+                "[ENERGY_STATE] unknown state_change '{state_change}' — no-op"
+            );
+            return Ok(());
+        }
         let card_db = self.card_db();
         let exclude_self_id = if effect.exclude_self_any().unwrap_or(false) {
             gs.activating_card
