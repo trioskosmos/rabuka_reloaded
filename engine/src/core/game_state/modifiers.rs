@@ -1201,6 +1201,9 @@ fn commit_constant_results(
                 crate::ability::enums::ActionType::Sequential => {
                     self.accumulate_sequential_constant(acc, card_id, effect);
                 }
+                crate::ability::enums::ActionType::SetBladeCount => {
+                    self.accumulate_set_blade_count_constant(acc, card_id, effect);
+                }
                 _ => {}
             }
     }
@@ -1208,6 +1211,46 @@ fn commit_constant_results(
     /// E3 per-arm split: the `ModifyScore` arm of `accumulate_constant_entry`,
     /// verbatim (dedented). `live_total` routes to the per-player accumulator;
     /// `success_zone_score_ref` only re-prices other effects' reads.
+    /// E3 per-arm split: the `SetBladeCount` arm of `accumulate_constant_entry`.
+    ///
+    /// 「…がいるかぎり、このメンバーがブレードの数はNつになる」
+    /// (PL!HS-PR-044-PR): a 常時 set-to-N for THIS member. Modelled as the
+    /// additive delta (N - printed blade) through the same exp_blade commit
+    /// diff as gain grants, so when the condition stops holding exactly
+    /// this delta is removed. (A true ModifierEntry.set would need its own
+    /// commit diff; with no other set-blade source on a member the totals
+    /// agree, and a stacked additive grant still stacks on top.)
+    fn accumulate_set_blade_count_constant(
+        &mut self,
+        acc: &mut ConstantAccum,
+        card_id: i16,
+        effect: &crate::card::AbilityEffect,
+    ) {
+        let value: i16 = i16::from(effect.value_any().unwrap_or(effect.count_or(0)));
+        let printed: i16 = self
+            .card_database
+            .get_card(card_id)
+            .map(|c| i16::from(c.blade))
+            .unwrap_or(0);
+        let delta = value.saturating_sub(printed);
+        log::debug!(
+            "[CONSTANT_SET_BLADE] card={} printed={} set_to={} delta={}",
+            card_id,
+            printed,
+            value,
+            delta
+        );
+        *acc.exp_blade.entry(card_id).or_insert(0) += delta;
+        acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+            card_id,
+            ui_text(&effect.text),
+            card_id,
+            delta,
+            None,
+            ui_kind("blade"),
+        ));
+    }
+
     fn accumulate_modify_score_constant(
         &mut self,
         acc: &mut ConstantAccum,

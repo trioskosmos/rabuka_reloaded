@@ -279,6 +279,7 @@ from parser_corpus import (
 from parser_front import (
     _CONDITION_FRONT_PRIORITY,
     _try_activate_named_then_wait,
+    _try_blade_count_set_duration,
     _try_cost_qualified_stage_existence,
     _try_discard_hand_reactivate_optional,
     _try_discard_hand_recover_self_optional,
@@ -1965,6 +1966,10 @@ _EFFECT_FRONT_PRIORITY = [
     # Ahead of the generic conditional: the offer is an ACTION, so the generic
     # handler turns it into a gate and the consequence stops depending on it.
     EffectPattern(action="custom", handler=_try_optional_state_change_consequence),
+    # かぎり-gated blade-count set (PL!HS-PR-044-PR): the generic duration
+    # handler would claim the sentence and degrade it to `custom` (nested
+    # parse_action cannot reach the band-4000 blade-count-set singleton).
+    EffectPattern(action="custom", handler=_try_blade_count_set_duration),
 ]
 
 # Band 4000: singleton rules after the structural table.

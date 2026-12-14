@@ -1364,3 +1364,35 @@ def _try_discard_hand_reactivate_optional(text):
     )
     node["conditional"] = True
     return node
+
+
+def _try_blade_count_set_duration(text):
+    """「…がいるかぎり、このメンバーが{{icon_blade...}}の数はNつになる」
+    (PL!HS-PR-044-PR): a 常時 blade-count SET gated by a かぎり clause.
+
+    The generic かぎり duration handler (_try_duration_effect, band 3000)
+    claims this sentence before the blade-count-set singleton (band 4000)
+    can run, and its nested parse_action cannot reach EffectPattern rules,
+    so the whole ability degraded to `custom`. Claim it here (front band)
+    as a plain set_blade_count carrying the かぎり condition; the engine's
+    constants path re-evaluates it while the condition holds. The guard
+    requires BOTH halves, so ordinary かぎり durations are untouched.
+    """
+    if "かぎり" not in text:
+        return None
+    plain = re.sub(r"\{\{[^|]+\|([^}]+)\}\}", r"\1", re.sub(r"\s+", "", text))
+    m = re.search(r"ブレードの数[はが](\d+)つになる", plain)
+    if not m:
+        return None
+    cond_text = text.split("かぎり", 1)[0].strip() + "かぎり"
+    cond = parse_condition(cond_text)
+    if not _is_real_condition(cond):
+        return None
+    return {
+        "text": text,
+        "action": "set_blade_count",
+        "count": as_int(m.group(1)),
+        "condition": cond,
+        "duration": "as_long_as",
+        "conditional": True,
+    }

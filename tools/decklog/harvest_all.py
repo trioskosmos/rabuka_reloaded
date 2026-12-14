@@ -81,11 +81,18 @@ class Session:
     possible at all.
     """
 
-    def __init__(self, pw):
+    def __init__(self, pw, headed=False):
         self.pw = pw
+        self.headed = headed
         self.ctx = None
         self.page = None
         self.reqs = 0
+        # Playwright's sync API is not thread-safe: phase_codes resolves a
+        # page's decks through a ThreadPoolExecutor sharing this one page.
+        # Serialise the evaluate calls (detail latency is ~100ms, so the
+        # pool gains nothing anyway) instead of racing the driver.
+        import threading
+        self._lock = threading.Lock()
         self.open_context()
 
     def _goto_search(self):
@@ -99,11 +106,19 @@ class Session:
     def open_context(self):
         self.close()
         self.ctx = self.pw.chromium.launch_persistent_context(
-            user_data_dir=str(PROFILE), headless=True, user_agent=UA,
+            user_data_dir=str(PROFILE), headless=not self.headed, user_agent=UA,
             args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
         )
         self.ctx.set_default_timeout(45000)
         self.page = self.ctx.new_page()
+        # Headed persistent contexts start with a default page too; close
+        # extras so there is exactly one visible window to log into.
+        for extra in list(self.ctx.pages):
+            if extra is not self.page:
+                try:
+                    extra.close()
+                except Exception:
+                    pass
         self._goto_search()
 
     def close(self):
@@ -132,6 +147,10 @@ class Session:
             self.open_context()
 
     def post(self, path, body=None):
+        with self._lock:
+            return self._post_locked(path, body)
+
+    def _post_locked(self, path, body=None):
         for attempt in range(3):
             try:
                 res = self.page.evaluate(
@@ -158,9 +177,33 @@ class Session:
 
     def logged_in(self):
         try:
-            return "is_logined" in self.page.content()
+            if "is_logined" in self.page.content():
+                return True
+        except Exception:
+            pass
+        # Mid-login the page sits on the Bushiroad account origin. Probing
+        # from there is useless (CORS) and destructive: post() recycles the
+        # page on fetch errors, closing the human's login flow. Never touch
+        # the page while it is off the decklog origin.
+        try:
+            if not self.page.url.startswith("https://decklog.bushiroad.com"):
+                return False
         except Exception:
             return False
+        # Functional probe with a FRESH enc from this session's own search:
+        # /detail/{enc} returns [] anonymously and the deck dict once the
+        # DeckLog session is established (after the /title auth exchange).
+        # A stored enc from search_meta.jsonl is not a valid probe - old
+        # decks return [] even fully logged in (measured 2026-12-15).
+        try:
+            probe = self.post("/recipesearch/1", {"param": build_param()})
+            items = (probe or {}).get("list") or []
+            if not items or not items[0].get("enc"):
+                return False
+            detail = self.post(f"/detail/{items[0]['enc']}")
+        except Exception:
+            return False
+        return isinstance(detail, dict) and bool(detail.get("deck_id"))
 
 
 def phase_codes(args):
@@ -178,10 +221,113 @@ def phase_codes(args):
 
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
-        s = Session(pw)
+        s = Session(pw, headed=args.headed)
         if not s.logged_in():
-            raise SystemExit(
-                "not logged in. Run: python tools/decklog/login.py  (one time)")
+            if not args.headed:
+                raise SystemExit(
+                    "not logged in. Run: python tools/decklog/login.py  (one time)")
+            # Bushiroad's session cookie does not survive a browser restart
+            # (measured: headed login detects, clean close, headless relaunch
+            # is anonymous again), so login and code resolution must happen
+            # in ONE browser session. In headed mode, wait in this window.
+            print("not logged in - waiting for login in the open window "
+                  "(up to 30 min)...", flush=True)
+            for attempt in range(360):
+                time.sleep(5)
+                # DeckLog login IS Bushi-Navi SSO, two buttons deep:
+                # decklog top-nav ブシナビログイン -> bushi-navi top ->
+                # a.hll-login (ログイン, top-right; href only appears after
+                # hydration, first click lands /home, second goes /login).
+                # Press both automatically; with a remembered cookie the
+                # round-trip completes alone, otherwise the human types
+                # credentials on the form the clicks land on. Off-origin,
+                # logged_in() leaves the page untouched until the flow
+                # returns to decklog.
+                try:
+                    if attempt == 0 and s.page.url.startswith(
+                            "https://decklog.bushiroad.com"):
+                        s.page.locator(
+                            "a.nav-link[href='https://www.bushi-navi.com']"
+                        ).first.click(timeout=10000)
+                        print("  pressed DeckLog Bushi-Navi login link", flush=True)
+                    elif attempt % 6 == 0 \
+                            and s.page.url.rstrip("/").endswith("/login"):
+                        # Press the form's own ログイン submit button as soon
+                        # as both fields hold values (autofill or typed).
+                        filled = s.page.evaluate(
+                            """() => {
+                                const m = document.querySelector('#mail');
+                                const p = document.querySelector('#pass');
+                                return !!(m && p && m.value.length > 0 &&
+                                          p.value.length > 0);
+                            }""")
+                        if filled:
+                            s.page.locator("button.blue-btn-01").first.click(timeout=3000)
+                            print("  pressed login submit button", flush=True)
+                    elif attempt % 6 == 0 and "bushi-navi.com" in s.page.url \
+                            and not s.page.url.rstrip("/").endswith("/login"):
+                        # Never click on /login itself: that page holds the
+                        # credential form, and re-clicking its header login
+                        # link would reload it and wipe typed input.
+                        # a.hll-login reads ログイン logged-out and ログアウト
+                        # logged-in; clicking the latter logs the human out.
+                        # Check the label first - if already logged in,
+                        # return to DeckLog to mint the DeckLog session.
+                        hll_text = s.page.evaluate(
+                            """() => {
+                                const el = [...document.querySelectorAll('a.hll-login')]
+                                  .find(e => e.getBoundingClientRect().width > 0);
+                                return el ? el.textContent.trim() : null;
+                            }""")
+                        if hll_text == "ログアウト":
+                            # Logged in on Bushi-Navi (localStorage token).
+                            # The DeckLog API session is minted by opening
+                            # DeckLog via Bushi-Navi's header link (new tab
+                            # at /title, whose deckrecipe_authkey + /auth/
+                            # redirect establishes it) - a plain goto to
+                            # DeckLog search skips that exchange and the
+                            # API keeps returning [] (measured).
+                            print("  Bushi-Navi logged in - opening DeckLog "
+                                  "via header link", flush=True)
+                            idx = s.page.evaluate(
+                                """() => {
+                                    const els = [...document.querySelectorAll(
+                                        'header a, header button, nav a, nav button')]
+                                      .filter(e => e.getBoundingClientRect().width > 0);
+                                    return els.findIndex(
+                                      e => (e.textContent || '').trim() === 'デッキログ');
+                                }""")
+                            if idx >= 0:
+                                try:
+                                    with s.ctx.expect_page(timeout=8000) as newp:
+                                        s.page.locator(
+                                            "header a, header button, nav a, nav button"
+                                        ).filter(visible=True).nth(idx).click(timeout=10000)
+                                    tp = newp.value
+                                    tp.wait_for_load_state(
+                                        "domcontentloaded", timeout=20000)
+                                    tp.wait_for_timeout(5000)
+                                    tp.close()
+                                except Exception:
+                                    pass
+                            s.page.goto(
+                                "https://decklog.bushiroad.com/search?c=11",
+                                wait_until="domcontentloaded", timeout=60000)
+                        elif hll_text == "ログイン":
+                            s.page.locator("a.hll-login").first.click(timeout=3000)
+                            print(f"  pressed Bushi-Navi login button "
+                                  f"(url={s.page.url[:70]})", flush=True)
+                except Exception:
+                    pass
+                if s.logged_in():
+                    print("login detected - continuing in this session", flush=True)
+                    break
+                if attempt % 6 == 5:
+                    print(f"  still waiting for login "
+                          f"({(attempt + 1) * 5 // 60} min) "
+                          f"url={s.page.url[:80]}", flush=True)
+            else:
+                raise SystemExit("login timed out after 30 min")
 
         probe = s.post(f"/recipesearch/1", {"param": build_param()})
         if not probe:
@@ -203,9 +349,37 @@ def phase_codes(args):
         cf = CODES.open("a", encoding="utf-8")
         mf = META.open("a", encoding="utf-8")
 
-        def resolve(item):
-            d = s.post(f"/detail/{item['enc']}")
-            return item, (d or {}).get("deck_id"), d
+        def resolve_page(items):
+            # One evaluate for the whole page: 10 parallel fetches in the
+            # browser. Serial per-item posts measured ~14s/page; pool
+            # workers are impossible (Playwright greenlet thread affinity).
+            encs = [it.get("enc") for it in items]
+            s.reqs += len(encs)
+            try:
+                texts = s.page.evaluate(
+                    """async (encs) => Promise.all(encs.map(async (enc) => {
+                        try {
+                          const r = await fetch(
+                            'https://decklog.bushiroad.com/system/app/api/detail/' + enc,
+                            {method: 'POST', credentials: 'include'});
+                          return await r.text();
+                        } catch (e) { return null; }
+                    }))""",
+                    encs)
+            except Exception:
+                texts = []
+            out = []
+            for item, text in zip(items, texts or []):
+                code = None
+                if text and text != "[]":
+                    try:
+                        code = (json.loads(text) or {}).get("deck_id")
+                    except Exception:
+                        code = None
+                out.append((item, code, None))
+            while len(out) < len(items):
+                out.append((items[len(out)], None, None))
+            return out
 
         page = start_page
         added = 0
@@ -219,8 +393,11 @@ def phase_codes(args):
                     continue
 
                 added_this_page = 0
-                with ThreadPoolExecutor(max_workers=args.detail_concurrency) as pool:
-                    for item, code, _ in pool.map(resolve, items):
+                # Serial on this thread: Playwright's sync API has greenlet
+                # thread affinity, so s.post from ThreadPoolExecutor workers
+                # raises "Cannot switch to a different thread" (measured).
+                # --detail-concurrency is therefore ignored for resolve.
+                for item, code, _ in resolve_page(items):
                         if not code or code in have:
                             continue
                         have.add(code)
@@ -244,15 +421,19 @@ def phase_codes(args):
                     print(f"  page {page}/{pages}  codes={len(have)} (+{added})  "
                           f"reqs={s.reqs}")
 
-                # Once three consecutive newest-first pages contain only known
-                # codes, we have caught up with the existing harvest.
-                if added_this_page == 0:
+                # Stop after three consecutive all-known pages, but only
+                # once this run has added something. All-known pages before
+                # the first addition are the tail of a partial prior run
+                # already appended to codes.txt - counting them stops a
+                # resumed run at page 3 (measured). A fully caught-up
+                # corpus never enters the loop (len(have) == total).
+                if added_this_page > 0:
+                    consecutive_known = 0
+                elif added > 0:
                     consecutive_known += 1
                     if consecutive_known >= 3:
                         print(f"reached already-harvested region at page {page}; stopping")
                         break
-                else:
-                    consecutive_known = 0
 
                 page += 1
                 if page % RECYCLE_EVERY == 0:
@@ -344,6 +525,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-codes", action="store_true")
     ap.add_argument("--skip-cards", action="store_true")
+    ap.add_argument("--headed", action="store_true",
+                    help="open a visible window and wait for a human login in it "
+                         "(the session cookie does not survive a restart)")
     ap.add_argument("--max-codes", type=int, default=0)
     ap.add_argument("--detail-concurrency", type=int, default=DETAIL_CONCURRENCY)
     ap.add_argument("--workers", type=int, default=8)

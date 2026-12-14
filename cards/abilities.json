@@ -1,16 +1,16 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-14T20:53:55.753468",
+  "generated_at": "2026-12-15T04:04:13.364393",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "94b5eaf3",
+  "engine_commit": "caedf7aa",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
-    "total_cards": 2998,
-    "cards_with_abilities": 1907,
-    "total_abilities": 2459,
-    "unique_abilities": 1142
+    "total_cards": 3008,
+    "cards_with_abilities": 1909,
+    "total_abilities": 2461,
+    "unique_abilities": 1143
   },
   "unique_abilities": [
     {
@@ -19129,6 +19129,45 @@
       }
     },
     {
+      "full_text": "{{live_start.png|ライブ開始時}}控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 2,
+      "cards": [
+        "PL!N-PR-037-PR | 近江彼方 (ab#0)",
+        "PL!HS-PR-043-PR | 桂城 泉 (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい",
+        "source": "discard",
+        "destination": "deck_bottom",
+        "count": 2,
+        "card_type": "member_card",
+        "optional": true,
+        "placement_order": "any_order",
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+        "condition": {
+          "text": "これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合",
+          "location": "deck",
+          "card_type": "member_card",
+          "count": 12,
+          "operator": ">=",
+          "type": "location_condition",
+          "aggregate": "total",
+          "target": "self"
+        },
+        "action": "gain_resource",
+        "resource": "blade",
+        "count": 3,
+        "duration": "live_end"
+      }
+    },
+    {
       "full_text": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggerless_text": "このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "card_count": 2,
@@ -37885,44 +37924,6 @@
       }
     },
     {
-      "full_text": "{{live_start.png|ライブ開始時}}控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-      "triggerless_text": "控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-      "card_count": 1,
-      "cards": [
-        "PL!N-PR-037-PR | 近江彼方 (ab#0)"
-      ],
-      "triggers": "ライブ開始時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": {
-        "text": "控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい",
-        "source": "discard",
-        "destination": "deck_bottom",
-        "count": 2,
-        "card_type": "member_card",
-        "optional": true,
-        "placement_order": "any_order",
-        "action": "move_cards"
-      },
-      "effect": {
-        "text": "これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
-        "condition": {
-          "text": "これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合",
-          "location": "deck",
-          "card_type": "member_card",
-          "count": 12,
-          "operator": ">=",
-          "type": "location_condition",
-          "aggregate": "total",
-          "target": "self"
-        },
-        "action": "gain_resource",
-        "resource": "blade",
-        "count": 3,
-        "duration": "live_end"
-      }
-    },
-    {
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『虹ヶ咲』のメンバーが持つ{{heart_01.png|heart01}}、{{heart_04.png|heart04}}、{{heart_05.png|heart05}}、{{heart_02.png|heart02}}、{{heart_03.png|heart03}}、{{heart_06.png|heart06}}のうち1色につき、このカードのスコアを＋１する。",
       "triggerless_text": "自分のステージにいる『虹ヶ咲』のメンバーが持つ{{heart_01.png|heart01}}、{{heart_04.png|heart04}}、{{heart_05.png|heart05}}、{{heart_02.png|heart02}}、{{heart_03.png|heart03}}、{{heart_06.png|heart06}}のうち1色につき、このカードのスコアを＋１する。",
       "card_count": 1,
@@ -48118,6 +48119,38 @@
           "対戦相手のカードの効果でも発動する。"
         ],
         "fires_on_opponent_effects": true
+      }
+    },
+    {
+      "full_text": "{{jyouji.png|常時}}自分のステージにコスト13以上のメンバーがいるかぎり、このメンバーが元々持つ{{icon_blade.png|ブレード}}の数は3つになる。",
+      "triggerless_text": "自分のステージにコスト13以上のメンバーがいるかぎり、このメンバーが元々持つ{{icon_blade.png|ブレード}}の数は3つになる。",
+      "card_count": 1,
+      "cards": [
+        "PL!HS-PR-044-PR | 徒町小鈴 (ab#0)"
+      ],
+      "triggers": "常時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにコスト13以上のメンバーがいるかぎり、このメンバーが元々持つ{{icon_blade.png|ブレード}}の数は3つになる",
+        "action": "set_blade_count",
+        "count": 3,
+        "condition": {
+          "text": "自分のステージにコスト13以上のメンバーがいるかぎり",
+          "target": "self",
+          "location": "stage",
+          "card_type": "member_card",
+          "count": 13,
+          "operator": ">=",
+          "comparison_type": "cost",
+          "cost_limit": 13,
+          "cost_limit_operator": ">=",
+          "type": "comparison_condition"
+        },
+        "duration": "as_long_as",
+        "conditional": true,
+        "original_value": true
       }
     }
   ],

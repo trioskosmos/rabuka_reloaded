@@ -28,10 +28,22 @@ def main():
     with sync_playwright() as pw:
         ctx = pw.chromium.launch_persistent_context(
             user_data_dir=str(PROFILE),
-            headless=False,
+            headless=False, user_agent=UA,
             args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
         )
+        # Single-window on purpose: a persistent context starts with a
+        # default page, and every extra new_page() is another visible
+        # window a human can log into while the driver's `page` stays
+        # anonymous. One window, one page - the human logs in there, and
+        # the probe runs on that same page whenever it is on the decklog
+        # origin (mid-login it is off-origin and the probe just waits).
         page = ctx.new_page()
+        for extra in list(ctx.pages):
+            if extra is not page:
+                try:
+                    extra.close()
+                except Exception:
+                    pass
         page.goto("https://decklog.bushiroad.com/search?c=11",
                   wait_until="domcontentloaded", timeout=60000)
         # Functional fallback for the "is_logined" DOM check: /detail/{enc}
@@ -50,39 +62,70 @@ def main():
                     known_enc = row["enc"]
                     break
 
-        def detail_resolves():
-            if not known_enc:
-                return False
+        def detail_raw():
+            # Fresh-enc probe: take enc[0] from this session's own search,
+            # then /detail/ it (POST, credentials include, no body - the
+            # proven browser-console shape). A stored enc from an old
+            # harvest returns [] even fully logged in (measured), so it
+            # must never be used as the login probe.
+            if not page.url.startswith("https://decklog.bushiroad.com"):
+                return None
             try:
-                res = page.evaluate(
-                    """async (enc) => {
+                return page.evaluate(
+                    """async () => {
+                        const param = {content: '11', deck_param1: '', deck_param2: '',
+                          keyword: '', keyword_or: '', keyword_not: '', user_title: '',
+                          deckcode: '', exact_match: 0, search_main_deck: 0,
+                          exclude_error: 1, order: 'date'};
+                        const sr = await fetch(
+                          'https://decklog.bushiroad.com/system/app/api/recipesearch/1',
+                          {method: 'POST', credentials: 'include',
+                           headers: {'Content-Type': 'application/json'},
+                           body: JSON.stringify({param})});
+                        const sj = await sr.json();
+                        const enc = sj && sj.list && sj.list[0] && sj.list[0].enc;
+                        if (!enc) return null;
                         const r = await fetch(
                           'https://decklog.bushiroad.com/system/app/api/detail/' + enc,
-                          {method: 'POST', credentials: 'include',
-                           headers: {'X-Requested-With': 'XMLHttpRequest'}});
+                          {method: 'POST', credentials: 'include'});
                         return await r.text();
                     }""",
-                    known_enc,
                 )
-                data = json.loads(res) if res else None
-                return isinstance(data, dict) and bool(data.get("deck_id"))
+            except Exception:
+                return None
+
+        def detail_resolves(raw=None):
+            if raw is None:
+                raw = detail_raw()
+            try:
+                data = json.loads(raw) if raw else None
             except Exception:
                 return False
+            return isinstance(data, dict) and bool(data.get("deck_id"))
 
         try:
-            print("waiting as long as it takes - log in whenever you are ready")
-            for i in range(900):
+            print("waiting as long as it takes - log in whenever you are ready", flush=True)
+            last_url = None
+            for i in range(1800):
                 page.wait_for_timeout(2000)
                 try:
-                    if "is_logined" in page.content() or (
-                            i % 3 == 2 and detail_resolves()):
-                        print("\nsession detected - closing the window")
+                    raw = detail_raw() if i % 3 == 2 else None
+                    if page.url.startswith("https://decklog.bushiroad.com") and (
+                            "is_logined" in page.content() or detail_resolves(raw)):
+                        print("\nsession detected - closing the window", flush=True)
                         ctx.close()
                         return 0
+                    if i % 15 == 14:
+                        snippet = (raw or "")[:100].replace("\n", " ")
+                        print(f"  [{(i + 1) * 2}s] url={page.url[:70]} detail={snippet!r}",
+                              flush=True)
+                    if page.url != last_url:
+                        last_url = page.url
+                        print(f"  url -> {page.url[:90]}", flush=True)
                 except Exception:
                     pass
                 if i % 30 == 29:
-                    print(f"  still waiting ({(i + 1) * 2 // 60} min)")
+                    print(f"  still waiting ({(i + 1) * 2 // 60} min)", flush=True)
             print("still no login; leaving the window open anyway")
             return 1
         except KeyboardInterrupt:

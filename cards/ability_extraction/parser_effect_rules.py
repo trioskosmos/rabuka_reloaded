@@ -874,7 +874,7 @@ _EFFECT_BLADE_EQUAL_GAIN = EffectPattern(
 )
 _EFFECT_BLADE_COUNT_SET = EffectPattern(
     condition=lambda t: re.search(
-        r"ブレードの数は(\d+)つになる",
+        r"ブレードの数[はが](\d+)つになる",
         re.sub(r"\{\{[^|]+\|([^}]+)\}\}", r"\1", re.sub(r"\s+", "", t)),
     )
     is not None,

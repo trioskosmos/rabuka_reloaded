@@ -112240,5 +112240,208 @@
         "name": "幻日のヨハネ"
       }
     ]
+  },
+  "PL!-PR-028-PR＋": {
+    "card_no": "PL!-PR-028-PR＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!-PR-028-PR2.png",
+    "name": "南 ことり",
+    "name_key": "南ことり",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！",
+    "rare": "PR+",
+    "unit": "Printemps",
+    "faq": [],
+    "_img": "img/cards/PR/PL!-PR-028-PR2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!-PR-028-PR＋",
+        "name": "南 ことり"
+      }
+    ]
+  },
+  "PL!HS-PR-043-PR": {
+    "card_no": "PL!HS-PR-043-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!HS-PR-043-PR.png",
+    "name": "桂城 泉",
+    "name_key": "桂城泉",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！蓮ノ空女学院スクールアイドルクラブ",
+    "rare": "PR",
+    "unit": "Edel Note",
+    "cost": 7,
+    "base_heart": {
+      "heart03": 1,
+      "heart06": 1
+    },
+    "blade": 2,
+    "ability": "{{live_start.png|ライブ開始時}}控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!HS-PR-043-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!HS-PR-043-PR",
+        "name": "桂城 泉"
+      }
+    ]
+  },
+  "PL!HS-PR-044-PR": {
+    "card_no": "PL!HS-PR-044-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!HS-PR-044-PR.png",
+    "name": "徒町小鈴",
+    "name_key": "徒町小鈴",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！蓮ノ空女学院スクールアイドルクラブ",
+    "rare": "PR",
+    "unit": "DOLLCHESTRA",
+    "cost": 4,
+    "base_heart": {
+      "heart05": 2
+    },
+    "blade": 1,
+    "ability": "{{jyouji.png|常時}}自分のステージにコスト13以上のメンバーがいるかぎり、このメンバーが元々持つ{{icon_blade.png|ブレード}}の数は3つになる。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!HS-PR-044-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!HS-PR-044-PR",
+        "name": "徒町小鈴"
+      }
+    ]
+  },
+  "PL!HS-PR-045-PR": {
+    "card_no": "PL!HS-PR-045-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!HS-PR-045-PR.png",
+    "name": "徒町小鈴",
+    "name_key": "徒町小鈴",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！蓮ノ空女学院スクールアイドルクラブ",
+    "rare": "PR",
+    "unit": "DOLLCHESTRA",
+    "faq": [],
+    "_img": "img/cards/PR/PL!HS-PR-045-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!HS-PR-045-PR",
+        "name": "徒町小鈴"
+      }
+    ]
+  },
+  "PL!HS-PR-045-PR＋": {
+    "card_no": "PL!HS-PR-045-PR＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!HS-PR-045-PR2.png",
+    "name": "徒町小鈴",
+    "name_key": "徒町小鈴",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！蓮ノ空女学院スクールアイドルクラブ",
+    "rare": "PR+",
+    "unit": "DOLLCHESTRA",
+    "faq": [],
+    "_img": "img/cards/PR/PL!HS-PR-045-PR2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!HS-PR-045-PR＋",
+        "name": "徒町小鈴"
+      }
+    ]
+  },
+  "PL!HS-PR-047-PR": {
+    "card_no": "PL!HS-PR-047-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!HS-PR-047-PR.png",
+    "name": "蓮ノ空女学院スクールアイドルクラブ",
+    "name_key": "蓮ノ空女学院スクールアイドルクラブ",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！蓮ノ空女学院スクールアイドルクラブ",
+    "rare": "PR",
+    "unit": "蓮ノ空女学院スクールアイドルクラブ",
+    "faq": [],
+    "_img": "img/cards/PR/PL!HS-PR-047-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!HS-PR-047-PR",
+        "name": "蓮ノ空女学院スクールアイドルクラブ"
+      }
+    ]
+  },
+  "PL!N-PR-041-PR": {
+    "card_no": "PL!N-PR-041-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-041-PR.png",
+    "name": "優木せつ菜",
+    "name_key": "優木せつ菜",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+    "rare": "PR",
+    "unit": "A・ZU・NA",
+    "faq": [],
+    "_img": "img/cards/PR/PL!N-PR-041-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!N-PR-041-PR",
+        "name": "優木せつ菜"
+      }
+    ]
+  },
+  "PL!S-PR-050-PR＋": {
+    "card_no": "PL!S-PR-050-PR＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!S-PR-050-PR2.png",
+    "name": "津島善子",
+    "name_key": "津島善子",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PR+",
+    "unit": "Guilty Kiss",
+    "faq": [],
+    "_img": "img/cards/PR/PL!S-PR-050-PR2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-PR-050-PR＋",
+        "name": "津島善子"
+      }
+    ]
+  },
+  "PL!SP-PR-036-PR＋": {
+    "card_no": "PL!SP-PR-036-PR＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-036-PR2.png",
+    "name": "鬼塚冬毬",
+    "name_key": "鬼塚冬毬",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！スーパースター!!",
+    "rare": "PR+",
+    "unit": "5yncri5e!",
+    "faq": [],
+    "_img": "img/cards/PR/PL!SP-PR-036-PR2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!SP-PR-036-PR＋",
+        "name": "鬼塚冬毬"
+      }
+    ]
+  },
+  "PL!S-PR-050-PR": {
+    "card_no": "PL!S-PR-050-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!S-PR-050-PR.png",
+    "name": "津島善子",
+    "name_key": "津島善子",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PR",
+    "unit": "Guilty Kiss",
+    "faq": [],
+    "_img": "img/cards/PR/PL!S-PR-050-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-PR-050-PR",
+        "name": "津島善子"
+      }
+    ]
   }
 }
