@@ -660,7 +660,20 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
                 (Some(p), Some(Zone::SuccessLiveZone)) => {
                     p.success_live_card_zone.cards.len().u8_count()
                 }
-                _ => 0,
+                _ => {
+                    // Fail closed (D40): an unresolvable own seat (the
+                    // activating card sits in a zone `owner_of_card`
+                    // does not scan) or an unknown zone must not
+                    // silently become own_count = 0, which passed the
+                    // printed gap at gap 0. The pre-D40 `_ => 0` did
+                    // exactly that.
+                    log::warn!(
+                        "[CARD_COUNT_SELF] own seat/zone unresolvable (activating={:?} location={}) — failing closed",
+                        self.activating_card_id,
+                        location
+                    );
+                    return false;
+                }
             };
             let threshold = own_count.saturating_add(count);
             let op = condition

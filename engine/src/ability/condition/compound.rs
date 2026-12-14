@@ -214,10 +214,14 @@ impl<'a> ConditionContext<'a> {
             }
             result
         } else {
-            log::debug!("[COMPOUND] no conditions array!");
+            // Fail closed (D40): a MISSING conditions array is a parser
+            // gap, unlike a present-but-empty list (vacuous `and` via
+            // `evaluate_condition_list`). Corpus compound nodes all
+            // carry the array (audited); pre-D40 this returned true.
+            log::warn!("[COMPOUND] no conditions array — failing closed");
             #[cfg(not(feature = "no_std"))]
-            super::push_cond_verdict(condition, "no conditions", true, vec![]);
-            true
+            super::push_cond_verdict(condition, "no conditions", false, vec![]);
+            false
         }
     }
 
@@ -240,7 +244,11 @@ impl<'a> ConditionContext<'a> {
             }
             result
         } else {
-            true
+            // Missing array fails closed, as in the compound arm above
+            // (a present-but-empty list still yields `any_pass = false`
+            // through the list evaluator).
+            log::warn!("[COMPOUND] or-condition with no conditions array — failing closed");
+            false
         }
     }
 
@@ -250,7 +258,10 @@ impl<'a> ConditionContext<'a> {
                 .iter()
                 .any(|condition_type| self.any_of_matches(condition_type))
         } else {
-            true
+            // No `any_of` list is ever emitted today; a missing one is
+            // a parser gap, not a pass (D40, same policy as above).
+            log::warn!("[COMPOUND] any_of condition with no any_of array — failing closed");
+            false
         }
     }
 }

@@ -293,3 +293,97 @@ fn the_effect_is_only_the_recover_step() {
     );
     assert_eq!(eff.count_any(), Some(1), "「ライブカードを1枚」");
 }
+
+/// Board with only ONE active Printemps ally (the right side stays empty):
+/// the wait-2 branch has just one legal target, so it is unpayable while the
+/// discard-2 branch (with `hand` cards in hand) is not.
+fn board_one_ally(hand: usize) -> (TestGame, i16, i16) {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.new_id(FILLER);
+    for _ in 0..10 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+    let kotori = game.id(KOTORI);
+    game.assert_card_identity(kotori, KOTORI);
+    let hanayome = game.id(P_HANAYOME);
+    game.assert_card_in_group(hanayome, "Printemps", "ally fixture");
+    game.state.player1.stage.stage[MemberArea::LeftSide as usize] = hanayome;
+    game.state.player1.stage.stage[MemberArea::Center as usize] = kotori;
+    for _ in 0..hand {
+        game.state.player1.hand.cards.push(filler);
+    }
+    game.state.recalculate_constants();
+    (game, kotori, hanayome)
+}
+
+/// With only one active Printemps member out, 「2人ウェイトにする」 cannot be
+/// paid, so the additional-cost prompt must offer ONLY the discard branch.
+/// Before the R1 fix the group-wait branch defaulted to "payable" and both
+/// options were offered; choosing the wait branch then failed at payment.
+#[test]
+fn wait_branch_unpayable_with_one_printemps_ally_offers_only_discard() {
+    let (mut game, kotori, hanayome) = board_one_ally(2);
+    game.activate_ability(kotori);
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectTarget"),
+        "the additional cost is still put to the player as a choice"
+    );
+    let options = cost_option_texts(&game);
+    assert_eq!(
+        options.len(),
+        1,
+        "only the discard branch is payable with one Printemps ally active: {options:?}"
+    );
+    assert!(
+        options[0].contains("控え室"),
+        "the surviving option is 「手札を2枚控え室に置く」: {options:?}"
+    );
+    game.select_option(0);
+    game.drain_choices_strict(&["SelectCard"], &[0, 1]);
+    game.drain_auto_ability_choices();
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(hanayome),
+        None,
+        "花陽 is not waited — the discard branch was paid, not the wait branch"
+    );
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(kotori),
+        Some("wait"),
+        "Kotori herself is waited either way (the declared cost)"
+    );
+}
+
+/// With a 1-card hand (discard-2 unpayable) and one Printemps ally (wait-2
+/// unpayable), NO branch of the additional cost can be paid, so the
+/// activation must be refused outright (Rule 9.4.2.3) instead of being
+/// offered with an unpayable wait branch.
+#[test]
+fn activation_refused_when_no_additional_cost_branch_is_payable() {
+    let (mut game, kotori, hanayome) = board_one_ally(1);
+    let err = game.try_activate_ability(kotori);
+    assert!(
+        err.is_err(),
+        "activation must be refused when neither additional-cost branch is payable"
+    );
+    assert!(
+        !game.has_pending_choice(),
+        "a refused activation raises no cost prompt"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        1,
+        "the hand is untouched by a refused activation"
+    );
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(hanayome),
+        None,
+        "no ally is waited by a refused activation"
+    );
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(kotori),
+        None,
+        "Kotori herself is not waited — the declared cost is not paid either"
+    );
+}

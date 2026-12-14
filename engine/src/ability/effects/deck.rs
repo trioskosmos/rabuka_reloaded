@@ -94,8 +94,13 @@ pub(crate) fn draw_cards_for_player(
                         );
                     }
                     _ => {
-                        log::warn!("[DRAW_FILTER] unknown draw destination — defaulting to hand");
-                        player.hand.add_card(card);
+                        // Mirror the unsupported-source arm below (D10):
+                        // an unknown destination is a parser gap, not a
+                        // free trip to hand. Corpus filtered-draw
+                        // destinations are all `hand` today (audited).
+                        return Err(format!(
+                            "draw: unsupported destination '{destination}'"
+                        ));
                     }
                 }
                 drawn += 1;

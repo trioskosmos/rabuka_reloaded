@@ -11,7 +11,6 @@ use super::transport::{
 use super::{MoveRoute, MoveSourceContext, SelectionSpec};
 #[cfg(feature = "no_std")]
 use alloc::{
-    boxed::Box,
     string::{String, ToString},
     vec::Vec,
 };
@@ -319,9 +318,9 @@ impl AbilityResolver {
         // `util::revealed_cards_for_seat`; this move path scanned the whole
         // global buffer instead, so an opponent's yell-revealed card was a
         // legal pick (PL!-bp8-008-P 小泉花陽). Keep the SAME policy as the
-        // helper: an untracked reveal (owner = None, as all the legacy paths
-        // and most test setups produce) stays eligible, so this cannot zero
-        // an existing card's count.
+        // helper (fail-closed since D30): an untracked reveal
+        // (owner = None) is NOT eligible for either seat when scoped —
+        // producers record owners via `push_revealed_card`.
         let wanted_seat = match effect.target_any() {
             Some(t @ ("self" | "opponent")) => {
                 Some(gs.seat_index_by_id(&gs.resolve_target_player(t).id))
@@ -341,6 +340,12 @@ impl AbilityResolver {
                     gs.revealed_card_meta.get(i).and_then(|m| m.owner),
                 ) {
                     (Some(want), Some(owner)) => owner == want,
+                    // Same fail-closed policy as `revealed_cards_for_seat`
+                    // (D30): an unrecorded owner is a legal pick for
+                    // NEITHER seat. The pre-D40 `_ => true` here diverged
+                    // from the helper — checked for neither seat, but
+                    // movable by either.
+                    (Some(_), None) => false,
                     _ => true,
                 }
             })

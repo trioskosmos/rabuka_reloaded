@@ -22,10 +22,10 @@ pub(crate) fn revealed_cards_for_seat(
     gs: &crate::game_state::GameState,
     wanted_seat: Option<u8>,
 ) -> Vec<i16> {
-    // E11 visibility: an unrecorded owner is KEPT (fixtures/legacy direct
-    // pushes), which can silently leak the opponent's reveals into a count.
-    // The keep stays (load-bearing), but say so in the trace so the next
-    // debugging session sees the fallback instead of inferring it.
+    // E11 visibility: an unrecorded owner is DROPPED when scoped
+    // (fail-closed since D30). The trace names any that slip through so
+    // the next debugging session sees the producer gap instead of
+    // inferring it from a short count.
     if wanted_seat.is_some() {
         let unrecorded = gs
             .revealed_cards
@@ -40,7 +40,7 @@ pub(crate) fn revealed_cards_for_seat(
             .count();
         if unrecorded > 0 {
             log::debug!(
-                "[REVEALED_OWNER_FALLBACK] seat={:?}: {} revealed card(s) have no recorded owner and are kept unfiltered",
+                "[REVEALED_OWNER_FALLBACK] seat={:?}: {} revealed card(s) have no recorded owner and are dropped (fail-closed)",
                 wanted_seat,
                 unrecorded
             );
@@ -86,8 +86,8 @@ pub(crate) fn revealed_cards_of(
 }
 
 /// Append one snapshot segment, owner-filtered by its parallel owners vec
-/// (E9). An index with no recorded owner is kept — the same permissive
-/// policy as [`revealed_cards_for_seat`].
+/// (E9). An index with no recorded owner is dropped when scoped — the
+/// same fail-closed policy as [`revealed_cards_for_seat`].
 fn extend_owned_segment(
     out: &mut SmallVec<[i16; 12]>,
     cards: &[i16],
@@ -112,8 +112,9 @@ fn extend_owned_segment(
 /// re-yell snapshot + the live pool (owner-filtered through
 /// [`revealed_cards_for_seat`]) + that seat's cheer buffer. The snapshot
 /// segments are owner-filtered through their parallel owners vecs; an
-/// unrecorded owner is kept (legacy policy). `None` seat = unscoped: both
-/// cheer buffers.
+/// unrecorded owner is dropped when scoped (fail-closed, as in
+/// [`revealed_cards_for_seat`]). `None` seat = unscoped: both cheer
+/// buffers.
 pub(crate) fn revealed_history_for_seat(
     gs: &crate::game_state::GameState,
     wanted_seat: Option<u8>,

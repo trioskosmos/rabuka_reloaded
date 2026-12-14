@@ -8,11 +8,7 @@ use crate::ability::queue::ConditionalChoice;
 use crate::card::AbilityEffect;
 use crate::game_state::GameState;
 #[cfg(feature = "no_std")]
-use alloc::{
-    boxed::Box,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::string::{String, ToString};
 
 /// Execute conditional-on-result effect.
 pub(crate) fn execute_conditional_on_result(
@@ -105,7 +101,17 @@ pub(crate) fn execute_conditional_on_result(
                 ctx.evaluate_condition(c)
             }
         })
-        .unwrap_or(true);
+        .unwrap_or(false);
+    if result_condition.is_none() && followup_action.is_some() {
+        // Fail closed (D40): every corpus `conditional_on_result` node
+        // carries a `result_condition`, so a missing one is a parser
+        // gap. The pre-D40 `unwrap_or(true)` fired the follow-up
+        // unconditionally in that case.
+        log::warn!(
+            "[CONDITIONAL_RESULT] no result_condition — followup suppressed (activating={:?})",
+            resolver.session.activating_card_id
+        );
+    }
     log::debug!(
         "[CONDITIONAL_RESULT] source={:?} action_reference={} action_succeeded={:?} condition_met={}",
         resolver.session.activating_card_id,

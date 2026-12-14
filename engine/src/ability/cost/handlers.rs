@@ -521,21 +521,54 @@ impl AbilityResolver {
                 }
                 Ok(())
             }
-            _ => Ok(()),
+            _ => {
+                // Visibility only: every corpus cost action has an arm
+                // above, so reaching here is a new/parser-gap shape.
+                // Validation stays permissive (the pay tail refuses);
+                // pre-D40 this silently validated as payable.
+                log::warn!(
+                    "[COST_VALIDATE] unhandled cost action {:?} — validating as payable",
+                    cost.action
+                );
+                Ok(())
+            }
         }
     }
 
     /// Whether one branch of a `choice_condition` cost can actually be
-    /// paid right now. Only the two corpus branch shapes are judged —
-    /// wait-self (`このメンバーをウェイトにする`) and discard-from-hand;
-    /// every other shape defaults to payable so unknown shapes are
-    /// never gated off by guesswork. Shared by validation (refuse the
-    /// activation when NO branch is payable) and prompt creation
-    /// (offer only payable branches), so the two can never diverge.
+    /// paid right now. The corpus branch shapes are judged against the
+    /// same candidate rules their pay arms use — wait-self
+    /// (`このメンバーをウェイトにする`), group-wait (PL!-pb2-012-P＋:
+    /// 「『Printemps』のメンバーを2人ウェイトにする」),
+    /// discard-from-hand, and pay-energy (PL!S-bp6-007: 「{{E}}{{E}}を
+    /// 支払うか、手札を2枚…」). Unknown shapes default to payable (so a
+    /// future shape is never gated off by guesswork) but log a warn —
+    /// the pre-D40 `_ => true` also silently counted the two shapes
+    /// above as payable, offering branches that then failed at payment.
+    /// Shared by validation (refuse the activation when NO branch is
+    /// payable) and prompt creation (offer only payable branches), so
+    /// the two can never diverge.
     pub(crate) fn choice_cost_branch_payable(
         gs: &GameState,
         branch: &AbilityEffect,
         activating_card: Option<i16>,
+    ) -> bool {
+        Self::choice_cost_branch_payable_inner(gs, branch, activating_card, false)
+    }
+
+    /// `choice_cost_branch_payable` with sequential-payment context:
+    /// `self_pre_waited` means an earlier leg of the same sequential
+    /// cost waits the activating member, so at validation time they
+    /// must not be counted as an active candidate for a later
+    /// group-wait branch (PL!-pb2-012-P＋: the declared self-wait is
+    /// leg 1, the wait-2-Printemps choice is leg 2 — counting Kotori
+    /// herself at validation offered the activation, paid leg 1, then
+    /// fizzled at leg 2 with only one candidate left).
+    fn choice_cost_branch_payable_inner(
+        gs: &GameState,
+        branch: &AbilityEffect,
+        activating_card: Option<i16>,
+        self_pre_waited: bool,
     ) -> bool {
         match branch.action {
             ActionType::ChangeState
@@ -546,13 +579,51 @@ impl AbilityResolver {
                     gs.mods.get_orientation_modifier(cid) != Some("wait")
                 })
             }
+            ActionType::ChangeState if branch.state_change_any() == Some("wait") => {
+                // Group/other wait: payable iff enough ACTIVE candidates
+                // exist for the printed count (exact 「2人」, or ≥1 for a
+                // 「…まで」 ceiling) — the same exact-count rule
+                // `pay_cost_change_state` enforces at payment.
+                let target = branch.target.as_deref().unwrap_or("self");
+                let candidates = get_change_state_candidates(
+                    gs,
+                    target,
+                    branch.card_type_any().map(|ct| ct.as_card_str()),
+                    branch.group_names_any(),
+                    branch.exclude_self_any().unwrap_or(false) || self_pre_waited,
+                    false,
+                    true,
+                    Some("active"),
+                    activating_card,
+                );
+                let is_exact =
+                    !branch.max.unwrap_or(false) && !branch.any_number_any().unwrap_or(false);
+                if is_exact {
+                    candidates.len() >= branch.count.unwrap_or(1) as usize
+                } else {
+                    !candidates.is_empty()
+                }
+            }
             ActionType::MoveCards if branch.source_str() == Some("hand") => {
                 let count = branch.count.unwrap_or(1) as usize;
                 let target_str = branch.target.as_deref().unwrap_or("self");
                 let player = resolve_cost_player(gs, target_str, activating_card);
                 player.hand.cards.len() >= count
             }
-            _ => true,
+            ActionType::PayEnergy => {
+                let energy = branch.energy_count_any().unwrap_or(0) as usize;
+                let target_str = branch.target.as_deref().unwrap_or("self");
+                let player = resolve_cost_player(gs, target_str, activating_card);
+                usize::from(player.energy_zone.active_count()) >= energy
+            }
+            _ => {
+                log::warn!(
+                    "[CHOICE_COST] unjudged branch shape action={:?} text={:?} — defaulting to payable",
+                    branch.action,
+                    branch.text
+                );
+                true
+            }
         }
     }
 
@@ -569,6 +640,20 @@ impl AbilityResolver {
         cost: &AbilityEffect,
         activating_card: Option<i16>,
     ) -> Result<(), String> {
+        Self::validate_mandatory_cost_inner(gs, cost, activating_card, false)
+    }
+
+    /// `validate_mandatory_cost` with sequential-payment context:
+    /// `self_pre_waited` records that an earlier leg of the enclosing
+    /// sequential cost waits the activating member, so later legs are
+    /// judged against the post-leg-1 state (see
+    /// `choice_cost_branch_payable_inner`).
+    fn validate_mandatory_cost_inner(
+        gs: &GameState,
+        cost: &AbilityEffect,
+        activating_card: Option<i16>,
+        self_pre_waited: bool,
+    ) -> Result<(), String> {
         // Whole optional/any-number/max costs resolve to pay-zero-or-skip.
         if cost.optional.unwrap_or(false)
             || cost.any_number_any().unwrap_or(false)
@@ -579,8 +664,20 @@ impl AbilityResolver {
         match cost.action {
             ActionType::SequentialCost => {
                 if let Some(costs) = cost.actions() {
+                    let mut pre_waited = self_pre_waited;
                     for sub_cost in costs.iter().map(|b| b.as_ref()) {
-                        Self::validate_mandatory_cost(gs, sub_cost, activating_card)?;
+                        Self::validate_mandatory_cost_inner(
+                            gs,
+                            sub_cost,
+                            activating_card,
+                            pre_waited,
+                        )?;
+                        if sub_cost.action == ActionType::ChangeState
+                            && sub_cost.state_change_any() == Some("wait")
+                            && sub_cost.self_cost_any().unwrap_or(false)
+                        {
+                            pre_waited = true;
+                        }
                     }
                 }
                 Ok(())
@@ -598,9 +695,9 @@ impl AbilityResolver {
                 if options.is_empty() {
                     return Ok(());
                 }
-                let any_payable = options
-                    .iter()
-                    .any(|b| Self::choice_cost_branch_payable(gs, b, activating_card));
+                let any_payable = options.iter().any(|b| {
+                    Self::choice_cost_branch_payable_inner(gs, b, activating_card, self_pre_waited)
+                });
                 log::debug!(
                     "[COST_VALIDATE] choice_condition branches={} any_payable={}",
                     options.len(),
@@ -1542,6 +1639,14 @@ impl AbilityResolver {
                     .collect()
             })
             .unwrap_or_default();
+        if texts.is_empty() {
+            // Auto abilities reach payment without the activation-time
+            // validation, so an all-unpayable choice can still arrive
+            // here. Offering zero options would soft-lock the prompt;
+            // refuse like the other unpayable leaf costs instead.
+            log::warn!("[CHOICE_COST] no payable branch to offer — refusing payment");
+            return Err("No payable option in choice cost".to_string());
+        }
         self.awaiting.choice = Some(Choice::SelectTarget {
             target: "choice_condition".to_string(),
             description: format!("Choose cost option: {}", texts.join(" OR ")),
@@ -1884,7 +1989,16 @@ impl AbilityResolver {
                 }
                 Ok(())
             }
-            _ => Ok(()),
+            _ => {
+                // Fail closed (D40): every corpus cost action has an arm
+                // above, so an unhandled action reaching payment is a
+                // parser gap. The pre-D40 silent Ok paid it for free.
+                log::warn!(
+                    "[COST_PAY] unhandled cost action {:?} — refusing payment",
+                    cost.action
+                );
+                Err(format!("unhandled cost action {:?}", cost.action))
+            }
         }
     }
 

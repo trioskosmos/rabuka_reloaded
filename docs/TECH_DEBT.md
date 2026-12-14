@@ -1291,6 +1291,44 @@ that session's; left alone after dedupe.
   only on retain/filter branches). Interleaved bench vs Arc2 binary:
   +0.8%/+2.2% aps (ahead both rounds, small). Suite: 6095 passed / 0
   failed.
+- **2026-12-14, Batch D40 (fail-open sweep round 2 + choice-cost
+  payable arms)**: Reachable R1 fixed: `choice_cost_branch_payable`
+  judged only 2 of the 4 corpus branch shapes — the pay-energy branch
+  (Hanamaru PL!S-bp6-007, idx562) and the group-wait branch (Kotori
+  PL!-pb2-012-P＋, idx367) defaulted payable, so unpayable branches
+  were offered and only failed at payment. Both arms now mirror their
+  pay-side rules (active energy ≥ count; active candidates ≥ exact
+  count, ≥1 for ceilings); unknown shapes warn + default payable.
+  Sequential validation threads an earlier leg's declared self-wait
+  into later choice-leg judgement, so PL!-pb2-012-P＋ with a 1-card
+  hand and one Printemps ally is refused upfront instead of paying
+  leg 1 then fizzling at leg 2 (Rule 9.4.2.3).
+  `pay_cost_choice_condition` refuses when no branch is payable
+  (autos reach payment without activation-time validation). Latent
+  cluster fail-closed/visible: unknown master in
+  `resolve_target_player[_mut]` now error-logs (was silent P1/P2
+  default); revealed-move owner scope aligned with
+  `revealed_cards_for_seat` (ownerless = neither seat; stale
+  keep-comments in `revealed.rs` corrected); filtered-draw unknown
+  destination `Err`s (was default-to-hand); `conditional_on_result`
+  without `result_condition` suppresses the followup + warns (was
+  unconditional); compound/or/any_of with a MISSING conditions array
+  fail closed + warn (present-but-empty unchanged); card-count
+  self-seat unresolvable fails closed (was gap-0 pass); unhandled
+  cost action warns at validate / `Err`s at pay (was silent `Ok` =
+  free). Behavioural pins: Kotori wait-branch filter + both-unpayable
+  refusal; Hanamaru energy-branch filter (paying by discard grants
+  the printed +2; fixture seeds the opponent-success-≥2 gate the
+  trace exposed — test bug, engine correct) + both-unpayable
+  resolves nothing. Corpus probes: latent arms unreachable today
+  (filtered-draw destinations hand-only, 28/28 COR carry a
+  `result_condition`, compound nodes carry arrays). Parser IR audit
+  re-run: zero verified gaps at structural-smell granularity.
+  Deferred (`modifiers.rs` under the concurrent session): L3
+  required-hearts-constant unknown-op/bound, L5 ownerless-limbo
+  materialization; audit tail L2/L7/L10–L12/L14/L15/L17/L18 remains
+  for D41. Suite: 6099 passed / 0 failed (full run, private target
+  dir, jobs=2; +4 new tests).
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

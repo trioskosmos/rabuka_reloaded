@@ -618,8 +618,22 @@ impl GameState {
             ("p1" | "player1", _) => &mut self.player1,
             ("p2" | "player2", _) => &mut self.player2,
             ("self", Some("player2") | Some("p2")) => &mut self.player2,
+            ("self", None) => {
+                log::error!(
+                    "resolve_target_player_mut 'self' with unknown master (activating={:?}) — defaulting to player1",
+                    self.activating_card
+                );
+                &mut self.player1
+            }
             ("self", _) => &mut self.player1,
             ("opponent", Some("player2") | Some("p2")) => &mut self.player1,
+            ("opponent", None) => {
+                log::error!(
+                    "resolve_target_player_mut 'opponent' with unknown master (activating={:?}) — defaulting to player2",
+                    self.activating_card
+                );
+                &mut self.player2
+            }
             ("opponent", _) => &mut self.player2,
             ("both", _) => {
                 log::error!("resolve_target_player_mut called with 'both' -- returning player1, use execute_for_targets instead");
@@ -789,8 +803,22 @@ impl GameState {
             ("p1" | "player1", _) => &self.player1,
             ("p2" | "player2", _) => &self.player2,
             ("self", Some("player2") | Some("p2")) => &self.player2,
+            ("self", None) => {
+                log::error!(
+                    "resolve_target_player 'self' with unknown master (activating={:?}) — defaulting to player1",
+                    self.activating_card
+                );
+                &self.player1
+            }
             ("self", _) => &self.player1,
             ("opponent", Some("player2") | Some("p2")) => &self.player1,
+            ("opponent", None) => {
+                log::error!(
+                    "resolve_target_player 'opponent' with unknown master (activating={:?}) — defaulting to player2",
+                    self.activating_card
+                );
+                &self.player2
+            }
             ("opponent", _) => &self.player2,
             ("both", _) => {
                 log::error!("resolve_target_player called with 'both' -- returning player1, use execute_for_targets instead");
