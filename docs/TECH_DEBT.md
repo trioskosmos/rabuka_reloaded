@@ -1541,6 +1541,15 @@ that session's; left alone after dedupe.
   COUNT_PATTERN/_try_or imports in the new header. parser.py now
   3,521 lines (from 17,342 at D46). Regen zero-diff
   (`d3dfc66f…`); validate-only clean. Suite: 6101 passed / 0 failed.
+- **2026-12-14, Batch D62 (parser effect-rules extraction)**: Rules
+  tables band (849 lines: structural list, registry rows, setters)
+  plus _try_yell_source_modifier moved line-identical to new
+  `parser_effect_rules.py`; registration order preserved (file
+  order = priority). First attempt spliced wrongly (deletion-order
+  bug: yell-source assignment sits before the segment) — restored
+  and re-run with descending-order deletion, probe-verified.
+  parser.py now 2,722 lines. Regen zero-diff (`d3dfc66f…`);
+  validate-only clean. Suite: 6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
