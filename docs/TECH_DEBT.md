@@ -1412,6 +1412,15 @@ that session's; left alone after dedupe.
   bin.z was stale by 30 bytes — compile output reproduces the
   concurrent session's dirty quartet exactly). Suite: 6100 passed /
   0 failed.
+- **2026-12-14, Batch D46 (parser front-2 extraction)**: The 5
+  front-priority condition handlers + `_CONDITION_FRONT_PRIORITY`
+  and the 6 effect optionals moved line-identical (probe-verified
+  segment hashes) from parser.py to parser_front.py via the proven
+  `bind()` injection; `deduped_groups` moved with them (parser.py
+  imports it back). Registry construction stays in parser.py.
+  parser.py 17,366 -> 16,6xx lines. Regen zero-diff (unique sha256
+  `d3dfc66f…` unchanged); validate-only clean. Suite: 6100 passed /
+  0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
