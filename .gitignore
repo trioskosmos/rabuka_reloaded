@@ -325,10 +325,12 @@ turn_tree.html
 # Transient deck scratch files produced by the fan-out deck tooling.
 web_ui/decks/_tmp_fan_*.txt
 
-# Local PHP-bridge bot work (llcg translator + bench harness): kept out
-# of the tree; builds and tests locally from the working copy only.
-engine/src/game/llcg.rs
-engine/src/bin/llcg_bridge.rs
-engine/tests/unit_tests/llcg_bridge_tests.rs
-engine/tests/data/llcg_fixtures/
+# Local PHP-bridge bench harness data (llcg translator/bench bodies are
+# tracked; only the bench harness payloads stay local).
 tools/llcg_bench/
+
+# Arena minimizer derivatives + local tooling caches/memory.
+engine/arena_failure_*.min*.json
+.workbuddy-ai/
+platforms/3ds/.button_icon_cache/
+engine/timer_report.txt
