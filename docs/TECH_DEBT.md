@@ -1421,6 +1421,18 @@ that session's; left alone after dedupe.
   parser.py 17,366 -> 16,6xx lines. Regen zero-diff (unique sha256
   `d3dfc66f…` unchanged); validate-only clean. Suite: 6100 passed /
   0 failed.
+- **2026-12-14, Batch D47 (parser text-utils extraction)**: Text
+  extraction band (954 lines, 49 defs) moved line-identical to new
+  `parser_text.py`; `SEQUENTIAL_MARKER` moved with it (re-imported),
+  `parse_condition` bind-injected (same pattern as parser_front).
+  parser.py re-exports the 37 externally-referenced names plus the
+  `card_overrides`/`parser_rules` import surface
+  (`TRIGGER_GATE_SEPARATORS` caught by validate run). Two missing
+  import rounds during verification (`_heart_ids` from parser_vocab;
+  `LOCATION_PATTERNS`/`COUNT_PATTERN`/`_is_real_condition`/
+  `_quoted_names` — probe had missed annotated assignments in
+  parser_utils). Regen zero-diff (`d3dfc66f…`); validate-only
+  clean. Suite: 6100 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
