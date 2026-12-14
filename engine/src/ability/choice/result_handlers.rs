@@ -235,7 +235,11 @@ pub fn dispatch_choice_result(
                 ..
             },
             ChoiceResult::Skip,
-        ) if target == "order" => handle_order_skip(),
+        ) if crate::ability::enums::SelectTargetKind::from_str(target)
+            == Some(crate::ability::enums::SelectTargetKind::Order) =>
+        {
+            handle_order_skip()
+        }
         (Choice::SelectCard { .. }, ChoiceResult::CardSelected { .. }) => {
             handle_select_card(resolver, gs, choice, result, context)
         }
@@ -243,7 +247,8 @@ pub fn dispatch_choice_result(
             handle_general_skip(resolver, gs, context)
         }
         (Choice::SelectTarget { target, .. }, ChoiceResult::TargetSelected { .. })
-            if target == "area_select" =>
+            if crate::ability::enums::SelectTargetKind::from_str(target)
+                == Some(crate::ability::enums::SelectTargetKind::AreaSelect) =>
         {
             handle_area_select(resolver, gs, choice, result)
         }

@@ -451,6 +451,12 @@ pub fn settle_single_player_state(game_state: &mut GameState) -> bool {
         if game_state.has_pending_choice() {
             return true;
         }
+        if game_state.pending_performance.is_some() {
+            // Parked performance: the choice-park case already returned
+            // above; this stops settle from resuming a replay-parked
+            // performance (no pending choice) inside the same settle.
+            return true;
+        }
         if !is_automatic_phase(game_state) {
             return true;
         }
@@ -1071,7 +1077,8 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
             options,
             ..
 } => {
-            if target == crate::ability::types::PAY_SKIP_TARGET {
+            let kind = crate::ability::enums::SelectTargetKind::from_str(target);
+            if kind == Some(crate::ability::enums::SelectTargetKind::PayOptionalCostSkipOptionalCost) {
                 let desc_en = choice.description_en().unwrap_or(description);
                 let desc_ja = choice.description_ja().unwrap_or(desc_en);
                 // Use allow_skip to determine if this is a cost (skip) or yes/no (no)
@@ -1104,7 +1111,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                     skip_label_ja,
                 );
             }
-            if target == "pay_cost_all:discard_all" {
+            if kind == Some(crate::ability::enums::SelectTargetKind::PayCostAllDiscard) {
                 let desc_en = choice.description_en().unwrap_or(description);
                 let desc_ja = choice.description_ja().unwrap_or(desc_en);
                 // This is always a cost, so use "Skip"
@@ -1128,7 +1135,11 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                     skip_label_ja,
                 );
             }
-            if target == "position|destination" || target == "area_select" {
+            if matches!(
+                kind,
+                Some(crate::ability::enums::SelectTargetKind::PositionDestination)
+                    | Some(crate::ability::enums::SelectTargetKind::AreaSelect)
+            ) {
                 let is_source = description == "Choose which member to move";
                 // Extract source position from description e.g. "(currently at Center)"
                 let from_pos = if is_source {
@@ -1209,7 +1220,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                 }
                 return actions;
             }
-            if target == "draw_any_number" {
+            if kind == Some(crate::ability::enums::SelectTargetKind::DrawAnyNumber) {
                 let max_count = description
                     .matches(char::is_numeric)
                     .next_back()
@@ -1240,7 +1251,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                     })
                     .collect();
             }
-            if target == "order" {
+            if kind == Some(crate::ability::enums::SelectTargetKind::Order) {
                 let count = description
                     .matches(char::is_numeric)
                     .next_back()
@@ -1263,7 +1274,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                     })
                     .collect();
             }
-            if target == "choice" {
+            if kind == Some(crate::ability::enums::SelectTargetKind::Choice) {
                 // Bilingual options: EN from description_en, JA from
                 // description (source text). Both split on " / " symmetric
                 // with Choice creation; on any shape mismatch fall back to
@@ -1314,7 +1325,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                 }
                 return actions;
             }
-            if target == "primary|alternative" {
+            if kind == Some(crate::ability::enums::SelectTargetKind::PrimaryAlternative) {
                 return vec![
                     make_action_params(
                         ActionType::ChoiceOption,
@@ -1338,26 +1349,34 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                     .with_ja(action_desc!("副: {}", description)),
                 ];
             }
-            if target == "apply_replacement" {
+            if kind == Some(crate::ability::enums::SelectTargetKind::ApplyReplacement) {
                 let mut pair =
                     make_choice_pair(ActionType::ChoiceOption, "Apply replacement", "Don't apply");
                 pair[0].description_ja = Some("置き換えを適用".into());
                 pair[1].description_ja = Some("適用しない".into());
                 return pair;
             }
-            if matches!(target.as_str(), "self_or_opponent" | "choice_condition") {
+            if matches!(
+                kind,
+                Some(crate::ability::enums::SelectTargetKind::SelfOrOpponent)
+                    | Some(crate::ability::enums::SelectTargetKind::ChoiceCondition)
+            ) {
                 let opts = options.as_ref().map(|v| v.as_slice()).unwrap_or(&[]);
                 if !opts.is_empty() {
                     return choice_option_actions(opts);
                 }
             }
-            if target == "rule_12_1" {
+            if kind == Some(crate::ability::enums::SelectTargetKind::Rule12_1) {
                 return options
                     .as_ref()
                     .map(|opts| choice_option_actions(opts))
                     .unwrap_or_default();
             }
-            if target == "choice_string" || target == "conditional_optional" {
+            if matches!(
+                kind,
+                Some(crate::ability::enums::SelectTargetKind::ChoiceString)
+                    | Some(crate::ability::enums::SelectTargetKind::ConditionalOptional)
+            ) {
                 if let Some(ref opts) = options {
                     // Enumerate all options directly — no fallback to Yes/No+description
                     return choice_option_actions(opts);
@@ -1972,7 +1991,21 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                     // ver.1.09 (PL!HS-bp8-005): a constant 「このカードをプレイ
                     // できない」 restriction whose condition currently holds
                     // removes every play action for this card.
-                    if crate::ability::util::is_constant_cannot_play(game_state, *card_id) {
+                    let cannot_play =
+                        crate::ability::util::is_constant_cannot_play(game_state, *card_id);
+                    if game_state.card_database.has_cannot_play_ability(*card_id)
+                        || effective_cost != card_cost
+                    {
+                        log::debug!(
+                            "[playgen] {} base={} effective={} active_energy={} cannot_play={}",
+                            card.card_no,
+                            card_cost,
+                            effective_cost,
+                            active_energy_count,
+                            cannot_play
+                        );
+                    }
+                    if cannot_play {
                         continue;
                     }
 

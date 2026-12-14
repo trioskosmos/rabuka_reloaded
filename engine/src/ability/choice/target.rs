@@ -273,6 +273,11 @@ impl super::resolver::AbilityResolver {
                 self.clear_choice_state(gs);
                 return Ok(());
             }
+            // AreaSelect answers route through result_handlers'
+            // handle_area_select; on this resolver path they fall
+            // through to the clear below, as the pre-enum None arm did.
+            Some(super::enums::SelectTargetKind::AreaSelect) => {}
+            Some(super::enums::SelectTargetKind::Rule12_1) => {}
             None => {}
         }
 

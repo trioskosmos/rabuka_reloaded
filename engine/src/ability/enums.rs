@@ -521,6 +521,8 @@ pub enum SelectTargetKind {
     Order,
     SelfOrOpponent,
     PayCostAllDiscard,
+    AreaSelect,
+    Rule12_1,
 }
 
 impl SelectTargetKind {
@@ -544,6 +546,8 @@ impl SelectTargetKind {
             "order" => Some(Self::Order),
             "self_or_opponent" => Some(Self::SelfOrOpponent),
             "pay_cost_all:discard_all" => Some(Self::PayCostAllDiscard),
+            "area_select" => Some(Self::AreaSelect),
+            "rule_12_1" => Some(Self::Rule12_1),
             _ => None,
         }
     }
@@ -565,6 +569,8 @@ impl SelectTargetKind {
             Self::Order => "order",
             Self::SelfOrOpponent => "self_or_opponent",
             Self::PayCostAllDiscard => "pay_cost_all:discard_all",
+            Self::AreaSelect => "area_select",
+            Self::Rule12_1 => "rule_12_1",
         }
     }
 }
