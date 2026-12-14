@@ -1531,6 +1531,16 @@ that session's; left alone after dedupe.
   parse_condition/parse_effect bind-injected. parser.py now
   6,931 lines. Regen zero-diff (`d3dfc66f…`); validate-only
   clean. Suite: 6101 passed / 0 failed.
+- **2026-12-14, Batch D61 (parser effect-cascade extraction)**: The
+  95-def effect cascade band (3,420 lines: _try_/_set_/_matches_/
+  _build_* handlers between condition registry and structural
+  table) moved line-identical to new `parser_cascade.py`;
+  marker constants moved with it; parse_action/condition/effect
+  bind-injected. Assignment-style handlers (16 EffectPattern
+  constants) needed a second import-back round, plus
+  COUNT_PATTERN/_try_or imports in the new header. parser.py now
+  3,521 lines (from 17,342 at D46). Regen zero-diff
+  (`d3dfc66f…`); validate-only clean. Suite: 6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
