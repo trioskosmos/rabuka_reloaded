@@ -631,10 +631,16 @@ pub(crate) fn project_live_start_full_cached(
         // Re-evaluate Constant (常時) abilities that read `live_card_zone` (e.g.
         // 15-cost Lanzhu's +2 ALL hearts + 2 blades when >=3 cards are in live zone)
         // before firing LiveStart abilities, matching `TurnEngine` phase order.
-        crate::turn::TurnEngine::check_timing(&mut sim);
+        // Constants only (not full check_timing): the sim is a fresh clone
+        // manipulated only by legal zone moves above, so the repair steps
+        // have nothing to repair here; the trailing auto-processing inside
+        // check_timing is done explicitly by the next line. No explicit
+        // recalculate either: ability resolution recalcs at its gates
+        // (constant_entry_gate_met path), and the board reads below run
+        // after process_pending — identity pinned by fixed-seed sim_bench
+        // per-game outcomes (see audit doc).
         crate::turn::TurnEngine::trigger_live_start_abilities(&mut sim, &me_id);
         sim.process_pending_auto_abilities(&me_id);
-        crate::turn::TurnEngine::check_timing(&mut sim);
 
         for _ in 0..3 {
             if !sim.has_pending_choice() {

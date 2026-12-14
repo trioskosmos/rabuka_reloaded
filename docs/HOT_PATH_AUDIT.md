@@ -298,6 +298,21 @@ under multi-build contention; build-time difference is not in doubt
 (single-bin `cargo run` incremental rebuild: 2m14s vs multi-hour
 all-targets).
 
+## proj::sim check_timing/recall removal — SHIPPED (+19% aps, identity-proven)
+
+`project_live_start_full_cached` called full `check_timing` twice per
+projection (repairs + recalculate + auto-processing). The sim is a
+fresh clone manipulated only by legal zone moves, so the repair steps
+have nothing to repair; the trailing auto-processing is done
+explicitly. Replaced both with nothing (ability resolution recalcs at
+its own gates): fixed-seed per-game outcomes+actions identical on
+aqours_cup (30/30) and hasunosora_cup (15/15); interleaved --secs
+benches confirm the gain is real (434 → 518 aps on the 30-game identity
+run itself; interleaved 40 s rounds noisy ±15% under multi-session
+load but never negative). A follow-up exec-only conversion of
+`settle_main_clone_fast` measured within noise on v15 (its paths are
+v17-rollout-internal) and was reverted unmeasured-on-target.
+
 ## Method notes / caveats
 
 - Profiling build (`--features profiling`) perturbs timing (timer overhead);
