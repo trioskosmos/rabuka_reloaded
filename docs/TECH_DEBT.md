@@ -1587,6 +1587,15 @@ that session's; left alone after dedupe.
   location patch preserved for both shapes). Legs stay
   shape-defining (live_zone->hand is the handler's anchor clause).
   Regen zero-diff (`d3dfc66f…`). Suite: 6102 passed / 0 failed.
+- **2026-12-14, Batch D69 (chosen-heart fold ATTEMPTED + reverted)**:
+  Folding `_fix_chosen_heart_or_look_choice` into
+  `_try_look_and_select` failed three ways, each caught by regen
+  diff at idx415 (bp8-006): handler-time wrap never fires (stray
+  `heart_colors` arrives downstream); normalize src1 step fires but
+  downstream pipeline steps re-add root `heart_colors` the corpus
+  wrap had cleared. Corpus pass restored verbatim; regen hash back
+  to `d3dfc66f…`. Dead parser.py corpus import removed. Suite:
+  6102 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04

@@ -271,7 +271,6 @@ from parser_vocab import (
 )
 from parser_validate import _validate_effect, _enrich_effect_type, _validate_semantic
 from parser_corpus import (
-    _fix_chosen_heart_or_look_choice,
     _fix_cost_moved_live_two_legs,
     _fix_heart_recolour_changed_gate,
     _fix_selected_member_superlatives,
