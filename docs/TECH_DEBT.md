@@ -1523,6 +1523,14 @@ that session's; left alone after dedupe.
   _try_implicit_sequential). parser.py now 9,026 lines (from
   17,342 at D46). Regen zero-diff (`d3dfc66f…`); validate-only
   clean. Suite: 6101 passed / 0 failed.
+- **2026-12-14, Batch D60 (parser condition-handlers extraction)**:
+  Condition handler band (2,107 lines: 35 _try_* handlers,
+  CONDITION_PATTERNS, dispatch order) moved line-identical to new
+  `parser_condh.py`; TEMPORAL_PATTERNS/CONDITION_MARKERS/
+  DURATION_MARKER/COMPOUND_OPERATOR moved with it;
+  parse_condition/parse_effect bind-injected. parser.py now
+  6,931 lines. Regen zero-diff (`d3dfc66f…`); validate-only
+  clean. Suite: 6101 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
