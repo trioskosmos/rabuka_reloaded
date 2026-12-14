@@ -1596,6 +1596,21 @@ that session's; left alone after dedupe.
   wrap had cleared. Corpus pass restored verbatim; regen hash back
   to `d3dfc66f…`. Dead parser.py corpus import removed. Suite:
   6102 passed / 0 failed.
+- **2026-12-14, Batch D70 (remaining-pool assessment, no code)**:
+  Close-out review of what is left after D40-D69. (1) COR folds
+  (superlatives, selected-vs-self gate, cost-moved two-legs,
+  heart-recolour gate): assessed DEFERRED — each rebuilds from the
+  fully parsed tree at corpus time, and D69 proved downstream
+  pipeline steps mutate normalize-time output (root heart_colors
+  re-added), so corpus timing is load-bearing, not incidental.
+  (2) `recalculate_constant_cost_modifiers_with_ids` arm pattern:
+  structural only, below the R1-R5 already landed. (3) Undo-journal
+  phase 0: condition was arena throughput binding — it is not
+  (paired A/Bs run 800-2400 games in 1-5 min at jobs=12; CI fuzz is
+  400 games bounded); revisit if sim budgets grow ~10x. (4) Bot
+  env-flag A/Bs beyond the D35 five: available on request (the
+  inventory in D35's audit lists candidates; each is a paired run).
+  Suite: 6102 passed / 0 failed.
 - **2026-12-13, Batch D16 (Dia hearts + premise-pin deletions)**:
   Dia `PL!S-bp6-004-SEC` file: pendency-only offer test now answers the
   prompt strictly and asserts placement (deck top) + heart02/heart04
