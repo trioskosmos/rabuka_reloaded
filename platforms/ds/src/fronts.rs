@@ -269,13 +269,13 @@ impl FrontsCache {
             .is_ok()
     }
 
-    /// Hand slot (kind 2): top 32x32 crop, only the left 3 tile columns
-    /// filled (4th column transparent): hand sprites sit on a 3-tile
-    /// (24px) pitch, so a full 4th column would overpaint the next slot.
-    /// Live cards use their landscape live front instead (left 24x16
-    /// crop centered vertically in the sprite): the stage front of a
-    /// live card is a portrait squish of landscape art — wrong aspect
-    /// in hand (and in choice grids, which reuse this slot).
+    /// Hand slot (kind 2): FULL 32x32 sprite. Member art is the stage
+    /// front's top 32x32; live art is the 48x16 live front squeezed
+    /// 48->32 wide (pixel-sampled) and centered vertically — the old
+    /// 24px left-crop cut the right quarter of members and half of
+    /// live cards, with a transparent column showing dotted junk.
+    /// Hand sprites sit on a 24px pitch, so at 32px they fan-overlap
+    /// the next slot by 8px, like a real hand fan.
     pub fn ensure_hand(&mut self, idx: usize, card_no: &str) -> bool {
         let norm = normalize_card_no(card_no);
         if self.hand_keys[idx].as_slice() == norm.as_bytes() {
@@ -287,13 +287,22 @@ impl FrontsCache {
         if self.is_live_card(norm.as_bytes()) {
             return match self.fetch_raw(true, norm.as_bytes(), LIVE_BYTES) {
                 Some(raw) => {
+                    // Squeeze 48x16 -> 32x16 (sample src x = dx*3/2),
+                    // centered vertically in the 32x32 sprite (rows 8..24).
                     let mut crop = alloc::vec![0u8; 1024];
-                    // Live art rows 0..2 -> hand sprite rows 1..2 (centered).
-                    for ty in 0..2 {
-                        for tx in 0..3 {
-                            let s = (ty * 6 + tx) * 64;
-                            let d = ((ty + 1) * 4 + tx) * 64;
-                            crop[d..d + 64].copy_from_slice(&raw[s..s + 64]);
+                    for dy in 0..16usize {
+                        for dx in 0..32usize {
+                            let sx = dx * 3 / 2;
+                            let s_tile = (dy / 8) * 6 + sx / 8;
+                            let s_byte = raw[s_tile * 64 + (dy % 8) * 8 + (sx % 8) / 2];
+                            let px_idx = (s_byte >> ((sx % 2) * 4)) & 0xF;
+                            if px_idx == 0 {
+                                continue;
+                            }
+                            let oy = dy + 8;
+                            let d_tile = (oy / 8) * 4 + dx / 8;
+                            crop[d_tile * 64 + (oy % 8) * 8 + (dx % 8) / 2] |=
+                                px_idx << ((dx % 2) * 4);
                         }
                     }
                     self.slot_write(2, idx, &crop);
@@ -305,15 +314,8 @@ impl FrontsCache {
         }
         match self.fetch_raw(false, norm.as_bytes(), STAGE_BYTES) {
             Some(raw) => {
-                let mut crop = alloc::vec![0u8; 1024];
-                for ty in 0..4 {
-                    for tx in 0..3 {
-                        let s = (ty * 4 + tx) * 64;
-                        let d = (ty * 4 + tx) * 64;
-                        crop[d..d + 64].copy_from_slice(&raw[s..s + 64]);
-                    }
-                }
-                self.slot_write(2, idx, &crop);
+                // Full-width top 32x32 (first 16 tiles of the 4x6 front).
+                self.slot_write(2, idx, &raw[..1024]);
                 self.hand_keys[idx] = norm.into_bytes();
                 true
             }

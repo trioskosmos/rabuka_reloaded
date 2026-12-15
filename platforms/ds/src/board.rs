@@ -571,9 +571,9 @@ impl BoardRenderer {
         slot: &NitroSlot,
         bank: i32,
     ) {
-        // No-art fallback: type-color top strip + text on transparent
-        // (no panel block behind the text).
-        self.fill(x, y, STAGE_W, 1, bank);
+        // No-art fallback: single type-color corner tick + text on
+        // transparent (no bar, no panel block behind the text).
+        self.fill(x, y, 1, 1, bank);
         self.text(x + 1, y + 1, cn, BANK_WHITE, STAGE_W - 2);
         if slot.waited {
             self.text(x + 1, y + 2, "WAIT", BANK_GOLD, STAGE_W - 2);
@@ -612,7 +612,7 @@ impl BoardRenderer {
                 self.note_tap(x, y, LIVE_PITCH, 2, cn);
                 self.hide_sprite(SPR_LIVE, spr_idx);
                 {
-                    self.fill(x, y, LIVE_PITCH, 1, BANK_PINK);
+                    self.fill(x, y, 1, 1, BANK_PINK);
                     let tail: String = cn
                         .chars()
                         .rev()
@@ -667,7 +667,7 @@ impl BoardRenderer {
         let w = cols.clamp(2, COLS);
         let h = rows.clamp(2, 24);
         let bank = if gold { BANK_GOLD } else { BANK_CYAN };
-        self.fill(x, y, w, 1, bank);
+        self.fill(x, y, 1, 1, bank);
         if h > 1 && w > 2 {
             self.text(x + 1, y + 1, card_no, BANK_WHITE, w - 2);
         }
@@ -690,17 +690,13 @@ impl BoardRenderer {
     ) -> bool {
         let w = cols.clamp(2, COLS);
         let h = rows.clamp(2, 24);
-        // Cursor marker only: four gold corner ticks on the selected
+        // Cursor marker only: two gold corner ticks on the selected
         // cell, nothing on the others. (Was a full-width bar on every
         // cell — a row of bezels across the whole grid. BG1 sits above
         // sprites, so corner ticks in the cell margins never cover art.)
         if gold {
             self.fill(x, y, 1, 1, BANK_GOLD);
             self.fill(x + w - 1, y, 1, 1, BANK_GOLD);
-            if h > 1 {
-                self.fill(x, y + h - 1, 1, 1, BANK_GOLD);
-                self.fill(x + w - 1, y + h - 1, 1, 1, BANK_GOLD);
-            }
         }
         if slot < 10 && self.fronts.ensure_hand(slot, card_no) {
             // Center the 32x32 art in the cell (choice cells are 5x6).
