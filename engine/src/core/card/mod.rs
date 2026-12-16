@@ -1,7 +1,7 @@
 use crate::core::constants::CountCast;
 use crate::ability::ability_store::AbilityRef;
 pub(crate) use crate::ability::enums::{
-    ActionType, ConditionType, EffectState, PlacementTarget, TargetPlayer, Zone,
+    ActionType, ConditionType, EffectState, PlacementTarget, TargetPlayer, ZoneId,
 };
 use crate::core::types::ArcStr;
 #[cfg(feature = "serde_support")]

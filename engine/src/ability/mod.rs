@@ -2,7 +2,7 @@
 //!
 //! Map — how the pieces connect:
 //! - `types` / `enums`: shared vocabulary (`Choice`, `ChoiceResult`,
-//!   `ExecutionContext`, `ActionType`, `Zone`). Start here.
+//!   `ExecutionContext`, `ActionType`, `ZoneId`). Start here.
 //! - `resolver`: `AbilityResolver::resolve_ability` — the per-ability
 //!   pipeline (gates → cost → `execute_effect` → choice bookkeeping).
 //! - `queue`: the pending-ability queue. The mailbox between this module and

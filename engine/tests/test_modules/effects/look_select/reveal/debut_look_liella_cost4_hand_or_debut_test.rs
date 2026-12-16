@@ -342,7 +342,7 @@ fn kanon_stage_full_falls_back_to_hand() {
 /// so swapping or dropping one would not reliably turn a test red.
 #[test]
 fn the_parse_is_a_look_select_with_an_optional_stage_followup() {
-    use rabuka_engine::ability::enums::{ActionType, Zone};
+    use rabuka_engine::ability::enums::{ActionType, ZoneId};
 
     let db = load_real_database();
     let game = TestGame::new(db);
@@ -405,7 +405,7 @@ let sel = eff
     assert_eq!(format!("{:?}", sel.cost_limit_operator_any()), format!("{:?}", Some(rabuka_engine::core::card::Operator::Lte)), "4\u{4ee5}\u{4e0b} \u{2014} inclusive");
     assert_eq!(
         sel.destination,
-        Some(Zone::Hand),
+        Some(ZoneId::Hand),
         "\u{624b}\u{724c}\u{306b}\u{52a0}\u{3048}\u{308b} \u{2014} this leg of the printed \
          choice is the DEFAULT, which is why there is no explicit 'add to hand' option"
     );
@@ -439,7 +439,7 @@ let fu = eff
          choice would be redundant"
     );
     assert_eq!(opts[0].action, ActionType::MoveCards);
-    assert_eq!(opts[0].source, Some(Zone::Hand));
-    assert_eq!(opts[0].destination, Some(Zone::Stage));
+    assert_eq!(opts[0].source, Some(ZoneId::Hand));
+    assert_eq!(opts[0].destination, Some(ZoneId::Stage));
     assert_eq!(opts[0].count, Some(1));
 }

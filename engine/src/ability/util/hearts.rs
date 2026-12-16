@@ -5,7 +5,7 @@
 // was previously copy-pasted between blade/heart paths.
 use crate::core::constants::CountCast;
 
-use super::super::enums::Zone;
+use super::super::enums::ZoneId;
 use crate::card::CardDatabase;
 use crate::{HashMap, HashSet};
 #[cfg(feature = "no_std")]
@@ -43,7 +43,7 @@ pub const HEART_ALL_KEY: &str = "heart00";
 pub fn constant_per_unit_zone(effect: &crate::card::AbilityEffect) -> &str {
     let loc_b = effect.location_any();
     let per_b = effect.per_unit_type_any();
-    loc_b.or(per_b).unwrap_or(Zone::Hand.to_str())
+    loc_b.or(per_b).unwrap_or(ZoneId::Hand.to_str())
 }
 
 /// Number of DISTINCT effective costs among the cards a per-unit clause counts.
@@ -68,7 +68,7 @@ pub fn distinct_cost_units(
     let zone = constant_per_unit_zone(effect);
     let mut filter = effect.filter_subset();
     filter.exclude_self = Some(host_card_id);
-    let cards: Vec<i16> = if Zone::from_str(zone) == Some(Zone::UnderMember) {
+    let cards: Vec<i16> = if ZoneId::from_str(zone) == Some(ZoneId::UnderMember) {
         super::under_member_cards(player, Some(host_card_id))
     } else {
         super::zone_cards(player, zone).to_vec()

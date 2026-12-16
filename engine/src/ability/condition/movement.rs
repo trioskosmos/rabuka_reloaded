@@ -1,5 +1,5 @@
 use super::ConditionContext;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::ability::util::{self, compare_counts};
 use crate::card::{CardProperty, Condition, HeartColor, TriggerEvent};
 use crate::core::constants::CountCast;
@@ -604,8 +604,8 @@ impl<'a> ConditionContext<'a> {
             let zone_match = if let Some(actual) = typed_dest {
                 actual.matches_dest(dest)
             } else {
-                match Zone::from_str(dest) {
-                    Some(Zone::Discard) | Some(Zone::Waitroom) => {
+                match ZoneId::from_str(dest) {
+                    Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
                         self.game_state.player1.waitroom.cards.contains(&cid)
                             || self.game_state.player2.waitroom.cards.contains(&cid)
                             || (!f.is_new_movement
@@ -613,27 +613,27 @@ impl<'a> ConditionContext<'a> {
                                 && (self.game_state.turn_movements.is_empty()
                                     || self.moved_fact(cid).is_some()))
                     }
-                    Some(Zone::Stage) => {
+                    Some(ZoneId::Stage) => {
                         self.game_state.player1.stage.stage.contains(&cid)
                             || self.game_state.player2.stage.stage.contains(&cid)
                     }
-                    Some(Zone::Hand) => {
+                    Some(ZoneId::Hand) => {
                         self.game_state.player1.hand.cards.contains(&cid)
                             || self.game_state.player2.hand.cards.contains(&cid)
                     }
-                    Some(Zone::EnergyZone) | Some(Zone::Energy) => {
+                    Some(ZoneId::EnergyZone) | Some(ZoneId::Energy) => {
                         self.game_state.player1.energy_zone.cards.contains(&cid)
                             || self.game_state.player2.energy_zone.cards.contains(&cid)
                     }
-                    Some(Zone::Deck) | Some(Zone::DeckTop) | Some(Zone::DeckBottom) => {
+                    Some(ZoneId::Deck) | Some(ZoneId::DeckTop) | Some(ZoneId::DeckBottom) => {
                         self.game_state.player1.main_deck.cards.contains(&cid)
                             || self.game_state.player2.main_deck.cards.contains(&cid)
                     }
-                    Some(Zone::LiveCardZone) => {
+                    Some(ZoneId::LiveCardZone) => {
                         self.game_state.player1.live_card_zone.cards.contains(&cid)
                             || self.game_state.player2.live_card_zone.cards.contains(&cid)
                     }
-                    Some(Zone::SuccessLiveZone) => {
+                    Some(ZoneId::SuccessLiveZone) => {
                         self.game_state
                             .player1
                             .success_live_card_zone
@@ -646,11 +646,11 @@ impl<'a> ConditionContext<'a> {
                                 .cards
                                 .contains(&cid)
                     }
-                    Some(Zone::EnergyDeck) => {
+                    Some(ZoneId::EnergyDeck) => {
                         self.game_state.player1.energy_deck.cards.contains(&cid)
                             || self.game_state.player2.energy_deck.cards.contains(&cid)
                     }
-                    Some(Zone::UnderMember) => {
+                    Some(ZoneId::UnderMember) => {
                         self.game_state
                             .locate_card(cid)
                             .is_some_and(|(_, zone)| {
@@ -931,8 +931,8 @@ impl<'a> ConditionContext<'a> {
             // arrival recorded its replaced set, that set is authoritative
             // for the count and group checks.
             let loc_is_discard = matches!(
-                Zone::from_str(location),
-                Some(Zone::Discard | Zone::Waitroom)
+                ZoneId::from_str(location),
+                Some(ZoneId::Discard | ZoneId::Waitroom)
             );
             if !loc_is_discard {
                 if let Some(min2) = condition
@@ -996,8 +996,8 @@ impl<'a> ConditionContext<'a> {
                 return false;
             }
             if !location.is_empty()
-                && (Zone::from_str(location) == Some(Zone::Discard)
-                    || Zone::from_str(location) == Some(Zone::Waitroom))
+                && (ZoneId::from_str(location) == Some(ZoneId::Discard)
+                    || ZoneId::from_str(location) == Some(ZoneId::Waitroom))
                 {
                     let in_discard = self
                         .game_state
@@ -1029,8 +1029,8 @@ impl<'a> ConditionContext<'a> {
             // member, so group/cost describe the REPLACED member.
             let arriving_id = self.game_state.baton_touch_arriving_card_id;
             let loc_discard = matches!(
-                Zone::from_str(location),
-                Some(Zone::Discard | Zone::Waitroom)
+                ZoneId::from_str(location),
+                Some(ZoneId::Discard | ZoneId::Waitroom)
             );
             let check_id_for_group = if loc_discard {
                 // Self is replaced: group/cost describe the arriving member
@@ -1542,14 +1542,14 @@ impl<'a> ConditionContext<'a> {
                     energy_ok
                 }
             }
-            _ => match Zone::from_str(location) {
-                Some(Zone::Stage) => player.is_some_and(|p| {
+            _ => match ZoneId::from_str(location) {
+                Some(ZoneId::Stage) => player.is_some_and(|p| {
                     p.stage.stage[0] != -1 || p.stage.stage[1] != -1 || p.stage.stage[2] != -1
                 }),
-                Some(Zone::Hand) => {
+                Some(ZoneId::Hand) => {
                     player.is_some_and(|p| !p.hand.cards.is_empty())
                 }
-                Some(Zone::Discard) => {
+                Some(ZoneId::Discard) => {
                     player.is_some_and(|p| !p.waitroom.cards.is_empty())
                 }
                 _ => {

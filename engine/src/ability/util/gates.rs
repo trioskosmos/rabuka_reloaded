@@ -4,7 +4,7 @@
 #[cfg(feature = "no_std")]
 use alloc::string::ToString;
 
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::card::Ability;
 
 // ============== ABILITY FILTER MATCHING ==============
@@ -153,7 +153,7 @@ pub fn activates_from_discard(ability: &Ability) -> bool {
         .as_ref()
         .and_then(|e| e.activation_condition_parsed_any())
         .is_some_and(|c| {
-            Zone::from_str(c.get_location().unwrap_or("")) == Some(Zone::Discard)
+            ZoneId::from_str(c.get_location().unwrap_or("")) == Some(ZoneId::Discard)
         })
 }
 
@@ -163,7 +163,7 @@ pub fn activates_from_hand(ability: &Ability) -> bool {
         .as_ref()
         .and_then(|e| e.activation_condition_parsed_any())
         .is_some_and(|c| {
-            Zone::from_str(c.get_location().unwrap_or("")) == Some(Zone::Hand)
+            ZoneId::from_str(c.get_location().unwrap_or("")) == Some(ZoneId::Hand)
         })
 }
 

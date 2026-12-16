@@ -777,8 +777,8 @@ pub struct ScoreLine {
 }
 
 /// The single zone vocabulary shared by abilities, movement events and
-/// conditions. This used to be split between `core::types::ZoneId` and
-/// `ability::enums::Zone`; `ability::enums::Zone` is now a re-export.
+/// conditions. (C2 slice 2: the former `ability::enums::Zone` alias is
+/// deleted; all code names this type `ZoneId`.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ZoneId {
     Stage,

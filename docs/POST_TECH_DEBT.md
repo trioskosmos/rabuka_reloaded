@@ -38,7 +38,7 @@ the core per-op journals (zones/mods/queue, D188/D196/D197) stay.
 | # | Item | Status |
 |---|---|---|
 | C1 | **Deferred attribution.** `recalculate_constants` builds 9 `Vec<BonusSource>` of Strings per pass (17 `BonusSource::new` sites, `modifiers.rs`), read only by display. Record Copy tuples `(target, kind, amount, source_card, ability_idx)`; format strings lazily in display projection. | DONE via deferral (2026-12-16): census showed the waste was eager argument evaluation at the 12 `DisplaySources` push sites (color `String` allocs evaluated even when Off discards the record; `ui_text` was already free). `DisplaySources::push` now takes `FnOnce() -> BonusSource` — Off never evaluates the closure. Copy-tuple storage dispositioned unnecessary: Off vecs are empty (clone already free in search), and the tuple form would churn serde shape + display resolution for no measured gain. The 5 `if action_display_enabled()`-gated sites were already deferred. |
-| C2 | **`enum Seat {P1,P2}`.** Replace `PlayerId(Arc<str>)` string layer (~120 impl lines for a 2-value type; `"player1"→"p1"` normalization ×2 in one fn, `game_state/mod.rs:712,740`). Serde rename keeps wire bytes. First slice: movement events stop round-tripping `ZoneId → as_str → re-parse`. | PARTIAL (2026-12-16): slice 1 DONE — `push_movement_event_typed` now feeds `push_movement_event_inner` directly (no `as_str`/`from_source_str` round-trip, no drift parse); string entry parses once. Semantics preserved exactly incl. the EnergyZone→Energy collapse in `canonical_movement_zone` (un-collapse needs watcher audit). Slice 2 (same batch family): delete `ability::enums::Zone` alias (`pub use ZoneId as Zone`, enums.rs:41) — one type, two names, ~925 refs/68 files; rename to `ZoneId` via the enums re-export. Seat enum + PlayerId still TODO. |
+| C2 | **`enum Seat {P1,P2}`.** Replace `PlayerId(Arc<str>)` string layer (~120 impl lines for a 2-value type; `"player1"→"p1"` normalization ×2 in one fn, `game_state/mod.rs:712,740`). Serde rename keeps wire bytes. First slice: movement events stop round-tripping `ZoneId → as_str → re-parse`. | PARTIAL (2026-12-16): slice 1 DONE (typed movement inner recorder, semantics preserved incl. EnergyZone→Energy collapse). Slice 2 DONE — `Zone` alias deleted: `enums.rs:41` is now a plain `pub use ZoneId` re-export; ~925 refs renamed across 68 engine files + 4 test files; effect decoder regenerated (Zone→ZoneId tokens only); zero code refs to the alias remain (prose mentions kept). Seat enum + PlayerId still TODO. |
 | C3 | **Delete `CardFilter`.** Make `EffectFilter::matches` the one filter; delete the translation layer that downgrades enums to `&str` and hardcodes `cost_values: None` (`ability/util/filter.rs:647`), `exclude_cards: None` (:696). First slice: wire the dropped fields (fidelity fix). | PARTIAL (2026-12-16): `cost_values` wired from `effect.cost_values_any()`. Census: corpus carries `cost_values`/`exclude_cards`/`exclude_names` **0 times**; `EffectFilter` has no exclude fields (prompt-side only) — so no live fidelity hole existed. Full layer deletion still TODO. |
 | C4 | **`GameState` Core/Display split.** 142 fields; `sim_clone()` clones logs/snapshots then clears them (`tracking.rs:214`); `performance_snapshots` never cleared. Display/session state behind `Option<Box<…>>`, `None` before clone. | TODO |
 | C5 | **One event log with cursors.** One movement stored 5× (`modifiers.rs:3024-3125`); queue entries snapshot 4 more times (`queue.rs:125-147`). Single `events: Vec<GameEvent>` + cursor windows (batch/turn/entry). Finishes E1 structurally. | TODO |
@@ -185,3 +185,14 @@ clones ≈18% of wall (HOT_PATH_AUDIT). Execution *count* is the mass.
   0 failed**, zero warnings. Alias census for slice 2: `Zone` is
   only `pub use ZoneId as Zone` (enums.rs:41), no local `enum Zone`
   anywhere; ~925 bare-word refs / 68 files; no platform importers.
+- **2026-12-16, Batch C2 slice 2 (Zone alias deleted):** enums.rs
+  re-export renamed to the type's own name; token renames
+  (`Zone::`/`Option<Zone>`/import tokens) across 68 engine files +
+  4 test files (2 missed by truncated census — `effects/target.rs`,
+  `choice/target.rs` — caught by compiler); effect decoder
+  regenerated via `cards/generate_effect_decoder.py` (READER_MAP key
+  updated; diff = Zone→ZoneId tokens only); false-positive files
+  (EncodedZone/EnergyZone/ResolutionZone substrings, prose) excluded
+  by census. Suite: **6,113 passed / 0 failed**, zero warnings.
+  Bins not re-run (no bin referenced the alias; lib API name set
+  unchanged apart from the deleted alias).

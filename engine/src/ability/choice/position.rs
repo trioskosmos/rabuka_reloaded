@@ -103,7 +103,7 @@ impl super::resolver::AbilityResolver {
                             target_str, dest
                         )));
                     }
-modified.destination = Some(Zone::from_source_str(dest));
+modified.destination = Some(ZoneId::from_source_str(dest));
                     if let Some(ref src_pos) = explicit_source_pos {
                         Self::apply_selected_position_change(gs, &modified, src_pos, &fixed_dest);
                     }
@@ -246,7 +246,7 @@ modified.destination = Some(Zone::from_source_str(dest));
                 }
             }
 
-            modified.destination = Some(Zone::from_source_str(dest));
+            modified.destination = Some(ZoneId::from_source_str(dest));
             // Use explicit_source_pos if available (handles Choice/compound
             // effects where source_position_any() returns None).
             if let Some(ref src_pos) = explicit_source_pos {
@@ -468,9 +468,9 @@ modified.destination = Some(Zone::from_source_str(dest));
                 }
                 // Remove card from source zone first, then place in destination.
                 // The card was left in place when the deck_top_or_bottom choice was created.
-                let src_is_hand = source_zone == Zone::Hand.to_str();
+                let src_is_hand = source_zone == ZoneId::Hand.to_str();
                 let bottom_first =
-                    Zone::from_str(destination) == Some(Zone::DeckBottom);
+                    ZoneId::from_str(destination) == Some(ZoneId::DeckBottom);
                 let ordered: Vec<i16> = if bottom_first {
                     batch.clone()
                 } else if destination == "deck_top" || destination == "deck" {
@@ -484,8 +484,8 @@ modified.destination = Some(Zone::from_source_str(dest));
                     ordered
                 );
                 for &cid in &ordered {
-                    if source_zone == Zone::Discard.to_str()
-                        || source_zone == Zone::Waitroom.to_str()
+                    if source_zone == ZoneId::Discard.to_str()
+                        || source_zone == ZoneId::Waitroom.to_str()
                         || source_zone == "those_cards"
                     {
                         if ABILITY_DEBUG.load(Ordering::Relaxed) {
@@ -564,7 +564,7 @@ modified.destination = Some(Zone::from_source_str(dest));
                 // Fall back to effect modification for non-card-specific position choices
                 // (e.g. stage position selection).
                 self.apply_effect_modification(gs, |effect| {
-                    effect.destination = Some(Zone::from_source_str(selected));
+                    effect.destination = Some(ZoneId::from_source_str(selected));
                 })
             }
         }

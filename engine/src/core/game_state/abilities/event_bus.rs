@@ -1,5 +1,5 @@
 use crate::ability::condition::ConditionContext;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::card::{Condition, WatchEvent, WatchMask};
 use crate::core::constants::CountCast;
 use crate::core::game_state::state_changes::RecordedState;
@@ -46,8 +46,8 @@ pub enum GameEvent {
     /// A card moved between zones (`from → to`, excluding stage-to-stage area moves).
     CardMoved {
         card_id: i16,
-        from: Option<Zone>,
-        to: Option<Zone>,
+        from: Option<ZoneId>,
+        to: Option<ZoneId>,
     },
 }
 
@@ -318,8 +318,8 @@ impl GameState {
                         && matches!(
                             watch,
                             WatchEvent::ZoneChange {
-                                from: Some(Zone::Discard),
-                                to: Some(Zone::Deck),
+                                from: Some(ZoneId::Discard),
+                                to: Some(ZoneId::Deck),
                                 ..
                             }
                         );
@@ -666,7 +666,7 @@ impl GameState {
                     if matches!(
                         watch_event,
                         WatchEvent::ZoneChange {
-                            to: Some(Zone::Discard),
+                            to: Some(ZoneId::Discard),
                             self_only: true,
                             ..
                         }

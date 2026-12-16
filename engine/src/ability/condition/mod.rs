@@ -7,7 +7,7 @@ use super::debug::AbDebug;
 use crate::ability::debug::ABILITY_DEBUG;
 #[cfg(feature = "serde_support")]
 use crate::ability::enums::ConditionType;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::ability::queue::ConditionalChoice;
 #[cfg(not(feature = "no_std"))]
 use crate::ability::log::push_cond_verdict;
@@ -540,7 +540,7 @@ impl<'a> ConditionContext<'a> {
         if !matches!(condition, Condition::Temporal { .. })
             && condition.get_aggregate() == Some("total")
             && condition.get_heart_colors().is_some_and(|c| !c.is_empty())
-            && Zone::from_str(condition.get_location().unwrap_or("")) != Some(Zone::Stage)
+            && ZoneId::from_str(condition.get_location().unwrap_or("")) != Some(ZoneId::Stage)
         {
             let location = condition.get_location().unwrap_or("");
             let target = condition.get_target().unwrap_or("self");
@@ -926,8 +926,8 @@ impl<'a> ConditionContext<'a> {
                 let player =
                     self.try_resolve_condition_player(condition.get_target().unwrap_or("self"));
                 let loc = condition.get_location().unwrap_or("stage");
-                let ids: Vec<i16> = match Zone::from_str(loc) {
-                    Some(Zone::Stage) => player.map_or_else(Vec::new, |p| {
+                let ids: Vec<i16> = match ZoneId::from_str(loc) {
+                    Some(ZoneId::Stage) => player.map_or_else(Vec::new, |p| {
                         p.stage
                             .stage
                             .iter()
@@ -1002,8 +1002,8 @@ impl<'a> ConditionContext<'a> {
                     format!("エネルギー active={}/{}", active, total)
                 } else {
                     let loc = condition.get_location().unwrap_or("stage");
-                    let stage_cards: Vec<i16> = match Zone::from_str(loc) {
-                        Some(Zone::Stage) => player.map_or_else(Vec::new, |p| {
+                    let stage_cards: Vec<i16> = match ZoneId::from_str(loc) {
+                        Some(ZoneId::Stage) => player.map_or_else(Vec::new, |p| {
                             p.stage
                                 .stage
                                 .iter()
@@ -1131,8 +1131,8 @@ impl<'a> ConditionContext<'a> {
             }
         }
 
-        match Zone::from_str(location) {
-            Some(Zone::Stage) => {
+        match ZoneId::from_str(location) {
+            Some(ZoneId::Stage) => {
                 let stage_ids: Vec<i16> = player.map_or_else(Vec::new, |p| {
                     p.stage
                         .stage
@@ -1221,10 +1221,10 @@ impl<'a> ConditionContext<'a> {
                     format!("在籍=[{}] {}", names.join(", "), position_str)
                 }
             }
-            Some(Zone::Hand) => {
+            Some(ZoneId::Hand) => {
                 format!("手札={}枚", player.map_or(0, |p| p.hand.cards.len()))
             }
-            Some(Zone::Discard) => format!(
+            Some(ZoneId::Discard) => format!(
                 "控え室={}枚",
                 player.map_or(0, |p| p.waitroom.cards.len())
             ),

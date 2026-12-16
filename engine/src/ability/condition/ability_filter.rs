@@ -1,5 +1,5 @@
 use super::ConditionContext;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::card::{AbilityFilter, Condition};
 use crate::core::constants::CountCast;
 #[cfg(feature = "no_std")]
@@ -28,8 +28,8 @@ impl<'a> ConditionContext<'a> {
         player: &'p crate::player::Player,
         location: &str,
     ) -> Option<alloc::borrow::Cow<'p, [i16]>> {
-        Some(match Zone::from_str(location) {
-            Some(Zone::Stage) => {
+        Some(match ZoneId::from_str(location) {
+            Some(ZoneId::Stage) => {
                 if player.stage.stage.iter().all(|&id| id != -1) {
                     alloc::borrow::Cow::Borrowed(&player.stage.stage[..])
                 } else {
@@ -44,12 +44,12 @@ impl<'a> ConditionContext<'a> {
                     )
                 }
             }
-            Some(Zone::Hand) => alloc::borrow::Cow::Borrowed(&player.hand.cards),
-            Some(Zone::Discard) | Some(Zone::Waitroom) => {
+            Some(ZoneId::Hand) => alloc::borrow::Cow::Borrowed(&player.hand.cards),
+            Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
                 alloc::borrow::Cow::Borrowed(&player.waitroom.cards)
             }
-            Some(Zone::Energy) => alloc::borrow::Cow::Borrowed(&player.energy_zone.cards),
-            Some(Zone::LiveCardZone) => {
+            Some(ZoneId::Energy) => alloc::borrow::Cow::Borrowed(&player.energy_zone.cards),
+            Some(ZoneId::LiveCardZone) => {
                 alloc::borrow::Cow::Borrowed(&player.live_card_zone.cards)
             }
             _ => {
@@ -77,7 +77,7 @@ impl<'a> ConditionContext<'a> {
             .get_ability_filter()
             .unwrap_or(&AbilityFilter::NoAbility);
 
-        let location = condition.get_location().unwrap_or(Zone::Stage.to_str());
+        let location = condition.get_location().unwrap_or(ZoneId::Stage.to_str());
         let Some(card_ids) = self.ability_filter_scope(player, location) else {
             return true;
         };
@@ -148,7 +148,7 @@ impl<'a> ConditionContext<'a> {
             return false;
         };
 
-        let location = condition.get_location().unwrap_or(Zone::Stage.to_str());
+        let location = condition.get_location().unwrap_or(ZoneId::Stage.to_str());
         let Some(card_ids) = self.ability_filter_scope(player, location) else {
             return true;
         };

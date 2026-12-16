@@ -5,7 +5,7 @@
 //! state"). `resolve_blade_limit` and the per-unit scaling it needs travel
 //! with it because nothing else derives them.
 use crate::core::constants::CountCast;
-use super::super::enums::{TargetPlayer, Zone};
+use super::super::enums::{TargetPlayer, ZoneId};
 use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice, ChoiceRoute, ExecutionContext};
 use super::super::util;
@@ -49,7 +49,7 @@ impl AbilityResolver {
         };
         let location = effect
             .location_any()
-            .unwrap_or(Zone::Stage.to_str());
+            .unwrap_or(ZoneId::Stage.to_str());
         let cards: Vec<i16> = util::zone_cards(player, location).to_vec();
         let mut per_unit_filter = util::CardFilter::from_effect(effect);
         per_unit_filter.card_type = None;
@@ -596,8 +596,8 @@ impl AbilityResolver {
         }
 
         // Draw from energy deck and place in energy zone with state (e.g. wait)
-        if Zone::from_str(source.unwrap_or("")) == Some(Zone::Deck)
-            && Zone::from_str(destination.unwrap_or("")) == Some(Zone::Energy)
+        if ZoneId::from_str(source.unwrap_or("")) == Some(ZoneId::Deck)
+            && ZoneId::from_str(destination.unwrap_or("")) == Some(ZoneId::Energy)
         {
             self.execute_energy_placement(gs, &state_change, &target, count);
             return Ok(());
@@ -759,7 +759,7 @@ impl AbilityResolver {
                 let desc_ja = format!("{}に変更するメンバーを{}体選択", state_label, pick_count);
                 self.awaiting.choice = Some(
                     Choice::select_cards(
-                        Zone::Stage.to_str(),
+                        ZoneId::Stage.to_str(),
                         pick_count,
                         desc.clone(),
                         allow_skip,

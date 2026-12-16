@@ -2,7 +2,7 @@
 //! headers; re-exported from `util` so paths are unchanged).
 
 use super::{card_matches_any_group, card_matches_group_str, compare_counts};
-use crate::ability::enums::{ActionType, Zone};
+use crate::ability::enums::{ActionType, ZoneId};
 use crate::card::CardDatabase;
 use crate::core::constants::CountCast;
 
@@ -409,7 +409,7 @@ fn scan_abilities_for_cost_reduction(
         if let Some(ref effect) = ability.effect {
             if effect.action != ActionType::ModifyCost
                 || effect.operation_typed() != Some(crate::card::Operation::Subtract)
-                || effect.location_any().and_then(Zone::from_str) != Some(Zone::Hand)
+                || effect.location_any().and_then(ZoneId::from_str) != Some(ZoneId::Hand)
             {
                 continue;
             }

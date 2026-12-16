@@ -1,5 +1,5 @@
 use super::ConditionContext;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::ability::util::{self, compare_counts};
 use crate::card::{Condition, HeartColor};
 use crate::core::constants::CountCast;
@@ -270,20 +270,20 @@ impl<'a> ConditionContext<'a> {
     }
 
     pub(crate) fn zone_len(&self, player: &crate::player::Player, location: &str) -> u8 {
-        match Zone::from_str(location) {
-            Some(Zone::Stage) => player.stage.total_blades(
+        match ZoneId::from_str(location) {
+            Some(ZoneId::Stage) => player.stage.total_blades(
                 &self.game_state.card_database,
                 &self.game_state.mods.blade_modifiers,
                 &self.game_state.mods.orientation_modifiers,
                 true,
             ),
-            Some(Zone::Hand) => player.hand.len().u8_count(),
-            Some(Zone::Deck) => player.main_deck.len().u8_count(),
-            Some(Zone::Discard) => player.waitroom.len().u8_count(),
-            Some(Zone::Energy) => player.energy_zone.cards.len().u8_count(),
-            Some(Zone::LiveCardZone) => player.live_card_zone.len().u8_count(),
-            Some(Zone::SuccessLiveZone) => player.success_live_card_zone.len().u8_count(),
-            Some(Zone::RevealedCards) => {
+            Some(ZoneId::Hand) => player.hand.len().u8_count(),
+            Some(ZoneId::Deck) => player.main_deck.len().u8_count(),
+            Some(ZoneId::Discard) => player.waitroom.len().u8_count(),
+            Some(ZoneId::Energy) => player.energy_zone.cards.len().u8_count(),
+            Some(ZoneId::LiveCardZone) => player.live_card_zone.len().u8_count(),
+            Some(ZoneId::SuccessLiveZone) => player.success_live_card_zone.len().u8_count(),
+            Some(ZoneId::RevealedCards) => {
                 // Game-level pool, deliberately UNscoped here: `zone_len`
                 // receives the already-resolved player, not the condition, so
                 // the 「自分の」 owner tag cannot be consulted. Every corpus

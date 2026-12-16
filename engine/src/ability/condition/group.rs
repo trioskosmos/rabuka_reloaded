@@ -1,5 +1,5 @@
 use super::ConditionContext;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::ability::util::{self, compare_counts};
 use crate::card::Condition;
 #[cfg(feature = "no_std")]
@@ -24,7 +24,7 @@ impl<'a> ConditionContext<'a> {
         // Returning on `all_members` first made the area requirement unreachable —
         // PL!N-bp4-031-L granted its draw with an empty area (docs/FINDINGS.md AAR).
         if condition.get_all_areas().unwrap_or(false)
-            && Zone::from_str(g_location) == Some(Zone::Stage)
+            && ZoneId::from_str(g_location) == Some(ZoneId::Stage)
         {
             let card_db = &self.game_state.card_database;
             let groups = condition.get_group_names().unwrap_or(&[]);
@@ -80,9 +80,9 @@ impl<'a> ConditionContext<'a> {
                 .get_group_names()
                 .and_then(|gn| gn.first().map(|s| s.as_str()));
             let location = condition.get_location().unwrap_or("");
-            let source_cards: Vec<i16> = match Zone::from_str(location) {
-                Some(Zone::RevealedCards) => self.revealed_cards_scoped(condition),
-                Some(Zone::Stage) => player.map_or_else(Vec::new, |p| {
+            let source_cards: Vec<i16> = match ZoneId::from_str(location) {
+                Some(ZoneId::RevealedCards) => self.revealed_cards_scoped(condition),
+                Some(ZoneId::Stage) => player.map_or_else(Vec::new, |p| {
                     p.stage
                         .stage
                         .iter()
@@ -117,13 +117,13 @@ impl<'a> ConditionContext<'a> {
                 let Some(gp) = g_player else {
                     return false;
                 };
-                let cards: &[i16] = match Zone::from_str(location) {
-                    Some(Zone::Stage) => &gp.stage.stage,
-                    Some(Zone::Hand) => &gp.hand.cards,
-                    Some(Zone::Discard) | Some(Zone::Waitroom) => &gp.waitroom.cards,
-                    Some(Zone::LiveCardZone) => &gp.live_card_zone.cards,
-                    Some(Zone::SuccessLiveZone) => &gp.success_live_card_zone.cards,
-                    Some(Zone::Energy) => &gp.energy_zone.cards,
+                let cards: &[i16] = match ZoneId::from_str(location) {
+                    Some(ZoneId::Stage) => &gp.stage.stage,
+                    Some(ZoneId::Hand) => &gp.hand.cards,
+                    Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => &gp.waitroom.cards,
+                    Some(ZoneId::LiveCardZone) => &gp.live_card_zone.cards,
+                    Some(ZoneId::SuccessLiveZone) => &gp.success_live_card_zone.cards,
+                    Some(ZoneId::Energy) => &gp.energy_zone.cards,
                     _ => return false,
                 };
                 for group_name in groups {

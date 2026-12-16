@@ -1,7 +1,7 @@
 pub mod choice_resume;
 
 use choice_resume::{ChoiceContinuation, CompletionCommon, SkipReason};
-use crate::ability::enums::{ActionType, ConditionType, Zone};
+use crate::ability::enums::{ActionType, ConditionType, ZoneId};
 use crate::ability::types::ChoiceRoute;
 #[cfg(not(feature = "no_std"))]
 use crate::bot::solver::variant;
@@ -38,7 +38,7 @@ macro_rules! tdbg {
 struct AbilityActivation {
     idx: usize,
     ability: crate::Arc<crate::card::Ability>,
-    loc: Zone,
+    loc: ZoneId,
 }
 
 impl super::TurnEngine {
@@ -284,7 +284,7 @@ impl super::TurnEngine {
 
     /// Zone an activation ability plays from: explicit location condition
     /// (hand/discard) or stage by default.
-    fn activation_location(ability: &crate::card::Ability) -> Zone {
+    fn activation_location(ability: &crate::card::Ability) -> ZoneId {
         ability
             .effect
             .as_ref()
@@ -293,12 +293,12 @@ impl super::TurnEngine {
                 if c.condition_type() == Some(ConditionType::LocationCondition)
                     || matches!(c.get_location(), Some("hand") | Some("discard"))
                 {
-                    Zone::from_str(c.get_location().unwrap_or(""))
+                    ZoneId::from_str(c.get_location().unwrap_or(""))
                 } else {
                     None
                 }
             })
-            .unwrap_or(Zone::Stage)
+            .unwrap_or(ZoneId::Stage)
     }
 
     fn cost_has_hand_self_action(cost: &crate::card::AbilityEffect) -> bool {
@@ -309,7 +309,7 @@ impl super::TurnEngine {
                 // card itself. The latter is a reveal, not a zone move, but
                 // it must defer the generic hand-activation discard just the
                 // same (PL!N-bp8-008-P エマ・ヴェルデ).
-                cost.source_zone() == Some(Zone::Hand) && cost.self_cost_any().unwrap_or(false)
+                cost.source_zone() == Some(ZoneId::Hand) && cost.self_cost_any().unwrap_or(false)
             }
             ActionType::SequentialCost => cost.actions().is_some_and(|actions| {
                 actions
@@ -325,12 +325,12 @@ impl super::TurnEngine {
         player: &crate::player::Player,
         ability: &crate::card::Ability,
         card_id: i16,
-        loc: Zone,
+        loc: ZoneId,
     ) -> bool {
         match loc {
-            Zone::Hand => player.hand.cards.contains(&card_id),
-            Zone::Discard => player.waitroom.cards.contains(&card_id),
-            Zone::Stage => {
+            ZoneId::Hand => player.hand.cards.contains(&card_id),
+            ZoneId::Discard => player.waitroom.cards.contains(&card_id),
+            ZoneId::Stage => {
                 let stage_position = player.stage.stage.iter().position(|&id| id == card_id);
                 if let Some(pos) = stage_position {
                     let stage_area = crate::ability::util::pos_to_area(pos);
@@ -407,7 +407,7 @@ impl super::TurnEngine {
         Some(AbilityActivation {
             idx: crate::ability::types::GAINED_ABILITY_INDEX_BASE + gained_idx,
             ability: gained,
-            loc: Zone::Stage,
+            loc: ZoneId::Stage,
         })
     }
 
@@ -544,11 +544,11 @@ impl super::TurnEngine {
             .cost
             .as_ref()
             .is_some_and(|cost| Self::cost_has_hand_self_action(&cost.0));
-        if loc == Zone::Hand && !hand_self_cost {
+        if loc == ZoneId::Hand && !hand_self_cost {
             let player = game_state.active_player_mut();
             player.hand.retain_cards(|id| *id != card_id);
             player.waitroom.add_card(card_id);
-        } else if loc == Zone::Hand {
+        } else if loc == ZoneId::Hand {
             log::debug!("[HAND_ACTIVATION] card={} defer_self_cost=true", card_id);
         }
 

@@ -10,7 +10,7 @@ use crate::core::game_state::GameState;
 use crate::core::types::Phase;
 use crate::player::Player;
 use smallvec::SmallVec;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 // `Vec`/`ToString` are in the std prelude but not the `no_std`
 // one; the gated import keeps the ungated code below (the
 // prohibition split and the ability-resolution log builder)
@@ -25,13 +25,13 @@ fn _prohibition_destination_blocks(prohibition: &str, zone: &str) -> bool {
     }
     let dest = parts[2];
     if dest.is_empty() {
-        return zone == Zone::SuccessLiveZone.to_str();
+        return zone == ZoneId::SuccessLiveZone.to_str();
     }
-    let dest_zone = Zone::from_str(dest);
-    let target_zone = Zone::from_str(zone);
+    let dest_zone = ZoneId::from_str(dest);
+    let target_zone = ZoneId::from_str(zone);
     dest_zone == target_zone
-        || (dest_zone == Some(Zone::LiveCardZone) && target_zone == Some(Zone::SuccessLiveZone))
-        || (dest_zone == Some(Zone::SuccessLiveZone) && target_zone == Some(Zone::LiveCardZone))
+        || (dest_zone == Some(ZoneId::LiveCardZone) && target_zone == Some(ZoneId::SuccessLiveZone))
+        || (dest_zone == Some(ZoneId::SuccessLiveZone) && target_zone == Some(ZoneId::LiveCardZone))
 }
 
 impl GameState {
@@ -513,7 +513,7 @@ impl GameState {
             .and_then(|e| e.ability.cost.as_deref())
     }
 
-    /// `&'static str` because both arms are `Zone::to_str()` over the closed
+    /// `&'static str` because both arms are `ZoneId::to_str()` over the closed
     /// zone enum — the move-effect selection path carries the literal instead
     /// of allocating a `String` (and, being `'static`, it no longer borrows
     /// `gs`, which is what forced the owned form at the old call site).

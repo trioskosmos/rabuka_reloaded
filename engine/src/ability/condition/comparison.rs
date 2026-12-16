@@ -1,5 +1,5 @@
 use super::{comparison_default_count, ConditionContext};
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::ability::util::{self, compare_counts};
 use crate::ability::queue::ConditionalChoice;
 use crate::card::{
@@ -195,9 +195,9 @@ impl<'a> ConditionContext<'a> {
         let Some(player) = self.try_resolve_condition_player(target) else {
             return false;
         };
-        let cards: Vec<i16> = match Zone::from_str(location) {
-            Some(Zone::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
-            Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
+        let cards: Vec<i16> = match ZoneId::from_str(location) {
+            Some(ZoneId::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
+            Some(ZoneId::LiveCardZone) => player.live_card_zone.cards.to_vec(),
             _ => {
                 // Fail closed (D41): an unknown/missing location
                 // previously scanned BOTH live zones, widening the
@@ -336,14 +336,14 @@ impl<'a> ConditionContext<'a> {
                 let Some(player) = self.try_resolve_condition_player(target) else {
                     return false;
                 };
-                let cards: SmallVec<[i16; 6]> = match Zone::from_str(location) {
-                    Some(Zone::SuccessLiveZone) => player
+                let cards: SmallVec<[i16; 6]> = match ZoneId::from_str(location) {
+                    Some(ZoneId::SuccessLiveZone) => player
                         .success_live_card_zone
                         .cards
                         .iter()
                         .copied()
                         .collect(),
-                    Some(Zone::LiveCardZone) => {
+                    Some(ZoneId::LiveCardZone) => {
                         player.live_card_zone.cards.iter().copied().collect()
                     }
                     _ => SmallVec::new(),
@@ -459,9 +459,9 @@ impl<'a> ConditionContext<'a> {
             return false;
         };
         let location = condition.get_location().unwrap_or("");
-        let ids: Vec<i16> = match Zone::from_str(location) {
-            Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
-            Some(Zone::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
+        let ids: Vec<i16> = match ZoneId::from_str(location) {
+            Some(ZoneId::LiveCardZone) => player.live_card_zone.cards.to_vec(),
+            Some(ZoneId::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
             _ => Vec::new(),
         };
         let card_db = &self.game_state.card_database;
@@ -604,17 +604,17 @@ impl<'a> ConditionContext<'a> {
             let Some(player) = self.try_resolve_condition_player(target) else {
                 return false;
             };
-            let location = condition.get_location().unwrap_or(Zone::Stage.to_str());
-            let card_ids: SmallVec<[i16; 8]> = match Zone::from_str(location) {
-                Some(Zone::Stage) => player
+            let location = condition.get_location().unwrap_or(ZoneId::Stage.to_str());
+            let card_ids: SmallVec<[i16; 8]> = match ZoneId::from_str(location) {
+                Some(ZoneId::Stage) => player
                     .stage
                     .stage
                     .iter()
                     .filter(|&&id| id != -1)
                     .copied()
                     .collect(),
-                Some(Zone::Hand) => player.hand.cards.iter().copied().collect(),
-                Some(Zone::Discard) | Some(Zone::Waitroom) => {
+                Some(ZoneId::Hand) => player.hand.cards.iter().copied().collect(),
+                Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
                     player.waitroom.cards.iter().copied().collect()
                 }
                 _ => SmallVec::new(),

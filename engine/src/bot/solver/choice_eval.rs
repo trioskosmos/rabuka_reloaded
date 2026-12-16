@@ -163,7 +163,7 @@ pub(crate) fn cost_condition_bonus(gs: &GameState, action: &Action) -> f64 {
 /// throws away Lives to avoid paying. Price the cheapest legal discards a
 /// rational player would make so the two branches are compared on equal terms.
 fn forced_hand_discard_cost(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
-    use crate::ability::enums::Zone;
+    use crate::ability::enums::ZoneId;
     use crate::ability::types::Choice;
     let Some(Choice::SelectCard {
         zone,
@@ -174,7 +174,7 @@ fn forced_hand_discard_cost(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
     else {
         return 0.0;
     };
-    if *allow_skip || *count == 0 || Zone::from_str(zone) != Some(Zone::Hand) {
+    if *allow_skip || *count == 0 || ZoneId::from_str(zone) != Some(ZoneId::Hand) {
         return 0.0;
     }
     let mut values: Vec<f64> = sim
@@ -486,7 +486,7 @@ fn proj_stage_need_pick(
 /// live_need, live_score)` before running its own exact hypergeometric DP once.
 /// Running full `eval_performance_state` (6× `sim_clone` + 6× hypergeometric DP)
 /// inside `proj::sim` accounted for ~50% of total `v18` runtime on `LiveStart`-
-/// heavy decks (`aqours_cup`). This fast path answers `Zone::Stage` / `Zone::Hand`
+/// heavy decks (`aqours_cup`). This fast path answers `ZoneId::Stage` / `ZoneId::Hand`
 /// prompts in O(1) with 0 clones, and scores modal/ordering prompts using pooled
 /// `take_pooled_sim` + O(1) board/score math (no inner DP).
 /// `V15_OLD_PROJ_CHOICE=1` restores full `choose_choice_action_1step`.
@@ -507,9 +507,9 @@ pub fn choose_choice_action_fast_proj(gs: &GameState, actions: &[Action], me: u8
     let db = &gs.card_database;
     // O(1) zero-clone fast paths for Stage target & Hand discard LiveStart prompts.
     if let Some(crate::ability::types::Choice::SelectCard { zone, .. }) = gs.get_pending_choice() {
-        use crate::ability::enums::Zone;
-        match Zone::from_str(zone) {
-            Some(Zone::Stage) => {
+        use crate::ability::enums::ZoneId;
+        match ZoneId::from_str(zone) {
+            Some(ZoneId::Stage) => {
                 if proj_need() {
                     if let Some(i) = proj_stage_need_pick(gs, actions, me, db) {
                         return actions[i].clone();
@@ -553,7 +553,7 @@ pub fn choose_choice_action_fast_proj(gs: &GameState, actions: &[Action], me: u8
                     return actions[i].clone();
                 }
             }
-            Some(Zone::Hand) => {
+            Some(ZoneId::Hand) => {
                 let skip_i = actions
                     .iter()
                     .position(|a| a.action_type == ActionType::ChoiceSkip);
@@ -894,8 +894,8 @@ pub fn ranked_main_choice_candidates(
     let is_looked_at_choice = matches!(
         gs.get_pending_choice(),
         Some(crate::ability::types::Choice::SelectCard { zone, .. })
-            if crate::ability::enums::Zone::from_str(zone)
-                == Some(crate::ability::enums::Zone::LookedAt)
+            if crate::ability::enums::ZoneId::from_str(zone)
+                == Some(crate::ability::enums::ZoneId::LookedAt)
     );
     let base_deck_len = fair_root.seat_player(me).main_deck.cards.len();
 
@@ -919,7 +919,7 @@ pub fn ranked_main_choice_candidates(
             continue;
         }
         let hand_after_exec = sim.seat_player(me).hand.cards.len();
-        // Scry / top-of-deck evaluation (`Zone::LookedAt` -> deck top, rest to
+        // Scry / top-of-deck evaluation (`ZoneId::LookedAt` -> deck top, rest to
         // waitroom, e.g. 中須かすみ Scry 3): `evaluate_end_of_main` evaluates
         // yell against an unordered deck multiset (and resets to `root_deck`),
         // so placing a guaranteed blade-heart / `[スコア+1]` / `[ドロー]` hit
@@ -1048,8 +1048,8 @@ pub fn choose_main_choice_rollout(gs: &GameState, actions: &[Action], me: u8) ->
     let is_looked_at_choice = matches!(
         gs.get_pending_choice(),
         Some(crate::ability::types::Choice::SelectCard { zone, .. })
-            if crate::ability::enums::Zone::from_str(zone)
-                == Some(crate::ability::enums::Zone::LookedAt)
+            if crate::ability::enums::ZoneId::from_str(zone)
+                == Some(crate::ability::enums::ZoneId::LookedAt)
     );
     let base_deck_len = fair_root.seat_player(me).main_deck.cards.len();
 

@@ -2,7 +2,7 @@
 //! section headers; re-exported from `util` so paths are unchanged).
 
 use super::{count_matching, count_matching_iter, CardDatabase, CardFilter};
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 #[cfg(feature = "no_std")]
 use alloc::vec::Vec;
 
@@ -11,22 +11,22 @@ use alloc::vec::Vec;
 /// Resolve a named zone to an immutable card slice.
 pub fn zone_cards<'a>(player: &'a crate::player::Player, zone: &str) -> &'a [i16] {
     // Try to parse as typed Zone enum for safety
-    let zone_enum = Zone::from_str(zone);
+    let zone_enum = ZoneId::from_str(zone);
 
     match zone_enum {
-        Some(Zone::Stage) => &player.stage.stage,
-        Some(Zone::Hand) => &player.hand.cards,
-        Some(Zone::Deck) | Some(Zone::DeckTop) | Some(Zone::DeckBottom) => &player.main_deck.cards,
-        Some(Zone::Discard) | Some(Zone::Waitroom) => &player.waitroom.cards,
-        Some(Zone::EnergyZone) | Some(Zone::Energy) => &player.energy_zone.cards,
-        Some(Zone::EnergyDeck) => &player.energy_deck.cards,
-        Some(Zone::LiveCardZone) => &player.live_card_zone.cards,
-        Some(Zone::SuccessLiveZone) => &player.success_live_card_zone.cards,
+        Some(ZoneId::Stage) => &player.stage.stage,
+        Some(ZoneId::Hand) => &player.hand.cards,
+        Some(ZoneId::Deck) | Some(ZoneId::DeckTop) | Some(ZoneId::DeckBottom) => &player.main_deck.cards,
+        Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => &player.waitroom.cards,
+        Some(ZoneId::EnergyZone) | Some(ZoneId::Energy) => &player.energy_zone.cards,
+        Some(ZoneId::EnergyDeck) => &player.energy_deck.cards,
+        Some(ZoneId::LiveCardZone) => &player.live_card_zone.cards,
+        Some(ZoneId::SuccessLiveZone) => &player.success_live_card_zone.cards,
         // UnderMember is a 2D structure (Vec<Vec<i16>>) and cannot be
         // returned as a flat slice. Callers must use resolve_per_unit_count
         // or direct iteration instead.
         // SuccessLiveZone cards are already handled above.
-        Some(Zone::UnderMember) => &[], // Use resolve_per_unit_count instead
+        Some(ZoneId::UnderMember) => &[], // Use resolve_per_unit_count instead
         // Legacy string matches for strings that don't parse to Zone enum
         None => {
             log::warn!("[ZONE_CARDS] unknown zone '{zone}' — returning empty slice");
@@ -60,8 +60,8 @@ pub fn zone_cards_occupied<'a>(
     player: &'a crate::player::Player,
     zone: &str,
 ) -> impl Iterator<Item = i16> + 'a {
-    let strip = crate::ability::enums::Zone::from_str(zone)
-        == Some(crate::ability::enums::Zone::Stage);
+    let strip = crate::ability::enums::ZoneId::from_str(zone)
+        == Some(crate::ability::enums::ZoneId::Stage);
     zone_cards(player, zone)
         .iter()
         .copied()
@@ -84,8 +84,8 @@ pub fn count_in_zone(
 ) -> u8 {
     // §4.13: the same zone string was parsed
     // twice here; parse it once.
-    let zone_enum = Zone::from_str(zone);
-    if zone_enum == Some(Zone::UnderMember) {
+    let zone_enum = ZoneId::from_str(zone);
+    if zone_enum == Some(ZoneId::UnderMember) {
         // Flatten the 2-D under-cards structure straight into the counter
         // instead of collecting a temporary Vec first (one heap
         // allocation per call eliminated — see `count_matching_iter`).
@@ -105,17 +105,17 @@ pub fn count_in_zone(
         zone_cards(player, zone),
         card_db,
         filter,
-        zone_enum == Some(Zone::Stage),
+        zone_enum == Some(ZoneId::Stage),
     )
 }
 
 // ============== ZONE CARD COUNT ==============
 
 pub fn get_zone_card_count(player: &crate::player::Player, zone: &str) -> usize {
-    if Zone::from_str(zone) == Some(Zone::Stage) {
+    if ZoneId::from_str(zone) == Some(ZoneId::Stage) {
         return player.stage.stage.iter().filter(|&&c| c != -1).count();
     }
-    if Zone::from_str(zone) == Some(Zone::UnderMember) {
+    if ZoneId::from_str(zone) == Some(ZoneId::UnderMember) {
         return player.stage.under_cards.iter().map(|sv| sv.len()).sum();
     }
     zone_cards(player, zone).len()

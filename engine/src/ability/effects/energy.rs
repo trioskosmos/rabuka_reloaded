@@ -4,7 +4,7 @@
 //! (`docs/ABILITY_MATRIX.md`). The energy-zone state writes and the energy
 //! spending action share the zone, so they live here with it.
 use crate::core::constants::CountCast;
-use super::super::enums::{Zone};
+use super::super::enums::{ZoneId};
 use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice, ChoiceRoute, ExecutionContext};
 use super::super::util;
@@ -190,7 +190,7 @@ pub(crate) fn execute_energy_state_change(
                 let desc_ja = format!("待機状態にするエネルギーカードを{}枚選択（アクティブ：{}、ウェイト：{}）", effective_count, active_n, waited_n);
                 self.awaiting.choice = Some(
                     Choice::select_cards(
-                        Zone::Energy.to_str(),
+                        ZoneId::Energy.to_str(),
                         effective_count as usize,
                         desc_en,
                         false,
@@ -334,9 +334,9 @@ pub(crate) fn execute_energy_state_change(
         // accepted. No destination phrase in the text means the energy zone
         // by rule; "ウェイト状態で置く" = inactive, so active count is untouched.
         let wants_wait_energy_to_zone = source.as_deref() == Some("under_member")
-            && effect.destination == Some(Zone::Energy);
+            && effect.destination == Some(ZoneId::Energy);
         let canonical_energy_deck_to_zone = source.as_deref() == Some("energy_deck")
-            && effect.destination == Some(Zone::Energy)
+            && effect.destination == Some(ZoneId::Energy)
             && effect.state_change_any() == Some("wait");
         if wants_wait_energy_to_zone || canonical_energy_deck_to_zone {
             let Some(player) = gs.try_resolve_target_player_mut(&target) else {
@@ -356,7 +356,7 @@ pub(crate) fn execute_energy_state_change(
         // Special case: deploy from under_member to empty_area
         // (e.g. PL!-bp6-003-R+ LiveSuccess)
         if source.as_deref() == Some("under_member")
-            && effect.destination == Some(Zone::EmptyArea)
+            && effect.destination == Some(ZoneId::EmptyArea)
         {
             let Some(player) = gs.try_resolve_target_player(&target) else {
                 return;
@@ -377,7 +377,7 @@ pub(crate) fn execute_energy_state_change(
             let target_str = target.clone();
             let desc_ja = "このメンバーの下から出すメンバーカードを選択".to_string();
             let mut b = Choice::select_cards(
-                Zone::UnderMember.to_str(),
+                ZoneId::UnderMember.to_str(),
                 count as usize,
                 "Select a member card to deploy from under this member",
                 optional,
@@ -443,7 +443,7 @@ pub(crate) fn execute_energy_state_change(
             }
             if eligible.len() > 1 {
                 let mut builder = Choice::select_cards(
-                    Zone::Stage.to_str(),
+                    ZoneId::Stage.to_str(),
                     1,
                     "Select a member to place energy underneath",
                     false,
@@ -473,7 +473,7 @@ pub(crate) fn execute_energy_state_change(
             return;
         }
 
-        if Zone::from_str(source.as_deref().unwrap_or("")) == Some(Zone::UnderMember) {
+        if ZoneId::from_str(source.as_deref().unwrap_or("")) == Some(ZoneId::UnderMember) {
             let Some(player) = gs.try_resolve_target_player_mut(&target) else {
                 return;
             };
@@ -497,7 +497,7 @@ pub(crate) fn execute_energy_state_change(
             };
             self.awaiting.choice = Some(
                 Choice::select_cards(
-                    Zone::UnderMember.to_str(),
+                    ZoneId::UnderMember.to_str(),
                     choice_count,
                     "Select a card to move from under member",
                     optional,
@@ -546,7 +546,7 @@ pub(crate) fn execute_energy_state_change(
         };
         self.awaiting.choice = Some(
             Choice::select_cards(
-                Zone::Energy.to_str(),
+                ZoneId::Energy.to_str(),
                 count as usize,
                 format!("Choose {} {} to place under member{}", count, util::card_plural(count as usize), state_suffix_en),
                 optional,

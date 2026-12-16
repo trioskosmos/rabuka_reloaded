@@ -9,7 +9,7 @@
 //! meet their executors, which is why it is a file rather than living in
 //! `mod.rs` with the guards that run before it.
 use crate::card::PlacementOrder;
-use super::super::enums::Zone;
+use super::super::enums::ZoneId;
 use crate::ability::enums::ActionType;
 use crate::ability::resolver::AbilityResolver;
 use crate::card::AbilityEffect;
@@ -272,10 +272,10 @@ impl AbilityResolver {
             let mut routed = effect.clone();
             routed.action = crate::ability::enums::ActionType::MoveCards;
             if routed.source.is_none() {
-                routed.source = Some(Zone::LookedAt.to_str().into());
+                routed.source = Some(ZoneId::LookedAt.to_str().into());
             }
             if routed.destination.is_none() {
-                routed.destination = Some(Zone::DeckTop.to_str().into());
+                routed.destination = Some(ZoneId::DeckTop.to_str().into());
             }
             self.owner.executing = Some(routed.clone());
             return self.execute_move_cards(gs, &routed);

@@ -1,4 +1,4 @@
-use crate::ability::enums::{ConditionType, Zone};
+use crate::ability::enums::{ConditionType, ZoneId};
 use crate::card::{Ability, Condition};
 
 /// Bitmask of discrete event families an `自動` (auto) ability subscribes to.
@@ -95,8 +95,8 @@ pub enum WatchEvent {
     PlacedInSuccessZone,
     DeckRefreshed,
     ZoneChange {
-        from: Option<Zone>,
-        to: Option<Zone>,
+        from: Option<ZoneId>,
+        to: Option<ZoneId>,
         self_only: bool,
     },
     AreaMoved,
@@ -153,7 +153,7 @@ fn collect_condition_watch_mask(cond: &Condition) -> WatchMask {
     let mov = cond.get_movement();
 
     // 1. Placed in success live card zone.
-    if loc.is_some_and(|l| Zone::from_str(l) == Some(Zone::SuccessLiveZone)) {
+    if loc.is_some_and(|l| ZoneId::from_str(l) == Some(ZoneId::SuccessLiveZone)) {
         mask |= WatchMask::PLACED_IN_SUCCESS_ZONE;
         return mask;
     }
@@ -272,19 +272,19 @@ pub fn classify_watch(ability: &Ability) -> (WatchMask, WatchEvent) {
     } else if mask.contains(WatchMask::ZONE_CHANGE) {
         let from = cond
             .get_source()
-            .and_then(Zone::from_str)
+            .and_then(ZoneId::from_str)
             .or_else(|| {
                 cond.get_locations()
                     .and_then(|l| l.first())
-                    .and_then(|s| Zone::from_str(s))
+                    .and_then(|s| ZoneId::from_str(s))
             });
         let to = cond
             .get_destination()
-            .and_then(Zone::from_str)
+            .and_then(ZoneId::from_str)
             .or_else(|| {
                 cond.get_locations()
                     .and_then(|l| l.get(1))
-                    .and_then(|s| Zone::from_str(s))
+                    .and_then(|s| ZoneId::from_str(s))
             });
         let self_only = cond.get_self_target().unwrap_or(false);
         WatchEvent::ZoneChange {

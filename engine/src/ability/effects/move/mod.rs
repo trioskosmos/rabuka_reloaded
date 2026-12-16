@@ -1,5 +1,5 @@
 use crate::core::constants::CountCast;
-use super::super::enums::Zone;
+use super::super::enums::ZoneId;
 use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice, ExecutionContext, LookAndSelectStep};
 use super::super::util;
@@ -265,19 +265,19 @@ impl AbilityResolver {
         destination: &str,
         moved_cards: &mut Vec<i16>,
     ) -> bool {
-        let is_deck_dest = Zone::from_str(destination) == Some(Zone::Deck)
-            || Zone::from_str(destination) == Some(Zone::DeckTop)
+        let is_deck_dest = ZoneId::from_str(destination) == Some(ZoneId::Deck)
+            || ZoneId::from_str(destination) == Some(ZoneId::DeckTop)
             // 「3枚まで好きな順番でデッキの下に置く」 is a deck placement too. Without
             // DeckBottom here the player's choice of order was silently dropped and
             // the cards landed in selection order instead.
-            || Zone::from_str(destination) == Some(Zone::DeckBottom);
-        let is_eligible_source = Zone::from_str(source) == Some(Zone::Discard)
-            || Zone::from_str(source) == Some(Zone::SelectedCards)
-            || Zone::from_str(source) == Some(Zone::Hand)
+            || ZoneId::from_str(destination) == Some(ZoneId::DeckBottom);
+        let is_eligible_source = ZoneId::from_str(source) == Some(ZoneId::Discard)
+            || ZoneId::from_str(source) == Some(ZoneId::SelectedCards)
+            || ZoneId::from_str(source) == Some(ZoneId::Hand)
             // PL!S-pb2-001-PP ab#1: under-member live cards placed on the
             // deck in any order (「好きな順番でデッキの上に置く」).
-            || Zone::from_str(source) == Some(Zone::UnderMember)
-            || (Zone::from_str(source) == Some(Zone::LookedAt)
+            || ZoneId::from_str(source) == Some(ZoneId::UnderMember)
+            || (ZoneId::from_str(source) == Some(ZoneId::LookedAt)
                 && hint.all_any.unwrap_or(false));
         // This line answers one question: "does this move reach the deck-order
         // prompt?". Log it only when the source/destination pair can, i.e. a
@@ -310,7 +310,7 @@ impl AbilityResolver {
         );
         moved_cards.extend(taken.iter().copied());
         let mut order_pool = taken.to_vec();
-        if Zone::from_str(source) == Some(Zone::Hand) {
+        if ZoneId::from_str(source) == Some(ZoneId::Hand) {
             order_pool.reverse();
         }
         log::debug!(
@@ -339,9 +339,9 @@ impl AbilityResolver {
         // `deck_bottom` appends the same sequence reversed.
         self.in_flight.execution_context = ExecutionContext::LookAndSelect {
             step: LookAndSelectStep::Finalize {
-                destination: Zone::from_str(destination)
+                destination: ZoneId::from_str(destination)
                     .map(|z| z.to_str())
-                    .unwrap_or(Zone::Deck.to_str())
+                    .unwrap_or(ZoneId::Deck.to_str())
                     .to_string(),
                 source_zone: String::new(),
             },
@@ -377,7 +377,7 @@ impl AbilityResolver {
         }
         let stage_full = {
             let player = if use_p2 { &gs.player2 } else { &gs.player1 };
-            Zone::from_str(destination) == Some(Zone::Stage)
+            ZoneId::from_str(destination) == Some(ZoneId::Stage)
                 && !effect.allow_occupied_stage_any().unwrap_or(false)
                 && player.stage.stage.iter().all(|&id| id != -1)
         };
@@ -405,11 +405,11 @@ impl AbilityResolver {
                 card_id,
                 destination,
                 target.unwrap_or("self"),
-                Zone::from_str(source) == Some(Zone::Hand) || source == "revealed_cards",
+                ZoneId::from_str(source) == Some(ZoneId::Hand) || source == "revealed_cards",
             ) {
                 return Ok(true);
             }
-            if Zone::from_str(destination) == Some(Zone::Deck) && deck_pos.is_some() && !is_max
+            if ZoneId::from_str(destination) == Some(ZoneId::Deck) && deck_pos.is_some() && !is_max
             {
                 let pos = deck_pos.unwrap_or(0);
                 let player = if use_p2 {
@@ -458,7 +458,7 @@ impl AbilityResolver {
                     }
                     Err(_) => {
                         let src_zone = if source == "those_cards" {
-                            Zone::Discard.to_str()
+                            ZoneId::Discard.to_str()
                         } else {
                             source
                         };
@@ -552,7 +552,7 @@ impl AbilityResolver {
         // every caller passes as a local clone or a non-`gs` param — the
         // `&mut GameState` + `&AbilityEffect` signature already guarantees
         // `effect` does not borrow `gs`, so the borrows live across the
-        // `&mut gs` calls below without conflict. `Zone::to_str()` is
+        // `&mut gs` calls below without conflict. `ZoneId::to_str()` is
         // `&'static str`, so `destination` does not borrow `effect` at all.
         let source: &str = effect.source_any().unwrap_or_default();
         let destination: &'static str = effect
@@ -572,7 +572,7 @@ impl AbilityResolver {
             ),
             _ => false,
         };
-        let baton_arrival_area = if Zone::from_str(destination) == Some(Zone::UnderMember)
+        let baton_arrival_area = if ZoneId::from_str(destination) == Some(ZoneId::UnderMember)
             && source == "discard"
             && effect.is_self_target()
             && effect
@@ -631,7 +631,7 @@ impl AbilityResolver {
         //
         // So clear unless THIS move is the consumer. Everything else keeps the staleness
         // guard the unconditional clear was there for.
-        let consumes_vacated_area = effect.destination == Some(Zone::SameArea);
+        let consumes_vacated_area = effect.destination == Some(ZoneId::SameArea);
         log::debug!(
             "[VACATED_CLEAR] dest={:?} vacated={:?} consuming={} -> keep={}",
             effect.destination,
@@ -646,7 +646,7 @@ impl AbilityResolver {
         // Store destination for execute_selected_cards_from_zone to read later
         // (needed when the resolve creates a card selection choice and the destination
         // is not accessible via entry_destination, e.g. for sequential sub-actions).
-        // Both zone names are `Zone::as_str()` literals, so the spawn context
+        // Both zone names are `ZoneId::as_str()` literals, so the spawn context
         // carries the `&'static str` — the two `to_string()`s this used to pay
         // per MoveCards (the most common effect in the pool) are gone.
         self.in_flight.spawn_context.destination = effect.destination.map(|z| z.to_str());
@@ -660,7 +660,7 @@ impl AbilityResolver {
 
         // For empty_area / stage destinations: skip selection prompt entirely
         // if the target has no empty slots (card text says "メンバーのいないエリアに").
-        if Zone::from_str(destination) == Some(Zone::EmptyArea) {
+        if ZoneId::from_str(destination) == Some(ZoneId::EmptyArea) {
             let Some(player) = gs.try_resolve_target_player(target) else {
                 return Err(format!(
                     "unresolvable target '{target}' — refusing (wrong-player guard)"
@@ -873,7 +873,7 @@ if util::distinct_should_dedupe(distinct) {
                 for card_id in moved_cards {
                     gs.set_orientation(*card_id, "active");
                 }
-                if Zone::from_str(destination) == Some(Zone::Energy) {
+                if ZoneId::from_str(destination) == Some(ZoneId::Energy) {
                     // Master-resolved owner (NOT seat-hardcoded): counting
                     // seat 1 for a seat-2 activator granted player1 phantom
                     // active energy while the placed card counted as waited
@@ -946,7 +946,7 @@ if util::distinct_should_dedupe(distinct) {
         // no position-choice dialog). Each card goes through the unified
         // fire_debut_side_effects which handles record_appearance, debut_count,
         // card's own debut ability, AND cascading "when ally debuts" triggers.
-        if Zone::from_str(destination) == Some(Zone::Stage) && !moved_cards.is_empty() {
+        if ZoneId::from_str(destination) == Some(ZoneId::Stage) && !moved_cards.is_empty() {
             let tgt = target.unwrap_or("self");
             for &card_id in moved_cards {
                 self.fire_debut_side_effects(gs, card_id, tgt);
@@ -1122,7 +1122,7 @@ if util::distinct_should_dedupe(distinct) {
             cards_to_discard, target_count
         );
         self.awaiting.choice = Some(
-            Choice::select_cards(Zone::Hand.to_str(), cards_to_discard, desc_en, false)
+            Choice::select_cards(ZoneId::Hand.to_str(), cards_to_discard, desc_en, false)
                 .description_ja(Some(desc_ja))
                 .target_player_id(Some(target.to_string()))
                 .build(),

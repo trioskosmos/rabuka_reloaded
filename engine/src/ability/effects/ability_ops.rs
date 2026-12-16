@@ -60,7 +60,7 @@ impl AbilityResolver {
         let gained_names_stage_members = gained_text.contains("ステージ")
             && (gained_text.contains("メンバー") || gained_text.contains("メンバーカード"));
         let stage_member_targeting = !gained_names_stage_members
-            && effect.source == Some(crate::ability::enums::Zone::Stage)
+            && effect.source == Some(crate::ability::enums::ZoneId::Stage)
             && effect.card_type_any() == Some(&crate::card::CardType::Member)
             && effect.group_names_any().is_some_and(|g| !g.is_empty());
 
@@ -93,7 +93,7 @@ impl AbilityResolver {
                 let pick = (effect.count_or(1) as usize).min(candidates.len());
                 self.awaiting.choice = Some(
                     crate::ability::types::Choice::select_cards(
-                        crate::ability::enums::Zone::Stage.to_str(),
+                        crate::ability::enums::ZoneId::Stage.to_str(),
                         pick,
                         format!("Select up to {} member(s) to gain the ability", pick),
                         true,
@@ -730,7 +730,7 @@ impl AbilityResolver {
                 .collect();
             self.awaiting.choice = Some(
                 crate::ability::types::Choice::select_cards(
-                    crate::ability::enums::Zone::Stage.to_str(),
+                    crate::ability::enums::ZoneId::Stage.to_str(),
                     1,
                     "Select one member whose ability will be invalidated",
                     effect.optional_any().unwrap_or(false),

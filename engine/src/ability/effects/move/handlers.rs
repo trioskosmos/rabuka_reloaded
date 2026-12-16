@@ -1,4 +1,4 @@
-use super::super::super::enums::Zone;
+use super::super::super::enums::ZoneId;
 use super::super::super::resolver::AbilityResolver;
 use super::super::super::types::{Choice, ExecutionContext, LookAndSelectStep};
 use super::super::super::util;
@@ -25,7 +25,7 @@ fn numeric_deck_position(
     stashed: Option<usize>,
     destination: &str,
 ) -> Option<usize> {
-    if !matches!(Zone::from_str(destination), Some(Zone::DeckTop | Zone::Deck)) {
+    if !matches!(ZoneId::from_str(destination), Some(ZoneId::DeckTop | ZoneId::Deck)) {
         return None;
     }
     select_action
@@ -177,11 +177,11 @@ impl AbilityResolver {
                         source_zone,
                     },
             } => {
-                if Zone::from_str(destination) == Some(Zone::Stage) {
+                if ZoneId::from_str(destination) == Some(ZoneId::Stage) {
                         if let Some(&card_id) = gs.looked_at_cards.last() {
                             let player = &mut gs.player1;
                             let pos_idx = super::util::stage_position_index(position);
-                            let should_lock = source_zone != Zone::Stage.to_str();
+                            let should_lock = source_zone != ZoneId::Stage.to_str();
                             fn do_place(
                                 player: &mut crate::player::Player,
                                 idx: usize,
@@ -218,7 +218,7 @@ impl AbilityResolver {
                 let card_id = *card_id;
                 let state_change = state_change.clone();
                 let target = target.clone();
-                let should_lock = source_zone != Zone::Stage.to_str();
+                let should_lock = source_zone != ZoneId::Stage.to_str();
 
                 let pos_idx = super::util::stage_position_index(position);
 
@@ -304,7 +304,7 @@ impl AbilityResolver {
                     gs,
                     tgt,
                     *cid,
-                    Zone::Stage.to_str(),
+                    ZoneId::Stage.to_str(),
                     None,
                     false,
                     1,
@@ -352,7 +352,7 @@ pub fn execute_selected_cards_from_zone(
         characters: Option<&Vec<String>>,
         target_player_id: Option<&str>,
     ) -> Result<(), String> {
-        // All three arms are `Zone::as_str()` literals (`entry_destination`
+        // All three arms are `ZoneId::as_str()` literals (`entry_destination`
         // and `spawn_context` now return `&'static str`), so the whole chain
         // is allocation-free AND borrow-free — the old `Option<String>` build
         // paid one allocation per selection-routed move and tied the value to
@@ -412,11 +412,11 @@ pub fn execute_selected_cards_from_zone(
         let filtered_indices: Vec<usize> =
             filter.retain_valid(target_player, zone, indices);
 
-        let zone_enum = Zone::from_str(zone);
-        let dest = destination.unwrap_or(if zone_enum == Some(Zone::Discard) {
-            Zone::Hand.to_str()
+        let zone_enum = ZoneId::from_str(zone);
+        let dest = destination.unwrap_or(if zone_enum == Some(ZoneId::Discard) {
+            ZoneId::Hand.to_str()
         } else {
-            Zone::Discard.to_str()
+            ZoneId::Discard.to_str()
         });
         log::debug!("[SELECTION_ROUTE] source={} destination={} fallback={} target={} choice_player={:?}", zone, dest, destination.is_none(), target, target_player_id);
         // 「好きな順番で」 starts from the 控え室 as often as from the hand
@@ -424,7 +424,7 @@ pub fn execute_selected_cards_from_zone(
         // デッキの下に置く」).
         //
         // There is deliberately NO zone guard here any more. This used to be
-        // `if zone_enum == Some(Zone::Hand)`, and when `maybe_prompt_deck_order` grew
+        // `if zone_enum == Some(ZoneId::Hand)`, and when `maybe_prompt_deck_order` grew
         // a 控え室 arm the two lists drifted: the callee was willing to ask, the
         // caller never called it, and the cards landed in selection order with no
         // prompt (FINDINGS DZ2). `maybe_prompt_deck_order` is now the only place that
@@ -436,7 +436,7 @@ pub fn execute_selected_cards_from_zone(
             // The hand path removes by index, so it walks them high-to-low and
             // `maybe_prompt_deck_order` reverses the pool back to prompt order.
             // The 控え室 path keeps the order the player just saw.
-            if zone_enum == Some(Zone::Hand) {
+            if zone_enum == Some(ZoneId::Hand) {
                 order_indices.sort_unstable_by(|a, b| b.cmp(a));
             }
             let order_card_ids = {
@@ -471,11 +471,11 @@ pub fn execute_selected_cards_from_zone(
         }
         let mut moved = Vec::new();
         match zone_enum {
-            Some(Zone::Hand)
-            | Some(Zone::Discard)
-            | Some(Zone::Deck)
-            | Some(Zone::LiveCardZone) => {
-                if Zone::from_str(dest) == Some(Zone::Stage) {
+            Some(ZoneId::Hand)
+            | Some(ZoneId::Discard)
+            | Some(ZoneId::Deck)
+            | Some(ZoneId::LiveCardZone) => {
+                if ZoneId::from_str(dest) == Some(ZoneId::Stage) {
                     let Some(player) = gs.try_resolve_target_player(&target) else {
                         return Err(format!(
                             "unresolvable target '{target}' — refusing (wrong-player guard)"
@@ -494,7 +494,7 @@ pub fn execute_selected_cards_from_zone(
                 // already enforced by the filtered_indices pass above.
                 let sum_limit = cost_total;
                 let sum_operator = cost_total_operator;
-                if zone_enum == Some(Zone::Discard) {
+                if zone_enum == Some(ZoneId::Discard) {
                     if let Some(limit) = sum_limit {
                         let Some(player) = gs.try_resolve_target_player(&target) else {
                             return Err(format!(
@@ -534,9 +534,9 @@ pub fn execute_selected_cards_from_zone(
                     util::resolve_indices_to_ids(player, zone, &filtered_indices)
                 };
 
-                match Zone::from_str(dest) {
-                    Some(Zone::Stage) | Some(Zone::EmptyArea) | Some(Zone::SameArea)
-                        if zone_enum != Some(Zone::Deck) =>
+                match ZoneId::from_str(dest) {
+                    Some(ZoneId::Stage) | Some(ZoneId::EmptyArea) | Some(ZoneId::SameArea)
+                        if zone_enum != Some(ZoneId::Deck) =>
                     {
                         moved = self.execute_stage_placement_choices(
                             gs,
@@ -547,7 +547,7 @@ pub fn execute_selected_cards_from_zone(
                             &target,
                         )?;
                     }
-                    Some(Zone::Deck) => {
+                    Some(ZoneId::Deck) => {
                         // Resolve deck position from the entry effect,
                         // falling back to spawn_context.position for sub-action effects.
                         let deck_pos = gs
@@ -632,8 +632,8 @@ pub fn execute_selected_cards_from_zone(
                                 replaced_card_id,
                                 dest,
                                 &target,
-                                crate::ability::enums::Zone::from_str(zone)
-                                    == Some(crate::ability::enums::Zone::Hand)
+                                crate::ability::enums::ZoneId::from_str(zone)
+                                    == Some(crate::ability::enums::ZoneId::Hand)
                                     || zone == "revealed_cards",
                             ) {
                                 return Ok(());
@@ -675,14 +675,14 @@ pub fn execute_selected_cards_from_zone(
                     }
                 }
 
-                if zone_enum == Some(Zone::Hand)
-                    && (Zone::from_str(dest) == Some(Zone::Discard)
-                        || Zone::from_str(dest) == Some(Zone::Waitroom))
+                if zone_enum == Some(ZoneId::Hand)
+                    && (ZoneId::from_str(dest) == Some(ZoneId::Discard)
+                        || ZoneId::from_str(dest) == Some(ZoneId::Waitroom))
                 {
                     gs.mods.record_last_cost_discards(&moved);
                 }
             }
-            Some(Zone::Stage) => {
+            Some(ZoneId::Stage) => {
                 let Some(player) = gs.try_resolve_target_player_mut(&target) else {
                     return Err(format!(
                         "unresolvable target '{target}' — refusing (wrong-player guard)"
@@ -694,7 +694,7 @@ pub fn execute_selected_cards_from_zone(
                     }
                 }
             }
-            Some(Zone::RevealedCards) => {
+            Some(ZoneId::RevealedCards) => {
                 for &idx in filtered_indices.iter().rev() {
                     if idx < gs.revealed_cards.len() {
                         let card_id = gs
@@ -842,7 +842,7 @@ pub fn execute_selected_cards_from_zone(
                 .and_then(|sa| sa.destination.map(|s| s.to_string()))
                 .or_else(|| current.and_then(|c| c.destination.map(|s| s.to_string())))
                 .or(ctx_destination)
-                .unwrap_or_else(|| Zone::Hand.to_str().to_string()),
+                .unwrap_or_else(|| ZoneId::Hand.to_str().to_string()),
             explicit_discard.unwrap_or(true),
             select_action
                 .as_ref()
@@ -955,9 +955,9 @@ pub fn execute_selected_cards_from_zone(
 
         let remaining_cards: SmallVec<[i16; 8]> = core::mem::take(looked_at);
 
-        let is_deck_dest = Zone::from_str(&destination) == Some(Zone::DeckTop)
-            || Zone::from_str(&destination) == Some(Zone::Deck)
-            || Zone::from_str(&destination) == Some(Zone::DeckBottom);
+        let is_deck_dest = ZoneId::from_str(&destination) == Some(ZoneId::DeckTop)
+            || ZoneId::from_str(&destination) == Some(ZoneId::Deck)
+            || ZoneId::from_str(&destination) == Some(ZoneId::DeckBottom);
         let needs_order = is_deck_dest
             && placement_order == Some(PlacementOrder::AnyOrder)
             && selected_cards.len() > 1;
@@ -965,9 +965,9 @@ pub fn execute_selected_cards_from_zone(
         if needs_order {
             gs.looked_at_cards = selected_cards.into();
             let dest_zone = if discard_remaining {
-                Zone::Discard.to_str()
+                ZoneId::Discard.to_str()
             } else {
-                Zone::DeckBottom.to_str()
+                ZoneId::DeckBottom.to_str()
             };
             for card_id in remaining_cards {
                 util::place_card_in_zone_checked(gs, &target, card_id, dest_zone, None, false, 1);
@@ -989,9 +989,9 @@ pub fn execute_selected_cards_from_zone(
                     // Same reason as `maybe_prompt_deck_order`: the ordering
                     // handler needs the real slot, or 「デッキの下」 comes back out
                     // on top.
-                    destination: Zone::from_str(&destination)
+                    destination: ZoneId::from_str(&destination)
                         .map(|z| z.to_str())
-                        .unwrap_or(Zone::Deck.to_str())
+                        .unwrap_or(ZoneId::Deck.to_str())
                         .to_string(),
                     source_zone: String::new(),
                 },
@@ -1004,7 +1004,7 @@ pub fn execute_selected_cards_from_zone(
         // under whatever slot `place_card_in_zone` falls back to (center).
         // `place_card_in_zone`'s `vacated_stage_area` is exactly the target
         // slot index for an `under_member` destination.
-        let under_member_host = if destination == Zone::UnderMember.to_str() {
+        let under_member_host = if destination == ZoneId::UnderMember.to_str() {
             let Some(host_player) = gs.try_resolve_target_player(&target) else {
                 return Err(format!(
                     "unresolvable target '{target}' — refusing (wrong-player guard)"
@@ -1166,7 +1166,7 @@ pub fn execute_selected_cards_from_zone(
             );
             self.awaiting.choice = Some(
                 Choice::select_cards(
-                    Zone::LookedAt.to_str(),
+                    ZoneId::LookedAt.to_str(),
                     remaining_selections,
                     description,
                     true,
@@ -1208,7 +1208,7 @@ pub fn execute_selected_cards_from_zone(
             let origin = self
                 .carried.looked_at_origin
                 .clone()
-                .unwrap_or_else(|| Zone::DeckTop.to_str().to_string());
+                .unwrap_or_else(|| ZoneId::DeckTop.to_str().to_string());
             for &card_id in &remaining_cards {
                 util::place_card_in_zone_checked(gs, &target, card_id, &origin, None, false, 1);
             }
@@ -1236,9 +1236,9 @@ pub fn execute_selected_cards_from_zone(
         let dest_zone = if let Some(rd) = remainder_dest {
             rd
         } else if discard_remaining {
-            Zone::Discard.to_str().to_string()
+            ZoneId::Discard.to_str().to_string()
         } else {
-            Zone::DeckTop.to_str().to_string()
+            ZoneId::DeckTop.to_str().to_string()
         };
         for &card_id in &remaining_cards {
             util::place_card_in_zone_checked(gs, &target, card_id, &dest_zone, None, false, 1);
@@ -1305,7 +1305,7 @@ pub fn execute_selected_cards_from_zone(
                 removed.reverse();
                 removed
             };
-            if dst == Zone::UnderMember.to_str() {
+            if dst == ZoneId::UnderMember.to_str() {
                 if cids.is_empty() {
                     // Optional placement was skipped (allow_skip). Clear the
                     // pending conditional actions (そうした場合) so subsequent

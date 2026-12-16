@@ -1,4 +1,4 @@
-use super::{AbilityResolver, CardDatabase, Choice, ExecutionContext, GameState, Player, Zone, util};
+use super::{AbilityResolver, CardDatabase, Choice, ExecutionContext, GameState, Player, ZoneId, util};
 #[cfg(feature = "no_std")]
 use alloc::{string::{String, ToString}, vec::Vec};
 
@@ -76,8 +76,8 @@ pub(crate) fn place_card_with_stage_choice(
                 "unresolvable target '{player_target}' — refusing (wrong-player guard)"
             ));
         };
-        if Zone::from_str(destination) == Some(Zone::EmptyArea)
-            || Zone::from_str(destination) == Some(Zone::Stage)
+        if ZoneId::from_str(destination) == Some(ZoneId::EmptyArea)
+            || ZoneId::from_str(destination) == Some(ZoneId::Stage)
         {
             let empty_slots: Vec<usize> = (0..3).filter(|&i| player.stage.stage[i] == -1).collect();
 
@@ -103,7 +103,7 @@ pub(crate) fn place_card_with_stage_choice(
                 if let Some(va) = vacated_area {
                     if va < 3 && player.stage.stage[va as usize] == -1 {
                         player.stage.set_slot(va as usize, card_id);
-                        if source_zone != Zone::Stage.to_str() {
+                        if source_zone != ZoneId::Stage.to_str() {
                             // Rule 9.6.2.1.2.1: Track card deployed from non-stage.
                             player.track_deployment(card_id);
                         }
@@ -165,7 +165,7 @@ pub(crate) fn place_card_with_stage_choice(
                     player.waitroom.add_card(player.stage.stage[slot]);
                 }
                 player.stage.set_slot(slot, card_id);
-                if source_zone != Zone::Stage.to_str() {
+                if source_zone != ZoneId::Stage.to_str() {
                     // Rule 9.6.2.1.2.1: Track card deployed from non-stage.
                     player.track_deployment(card_id);
                 }
@@ -179,14 +179,14 @@ pub(crate) fn place_card_with_stage_choice(
                 return Ok(false);
             }
         }
-        let pos_to_use = if Zone::from_str(destination) == Some(Zone::UnderMember) {
+        let pos_to_use = if ZoneId::from_str(destination) == Some(ZoneId::UnderMember) {
             // "メンバー1人の下に置く" — when the effect moves a NEW card (from a
             // non-stage zone like discard/hand) and freely picks WHICH stage
             // member to place it under, the player chooses. A card being displaced
             // from the stage (self-target, e.g. baton-touch under the arriver)
             // OR placed under "this member" (under_self, e.g. きな子/璃奈)
             // must NOT prompt — it auto-places under the target member.
-            let from_self_displacement = Zone::from_str(source_zone) == Some(Zone::Stage)
+            let from_self_displacement = ZoneId::from_str(source_zone) == Some(ZoneId::Stage)
                 || source_zone.is_empty();
             let stage_members: Vec<usize> = (0..3)
                 .filter(|&i| player.stage.stage[i] != -1)
@@ -205,9 +205,9 @@ pub(crate) fn place_card_with_stage_choice(
                         .map_or("カード", |c| c.name.as_ref())
                 );
                 self.awaiting.choice = Some(
-                    Choice::select_cards(Zone::Stage.to_str(), 1, desc, false)
+                    Choice::select_cards(ZoneId::Stage.to_str(), 1, desc, false)
                         .description_ja(Some(desc_ja))
-                        .destination(Some(Zone::UnderMember.to_str().to_string()))
+                        .destination(Some(ZoneId::UnderMember.to_str().to_string()))
                         .target_player_id(Some(player_target.to_string()))
                         .build(),
                 );
@@ -231,8 +231,8 @@ pub(crate) fn place_card_with_stage_choice(
                         .rev()
                         .find_map(|&cid| player.stage.stage.iter().position(|&id| id == cid))
                 })
-        } else if Zone::from_str(destination) == Some(Zone::Deck)
-            || Zone::from_str(destination) == Some(Zone::DeckTop)
+        } else if ZoneId::from_str(destination) == Some(ZoneId::Deck)
+            || ZoneId::from_str(destination) == Some(ZoneId::DeckTop)
         {
             // C1: no numeric position in the effect text means the TOP
             // of the deck (index 0). The vacated stage slot is a stage
@@ -304,7 +304,7 @@ pub(crate) fn place_card_with_stage_choice(
             "[SUCCESS_REPLACEMENT] card={} from_hand={} revealed_from_hand={} dest={}",
             card_id, from_hand, revealed_from_hand, dest
         );
-        if Zone::from_str(dest) != Some(Zone::SuccessLiveZone) {
+        if ZoneId::from_str(dest) != Some(ZoneId::SuccessLiveZone) {
             return false;
         }
         if let Some(group_names) = crate::turn::TurnEngine::get_success_replacement_info(gs, card_id)
@@ -330,7 +330,7 @@ pub(crate) fn place_card_with_stage_choice(
                             })
                             && gs.can_place_card_in_zone(
                                 cid,
-                                Zone::SuccessLiveZone.to_str(),
+                                ZoneId::SuccessLiveZone.to_str(),
                                 &player.id,
                             )
                     });
@@ -342,7 +342,7 @@ pub(crate) fn place_card_with_stage_choice(
                 gs.pending_success_replacement_player_id = Some(player_id.to_string());
                 let group_name = group_names.into_iter().next().unwrap_or_default();
                 let choice = Choice::select_cards(
-                    Zone::Discard.to_str(),
+                    ZoneId::Discard.to_str(),
                     1,
                     "Choose a live card from discard to place in your success zone (or skip to place the original card)"
                         .to_string(),
@@ -382,8 +382,8 @@ pub(crate) fn place_card_with_stage_choice(
             description_ja: Some("山札の上または下を選択".to_string()),
             allow_skip,
             options: Some(vec![
-                Zone::DeckTop.to_str().to_string(),
-                Zone::DeckBottom.to_str().to_string(),
+                ZoneId::DeckTop.to_str().to_string(),
+                ZoneId::DeckBottom.to_str().to_string(),
             ]),
         });
         self.in_flight.execution_context = ExecutionContext::MoveCardsPosition {

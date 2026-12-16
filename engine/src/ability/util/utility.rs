@@ -3,7 +3,7 @@
 //! `util` so paths are unchanged).
 
 use super::{zone_cards, CardDatabase};
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use smallvec::SmallVec;
 #[cfg(feature = "no_std")]
 use alloc::vec::Vec;
@@ -63,14 +63,14 @@ pub fn remove_card_from_zone(
     zone: &str,
     card_db: &CardDatabase,
 ) -> (bool, SmallVec<[i16; 4]>, SmallVec<[i16; 4]>) {
-    match Zone::from_str(zone) {
-        Some(Zone::Hand) => {
+    match ZoneId::from_str(zone) {
+        Some(ZoneId::Hand) => {
             if let Some(pos) = player.hand.cards.iter().position(|&id| id == card_id) {
                 player.hand.remove_at(pos);
                 return (true, SmallVec::new(), SmallVec::new());
             }
         }
-        Some(Zone::Stage) => {
+        Some(ZoneId::Stage) => {
             if let Some(pos) = player.stage.stage.iter().position(|&id| id == card_id) {
                 // Rule 10.5.3-10.5.4: the under-cards are
                 // recycled to the waitroom / energy deck. This
@@ -83,7 +83,7 @@ pub fn remove_card_from_zone(
                 return (true, member_under, energy_under);
             }
         }
-        Some(Zone::Energy) => {
+        Some(ZoneId::Energy) => {
             if let Some(pos) = player
                 .energy_zone
                 .cards
@@ -94,19 +94,19 @@ pub fn remove_card_from_zone(
                 return (true, SmallVec::new(), SmallVec::new());
             }
         }
-        Some(Zone::Discard) | Some(Zone::Waitroom) => {
+        Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
             if let Some(pos) = player.waitroom.cards.iter().position(|&id| id == card_id) {
                 player.waitroom.remove_at(pos);
                 return (true, SmallVec::new(), SmallVec::new());
             }
         }
-        Some(Zone::Deck) => {
+        Some(ZoneId::Deck) => {
             if let Some(pos) = player.main_deck.cards.iter().position(|&id| id == card_id) {
                 player.main_deck.remove_at(pos);
                 return (true, SmallVec::new(), SmallVec::new());
             }
         }
-        Some(Zone::LiveCardZone) => {
+        Some(ZoneId::LiveCardZone) => {
             if let Some(pos) = player
                 .live_card_zone
                 .cards
@@ -117,7 +117,7 @@ pub fn remove_card_from_zone(
                 return (true, SmallVec::new(), SmallVec::new());
             }
         }
-        Some(Zone::SuccessLiveZone) => {
+        Some(ZoneId::SuccessLiveZone) => {
             if let Some(pos) = player
                 .success_live_card_zone
                 .cards
@@ -278,11 +278,11 @@ pub fn card_printed_place_restriction(
         {
             continue;
         }
-        let rz = restricted_to.and_then(Zone::from_str);
-        let cz = Zone::from_str(zone);
+        let rz = restricted_to.and_then(ZoneId::from_str);
+        let cz = ZoneId::from_str(zone);
         if rz == cz
-            || rz == Some(Zone::LiveCardZone) && cz == Some(Zone::SuccessLiveZone)
-            || rz == Some(Zone::SuccessLiveZone) && cz == Some(Zone::LiveCardZone)
+            || rz == Some(ZoneId::LiveCardZone) && cz == Some(ZoneId::SuccessLiveZone)
+            || rz == Some(ZoneId::SuccessLiveZone) && cz == Some(ZoneId::LiveCardZone)
         {
             log::debug!(
                 "Card {} cannot be placed in {} due to constant ability restriction",
@@ -307,7 +307,7 @@ fn placement_allowed(
     zone_prohibited: bool,
     destination: &str,
 ) -> bool {
-    if Zone::from_str(destination) != Some(Zone::SuccessLiveZone) {
+    if ZoneId::from_str(destination) != Some(ZoneId::SuccessLiveZone) {
         return true;
     }
     !printed_blocked && !zone_prohibited
@@ -423,16 +423,16 @@ fn place_card_in_zone(
     is_max: bool,
     count: usize,
 ) -> bool {
-    match Zone::from_str(destination) {
-        Some(Zone::Hand) => {
+    match ZoneId::from_str(destination) {
+        Some(ZoneId::Hand) => {
             player.hand.add_card(card_id);
             true
         }
-        Some(Zone::Discard) | Some(Zone::Waitroom) => {
+        Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
             player.waitroom.add_card(card_id);
             true
         }
-        Some(Zone::Stage) | Some(Zone::EmptyArea) => {
+        Some(ZoneId::Stage) | Some(ZoneId::EmptyArea) => {
             let empty_slots: Vec<usize> = (0..3).filter(|&i| player.stage.stage[i] == -1).collect();
             if is_max && empty_slots.len() < count {
                 return false;
@@ -447,34 +447,34 @@ fn place_card_in_zone(
             }
             true
         }
-        Some(Zone::Deck) | Some(Zone::DeckTop) => {
+        Some(ZoneId::Deck) | Some(ZoneId::DeckTop) => {
             let idx = vacated_stage_area
                 .unwrap_or(0)
                 .min(player.main_deck.cards.len());
             player.main_deck.insert_at(idx, card_id);
             true
         }
-        Some(Zone::DeckBottom) => {
+        Some(ZoneId::DeckBottom) => {
             player.main_deck.add_to_bottom(card_id);
             true
         }
-        Some(Zone::Energy) => {
+        Some(ZoneId::Energy) => {
             player.energy_zone.add_card_wait(card_id);
             true
         }
-        Some(Zone::EnergyDeck) => {
+        Some(ZoneId::EnergyDeck) => {
             player.energy_deck.add_card(card_id);
             true
         }
-        Some(Zone::LiveCardZone) => {
+        Some(ZoneId::LiveCardZone) => {
             player.live_card_zone.add_card(card_id);
             true
         }
-        Some(Zone::SuccessLiveZone) => {
+        Some(ZoneId::SuccessLiveZone) => {
             player.success_live_card_zone.add_card(card_id);
             true
         }
-        Some(Zone::SameArea) => {
+        Some(ZoneId::SameArea) => {
             log::debug!(
                 "[TRACE_SAME_AREA] card={} vacated={:?} stage_before={:?} first_empty={:?}",
                 card_id,
@@ -503,7 +503,7 @@ fn place_card_in_zone(
             log::debug!("[TRACE_SAME_AREA] stage_after={:?}", player.stage.stage);
             true
         }
-        Some(Zone::UnderMember) => {
+        Some(ZoneId::UnderMember) => {
             // Rule 4.5.5: Place card under a member
             // Fallback: prefer center, then left, then right. Warn when the
             // fallback engages: 「このメンバーの下」 without a vacated slot

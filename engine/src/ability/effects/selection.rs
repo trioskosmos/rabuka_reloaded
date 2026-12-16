@@ -4,7 +4,7 @@
 //! 30 of the 936 unique abilities across those four action types. These ask
 //! the question; `ability/choice/` answers it.
 use crate::core::constants::CountCast;
-use super::super::enums::{Zone};
+use super::super::enums::{ZoneId};
 use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice, ExecutionContext};
 
@@ -74,9 +74,9 @@ impl AbilityResolver {
         let source = if effect.card_type_any() == Some(&crate::card::CardType::Member)
             && effect.source_any().is_none()
         {
-            Zone::Stage.to_str()
+            ZoneId::Stage.to_str()
         } else {
-            effect.source_or(Zone::Hand.to_str())
+            effect.source_or(ZoneId::Hand.to_str())
         };
         // C6 keep-N-shuffle-rest: both players keep up to N hand cards, shuffle
         // the rest under their own deck. Handled entirely here (per-player
@@ -339,7 +339,7 @@ impl AbilityResolver {
         let pick = count.min(hand_count.u8_count()).usize_count();
         Some(
             crate::ability::types::Choice::select_cards(
-                Zone::Hand.to_str(),
+                ZoneId::Hand.to_str(),
                 pick,
                 format!("Select up to {} card(s) to keep", count),
                 true, // allow_skip — "まで" means up to N

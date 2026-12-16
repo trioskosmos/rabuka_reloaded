@@ -2,7 +2,7 @@
 //! Plus timestamp ordering and replacement choose-order.
 
 use crate::helpers::*;
-use rabuka_engine::ability::enums::{ActionType, Zone};
+use rabuka_engine::ability::enums::{ActionType, ZoneId};
 use rabuka_engine::ability::resolver::AbilityResolver;
 use rabuka_engine::card::AbilityEffect;
 use rabuka_engine::zones::MemberArea;
@@ -73,8 +73,8 @@ fn s9_two_movements_recorded_in_submission_order() {
     let mut resolver = AbilityResolver::new(game.state.card_database.clone(), Some(causer));
     let move_effect = || AbilityEffect {
         action: ActionType::MoveCards,
-        source: Some(Zone::Stage),
-        destination: Some(Zone::Waitroom),
+        source: Some(ZoneId::Stage),
+        destination: Some(ZoneId::Waitroom),
         count: Some(1),
         ..Default::default()
     };
@@ -116,8 +116,8 @@ fn s9_lki_survives_sequential_stage_move_and_ignores_current_stage_card() {
 
     let move_stage_member = AbilityEffect {
         action: ActionType::MoveCards,
-        source: Some(Zone::Stage),
-        destination: Some(Zone::Waitroom),
+        source: Some(ZoneId::Stage),
+        destination: Some(ZoneId::Waitroom),
         count: Some(1),
         ..Default::default()
     };
@@ -177,8 +177,8 @@ fn s9_source_identification_tracked() {
 
     let move_effect = AbilityEffect {
         action: ActionType::MoveCards,
-        source: Some(Zone::Stage),
-        destination: Some(Zone::Waitroom),
+        source: Some(ZoneId::Stage),
+        destination: Some(ZoneId::Waitroom),
         count: Some(1),
         ..Default::default()
     };

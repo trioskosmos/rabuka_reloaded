@@ -1,6 +1,6 @@
 use super::ConditionContext;
 use super::predicates;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::ability::util::{self, compare_counts};
 use crate::card::{AbilityFilter, BladeColor, CardProperty, ComparisonTarget, Condition};
 use crate::core::constants::CountCast;
@@ -43,9 +43,9 @@ impl<'a> ConditionContext<'a> {
         // — 「自分の成功ライブカード置き場に{{icon_score}}を持つ『μ's』のカードが
         // ある場合」 (PL!-pb2-005) — was silently never checked, and the ability
         // fired off cards that do not carry the icon.
-        let check_cards: Vec<i16> = match Zone::from_str(location) {
-            Some(Zone::RevealedCards) => self.revealed_cards_scoped(condition),
-            Some(Zone::Stage) => player
+        let check_cards: Vec<i16> = match ZoneId::from_str(location) {
+            Some(ZoneId::RevealedCards) => self.revealed_cards_scoped(condition),
+            Some(ZoneId::Stage) => player
                 .stage
                 .stage
                 .iter()
@@ -364,8 +364,8 @@ impl<'a> ConditionContext<'a> {
             let group_name: Option<&str> = condition
                 .get_group_names()
                 .and_then(|gn| gn.first().map(|s| s.as_str()));
-            match Zone::from_str(location) {
-                Some(Zone::Stage) => {
+            match ZoneId::from_str(location) {
+                Some(ZoneId::Stage) => {
                     let occupied: Vec<i16> = player
                         .stage
                         .stage
@@ -411,7 +411,7 @@ impl<'a> ConditionContext<'a> {
                         condition.get_count().unwrap_or(0),
                     ))
                 }
-                Some(Zone::LiveCardZone) | Some(Zone::SuccessLiveZone) => {
+                Some(ZoneId::LiveCardZone) | Some(ZoneId::SuccessLiveZone) => {
                     let mut cards: Vec<i16> = player.live_card_zone.cards.to_vec();
                     cards.extend(player.success_live_card_zone.cards.iter().copied());
                     // 「このカードの必要ハート…」 (ディストーション) is a
@@ -490,7 +490,7 @@ impl<'a> ConditionContext<'a> {
                 }
                 _ => None,
             }
-        } else if Zone::from_str(location) == Some(Zone::Deck) && !self.moved_cards.is_empty() {
+        } else if ZoneId::from_str(location) == Some(ZoneId::Deck) && !self.moved_cards.is_empty() {
             // 「これによりデッキの下に置いたメンバーカードが持つハートの総数がN以上」
             // (PL!N-PR-037 ab#0): the gate is the HEART TOTAL of the cards just
             // placed by the optional cost, not the number of members in the
@@ -519,7 +519,7 @@ impl<'a> ConditionContext<'a> {
                 total,
                 condition.get_count().unwrap_or(0),
             ))
-        } else if Zone::from_str(location) == Some(Zone::Stage)
+        } else if ZoneId::from_str(location) == Some(ZoneId::Stage)
             && condition.get_group_names().is_some()
             && condition.get_card_type() == Some(crate::card::ConditionCardType::MemberCard)
         {
@@ -558,7 +558,7 @@ impl<'a> ConditionContext<'a> {
                 total,
                 condition.get_count().unwrap_or(0),
             ))
-        } else if Zone::from_str(location) == Some(Zone::Stage)
+        } else if ZoneId::from_str(location) == Some(ZoneId::Stage)
             // The Stage branch sums BLADE totals for 「自分のステージ…ブレードの
             // 合計」 conditions (target=self). Cross-player member counts
             // (「自分と相手のステージにメンバーが合計6人」, target=both) must
@@ -595,20 +595,20 @@ impl<'a> ConditionContext<'a> {
         let group = condition
             .get_group_names()
             .and_then(|g| g.first().map(|s| s.as_str()));
-        let mut cards: Vec<i16> = match Zone::from_str(location) {
-            Some(Zone::Stage) => player
+        let mut cards: Vec<i16> = match ZoneId::from_str(location) {
+            Some(ZoneId::Stage) => player
                 .stage
                 .stage
                 .iter()
                 .filter(|&&id| id != -1)
                 .copied()
                 .collect(),
-            Some(Zone::Hand) => player.hand.cards.to_vec(),
-            Some(Zone::Discard) | Some(Zone::Waitroom) => player.waitroom.cards.to_vec(),
-            Some(Zone::Energy) => player.energy_zone.cards.to_vec(),
-            Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
-            Some(Zone::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
-            Some(Zone::RevealedCards) => self.revealed_cards_scoped(condition),
+            Some(ZoneId::Hand) => player.hand.cards.to_vec(),
+            Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => player.waitroom.cards.to_vec(),
+            Some(ZoneId::Energy) => player.energy_zone.cards.to_vec(),
+            Some(ZoneId::LiveCardZone) => player.live_card_zone.cards.to_vec(),
+            Some(ZoneId::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
+            Some(ZoneId::RevealedCards) => self.revealed_cards_scoped(condition),
             _ => return true,
         };
         // If a group filter is specified, only check distinctness within that group
@@ -1037,7 +1037,7 @@ impl<'a> ConditionContext<'a> {
             }
         });
 
-        let cards: alloc::borrow::Cow<[i16]> = if Zone::from_str(location) == Some(Zone::RevealedCards) {
+        let cards: alloc::borrow::Cow<[i16]> = if ZoneId::from_str(location) == Some(ZoneId::RevealedCards) {
             if condition.get_yell_trigger() == Some(true) && !self.game_state.yell_occurred {
                 log::debug!("[LOC_COND] yell_trigger true but yell_occurred false → fail");
                 return false;
@@ -1138,7 +1138,7 @@ impl<'a> ConditionContext<'a> {
                 }
             };
             let is_either = condition.get_target() == Some("either")
-                && Zone::from_str(location) != Some(Zone::RevealedCards);
+                && ZoneId::from_str(location) != Some(ZoneId::RevealedCards);
             let matched = if is_either {
                 let n_self = self
                     .try_resolve_condition_player("self")
@@ -1160,7 +1160,7 @@ impl<'a> ConditionContext<'a> {
         };
         // For revealed_cards: check that filtered cards collectively have all required
         // heart colors in their base_heart (printed hearts).
-        if Zone::from_str(location) == Some(Zone::RevealedCards) {
+        if ZoneId::from_str(location) == Some(ZoneId::RevealedCards) {
             if let Some(hc) = condition.get_heart_colors() {
                 if !hc.is_empty()
                     && !hc.iter().any(|cs| {
@@ -1477,9 +1477,9 @@ impl<'a> ConditionContext<'a> {
             Some(want) => cards.len() == usize::from(want),
             None => true,
         };
-        let zone = Zone::from_str(location);
+        let zone = ZoneId::from_str(location);
         let cards: Vec<i16> = match zone {
-            Some(Zone::Stage) => {
+            Some(ZoneId::Stage) => {
                 let Some(p) = player else {
                     return Some(false);
                 };
@@ -1490,13 +1490,13 @@ impl<'a> ConditionContext<'a> {
                     .filter(|&id| id != -1)
                     .collect()
             }
-            Some(Zone::LiveCardZone) => {
+            Some(ZoneId::LiveCardZone) => {
                 let Some(p) = player else {
                     return Some(false);
                 };
                 p.live_card_zone.cards.to_vec()
             }
-            Some(Zone::SuccessLiveZone) => {
+            Some(ZoneId::SuccessLiveZone) => {
                 let Some(p) = player else {
                     return Some(false);
                 };
@@ -1513,7 +1513,7 @@ impl<'a> ConditionContext<'a> {
             // second filter stacked on the group test: the clause counts the revealed
             // MEMBERS, so a revealed live card must not count against a group that
             // every revealed member happens to satisfy.
-            Some(Zone::RevealedCards) => {
+            Some(ZoneId::RevealedCards) => {
                 let card_type = condition.get_card_type().map(|ct| ct.as_str());
                 self.revealed_cards_scoped(condition)
                     .into_iter()

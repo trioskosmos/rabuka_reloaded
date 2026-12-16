@@ -1,5 +1,5 @@
 use super::super::debug::AbDebug;
-use super::super::enums::{ActionType, Zone};
+use super::super::enums::{ActionType, ZoneId};
 use crate::core::constants::CountCast;
 use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice, ChoiceRoute};
@@ -116,7 +116,7 @@ fn reveal_cost_candidates_for(
     cost: &AbilityEffect,
     activating_card: Option<i16>,
 ) -> Vec<i16> {
-    let source = cost.source_str().unwrap_or(Zone::Hand.to_str());
+    let source = cost.source_str().unwrap_or(ZoneId::Hand.to_str());
     let target = cost.target.as_deref().unwrap_or("self");
     let card_type = cost.card_type_any().map(|s| s.to_string());
     let self_reveal = cost.self_cost_any().unwrap_or(false);
@@ -133,8 +133,8 @@ fn reveal_cost_candidates_for(
                 .collect()
         } else {
             let card_db = &gs.card_database;
-            match Zone::from_str(source) {
-                Some(Zone::Hand) => player
+            match ZoneId::from_str(source) {
+                Some(ZoneId::Hand) => player
                     .hand
                     .cards
                     .iter()
@@ -367,24 +367,24 @@ impl AbilityResolver {
                         "unresolvable target '{target_str}' — refusing (wrong-player guard)"
                     ));
                 };
-                // `source: "discard"` decodes to Zone::Discard, not
-                // Zone::Waitroom. Both name the 控え室. Leaving Discard out
+                // `source: "discard"` decodes to ZoneId::Discard, not
+                // ZoneId::Waitroom. Both name the 控え室. Leaving Discard out
                 // made every mandatory discard-sourced cost skip the upfront
                 // check: PL!-bp8-004-P's exact 2-card cost was accepted at
                 // activation time and only refused later inside the ability
                 // queue, so `try_activate_ability` reported Ok while nothing
                 // happened (FINDINGS W10-DCV).
                 if !matches!(
-                    Zone::from_str(source),
+                    ZoneId::from_str(source),
                     Some(
-                        Zone::Hand
-                            | Zone::Stage
-                            | Zone::Waitroom
-                            | Zone::Discard
-                            | Zone::Energy
-                            | Zone::Deck
-                            | Zone::DeckTop
-                            | Zone::DeckBottom
+                        ZoneId::Hand
+                            | ZoneId::Stage
+                            | ZoneId::Waitroom
+                            | ZoneId::Discard
+                            | ZoneId::Energy
+                            | ZoneId::Deck
+                            | ZoneId::DeckTop
+                            | ZoneId::DeckBottom
                     )
                 ) {
                     log::debug!(
@@ -402,8 +402,8 @@ impl AbilityResolver {
                 // was accepted and fizzled instead of refused).
                 let filter = cost.filter_subset();
                 let available = if matches!(
-                    Zone::from_str(source),
-                    Some(Zone::Deck | Zone::DeckTop | Zone::DeckBottom)
+                    ZoneId::from_str(source),
+                    Some(ZoneId::Deck | ZoneId::DeckTop | ZoneId::DeckBottom)
                 ) {
                     (util::count_in_zone(player, source, &filter, &gs.card_database)
                         + util::count_in_zone(player, "waitroom", &filter, &gs.card_database))
@@ -493,7 +493,7 @@ impl AbilityResolver {
                     || cost.any_number_any().unwrap_or(false)
                     || cost.self_cost_any().unwrap_or(false)
                     || cost.count.is_none()
-                    || Zone::from_str(cost.source_str().unwrap_or("")) != Some(Zone::Hand)
+                    || ZoneId::from_str(cost.source_str().unwrap_or("")) != Some(ZoneId::Hand)
                 {
                     return Ok(());
                 }
@@ -753,8 +753,8 @@ impl AbilityResolver {
         count: usize,
     ) -> bool {
         let source = cost.source_str().unwrap_or("");
-        let zone = match Zone::from_str(source) {
-            Some(z @ (Zone::Stage | Zone::Discard)) => z,
+        let zone = match ZoneId::from_str(source) {
+            Some(z @ (ZoneId::Stage | ZoneId::Discard)) => z,
             _ => return false,
         };
         let target = cost.target.as_deref().unwrap_or("self");
@@ -767,7 +767,7 @@ impl AbilityResolver {
         // same cards the pay-time selection will.
         let filter = cost.filter_subset();
         let matching = match zone {
-            Zone::Stage => player
+            ZoneId::Stage => player
                 .stage
                 .stage
                 .iter()
@@ -799,7 +799,7 @@ impl AbilityResolver {
         }
         let dest = cost.destination_any().unwrap_or("discard");
         let (en, ja) = match zone {
-            Zone::Stage => (
+            ZoneId::Stage => (
                 format!("Put {} member(s) from stage to the waitroom (or skip)?", count),
                 format!("ステージのメンバー{}人を控え室に置く（支払う/スキップ）？", count),
             ),
@@ -1053,14 +1053,14 @@ impl AbilityResolver {
             // Non-optional, no matches — fall through to the generic path's error
             return Ok(false);
         }
-        let source_zone = Zone::from_str(source);
+        let source_zone = ZoneId::from_str(source);
         let dest_opt = cost.destination_any();
-        let is_hand_to_waitroom = source_zone == Some(Zone::Hand) && matches!(dest_opt, Some("discard") | Some("waitroom"));
+        let is_hand_to_waitroom = source_zone == Some(ZoneId::Hand) && matches!(dest_opt, Some("discard") | Some("waitroom"));
         let dest_str = if is_hand_to_waitroom { " to waitroom" } else { "" };
         // A hand cost is not always a discard: PL!S-cl1-006-CL bottoms the deck.
         // The prompt names the destination the cost node carries so the offer
         // matches what paying it will actually do.
-        let dest_str = if source_zone == Some(Zone::Hand) {
+        let dest_str = if source_zone == Some(ZoneId::Hand) {
             match dest_opt {
                 Some("deck_bottom") => " to the bottom of the deck",
                 Some("deck_top") => " to the top of the deck",
@@ -1201,7 +1201,7 @@ impl AbilityResolver {
         let desc_en = format!("Select 1 card (need {} with the same unit name)", count);
         let desc_ja = format!("同名ユニットが{}枚必要なカードを1枚選択", count);
         self.awaiting.choice = Some(
-            Choice::select_cards(Zone::Hand.to_str(), 1, desc_en, is_optional)
+            Choice::select_cards(ZoneId::Hand.to_str(), 1, desc_en, is_optional)
                 .description_ja(Some(desc_ja))
                 .card_type(cost.card_type_any().map(|s| s.to_string()))
                 .target_player_id(Some(
@@ -1234,13 +1234,13 @@ impl AbilityResolver {
         filter.card_type = card_type_owned.as_deref();
         filter.cost_limit = cost_limit;
 
-        let zone_name = if Zone::from_str(source) == Some(Zone::DeckTop) {
-            Zone::Deck.to_str()
+        let zone_name = if ZoneId::from_str(source) == Some(ZoneId::DeckTop) {
+            ZoneId::Deck.to_str()
         } else {
             source
         };
-        let src_zone = Zone::from_str(source);
-        let matching_count = if src_zone == Some(Zone::RevealedCards) {
+        let src_zone = ZoneId::from_str(source);
+        let matching_count = if src_zone == Some(ZoneId::RevealedCards) {
             // Cost legs chained after a reveal (「公開し、〜に置いてもよい」)
             // draw from the GameState revealed pool, not a player zone —
             // count_in_zone sees none of them and refused the payment.
@@ -1256,7 +1256,7 @@ impl AbilityResolver {
         // deck has fewer cards than needed but the waitroom has cards, allow
         // the cost to proceed — the drawing loop refreshes mid-draw and
         // continues. Only fail if both deck AND waitroom are truly empty.
-        let is_deck_draw = src_zone == Some(Zone::DeckTop) || src_zone == Some(Zone::DeckBottom);
+        let is_deck_draw = src_zone == Some(ZoneId::DeckTop) || src_zone == Some(ZoneId::DeckBottom);
         if matching_count < count && !is_deck_draw {
             return Err(format!(
                 "Cannot pay cost: {} has only {} cards matching cost limit {}, need {}",
@@ -1270,7 +1270,7 @@ impl AbilityResolver {
         }
         if matching_count < count && is_deck_draw {
             let waitroom_matching =
-                util::count_in_zone(player, Zone::Waitroom.to_str(), &filter, card_db) as usize;
+                util::count_in_zone(player, ZoneId::Waitroom.to_str(), &filter, card_db) as usize;
             log::debug!(
                 "[COST_AVAIL] source={} deck_matching={} waitroom_matching={} need={}",
                 source,
@@ -1322,7 +1322,7 @@ impl AbilityResolver {
         let is_activation = self.current_ability_is_activation();
 
         let same_unit = cost.same_unit_name_any().unwrap_or(false);
-        let is_from_hand = Zone::from_str(source) == Some(Zone::Hand) && !same_unit;
+        let is_from_hand = ZoneId::from_str(source) == Some(ZoneId::Hand) && !same_unit;
         let hand_self_cost = is_from_hand
             && cost.self_cost_any().unwrap_or(false)
             && !optional
@@ -1547,7 +1547,7 @@ impl AbilityResolver {
                 let desc_ja = format!("ウェイトにするステージメンバーを{}体選択", count);
                 self.awaiting.choice = Some(
                     Choice::select_cards(
-                        Zone::Stage.to_str(),
+                        ZoneId::Stage.to_str(),
                         count,
                         format!("Select {} stage member(s) to wait", count),
                         false,
@@ -1740,7 +1740,7 @@ impl AbilityResolver {
         let filtered_indices = util::active_energy_indices(player);
         self.awaiting.choice = Some(
             Choice::select_cards(
-                Zone::Energy.to_str().to_string(),
+                ZoneId::Energy.to_str().to_string(),
                 0,
                 format!(
                     "Select energy card to pay (active: {}). Skip when done",
@@ -1904,7 +1904,7 @@ impl AbilityResolver {
     }
 
     fn pay_cost_reveal(&mut self, gs: &mut GameState, cost: &AbilityEffect) -> Result<(), String> {
-        let source = cost.source_str().unwrap_or(Zone::Hand.to_str());
+        let source = cost.source_str().unwrap_or(ZoneId::Hand.to_str());
         let target = cost.target.as_deref().unwrap_or("self");
         let card_type = cost.card_type_any().map(|s| s.to_string());
         // 「このカードを手札から公開する」 names the activating card
@@ -2048,7 +2048,7 @@ impl AbilityResolver {
                 Ok(())
             }
             ActionType::Custom => {
-                if cost.destination == Some(Zone::UnderMember) {
+                if cost.destination == Some(ZoneId::UnderMember) {
                     self.execute_place_energy_under_member(gs, cost);
                 }
                 Ok(())
@@ -2299,7 +2299,7 @@ impl AbilityResolver {
         }
         self.awaiting.choice = Some(
             Choice::select_cards(
-                crate::ability::enums::Zone::Stage.to_str(),
+                crate::ability::enums::ZoneId::Stage.to_str(),
                 count,
                 format!("Select {} stage member(s) to {}", count, state_change,),
                 false,
@@ -2397,8 +2397,8 @@ impl AbilityResolver {
         if cost.action != ActionType::MoveCards {
             return None;
         }
-        let source = Zone::from_str(cost.source_str().unwrap_or(""));
-        let from_stage = source == Some(Zone::Stage);
+        let source = ZoneId::from_str(cost.source_str().unwrap_or(""));
+        let from_stage = source == Some(ZoneId::Stage);
         // A WAITROOM-sourced optional move (PL!-bp8-014-N 「控え室にある
         // ブレードハートを持たない『μ's』のメンバーカード2枚を…デッキの下に
         // 置いてもよい：カードを1枚引く」) is offered by
@@ -2406,14 +2406,14 @@ impl AbilityResolver {
         // move. Without this arm the player answers the yes/no, the gated
         // draw fires, and the two cards stay in the 控え室 — the cost was
         // charged in name only. Same set as the gate: stage | discard.
-        let from_discard = source == Some(Zone::Discard);
+        let from_discard = source == Some(ZoneId::Discard);
         // 「デッキの一番下のカードを控え室に置いてもよい」 (PL!N-bp8-009-P
         // ab#1): accepting the gate must actually mill the bottom card,
         // or the following 「これにより控え室に置いたカードが…」 reads an
         // empty `preceding_moved` and the whole payoff is skipped.
-        let from_deck_bottom = source == Some(Zone::DeckBottom);
+        let from_deck_bottom = source == Some(ZoneId::DeckBottom);
         let energy_to_deck =
-            source == Some(Zone::Energy) && cost.destination_any() == Some("energy_deck");
+            source == Some(ZoneId::Energy) && cost.destination_any() == Some("energy_deck");
         if from_stage || from_discard || from_deck_bottom || energy_to_deck {
             log::debug!(
                 "[OPT_ZONE_COST_GATE] accepted source={:?} dest={:?} cost_paid via accept_optional_move_cost",

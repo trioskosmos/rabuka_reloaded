@@ -7,7 +7,7 @@ use super::abilities_gen::BYTECODE;
 #[cfg(feature = "snes")]
 use super::abilities_gen::{ABILITY_LOCS, NUM_ABILITIES, STRINGS_OFFSETS, bytecode_slice, get_string};
 use super::enums::EffectState;
-use crate::ability::enums::{ActionType, Zone};
+use crate::ability::enums::{ActionType, ZoneId};
 #[cfg_attr(not(feature = "debug_conditions"), allow(unused_imports))]
 use crate::card::{
     Ability, AbilityCost, AbilityEffect, AbilityFilter, AbilityFilterBranch, CardProperty,
@@ -533,18 +533,18 @@ impl<'a> BcReader<'a> {
         }
     }
 
-    fn read_zone_value(&mut self) -> Option<Zone> {
+    fn read_zone_value(&mut self) -> Option<ZoneId> {
         let tag = self.read_u8()?;
         match tag {
             TAG_NULL => None,
             TAG_STR => {
                 let idx = self.read_idx()?;
                 let s = get_string(idx)?;
-                match Zone::from_str(s) {
+                match ZoneId::from_str(s) {
                     Some(z) => Some(z),
                     None => {
                         note_decode_fallback(self.idx, "zone", s);
-                        Some(Zone::Unknown)
+                        Some(ZoneId::Unknown)
                     }
                 }
             }
@@ -1295,8 +1295,8 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
     let count = bc.read_len()?;
     let mut text = ArcStr::from("");
     let mut action = ActionType::default();
-    let mut source: Option<Zone> = None;
-    let mut destination: Option<Zone> = None;
+    let mut source: Option<ZoneId> = None;
+    let mut destination: Option<ZoneId> = None;
     let mut count_val: Option<u8> = None;
     let mut target: Option<ArcStr> = None;
     // `Arc`, not `Box`: the generated `decode_effect_field` writes these
@@ -1376,7 +1376,7 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
     // on AbilityEffect (AE) and also on EffectFilter. The AE dispatch consumes
     // them first so ek never sees them.
     // Copy the overlapping AE fields into ek so build_filter has them.
-    // source and destination are Option<Zone> (Copy), target is Option<ArcStr> (Clone)
+    // source and destination are Option<ZoneId> (Copy), target is Option<ArcStr> (Clone)
     ek.source = source;
     ek.target = target.clone();
     ek.destination = destination;

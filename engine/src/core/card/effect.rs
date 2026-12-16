@@ -407,9 +407,9 @@ pub struct EffectFilter {
     pub under_self: Option<bool>,
     pub location: Option<ArcStr>,
     pub heart_colors: Box<Vec<String>>,
-    pub source: Option<Zone>,
+    pub source: Option<ZoneId>,
     pub target: Option<ArcStr>,
-    pub destination: Option<Zone>,
+    pub destination: Option<ZoneId>,
     pub characters: Option<Box<Vec<String>>>,
     pub exclude_characters: Option<Box<Vec<String>>>,
     pub exclude_group_names: Option<Box<Vec<String>>>,
@@ -640,9 +640,9 @@ pub struct AbilityEffect {
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub action: ActionType,
     #[cfg_attr(feature = "serde_support", serde(default))]
-    pub source: Option<Zone>,
+    pub source: Option<ZoneId>,
     #[cfg_attr(feature = "serde_support", serde(default))]
-    pub destination: Option<Zone>,
+    pub destination: Option<ZoneId>,
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub count: Option<u8>,
     #[cfg_attr(feature = "serde_support", serde(default))]
@@ -844,7 +844,7 @@ impl AbilityEffect {
             ($key:expr) => {
                 obj.get($key)
                     .and_then(|v| v.as_str())
-                    .map(Zone::from_source_str)
+                    .map(ZoneId::from_source_str)
             };
         }
         macro_rules! bool_field {
@@ -1566,7 +1566,7 @@ impl AbilityEffect {
     /// String form of the filter-level source zone (mirrors the pre-refactor
     /// `Option<ArcStr>.as_deref()`). The typed form is `source_zone()`.
     ///
-    /// `&'static str` because every arm is `Zone::as_str()` over a closed
+    /// `&'static str` because every arm is `ZoneId::as_str()` over a closed
     /// enum — callers that used to heap-allocate this (the move-effect
     /// `spawn_context` in particular) can now carry the literal directly.
     pub fn source_any(&self) -> Option<&'static str> {
@@ -1737,8 +1737,8 @@ impl AbilityEffect {
         self.source_any().unwrap_or(default)
     }
 
-    /// Typed source zone. `self.source` is `Option<Zone>`; this exposes it directly.
-    pub fn source_zone(&self) -> Option<Zone> {
+    /// Typed source zone. `self.source` is `Option<ZoneId>`; this exposes it directly.
+    pub fn source_zone(&self) -> Option<ZoneId> {
         self.source
     }
 

@@ -63,12 +63,12 @@ impl super::resolver::AbilityResolver {
             count,
             new_card_ids
         );
-        let dest_zone = Zone::from_str(destination.unwrap_or("discard")).unwrap_or(Zone::Discard);
+        let dest_zone = ZoneId::from_str(destination.unwrap_or("discard")).unwrap_or(ZoneId::Discard);
         let (_, _, _) = util::move_cards(
             gs,
             target,
             &new_card_ids,
-            Zone::Hand.to_str(),
+            ZoneId::Hand.to_str(),
             dest_zone.to_str(),
             None,
             card_db,
@@ -81,7 +81,7 @@ impl super::resolver::AbilityResolver {
             let cause = gs.activating_card;
             gs.push_movement_event(
                 cid,
-                Zone::Hand.to_str(),
+                ZoneId::Hand.to_str(),
                 dest_zone.to_str(),
                 cause,
                 target,
@@ -123,7 +123,7 @@ impl super::resolver::AbilityResolver {
         self.awaiting.choice = Some(
             self.build_reprompt(
                 ctx,
-                Zone::Hand.to_str(),
+                ZoneId::Hand.to_str(),
                 remaining,
                 desc,
                 desc_ja,
@@ -410,7 +410,7 @@ impl super::resolver::AbilityResolver {
             self.awaiting.choice = Some(
                 self.build_reprompt(
                     ctx,
-                    Zone::Energy.to_str(),
+                    ZoneId::Energy.to_str(),
                     0,
                     format!(
                         "Select energy card to pay (active: {}). Skip when done",

@@ -896,7 +896,7 @@ pub struct EffectSpawnContext {
     /// `ArcStr`, not `String`: the writer is `effect.target.clone()` (a
     /// refcount bump), and the readers only ever compare or borrow it.
     pub target: Option<crate::core::types::ArcStr>,
-    /// Both zone names come from `Zone::as_str()` — a closed `'static`
+    /// Both zone names come from `ZoneId::as_str()` — a closed `'static`
     /// vocabulary — so the move-effect writer no longer heap-allocates them.
     pub destination: Option<&'static str>,
     pub source: Option<&'static str>,

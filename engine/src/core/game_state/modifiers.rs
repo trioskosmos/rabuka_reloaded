@@ -7,7 +7,7 @@ use alloc::{
     string::{String, ToString},
     vec::Vec,
 };
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::core::types::TemporaryEffect;
 use crate::{HashMap, HashSet};
 use smallvec::SmallVec;
@@ -2568,7 +2568,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                         // while the cost modifier itself applies to hand cards).
                         let per_unit_loc = pu.per_unit_location_any();
                         let loc2 = pu.location_any();
-                        let count_zone = per_unit_loc.or(loc2).unwrap_or(Zone::Hand.to_str());
+                        let count_zone = per_unit_loc.or(loc2).unwrap_or(ZoneId::Hand.to_str());
                         let count = if pu.per_unit_aggregate_any().as_deref()
                             == Some("distinct_cost")
                         {
@@ -2597,7 +2597,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                 })
                                 .count();
                             matches.u8_count()
-                        } else if Zone::from_str(count_zone) == Some(Zone::UnderMember) {
+                        } else if ZoneId::from_str(count_zone) == Some(ZoneId::UnderMember) {
                             // UnderMember is a 2D structure that zone_cards cannot
                             // represent — flatten every stage slot's under-cards,
                             // honoring the group filter (e.g. pb2-006 桜小路きな子:

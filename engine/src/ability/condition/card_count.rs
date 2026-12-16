@@ -1,7 +1,7 @@
 use super::ConditionContext;
 use super::predicates;
 use crate::ability::debug::AbDebug;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::ability::util::{self, compare_counts};
 use crate::card::{BladeColor, CardProperty, ComparisonTarget, Condition};
 use crate::core::constants::CountCast;
@@ -97,8 +97,8 @@ impl<'a> ConditionContext<'a> {
         let exclude_self = condition.get_exclude_self().unwrap_or(false);
         let activating_id = self.activating_card_id;
         let card_db = &self.game_state.card_database;
-        let actual = match Zone::from_str(location) {
-            Some(Zone::RevealedCards) => {
+        let actual = match ZoneId::from_str(location) {
+            Some(ZoneId::RevealedCards) => {
                 // Same 「自分の」 scope as evaluate_location_condition: the pool
                 // holds both performers' yell reveals, tagged by seat.
                 let scoped = self.revealed_cards_scoped(condition);
@@ -171,14 +171,14 @@ impl<'a> ConditionContext<'a> {
                     self.count_zone_filtered(condition, hc, group_names, activating_id, &scoped, card_type)
                 }
             }
-            Some(Zone::Stage) => self.resolve_stage_card_count(
+            Some(ZoneId::Stage) => self.resolve_stage_card_count(
                 condition, hc, is_both, player, card_type, group_names, exclude_self, activating_id,
             ),
-            Some(Zone::Hand)
-            | Some(Zone::Deck)
-            | Some(Zone::LiveCardZone)
-            | Some(Zone::Energy)
-            | Some(Zone::SuccessLiveZone) => {
+            Some(ZoneId::Hand)
+            | Some(ZoneId::Deck)
+            | Some(ZoneId::LiveCardZone)
+            | Some(ZoneId::Energy)
+            | Some(ZoneId::SuccessLiveZone) => {
                 if target == "either" || target == "both" {
                     let p1 = self.count_zone_filtered(condition, hc, group_names, activating_id, 
                         util::zone_cards(&self.game_state.player1, location),
@@ -193,7 +193,7 @@ impl<'a> ConditionContext<'a> {
                     } else {
                         p1 + p2
                     }
-                } else if Zone::from_str(location) == Some(Zone::SuccessLiveZone) {
+                } else if ZoneId::from_str(location) == Some(ZoneId::SuccessLiveZone) {
                     // Counting weights are applied inside `count_filtered` above, so
                     // this is the plain path. Kept explicit so the success live zone
                     // is visibly covered: it is the zone 「このカードは2枚として扱う」
@@ -203,7 +203,7 @@ impl<'a> ConditionContext<'a> {
                     self.count_zone_filtered(condition, hc, group_names, activating_id, util::zone_cards(player, location), card_type)
                 }
             }
-            Some(Zone::UnderMember) => {
+            Some(ZoneId::UnderMember) => {
                 // Cards under a specific member (このメンバーの下). Find the
                 // activating card's stage position and count its under_cards.
                 if let Some(cid) = self.activating_card_id {
@@ -228,7 +228,7 @@ impl<'a> ConditionContext<'a> {
                     self.count_zone_filtered(condition, hc, group_names, activating_id, &all_under, card_type)
                 }
             }
-            Some(Zone::Discard) | Some(Zone::Waitroom) => {
+            Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
                 // State-based: count all cards in the zone. Movement-scoped
                 // counts (手札から…置かれた) use source=preceding_moved and
                 // never reach this arm (resolved earlier via
@@ -345,7 +345,7 @@ impl<'a> ConditionContext<'a> {
         actual
     }
 
-    /// `Zone::Stage` arm of `resolve_zone_card_count`, extracted verbatim
+    /// `ZoneId::Stage` arm of `resolve_zone_card_count`, extracted verbatim
     /// (A12/D101): stage pool assembly (both/state/baton/exclude-self
     /// filters), then distinct-cost / types / filtered counting.
     #[allow(clippy::too_many_arguments)]
@@ -543,7 +543,7 @@ impl<'a> ConditionContext<'a> {
 
         // Early-out for aggregate total (sum heart colors, not count cards)
         let stage_types = condition.get_unit() == Some("types")
-            && Zone::from_str(location) == Some(Zone::Stage);
+            && ZoneId::from_str(location) == Some(ZoneId::Stage);
         log::debug!(
             "[AGGREGATE_DISPATCH] location={} unit={:?} stage_types={} aggregate={:?}",
             location,
@@ -810,15 +810,15 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
             let own_player = self
                 .activating_card_id
                 .and_then(|cid| self.game_state.owner_of_card(cid));
-            let own_count = match (own_player, Zone::from_str(location)) {
-                (Some(p), Some(Zone::Hand)) => p.hand.cards.len().u8_count(),
-                (Some(p), Some(Zone::Discard)) | (Some(p), Some(Zone::Waitroom)) => {
+            let own_count = match (own_player, ZoneId::from_str(location)) {
+                (Some(p), Some(ZoneId::Hand)) => p.hand.cards.len().u8_count(),
+                (Some(p), Some(ZoneId::Discard)) | (Some(p), Some(ZoneId::Waitroom)) => {
                     p.waitroom.cards.len().u8_count()
                 }
-                (Some(p), Some(Zone::Stage)) => p.stage.stage.len().u8_count(),
-                (Some(p), Some(Zone::Energy)) => p.energy_zone.cards.len().u8_count(),
-                (Some(p), Some(Zone::LiveCardZone)) => p.live_card_zone.cards.len().u8_count(),
-                (Some(p), Some(Zone::SuccessLiveZone)) => {
+                (Some(p), Some(ZoneId::Stage)) => p.stage.stage.len().u8_count(),
+                (Some(p), Some(ZoneId::Energy)) => p.energy_zone.cards.len().u8_count(),
+                (Some(p), Some(ZoneId::LiveCardZone)) => p.live_card_zone.cards.len().u8_count(),
+                (Some(p), Some(ZoneId::SuccessLiveZone)) => {
                     p.success_live_card_zone.cards.len().u8_count()
                 }
                 _ => {
@@ -1215,11 +1215,11 @@ pub(crate) fn card_matches_count_filters(
         location: &str,
         comparison_type: Option<&str>,
     ) -> u8 {
-        let zone = Zone::from_str(location);
+        let zone = ZoneId::from_str(location);
         match comparison_type {
             Some("score") => {
                 let is_live_zone = zone.is_none_or(|z| {
-                    matches!(z, Zone::LiveCardZone | Zone::SuccessLiveZone)
+                    matches!(z, ZoneId::LiveCardZone | ZoneId::SuccessLiveZone)
                 });
 
                 if is_live_zone {
@@ -1258,7 +1258,7 @@ pub(crate) fn card_matches_count_filters(
                     };
 
                     return match zone {
-                        Some(Zone::LiveCardZone) => player.live_card_zone.calculate_live_score(
+                        Some(ZoneId::LiveCardZone) => player.live_card_zone.calculate_live_score(
                             &self.game_state.card_database,
                             cheer_blade,
                             player.stage_hearts.as_ref(),
@@ -1266,7 +1266,7 @@ pub(crate) fn card_matches_count_filters(
                             Some(&score_flat),
                             constant_bonus,
                         ),
-                        Some(Zone::SuccessLiveZone) => {
+                        Some(ZoneId::SuccessLiveZone) => {
                             // ver.1.09 / PL!-bp8-013-N: while the owner's 常時
                             // reference bonus is active AND their success zone
                             // holds at least one card, the referenced total is
@@ -1296,9 +1296,9 @@ pub(crate) fn card_matches_count_filters(
                 }
 
                 let mut total_score = 0;
-                let cards: Vec<i16> = match Zone::from_str(location) {
-                    Some(Zone::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
-                    Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
+                let cards: Vec<i16> = match ZoneId::from_str(location) {
+                    Some(ZoneId::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
+                    Some(ZoneId::LiveCardZone) => player.live_card_zone.cards.to_vec(),
                     None => player
                         .success_live_card_zone
                         .cards
@@ -1965,9 +1965,9 @@ pub(crate) fn card_matches_count_filters(
             };
             let location = condition.get_location().unwrap_or("");
             let ct = condition.get_card_type().map(|ct| ct.as_str());
-            return match Zone::from_str(location) {
-                Some(Zone::Stage) => self.sum_group_hearts_in_stage(p, group_name),
-                Some(Zone::LiveCardZone) => self.sum_group_filtered_zone(
+            return match ZoneId::from_str(location) {
+                Some(ZoneId::Stage) => self.sum_group_hearts_in_stage(p, group_name),
+                Some(ZoneId::LiveCardZone) => self.sum_group_filtered_zone(
                     &p.live_card_zone.cards,
                     ct,
                     group_name,
@@ -1978,7 +1978,7 @@ pub(crate) fn card_matches_count_filters(
                             .unwrap_or(0)
                     },
                 ),
-                Some(Zone::SuccessLiveZone) => self.sum_group_filtered_zone(
+                Some(ZoneId::SuccessLiveZone) => self.sum_group_filtered_zone(
                     &p.success_live_card_zone.cards,
                     ct,
                     group_name,
@@ -2046,26 +2046,26 @@ pub(crate) fn card_matches_count_filters(
         let Some(p) = player else {
             return 0;
         };
-        match Zone::from_str(location) {
-            Some(Zone::Stage) => {
+        match ZoneId::from_str(location) {
+            Some(ZoneId::Stage) => {
                 self.count_group_cards_in_cards(&p.stage.stage, group_filter, ct, exc)
             }
-            Some(Zone::Hand) => {
+            Some(ZoneId::Hand) => {
                 self.count_group_cards_in_cards(&p.hand.cards, group_filter, ct, exc)
             }
-            Some(Zone::Discard) | Some(Zone::Waitroom) => {
+            Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
                 self.count_group_cards_in_cards(&p.waitroom.cards, group_filter, ct, exc)
             }
-            Some(Zone::LiveCardZone) => {
+            Some(ZoneId::LiveCardZone) => {
                 self.count_group_cards_in_cards(&p.live_card_zone.cards, group_filter, ct, exc)
             }
-            Some(Zone::SuccessLiveZone) => self.count_group_cards_in_cards(
+            Some(ZoneId::SuccessLiveZone) => self.count_group_cards_in_cards(
                 &p.success_live_card_zone.cards,
                 group_filter,
                 ct,
                 exc,
             ),
-            Some(Zone::Energy) => {
+            Some(ZoneId::Energy) => {
                 self.count_group_cards_in_cards(&p.energy_zone.cards, group_filter, ct, exc)
             }
             _ => 0,
@@ -2088,8 +2088,8 @@ pub(crate) fn card_matches_count_filters(
 
         let count = match resource {
             "blade" => {
-                let card_ids: Vec<i16> = match Zone::from_str(location) {
-                    Some(Zone::Stage) => player
+                let card_ids: Vec<i16> = match ZoneId::from_str(location) {
+                    Some(ZoneId::Stage) => player
                         .stage
                         .stage
                         .iter()

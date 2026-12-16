@@ -1,4 +1,4 @@
-use super::super::super::enums::Zone;
+use super::super::super::enums::ZoneId;
 use super::super::super::resolver::AbilityResolver;
 use super::super::super::types::{Choice, ExecutionContext};
 use super::super::super::util;
@@ -122,7 +122,7 @@ impl AbilityResolver {
         } else {
             source
         };
-        if Zone::from_str(source_str) == Some(Zone::SelectedCards) {
+        if ZoneId::from_str(source_str) == Some(ZoneId::SelectedCards) {
             let selected: Vec<i16> = if self.selection.cards.is_empty() {
                 gs.revealed_cost_cards.iter().copied().collect()
             } else {
@@ -207,7 +207,7 @@ impl AbilityResolver {
             // to the discard-pile resolution below (the historic Q252 pick-card flow).
         }
         let effective_source = if source_str == "those_cards" {
-            Zone::Discard.to_str()
+            ZoneId::Discard.to_str()
         } else {
             source_str
         };
@@ -606,7 +606,7 @@ impl AbilityResolver {
                         .map(|g| format!("{g}カードを山札に置く1枚を選択"))
                         .unwrap_or_else(|| "山札に置く1枚を選択".to_string());
                     self.awaiting.choice = Some(
-                        Choice::select_cards(Zone::Discard.to_str(), 1, description, false)
+                        Choice::select_cards(ZoneId::Discard.to_str(), 1, description, false)
                             .description_ja(Some(description_ja))
                             .card_type(card_type_filter.map(|s| s.to_string()))
                             .group(group_name.map(|s| s.to_string()))
@@ -636,7 +636,7 @@ impl AbilityResolver {
                         .unwrap_or_else(|| "カードを選択".to_string());
                     self.awaiting.choice = Some(
                         Choice::select_cards(
-                            Zone::Discard.to_str(),
+                            ZoneId::Discard.to_str(),
                             count,
                             description,
                             effect.optional.unwrap_or(false),
@@ -660,12 +660,12 @@ impl AbilityResolver {
         gs: &mut GameState,
         c: MoveSourceContext,
     ) -> Result<Vec<i16>, String> {
-        match Zone::from_str(c.effective_source) {
-            Some(Zone::Deck) | Some(Zone::DeckTop) => self.resolve_from_deck(gs, &c),
-            Some(Zone::DeckBottom) => self.resolve_from_deck_bottom(gs, &c),
-            Some(Zone::EnergyDeck) => self.resolve_from_energy_deck(gs, &c),
-            Some(Zone::Stage) => self.resolve_from_stage(gs, &c),
-            Some(Zone::Energy) => {
+        match ZoneId::from_str(c.effective_source) {
+            Some(ZoneId::Deck) | Some(ZoneId::DeckTop) => self.resolve_from_deck(gs, &c),
+            Some(ZoneId::DeckBottom) => self.resolve_from_deck_bottom(gs, &c),
+            Some(ZoneId::EnergyDeck) => self.resolve_from_energy_deck(gs, &c),
+            Some(ZoneId::Stage) => self.resolve_from_stage(gs, &c),
+            Some(ZoneId::Energy) => {
                 let optional = c.effect.optional.unwrap_or(false);
                 let decided = gs
                     .ability_queue
@@ -681,10 +681,10 @@ impl AbilityResolver {
                     c.destination,
                 );
                 if optional && !decided
-                && self.gate_optional_source(gs, &c, Zone::Energy) {
+                && self.gate_optional_source(gs, &c, ZoneId::Energy) {
                     return Ok(vec![]);
                 }
-                if c.destination == "energy_deck" || c.destination == Zone::EnergyDeck.as_str() {
+                if c.destination == "energy_deck" || c.destination == ZoneId::EnergyDeck.as_str() {
                     // Energy zone→energy_deck movement: take from the end of
                     // the zone directly. Energy cards are fungible; prompting
                     // would be clobbered by interleaved cost processing.
@@ -699,14 +699,14 @@ impl AbilityResolver {
                 }
                 self.resolve_from_standard_zone(gs, &c)
             }
-            Some(Zone::Hand)
-            | Some(Zone::Discard)
-            | Some(Zone::LiveCardZone)
-            | Some(Zone::SuccessLiveZone) => self.resolve_from_standard_zone(gs, &c),
-            Some(Zone::LookedAt) => self.resolve_source_looked_at(gs, &c),
-            Some(Zone::SelectedCards) => self.resolve_from_selected_cards(gs, &c),
-            Some(Zone::RevealedCards) => self.resolve_source_revealed_cards(gs, &c),
-            Some(Zone::UnderMember) => self.resolve_from_under_member(gs, &c),
+            Some(ZoneId::Hand)
+            | Some(ZoneId::Discard)
+            | Some(ZoneId::LiveCardZone)
+            | Some(ZoneId::SuccessLiveZone) => self.resolve_from_standard_zone(gs, &c),
+            Some(ZoneId::LookedAt) => self.resolve_source_looked_at(gs, &c),
+            Some(ZoneId::SelectedCards) => self.resolve_from_selected_cards(gs, &c),
+            Some(ZoneId::RevealedCards) => self.resolve_source_revealed_cards(gs, &c),
+            Some(ZoneId::UnderMember) => self.resolve_from_under_member(gs, &c),
             _ => Err(format!("Unknown source zone: {}", c.source_str)),
         }
     }
@@ -716,7 +716,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         c: &MoveSourceContext,
     ) -> Result<Vec<i16>, String> {
-        if self.gate_optional_source(gs, c, Zone::Deck) {
+        if self.gate_optional_source(gs, c, ZoneId::Deck) {
             return Ok(vec![]);
         }
         let count = c.count;
@@ -727,8 +727,8 @@ impl AbilityResolver {
             gs.player1.id.clone()
         };
         let track_depletion = matches!(
-            Zone::from_str(c.destination),
-            Some(Zone::Discard | Zone::Waitroom)
+            ZoneId::from_str(c.destination),
+            Some(ZoneId::Discard | ZoneId::Waitroom)
         );
         let mut deck_emptied = false;
         let player = c.player_mut(gs);
@@ -786,7 +786,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         c: &MoveSourceContext,
     ) -> Result<Vec<i16>, String> {
-        if self.gate_optional_source(gs, c, Zone::DeckBottom) {
+        if self.gate_optional_source(gs, c, ZoneId::DeckBottom) {
             return Ok(vec![]);
         }
         let count = c.count;
@@ -813,8 +813,8 @@ impl AbilityResolver {
             deck_len
         );
         let track_depletion = matches!(
-            Zone::from_str(c.destination),
-            Some(Zone::Discard | Zone::Waitroom)
+            ZoneId::from_str(c.destination),
+            Some(ZoneId::Discard | ZoneId::Waitroom)
         );
         let mut deck_emptied = false;
         let player = c.player_mut(gs);
@@ -857,8 +857,8 @@ impl AbilityResolver {
         // UnderMember destinations keep their own conditional_optional
         // machinery (e.g. 宮下 愛's PlaceEnergyUnderMember); the shared gate
         // covers plain energy-deck moves like HOT PASSION!!.
-        let under_member = Zone::from_str(c.destination) == Some(Zone::UnderMember);
-        if !under_member && self.gate_optional_source(gs, c, Zone::EnergyDeck) {
+        let under_member = ZoneId::from_str(c.destination) == Some(ZoneId::UnderMember);
+        if !under_member && self.gate_optional_source(gs, c, ZoneId::EnergyDeck) {
             return Ok(vec![]);
         }
         let player = c.player_mut(gs);
@@ -1027,7 +1027,7 @@ impl AbilityResolver {
                         .filter(|&i| filter.matches(card_db, player.stage.stage[i], true))
                         .collect();
                     self.prompt_card_selection(
-                        Zone::Stage.to_str(),
+                        ZoneId::Stage.to_str(),
                         c.count,
                         // 「〜してもよい」 optional stage moves MUST be declinable;
                         // a hardcoded false forced players to pay.
@@ -1092,10 +1092,10 @@ impl AbilityResolver {
         let player = c.player_mut(gs);
         let card_db = c.card_db;
         let effect = c.effect;
-        let src_zone = Zone::from_str(c.effective_source);
+        let src_zone = ZoneId::from_str(c.effective_source);
         let actual_zone = c.effective_source;
 
-        if c.is_self_cost && src_zone == Some(Zone::Hand) {
+        if c.is_self_cost && src_zone == Some(ZoneId::Hand) {
             let card_id = c
                 .activating_card_id
                 .ok_or_else(|| "Self hand cost has no activating card".to_string())?;
@@ -1132,7 +1132,7 @@ impl AbilityResolver {
         // then placed the card in the EFFECT's destination (hand) instead of
         // the deck bottom. Only four printed cards use this shape, all of them
         // ver.1.09 BP08: PL!-bp8-006-P/R and PL!N-bp8-002-P/R.
-        if c.is_self_cost && src_zone == Some(Zone::Discard) {
+        if c.is_self_cost && src_zone == Some(ZoneId::Discard) {
             let card_id = c
                 .activating_card_id
                 .ok_or_else(|| "Self discard cost has no activating card".to_string())?;
@@ -1155,23 +1155,23 @@ impl AbilityResolver {
         // 「その後」 sequential — and so does an empty success zone. Only a
         // live-card zone reports the shortage.
         let insufficient_behavior = match src_zone {
-            Some(Zone::LiveCardZone) => util::InsufficientBehavior::Error(
+            Some(ZoneId::LiveCardZone) => util::InsufficientBehavior::Error(
                 "Not enough cards in live card zone".to_string(),
             ),
             _ => util::InsufficientBehavior::Silent,
         };
 
         let can_skip = match src_zone {
-            Some(Zone::Discard) => c.is_max || effect.optional.unwrap_or(false),
-            Some(Zone::Hand) => {
+            Some(ZoneId::Discard) => c.is_max || effect.optional.unwrap_or(false),
+            Some(ZoneId::Hand) => {
                 effect.optional.unwrap_or(false) || effect.any_number_any().unwrap_or(false)
             }
-            Some(Zone::SuccessLiveZone) => effect.optional.unwrap_or(false),
+            Some(ZoneId::SuccessLiveZone) => effect.optional.unwrap_or(false),
             _ => false,
         };
 
         let pass_is_all = match src_zone {
-            Some(Zone::Hand) | Some(Zone::Discard) | Some(Zone::Energy) => c.is_all,
+            Some(ZoneId::Hand) | Some(ZoneId::Discard) | Some(ZoneId::Energy) => c.is_all,
             _ => false,
         };
 
@@ -1181,17 +1181,17 @@ impl AbilityResolver {
         // can be narrowed by name fragments or total cost. Naming them is what
         // makes the twelve-argument filter constructor below readable.
         let from_hand_or_discard =
-            matches!(src_zone, Some(Zone::Hand) | Some(Zone::Discard));
-        let from_energy = src_zone == Some(Zone::Energy);
-        let is_live_zone_move = src_zone == Some(Zone::LiveCardZone)
-            || (src_zone == Some(Zone::SuccessLiveZone) && c.card_type_filter.is_some());
+            matches!(src_zone, Some(ZoneId::Hand) | Some(ZoneId::Discard));
+        let from_energy = src_zone == Some(ZoneId::Energy);
+        let is_live_zone_move = src_zone == Some(ZoneId::LiveCardZone)
+            || (src_zone == Some(ZoneId::SuccessLiveZone) && c.card_type_filter.is_some());
         let has_effect_groups = effect
             .group_names_any()
             .as_ref()
             .is_some_and(|g| !g.is_empty());
         let card_type = if is_live_zone_move {
             Some("live_card")
-        } else if src_zone == Some(Zone::SuccessLiveZone) {
+        } else if src_zone == Some(ZoneId::SuccessLiveZone) {
             None
         } else {
             c.card_type_filter
@@ -1206,7 +1206,7 @@ impl AbilityResolver {
         // it there silently read Miracreation's 「同じコスト」 ("=") as "<=",
         // offering every printed-≤20 card as a same-cost deploy.
         let cost_limit_operator = match src_zone {
-            Some(Zone::Discard | Zone::Hand) => {
+            Some(ZoneId::Discard | ZoneId::Hand) => {
                 effect.cost_limit_operator_any().map(Operator::as_str)
             }
             _ => None,
@@ -1394,7 +1394,7 @@ impl AbilityResolver {
             let max_take = count.min(matching.len());
             let dest = effect.destination.as_ref().copied();
             let (description, description_ja_str) = match dest {
-                Some(Zone::DeckBottom) => (
+                Some(ZoneId::DeckBottom) => (
                     format!(
                         "Place up to {} looked-at {} on bottom of deck?",
                         max_take,
@@ -1406,7 +1406,7 @@ impl AbilityResolver {
                         format!("見たカードを最大{}枚までデッキの下に置きますか？", max_take)
                     },
                 ),
-                Some(Zone::DeckTop) | Some(Zone::Deck) => (
+                Some(ZoneId::DeckTop) | Some(ZoneId::Deck) => (
                     format!(
                         "Place up to {} looked-at {} on top of deck?",
                         max_take,
@@ -1418,7 +1418,7 @@ impl AbilityResolver {
                         format!("見たカードを最大{}枚までデッキの上に置きますか？", max_take)
                     },
                 ),
-                Some(Zone::Hand) => (
+                Some(ZoneId::Hand) => (
                     format!(
                         "Add up to {} looked-at {} to hand?",
                         max_take,
@@ -1461,9 +1461,9 @@ impl AbilityResolver {
                 .and_then(|pi| pi.get_position())
                 .and_then(|s| s.parse::<usize>().ok())
                 .filter(|&n| n > 0)
-                .filter(|_| effect.destination.as_ref() == Some(&Zone::DeckTop));
+                .filter(|_| effect.destination.as_ref() == Some(&ZoneId::DeckTop));
             self.awaiting.choice = Some(
-                Choice::select_cards(Zone::LookedAt.to_str(), max_take, description, true)
+                Choice::select_cards(ZoneId::LookedAt.to_str(), max_take, description, true)
                     .description_en(description_en)
                     .description_ja(description_ja)
                     .card_type(filter.card_type.map(|s| s.to_string()))
@@ -1544,7 +1544,7 @@ impl AbilityResolver {
                     filter.cost_limit = Some(cost);
                 }
                 self.prompt_card_selection(
-                    Zone::SelectedCards.to_str(),
+                    ZoneId::SelectedCards.to_str(),
                     count,
                     false,
                     effect,
@@ -1650,7 +1650,7 @@ impl AbilityResolver {
                 .filter(|&i| filter.matches(&gs.card_database, gs.revealed_cards[i], false))
                 .collect();
             self.prompt_card_selection(
-                Zone::RevealedCards.to_str(),
+                ZoneId::RevealedCards.to_str(),
                 count,
                 c.effect.optional.unwrap_or(false),
                 c.effect,
@@ -1683,8 +1683,8 @@ impl AbilityResolver {
         // energy-drain shape (any member's under-energies → energy zone)
         // and must not see deck destinations.
         if matches!(
-            Zone::from_str(c.destination),
-            Some(Zone::Deck | Zone::DeckTop | Zone::DeckBottom)
+            ZoneId::from_str(c.destination),
+            Some(ZoneId::Deck | ZoneId::DeckTop | ZoneId::DeckBottom)
         ) {
             let activating = c.activating_card_id.or(gs.activating_card);
             let idx_opt = {
@@ -1813,7 +1813,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 // path but with one entry, ensuring skip is possible.
                 self.awaiting.choice = Some(
                     crate::ability::types::Choice::select_cards(
-                        crate::ability::enums::Zone::Stage.to_str(),
+                        crate::ability::enums::ZoneId::Stage.to_str(),
                         1,
                         "Choose a member whose under energies to move".to_string(),
                         true,
@@ -1842,7 +1842,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
         // Multiple candidates, non-optional: prompt to choose
         self.awaiting.choice = Some(
             crate::ability::types::Choice::select_cards(
-                crate::ability::enums::Zone::Stage.to_str(),
+                crate::ability::enums::ZoneId::Stage.to_str(),
                 1,
                 "Choose a member whose under energies to move".to_string(),
                 c.effect.optional.unwrap_or(false),

@@ -10,7 +10,7 @@
 
 use super::*;
 
-use crate::ability::enums::{ActionType, Zone};
+use crate::ability::enums::{ActionType, ZoneId};
 use crate::card::AbilityEffect;
 use super::effect::describe_effect;
 
@@ -46,7 +46,7 @@ pub fn describe_cost(cost: &AbilityEffect, ja: bool) -> String {
             let card_type_binding = cost.card_type_any();
             let card_type = card_type_label_inner(card_type_binding.map(|ct| ct.as_card_str()), ja);
             let count = cost.count.unwrap_or(1);
-            if cost.self_cost_any() == Some(true) && cost.source == Some(Zone::ThoseCards) {
+            if cost.self_cost_any() == Some(true) && cost.source == Some(ZoneId::ThoseCards) {
                 if ja {
                     format!("そのカードを{}に置く", dest)
                 } else {

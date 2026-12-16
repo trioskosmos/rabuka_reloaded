@@ -1,5 +1,5 @@
 use super::ConditionContext;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::ability::util;
 use crate::card::{CardProperty, Condition};
 #[cfg(feature = "no_std")]
@@ -683,8 +683,8 @@ impl<'a> ConditionContext<'a> {
         }
 
         if appearance {
-            match Zone::from_str(location) {
-                Some(Zone::Stage) => {
+            match ZoneId::from_str(location) {
+                Some(ZoneId::Stage) => {
                     let Some(player) = player else {
                         return false;
                     };
@@ -701,7 +701,7 @@ impl<'a> ConditionContext<'a> {
                         .collect();
                     self.evaluate_appearance_stage(condition, player, &stage_ids)
                 }
-                Some(Zone::Hand) => {
+                Some(ZoneId::Hand) => {
                     let Some(player) = player else {
                         return false;
                     };
@@ -709,7 +709,7 @@ impl<'a> ConditionContext<'a> {
                     Self::push_rich_args(condition, format_args!("手札枚数={}", player.hand.cards.len()), r);
                     r
                 }
-                Some(Zone::Discard) => {
+                Some(ZoneId::Discard) => {
                     let Some(player) = player else {
                         return false;
                     };
@@ -723,8 +723,8 @@ impl<'a> ConditionContext<'a> {
                 }
             }
         } else {
-            match Zone::from_str(location) {
-                Some(Zone::Stage) => {
+            match ZoneId::from_str(location) {
+                Some(ZoneId::Stage) => {
                     let Some(player) = player else {
                         return false;
                     };
@@ -742,7 +742,7 @@ impl<'a> ConditionContext<'a> {
                     );
                     r
                 }
-                Some(Zone::Hand) => {
+                Some(ZoneId::Hand) => {
                     let Some(player) = player else {
                         return false;
                     };
@@ -750,7 +750,7 @@ impl<'a> ConditionContext<'a> {
                     Self::push_rich_args(condition, format_args!("手札={}", player.hand.cards.len()), r);
                     r
                 }
-                Some(Zone::Discard) => {
+                Some(ZoneId::Discard) => {
                     let Some(player) = player else {
                         return false;
                     };

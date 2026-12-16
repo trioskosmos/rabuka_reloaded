@@ -1,6 +1,6 @@
 //! Zone vocabulary — ability and engine zones are one type.
 
-use rabuka_engine::ability::enums::Zone as AbilityZone;
+use rabuka_engine::ability::enums::ZoneId as AbilityZone;
 use rabuka_engine::core::types::ZoneId;
 
 #[test]

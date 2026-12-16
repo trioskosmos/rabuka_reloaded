@@ -1,7 +1,7 @@
 use super::stage_has_any_member;
 use super::ConditionContext;
 use crate::ability::debug::AbDebug;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::card::{Condition, ConditionType};
 #[cfg(feature = "no_std")]
 use alloc::{boxed::Box, vec::Vec};
@@ -97,8 +97,8 @@ impl<'a> ConditionContext<'a> {
             filter.exclude_self = self.activating_card_id;
         }
         let db = &self.game_state.card_database;
-        let cards = match Zone::from_str(location) {
-            Some(Zone::RevealedCards) => self.revealed_cards_scoped(child),
+        let cards = match ZoneId::from_str(location) {
+            Some(ZoneId::RevealedCards) => self.revealed_cards_scoped(child),
             _ => self
                 .try_resolve_condition_player(child.get_target().unwrap_or("self"))
                 .map_or_else(Vec::new, |player| {

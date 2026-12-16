@@ -5,7 +5,7 @@
 //! score executors alike. It mirrors `TargetPlayer` in `enums.rs` and
 //! `core/game_state/targeting.rs` on the rule side.
 use crate::core::constants::CountCast;
-use super::super::enums::{TargetPlayer, Zone};
+use super::super::enums::{TargetPlayer, ZoneId};
 use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice};
 use super::super::util;
@@ -453,7 +453,7 @@ impl AbilityResolver {
             tc, count, resource_label
         );
         self.awaiting.choice = Some(
-            Choice::select_cards(Zone::Stage.to_str().to_string(), tc, desc_en, false)
+            Choice::select_cards(ZoneId::Stage.to_str().to_string(), tc, desc_en, false)
                 .description_ja(Some(desc_ja))
                 .card_type(effect.card_type_any().map(|s| s.to_string()))
                 .group(effect.group_name().map(|s| s.to_string()))

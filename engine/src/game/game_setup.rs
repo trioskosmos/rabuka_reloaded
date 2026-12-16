@@ -1,7 +1,7 @@
 // Game setup and initialization functions
 // This module contains shared game setup logic used by both the web server and bot modules
 
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::core::constants::CountCast;
 use crate::core::runtime_flags::action_display_enabled;
 use crate::ability::types::Choice;
@@ -924,13 +924,13 @@ fn named_option_actions<'a>(
 fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> Vec<(usize, i16)> {
     // Offer generation must never default to a seat: an unresolvable
     // target offers no candidates (the prompt itself is withheld
-    // upstream on the same rule). Zone::LookedAt below is seatless and
+    // upstream on the same rule). ZoneId::LookedAt below is seatless and
     // stays available; the seat-scoped zones refuse here.
     let player = match game_state.try_resolve_target_player(target) {
         Some(player) => player,
         None => {
-            return match Zone::from_str(zone) {
-                Some(Zone::LookedAt) => game_state
+            return match ZoneId::from_str(zone) {
+                Some(ZoneId::LookedAt) => game_state
                     .looked_at_cards
                     .iter()
                     .copied()
@@ -940,12 +940,12 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
             };
         }
     };
-    match Zone::from_str(zone) {
-        Some(Zone::Hand) => player.hand.cards.iter().copied().enumerate().collect(),
-        Some(Zone::Discard) | Some(Zone::Waitroom) => {
+    match ZoneId::from_str(zone) {
+        Some(ZoneId::Hand) => player.hand.cards.iter().copied().enumerate().collect(),
+        Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
             player.waitroom.cards.iter().copied().enumerate().collect()
         }
-        Some(Zone::Stage) => player
+        Some(ZoneId::Stage) => player
             .stage
             .stage
             .iter()
@@ -953,14 +953,14 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
             .enumerate()
             .filter(|&(_, id)| id != -1)
             .collect(),
-        Some(Zone::Energy) | Some(Zone::EnergyZone) => player
+        Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => player
             .energy_zone
             .cards
             .iter()
             .copied()
             .enumerate()
             .collect(),
-        Some(Zone::UnderMember) => {
+        Some(ZoneId::UnderMember) => {
             let mut ids = Vec::new();
             for si in 0..3 {
                 for &cid in &player.stage.under_cards[si] {
@@ -969,13 +969,13 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
             }
             ids
         }
-        Some(Zone::LookedAt) => game_state
+        Some(ZoneId::LookedAt) => game_state
             .looked_at_cards
             .iter()
             .copied()
             .enumerate()
             .collect(),
-        Some(Zone::RevealedCards) => {
+        Some(ZoneId::RevealedCards) => {
             let cheer = game_state.cheer_revealed_cards();
             // Try to use game_state.revealed_cards when possible since it's
             // kept in sync with ability resolution (cheer buffer may be stale
@@ -1036,7 +1036,7 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
                 cheer.iter().copied().enumerate().collect()
             }
         }
-        Some(Zone::SelectedCards) => game_state
+        Some(ZoneId::SelectedCards) => game_state
             .ability_queue
             .current_entry()
             .and_then(|e| e.resolver.as_ref())
@@ -1049,14 +1049,14 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
         // fallback action, so the bot could never legally pick from these
         // zones (measured: `success_live_zone` recover prompts answered
         // empty 26/26 in arena audits — `PL!-pb2-014-R`'s take leg).
-        Some(Zone::SuccessLiveZone) => player
+        Some(ZoneId::SuccessLiveZone) => player
             .success_live_card_zone
             .cards
             .iter()
             .copied()
             .enumerate()
             .collect(),
-        Some(Zone::LiveCardZone) => player
+        Some(ZoneId::LiveCardZone) => player
             .live_card_zone
             .cards
             .iter()
@@ -1064,13 +1064,13 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
             .enumerate()
             .collect(),
         // The executor DOES have a Deck arm (`choice/select_card.rs`
-        // `Some(Zone::Deck)` → `execute_selected_cards_from_zone`), so
+        // `Some(ZoneId::Deck)` → `execute_selected_cards_from_zone`), so
         // generation mirrors it here. No corpus ability currently prompts
         // with zone=deck (tutors route through LookedAt; 0 occurrences in
         // 231k audited decisions) — latent symmetry, not live behaviour.
         // DeckTop/DeckBottom/EnergyDeck have NO executor arm, so they stay
         // unhandled below rather than offering unexecutable picks.
-        Some(Zone::Deck) => player.main_deck.cards.iter().copied().enumerate().collect(),
+        Some(ZoneId::Deck) => player.main_deck.cards.iter().copied().enumerate().collect(),
         other => {
             log::debug!(
                 "[SELECT_CANDS_UNHANDLED_ZONE] zone={zone:?} parsed={other:?} target={target:?}"
@@ -1427,7 +1427,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                 _ => None,
             };
 
-            let is_look_zone = Zone::from_str(zone) == Some(Zone::LookedAt);
+            let is_look_zone = ZoneId::from_str(zone) == Some(ZoneId::LookedAt);
 
             for (zone_index, card_id) in &card_ids {
                 let card = game_state.card_database.get_card(*card_id);

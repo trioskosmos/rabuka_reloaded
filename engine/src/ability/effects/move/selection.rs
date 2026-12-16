@@ -1,4 +1,4 @@
-use super::{AbilityEffect, AbilityResolver, CardDatabase, Choice, ExecutionContext, GameState, MoveSourceContext, Player, Zone, util};
+use super::{AbilityEffect, AbilityResolver, CardDatabase, Choice, ExecutionContext, GameState, MoveSourceContext, Player, ZoneId, util};
 #[cfg(feature = "no_std")]
 use alloc::{string::{String, ToString}, vec::Vec};
 
@@ -209,15 +209,15 @@ pub(crate) fn take_cards_from_standard_zone(
         Ok(None)
     }
 
-    pub(crate) fn optional_gate_source(zone: Zone) -> bool {
-        matches!(zone, Zone::Deck | Zone::DeckTop | Zone::DeckBottom | Zone::EnergyDeck | Zone::Energy)
+    pub(crate) fn optional_gate_source(zone: ZoneId) -> bool {
+        matches!(zone, ZoneId::Deck | ZoneId::DeckTop | ZoneId::DeckBottom | ZoneId::EnergyDeck | ZoneId::Energy)
     }
 
     fn ask_optional_move_gate(
         &mut self,
         gs: &mut GameState,
         effect: &AbilityEffect,
-        source_zone: Zone,
+        source_zone: ZoneId,
         description_en: &str,
         description_ja: &str,
     ) -> bool {
@@ -234,9 +234,9 @@ pub(crate) fn take_cards_from_standard_zone(
             return false;
         };
         let available = match source_zone {
-            Zone::EnergyDeck => player.energy_deck.cards.len(),
-            Zone::Deck | Zone::DeckTop | Zone::DeckBottom => player.main_deck.cards.len(),
-            Zone::Energy => player.energy_zone.cards.len(),
+            ZoneId::EnergyDeck => player.energy_deck.cards.len(),
+            ZoneId::Deck | ZoneId::DeckTop | ZoneId::DeckBottom => player.main_deck.cards.len(),
+            ZoneId::Energy => player.energy_zone.cards.len(),
             _ => usize::MAX,
         };
         if available == 0 {
@@ -261,13 +261,13 @@ pub(crate) fn take_cards_from_standard_zone(
         &mut self,
         gs: &mut GameState,
         c: &MoveSourceContext,
-        source_zone: Zone,
+        source_zone: ZoneId,
     ) -> bool {
         let (description_en, description_ja) = match source_zone {
-            Zone::Deck => ("Place top card of deck to waiting room?", "山札の上を控え室に置きますか？"),
-            Zone::DeckBottom => ("Place bottom card of deck to waiting room?", "山札の下を控え室に置きますか？"),
-            Zone::EnergyDeck => ("Place energy card(s) from the energy deck?", "エネルギーデッキからエネルギーを置きますか？"),
-            Zone::Energy => ("Move an energy card from the energy zone to the energy deck?", "エネルギー置き場のエネルギーをエネルギーデッキに置きますか？"),
+            ZoneId::Deck => ("Place top card of deck to waiting room?", "山札の上を控え室に置きますか？"),
+            ZoneId::DeckBottom => ("Place bottom card of deck to waiting room?", "山札の下を控え室に置きますか？"),
+            ZoneId::EnergyDeck => ("Place energy card(s) from the energy deck?", "エネルギーデッキからエネルギーを置きますか？"),
+            ZoneId::Energy => ("Move an energy card from the energy zone to the energy deck?", "エネルギー置き場のエネルギーをエネルギーデッキに置きますか？"),
             _ => return false,
         };
         self.ask_optional_move_gate(gs, c.effect, source_zone, description_en, description_ja)

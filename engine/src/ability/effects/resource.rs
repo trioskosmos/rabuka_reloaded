@@ -6,7 +6,7 @@
 //! along with the request structs that turn one effect into its blade and
 //! heart target lists.
 use crate::core::constants::CountCast;
-use super::super::enums::{TargetPlayer, Zone};
+use super::super::enums::{TargetPlayer, ZoneId};
 use super::super::resolver::AbilityResolver;
 
 use super::super::util;
@@ -316,8 +316,8 @@ fn apply_heart_to_card(
         // For each distinct heart color present among recently_moved_cards, grant 1 heart of that color.
         let is_bp6 = effect.resource_any() == Some("heart")
             && effect.per_unit_any().unwrap_or(false)
-            && Zone::from_str(effect.per_unit_type_any().unwrap_or(""))
-                == Some(Zone::Discard)
+            && ZoneId::from_str(effect.per_unit_type_any().unwrap_or(""))
+                == Some(ZoneId::Discard)
             && effect.multiple_targets_any().unwrap_or(false);
         if !is_bp6 {
             return Ok(false);
@@ -1667,7 +1667,7 @@ pub(crate) fn execute_gain_surplus_heart(
                     .or_else(|| cond.get_trigger_event().and_then(|t| t.location.as_deref()))
                     .unwrap_or("");
                 let self_replaced =
-                    matches!(Zone::from_str(loc), Some(Zone::Discard | Zone::Waitroom));
+                    matches!(ZoneId::from_str(loc), Some(ZoneId::Discard | ZoneId::Waitroom));
                 let arriving = gs.baton_touch_arriving_card_id;
                 log::debug!(
                     "[BATON_ARRIVER] loc={} self_replaced={} arriving={:?}",
@@ -1700,7 +1700,7 @@ pub(crate) fn execute_gain_surplus_heart(
                 let Some(p) = gs.try_resolve_target_player(target) else {
                     return SmallVec::new();
                 };
-                util::zone_cards(p, Zone::Stage.to_str()).to_vec()
+                util::zone_cards(p, ZoneId::Stage.to_str()).to_vec()
             };
             util::filter_current_blade(
                 stage_ids,
@@ -2017,7 +2017,7 @@ pub(crate) fn execute_gain_surplus_heart(
                 activating_card_id.map_or(vec![], |id| vec![id])
             } else {
                 util::matching_ids_filtered(
-                    util::zone_cards(player, Zone::Stage.to_str()),
+                    util::zone_cards(player, ZoneId::Stage.to_str()),
                     &card_db,
                     &filter,
                     true,
@@ -2281,7 +2281,7 @@ pub(crate) fn execute_gain_surplus_heart(
             all_selected.iter().copied().collect()
         } else if has_blade_filter || is_all {
             util::matching_ids_filtered(
-                util::zone_cards(player, Zone::Stage.to_str()),
+                util::zone_cards(player, ZoneId::Stage.to_str()),
                 &card_db,
                 &filter,
                 true,

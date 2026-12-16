@@ -1,5 +1,5 @@
 use crate::ability::debug::ABILITY_DEBUG;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::card::{CardDatabase, HeartColor};
 use crate::core::game_modifiers::ModifierEntry;
 use crate::game_state::GameState;
@@ -1448,7 +1448,7 @@ impl TurnEngine {
                     .card_database
                     .get_card(cid)
                     .is_some_and(|c| c.is_live()))
-                && game_state.can_place_card_in_zone(cid, Zone::SuccessLiveZone.to_str(), player_id)
+                && game_state.can_place_card_in_zone(cid, ZoneId::SuccessLiveZone.to_str(), player_id)
         })
     }
 
@@ -1480,7 +1480,7 @@ impl TurnEngine {
                     .is_some_and(|c| c.is_live())
                     && game_state.can_place_card_in_zone(
                         cid,
-                        Zone::SuccessLiveZone.to_str(),
+                        ZoneId::SuccessLiveZone.to_str(),
                         player_id,
                     )
             })
@@ -1705,7 +1705,7 @@ impl TurnEngine {
             }
             let cond_matches = effect.condition.as_ref().is_some_and(|c| {
                 c.get_location()
-                    .is_some_and(|loc| Zone::from_str(loc) == Some(Zone::SuccessLiveZone))
+                    .is_some_and(|loc| ZoneId::from_str(loc) == Some(ZoneId::SuccessLiveZone))
             });
             if !cond_matches {
                 continue;
@@ -1719,7 +1719,7 @@ impl TurnEngine {
                 continue;
             }
             let alt_source = alt.source.map(|z| z.as_str()).unwrap_or("");
-            if Zone::from_str(alt_source) != Some(Zone::Discard) && alt_source != "discard" {
+            if ZoneId::from_str(alt_source) != Some(ZoneId::Discard) && alt_source != "discard" {
                 continue;
             }
             let group_names = effect.group_names_any().cloned().unwrap_or_default();
@@ -1771,7 +1771,7 @@ impl TurnEngine {
                     // ability route and not on the live-victory route.
                     && game_state.can_place_card_in_zone(
                         cid,
-                        Zone::SuccessLiveZone.to_str(),
+                        ZoneId::SuccessLiveZone.to_str(),
                         player_id,
                     )
             })
@@ -1785,7 +1785,7 @@ impl TurnEngine {
         game_state.pending_success_replacement_player_id = Some(player_id.to_string());
         let description = "Choose a μ's live card from discard to place in your success zone (or skip to place the original card)".to_string();
         let choice = crate::ability::types::Choice::select_cards(
-            crate::ability::enums::Zone::Discard.to_str(),
+            crate::ability::enums::ZoneId::Discard.to_str(),
             1,
             description,
             true,
@@ -1840,7 +1840,7 @@ impl TurnEngine {
             .is_some_and(|c| c.is_live())
             && game_state.can_place_card_in_zone(
                 card_id,
-                Zone::SuccessLiveZone.to_str(),
+                ZoneId::SuccessLiveZone.to_str(),
                 player_id,
             );
         let player = if is_p1 {

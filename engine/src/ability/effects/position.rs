@@ -3,7 +3,7 @@
 //! 20 of the 936 unique abilities. Formation changes, not zone moves: a
 //! position change swaps members on stage rather than relocating a card.
 use crate::core::constants::CountCast;
-use super::super::enums::{Zone};
+use super::super::enums::{ZoneId};
 use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice, ChoiceRoute};
 use super::super::util;
@@ -447,7 +447,7 @@ impl AbilityResolver {
         if let Some(ref area) = stored_area {
             self.selection.area = None;
             let mut copy = effect.clone();
-            copy.destination = Some(Zone::from_source_str(area));
+            copy.destination = Some(ZoneId::from_source_str(area));
             return self.execute_position_change_with_destination(gs, &copy, area);
         }
 

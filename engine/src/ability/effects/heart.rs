@@ -2,7 +2,7 @@
 //!
 //! 3 of the 936 unique abilities (`docs/ABILITY_MATRIX.md`).
 use crate::core::constants::CountCast;
-use super::super::enums::{Zone};
+use super::super::enums::{ZoneId};
 use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice};
 use super::super::util;
@@ -110,7 +110,7 @@ impl AbilityResolver {
                 let desc_en = format!("Select {} member(s) for heart type conversion", tc);
                 let desc_ja = format!("ハート種類変換のメンバーを{}体選択", tc);
                 self.awaiting.choice = Some(
-                    Choice::select_cards(Zone::Stage.to_str().to_string(), tc, desc_en, false)
+                    Choice::select_cards(ZoneId::Stage.to_str().to_string(), tc, desc_en, false)
                         .description_ja(Some(desc_ja))
                         .card_type(effect.card_type_any().map(|s| s.to_string()))
                         .group(effect.group_name().map(|s| s.to_string()))

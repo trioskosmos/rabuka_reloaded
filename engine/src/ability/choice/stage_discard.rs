@@ -16,12 +16,12 @@ impl super::resolver::AbilityResolver {
         // so neither touches the game state; building `tgt` as a String here
         // was two heap allocations to satisfy a `&str` parameter. The fallback
         // reads `entry_destination`, which is now `&'static str` (every arm is
-        // `Zone::to_str()`), so it borrows nothing from `gs` either — the
+        // `ZoneId::to_str()`), so it borrows nothing from `gs` either — the
         // `Cow::Owned` + `to_string()` this used to need is gone.
         let tgt = target_player_id.as_deref().unwrap_or("self");
         let dst_str: Cow<'_, str> = match ctx.destination.as_deref() {
             Some(d) => Cow::Borrowed(d),
-            None => Cow::Borrowed(gs.entry_destination().unwrap_or(Zone::Discard.to_str())),
+            None => Cow::Borrowed(gs.entry_destination().unwrap_or(ZoneId::Discard.to_str())),
         };
         let Some(player) = gs.try_resolve_target_player_mut(tgt) else {
             return;
@@ -35,7 +35,7 @@ impl super::resolver::AbilityResolver {
             gs,
             tgt,
             &card_ids,
-            Zone::LiveCardZone.to_str(),
+            ZoneId::LiveCardZone.to_str(),
             &dst_str,
             None,
             card_db,
@@ -46,7 +46,7 @@ impl super::resolver::AbilityResolver {
                     self.selection.cards.push(cid);
                 }
             }
-            gs.set_recently_moved_batch(card_ids.into(), Some(Zone::LiveCardZone.to_str()));
+            gs.set_recently_moved_batch(card_ids.into(), Some(ZoneId::LiveCardZone.to_str()));
         }
     }
 
@@ -101,7 +101,7 @@ impl super::resolver::AbilityResolver {
             .destination
             .clone()
             .or(edst)
-            .unwrap_or_else(|| Zone::EnergyDeck.to_str().to_string());
+            .unwrap_or_else(|| ZoneId::EnergyDeck.to_str().to_string());
         let tgt = target_player_id
             .clone()
             .unwrap_or_else(|| "self".to_string());
@@ -140,7 +140,7 @@ impl super::resolver::AbilityResolver {
             if !remaining_idxs.is_empty() {
                 self.awaiting.choice = Some(
                     Choice::select_cards(
-                        Zone::UnderMember.to_str(),
+                        ZoneId::UnderMember.to_str(),
                         0,
                         "Select more energy cards (or skip to finish)",
                         true,
@@ -399,13 +399,13 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 .destination
                 .clone()
                 .or(edst)
-                .unwrap_or_else(|| Zone::Discard.to_string());
+                .unwrap_or_else(|| ZoneId::Discard.to_string());
             let card_db = gs.card_database.clone();
             let tgt = ctx.target_player_id.as_deref().unwrap_or("self");
             let (valid_ids, owner_id, last_vacated) = {
                 let player = gs.try_resolve_target_player_mut(tgt).ok_or_else(|| format!("unresolvable target '{tgt}' — refusing stage discard (wrong-player guard)"))?;
                 let card_ids =
-                    util::resolve_indices_to_ids(player, Zone::Stage.to_str(), &ctx.indices);
+                    util::resolve_indices_to_ids(player, ZoneId::Stage.to_str(), &ctx.indices);
                 let valid_ids: Vec<i16> = card_ids
                     .into_iter()
                     .filter(|&cid| validate_card(cid))
@@ -422,7 +422,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 gs,
                 tgt,
                 &valid_ids,
-                Zone::Stage.to_str(),
+                ZoneId::Stage.to_str(),
                 &dst_str,
                 None,
                 &card_db,
@@ -450,7 +450,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 for &cid in &valid_ids {
                     gs.push_movement_event(
                         cid,
-                        Zone::Stage.to_str(),
+                        ZoneId::Stage.to_str(),
                         &dst_str,
                         gs.activating_card,
                         owner_id.as_str(),
@@ -615,7 +615,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 self.awaiting.choice = Some(
                     self.build_reprompt(
                         ctx,
-                        Zone::Discard.to_str(),
+                        ZoneId::Discard.to_str(),
                         remaining,
                         desc,
                         desc_ja,
@@ -646,7 +646,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 self.awaiting.choice = Some(
                     self.build_reprompt(
                         ctx,
-                        Zone::Discard.to_str(),
+                        ZoneId::Discard.to_str(),
                         ctx.count,
                         format!(
                             "Select {} card(s) from the waiting room",
@@ -713,7 +713,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 }
                 self.execute_selected_cards_from_zone(
                     gs,
-                    Zone::Discard.to_str(),
+                    ZoneId::Discard.to_str(),
                     &mapped_indices,
                     ctx.card_type.as_deref(),
                     ctx.cost_limit,
@@ -768,7 +768,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                             let reprompt = self
                                 .build_reprompt(
                                     ctx,
-                                    Zone::Discard.to_str(),
+                                    ZoneId::Discard.to_str(),
                                     remaining,
                                     desc,
                                     desc_ja,
@@ -826,7 +826,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 self.awaiting.choice = Some(
                     self.build_reprompt(
                         ctx,
-                        Zone::Discard.to_str(),
+                        ZoneId::Discard.to_str(),
                         remaining,
                         desc,
                         desc_ja,
@@ -861,7 +861,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
             }
             self.execute_selected_cards_from_zone(
                 gs,
-                Zone::Discard.to_str(),
+                ZoneId::Discard.to_str(),
                 &all_idxs,
                 ctx.card_type.as_deref(),
                 ctx.cost_limit,

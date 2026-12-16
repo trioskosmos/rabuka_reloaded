@@ -3,7 +3,7 @@
 //
 // Extracted from `ability/util.rs` unchanged apart from imports.
 
-use super::super::enums::Zone;
+use super::super::enums::ZoneId;
 use super::{matching_indices, CardFilter};
 use crate::card::CardDatabase;
 #[cfg(feature = "no_std")]
@@ -137,13 +137,13 @@ pub fn zone_remove_at_indices(
     sorted.sort_unstable_by(|a, b| b.cmp(a));
     sorted
         .iter()
-        .map(|&i| match Zone::from_str(zone) {
-            Some(Zone::Hand) => player.hand.remove_at(i),
-            Some(Zone::Discard) | Some(Zone::Waitroom) => player.waitroom.remove_at(i),
-            Some(Zone::Energy) => player.energy_zone.remove_at(i).unwrap_or(-1),
-            Some(Zone::LiveCardZone) => player.live_card_zone.remove_at(i),
-            Some(Zone::SuccessLiveZone) => player.success_live_card_zone.remove_at(i),
-            Some(Zone::EnergyDeck) => player.energy_deck.remove_at(i),
+        .map(|&i| match ZoneId::from_str(zone) {
+            Some(ZoneId::Hand) => player.hand.remove_at(i),
+            Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => player.waitroom.remove_at(i),
+            Some(ZoneId::Energy) => player.energy_zone.remove_at(i).unwrap_or(-1),
+            Some(ZoneId::LiveCardZone) => player.live_card_zone.remove_at(i),
+            Some(ZoneId::SuccessLiveZone) => player.success_live_card_zone.remove_at(i),
+            Some(ZoneId::EnergyDeck) => player.energy_deck.remove_at(i),
             _ => {
                 if zone == "those_cards" {
                     player.waitroom.remove_at(i)

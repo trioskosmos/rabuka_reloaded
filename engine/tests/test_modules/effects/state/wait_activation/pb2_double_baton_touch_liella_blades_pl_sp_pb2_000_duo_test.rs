@@ -27,7 +27,7 @@
 //! Both cards are covered here, so the shared ability is asserted against each.
 
 use crate::helpers::*;
-use rabuka_engine::ability::enums::{ActionType, Zone};
+use rabuka_engine::ability::enums::{ActionType, ZoneId};
 use rabuka_engine::zones::MemberArea;
 
 const DUO: &str = "PL!SP-pb2-000-DUO"; // 嵐 千砂都＆鬼塚夏美
@@ -105,8 +105,8 @@ fn the_debut_is_a_two_step_per_unit_sequence() {
         let draw = &steps[0];
         assert_eq!(draw.action, ActionType::DrawCard, "カードを1枚引く");
         assert_eq!(draw.count, Some(1), "1枚");
-        assert_eq!(draw.source, Some(Zone::Deck), "自分のデッキ");
-        assert_eq!(draw.destination, Some(Zone::Hand), "手札に");
+        assert_eq!(draw.source, Some(ZoneId::Deck), "自分のデッキ");
+        assert_eq!(draw.destination, Some(ZoneId::Hand), "手札に");
         assert_eq!(draw.per_unit_any(), Some(true), "…1枚につき — a per-unit count");
         assert_eq!(draw.per_unit_count_any(), Some(1));
         assert_eq!(draw.per_unit_type_any(), Some("discard"), "控え室");

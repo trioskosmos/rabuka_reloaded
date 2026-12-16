@@ -1,5 +1,5 @@
 use super::ConditionContext;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::card::{CardDatabase, Condition, HeartColor};
 #[cfg(feature = "no_std")]
 use alloc::vec::Vec;
@@ -34,7 +34,7 @@ impl<'a> ConditionContext<'a> {
         if condition.get_heart_type() != Some("all") {
             return true;
         }
-        if Zone::from_str(location) != Some(Zone::Stage) {
+        if ZoneId::from_str(location) != Some(ZoneId::Stage) {
             return true;
         }
         let card_db = &self.game_state.card_database;
@@ -95,7 +95,7 @@ impl<'a> ConditionContext<'a> {
         {
             return true;
         }
-        if Zone::from_str(location) != Some(Zone::Stage) {
+        if ZoneId::from_str(location) != Some(ZoneId::Stage) {
             return true;
         }
         let card_db = &self.game_state.card_database;

@@ -1,6 +1,6 @@
 use crate::core::game_state::GameState;
 #[cfg(not(feature = "no_std"))]
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 impl GameState {
     pub fn get_pending_choice(&self) -> Option<&crate::ability::types::Choice> {
         self.pending_loop_protocol
@@ -202,14 +202,14 @@ impl GameState {
                 {
                         let target = target_player_id.as_deref().unwrap_or("self");
                         let player = self.try_resolve_target_player(target);
-                        let card_ids: Vec<i16> = match Zone::from_str(zone) {
-                            Some(Zone::Hand) => player
+                        let card_ids: Vec<i16> = match ZoneId::from_str(zone) {
+                            Some(ZoneId::Hand) => player
                                 .map_or_else(Vec::new, |p| p.hand.cards.iter().copied().collect()),
-                            Some(Zone::Discard) | Some(Zone::Waitroom) => player.map_or_else(
+                            Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => player.map_or_else(
                                 Vec::new,
                                 |p| p.waitroom.cards.iter().copied().collect(),
                             ),
-                            Some(Zone::Stage) => player.map_or_else(
+                            Some(ZoneId::Stage) => player.map_or_else(
                                 Vec::new,
                                 |p| {
                                     p.stage
@@ -220,17 +220,17 @@ impl GameState {
                                         .collect()
                                 },
                             ),
-                            Some(Zone::Energy) | Some(Zone::EnergyZone) => player.map_or_else(
+                            Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => player.map_or_else(
                                 Vec::new,
                                 |p| p.energy_zone.cards.iter().copied().collect(),
                             ),
-                            Some(Zone::LookedAt) => self.looked_at_cards.to_vec(),
-                            Some(Zone::RevealedCards) => self.revealed_cards.to_vec(),
-                            Some(Zone::Deck) => player.map_or_else(
+                            Some(ZoneId::LookedAt) => self.looked_at_cards.to_vec(),
+                            Some(ZoneId::RevealedCards) => self.revealed_cards.to_vec(),
+                            Some(ZoneId::Deck) => player.map_or_else(
                                 Vec::new,
                                 |p| p.main_deck.cards.iter().copied().collect(),
                             ),
-                            Some(Zone::SelectedCards) => entry
+                            Some(ZoneId::SelectedCards) => entry
                                 .resolver
                                 .as_ref()
                                 .map(|r| r.selection.cards.to_vec())

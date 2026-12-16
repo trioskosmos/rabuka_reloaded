@@ -1,6 +1,6 @@
 use crate::core::constants::CountCast;
 use super::condition::ConditionContext;
-use super::enums::{ActionType, Zone};
+use super::enums::{ActionType, ZoneId};
 use super::types::{
     Choice, ChoiceBuilder, ChoiceResult, ChoiceRoute, ExecutionContext, LookAndSelectStep,
 };
@@ -206,7 +206,7 @@ impl super::resolver::AbilityResolver {
         let is_actual_looked_at_choice = self
             .awaiting.choice
             .as_ref()
-            .map(|choice| matches!(choice, Choice::SelectCard { zone, .. } if Zone::from_str(zone) == Some(Zone::LookedAt)))
+            .map(|choice| matches!(choice, Choice::SelectCard { zone, .. } if ZoneId::from_str(zone) == Some(ZoneId::LookedAt)))
             .unwrap_or(false);
 
         let has_pending_sequential = gs.ability_queue.has_pending_actions();
@@ -400,8 +400,8 @@ impl super::resolver::AbilityResolver {
         ctx: &SelectionContext,
         context: &ExecutionContext,
     ) -> bool {
-        if Zone::from_str(zone) != Some(Zone::Stage)
-            || ctx.destination.as_deref() != Some(Zone::UnderMember.to_str())
+        if ZoneId::from_str(zone) != Some(ZoneId::Stage)
+            || ctx.destination.as_deref() != Some(ZoneId::UnderMember.to_str())
         {
             return false;
         }

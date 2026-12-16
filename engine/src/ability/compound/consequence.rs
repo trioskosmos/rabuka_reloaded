@@ -1,6 +1,6 @@
 //! Consequence gating and step output recording for sequential execution
 
-use crate::ability::enums::{ActionType, Zone};
+use crate::ability::enums::{ActionType, ZoneId};
 use crate::ability::resolver::AbilityResolver;
 use crate::card::AbilityEffect;
 
@@ -16,7 +16,7 @@ pub(crate) fn gate_sequential_consequence(
 ) -> bool {
     let is_gated_consequence = action.action == ActionType::ModifyScore
         || (action.action == ActionType::MoveCards
-            && action.destination == Some(Zone::Hand)
+            && action.destination == Some(ZoneId::Hand)
             && action.is_self_target()
             && action.source_any().is_some_and(|s| {
                 s == "discard" || s == "waitroom"

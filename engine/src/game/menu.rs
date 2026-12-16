@@ -961,7 +961,7 @@ pub fn handle_choice(ui: &mut dyn PlatformUi, gs: &mut GameState) -> bool {
             // mirrors game_setup's ChoiceSelect resolution. This is also why
             // a look choice showed imageless "#i" rows before — `card_ids`
             // was empty so nothing resolved.
-            let is_look_zone = zone == crate::ability::enums::Zone::LookedAt.to_str();
+            let is_look_zone = zone == crate::ability::enums::ZoneId::LookedAt.to_str();
             let pool_ids: Vec<i16> = if is_look_zone {
                 gs.looked_at_cards.to_vec()
             } else {

@@ -3,7 +3,7 @@
 //! 46 of the 936 unique abilities emit `draw_card` or `draw_until_count`.
 //! `shuffle` is here because a shuffle is a permutation of these piles.
 use crate::core::constants::CountCast;
-use super::super::enums::{Zone};
+use super::super::enums::{ZoneId};
 use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice, ExecutionContext};
 use super::super::util;
@@ -70,17 +70,17 @@ pub(crate) fn draw_cards_for_player(
                 .exclude_self_opt(self_target_id)
                 .matches_card(card_db, card);
             if matches_type {
-                match Zone::from_str(destination) {
+                match ZoneId::from_str(destination) {
                     Some(
-                        Zone::Hand
-                        | Zone::Discard
-                        | Zone::DeckTop
-                        | Zone::DeckBottom
-                        | Zone::Deck
-                        | Zone::Energy
-                        | Zone::LiveCardZone
-                        | Zone::SuccessLiveZone
-                        | Zone::Stage,
+                        ZoneId::Hand
+                        | ZoneId::Discard
+                        | ZoneId::DeckTop
+                        | ZoneId::DeckBottom
+                        | ZoneId::Deck
+                        | ZoneId::Energy
+                        | ZoneId::LiveCardZone
+                        | ZoneId::SuccessLiveZone
+                        | ZoneId::Stage,
                     ) => {
                         util::place_card_in_zone_checked_player(
                             player,
@@ -197,16 +197,16 @@ impl AbilityResolver {
             effect.action,
             draw_count,
             effect.target_name(),
-            effect.source_or(Zone::Deck.to_str()),
-            effect.destination.map(|z| z.as_str()).unwrap_or(Zone::Hand.to_str())
+            effect.source_or(ZoneId::Deck.to_str()),
+            effect.destination.map(|z| z.as_str()).unwrap_or(ZoneId::Hand.to_str())
         );
         self.execute_draw(
             gs,
             effect,
             draw_count,
             effect.target_name(),
-            effect.source_or(Zone::Deck.to_str()),
-            effect.destination.map(|z| z.as_str()).unwrap_or(Zone::Hand.to_str()),
+            effect.source_or(ZoneId::Deck.to_str()),
+            effect.destination.map(|z| z.as_str()).unwrap_or(ZoneId::Hand.to_str()),
             effect.card_type_any().map(|ct| ct.as_card_str()),
             effect.per_unit_any().unwrap_or(false),
             effect.per_unit_count_any().unwrap_or(1),
@@ -394,8 +394,8 @@ pub fn execute_draw(
             return Ok(());
         }
 
-        match Zone::from_str(source) {
-            Some(Zone::Deck | Zone::DeckTop) => {
+        match ZoneId::from_str(source) {
+            Some(ZoneId::Deck | ZoneId::DeckTop) => {
                 if let Some(distinct) = is_distinct {
                     // Distinct draw (「名前の異なる…」): dedupe WHILE drawing, not
                     // after removal — a post-filter leaves rejected duplicate-name
@@ -469,7 +469,7 @@ pub fn execute_draw(
                     )?;
                 }
             }
-            Some(Zone::Discard) => {
+            Some(ZoneId::Discard) => {
                 // Distinct from discard: popping THEN filtering would vanish
                 // rejected duplicates (removed from the waitroom, placed
                 // nowhere). Dedupe while popping; duplicates stay in the
@@ -569,14 +569,14 @@ pub fn execute_draw(
     ) -> Result<(), String> {
         let target_count: u8 = effect.target_count_any().unwrap_or(0);
         let target = effect.target_name();
-        let destination = effect.destination.map(|z| z.as_str()).unwrap_or(Zone::Hand.to_str());
+        let destination = effect.destination.map(|z| z.as_str()).unwrap_or(ZoneId::Hand.to_str());
         let Some(player) = gs.try_resolve_target_player_mut(target) else {
             return Err(format!(
                 "unresolvable target '{target}' — refusing (wrong-player guard)"
             ));
         };
-        let current_count = match Zone::from_str(destination) {
-            Some(Zone::Hand) => player.hand.len(),
+        let current_count = match ZoneId::from_str(destination) {
+            Some(ZoneId::Hand) => player.hand.len(),
             _ => {
                 return Err(format!(
                     "draw_until_count: destination '{destination}' is not the hand; \
@@ -590,7 +590,7 @@ pub fn execute_draw(
             &AbilityEffect::default(),
             to_draw.u8_count(),
             target,
-            Zone::Deck.to_str(),
+            ZoneId::Deck.to_str(),
             destination,
             None,
             false,
@@ -605,17 +605,17 @@ pub fn execute_draw(
         effect: &AbilityEffect,
     ) -> Result<(), String> {
         let target = effect.target_name();
-        let source = effect.source_or(Zone::Deck.to_str());
+        let source = effect.source_or(ZoneId::Deck.to_str());
         let Some(player) = gs.try_resolve_target_player_mut(target) else {
             return Err(format!(
                 "unresolvable target '{target}' — refusing (wrong-player guard)"
             ));
         };
-        match Zone::from_str(source) {
-            Some(Zone::Deck) => {
+        match ZoneId::from_str(source) {
+            Some(ZoneId::Deck) => {
                 player.main_deck.shuffle();
             }
-            Some(Zone::EnergyDeck) => {
+            Some(ZoneId::EnergyDeck) => {
                 player.energy_deck.shuffle();
             }
             _ => {

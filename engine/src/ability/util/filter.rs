@@ -831,7 +831,7 @@ pub fn filter_current_blade(
 /// both call sites are in the same ability-resolution flow, so a divergence
 /// would have been a silent behavioural split.
 pub fn effect_uses_selected_cards(effect: &AbilityEffect) -> bool {
-    effect.source == Some(crate::ability::enums::Zone::SelectedCards)
+    effect.source == Some(crate::ability::enums::ZoneId::SelectedCards)
         || effect
             .compound_branch()
             .and_then(|c| c.actions.as_ref())

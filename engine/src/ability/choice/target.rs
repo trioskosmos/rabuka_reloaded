@@ -326,11 +326,11 @@ impl super::resolver::AbilityResolver {
             return Err(format!("invalid selection: {:?}", selected));
         };
         if let Some(effect) = gs.entry_effect().cloned() {
-            let source = effect.source_any().unwrap_or(Zone::Deck.to_str());
+            let source = effect.source_any().unwrap_or(ZoneId::Deck.to_str());
             let destination = effect
                 .destination
                 .map(|d| d.to_str())
-                .unwrap_or(Zone::Hand.to_str());
+                .unwrap_or(ZoneId::Hand.to_str());
             let ct_binding = effect.card_type_any();
             let card_type = ct_binding.map(|ct| ct.as_card_str());
             let card_db = gs.card_database.clone();
@@ -366,9 +366,9 @@ impl super::resolver::AbilityResolver {
         let (mut ordered, to_bottom) = match self.in_flight.execution_context.clone() {
             ExecutionContext::LookAndSelect {
                 step: LookAndSelectStep::Finalize { destination, .. },
-            } => match Zone::from_str(&destination) {
-                Some(Zone::Deck) | Some(Zone::DeckTop) => (Vec::new(), false),
-                Some(Zone::DeckBottom) => (Vec::new(), true),
+            } => match ZoneId::from_str(&destination) {
+                Some(ZoneId::Deck) | Some(ZoneId::DeckTop) => (Vec::new(), false),
+                Some(ZoneId::DeckBottom) => (Vec::new(), true),
                 _ => return Err("No pending deck order".to_string()),
             },
             ExecutionContext::LookAndSelect {

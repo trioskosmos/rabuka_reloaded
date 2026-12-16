@@ -1,5 +1,5 @@
 use crate::core::constants::CountCast;
-use super::super::enums::Zone;
+use super::super::enums::ZoneId;
 use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice, ChoiceRoute, ExecutionContext, LookAndSelectStep};
 use super::super::util;
@@ -89,9 +89,9 @@ impl AbilityResolver {
         let dest_zone = if let Some(ref rd) = remainder_dest {
             rd.clone()
         } else if discard_remaining {
-            Zone::Discard.to_str().to_string()
+            ZoneId::Discard.to_str().to_string()
         } else {
-            Zone::DeckTop.to_str().to_string()
+            ZoneId::DeckTop.to_str().to_string()
         };
         (dest_zone, discard_remaining)
     }
@@ -119,7 +119,7 @@ impl AbilityResolver {
                 .carried
                 .looked_at_origin
                 .clone()
-                .unwrap_or_else(|| Zone::DeckTop.to_str().to_string());
+                .unwrap_or_else(|| ZoneId::DeckTop.to_str().to_string());
             self.finalize_card_movement(gs, &cards, dest_zone, &source, &None, None);
         }
     }
@@ -244,7 +244,7 @@ impl AbilityResolver {
             )
         };
         let choice = Choice::select_cards(
-            Zone::LookedAt.to_str(),
+            ZoneId::LookedAt.to_str(),
             max_select,
             description.clone(),
             optional || is_max || any_number,
@@ -300,10 +300,10 @@ impl AbilityResolver {
         source: &str,
     ) -> usize {
         // Support player selection for reveal: when count allows choice, prompt instead of auto-revealing all
-        match Zone::from_str(source) {
-            Some(Zone::Hand) => player.hand.cards.len(),
-            Some(Zone::LookedAt) => looked_at_len,
-            Some(Zone::Deck) | Some(Zone::DeckTop) => player.main_deck.cards.len(),
+        match ZoneId::from_str(source) {
+            Some(ZoneId::Hand) => player.hand.cards.len(),
+            Some(ZoneId::LookedAt) => looked_at_len,
+            Some(ZoneId::Deck) | Some(ZoneId::DeckTop) => player.main_deck.cards.len(),
             _ => 0,
         }
     }
@@ -402,8 +402,8 @@ pub fn execute_reveal(
             any_number
         );
 
-        if (Zone::from_str(source) == Some(Zone::Hand)
-            || Zone::from_str(source) == Some(Zone::LookedAt))
+        if (ZoneId::from_str(source) == Some(ZoneId::Hand)
+            || ZoneId::from_str(source) == Some(ZoneId::LookedAt))
             && available > 0
         {
             let current_effect = self.owner.executing.as_ref();
@@ -444,9 +444,9 @@ pub fn execute_reveal(
         }
 
         let card_ids: Vec<i16> = {
-            match Zone::from_str(source) {
-                Some(Zone::Hand) => player.hand.cards.iter().copied().collect(),
-                Some(Zone::Deck) | Some(Zone::DeckTop) => {
+            match ZoneId::from_str(source) {
+                Some(ZoneId::Hand) => player.hand.cards.iter().copied().collect(),
+                Some(ZoneId::Deck) | Some(ZoneId::DeckTop) => {
                     let take_count = count.min(player.main_deck.cards.len().u8_count()) as usize;
                     // Peek only — don't drain from deck here. The card stays
                     // in the deck until the conditional move_cards consumes it.
@@ -454,7 +454,7 @@ pub fn execute_reveal(
                     // deck (the parenthetical "nothing happens" behavior).
                     player.main_deck.cards[..take_count].to_vec()
                 }
-                Some(Zone::LookedAt) => Self::filter_select_candidates(
+                Some(ZoneId::LookedAt) => Self::filter_select_candidates(
                     &gs.looked_at_cards,
                     &card_db,
                     card_type,
@@ -552,33 +552,33 @@ pub fn execute_reveal(
         count: usize,
         whole_deck: bool,
     ) -> Vec<i16> {
-        match Zone::from_str(source) {
-            Some(Zone::Hand) => player.hand.cards.iter().copied().collect(),
+        match ZoneId::from_str(source) {
+            Some(ZoneId::Hand) => player.hand.cards.iter().copied().collect(),
             // Deck selects normally offer only the top `count` cards
             // (look-style). A DISTINCT name choice (idx591: 「名前を1つ
             // 選ぶ」) scans the WHOLE deck and dedupes by name below —
             // the corpus's only deck-source select is that shape.
-            Some(Zone::Deck) => {
+            Some(ZoneId::Deck) => {
                 if whole_deck {
                     player.main_deck.cards.iter().copied().collect()
                 } else {
                     player.main_deck.cards.iter().take(count).copied().collect()
                 }
             }
-            Some(Zone::Discard) | Some(Zone::Waitroom) => {
+            Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
                 player.waitroom.cards.iter().copied().collect()
             }
-            Some(Zone::Stage) => player
+            Some(ZoneId::Stage) => player
                 .stage
                 .stage
                 .iter()
                 .filter(|&&id| id != -1)
                 .copied()
                 .collect(),
-            Some(Zone::LookedAt) => looked_at.to_vec(),
-            Some(Zone::LiveCardZone) => player.live_card_zone.cards.iter().copied().collect(),
-            Some(Zone::SelectedCards) => selected.to_vec(),
-            Some(Zone::RevealedCards) => revealed.to_vec(),
+            Some(ZoneId::LookedAt) => looked_at.to_vec(),
+            Some(ZoneId::LiveCardZone) => player.live_card_zone.cards.iter().copied().collect(),
+            Some(ZoneId::SelectedCards) => selected.to_vec(),
+            Some(ZoneId::RevealedCards) => revealed.to_vec(),
             _ => vec![],
         }
     }
@@ -638,7 +638,7 @@ pub fn execute_reveal(
         card_ids: &[i16],
         distinct: bool,
     ) -> Option<Vec<usize>> {
-        if Zone::from_str(source) == Some(Zone::Stage) {
+        if ZoneId::from_str(source) == Some(ZoneId::Stage) {
             let looked = gs.looked_at_cards.clone();
             let stage = gs.try_resolve_target_player_mut(target)?.stage.stage;
             Some(
@@ -649,7 +649,7 @@ pub fn execute_reveal(
             )
         } else if distinct
             || (gs.looked_at_cards.len() < card_ids.len()
-                && Zone::from_str(source) == Some(Zone::Discard))
+                && ZoneId::from_str(source) == Some(ZoneId::Discard))
         {
             let looked = gs.looked_at_cards.clone();
             // C9: skip ids absent from the pool (the Stage branch above
@@ -910,7 +910,7 @@ pub fn execute_reveal(
         // and dedupe BY CONSTITUENT (first instance represents it). The
         // answer handler records which constituent was picked from the
         // entry's occurrence among duplicate positions.
-        if Zone::from_str(source) == Some(Zone::Deck)
+        if ZoneId::from_str(source) == Some(ZoneId::Deck)
             && effect.distinct_any() == Some(crate::card::DistinctType::CardName)
         {
             let groups: Vec<String> = effect
@@ -1003,7 +1003,7 @@ pub fn execute_reveal(
                 count.min(available)
             };
             let choice = Choice::select_cards(
-                Zone::RevealedCards.to_str(),
+                ZoneId::RevealedCards.to_str(),
                 max_select,
                 format!("Select {} from revealed cards", util::card_plural(max_select)),
                 optional || any_number || available == 0,
@@ -1129,7 +1129,7 @@ pub fn execute_reveal(
             )
         };
         let choice = Choice::select_cards(
-            Zone::LookedAt.to_str(),
+            ZoneId::LookedAt.to_str(),
             max_select,
             description.clone(),
             optional || is_max || any_number,
@@ -1302,18 +1302,18 @@ pub fn execute_reveal(
                 cards.iter().take(count).copied().collect()
             }
         };
-        match Zone::from_str(source) {
-            Some(Zone::Deck) | Some(Zone::DeckTop) => {
+        match ZoneId::from_str(source) {
+            Some(ZoneId::Deck) | Some(ZoneId::DeckTop) => {
                 player.main_deck.draw_multiple(count)
             }
-            Some(Zone::DeckBottom) => {
+            Some(ZoneId::DeckBottom) => {
                 // "自分のデッキの下からN枚見る" — take (and REMOVE) the bottom N
                 // cards of the deck. The bottom-most card is the last index.
                 let n = player.main_deck.cards.len();
                 let start = n.saturating_sub(count);
                 player.main_deck.drain_from(start)
             }
-            Some(Zone::Stage) => {
+            Some(ZoneId::Stage) => {
                 let sc: Vec<i16> = player
                     .stage
                     .stage
@@ -1334,15 +1334,15 @@ pub fn execute_reveal(
     ) -> Result<(), String> {
         let count = self.resolve_look_count(gs, effect);
         let target = effect.target_name();
-        let source = effect.source_or(Zone::Deck.to_str());
+        let source = effect.source_or(ZoneId::Deck.to_str());
         if self.maybe_offer_look_cost_gate(gs, effect, count) {
             return Ok(());
         }
         // Rule 10.2.2.2 / Q85: If deck has fewer cards than needed, take
         // what's available (Q85 multi-step: draw → refresh → draw remaining).
         let look_from_deck = matches!(
-            Zone::from_str(source),
-            Some(Zone::Deck | Zone::DeckTop | Zone::DeckBottom)
+            ZoneId::from_str(source),
+            Some(ZoneId::Deck | ZoneId::DeckTop | ZoneId::DeckBottom)
         );
         if look_from_deck {
             let deck_count = gs.try_resolve_target_player(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?.main_deck.cards.len();
@@ -1414,25 +1414,25 @@ pub fn execute_reveal(
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let source = effect.source_or(Zone::Hand.to_str());
+        let source = effect.source_or(ZoneId::Hand.to_str());
         let count = effect.count_or(1);
         let target = effect.target_name();
         let card_db = gs.card_database.clone();
         let card_ids: Vec<i16> = {
             let player = gs.try_resolve_target_player(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
-            match Zone::from_str(source) {
-                Some(Zone::Hand) => player.hand.cards.iter().copied().collect(),
-                Some(Zone::Deck) => player
+            match ZoneId::from_str(source) {
+                Some(ZoneId::Hand) => player.hand.cards.iter().copied().collect(),
+                Some(ZoneId::Deck) => player
                     .main_deck
                     .cards
                     .iter()
                     .take(count as usize)
                     .copied()
                     .collect(),
-                Some(Zone::Discard) | Some(Zone::Waitroom) => {
+                Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
                     player.waitroom.cards.iter().copied().collect()
                 }
-                Some(Zone::LookedAt) => gs.looked_at_cards.to_vec(),
+                Some(ZoneId::LookedAt) => gs.looked_at_cards.to_vec(),
                 // NOTE: intentionally NOT shared with collect_select_candidates:
                 // other zones (stage/live/...) must yield nothing here.
                 _ => vec![],
@@ -1782,7 +1782,7 @@ fn reveal_until_check<F>(
         effect: &AbilityEffect,
     ) -> Result<(), String> {
         if effect.multiple_targets_any().unwrap_or(false)
-            && Zone::from_str(effect.source_any().unwrap_or("")) == Some(Zone::DeckTop)
+            && ZoneId::from_str(effect.source_any().unwrap_or("")) == Some(ZoneId::DeckTop)
         {
             if effect.optional.unwrap_or(false) {
                 self.emit_pay_skip_gate(
@@ -1820,7 +1820,7 @@ fn reveal_until_check<F>(
         self.owner.executing = Some(effect.clone());
         self.execute_reveal(
             gs,
-            effect.source_or(Zone::Hand.to_str()),
+            effect.source_or(ZoneId::Hand.to_str()),
             effect.count_or(1),
             effect.target_name(),
             effect.card_type_any().map(|ct| ct.as_card_str()),

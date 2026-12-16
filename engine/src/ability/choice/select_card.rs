@@ -17,7 +17,7 @@ impl super::resolver::AbilityResolver {
         // §4.13: the zone string was parsed five times in
         // this function; parse it once and match the Copy
         // enum.
-        let zone_enum = Zone::from_str(zone);
+        let zone_enum = ZoneId::from_str(zone);
 
         // Distinguish cost vs effect: cost handler only fires when effect NOT yet started.
         // effect_started is false during cost payment, true during effect execution.
@@ -27,7 +27,7 @@ impl super::resolver::AbilityResolver {
             .is_some_and(|e| e.effect_started);
 
         // Handle reveal action: push selected cards to revealed_cards, don't discard.
-        if ctx.is_reveal && zone_enum == Some(Zone::Hand) {
+        if ctx.is_reveal && zone_enum == Some(ZoneId::Hand) {
             return self.handle_reveal_selection(gs, &ctx, &context);
         }
 
@@ -72,11 +72,11 @@ impl super::resolver::AbilityResolver {
         log::trace!(
             "[COST] hand-payment routing: zone={} is_hand={} has_cost={} effect_started={}",
             zone,
-            zone_enum == Some(Zone::Hand),
+            zone_enum == Some(ZoneId::Hand),
             gs.entry_cost().is_some(),
             effect_started
         );
-        if zone_enum == Some(Zone::Hand) && gs.entry_cost().is_some() && !effect_started
+        if zone_enum == Some(ZoneId::Hand) && gs.entry_cost().is_some() && !effect_started
         {
             return self.handle_hand_cost_payment(
                 gs,
@@ -92,7 +92,7 @@ impl super::resolver::AbilityResolver {
             );
         }
 
-        if zone_enum == Some(Zone::Energy)
+        if zone_enum == Some(ZoneId::Energy)
             && !effect_started
             && ctx.destination.as_deref() != Some("under_member")
         {
@@ -114,10 +114,10 @@ impl super::resolver::AbilityResolver {
             return self.resume_pending_actions(gs);
         }
         match zone_enum {
-            Some(Zone::Hand) => {
+            Some(ZoneId::Hand) => {
                 return self.handle_hand_selection(gs, &ctx, &context, &mut validate_card);
             }
-            Some(Zone::Deck) => {
+            Some(ZoneId::Deck) => {
                 // Player answers address positions in the filtered
                 // option list; every consumer of zone indices must map
                 // them back to zone positions first (hand/discard/
@@ -202,7 +202,7 @@ impl super::resolver::AbilityResolver {
                 } else {
                     self.execute_selected_cards_from_zone(
                         gs,
-                        Zone::Deck.to_str(),
+                        ZoneId::Deck.to_str(),
                         &mapped,
                         card_type.as_deref(),
                         cost_limit,
@@ -215,7 +215,7 @@ impl super::resolver::AbilityResolver {
                     )?;
                 }
             }
-            Some(Zone::Discard) | Some(Zone::Waitroom) => {
+            Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
                 // `waitroom` is the same physical zone as `discard` in this
                 // engine; generation already offers both strings, so the
                 // executor must accept both (latent: no current producer
@@ -223,19 +223,19 @@ impl super::resolver::AbilityResolver {
                 // stuck prompt if one ever does).
                 return self.handle_discard_selection(gs, &ctx, &context, &mut validate_card);
             }
-            Some(Zone::LookedAt) => {
+            Some(ZoneId::LookedAt) => {
                 return self.handle_looked_at_selection(gs, &ctx, &context);
             }
-            Some(Zone::RevealedCards) => {
+            Some(ZoneId::RevealedCards) => {
                 let edst = gs.entry_destination().map(|s| s.to_string());
                 let dst_str = ctx
                     .destination
                     .clone()
                     .or(edst)
-                    .unwrap_or_else(|| Zone::Discard.to_string());
+                    .unwrap_or_else(|| ZoneId::Discard.to_string());
                 self.handle_revealed_cards_selection(gs, &ctx, &mut validate_card, &dst_str)?;
             }
-            Some(Zone::Energy) => {
+            Some(ZoneId::Energy) => {
                 let dst = if let Choice::SelectCard { destination, .. } = choice {
                     destination.clone()
                 } else {
@@ -243,25 +243,25 @@ impl super::resolver::AbilityResolver {
                 };
                 self.handle_energy_zone_selection(gs, indices, count, dst, &mut validate_card)?;
             }
-            Some(Zone::SelectedCards) => {
+            Some(ZoneId::SelectedCards) => {
                 self.narrow_selected_pool(indices);
             }
-            Some(Zone::LiveCardZone) => {
+            Some(ZoneId::LiveCardZone) => {
                 if is_select_action {
                     self.take_live_card_zone_selection(gs, &ctx, target_player_id);
                 } else {
                     self.move_live_card_zone_cards(gs, &ctx, target_player_id, &card_db, &mut validate_card);
                 }
             }
-            Some(Zone::Stage) => {
+            Some(ZoneId::Stage) => {
                 self.handle_stage_selection(gs, &ctx, &mut validate_card)?;
             }
-            Some(Zone::UnderMember) => {
+            Some(ZoneId::UnderMember) => {
                 if self.handle_under_member_zone(gs, &ctx, target_player_id, &mut validate_card)? {
                     return Ok(());
                 }
             }
-            Some(Zone::SuccessLiveZone) => {
+            Some(ZoneId::SuccessLiveZone) => {
                 return self.handle_success_live_zone_selection(gs, &ctx, &mut validate_card);
             }
             _ => {
@@ -355,7 +355,7 @@ impl super::resolver::AbilityResolver {
                 self.awaiting.choice = Some(
                     self.build_reprompt(
                         ctx,
-                        Zone::Hand.to_str(),
+                        ZoneId::Hand.to_str(),
                         remaining,
                         desc,
                         "手札からさらに選ぶ（スキップで終了）".to_string(),
@@ -384,7 +384,7 @@ impl super::resolver::AbilityResolver {
                 let opp_hand_len = self.selection.keep_shuffle_snapshots[1].len();
                 let pick = (count).min(opp_hand_len);
                 let c = crate::ability::types::Choice::select_cards(
-                    Zone::Hand.to_str(),
+                    ZoneId::Hand.to_str(),
                     pick,
                     format!("Select up to {} card(s) to keep", count),
                     true,
@@ -507,7 +507,7 @@ impl super::resolver::AbilityResolver {
                 self.awaiting.choice = Some(
                     self.build_reprompt(
                         ctx,
-                        Zone::Hand.to_str(),
+                        ZoneId::Hand.to_str(),
                         remaining,
                         desc,
                         desc_ja,
@@ -540,7 +540,7 @@ impl super::resolver::AbilityResolver {
                     .collect();
                 self.execute_selected_cards_from_zone(
                     gs,
-                    Zone::Hand.to_str(),
+                    ZoneId::Hand.to_str(),
                     hand_idx,
                     ctx.card_type.as_deref(),
                     ctx.cost_limit,
@@ -571,7 +571,7 @@ impl super::resolver::AbilityResolver {
                 self.awaiting.choice = Some(
                     self.build_reprompt(
                         ctx,
-                        Zone::Hand.to_str(),
+                        ZoneId::Hand.to_str(),
                         0,
                         "Select more card(s) from hand (or skip to finish)".to_string(),
                         "手札からさらに選択（スキップで終了）".to_string(),
@@ -617,7 +617,7 @@ impl super::resolver::AbilityResolver {
             };
             self.execute_selected_cards_from_zone(
                 gs,
-                Zone::Hand.to_str(),
+                ZoneId::Hand.to_str(),
                 &all_idxs,
                 ctx.card_type.as_deref(),
                 ctx.cost_limit,
@@ -705,7 +705,7 @@ impl super::resolver::AbilityResolver {
             let remaining = ctx.count - hand_positions.len();
             self.awaiting.choice = Some(
                 Choice::select_cards(
-                    Zone::Hand.to_str(),
+                    ZoneId::Hand.to_str(),
                     remaining,
                     format!(
                         "Select {} more card(s) from hand{}",
@@ -758,7 +758,7 @@ impl super::resolver::AbilityResolver {
         };
         let revealed_card_ids = {
             let Some(player) = gs.try_resolve_target_player(&target) else { return Err(format!("unresolvable target '{target}' — refusing (wrong-player guard)")); };
-            util::resolve_indices_to_ids(player, Zone::Hand.to_str(), ids_to_reveal)
+            util::resolve_indices_to_ids(player, ZoneId::Hand.to_str(), ids_to_reveal)
         };
 
         let source = gs.current_ability_source_card_id();
@@ -830,7 +830,7 @@ impl super::resolver::AbilityResolver {
             if !remaining_indices.is_empty() {
                 self.awaiting.choice = Some(
                     Choice::select_cards(
-                        Zone::Hand.to_str(),
+                        ZoneId::Hand.to_str(),
                         0,
                         "Select more cards to reveal from hand (or skip to finish)",
                         true,
@@ -971,12 +971,12 @@ impl super::resolver::AbilityResolver {
             .destination
             .clone()
             .or(edst)
-            .unwrap_or_else(|| Zone::Discard.to_string());
+            .unwrap_or_else(|| ZoneId::Discard.to_string());
         let target = ctx.target_player_id.as_deref().unwrap_or("self");
         let card_db = gs.card_database.clone();
         let card_ids = {
             let Some(player) = gs.try_resolve_target_player(target) else { return Err(format!("unresolvable target '{target}' — refusing (wrong-player guard)")); };
-            util::resolve_indices_to_ids(player, Zone::SuccessLiveZone.to_str(), &mapped)
+            util::resolve_indices_to_ids(player, ZoneId::SuccessLiveZone.to_str(), &mapped)
         };
         if !card_ids.is_empty() {
             let valid_ids: Vec<i16> = card_ids
@@ -988,14 +988,14 @@ impl super::resolver::AbilityResolver {
                     gs,
                     target,
                     &valid_ids,
-                    Zone::SuccessLiveZone.to_str(),
+                    ZoneId::SuccessLiveZone.to_str(),
                     &dst_str,
                     None,
                     &card_db,
                 );
                 if mc > 0 {
                     self.selection.moved_cards = valid_ids.clone().into();
-gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str()));
+gs.set_recently_moved_batch(valid_ids.into(), Some(ZoneId::SuccessLiveZone.to_str()));
                 }
             }
         }
@@ -1003,7 +1003,7 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
         let pending = gs.ability_queue.take_pending_actions();
         let filtered: Vec<AbilityEffect> = pending
             .into_iter()
-            .filter(|cmd| cmd.source != Some(Zone::SuccessLiveZone))
+            .filter(|cmd| cmd.source != Some(ZoneId::SuccessLiveZone))
             .collect();
         gs.ability_queue.set_pending_actions(filtered);
         self.resume_pending_actions(gs)
@@ -1280,7 +1280,7 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
                         self.capture_choice_owner();
                         self.awaiting.choice = Some(
                             Choice::select_cards(
-                                Zone::LookedAt.to_str(),
+                                ZoneId::LookedAt.to_str(),
                                 remaining_max,
                                 format!("Select up to {} more card(s) from the {} remaining looked-at cards", remaining_max, remaining),
                                 // 「2枚まで」 is an upper bound, so a player who has taken

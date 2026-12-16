@@ -8,7 +8,7 @@ use super::{
     count_matching_distinct_with_mods, orientation_matches_state, zone_cards,
     CardDatabase, CardFilter,
 };
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::card::parse_heart_color;
 use crate::core::constants::CountCast;
 use crate::{HashMap, HashSet};
@@ -165,7 +165,7 @@ fn eval_count_source(req: &PerUnitRequest<'_>, source: CountSource<'_>) -> Optio
             }
             let (player, card_db, filter) = (req.player?, req.card_db?, req.filter?);
             let mut colors_found: HashSet<crate::card::HeartColor> = HashSet::default();
-            let stage_cards = zone_cards(player, Zone::Stage.to_str());
+            let stage_cards = zone_cards(player, ZoneId::Stage.to_str());
             for &cid in stage_cards {
                 if filter.matches_with_mods(card_db, cid, true, req.mods) {
                     if let Some(card) = card_db.get_card(cid) {
@@ -636,7 +636,7 @@ fn eval_per_unit_override(
             ))
         }
         PerUnitOverride::TrackedDiscardRecentOrEntry => {
-            if Zone::from_str(raw.unwrap_or("")) == Some(Zone::Discard) {
+            if ZoneId::from_str(raw.unwrap_or("")) == Some(ZoneId::Discard) {
                 let tracked = req.recently_moved.or(req.entry_snapshot);
                 Some(resolve_discard_per_unit_count(
                     tracked,
@@ -649,7 +649,7 @@ fn eval_per_unit_override(
             }
         }
         PerUnitOverride::TrackedWaitroomRecentOnly => {
-            if (Zone::from_str(raw.unwrap_or("")) == Some(Zone::Waitroom)
+            if (ZoneId::from_str(raw.unwrap_or("")) == Some(ZoneId::Waitroom)
                 || raw == Some("waitroom_card"))
                 && (req.last_discard_count > 0 || req.recently_moved.is_some())
             {
@@ -684,7 +684,7 @@ pub(crate) fn resolve_per_unit_matching_count(req: &GainCountRequest<'_>) -> u8 
     let effective = match req.profile.effective {
         EffectiveTypeMode::LocationOrRaw => effect.location_any().or(req.raw_per_unit_type),
         EffectiveTypeMode::LocationOrRawOrHand => {
-            effect.location_any().or(req.raw_per_unit_type).map(|s| s).or(Some(Zone::Hand.to_str()))
+            effect.location_any().or(req.raw_per_unit_type).map(|s| s).or(Some(ZoneId::Hand.to_str()))
         }
         EffectiveTypeMode::RawOnly => req.raw_per_unit_type,
     };
@@ -810,7 +810,7 @@ fn per_unit_zone_cards<'a>(
     filter: &CardFilter,
     drop_host_exclude: bool,
 ) -> (alloc::borrow::Cow<'a, [i16]>, bool) {
-    if Zone::from_str(zone) == Some(Zone::UnderMember) {
+    if ZoneId::from_str(zone) == Some(ZoneId::UnderMember) {
         return (
             alloc::borrow::Cow::Owned(under_member_cards(player, host_card_id)),
             false,
@@ -820,7 +820,7 @@ fn per_unit_zone_cards<'a>(
     // filters) — the common tally path only iterates.
     let mut cards: alloc::borrow::Cow<'a, [i16]> =
         alloc::borrow::Cow::Borrowed(zone_cards(player, zone));
-    let is_stage = Zone::from_str(zone) == Some(Zone::Stage);
+    let is_stage = ZoneId::from_str(zone) == Some(ZoneId::Stage);
     if is_stage {
         if let Some(state) = state_filter {
             let owned = cards.to_mut();
@@ -844,15 +844,15 @@ fn per_unit_zone_cards<'a>(
 /// this engine can count, and the caller treats the count as 1.
 fn per_unit_zone(per_unit_type: Option<&str>) -> Option<&'static str> {
     Some(match per_unit_type {
-        Some("stage") | Some("member") | Some("members") => Zone::Stage.to_str(),
-        Some("hand") | Some("card") => Zone::Hand.to_str(),
-        Some("under_member") => Zone::UnderMember.to_str(),
-        Some("discard") => Zone::Waitroom.to_str(),
+        Some("stage") | Some("member") | Some("members") => ZoneId::Stage.to_str(),
+        Some("hand") | Some("card") => ZoneId::Hand.to_str(),
+        Some("under_member") => ZoneId::UnderMember.to_str(),
+        Some("discard") => ZoneId::Waitroom.to_str(),
         // 「自分のエネルギーデッキのカード1枚につき」 (PL!N-bp8-005-*): the
         // energy deck is a first-class per-unit counting zone.
-        Some("energy_deck") => Zone::EnergyDeck.to_str(),
-        Some("live_card_zone") => Zone::LiveCardZone.to_str(),
-        Some("success_live_zone") | Some("success_live_card_zone") => Zone::SuccessLiveZone.to_str(),
+        Some("energy_deck") => ZoneId::EnergyDeck.to_str(),
+        Some("live_card_zone") => ZoneId::LiveCardZone.to_str(),
+        Some("success_live_zone") | Some("success_live_card_zone") => ZoneId::SuccessLiveZone.to_str(),
         _ => return None,
     })
 }

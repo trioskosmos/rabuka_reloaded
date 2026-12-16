@@ -3,7 +3,7 @@ use crate::core::types::ArcStr;
 use serde::ser::Serializer;
 
 /// Strongly-typed zone identifiers to prevent stringly-typed bugs.
-/// Replaces error-prone zone == "hand" patterns with Zone::Hand.
+/// Replaces error-prone zone == "hand" patterns with ZoneId::Hand.
 #[cfg(feature = "no_std")]
 use alloc::string::{String, ToString};
 
@@ -38,7 +38,7 @@ macro_rules! wire_tables {
         }
     };
 }
-pub use crate::core::types::ZoneId as Zone;
+pub use crate::core::types::ZoneId;
 
 /// Which player an effect targets. The effect-level `target` string currently
 /// overloads a player ("self"/"opponent"/"both"/"either") with a destination

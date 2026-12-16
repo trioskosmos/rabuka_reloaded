@@ -1,5 +1,5 @@
 use super::ConditionContext;
-use crate::ability::enums::Zone;
+use crate::ability::enums::ZoneId;
 use crate::ability::util;
 use crate::card::Condition;
 use crate::core::constants::CountCast;
@@ -36,7 +36,7 @@ impl<'a> ConditionContext<'a> {
         match temporal {
             "this_turn" => {
                 if let Some(count) = condition.get_count() {
-                    if Zone::from_str(condition.get_location().unwrap_or("")) == Some(Zone::Stage)
+                    if ZoneId::from_str(condition.get_location().unwrap_or("")) == Some(ZoneId::Stage)
                         && condition.get_card_type().map(|ct| ct.as_str()) == Some("member_card")
                     {
                         let target = condition.get_target().unwrap_or("self");
@@ -343,17 +343,17 @@ impl<'a> ConditionContext<'a> {
             }
             zones
         };
-        // Normalise through `Zone::from_str` rather than comparing the raw
+        // Normalise through `ZoneId::from_str` rather than comparing the raw
         // strings. The corpus spells the success zone BOTH
-        // `success_live_card_zone` and `success_live_zone` (`Zone::from_str`
+        // `success_live_card_zone` and `success_live_zone` (`ZoneId::from_str`
         // accepts both, and `to_str` emits the short one), so a raw `==`
         // here meant the short spelling skipped the zone scan entirely and
         // fell through to `true` at the bottom of this arm — the condition
         // passed vacuously for every ability that used it.
         let has_success_or_live_zone = zones_to_check.iter().any(|z| {
             matches!(
-                Zone::from_str(z),
-                Some(Zone::SuccessLiveZone) | Some(Zone::LiveCardZone)
+                ZoneId::from_str(z),
+                Some(ZoneId::SuccessLiveZone) | Some(ZoneId::LiveCardZone)
             )
         });
         if has_success_or_live_zone {
@@ -382,11 +382,11 @@ impl<'a> ConditionContext<'a> {
             'zone_loop: for zone_name in &zones_to_check {
                 // Same normalisation as the gate above: both spellings of the
                 // success zone reach the same zone.
-                let cards: Vec<i16> = match Zone::from_str(zone_name) {
-                    Some(Zone::SuccessLiveZone) => {
+                let cards: Vec<i16> = match ZoneId::from_str(zone_name) {
+                    Some(ZoneId::SuccessLiveZone) => {
                         player.success_live_card_zone.cards.to_vec()
                     }
-                    Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
+                    Some(ZoneId::LiveCardZone) => player.live_card_zone.cards.to_vec(),
                     _ => continue,
                 };
                 if crate::ability::debug::ABILITY_DEBUG
@@ -937,14 +937,14 @@ impl<'a> ConditionContext<'a> {
                 if let Some(card_type) = &effect.card_type_any() {
                     let loc_binding = effect.location_any();
                     let loc = loc_binding.unwrap_or("hand");
-                    let zone = crate::ability::enums::Zone::from_str(loc);
+                    let zone = crate::ability::enums::ZoneId::from_str(loc);
                     let target = effect.target_name();
                     let Some(player) = self.try_resolve_condition_player(target) else {
                         return false;
                     };
                     let cards = util::zone_cards(player, loc);
                     let matching = match zone {
-                        Some(crate::ability::enums::Zone::RevealedCards) => {
+                        Some(crate::ability::enums::ZoneId::RevealedCards) => {
                             // Same 「自分の」 scope as the card-side helpers: the
                             // pool holds both performers' reveals, tagged by seat.
                             self.revealed_cards_scoped_to(Some(target))

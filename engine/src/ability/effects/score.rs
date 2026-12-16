@@ -1,4 +1,4 @@
-use super::super::enums::Zone;
+use super::super::enums::ZoneId;
 use super::super::resolver::AbilityResolver;
 use super::super::util;
 use crate::card::{AbilityEffect, CardDatabase};
@@ -144,7 +144,7 @@ pub(crate) fn per_unit_matching_count(
     // zone was `member` (stage only) and every revealed member was dropped.
     // See docs/FINDINGS.md PUZ.
     if effective_per_unit_zone == Some("stage_and_revealed_cards") {
-        let mut cards: Vec<i16> = util::zone_cards(player, Zone::Stage.to_str())
+        let mut cards: Vec<i16> = util::zone_cards(player, ZoneId::Stage.to_str())
             .iter()
             .copied()
             .filter(|&id| id != -1)
@@ -415,7 +415,7 @@ impl AbilityResolver {
             } else {
                 match card_type_filter.as_deref() {
                     Some("member_card") => util::matching_ids(
-                        util::zone_cards(player, Zone::Stage.to_str()),
+                        util::zone_cards(player, ZoneId::Stage.to_str()),
                         &card_db,
                         &target_filter,
                         true,
