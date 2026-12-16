@@ -397,7 +397,7 @@ impl GameState {
     /// explicit push events (`flush_events` / `trigger_each_time_for_member`).
     fn active_event_mask(&self, moved_cards: &[i16]) -> WatchMask {
         let mut mask = WatchMask::STATE_INVARIANT;
-        if !moved_cards.is_empty() || !self.batch_movements.is_empty() {
+        if !moved_cards.is_empty() || !self.batch_movements().is_empty() {
             mask |= WatchMask::ZONE_CHANGE;
         }
         if self.yell_occurred || self.re_yell_occurred || !self.revealed_cards.is_empty() {
@@ -427,7 +427,7 @@ impl GameState {
             mask |= WatchMask::AREA_MOVED;
         }
         if self.last_energy_placed_by_effect()
-            || !self.batch_movements.is_empty()
+            || !self.batch_movements().is_empty()
             || !moved_cards.is_empty()
         {
             mask |= WatchMask::ENERGY_PLACED;

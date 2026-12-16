@@ -288,7 +288,7 @@ impl GameState {
             triggering_member_id,
             // Movement snapshot captured here too (A8/D104): the three
             // enqueue callers previously overwrote this after building.
-            snapshot_movements: self.batch_movements.clone(),
+            snapshot_movements: self.batch_movements().iter().cloned().collect(),
             choice_effect_text: None,
             choice_repeats_remaining: 0,
             condition_cache: SmallVec::new(),

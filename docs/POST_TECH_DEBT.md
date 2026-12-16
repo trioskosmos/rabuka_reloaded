@@ -41,7 +41,7 @@ the core per-op journals (zones/mods/queue, D188/D196/D197) stay.
 | C2 | **`enum Seat {P1,P2}`.** Replace `PlayerId(Arc<str>)` string layer (~120 impl lines for a 2-value type; `"player1"→"p1"` normalization ×2 in one fn, `game_state/mod.rs:712,740`). Serde rename keeps wire bytes. First slice: movement events stop round-tripping `ZoneId → as_str → re-parse`. | PARTIAL (2026-12-16): slice 1 DONE (typed movement inner recorder, semantics preserved incl. EnergyZone→Energy collapse). Slice 2 DONE — `Zone` alias deleted: `enums.rs:41` is now a plain `pub use ZoneId` re-export; ~925 refs renamed across 68 engine files + 4 test files; effect decoder regenerated (Zone→ZoneId tokens only); zero code refs to the alias remain (prose mentions kept). Slice 3 DONE — `PlayerId` is enum-backed (`Seat` + `Custom` escape hatch; seat clones are memcpy, serde wire-identical, `default()` empty sentinel and player1/player2 spellings preserved). Remaining nicety: effect-target `"player1"→"p1"` string sites (6) still hand-parse — cosmetic, resolvers already fail-closed. |
 | C3 | **Delete `CardFilter`.** Make `EffectFilter::matches` the one filter; delete the translation layer that downgrades enums to `&str` and hardcodes `cost_values: None` (`ability/util/filter.rs:647`), `exclude_cards: None` (:696). First slice: wire the dropped fields (fidelity fix). | PARTIAL (2026-12-16): `cost_values` wired from `effect.cost_values_any()`. Census: corpus carries `cost_values`/`exclude_cards`/`exclude_names` **0 times**; `EffectFilter` has no exclude fields (prompt-side only) — so no live fidelity hole existed. Full layer deletion still TODO. |
 | C4 | **`GameState` Core/Display split.** 142 fields; `sim_clone()` clones logs/snapshots then clears them (`tracking.rs:214`); `performance_snapshots` never cleared. Display/session state behind `Option<Box<…>>`, `None` before clone. | PARTIAL (2026-12-16): scoped wins landed — `bound_sim_bookkeeping` + `clone_for_search` now also clear `performance_snapshots` (ever-growing, cloned per node) and `last_ability_trace`. Full split dispositioned as multi-week migration (142-field direct-access surface across engine/bins/tests + serde flatten; several "display" fields are gameplay-adjacent: `ability_applications`/`considered_abilities` feed turn/live resolution, snapshots feed llcg/replay on real states; scratch buffers are read by bot_arena exact-state snapshots and recalc take/restore is not reentrancy-proven for TLS). Log clone-then-clear measured non-dominant in headless configs (logs empty when logging off). |
-| C5 | **One event log with cursors.** One movement stored 5× (`modifiers.rs:3024-3125`); queue entries snapshot 4 more times (`queue.rs:125-147`). Single `events: Vec<GameEvent>` + cursor windows (batch/turn/entry). Finishes E1 structurally. | TODO |
+| C5 | **One event log with cursors.** One movement stored 5× (`modifiers.rs:3024-3125`); queue entries snapshot 4 more times (`queue.rs:125-147`). Single `events: Vec<GameEvent>` + cursor windows (batch/turn/entry). Finishes E1 structurally. | PARTIAL (2026-12-16): slice 1 DONE — `batch_movements` Vec deleted; batch is now a cursor window (`batch_start`) into `turn_movements` via `batch_movements()` (one stored clone per movement instead of two; serde-skipped derived field). Remaining stores dispositioned: `recently_moved_typed` derivation loses the Some(empty) snapshot-terminal distinction fixtures seed; `cards_moved_this_turn` has a second writer (modifiers.rs:2852) not via the log; `position_change_events` is a distinct typed watcher list written by position effects directly; queue-entry snapshots must stay durable copies while the turn log clears/retains. Full single-log design needs an epoch-stamped append-only log (no clear/retain) — multi-week E1 migration. |
 | C6 | **Deterministic modifier tables.** Replace 20 `HashMap`s in `GameModifiers` with sorted dense structures; kills hash-order gameplay dependence (`compat.rs:36-52`). Moonshot: needs outcome-diffing budget. | TODO |
 
 ### Tier 2 — speed: attack execution volume, not clones
@@ -182,6 +182,16 @@ clones ≈18% of wall (HOT_PATH_AUDIT). Execution *count* is the mass.
   (wire-identical). 78 `.id.clone()` sites now memcpy for seat ids.
   Suite: **6,113 passed / 0 failed**, zero warnings (one unused
   OnceLock import caught + removed).
+- **2026-12-16, Batch C5 slice 1 (batch cursor window):**
+  `batch_movements` storage deleted; `batch_start: usize` +
+  `batch_movements()` accessor + `clear_batch_movements()` in
+  `core/game_state/mod.rs`; single push in the movement recorder;
+  turn turnover resets the window, `clear_turn_area_movements`
+  retain rebases it; profiling feature still reads the window empty.
+  Readers repointed (queue snapshot collect, event_bus, movement
+  conditions ×4, display, replay) + 8 test sites. Remaining stores
+  dispositioned in the C5 row. Suite: **6,113 passed / 0 failed**,
+  zero warnings.
   Environment note: disk hit 0-free mid-batch (target incremental
   cache 8.3GB+); deleted `rabuka_target/debug/incremental` (31.9GB
   recovered; first rebuild slower, correctness unaffected).

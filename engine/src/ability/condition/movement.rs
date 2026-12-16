@@ -1246,7 +1246,7 @@ impl<'a> ConditionContext<'a> {
             .ability_queue
             .current_entry()
             .map(|e| e.snapshot_movements.iter().any(|m| matches(m)));
-        let batch = gs.batch_movements.iter().any(|m| matches(m));
+        let batch = gs.batch_movements().iter().any(|m| matches(m));
         let turn = gs.turn_area_movements().any(|m| matches(m));
         let verdict = snapshot.unwrap_or_else(|| batch || turn);
         log::debug!(
@@ -1435,7 +1435,7 @@ impl<'a> ConditionContext<'a> {
                         .unwrap_or(false);
                     let live_has = self
                         .game_state
-                        .batch_movements
+                        .batch_movements()
                         .iter()
                         .any(&is_watched_placement);
                     // Pre-enqueue scans have no current entry yet, so the live
@@ -1463,7 +1463,7 @@ impl<'a> ConditionContext<'a> {
                                 })
                             })
                             .unwrap_or(false);
-                        let live_dest_ok = self.game_state.batch_movements.iter().rev().any(|m| {
+                        let live_dest_ok = self.game_state.batch_movements().iter().rev().any(|m| {
                             (m.dest_zone == "energy"
                                 || m.dest_zone == "energy_zone"
                                 || m.dest_zone == "under_member")
@@ -1484,7 +1484,7 @@ impl<'a> ConditionContext<'a> {
                         });
                     let live_player = self
                         .game_state
-                        .batch_movements
+                        .batch_movements()
                         .iter()
                         .rev()
                         .find(|m| is_watched_placement(m))

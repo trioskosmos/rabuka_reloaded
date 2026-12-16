@@ -223,7 +223,7 @@ impl GameState {
             // field — which is why the batch is a parameter and not read from
             // `self`. Collected before the `&mut self` call so the borrow ends.
             let moved: smallvec::SmallVec<[i16; 4]> = self
-                .batch_movements
+                .batch_movements()
                 .iter()
                 .map(|m| m.moved_card_id)
                 .collect();
@@ -238,7 +238,7 @@ impl GameState {
             if !self.has_pending_choice() {
                 batch_rerun = true;
             }
-            self.batch_movements.clear();
+            self.clear_batch_movements();
             self.position_change_events.clear();
             self.this_batch_triggered_ability_ids.clear();
         }

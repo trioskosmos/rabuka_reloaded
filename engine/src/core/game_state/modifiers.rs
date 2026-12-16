@@ -3065,11 +3065,9 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             effect_only,
             timestamp: self.movement_event_counter,
         };
-        // Display-only tracking (skipped in profiling/bot mode):
-        if cfg!(not(feature = "profiling")) {
-            self.batch_movements.push(event.clone());
-        }
-        // Track turn-level ALL-zone movement for ability triggers
+        // Track turn-level ALL-zone movement for ability triggers.
+        // C5: single stored copy — the batch is a cursor window into this
+        // log (`batch_movements()`), no second clone per movement.
         self.turn_movements.push(event.clone());
         // Public-hand observation (belief input): entering a hand FROM a
         // public zone is opponent-visible; leaving the hand ends the
@@ -3348,6 +3346,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
     pub fn clear_card_movement_tracking(&mut self) {
         self.cards_moved_this_turn.clear();
         self.turn_movements.clear();
+        self.batch_start = 0;
         self.cards_appeared_this_turn.clear();
         // 「このターン中に…」 is a per-turn history, so it turns over with the other
         // per-turn trackers. Left uncleared, an activation from a previous turn would

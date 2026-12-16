@@ -71,7 +71,7 @@ pub fn observe(gs: &GameState) -> Result<Value, serde_json::Error> {
         "snapshots": serde_json::to_value(&gs.performance_snapshots)?,
         "resolution_zone": serde_json::to_value(&gs.resolution_zone)?,
         "usage": usage,
-        "batch_movements": serde_json::to_value(&gs.batch_movements)?,
+        "batch_movements": serde_json::to_value(gs.batch_movements())?,
         "turn_movements": serde_json::to_value(&gs.turn_movements)?,
         "turn_area_movements": serde_json::to_value(
             &gs.turn_area_movements().collect::<Vec<_>>(),

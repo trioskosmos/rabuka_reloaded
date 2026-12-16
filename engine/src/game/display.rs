@@ -1868,7 +1868,7 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
         last_area_move_card_id: game_state.last_area_move_card_id(),
         last_area_move_by_player: game_state.last_area_move_by_player().map(|s| s.to_string()),
         last_energy_placed_by_effect: game_state.last_energy_placed_by_effect(),
-        batch_movements: game_state.batch_movements.to_vec(),
+        batch_movements: game_state.batch_movements().to_vec(),
         last_energy_placed_by_player: game_state
             .last_energy_placed_by_player()
             .map(|s| s.to_string()),

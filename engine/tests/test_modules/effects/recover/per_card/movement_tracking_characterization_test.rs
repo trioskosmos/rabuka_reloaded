@@ -25,7 +25,7 @@ fn push_movement_event_syncs_all_views() {
     game.state.push_movement_event(card, "hand", "waitroom", None, "p1", false);
 
     // Batch view
-    let batch = &game.state.batch_movements;
+    let batch = game.state.batch_movements();
     assert_eq!(batch.len(), 1);
     assert_eq!(batch[0].moved_card_id, card);
     assert_eq!(batch[0].source_zone, rabuka_engine::core::types::ZoneId::Hand);

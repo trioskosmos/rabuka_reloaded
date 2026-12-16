@@ -90,7 +90,7 @@ fn own_move_or_energy_draw_heart02_energy_phase_no_trigger() {
     game.add_to_stage(MemberArea::Center, sumire);
     // Energy phase places energy (NOT by card effect)
     game.state.player1.draw_energy();
-    game.state.batch_movements.clear();
+    game.state.clear_batch_movements();
 
     let before_hand = game.state.player1.hand.cards.len();
     let player_id = game.state.player1.id.clone();
@@ -122,7 +122,7 @@ fn own_move_or_energy_draw_heart02_opponent_no_trigger() {
     // Simulate opponent's card effect moving Sumire
     game.state
         .push_movement_event(sumire, "stage", "stage", Some(sumire), "p2", true);
-    game.state.batch_movements.clear();
+    game.state.clear_batch_movements();
 
     let before_hand = game.state.player1.hand.cards.len();
     let player_id = game.state.player1.id.clone();
@@ -192,7 +192,7 @@ fn own_move_or_energy_draw_heart02_other_card_move_does_not_trigger() {
     // move.  When a different card moves, Sumire should NOT trigger.
     game.state
         .push_movement_event(other, "stage", "stage", Some(other), "p1", true);
-    game.state.batch_movements.clear();
+    game.state.clear_batch_movements();
 
     let before_hand = game.state.player1.hand.cards.len();
     let player_id = game.state.player1.id.clone();
@@ -229,7 +229,7 @@ fn own_move_or_energy_draw_heart02_use_limit_blocks_second() {
     game.state.cards_moved_this_turn.push(sumire);
     game.state
         .push_movement_event(sumire, "stage", "stage", Some(sumire), "p1", true);
-    game.state.batch_movements.clear();
+    game.state.clear_batch_movements();
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut game.state, &player_id);
     game.state.process_pending_auto_abilities(&player_id);
     // First trigger consumed use_limit and granted heart02.
@@ -260,7 +260,7 @@ fn own_move_or_energy_draw_heart02_no_event_no_trigger() {
     // Place Sumire directly, no play trigger
     game.add_to_stage(MemberArea::Center, sumire);
     // Clear all event tracking
-    game.state.batch_movements.clear();
+    game.state.clear_batch_movements();
 
     let before_hand = game.state.player1.hand.cards.len();
     let player_id = game.state.player1.id.clone();
@@ -605,7 +605,7 @@ fn own_move_or_energy_draw_heart02_opponent_effect_move_no_trigger() {
     game.state.cards_moved_this_turn.push(sumire);
     game.state
         .push_movement_event(sumire, "stage", "stage", Some(sumire), "p2", true);
-    game.state.batch_movements.clear();
+    game.state.clear_batch_movements();
 
     let player_id = game.state.player1.id.clone();
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(

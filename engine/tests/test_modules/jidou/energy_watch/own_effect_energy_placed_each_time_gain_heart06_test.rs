@@ -132,7 +132,7 @@ fn hazuki_energy_phase_no_effect_flag() {
     let db = load_real_database();
     let mut v = TestGame::new(db);
     let hazuki = setup_hazuki(&mut v);
-    v.state.batch_movements.clear();
+    v.state.clear_batch_movements();
 
     trigger_auto(&mut v);
 

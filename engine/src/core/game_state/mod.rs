@@ -400,10 +400,12 @@ pub struct GameState {
     /// in process_player_abilities), NOT in clear_effect_tracking.
     pub position_change_events: SmallVec<[crate::types::PositionChangeEvent; 2]>,
 
-    /// Detailed event log for per-batch tracking: cards moved in the current
-    /// cost/effect batch, what caused the move (cause_card_id), etc.
-    /// recently_moved_cards/from_zone are synced from this vec.
-    pub batch_movements: SmallVec<[MovementEvent; 4]>,
+    /// C5: start index of the current batch window into `turn_movements`
+    /// (cards moved in the current cost/effect batch). The batch itself is
+    /// derived via `batch_movements()` — previously a second Vec cloned
+    /// per movement. Serde-skipped: the window re-derives from the log.
+    #[cfg_attr(feature = "serde_support", serde(skip))]
+    pub batch_start: usize,
     /// Turn-level stage→stage movements are DERIVED from `turn_movements`
     /// via [`GameState::turn_area_movements`] / `is_turn_area_move` (E1 field
     /// deletion: it was a strict subset view — every entry was also pushed
@@ -876,7 +878,7 @@ impl GameState {
              recently_moved_from_zone: None,
              deck_emptied_by_effect: None,
              position_change_events: SmallVec::new(),
-             batch_movements: SmallVec::new(),
+             batch_start: 0,
 
             turn_movements: SmallVec::new(),
             movement_event_counter: 0,
@@ -1243,7 +1245,7 @@ impl GameState {
     }
 
     pub fn clear_effect_tracking(&mut self) {
-        self.batch_movements.clear();
+        self.clear_batch_movements();
         self.mods.clear_last_cost_tracking();
         self.mods.clear_under_move_hosts();
     }
@@ -1266,7 +1268,30 @@ impl GameState {
     /// E1: clear only the derived stage→stage view (test turn-boundary
     /// simulations); production turnover clears all of `turn_movements`.
     pub fn clear_turn_area_movements(&mut self) {
+        // C5: retain shifts indices — rebase the batch window on the
+        // retained prefix so the window keeps covering the same entries.
+        let kept_before = self.turn_movements[..self.batch_start]
+            .iter()
+            .filter(|m| !Self::is_turn_area_move(m))
+            .count();
         self.turn_movements.retain(|m| !Self::is_turn_area_move(m));
+        self.batch_start = kept_before;
+    }
+
+    /// C5: the current batch window — `turn_movements[batch_start..]`
+    /// (empty under the profiling feature, matching the former cfg-gated
+    /// batch recording).
+    pub fn batch_movements(&self) -> &[MovementEvent] {
+        if cfg!(feature = "profiling") {
+            &[]
+        } else {
+            &self.turn_movements[self.batch_start..]
+        }
+    }
+
+    /// Close the current batch: the window moves to the log tail.
+    pub fn clear_batch_movements(&mut self) {
+        self.batch_start = self.turn_movements.len();
     }
 
     /// Backward-compat: the card that last moved areas (derived view).
@@ -1340,7 +1365,7 @@ impl GameState {
     }
 
     pub fn last_energy_placed_by_effect(&self) -> bool {
-        self.batch_movements
+        self.batch_movements()
             .iter()
             .any(|m| (m.dest_zone == "energy" || m.dest_zone == "energy_zone" || m.dest_zone == "under_member") && m.effect_only)
     }
@@ -1349,7 +1374,7 @@ impl GameState {
     /// whose latest placement is opponent-caused must read back the opponent
     /// (the old first-match lookup misattributed it to self).
     pub fn last_energy_placed_by_player(&self) -> Option<&str> {
-        self.batch_movements
+        self.batch_movements()
             .iter()
             .rev()
             .find(|m| {
