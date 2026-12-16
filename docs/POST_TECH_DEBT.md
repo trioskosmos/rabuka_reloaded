@@ -52,7 +52,7 @@ clones ≈18% of wall (HOT_PATH_AUDIT). Execution *count* is the mass.
 | # | Item | Status |
 |---|---|---|
 | D1 | **Distill v18 → root policy (`v15d`).** `pair_residual_v2` precedent: +0.93pp/6,000g (p=0.0403) at 1.10× cost. Train root-action ΔQ on CRN groups at 10× data; ship exact live-set+mulligan + 1-exec/root scoring. Target 8–20 gps, retain +1.8…3.7pp of v18's edge. Gates: held-out pairwise agreement >65%, unseen-deck paired arena vs v15+v18. | TODO |
-| D2 | **Exec-only Main projection.** Live projection already executes without settle (+19% aps). Extend to DAG nodes: execute + drain choices/autos, no phase advancement. Gate: bit-identical fixed-seed pins; else paired A/B. | TODO |
+| D2 | **Exec-only Main projection.** Live projection already executes without settle (+19% aps). Extend to DAG nodes: execute + drain choices/autos, no phase advancement. Gate: bit-identical fixed-seed pins; else paired A/B. | MEASURED-NEGATIVE (2026-12-16): implemented behind `exec_only_main` gate at 10 Main-expansion sites; identity proven (`sim_bench --ab`: identical_games=true, actions 12,135 both arms, outcomes 43/57) but speed delta **−0.3%** (37.65s vs 37.76s interleaved) — settle in Main early-returns (pending-choice/non-automatic checks), so there is no phase-advance cost to remove. Gate code deleted (no dead machinery kept); revisit only if profiling shows settle share in Main nodes. |
 | D3 | **One CRN driver + one determinizer.** pimc has 5 `choose_action_*` drivers, 5 `rollout_action*`, 4 determinizers. One `crn_rerank(cfg)` + `sample_world(Mode)`: pimc 2,254→~850 lines, bit-identical gate. Delete multi-live enumeration (measured ±0.00pp). | TODO |
 
 ### Tier 3 — parser & tests economics
@@ -209,6 +209,16 @@ clones ≈18% of wall (HOT_PATH_AUDIT). Execution *count* is the mass.
   **reverted**; landed instead: sorted journal key capture in
   `journal_touch_all` (game_modifiers.rs). Suite after sort:
   **6,113 passed / 0 failed**, zero warnings.
+- **2026-12-16, Batch D2 (exec-only Main — measured-negative,
+  reverted):** gate + `execute_main_action` at 10 Main-expansion
+  sites in main_dag.rs (run_dag_world_inner ×4, choose_main_action_fast,
+  _2ply ×2, _1ply_v15, top_root_candidates ×2; next-turn sims and
+  settle internals untouched). Pins: aqours_cup 100g seed1 v15 —
+  OFF identical to pre-change baseline (12,135 actions, 43/57);
+  `--ab exec_only_main` interleaved: **identical_games=true,
+  −0.3% secs** (37.65 vs 37.76). Settle in Main is early-return
+  checks; no advance cost exists to remove. Gate deleted; tree
+  restored to 35670299 code (suite state carried, md-only commit).
 - **2026-12-16, Batch C2 slice 1 (movement ZoneId round-trip):**
   `push_movement_event_inner` extracted in
   `core/game_state/modifiers.rs`; typed entry canonicalizes
