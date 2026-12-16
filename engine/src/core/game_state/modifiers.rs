@@ -73,10 +73,17 @@ impl DisplaySources {
         }
     }
 
+    /// C1 (POST_TECH_DEBT): the record is built inside the closure, so when
+    /// this accumulator is Off the caller's argument expressions (color
+    /// `String` clones at six sites) never evaluate. When On, the closure
+    /// builds exactly the record the eager form built.
     #[inline]
-    fn push(&mut self, s: crate::core::game_modifiers::BonusSource) {
+    fn push(
+        &mut self,
+        make: impl FnOnce() -> crate::core::game_modifiers::BonusSource,
+    ) {
         if let DisplaySources::On(v) = self {
-            v.push(s);
+            v.push(make());
         }
     }
 
@@ -348,7 +355,7 @@ impl GameState {
                     .unwrap_or(effect.count_any().unwrap_or(1))
                     as i16;
                 *exp_blade.entry(host).or_insert(0) += count;
-                exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                     under_cid,
                     ui_text(&effect.text),
                     host,
@@ -1240,7 +1247,7 @@ fn commit_constant_results(
             delta
         );
         *acc.exp_blade.entry(card_id).or_insert(0) += delta;
-        acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+        acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
             card_id,
             ui_text(&effect.text),
             card_id,
@@ -1377,16 +1384,14 @@ fn commit_constant_results(
                     color.to_string(),
                     delta,
                 ));
-                acc.exp_global_nh_sources.push(
-                    crate::core::game_modifiers::BonusSource::new(
-                        host_id,
-                        ui_text(&effect.text),
-                        *card_id,
-                        delta,
-                        Some(color.to_string()),
-                        ui_kind("need_heart"),
-                    ),
-                );
+                acc.exp_global_nh_sources.push(|| crate::core::game_modifiers::BonusSource::new(
+                    host_id,
+                    ui_text(&effect.text),
+                    *card_id,
+                    delta,
+                    Some(color.to_string()),
+                    ui_kind("need_heart"),
+                ));
             }
         }
     }
@@ -1410,7 +1415,7 @@ fn commit_constant_results(
                 .or_default()
                 .entry("all".to_string())
                 .or_insert(0) += 1i16;
-            acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+            acc.exp_heart_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                 card_id,
                 ui_text(&effect.text),
                 card_id,
@@ -1581,16 +1586,14 @@ fn commit_constant_results(
                     color.clone(),
                     delta,
                 ));
-                acc.exp_constant_nh_sources.push(
-                    crate::core::game_modifiers::BonusSource::new(
-                        card_id,
-                        ui_text(&effect.text),
-                        live_id,
-                        delta,
-                        Some(color.clone()),
-                        ui_kind("need_heart"),
-                    ),
-                );
+                acc.exp_constant_nh_sources.push(|| crate::core::game_modifiers::BonusSource::new(
+                    card_id,
+                    ui_text(&effect.text),
+                    live_id,
+                    delta,
+                    Some(color.clone()),
+                    ui_kind("need_heart"),
+                ));
             }
         }
     }
@@ -1658,7 +1661,7 @@ fn commit_constant_results(
                             .unwrap_or(sub.count.unwrap_or(1));
                         let n = constant_sequential_units(self, card_id, per_unit, base);
                         *acc.exp_blade.entry(card_id).or_insert(0) += n;
-                        acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                        acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                             card_id,
                             ui_text(&effect.text),
                             card_id,
@@ -1690,7 +1693,7 @@ fn commit_constant_results(
                                 .or_default()
                                 .entry(hc.clone())
                                 .or_insert(0) += per_color;
-                            acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+                            acc.exp_heart_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                                 card_id,
                                 ui_text(&effect.text),
                                 card_id,
@@ -1786,7 +1789,7 @@ fn commit_constant_results(
                 if is_front {
                     for tid in self.constant_front_targets(card_id, effect) {
                         *acc.exp_blade.entry(tid).or_insert(0) += delta;
-                        acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                        acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                             card_id,
                             ui_text(&effect.text),
                             tid,
@@ -1827,7 +1830,7 @@ fn commit_constant_results(
                             }
                         }
                         *acc.exp_blade.entry(mid).or_insert(0) += delta;
-                        acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                        acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                             card_id,
                             ui_text(&effect.text),
                             mid,
@@ -1838,7 +1841,7 @@ fn commit_constant_results(
                     }
                 } else {
                     *acc.exp_blade.entry(card_id).or_insert(0) += delta;
-                    acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                    acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                         card_id,
                         ui_text(&effect.text),
                         card_id,
@@ -1878,7 +1881,7 @@ fn commit_constant_results(
                         .or_default()
                         .entry(crate::ability::util::HEART_ALL_KEY.to_string())
                         .or_insert(0) += i16::try_from(n).unwrap();
-                    acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+                    acc.exp_heart_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                         card_id,
                         ui_text(&effect.text),
                         card_id,
@@ -1895,7 +1898,7 @@ fn commit_constant_results(
                             .or_default()
                             .entry(hc.clone())
                             .or_insert(0) += per_entry;
-                        acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+                        acc.exp_heart_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                             card_id,
                             ui_text(&effect.text),
                             card_id,

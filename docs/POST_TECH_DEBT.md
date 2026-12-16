@@ -37,7 +37,7 @@ the core per-op journals (zones/mods/queue, D188/D196/D197) stay.
 
 | # | Item | Status |
 |---|---|---|
-| C1 | **Deferred attribution.** `recalculate_constants` builds 9 `Vec<BonusSource>` of Strings per pass (17 `BonusSource::new` sites, `modifiers.rs`), read only by display. Record Copy tuples `(target, kind, amount, source_card, ability_idx)`; format strings lazily in display projection. | TODO |
+| C1 | **Deferred attribution.** `recalculate_constants` builds 9 `Vec<BonusSource>` of Strings per pass (17 `BonusSource::new` sites, `modifiers.rs`), read only by display. Record Copy tuples `(target, kind, amount, source_card, ability_idx)`; format strings lazily in display projection. | DONE via deferral (2026-12-16): census showed the waste was eager argument evaluation at the 12 `DisplaySources` push sites (color `String` allocs evaluated even when Off discards the record; `ui_text` was already free). `DisplaySources::push` now takes `FnOnce() -> BonusSource` — Off never evaluates the closure. Copy-tuple storage dispositioned unnecessary: Off vecs are empty (clone already free in search), and the tuple form would churn serde shape + display resolution for no measured gain. The 5 `if action_display_enabled()`-gated sites were already deferred. |
 | C2 | **`enum Seat {P1,P2}`.** Replace `PlayerId(Arc<str>)` string layer (~120 impl lines for a 2-value type; `"player1"→"p1"` normalization ×2 in one fn, `game_state/mod.rs:712,740`). Serde rename keeps wire bytes. First slice: movement events stop round-tripping `ZoneId → as_str → re-parse`. | TODO |
 | C3 | **Delete `CardFilter`.** Make `EffectFilter::matches` the one filter; delete the translation layer that downgrades enums to `&str` and hardcodes `cost_values: None` (`ability/util/filter.rs:647`), `exclude_cards: None` (:696). First slice: wire the dropped fields (fidelity fix). | PARTIAL (2026-12-16): `cost_values` wired from `effect.cost_values_any()`. Census: corpus carries `cost_values`/`exclude_cards`/`exclude_names` **0 times**; `EffectFilter` has no exclude fields (prompt-side only) — so no live fidelity hole existed. Full layer deletion still TODO. |
 | C4 | **`GameState` Core/Display split.** 142 fields; `sim_clone()` clones logs/snapshots then clears them (`tracking.rs:214`); `performance_snapshots` never cleared. Display/session state behind `Option<Box<…>>`, `None` before clone. | TODO |
@@ -165,3 +165,13 @@ clones ≈18% of wall (HOT_PATH_AUDIT). Execution *count* is the mass.
   21 bins compile (`cargo test --bins`), zero warnings. Note: first
   census truncated per-pattern hits at 14 and missed v8_model/
   v8_live/live_game `flip_stats` refs — caught by compiler, fixed.
+- **2026-12-16, Batch C1 (deferred BonusSource attribution):**
+  `DisplaySources::push` closure-deferred at all 12 accumulator sites
+  (`engine/src/core/game_state/modifiers.rs`); BonusSource shape/serde
+  unchanged (On-path records byte-identical by construction). No bench
+  taken (box RAM-starved mid-batch: 1.1GB free, jobs=1 needed; the win
+  is structural — Off closures never run — not a tuned-hotpath claim).
+  Suite: **6,113 passed / 0 failed**, zero warnings.
+  Environment note: disk hit 0-free mid-batch (target incremental
+  cache 8.3GB+); deleted `rabuka_target/debug/incremental` (31.9GB
+  recovered; first rebuild slower, correctness unaffected).
