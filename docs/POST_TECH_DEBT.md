@@ -53,7 +53,7 @@ clones ≈18% of wall (HOT_PATH_AUDIT). Execution *count* is the mass.
 |---|---|---|
 | D1 | **Distill v18 → root policy (`v15d`).** `pair_residual_v2` precedent: +0.93pp/6,000g (p=0.0403) at 1.10× cost. Train root-action ΔQ on CRN groups at 10× data; ship exact live-set+mulligan + 1-exec/root scoring. Target 8–20 gps, retain +1.8…3.7pp of v18's edge. Gates: held-out pairwise agreement >65%, unseen-deck paired arena vs v15+v18. | TODO |
 | D2 | **Exec-only Main projection.** Live projection already executes without settle (+19% aps). Extend to DAG nodes: execute + drain choices/autos, no phase advancement. Gate: bit-identical fixed-seed pins; else paired A/B. | MEASURED-NEGATIVE (2026-12-16): implemented behind `exec_only_main` gate at 10 Main-expansion sites; identity proven (`sim_bench --ab`: identical_games=true, actions 12,135 both arms, outcomes 43/57) but speed delta **−0.3%** (37.65s vs 37.76s interleaved) — settle in Main early-returns (pending-choice/non-automatic checks), so there is no phase-advance cost to remove. Gate code deleted (no dead machinery kept); revisit only if profiling shows settle share in Main nodes. |
-| D3 | **One CRN driver + one determinizer.** pimc has 5 `choose_action_*` drivers, 5 `rollout_action*`, 4 determinizers. One `crn_rerank(cfg)` + `sample_world(Mode)`: pimc 2,254→~850 lines, bit-identical gate. Delete multi-live enumeration (measured ±0.00pp). | TODO |
+| D3 | **One CRN driver + one determinizer.** pimc has 5 `choose_action_*` drivers, 5 `rollout_action*`, 4 determinizers. One `crn_rerank(cfg)` + `sample_world(Mode)`: pimc 2,254→~850 lines, bit-identical gate. Delete multi-live enumeration (measured ±0.00pp). | PARTIAL (2026-12-16): dead drivers deleted — v12 `choose_action` set, `choose_action_v15_probe` set, v19 set (exclusive helpers included; callerless after B2 kind deletion): pimc 2,254→1,554 lines, v18 identity pins bit-identical (7,299 actions, 28/32, aqours 60g seed1, two build configs). Determinizers: pimc kernel already single (`determinize_fair_opts` + fair wrapper; live variant separate); cross-kernel unification with `DeterminizationSampler` dispositioned NOT identity-preserving (different RNG streams/consumers). Remaining: v17/v18 skeleton unification (v18 faithful actor vs v17 fast actor share CRN rerank shape but differ in continuation/leaf — parameterized driver is the remaining ~700-line opportunity, needs its own identity gate). |
 
 ### Tier 3 — parser & tests economics
 
@@ -219,6 +219,17 @@ clones ≈18% of wall (HOT_PATH_AUDIT). Execution *count* is the mass.
   −0.3% secs** (37.65 vs 37.76). Settle in Main is early-return
   checks; no advance cost exists to remove. Gate deleted; tree
   restored to 35670299 code (suite state carried, md-only commit).
+- **2026-12-16, Batch D3 (pimc dead-driver deletion):** deleted
+  v12 set (`choose_action`, `rollout_action`, `rollout_from_state`,
+  `det_count`), v15-probe set (`choose_action_v15_probe`,
+  `rollout_action_v15`, `rollout_full_game_v15`), v19 set
+  (`choose_action_v19`, `rollout_action_v19`, `rollout_v19`,
+  `eval_rollout_leaf_rb`) from `bot/solver/pimc.rs` (2,254→1,554
+  lines). Shared helpers kept (`eval_rollout_leaf` used by v17/v18;
+  `determinize_fair*` kernel; v17 kept as v18's ablation fallback).
+  Identity: v18 aqours_cup 60g seed1 — 7,299 actions + 28/32
+  outcomes identical pre/post on two build configs (profiling and
+  plain release). Suite: **6,113 passed / 0 failed**, zero warnings.
 - **2026-12-16, Batch C2 slice 1 (movement ZoneId round-trip):**
   `push_movement_event_inner` extracted in
   `core/game_state/modifiers.rs`; typed entry canonicalizes
