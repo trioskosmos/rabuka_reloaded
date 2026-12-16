@@ -2931,9 +2931,12 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         }
     }
 
-    /// Typed wrapper: takes canonical ZoneId variants so alias drift ("energy" vs
-    /// "energy_zone") dies at the call boundary. Strings are still accepted via
-    /// the legacy string overload below but this typed path is preferred for new code.
+    /// Typed movement recorder (C2): zones arrive as `ZoneId`, so no string
+    /// conversion or re-parse happens on this path. Semantics are preserved
+    /// exactly from the former `as_str`/`from_source_str` round-trip,
+    /// including its one lossy step: `EnergyZone` canonicalizes to `Energy`
+    /// (the round-trip collapsed it). Un-collapsing that alias needs a
+    /// watcher audit — see the C2 note in docs/POST_TECH_DEBT.md.
     pub fn push_movement_event_typed(
         &mut self,
         moved_card_id: i16,
@@ -2943,18 +2946,32 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         cause_player_id: &str,
         effect_only: bool,
     ) {
-        self.push_movement_event(
+        let src = Self::canonical_movement_zone(source_zone);
+        let dst = Self::canonical_movement_zone(dest_zone);
+        let left_stage =
+            src == crate::types::ZoneId::Stage && dst != crate::types::ZoneId::Stage;
+        self.push_movement_event_inner(
             moved_card_id,
+            src,
+            dst,
             source_zone.as_str(),
-            dest_zone.as_str(),
+            left_stage,
             cause_card_id,
             cause_player_id,
             effect_only,
         )
     }
 
-    /// Push a MovementEvent recording the movement of a card, tracking what caused it.
-    /// Also syncs `recently_moved_cards`/`recently_moved_from_zone` for backward compat.
+    fn canonical_movement_zone(zone: crate::types::ZoneId) -> crate::types::ZoneId {
+        match zone {
+            crate::types::ZoneId::EnergyZone => crate::types::ZoneId::Energy,
+            other => other,
+        }
+    }
+
+    /// String movement recorder. Parses both zones once (with alias-drift
+    /// logging), then delegates to the shared inner recorder. Also syncs
+    /// `recently_moved_typed`/`recently_moved_from_zone` for backward compat.
     pub fn push_movement_event(
         &mut self,
         moved_card_id: i16,
@@ -2964,8 +2981,9 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         cause_player_id: &str,
         effect_only: bool,
     ) {
-        // B2: alias drift detection — Unknown means the caller used a raw string
-        // that ZoneId::from_str doesn't recognise; log loudly so watchers don't silently die.
+        // Alias drift detection — Unknown means the caller used a raw string
+        // that ZoneId::from_str doesn't recognise; log loudly so watchers
+        // don't silently die. (Typed callers skip both parses entirely.)
         let src_id = crate::types::ZoneId::from_source_str(source_zone);
         let dst_id = crate::types::ZoneId::from_source_str(dest_zone);
         if src_id == crate::types::ZoneId::Unknown || dst_id == crate::types::ZoneId::Unknown {
@@ -2977,6 +2995,31 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 dst_id
             );
         }
+        let left_stage = source_zone == "stage" && dest_zone != "stage";
+        self.push_movement_event_inner(
+            moved_card_id,
+            src_id,
+            dst_id,
+            source_zone,
+            left_stage,
+            cause_card_id,
+            cause_player_id,
+            effect_only,
+        )
+    }
+
+    fn push_movement_event_inner(
+        &mut self,
+        moved_card_id: i16,
+        src_id: crate::types::ZoneId,
+        dst_id: crate::types::ZoneId,
+        from_zone_str: &str,
+        left_stage: bool,
+        cause_card_id: Option<i16>,
+        cause_player_id: &str,
+        effect_only: bool,
+    ) {
+
         self.movement_event_counter = self.movement_event_counter.wrapping_add(1);
         // `cause_player_id` is the larger per-movement allocation, not
         // `recently_moved_from_zone`: it is a `String`, and the event built here is
@@ -3061,7 +3104,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             }
         }
         // Card left the stage → its gained abilities no longer apply
-        if source_zone == "stage" && dest_zone != "stage" {
+        if left_stage {
             self.clear_gained_abilities_for_card(moved_card_id);
             // Q59: leaving the stage (to any non-stage zone) makes the
             // returning instance a NEW card for ターン1回 purposes — its
@@ -3084,8 +3127,8 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         // the same zone, so the unconditional `to_string()` re-allocated for a value
         // that was already stored. Compared before assigning: the write is identical,
         // the allocation is not.
-        if self.recently_moved_from_zone.as_deref() != Some(source_zone) {
-            self.recently_moved_from_zone = Some(source_zone.to_string());
+        if self.recently_moved_from_zone.as_deref() != Some(from_zone_str) {
+            self.recently_moved_from_zone = Some(from_zone_str.to_string());
         }
         // Track turn-level area movement (stage-area-to-stage-area). E1: no
         // separate vec anymore — the derived view filters turn_movements
@@ -3120,8 +3163,8 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         } else {
             self.emit_event(super::GameEvent::CardMoved {
                 card_id: moved_card_id,
-                from: crate::ability::enums::Zone::from_str(source_zone),
-                to: crate::ability::enums::Zone::from_str(dest_zone),
+                from: if src_id == crate::types::ZoneId::Unknown { None } else { Some(src_id) },
+                to: if dst_id == crate::types::ZoneId::Unknown { None } else { Some(dst_id) },
             });
         }
         // Track in cards_moved_this_turn for fast O(1) lookups
