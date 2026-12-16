@@ -4154,12 +4154,13 @@ their own A/B gates; they are not simplification batches.
   at HEAD `ac6cd04e` (concurrent DS/platform files excluded by
   design — they remain the other session's uncommitted work in
   the main tree), full gate re-run there green (6144 passed,
-  zero warnings), and committed as `67957acc` on branch
-  `land/tech-debt-2026-12-16` (219 files). Merging that branch
-  into `feat/3ds-ui-motion` is a one-step fast-forward of the
-  scoped paths once the concurrent session's tree is clean;
-  until then the commit is the landed artifact and this entry
-  is its index. No open items remain in this ledger.
+  zero warnings), and committed as `67957acc` (+ D198 docs
+  commit `1009bd53`) on branch `land/tech-debt-2026-12-16`
+  (219 files). That branch was then fast-forward merged into
+  `feat/3ds-ui-motion` (working-copy content verified
+  byte-identical to the landing tree for all scoped paths
+  before the ref move; DS-owned dirty files in the main tree
+  were left untouched). No open items remain in this ledger.
 - **2026-12-16, Batch D195 (S3 interception prerequisite, wave 4:
   bulk/under/bare/game/bot conversions complete)**: new APIs
   `Hand::insert_at/take_all/clear`, `Waitroom::insert_at/pop_back`,
