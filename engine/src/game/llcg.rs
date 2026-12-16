@@ -788,12 +788,10 @@ fn bot_pick(
     route: Route,
 ) -> crate::game_setup::Action {
     let checkpoint = crate::rng::checkpoint();
-    let v2_policy = crate::bot::strategy_v2::V2Policy::default();
-    let plan = crate::bot::strategy_v3::V3Plan::detect(gs, me, &gs.card_database);
     let action = match route {
         Route::Mulligan => kind.choose_mulligan(gs, actions, &gs.card_database),
-        Route::LiveSet => kind.choose_live_set(gs, actions, &gs.card_database, &v2_policy, &plan),
-        Route::Action => kind.choose_action(gs, actions, me, &v2_policy, &plan),
+        Route::LiveSet => kind.choose_live_set(gs, actions, &gs.card_database),
+        Route::Action => kind.choose_action(gs, actions, me),
     };
     crate::rng::restore(checkpoint);
     action

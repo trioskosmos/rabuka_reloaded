@@ -830,13 +830,10 @@ pub fn get_string(idx: usize) -> Option<&'static str> {{
 /// Format: flat array of [str_idx, ability_idx, str_idx, ability_idx, ...]
 pub const CARD_ABILITY_PAIRS: &[u16] = &[{pair_strs}];
 """
-    # P9 canonical ownership (identical bytes, distinct consumers):
+    # Canonical outputs only (B4): the former cards/build/ duplicates fed
+    # the experimental C port, which is out of scope; one copy each.
     #   engine/src/ability/abilities_gen.rs — THE canonical copy Rust compiles.
-    #   cards/build/abilities_gen.rs        — C-port layer 2 input
-    #     (engine_c_wip/tools/gen_from_rs.py parses it as text; gitignored).
     #   platforms/snes/bytecode_data.c      — SNES build input (its build.rs).
-    #   cards/build/bytecode_data.c         — C-port gen_bytecode.py input.
-    atomic_write_text(build_dir / "abilities_gen.rs", src)
     engine_dir = ENGINE_DIR / "src" / "ability"
     if engine_dir.exists():
         atomic_write_text(engine_dir / "abilities_gen.rs", src)
@@ -846,7 +843,6 @@ pub const CARD_ABILITY_PAIRS: &[u16] = &[{pair_strs}];
         hexs = ", ".join(f"0x{b:02x}" for b in c)
         c_lines.append(f"const unsigned char BYTECODE_C{ci}[{len(c)}] = {{{hexs}}};")
     c_src = "\n".join(c_lines) + "\n"
-    atomic_write_text(build_dir / "bytecode_data.c", c_src)
     atomic_write_text(ENGINE_DIR.parent / "platforms" / "snes" / "bytecode_data.c", c_src)
     print(f"  bytecode_data.c: {len(snes_chunks)} chunks")
 

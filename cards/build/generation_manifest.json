@@ -1,10 +1,10 @@
 {
   "schema": "compiled_abilities.v1",
   "compiler": "cards/compile_abilities.py",
-  "engine_commit": "ac6cd04e",
+  "engine_commit": "0c485ed3",
   "input": {
     "source": "cards/abilities.json",
-    "sha256": "560949116bc54ff5",
+    "sha256": "a159d306783f841b",
     "count": 1143
   },
   "output": {
@@ -79,10 +79,10 @@
     "abilities": {
       "schema": "compiled_abilities.v1",
       "compiler": "cards/compile_abilities.py",
-      "engine_commit": "ac6cd04e",
+      "engine_commit": "0c485ed3",
       "input": {
         "source": "cards/abilities.json",
-        "sha256": "560949116bc54ff5",
+        "sha256": "a159d306783f841b",
         "count": 1143
       },
       "output": {
@@ -99,7 +99,7 @@
     "cards": {
       "schema": "compiled_cards.v1",
       "compiler": "cards/compile_cards.py",
-      "engine_commit": "ac6cd04e",
+      "engine_commit": "0c485ed3",
       "input": {
         "source": "cards/cards.json",
         "sha256": "a5c9a247bc696c43",

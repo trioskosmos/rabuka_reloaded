@@ -18,7 +18,8 @@ fn command_parser_covers_the_interactive_commands() {
     assert_eq!(Command::parse("goto 3"), Command::Goto(3));
     assert_eq!(Command::parse("a"), Command::Auto);
     assert_eq!(Command::parse("auto"), Command::Auto);
-    assert_eq!(Command::parse("v10"), Command::Bot(Bot::V10));
+    // B2: the v10 seat is deleted; pin the rejection.
+    assert_eq!(Command::parse("v10"), Command::Unknown("v10".to_string()));
     assert_eq!(Command::parse("p"), Command::Print);
     assert_eq!(Command::parse("q"), Command::Quit);
     assert_eq!(Command::parse("?"), Command::Help);
@@ -41,6 +42,6 @@ fn bot_names_are_stable() {
     assert_eq!(Bot::parse("v7"), Some(Bot::V7));
     assert_eq!(Bot::parse("v7plain"), Some(Bot::V7));
     assert_eq!(Bot::parse("v8"), Some(Bot::V8));
-    assert_eq!(Bot::parse("v10"), Some(Bot::V10));
+    assert_eq!(Bot::parse("v10"), None);
     assert_eq!(Bot::parse("nonsense"), None);
 }

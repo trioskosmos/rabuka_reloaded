@@ -9,27 +9,27 @@
 //!   r / redo     replay the decision I undid
 //!   g N / goto N jump to visited decision N
 //!   a / auto     let the current auto-bot choose
-//!   v7 / v8 / v10  one-shot named-bot choice
+//!   v7 / v8  one-shot named-bot choice
 //!   p / print    redraw the current decision
 //!   q / quit     stop
 //!   ? / help     list commands
 //!
 //! Usage:
 //!   human_vs_v7 --seed 11 --deck "5CP3Z idou" --side p1
-//!   human_vs_v7 --seed 11 --deck "5CP3Z idou" --side p1 --auto --bot v10
+//!   human_vs_v7 --seed 11 --deck "5CP3Z idou" --side p1 --auto --bot v8
 //!
 //! Flags:
 //!   --seed N       deal seed (default 11)
 //!   --deck NAME    deck name under web_ui/decks (default "5CP3Z idou")
 //!   --side p1|p2   which seat I play (default p1)
-//!   --bot NAME     auto-bot: v7, v8, v10 (default v8)
+//!   --bot NAME     auto-bot: v7, v8 (default v8)
 //!   --auto         play my seat with the auto-bot instead of stdin
 //!   --quiet        suppress the opponent's per-action lines
 
 use rabuka_engine::bin_common::{execute_and_settle, fresh_database, load_deck};
 use rabuka_engine::bot::{
     choose_live_set_v7, choose_live_set_v8, choose_mulligan_v7, choose_mulligan_v8, strategy_v7,
-    strategy_v8, v10_live_solver,
+    strategy_v8,
 };
 use rabuka_engine::card::CardDatabase;
 use rabuka_engine::game_setup::{self, Action};
@@ -43,7 +43,6 @@ use std::sync::Arc;
 pub enum Bot {
     V7,
     V8,
-    V10,
 }
 
 impl Bot {
@@ -51,7 +50,6 @@ impl Bot {
         match s.trim().to_ascii_lowercase().as_str() {
             "v7" | "v7plain" => Some(Self::V7),
             "v8" => Some(Self::V8),
-            "v10" => Some(Self::V10),
             _ => None,
         }
     }
@@ -96,7 +94,6 @@ impl Command {
             "?" | "h" | "help" => Self::Help,
             "v7" => Self::Bot(Bot::V7),
             "v8" => Self::Bot(Bot::V8),
-            "v10" => Self::Bot(Bot::V10),
             _ => match s.parse::<usize>() {
                 Ok(n) => Self::Play(n),
                 Err(_) => Self::Unknown(s.to_string()),
@@ -131,7 +128,7 @@ fn main() {
             }
             "--bot" => {
                 i += 1;
-                auto_bot = Bot::parse(&args[i]).expect("--bot must be v7, v8, or v10");
+                auto_bot = Bot::parse(&args[i]).expect("--bot must be v7 or v8");
             }
             "--auto" => auto = true,
             "--quiet" => quiet = true,
@@ -165,7 +162,7 @@ fn main() {
 fn print_usage() {
     println!(
         "human_vs_v7 --seed 11 --deck \"5CP3Z idou\" --side p1\n\
-         flags: --seed N --deck NAME --side p1|p2 --bot v7|v8|v10 --auto --quiet"
+         flags: --seed N --deck NAME --side p1|p2 --bot v7|v8 --auto --quiet"
     );
 }
 
@@ -196,16 +193,15 @@ fn choose(bot: Bot, gs: &GameState, actions: &[Action], me: u8, db: &CardDatabas
         Phase::RockPaperScissors => cycle_rps(actions),
         Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker => match bot {
             Bot::V7 => choose_mulligan_v7(gs, actions, db),
-            Bot::V8 | Bot::V10 => choose_mulligan_v8(gs, actions, db),
+            Bot::V8 => choose_mulligan_v8(gs, actions, db),
         },
         Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => match bot {
             Bot::V7 => choose_live_set_v7(gs, actions, db),
             Bot::V8 => choose_live_set_v8(gs, actions, db),
-            Bot::V10 => v10_live_solver::choose_live_set(gs, actions, db),
         },
         _ => match bot {
             Bot::V7 => strategy_v7::choose_action_v7(gs, actions, me),
-            Bot::V8 | Bot::V10 => strategy_v8::choose_action(gs, actions, me),
+            Bot::V8 => strategy_v8::choose_action(gs, actions, me),
         },
     }
 }
@@ -375,7 +371,7 @@ fn run_interactive(
                      r / redo     replay the undone decision\n  \
                      g N / goto N jump to visited decision N\n  \
                      a / auto     current auto-bot chooses\n  \
-                     v7 / v8 / v10 one-shot named bot\n  \
+                     v7 / v8 one-shot named bot\n  \
                      p / print    redraw\n  \
                      q / quit     stop"
                 );
@@ -451,15 +447,9 @@ fn print_decision(gs: &GameState, db: &CardDatabase, my_me: u8, actions: &[Actio
         gs.current_phase,
         Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker
     ) {
-        let a = choose(Bot::V10, gs, actions, my_me, db);
-        println!(
-            "  v10 would play [{}]: {}",
-            index_of(actions, &a),
-            describe(&a, db)
-        );
         print_live_model(gs, db, my_me);
     }
-    println!("\n  commands: number | u | r | g N | a | v7/v8/v10 | p | q | ?");
+    println!("\n  commands: number | u | r | g N | a | v7/v8 | p | q | ?");
 }
 
 fn print_live_model(gs: &GameState, db: &CardDatabase, my_me: u8) {

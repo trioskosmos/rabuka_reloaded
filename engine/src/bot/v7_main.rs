@@ -293,7 +293,7 @@ fn terminal_win(gs: &GameState, me: u8) -> bool {
     }
 }
 
-/// Leaf value of the v7 chain search, in v7's own units. `v7_ismcts` reuses
+/// Leaf value of the v7 chain search, in v7's own units. the former ISMCTS search reused
 /// it to grade rollout actions so the policy and the prior it refines agree.
 pub(crate) fn value(now: &Features, base: &Features, deploy: bool) -> f64 {
     // Development weight: default 8.0 (historical). V7_DEV_WEIGHT for
@@ -835,6 +835,42 @@ fn is_free_baton(gs: &GameState, me: u8, action: &Action) -> bool {
     })
 }
 
+/// Per-class value of spending on an ability, in v7 leaf units.
+/// (Transplanted from `v7_ismcts` in B2; `Inactive` is negative on purpose:
+/// an ability v7 could not read is one whose repetition risk cannot be
+/// priced, and refusing it is the safe side.)
+fn class_value(class: crate::bot::strategy_v7::AbilityClass) -> f64 {
+    use crate::bot::strategy_v7::AbilityClass;
+    match class {
+        AbilityClass::Power => 120.0,
+        AbilityClass::Tempo => 80.0,
+        AbilityClass::Energy => 55.0,
+        AbilityClass::Score => 45.0,
+        AbilityClass::Disposal => 15.0,
+        AbilityClass::Inactive => -40.0,
+        // Automatic abilities are free and unavoidable; they are not a
+        // decision, so they must not buy a Main-phase action.
+        AbilityClass::Automatic => -60.0,
+    }
+}
+
+/// Should v7 spend a Main-phase action on this ability at all?
+/// (Transplanted from `v7_ismcts` in B2.) Automatic/resident abilities
+/// resolve on their own; activation abilities are worth spending only when
+/// they produce blades, hearts, a draw or a search.
+fn ability_is_worth_spending(class: crate::bot::strategy_v7::AbilityClass) -> bool {
+    use crate::bot::strategy_v7::AbilityClass;
+    match class {
+        // Never: it resolves on its own.
+        AbilityClass::Automatic => false,
+        // Never: no recognisable production, and the live zone already disposes
+        // of dead cards without costing a member.
+        AbilityClass::Inactive | AbilityClass::Disposal => false,
+        // Yes: each of these produces something the game reads.
+        AbilityClass::Power | AbilityClass::Tempo | AbilityClass::Energy | AbilityClass::Score => true,
+    }
+}
+
 fn action_card_label(gs: &GameState, action: &Action) -> String {
     action
         .parameters
@@ -851,27 +887,6 @@ fn action_card_label(gs: &GameState, action: &Action) -> String {
         .unwrap_or_else(|| "-".into())
 }
 
-fn rollout_suggestion(gs: &GameState, actions: &[Action], me: u8) -> Option<Action> {
-    if gs.current_phase != Phase::Main {
-        return None;
-    }
-    let simulations = std::env::var("V7_ROLLOUT_SIMS")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .filter(|value: &usize| *value > 0)
-        .unwrap_or(8);
-    let horizon = std::env::var("V7_ROLLOUT_HORIZON")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .filter(|value: &u8| *value > 0)
-        .unwrap_or(1);
-    let values = crate::bot::rollout::price_main_actions(gs, me, actions, simulations, horizon);
-    let (index, _) = values
-        .iter()
-        .enumerate()
-        .max_by(|(_, left), (_, right)| left.total_cmp(right))?;
-    actions.get(index).cloned()
-}
 /// Pick the argmax of `scores`, with the `V7_FREE_BATON` ablation tie-break.
 /// `pub(crate)` so a sibling strategy can reuse v7's own selection rule
 /// after refining its scores — the selection rule is part of the policy, and
@@ -1306,7 +1321,7 @@ pub(crate) fn score_actions(gs: &GameState, actions: &[Action], me: u8) -> Vec<(
             } else {
                 crate::bot::strategy_v7::AbilityClass::Inactive
             };
-            if !crate::bot::v7_ismcts::ability_is_worth_spending(class) {
+            if !ability_is_worth_spending(class) {
                 score = score.min(-1000.0);
             }
         }
@@ -1322,7 +1337,7 @@ pub(crate) fn score_actions(gs: &GameState, actions: &[Action], me: u8) -> Vec<(
             } else {
                 crate::bot::strategy_v7::AbilityClass::Inactive
             };
-            score += ability_class_gate * crate::bot::v7_ismcts::class_value(class);
+            score += ability_class_gate * class_value(class);
         }
         if ability_forecast_weight > 0.0 && action.action_type == ActionType::UseAbility {
             let after_forecast = crate::bot::strategy_v7::placement_forecast(
@@ -1452,7 +1467,7 @@ pub fn choose_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
     choose_action_impl(gs, actions, me, None)
 }
 
-/// v7's main-phase decision with the ISMCTS refinement forced OFF.
+/// v7's main-phase decision (plain scored path).
 ///
 /// This is the arena's `v7plain` ablation seat. It exists so a mirror
 /// `v7 vs v7plain` measures the search and nothing else: same build, same
@@ -1465,14 +1480,12 @@ fn choose_action_impl(
     gs: &GameState,
     actions: &[Action],
     me: u8,
-    forced: Option<bool>,
+    _forced: Option<bool>,
 ) -> Action {
+    // B2: the ISMCTS refinement (`v7_ismcts::refine_scores`, opt-in and
+    // measured-negative) is deleted with its module; the scored path below
+    // is the default behavior the refinement fell back to.
     let scores = score_actions(gs, actions, me);
-    // ISMCTS refinement. The static scores above are the prior; the search
-    // promotes a move only when the determinized rollouts beat it, and every
-    // failure path (disabled, nothing to choose, proven win, non-finite
-    // scores) returns these same scores, so this can only add signal.
-    let scores = crate::bot::v7_ismcts::refine_scores(gs, actions, me, &scores, forced);
     let best = pick_best(gs, me, actions, &scores);
     let chosen = actions.get(best).cloned().unwrap_or(Action {
         action_type: ActionType::Pass,
@@ -1481,80 +1494,6 @@ fn choose_action_impl(
         parameters: None,
         selected: None,
     });
-    if std::env::var_os("V7_ROLLOUT_ANALYZE").is_some() {
-        let simulations = std::env::var("V7_ROLLOUT_SIMS")
-            .ok()
-            .and_then(|value| value.parse().ok())
-            .filter(|value: &usize| *value > 0)
-            .unwrap_or(100);
-        let horizons = [1u8, 2, 3, 5, 10];
-        let values = crate::bot::rollout::price_main_actions_at_horizons(
-            gs,
-            me,
-            actions,
-            simulations,
-            &horizons,
-        );
-        for (horizon_index, horizon) in horizons.iter().enumerate() {
-            let (best, _) = values[horizon_index]
-                .iter()
-                .enumerate()
-                .max_by(|(_, left), (_, right)| left.total_cmp(right))
-                .unwrap_or((0, &0.0));
-            let best_card = actions
-                .get(best)
-                .and_then(|a| a.parameters.as_ref())
-                .and_then(|p| {
-                    p.card_id
-                        .map(|id| id.to_string())
-                        .or_else(|| p.card_no.clone())
-                })
-                .unwrap_or_else(|| "-".into());
-            eprintln!(
-                "V7HORIZON t={} me{} horizon={} best={} card={} value={:.2}",
-                gs.turn_number,
-                me,
-                horizon,
-                actions
-                    .get(best)
-                    .map(|a| a.action_type)
-                    .unwrap_or(ActionType::Pass),
-                best_card,
-                values[horizon_index][best]
-            );
-        }
-    }
-    if std::env::var_os("V7_ROLLOUT_COMPARE").is_some() {
-        if let Some(suggested) = rollout_suggestion(gs, actions, me) {
-            let suggested_card = suggested
-                .parameters
-                .as_ref()
-                .and_then(|p| {
-                    p.card_id
-                        .map(|id| id.to_string())
-                        .or_else(|| p.card_no.clone())
-                })
-                .unwrap_or_else(|| "-".into());
-            let chosen_card = chosen
-                .parameters
-                .as_ref()
-                .and_then(|p| {
-                    p.card_id
-                        .map(|id| id.to_string())
-                        .or_else(|| p.card_no.clone())
-                })
-                .unwrap_or_else(|| "-".into());
-            eprintln!(
-                "V7ISM t={} me{} chosen={}:{} rollout={}:{}",
-                gs.turn_number,
-                me,
-                chosen.action_type,
-                chosen_card,
-                suggested.action_type,
-                suggested_card
-            );
-        }
-    }
     log::debug!(
         "v7_main chosen t{} me{} {:?} params={:?} score={:.2} note={}",
         gs.turn_number,

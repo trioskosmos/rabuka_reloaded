@@ -358,20 +358,19 @@ fn math_features(
     pool_board: &[i16; 11],
 ) -> [f32; MATH_FEATURES] {
     use crate::bot::strategy_common::{acc_add, requirements_met, Acc};
-    use crate::bot::strategy_v4;
-    use crate::bot::strategy_v5;
+    use crate::bot::strategy_common;
     use crate::card::CardType;
     use crate::core::stats_pipeline;
 
     let me = if perspective_player == 0 { &state.player1 } else { &state.player2 };
     let opp = if perspective_player == 0 { &state.player2 } else { &state.player1 };
     let db = &state.card_database;
-    let (blades, density) = strategy_v4::flip_stats(state, perspective_player, db);
+    let (blades, density) = strategy_common::flip_stats(state, perspective_player, db);
     // `pool_board` is computed once by the caller and shared with the
     // damage block (identical args); expected units reuse this call's
     // blade count instead of re-running `flip_stats` inside.
     let expected =
-        strategy_v4::expected_flip_units_with_blades(state, perspective_player, db, blades);
+        strategy_common::expected_flip_units_with_blades(state, perspective_player, db, blades);
     let mut out = [0.0f32; MATH_FEATURES];
     let stage_cost: i32 = me
         .stage
@@ -401,7 +400,7 @@ fn math_features(
     out[8] = opp.success_live_card_zone.cards.len() as f32 / 3.0;
     out[9] = if me.is_first_attacker { 1.0 } else { 0.0 };
     out[10] = crate::constants::f32_count(density);
-    out[13] = strategy_v5::estimate_opp_score(state, perspective_player, db) as f32 / 12.0;
+    out[13] = strategy_common::estimate_opp_score(state, perspective_player, db) as f32 / 12.0;
     out[14] = active_slots as f32 / 3.0;
     out[15] = waited_slots as f32 / 3.0;
     out[16] = crate::constants::f32_count(
@@ -439,7 +438,7 @@ fn math_features(
             continue;
         }
         let shortfall = live_heart_shortfall(&pool_board, &required);
-        let probability = crate::constants::f32_count(strategy_v5::binom_ge(blades, shortfall, density));
+        let probability = crate::constants::f32_count(strategy_common::binom_ge(blades, shortfall, density));
         best_live_prob = best_live_prob.max(probability);
     }
     out[6] = live_count as f32 / 8.0;
@@ -816,7 +815,7 @@ impl PublicObservation {
         };
         // One heart-pool fold shared by the math and damage blocks
         // (identical state/perspective/confidence args).
-        let pool_board = crate::bot::strategy_v4::heart_pool_inner(
+        let pool_board = crate::bot::strategy_common::heart_pool_inner(
             state,
             perspective_player,
             &state.card_database,

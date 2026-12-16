@@ -18,7 +18,9 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
-use crate::card::{Card, CardDatabase};
+use crate::card::CardDatabase;
+#[cfg(feature = "server_debug")]
+use crate::card::Card;
 use crate::card_loader;
 use crate::deck_builder;
 use crate::deck_parser;
@@ -1799,6 +1801,58 @@ async fn redo(data: web::Data<AppState>, req: actix_web::HttpRequest) -> impl Re
     })
 }
 
+// E5 (POST_TECH_DEBT): debug/exec endpoints compile out of prod builds
+// (feature `server_debug`); routes stay registered and answer 403.
+#[cfg(not(feature = "server_debug"))]
+async fn exec_code(
+    _data: web::Data<AppState>,
+    _req: web::Json<ExecCodeRequest>,
+    _http_req: actix_web::HttpRequest,
+) -> impl Responder {
+    HttpResponse::Forbidden().finish()
+}
+#[cfg(not(feature = "server_debug"))]
+async fn debug_rewind(
+    _data: web::Data<AppState>,
+    _req: actix_web::HttpRequest,
+) -> impl Responder {
+    HttpResponse::Forbidden().finish()
+}
+#[cfg(not(feature = "server_debug"))]
+async fn debug_redo(
+    _data: web::Data<AppState>,
+    _req: actix_web::HttpRequest,
+) -> impl Responder {
+    HttpResponse::Forbidden().finish()
+}
+#[cfg(not(feature = "server_debug"))]
+async fn debug_snapshot(
+    _data: web::Data<AppState>,
+    _http_req: actix_web::HttpRequest,
+) -> impl Responder {
+    HttpResponse::Forbidden().finish()
+}
+#[cfg(not(feature = "server_debug"))]
+async fn debug_frames(_data: web::Data<AppState>) -> impl Responder {
+    HttpResponse::Forbidden().finish()
+}
+#[cfg(not(feature = "server_debug"))]
+async fn debug_dump_frames(_data: web::Data<AppState>) -> impl Responder {
+    HttpResponse::Forbidden().finish()
+}
+#[cfg(not(feature = "server_debug"))]
+async fn bot_eval(
+    _data: web::Data<AppState>,
+    _http_req: actix_web::HttpRequest,
+) -> impl Responder {
+    HttpResponse::Forbidden().finish()
+}
+#[cfg(not(feature = "server_debug"))]
+async fn debug_conditions(_data: web::Data<AppState>) -> impl Responder {
+    HttpResponse::Forbidden().finish()
+}
+
+#[cfg(feature = "server_debug")]
 async fn exec_code(
     data: web::Data<AppState>,
     req: web::Json<ExecCodeRequest>,
@@ -2006,6 +2060,7 @@ async fn exec_code(
     }))
 }
 
+#[cfg(feature = "server_debug")]
 async fn debug_rewind(data: web::Data<AppState>, req: actix_web::HttpRequest) -> impl Responder {
     let rewind_room_id = get_room_id_from_req(&req);
     let snapshot = if let Some(ref rid) = rewind_room_id {
@@ -2037,6 +2092,7 @@ async fn debug_rewind(data: web::Data<AppState>, req: actix_web::HttpRequest) ->
     HttpResponse::Ok().json(serde_json::json!({"success": true}))
 }
 
+#[cfg(feature = "server_debug")]
 async fn debug_redo(data: web::Data<AppState>, req: actix_web::HttpRequest) -> impl Responder {
     let redo_room_id = get_room_id_from_req(&req);
     let snapshot = if let Some(ref rid) = redo_room_id {
@@ -2070,6 +2126,7 @@ async fn debug_redo(data: web::Data<AppState>, req: actix_web::HttpRequest) -> i
 /// GET /api/debug/snapshot and /api/debug/dump_state — the full display
 /// snapshot. Two URLs, one handler: the two names are used interchangeably by
 /// the web UI and the replay tools, and they were byte-identical.
+#[cfg(feature = "server_debug")]
 async fn debug_snapshot(
     data: web::Data<AppState>,
     http_req: actix_web::HttpRequest,
@@ -2082,6 +2139,7 @@ async fn debug_snapshot(
 
 /// GET /api/debug/frames — lightweight frame index
 /// Returns frame metadata (no card IDs), suitable for UI counter display.
+#[cfg(feature = "server_debug")]
 async fn debug_frames(data: web::Data<AppState>) -> impl Responder {
     let frames = lock_recover(&data.frame_history);
     let current = frames.len().saturating_sub(1);
@@ -2107,6 +2165,7 @@ async fn debug_frames(data: web::Data<AppState>) -> impl Responder {
 }
 
 /// GET /api/debug/dump_frames — download all frame snapshots as JSON
+#[cfg(feature = "server_debug")]
 async fn debug_dump_frames(data: web::Data<AppState>) -> impl Responder {
     let frames = lock_recover(&data.frame_history);
     HttpResponse::Ok().json(serde_json::json!({
@@ -2123,6 +2182,7 @@ async fn debug_dump_frames(data: web::Data<AppState>) -> impl Responder {
 /// the compound as an alternative or a result — and this endpoint reports all
 /// three by name, so the three are the vocabulary here rather than three
 /// ad-hoc pushes at the call site.
+#[cfg(feature = "server_debug")]
 fn conditions_on_card(card: &Card) -> Vec<(usize, &'static str, Arc<crate::card::Condition>)> {
     let mut found = Vec::new();
     for (ability_idx, ar) in card.abilities.iter().enumerate() {
@@ -2152,6 +2212,7 @@ fn conditions_on_card(card: &Card) -> Vec<(usize, &'static str, Arc<crate::card:
 }
 
 /// Read-only Quackle/Stockfish-style `v15` move evaluation for the current position.
+#[cfg(feature = "server_debug")]
 async fn bot_eval(data: web::Data<AppState>, http_req: actix_web::HttpRequest) -> impl Responder {
     let gs_arc = resolve_game_state_arc(&data, &http_req);
     let gs_clone = {
@@ -2175,6 +2236,7 @@ async fn bot_review_clear(data: web::Data<AppState>) -> impl Responder {
     HttpResponse::Ok().json(serde_json::json!({ "ok": true }))
 }
 
+#[cfg(feature = "server_debug")]
 async fn debug_conditions(data: web::Data<AppState>) -> impl Responder {
     let game_state = lock_state!(data.game_state, read);
     let mut results = Vec::new();

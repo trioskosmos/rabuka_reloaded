@@ -11,10 +11,14 @@ use crate::game_setup::{self, Action, ActionType};
 use crate::game_state::{GameResult, GameState, Phase};
 use crate::turn::TurnEngine;
 
+use crate::bot::determinization::DeterminizationSampler;
+use crate::card::CardType;
+use crate::core::constants::CountCast;
+use crate::rng::Lcg;
+
 use super::encoding::ActionEncoding;
 use super::neural::PolicyNet;
 use super::observation::PublicObservation;
-use super::v7_ismcts;
 
 /// S7 gate: pooled rollout clones (`take_pooled_raw` — full-value
 /// clone reusing pooled allocations, NO bookkeeping clearing, so
@@ -140,16 +144,116 @@ fn splitmix64(mut z: u64) -> u64 {
     x ^ (x >> 31)
 }
 
+/// SplitMix64 finalizer: a bijection on 64 bits with good avalanche, so
+/// adjacent `(action, world, sim)` triples land far apart in seed space.
+/// (Transplanted from `v7_ismcts` in B2; only `sample_world` survives there.)
+fn mix64(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+/// Own deck list as card numbers — the fair prior for the opponent's hidden
+/// cards. Everything here comes from our own visible zones.
+fn own_visible_pool(gs: &GameState, me: u8) -> Vec<String> {
+    let p = gs.seat_player(me);
+    p.hand
+        .cards
+        .iter()
+        .chain(p.stage.stage.iter())
+        .chain(p.stage.under_cards.iter().flatten())
+        .chain(p.waitroom.cards.iter())
+        .chain(p.success_live_card_zone.cards.iter())
+        .chain(p.live_card_zone.cards.iter())
+        .chain(p.main_deck.cards.iter())
+        .filter_map(|&cid| gs.card_database.get_card(cid))
+        .filter(|card| card.card_type != CardType::Energy)
+        .map(|card| card.card_no.to_string())
+        .collect()
+}
+
+/// One determinized world: the true state with our deck order shuffled and
+/// the opponent's hidden zones replaced by a fair sample.
+/// (Transplanted from `v7_ismcts::sample_world` in B2; the `Config` narrowed
+/// to its only used field, `own_pool`.)
+fn sample_world(gs: &GameState, me: u8, own_pool: bool, index: usize) -> GameState {
+    let pool = if own_pool {
+        own_visible_pool(gs, me)
+    } else {
+        Vec::new()
+    };
+    // The sampler's shuffles run on the engine's thread-local RNG, so pin it
+    // per world: a world must not depend on how many rollouts ran before it.
+    crate::rng::seed(
+        (mix64(0x51A7_0000_0000_0000 ^ index.u64_count())).u32_count(),
+    );
+    let observation = PublicObservation::from_state(gs, me);
+    let sampler = DeterminizationSampler::with_policy(
+        crate::Arc::clone(&gs.card_database),
+        &[],
+        if own_pool { Some(&pool[..]) } else { None },
+    );
+    let sampled = sampler.sample(&observation);
+    let sampled_opp = sampled.seat_player(1 - me);
+
+    let mut sim = gs.clone();
+    let (own, opp) = if me == 0 {
+        (&mut sim.player1, &mut sim.player2)
+    } else {
+        (&mut sim.player2, &mut sim.player1)
+    };
+    let mut deck_rng = Lcg::new(mix64(0xDE0C_0000_0000_0000 ^ index as u64));
+    for i in (1..own.main_deck.cards.len()).rev() {
+        own.main_deck.cards.swap(i, deck_rng.range(i + 1));
+    }
+    for i in (1..own.energy_deck.cards.len()).rev() {
+        own.energy_deck.cards.swap(i, deck_rng.range(i + 1));
+    }
+
+    // Preserve the true zone SIZES (deck and hand counts are public) and
+    // resample only their contents.
+    let hand_size = opp.hand.cards.len();
+    let deck_size = opp.main_deck.cards.len();
+    let energy_size = opp.energy_deck.cards.len();
+    opp.hand.cards = sampled_opp.hand.cards.clone();
+    opp.main_deck.cards = sampled_opp.main_deck.cards.clone();
+    opp.energy_deck.cards = sampled_opp.energy_deck.cards.clone();
+    opp.hand.cards.resize(hand_size, -1);
+    opp.main_deck.cards.resize(deck_size, -1);
+    opp.energy_deck.cards.resize(energy_size, -1);
+
+    // A committed live-card zone is public and survives verbatim; an unset
+    // one is genuinely unknown, so it takes the sample.
+    if matches!(
+        gs.current_phase,
+        Phase::Main | Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker
+    ) {
+        let zone_size = opp.live_card_zone.cards.len();
+        if zone_size > 0 {
+            let mut zone = sampled_opp.live_card_zone.cards.clone();
+            zone.resize(zone_size, -1);
+            opp.live_card_zone.cards = zone;
+        }
+    }
+    // Before the opponent has performed, the resolution of their last live is
+    // not ours to see.
+    if !gs.opponent_has_performed(me as usize) {
+        opp.last_resolution_cards.clear();
+    }
+    sim
+}
+
 /// Sample a determinized world and repair any face-down `opp.live_card_zone`
-/// slots that `v7_ismcts::sample_world` wiped to `-1` (when the opponent
+/// slots that `sample_world` wiped to `-1` (when the opponent
 /// committed face-down lives before performance).
 fn sample_clean_world(
     gs: &GameState,
     me: u8,
-    ismcts_cfg: &v7_ismcts::Config,
+    own_pool: bool,
     world_idx: usize,
 ) -> GameState {
-    let mut ws = v7_ismcts::sample_world(gs, me, ismcts_cfg, world_idx);
+    let mut ws = sample_world(gs, me, own_pool, world_idx);
     let db = crate::Arc::clone(&ws.card_database);
     let opp = if me == 0 {
         &mut ws.player2
@@ -623,14 +727,12 @@ fn search_live_card_set(
     }
 
     let w_eval = (cfg.worlds * 2).clamp(4, 8);
-    let mut ismcts_cfg = v7_ismcts::Config::from_env();
-    ismcts_cfg.own_pool = cfg.own_pool;
 
     let mut worlds = Vec::with_capacity(w_eval);
     let mut world_rng_seeds = Vec::with_capacity(w_eval);
     for w in 0..w_eval {
         let w_mix = splitmix64(seed ^ (w as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        worlds.push(sample_clean_world(gs, me, &ismcts_cfg, w_mix as usize));
+        worlds.push(sample_clean_world(gs, me, cfg.own_pool, w_mix as usize));
         let r_seed = ((splitmix64(w_mix ^ 0xA5A5_5A5A_1234_5678) % u64::from(u32::MAX)) as u32) + 1;
         world_rng_seeds.push(r_seed);
     }
@@ -816,15 +918,13 @@ pub fn search_decision(
 
     let w_count = cfg.worlds.max(1);
     let pooled = neural_pool_enabled();
-    let mut ismcts_cfg = v7_ismcts::Config::from_env();
-    ismcts_cfg.own_pool = cfg.own_pool;
 
     let mut worlds = Vec::with_capacity(w_count);
     let mut trees = Vec::with_capacity(w_count);
     let mut world_rng_seeds = Vec::with_capacity(w_count);
     for w in 0..w_count {
         let w_mix = splitmix64(seed ^ (w as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        let ws = sample_clean_world(gs, me, &ismcts_cfg, w_mix as usize);
+        let ws = sample_clean_world(gs, me, cfg.own_pool, w_mix as usize);
         let r_seed = ((splitmix64(w_mix ^ 0xA5A5_5A5A_1234_5678) % u64::from(u32::MAX)) as u32) + 1;
         world_rng_seeds.push(r_seed);
         worlds.push(ws);

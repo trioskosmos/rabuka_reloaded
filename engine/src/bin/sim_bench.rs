@@ -25,7 +25,7 @@
 //! `RABUKA_ALLOC_TRACK=1`, pass `--alloc`. Report prints after the timed loop.
 
 use rabuka_engine::bin_common::{classify_winner, GameOutcome};
-use rabuka_engine::bot::{registry::BotKind, strategy_v2, strategy_v3};
+use rabuka_engine::bot::registry::BotKind;
 use rabuka_engine::card::CardDatabase;
 use rabuka_engine::card_loader;
 use rabuka_engine::deck_builder::Deck;
@@ -239,7 +239,6 @@ struct GameSetup<'a> {
     engine_seed: u32,
     arena_seed: u64,
     policy: BotKind,
-    v2_policy: &'a strategy_v2::V2Policy,
 }
 
 fn run_game(
@@ -254,7 +253,6 @@ fn run_game(
         engine_seed,
         arena_seed,
         policy,
-        v2_policy,
     } = setup;
     rabuka_engine::rng::seed(engine_seed);
     let mut rng = Lcg(arena_seed);
@@ -268,21 +266,7 @@ fn run_game(
         "P2",
     );
 
-    // Archetype detection once per game (only read by v3+; cheap for v2).
-    let (plan_p1, plan_p2) = match policy {
-        BotKind::Random | BotKind::V1 | BotKind::V2 => (
-            policy_call(|| strategy_v3::V3Plan {
-                rush_archetype: false,
-            }),
-            policy_call(|| strategy_v3::V3Plan {
-                rush_archetype: false,
-            }),
-        ),
-        _ => (
-            policy_call(|| strategy_v3::V3Plan::detect(&gs, 0, db)),
-            policy_call(|| strategy_v3::V3Plan::detect(&gs, 1, db)),
-        ),
-    };
+    // B2: per-game V3Plan detection deleted with v3 (no surviving bot reads it).
 
     let mut trace = if record {
         Some(GameTrace {
@@ -418,13 +402,12 @@ fn run_game(
                 _ => actions[rng.range(actions.len())].clone(),
             }
         } else {
-            let plan = if me == 0 { &plan_p1 } else { &plan_p2 };
             match policy_route(&gs) {
                 PolicyRoute::Mulligan => policy_call(|| {
                     policy.choose_mulligan(&gs, &actions, &gs.card_database)
                 }),
                 PolicyRoute::LiveSet => policy_call(|| {
-                    policy.choose_live_set(&gs, &actions, &gs.card_database, v2_policy, plan)
+                    policy.choose_live_set(&gs, &actions, &gs.card_database)
                 }),
                 PolicyRoute::Action => {
                     if gs.current_phase == Phase::RockPaperScissors {
@@ -442,7 +425,7 @@ fn run_game(
                         }
                     } else {
                         policy_call(|| {
-                            policy.choose_action(&gs, &actions, me, v2_policy, plan)
+                            policy.choose_action(&gs, &actions, me)
                         })
                     }
                 }
@@ -632,7 +615,6 @@ fn run_sweep(
     repeat_tag: usize,
     trace_writer: &mut Option<TraceWriter>,
 ) -> Result<Vec<DeckRun>, String> {
-    let v2_policy = strategy_v2::V2Policy::default();
     let mut runs = Vec::with_capacity(deck_names.len());
     for name in deck_names {
         let (t1, t2) = load_templates(db, name)?;
@@ -678,7 +660,6 @@ fn run_sweep(
                         engine_seed,
                         arena_seed,
                         policy: opts.policy,
-                        v2_policy: &v2_policy,
                     },
                     g as usize,
                     trace_writer.is_some(),
@@ -727,7 +708,6 @@ fn run_sweep(
                         let db = &*db;
                         let t1 = &t1;
                         let t2 = &t2;
-                        let v2_policy = &v2_policy;
                         scope.spawn(move || {
                             let mut actions = 0u64;
                             let mut local_outcomes: BTreeMap<&'static str, u32> =
@@ -744,7 +724,6 @@ fn run_sweep(
                                         engine_seed,
                                         arena_seed,
                                         policy: opts.policy,
-                                        v2_policy,
                                     },
                                     g as usize,
                                     false,
@@ -796,7 +775,6 @@ fn run_sweep(
                         let db = &*db;
                         let t1 = &t1;
                         let t2 = &t2;
-                        let v2_policy = &v2_policy;
                         let deadline = t0;
                         scope.spawn(move || {
                             let mut actions = 0u64;
@@ -823,7 +801,6 @@ fn run_sweep(
                                         engine_seed,
                                         arena_seed,
                                         policy: opts.policy,
-                                        v2_policy,
                                     },
                                     g as usize,
                                     false,
@@ -990,7 +967,6 @@ fn real_main() -> Result<(), String> {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(10.0);
-        let v2w = strategy_v2::V2Policy::default();
         let w_t0 = Instant::now();
         let mut warmup_games = 0u32;
         let mut passes = 0u32;
@@ -1011,7 +987,6 @@ fn real_main() -> Result<(), String> {
                             engine_seed: es,
                             arena_seed: ps,
                             policy: opts.policy,
-                            v2_policy: &v2w,
                         },
                         0,
                         false,

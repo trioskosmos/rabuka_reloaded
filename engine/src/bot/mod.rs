@@ -1,6 +1,5 @@
 mod determinization;
 pub use determinization::DeterminizationSampler;
-pub mod conductor;
 pub mod encoding;
 pub mod evaluation;
 pub mod ismcts;
@@ -10,43 +9,22 @@ pub mod neural;
 #[cfg(not(feature = "3ds"))]
 pub mod neural_search;
 pub mod observation;
-pub mod rollout;
-pub mod strategy;
 pub mod strategy_common;
 pub mod v7_live;
-pub mod strategy_v2;
-pub mod strategy_v3;
-pub mod strategy_v4;
-pub mod strategy_v5;
-pub mod strategy_v6;
 pub mod strategy_v7;
 mod v7_main;
-pub mod v7_ismcts;
 pub mod strategy_v8;
 pub mod v8_live;
-mod v8_main;
 pub mod v8_model;
-pub mod v10_live_solver;
 pub mod solver;
 pub mod strategy_azalea;
-pub mod search_bot;
 pub mod registry;
 pub use registry::BotKind;
 pub use ismcts::search;
 pub use ismcts::search_1ply;
 pub use neural::PolicyNet;
 pub use observation::PublicObservation;
-pub use strategy::{choose_action_heuristic, choose_live_set_action, evaluate_state, StrategyWeights};
-pub use strategy_v2::{
-    choose_action_heuristic_v2, choose_live_set_action_v2, choose_mulligan_action_v2, V2Policy,
-};
-pub use strategy_v3::{
-    analyze_hand, choose_action_heuristic_v3, choose_live_set_action_v3,
-    choose_mulligan_action_v3, evaluate_state_v3, V3Plan,
-};
-pub use strategy_v4::{choose_action_v4, choose_live_set_v4, choose_mulligan_v4, choose_action as choose_action_v4_alias, choose_live_set as choose_live_set_v4_alias, choose_mulligan as choose_mulligan_v4_alias};
-pub use strategy_v5::{choose_action_v5, choose_live_set_v5, choose_mulligan_v5, choose_action as choose_action_v5_alias, choose_live_set as choose_live_set_v5_alias, choose_mulligan as choose_mulligan_v5_alias};
-pub use strategy_v6::{choose_action_v6, choose_live_set_v6, choose_mulligan_v6, choose_action as choose_action_v6_alias, choose_live_set as choose_live_set_v6_alias, choose_mulligan as choose_mulligan_v6_alias};
+pub use evaluation::{choose_action_heuristic, choose_live_set_action, evaluate_state, StrategyWeights};
 pub use strategy_v7::{choose_action_v7, choose_live_set_v7, choose_mulligan_v7, choose_action as choose_action_v7_alias, choose_live_set as choose_live_set_v7_alias, choose_mulligan as choose_mulligan_v7_alias};
 pub use strategy_v8::{choose_action as choose_action_v8, choose_live_set as choose_live_set_v8, choose_mulligan as choose_mulligan_v8, score_actions_v8};
 pub use strategy_azalea::{choose_action as choose_action_azalea, choose_live_set as choose_live_set_azalea, choose_mulligan as choose_mulligan_azalea};

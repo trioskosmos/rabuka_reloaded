@@ -411,7 +411,7 @@ impl JunkCtx {
 
         let use_check_keep =
             variant::env_once!(bool, std::env::var("V14_CHECK_KEEP").as_deref() != Ok("0"));
-        let (blades, density) = crate::bot::strategy_v4::flip_stats(gs, me, db);
+        let (blades, density) = crate::bot::strategy_common::flip_stats(gs, me, db);
         let best_need = if use_check_keep {
             p.hand
                 .cards
@@ -597,7 +597,7 @@ fn select_optimal_junk(
 
     let use_check_keep = variant::env_once!(bool, std::env::var("V14_CHECK_KEEP").as_deref() != Ok("0"));
     let board_hearts = v8_model::board_pool(gs, me, db);
-    let (blades, density) = crate::bot::strategy_v4::flip_stats(gs, me, db);
+    let (blades, density) = crate::bot::strategy_common::flip_stats(gs, me, db);
     let best_need = if use_check_keep {
         p.hand
             .cards

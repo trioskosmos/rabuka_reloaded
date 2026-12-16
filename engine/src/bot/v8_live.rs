@@ -177,7 +177,7 @@ struct HandContext {
 fn hand_context(gs: &GameState, me: u8, db: &CardDatabase) -> HandContext {
     let p = gs.seat_player(me);
     let board = v8_model::board_supply(gs, me, db);
-    let (blades, density) = super::strategy_v4::flip_stats(gs, me, db);
+    let (blades, density) = super::strategy_common::flip_stats(gs, me, db);
     let best_need = p
         .hand
         .cards
@@ -1126,10 +1126,10 @@ fn enumerate_candidates(
             continue;
         }
         // The board the check is resolved against, and the blade count that draws
-        // from the deck. With the projection off this is the board as it stands
-        // at set time; with it on, it is the board after every live-start
-        // ability has fired and been answered.
-        let projected = project_live_start(gs, me, db, &chosen);
+        // from the deck: the board as it stands at set time. (B2: the env-gated
+        // live-start projection is deleted with v8_main; off by default and
+        // measured bit-identical when on.)
+        let projected: Option<(Pool, i32)> = None;
 // Only the POOLS are consumed downstream: `zone_ordered_pass_probability`
         // prices the check, and the projected board/blades reach it through the
         // pools `build_with_draws` was sampled with. Returning them as well
@@ -1451,133 +1451,6 @@ fn joint_success_value(dist: &[f64; 4], our_success: usize, opp_success: usize) 
     weight * value
 }
 
-/// `V8_LIVE_START_PROJECTION=1`: price the check against the board the
-/// live-start abilities will actually produce, rather than the board that
-/// exists when the zone is set.
-///
-/// ## What is wrong without it, from the deck's own cards
-///
-/// Every live in `5CP3Z idou` is ライブ開始時, and the four do large, different
-/// things:
-///
-/// - `Aspire` `PL!SP-sd2-025-sd2` x4 — +1 blade to every Liella member that
-///   moved this turn. Up to ~5 blades against an 11-heart requirement.
-/// - `MIRACLE NEW STORY` `PL!SP-bp5-024-l` x1 — +1 heart of a chosen colour to
-///   every member that moved this turn. Up to 5 hearts against a **15-heart**
-///   requirement: a third of what the check needs, and the deck's finisher.
-/// - `Special Color` `PL!SP-bp4-025-l` x4 — centre Liella members' printed
-///   blade count becomes 3.
-/// - `始まりは君の空` `PL!SP-sd2-023-sd2` x3 — at 2+ successes rewrites its own
-///   requirement to 12 hearts; the FAQ confirms the trigger cannot be declined.
-///
-/// The live set prices a life against the board as it stands at set time, so
-/// MIRACLE reads as a 15-heart card the board cannot reach — which is why a card
-/// the deck runs as its win condition is treated as uncashable.
-///
-/// ## This is not the idea §0.2 refuted
-///
-/// That refutation was "`lscand == lcand` on every line, so presence has no
-/// contrast". Presence is the wrong discriminator. The contrast is **how much
-/// this ability adds to this board**, and the four above differ by an order of
-/// magnitude and act on different quantities — blades, hearts, centre blades,
-/// and its own requirement. No null in the log bears on that question.
-///
-/// ## Generic, not a four-card table
-///
-/// It runs the engine. Clone at set time, commit the candidate, fire
-/// `TurnEngine::trigger_live_start_abilities`, then answer whatever it asks
-/// using **the bot's own `evaluate_actions`** — so MIRACLE's colour choice and
-/// `澁谷かのん`'s formation change are resolved by the policy that would resolve
-/// them in a real game, and a card this file has never seen still projects.
-/// Hard-coding the four IDs would be fragile and would misdescribe what the
-/// code knows.
-///
-/// `RngGuard` is mandatory: the engine draws while resolving, and a policy call
-/// that perturbs the game RNG is a policy call that changes the game.
-fn project_live_start(
-    gs: &GameState,
-    me: u8,
-    db: &CardDatabase,
-    lives: &[&Life],
-) -> Option<(Pool, i32)> {
-    if std::env::var_os("V8_LIVE_START_PROJECTION").is_none() || lives.is_empty() {
-        return None;
-    }
-    let _guard = v8_model::RngGuard::new();
-    let mut sim = gs.clone();
-    let me_id = sim.seat_player(me).id.clone();
-    for life in lives {
-        // `Life` carries a hand SLOT, not a card id.
-        if let Some(&cid) = sim.seat_player(me).hand.cards.get(life.index) {
-            sim.seat_player_mut(me).live_card_zone.add_card(cid);
-        }
-    }
-let queued_before = sim.ability_queue_len();
-    crate::turn::TurnEngine::trigger_live_start_abilities(&mut sim, &me_id);
-    let queued = sim.ability_queue_len().saturating_sub(queued_before);
-    // The scan only ENQUEUES. The real engine resolves the queue immediately
-    // after it — `phases.rs` calls `process_pending_auto_abilities` on the very
-    // next statement after both players' scans — and without this line the entry
-    // sits at `PayingCost`, `has_pending_choice()` is false, the answer loop
-    // below breaks on iteration 0, and the "projection" returns the untouched
-    // set-time board. That is the whole reason the switch measured
-    // bit-identically: it was firing and throwing the result away.
-    sim.process_pending_auto_abilities(&me_id);
-    // Bounded, and a projection that cannot converge degrades to "no
-    // projection" rather than hanging a turn.
-    for _ in 0..8 {
-        if !sim.has_pending_choice() {
-            break;
-        }
-        let actions = crate::game_setup::generate_possible_actions(&sim);
-        if actions.is_empty() {
-            break;
-        }
-        // `evaluate_actions` pushes one score per input action in order, so the
-        // two zip; `ActionScore` has no index of its own. A rejected action scores
-        // `NEG_INFINITY` (`ActionScore::rejected`), so it can never win this
-        // comparison and needs no separate filter.
-        //
-        // `max_by` on a `zip` gets each element by reference, so the closure
-        // takes TWO arguments — each a `&(&ActionScore, &Action)` — not one
-        // destructured pair.
-        let scores = super::v8_main::evaluate_actions(&sim, &actions, me);
-        let best = scores
-            .iter()
-            .zip(actions.iter())
-            .max_by(|(a, _), (b, _)| {
-                a.value
-                    .partial_cmp(&b.value)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .map(|(_, action)| action);
-        let Some(action) = best else { break };
-        if crate::game_setup::execute_action(&mut sim, action).is_err() {
-            break;
-        }
-crate::game_setup::settle_auto(&mut sim);
-    }
-    let board = v8_model::board_pool(&sim, me, db);
-    let blades = v8_model::active_blades(&sim, me, db);
-    // The two discriminating measurements §13.1 could not make. A projection
-    // that queues nothing and a projection that queues abilities which all
-    // resolve to zero produce the same bit-identical result, so "no effect" is
-    // ambiguous until the queue depth and the blade delta are visible.
-    if std::env::var_os("V8_LSP_DIAG").is_some() {
-        let (base_board, base_blades) =
-            (v8_model::board_pool(gs, me, db), v8_model::active_blades(gs, me, db));
-        eprintln!(
-            "LSPDIAG lives={} queued={} blades {}->{} board {:?}->{:?}",
-            lives.len(),
-            queued,
-            base_blades,
-            blades,
-            base_board,
-            board
-        );
-    }
-    Some((board, blades))
-}
 
 /// `V8_LATE_BAND=<turn>`: the first turn on which a band-crossing pair is
 /// allowed. **Default 5**; `V8_LATE_BAND=0` restores the single-card width, and
@@ -1772,7 +1645,7 @@ pub(crate) fn score_candidates(
              need={} boardcovers={} deck={} lcand={} lscand={} lschosen={}",
             gs.turn_number,
             me,
-            super::strategy_v4::flip_stats(gs, me, db).0,
+            super::strategy_common::flip_stats(gs, me, db).0,
             chosen.map(|c| c.lives.len()).unwrap_or(0),
             chosen.map(|c| c.outcome.p_place).unwrap_or(0.0),
             chosen.map(|c| c.outcome.p_pass).unwrap_or(0.0),

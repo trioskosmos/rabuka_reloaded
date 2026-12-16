@@ -27,7 +27,7 @@ pub mod analyze;
 pub mod belief;
 pub mod choice_eval;
 pub mod deck_profile;
-pub mod journal;
+pub mod exact_pass;
 pub mod live_game;
 pub mod live_solver;
 pub mod macro_dp;
@@ -47,14 +47,6 @@ pub fn choose_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
     choose_action_with(gs, actions, me, main_dag::NextTurnEval::BoardProxy)
 }
 
-/// `v14`: unified zero-`v8_live` solver across Main (`main_dag` + `choice_eval`)
-/// and Live (`live_game`), evaluating all end-of-Main leaves with
-/// `live_game::evaluate_live_phase_value_v14`.
-pub fn choose_action_v14(gs: &GameState, actions: &[Action], me: u8) -> Action {
-    let _v14_guard = main_dag::V14LiveGuard::enter();
-    choose_action_with(gs, actions, me, main_dag::NextTurnEval::BoardProxy)
-}
-
 /// `v15`: `v14` with the 2-turn Main-phase lookahead rerank removed.
 ///
 /// The rerank was priced as `val1 + w * next_v` — a win-probability-scale value
@@ -71,24 +63,9 @@ pub fn choose_action_v15(gs: &GameState, actions: &[Action], me: u8) -> Action {
     choose_action_with(gs, actions, me, main_dag::NextTurnEval::BoardProxy)
 }
 
-/// `v16` (ABLATION, measured negative — §4.7): `v15` plus a policy-consistent
-/// T+1 continuation value. The next turn is rolled with the same DAG value
-/// function as the current decision instead of the greedy stat-ranked playout,
-/// so `next_v` is conditional on the root action's board rather than
-/// re-optimised away. Uses v15's difference form so the board-score level
-/// cannot reorder; only the root-conditional T+1 difference can.
-/// −2.75 pp over 1,200 games and ~6× slower. `V15_LA_MODE=2` reproduces `v15`.
-pub fn choose_action_v16(gs: &GameState, actions: &[Action], me: u8) -> Action {
-    let _v16_guard = main_dag::V16LiveGuard::enter();
-    choose_action_with(gs, actions, me, main_dag::NextTurnEval::BoardProxy)
-}
-
-/// `v13`: `v11` with the 2-turn lookahead's next-turn value replaced by the
-/// exact `live_solver` end-of-Main leaf (real next-turn pass probability and
-/// yell-score EV) instead of the scalar board proxy.
-pub fn choose_action_exact(gs: &GameState, actions: &[Action], me: u8) -> Action {
-    choose_action_with(gs, actions, me, main_dag::NextTurnEval::ExactLive)
-}
+// B2: `choose_action_v14`, `choose_action_v16`, `choose_action_exact` (the
+// v14/v16/v13 seats) deleted with their BotKinds; `NextTurnEval::ExactLive`
+// remains for solver-internal ablation paths.
 
 fn choose_action_with(
     gs: &GameState,

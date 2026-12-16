@@ -46,7 +46,7 @@
 //! win probability, and NOT comparable across bots.
 
 use rabuka_engine::bin_common::{execute_and_settle, fresh_database, load_deck};
-use rabuka_engine::bot::{registry::BotKind, strategy_v2, strategy_v3, strategy_v6, strategy_v7,
+use rabuka_engine::bot::{registry::BotKind, strategy_v7,
     strategy_v8};
 use rabuka_engine::card::CardDatabase;
 use rabuka_engine::game_setup::{self, Action, ActionType};
@@ -147,8 +147,7 @@ fn policy_call<T>(call: impl FnOnce() -> T) -> T {
 
 fn score_fn(kind: BotKind) -> Option<ScoreFn> {
     match kind {
-        BotKind::V6 => Some(strategy_v6::score_actions as ScoreFn),
-        BotKind::V7 | BotKind::V7Plain | BotKind::V7Rollout => {
+        BotKind::V7 | BotKind::V7Plain => {
             Some(strategy_v7::score_actions as ScoreFn)
         }
         BotKind::V8 => Some(strategy_v8::score_actions_v8 as ScoreFn),
@@ -286,8 +285,6 @@ fn choose(
     gs: &GameState,
     actions: &[Action],
     kind: BotKind,
-    v2: &strategy_v2::V2Policy,
-    plan: &strategy_v3::V3Plan,
     rng: &mut Lcg,
 ) -> Action {
     // These three phases are turn-STRUCTURE, not tactical decisions, and
@@ -321,12 +318,12 @@ fn choose(
         Route::Mulligan => policy_call(|| kind.choose_mulligan(gs, actions, &gs.card_database)),
         Route::LiveSet if kind == BotKind::Random => actions[rng.range(actions.len())].clone(),
         Route::LiveSet => {
-            policy_call(|| kind.choose_live_set(gs, actions, &gs.card_database, v2, plan))
+            policy_call(|| kind.choose_live_set(gs, actions, &gs.card_database))
         }
         Route::Action if kind == BotKind::Random => actions[rng.range(actions.len())].clone(),
         Route::Action => {
             let me = seat_index(gs, decision_player(gs));
-            policy_call(|| kind.choose_action(gs, actions, me, v2, plan))
+            policy_call(|| kind.choose_action(gs, actions, me))
         }
     }
 }
@@ -360,7 +357,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut gs = rabuka_engine::bin_common::deal_default_game(&db, &t1, &t2);
     rabuka_engine::rng::seed(options.seed as u32);
     let mut rng = Lcg::new(options.seed ^ 0x9E37_79B9_7F4A_7C15);
-    let v2 = strategy_v2::V2Policy::default();
     let kinds = [options.p1, options.p2];
 
     let mut decisions: Vec<Value> = Vec::new();
@@ -369,10 +365,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut seen_log = 0usize;
     let mut stuck = 0u32;
     let mut last_key = String::new();
-    let plans = [
-        policy_call(|| strategy_v3::V3Plan::detect(&gs, 0, &gs.card_database)),
-        policy_call(|| strategy_v3::V3Plan::detect(&gs, 1, &gs.card_database)),
-    ];
     let mut winner = "draw";
 
     // Generous: a turn is several decisions, and the project's health metric is
@@ -427,11 +419,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let me = seat_index(&gs, decision_player(&gs));
         let kind = kinds[me as usize];
-        // Plans are per-GAME, computed right after the deal, exactly as the
-        // arena does. A plan is a snapshot of the opening intent; recomputing
-        // it every decision is a different policy, not a fresher one.
-        let plan = &plans[me as usize];
-
         let current_route = route(&gs);
         let scorer = options
             .score_as
@@ -459,7 +446,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             })
         });
 
-        let chosen = choose(&gs, &actions, kind, &v2, plan, &mut rng);
+        let chosen = choose(&gs, &actions, kind, &mut rng);
         let chosen_value = serde_json::to_value(&chosen).ok();
         let chosen_index = chosen_value
             .as_ref()

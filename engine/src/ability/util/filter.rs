@@ -644,7 +644,9 @@ impl<'a> CardFilter<'a> {
             groups: group_names.map(Vec::as_slice),
             cost_limit: effect.cost_limit_any(),
             cost_operator,
-            cost_values: None,
+            // C3 (POST_TECH_DEBT): was hardcoded None; wire the effect's own
+            // discrete cost set (corpus carries none today, matches() checks it).
+            cost_values: effect.cost_values_any(),
             cost_limit_min: effect.cost_limit_min_any(),
             cost_limit_max: effect.cost_limit_max_any(),
             cost_total: effect.cost_total_any(),

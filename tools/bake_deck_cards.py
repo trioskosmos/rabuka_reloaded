@@ -167,7 +167,21 @@ def encode_index_table(deck_indices: list[list[int]]) -> bytes:
     return header + offset_bytes + data
 
 
+def _write_if_changed(path, data: bytes) -> None:
+    """Write only when bytes differ (byte-exact compare preserves LF)."""
+    try:
+        if path.exists() and path.read_bytes() == data:
+            return
+    except OSError:
+        pass
+    path.write_bytes(data)
+
+
 def main() -> None:
+    # --engine-only: write just the engine outputs (deck_indices.bin +
+    # decks_cards_gen.rs). CI's engine job needs only those; the seven
+    # platform decks_baked.rs writes are for the platform builds.
+    engine_only = "--engine-only" in sys.argv
     cards_dict = json.loads((REPO / "cards" / "cards.json").read_text(encoding="utf-8"))
     order = canonical_blob_order(cards_dict)
     if len(order) > 0xFFFF:
@@ -214,7 +228,7 @@ def main() -> None:
     bins_dir = REPO / "engine" / "baked"
     bins_dir.mkdir(parents=True, exist_ok=True)
     out_bin = bins_dir / "deck_indices.bin"
-    out_bin.write_bytes(table)
+    _write_if_changed(out_bin, table)
     print(f"wrote {out_bin} ({len(table)} bytes)")
 
     src = [
@@ -246,8 +260,12 @@ def main() -> None:
         "",
     ]
     out_rs = REPO / "engine" / "src" / "decks_cards_gen.rs"
-    out_rs.write_text("\n".join(src), encoding="utf-8")
+    _write_if_changed(out_rs, ("\n".join(src)).encode("utf-8"))
     print(f"wrote {out_rs}")
+
+    if engine_only:
+        print("--engine-only: skipping platform decks_baked.rs writes")
+        return
 
     # ---- decks_baked.rs for every platform crate ----
     # Same glob and same sort order as the table above, so menu index i always
@@ -280,11 +298,26 @@ pub const DECKS: &[DeckInfo] = &[
             + ",\n        ],\n    },"
         )
     baked_rs = template.format(entries="\n".join(entries))
-    for crate in ("cdi", "ds", "gba", "genesis", "jaguar", "ps1", "wasm"):
+    # B3: ONE canonical copy; platform crates include! it via a shim
+    # (platforms/<crate>/src/decks_baked.rs). Former per-crate copies
+    # (7 byte-identical files) and the stub ports cdi/genesis/ps1 are gone.
+    shared = REPO / "platforms" / "shared" / "decks_baked.rs"
+    shared.parent.mkdir(parents=True, exist_ok=True)
+    shared.write_text(baked_rs, encoding="utf-8")
+    print(f"wrote {shared}")
+    shim = (
+        "// Canonical deck table lives in platforms/shared/decks_baked.rs\n"
+        "// (B3 centralisation); regenerate via tools/bake_deck_cards.py.\n"
+        'include!("../../shared/decks_baked.rs");\n'
+    )
+    for crate in ("ds", "gba", "jaguar"):
         p = REPO / "platforms" / crate / "src" / "decks_baked.rs"
-        if p.parent.exists():
-            p.write_text(baked_rs, encoding="utf-8")
-            print(f"wrote {p}")
+        if p.parent.exists() and (
+            not p.exists()
+            or "platforms/shared" not in p.read_text(encoding="utf-8", errors="ignore")
+        ):
+            p.write_text(shim, encoding="utf-8")
+            print(f"wrote shim {p}")
 
 
 if __name__ == "__main__":

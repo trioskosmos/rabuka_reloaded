@@ -88,19 +88,17 @@ pub(crate) fn ai_pick_action_bot(
         }
     }
     let checkpoint = rng::checkpoint();
-    let v2_policy = crate::bot::strategy_v2::V2Policy::default();
-    let plan = crate::bot::strategy_v3::V3Plan::detect(gs, me, &gs.card_database);
     let action = if gs.has_pending_choice() {
-        kind.choose_action(gs, acts, me, &v2_policy, &plan)
+        kind.choose_action(gs, acts, me)
     } else {
         match gs.current_phase {
             Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker => {
                 kind.choose_mulligan(gs, acts, &gs.card_database)
             }
             Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => {
-                kind.choose_live_set(gs, acts, &gs.card_database, &v2_policy, &plan)
+                kind.choose_live_set(gs, acts, &gs.card_database)
             }
-            _ => kind.choose_action(gs, acts, me, &v2_policy, &plan),
+            _ => kind.choose_action(gs, acts, me),
         }
     };
     rng::restore(checkpoint);

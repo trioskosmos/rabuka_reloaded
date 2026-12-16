@@ -266,3 +266,390 @@ pub fn emit_mulligan(gs: &GameState, actions: &[Action], discard: &[usize]) -> A
         .cloned()
         .unwrap_or_else(|| empty_action_fallback("mulligan", ActionType::SkipMulligan))
 }
+
+// ── Transplanted from strategy_v4/v5 in B2 (dead generations deleted;
+// v7 + observation still consume these helpers) ─────────────────────────
+
+/// Active blades and own-deck blade-heart density (fair info). Yell hits are
+/// a BINOMIAL draw, not a guarantee — portfolio sizing must budget variance.
+pub(crate) fn flip_stats(gs: &GameState, me_player: u8, db: &CardDatabase) -> (i32, f64) {
+    let p = if me_player == 0 { &gs.player1 } else { &gs.player2 };
+    let mut blades = 0i32;
+    for &cid in p.stage.stage.iter() {
+        if cid < 0 {
+            continue;
+        }
+        let waiting = gs.mods.get_orientation_modifier(cid) == Some("wait");
+        if let Some(card) = db.get_card(cid) {
+            if !waiting {
+                blades += i32::from(card.blade);
+            }
+        }
+    }
+    let deck_len = p.main_deck.cards.len().max(1);
+    let density = p
+        .main_deck
+        .cards
+        .iter()
+        .filter(|&&cid| db.get_card(cid).is_some_and(|c| c.blade_heart.is_some()))
+        .count() as f64
+        / deck_len as f64;
+    (blades, density)
+}
+
+/// Per-Acc-index chance that ONE random deck flip yields a unit of each
+/// kind (own decklist = fair information). Index layout matches Acc.
+pub(crate) fn blade_unit_densities(
+    gs: &GameState,
+    me_player: u8,
+    db: &CardDatabase,
+) -> [f64; 11] {
+    let p = if me_player == 0 { &gs.player1 } else { &gs.player2 };
+    let deck_len = p.main_deck.cards.len().max(1) as f64;
+    let mut units = [0f64; 11];
+    for &cid in p.main_deck.cards.iter() {
+        if let Some(card) = db.get_card(cid) {
+            if let Some(bh) = &card.blade_heart {
+                for (color, v) in bh.hearts.iter() {
+                    units[hc_index(*color)] += *v as f64;
+                }
+            }
+        }
+    }
+    for u in units.iter_mut() {
+        *u /= deck_len;
+    }
+    units
+}
+
+/// Stage base hearts + expected yell hits granted PER COLOR.
+pub(crate) fn expected_flip_units(
+    gs: &GameState,
+    me_player: u8,
+    db: &CardDatabase,
+) -> [f64; 11] {
+    let (blades, _density) = flip_stats(gs, me_player, db);
+    expected_flip_units_with_blades(gs, me_player, db, blades)
+}
+
+/// [`expected_flip_units`] with the blade count supplied by the caller.
+pub(crate) fn expected_flip_units_with_blades(
+    gs: &GameState,
+    me_player: u8,
+    db: &CardDatabase,
+    blades: i32,
+) -> [f64; 11] {
+    let mut out = blade_unit_densities(gs, me_player, db);
+    for u in out.iter_mut() {
+        *u *= blades as f64;
+    }
+    out
+}
+
+/// Stage base hearts + expected yell hits granted per printed color.
+/// `confidence` scales the flip contribution: 1.0 = full mean (main-phase
+/// coverage metric), <1.0 = conservative for all-or-nothing portfolio
+/// decisions, since a portfolio sized exactly to the mean fails ~half the
+/// time (binomial variance around the hit count).
+pub(crate) fn heart_pool_inner(gs: &GameState, me_player: u8, db: &CardDatabase, confidence: f64) -> Acc {
+    let p = if me_player == 0 { &gs.player1 } else { &gs.player2 };
+    let mut acc: Acc = [0i16; 11];
+    for &cid in p.stage.stage.iter() {
+        if cid < 0 {
+            continue;
+        }
+        if let Some(card) = db.get_card(cid) {
+            if let Some(bh) = &card.base_heart {
+                acc_add(&mut acc, &bh.hearts);
+            }
+        }
+    }
+    // Expected yell hits, per printed color (Draw/Score icons don't feed checks).
+    let expected = expected_flip_units(gs, me_player, db);
+    for idx in (0..=7).chain(std::iter::once(10)) {
+        acc[idx] += narrow_hearts(crate::constants::score_to_i32(
+            (expected[idx] * confidence).floor(),
+        ));
+    }
+    acc
+}
+
+pub(crate) fn heart_pool(gs: &GameState, me_player: u8, db: &CardDatabase) -> Acc {
+    heart_pool_inner(gs, me_player, db, 1.0)
+}
+
+/// All heart colors in Acc-index order (matches `hc_index`).
+const ALL_COLORS: [HeartColor; 11] = [
+    HeartColor::Heart00,
+    HeartColor::Heart01,
+    HeartColor::Heart02,
+    HeartColor::Heart03,
+    HeartColor::Heart04,
+    HeartColor::Heart05,
+    HeartColor::Heart06,
+    HeartColor::BAll,
+    HeartColor::Draw,
+    HeartColor::Score,
+    HeartColor::All,
+];
+
+/// Buff hearts currently modifying my stage members (activation/constant
+/// effects, e.g. "until live end +1 heart"). These are PUBLIC engine state
+/// and genuinely feed the yell check, but every bot generation before v7
+/// read only printed `base_heart` and priced buff-granting abilities at ~0
+/// (or negative, when granting the buff waits a member and costs blades).
+pub(crate) fn stage_buff_hearts(gs: &GameState, me_player: u8) -> Acc {
+    let p = if me_player == 0 { &gs.player1 } else { &gs.player2 };
+    let mut acc: Acc = [0i16; 11];
+    for &cid in p.stage.stage.iter() {
+        if cid < 0 {
+            continue;
+        }
+        for (idx, color) in ALL_COLORS.iter().enumerate() {
+            // Draw/Score buffs never feed heart checks; skip them so the
+            // pool stays in heart units.
+            if idx == 8 || idx == 9 {
+                continue;
+            }
+            // The per-term modifier is an `i16` but a per-colour buff total
+            // accumulates across stage members, so the term is widened to
+            // `i32` and clamped back into the `i16` `Acc` element.
+            acc[idx] += narrow_hearts(i32::from(gs.mods.get_heart_modifier(cid, *color)));
+        }
+    }
+    acc
+}
+
+/// `heart_pool_inner` plus buff hearts (v7 accounting).
+pub(crate) fn heart_pool_buffed(
+    gs: &GameState,
+    me_player: u8,
+    db: &CardDatabase,
+    confidence: f64,
+) -> Acc {
+    let mut acc = heart_pool_inner(gs, me_player, db, confidence);
+    let buffs = stage_buff_hearts(gs, me_player);
+    for i in 0..11 {
+        acc[i] += buffs[i];
+    }
+    acc
+}
+
+/// Try allocating `need` from `pool`; returns None if impossible, else the
+/// remaining pool. Specific colors first, All/BAll cover deficits, grey
+/// bucket takes colorless + leftovers (rule 2.11.3).
+pub(crate) fn alloc(pool: &Acc, need: &Acc) -> Option<Acc> {
+    let mut p = *pool;
+    // `wildcard_used`/`take` stay `i32`: they accumulate the deficits over all
+    // six specific colors, so the terms widen out of the `i16` `Acc` and only
+    // clamp back in at the two `-=` sites below (both are `min`-bounded, so
+    // the result is always in range).
+    let mut wildcard_used = 0i32;
+    for c in 1..=6 {
+        let have = p[c];
+        let want = need[c];
+        if have >= want {
+            p[c] = have - want;
+        } else {
+            let deficit = want - have;
+            wildcard_used += i32::from(deficit);
+            if wildcard_used > i32::from(p[7]) + i32::from(p[10]) {
+                return None;
+            }
+            p[c] = 0;
+        }
+    }
+    let mut take = wildcard_used;
+    let b = take.min(i32::from(p[7]));
+    p[7] -= narrow_hearts(b);
+    take -= b;
+    p[10] -= narrow_hearts(take.min(i32::from(p[10])));
+    // Grey bucket: colorless + leftover specifics + remaining wildcards.
+    let mut grey = need[0];
+    let g0 = grey.min(p[0]);
+    p[0] -= g0;
+    grey -= g0;
+    for c in (1..=6).rev() {
+        if grey <= 0 {
+            break;
+        }
+        let t = grey.min(p[c]);
+        p[c] -= t;
+        grey -= t;
+    }
+    if grey > 0 {
+        let w = p[7] + p[10];
+        if grey > w {
+            return None;
+        }
+        let b2 = grey.min(p[7]);
+        p[7] -= b2;
+        p[10] -= grey - b2;
+    }
+    Some(p)
+}
+
+pub(crate) fn hand_lives(
+    p: &crate::player::Player,
+    db: &CardDatabase,
+) -> Vec<(usize, i16, Acc)> {
+    let mut out = Vec::new();
+    for (hand_index, &cid) in p.hand.cards.iter().enumerate() {
+        if let Some(card) = db.get_card(cid) {
+            if !matches!(card.card_type, crate::card::CardType::Live) {
+                continue;
+            }
+            let mut need: Acc = [0i16; 11];
+            if let Some(nh) = &card.need_heart {
+                acc_add(&mut need, &nh.hearts);
+            }
+            out.push((hand_index, cid, need));
+        }
+    }
+    out
+}
+
+/// How many Lives are in hand. (B2: re-export of the single definition in
+/// `v8_model`, as strategy_v4 did before its deletion.)
+pub(crate) use crate::bot::v8_model::lives_in_hand;
+
+/// P(Bin(n, p) >= k), exact for small n (blade counts stay ≤ ~20).
+pub(crate) fn binom_ge(n: i32, k: i32, p: f64) -> f64 {
+    if k <= 0 {
+        return 1.0;
+    }
+    if n <= 0 || k > n {
+        return 0.0;
+    }
+    if p >= 1.0 {
+        return 1.0;
+    }
+    if p <= 0.0 {
+        return 0.0;
+    }
+    let q = 1.0 - p;
+    // term_i = C(n,i) p^i q^(n-i)
+    let mut term = q.powi(n);
+    let mut prob = 0.0f64;
+    for i in 0..=n {
+        if i >= k {
+            prob += term;
+        }
+        if i == n || term < 1e-12 {
+            break;
+        }
+        term *= (n - i) as f64 / (i + 1) as f64 * (p / q);
+    }
+    prob.clamp(0.0, 1.0)
+}
+
+/// Opponent's achievable live score this turn, from their PUBLIC board
+/// (S2: median hearts ≁E2·score + 1..2). Own deck density proxies their
+/// flips — fair information only.
+pub(crate) fn estimate_opp_score(gs: &GameState, me: u8, db: &CardDatabase) -> i32 {
+    let (_, opp) = gs.seated_pair(me);
+    let mut pool = 0i32;
+    for &cid in opp.stage.stage.iter() {
+        if cid < 0 {
+            continue;
+        }
+        if let Some(c) = db.get_card(cid) {
+            if let Some(bh) = &c.base_heart {
+                pool += i32::from(bh.hearts.values_sum());
+            }
+        }
+    }
+    let (_, density) = flip_stats(gs, me, db);
+    let mut blades = 0i32;
+    for &cid in opp.stage.stage.iter() {
+        if cid < 0 {
+            continue;
+        }
+        let waiting = gs.mods.get_orientation_modifier(cid) == Some("wait");
+        if !waiting {
+            if let Some(c) = db.get_card(cid) {
+                blades += i32::from(c.blade);
+            }
+        }
+    }
+    pool += crate::constants::score_to_i32((blades as f64 * density).floor());
+    if pool < 3 {
+        0
+    } else {
+        ((pool - 1) / 2).min(12)
+    }
+}
+
+/// v4's curve mulligan (transplanted in B2): keep up to 3 lives, dump the
+/// most expensive members. v7's mulligan falls back to it when its own
+/// keep-set is empty.
+pub(crate) fn choose_mulligan_v4(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
+    let me = gs.active_player();
+    let mut discard: Vec<usize> = Vec::new();
+    let mut lives_seen = 0usize;
+    let mut members: Vec<(usize, u8)> = Vec::new();
+    for (hand_index, &cid) in me.hand.cards.iter().enumerate() {
+        let Some(card) = db.get_card(cid) else {
+            continue;
+        };
+        match card.card_type {
+            crate::card::CardType::Live => {
+                lives_seen += 1;
+                if lives_seen > 3 {
+                    discard.push(hand_index); // only 3 lives are usable per turn
+                }
+            }
+            crate::card::CardType::Member => members.push((hand_index, card.cost.unwrap_or(0))),
+            crate::card::CardType::Energy => {}
+        }
+    }
+    // Dump the most expensive members first (they're furthest from playable).
+    members.sort_by_key(|&(_, c)| std::cmp::Reverse(c));
+    for &(hi, _c) in &members {
+        if discard.len() >= 3 {
+            break;
+        }
+        if !discard.contains(&hi) {
+            discard.push(hi);
+        }
+    }
+
+    let selected: Vec<usize> = gs
+        .mulligan_selected_indices
+        .iter()
+        .map(|&i| usize::from(i))
+        .collect();
+    for &hi in &discard {
+        if !selected.contains(&hi) {
+            if let Some(a) = actions.iter().find(|a| {
+                a.action_type == ActionType::SelectMulligan
+                    && a.selected == Some(false)
+                    && a.parameters.as_ref().and_then(|p| p.card_index) == Some(hi)
+            }) {
+                return a.clone();
+            }
+        }
+    }
+    for &hi in &selected {
+        if !discard.contains(&hi) {
+            if let Some(a) = actions.iter().find(|a| {
+                a.action_type == ActionType::SelectMulligan
+                    && a.selected == Some(true)
+                    && a.parameters.as_ref().and_then(|p| p.card_index) == Some(hi)
+            }) {
+                return a.clone();
+            }
+        }
+    }
+    actions
+        .iter()
+        .find(|a| {
+            matches!(
+                a.action_type,
+                ActionType::ConfirmMulligan | ActionType::SkipMulligan
+            )
+        })
+        .or_else(|| actions.first())
+        .cloned()
+        .expect("mulligan actions non-empty")
+}

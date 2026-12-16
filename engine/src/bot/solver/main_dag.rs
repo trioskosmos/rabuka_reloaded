@@ -2636,101 +2636,6 @@ fn apply_lookahead(
     best_root_idx
 }
 
-/// S3 Milestone 1 gate: journaled in-place execution for
-/// `choose_main_action_fast`'s root loop replaces one pooled clone per
-/// root with checkpoint/rollback on a single owned state. Opt-in only
-/// (`RABUKA_AB_FAST_JOURNAL` set; `sim_bench --ab fast_journal`
-/// toggles it in-process via `runtime_flags`) until the interleaved
-/// A/B proves bit-identical games and a speed delta beyond noise.
-fn fast_journal_enabled() -> bool {
-    #[cfg(not(feature = "no_std"))]
-    {
-        crate::core::runtime_flags::ab_flag("fast_journal")
-            && std::env::var("RABUKA_AB_FAST_JOURNAL").is_ok()
-    }
-    #[cfg(feature = "no_std")]
-    {
-        false
-    }
-}
-
-/// Journaled twin of `choose_main_action_fast`'s root loop (S3
-/// Milestone 1): one owned `take_pooled_sim` state (the identical
-/// starting value the pooled path clones per root), checkpointed
-/// once; each root executes in place after a rollback to the mark.
-/// The RNG stream is never rewound — the pooled path advances one
-/// shared stream across roots in the same order, so draws stay
-/// bit-identical. A movement-log refusal (turn-crossing branch,
-/// D142 precondition) resyncs wholesale from `gs` and re-marks.
-#[allow(clippy::too_many_arguments)]
-fn fast_root_loop_journaled(
-    gs: &GameState,
-    actions: &[Action],
-    me: u8,
-    db: &CardDatabase,
-    root_keep: &[usize],
-    fast_nosim: bool,
-    rich_leaf: bool,
-    fast_res: bool,
-    best_idx: &mut usize,
-    best_val: &mut f64,
-) {
-    let mut owned = take_pooled_sim(gs);
-    let mut undo = super::journal::GameStateUndo::new();
-    let mut mark = {
-        let _t = crate::timer::Timer::start("fast_journal::checkpoint");
-        undo.checkpoint_all(&mut owned)
-    };
-    for &r_idx in root_keep {
-        if actions[r_idx].action_type == ActionType::Pass {
-            continue;
-        }
-        let rolled = {
-            let _t = crate::timer::Timer::start("fast_journal::rollback");
-            undo.rollback_all(&mut owned, mark)
-        };
-        if !rolled {
-            owned = take_pooled_sim(gs);
-            let _t = crate::timer::Timer::start("fast_journal::checkpoint");
-            mark = undo.checkpoint_all(&mut owned);
-        }
-        let _t = crate::timer::Timer::start("fast_main::journal_exec");
-        if crate::bin_common::execute_and_settle(&mut owned, &actions[r_idx]).is_err() {
-            continue;
-        }
-        settle_main_clone_fast(&mut owned, me);
-        let val = {
-            let _t = crate::timer::Timer::start("fast_main::eval");
-            let lv = if fast_nosim {
-                live_solver::evaluate_live_phase_value_fast_nosim(&owned, me, db)
-            } else {
-                live_solver::evaluate_live_phase_value_fast(&owned, me, db)
-            };
-            let bv = if rich_leaf {
-                rich_fast_board_score(&owned, me, db)
-            } else {
-                cheap_next_board_score(&owned, me, db)
-            };
-            let pr = if fast_res {
-                super::pair_residual::eval_pair_residual(&owned, me, db, lv, bv, 0.0)
-            } else {
-                0.0
-            };
-            bv + lv + pr
-        };
-        if val > *best_val + 1e-6 {
-            *best_val = val;
-            *best_idx = r_idx;
-        }
-    }
-    // End per-op recorders before the owned state returns to the pool
-    // (thread-local mods/zone recorders must not leak into the next branch).
-    crate::zones::end_zone_op_journal();
-    owned.mods.end_op_journal();
-    owned.ability_queue.end_op_journal();
-    recycle_sim(owned);
-}
-
 /// Fast 1-pass Main-phase action selector for inner rollout steps inside `v12`
 /// PIMC (Pass 1 only, no Pass 2/3, no 2-turn lookahead, fast board+1-live eval).
 pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Action {
@@ -2813,22 +2718,6 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
         } else {
             0.0
         };
-
-    if fast_journal_enabled() {
-        fast_root_loop_journaled(
-            gs,
-            actions,
-            me,
-            db,
-            &root_keep,
-            fast_nosim,
-            rich_leaf,
-            fast_res,
-            &mut best_idx,
-            &mut best_val,
-        );
-        return actions[best_idx].clone();
-    }
 
     for &r_idx in &root_keep {
         if actions[r_idx].action_type == ActionType::Pass {

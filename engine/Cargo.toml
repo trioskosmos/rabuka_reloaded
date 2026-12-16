@@ -150,6 +150,9 @@ json_path_test = ["serde_support"]
 serde_support = ["dep:serde", "dep:serde_json", "smallvec/serde", "hashbrown/serde"]
 # Optional server feature: enables the web server and async runtime
 server = ["actix-web", "actix-web-actors", "actix", "actix-cors", "actix-files", "tokio", "tokio-stream", "local-ip-address", "uuid", "bytes", "serde_support"]
+# E5 (POST_TECH_DEBT): debug/exec web endpoints (exec_code, debug_*, bot_eval).
+# OFF by default: routes answer 403 and handlers are not compiled into prod.
+server_debug = []
 # 3DS target: disables TLS-based RNG, uses xorshift64 seeded from svcGetSystemTick
 3ds = ["bytecode_abilities"]
 # Profiling: enables Timer-based instrumentation and bench/flamegraph tooling
@@ -317,18 +320,8 @@ test = false
 # Dev/debug tools  Edeclared explicitly with test = false so bare `cargo test`
 # doesn't build and run each one as an empty test harness.
 [[bin]]
-name = "bad_game_report"
-path = "src/bin/bad_game_report.rs"
-test = false
-
-[[bin]]
 name = "bot_arena"
 path = "src/bin/bot_arena.rs"
-test = false
-
-[[bin]]
-name = "calibrate"
-path = "src/bin/calibrate.rs"
 test = false
 
 # These two were previously auto-discovered from src/bin/  Ewithout explicit
@@ -336,11 +329,6 @@ test = false
 [[bin]]
 name = "describe_dump"
 path = "src/bin/describe_dump.rs"
-test = false
-
-[[bin]]
-name = "turn_replay"
-path = "src/bin/turn_replay.rs"
 test = false
 
 # The remaining auto-discovered src/bin/ targets. Each of these eight has

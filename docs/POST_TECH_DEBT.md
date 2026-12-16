@@ -1,0 +1,167 @@
+# Post-tech-debt programme — big bold ideas (2026-12-16)
+
+Successor to [TECH_DEBT.md](TECH_DEBT.md) (closed at D202). Census at
+adoption: `engine/src` 172,678 lines (bot 38,178), `engine/tests`
+~241k lines / 6,155 tests, `cards/ability_extraction/parser*.py`
+24,702 lines, `GameState` 142 pub fields
+(`engine/src/core/game_state/mod.rs:178`), `EffectFilter` 163 pub
+fields (`engine/src/core/card/effect.rs:390`).
+
+**User directive 2026-12-16:** item 1 (LLCG) is **exempt** — it is an
+experiment and stays. Everything else: do all of it, in the sequence
+below, each batch gated on the full suite (`cargo test --tests` from
+`engine/`, private `CARGO_TARGET_DIR`, per AGENTS.md).
+
+## Measured dead — do not retry
+
+Undo-journal flip (D189 bound ≈3.5–4% of loop wall vs ±12% threshold;
+D196/D197 ABs +2.9% slower, identical games); incremental
+`recalculate_constants` (214.7s vs 117.8s); leaf cache (1.2%, D173);
+generation memoization (0.4%); v18 race (p=0.105, D180); neural
+pooling (neutral, D179). The journal *twin loop* is deleted under B5;
+the core per-op journals (zones/mods/queue, D188/D196/D197) stay.
+
+## Programme
+
+### Tier 0 — pure deletion, zero gameplay change
+
+| # | Item | Status |
+|---|---|---|
+| B1 | **LLCG: KEEP.** Experiment (`game/llcg.rs` 9,123 lines + bridge tests). Exempt per user directive; do not delete, do not spend cleanup budget. | EXEMPT |
+| B2 | **Dead bot generations.** Delete V1–V6, V9, V10, V12, V13, V14-as-kind (reproducible via `V15_LA_MODE=0`), V15Probe-as-kind, V16, V17, V19, `v8_main.rs` (not a played bot), `v7_ismcts.rs`, `conductor.rs`, `rollout.rs` (env-only). Registry 29→~13 kinds; est. −7,500…8,500 lines. Fix `bot_arena` default (was v2), UI dropdown, bins referencing dead kinds. | DONE (2026-12-16): registry 29→12 kinds; 12 bot modules + 3 generation-only bins deleted; transplants into `solver/exact_pass.rs`, `strategy_common.rs`, `evaluation.rs`, `neural_search.rs`. Suite 6,113 passed / 0 failed + all 21 bins compile, zero warnings. pimc internal drivers (`choose_action`, `_v15_probe`, `_v17`, `_v19`) retained as pub solver fns — v18 calls v17 internally; collapse is D3. |
+| B3 | **`decks_baked.rs` centralisation.** Byte-identical copy in 7 ports (MD5 `5b238fb4…`, 1,860 lines each). One canonical file + `include!` from holders. Est. −11,160 lines at zero risk. | DONE (2026-12-16): canonical `platforms/shared/decks_baked.rs`; ds/gba/jaguar shims (`include!("../../shared/decks_baked.rs")`); wasm orphan copy deleted; baker writes canonical + shims only. Platform toolchains not run in this env — shim paths verified by inspection. |
+| B4 | **Stub ports + duplicate artifacts.** Delete cdi/genesis/ps1/wii/sdl ports (114–319 hand lines each over shared `match_runner`). Jaguar: BLOCKED while concurrent jaguar work is dirty in-tree — delete when clean. Duplicate writes in `cards/compile_abilities.py` (byte-identical `bytecode_data.c` ×2, `abilities_gen.rs` ×2) → single canonical write each; stale `engine_c_wip` copy is out of scope (C port). Byte-deterministic regen: `generated_at`/`engine_commit` out of tracked `abilities.json` into the untracked manifest. | DONE except jaguar port (blocked, dirty concurrent work; its decks_baked shim landed). C-port copies: writes removed 2026-12-16 (user: C port experimental, don't worry). Deterministic regen landed: stamps removed from payload, `unique_abilities` sha256 identical (`5edc3049…`), refresh PASS. |
+| B5 | **Journal twin loop.** Delete `solver/journal.rs` consumer path (`fast_root_loop_journaled` in `main_dag.rs`, env `RABUKA_AB_FAST_JOURNAL`) — flip criterion unreachable (see Measured dead). Core journals untouched. | DONE (2026-12-16): twin loop + `solver/journal.rs` + `journal_equivalence.rs` root (33 tests) deleted; suite 6,113 passed / 0 failed. |
+
+### Tier 1 — representation: less code and fewer bugs
+
+| # | Item | Status |
+|---|---|---|
+| C1 | **Deferred attribution.** `recalculate_constants` builds 9 `Vec<BonusSource>` of Strings per pass (17 `BonusSource::new` sites, `modifiers.rs`), read only by display. Record Copy tuples `(target, kind, amount, source_card, ability_idx)`; format strings lazily in display projection. | TODO |
+| C2 | **`enum Seat {P1,P2}`.** Replace `PlayerId(Arc<str>)` string layer (~120 impl lines for a 2-value type; `"player1"→"p1"` normalization ×2 in one fn, `game_state/mod.rs:712,740`). Serde rename keeps wire bytes. First slice: movement events stop round-tripping `ZoneId → as_str → re-parse`. | TODO |
+| C3 | **Delete `CardFilter`.** Make `EffectFilter::matches` the one filter; delete the translation layer that downgrades enums to `&str` and hardcodes `cost_values: None` (`ability/util/filter.rs:647`), `exclude_cards: None` (:696). First slice: wire the dropped fields (fidelity fix). | PARTIAL (2026-12-16): `cost_values` wired from `effect.cost_values_any()`. Census: corpus carries `cost_values`/`exclude_cards`/`exclude_names` **0 times**; `EffectFilter` has no exclude fields (prompt-side only) — so no live fidelity hole existed. Full layer deletion still TODO. |
+| C4 | **`GameState` Core/Display split.** 142 fields; `sim_clone()` clones logs/snapshots then clears them (`tracking.rs:214`); `performance_snapshots` never cleared. Display/session state behind `Option<Box<…>>`, `None` before clone. | TODO |
+| C5 | **One event log with cursors.** One movement stored 5× (`modifiers.rs:3024-3125`); queue entries snapshot 4 more times (`queue.rs:125-147`). Single `events: Vec<GameEvent>` + cursor windows (batch/turn/entry). Finishes E1 structurally. | TODO |
+| C6 | **Deterministic modifier tables.** Replace 20 `HashMap`s in `GameModifiers` with sorted dense structures; kills hash-order gameplay dependence (`compat.rs:36-52`). Moonshot: needs outcome-diffing budget. | TODO |
+
+### Tier 2 — speed: attack execution volume, not clones
+
+v15 profile: ~390k clone-executions/20 games, ~37 executions/leaf,
+clones ≈18% of wall (HOT_PATH_AUDIT). Execution *count* is the mass.
+
+| # | Item | Status |
+|---|---|---|
+| D1 | **Distill v18 → root policy (`v15d`).** `pair_residual_v2` precedent: +0.93pp/6,000g (p=0.0403) at 1.10× cost. Train root-action ΔQ on CRN groups at 10× data; ship exact live-set+mulligan + 1-exec/root scoring. Target 8–20 gps, retain +1.8…3.7pp of v18's edge. Gates: held-out pairwise agreement >65%, unseen-deck paired arena vs v15+v18. | TODO |
+| D2 | **Exec-only Main projection.** Live projection already executes without settle (+19% aps). Extend to DAG nodes: execute + drain choices/autos, no phase advancement. Gate: bit-identical fixed-seed pins; else paired A/B. | TODO |
+| D3 | **One CRN driver + one determinizer.** pimc has 5 `choose_action_*` drivers, 5 `rollout_action*`, 4 determinizers. One `crn_rerank(cfg)` + `sample_world(Mode)`: pimc 2,254→~850 lines, bit-identical gate. Delete multi-live enumeration (measured ±0.00pp). | TODO |
+
+### Tier 3 — parser & tests economics
+
+| # | Item | Status |
+|---|---|---|
+| E1 | **Strip prose from bytecode.** `abilities_strings.bin` 858KB, 60% verbatim `full_text`/`triggerless_text`; condition `text` decoded only under `debug_conditions`. Exclude prose keys from the bytecode blob (JSON keeps them); audit runtime readers first. | REJECTED on corpus evidence (2026-12-16): `full_text` is gameplay identity (`trigger.rs:832` text equality, trigger scans) — load-bearing. Stored `triggerless_text` ≠ Rust `【】`-derivation for **1143/1143** abilities (parser strips `{{icon.png|…}}` prefixes), so stripping it changes `triggerless_text()` everywhere. Node `text` feeds describe fallback. Remaining strippable subset (condition-only `text`) unmeasured, est. ≤150KB raw — not worth a bytecode format change. |
+| E2 | **One decoder generator.** Hand-written `kind_from_action` (~300 lines, `effect.rs:834`) duplicates generated `effect_decoder_gen.rs`. Emit the JSON-oracle fn from the existing generator; delete hand copy. Later: typed const emission replacing JSON→binary-JSON→BcReader→generated decoders (host first). | TODO |
+| E3 | **Clause grammar for the singleton cascade.** 44/77 effect handlers fire exactly once (measured wins over 1,141 texts); 38 normalize + 9 finalize + 6 corpus post-hoc steps. Tokenizer + compositional builders for the 3 dominant shapes; est. −8…12k of 24.7k parser lines. Stage handler-by-handler behind zero-diff regen gate. | TODO |
+| E4 | **Scenario-file tests.** Effects: 152k lines/3,993 tests in one binary at ~38 lines/test; `scenario_oracle` + C fixtures prove 10–14 lines/test. Migrate formulaic categories (gain/score/draw/cost_mod ≈1,507 tests): ~57k→~15k lines. Setup slices first: split effects root, helpers compiled once. Seeded conservation-fuzz root in the cargo gate. | TODO |
+| E5 | **Web: one transport + prod debug gating.** Two client stacks (server fetch/SSE vs WASM worker) over one engine — pick one. Unconditional: gate `exec_code`/`debug_*` endpoints (`web_server.rs:1802-2248`) out of prod builds, merge duplicate undo/redo pairs, unify DeckLog parsing (3× JS + 1× Rust). | PARTIAL (2026-12-16): debug gating DONE — 8 handlers (`exec_code`, `debug_rewind/redo`, `debug_snapshot`, `debug_frames`, `debug_dump_frames`, `bot_eval`, `debug_conditions` + helper) behind new `server_debug` feature (OFF default; routes 403 via stubs); verified under `--features server` suite, zero warnings. Transport unification (product decision), undo/redo merge, DeckLog unify still TODO. |
+
+## Fix log
+
+(populated as batches land; each entry: batch id, what landed, suite result)
+
+- **2026-12-16, adoption:** programme recorded; B1 LLCG exempted by user
+  directive (experiment, keep). Tree check: engine/src, engine/tests,
+  cards clean; dirty concurrent work confined to platforms/ds,
+  platforms/jaguar/c, platforms/nitro_shared — B4 jaguar deletion
+  blocked until that work lands/cleans.
+- **2026-12-16, Batch A (B3+B4+B5):** decks_baked centralised (7 copies
+  → 1 canonical + 3 shims, wasm orphan deleted); stub ports
+  cdi/genesis/ps1/wii/sdl deleted (58 tracked files, `git rm`);
+  compile_abilities dual writes removed (canonical engine/snes writes
+  only; stale `cards/build/` copies deleted from disk); abilities.json
+  stamps removed with `unique_abilities` sha256 unchanged and full
+  `cards/refresh.py` PASS; journaled twin loop + `solver/journal.rs` +
+  equivalence root deleted. Jaguar port deletion deferred (dirty
+  concurrent `jaguar/c/` work). Suite: **6,113 passed / 0 failed**,
+  zero warnings (6146 − 33 journal tests).
+- **2026-12-16, Batch C (C3 slice + E5 gating; E1 rejected):** C3 —
+  `cost_values` wired in `CardFilter::from_effect`
+  (`ability/util/filter.rs`); corpus census shows the three `None`
+  fields never occur in abilities (0/1143), so this is
+  correctness-by-construction, not a behavior change. E1 strip
+  **rejected** (see Tier 3 table: full_text is trigger identity;
+  triggerless derivation mismatch 1143/1143). E5 gating landed
+  (`server_debug` feature, 8 stub handlers, unused-import fix).
+  Verified: `cargo test --features server --tests` **6,113 passed /
+  0 failed, zero warnings** (two runs; first caught the `Card` import
+  warning, fixed by cfg-gating the import).
+- **Batch B census (ready to execute, recorded 2026-12-16):**
+  Registry `engine/src/bot/registry.rs` (521 lines): delete variants
+  V1–V6, V7Rollout, V9, V10, V12, V13, V14, V16, V15Probe, V17, V19,
+  Conductor (+ KINDS rows, dispatch arms, PROBE block :250-294 which
+  uses `v8_main`); drop `v2_policy`/`plan` params from
+  `choose_action`/`choose_live_set` (:241-248, :349-357); Random
+  live-set fallback `strategy::choose_live_set_action` (:403) →
+  first-action. Keep: V7, V7Plain, V8, V8Commit, V11, V15, Azalea,
+  Vbr, Vbr15, V18, Neural, Random (12).
+  Files to delete: `strategy.rs`, `strategy_v2/v3/v4/v5/v6.rs`,
+  `conductor.rs`, `search_bot.rs`, `v7_ismcts.rs`, `rollout.rs`,
+  `v8_main.rs`, `v10_live_solver.rs` — with transplants:
+  `v10_live_solver::exact_pass_probability{,_from_categories}` →
+  `solver/live_solver.rs` (call sites :124,:173,:867,:885; types
+  already imported there); `v7_ismcts::sample_world`+`Config` →
+  `bot/neural_search.rs` (sole remaining user after v7_main edits);
+  `v7_main.rs` uses `ability_is_worth_spending` (:1309), `class_value`
+  (:1325), `refine_scores` (:1475), `rollout::price_main_actions`
+  (:868) + `price_main_actions_at_horizons` (:1491) — move the two
+  predicates into v7_main, delete/branch-off the env-gated pricing +
+  refine (verify gating at each site first);
+  `strategy_v7.rs` env branches `V7_ROLLOUT` (:496),
+  `V7_ROLLOUT_ASSIST` (:2560) deleted;
+  `v8_live.rs` env-gated `v8_main::evaluate_actions` (:1544) branch
+  deleted; `strategy_v8::score_actions_v8` (delegates to v8_main,
+  `strategy_v8.rs:75`) deleted (check bin callers);
+  `bot/evaluation.rs:12` `strategy::choose_action_heuristic` →
+  first-action;
+  `ismcts.rs` KEPT (neural_search + `Bot` use it).
+  `bot/mod.rs`: remove deleted mod decls + re-exports (:1-40 region).
+  Signature callers to update (drop 2 args + constructions):
+  bins `bot_arena`, `sim_bench`, `bot_replay`, `calibrate`,
+  `live_calibrate`, `ppo_collect`, `turn_replay` (V2Policy/V3Plan
+  hits measured), `human_vs_v7` (v10 ref); `web_server.rs`;
+  `web_ui/index.html` dropdown options; change `bot_arena` default
+  opponent from v2. Solver-internal drivers for deleted kinds
+  (`solver::choose_action_v14/v16/exact`, `pimc::choose_action{,_v15_probe,_v17,_v19}`)
+  delete if no non-registry callers (census before cut; else D3).
+  Gate: full suite + `cargo test --bin bot_arena`/`--bin sim_bench`
+  compile checks + `--features server` suite.
+- **2026-12-16, Batch B (B2 dead generations) EXECUTED:** registry
+  29→12 kinds (V7, V7Plain, V8, V8Commit, V11, V15, Azalea, Vbr, Vbr15,
+  V18, Neural, Random); `v2_policy`/`plan` params dropped from
+  `choose_action`/`choose_live_set`; PROBE block deleted. Files
+  deleted: `strategy(_v2..v6).rs`, `conductor.rs`, `search_bot.rs`,
+  `v7_ismcts.rs`, `rollout.rs`, `v8_main.rs`, `v10_live_solver.rs` +
+  bins `bad_game_report`, `calibrate`, `turn_replay` (generation-only
+  tools) + Cargo entries. Transplants (verbatim, diff-checked):
+  v10 exact-DP → `bot/solver/exact_pass.rs` (live_solver repointed);
+  `sample_world`/`mix64`/`own_visible_pool` → `neural_search.rs`
+  (Config narrowed to `own_pool: bool`); v4/v5 helpers
+  (`flip_stats`, `heart_pool*`, `alloc`, `hand_lives`, `binom_ge`,
+  `estimate_opp_score`, `choose_mulligan_v4`, `lives_in_hand`
+  re-export) → `strategy_common.rs` (observation/v7/v8_model/v8_live/
+  live_game repointed; env branches V7_MAIN_V6/V7_LEASE_V6/
+  V7_LIVE_V6/V7_ROLLOUT*/V8_LIVE_START_PROJECTION deleted with their
+  modules — defaults unchanged); v1 heuristic → `evaluation.rs`
+  (ismcts Bot rollouts preserved); `strategy_v8::score_actions_v8`
+  now delegates to v7_main's scorer (llcg/replay tooling; v8_main's
+  two-ply scorer deleted). `solver::choose_action_v14/v16/exact`
+  deleted (callerless). Bins updated: bot_arena (default v2→v8),
+  sim_bench, bot_replay, live_calibrate, ppo_collect (ladder map),
+  human_vs_v7 (V10 seat removed; harness test pins rejection);
+  match_runner + llcg signature updates; web dropdown trimmed.
+  pimc drivers retained (v18→v17 internal call) — D3 scope.
+  Verification: full suite **6,113 passed / 0 failed** (jobs=1; two
+  jobs=2 attempts died on machine RAM — 1.1GB free — not code), all
+  21 bins compile (`cargo test --bins`), zero warnings. Note: first
+  census truncated per-pattern hits at 14 and missed v8_model/
+  v8_live/live_game `flip_stats` refs — caught by compiler, fixed.

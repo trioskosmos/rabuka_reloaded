@@ -552,7 +552,7 @@ fn measured_opp_density(gs: &GameState, me: u8, db: &CardDatabase) -> Option<f64
     // by the number of cards still hidden in their deck. This is a real
     // multiset update, unlike the old proxy which just reused OUR deck density.
     if variant::env_once!(bool, std::env::var("V17_OPP_DENSITY").as_deref() == Ok("1")) {
-        let (_, own_density) = crate::bot::strategy_v4::flip_stats(gs, me, db);
+        let (_, own_density) = crate::bot::strategy_common::flip_stats(gs, me, db);
         let (_, opp) = gs.seated_pair(me);
         let mut seen = 0usize;
         let mut seen_bh = 0usize;
@@ -589,7 +589,7 @@ fn measured_opp_density(gs: &GameState, me: u8, db: &CardDatabase) -> Option<f64
         return (remaining.is_finite() && remaining > 0.0)
             .then_some(remaining.clamp(0.02, 0.98));
     }
-    let (_, density) = crate::bot::strategy_v4::flip_stats(gs, me, db);
+    let (_, density) = crate::bot::strategy_common::flip_stats(gs, me, db);
     (density.is_finite() && density > 0.0).then_some(density)
 }
 
@@ -1729,7 +1729,7 @@ pub fn expected_yell_score(gs: &GameState, me: u8, db: &CardDatabase, blades: i3
 /// development signal it only has to order boards, and the live-set decision
 /// still prices the real Binomial.
 pub fn score_ceiling(gs: &GameState, me: u8, db: &CardDatabase) -> i32 {
-    let (blades, density) = super::strategy_v4::flip_stats(gs, me, db);
+    let (blades, density) = super::strategy_common::flip_stats(gs, me, db);
     let supply =
         supply_hearts(gs, me, db) + crate::constants::score_to_i32_rounded(blades as f64 * density);
     largest_clearable(supply)
@@ -2046,7 +2046,7 @@ pub fn hearts_and_pool(gs: &GameState, me: u8, db: &CardDatabase) -> (i32, Pool)
 /// single extra heart or blade, and it stays in score-band units so no
 /// conversion constant to "probability" is invented.
 pub fn band_progress(gs: &GameState, me: u8, db: &CardDatabase) -> f64 {
-    let (blades, density) = super::strategy_v4::flip_stats(gs, me, db);
+    let (blades, density) = super::strategy_common::flip_stats(gs, me, db);
     let supply =
         supply_hearts(gs, me, db) + crate::constants::score_to_i32_rounded(blades as f64 * density);
     band_progress_for(supply)
@@ -2126,7 +2126,7 @@ impl Forward {
     /// which are fair information (section 9).
     pub fn from_state(gs: &GameState, me: u8, db: &CardDatabase) -> Self {
         let p = gs.seat_player(me);
-        let (_blades, density) = super::strategy_v4::flip_stats(gs, me, db);
+        let (_blades, density) = super::strategy_common::flip_stats(gs, me, db);
         Self {
             hearts: board_supply(gs, me, db),
             blades: active_blades(gs, me, db),
@@ -2438,7 +2438,7 @@ pub fn pass_estimate_from_supply(board: &Acc, blades: i32, density: f64, need: &
     if shortfall <= 0 {
         return 1.0;
     }
-    super::strategy_v5::binom_ge(blades, shortfall, density)
+    super::strategy_common::binom_ge(blades, shortfall, density)
 }
 
 /// Deterministic board hearts (buff-aware) in [`Acc`] index space with NO flip
@@ -2455,5 +2455,5 @@ pub fn pass_estimate_from_supply(board: &Acc, blades: i32, density: f64, need: &
 /// where the life is actually priced. This is the shape it had, if a projection
 /// is ever needed again.
 pub fn board_supply(gs: &GameState, me: u8, db: &CardDatabase) -> Acc {
-    super::strategy_v4::heart_pool_buffed(gs, me, db, 0.0)
+    super::strategy_common::heart_pool_buffed(gs, me, db, 0.0)
 }

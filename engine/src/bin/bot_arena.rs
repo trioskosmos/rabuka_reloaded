@@ -47,8 +47,8 @@
 
 use rabuka_engine::bin_common::{fresh_database, load_deck};
 use rabuka_engine::bot::{
-    encoding::ActionEncoding, neural::PolicyNet, registry::BotKind, strategy_v2, strategy_v3,
-    strategy_v6, strategy_v7, strategy_v8, PublicObservation,
+    encoding::ActionEncoding, neural::PolicyNet, registry::BotKind, strategy_v7,
+    strategy_v8, PublicObservation,
 };
 use rabuka_engine::card::CardDatabase;
 use rabuka_engine::game_setup;
@@ -288,7 +288,7 @@ impl Options {
             Ok(BotKind::parse(name))
         };
         Ok(Self {
-            p1: parse_kind(positional.first().copied().unwrap_or("v2"))?,
+            p1: parse_kind(positional.first().copied().unwrap_or("v8"))?,
             p2: parse_kind(positional.get(1).copied().unwrap_or("random"))?,
             budget: positional
                 .get(2)
@@ -1449,7 +1449,6 @@ fn behaviorally_equal(a: &GameState, b: &GameState) -> ArenaResult<bool> {
         return Ok(false);
     }
     for (i, score) in [
-        strategy_v6::score_actions as ScoreFn,
         strategy_v7::score_actions as ScoreFn,
         strategy_v8::score_actions_v8 as ScoreFn,
     ]
@@ -1720,14 +1719,11 @@ fn choose_policy_action(
     gs: &GameState,
     actions: &[game_setup::Action],
     kinds: [BotKind; 2],
-    v2_policy: &strategy_v2::V2Policy,
-    plans: [&strategy_v3::V3Plan; 2],
     neural: Option<&PolicyNet>,
     rng: &mut Lcg,
 ) -> game_setup::Action {
     let me = u8::from(decision_player(gs).id != gs.player1.id);
     let kind = kinds[me as usize];
-    let plan = plans[me as usize];
     let setup_kind = if kind == BotKind::Neural {
         BotKind::V7
     } else {
@@ -1758,7 +1754,7 @@ fn choose_policy_action(
             }
             PolicyRoute::LiveSet => {
                 return policy_call(|| {
-                    setup_kind.choose_live_set(gs, actions, &gs.card_database, v2_policy, plan)
+                    setup_kind.choose_live_set(gs, actions, &gs.card_database)
                 })
             }
             PolicyRoute::Action => {}
@@ -1860,7 +1856,7 @@ fn choose_policy_action(
                 .position(|a| a.action_type == game_setup::ActionType::Pass);
             if let Some(pi) = pass_index {
                 let teacher = policy_call(|| {
-                    setup_kind.choose_action(gs, actions, me, v2_policy, plan)
+                    setup_kind.choose_action(gs, actions, me)
                 });
                 if teacher.action_type == game_setup::ActionType::Pass {
                     return teacher;
@@ -1890,9 +1886,9 @@ fn choose_policy_action(
         }
         _ if kind == BotKind::Random => actions[rng.range(actions.len())].clone(),
         PolicyRoute::LiveSet => policy_call(|| {
-            setup_kind.choose_live_set(gs, actions, &gs.card_database, v2_policy, plan)
+            setup_kind.choose_live_set(gs, actions, &gs.card_database)
         }),
-        PolicyRoute::Action => policy_call(|| kind.choose_action(gs, actions, me, v2_policy, plan)),
+        PolicyRoute::Action => policy_call(|| kind.choose_action(gs, actions, me)),
     }
 }
 
@@ -1911,12 +1907,6 @@ fn compare_position(saved: &SavedPosition, templates: &CardDatabase) -> ArenaRes
     let me = gs.active_player_index();
     let mut bots = serde_json::Map::new();
     for (name, score, choose) in [
-        (
-            "v6",
-            strategy_v6::score_actions as ScoreFn,
-            strategy_v6::choose_action_v6
-                as fn(&GameState, &[game_setup::Action], u8) -> game_setup::Action,
-        ),
         (
             "v7",
             strategy_v7::score_actions as ScoreFn,
@@ -2406,7 +2396,6 @@ struct Matchup<'a> {
     db: &'a Arc<CardDatabase>,
     t1: &'a rabuka_engine::deck_builder::Deck,
     t2: &'a rabuka_engine::deck_builder::Deck,
-    v2_policy: &'a strategy_v2::V2Policy,
     p1_kind: BotKind,
     p2_kind: BotKind,
     neural: Option<&'a PolicyNet>,
@@ -2553,9 +2542,6 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
     }));
     let mut captured_turns = std::collections::HashSet::new();
     let mut end_reason = "iteration_cap";
-    // Archetype detection runs once per game over the full own decklist.
-    let plan_p1 = policy_call(|| strategy_v3::V3Plan::detect(&gs, 0, db));
-    let plan_p2 = policy_call(|| strategy_v3::V3Plan::detect(&gs, 1, db));
     let mut last_turn = 0u8;
     // Per-GAME live phase counts. These must be per game, not the outer
     // run totals: recording the running total would make the paired pace
@@ -2754,8 +2740,6 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
                 &gs,
                 &actions,
                 [m.p1_kind, m.p2_kind],
-                m.v2_policy,
-                [&plan_p1, &plan_p2],
                 m.neural,
                 &mut rng,
             );
@@ -2845,8 +2829,6 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
                 &gs,
                 &actions,
                 [m.p1_kind, m.p2_kind],
-                m.v2_policy,
-                [&plan_p1, &plan_p2],
                 m.neural,
                 &mut rng,
             );
@@ -2864,8 +2846,6 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
                 &gs,
                 &actions,
                 [m.p1_kind, m.p2_kind],
-                m.v2_policy,
-                [&plan_p1, &plan_p2],
                 m.neural,
                 &mut rng,
             );
@@ -2934,8 +2914,6 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
             &gs,
             &actions,
             [m.p1_kind, m.p2_kind],
-            m.v2_policy,
-            [&plan_p1, &plan_p2],
             m.neural,
             &mut rng,
         );
@@ -3379,7 +3357,6 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
     let def_jobs = def_num("jobs", options.jobs as u64) as usize;
 
     let mut db = fresh_database();
-    let v2_policy = strategy_v2::V2Policy::default();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
 
@@ -3430,7 +3407,6 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
             db: &db,
             t1: &t1,
             t2: &t2,
-            v2_policy: &v2_policy,
             p1_kind: p1,
             p2_kind: p2,
             neural: None,
@@ -3701,13 +3677,10 @@ fn main() -> ArenaResult<()> {
             options.time.unwrap_or(options.budget)
         );
     }
-    let v2_policy = strategy_v2::V2Policy::default();
-
     let matchup = Matchup {
         db: &db,
         t1: &t1,
         t2: &t2,
-        v2_policy: &v2_policy,
         p1_kind,
         p2_kind,
         neural: neural.as_ref(),

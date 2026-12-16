@@ -329,7 +329,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let (t1, t2) = game_setup::build_two_decks(&mut db, &nums, &nums2).expect("build decks");
 
-    let v2 = rabuka_engine::bot::strategy_v2::V2Policy::default();
     let mut rows: Vec<Row> = Vec::new();
     let mut p1_wins = 0usize;
     let mut p2_wins = 0usize;
@@ -352,9 +351,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         q.set_energy_deck(d2.energy_deck);
         let mut gs = GameState::new(p, q, Arc::clone(&db));
         game_setup::setup_game(&mut gs);
-
-        let plan1 = rabuka_engine::bot::strategy_v3::V3Plan::detect(&gs, 0, &db);
-        let plan2 = rabuka_engine::bot::strategy_v3::V3Plan::detect(&gs, 1, &db);
 
         let mut pending: Vec<Pending> = Vec::new();
         let mut last_key = String::new();
@@ -412,12 +408,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // prediction, so a row would be half-facts; the v7 side is a fixed
             // opponent, not a subject of the report.
             //
-            // Ladder rungs 1 and 2 (`V8`, `V9`) ship the same live set by
-            // design — rung 2 changes the Main phase only — so
-            // `predict_live_set_v8` is the right predictor for both. `Vbr`
+            // `V8` ships this live set, so `predict_live_set_v8` is the
+            // right predictor for it. `Vbr`
             // is deliberately excluded: its live set is the OMniscient best
             // response, not the modelled argmax this tool calibrates.
-            if live_phase && matches!(kind, BotKind::V8 | BotKind::V9) {
+            if live_phase && matches!(kind, BotKind::V8) {
                 if let Some(pred) = strategy_v8::predict_live_set_v8(&gs, &db) {
                     let (mine, theirs) = gs.seated_pair(me);
                     let snap_base_me = gs
@@ -482,16 +477,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     });
                 }
             }
-            let plans = [&plan1, &plan2];
             let chosen = if matches!(
                 gs.current_phase,
                 Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker
             ) {
                 kind.choose_mulligan(&gs, &actions, &db)
             } else if live_phase {
-                kind.choose_live_set(&gs, &actions, &db, &v2, plans[me as usize])
+                kind.choose_live_set(&gs, &actions, &db)
             } else {
-                kind.choose_action(&gs, &actions, me, &v2, plans[me as usize])
+                kind.choose_action(&gs, &actions, me)
             };
             let _ = game_setup::execute_action(&mut gs, &chosen);
             game_setup::settle_single_player_state(&mut gs);

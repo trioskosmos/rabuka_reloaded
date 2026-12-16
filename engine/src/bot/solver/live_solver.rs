@@ -15,14 +15,13 @@
 //!    utility lives (like `PL!S-bp2-024-L`) are never mispriced as placements.
 //! 4. **`LiveSuccess` score bonus accounting**: estimates `LiveSuccess` score
 //!    modifiers (e.g. `deck_refreshed_this_turn` +2, BAll-flipped +1).
-//! 5. **Exact multivariate-hypergeometric own-pass DP** (`v10_live_solver`)
+//! 5. **Exact multivariate-hypergeometric own-pass DP** (`exact_pass`)
 //!    fed into the **Exact 18-state outer Bellman value table** (`MacroValueTable`).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 use crate::bot::strategy_common::{emit_live_set, hc_index, Acc, Pool};
-use crate::bot::v10_live_solver;
 use crate::bot::v8_live::{self, LiveCfg};
 use crate::bot::v8_model::{self, FlipSampler, RngGuard, PLACEMENT_CREDIT};
 use crate::card::{CardDatabase, CardType};
@@ -121,7 +120,7 @@ pub(crate) fn exact_pass_probability_with_refresh(
     let deck_len = p.main_deck.cards.len();
     if n_draws <= deck_len {
         let sampler = FlipSampler::build_with_draws(sim, me, db, n_draws);
-        return v10_live_solver::exact_pass_probability(&sampler, board, need);
+        return super::exact_pass::exact_pass_probability(&sampler, board, need);
     }
 
     let override_color = p.stage.stage.iter().find_map(|cid| {
@@ -170,7 +169,7 @@ pub(crate) fn exact_pass_probability_with_refresh(
         deck_len: wr_len,
         draws: rem_draws,
     };
-    v10_live_solver::exact_pass_probability(&sampler, &post_deck_board, need)
+    super::exact_pass::exact_pass_probability(&sampler, &post_deck_board, need)
 }
 
 /// Exact binomial distribution over `スコア+1` yell bonus flips (`0..=4`) given
@@ -864,7 +863,7 @@ pub(crate) fn project_live_start_full_cached(
         let _t = crate::timer::Timer::start("proj::dp");
         if let Some(c) = cache_valid {
             let sd = yell_score_distribution_from_count(total_score, n_draws, c.deck_len, c.score_icon_cards);
-            let pp = match v10_live_solver::exact_pass_probability_from_categories(
+            let pp = match super::exact_pass::exact_pass_probability_from_categories(
                 &c.cats,
                 c.deck_len,
                 n_draws,
@@ -882,7 +881,7 @@ pub(crate) fn project_live_start_full_cached(
             // third time inside the ALL-blade bonus estimate).
             let c = DeckYellCache::build(sim_ref, me, db);
             let sd = yell_score_distribution_from_count(total_score, n_draws, c.deck_len, c.score_icon_cards);
-            let pp = match v10_live_solver::exact_pass_probability_from_categories(
+            let pp = match super::exact_pass::exact_pass_probability_from_categories(
                 &c.cats,
                 c.deck_len,
                 n_draws,

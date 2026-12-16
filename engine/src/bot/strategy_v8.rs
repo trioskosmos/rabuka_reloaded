@@ -71,8 +71,10 @@ pub fn choose_mulligan(gs: &GameState, actions: &[Action], db: &CardDatabase) ->
 // ── Tooling (offline calibration / replay; never the played path) ───────
 
 /// Per-action Main-phase score labels, for the replay scorer.
+/// B2: delegates to v7's scorer (v8's Main is v7's Main); the archived
+/// v8_main two-ply scorer is deleted.
 pub fn score_actions_v8(gs: &GameState, actions: &[Action], me: u8) -> Vec<(f64, String)> {
-    super::v8_main::score_actions_v8(gs, actions, me)
+    super::v7_main::score_actions(gs, actions, me)
 }
 
 pub use super::v8_live::LivePrediction;

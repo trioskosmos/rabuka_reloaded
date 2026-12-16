@@ -21,7 +21,6 @@ import sys
 import io
 import argparse
 from pathlib import Path
-from datetime import datetime
 
 logging.basicConfig(
     level=logging.WARNING,
@@ -412,21 +411,6 @@ def _repository_root() -> Path:
     return Path(__file__).parent.parent.parent
 
 
-def _git_head() -> str:
-    """Short HEAD hash for reproducibility tracking, or 'unknown'."""
-    try:
-        result = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
-            capture_output=True,
-            text=True,
-            cwd=str(_repository_root()),
-            timeout=5,
-        )
-    except Exception:
-        return "unknown"
-    return result.stdout.strip() if result.returncode == 0 else "unknown"
-
-
 def extract_all_abilities(cards_file: Path) -> dict:
     """Extract all abilities from cards.json."""
     with open(cards_file, encoding="utf-8") as f:
@@ -491,12 +475,12 @@ def extract_all_abilities(cards_file: Path) -> dict:
     except ValueError:
         rel_source = cards_file.as_posix()
 
+    # No generated_at/engine_commit stamps here (B4): they made every
+    # regen dirty. Provenance lives in cards/build/generation_manifest.json.
     return {
         "schema": "extracted_abilities.v1",
-        "generated_at": datetime.now().isoformat(),
         "generated_by": "cards/ability_extraction/extract_card_abilities.py",
         "source_file": rel_source,
-        "engine_commit": _git_head(),
         "parser_version": "1.0",
         "input_hash": None,  # filled by caller if needed
         "statistics": {

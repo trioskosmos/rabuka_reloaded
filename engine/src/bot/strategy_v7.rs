@@ -30,13 +30,11 @@
 //! Fairness: everything reads own hand/deck + public board/modifiers only.
 //! No opponent hidden zones, no decklist peeking.
 
-use crate::bot::strategy_v4::{
-    alloc, flip_stats, hand_lives, heart_pool, heart_pool_buffed, heart_pool_inner, lives_in_hand,
-    stage_buff_hearts,
+use crate::bot::strategy_common::{
+    alloc, binom_ge, flip_stats, hand_lives, heart_pool, heart_pool_buffed, heart_pool_inner,
+    lives_in_hand, narrow_hearts, stage_buff_hearts, Acc,
 };
-use crate::bot::strategy_common::{narrow_hearts, Acc};
 use crate::core::constants::CountCast;
-use crate::bot::strategy_v5::binom_ge;
 use crate::card::{CardDatabase, CardType};
 use crate::core::stats_pipeline;
 use crate::game_state::GameResult;
@@ -171,9 +169,7 @@ pub fn choose_action_v7(gs: &GameState, actions: &[Action], me: u8) -> Action {
     if std::env::var_os("V7_MAIN_LEGACY").is_none() {
         return crate::bot::v7_main::choose_action(gs, actions, me);
     }
-    if std::env::var("V7_MAIN_V6").is_ok() {
-        return crate::bot::strategy_v6::choose_action_v6(gs, actions, me);
-    }
+    // B2: the env-gated V7_MAIN_V6 delegation is deleted with v6.
     if actions.len() == 1 {
         return actions[0].clone();
     }
@@ -190,9 +186,6 @@ pub fn choose_action_v7(gs: &GameState, actions: &[Action], me: u8) -> Action {
 pub fn score_actions(gs: &GameState, actions: &[Action], me: u8) -> Vec<(f64, String)> {
     if std::env::var_os("V7_MAIN_LEGACY").is_none() {
         return crate::bot::v7_main::score_actions(gs, actions, me);
-    }
-    if std::env::var("V7_MAIN_V6").is_ok() {
-        return crate::bot::strategy_v6::score_actions(gs, actions, me);
     }
     let dbg = std::env::var("V7_DEBUG").is_ok();
     let db = &gs.card_database;
@@ -489,12 +482,8 @@ pub fn score_actions(gs: &GameState, actions: &[Action], me: u8) -> Vec<(f64, St
 /// set" against a pure opponent on a single seat, so the rollout is also
 /// reachable by name.
 pub fn choose_live_set_v7(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
-    if std::env::var("V7_LIVE_V6").is_ok() {
-        return crate::bot::strategy_v6::choose_live_set_v6(gs, actions, db);
-    }
-    if std::env::var("V7_ROLLOUT").is_ok() {
-        return crate::bot::rollout::choose_live_set_v7(gs, actions, db);
-    }
+    // B2: the env-gated V7_LIVE_V6 / V7_ROLLOUT branches are deleted with
+    // their modules; the default path below is unchanged.
     if std::env::var_os("V7_LIVE_LEGACY").is_none() {
         return choose_live_set_experiment(gs, actions, db);
     }
@@ -541,11 +530,8 @@ pub fn choose_live_set_v7(gs: &GameState, actions: &[Action], db: &CardDatabase)
         }
     }
 
-    // Contested / match-point fallback, opt-in only.
-    let lease_v6 = std::env::var_os("V7_LEASE_V6").is_some();
-    if lease_v6 && ((is_second && opp_committed) || opp_succ >= 2) {
-        return crate::bot::strategy_v6::choose_live_set_v6(gs, actions, db);
-    }
+    // B2: the opt-in V7_LEASE_V6 contested fallback is deleted with v6; the
+    // default path below is self-contained.
 
     // Free win (8.4.3.2): second attacker, opponent zone empty.
     if is_second && !opp_committed {
@@ -559,11 +545,7 @@ pub fn choose_live_set_v7(gs: &GameState, actions: &[Action], db: &CardDatabase)
     // safest-single search.
     let mut desired = safest_portfolio(gs, me, db);
 
-    if desired.is_empty() && lease_v6 {
-        // v6 gamble + junk-dig fallback — now opt-in, like the contested path
-        // above, so the default v7 live set is self-contained.
-        return crate::bot::strategy_v6::choose_live_set_v6(gs, actions, db);
-    }
+
 
     // Junk filter (v6-verbatim): spare slots take dead non-live cards —
     // discarded before the check, each drawing a replacement.
@@ -2556,13 +2538,7 @@ pub(crate) fn live_set_plan(gs: &GameState, db: &CardDatabase) -> Vec<usize> {
         }
     }
 
-    if contested && std::env::var("V7_ROLLOUT_ASSIST").is_ok() {
-        let candidates = crate::bot::rollout::enumerate_candidates(gs, me, db);
-        if !candidates.is_empty() {
-            let index = crate::bot::rollout::price_portfolios(gs, me, &candidates, &[]);
-            desired = candidates[index].clone();
-        }
-    }
+    // B2: the env-gated V7_ROLLOUT_ASSIST branch is deleted with `rollout`.
 
     // D2b desperation life: MEASURED 2026-09-23 (seed 11, 3000×2) — picking a
     // below-floor life instead of pure junk cost ~1pp vs v6 (3175-2437 vs
@@ -3006,7 +2982,7 @@ pub fn choose_mulligan_curve(gs: &GameState, actions: &[Action], db: &CardDataba
         opening_curve_keep(&costs)
     };
     if keep.is_empty() {
-        return crate::bot::strategy_v4::choose_mulligan_v4(gs, actions, db);
+        return crate::bot::strategy_common::choose_mulligan_v4(gs, actions, db);
     }
     let mut desired = Vec::new();
     let mut lives = 0;

@@ -10,7 +10,7 @@ use rabuka_engine::bot::encoding::{
 use rabuka_engine::bot::neural::PolicyNet;
 use rabuka_engine::bot::neural_search::{search_decision, NeuralSearchConfig};
 use rabuka_engine::bot::{
-    registry::BotKind, strategy_v2, strategy_v3, strategy_v7, PublicObservation,
+    registry::BotKind, strategy_v7, PublicObservation,
 };
 use rabuka_engine::card::CardDatabase;
 use rabuka_engine::card_loader;
@@ -36,7 +36,7 @@ enum Seg {
     Net,     // PolicyNet::evaluate_actions
     Opp,     // opponent bot decisions (v7 strategy / league nets)
     Exec,    // execute_action
-    Setup,   // setup_game + V3Plan::detect per game
+    Setup,   // setup_game per game (B2: V3Plan detection deleted)
     Victory, // check_victory_condition per iteration
     Game,    // whole play_one_game (brackets everything else)
 }
@@ -734,12 +734,9 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
         None
     };
 
-    let (mut gs, plan_p1, plan_p2) = {
+    let mut gs = {
         let _t = SegTimer::start(Seg::Setup);
-        let gs = setup_game(ctx.db, ctx.t1, ctx.t2);
-        let plan_p1 = strategy_v3::V3Plan::detect(&gs, 0, ctx.db);
-        let plan_p2 = strategy_v3::V3Plan::detect(&gs, 1, ctx.db);
-        (gs, plan_p1, plan_p2)
+        setup_game(ctx.db, ctx.t1, ctx.t2)
     };
     let mut trajectory: Vec<Step> = Vec::with_capacity(200);
     // v5 opponent-next-action backfill: indices of recorded steps whose
@@ -856,7 +853,6 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
             gs.active_player().id == gs.player1.id
         };
         let me = u8::from(!acting_p1);
-        let plan = if acting_p1 { &plan_p1 } else { &plan_p2 };
 
         // The learner's seat is decided per game (see `learner_seat` at the
         // top of this function), not from the environment.
@@ -956,7 +952,7 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
                 .unwrap_or_else(|| actions[0].clone())
         } else if structural {
             let _t = SegTimer::start(Seg::Opp);
-            choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
+            choose_opponent_action(&gs, &actions, me, ctx.opp_kind)
         } else if let Some(teacher_kind) = ctx.value_behavior {
             // Phase 2: both seats are rule-based bots. Only the teacher seat's
             // Main-phase positions enter the corpus, because those are the
@@ -965,7 +961,7 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
             let kind = if me_is_net { teacher_kind } else { ctx.opp_kind };
             let mut target = {
                 let _t = SegTimer::start(Seg::Opp);
-                choose_opponent_action(&gs, &actions, me, plan, kind)
+                choose_opponent_action(&gs, &actions, me, kind)
             };
             // Interventional arm: break the teacher's correlation between the
             // state and the action that generated the label. Sampling only
@@ -1146,7 +1142,7 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
             } else {
                 let target = {
                     let _t = SegTimer::start(Seg::Opp);
-                    choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
+                    choose_opponent_action(&gs, &actions, me, ctx.opp_kind)
                 };
                 let idx = action_index(&actions, &target);
                 let mask = monotonic_window_mask(&actions);
@@ -1215,13 +1211,13 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
                     }
                 } else if mulligan || live_set {
                     let _t = SegTimer::start(Seg::Opp);
-                    choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
+                    choose_opponent_action(&gs, &actions, me, ctx.opp_kind)
                 } else if slot == LeagueSlot::Random {
                     let idx = rng.gen_range(0..actions.len());
                     actions[idx].clone()
                 } else {
                     let _t = SegTimer::start(Seg::Opp);
-                    choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
+                    choose_opponent_action(&gs, &actions, me, ctx.opp_kind)
                 }
             }
         } else {
@@ -1947,27 +1943,12 @@ fn choose_v7_fallback(actions: &[rabuka_engine::game_setup::Action]) -> rabuka_e
 /// Defaults to `v7` so existing runs keep their opponent.
 fn ladder_opponent() -> BotKind {    let name = std::env::var("PPO_OPP_BOT").unwrap_or_else(|_| "v7".to_string());
     match name.as_str() {
-        "v1" => BotKind::V1,
-        "v2" => BotKind::V2,
-        "v3" => BotKind::V3,
-        "v4" => BotKind::V4,
-        "v5" => BotKind::V5,
-        "v6" => BotKind::V6,
+        // B2: dead generations removed from the ladder map.
         "v7plain" => BotKind::V7Plain,
-        "v7" | "v7rollout" => BotKind::V7,
+        "v7" => BotKind::V7,
         "v8" => BotKind::V8,
-        // v9 is the bot the learned value function is actually being trained FOR.
-        // Generating from v8 or a random mirror produces states v9 never visits,
-        // which is the wrong distribution for a leaf that will only ever be
-        // consulted while v9 searches.
-        "v9" => BotKind::V9,
-        "v10" => BotKind::V10,
         "v11" => BotKind::V11,
-        "v12" => BotKind::V12,
-        "v13" => BotKind::V13,
-        "v14" => BotKind::V14,
         "v15" => BotKind::V15,
-        "v16" => BotKind::V16,
         other => {
             eprintln!("PPO_OPP_BOT={other} is not a known bot; falling back to v7");
             BotKind::V7
@@ -1979,10 +1960,8 @@ fn choose_opponent_action(
     gs: &GameState,
     actions: &[rabuka_engine::game_setup::Action],
     me: u8,
-    plan: &strategy_v3::V3Plan,
     kind: BotKind,
 ) -> rabuka_engine::game_setup::Action {
-    let policy = strategy_v2::V2Policy::default();
     // RPS and attacker order are structural phases the arena also intercepts
     // before dispatch; here they are decided deterministically per seat so the
     // two sides do not both reach for the same gesture (a tie re-picks forever).
@@ -2029,9 +2008,9 @@ fn choose_opponent_action(
         }
         rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker
         | rabuka_engine::game_state::Phase::LiveCardSetSecondAttacker => {
-            kind.choose_live_set(gs, actions, &gs.card_database, &policy, plan)
+            kind.choose_live_set(gs, actions, &gs.card_database)
         }
-        _ => kind.choose_action(gs, actions, me, &policy, plan),
+        _ => kind.choose_action(gs, actions, me),
     }
 }
 
