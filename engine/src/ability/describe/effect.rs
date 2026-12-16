@@ -9,6 +9,11 @@
 //! failure. The sentence structure is genuinely per-language (Japanese needs
 //! counters and particles where English needs articles), so both bodies survive
 //! per arm; what is unified is the dispatch, the preamble, and the arm set.
+//!
+//! Split (B6, D201): the single 813-line match is now a dispatch over four
+//! themed group matches (`describe_movement` / `describe_choice` /
+//! `describe_modify` / `describe_flow`) sharing one [`DescribeCtx`]
+//! preamble. Arm bodies are verbatim; only the grouping changed.
 
 use super::*;
 
@@ -16,6 +21,17 @@ use crate::ability::enums::ActionType;
 use crate::card::AbilityEffect;
 #[cfg(feature = "no_std")]
 use alloc::{string::String, vec::Vec};
+
+/// Shared preamble bindings every arm group reads (computed once in
+/// [`describe_effect`], passed by reference to the group matches).
+struct DescribeCtx<'a> {
+    ct: &'a str,
+    c: Option<u8>,
+    t: Option<&'a str>,
+    s: Option<&'a str>,
+    d: Option<&'a str>,
+    gn: String,
+}
 
 /// Describe one ability effect in the requested language.
 ///
@@ -39,13 +55,74 @@ use alloc::{string::String, vec::Vec};
 /// through to the text fallback.
 pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
     let ct_binding = effect.card_type_any();
-    let ct = card_type_label_inner(ct_binding.map(|ct| ct.as_card_str()), ja);
-    let c = effect.count_any();
-    let t = effect.target_any();
-    let s = effect.source_any();
-    let d = effect.destination.map(|z| z.as_str());
-    let gn = group_label(effect.group_names_any());
+    let ctx = DescribeCtx {
+        ct: card_type_label_inner(ct_binding.map(|ct| ct.as_card_str()), ja),
+        c: effect.count_any(),
+        t: effect.target_any(),
+        s: effect.source_any(),
+        d: effect.destination.map(|z| z.as_str()),
+        gn: group_label(effect.group_names_any()),
+    };
 
+    match effect.action {
+        ActionType::ReplacementAppearWait
+        | ActionType::CountAsMultiple
+        | ActionType::MoveCards
+        | ActionType::DrawCard
+        | ActionType::GainResource
+        | ActionType::ChangeState
+        | ActionType::ModifyScore
+        | ActionType::PositionChange => describe_movement(effect, ja, &ctx),
+        ActionType::Select
+        | ActionType::SelectCards
+        | ActionType::LookAt
+        | ActionType::Reveal
+        | ActionType::PayEnergy
+        | ActionType::LookAndSelect
+        | ActionType::Restriction
+        | ActionType::GainAbility
+        | ActionType::GrantBladeHeart
+        | ActionType::DoNothing
+        | ActionType::Sequential
+        | ActionType::Choice
+        | ActionType::PlayBatonTouch
+        | ActionType::ModifyRequiredHearts
+        | ActionType::ModifyRequiredHeartsGlobal
+        | ActionType::ActivateAbility
+        | ActionType::SetCardIdentity
+        | ActionType::ReduceLiveCardSetLimit => describe_choice(effect, ja, &ctx),
+        ActionType::SetBladeCount
+        | ActionType::SetHeartType
+        | ActionType::SetBladeType
+        | ActionType::DiscardUntilCount
+        | ActionType::DrawUntilCount
+        | ActionType::ModifyCost
+        | ActionType::ModifyYellCount
+        | ActionType::PerformYell
+        | ActionType::ReYell
+        | ActionType::SpecifyHeartColor
+        | ActionType::TransformHeartColors
+        | ActionType::PlaceEnergyUnderMember
+        | ActionType::InvalidateAbility => describe_modify(effect, ja, &ctx),
+        ActionType::ChooseTargetPlayer
+        | ActionType::RepeatProcedure
+        | ActionType::SequentialCost
+        | ActionType::RevealUntilLiveCard
+        | ActionType::GainAbilityFromSource
+        | ActionType::ConditionalOnOptional
+        | ActionType::ConditionalOnResult
+        | ActionType::ConditionalAlternative
+        | ActionType::SelectNumber
+        | ActionType::ModifyYellSource
+        | ActionType::SuppressAbilityTrigger
+        | ActionType::Shuffle => describe_flow(effect, ja, &ctx),
+        _ => effect.text.to_string(),
+    }
+}
+
+fn describe_movement(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> String {
+    let DescribeCtx { ct, c, t, s, d, gn } = ctx;
+    let (ct, c, t, s, d, gn) = (*ct, *c, *t, *s, *d, gn.as_str());
     match effect.action {
         ActionType::ReplacementAppearWait => {
             // A replacement rule, not an event: it states how members ENTER an area.
@@ -129,7 +206,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 maybe_plural(c, "card")
             }
         }
-
         ActionType::GainResource => {
             let r_binding = effect.resource_any();
             let r = resource_label_inner(r_binding, ja);
@@ -161,7 +237,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 _ => format!("Gain {}{}{}", count_str, gn, dur_str),
             }
         }
-
         ActionType::ChangeState => {
             let verb_binding = effect.state_change_any();
             let verb = state_verb_inner(verb_binding, ja);
@@ -198,7 +273,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                     .to_string()
             }
         }
-
         ActionType::ModifyScore => {
             let val = effect.value_any().unwrap_or(1);
             let op_binding = effect.operation_any();
@@ -215,7 +289,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Add {} to score", val)
             }
         }
-
         ActionType::PositionChange => {
             if let Some(ep) = effect.exclude_position_any() {
                 if ja {
@@ -235,7 +308,14 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Change position of {}{} members", c.unwrap_or(1), gn)
             }
         }
+        _ => unreachable!("describe_movement dispatch mismatch"),
+    }
+}
 
+fn describe_choice(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> String {
+    let DescribeCtx { ct, c, t: _, s, d: _, gn } = ctx;
+    let (ct, c, s, gn) = (*ct, *c, *s, gn.as_str());
+    match effect.action {
         ActionType::Select | ActionType::SelectCards => {
             let src = zone_label_inner(s, ja);
             let opt = if effect.optional.unwrap_or(false) {
@@ -259,7 +339,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Select {} from {}{}{}", maybe_plural(c, ct), src, gn, opt)
             }
         }
-
         ActionType::LookAt => {
             if ja {
                 let count_str = if c == Some(1) {
@@ -276,7 +355,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 )
             }
         }
-
         ActionType::Reveal => {
             if ja {
                 let count_str = if c == Some(1) {
@@ -293,7 +371,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 )
             }
         }
-
         ActionType::PayEnergy => {
             let opt = if effect.optional.unwrap_or(false) {
                 if ja {
@@ -310,7 +387,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Pay {} energy{}", c.unwrap_or(1), opt)
             }
         }
-
         ActionType::LookAndSelect => {
             let c = effect.compound_branch();
             let look_count = c.and_then(|c| c.look_action.as_ref()).and_then(|a| a.count);
@@ -353,7 +429,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 "Look at cards → pick".to_string()
             }
         }
-
         ActionType::Restriction => {
             let rt_binding = effect.restriction_type_any();
             let rt = rt_binding.unwrap_or(if ja { "制限" } else { "restriction" });
@@ -386,7 +461,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 }
             }
         }
-
         ActionType::GainAbility => match (ja, effect.ability_gain_any()) {
             (true, Some(ref ga)) => format!("アビリティを得る：{}", ga),
             (true, None) => "アビリティを得る".to_string(),
@@ -406,9 +480,7 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                     .to_string()
             }
         }
-
         ActionType::DoNothing => String::new(),
-
         ActionType::Sequential => {
             if let Some(actions) = effect.actions() {
                 let parts: Vec<String> =
@@ -428,7 +500,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 effect.text.to_string()
             }
         }
-
         ActionType::Choice => {
             if ja {
                 "1つを選ぶ".to_string()
@@ -436,7 +507,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 "Choose 1".to_string()
             }
         }
-
         ActionType::PlayBatonTouch => {
             if ja {
                 let suffix = if c == Some(1) {
@@ -453,7 +523,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 )
             }
         }
-
         ActionType::ModifyRequiredHearts | ActionType::ModifyRequiredHeartsGlobal => {
             let val = effect.value_any().unwrap_or(1);
             if val == 0 {
@@ -477,21 +546,18 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 )
             }
         }
-
         ActionType::ActivateAbility => match (ja, effect.target_trigger_any()) {
             (true, Some(ref at)) => format!("{}アビリティを発動", at),
             (true, None) => "アビリティを発動".to_string(),
             (false, Some(ref at)) => format!("Activate {} ability", at),
             (false, None) => "Activate ability".to_string(),
         },
-
         ActionType::SetCardIdentity => match (ja, effect.identities_any()) {
             (true, Some(ids)) => format!("扱い：{}", ids.join(", ")),
             (true, None) => "カードの扱いを設定".to_string(),
             (false, Some(ids)) => format!("Treat as: {}", ids.join(", ")),
             (false, None) => "Set card identity".to_string(),
         },
-
         ActionType::ReduceLiveCardSetLimit => {
             if ja {
                 format!(
@@ -505,7 +571,14 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 )
             }
         }
+        _ => unreachable!("describe_choice dispatch mismatch"),
+    }
+}
 
+fn describe_modify(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> String {
+    let DescribeCtx { ct: _, c, t: _, s, d: _, gn: _ } = ctx;
+    let (c, s) = (*c, *s);
+    match effect.action {
         ActionType::SetBladeCount => {
             if ja {
                 format!("ブレードを{}に設定", c.unwrap_or(0))
@@ -513,21 +586,18 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Set blade to {}", c.unwrap_or(0))
             }
         }
-
         ActionType::SetHeartType => match (ja, effect.heart_type_any()) {
             (true, Some(ref ht)) => format!("ハートタイプを{}に設定", ht),
             (true, None) => "ハートタイプを設定".to_string(),
             (false, Some(ref ht)) => format!("Set heart type to {}", ht),
             (false, None) => "Set heart type".to_string(),
         },
-
         ActionType::SetBladeType => match (ja, effect.blade_type_any()) {
             (true, Some(ref bt)) => format!("ブレードタイプを{}に設定", bt),
             (true, None) => "ブレードタイプを設定".to_string(),
             (false, Some(ref bt)) => format!("Set blade type to {}", bt),
             (false, None) => "Set blade type".to_string(),
         },
-
         ActionType::DiscardUntilCount => {
             let n = effect.target_count_any().unwrap_or(1);
             if ja {
@@ -544,7 +614,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 )
             }
         }
-
         ActionType::DrawUntilCount => {
             let n = effect.target_count_any().unwrap_or(1);
             if ja {
@@ -568,7 +637,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 )
             }
         }
-
         ActionType::ModifyCost => {
             let op_binding = effect.operation_any();
             let op = op_binding.unwrap_or("subtract");
@@ -596,7 +664,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 }
             }
         }
-
         ActionType::ModifyYellCount => {
             let op_binding = effect.operation_any();
             let op = op_binding.unwrap_or("add");
@@ -613,7 +680,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Increase yell count by {}", amt)
             }
         }
-
         ActionType::PerformYell => {
             let amt = c.unwrap_or(1);
             let max = effect.repeat_limit_any().unwrap_or(amt);
@@ -633,7 +699,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 )
             }
         }
-
         ActionType::ReYell => {
             let lose = effect.lose_blade_hearts_any().unwrap_or(false);
             if ja {
@@ -643,7 +708,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Re-yell{}", if lose { " (lose blade/hearts)" } else { "" })
             }
         }
-
         ActionType::SpecifyHeartColor => {
             if ja {
                 "ハートの色を指定する".to_string()
@@ -651,7 +715,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 "Choose a heart color".to_string()
             }
         }
-
         // Solitude Rain (PL!N-bp8-026-L): the printed node text names the raw
         // heart tokens, so reusing it as the fallback made both EN and JA
         // prompts identical to the Japanese source string. Render the actual
@@ -670,7 +733,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Transform {sources} into {dest}")
             }
         }
-
         ActionType::PlaceEnergyUnderMember => {
             let e = effect.energy_count_any().or(c).unwrap_or(1);
             if ja {
@@ -679,7 +741,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Place {} energy under this member", e)
             }
         }
-
         ActionType::InvalidateAbility => {
             if ja {
                 "アビリティを無効にする".to_string()
@@ -687,7 +748,14 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 "Cancel an ability".to_string()
             }
         }
+        _ => unreachable!("describe_modify dispatch mismatch"),
+    }
+}
 
+fn describe_flow(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> String {
+    let DescribeCtx { ct: _, c, t: _, s: _, d: _, gn: _ } = ctx;
+    let c = *c;
+    match effect.action {
         ActionType::ChooseTargetPlayer => {
             if ja {
                 "自分か相手を選ぶ".to_string()
@@ -695,7 +763,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 "Choose self or opponent".to_string()
             }
         }
-
         ActionType::RepeatProcedure => {
             let max = effect.repeat_limit_any().unwrap_or(c.unwrap_or(1));
             if ja {
@@ -704,7 +771,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Repeat up to {} times", max)
             }
         }
-
         ActionType::SequentialCost => {
             if let Some(costs) = effect.actions() {
                 let parts: Vec<String> = costs.iter().map(|c| describe_cost(c.as_ref(), ja)).collect();
@@ -722,7 +788,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 effect.text.to_string()
             }
         }
-
         ActionType::RevealUntilLiveCard => {
             if ja {
                 "ライブカードが出るまでデッキを公開する".to_string()
@@ -730,7 +795,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 "Reveal from deck until a live card appears".to_string()
             }
         }
-
         ActionType::GainAbilityFromSource => {
             if ja {
                 "アビリティをコピーする".to_string()
@@ -738,7 +802,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 "Copy an ability".to_string()
             }
         }
-
         ActionType::ConditionalOnOptional => {
             let c = effect.compound_branch();
             let parts: Vec<String> = [c
@@ -759,7 +822,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Pay cost or skip: {}", parts.join("; "))
             }
         }
-
         ActionType::ConditionalOnResult => {
             let c = effect.compound_branch();
             let parts: Vec<String> = [
@@ -779,7 +841,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 parts.join("; then ")
             }
         }
-
         ActionType::ConditionalAlternative => {
             let c = effect.compound_branch();
             let primary = c
@@ -797,7 +858,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 (None, None) => effect.text.to_string(),
             }
         }
-
         ActionType::SelectNumber => {
             if ja {
                 format!("数を{}つ選ぶ", c.unwrap_or(1))
@@ -805,7 +865,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 format!("Choose a number ({})", c.unwrap_or(1))
             }
         }
-
         ActionType::ModifyYellSource => {
             let bottom = effect.yell_source_any() == Some("deck_bottom");
             if ja {
@@ -820,7 +879,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 "Modify the yell source".to_string()
             }
         }
-
         ActionType::SuppressAbilityTrigger => {
             let live_start = effect.suppressed_trigger_any() == Some("live_start");
             match (ja, live_start) {
@@ -830,7 +888,6 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 (false, false) => "Abilities do not activate".to_string(),
             }
         }
-
         // The shuffle action renders the shuffle itself. The zone the shuffle applies
         // to is carried by the surrounding sequential (a select→shuffle→place chain
         // shuffles the SELECTED cards, which the engine models as a `shuffle: true`
@@ -846,8 +903,7 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                 "Shuffle them".to_string()
             }
         }
-
-        _ => effect.text.to_string(),
+        _ => unreachable!("describe_flow dispatch mismatch"),
     }
 }
 

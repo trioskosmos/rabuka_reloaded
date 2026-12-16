@@ -4226,6 +4226,19 @@ their own A/B gates; they are not simplification batches.
   Counters kept as permanent diagnostics (sim_bench prints
   PROJ_SIM_COUNTERS / PROJ_LIVE_SUB / PROJ_LIVE_PAIDLS_ZERO_E).
   Full gate for the batch recorded with its commit.
+- **2026-12-16, Batch D201 (B6: `describe_effect` split)**: the
+  813-line single match in `ability/describe/effect.rs` is now a
+  dispatch over four themed group matches (`describe_movement` /
+  `describe_choice` / `describe_modify` / `describe_flow`) sharing
+  one `DescribeCtx` preamble (ct/c/t/s/d/gn computed once).
+  Fidelity verified mechanically before gating: trimmed-line
+  multiset diff old-vs-new shows ONLY structural lines differ
+  (6 preamble bindings -> struct fields; dispatch patterns;
+  helper headers) — every arm body byte-identical. Suite:
+  6146 passed / 0 failed, zero warnings (w206; one compile fix
+  en route: `card_type_label_inner` returns `&str`, ctx field
+  typed accordingly). Remaining queued: B5 (llcg answer_prompt
+  split, only if llcg revived), B7 (adversarial solver split).
 - **2026-12-16, Batch D195 (S3 interception prerequisite, wave 4:
   bulk/under/bare/game/bot conversions complete)**: new APIs
   `Hand::insert_at/take_all/clear`, `Waitroom::insert_at/pop_back`,
