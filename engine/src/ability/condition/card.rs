@@ -9,15 +9,41 @@ use smallvec::SmallVec;
 use alloc::vec::Vec;
 
 impl<'a> ConditionContext<'a> {
-    pub(crate) fn resolve_condition_player(&self, target: &str) -> &crate::player::Player {
+    /// Fail-closed [`Self::resolve_condition_player`]: `None` when the
+    /// seat cannot be resolved (no cached self player, no located
+    /// activating-card owner, and no resolvable master/activating seat).
+    /// Condition paths that can express "not met" must use this and treat
+    /// `None` as condition-not-met — an unresolvable target must never
+    /// silently evaluate against player1 (the pre-A1 default) or any
+    /// other real seat. `try_resolve_target_player` error-logs the miss.
+    pub(crate) fn try_resolve_condition_player(
+        &self,
+        target: &str,
+    ) -> Option<&crate::player::Player> {
         if target == "self" {
             // Use cached player if available
             if let Some(p) = self.self_player {
-                return p;
+                return Some(p);
             }
             self.activating_card_id
                 .and_then(|cid| self.game_state.owner_of_card(cid))
-                .unwrap_or_else(|| self.game_state.resolve_target_player(target))
+                .or_else(|| self.game_state.try_resolve_target_player(target))
+        } else if target == "opponent" {
+            // Derive from the ctx-known self seat FIRST: in constant /
+            // play-cost evaluation the gs master is unset (activating
+            // restored, no queue entry) while the ctx self_player IS the
+            // authoritative subject (new_with_self at every such site).
+            // Falling through to gs resolution counted the opponent as
+            // scratch/0 — e.g. an energy-lead gate read "7 > 0".
+            match self.try_resolve_condition_player("self") {
+                Some(me) if core::ptr::eq(me, &self.game_state.player1) => {
+                    Some(&self.game_state.player2)
+                }
+                Some(me) if core::ptr::eq(me, &self.game_state.player2) => {
+                    Some(&self.game_state.player1)
+                }
+                _ => self.game_state.try_resolve_target_player(target),
+            }
         } else if target == "both" || target == "either" {
             // For "both" scope in comparison conditions (comparing self vs opponent),
             // resolve to the activating card's owner (self). The comparison_target
@@ -31,9 +57,25 @@ impl<'a> ConditionContext<'a> {
             // (which logged an unknown-target error per evaluation and
             // silently picked seat 1 for a seat-2 activator).
             self.self_player
-                .unwrap_or_else(|| self.game_state.resolve_target_player("self"))
+                .or_else(|| self.game_state.try_resolve_target_player("self"))
         } else {
-            self.game_state.resolve_target_player(target)
+            self.game_state.try_resolve_target_player(target)
+        }
+    }
+
+    /// Fail-closed opponent of [`Self::try_resolve_condition_player`]`("self")`:
+    /// the other seat by pointer identity against `player1`/`player2`.
+    /// `None` when self is unresolved or does not point at a real seat
+    /// (e.g. the scratch player) — callers treat `None` as
+    /// condition-not-met / refuse, never as a default seat.
+    pub(crate) fn try_resolve_condition_opponent(&self) -> Option<&crate::player::Player> {
+        let me = self.try_resolve_condition_player("self")?;
+        if core::ptr::eq(me, &self.game_state.player1) {
+            Some(&self.game_state.player2)
+        } else if core::ptr::eq(me, &self.game_state.player2) {
+            Some(&self.game_state.player1)
+        } else {
+            None
         }
     }
 
@@ -66,10 +108,12 @@ impl<'a> ConditionContext<'a> {
                 util::zone_cards(&self.game_state.player1, location).contains(&cid)
                     || util::zone_cards(&self.game_state.player2, location).contains(&cid)
             }
-            "opponent" => {
-                util::zone_cards(self.resolve_condition_player("opponent"), location).contains(&cid)
-            }
-            _ => util::zone_cards(self.resolve_condition_player("self"), location).contains(&cid),
+            "opponent" => self
+                .try_resolve_condition_player("opponent")
+                .is_some_and(|p| util::zone_cards(p, location).contains(&cid)),
+            _ => self
+                .try_resolve_condition_player("self")
+                .is_some_and(|p| util::zone_cards(p, location).contains(&cid)),
         };
         Some(compare_counts(
             condition.get_operator(),
@@ -130,8 +174,17 @@ impl<'a> ConditionContext<'a> {
         let gs = &self.game_state;
         let wanted_seat = match target {
             Some(target @ ("self" | "opponent")) => {
-                let player = self.resolve_condition_player(target);
-                Some(gs.seat_index_by_id(&player.id))
+                // Fail-closed: an unresolvable scoped target reads NO
+                // reveals (empty pool) rather than falling back to a
+                // default seat's reveals. `try_resolve_target_player`
+                // inside `try_resolve_condition_player` error-logs the miss.
+                let Some(player) = self.try_resolve_condition_player(target) else {
+                    return Vec::new();
+                };
+                match gs.try_seat_index_by_id(&player.id) {
+                    Some(seat) => Some(seat),
+                    None => return Vec::new(),
+                }
             }
             _ => None,
         };

@@ -285,12 +285,23 @@ pub fn price_main_actions_at_horizons(
         gs.player2.success_live_card_zone.cards.len().i32_count(),
     );
     let _guard = RngGuard(crate::rng::checkpoint());
+    // One fair determinization per simulation seed, built once and
+    // cloned per (action, horizon): the seed depends only on the
+    // simulation index, so the sampler + observation rebuild was
+    // being repeated identically for every candidate.
+    let n_sims = simulations.max(1);
+    let bases: Vec<GameState> = (0..n_sims)
+        .map(|simulation| {
+            crate::rng::seed(0x51A7 + simulation.u32_count());
+            fair_rollout_state(gs, me, 0x51A7 + simulation as u64)
+        })
+        .collect();
     let mut values = vec![vec![0.0; actions.len()]; horizons.len()];
     for (action_index, action) in actions.iter().enumerate() {
         for horizon_index in 0..horizons.len() {
-            for simulation in 0..simulations.max(1) {
+            for simulation in 0..n_sims {
                 crate::rng::seed(0x51A7 + simulation.u32_count());
-                let mut sim = fair_rollout_state(gs, me, 0x51A7 + simulation as u64);
+                let mut sim = bases[simulation].clone();
                 if game_setup::execute_action(&mut sim, action).is_err() {
                     values[horizon_index][action_index] -= 500.0;
                     continue;
@@ -324,11 +335,21 @@ pub fn price_main_actions(
     );
     let horizon_end = start_turn.saturating_add(horizon_turns);
     let _guard = RngGuard(crate::rng::checkpoint());
+    // Determinizations precomputed per simulation seed (see
+    // `price_main_actions_at_horizons`): identical seeded samples,
+    // built once instead of per candidate.
+    let n_sims = simulations.max(1);
+    let bases: Vec<GameState> = (0..n_sims)
+        .map(|simulation| {
+            crate::rng::seed(0x51A7 + simulation.u32_count());
+            fair_rollout_state(gs, me, 0x51A7 + simulation as u64)
+        })
+        .collect();
     let mut totals = vec![0.0; actions.len()];
     for (index, action) in actions.iter().enumerate() {
-        for simulation in 0..simulations.max(1) {
+        for simulation in 0..n_sims {
             crate::rng::seed(0x51A7 + simulation.u32_count());
-            let mut sim = fair_rollout_state(gs, me, 0x51A7 + simulation as u64);
+            let mut sim = bases[simulation].clone();
             if game_setup::execute_action(&mut sim, action).is_err() {
                 totals[index] -= 500.0;
                 continue;
@@ -367,11 +388,17 @@ pub fn price_portfolios(
     let horizon_end = start_turn.saturating_add(horizon_turns);
     let world_seed = plan_key(gs, me).2;
     let _rng = RngGuard(crate::rng::checkpoint());
+    // world_seed is constant across candidates and simulations, so the
+    // fair determinization was rebuilt identically on every iteration;
+    // build it once and clone. The per-iteration reseed below keeps the
+    // rollout RNG sequence exactly as before.
+    crate::rng::seed(u32::try_from(world_seed).unwrap_or(u32::MAX));
+    let fair_base = fair_rollout_state(gs, me, world_seed);
     let mut totals = vec![0.0f64; candidates.len()];
     for (ci, cand) in candidates.iter().enumerate() {
         for _ in 0..simulations {
             crate::rng::seed(u32::try_from(world_seed).unwrap_or(u32::MAX));
-            let mut sim = fair_rollout_state(gs, me, world_seed);
+            let mut sim = fair_base.clone();
             if !apply_portfolio(&mut sim, cand) {
                 totals[ci] -= 500.0 / simulations as f64;
                 continue;

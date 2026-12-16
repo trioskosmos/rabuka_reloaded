@@ -106,11 +106,11 @@ fn determinize_fair_opts(gs: &GameState, me: u8, det_idx: u64, bayes_det: bool) 
             })
             .collect();
         keyed.sort_by(|a, b| b.0.total_cmp(&a.0));
-        opp.hand.cards.clear();
+        opp.hand.clear();
         opp.hand
             .cards
             .extend(keyed[..hand_len].iter().map(|&(_, cid)| cid));
-        opp.main_deck.cards.clear();
+        opp.main_deck.clear();
         opp.main_deck
             .cards
             .extend(keyed[hand_len..].iter().map(|&(_, cid)| cid));
@@ -121,21 +121,21 @@ fn determinize_fair_opts(gs: &GameState, me: u8, det_idx: u64, bayes_det: bool) 
     shuffle_slice(&mut hidden, &mut rng);
 
     let mut cursor = 0usize;
-    opp.hand.cards.clear();
+    opp.hand.clear();
     opp.hand
         .cards
         .extend_from_slice(&hidden[cursor..cursor + hand_len]);
     cursor += hand_len;
 
     if hide_live {
-        opp.live_card_zone.cards.clear();
+        opp.live_card_zone.clear();
         opp.live_card_zone
             .cards
             .extend_from_slice(&hidden[cursor..cursor + live_len]);
         cursor += live_len;
     }
 
-    opp.main_deck.cards.clear();
+    opp.main_deck.clear();
     opp.main_deck.cards.extend_from_slice(&hidden[cursor..]);
     sim
 }
@@ -1063,7 +1063,7 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
                         ^ ((d_i as u32).wrapping_mul(65537))
                         ^ (me as u32).wrapping_mul(131),
                 );
-                let mut sim = det_base.clone();
+                let mut sim = main_dag::take_pooled_raw(&det_base);
                 let v = if crate::bin_common::execute_and_settle(&mut sim, &actions[cands[c_i].0])
                     .is_ok()
                 {
@@ -1071,6 +1071,7 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
                 } else {
                     -1.0
                 };
+                main_dag::recycle_sim(sim);
                 samples[c_i].push(v);
             }
             let n_seen = d_i + 1;
@@ -1163,7 +1164,7 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
                         ^ ((d_i as u32).wrapping_mul(65537))
                         ^ (me as u32).wrapping_mul(131),
                 );
-                let mut sim = det_base.clone();
+                let mut sim = main_dag::take_pooled_raw(det_base);
                 results[c_i * n_dets + d_i] = if crate::bin_common::execute_and_settle(
                     &mut sim,
                     &actions[act_idx],
@@ -1174,6 +1175,7 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
                 } else {
                     -1.0
                 };
+                main_dag::recycle_sim(sim);
             }
         }
     } else {
@@ -1199,7 +1201,7 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
                                 ^ ((d_i as u32).wrapping_mul(65537))
                                 ^ (me as u32).wrapping_mul(131),
                         );
-                        let mut sim = dets_ref[d_i].clone();
+                        let mut sim = main_dag::take_pooled_raw(&dets_ref[d_i]);
                         let v = if crate::bin_common::execute_and_settle(
                             &mut sim,
                             &actions[act_idx],
@@ -1210,6 +1212,7 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
                         } else {
                             -1.0
                         };
+                        main_dag::recycle_sim(sim);
                         local.push((t, v));
                     }
                     if let Ok(mut guard) = out_mutex.lock() {
@@ -1308,9 +1311,9 @@ fn determinize_fair_live(gs: &GameState, me: u8, det_idx: u64) -> GameState {
 
     if !hide_live || live_len == 0 {
         let opp = sim.seat_player_mut(opp_idx);
-        opp.hand.cards.clear();
+        opp.hand.clear();
         opp.hand.cards.extend_from_slice(&hidden[..hand_len]);
-        opp.main_deck.cards.clear();
+        opp.main_deck.clear();
         opp.main_deck.cards.extend_from_slice(&hidden[hand_len..]);
         return sim;
     }
@@ -1403,16 +1406,16 @@ fn determinize_fair_live(gs: &GameState, me: u8, det_idx: u64) -> GameState {
     }
 
     let opp = sim.seat_player_mut(opp_idx);
-    opp.live_card_zone.cards.clear();
+    opp.live_card_zone.clear();
     opp.live_card_zone.cards.extend_from_slice(&picked);
-    opp.live_card_zone.face_up = false;
-    opp.hand.cards.clear();
+    opp.live_card_zone.set_face_up(false);
+    opp.hand.clear();
     for (i, cid) in pre_hand.drain(..).enumerate() {
         if !chosen_mask[i] {
-            opp.hand.cards.push(cid);
+            opp.hand.add_card(cid);
         }
     }
-    opp.main_deck.cards.clear();
+    opp.main_deck.clear();
     opp.main_deck.cards.extend_from_slice(&deck_rest);
     sim
 }
@@ -1585,12 +1588,13 @@ pub fn choose_live_set_v18(gs: &GameState, actions: &[Action], db: &CardDatabase
                             ^ (me as u32).wrapping_mul(131)
                             ^ 0x5A5A_1234,
                     );
-                    let mut sim = det_base.clone();
+                    let mut sim = main_dag::take_pooled_raw(det_base);
                     results[c_i * n_dets + d_i] = if apply_portfolio(&mut sim, desired) {
                         rollout_full_game_v18(&mut sim, me, start_turn, 12, rcfg)
                     } else {
                         -1.0
                     };
+                    main_dag::recycle_sim(sim);
                 }
             }
         } else {
@@ -1616,12 +1620,13 @@ pub fn choose_live_set_v18(gs: &GameState, actions: &[Action], db: &CardDatabase
                                     ^ (me as u32).wrapping_mul(131)
                                     ^ 0x5A5A_1234,
                             );
-                            let mut sim = dets_ref[d_i].clone();
+                            let mut sim = main_dag::take_pooled_raw(&dets_ref[d_i]);
                             let v = if apply_portfolio(&mut sim, &cands_ref[c_i].0) {
                                 rollout_full_game_v18(&mut sim, me, start_turn, 12, rcfg)
                             } else {
                                 -1.0
                             };
+                            main_dag::recycle_sim(sim);
                             local.push((t, v));
                         }
                         if let Ok(mut guard) = out_mutex.lock() {
@@ -1740,7 +1745,7 @@ pub fn choose_mulligan_mask_crn(gs: &GameState, me: u8, db: &CardDatabase) -> u3
                     ^ (me as u32).wrapping_mul(131)
                     ^ 0x51A7,
             );
-            let mut sim = det_base.clone();
+            let mut sim = main_dag::take_pooled_raw(det_base);
             // Apply all toggles for `mask` + confirm/skip for `me`'s mulligan phase.
             let mut ok = true;
             for _ in 0..16 {
@@ -1770,6 +1775,7 @@ pub fn choose_mulligan_mask_crn(gs: &GameState, me: u8, db: &CardDatabase) -> u3
             } else {
                 sum_v -= 1.0;
             }
+            main_dag::recycle_sim(sim);
         }
         let score = (sum_v / (n_dets as f64)) + prior_w * (prior_v - top_prior);
         if score > best_score + 1e-9

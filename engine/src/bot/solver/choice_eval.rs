@@ -5,8 +5,6 @@
 //! state, executing each distinct legal choice through the engine, and scoring
 //! the post-choice check with the exact hypergeometric DP + 18-state Bellman table.
 
-use std::collections::HashSet;
-
 use crate::bot::strategy_common::Acc;
 use crate::bot::v8_model::{self, RngGuard};
 use crate::card::{CardDatabase, CardType};
@@ -606,38 +604,7 @@ pub fn choose_choice_action_fast_proj(gs: &GameState, actions: &[Action], me: u8
     // Modal / ability-ordering / recovery fallback: pooled clone + O(1) board/score eval.
     let _rng = RngGuard::new();
     let cand_cap = 4usize;
-    let mut seen: HashSet<(
-        u8,
-        Option<i16>,
-        Option<u8>,
-        Option<usize>,
-        Option<smallvec::SmallVec<[usize; 2]>>,
-        Option<usize>,
-        Option<bool>,
-        Option<bool>,
-    )> = HashSet::with_capacity(actions.len());
-    let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(cand_cap));
-    for (idx, act) in actions.iter().enumerate() {
-        let p = act.parameters.as_ref();
-        let key = (
-            crate::bot::encoding::action_type_index(&act.action_type),
-            p.and_then(|x| x.card_id),
-            p.and_then(|x| x.stage_area_index),
-            p.and_then(|x| x.card_index),
-            p.and_then(|x| x.card_indices.as_ref())
-                .map(|v| v.iter().copied().collect::<smallvec::SmallVec<[usize; 2]>>()),
-            p.and_then(|x| x.ability_index),
-            act.selected,
-            p.and_then(|x| x.use_baton_touch),
-        );
-        if !seen.insert(key) {
-            continue;
-        }
-        candidates.push(idx);
-        if candidates.len() >= cand_cap {
-            break;
-        }
-    }
+    let candidates = main_dag::dedup_action_indices_capped(actions, cand_cap);
     if candidates.len() <= 1 {
         return actions[candidates.first().copied().unwrap_or(0)].clone();
     }
@@ -751,38 +718,7 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
 
     // Modal ChoiceOption prompts carry card_id=None, so (type, card_id, area)
     // collapsed distinct choices into one. Include every decision-bearing field.
-    let mut seen: HashSet<(
-        u8,
-        Option<i16>,
-        Option<u8>,
-        Option<usize>,
-        Option<smallvec::SmallVec<[usize; 2]>>,
-        Option<usize>,
-        Option<bool>,
-        Option<bool>,
-    )> = HashSet::with_capacity(actions.len());
-    let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(cand_cap));
-    for (idx, act) in actions.iter().enumerate() {
-        let p = act.parameters.as_ref();
-        let key = (
-            crate::bot::encoding::action_type_index(&act.action_type),
-            p.and_then(|x| x.card_id),
-            p.and_then(|x| x.stage_area_index),
-            p.and_then(|x| x.card_index),
-            p.and_then(|x| x.card_indices.as_ref())
-                .map(|v| v.iter().copied().collect::<smallvec::SmallVec<[usize; 2]>>()),
-            p.and_then(|x| x.ability_index),
-            act.selected,
-            p.and_then(|x| x.use_baton_touch),
-        );
-        if !seen.insert(key) {
-            continue;
-        }
-        candidates.push(idx);
-        if candidates.len() >= cand_cap {
-            break;
-        }
-    }
+    let candidates = main_dag::dedup_action_indices_capped(actions, cand_cap);
 
     if candidates.len() == 1 {
         return actions[candidates[0]].clone();
@@ -949,38 +885,7 @@ pub fn ranked_main_choice_candidates(
     let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
     let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
 
-    let mut seen: HashSet<(
-        u8,
-        Option<i16>,
-        Option<u8>,
-        Option<usize>,
-        Option<smallvec::SmallVec<[usize; 2]>>,
-        Option<usize>,
-        Option<bool>,
-        Option<bool>,
-    )> = HashSet::with_capacity(actions.len());
-    let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(12));
-    for (idx, act) in actions.iter().enumerate() {
-        let p = act.parameters.as_ref();
-        let key = (
-            crate::bot::encoding::action_type_index(&act.action_type),
-            p.and_then(|x| x.card_id),
-            p.and_then(|x| x.stage_area_index),
-            p.and_then(|x| x.card_index),
-            p.and_then(|x| x.card_indices.as_ref())
-                .map(|v| v.iter().copied().collect::<smallvec::SmallVec<[usize; 2]>>()),
-            p.and_then(|x| x.ability_index),
-            act.selected,
-            p.and_then(|x| x.use_baton_touch),
-        );
-        if !seen.insert(key) {
-            continue;
-        }
-        candidates.push(idx);
-        if candidates.len() >= 12 {
-            break;
-        }
-    }
+    let candidates = main_dag::dedup_action_indices_capped(actions, 12);
 
     if candidates.len() <= 1 {
         return candidates.into_iter().map(|i| (i, 0.0)).collect();
@@ -1134,38 +1039,7 @@ pub fn choose_main_choice_rollout(gs: &GameState, actions: &[Action], me: u8) ->
     let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
     let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
 
-    let mut seen: HashSet<(
-        u8,
-        Option<i16>,
-        Option<u8>,
-        Option<usize>,
-        Option<smallvec::SmallVec<[usize; 2]>>,
-        Option<usize>,
-        Option<bool>,
-        Option<bool>,
-    )> = HashSet::with_capacity(actions.len());
-    let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(6));
-    for (idx, act) in actions.iter().enumerate() {
-        let p = act.parameters.as_ref();
-        let key = (
-            crate::bot::encoding::action_type_index(&act.action_type),
-            p.and_then(|x| x.card_id),
-            p.and_then(|x| x.stage_area_index),
-            p.and_then(|x| x.card_index),
-            p.and_then(|x| x.card_indices.as_ref())
-                .map(|v| v.iter().copied().collect::<smallvec::SmallVec<[usize; 2]>>()),
-            p.and_then(|x| x.ability_index),
-            act.selected,
-            p.and_then(|x| x.use_baton_touch),
-        );
-        if !seen.insert(key) {
-            continue;
-        }
-        candidates.push(idx);
-        if candidates.len() >= 6 {
-            break;
-        }
-    }
+    let candidates = main_dag::dedup_action_indices_capped(actions, 6);
     if candidates.len() <= 1 {
         main_dag::recycle_sim(fair_root);
         return actions[candidates.first().copied().unwrap_or(0)].clone();

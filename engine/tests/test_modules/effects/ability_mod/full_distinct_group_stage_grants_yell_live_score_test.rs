@@ -516,7 +516,10 @@ fn evaluate_delayed_mari(game: &mut TestGame, card_id: i16) -> bool {
         gained.action,
         rabuka_engine::ability::enums::ActionType::ConditionalAlternative
     );
-    let ctx = ConditionContext::new(&game.state);
+    // A1: the delayed effect judges from its owner's seat (staged on P1
+    // by setup_stage_with_3_aqours) — declare it instead of the old
+    // implicit player1 default in plain ctx construction.
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     let alt_cond = gained.compound_branch().and_then(|c| c.alternative_condition.as_ref());
     let base_cond = gained.condition.as_ref();
     let alt_met = alt_cond.is_some_and(|c| ctx.evaluate_condition(c));
@@ -531,6 +534,11 @@ fn evaluate_delayed_mari(game: &mut TestGame, card_id: i16) -> bool {
     };
     let mut resolver = AbilityResolver::new(game.state.card_database.clone(), Some(card_id));
     resolver.session.activating_card_id = Some(card_id);
+    // Mirror production delayed-gained application (turn/live/resolution.rs
+    // sets gs.activating_card before executing): effect target resolution
+    // ("self" → live_total owner) reads it. Without it A1 correctly
+    // refuses to guess a seat.
+    game.state.activating_card = Some(card_id);
     let _ = resolver.execute_effect(&mut game.state, effect_to_apply.unwrap());
     true
 }

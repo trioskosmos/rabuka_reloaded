@@ -57,7 +57,9 @@ impl AbilityResolver {
             return;
         }
         let mut stage_card_ids: Vec<(i16, String)> = {
-            let player = gs.resolve_target_player(target);
+            let Some(player) = gs.try_resolve_target_player(target) else {
+                return;
+            };
             (0..3)
                 .filter_map(|i| {
                     let id = player.stage.stage[i];
@@ -157,7 +159,10 @@ impl AbilityResolver {
         let target = effect.target_name();
         let dur_binding = effect.duration_any();
         let duration = dur_binding;
-        let owner_id = gs.resolve_target_player(target).id.as_str().to_string();
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return;
+        };
+        let owner_id = player.id.as_str().to_string();
         let seat = if owner_id == gs.player1.id.as_str() { 0usize } else { 1usize };
         gs.mods.orange_blade_grant[seat] = true;
         gs.push_rule_log_fmt(format_args!(
@@ -193,7 +198,9 @@ impl AbilityResolver {
             pp, act_name, value
         ));
         let mut stage_cards: SmallVec<[i16; 8]> = {
-            let player = gs.resolve_target_player_mut(target);
+            let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                return;
+            };
             player.stage.stage.iter().copied().collect()
         };
         stage_cards.retain(|id| *id != -1);
@@ -218,7 +225,9 @@ impl AbilityResolver {
             if let Some(p) = pos.get_position() {
                 match util::stage_position_index(p) {
                     Some(stage_idx) => {
-                        let player = gs.resolve_target_player(target);
+                        let Some(player) = gs.try_resolve_target_player(target) else {
+                            return;
+                        };
                         let expected = player.stage.stage[stage_idx];
                         if expected == -1 {
                             stage_cards.clear();

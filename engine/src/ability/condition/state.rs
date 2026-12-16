@@ -12,7 +12,9 @@ use alloc::vec::Vec;
 
 impl<'a> ConditionContext<'a> {
     pub(crate) fn no_excess_heart_flag(&self, target: &str) -> bool {
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
         if player.is_first_attacker {
             self.game_state.self_no_excess_heart_this_turn
         } else {
@@ -38,7 +40,9 @@ impl<'a> ConditionContext<'a> {
                         && condition.get_card_type().map(|ct| ct.as_str()) == Some("member_card")
                     {
                         let target = condition.get_target().unwrap_or("self");
-                        let player = self.resolve_condition_player(target);
+                        let Some(player) = self.try_resolve_condition_player(target) else {
+                            return false;
+                        };
                         if let Some(groups) = condition.get_group_names() {
                             if !groups.is_empty() {
                                 let card_db = &self.game_state.card_database;
@@ -98,17 +102,19 @@ impl<'a> ConditionContext<'a> {
                                             pos.get_position().and_then(|pos_str| {
                                                 let target =
                                                     condition.get_target().unwrap_or("self");
-                                                let player = self.resolve_condition_player(target);
-                                                util::stage_position_index(pos_str).and_then(
-                                                    |idx| {
-                                                        if idx < 3 && player.stage.stage[idx] != -1
-                                                        {
-                                                            Some(player.stage.stage[idx])
-                                                        } else {
-                                                            None
-                                                        }
-                                                    },
-                                                )
+                                                self.try_resolve_condition_player(target)
+                                                    .and_then(|player| {
+                                                        util::stage_position_index(pos_str)
+                                                            .and_then(|idx| {
+                                                                if idx < 3
+                                                                    && player.stage.stage[idx] != -1
+                                                                {
+                                                                    Some(player.stage.stage[idx])
+                                                                } else {
+                                                                    None
+                                                                }
+                                                            })
+                                                    })
                                             })
                                         })
                                     });
@@ -179,7 +185,6 @@ impl<'a> ConditionContext<'a> {
                                     // 「ほかのメンバーが…移動」: any OTHER stage
                                     // member (activating card excluded).
                                     let target = condition.get_target().unwrap_or("self");
-                                    let player = self.resolve_condition_player(target);
                                     let groups = nested_condition
                                         .get_group_names()
                                         .map(|g| g.to_vec())
@@ -187,23 +192,25 @@ impl<'a> ConditionContext<'a> {
                                             condition.get_group_names().map(|g| g.to_vec())
                                         });
                                     let card_db = &self.game_state.card_database;
-                                    player.stage.stage.iter().any(|&cid| {
-                                        cid != -1
-                                            && Some(cid) != self.activating_card_id
-                                            && self.game_state.has_card_moved_this_turn(cid)
-                                            && groups.as_ref().is_none_or(|g| {
-                                                g.iter().any(|name| {
-                                                    crate::ability::util::card_matches_group_str(
-                                                        card_db,
-                                                        cid,
-                                                        Some(name),
-                                                    )
-                                                })
+                                    self.try_resolve_condition_player(target)
+                                        .is_some_and(|player| {
+                                            player.stage.stage.iter().any(|&cid| {
+                                                cid != -1
+                                                    && Some(cid) != self.activating_card_id
+                                                    && self.game_state.has_card_moved_this_turn(cid)
+                                                    && groups.as_ref().is_none_or(|g| {
+                                                        g.iter().any(|name| {
+                                                            crate::ability::util::card_matches_group_str(
+                                                                card_db,
+                                                                cid,
+                                                                Some(name),
+                                                            )
+                                                        })
+                                                    })
                                             })
-                                    })
+                                        })
                                 } else if self.game_state.position_change_occurred_this_turn {
                                     let target = condition.get_target().unwrap_or("self");
-                                    let player = self.resolve_condition_player(target);
                                     // Group restriction (「『Liella!』のメンバーが…移動し
                                     // ているかぎり」): only members matching the nested/
                                     // outer group filter count as satisfying the gate.
@@ -214,19 +221,22 @@ impl<'a> ConditionContext<'a> {
                                             condition.get_group_names().map(|g| g.to_vec())
                                         });
                                     let card_db = &self.game_state.card_database;
-                                    player.stage.stage.iter().any(|&cid| {
-                                        cid != -1
-                                            && self.game_state.has_card_moved_this_turn(cid)
-                                            && groups.as_ref().is_none_or(|g| {
-                                                g.iter().any(|name| {
-                                                    crate::ability::util::card_matches_group_str(
-                                                        card_db,
-                                                        cid,
-                                                        Some(name),
-                                                    )
-                                                })
+                                    self.try_resolve_condition_player(target)
+                                        .is_some_and(|player| {
+                                            player.stage.stage.iter().any(|&cid| {
+                                                cid != -1
+                                                    && self.game_state.has_card_moved_this_turn(cid)
+                                                    && groups.as_ref().is_none_or(|g| {
+                                                        g.iter().any(|name| {
+                                                            crate::ability::util::card_matches_group_str(
+                                                                card_db,
+                                                                cid,
+                                                                Some(name),
+                                                            )
+                                                        })
+                                                    })
                                             })
-                                    })
+                                        })
                                 } else if let Some(activating_card_id) = self.activating_card_id {
                                     // 「ほかのメンバー」: the activating card's own
                                     // move never satisfies it.
@@ -252,172 +262,7 @@ impl<'a> ConditionContext<'a> {
                 self.game_state.current_phase,
                 crate::game_state::Phase::LiveVictoryDetermination
             ),
-            "during_live" | "this_live" => {
-                if !self.game_state.current_phase.is_live_phase() {
-                    log::debug!(
-                        "[DURING_LIVE] phase gate failed: phase={:?}",
-                        self.game_state.current_phase
-                    );
-                    return false;
-                }
-                // Build list of zones to check from condition.locations or condition.location
-                let zones_to_check: Vec<&str> = {
-                    let mut zones = Vec::new();
-                    if let Some(locs) = condition.get_locations() {
-                        for z in locs {
-                            zones.push(z.as_str());
-                        }
-                    } else if let Some(loc) = condition.get_location() {
-                        zones.push(loc);
-                    } else if condition.get_heart_colors().is_some() {
-                        // If checking heart colors but no zone specified, default to live_card_zone
-                        zones.push("live_card_zone");
-                    }
-                    zones
-                };
-                // Normalise through `Zone::from_str` rather than comparing the raw
-                // strings. The corpus spells the success zone BOTH
-                // `success_live_card_zone` and `success_live_zone` (`Zone::from_str`
-                // accepts both, and `to_str` emits the short one), so a raw `==`
-                // here meant the short spelling skipped the zone scan entirely and
-                // fell through to `true` at the bottom of this arm — the condition
-                // passed vacuously for every ability that used it.
-                let has_success_or_live_zone = zones_to_check.iter().any(|z| {
-                    matches!(
-                        Zone::from_str(z),
-                        Some(Zone::SuccessLiveZone) | Some(Zone::LiveCardZone)
-                    )
-                });
-                if has_success_or_live_zone {
-                    let target = condition.get_target().unwrap_or("self");
-                    let player = self.resolve_condition_player(target);
-                    log::debug!(
-                        "[DURING_LIVE] zones={:?} live_cards={:?}",
-                        zones_to_check,
-                        player.live_card_zone.cards
-                    );
-
-                    // Aggregate total with heart_colors: sum need_heart across all live cards
-                    if condition.get_aggregate() == Some("total")
-                        && condition.get_heart_colors().is_some_and(|c| !c.is_empty())
-                    {
-                        let location = condition.get_location().unwrap_or("live_card_zone");
-                        let res = self
-                            .check_aggregate_total(condition, player, location)
-                            .unwrap_or(false);
-                        log::debug!("[DURING_LIVE] aggregate_total -> {}", res);
-                        return res;
-                    }
-
-                    let mut found_match = false;
-                    'zone_loop: for zone_name in &zones_to_check {
-                        // Same normalisation as the gate above: both spellings of the
-                        // success zone reach the same zone.
-                        let cards: Vec<i16> = match Zone::from_str(zone_name) {
-                            Some(Zone::SuccessLiveZone) => {
-                                player.success_live_card_zone.cards.to_vec()
-                            }
-                            Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
-                            _ => continue,
-                        };
-                        if crate::ability::debug::ABILITY_DEBUG
-                            .load(core::sync::atomic::Ordering::Relaxed)
-                        {
-                            log::debug!(
-                                "[TEMP_DIAG] checking zone={} {} cards={:?}",
-                                zone_name,
-                                cards.len(),
-                                cards
-                            );
-                        }
-                        for &cid in &cards {
-                            if let Some(card) = self.game_state.card_database.get_card(cid) {
-                                let group_ok = condition.get_group_names().is_none_or(|groups| {
-                                    groups.iter().any(|g| {
-                                        crate::ability::util::card_matches_group_str(
-                                            &self.game_state.card_database,
-                                            cid,
-                                            Some(g),
-                                        )
-                                    })
-                                });
-                                if crate::ability::debug::ABILITY_DEBUG
-                                    .load(core::sync::atomic::Ordering::Relaxed)
-                                {
-                                    log::debug!(
-                                        "[TEMP_DIAG]   card={} name={} group_ok={} nh={:?}",
-                                        cid,
-                                        card.name,
-                                        group_ok,
-                                        card.need_heart
-                                    );
-                                }
-                                if !group_ok {
-                                    continue;
-                                }
-                                if let Some(hc_list) = condition.get_heart_colors() {
-                                    if let Some(ref nh) = card.need_heart {
-                                        // Check if ALL specified heart colors meet the count threshold
-                                        let threshold = condition.get_count().unwrap_or(1);
-                                        let all_hearts_present = hc_list.iter().all(|color_str| {
-                                            let color = crate::card::parse_heart_color(color_str);
-                                            nh.hearts.get(&color).copied().unwrap_or(0) >= threshold
-                                        });
-                                        if crate::ability::debug::ABILITY_DEBUG
-                                            .load(core::sync::atomic::Ordering::Relaxed)
-                                        {
-                                            log::debug!(
-                                                "[TEMP_DIAG]   all_hearts_present={}",
-                                                all_hearts_present
-                                            );
-                                        }
-                                        if all_hearts_present {
-                                            found_match = true;
-                                            break 'zone_loop;
-                                        }
-                                    } else {
-                                        if crate::ability::debug::ABILITY_DEBUG
-                                            .load(core::sync::atomic::Ordering::Relaxed)
-                                        {
-                                            log::debug!("[TEMP_DIAG]   no need_heart on card");
-                                        }
-                                    }
-                                } else {
-                                    found_match = true;
-                                    break 'zone_loop;
-                                }
-                            }
-                        }
-                    }
-                    if !found_match {
-                        if crate::ability::debug::ABILITY_DEBUG
-                            .load(core::sync::atomic::Ordering::Relaxed)
-                        {
-                            log::debug!("[TEMP_DIAG] CONDITION FAILED: no matching card in zones");
-                        }
-                        return false;
-                    }
-                    if crate::ability::debug::ABILITY_DEBUG
-                        .load(core::sync::atomic::Ordering::Relaxed)
-                    {
-                        log::debug!("[TEMP_DIAG] CONDITION PASSED");
-                    }
-                } else if !zones_to_check.is_empty() {
-                    // A zone WAS named, but it is not one this arm can scan (the arm
-                    // only understands the two live zones). The old behaviour here was
-                    // to fall through to `true`, which made the condition pass without
-                    // reading anything — a silent false positive. Failing instead turns
-                    // an unscannable `during_live` into a visible defect rather than a
-                    // free pass.
-                    log::debug!(
-                        "[DURING_LIVE] named zone(s) {:?} are not scannable by this arm \
-                         -> false",
-                        zones_to_check
-                    );
-                    return false;
-                }
-                true
-            }
+            "during_live" | "this_live" => self.evaluate_temporal_during_live(condition),
             "before_live" => !self.game_state.current_phase.is_live_phase(),
             "first_turn" => self.game_state.is_first_turn(),
             _ => {
@@ -472,12 +317,185 @@ impl<'a> ConditionContext<'a> {
         }
     }
 
+    /// `during_live`/`this_live` arm of `evaluate_temporal_condition`,
+    /// extracted verbatim (A12/D98): phase gate, zone scan for a
+    /// matching live card, aggregate-total shortcut.
+    fn evaluate_temporal_during_live(&self, condition: &Condition) -> bool {
+        if !self.game_state.current_phase.is_live_phase() {
+            log::debug!(
+                "[DURING_LIVE] phase gate failed: phase={:?}",
+                self.game_state.current_phase
+            );
+            return false;
+        }
+        // Build list of zones to check from condition.locations or condition.location
+        let zones_to_check: Vec<&str> = {
+            let mut zones = Vec::new();
+            if let Some(locs) = condition.get_locations() {
+                for z in locs {
+                    zones.push(z.as_str());
+                }
+            } else if let Some(loc) = condition.get_location() {
+                zones.push(loc);
+            } else if condition.get_heart_colors().is_some() {
+                // If checking heart colors but no zone specified, default to live_card_zone
+                zones.push("live_card_zone");
+            }
+            zones
+        };
+        // Normalise through `Zone::from_str` rather than comparing the raw
+        // strings. The corpus spells the success zone BOTH
+        // `success_live_card_zone` and `success_live_zone` (`Zone::from_str`
+        // accepts both, and `to_str` emits the short one), so a raw `==`
+        // here meant the short spelling skipped the zone scan entirely and
+        // fell through to `true` at the bottom of this arm — the condition
+        // passed vacuously for every ability that used it.
+        let has_success_or_live_zone = zones_to_check.iter().any(|z| {
+            matches!(
+                Zone::from_str(z),
+                Some(Zone::SuccessLiveZone) | Some(Zone::LiveCardZone)
+            )
+        });
+        if has_success_or_live_zone {
+            let target = condition.get_target().unwrap_or("self");
+            let Some(player) = self.try_resolve_condition_player(target) else {
+                return false;
+            };
+            log::debug!(
+                "[DURING_LIVE] zones={:?} live_cards={:?}",
+                zones_to_check,
+                player.live_card_zone.cards
+            );
+
+            // Aggregate total with heart_colors: sum need_heart across all live cards
+            if condition.get_aggregate() == Some("total")
+                && condition.get_heart_colors().is_some_and(|c| !c.is_empty())
+            {
+                let location = condition.get_location().unwrap_or("live_card_zone");
+                let res = self
+                    .check_aggregate_total(condition, player, location)
+                    .unwrap_or(false);
+                log::debug!("[DURING_LIVE] aggregate_total -> {}", res);
+                return res;
+            }
+            let mut found_match = false;
+            'zone_loop: for zone_name in &zones_to_check {
+                // Same normalisation as the gate above: both spellings of the
+                // success zone reach the same zone.
+                let cards: Vec<i16> = match Zone::from_str(zone_name) {
+                    Some(Zone::SuccessLiveZone) => {
+                        player.success_live_card_zone.cards.to_vec()
+                    }
+                    Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
+                    _ => continue,
+                };
+                if crate::ability::debug::ABILITY_DEBUG
+                    .load(core::sync::atomic::Ordering::Relaxed)
+                {
+                    log::debug!(
+                        "[TEMP_DIAG] checking zone={} {} cards={:?}",
+                        zone_name,
+                        cards.len(),
+                        cards
+                    );
+                }
+                for &cid in &cards {
+                    if let Some(card) = self.game_state.card_database.get_card(cid) {
+                        let group_ok = condition.get_group_names().is_none_or(|groups| {
+                            groups.iter().any(|g| {
+                                crate::ability::util::card_matches_group_str(
+                                    &self.game_state.card_database,
+                                    cid,
+                                    Some(g),
+                                )
+                            })
+                        });
+                        if crate::ability::debug::ABILITY_DEBUG
+                            .load(core::sync::atomic::Ordering::Relaxed)
+                        {
+                            log::debug!(
+                                "[TEMP_DIAG]   card={} name={} group_ok={} nh={:?}",
+                                cid,
+                                card.name,
+                                group_ok,
+                                card.need_heart
+                            );
+                        }
+                        if !group_ok {
+                            continue;
+                        }
+                        if let Some(hc_list) = condition.get_heart_colors() {
+                            if let Some(ref nh) = card.need_heart {
+                                // Check if ALL specified heart colors meet the count threshold
+                                let threshold = condition.get_count().unwrap_or(1);
+                                let all_hearts_present = hc_list.iter().all(|color_str| {
+                                    let color = crate::card::parse_heart_color(color_str);
+                                    nh.hearts.get(&color).copied().unwrap_or(0) >= threshold
+                                });
+                                if crate::ability::debug::ABILITY_DEBUG
+                                    .load(core::sync::atomic::Ordering::Relaxed)
+                                {
+                                    log::debug!(
+                                        "[TEMP_DIAG]   all_hearts_present={}",
+                                        all_hearts_present
+                                    );
+                                }
+                                if all_hearts_present {
+                                    found_match = true;
+                                    break 'zone_loop;
+                                }
+                            } else {
+                                if crate::ability::debug::ABILITY_DEBUG
+                                    .load(core::sync::atomic::Ordering::Relaxed)
+                                {
+                                    log::debug!("[TEMP_DIAG]   no need_heart on card");
+                                }
+                            }
+                        } else {
+                            found_match = true;
+                            break 'zone_loop;
+                        }
+                    }
+                }
+            }
+            if !found_match {
+                if crate::ability::debug::ABILITY_DEBUG
+                    .load(core::sync::atomic::Ordering::Relaxed)
+                {
+                    log::debug!("[TEMP_DIAG] CONDITION FAILED: no matching card in zones");
+                }
+                return false;
+            }
+            if crate::ability::debug::ABILITY_DEBUG
+                .load(core::sync::atomic::Ordering::Relaxed)
+            {
+                log::debug!("[TEMP_DIAG] CONDITION PASSED");
+            }
+        } else if !zones_to_check.is_empty() {
+            // A zone WAS named, but it is not one this arm can scan (the arm
+            // only understands the two live zones). The old behaviour here was
+            // to fall through to `true`, which made the condition pass without
+            // reading anything — a silent false positive. Failing instead turns
+            // an unscannable `during_live` into a visible defect rather than a
+            // free pass.
+            log::debug!(
+                "[DURING_LIVE] named zone(s) {:?} are not scannable by this arm \
+                         -> false",
+                zones_to_check
+            );
+            return false;
+        }
+        true
+    }
+
     pub(crate) fn evaluate_state_condition(&self, condition: &Condition) -> bool {
         let state = condition.get_state().map(|s| s.as_str()).unwrap_or("");
         let target = condition.get_target().unwrap_or("self");
         let resource_type = condition.get_resource_type();
         let all_cards = condition.get_all().unwrap_or(false);
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
 
         if resource_type == Some("energy") {
             match state {
@@ -580,7 +598,9 @@ impl<'a> ConditionContext<'a> {
     pub(crate) fn evaluate_energy_state_condition(&self, condition: &Condition) -> bool {
         let energy_state = condition.get_energy_state().unwrap_or("");
         let target = condition.get_target().unwrap_or("self");
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
         let result = match energy_state {
             "active" => player.energy_zone.active_count() > 0,
             // Rest-state energy count is derived (total − active); the zone
@@ -614,7 +634,9 @@ impl<'a> ConditionContext<'a> {
         let count = condition.get_count().unwrap_or(1);
         let operator = condition.get_operator();
         let target = condition.get_target().unwrap_or("self");
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
         let cheer_count = if player.is_first_attacker {
             self.game_state.player1_cheer_blade_heart_count
         } else {
@@ -656,9 +678,9 @@ impl<'a> ConditionContext<'a> {
             // This is the primary source — only cards that actually changed state
             // should satisfy the condition.
             let target_player = if is_opponent {
-                self.resolve_condition_player("opponent")
+                self.try_resolve_condition_player("opponent")
             } else {
-                self.resolve_condition_player("self")
+                self.try_resolve_condition_player("self")
             };
             let stage_set: HashSet<i16> = if either_side {
                 self.game_state
@@ -670,7 +692,9 @@ impl<'a> ConditionContext<'a> {
                     .copied()
                     .collect()
             } else {
-                target_player.stage.stage.iter().copied().collect()
+                target_player.map_or_else(HashSet::default, |p| {
+                    p.stage.stage.iter().copied().collect()
+                })
             };
             log::debug!(
                 "[STATE_CHANGE_COND] eval target={} either_side={} staged_members={}",
@@ -688,7 +712,9 @@ impl<'a> ConditionContext<'a> {
             // must belong to one of these groups. Requires the cause card id,
             // recorded alongside the cause player in the window.
             let cause_groups = condition.get_cause_group_names();
-            let owner_id = self.resolve_condition_player("self").id.clone();
+            let owner_id = self
+                .try_resolve_condition_player("self")
+                .map(|p| p.id.clone());
             // The window stores parsed states (see `game_state::state_changes`),
             // so the condition's from/to strings are parsed ONCE here instead
             // of being compared as strings against every entry.
@@ -703,9 +729,11 @@ impl<'a> ConditionContext<'a> {
                 if *cfrom != from_state || *cto != to_state {
                     continue;
                 }
-                if require_self_effect && cause != &owner_id {
+                if require_self_effect
+                    && owner_id.as_ref().is_none_or(|oid| cause != oid)
+                {
                     log::debug!(
-                        "[STATE_CHANGE_COND] card={} transition {}→{} rejected: cause='{}' != owner='{}' (self_effect_only)",
+                        "[STATE_CHANGE_COND] card={} transition {}→{} rejected: cause='{}' != owner='{:?}' (self_effect_only)",
                         cid, cfrom, cto, cause, owner_id
                     );
                     continue;
@@ -777,9 +805,12 @@ impl<'a> ConditionContext<'a> {
                 let card_db = &self.game_state.card_database;
                 let want_kind = condition.get_card_type().map(|ct| ct.as_str().to_string());
                 // The target card must belong to the conditioned player.
-                let mut owned: HashSet<i16> = target_player.stage.stage.iter().copied().collect();
-                owned.extend(target_player.energy_zone.cards.iter().copied());
-                owned.extend(target_player.hand.cards.iter().copied());
+                let mut owned: HashSet<i16> = HashSet::default();
+                if let Some(tp) = target_player {
+                    owned = tp.stage.stage.iter().copied().collect();
+                    owned.extend(tp.energy_zone.cards.iter().copied());
+                    owned.extend(tp.hand.cards.iter().copied());
+                }
                 let groups = condition.get_group_names();
                 let groups_nonempty = groups.is_some_and(|g| !g.is_empty());
                 for (source, cid, cfrom, cto) in &self.game_state.turn_state_changes {
@@ -908,7 +939,9 @@ impl<'a> ConditionContext<'a> {
                     let loc = loc_binding.unwrap_or("hand");
                     let zone = crate::ability::enums::Zone::from_str(loc);
                     let target = effect.target_name();
-                    let player = self.resolve_condition_player(target);
+                    let Some(player) = self.try_resolve_condition_player(target) else {
+                        return false;
+                    };
                     let cards = util::zone_cards(player, loc);
                     let matching = match zone {
                         Some(crate::ability::enums::Zone::RevealedCards) => {

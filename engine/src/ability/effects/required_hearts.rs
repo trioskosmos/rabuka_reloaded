@@ -30,7 +30,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let operation = effect.operation_or("decrease");
+        let operation = effect.operation_typed_or(crate::card::Operation::Decrease);
         let mut value: u8 = effect.value_or_count(0);
         let heart_colors = effect.heart_colors_any();
         let target = effect.target_name();
@@ -60,7 +60,11 @@ impl AbilityResolver {
         );
         if per_unit {
             let card_db = &gs.card_database;
-            let player = gs.resolve_target_player(target);
+            let Some(player) = gs.try_resolve_target_player(target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
             // The unit criteria, resolved once. The default and per-colour
             // branches below accept the same set of cards.
             let unit_filter = PerUnitFilter {
@@ -199,12 +203,26 @@ impl AbilityResolver {
             // while constant-ability evaluation
             // (evaluate_success_zone_heart_reductions) only targets
             // live_card_zone.
-            let activating_in_success = self_target
-                && gs.activating_card.is_some_and(|cid| {
-                    let player_ref = gs.resolve_target_player(target);
-                    player_ref.success_live_card_zone.cards.contains(&cid)
-                });
-            let player = gs.resolve_target_player_mut(target);
+            let activating_in_success = if self_target {
+                match gs.activating_card {
+                    Some(cid) => {
+                        let Some(player_ref) = gs.try_resolve_target_player(target) else {
+                            return Err(format!(
+                                "unresolvable target '{target}' — refusing (wrong-player guard)"
+                            ));
+                        };
+                        player_ref.success_live_card_zone.cards.contains(&cid)
+                    }
+                    None => false,
+                }
+            } else {
+                false
+            };
+            let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
             if activating_in_success {
                 player
                     .live_card_zone
@@ -246,7 +264,7 @@ impl AbilityResolver {
             .collect();
         log::debug!(
             "[MOD_REQ_HEARTS] op={} value={} colors={:?} self_target={:?} activating={:?} candidates={:?}",
-            operation,
+            operation.as_str(),
             value,
             heart_colors,
             effect.is_self_target(),
@@ -270,17 +288,19 @@ impl AbilityResolver {
             let color = crate::card::parse_heart_color(hc);
             gs.push_rule_log_fmt(format_args!(
                 "{} {}: [[log_required_hearts:op={},value={},color={}]]",
-                pp, act_name, operation, per_color_value, hc
+                pp, act_name, operation.as_str(), per_color_value, hc
             ));
             for card_id in &card_ids {
                 let (op_kind, delta) = match operation {
-                    "decrease" => ("need_heart_mod", -(value as i16)),
-                    "increase" => ("need_heart_mod", value as i16),
-                    "set" => ("need_heart_set", per_color_value as i16),
-                    _ => return Err(format!("Unknown operation: {}", operation)),
+                    crate::card::Operation::Decrease => ("need_heart_mod", -(value as i16)),
+                    crate::card::Operation::Increase => ("need_heart_mod", value as i16),
+                    crate::card::Operation::Set => ("need_heart_set", per_color_value as i16),
+                    other => {
+                        return Err(format!("Unknown operation: {}", other.as_str()))
+                    }
                 };
                 match operation {
-                    "set" => {
+                    crate::card::Operation::Set => {
                         gs.mods
                             .set_need_heart_modifier(*card_id, color, per_color_value as i16);
                     }
@@ -314,14 +334,20 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let operation = effect.operation_or("increase");
-        if operation != "increase" {
+        let operation = effect.operation_typed_or(crate::card::Operation::Increase);
+        if operation != crate::card::Operation::Increase {
             return Err(format!(
                 "Unsupported deferred required-heart operation: {}",
-                operation
+                operation.as_str()
             ));
         }
-        let player_id = gs.resolve_target_player(effect.target_name()).id.clone();
+        let target = effect.target_name();
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
+        let player_id = player.id.clone();
         let colors: Vec<String> = {
             let printed = effect.heart_colors_any();
             if printed.is_empty() {
@@ -358,7 +384,7 @@ impl AbilityResolver {
     pub(crate) fn execute_modify_required_hearts_standard(
         &mut self,
         gs: &mut GameState,
-        operation: &str,
+        operation: crate::card::Operation,
         value: u8,
         heart_colors: &[String],
         target: &str,
@@ -377,7 +403,11 @@ impl AbilityResolver {
             color_buf.push("heart00");
         }
         let card_ids: smallvec::SmallVec<[i16; 2]> = {
-            let player = gs.resolve_target_player_mut(target);
+            let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
             // 「ライブカード1枚は…」 scopes the effect to a fixed NUMBER of cards;
             // `None` (the constant form 「すべてのライブカード」) takes the whole
             // zone. Without this the conditional form over-applies to every live
@@ -392,9 +422,11 @@ impl AbilityResolver {
             let color = crate::card::parse_heart_color(hc);
             for card_id in &card_ids {
                 let modifier_value = match operation {
-                    "increase" => value as i16,
-                    "decrease" => -(value as i16),
-                    _ => return Err(format!("Unknown operation: {}", operation)),
+                    crate::card::Operation::Increase => value as i16,
+                    crate::card::Operation::Decrease => -(value as i16),
+                    other => {
+                        return Err(format!("Unknown operation: {}", other.as_str()))
+                    }
                 };
                 gs.mods
                     .add_need_heart_modifier(*card_id, color, modifier_value);
@@ -415,7 +447,7 @@ impl AbilityResolver {
             .unwrap_or_default();
         gs.push_rule_log_fmt(format_args!(
             "{} {}: [[log_required_hearts_std:op={},value={}]]",
-            pp, act_name, operation, value
+            pp, act_name, operation.as_str(), value
         ));
         Ok(())
     }
@@ -425,7 +457,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) {
-        let operation = effect.operation_or("increase");
+        let operation = effect.operation_typed_or(crate::card::Operation::Increase);
         let value: u8 = effect.value_any().unwrap_or(0);
         let target = effect.target_name();
         let card_type = effect.card_type_any().map(|ct| ct.as_card_str());
@@ -437,9 +469,11 @@ impl AbilityResolver {
             .unwrap_or_default();
         gs.push_rule_log_fmt(format_args!(
             "{} {}: [[log_success_hearts:op={},value={}]]",
-            pp, act_name, operation, value
+            pp, act_name, operation.as_str(), value
         ));
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return;
+        };
         let card_ids: Vec<i16> = if let Some("live_card") = card_type {
             player
                 .success_live_card_zone
@@ -451,13 +485,16 @@ impl AbilityResolver {
             vec![]
         };
         let delta = match operation {
-            "increase" => value as i16,
-            "decrease" => -(value as i16),
-            _ => {
+            crate::card::Operation::Increase => value as i16,
+            crate::card::Operation::Decrease => -(value as i16),
+            other => {
                 // Void signature (siblings at :280/:397 Err); warn is
                 // the visible ceiling here (D41). Corpus: 0
                 // modify_required_hearts_success nodes.
-                log::warn!("[REQ_HEARTS_SUCCESS] unknown operation '{operation}' — no-op");
+                log::warn!(
+                    "[REQ_HEARTS_SUCCESS] unknown operation '{}' — no-op",
+                    other.as_str()
+                );
                 return;
             }
         };

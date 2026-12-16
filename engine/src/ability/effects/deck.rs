@@ -106,7 +106,7 @@ pub(crate) fn draw_cards_for_player(
                 drawn += 1;
                 rejected = 0;
             } else {
-                player.main_deck.cards.push(card);
+                player.main_deck.add_to_bottom(card);
                 // Unbounded-loop guard: counting consecutive rejects bounds the
                 // scan to one full deck revolution (rejects rotate to the
                 // bottom, so a full cycle with no accept means no match exists).
@@ -235,12 +235,15 @@ pub fn execute_draw(
 
         if target == "both" {
             // Measured, not assumed: each side's deck can come up short on its own.
-            let before: usize = ["player1", "player2"]
-                .iter()
-                .map(|p| {
-                    util::get_zone_card_count(gs.resolve_target_player(p), destination)
-                })
-                .sum();
+            let mut before: usize = 0;
+            for p in ["player1", "player2"] {
+                let Some(player) = gs.try_resolve_target_player(p) else {
+                    return Err(format!(
+                        "unresolvable target '{p}' — refusing (wrong-player guard)"
+                    ));
+                };
+                before += util::get_zone_card_count(player, destination);
+            }
             // Prohibitions are game-wide, so one sample covers both players.
             let zone_prohibited = gs.zone_placement_prohibited(destination);
             for player in [&mut gs.player1, &mut gs.player2] {
@@ -257,12 +260,15 @@ pub fn execute_draw(
                     zone_prohibited,
                 )?;
             }
-            let after: usize = ["player1", "player2"]
-                .iter()
-                .map(|p| {
-                    util::get_zone_card_count(gs.resolve_target_player(p), destination)
-                })
-                .sum();
+            let mut after: usize = 0;
+            for p in ["player1", "player2"] {
+                let Some(player) = gs.try_resolve_target_player(p) else {
+                    return Err(format!(
+                        "unresolvable target '{p}' — refusing (wrong-player guard)"
+                    ));
+                };
+                after += util::get_zone_card_count(player, destination);
+            }
             self.in_flight.step_state.last_draw_count = after.saturating_sub(before).u8_count();
             return Ok(());
         }
@@ -280,7 +286,13 @@ pub fn execute_draw(
             gs.mods.last_cost_discard_count,
         );
         let zone_prohibited = gs.zone_placement_prohibited(destination);
-        let player = gs.resolve_target_player_mut(target);
+        // A1: a draw for an unresolvable seat draws for NOBODY (Err) —
+        // the pre-A1 P1 default handed P2's mandatory draws to P1.
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return Err(format!(
+                "unresolvable draw target '{target}' — refusing draw (wrong-player guard)"
+            ));
+        };
 
         // Measure the destination so the step can report what it ACTUALLY drew.
         //
@@ -405,7 +417,7 @@ pub fn execute_draw(
                             if !matches_type {
                                 // Type rejects return to the deck bottom; they do
                                 // not consume a draw slot.
-                                player.main_deck.cards.push(card);
+                                player.main_deck.add_to_bottom(card);
                                 continue;
                             }
                             if dedupe {
@@ -421,7 +433,7 @@ pub fn execute_draw(
                                         "[DRAW_DISTINCT] retaining duplicate {} in deck",
                                         card
                                     );
-                                    player.main_deck.cards.push(card);
+                                    player.main_deck.add_to_bottom(card);
                                     continue;
                                 }
                             }
@@ -470,7 +482,7 @@ pub fn execute_draw(
                 let max_attempts = player.waitroom.cards.len();
                 while cards.len() < final_count as usize && attempts < max_attempts {
                     attempts += 1;
-                    match player.waitroom.cards.pop() {
+                    match player.waitroom.pop_back() {
                         Some(card) => {
                             if dedupe {
                                 let accepted = card_db
@@ -482,7 +494,7 @@ pub fn execute_draw(
                                         "[DRAW_DISTINCT] retaining duplicate {} in discard",
                                         card
                                     );
-                                    player.waitroom.cards.insert(0, card);
+                                    player.waitroom.insert_at(0, card);
                                     continue;
                                 }
                             }
@@ -558,7 +570,11 @@ pub fn execute_draw(
         let target_count: u8 = effect.target_count_any().unwrap_or(0);
         let target = effect.target_name();
         let destination = effect.destination.map(|z| z.as_str()).unwrap_or(Zone::Hand.to_str());
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         let current_count = match Zone::from_str(destination) {
             Some(Zone::Hand) => player.hand.len(),
             _ => {
@@ -590,13 +606,17 @@ pub fn execute_draw(
     ) -> Result<(), String> {
         let target = effect.target_name();
         let source = effect.source_or(Zone::Deck.to_str());
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         match Zone::from_str(source) {
             Some(Zone::Deck) => {
-                crate::rng::shuffle_slice(&mut player.main_deck.cards);
+                player.main_deck.shuffle();
             }
             Some(Zone::EnergyDeck) => {
-                crate::rng::shuffle_slice(&mut player.energy_deck.cards);
+                player.energy_deck.shuffle();
             }
             _ => {
                 // Was a debug-logged silent no-op (rule log still claimed

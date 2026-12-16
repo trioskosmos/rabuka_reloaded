@@ -51,6 +51,7 @@ from parser import (
     _validate_semantic,
 )
 from parser_fields import BRACKET_POSITION_MARKERS
+from parser_utils import swallowed_parse_error_counts
 
 TRIGGER_PATTERN = re.compile(r"\{\{([^|]+)\|([^}]+)\}\}")
 # Also match patterns with / prefix like /{{...}}
@@ -607,6 +608,11 @@ def main():
             print(f"  {h}")
         sys.exit(1)
     print("Custom gate: 0 untyped action nodes.")
+    _swallowed = swallowed_parse_error_counts()
+    if _swallowed:
+        print("Swallowed parse errors (counted, A6):")
+        for _site, _n in sorted(_swallowed.items()):
+            print(f"  {_site}: {_n}")
 
     if not args.validate_only:
         # newline="\n" (P12): without it, Windows text mode rewrites every
@@ -672,6 +678,10 @@ def main():
     # there is nothing to invalidate first. Do NOT delete it afterwards: the
     # `gba` feature include_bytes!s that path, so removing it breaks the build.
     compile_script = Path(__file__).parent.parent / "compile_abilities.py"
+    if not compile_script.exists():
+        # A6: silently skipping bytecode regen left stale artifacts that
+        # looked fresh. A missing compiler is a hard failure.
+        sys.exit(f"ERROR: compile_abilities.py not found at {compile_script}.")
     if compile_script.exists():
         result = subprocess.run(
             [sys.executable, str(compile_script)],
@@ -695,10 +705,18 @@ def main():
         compile_script.parent / "generate_condition_decoder.py",
     ]
     for dec in decoder_scripts:
+        if not dec.exists():
+            sys.exit(f"ERROR: decoder generator not found at {dec}.")
         if dec.exists():
             dr = subprocess.run([sys.executable, str(dec)], cwd=dec.parent)
             if dr.returncode != 0:
-                print(f"WARNING: {dec.name} failed ({dr.returncode}); decoders may be stale.")
+                # A6: decoders are the ground truth for wire-key validation
+                # below — validating against stale decoders is worse than
+                # not validating. Hard-fail like the compile step.
+                sys.exit(
+                    f"ERROR: {dec.name} failed ({dr.returncode}); "
+                    "decoders are stale — refusing to validate against them."
+                )
 
     # Decoders are current now, so they are the ground truth for which keys the
     # engine will actually read. Anything else is skipped silently at runtime.

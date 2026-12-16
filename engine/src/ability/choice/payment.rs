@@ -88,10 +88,7 @@ impl super::resolver::AbilityResolver {
                 false,
             );
         }
-        gs.mods.last_cost_discard_count += new_card_ids.len().u8_count();
-        gs.mods
-            .last_cost_moved_card_ids
-            .extend(new_card_ids.iter().copied());
+        gs.mods.add_last_cost_discards(&new_card_ids);
         for &cid in &new_card_ids {
             self.selection.moved_cards.push(cid);
             if !self.selection.cards.contains(&cid) {
@@ -169,7 +166,7 @@ impl super::resolver::AbilityResolver {
             .clone()
             .unwrap_or_else(|| "self".to_string());
         let hand_cards: Vec<i16> = {
-            let p = gs.resolve_target_player_mut(&target);
+            let p = gs.try_resolve_target_player_mut(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing payment (wrong-player guard)"))?;
             p.hand.cards.to_vec()
         };
         let cost_hand_indices = ctx.mfi(indices);
@@ -192,8 +189,7 @@ impl super::resolver::AbilityResolver {
         if new_card_ids.is_empty() {
             if !self.selection.moved_cards.is_empty() {
                 log::debug!("[COST] source={:?} hand payment complete: cards={:?} optional_cost_result=true", self.session.activating_card_id, self.selection.moved_cards);
-                gs.mods.last_cost_discard_count = self.selection.moved_cards.len().u8_count();
-                gs.mods.last_cost_moved_card_ids = self.selection.moved_cards.clone();
+                gs.mods.record_last_cost_discards(&self.selection.moved_cards);
                 gs.set_recently_moved_batch(self.selection.moved_cards.clone(), Some("hand"));
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.mark_cost_paid();
@@ -223,7 +219,7 @@ impl super::resolver::AbilityResolver {
         if count > 0 && new_card_ids.len() < count {
             let remaining = count - new_card_ids.len();
             let hand_now: Vec<i16> = {
-                let p = gs.resolve_target_player_mut(&target);
+                let p = gs.try_resolve_target_player_mut(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing payment (wrong-player guard)"))?;
                 p.hand.cards.to_vec()
             };
             let same_unit_name = gs
@@ -269,7 +265,7 @@ impl super::resolver::AbilityResolver {
                     if total_moved < total_needed {
                         let remaining = total_needed - total_moved;
                         let hand_now: Vec<i16> = {
-                            let p = gs.resolve_target_player_mut(&target);
+                            let p = gs.try_resolve_target_player_mut(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing payment (wrong-player guard)"))?;
                             p.hand.cards.to_vec()
                         };
                         let unit_name = self
@@ -320,7 +316,7 @@ impl super::resolver::AbilityResolver {
         if count == 0 && allow_skip && self.selection.moved_cards.len() < cost_max_cap {
             log::debug!("[COST] source={:?} choose more cards or finish: added={} paid_cards={:?} cap={}", self.session.activating_card_id, new_card_ids.len(), self.selection.moved_cards, cost_max_cap);
             let hand_now: Vec<i16> = {
-                let p = gs.resolve_target_player_mut(&target);
+                let p = gs.try_resolve_target_player_mut(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing payment (wrong-player guard)"))?;
                 p.hand.cards.to_vec()
             };
             let available_idxs =
@@ -361,9 +357,7 @@ impl super::resolver::AbilityResolver {
             self.awaiting.deferred_costs.len()
         );
         self.pay_deferred_costs(gs)?;
-        let final_count = self.selection.moved_cards.len().u8_count();
-        gs.mods.last_cost_discard_count = final_count;
-        gs.mods.last_cost_moved_card_ids = self.selection.moved_cards.clone();
+        gs.mods.record_last_cost_discards(&self.selection.moved_cards);
         gs.set_recently_moved_batch(self.selection.moved_cards.clone(), Some("hand"));
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.mark_cost_paid();
@@ -383,11 +377,13 @@ impl super::resolver::AbilityResolver {
         target_player_id: &Option<String>,
     ) -> Result<(), String> {
         let count_paid = indices.len();
+        let target_str = target_player_id.as_deref().unwrap_or("self");
         if count_paid > 0 {
-            let player =
-                gs.resolve_target_player_mut(target_player_id.as_deref().unwrap_or("self"));
+            let Some(player) = gs.try_resolve_target_player_mut(target_str) else {
+                return Err(format!("unresolvable target '{target_str}' — refusing payment (wrong-player guard)"));
+            };
             player.energy_zone.pay_energy(count_paid.u8_count())?;
-            gs.mods.last_cost_energy_count += count_paid.u8_count();
+            gs.mods.add_last_cost_energy(count_paid.u8_count());
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.mark_cost_paid();
                 entry.optional_cost_result = Some(true);
@@ -398,16 +394,14 @@ impl super::resolver::AbilityResolver {
             gs.recalculate_constants();
         }
         let energy_left = {
-            let player =
-                gs.resolve_target_player(target_player_id.as_deref().unwrap_or("self"));
+            let player = gs.try_resolve_target_player(target_str).ok_or_else(|| format!("unresolvable target '{target_str}' — refusing payment (wrong-player guard)"))?;
             player.energy_zone.active_energy_count
         };
         if count_paid > 0 && energy_left > 0 {
             // Active prefix only — waited energy can never pay (shared helper
             // with the cost-side menu so the offerable set can't diverge).
             let efi = {
-                let player =
-                    gs.resolve_target_player(target_player_id.as_deref().unwrap_or("self"));
+                let player = gs.try_resolve_target_player(target_str).ok_or_else(|| format!("unresolvable target '{target_str}' — refusing payment (wrong-player guard)"))?;
                 crate::ability::util::active_energy_indices(player)
             };
             let target = target_player_id

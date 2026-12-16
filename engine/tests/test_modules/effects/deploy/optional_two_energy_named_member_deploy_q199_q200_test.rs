@@ -47,19 +47,16 @@ fn optional_two_energy_named_member_deploy_tracks_deployed_this_turn_q199() {
     );
     game.select_option(1);
 
-    // Must offer hand selection for the cost≤4 上原歩夢
-    assert!(
-        game.has_pending_choice(),
-        "ayumu debut must offer hand select for cost<=4 target"
-    );
-    game.select_indices(&[0]); // select target_ayumu from hand
-
-    // Position choice for placing on stage (multiple empty slots)
+    // The sole eligible hand card is auto-selected by the engine (no
+    // SelectCard prompt); the pending prompt is the position choice.
+    // (This test previously answered it here with select_indices and
+    // relied on the old arm ignoring the indices channel — C2 removed
+    // that accident; the position answer belongs to select_option.)
     assert!(
         game.has_pending_choice(),
         "ayumu debut must offer position choice for placement"
     );
-    game.select_option(1); // choose center
+    game.select_option(1); // choose the second offered position (right; center holds the debuting card)
 
     // The target card should now be on stage
     let stage_has_target = game.state.player1.stage.stage.contains(&target_ayumu);

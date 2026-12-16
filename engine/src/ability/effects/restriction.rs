@@ -126,7 +126,12 @@ impl AbilityResolver {
                     gs.mods.add_delayed_cannot_active(card_id, 1);
                 }
             } else {
-                let resolved = gs.resolve_target_player(target).id.to_string();
+                let Some(player) = gs.try_resolve_target_player(target) else {
+                    return Err(format!(
+                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                    ));
+                };
+                let resolved = player.id.to_string();
                 if !gs.cannot_activate_members.contains(&resolved) {
                     gs.cannot_activate_members.push(resolved);
                 }
@@ -134,7 +139,12 @@ impl AbilityResolver {
         }
         // Handle cannot_live restrictions — store per-player
         if restriction_type == Some("cannot_live") {
-            let resolved = gs.resolve_target_player(target).id.clone();
+            let Some(player) = gs.try_resolve_target_player(target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
+            let resolved = player.id.clone();
             if !gs.cannot_live_players.contains(&resolved) {
                 gs.cannot_live_players.push(resolved);
             }
@@ -263,7 +273,9 @@ impl AbilityResolver {
             "{} {}: [[log_reduce_live_set_limit:n={}]]",
             pp, act_name, count
         ));
-        let player = gs.resolve_target_player_mut("self");
+        let Some(player) = gs.try_resolve_target_player_mut("self") else {
+            return;
+        };
         player.live_card_set_limit_reduction += count;
     }
 
@@ -272,7 +284,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let operation = effect.operation_or("decrease");
+        let operation = effect.operation_typed_or(crate::card::Operation::Decrease);
         let count: u8 = effect.count_or(0);
         let pp = self.player_prefix(gs);
         let act_name = gs
@@ -281,19 +293,22 @@ impl AbilityResolver {
             .unwrap_or_default();
         gs.push_rule_log_fmt(format_args!(
             "{} {}: [[log_stage_limit:op={},n={}]]",
-            pp, act_name, operation, count
+            pp, act_name, operation.as_str(), count
         ));
         match operation {
-            "decrease" => {
+            crate::card::Operation::Decrease => {
                 gs.prohibition_effects
                     .push(format!("limit_decrease:{}", count));
             }
-            "increase" => {
+            crate::card::Operation::Increase => {
                 gs.prohibition_effects
                     .push(format!("limit_increase:{}", count));
             }
-            _ => {
-                log::warn!("[MODIFY_LIMIT] unknown operation '{operation}' — no-op");
+            other => {
+                log::warn!(
+                    "[MODIFY_LIMIT] unknown operation '{}' — no-op",
+                    other.as_str()
+                );
             }
         }
         Ok(())

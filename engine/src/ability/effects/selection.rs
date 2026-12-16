@@ -183,7 +183,12 @@ impl AbilityResolver {
         effect: &AbilityEffect,
     ) -> Result<(), String> {
         let target = effect.target_name();
-        let player = gs.resolve_target_player(target);
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return Err(format!(
+                "unresolvable target '{}' — refusing (wrong-player guard)",
+                target
+            ));
+        };
         let activating_id = self.session.activating_card_id;
 
         let position_names = ["left", "center", "right"];
@@ -256,11 +261,21 @@ impl AbilityResolver {
         let phase = self.selection.keep_shuffle_phase;
         if phase == 0 {
             self.selection.keep_shuffle_count = count;
-            let player = gs.resolve_target_player_mut("self");
+            let Some(player) = gs.try_resolve_target_player_mut("self") else {
+                return Err(
+                    "unresolvable target 'self' — refusing (wrong-player guard)"
+                        .to_string(),
+                );
+            };
             self.selection.keep_shuffle_snapshots.clear();
             self.selection.keep_shuffle_snapshots
                 .push(player.hand.cards.to_vec());
-            let c = self.make_hand_selection_choice(gs, "self", count, effect);
+            let Some(c) = self.make_hand_selection_choice(gs, "self", count, effect) else {
+                return Err(
+                    "unresolvable target 'self' — refusing (wrong-player guard)"
+                        .to_string(),
+                );
+            };
             self.selection.keep_shuffle_phase = 1;
             self.awaiting.choice = Some(c);
             self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
@@ -276,10 +291,22 @@ impl AbilityResolver {
                 let snapshot = self.selection.keep_shuffle_snapshots[0].clone();
                 self.move_non_selected_hand_to_deck_bottom(gs, "self", &snapshot);
                 self.selection.keep_shuffle_selected.clear();
-                let player = gs.resolve_target_player_mut("opponent");
+                let Some(player) = gs.try_resolve_target_player_mut("opponent") else {
+                    return Err(
+                        "unresolvable target 'opponent' — refusing (wrong-player guard)"
+                            .to_string(),
+                    );
+                };
                 self.selection.keep_shuffle_snapshots
                     .push(player.hand.cards.to_vec());
-                let c = self.make_hand_selection_choice(gs, "opponent", count, effect);
+                let Some(c) =
+                    self.make_hand_selection_choice(gs, "opponent", count, effect)
+                else {
+                    return Err(
+                        "unresolvable target 'opponent' — refusing (wrong-player guard)"
+                            .to_string(),
+                    );
+                };
                 self.selection.keep_shuffle_phase = 2;
                 self.awaiting.choice = Some(c);
                 self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
@@ -303,22 +330,27 @@ impl AbilityResolver {
         player_target: &str,
         count: u8,
         _effect: &AbilityEffect,
-    ) -> crate::ability::types::Choice {
-        let player = gs.resolve_target_player_mut(player_target);
+    ) -> Option<crate::ability::types::Choice> {
+        // Fail-closed: `None` (no prompt built) when the seat cannot be
+        // resolved — callers in `execute_both_hand_keep_shuffle_under`
+        // refuse with Err instead of offering a choice to a defaulted seat.
+        let player = gs.try_resolve_target_player_mut(player_target)?;
         let hand_count = player.hand.cards.len();
         let pick = count.min(hand_count.u8_count()).usize_count();
-        crate::ability::types::Choice::select_cards(
-            Zone::Hand.to_str(),
-            pick,
-            format!("Select up to {} card(s) to keep", count),
-            true, // allow_skip — "まで" means up to N
+        Some(
+            crate::ability::types::Choice::select_cards(
+                Zone::Hand.to_str(),
+                pick,
+                format!("Select up to {} card(s) to keep", count),
+                true, // allow_skip — "まで" means up to N
+            )
+            .description_ja(Some(format!(
+                "最大{}枚まで手札に残すカードを選択",
+                count
+            )))
+            .target_player_id(Some(player_target.to_string()))
+            .build(),
         )
-        .description_ja(Some(format!(
-            "最大{}枚まで手札に残すカードを選択",
-            count
-        )))
-        .target_player_id(Some(player_target.to_string()))
-        .build()
     }
 
     /// Move a player's hand cards that are NOT in `self.selected_cards` (their
@@ -332,12 +364,21 @@ impl AbilityResolver {
         // hand_snapshot is the player's hand at selection time (unchanged since).
         // Keep snapshot[kept_pos] in hand; move the other positions under deck.
         let kept_positions = self.selection.keep_shuffle_selected.to_vec();
-        let player = gs.resolve_target_player_mut(player_target);
+        // Fail-closed (this fn returns `()`): an unresolvable target moves
+        // nothing — no hand cards are shuffled under a defaulted seat's
+        // deck. Callers keep their existing phase bookkeeping.
+        let Some(player) = gs.try_resolve_target_player_mut(player_target) else {
+            log::error!(
+                "[KEEP_SHUFFLE] unresolvable target '{}' — refusing to move hand cards (wrong-player guard)",
+                player_target
+            );
+            return;
+        };
         // Remove the non-selected cards (the hand equals the snapshot here).
         for (idx, cid) in hand_snapshot.iter().enumerate() {
             if !kept_positions.contains(&idx.u8_count()) {
                 if let Some(pos) = player.hand.cards.iter().position(|c| c == cid) {
-                    player.hand.cards.remove(pos);
+                    player.hand.remove_at(pos);
                 }
             }
         }
@@ -351,7 +392,7 @@ impl AbilityResolver {
             .collect();
         crate::rng::shuffle_slice(&mut to_move);
         for cid in to_move {
-            player.main_deck.cards.push(cid);
+            player.main_deck.add_to_bottom(cid);
         }
     }
 }

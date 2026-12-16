@@ -1,3 +1,20 @@
+[build]
+# Job cap derived by measurement, not vibes (D132, 2026-12-16): this
+# machine has 7.3 GB RAM and 12 logical cores. A cold build's largest
+# single rustc (lib/test crate) peaks at ~1.9 GB working set; small
+# dep crates run ~60 MB each. At the default 12 jobs the process sum
+# stays survivable for ONE cold build (measured 2.6 GB concurrent
+# peak for two simultaneous cold builds, both green), but two
+# concurrent sessions plus desktop apps (~2.5 GB resident) overcommit
+# — the historical E0786/rustc-crash regime (TECH_DEBT D23/D26 ran
+# ad-hoc -j2/-j1 per session; the cap was never encoded, so it kept
+# being lost). jobs=4 bounds one build to ~1.9 + 3×0.3 ≈ 2.8 GB
+# worst-case. Override on bigger machines/CI with CARGO_BUILD_JOBS
+# (env beats this config) or -j. Disk is the sharper cliff: keep
+# >3 GB free on C: (each private target dir is ~7 GB + incremental;
+# clear debug/incremental when tight — see D112).
+jobs = 4
+
 [alias]
 # No --test-threads pin: cargo already defaults to one thread per logical core,
 # which is what these aliases should use. They previously hard-coded

@@ -159,19 +159,6 @@ struct ActionResult {
     state_delta: Option<GameStateDelta>,
 }
 
-/// Single card movement between zones (minimal)
-#[derive()]
-#[cfg_attr(feature = "serde_support", derive(Serialize))]
-struct ZoneChange {
-    card_id: i16,
-    from_zone: u8,  // 0=hand, 1=stage_L, 2=stage_C, 3=stage_R, 4=deck, 5=waitroom, 6=energy, 7=stock
-    to_zone: u8,
-    #[cfg_attr(feature = "serde_support", serde(skip_serializing_if = "Option::is_none"))]
-    from_index: Option<u16>,
-    #[cfg_attr(feature = "serde_support", serde(skip_serializing_if = "Option::is_none"))]
-    to_index: Option<u16>,
-}
-
 /// Incremental state update = the action that was executed + any RNG results
 #[derive()]
 #[cfg_attr(feature = "serde_support", derive(Serialize))]
@@ -1132,16 +1119,6 @@ fn actions_with_index(game_state: &GameState) -> Vec<ActionIndex> {
         .collect()
 }
 
-// Thin wrappers — canonical implementations live in game_setup so all
-// callers (web_server, harness, rabuka_3ds) stay in sync.
-fn is_automatic_phase(game_state: &GameState) -> bool {
-    crate::game_setup::is_automatic_phase(game_state)
-}
-
-fn is_live_card_set_phase(game_state: &GameState) -> bool {
-    crate::game_setup::is_live_card_set_phase(game_state)
-}
-
 fn settle_single_player_state(game_state: &mut GameState) -> Result<(), String> {
     crate::game_setup::settle_single_player_state(game_state);
     Ok(())
@@ -1903,7 +1880,7 @@ async fn exec_code(
 
     if code.contains("clear_hand") {
         with_player!(p, {
-            let cards: Vec<i16> = p.hand.cards.drain(..).collect();
+            let cards: Vec<i16> = p.hand.take_all().into_iter().collect();
             for cid in cards {
                 p.waitroom.add_card(cid);
             }
@@ -1915,7 +1892,7 @@ async fn exec_code(
         if let Some(cid) = p.live_card_zone.cards.first().copied() {
             if cid >= 0 {
                 for _ in 0..3 {
-                    p.success_live_card_zone.cards.push(cid);
+                    p.success_live_card_zone.add_card(cid);
                 }
             }
         }
@@ -1931,7 +1908,7 @@ async fn exec_code(
         let card_no = parse_param(code, "card_no").unwrap_or_default();
         if let Some(card_id) = game_state.card_database.get_card_id(&card_no) {
             with_player!(p, {
-                p.live_card_zone.cards.push(card_id);
+                p.live_card_zone.add_card(card_id);
             });
         }
     }
@@ -1942,7 +1919,7 @@ async fn exec_code(
             with_player!(p, {
                 for slot in 0..3 {
                     if p.stage.stage[slot] == -1 {
-                        p.stage.stage[slot] = card_id;
+                        p.stage.set_slot(slot, card_id);
                         break;
                     }
                 }
@@ -1952,8 +1929,8 @@ async fn exec_code(
 
     if code.contains("negative_energy") {
         with_player!(p, {
-            if let Some(cid) = p.energy_zone.cards.pop() {
-                p.energy_deck.cards.push(cid);
+            if let Some(cid) = p.energy_zone.pop_back() {
+                p.energy_deck.add_card(cid);
                 p.energy_zone.set_active_count(
                     p.energy_zone.active_count().min(p.energy_zone.cards.len() as u8),
                 );
@@ -1965,14 +1942,14 @@ async fn exec_code(
         let card_no = parse_param(code, "card_no").unwrap_or_default();
         if let Some(card_id) = game_state.card_database.get_card_id(&card_no) {
             with_player!(p, {
-                p.success_live_card_zone.cards.push(card_id);
+                p.success_live_card_zone.add_card(card_id);
             });
         }
     }
 
     if code.contains("remove_success") {
         with_player!(p, {
-            p.success_live_card_zone.cards.clear();
+            p.success_live_card_zone.clear();
         });
         game_state.recalculate_constants();
     }
@@ -1990,7 +1967,7 @@ async fn exec_code(
         let card_no = parse_param(code, "card_no").unwrap_or_default();
         if let Some(card_id) = game_state.card_database.get_card_id(&card_no) {
             with_player!(p, {
-                p.main_deck.cards.insert(0, card_id);
+                p.main_deck.add_to_top(card_id);
             });
         }
     }
@@ -2689,6 +2666,9 @@ fn try_init_room_game_state(room: &mut Room, data: &AppState) -> bool {
 
     let mut card_database = data.card_database.clone();
 
+    // C6: fresh entropy per match so consecutive rooms served by this
+    // worker thread cannot be predicted from the previous stream.
+    crate::rng::seed(crate::rng::entropy_seed());
     let mut player1_deck = match deck_builder::DeckBuilder::build_deck_from_database(
         &mut card_database,
         card_numbers1,
@@ -3266,6 +3246,8 @@ async fn init_game(
         }
     };
 
+    // C6: fresh entropy per match (see the room-init site above).
+    crate::rng::seed(crate::rng::entropy_seed());
     let mut player1_deck = match deck_builder::DeckBuilder::build_deck_from_database(
         &mut card_database,
         card_numbers1,

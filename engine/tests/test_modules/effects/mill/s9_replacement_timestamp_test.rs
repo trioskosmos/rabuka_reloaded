@@ -64,7 +64,13 @@ fn s9_two_movements_recorded_in_submission_order() {
     let mut game = TestGame::new(db);
     let a = game.id("PL!-sd1-010-SD");
     let b = game.new_id("PL!-sd1-010-SD");
-    let mut resolver = AbilityResolver::new(game.state.card_database.clone(), None);
+    // Subject/causer stays in hand (mirrors s9_source_identification_tracked):
+    // each mover leaves every zone before placement, so the activating card
+    // itself must be a different, still-locatable P1 card.
+    let causer = game.id("PL!-sd1-008-SD");
+    game.state.player1.hand.cards.push(causer);
+    game.state.activating_card = Some(causer);
+    let mut resolver = AbilityResolver::new(game.state.card_database.clone(), Some(causer));
     let move_effect = || AbilityEffect {
         action: ActionType::MoveCards,
         source: Some(Zone::Stage),
@@ -101,6 +107,12 @@ fn s9_lki_survives_sequential_stage_move_and_ignores_current_stage_card() {
     assert_eq!(game.db.get_card(member).unwrap().blade, 3);
     game.state.player1.stage.stage = [member, -1, -1];
     game.state.mods.add_blade_modifier(member, 2);
+    // Subject/causer stays in hand (mirrors s9_source_identification_tracked):
+    // the member leaves every zone before placement, so the activating card
+    // itself must be a different, still-locatable P1 card.
+    let causer = game.id("PL!-sd1-008-SD");
+    game.state.player1.hand.cards.push(causer);
+    game.state.activating_card = Some(causer);
 
     let move_stage_member = AbilityEffect {
         action: ActionType::MoveCards,
@@ -114,7 +126,7 @@ fn s9_lki_survives_sequential_stage_move_and_ignores_current_stage_card() {
         ..Default::default()
     };
     sequential.compound_branch_mut().actions = Some(vec![rabuka_engine::Arc::new(move_stage_member)]);
-    let mut resolver = AbilityResolver::new(game.state.card_database.clone(), None);
+    let mut resolver = AbilityResolver::new(game.state.card_database.clone(), Some(causer));
     resolver
         .execute_effect(&mut game.state, &sequential)
         .unwrap();
@@ -170,7 +182,7 @@ fn s9_source_identification_tracked() {
         count: Some(1),
         ..Default::default()
     };
-    let mut resolver = AbilityResolver::new(game.state.card_database.clone(), None);
+    let mut resolver = AbilityResolver::new(game.state.card_database.clone(), Some(causer));
     resolver.execute_effect(&mut game.state, &move_effect).unwrap();
 
     assert!(

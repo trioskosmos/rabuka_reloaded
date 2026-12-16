@@ -414,8 +414,10 @@ impl super::resolver::AbilityResolver {
         {
             let (card_id, target, source_zone, state_change) =
                 (*card_id, target.clone(), source_zone.clone(), state_change.clone());
+            let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                return false;
+            };
             self.awaiting.choice = None;
-            let player = gs.resolve_target_player_mut(&target);
             let chosen_idx = ctx
                 .mfi(&ctx.indices)
                 .first()

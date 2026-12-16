@@ -393,7 +393,422 @@ impl Default for GameModifiers {
     }
 }
 
+/// Per-op inverse journal for one GameModifiers branch (D196):
+/// installed by `begin_op_journal` on the fast-loop journaled path.
+/// Map writes are captured copy-on-write on first touch per
+/// (map, key); Vec/scalar fields are begin-snapshotted (they are
+/// rebuilt wholesale by recalculate_constants, so per-key capture
+/// does not apply). Rollback replays captured prev-values and
+/// restores vecs/scalars; captures then reset for sibling branches.
+pub(crate) struct ModsOpJournal {
+    target: usize,
+    captured: crate::HashSet<(u8, i64)>,
+    backups: Vec<(u8, i64, ModPrev)>,
+    vecs: ModsVecSnapshot,
+    scalars: ModsScalars,
+    /// Begin-snapshots of the wholesale-replaced constant maps
+    /// (recalculate_constants mem::takes + reassigns these whole —
+    /// per-key capture cannot see them, D196): restored wholesale
+    /// at rollback, after per-key backups.
+    wholesale: ModsWholesaleSnapshot,
+}
+
+#[derive(Clone)]
+struct ModsWholesaleSnapshot {
+    constant_blade_bonuses: HashMap<i16, i16>,
+    constant_cost_bonuses: HashMap<i16, i16>,
+    constant_cost_set_bonuses: HashMap<i16, i16>,
+    constant_baton_discount_grants: HashMap<i16, BatonDiscountGrant>,
+    constant_score_bonuses: HashMap<i16, i16>,
+    constant_heart_bonuses: HashMap<i16, HashMap<String, i16>>,
+    success_zone_blade_bonuses: HashMap<i16, i16>,
+    success_zone_heart_bonuses: HashMap<i16, HashMap<String, i16>>,
+    success_zone_score_bonuses: HashMap<i16, i16>,
+}
+
+#[derive(Clone)]
+pub(crate) enum ModPrev {
+    ModEntry(Option<ModifierEntry>),
+    BladeColor(Option<BladeColor>),
+    HeartMap(Option<HashMap<HeartColor, ModifierEntry>>),
+    HeartOverride(Option<(HeartColor, u8)>),
+    Orient(Option<CardOrientation>),
+    I16(Option<i16>),
+    Grant(Option<BatonDiscountGrant>),
+    StrMap(Option<HashMap<String, i16>>),
+    U8(Option<u8>),
+    Color(Option<HeartColor>),
+}
+
+#[derive(Clone)]
+struct ModsVecSnapshot {
+    constant_global_need_heart: Vec<(i16, String, i16)>,
+    constant_stage_need_heart: Vec<(i16, String, i16)>,
+    constant_score_sources: Vec<(i16, String, i16)>,
+    constant_blade_sources: Vec<BonusSource>,
+    constant_heart_sources: Vec<BonusSource>,
+    constant_cost_sources: Vec<BonusSource>,
+    constant_need_heart_sources: Vec<BonusSource>,
+    constant_stage_need_heart_sources: Vec<BonusSource>,
+    success_zone_blade_sources: Vec<BonusSource>,
+    success_zone_heart_sources: Vec<BonusSource>,
+    success_zone_score_sources: Vec<BonusSource>,
+    heart_recolour_conversions: Vec<HeartRecolourConversion>,
+    last_cost_moved_card_ids: SmallVec<[i16; 4]>,
+    opp_cause_fired_keys: SmallVec<[u64; 4]>,
+    last_under_move_host_ids: SmallVec<[i16; 4]>,
+}
+
+#[derive(Clone, Copy)]
+struct ModsScalars {
+    p1_constant_total_score_bonus: i16,
+    p2_constant_total_score_bonus: i16,
+    p1_success_zone_score_ref_bonus: i16,
+    p2_success_zone_score_ref_bonus: i16,
+    orange_blade_grant: [bool; 2],
+    last_cost_discard_count: u8,
+    last_cost_energy_count: u8,
+    last_surplus_loss_count: u8,
+    last_recolour_changed_count: u8,
+    last_recolour_target_card: i16,
+}
+
+thread_local! {
+    static MODS_OP_LOG: core::cell::RefCell<Option<ModsOpJournal>> =
+        const { core::cell::RefCell::new(None) };
+}
+
+fn apply_prev<V: Clone>(map: &mut HashMap<i16, V>, key: i16, prev: &Option<V>) {
+    match prev {
+        Some(v) => {
+            map.insert(key, v.clone());
+        }
+        None => {
+            map.remove(&key);
+        }
+    }
+}
+
 impl GameModifiers {
+    /// Begin a per-op rollback branch on this instance (D196).
+    /// Replaces any leaked recorder (fast-loop owned states are
+    /// discarded per decision; a stale recorder keyed to a dead
+    /// instance can never match a live one's address checks below
+    /// unless the allocator reuses the address — begin/end symmetry
+    /// in the fast loop prevents leaks entirely).
+    pub fn begin_op_journal(&mut self) {
+        let vecs = ModsVecSnapshot {
+            constant_global_need_heart: self.constant_global_need_heart.clone(),
+            constant_stage_need_heart: self.constant_stage_need_heart.clone(),
+            constant_score_sources: self.constant_score_sources.clone(),
+            constant_blade_sources: self.constant_blade_sources.clone(),
+            constant_heart_sources: self.constant_heart_sources.clone(),
+            constant_cost_sources: self.constant_cost_sources.clone(),
+            constant_need_heart_sources: self.constant_need_heart_sources.clone(),
+            constant_stage_need_heart_sources: self.constant_stage_need_heart_sources.clone(),
+            success_zone_blade_sources: self.success_zone_blade_sources.clone(),
+            success_zone_heart_sources: self.success_zone_heart_sources.clone(),
+            success_zone_score_sources: self.success_zone_score_sources.clone(),
+            heart_recolour_conversions: self.heart_recolour_conversions.clone(),
+            last_cost_moved_card_ids: self.last_cost_moved_card_ids.clone(),
+            opp_cause_fired_keys: self.opp_cause_fired_keys.clone(),
+            last_under_move_host_ids: self.last_under_move_host_ids.clone(),
+        };
+        let scalars = ModsScalars {
+            p1_constant_total_score_bonus: self.p1_constant_total_score_bonus,
+            p2_constant_total_score_bonus: self.p2_constant_total_score_bonus,
+            p1_success_zone_score_ref_bonus: self.p1_success_zone_score_ref_bonus,
+            p2_success_zone_score_ref_bonus: self.p2_success_zone_score_ref_bonus,
+            orange_blade_grant: self.orange_blade_grant,
+            last_cost_discard_count: self.last_cost_discard_count,
+            last_cost_energy_count: self.last_cost_energy_count,
+            last_surplus_loss_count: self.last_surplus_loss_count,
+            last_recolour_changed_count: self.last_recolour_changed_count,
+            last_recolour_target_card: self.last_recolour_target_card,
+        };
+        let wholesale = ModsWholesaleSnapshot {
+            constant_blade_bonuses: self.constant_blade_bonuses.clone(),
+            constant_cost_bonuses: self.constant_cost_bonuses.clone(),
+            constant_cost_set_bonuses: self.constant_cost_set_bonuses.clone(),
+            constant_baton_discount_grants: self.constant_baton_discount_grants.clone(),
+            constant_score_bonuses: self.constant_score_bonuses.clone(),
+            constant_heart_bonuses: self.constant_heart_bonuses.clone(),
+            success_zone_blade_bonuses: self.success_zone_blade_bonuses.clone(),
+            success_zone_heart_bonuses: self.success_zone_heart_bonuses.clone(),
+            success_zone_score_bonuses: self.success_zone_score_bonuses.clone(),
+        };
+        MODS_OP_LOG.with(|log| {
+            *log.borrow_mut() = Some(ModsOpJournal {
+                target: self as *const Self as usize,
+                captured: crate::HashSet::default(),
+                backups: Vec::new(),
+                vecs,
+                scalars,
+                wholesale,
+            });
+        });
+    }
+
+    /// End the branch without rolling back.
+    pub fn end_op_journal(&mut self) {
+        MODS_OP_LOG.with(|log| {
+            let mut slot = log.borrow_mut();
+            if slot
+                .as_ref()
+                .is_some_and(|j| j.target == self as *const Self as usize)
+            {
+                *slot = None;
+            }
+        });
+    }
+
+    /// Roll back to the `begin_op_journal` state, keeping the
+    /// recorder installed for sibling branches (captures reset).
+    /// Returns false when no journal is active for this instance.
+    pub fn rollback_op_journal(&mut self) -> bool {
+        let active = MODS_OP_LOG.with(|log| log.borrow_mut().take());
+        let Some(mut journal) = active else {
+            return false;
+        };
+        if journal.target != self as *const Self as usize {
+            MODS_OP_LOG.with(|log| *log.borrow_mut() = Some(journal));
+            return false;
+        }
+        for (tag, key, prev) in &journal.backups {
+            self.apply_backup(*tag, *key, prev);
+        }
+        self.constant_global_need_heart
+            .clone_from(&journal.vecs.constant_global_need_heart);
+        self.constant_stage_need_heart
+            .clone_from(&journal.vecs.constant_stage_need_heart);
+        self.constant_score_sources
+            .clone_from(&journal.vecs.constant_score_sources);
+        self.constant_blade_sources
+            .clone_from(&journal.vecs.constant_blade_sources);
+        self.constant_heart_sources
+            .clone_from(&journal.vecs.constant_heart_sources);
+        self.constant_cost_sources
+            .clone_from(&journal.vecs.constant_cost_sources);
+        self.constant_need_heart_sources
+            .clone_from(&journal.vecs.constant_need_heart_sources);
+        self.constant_stage_need_heart_sources
+            .clone_from(&journal.vecs.constant_stage_need_heart_sources);
+        self.success_zone_blade_sources
+            .clone_from(&journal.vecs.success_zone_blade_sources);
+        self.success_zone_heart_sources
+            .clone_from(&journal.vecs.success_zone_heart_sources);
+        self.success_zone_score_sources
+            .clone_from(&journal.vecs.success_zone_score_sources);
+        self.heart_recolour_conversions
+            .clone_from(&journal.vecs.heart_recolour_conversions);
+        self.last_cost_moved_card_ids
+            .clone_from(&journal.vecs.last_cost_moved_card_ids);
+        self.opp_cause_fired_keys
+            .clone_from(&journal.vecs.opp_cause_fired_keys);
+        self.last_under_move_host_ids
+            .clone_from(&journal.vecs.last_under_move_host_ids);
+        self.p1_constant_total_score_bonus = journal.scalars.p1_constant_total_score_bonus;
+        self.p2_constant_total_score_bonus = journal.scalars.p2_constant_total_score_bonus;
+        self.p1_success_zone_score_ref_bonus =
+            journal.scalars.p1_success_zone_score_ref_bonus;
+        self.p2_success_zone_score_ref_bonus =
+            journal.scalars.p2_success_zone_score_ref_bonus;
+        self.orange_blade_grant = journal.scalars.orange_blade_grant;
+        self.last_cost_discard_count = journal.scalars.last_cost_discard_count;
+        self.last_cost_energy_count = journal.scalars.last_cost_energy_count;
+        self.last_surplus_loss_count = journal.scalars.last_surplus_loss_count;
+        self.last_recolour_changed_count = journal.scalars.last_recolour_changed_count;
+        self.last_recolour_target_card = journal.scalars.last_recolour_target_card;
+        // Wholesale maps (recalc-replaced): clear+extend reusing buckets.
+        macro_rules! wholesale_from {
+            ($f:ident) => {{
+                self.$f.clear();
+                self.$f
+                    .extend(journal.wholesale.$f.iter().map(|(k, v)| (*k, v.clone())));
+            }};
+        }
+        wholesale_from!(constant_blade_bonuses);
+        wholesale_from!(constant_cost_bonuses);
+        wholesale_from!(constant_cost_set_bonuses);
+        wholesale_from!(constant_baton_discount_grants);
+        wholesale_from!(constant_score_bonuses);
+        wholesale_from!(constant_heart_bonuses);
+        wholesale_from!(success_zone_blade_bonuses);
+        wholesale_from!(success_zone_heart_bonuses);
+        wholesale_from!(success_zone_score_bonuses);
+        // Sibling-ready: captures reset, begin snapshots retained,
+        // recorder reinstalled.
+        journal.captured.clear();
+        journal.backups.clear();
+        MODS_OP_LOG.with(|log| *log.borrow_mut() = Some(journal));
+        true
+    }
+
+    fn apply_backup(&mut self, tag: u8, key: i64, prev: &ModPrev) {
+        let k = key as i16;
+        match (tag, prev) {
+            (0, ModPrev::ModEntry(p)) => apply_prev(&mut self.blade_modifiers, k, p),
+            (1, ModPrev::BladeColor(p)) => apply_prev(&mut self.blade_type_modifiers, k, p),
+            (2, ModPrev::HeartMap(p)) => apply_prev(&mut self.heart_modifiers, k, p),
+            (3, ModPrev::HeartOverride(p)) => apply_prev(&mut self.heart_override, k, p),
+            (4, ModPrev::Orient(p)) => apply_prev(&mut self.orientation_modifiers, k, p),
+            (5, ModPrev::ModEntry(p)) => apply_prev(&mut self.cost_modifiers, k, p),
+            (6, ModPrev::ModEntry(p)) => apply_prev(&mut self.score_modifiers, k, p),
+            (7, ModPrev::HeartMap(p)) => apply_prev(&mut self.need_heart_modifiers, k, p),
+            (8, ModPrev::I16(p)) => apply_prev(&mut self.constant_blade_bonuses, k, p),
+            (9, ModPrev::I16(p)) => apply_prev(&mut self.constant_cost_bonuses, k, p),
+            (10, ModPrev::I16(p)) => apply_prev(&mut self.constant_cost_set_bonuses, k, p),
+            (11, ModPrev::Grant(p)) => {
+                apply_prev(&mut self.constant_baton_discount_grants, k, p)
+            }
+            (12, ModPrev::I16(p)) => apply_prev(&mut self.constant_score_bonuses, k, p),
+            (13, ModPrev::StrMap(p)) => apply_prev(&mut self.constant_heart_bonuses, k, p),
+            (14, ModPrev::Color(p)) => apply_prev(&mut self.heart_color_multiplier, k, p),
+            (15, ModPrev::I16(p)) => apply_prev(&mut self.heart_copy, k, p),
+            (16, ModPrev::U8(p)) => apply_prev(&mut self.delayed_cannot_active, k, p),
+            (17, ModPrev::I16(p)) => apply_prev(&mut self.success_zone_blade_bonuses, k, p),
+            (18, ModPrev::StrMap(p)) => {
+                apply_prev(&mut self.success_zone_heart_bonuses, k, p)
+            }
+            (19, ModPrev::I16(p)) => apply_prev(&mut self.success_zone_score_bonuses, k, p),
+            _ => {}
+        }
+    }
+
+    /// Copy-on-write capture: snapshot `key`'s current value in map
+    /// `tag` the first time this branch writes it (D196).
+    pub(crate) fn journal_touch(&mut self, tag: u8, key: i16) {
+        let target = self as *const Self as usize;
+        MODS_OP_LOG.with(|log| {
+            let mut slot = log.borrow_mut();
+            let Some(journal) = slot.as_mut() else { return };
+            if journal.target != target {
+                return;
+            }
+            if !journal.captured.insert((tag, i64::from(key))) {
+                return;
+            }
+            let prev = match tag {
+                0 => ModPrev::ModEntry(self.blade_modifiers.get(&key).cloned()),
+                1 => ModPrev::BladeColor(self.blade_type_modifiers.get(&key).cloned()),
+                2 => ModPrev::HeartMap(self.heart_modifiers.get(&key).cloned()),
+                3 => ModPrev::HeartOverride(self.heart_override.get(&key).cloned()),
+                4 => ModPrev::Orient(self.orientation_modifiers.get(&key).cloned()),
+                5 => ModPrev::ModEntry(self.cost_modifiers.get(&key).cloned()),
+                6 => ModPrev::ModEntry(self.score_modifiers.get(&key).cloned()),
+                7 => ModPrev::HeartMap(self.need_heart_modifiers.get(&key).cloned()),
+                8 => ModPrev::I16(self.constant_blade_bonuses.get(&key).copied()),
+                9 => ModPrev::I16(self.constant_cost_bonuses.get(&key).copied()),
+                10 => ModPrev::I16(self.constant_cost_set_bonuses.get(&key).copied()),
+                11 => ModPrev::Grant(self.constant_baton_discount_grants.get(&key).cloned()),
+                12 => ModPrev::I16(self.constant_score_bonuses.get(&key).copied()),
+                13 => ModPrev::StrMap(self.constant_heart_bonuses.get(&key).cloned()),
+                14 => ModPrev::Color(self.heart_color_multiplier.get(&key).copied()),
+                15 => ModPrev::I16(self.heart_copy.get(&key).copied()),
+                16 => ModPrev::U8(self.delayed_cannot_active.get(&key).copied()),
+                17 => ModPrev::I16(self.success_zone_blade_bonuses.get(&key).copied()),
+                18 => ModPrev::StrMap(self.success_zone_heart_bonuses.get(&key).cloned()),
+                19 => ModPrev::I16(self.success_zone_score_bonuses.get(&key).copied()),
+                _ => return,
+            };
+            journal.backups.push((tag, i64::from(key), prev));
+        });
+    }
+
+    /// Capture every current key of map `tag` (bulk clears/retains).
+    pub(crate) fn journal_touch_all(&mut self, tag: u8) {
+        let keys: Vec<i16> = match tag {
+            0 => self.blade_modifiers.keys().copied().collect(),
+            1 => self.blade_type_modifiers.keys().copied().collect(),
+            2 => self.heart_modifiers.keys().copied().collect(),
+            3 => self.heart_override.keys().copied().collect(),
+            4 => self.orientation_modifiers.keys().copied().collect(),
+            5 => self.cost_modifiers.keys().copied().collect(),
+            6 => self.score_modifiers.keys().copied().collect(),
+            7 => self.need_heart_modifiers.keys().copied().collect(),
+            8 => self.constant_blade_bonuses.keys().copied().collect(),
+            9 => self.constant_cost_bonuses.keys().copied().collect(),
+            10 => self.constant_cost_set_bonuses.keys().copied().collect(),
+            11 => self.constant_baton_discount_grants.keys().copied().collect(),
+            12 => self.constant_score_bonuses.keys().copied().collect(),
+            13 => self.constant_heart_bonuses.keys().copied().collect(),
+            14 => self.heart_color_multiplier.keys().copied().collect(),
+            15 => self.heart_copy.keys().copied().collect(),
+            16 => self.delayed_cannot_active.keys().copied().collect(),
+            17 => self.success_zone_blade_bonuses.keys().copied().collect(),
+            18 => self.success_zone_heart_bonuses.keys().copied().collect(),
+            19 => self.success_zone_score_bonuses.keys().copied().collect(),
+            _ => Vec::new(),
+        };
+        for k in keys {
+            self.journal_touch(tag, k);
+        }
+    }
+
+    /// Reset `self` to `other`'s values reusing live container
+    /// buffers (D185 journal-restore path): HashMaps clear+extend
+    /// (bucket allocation retained), Vecs/SmallVecs `clone_from`.
+    /// Value-identical to `*self = other.clone()`.
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        macro_rules! map_from {
+            ($f:ident) => {{
+                self.$f.clear();
+                self.$f.extend(other.$f.iter().map(|(k, v)| (k.clone(), v.clone())));
+            }};
+        }
+        map_from!(blade_modifiers);
+        map_from!(blade_type_modifiers);
+        map_from!(heart_modifiers);
+        map_from!(heart_override);
+        map_from!(orientation_modifiers);
+        map_from!(cost_modifiers);
+        map_from!(score_modifiers);
+        map_from!(need_heart_modifiers);
+        map_from!(constant_blade_bonuses);
+        map_from!(constant_cost_bonuses);
+        map_from!(constant_cost_set_bonuses);
+        map_from!(constant_baton_discount_grants);
+        map_from!(constant_score_bonuses);
+        map_from!(constant_heart_bonuses);
+        self.constant_global_need_heart
+            .clone_from(&other.constant_global_need_heart);
+        self.constant_stage_need_heart
+            .clone_from(&other.constant_stage_need_heart);
+        self.p1_constant_total_score_bonus = other.p1_constant_total_score_bonus;
+        self.p2_constant_total_score_bonus = other.p2_constant_total_score_bonus;
+        self.p1_success_zone_score_ref_bonus = other.p1_success_zone_score_ref_bonus;
+        self.p2_success_zone_score_ref_bonus = other.p2_success_zone_score_ref_bonus;
+        self.orange_blade_grant = other.orange_blade_grant;
+        self.constant_score_sources.clone_from(&other.constant_score_sources);
+        self.constant_blade_sources.clone_from(&other.constant_blade_sources);
+        self.constant_heart_sources.clone_from(&other.constant_heart_sources);
+        self.constant_cost_sources.clone_from(&other.constant_cost_sources);
+        self.constant_need_heart_sources.clone_from(&other.constant_need_heart_sources);
+        self.constant_stage_need_heart_sources
+            .clone_from(&other.constant_stage_need_heart_sources);
+        self.success_zone_blade_sources
+            .clone_from(&other.success_zone_blade_sources);
+        self.success_zone_heart_sources
+            .clone_from(&other.success_zone_heart_sources);
+        self.success_zone_score_sources
+            .clone_from(&other.success_zone_score_sources);
+        map_from!(heart_color_multiplier);
+        map_from!(heart_copy);
+        self.last_cost_discard_count = other.last_cost_discard_count;
+        self.last_cost_moved_card_ids.clone_from(&other.last_cost_moved_card_ids);
+        self.opp_cause_fired_keys.clone_from(&other.opp_cause_fired_keys);
+        self.last_cost_energy_count = other.last_cost_energy_count;
+        self.last_under_move_host_ids.clone_from(&other.last_under_move_host_ids);
+        map_from!(delayed_cannot_active);
+        self.last_surplus_loss_count = other.last_surplus_loss_count;
+        self.last_recolour_changed_count = other.last_recolour_changed_count;
+        self.last_recolour_target_card = other.last_recolour_target_card;
+        self.heart_recolour_conversions.clone_from(&other.heart_recolour_conversions);
+        map_from!(success_zone_blade_bonuses);
+        map_from!(success_zone_heart_bonuses);
+        map_from!(success_zone_score_bonuses);
+    }
+
     pub fn new() -> Self {
         GameModifiers {
             blade_modifiers: HashMap::default(),
@@ -444,9 +859,91 @@ impl GameModifiers {
         }
     }
 
+    // ============== LAST-EVENT TRACKING ==============
+
+    /// Record an opponent-cause watcher dedupe key. Returns true iff newly
+    /// recorded (this watcher had not fired for the key yet).
+    pub fn record_opp_cause_fired(&mut self, key: u64) -> bool {
+        if self.opp_cause_fired_keys.contains(&key) {
+            return false;
+        }
+        self.opp_cause_fired_keys.push(key);
+        true
+    }
+
+    pub fn clear_opp_cause_fired(&mut self) {
+        self.opp_cause_fired_keys.clear();
+    }
+
+    /// Record a host member that hosted cards moved out from under it,
+    /// deduped (see the field doc at `last_under_move_host_ids`).
+    pub fn record_under_move_host(&mut self, host: i16) {
+        if !self.last_under_move_host_ids.contains(&host) {
+            self.last_under_move_host_ids.push(host);
+        }
+    }
+
+    pub fn clear_under_move_hosts(&mut self) {
+        self.last_under_move_host_ids.clear();
+    }
+
+    /// Record the hand cards discarded by the most recent cost payment
+    /// (count + ids together, so the pair can never disagree).
+    pub fn record_last_cost_discards(&mut self, cards: &[i16]) {
+        self.last_cost_discard_count = u8::try_from(cards.len()).unwrap_or(u8::MAX);
+        self.last_cost_moved_card_ids = cards.iter().copied().collect();
+    }
+
+    /// Accumulate further cost discards onto the recorded batch.
+    pub fn add_last_cost_discards(&mut self, cards: &[i16]) {
+        self.last_cost_discard_count += u8::try_from(cards.len()).unwrap_or(u8::MAX);
+        self.last_cost_moved_card_ids.extend(cards.iter().copied());
+    }
+
+    /// Accumulate energy paid by the most recent cost payment.
+    pub fn add_last_cost_energy(&mut self, count: u8) {
+        self.last_cost_energy_count += count;
+    }
+
+    /// Reset all last-cost tracking (called from `clear_effect_tracking`).
+    pub fn clear_last_cost_tracking(&mut self) {
+        self.last_cost_discard_count = 0;
+        self.last_cost_moved_card_ids.clear();
+        self.last_cost_energy_count = 0;
+    }
+
+    /// Set (or replace) a card's standing heart-colour multiplier.
+    pub fn set_heart_color_multiplier(&mut self, card_id: i16, color: HeartColor) {
+        self.journal_touch(14, card_id);
+        self.heart_color_multiplier.insert(card_id, color);
+    }
+
+    pub fn remove_heart_color_multiplier(&mut self, card_id: i16) {
+        self.journal_touch(14, card_id);
+        self.heart_color_multiplier.remove(&card_id);
+    }
+
+    pub fn clear_heart_color_multipliers(&mut self) {
+        self.journal_touch_all(14);
+        self.heart_color_multiplier.clear();
+    }
+
+    /// Clear every need-heart modifier (D196: journaled form of the
+    /// recalc pass's direct map clear).
+    pub fn clear_need_heart_modifiers(&mut self) {
+        self.journal_touch_all(7);
+        self.need_heart_modifiers.clear();
+    }
+
+    /// Record the surplus heart count just zeroed by a surplus-heart gain.
+    pub fn set_last_surplus_loss_count(&mut self, count: u8) {
+        self.last_surplus_loss_count = count;
+    }
+
     // ============== BLADE ==============
 
     pub fn add_blade_modifier(&mut self, card_id: i16, delta: i16) {
+        self.journal_touch(0, card_id);
         let entry = self.blade_modifiers.entry(card_id).or_default();
         log::debug!(
             "[ADD_BLADE_DEBUG] card_id={} delta={} before_additive={} before_set={}",
@@ -483,6 +980,7 @@ impl GameModifiers {
     }
 
     pub fn remove_blade_modifier(&mut self, card_id: i16, delta: i16) {
+        self.journal_touch(0, card_id);
         if let Some(entry) = self.blade_modifiers.get_mut(&card_id) {
             log::debug!(
                 "[REMOVE_BLADE_DEBUG] card_id={} delta={} before_additive={} before_set={}",
@@ -530,10 +1028,12 @@ impl GameModifiers {
     }
 
     pub fn set_blade_modifier(&mut self, card_id: i16, value: i16) {
+        self.journal_touch(0, card_id);
         self.blade_modifiers.entry(card_id).or_default().set = value;
     }
 
     pub fn clear_blade_set_modifier(&mut self, card_id: i16) {
+        self.journal_touch(0, card_id);
         if let Some(entry) = self.blade_modifiers.get_mut(&card_id) {
             entry.set = 0;
             if entry.additive == 0 && entry.set == 0 {
@@ -543,16 +1043,19 @@ impl GameModifiers {
     }
 
     pub fn set_blade_type_modifier(&mut self, card_id: i16, blade_color: BladeColor) {
+        self.journal_touch(1, card_id);
         self.blade_type_modifiers.insert(card_id, blade_color);
     }
 
     pub fn clear_blade_type_modifier(&mut self, card_id: i16) {
+        self.journal_touch(1, card_id);
         self.blade_type_modifiers.remove(&card_id);
     }
 
     // ============== HEART ==============
 
     pub fn add_heart_modifier(&mut self, card_id: i16, color: HeartColor, delta: i16) {
+        self.journal_touch(2, card_id);
         let colors = self.heart_modifiers.entry(card_id).or_default();
         let entry = colors.entry(color).or_default();
         entry.additive = entry.additive.saturating_add(delta);
@@ -602,6 +1105,7 @@ impl GameModifiers {
     }
 
     pub fn remove_heart_modifier(&mut self, card_id: i16, color: HeartColor, delta: i16) {
+        self.journal_touch(2, card_id);
         if let Some(colors) = self.heart_modifiers.get_mut(&card_id) {
             if let Some(entry) = colors.get_mut(&color) {
                 entry.additive = entry.additive.saturating_sub(delta);
@@ -616,14 +1120,17 @@ impl GameModifiers {
     }
 
     pub fn set_heart_override(&mut self, card_id: i16, color: HeartColor, count: u8) {
+        self.journal_touch(3, card_id);
         self.heart_override.insert(card_id, (color, count));
     }
 
     pub fn remove_heart_override(&mut self, card_id: i16) {
+        self.journal_touch(3, card_id);
         self.heart_override.remove(&card_id);
     }
 
     pub fn set_heart_copy(&mut self, target_card_id: i16, source_card_id: i16) {
+        self.journal_touch(15, target_card_id);
         self.heart_copy.insert(target_card_id, source_card_id);
     }
 
@@ -634,11 +1141,13 @@ impl GameModifiers {
     // ============== SCORE ==============
 
     pub fn add_score_modifier(&mut self, card_id: i16, delta: i16) {
+        self.journal_touch(6, card_id);
         let entry = self.score_modifiers.entry(card_id).or_default();
         entry.additive = entry.additive.saturating_add(delta);
     }
 
     pub fn remove_score_modifier(&mut self, card_id: i16, delta: i16) {
+        self.journal_touch(6, card_id);
         if let Some(entry) = self.score_modifiers.get_mut(&card_id) {
             entry.additive = entry.additive.saturating_sub(delta);
             if entry.additive == 0 && entry.set == 0 {
@@ -652,7 +1161,28 @@ impl GameModifiers {
     }
 
     pub fn set_score_modifier(&mut self, card_id: i16, value: i16) {
+        self.journal_touch(6, card_id);
         self.score_modifiers.entry(card_id).or_default().set = value;
+    }
+
+    /// Replace both players' constant live-total score bonuses (the
+    /// `recalculate_constants` recompute writes the pair together).
+    pub fn set_constant_total_score_bonuses(&mut self, p1: i16, p2: i16) {
+        self.p1_constant_total_score_bonus = p1;
+        self.p2_constant_total_score_bonus = p2;
+    }
+
+    /// Add to one player's constant live-total score bonus (`is_p1` =
+    /// the live owner's seat). Saturating, matching the success-zone
+    /// constant path.
+    pub fn add_constant_total_score_bonus(&mut self, is_p1: bool, delta: i16) {
+        if is_p1 {
+            self.p1_constant_total_score_bonus =
+                self.p1_constant_total_score_bonus.saturating_add(delta);
+        } else {
+            self.p2_constant_total_score_bonus =
+                self.p2_constant_total_score_bonus.saturating_add(delta);
+        }
     }
 
     pub fn get_score_set_modifier(&self, card_id: i16) -> i16 {
@@ -671,6 +1201,7 @@ impl GameModifiers {
     }
 
     pub fn clear_score_set_modifier(&mut self, card_id: i16) {
+        self.journal_touch(6, card_id);
         if let Some(entry) = self.score_modifiers.get_mut(&card_id) {
             entry.set = 0;
             if entry.additive == 0 {
@@ -682,6 +1213,7 @@ impl GameModifiers {
     // ============== NEED HEART ==============
 
     pub fn add_need_heart_modifier(&mut self, card_id: i16, color: HeartColor, delta: i16) {
+        self.journal_touch(7, card_id);
         let colors = self.need_heart_modifiers.entry(card_id).or_default();
         let entry = colors.entry(color).or_default();
         entry.additive = entry.additive.saturating_add(delta);
@@ -695,6 +1227,7 @@ impl GameModifiers {
     }
 
     pub fn set_need_heart_modifier(&mut self, card_id: i16, color: HeartColor, value: i16) {
+        self.journal_touch(7, card_id);
         self.need_heart_modifiers
             .entry(card_id)
             .or_default()
@@ -711,6 +1244,7 @@ impl GameModifiers {
             "wait" => CardOrientation::Wait,
             _ => return,
         };
+        self.journal_touch(4, card_id);
         if self.orientation_modifiers.get(&card_id) == Some(&card_orient) {
             return;
         }
@@ -720,6 +1254,7 @@ impl GameModifiers {
     // ============== COST ==============
 
     pub fn add_cost_modifier(&mut self, card_id: i16, delta: i16) {
+        self.journal_touch(5, card_id);
         let entry = self.cost_modifiers.entry(card_id).or_default();
         entry.additive = entry.additive.saturating_add(delta);
     }
@@ -738,6 +1273,7 @@ impl GameModifiers {
     /// sums to +4, and undoing the +6 must leave the -2 showing, but `4 - 6 = -2`
     /// clamped to 0 destroyed a reduction the player was entitled to.
     pub fn remove_cost_modifier(&mut self, card_id: i16, delta: i16) {
+        self.journal_touch(5, card_id);
         if let Some(entry) = self.cost_modifiers.get_mut(&card_id) {
             entry.additive = entry.additive.saturating_sub(delta);
             if entry.additive == 0 && entry.set == 0 {
@@ -787,10 +1323,12 @@ impl GameModifiers {
     }
 
     pub fn set_cost_modifier(&mut self, card_id: i16, value: i16) {
+        self.journal_touch(5, card_id);
         self.cost_modifiers.entry(card_id).or_default().set = value;
     }
 
     pub fn remove_cost_modifier_set(&mut self, card_id: i16) {
+        self.journal_touch(5, card_id);
         if let Some(entry) = self.cost_modifiers.get_mut(&card_id) {
             entry.set = 0;
             if entry.additive == 0 {
@@ -809,6 +1347,7 @@ impl GameModifiers {
 
     /// Add a per-card "cannot activate" flag for N turns.
     pub fn add_delayed_cannot_active(&mut self, card_id: i16, turns: u8) {
+        self.journal_touch(16, card_id);
         // If already set, keep the larger remaining duration
         let current = self
             .delayed_cannot_active
@@ -838,6 +1377,7 @@ impl GameModifiers {
     /// `SmallVec` and both it and `delayed_cannot_active` are
     /// tiny, so a linear scan beats hashing (catalogue §4.9).
     pub fn tick_delayed_cannot_active_for(&mut self, owned: &[i16]) {
+        self.journal_touch_all(16);
         self.delayed_cannot_active.retain(|&id, count| {
             if !owned.contains(&id) {
                 return true;
@@ -848,6 +1388,9 @@ impl GameModifiers {
     }
 
     pub fn clear_all_for_card(&mut self, card_id: i16) {
+        for tag in 0u8..20 {
+            self.journal_touch(tag, card_id);
+        }
         self.blade_modifiers.remove(&card_id);
         self.blade_type_modifiers.remove(&card_id);
         self.heart_modifiers.remove(&card_id);

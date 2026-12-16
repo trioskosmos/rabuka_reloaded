@@ -201,6 +201,15 @@ impl TestGame {
         if !is_select_card {
             return Err("Not a SelectCard choice".into());
         }
+        // Multi-index answers fall through to `resume_with_choice` in
+        // `resume_indices` either way — reject before paying for a
+        // full action generation that would just be discarded. (The
+        // single-index arm keeps generation: it validates the indices
+        // against the generated ChoiceSelect actions, which is test
+        // integrity the fallback does not provide.)
+        if indices.len() > 1 {
+            return Err("Multi-index not supported via action path".into());
+        }
         let actions = generate_possible_actions(&self.state);
         if indices.is_empty() {
             let skip = actions

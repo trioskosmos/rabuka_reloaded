@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Rank the trigger-path gaps by shared-pool mutation risk.
 
-Consumes `test_inventory.build_inventory()` and ranks every covered-but-undriven
+Consumes the generated `TEST_INVENTORY.json` (falling back to
+`test_inventory.build_inventory()` when absent) and ranks every covered-but-undriven
 ability (the trigger-path ratchet list) by how likely its unverified trigger path
 touches a SHARED POOL — the state that the 恋 (PL!SP-bp1-005-R) bug class lives
 in, where one ability's untested write corrupts another ability's read:
@@ -90,9 +91,35 @@ def classify(row):
     return classes, live_phase, round(score, 1)
 
 
+def _load_rows():
+    """Ability rows from the generated TEST_INVENTORY.json when present.
+
+    This script is informational (not a staleness gate), and rebuilding
+    the full inventory just to re-rank its output cost ~35-70s per run.
+    The JSON is the same `build_inventory()` rows dumped to disk;
+    older JSON may lack `action_label`/`card_count`/`card_sample`, so
+    those are re-derived exactly as build_inventory derives them.
+    Falls back to a live build when the JSON is absent.
+    """
+    import json
+
+    json_path = test_inventory.OUT_JSON
+    if json_path.exists():
+        rows = json.loads(json_path.read_text(encoding="utf-8"))["abilities"]
+        for r in rows:
+            if not r.get("action_label"):
+                r["action_label"] = test_inventory.human_action(r.get("action", "unknown"))
+            if r.get("card_count") is None:
+                r["card_count"] = len(r.get("cards", []))
+            if not r.get("card_sample"):
+                cards = r.get("cards", [])
+                r["card_sample"] = cards[0] if cards else ""
+        return rows
+    return test_inventory.build_inventory()["abilities"]
+
+
 def build_worklist():
-    inv = test_inventory.build_inventory()
-    gaps = [r for r in inv["abilities"] if r["covered"] and not r["trigger_path_verified"]]
+    gaps = [r for r in _load_rows() if r["covered"] and not r["trigger_path_verified"]]
     ranked = []
     for r in gaps:
         classes, live_phase, score = classify(r)
@@ -135,7 +162,9 @@ def main():
     args = ap.parse_args()
 
     ranked = build_worklist()
-    OUT_DOC.write_text(render_doc(ranked), encoding="utf-8")
+    doc = render_doc(ranked)
+    if not (OUT_DOC.exists() and OUT_DOC.read_text(encoding="utf-8") == doc):
+        OUT_DOC.write_text(doc, encoding="utf-8")
 
     summary = {}
     for r in ranked:

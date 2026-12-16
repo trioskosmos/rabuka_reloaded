@@ -599,6 +599,12 @@ impl GameState {
         self.ability_queue
             .current_entry()
             .map(|e| e.player_id.as_str())
+            // An idle-queue pause synthesises a placeholder entry with an
+            // EMPTY player_id (queue.rs pause_for_choice). `Some("")` must
+            // not shadow the activating-card fallback in
+            // `resolve_master_id` — and label resolvers read any `Some(_)`
+            // master as seat 0, so "" would silently mean player1 (A1).
+            .filter(|s| !s.is_empty())
     }
 
     /// Shared master-player resolution — used by both mut/non-mut variants.
@@ -624,39 +630,49 @@ impl GameState {
         })
     }
 
-    pub fn resolve_target_player_mut(&mut self, target: &str) -> &mut Player {
-        let master = self.resolve_master_id();
-        match (target, master) {
-            ("p1" | "player1", _) => &mut self.player1,
-            ("p2" | "player2", _) => &mut self.player2,
-            ("self", Some("player2") | Some("p2")) => &mut self.player2,
-            ("self", None) => {
-                log::error!(
-                    "resolve_target_player_mut 'self' with unknown master (activating={:?}) — defaulting to player1",
-                    self.activating_card
-                );
-                &mut self.player1
-            }
-            ("self", _) => &mut self.player1,
-            ("opponent", Some("player2") | Some("p2")) => &mut self.player1,
-            ("opponent", None) => {
-                log::error!(
-                    "resolve_target_player_mut 'opponent' with unknown master (activating={:?}) — defaulting to player2",
-                    self.activating_card
-                );
-                &mut self.player2
-            }
-            ("opponent", _) => &mut self.player2,
-            ("both", _) => {
-                log::error!("resolve_target_player_mut called with 'both' -- returning player1, use execute_for_targets instead");
-                &mut self.player1
-            }
+    /// The one seat-resolution rule (A1): explicit seat labels resolve
+    /// directly; `"self"`/`"opponent"` resolve through the ability master
+    /// (queue entry, else the activating card's located owner — see
+    /// [`Self::resolve_master_id`]). EVERYTHING else is `None`: unknown
+    /// master, unrecognised master id, `"both"` (a single-`&Player` API
+    /// cannot honour it — use `execute_for_targets`), or an unrecognised
+    /// target label. Callers must refuse on `None`; there is deliberately
+    /// no default seat, because defaulting is exactly how an ability
+    /// choice ended up offered to the wrong player.
+    pub fn resolve_target_seat(&self, target: &str) -> Option<u8> {
+        if target == "p1" || target.eq_ignore_ascii_case("player1") {
+            return Some(0);
+        }
+        if target == "p2" || target.eq_ignore_ascii_case("player2") {
+            return Some(1);
+        }
+        match target {
+            "self" => self
+                .resolve_master_id()
+                .and_then(|m| self.try_seat_index_by_id(m)),
+            "opponent" => self
+                .resolve_master_id()
+                .and_then(|m| self.try_seat_index_by_id(m))
+                .map(|s| 1 - s),
+            _ => None,
+        }
+    }
+
+    /// Fail-closed target resolution: `None` (error-logged) when the seat
+    /// cannot be resolved. Choice/cost/effect execution paths must use
+    /// this and refuse to act on `None` — never fall back to a seat.
+    pub fn try_resolve_target_player_mut(&mut self, target: &str) -> Option<&mut Player> {
+        match self.resolve_target_seat(target) {
+            Some(0) => Some(&mut self.player1),
+            Some(1) => Some(&mut self.player2),
             _ => {
                 log::error!(
-                    "resolve_target_player_mut unknown target '{}' -- defaulting to player1",
-                    target
+                    "try_resolve_target_player_mut unresolvable target '{}' (master={:?}, activating={:?}) — refusing, no seat defaulted",
+                    target,
+                    self.resolve_master_id(),
+                    self.activating_card
                 );
-                &mut self.player1
+                None
             }
         }
     }
@@ -809,56 +825,37 @@ impl GameState {
         }
     }
 
-    pub fn resolve_target_player(&self, target: &str) -> &Player {
-        let master = self.resolve_master_id();
-        match (target, master) {
-            ("p1" | "player1", _) => &self.player1,
-            ("p2" | "player2", _) => &self.player2,
-            ("self", Some("player2") | Some("p2")) => &self.player2,
-            ("self", None) => {
-                log::error!(
-                    "resolve_target_player 'self' with unknown master (activating={:?}) — defaulting to player1",
-                    self.activating_card
-                );
-                &self.player1
-            }
-            ("self", _) => &self.player1,
-            ("opponent", Some("player2") | Some("p2")) => &self.player1,
-            ("opponent", None) => {
-                log::error!(
-                    "resolve_target_player 'opponent' with unknown master (activating={:?}) — defaulting to player2",
-                    self.activating_card
-                );
-                &self.player2
-            }
-            ("opponent", _) => &self.player2,
-            ("both", _) => {
-                log::error!("resolve_target_player called with 'both' -- returning player1, use execute_for_targets instead");
-                &self.player1
-            }
+    /// Fail-closed target resolution: `None` (error-logged) when the seat
+    /// cannot be resolved. See [`Self::try_resolve_target_player_mut`].
+    pub fn try_resolve_target_player(&self, target: &str) -> Option<&Player> {
+        match self.resolve_target_seat(target) {
+            Some(0) => Some(&self.player1),
+            Some(1) => Some(&self.player2),
             _ => {
                 log::error!(
-                    "resolve_target_player unknown target '{}' -- defaulting to player1",
-                    target
+                    "try_resolve_target_player unresolvable target '{}' (master={:?}, activating={:?}) — refusing, no seat defaulted",
+                    target,
+                    self.resolve_master_id(),
+                    self.activating_card
                 );
-                &self.player1
+                None
             }
         }
     }
 
-    /// Return the opponent's player ID given a player ID.
-    ///
-    /// Returns a cloned [`PlayerId`] (an `Arc<str>` refcount bump) rather than
-    /// an owned `String`: the callers hold the result across a `&mut
-    /// game_state` use, so a borrow of the game state will not do, but the
-    /// allocation was never necessary. This runs once per card play (see
-    /// `turn::phases::handle_play_member_to_stage`) and once per
-    /// `execute_performance_phase`, not merely on phase transitions.
-    pub fn opponent_id(&self, player_id: &str) -> crate::core::player::PlayerId {
-        if player_id == self.player1.id {
-            self.player2.id.clone()
-        } else {
-            self.player1.id.clone()
+    /// The opponent's player ID given a player ID: `None` when
+    /// `player_id` matches neither seat (exact ids and
+    /// `p1`/`player1`/`p2`/`player2` labels). Returns a cloned
+    /// [`PlayerId`] (an `Arc<str>` refcount bump) rather than an owned
+    /// `String`: callers hold the result across a `&mut game_state` use,
+    /// so a borrow of the game state will not do, but the allocation was
+    /// never necessary. Code that sets `choice_player_id` from this must
+    /// refuse on `None` — an unknown id must never silently become the
+    /// other player's choice.
+    pub fn try_opponent_id(&self, player_id: &str) -> Option<crate::core::player::PlayerId> {
+        match self.try_seat_index_by_id(player_id)? {
+            0 => Some(self.player2.id.clone()),
+            _ => Some(self.player1.id.clone()),
         }
     }
 
@@ -878,9 +875,25 @@ impl GameState {
     /// action-generation hot path (~52 calls per game, each feeding the
     /// effective-cost gate of every offered activation).
     pub fn distinct_stage_groups(&self, player_id: &str) -> u8 {
-        let player = self
-            .try_player_by_id(player_id)
-            .unwrap_or(&self.player1);
+        // A1: resolve through the seat rule — callers pass real ids,
+        // seat labels, AND the literal target "self" (resolver cost
+        // adjustment, where the queue master names the activator). An
+        // argument matching neither seat nor target logs and counts 0
+        // groups instead of silently counting player1's stage.
+        let seat = self
+            .resolve_target_seat(player_id)
+            .or_else(|| self.try_seat_index_by_id(player_id));
+        let player = match seat {
+            Some(0) => &self.player1,
+            Some(_) => &self.player2,
+            None => {
+                log::error!(
+                    "distinct_stage_groups unresolvable player '{}' — counting 0 groups",
+                    player_id
+                );
+                return 0;
+            }
+        };
         // Bitset over the canonical groups: bit i is set once any
         // stage member matches group i.
         let mut matched = 0u8;

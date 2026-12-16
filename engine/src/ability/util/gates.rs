@@ -42,6 +42,47 @@ pub(crate) enum Unconstrained {
 pub fn ability_activation_gate_holds(
     game_state: &crate::game_state::GameState,
     ability: &Ability,
+    subject_card: i16,
+) -> bool {
+    // Only gated abilities pay the locate below (the inner fn's early
+    // returns use the same facts); ungated abilities skip the zone scan.
+    let gated = ability
+        .effect
+        .as_deref()
+        .is_some_and(|e| e.activation_condition_parsed_any().is_some());
+    if !gated {
+        return true;
+    }
+    // A1: the gate's "self" is the ABILITY'S OWN card, whose owner the
+    // caller knows (stage/discard subject). The pre-A1 ctx had no
+    // subject: gs master was unset during offer generation, so "self"
+    // conditions read player1 — offering (or withholding) the wrong
+    // player's activation. Locate the subject; no owner ⇒ no self seat.
+    let subject_player = game_state
+        .locate_card(subject_card)
+        .map(|(seat, _)| if seat == 0 { &game_state.player1 } else { &game_state.player2 });
+    gate_holds_with_subject(game_state, ability, subject_card, subject_player)
+}
+
+/// [`ability_activation_gate_holds`] for callers that already know the
+/// subject card's owner — action generation walks the active player's
+/// own stage/waitroom, so the `locate_card` zone scan (worst case both
+/// players' full zone lists) is pure waste there. Semantics are the
+/// wrapper's with the locate step replaced by the caller's fact.
+pub fn ability_activation_gate_holds_for_player(
+    game_state: &crate::game_state::GameState,
+    ability: &Ability,
+    subject_card: i16,
+    subject_player: Option<&crate::player::Player>,
+) -> bool {
+    gate_holds_with_subject(game_state, ability, subject_card, subject_player)
+}
+
+fn gate_holds_with_subject(
+    game_state: &crate::game_state::GameState,
+    ability: &Ability,
+    subject_card: i16,
+    subject_player: Option<&crate::player::Player>,
 ) -> bool {
     let Some(effect) = ability.effect.as_deref() else {
         return true;
@@ -49,7 +90,9 @@ pub fn ability_activation_gate_holds(
     let Some(activation_condition) = effect.activation_condition_parsed_any() else {
         return true;
     };
-    let ctx = crate::ability::condition::ConditionContext::new(game_state);
+    let mut ctx =
+        crate::ability::condition::ConditionContext::new_with_self(game_state, subject_player);
+    ctx.activating_card_id = Some(subject_card);
     // The position overlay is a pure function of the ability's
     // own data (activation condition + effect position), so the
     // merged tree is cached on the `Ability` (see

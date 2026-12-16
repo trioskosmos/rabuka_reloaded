@@ -651,10 +651,14 @@ impl<'a> ConditionContext<'a> {
         let location = condition.get_location().unwrap_or("");
         let target = condition.get_target().unwrap_or("self");
         let baton_touch_trigger = condition.get_baton_touch_trigger().unwrap_or(false);
-        let player = self.resolve_condition_player(target);
+        let player = self.try_resolve_condition_player(target);
 
         if baton_touch_trigger {
             if let Some(ref _activating_card) = self.game_state.activating_card {
+                let Some(player) = player else {
+                    Self::push_rich_str(condition, "対象未解決", false);
+                    return false;
+                };
                 let player_id = player.id.as_str();
                 let bt_count = self.game_state.get_baton_touch_count(player_id);
                 if bt_count == 0 {
@@ -681,6 +685,9 @@ impl<'a> ConditionContext<'a> {
         if appearance {
             match Zone::from_str(location) {
                 Some(Zone::Stage) => {
+                    let Some(player) = player else {
+                        return false;
+                    };
                     // A stage has exactly 3 slots, so this never leaves the
                     // stack. The old `Vec` allocated once per appearance-stage
                     // condition check, and the trigger scan evaluates those for
@@ -695,11 +702,17 @@ impl<'a> ConditionContext<'a> {
                     self.evaluate_appearance_stage(condition, player, &stage_ids)
                 }
                 Some(Zone::Hand) => {
+                    let Some(player) = player else {
+                        return false;
+                    };
                     let r = !player.hand.cards.is_empty();
                     Self::push_rich_args(condition, format_args!("手札枚数={}", player.hand.cards.len()), r);
                     r
                 }
                 Some(Zone::Discard) => {
+                    let Some(player) = player else {
+                        return false;
+                    };
                     let r = !player.waitroom.cards.is_empty();
                     Self::push_rich_args(condition, format_args!("控え室枚数={}", player.waitroom.cards.len()), r);
                     r
@@ -712,6 +725,9 @@ impl<'a> ConditionContext<'a> {
         } else {
             match Zone::from_str(location) {
                 Some(Zone::Stage) => {
+                    let Some(player) = player else {
+                        return false;
+                    };
                     let r = player.stage.stage[0] == -1
                         && player.stage.stage[1] == -1
                         && player.stage.stage[2] == -1;
@@ -727,11 +743,17 @@ impl<'a> ConditionContext<'a> {
                     r
                 }
                 Some(Zone::Hand) => {
+                    let Some(player) = player else {
+                        return false;
+                    };
                     let r = player.hand.cards.is_empty();
                     Self::push_rich_args(condition, format_args!("手札={}", player.hand.cards.len()), r);
                     r
                 }
                 Some(Zone::Discard) => {
+                    let Some(player) = player else {
+                        return false;
+                    };
                     let r = player.waitroom.cards.is_empty();
                     Self::push_rich_args(condition, format_args!("控え室={}", player.waitroom.cards.len()), r);
                     r

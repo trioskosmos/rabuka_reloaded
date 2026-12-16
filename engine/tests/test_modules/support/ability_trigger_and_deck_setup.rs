@@ -1,3 +1,5 @@
+#![allow(dead_code)] // shared across test crates (run_all + effects_tests); usage varies per crate
+
 use crate::helpers::*;
 
 pub fn fill_both_main_decks(game: &mut TestGame, filler: i16) {

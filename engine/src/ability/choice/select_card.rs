@@ -132,9 +132,14 @@ impl super::resolver::AbilityResolver {
                     // deck. Routing it through the move executor would
                     // discard the named card before the mill step runs.
                     let target = target_player_id.as_deref().unwrap_or("self");
-                    let player = gs.resolve_target_player(target);
+                    let Some(player) = gs.try_resolve_target_player(target) else { return Err(format!("unresolvable target '{target}' — refusing (wrong-player guard)")); };
                     let name_groups: Vec<String> =
                         ctx.group.iter().cloned().collect();
+                    // Computed once for the whole answer: the set is a
+                    // pure function of (DB, groups), and the loop below
+                    // resolves one constituent per selected card.
+                    let qualifying_names =
+                        crate::ability::util::qualifying_name_set(&card_db, &name_groups);
                     for (ord, &i) in mapped.iter().enumerate() {
                         match player.main_deck.cards.get(i) {
                             Some(&cid) if validate_card(cid) => {
@@ -166,10 +171,10 @@ impl super::resolver::AbilityResolver {
                                         })
                                         .unwrap_or(0);
                                     let constituents =
-                                        crate::ability::util::qualifying_constituent_names(
+                                        crate::ability::util::qualifying_constituent_names_with_set(
                                             &card_db,
                                             cid,
-                                            &name_groups,
+                                            &qualifying_names,
                                         );
                                     if let Some(name) = constituents.get(occurrence) {
                                         log::debug!(
@@ -325,7 +330,7 @@ impl super::resolver::AbilityResolver {
                 .unwrap_or("self")
                 .to_string();
             let hand_cards: Vec<i16> = {
-                let p = gs.resolve_target_player_mut(&target);
+                let Some(p) = gs.try_resolve_target_player(&target) else { return Err(format!("unresolvable target '{target}' — refusing (wrong-player guard)")); };
                 p.hand.cards.to_vec()
             };
             // Record the chosen hand POSITIONS to keep (hand is unchanged during
@@ -373,7 +378,8 @@ impl super::resolver::AbilityResolver {
                 self.move_non_selected_hand_to_deck_bottom(gs, "self", &snapshot);
                 self.selection.keep_shuffle_selected.clear();
                 // Snapshot opponent hand before prompting
-                let opp_hand = gs.resolve_target_player_mut("opponent").hand.cards.to_vec();
+                let Some(opp) = gs.try_resolve_target_player("opponent") else { return Err(format!("unresolvable target 'opponent' — refusing (wrong-player guard)")); };
+                let opp_hand = opp.hand.cards.to_vec();
                 self.selection.keep_shuffle_snapshots.push(opp_hand);
                 let opp_hand_len = self.selection.keep_shuffle_snapshots[1].len();
                 let pick = (count).min(opp_hand_len);
@@ -415,7 +421,8 @@ impl super::resolver::AbilityResolver {
                 // apply; still passed so the draw helper keeps one code path.
                 let zone_prohibited = gs.zone_placement_prohibited("hand");
                 for player in [&mut gs.player1, &mut gs.player2] {
-                    let _ = crate::ability::effects::deck::draw_cards_for_player(
+                    // A3: a failed both-draw must not vanish silently.
+                    if let Err(e) = crate::ability::effects::deck::draw_cards_for_player(
                         player,
                         3,
                         "deck",
@@ -426,7 +433,9 @@ impl super::resolver::AbilityResolver {
                         &card_db,
                         None,
                         zone_prohibited,
-                    );
+                    ) {
+                        log::warn!("[KEEP_SHUFFLE] both-draw for a player failed: {}", e);
+                    }
                 }
                 // Clear any pending sequential actions (the draw is now
                 // performed directly). This prevents the corrupted
@@ -443,7 +452,7 @@ impl super::resolver::AbilityResolver {
                     .unwrap_or("self")
                     .to_string();
                 let hand_cards: Vec<i16> = {
-                    let p = gs.resolve_target_player_mut(&target);
+                    let Some(p) = gs.try_resolve_target_player(&target) else { return Err(format!("unresolvable target '{target}' — refusing (wrong-player guard)")); };
                     p.hand.cards.to_vec()
                 };
                 let mut all_hand_idxs = hand_idx.to_vec();
@@ -522,7 +531,7 @@ impl super::resolver::AbilityResolver {
                     .unwrap_or("self")
                     .to_string();
                 let old_hand_cards: Vec<i16> = {
-                    let p = gs.resolve_target_player(&target);
+                    let Some(p) = gs.try_resolve_target_player(&target) else { return Err(format!("unresolvable target '{target}' — refusing (wrong-player guard)")); };
                     p.hand.cards.to_vec()
                 };
                 let moved_ids: Vec<i16> = hand_idx
@@ -548,7 +557,7 @@ impl super::resolver::AbilityResolver {
                     }
                 }
                 let hand_cards: Vec<i16> = {
-                    let p = gs.resolve_target_player_mut(&target);
+                    let Some(p) = gs.try_resolve_target_player(&target) else { return Err(format!("unresolvable target '{target}' — refusing (wrong-player guard)")); };
                     p.hand.cards.to_vec()
                 };
                 let include_idxs: Vec<usize> = (0..hand_cards.len())
@@ -585,7 +594,7 @@ impl super::resolver::AbilityResolver {
                     .unwrap_or("self")
                     .to_string();
                 let hand_cards: Vec<i16> = {
-                    let p = gs.resolve_target_player_mut(&target);
+                    let Some(p) = gs.try_resolve_target_player(&target) else { return Err(format!("unresolvable target '{target}' — refusing (wrong-player guard)")); };
                     p.hand.cards.to_vec()
                 };
                 for (hidx, cid) in hand_cards.iter().enumerate() {
@@ -599,7 +608,8 @@ impl super::resolver::AbilityResolver {
                     .target_player_id
                     .clone()
                     .unwrap_or_else(|| "self".to_string());
-                let hand_cards = gs.resolve_target_player(&hand_target).hand.cards.clone();
+                let Some(p) = gs.try_resolve_target_player(&hand_target) else { return Err(format!("unresolvable target '{hand_target}' — refusing (wrong-player guard)")); };
+                let hand_cards = p.hand.cards.clone();
                 all_idxs
                     .iter()
                     .filter_map(|index| hand_cards.get(*index).copied())
@@ -747,7 +757,7 @@ impl super::resolver::AbilityResolver {
             &all_indices
         };
         let revealed_card_ids = {
-            let player = gs.resolve_target_player_mut(&target);
+            let Some(player) = gs.try_resolve_target_player(&target) else { return Err(format!("unresolvable target '{target}' — refusing (wrong-player guard)")); };
             util::resolve_indices_to_ids(player, Zone::Hand.to_str(), ids_to_reveal)
         };
 
@@ -773,7 +783,7 @@ impl super::resolver::AbilityResolver {
             return self.finalize_choice(gs, context);
         }
         if !revealed_card_ids.is_empty() {
-            let player_label = super::util::target_player_label(&target, gs.ability_master_id());
+            let player_label = super::util::try_target_player_label(&target, gs.ability_master_id()).unwrap_or("?");
             let turn = gs.turn_number;
             gs.push_rule_log_fmt(format_args!(
                 "[Turn {}] {} [[log_reveal_hand:n={}]]",
@@ -811,7 +821,7 @@ impl super::resolver::AbilityResolver {
             .map(|&i| i.i16_count())
             .collect();
             let hand_len = {
-                let p = gs.resolve_target_player_mut(&target);
+                let Some(p) = gs.try_resolve_target_player(&target) else { return Err(format!("unresolvable target '{target}' — refusing (wrong-player guard)")); };
                 p.hand.cards.len()
             };
             let remaining_indices: Vec<usize> = (0..hand_len)
@@ -906,7 +916,7 @@ impl super::resolver::AbilityResolver {
                 .filter(|&&cid| !moved.contains(&cid))
                 .copied()
                 .collect();
-            let player = gs.resolve_target_player_mut("self");
+            let Some(player) = gs.try_resolve_target_player_mut("self") else { return Err(format!("unresolvable target 'self' — refusing (wrong-player guard)")); };
             for &cid in &remaining {
                 player.waitroom.add_card(cid);
             }
@@ -919,7 +929,8 @@ impl super::resolver::AbilityResolver {
             let mut extra_discarded = 0usize;
             for cid in looked_remainder {
                 if !moved.contains(&cid) && !remaining.contains(&cid) {
-                    gs.resolve_target_player_mut("self").waitroom.add_card(cid);
+                    let Some(p) = gs.try_resolve_target_player_mut("self") else { return Err(format!("unresolvable target 'self' — refusing (wrong-player guard)")); };
+                    p.waitroom.add_card(cid);
                     extra_discarded += 1;
                 }
             }
@@ -964,7 +975,7 @@ impl super::resolver::AbilityResolver {
         let target = ctx.target_player_id.as_deref().unwrap_or("self");
         let card_db = gs.card_database.clone();
         let card_ids = {
-            let player = gs.resolve_target_player_mut(target);
+            let Some(player) = gs.try_resolve_target_player(target) else { return Err(format!("unresolvable target '{target}' — refusing (wrong-player guard)")); };
             util::resolve_indices_to_ids(player, Zone::SuccessLiveZone.to_str(), &mapped)
         };
         if !card_ids.is_empty() {
@@ -1010,7 +1021,7 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
             return Err("entry cost reveal without entry cost".to_string());
         };
         let card_db = gs.card_database.clone();
-        let player = gs.resolve_target_player("self");
+        let Some(player) = gs.try_resolve_target_player("self") else { return Err(format!("unresolvable target 'self' — refusing (wrong-player guard)")); };
         let card_ids: Vec<i16> = ctx
             .indices
             .iter()
@@ -1068,11 +1079,8 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
                 .map(|c| c.name.to_string())
                 .collect();
             let turn = gs.turn_number;
-            let player_num = if core::ptr::eq(gs.resolve_target_player("self"), &gs.player1) {
-                1
-            } else {
-                2
-            };
+            let Some(seat) = gs.resolve_target_seat("self") else { return Err(format!("unresolvable target 'self' — refusing (wrong-player guard)")); };
+            let player_num = seat + 1;
             if !names.is_empty() {
                 gs.push_rule_log_fmt(format_args!(
                     "[Turn {}] P{} [[log_reveal_cost]]: {}",
@@ -1083,12 +1091,7 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
             }
         }
         let cost_source = gs.current_ability_source_card_id();
-        let cost_owner: Option<u8> = if core::ptr::eq(gs.resolve_target_player("self"), &gs.player1)
-        {
-            Some(0)
-        } else {
-            Some(1)
-        };
+        let cost_owner: Option<u8> = gs.resolve_target_seat("self");
         for card_id in &card_ids {
             gs.push_revealed_card(
                 *card_id,

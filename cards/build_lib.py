@@ -84,6 +84,24 @@ def compress_with_header(data: bytes, magic: bytes, version: int = 1) -> bytes:
     return zlib.compress(header + data, level=9)
 
 
+def write_bytes_if_changed(path: Path, data: bytes) -> bool:
+    """Write `data` to `path` only when it differs; return True if written.
+
+    Byte-compare against the existing file (exact bytes, so a CRLF
+    leftover still gets rewritten) and skip the write on a match.
+    Rewriting identical generated outputs churns their mtimes, which
+    forces downstream cargo rebuilds of everything that includes
+    them even when a regeneration changed nothing.
+    """
+    try:
+        if path.exists() and path.read_bytes() == data:
+            return False
+    except OSError:
+        pass
+    path.write_bytes(data)
+    return True
+
+
 # Top-level manifest keys that no single writer owns, so a rebuild must carry
 # them forward instead of dropping them. See write_generation_manifest().
 PRESERVED_MANIFEST_KEYS = ("c_artifacts",)
@@ -117,6 +135,20 @@ def write_generation_manifest(
     read from the existing manifest and carried forward. `output` is still
     replaced wholesale, because it describes the run that just happened.
 
+    PER-COMPILER SECTIONS (D130). The top level above remains
+    last-writer-wins for the readers that already parse it (build.rs's
+    digest substring check, the C verifier's first-`"sha256"` match,
+    refresh.py's provenance fallback). On top of that, each writer now
+    also records its full section under `compilers[<bin_name>]` and
+    carries the OTHER writer's section forward untouched, so both
+    compilers' provenance (input hashes, zlib/Python stamps) survives
+    any run order. Before this, a compile_cards-only run left a
+    manifest whose input hash was cards.json's, which build.rs's
+    abilities.json digest check read as staleness and panicked on;
+    the abilities hash is now always present once compile_abilities
+    has run. A legacy single-slot manifest (no `compilers` key) seeds
+    its writer's section from its top-level fields on the next run.
+
     This only preserves the RECORD. It cannot tell whether the record is still
     true, and preserving a stale record silently is its own hazard -- so the
     consumer fails loudly on disagreement instead:
@@ -140,6 +172,14 @@ def write_generation_manifest(
     except Exception:
         pass
 
+    # Callers that hold the output bytes in memory pass their hashes in
+    # `extra` (applied below, overwriting these defaults); only fall
+    # back to re-reading the just-written files when they did not.
+    extra = extra or {}
+
+    def _file_sha256_short(name):
+        return hashlib.sha256((build_dir / name).read_bytes()).hexdigest()[:16]
+
     manifest = {
         "schema": schema,
         "compiler": compiler,
@@ -152,8 +192,9 @@ def write_generation_manifest(
         "output": {
             "bytes": output_bytes,
             "compressed_bytes": compressed_bytes,
-            "sha256": hashlib.sha256(open(build_dir / f"{bin_name}.bin", "rb").read()).hexdigest()[:16],
-            "compressed_sha256": hashlib.sha256(open(build_dir / f"{bin_name}.bin.z", "rb").read()).hexdigest()[:16],
+            "sha256": extra.get("sha256") or _file_sha256_short(f"{bin_name}.bin"),
+            "compressed_sha256": extra.get("compressed_sha256")
+            or _file_sha256_short(f"{bin_name}.bin.z"),
         },
     }
     if extra:
@@ -175,10 +216,54 @@ def write_generation_manifest(
                 if k in prev and k not in manifest:
                     manifest[k] = prev[k]
                     print(f"  manifest: preserved '{k}' from the previous manifest")
+            # Per-compiler sections (D130, see docstring): carry the
+            # other writer's section forward, (re)write our own.
+            compilers = {}
+            prev_compilers = prev.get("compilers")
+            if isinstance(prev_compilers, dict):
+                compilers.update(prev_compilers)
+            elif prev.get("compiler") in (
+                "cards/compile_abilities.py",
+                "cards/compile_cards.py",
+            ):
+                legacy_key = (
+                    "abilities"
+                    if prev["compiler"].endswith("compile_abilities.py")
+                    else "cards"
+                )
+                compilers[legacy_key] = {
+                    "schema": prev.get("schema"),
+                    "compiler": prev.get("compiler"),
+                    "engine_commit": prev.get("engine_commit"),
+                    "input": prev.get("input"),
+                    "output": prev.get("output"),
+                }
+            compilers[bin_name] = {
+                "schema": schema,
+                "compiler": compiler,
+                "engine_commit": git_hash,
+                "input": manifest["input"],
+                "output": manifest["output"],
+            }
+            manifest["compilers"] = compilers
 
-    man_path.write_text(
-        json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
-    )
+    if "compilers" not in manifest:
+        # First-ever build (no previous manifest to merge with).
+        manifest["compilers"] = {
+            bin_name: {
+                "schema": schema,
+                "compiler": compiler,
+                "engine_commit": git_hash,
+                "input": manifest["input"],
+                "output": manifest["output"],
+            }
+        }
+
+    man_text = json.dumps(manifest, indent=2) + "\n"
+    # Write-if-changed (byte-exact compare): regenerating with identical
+    # inputs must not churn the manifest mtime that build.rs watches.
+    if not write_bytes_if_changed(man_path, man_text.encode("utf-8")):
+        print("  manifest: unchanged")
 
 
 def sha256_short(path: Path) -> str:

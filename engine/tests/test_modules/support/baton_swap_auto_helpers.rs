@@ -1,3 +1,5 @@
+#![allow(dead_code)] // shared across test crates (run_all + extracted roots); usage varies per crate
+
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::card::HeartColor;

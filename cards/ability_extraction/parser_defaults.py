@@ -7,6 +7,7 @@ _blade_icon_is_target_filter (its sole band caller lives here).
 """
 
 import re
+from functools import lru_cache
 from typing import Any, Dict, List, Optional, Tuple
 
 from parser_utils import (
@@ -816,6 +817,12 @@ def _fill_defaults_move_cards(action, text, _cached_source, _cached_dest):
     return action.get("action")
 
 
+@lru_cache(maxsize=None)
+def _typed_group_phrase_re(group, phrase):
+    """Compiled `『group』のphraseN枚?` pattern (finite group×phrase space)."""
+    return re.compile(rf"『{re.escape(group)}』の{phrase}\d*枚?")
+
+
 def _expand_typed_card_move(action, text):
     """Split a move that names two card types into one move per type.
 
@@ -848,7 +855,7 @@ def _expand_typed_card_move(action, text):
         sub_text = action.get("text", "")
         if group:
             phrase = CARD_TYPE_PHRASE[card_type]
-            phrase_match = re.search(rf"『{re.escape(group)}』の{phrase}\d*枚?", text)
+            phrase_match = _typed_group_phrase_re(group, phrase).search(text)
             if phrase_match:
                 sub_text = phrase_match.group(0)
         sub = {

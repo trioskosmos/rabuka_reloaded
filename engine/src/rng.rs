@@ -13,7 +13,11 @@
 /// Platform-specific seeding:
 ///   - 3DS: `_3ds_system_tick()` from hardware tick counter
 ///   - PSP: via `seed()` function
-///   - Desktop: constant seed (deterministic between runs; bots use their own RNG)
+///   - Desktop: per-thread entropy on first use (`entropy_seed`:
+///     OS RNG when the `rand` feature is on, else time+pid — C6, the
+///     old constant `1` made every unseeded thread's shuffle stream
+///     identical and predictable); bots/benches seed explicitly
+///     per game and are unaffected
 fn xorshift32(state: &mut u32) -> u32 {
     let mut x = *state;
     if x == 0 {
@@ -112,7 +116,27 @@ mod inner {
         }
         #[cfg(not(any(feature = "3ds", feature = "dc")))]
         {
-            1
+            entropy_seed()
+        }
+    }
+
+    /// An unpredictable seed for production shuffles (C6): OS entropy
+    /// via `rand::thread_rng` when available, else system-time ⊕ pid.
+    /// Never 0 (0 is the xorshift "unseeded" sentinel). Explicitly
+    /// seeded callers (bots, benches, tests) do not use this.
+    pub fn entropy_seed() -> u32 {
+        #[cfg(feature = "rand")]
+        {
+            use rand::Rng;
+            rand::thread_rng().gen::<u32>().max(1)
+        }
+        #[cfg(not(feature = "rand"))]
+        {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u32)
+                .unwrap_or(0);
+            (nanos ^ std::process::id().wrapping_mul(0x9E37_79B9)).max(1)
         }
     }
 
@@ -190,6 +214,14 @@ mod inner {
         }
         (next_u32() as usize) % max
     }
+
+    /// No entropy source on this target (see the std path's
+    /// `entropy_seed`): draws from the stream itself, so console
+    /// link seeds remain stream-derived — documented limitation,
+    /// desktop link/web paths use real entropy.
+    pub fn entropy_seed() -> u32 {
+        next_u32()
+    }
 }
 
 // Public surface
@@ -198,3 +230,4 @@ pub use inner::{checkpoint, restore};
 pub use inner::rand_range;
 pub use inner::seed;
 pub use inner::shuffle_slice;
+pub use inner::entropy_seed;

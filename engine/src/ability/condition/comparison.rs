@@ -192,7 +192,9 @@ impl<'a> ConditionContext<'a> {
         };
         let location = condition.get_location().unwrap_or("");
         let target = condition.get_target().unwrap_or("self");
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
         let cards: Vec<i16> = match Zone::from_str(location) {
             Some(Zone::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
             Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
@@ -331,7 +333,9 @@ impl<'a> ConditionContext<'a> {
             if condition.get_comparison_type() == Some("score") {
                 let location = condition.get_location().unwrap_or("");
                 let target = condition.get_target().unwrap_or("self");
-                let player = self.resolve_condition_player(target);
+                let Some(player) = self.try_resolve_condition_player(target) else {
+                    return false;
+                };
                 let cards: SmallVec<[i16; 6]> = match Zone::from_str(location) {
                     Some(Zone::SuccessLiveZone) => player
                         .success_live_card_zone
@@ -408,8 +412,14 @@ impl<'a> ConditionContext<'a> {
     }
 
     fn evaluate_relative_energy(&self, condition: &Condition) -> bool {
-        let me = self.resolve_condition_player(condition.get_target().unwrap_or("self"));
-        let opp = self.game_state.resolve_target_player("opponent");
+        let Some(me) =
+            self.try_resolve_condition_player(condition.get_target().unwrap_or("self"))
+        else {
+            return false;
+        };
+        let Some(opp) = self.try_resolve_condition_opponent() else {
+            return false;
+        };
         let mine = me.energy_zone.active_count() as i32;
         let theirs = opp.energy_zone.active_count() as i32;
         let ahead = (theirs - mine).max(0);
@@ -443,7 +453,11 @@ impl<'a> ConditionContext<'a> {
     }
 
     fn evaluate_original_score(&self, condition: &Condition) -> bool {
-        let player = self.resolve_condition_player(condition.get_target().unwrap_or("self"));
+        let Some(player) =
+            self.try_resolve_condition_player(condition.get_target().unwrap_or("self"))
+        else {
+            return false;
+        };
         let location = condition.get_location().unwrap_or("");
         let ids: Vec<i16> = match Zone::from_str(location) {
             Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
@@ -461,7 +475,9 @@ impl<'a> ConditionContext<'a> {
 
     fn evaluate_position_cost(&self, condition: &Condition, position: &str) -> bool {
         let target = condition.get_target().unwrap_or("self");
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
         let card_db = &self.game_state.card_database;
         let Some(card_id) = util::card_at_position(player, position) else {
             return false;
@@ -478,7 +494,9 @@ impl<'a> ConditionContext<'a> {
         }
         let card_cost = self.printed_cost(card_id);
         let threshold = if condition.get_comparison_target() == Some(ComparisonTarget::Opponent) {
-            let opponent = self.game_state.resolve_target_player("opponent");
+            let Some(opponent) = self.try_resolve_condition_opponent() else {
+                return false;
+            };
             util::card_at_position(opponent, position)
                 .map(|id| self.printed_cost(id))
                 .unwrap_or(0)
@@ -535,7 +553,14 @@ impl<'a> ConditionContext<'a> {
 
     fn comparison_self_count(&self, condition: &Condition) -> u8 {
         let target = condition.get_target().unwrap_or("self");
-        let player = self.game_state.resolve_target_player(target);
+        // `None` -> 0 (not `get_count_for_target`, which would re-resolve
+        // through the legacy scratch path internally). The caller compares
+        // against this 0 threshold, so an unresolved target can still pass
+        // a `>=`-style comparison — refused properly only where the
+        // evaluator's return type can express it.
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return 0;
+        };
         let Some(act_id) = self.activating_card_id else {
             return self.get_count_for_target(condition, target);
         };
@@ -576,7 +601,9 @@ impl<'a> ConditionContext<'a> {
         {
             self.sum_condition_costs(condition, self.moved_cards)
         } else {
-            let player = self.game_state.resolve_target_player(target);
+            let Some(player) = self.try_resolve_condition_player(target) else {
+                return false;
+            };
             let location = condition.get_location().unwrap_or(Zone::Stage.to_str());
             let card_ids: SmallVec<[i16; 8]> = match Zone::from_str(location) {
                 Some(Zone::Stage) => player
@@ -627,8 +654,9 @@ impl<'a> ConditionContext<'a> {
             Some(id) => id,
             None => return false,
         };
-        let gs = self.game_state;
-        let master_player = gs.resolve_target_player("self");
+        let Some(master_player) = self.try_resolve_condition_player("self") else {
+            return false;
+        };
         let master_idx = match master_player
             .stage
             .stage
@@ -641,7 +669,9 @@ impl<'a> ConditionContext<'a> {
         let master_area = util::pos_to_area(master_idx);
         let front_area = master_area.front_area();
         let front_idx = front_area.to_index();
-        let opponent = gs.resolve_target_player("opponent");
+        let Some(opponent) = self.try_resolve_condition_opponent() else {
+            return false;
+        };
         let front_card_id = opponent.stage.stage[front_idx];
         if front_card_id == -1 {
             return false;
@@ -652,9 +682,12 @@ impl<'a> ConditionContext<'a> {
     }
 
     pub(crate) fn evaluate_all_cost_comparison_condition(&self, condition: &Condition) -> bool {
-        let gs = self.game_state;
-        let self_player = gs.resolve_target_player("self");
-        let opp_player = gs.resolve_target_player("opponent");
+        let Some(self_player) = self.try_resolve_condition_player("self") else {
+            return false;
+        };
+        let Some(opp_player) = self.try_resolve_condition_opponent() else {
+            return false;
+        };
         let get_stage_costs = |player: &crate::player::Player| -> Vec<u8> {
             player
                 .stage
@@ -680,7 +713,9 @@ impl<'a> ConditionContext<'a> {
             None => return false,
         };
         let target = condition.get_target().unwrap_or("self");
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
         let card_at_pos = match util::card_at_position(player, position) {
             Some(id) => id,
             None => return false,
@@ -763,9 +798,13 @@ impl<'a> ConditionContext<'a> {
                 .copied()
                 .collect::<Vec<i16>>()
         };
-        let mut ids = eligible(self.resolve_condition_player("self"));
+        let mut ids = self
+            .try_resolve_condition_player("self")
+            .map_or_else(Vec::new, |p| eligible(p));
         if include_opponent {
-            ids.extend(eligible(self.resolve_condition_player("opponent")));
+            if let Some(opp) = self.try_resolve_condition_player("opponent") {
+                ids.extend(eligible(opp));
+            }
         }
         ids
     }

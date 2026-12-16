@@ -78,9 +78,23 @@ pub(crate) fn revealed_cards_of(
     gs: &crate::game_state::GameState,
     target: &str,
 ) -> Vec<i16> {
+    // Scoped targets fail CLOSED: an unresolvable "self"/"opponent" scopes
+    // to NOBODY (empty), never to the unscoped pool — `None` below the old
+    // code meant "unscoped", so a seat-less clause leaked both players'
+    // reveals. Explicit seat labels scope to that seat; "both" and
+    // unrecognised/unscoped clauses keep the unscoped pool.
     let wanted_seat = match target {
-        "self" | "opponent" => Some(gs.seat_index_by_id(&gs.resolve_target_player(target).id)),
-        _ => None,
+        "self" | "opponent" => match gs.resolve_target_seat(target) {
+            Some(seat) => Some(seat),
+            None => {
+                log::error!(
+                    "revealed_cards_of unresolvable target '{}' — scopes to nobody (wrong-player guard)",
+                    target
+                );
+                return Vec::new();
+            }
+        },
+        _ => gs.resolve_target_seat(target),
     };
     revealed_cards_for_seat(gs, wanted_seat)
 }

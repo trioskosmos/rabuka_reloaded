@@ -26,11 +26,12 @@ Architecture overview:
 The handler bands that used to live in this file now live in sibling
 modules (parser_front / parser_text / parser_condh / parser_cascade /
 parser_effect_rules / parser_finalize / parser_perunit). They call back
-into the recursive entries above, so parser.py injects those names into
-their module globals in ONE place — _bind_recursive_handlers(), just
-above _FinalizationPipeline. Nothing calls a bound name at import time
-(registries only store handler functions), so that single late binding
-site is safe. Leaf modules (parser_utils / parser_vocab / parser_fields /
+into the recursive entries above through per-band lazy delegate
+functions (X12: each band defines e.g. `def parse_action(*a, **kw):
+from parser import parse_action as _impl; return _impl(*a, **kw)`),
+which resolve the circular import at call time, when this module is
+fully loaded. Nothing calls a delegated name at import time
+(registries only store handler functions), so the delegates are safe. Leaf modules (parser_utils / parser_vocab / parser_fields /
 parser_text / parser_enrich / parser_defaults / parser_validate /
 parser_walk / parser_corpus / parser_rules / card_overrides) import no
 parser module at all and are imported at the top of this file. The full
@@ -75,7 +76,6 @@ the parser being expressed correctly, and the engine suite pins the outcome.
   parse_action (dispatches _ACTION_RULES from parser_rules.py)
   Condition/effect registries (registration order IS priority)
   _normalize_parsed_effect (its _steps table is the normalization order)
-  _bind_recursive_handlers()         — the ONE bind() injection site
   _FinalizationPipeline / process_abilities (finalization step order)
   __main__ (--list-rules dumps every registered rule; otherwise delegates
             to extract_card_abilities.main)
@@ -329,7 +329,6 @@ from parser_front import (
     _try_yell_revealed_area_move,
     deduped_groups,
 )
-from parser_front import bind as _bind_front_handlers
 from parser_text import (
     COST_CHANGE_VERBS,
     SEQUENTIAL_MARKER,
@@ -372,7 +371,6 @@ from parser_text import (
     split_cost_effect,
     strip_parenthetical,
 )
-from parser_text import bind as _bind_text_handlers
 from parser_enrich import (
     _contiguous_comparison_target,
     _enrich_heart_content,
@@ -430,7 +428,6 @@ from parser_perunit import (
     _per_unit_filters,
     _try_per_unit,
 )
-from parser_perunit import bind as _bind_perunit_handlers
 from parser_finalize import (
     _PROPAGATE_CHILD_KEYS,
     _bind_sono_member_condition,
@@ -487,7 +484,6 @@ from parser_finalize import (
     _propagate_optional,
     _strip_coo_child_optional,
 )
-from parser_finalize import bind as _bind_finalize_handlers
 from parser_condh import (
     CONDITION_MARKERS,
     CONDITION_PATTERNS,
@@ -501,7 +497,6 @@ from parser_condh import (
     _try_compound,
     _try_or,
 )
-from parser_condh import bind as _bind_condh_handlers
 from parser_cascade import (
     _add_score_threshold,
     _enrich_card_pool_filters,
@@ -561,7 +556,6 @@ from parser_cascade import (
     _try_sou_shinakatta,
     _try_te_sequential,
 )
-from parser_cascade import bind as _bind_cascade_handlers
 from parser_effect_rules import (
     _EFFECT_BLADE_CONVERSION,
     _EFFECT_BLADE_COUNT_SET,
@@ -576,17 +570,14 @@ from parser_effect_rules import (
     _set_timing_condition_gain,
     _try_play_time_cost_set,
 )
-from parser_effect_rules import bind as _bind_effect_rules_handlers
-
 # _ACTION_RULES and the card overrides are leaf-module citizens now:
 # neither imports this module (parser_rules imports only leaves;
-# card_overrides takes parse_* via its own bind()), so both import at
+# card_overrides reaches parse_* through lazy delegates), so both import at
 # top like every other sibling. This replaces the old call-time lazy
 # imports in parse_action (parser_rules) and _FinalizationPipeline
 # (card_overrides), which existed only to dodge the import cycle.
 from parser_rules import _ACTION_RULES
 from card_overrides import apply_card_overrides
-from card_overrides import bind as _bind_card_overrides_handlers
 
 
 
@@ -1186,10 +1177,10 @@ def parse_condition(text: str) -> Dict[str, Any]:
     return _infer_condition_type(condition, text)
 
 
-# bind() injection for every extracted handler module happens in ONE
-# place: _bind_recursive_handlers() above _FinalizationPipeline. Nothing
-# calls a bound name at import time, so the old per-band call sites that
-# used to sit here / at the registries below were pure ceremony.
+# Extracted handler bands reach this module's recursive entries
+# through per-band lazy delegates (X12) — no injection site remains.
+# Nothing calls a delegated name at import time, so the delegates
+# resolve at parse time, when this module is fully loaded.
 
 
 # _ic, _handle_dynamic_count and the cost-modification cluster
@@ -1797,10 +1788,6 @@ def parse_action(text: str, *, stated_move: bool = True) -> Dict[str, Any]:
 
 
 
-# (parser_cascade / parser_effect_rules bind() injection lives in
-# _bind_recursive_handlers() below — the one bind site.)
-
-
 _condition_registry = PriorityRegistry("condition_rules")
 for _ci, (_name, _rule) in enumerate(_CONDITION_FRONT_PRIORITY + _CONDITION_DISPATCH_ORDER):
     _condition_registry.register(_ci, _name, _rule)
@@ -1829,8 +1816,8 @@ for _ci, (_name, _rule) in enumerate(_CONDITION_FRONT_PRIORITY + _CONDITION_DISP
 # ======================================================================
 # ----------------------------------------------------------------------
 # Front-priority handlers live in parser_front.py (P3 extraction);
-# imported at top, bind()ed in _bind_recursive_handlers() below. The
-# registration list itself needs no bound names — it only stores the
+# imported at top, reaching parse_* through lazy delegates (X12). The
+# registration list itself needs no delegated names — it only stores the
 # handler functions defined in parser_front.
 
 # P4: named priority bands. Registration priority = band base + 10*index,
@@ -2034,80 +2021,23 @@ def _normalize_parsed_effect(effect, original_text=None):
 
 
 # ======================================================================
-# RECURSIVE-HANDLER INJECTION — the one bind() site
+# RECURSIVE-HANDLER DELEGATES — no injection site remains (X12)
 # ======================================================================
-# The extracted handler bands (parser_front / parser_text / parser_condh /
-# parser_cascade / parser_effect_rules / parser_finalize / parser_perunit
-# and card_overrides) implement _try_* handlers that recurse into this
-# module's parse_ability / parse_effect / parse_condition / parse_action
-# (plus a few parser-local helpers). They cannot import this module —
-# this module imports them — so each exposes a bind() that stores the
-# callables in its own module globals, and this function injects them,
-# once, here, where every name exists.
-#
-# Why one late site is safe: bind() only stores function objects, and
-# nothing in any bound module calls a bound name at import time —
+# The extracted handler bands implement _try_* handlers that recurse
+# into this module's parse_ability / parse_effect / parse_condition /
+# parse_action (plus a few parser-local helpers). They cannot import
+# this module at their top — this module imports them — so each band
+# defines lazy delegate functions with the same names, which import
+# the real entries from this module at call time, when it is fully
+# loaded. Nothing in any band calls a delegated name at import time —
 # registries store handler functions, dispatch happens at parse time.
-# (This replaces five scattered call sites that sat next to whatever
-# name each band happened to need first; the scattering was the mess,
-# not the injection.) Adding a band = importing its bind alias at the
-# top of this file and adding one block below. Regen must stay
-# zero-diff: injection has no output of its own.
-
-
-def _bind_recursive_handlers():
-    _bind_text_handlers(parse_condition_fn=parse_condition)
-    _bind_condh_handlers(
-        parse_condition_fn=parse_condition, parse_effect_fn=parse_effect
-    )
-    _bind_cascade_handlers(
-        parse_action_fn=parse_action,
-        parse_condition_fn=parse_condition,
-        parse_effect_fn=parse_effect,
-    )
-    _bind_effect_rules_handlers(
-        parse_ability_fn=parse_ability,
-        parse_action_fn=parse_action,
-        parse_effect_fn=parse_effect,
-    )
-    _bind_front_handlers(
-        parse_action_fn=parse_action,
-        parse_condition_fn=parse_condition,
-        parse_effect_fn=parse_effect,
-        is_real_condition_fn=_is_real_condition,
-    )
-    _bind_finalize_handlers(
-        parse_ability_fn=parse_ability,
-        parse_effect_fn=parse_effect,
-        normalize_parsed_effect_fn=_normalize_parsed_effect,
-        card_property_from_icons_fn=_card_property_from_icons,
-        check_ability_gain_from_text_fn=_check_ability_gain_from_text,
-        mark_activated_this_turn_fn=_mark_activated_this_turn,
-        parse_condition_fn=parse_condition,
-        try_implicit_sequential_fn=_try_implicit_sequential,
-        parse_action_fn=parse_action,
-    )
-    _bind_perunit_handlers(
-        parse_action_fn=parse_action,
-        parse_condition_fn=parse_condition,
-        parse_effect_fn=parse_effect,
-        look_and_select_fn=_try_look_and_select,
-        normalize_wire_enums_fn=_normalize_wire_enums,
-    )
-    _bind_card_overrides_handlers(
-        parse_action_fn=parse_action,
-        parse_condition_fn=parse_condition,
-        parse_effect_fn=parse_effect,
-    )
-
-
-_bind_recursive_handlers()
+# Adding a band = defining its delegates the same way. Regen must
+# stay zero-diff: delegates have no output of their own.
 
 
 class _FinalizationPipeline:
     def _apply_card_specific_overrides(self, data):
-        # card_overrides is top-imported (leaf module + bind()); no lazy
-        # import needed any more.
+        # card_overrides is top-imported; its parse_* delegates are lazy.
         apply_card_overrides(data)
 
     def _validate_structured_output(self, data):
@@ -2206,12 +2136,15 @@ def _list_rules() -> None:
     list_rules(_COST_HANDLERS, _effect_registry, _condition_registry)
 
 
-# NOTE: there is no import cycle left to dodge. parser_rules and
-# card_overrides import only leaf modules; the handler bands take the
-# recursive entries via _bind_recursive_handlers() above. If you find
-# yourself reaching for a call-time `from parser import …` to break an
-# ImportError, the fix is to move the needed helper into the leaf module
-# that owns its vocabulary — not to add another lazy import.
+# NOTE: there is no import cycle left to dodge at module top.
+# parser_rules and card_overrides import only leaf modules; the
+# handler bands reach the recursive entries through their per-band
+# lazy delegates (X12 — the sanctioned pattern: one named delegate
+# per entry per band, importing from this module at call time).
+# If you find yourself reaching for an ad-hoc call-time
+# `from parser import …` at a call site instead of a band delegate,
+# the fix is to move the needed helper into the leaf module that
+# owns its vocabulary — or add the delegate to the band that needs it.
 
 if __name__ == "__main__":
     # --list-rules prints Japanese rule text with em dashes; on a cp932

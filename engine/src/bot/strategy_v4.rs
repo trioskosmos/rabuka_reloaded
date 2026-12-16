@@ -94,6 +94,18 @@ pub(crate) fn expected_flip_units(
     db: &CardDatabase,
 ) -> [f64; 11] {
     let (blades, _density) = flip_stats(gs, me_player, db);
+    expected_flip_units_with_blades(gs, me_player, db, blades)
+}
+
+/// [`expected_flip_units`] with the blade count supplied by the caller
+/// (observation's math block already computed `flip_stats` for its own
+/// features; recomputing it here scanned stage + deck a second time).
+pub(crate) fn expected_flip_units_with_blades(
+    gs: &GameState,
+    me_player: u8,
+    db: &CardDatabase,
+    blades: i32,
+) -> [f64; 11] {
     let mut out = blade_unit_densities(gs, me_player, db);
     for u in out.iter_mut() {
         *u *= blades as f64;

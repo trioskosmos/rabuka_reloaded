@@ -438,11 +438,12 @@ where
         name: deck_names[d1].to_string(),
         cards: cards_of(d1).iter().map(|s| s.to_string()).collect(),
     };
-    let (peer_seed, peer_deck) = match link_exchange_setup(ui, &mut *transport, &own, is_host) {
-        Some(p) => p,
-        None => return GameResult::Draw,
-    };
-    let seed = if is_host { 0x5EED } else { peer_seed };
+    let (peer_seed, peer_deck, my_seed) =
+        match link_exchange_setup(ui, &mut *transport, &own, is_host) {
+            Some(p) => p,
+            None => return GameResult::Draw,
+        };
+    let seed = if is_host { my_seed } else { peer_seed };
     let (host_cards, guest_cards) = if is_host {
         (own.cards.clone(), peer_deck.cards)
     } else {
@@ -473,8 +474,14 @@ fn link_exchange_setup(
     transport: &mut dyn LinkTransport,
     own: &SavDeck,
     is_host: bool,
-) -> Option<(u64, SavDeck)> {
-    let my_packet = encode_setup(0x5EED, own);
+) -> Option<(u64, SavDeck, u64)> {
+    // C6: each side picks its setup seed from entropy and exchanges
+    // it in the packet; the HOST's seed is authoritative for the
+    // match (see caller), so lockstep determinism across the link
+    // is unchanged — only pre-exchange unpredictability is added.
+    // (Previously a constant 0x5EED both sides could recompute.)
+    let my_seed = crate::rng::entropy_seed() as u64;
+    let my_packet = encode_setup(my_seed, own);
     let ja = ui.ui_lang() == crate::game::language::Lang::Japanese;
     let mut peer: Option<(u64, SavDeck)> = None;
     let mut acked = false;
@@ -506,7 +513,7 @@ fn link_exchange_setup(
             }
         }
         if peer.is_some() && acked {
-            return peer;
+            return peer.map(|(peer_seed, peer_deck)| (peer_seed, peer_deck, my_seed));
         }
         ui.clear_screen();
         ui.println(match (is_host, ja) {
@@ -552,9 +559,9 @@ fn arrange_duo_scenario(gs: &mut GameState) {
     p.stage.stage = [left, center, right];
     p.stage.under_cards = Default::default();
     p.deployed_this_turn.clear();
-    p.hand.cards.clear();
-    p.hand.cards.push(duo);
-    p.hand.cards.extend(extra);
+    p.hand.clear();
+    p.hand.add_card(duo);
+    p.hand.add_cards(extra);
     p.energy_zone.set_active_count(15);
     gs.rule_log
         .push("[SCENARIO] DUO baton: 3 singles + 6 doubles".to_string());

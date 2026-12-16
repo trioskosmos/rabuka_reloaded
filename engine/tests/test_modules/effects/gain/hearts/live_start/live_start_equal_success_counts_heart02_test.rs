@@ -287,7 +287,7 @@ fn landing_action_yeah_surplus_heart_ge_3_true() {
     game.state.player1.stage.stage = [provider, provider_copy2, provider_copy3];
     game.state.player1.live_card_zone.cards.push(live);
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         ctx.evaluate_condition(&condition),
         "surplus heart >= 3 should evaluate to true"
@@ -306,7 +306,7 @@ fn landing_action_yeah_surplus_heart_below_3_false() {
     game.state.player1.stage.stage = [provider, -1, -1];
     game.state.player1.live_card_zone.cards.push(live);
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         !ctx.evaluate_condition(&condition),
         "surplus heart below 3 should evaluate to false"

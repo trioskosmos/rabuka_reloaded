@@ -23,7 +23,9 @@ impl super::resolver::AbilityResolver {
             Some(d) => Cow::Borrowed(d),
             None => Cow::Borrowed(gs.entry_destination().unwrap_or(Zone::Discard.to_str())),
         };
-        let player = gs.resolve_target_player_mut(tgt);
+        let Some(player) = gs.try_resolve_target_player_mut(tgt) else {
+            return;
+        };
         let card_ids: Vec<i16> = ctx.mfi(&ctx.indices)
             .iter()
             .filter_map(|&i| player.live_card_zone.cards.get(i).copied())
@@ -66,7 +68,9 @@ impl super::resolver::AbilityResolver {
         let target = target_player_id
             .clone()
             .unwrap_or_else(|| "self".to_string());
-        let player = gs.resolve_target_player_mut(&target);
+        let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+            return;
+        };
         let mapped_indices = ctx.mfi(&ctx.indices);
         for &i in mapped_indices.iter() {
             if i < player.live_card_zone.cards.len() {
@@ -120,7 +124,9 @@ impl super::resolver::AbilityResolver {
             return Ok(false);
         }
         if ctx.count == 0 && ctx.allow_skip {
-            let player = gs.resolve_target_player_mut(&tgt);
+            let Some(player) = gs.try_resolve_target_player_mut(&tgt) else {
+                return Err(format!("unresolvable target '{tgt}' — refusing stage discard (wrong-player guard)"));
+            };
             let mut remaining_idxs: Vec<usize> = Vec::new();
             let mut global_idx = 0;
             for si in 0..3 {
@@ -204,17 +210,20 @@ impl super::resolver::AbilityResolver {
             log::trace!("[CHOICE] stage selected: no selection, cleared pending commands");
             }
             let stage_indices = ctx.mfi(&ctx.indices);
+            let stage_target = ctx.target_player_id.as_deref().unwrap_or("self");
+            let Some(trace_player) = gs.try_resolve_target_player(stage_target) else {
+                return Err(format!("unresolvable target '{stage_target}' — refusing stage selection (wrong-player guard)"));
+            };
             log::trace!(
                 "[CHOICE] stage index mapping: indices={:?} mapped={:?} filtered={:?} stage={:?}",
                 ctx.indices,
                 stage_indices,
                 ctx.filtered_indices,
-                gs.resolve_target_player(ctx.target_player_id.as_deref().unwrap_or("self"))
-                    .stage
-                    .stage
+                trace_player.stage.stage
             );
-            let player =
-                gs.resolve_target_player_mut(ctx.target_player_id.as_deref().unwrap_or("self"));
+            let Some(player) = gs.try_resolve_target_player_mut(stage_target) else {
+                return Err(format!("unresolvable target '{stage_target}' — refusing stage selection (wrong-player guard)"));
+            };
             let mut cards: Vec<i16> = Vec::new();
             for &idx in stage_indices.iter() {
                 if idx < 3 && player.stage.stage[idx] != -1 {
@@ -295,13 +304,17 @@ impl super::resolver::AbilityResolver {
                             if budget == Some(0) {
                                 break;
                             }
-                            if let Some(idx) = gs
-                                .resolve_target_player(&entry_target)
-                                .stage
-                                .stage
-                                .iter()
-                                .position(|&id| id == mid)
-                            {
+                            let position = {
+                                let Some(member_player) = gs.try_resolve_target_player(&entry_target) else {
+                                    return Err(format!("unresolvable target '{entry_target}' — refusing stage selection (wrong-player guard)"));
+                                };
+                                member_player
+                                    .stage
+                                    .stage
+                                    .iter()
+                                    .position(|&id| id == mid)
+                            };
+                            if let Some(idx) = position {
                                 let mut m = crate::ability::effects::move_cards::drain_under_cards_to_energy_zone(
                                     gs, &entry_target, idx, budget,
                                 );
@@ -339,7 +352,9 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                         let count = effect.count.unwrap_or(1);
                         let mut placed = Vec::new();
                         {
-                            let player = gs.resolve_target_player_mut(&target);
+                            let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                                return Err(format!("unresolvable target '{target}' — refusing stage selection (wrong-player guard)"));
+                            };
                             if let Some(&member) = cards.first() {
                                 if let Some(idx) =
                                     player.stage.stage.iter().position(|&id| id == member)
@@ -357,7 +372,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                             }
                         }
                         if !placed.is_empty() {
-                            let player_id = gs.resolve_target_player(&target).id.clone();
+                            let player_id = gs.try_resolve_target_player(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing stage selection (wrong-player guard)"))?.id.clone();
                             for &energy in &placed {
                                 gs.push_movement_event(
                                     energy,
@@ -388,7 +403,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
             let card_db = gs.card_database.clone();
             let tgt = ctx.target_player_id.as_deref().unwrap_or("self");
             let (valid_ids, owner_id, last_vacated) = {
-                let player = gs.resolve_target_player_mut(tgt);
+                let player = gs.try_resolve_target_player_mut(tgt).ok_or_else(|| format!("unresolvable target '{tgt}' — refusing stage discard (wrong-player guard)"))?;
                 let card_ids =
                     util::resolve_indices_to_ids(player, Zone::Stage.to_str(), &ctx.indices);
                 let valid_ids: Vec<i16> = card_ids
@@ -539,7 +554,9 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 .as_deref()
                 .unwrap_or("self")
                 .to_string();
-            let player = gs.resolve_target_player_mut(&target);
+            let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                return Err(format!("unresolvable target '{target}' — refusing discard selection (wrong-player guard)"));
+            };
             let mut cards: Vec<i16> = Vec::new();
             for &i in mapped_indices.iter() {
                 if i < player.waitroom.cards.len() {
@@ -569,7 +586,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
             if may_reprompt {
                 let remaining = ctx.count - selected_so_far;
                 let waitroom_cards: Vec<i16> = {
-                    let p = gs.resolve_target_player_mut(&target);
+                    let p = gs.try_resolve_target_player_mut(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing discard selection (wrong-player guard)"))?;
                     p.waitroom.cards.to_vec()
                 };
                 let mut filtered_idxs: Vec<usize> = (0..waitroom_cards.len())
@@ -654,7 +671,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                     .unwrap_or("self")
                     .to_string();
                 let waitroom_cards: Vec<i16> = {
-                    let p = gs.resolve_target_player_mut(&target);
+                    let p = gs.try_resolve_target_player_mut(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing discard selection (wrong-player guard)"))?;
                     p.waitroom.cards.to_vec()
                 };
                 let mut filtered_idxs: Vec<usize> = Vec::new();
@@ -709,10 +726,10 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 )?;
                 if self.in_flight.sub_choice_created {
                     self.in_flight.sub_choice_created = false;
-                    let remaining = ctx.count - mapped_indices.len();
+                    let remaining = ctx.count.saturating_sub(mapped_indices.len());
                     if remaining > 0 {
                         let waitroom_cards: Vec<i16> = {
-                            let p = gs.resolve_target_player_mut(&target);
+                            let p = gs.try_resolve_target_player_mut(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing discard selection (wrong-player guard)"))?;
                             p.waitroom.cards.to_vec()
                         };
                         let (remaining_budget, mut all_idxs) =
@@ -770,7 +787,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                     return Ok(());
                 }
                 let waitroom_cards: Vec<i16> = {
-                    let p = gs.resolve_target_player_mut(&target);
+                    let p = gs.try_resolve_target_player_mut(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing discard selection (wrong-player guard)"))?;
                     p.waitroom.cards.to_vec()
                 };
                 let (remaining_budget, mut all_idxs) =
@@ -782,7 +799,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                             .is_some_and(|cid| matching_ids.contains(cid))
                     });
                 }
-                let remaining = ctx.count - mapped_indices.len();
+                let remaining = ctx.count.saturating_sub(mapped_indices.len());
                 let desc = format!(
                     "Select {} more card(s) from discard{}",
                     remaining,
@@ -833,7 +850,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
             let prev_ids = self.selection.cards.clone();
             if !prev_ids.is_empty() {
                 let waitroom_cards: Vec<i16> = {
-                    let p = gs.resolve_target_player_mut(&target);
+                    let p = gs.try_resolve_target_player_mut(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing discard selection (wrong-player guard)"))?;
                     p.waitroom.cards.to_vec()
                 };
                 for (idx, cid) in waitroom_cards.iter().enumerate() {

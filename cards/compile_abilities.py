@@ -696,7 +696,17 @@ def atomic_write_bytes(path, data):
 
     Writing to a sibling temp file and renaming means the destination is either
     the old content or the new content, never a prefix of either.
+
+    Byte-identical content short-circuits before any write: regenerating
+    an unchanged corpus (the common case) must not churn mtimes, which
+    would otherwise force a full engine rebuild through build.rs's
+    rerun-if-changed on these artifacts.
     """
+    try:
+        if path.exists() and path.read_bytes() == data:
+            return
+    except OSError:
+        pass
     tmp = path.with_name(path.name + ".tmp")
     try:
         tmp.write_bytes(data)

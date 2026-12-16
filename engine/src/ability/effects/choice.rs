@@ -147,6 +147,27 @@ impl AbilityResolver {
         } else if let Some(opts) = options {
             Some(ConditionalChoice::Effects(opts.to_vec()))
         } else { choice_options.map(|opts| ConditionalChoice::Strings(opts.to_vec())) };
+        // Resolve an opponent-made choice's target fail-closed BEFORE
+        // borrowing the entry mutably: an activator whose id matches
+        // neither seat must refuse (Err, no prompt) rather than default
+        // to player1's opponent. `try_opponent_id` accepts exact seat ids
+        // and the p1/player1/p2/player2 labels queue entries carry.
+        let choice_opponent_id = if choice_maker == Some("opponent") {
+            gs.ability_queue
+                .current_entry()
+                .and_then(|e| gs.try_opponent_id(&e.player_id))
+        } else {
+            None
+        };
+        if choice_maker == Some("opponent")
+            && gs.ability_queue.current_entry().is_some()
+            && choice_opponent_id.is_none()
+        {
+            return Err(
+                "unresolvable choice_maker 'opponent' — refusing (wrong-player guard)"
+                    .to_string(),
+            );
+        }
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.choice_card_no = if options.is_some() {
                 Some(ChoiceRoute::Choice)
@@ -157,15 +178,13 @@ impl AbilityResolver {
             };
             entry.conditional_choice = conditional_choice_val;
 
-            // Set choice_player_id based on choice_maker
+            // Set choice_player_id based on choice_maker. The opponent
+            // id was resolved fail-closed above (`choice_opponent_id`);
+            // reaching this block with an entry present guarantees it is
+            // `Some` for an opponent-made choice (the `None` case returned
+            // Err before the borrow), so a plain assignment is safe here.
             if choice_maker == Some("opponent") {
-                let current_player_id = entry.player_id.clone();
-                let opponent_id = if current_player_id == "p1" {
-                    crate::core::player::PlayerId::p2().clone()
-                } else {
-                    crate::core::player::PlayerId::p1().clone()
-                };
-                entry.choice_player_id = Some(opponent_id);
+                entry.choice_player_id = choice_opponent_id;
             } else {
                 entry.choice_player_id = Some(entry.player_id.clone());
             }
@@ -271,7 +290,16 @@ impl AbilityResolver {
     /// Without the location a bare 枚 resolves to the hand, which would count the
     /// player's hand instead of the 置き場 the clause names.
     fn per_card_choice_qualifying(&self, gs: &GameState, effect: &AbilityEffect) -> u8 {
-        let player = gs.resolve_target_player(effect.target_name());
+        // Fail-closed: an unresolvable target counts 0 qualifying cards,
+        // which skips the per-unit prompt entirely (multiplier of 0) and
+        // owes no repeats — never count against a defaulted seat.
+        let Some(player) = gs.try_resolve_target_player(effect.target_name()) else {
+            log::debug!(
+                "[CHOICE_PER_CARD] unresolvable target={:?} -> qualifying=0, no prompt (wrong-player guard)",
+                effect.target_name()
+            );
+            return 0;
+        };
         let filter = crate::ability::util::CardFilter::from_effect(effect);
         let zone = effect.location_any().or(effect.per_unit_type_any());
         crate::ability::util::resolve_per_unit_count(

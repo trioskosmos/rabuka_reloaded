@@ -335,14 +335,27 @@ impl super::TurnEngine {
     ) {
         Self::trigger_auto_abilities_for_player(game_state, pid);
         game_state.process_pending_auto_abilities(pid);
-        let opponent_id = game_state.opponent_id(pid);
-        Self::trigger_auto_abilities_for_player(game_state, &opponent_id);
-        game_state.process_pending_auto_abilities(&opponent_id);
+        // Fail-closed opponent scan: an unresolvable `pid` skips only the
+        // opponent blocks below (the performer's own scans above and in
+        // the draw repeat still run); it never defaults to player1.
+        let opponent_id = game_state.try_opponent_id(pid);
+        if opponent_id.is_none() {
+            log::error!(
+                "[SCAN_POST_SNAPSHOT] unresolvable performer '{}' — skipping opponent auto scan (wrong-player guard)",
+                pid
+            );
+        }
+        if let Some(opponent_id) = &opponent_id {
+            Self::trigger_auto_abilities_for_player(game_state, opponent_id);
+            game_state.process_pending_auto_abilities(opponent_id);
+        }
         if draw_effects_occurred {
             Self::trigger_auto_abilities_for_player(game_state, pid);
             game_state.process_pending_auto_abilities(pid);
-            Self::trigger_auto_abilities_for_player(game_state, &opponent_id);
-            game_state.process_pending_auto_abilities(&opponent_id);
+            if let Some(opponent_id) = &opponent_id {
+                Self::trigger_auto_abilities_for_player(game_state, opponent_id);
+                game_state.process_pending_auto_abilities(opponent_id);
+            }
         }
     }
 
@@ -634,8 +647,22 @@ impl super::TurnEngine {
                     // so a second attacker's junk must leave too: otherwise rule
                     // 8.4.3.2 sees a non-empty zone, awards a free win, and rule
                     // 8.4.7 moves a MEMBER card into the success zone.
-                    let first_seat = game_state.seat_index_by_id(&first_attacker_id);
-                    let second_seat = game_state.seat_index_by_id(&second_attacker_id);
+                    let Some(first_seat) = game_state.try_seat_index_by_id(&first_attacker_id)
+                    else {
+                        log::error!(
+                            "first attacker id '{}' matches neither seat — skipping eviction",
+                            first_attacker_id
+                        );
+                        return;
+                    };
+                    let Some(second_seat) = game_state.try_seat_index_by_id(&second_attacker_id)
+                    else {
+                        log::error!(
+                            "second attacker id '{}' matches neither seat — skipping eviction",
+                            second_attacker_id
+                        );
+                        return;
+                    };
                     #[cfg(not(feature = "no_std"))]
                     let old_q213 = std::env::var("V15_OLD_Q213").as_deref() == Ok("1");
                     #[cfg(feature = "no_std")]
@@ -787,9 +814,14 @@ impl super::TurnEngine {
     //   case it is already in a zone and draining would duplicate it);
     //   `Yell` / `ReYell` / `Untracked` mark cards that were taken off the
     //   deck and are in limbo until this drain.
-    let performer_seat = game_state.seat_index_by_id(&performer_id);
-    resolution_zone.cards.clear();
-    resolution_zone.owners.clear();
+    let Some(performer_seat) = game_state.try_seat_index_by_id(&performer_id) else {
+        log::error!(
+            "performer id '{}' matches neither seat — refusing revealed drain",
+            performer_id
+        );
+        return;
+    };
+    let _ = resolution_zone.clear();
     for (idx, &cid) in game_state.revealed_cards.iter().enumerate() {
         let owned = game_state
             .revealed_card_meta
@@ -876,7 +908,14 @@ impl super::TurnEngine {
         } else {
             game_state.second_attacker().id.clone()
         };
-        let early_seat = game_state.seat_index_by_id(&early_performer) as usize;
+        let Some(early_seat) = game_state.try_seat_index_by_id(&early_performer).map(usize::from)
+        else {
+            log::error!(
+                "early performer id '{}' matches neither seat — aborting performance phase",
+                early_performer
+            );
+            return None;
+        };
         let zone_now_empty = if early_performer == game_state.player1.id {
             game_state.player1.live_card_zone.cards.is_empty()
         } else {
@@ -913,7 +952,7 @@ impl super::TurnEngine {
         } else {
             &mut game_state.player2
         };
-        performer.live_card_zone.face_up = true;
+        performer.live_card_zone.set_face_up(true);
         // The live being performed is what causes the yell, so it is the reveal's
         // source. Captured here while `performer` is still borrowed; the yell loop
         // below runs after that borrow ends.
@@ -924,9 +963,15 @@ impl super::TurnEngine {
             performer.live_card_zone.cards
         );
         Self::check_timing(game_state);
-        let mut resolution_zone = core::mem::take(&mut game_state.resolution_zone);
+        let mut resolution_zone = game_state.resolution_zone.take_zone();
         let cannot_live = game_state.cannot_live_players.contains(&player_id);
-        let performer_seat = game_state.seat_index_by_id(&player_id);
+        let Some(performer_seat) = game_state.try_seat_index_by_id(&player_id) else {
+            log::error!(
+                "performer id '{}' matches neither seat — aborting performance phase",
+                player_id
+            );
+            return None;
+        };
         let performer_slot = performer_seat + 1;
         let yell_count_delta: i32 = game_state
             .yell_count_modifiers
@@ -1214,39 +1259,60 @@ impl super::TurnEngine {
     // Q16: First player determined by RPS. Q17: First player mulligans first.
     // Q18: Only one mulligan per player. Q19: Mulligan is optional (can skip).
     /// Answer index for hand-selection prompts (mulligan, live-card set):
-    /// explicit indices win, else look the card id up in hand, else 0.
+    /// explicit indices win, else look the card id up in `player`'s hand.
     /// ONE definition shared by `handle_mulligan_selection` and
     /// `handle_live_card_selection`.
+    ///
+    /// C4 (fail-closed): an answer that names no card in that hand —
+    /// missing on both channels, empty indices with no card id, an
+    /// out-of-range index, or an id the hand does not hold — is an
+    /// ERROR, mirroring `handle_set_live_card`. It used to substitute
+    /// hand index 0, toggling an unchosen card into the mulligan /
+    /// live set. An empty indices list falls through to the card-id
+    /// channel (generated toggle actions carry both, consistently).
     fn resolve_hand_answer_index(
-        game_state: &GameState,
+        player: &crate::player::Player,
         card_id: Option<i16>,
         card_indices: Option<smallvec::SmallVec<[usize; 2]>>,
-    ) -> usize {
-        if let Some(indices) = card_indices {
-            indices.first().copied().unwrap_or(0)
-        } else if let Some(cid) = card_id {
-            game_state
-                .active_player()
-                .get_card_index_by_id(cid)
-                .unwrap_or(0)
-        } else {
-            0
+    ) -> Result<usize, String> {
+        if let Some(indices) = card_indices.as_ref().filter(|v| !v.is_empty()) {
+            let idx = indices[0];
+            if idx >= player.hand.cards.len() {
+                return Err(format!(
+                    "hand selection index {idx} out of range ({} cards in hand)",
+                    player.hand.cards.len()
+                ));
+            }
+            return Ok(idx);
         }
+        if let Some(cid) = card_id {
+            return player
+                .get_card_index_by_id(cid)
+                .ok_or_else(|| "Selected card not found in hand".to_string());
+        }
+        Err("No card selected for hand selection".to_string())
     }
 
     /// Remove `idx` from a selection list. Returns true when something was
     /// removed (deselected). Callers push after their own limit checks —
     /// shared by the mulligan toggle and the limit-gated live-card toggle.
-    fn deselect_index<const N: usize>(selected: &mut SmallVec<[u8; N]>, idx: usize) -> bool
+    fn deselect_index<const N: usize>(
+        selected: &mut SmallVec<[u8; N]>,
+        idx: usize,
+    ) -> Result<bool, String>
     where
         [u8; N]: smallvec::Array<Item = u8>,
     {
-        let v = u8::try_from(idx).unwrap();
+        // C4/F7: an index that cannot even be stored is an error, not
+        // a panic on a client-supplied answer.
+        let v = u8::try_from(idx).map_err(|_| {
+            format!("hand selection index {idx} out of range (selection storage is u8)")
+        })?;
         if let Some(pos) = selected.iter().position(|&x| x == v) {
             selected.remove(pos);
-            true
+            Ok(true)
         } else {
-            false
+            Ok(false)
         }
     }
 
@@ -1288,21 +1354,17 @@ impl super::TurnEngine {
         // the selection and the confirmation reading the same hand, which is
         // what made this bug invisible.
         let owner = game_state.mulligan_owner_index();
-        let idx = if let Some(indices) = card_indices {
-            indices.first().copied().unwrap_or(0)
-        } else if let Some(cid) = card_id {
-            let p = match owner {
-                Some(1) => &game_state.player2,
-                _ => &game_state.player1,
-            };
-            p.get_card_index_by_id(cid).unwrap_or(0)
-        } else {
-            0
+        let owner_player = match owner {
+            Some(1) => &game_state.player2,
+            _ => &game_state.player1,
         };
-        if !Self::deselect_index(&mut game_state.mulligan_selected_indices, idx) {
-            game_state
-                .mulligan_selected_indices
-                .push(u8::try_from(idx).unwrap());
+        let idx = Self::resolve_hand_answer_index(owner_player, card_id, card_indices)?;
+        if !Self::deselect_index(&mut game_state.mulligan_selected_indices, idx)? {
+            game_state.mulligan_selected_indices.push(
+                u8::try_from(idx).map_err(|_| {
+                    format!("hand selection index {idx} out of range (selection storage is u8)")
+                })?,
+            );
         }
         Ok(())
     }
@@ -1342,8 +1404,8 @@ impl super::TurnEngine {
         };
         for &idx in Self::deduped_desc(mulligan_indices).iter() {
             if idx < player.hand.cards.len() {
-                let card = player.hand.cards.remove(idx);
-                player.main_deck.cards.push(card);
+                let card = player.hand.remove_at(idx);
+                player.main_deck.add_to_bottom(card);
                 removed_count += 1;
             }
         }
@@ -1395,13 +1457,12 @@ impl super::TurnEngine {
             .get_card_index_by_id(cid)
             .ok_or("Selected card not found in hand")?;
         if !player.hand.cards.is_empty() && idx < player.hand.cards.len() {
-            let card = player.hand.cards.remove(idx);
-            player.live_card_zone.face_up = false;
-            let live_cards = &mut player.live_card_zone.cards;
-            if live_cards.len() >= MAX_LIVE_CARDS {
+            let card = player.hand.remove_at(idx);
+            player.live_card_zone.set_face_up(false);
+            if player.live_card_zone.cards.len() >= MAX_LIVE_CARDS {
                 return Err("Live card zone is full".to_string());
             }
-            live_cards.push(card);
+            player.live_card_zone.add_card(card);
             if crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed) {
                 log::debug!(
                     "[SET_LIVE] live_zone_after={:?}",
@@ -1419,8 +1480,9 @@ impl super::TurnEngine {
         card_id: Option<i16>,
         card_indices: Option<smallvec::SmallVec<[usize; 2]>>,
     ) -> Result<(), String> {
-        let idx = Self::resolve_hand_answer_index(game_state, card_id, card_indices);
-        if Self::deselect_index(&mut game_state.live_card_selected_indices, idx) {
+        let idx =
+            Self::resolve_hand_answer_index(game_state.active_player(), card_id, card_indices)?;
+        if Self::deselect_index(&mut game_state.live_card_selected_indices, idx)? {
             return Ok(());
         }
         // Rule 8.2.2 / 8.2.4: 「自身の**手札のカード**を3枚まで選んで裏向きに
@@ -1434,9 +1496,11 @@ impl super::TurnEngine {
         if game_state.live_card_selected_indices.len() >= max_allowed {
             return Err("Cannot select more live cards: limit reached".to_string());
         }
-        game_state
-            .live_card_selected_indices
-            .push(u8::try_from(idx).unwrap());
+        game_state.live_card_selected_indices.push(
+            u8::try_from(idx).map_err(|_| {
+                format!("hand selection index {idx} out of range (selection storage is u8)")
+            })?,
+        );
         Ok(())
     }
 
@@ -1460,7 +1524,7 @@ impl super::TurnEngine {
         // Rule 8.2.2 / 8.2.4 allow any hand card here, so there is nothing to
         // validate by card type; the limit check below is the only constraint.
         let player = game_state.active_player_mut();
-        player.live_card_zone.face_up = false;
+        player.live_card_zone.set_face_up(false);
         let max_live = MAX_LIVE_CARDS - player.live_card_zone.cards.len();
         let mut placed = 0usize;
         for &idx in Self::deduped_desc(live_indices).iter() {
@@ -1468,8 +1532,8 @@ impl super::TurnEngine {
                 break;
             }
             if idx < player.hand.cards.len() {
-                let card = player.hand.cards.remove(idx);
-                player.live_card_zone.cards.push(card);
+                let card = player.hand.remove_at(idx);
+                player.live_card_zone.add_card(card);
                 placed += 1;
             }
         }
@@ -1607,7 +1671,7 @@ impl super::TurnEngine {
                         player.remove_member_from_stage_with_recycling(area2 as usize, card_db);
                     member_under.extend(mu);
                     energy_under.extend(eu);
-                    player.waitroom.cards.push(existing_card_id);
+                    player.waitroom.add_card(existing_card_id);
                     replaced.push(existing_card_id);
                 }
             }
@@ -1642,9 +1706,9 @@ impl super::TurnEngine {
         game_state.last_vacated_stage_area = other_vacated.map(|v| u8::try_from(v).unwrap());
         // Remove card from hand
         let player = game_state.active_player_mut();
-        player.hand.cards.remove(idx);
+        player.hand.remove_at(idx);
         // Place card in chosen placement area
-        player.stage.stage[area as usize] = card_id;
+        player.stage.set_slot(area as usize, card_id);
         // Rule 9.6.2.1.2.1: Card came from hand (non-stage), track it.
         // remove_member_from_stage_with_recycling already cleaned up the old card IDs.
         player.track_deployment(card_id);
@@ -1663,8 +1727,19 @@ impl super::TurnEngine {
 
         Self::trigger_debut_abilities(game_state, player_id, card_no, final_cost, true, Some(card_id));
         Self::trigger_auto_abilities_for_player(game_state, player_id);
-        let db_opponent_id = game_state.opponent_id(player_id);
-        Self::trigger_auto_abilities_for_player(game_state, &db_opponent_id);
+        // Fail-closed: skip only the opponent scan on an unresolvable id;
+        // the player's own pending autos and the recalc below still run.
+        match game_state.try_opponent_id(player_id) {
+            Some(db_opponent_id) => {
+                Self::trigger_auto_abilities_for_player(game_state, &db_opponent_id);
+            }
+            None => {
+                log::error!(
+                    "[DOUBLE_BATON] unresolvable player '{}' — skipping opponent auto scan (wrong-player guard)",
+                    player_id
+                );
+            }
+        }
         game_state.process_pending_auto_abilities(player_id);
         tdbg!("PHASE_AUTO:0 recalc");
         game_state.recalculate_constants();
@@ -1924,10 +1999,10 @@ impl super::TurnEngine {
         if baton_touch_used && replaced_member_id.is_some() {
             let slot = area as usize;
             let arriver = game_state.active_player().stage.stage[slot];
-            game_state.active_player_mut().stage.stage[slot] = -1;
+            game_state.active_player_mut().stage.set_slot(slot, -1);
             Self::trigger_auto_abilities_for_player(game_state, &player_id);
             game_state.process_pending_auto_abilities(&player_id);
-            game_state.active_player_mut().stage.stage[slot] = arriver;
+            game_state.active_player_mut().stage.set_slot(slot, arriver);
         }
 
         // Replacement appearance rules (PL!-pb2-002-PP 絢瀬絵里): resolved ONCE, here,
@@ -1942,7 +2017,17 @@ impl super::TurnEngine {
         // Per Q24, baton touch step 2 (old card → waitroom) happens before step 4
         // (new card → stage). Enqueue movement-based triggers BEFORE appearance
         // triggers so they resolve first when process_pending runs below.
-        let opponent_id = game_state.opponent_id(&player_id);
+        // Fail-closed opponent id: `None` skips only the two opponent
+        // auto scans below (baton-touch enqueue + appearance scan); the
+        // player's own triggers, processing and recalc still run. It
+        // never defaults to player1.
+        let opponent_id = game_state.try_opponent_id(&player_id);
+        if opponent_id.is_none() {
+            log::error!(
+                "[PLAY_MEMBER] unresolvable player '{}' — skipping opponent auto scans (wrong-player guard)",
+                player_id
+            );
+        }
         if baton_touch_used {
             game_state.record_baton_touch(&player_id, Some(card_id));
             match replaced_member_id {
@@ -1973,7 +2058,9 @@ impl super::TurnEngine {
             // Enqueue movement-triggered auto abilities (baton_touch, discard, etc.)
             // but do NOT process yet — let them queue before appearance triggers.
             Self::trigger_auto_abilities_for_player(game_state, &player_id);
-            Self::trigger_auto_abilities_for_player(game_state, &opponent_id);
+            if let Some(opponent_id) = &opponent_id {
+                Self::trigger_auto_abilities_for_player(game_state, opponent_id);
+            }
         } else if let Some(replaced_id) = replaced_member_id {
             // Q336: non-baton play into an occupied area. The new member is ALREADY
             // on stage when rule 10.5.1 sends the old occupant (+ its under-cards)
@@ -2010,7 +2097,9 @@ impl super::TurnEngine {
             Some(card_id),
         );
         Self::trigger_auto_abilities_for_player(game_state, &player_id);
-        Self::trigger_auto_abilities_for_player(game_state, &opponent_id);
+        if let Some(opponent_id) = &opponent_id {
+            Self::trigger_auto_abilities_for_player(game_state, opponent_id);
+        }
         // Process ALL queued abilities now: movement-triggered (baton_touch, etc.)
         // are ahead of appearance-triggered in the queue, so they resolve first.
         game_state.process_pending_auto_abilities(&player_id);
@@ -2313,7 +2402,7 @@ impl super::TurnEngine {
             if effect.action != ActionType::ModifyCost {
                 return None;
             }
-            if effect.operation_any() != Some("subtract") {
+            if effect.operation_typed() != Some(crate::card::Operation::Subtract) {
                 return None;
             }
             if !crate::ability::util::is_play_time_cost(effect) {
@@ -2460,7 +2549,7 @@ impl super::TurnEngine {
             let Some(value) = effect.value_any().map(i16::from) else {
                 continue;
             };
-            if effect.operation_any() != Some("set") {
+            if effect.operation_typed() != Some(crate::card::Operation::Set) {
                 continue;
             }
             if effect.location_any() != Some("hand") || !effect.optional.unwrap_or(false) {
@@ -2590,8 +2679,8 @@ impl super::TurnEngine {
             };
             for &cid in &to_discard {
                 if let Some(pos) = player.hand.cards.iter().position(|&c| c == cid) {
-                    player.hand.cards.remove(pos);
-                    player.waitroom.cards.push(cid);
+                    player.hand.remove_at(pos);
+                    player.waitroom.add_card(cid);
                     removed.push(cid);
                 }
             }
@@ -2637,10 +2726,10 @@ impl super::TurnEngine {
         } else {
             &mut game_state.player2
         };
-        player.waitroom.cards = remaining.into();
+        player.waitroom.replace_cards(remaining.into());
         // Shuffled member cards go to the deck bottom so they don't interfere
         // with the top-of-deck draw.
-        player.main_deck.cards.extend(members);
+        player.main_deck.add_cards(members);
     }
 
     pub fn setup_initial_energy(game_state: &mut GameState) {

@@ -66,7 +66,7 @@ pub fn remove_card_from_zone(
     match Zone::from_str(zone) {
         Some(Zone::Hand) => {
             if let Some(pos) = player.hand.cards.iter().position(|&id| id == card_id) {
-                player.hand.cards.remove(pos);
+                player.hand.remove_at(pos);
                 return (true, SmallVec::new(), SmallVec::new());
             }
         }
@@ -90,19 +90,19 @@ pub fn remove_card_from_zone(
                 .iter()
                 .position(|&id| id == card_id)
             {
-                player.energy_zone.cards.remove(pos);
+                let _ = player.energy_zone.remove_at(pos);
                 return (true, SmallVec::new(), SmallVec::new());
             }
         }
         Some(Zone::Discard) | Some(Zone::Waitroom) => {
             if let Some(pos) = player.waitroom.cards.iter().position(|&id| id == card_id) {
-                player.waitroom.cards.remove(pos);
+                player.waitroom.remove_at(pos);
                 return (true, SmallVec::new(), SmallVec::new());
             }
         }
         Some(Zone::Deck) => {
             if let Some(pos) = player.main_deck.cards.iter().position(|&id| id == card_id) {
-                player.main_deck.cards.remove(pos);
+                player.main_deck.remove_at(pos);
                 return (true, SmallVec::new(), SmallVec::new());
             }
         }
@@ -113,7 +113,7 @@ pub fn remove_card_from_zone(
                 .iter()
                 .position(|&id| id == card_id)
             {
-                player.live_card_zone.cards.remove(pos);
+                player.live_card_zone.remove_at(pos);
                 return (true, SmallVec::new(), SmallVec::new());
             }
         }
@@ -124,7 +124,7 @@ pub fn remove_card_from_zone(
                 .iter()
                 .position(|&id| id == card_id)
             {
-                player.success_live_card_zone.cards.remove(pos);
+                player.success_live_card_zone.remove_at(pos);
                 return (true, SmallVec::new(), SmallVec::new());
             }
         }
@@ -157,7 +157,22 @@ pub fn move_card(
     // The removal needs `&mut Player`; the placement needs `&GameState` too,
     // so the two halves are sequenced rather than overlapped.
     let (removed, member_under, energy_under) = {
-        let player = gs.resolve_target_player_mut(player_target);
+        // A1: removal seat = resolvable target, else the moving card's
+        // located owner (itself in src_zone when the move is legal);
+        // neither ⇒ nothing removed, nothing placed.
+        let player = match gs.try_resolve_target_player_mut(player_target) {
+            Some(player) => player,
+            None => match gs.locate_card(card_id) {
+                Some((0, _)) => &mut gs.player1,
+                Some((_, _)) => &mut gs.player2,
+                None => {
+                    log::error!(
+                        "[MOVE] unresolvable target '{player_target}' and card {card_id} unlocated — refusing move (wrong-player guard)"
+                    );
+                    return (false, SmallVec::new(), SmallVec::new());
+                }
+            },
+        };
         remove_card_from_zone(player, card_id, src_zone, card_db)
     };
     if removed {
@@ -328,7 +343,24 @@ pub fn place_card_in_zone_checked(
     let printed_blocked = card_printed_place_restriction(&gs.card_database, card_id, destination);
     let zone_prohibited = gs.zone_placement_prohibited(destination);
     let allowed = placement_allowed(printed_blocked, zone_prohibited, destination);
-    let player = gs.resolve_target_player_mut(player_target);
+    // A1: never place into a guessed seat. Fallbacks in order: the
+    // resolvable target, then the moving card's located owner (the truth
+    // for a move's destination), else refuse WITHOUT placing (the card
+    // stays where the caller took it from — conserved, never lost into
+    // a scratch player).
+    let player = match gs.try_resolve_target_player_mut(player_target) {
+        Some(player) => player,
+        None => match gs.locate_card(card_id) {
+            Some((0, _)) => &mut gs.player1,
+            Some((_, _)) => &mut gs.player2,
+            None => {
+                log::error!(
+                    "[PLACE] unresolvable target '{player_target}' and card {card_id} unlocated — refusing placement (wrong-player guard)"
+                );
+                return false;
+            }
+        },
+    };
     if !allowed {
         log::debug!(
             "[PLACE_BLOCKED] card={} dest={} target={} — cannot_place restriction, card goes to waitroom",
@@ -406,7 +438,7 @@ fn place_card_in_zone(
                 return false;
             }
             if let Some(pos) = stage_first_empty(&player.stage.stage) {
-                player.stage.stage[pos] = card_id;
+                player.stage.set_slot(pos, card_id);
                 // Rule 9.6.2.1.2.1: Card deployed to stage, track it.
                 player.track_deployment(card_id);
             } else {
@@ -419,27 +451,27 @@ fn place_card_in_zone(
             let idx = vacated_stage_area
                 .unwrap_or(0)
                 .min(player.main_deck.cards.len());
-            player.main_deck.cards.insert(idx, card_id);
+            player.main_deck.insert_at(idx, card_id);
             true
         }
         Some(Zone::DeckBottom) => {
-            player.main_deck.cards.push(card_id);
+            player.main_deck.add_to_bottom(card_id);
             true
         }
         Some(Zone::Energy) => {
-            player.energy_zone.cards.push(card_id);
+            player.energy_zone.add_card_wait(card_id);
             true
         }
         Some(Zone::EnergyDeck) => {
-            player.energy_deck.cards.push(card_id);
+            player.energy_deck.add_card(card_id);
             true
         }
         Some(Zone::LiveCardZone) => {
-            player.live_card_zone.cards.push(card_id);
+            player.live_card_zone.add_card(card_id);
             true
         }
         Some(Zone::SuccessLiveZone) => {
-            player.success_live_card_zone.cards.push(card_id);
+            player.success_live_card_zone.add_card(card_id);
             true
         }
         Some(Zone::SameArea) => {
@@ -452,10 +484,10 @@ fn place_card_in_zone(
             );
             if let Some(pos) = vacated_stage_area {
                 if pos < 3 && player.stage.stage[pos] == -1 {
-                    player.stage.stage[pos] = card_id;
+                    player.stage.set_slot(pos, card_id);
                     player.track_deployment(card_id);
                 } else if let Some(ep) = stage_first_empty(&player.stage.stage) {
-                    player.stage.stage[ep] = card_id;
+                    player.stage.set_slot(ep, card_id);
                     player.track_deployment(card_id);
                 } else {
                     // Stage full: same convention as the Stage arm —
@@ -463,7 +495,7 @@ fn place_card_in_zone(
                     player.waitroom.add_card(card_id);
                 }
             } else if let Some(ep) = stage_first_empty(&player.stage.stage) {
-                player.stage.stage[ep] = card_id;
+                player.stage.set_slot(ep, card_id);
                 player.track_deployment(card_id);
             } else {
                 player.waitroom.add_card(card_id);

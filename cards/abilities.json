@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-15T06:51:41.796633",
+  "generated_at": "2026-12-16T09:21:45.776765",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "d2d76d81",
+  "engine_commit": "ac6cd04e",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -1967,7 +1967,8 @@
           "group_names": [
             "μ's"
           ],
-          "action": "play_baton_touch"
+          "action": "play_baton_touch",
+          "baton_discount_bonus": 1
         }
       }
     },

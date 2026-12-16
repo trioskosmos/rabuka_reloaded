@@ -207,7 +207,9 @@ impl<'a> ConditionContext<'a> {
         }
         // Resolve the player to check baton touch count for
         let target = condition.get_target().unwrap_or("self");
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
         let player_id = player.id.as_str();
         let count = self.game_state.get_baton_touch_count(player_id);
         if count == 0 {
@@ -737,10 +739,10 @@ impl<'a> ConditionContext<'a> {
             p.stage.stage.iter().filter(|&&c| c != -1).count() == 3
         };
         Some(if target == "both" {
-            full(self.resolve_condition_player("self"))
-                && full(self.resolve_condition_player("opponent"))
+            self.try_resolve_condition_player("self").is_some_and(full)
+                && self.try_resolve_condition_player("opponent").is_some_and(full)
         } else {
-            full(self.resolve_condition_player(target))
+            self.try_resolve_condition_player(target).is_some_and(full)
         })
     }
 
@@ -810,7 +812,9 @@ impl<'a> ConditionContext<'a> {
         let card_db = &self.game_state.card_database;
         let target = self.resolve_target_for_scope(condition);
         let is_both = target == "both";
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
 
         // temporal deck condition (e.g. "このターン、自分のデッキがリフレッシュしていた場合")
         if condition.get_temporal() == Some("this_turn") && location == "deck" {
@@ -887,12 +891,18 @@ impl<'a> ConditionContext<'a> {
         if condition.get_comparison_target() == Some(ComparisonTarget::Opponent)
             && condition.get_count().is_none()
         {
-            let self_count = self.game_state.cheer_revealed_count_for_player(
-                self.resolve_condition_player("self"),
-            );
-            let opp_count = self.game_state.cheer_revealed_count_for_player(
-                self.resolve_condition_player("opponent"),
-            );
+            let Some(self_player) = self.try_resolve_condition_player("self") else {
+                return false;
+            };
+            let Some(opp_player) = self.try_resolve_condition_player("opponent") else {
+                return false;
+            };
+            let self_count = self
+                .game_state
+                .cheer_revealed_count_for_player(self_player);
+            let opp_count = self
+                .game_state
+                .cheer_revealed_count_for_player(opp_player);
             log::debug!(
                 "[LOC_COND] two-sided differential self={} opponent={} op={:?} loc={}",
                 self_count,
@@ -1003,6 +1013,20 @@ impl<'a> ConditionContext<'a> {
             }
         }
 
+        return self.evaluate_location_scan(condition, player, is_both, location);
+    }
+
+    /// Final scan of `evaluate_location_condition`, extracted verbatim
+    /// (A12/D99): zone-card selection, collective heart-colors check,
+    /// per-side match counting, revealed-heart collective check.
+    fn evaluate_location_scan(
+        &self,
+        condition: &Condition,
+        player: &crate::player::Player,
+        is_both: bool,
+        location: &str,
+    ) -> bool {
+        let card_db = &self.game_state.card_database;
         let group_override = condition.get_group_reference().and_then(|gr| {
             if gr == "same_group_name" {
                 self.activating_card_id
@@ -1020,10 +1044,12 @@ impl<'a> ConditionContext<'a> {
             }
             alloc::borrow::Cow::Owned(self.revealed_cards_scoped(condition))
         } else if is_both {
-            let self_p = self.resolve_condition_player("self");
-            let opp_p = self.resolve_condition_player("opponent");
-            let mut combined: Vec<i16> = util::zone_cards(self_p, location).to_vec();
-            combined.extend_from_slice(util::zone_cards(opp_p, location));
+            let mut combined: Vec<i16> = self
+                .try_resolve_condition_player("self")
+                .map_or_else(Vec::new, |p| util::zone_cards(p, location).to_vec());
+            if let Some(opp_p) = self.try_resolve_condition_player("opponent") {
+                combined.extend_from_slice(util::zone_cards(opp_p, location));
+            }
             alloc::borrow::Cow::Owned(combined)
         } else {
             // Borrowed: every consumer below only iterates/counts.
@@ -1114,14 +1140,12 @@ impl<'a> ConditionContext<'a> {
             let is_either = condition.get_target() == Some("either")
                 && Zone::from_str(location) != Some(Zone::RevealedCards);
             let matched = if is_either {
-                let n_self = count_side(util::zone_cards(
-                    self.resolve_condition_player("self"),
-                    location,
-                ));
-                let n_opp = count_side(util::zone_cards(
-                    self.resolve_condition_player("opponent"),
-                    location,
-                ));
+                let n_self = self
+                    .try_resolve_condition_player("self")
+                    .map_or(0, |p| count_side(util::zone_cards(p, location)));
+                let n_opp = self
+                    .try_resolve_condition_player("opponent")
+                    .map_or(0, |p| count_side(util::zone_cards(p, location)));
                 log::debug!(
                     "[LOC_COND_EITHER] loc={} n_self={} n_opp={}",
                     location,
@@ -1191,7 +1215,9 @@ impl<'a> ConditionContext<'a> {
     /// `all_moved_heart_colors_included`. A missing batch means "nothing
     /// moved", which for a placement clause is FALSE, not vacuously true.
     fn any_moved_card_in_zone(&self, zone: &str) -> bool {
-        let player = self.resolve_condition_player("self");
+        let Some(player) = self.try_resolve_condition_player("self") else {
+            return false;
+        };
         let cards = util::zone_cards(player, zone);
         if cards.is_empty() {
             return false;
@@ -1223,7 +1249,7 @@ impl<'a> ConditionContext<'a> {
             return compare_counts(condition.get_operator(), p1_count, p2_count);
         }
 
-        let player = self.resolve_condition_player(target);
+        let player = self.try_resolve_condition_player(target);
         let card_db = &self.game_state.card_database;
         let card_type_filter = condition.get_card_type().map(|ct| ct.as_str());
         let group_names = condition.get_group_names();
@@ -1264,6 +1290,9 @@ impl<'a> ConditionContext<'a> {
             return placed;
         }
 
+        let Some(player) = player else {
+            return false;
+        };
         if condition.get_self_target().unwrap_or(false) && locs.len() == 2 {
             // A 「AかB」 disjunction (PL!-pb2-038-L: 「自分のライブカード置き場**か**
             // 成功ライブカード置き場にあり」) is satisfied by EITHER zone. Without the
@@ -1372,16 +1401,14 @@ impl<'a> ConditionContext<'a> {
             .get_position()
             .and_then(|p| p.get_position())
             .unwrap_or("");
-        let player = self.resolve_condition_player(target);
+        let player = self.try_resolve_condition_player(target);
         match position {
-            "center" => player.stage.stage[1] != -1,
-            "left_side" | "left" => player.stage.stage[0] != -1,
-            "right_side" | "right" => player.stage.stage[2] != -1,
-            "any" => {
-                player.stage.stage[0] != -1
-                    || player.stage.stage[1] != -1
-                    || player.stage.stage[2] != -1
-            }
+            "center" => player.is_some_and(|p| p.stage.stage[1] != -1),
+            "left_side" | "left" => player.is_some_and(|p| p.stage.stage[0] != -1),
+            "right_side" | "right" => player.is_some_and(|p| p.stage.stage[2] != -1),
+            "any" => player.is_some_and(|p| {
+                p.stage.stage[0] != -1 || p.stage.stage[1] != -1 || p.stage.stage[2] != -1
+            }),
             _ => {
                 // Previously passed unconditionally: a misspelled/absent
                 // position silently removed the slot gate. Corpus
@@ -1411,7 +1438,7 @@ impl<'a> ConditionContext<'a> {
         }
         let location = condition.get_location().unwrap_or("");
         let target = condition.get_target().unwrap_or("self");
-        let player = self.resolve_condition_player(target);
+        let player = self.try_resolve_condition_player(target);
         // "…のみがいる" — every card in the zone must belong to ONE of the listed
         // groups (e.g. 『Aqours』か『SaintSnow』). The group list is an OR: a card
         // matches if it is in ANY listed group, not just the first.
@@ -1452,15 +1479,29 @@ impl<'a> ConditionContext<'a> {
         };
         let zone = Zone::from_str(location);
         let cards: Vec<i16> = match zone {
-            Some(Zone::Stage) => player
-                .stage
-                .stage
-                .iter()
-                .copied()
-                .filter(|&id| id != -1)
-                .collect(),
-            Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
-            Some(Zone::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
+            Some(Zone::Stage) => {
+                let Some(p) = player else {
+                    return Some(false);
+                };
+                p.stage
+                    .stage
+                    .iter()
+                    .copied()
+                    .filter(|&id| id != -1)
+                    .collect()
+            }
+            Some(Zone::LiveCardZone) => {
+                let Some(p) = player else {
+                    return Some(false);
+                };
+                p.live_card_zone.cards.to_vec()
+            }
+            Some(Zone::SuccessLiveZone) => {
+                let Some(p) = player else {
+                    return Some(false);
+                };
+                p.success_live_card_zone.cards.to_vec()
+            }
             // The yell reveal is GAME-level shared state, not a player zone, so it
             // cannot be reached through `player`. `PL!-pb2-037-L` gates on
             // 「エールにより公開された自分のメンバーカードがすべて『Printemps』」 and

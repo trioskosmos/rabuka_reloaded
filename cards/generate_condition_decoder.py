@@ -372,8 +372,12 @@ def main():
     lines.append("")
 
     code = "\n".join(lines)
-    with open(OUT_RS, "w", encoding="utf-8", newline="\n") as f:
-        f.write(code)
+    # Write-if-changed (byte-exact): see generate_effect_decoder.py.
+    data = code.encode("utf-8")
+    unchanged = os.path.exists(OUT_RS) and open(OUT_RS, "rb").read() == data
+    if not unchanged:
+        with open(OUT_RS, "w", encoding="utf-8", newline="\n") as f:
+            f.write(code)
     print(f"\nGenerated: {OUT_RS} ({len(code)} bytes)")
 
 

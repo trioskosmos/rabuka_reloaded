@@ -1,3 +1,5 @@
+#![allow(dead_code)] // shared across test crates (run_all + effects_tests); usage varies per crate
+
 /// Shared helpers for BP07 CLEAN-G4 wait-immunity tests.
 ///
 /// The immunity (松浦果南 PL!S-bp7-003-R＋ ab#1 option 1) protects the owner's

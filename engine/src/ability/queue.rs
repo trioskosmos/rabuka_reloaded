@@ -183,6 +183,38 @@ pub struct AbilityQueueEntry {
 }
 
 impl AbilityQueueEntry {
+    /// Reset to `other` reusing live container buffers (D186 journal
+    /// restore path). Value-identical to `*self = other.clone()`.
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.card_no.clone_from(&other.card_no);
+        self.player_id.clone_from(&other.player_id);
+        self.ability.clone_from(&other.ability);
+        self.ability_index = other.ability_index;
+        self.card_id = other.card_id;
+        self.trigger_type = other.trigger_type.clone();
+        self.completed = other.completed;
+        self.cost_paid = other.cost_paid;
+        self.cost_waived = other.cost_waived;
+        self.cost_paid_index = other.cost_paid_index;
+        self.choice_card_no.clone_from(&other.choice_card_no);
+        self.conditional_choice.clone_from(&other.conditional_choice);
+        self.effect_started = other.effect_started;
+        self.use_limit_recorded = other.use_limit_recorded;
+        self.optional_cost_result = other.optional_cost_result;
+        self.optional_moves_all_moved = other.optional_moves_all_moved;
+        self.choice_player_id.clone_from(&other.choice_player_id);
+        self.trigger_moved_cards.clone_from(&other.trigger_moved_cards);
+        self.trigger_moved_typed.clone_from(&other.trigger_moved_typed);
+        self.trigger_appeared_cards.clone_from(&other.trigger_appeared_cards);
+        self.snapshot_movements.clone_from(&other.snapshot_movements);
+        self.pending_actions.clone_from(&other.pending_actions);
+        self.resolver.clone_from(&other.resolver);
+        self.triggering_member_id = other.triggering_member_id;
+        self.choice_effect_text.clone_from(&other.choice_effect_text);
+        self.choice_repeats_remaining = other.choice_repeats_remaining;
+        self.condition_cache.clone_from(&other.condition_cache);
+    }
+
     /// The single write path for `cost_paid`.
     ///
     /// "Settled" covers both a PAID cost and a DECLINED optional one — the
@@ -290,6 +322,24 @@ impl AbilityQueueEntry {
     }
 }
 
+/// Per-op inverse journal state for one branch (D188): scalars +
+/// lengths captured at `begin_op_journal`, plus copy-on-write
+/// snapshots of entries on their first mutable access in the
+/// branch. Structural pushes are undone by truncation; scalar
+/// state by the captured copy. `full_snapshot` is the fallback for
+/// index-shifting removals (`clear_completed`, `promote_entry_by_abs`),
+/// which invalidate touched indices.
+#[derive(Debug, Clone)]
+pub(crate) struct QueueBranchJournal {
+    state: QueueState,
+    current_index: usize,
+    snapshot_requested: bool,
+    entries_len: usize,
+    context_stack_len: usize,
+    touched: crate::HashMap<usize, AbilityQueueEntry>,
+    full_snapshot: Option<Vec<AbilityQueueEntry>>,
+}
+
 /// Unified ability queue with proper state management
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
@@ -297,6 +347,10 @@ pub struct AbilityQueue {
     entries: Vec<AbilityQueueEntry>,
     pub state: QueueState,
     current_index: usize,
+    /// Active per-op branch journal (D188); `None` outside journaled
+    /// search branches. Skipped on the wire like `resolver`.
+    #[cfg_attr(feature = "serde_support", serde(skip))]
+    op_journal: Option<QueueBranchJournal>,
     /// Set by the resolver when a new pending choice is about to be stored.
     /// The web handler checks this after execute_main_phase_action to decide
     /// whether to push an additional history snapshot at the choice boundary.
@@ -315,9 +369,118 @@ impl AbilityQueue {
             entries: Vec::new(),
             state: QueueState::Idle,
             current_index: 0,
+            op_journal: None,
             snapshot_requested: false,
             constant_context_stack: Vec::new(),
         }
+    }
+
+    /// Begin a per-op rollback branch (D188): captures scalar state
+    /// + lengths only — entries are snapshotted copy-on-write on
+    /// first mutable access (`journal_touch`). Panics in debug if a
+    /// branch is already active (branch nesting is the caller's
+    /// snapshot journals' job, not this one's).
+    pub fn begin_op_journal(&mut self) {
+        debug_assert!(self.op_journal.is_none(), "op journal already active");
+        // Non-empty at begin: index-shifting ops (clear_completed,
+        // promote) may invalidate touched indices mid-branch, so the
+        // only correct fallback is a begin-time full snapshot (the
+        // pre-D188 cost — paid only mid-ability, never at roots
+        // where the queue is idle/empty).
+        let full_snapshot = if self.entries.is_empty() {
+            None
+        } else {
+            Some(self.entries.clone())
+        };
+        self.op_journal = Some(QueueBranchJournal {
+            state: self.state.clone(),
+            current_index: self.current_index,
+            snapshot_requested: self.snapshot_requested,
+            entries_len: self.entries.len(),
+            context_stack_len: self.constant_context_stack.len(),
+            touched: crate::HashMap::default(),
+            full_snapshot,
+        });
+    }
+
+    /// End the branch without rolling back (journal discarded).
+    pub fn end_op_journal(&mut self) {
+        self.op_journal = None;
+    }
+
+    /// Roll the queue back to `begin_op_journal` state, keeping the
+    /// journal installed (sibling branches roll back repeatedly).
+    /// Returns false only when no journal is active.
+    pub fn rollback_op_journal(&mut self) -> bool {
+        let Some(journal) = self.op_journal.take() else {
+            return false;
+        };
+        if let Some(full) = &journal.full_snapshot {
+            self.clone_from_reset_snapshot(full);
+        } else {
+            self.entries.truncate(journal.entries_len);
+            for (idx, snap) in &journal.touched {
+                if let Some(entry) = self.entries.get_mut(*idx) {
+                    entry.clone_from_reset(snap);
+                }
+            }
+        }
+        self.state.clone_from(&journal.state);
+        self.current_index = journal.current_index;
+        self.snapshot_requested = journal.snapshot_requested;
+        self.constant_context_stack
+            .truncate(journal.context_stack_len);
+        self.op_journal = Some(journal);
+        true
+    }
+
+    /// Slot-wise reset from a plain entries slice (full-snapshot
+    /// rollback path), reusing live entry buffers.
+    fn clone_from_reset_snapshot(&mut self, other: &[AbilityQueueEntry]) {
+        let common = self.entries.len().min(other.len());
+        for i in 0..common {
+            self.entries[i].clone_from_reset(&other[i]);
+        }
+        self.entries.truncate(common);
+        self.entries.extend(other[common..].iter().cloned());
+    }
+
+    /// COW-snapshot entry `idx` before its first mutable access in
+    /// this branch (no-op when unjournaled or already touched).
+    fn journal_touch(&mut self, idx: usize) {
+        if let Some(journal) = &mut self.op_journal {
+            // Only pre-existing entries need COW snapshots: entries
+            // enqueued during the branch are dropped by truncation.
+            if journal.full_snapshot.is_none()
+                && idx < journal.entries_len
+                && !journal.touched.contains_key(&idx)
+            {
+                if let Some(entry) = self.entries.get(idx) {
+                    let snap = entry.clone();
+                    journal.touched.insert(idx, snap);
+                }
+            }
+        }
+    }
+
+
+    /// Reset to `other` reusing live buffers (D186 journal restore
+    /// path): entries are refreshed slot-wise in place, so the
+    /// entries Vec and per-entry containers keep their allocations.
+    /// Value-identical to `*self = other.clone()`.
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        let common = self.entries.len().min(other.entries.len());
+        for i in 0..common {
+            self.entries[i].clone_from_reset(&other.entries[i]);
+        }
+        self.entries.truncate(common);
+        self.entries
+            .extend(other.entries[common..].iter().cloned());
+        self.state.clone_from(&other.state);
+        self.current_index = other.current_index;
+        self.snapshot_requested = other.snapshot_requested;
+        self.constant_context_stack
+            .clone_from(&other.constant_context_stack);
     }
 
     /// Hard-abort: drop all pending entries and return the queue to Idle.
@@ -392,6 +555,7 @@ impl AbilityQueue {
             | QueueState::Completed { entry_index } => *entry_index as usize,
             QueueState::Idle | QueueState::WaitingForAutoAbilityChoice { .. } => return None,
         };
+        self.journal_touch(idx);
         self.entries.get_mut(idx)
     }
 
@@ -432,6 +596,10 @@ impl AbilityQueue {
     /// is still the ability doing the firing. Returns whether an entry was
     /// marked, so a caller can tell "fired" from "nothing to fire".
     pub fn mark_last_cost_waived(&mut self) -> bool {
+        if !self.entries.is_empty() {
+            let last = self.entries.len() - 1;
+            self.journal_touch(last);
+        }
         match self.entries.last_mut() {
             Some(entry) => {
                 entry.mark_cost_waived();
@@ -532,6 +700,7 @@ impl AbilityQueue {
             QueueState::PayingCost { entry_index }
             | QueueState::ExecutingEffect { entry_index } => {
                 let idx = *entry_index as usize;
+                self.journal_touch(idx);
                 // G1/G3: route choice to opponent when spawn context says opponent
                 let opponent_id: Option<crate::core::player::PlayerId> = self.entries.get(idx).and_then(|entry| {
                     if entry.choice_player_id.is_some() {
@@ -621,16 +790,18 @@ impl AbilityQueue {
 
     /// Mark current ability as completed and move to idle state
     pub fn complete_current(&mut self) {
-        match &self.state {
+        let current_idx = match &self.state {
             QueueState::PayingCost { entry_index }
             | QueueState::WaitingForChoice { entry_index, .. }
             | QueueState::ExecutingEffect { entry_index }
-            | QueueState::Completed { entry_index } => {
-                if let Some(entry) = self.entries.get_mut(*entry_index as usize) {
-                    entry.completed = true;
-                }
+            | QueueState::Completed { entry_index } => Some(*entry_index as usize),
+            _ => None,
+        };
+        if let Some(idx) = current_idx {
+            self.journal_touch(idx);
+            if let Some(entry) = self.entries.get_mut(idx) {
+                entry.completed = true;
             }
-            _ => {}
         }
         self.state = QueueState::Idle;
         // Saturating: `current_index` is a `u8`, and a random-policy playout over many

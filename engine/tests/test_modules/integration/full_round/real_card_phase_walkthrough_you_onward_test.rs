@@ -336,18 +336,24 @@ fn bella_positive_surplus_heart04_ability_fires() {
 
     let energy_deck_before = game.state.player1.energy_deck.cards.len();
 
-    // Advance through phases, handling any pending choices
-    for _ in 0..8 {
-        game.pass();
-        // Answer what cannot be declined, decline what can: a mandatory
-        // prompt left parked mid-ability produces exactly the absence
-        // the next assertion checks, so nothing fails.
-        let drained = game.drain_choices();
-        assert!(
-            drained.is_empty(),
-            "expected no pending prompts, got {drained:?}"
-        );
-    }
+    // Walk explicitly to victory determination, then close the live:
+    // passing OUT of LiveVictoryDetermination resolves the success and
+    // dispatches ライブ成功時 (the determination phase itself is too
+    // early — the ability resolves as the live closes; see
+    // `advance_to_phase` in the helpers). The previous blind pass-loop
+    // drove the same dispatch, but its body carried none of the
+    // trigger-path evidence tokens the coverage inventory looks for,
+    // so idx909 read as covered-but-undriven (D131).
+    game.advance_to_phase(rabuka_engine::game_state::Phase::LiveVictoryDetermination);
+    game.pass();
+    // Answer what cannot be declined, decline what can: a mandatory
+    // prompt left parked mid-ability produces exactly the absence
+    // the next assertion checks, so nothing fails.
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Surplus heart04 = 4 - 2 = 2 ≥ 1 → condition TRUE → ability fires.
     // La Bella moves 1 card from energy_deck → energy_zone.

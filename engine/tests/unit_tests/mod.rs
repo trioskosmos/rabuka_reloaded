@@ -27,4 +27,6 @@ pub mod turn_choice_resume_tests;
 pub mod turn_mulligan_tests_mulligan_tests;
 pub mod bot_perf_conversion_choice_tests;
 pub mod revealed_snapshot_purge_tests;
-pub mod llcg_bridge_tests;
+pub mod bot_determinization_tests;
+pub mod bot_registry_tests;
+pub mod platform_wrap_tests;

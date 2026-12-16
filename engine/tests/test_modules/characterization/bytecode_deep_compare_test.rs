@@ -75,7 +75,9 @@ mod bytecode_deep_compare {
                     })
                     .collect();
                 if let Some(ref mut cb) = effect.compound.as_mut() {
-                    rabuka_engine::Arc::make_mut(cb).actions = Some(fixed);
+                    // compound is Option<Box<CompoundBranch>> (not Arc):
+                    // assign through the Box deref directly.
+                    cb.actions = Some(fixed);
                 }
             }
         }

@@ -1,9 +1,11 @@
 """Text extraction & utility helpers for ability_extraction (P3 extraction, D47).
 
 Leaf module: imports parser_utils + stdlib only. parse_complex_condition /
-_leading_gate_condition call parser.py's parse_condition, injected via
-bind() at import time (same pattern as parser_front). Section moved
-line-identical from parser.py ("TEXT EXTRACTION & UTILITY HELPERS").
+_leading_gate_condition call parser.py's parse_condition through the lazy
+delegate below (X12: replaced bind() injection — parser.py is fully
+loaded by the time any handler runs, so the circular import resolves
+at call time). Section moved line-identical from parser.py
+("TEXT EXTRACTION & UTILITY HELPERS").
 """
 
 import re
@@ -32,13 +34,13 @@ from parser_vocab import _heart_ids, _heart_ids_in_order
 # _leading_gate_condition below; parser.py re-imports it.
 SEQUENTIAL_MARKER = "その後、"
 
-parse_condition = None
+def parse_condition(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_condition (X12 bind()
+    elimination: the shim resolves the circular import at call
+    time, when parser.py is fully loaded)."""
+    from parser import parse_condition as _impl
 
-
-def bind(*, parse_condition_fn):
-    """Inject parser.py's parse_condition. Called once, at import."""
-    global parse_condition
-    parse_condition = parse_condition_fn
+    return _impl(*args, **kwargs)
 
 
 # ======================================================================

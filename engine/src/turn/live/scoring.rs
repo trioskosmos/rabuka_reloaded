@@ -945,8 +945,8 @@ fn try_all_distribution(
         });
         let moved_live_card_ids: Vec<i16> = if any_requirement_failed {
             log::debug!("[LIVE] Heart requirement not met — sending all live cards to waitroom");
-            let moved = core::mem::take(&mut player.live_card_zone.cards);
-            player.waitroom.cards.extend_from_slice(&moved);
+            let moved = player.live_card_zone.clear();
+            player.waitroom.add_cards(moved.iter().copied());
             moved.into_vec()
         } else {
             Vec::new()
@@ -960,7 +960,7 @@ fn try_all_distribution(
         player.last_resolution_cards = resolution_zone.cards.iter().copied().collect();
         // Q41: Yell-revealed cards go to waitroom during live victory determination,
         // after successful cards are placed in the success zone (Rule 8.4.7).
-        for card_id in resolution_zone.cards.drain(..) {
+        for card_id in resolution_zone.clear() {
             player.waitroom.add_card(card_id);
         }
 

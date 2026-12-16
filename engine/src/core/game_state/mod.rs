@@ -322,6 +322,8 @@ pub struct GameState {
     pub scratch_entry_positions: HashMap<i16, Option<u8>>,
     #[cfg_attr(feature = "serde_support", serde(skip))]
     pub scratch_constant_effect_ids: Vec<(i16, usize)>,
+    #[cfg_attr(feature = "serde_support", serde(skip))]
+    pub scratch_constant_hand_ids: Vec<(i16, usize)>,
     /// Abilities resolved within the CURRENT resolution chain, for the runaway-loop guard
     /// in process_current_ability. Was a process-global static that nothing reset,
     /// which made it a cumulative budget rather than a per-chain one -- see that function.
@@ -845,6 +847,7 @@ impl GameState {
             scratch_exp_heart: HashMap::default(),
             scratch_entry_positions: HashMap::default(),
             scratch_constant_effect_ids: Vec::new(),
+            scratch_constant_hand_ids: Vec::new(),
         pca_calls_in_chain: 0,
         // 常時 actually in play.
             ability_invalidations: SmallVec::new(),
@@ -1112,41 +1115,62 @@ impl GameState {
     }
 
     /// Cheer (note-icon) count banked for `player_id`'s last yell.
-    /// Unknown ids read player2's count, matching the legacy `else` arms
-    /// (condition/card.rs, condition/state.rs is flag-keyed and untouched,
-    /// effects/reveal.rs).
+    /// Unknown ids log at error and read 0 (A1: the pre-A1 `else` arms
+    /// silently read/wrote player2's count for any unrecognised id).
     pub fn cheer_count_by_id(&self, player_id: &str) -> u8 {
-        if player_id == self.player1.id {
-            self.player1_cheer_blade_heart_count
-        } else {
-            self.player2_cheer_blade_heart_count
+        match self.try_seat_index_by_id(player_id) {
+            Some(0) => self.player1_cheer_blade_heart_count,
+            Some(_) => self.player2_cheer_blade_heart_count,
+            None => {
+                log::error!("cheer_count_by_id unknown player id '{}' — reading 0", player_id);
+                0
+            }
         }
     }
 
     pub fn set_cheer_count_by_id(&mut self, player_id: &str, count: u8) {
-        if player_id == self.player1.id {
-            self.player1_cheer_blade_heart_count = count;
-        } else {
-            self.player2_cheer_blade_heart_count = count;
+        match self.try_seat_index_by_id(player_id) {
+            Some(0) => self.player1_cheer_blade_heart_count = count,
+            Some(_) => self.player2_cheer_blade_heart_count = count,
+            None => log::error!(
+                "set_cheer_count_by_id unknown player id '{}' — refusing to write either seat",
+                player_id
+            ),
         }
     }
 
-    /// Constant total-score bonus banked for `player_id`.
+    /// Constant total-score bonus banked for `player_id`. Unknown ids
+    /// log at error and read 0 (A1, same `else`-seat class as cheer).
     pub fn score_bonus_by_id(&self, player_id: &str) -> i16 {
-        if player_id == self.player1.id {
-            self.mods.p1_constant_total_score_bonus
-        } else {
-            self.mods.p2_constant_total_score_bonus
+        match self.try_seat_index_by_id(player_id) {
+            Some(0) => self.mods.p1_constant_total_score_bonus,
+            Some(_) => self.mods.p2_constant_total_score_bonus,
+            None => {
+                log::error!("score_bonus_by_id unknown player id '{}' — reading 0", player_id);
+                0
+            }
         }
     }
 
-    /// Seat index for a player id (0 = player1, else 1). Matches the
-    /// `yell_owner` convention in phases.rs.
-    pub fn seat_index_by_id(&self, player_id: &str) -> u8 {
-        if player_id == self.player1.id {
-            0
+    /// Seat index for a player id/label, or `None` when the id matches
+    /// neither seat. Accepts each player's exact `id` as well as the
+    /// literal labels `"p1"`/`"player1"` and `"p2"`/`"player2"` (the
+    /// spellings queue entries and wire targets actually carry). This is
+    /// the fail-closed replacement for the old `else { 1 }` default:
+    /// unknown ids no longer silently read as seat 1.
+    pub fn try_seat_index_by_id(&self, player_id: &str) -> Option<u8> {
+        if player_id == self.player1.id
+            || player_id == "p1"
+            || player_id.eq_ignore_ascii_case("player1")
+        {
+            Some(0)
+        } else if player_id == self.player2.id
+            || player_id == "p2"
+            || player_id.eq_ignore_ascii_case("player2")
+        {
+            Some(1)
         } else {
-            1
+            None
         }
     }
 
@@ -1220,10 +1244,8 @@ impl GameState {
 
     pub fn clear_effect_tracking(&mut self) {
         self.batch_movements.clear();
-        self.mods.last_cost_discard_count = 0;
-        self.mods.last_cost_moved_card_ids.clear();
-        self.mods.last_cost_energy_count = 0;
-        self.mods.last_under_move_host_ids.clear();
+        self.mods.clear_last_cost_tracking();
+        self.mods.clear_under_move_hosts();
     }
 
     /// E1: the one predicate defining a turn-area (stage→stage) movement.

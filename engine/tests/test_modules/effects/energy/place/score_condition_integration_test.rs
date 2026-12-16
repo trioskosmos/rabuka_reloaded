@@ -154,6 +154,62 @@ fn rin_score_condition_below_then_above() {
     );
 }
 
+/// D129 pin: an active energy placement must promote the PLACED card
+/// into the active prefix, not merely bump the count — with waited
+/// energy present, count-bumping promoted a previously waited card
+/// while the placed card stayed in the waited region.
+#[test]
+fn rin_active_placement_promotes_placed_card_not_waited() {
+    let mut game = TestGame::new(load_real_database());
+    let filler = game.id("PL!-sd1-010-SD");
+    for _ in 0..30 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    // Distinct copies so identity is observable positionally. The
+    // placed copy sits on top of the energy deck (draw reads index 0).
+    let placed = game.new_id("LL-E-001-SD");
+    game.state.player1.energy_deck.cards.push(placed);
+    for _ in 0..4 {
+        let e = game.new_id("LL-E-001-SD");
+        game.state.player1.energy_deck.cards.push(e);
+    }
+    // 20 active energy; RIN's debut cost (10) flips 10 of them waited,
+    // so a waited region exists when the placement lands.
+    for _ in 0..20 {
+        let e = game.new_id("LL-E-001-SD");
+        game.state.player1.energy_zone.push_active(e);
+    }
+    game.state.player1.stage.stage = [-1, -1, -1];
+    // Success-zone score 2 + 5 = 7 >= 6 (RIN's gate).
+    let low_live = live_named(&game, "PL!-bp3-024-L");
+    let high_live = live_named(&game, "PL!-bp3-022-L");
+    game.state.player1.success_live_card_zone.cards.push(low_live);
+    game.state.player1.success_live_card_zone.cards.push(high_live);
+    assert_eq!(total_success_score(&game), 7);
+
+    let rin = game.id("PL!-bp5-005-R");
+    game.state.player1.hand.cards.push(rin);
+    game.play_to_stage(rin, MemberArea::Center);
+
+    let zone = &game.state.player1.energy_zone;
+    assert_eq!(
+        zone.active_count(),
+        11,
+        "20 active - 10 debut cost + 1 placed active"
+    );
+    let prefix = &zone.cards[..zone.active_count() as usize];
+    assert!(
+        prefix.contains(&placed),
+        "placed energy card {placed} must sit in the active prefix {prefix:?}"
+    );
+    assert_eq!(
+        prefix.last(),
+        Some(&placed),
+        "the newly promoted slot (end of prefix) must be the placed card, not a previously waited one"
+    );
+}
+
 /// Boundary: exactly score=6
 #[test]
 fn rin_score_condition_at_exactly_6() {
@@ -249,7 +305,7 @@ fn score_gt_opponent_p1_higher_passes() {
     game.state.player1.success_live_card_zone.cards.push(dododo);
     // P2 success zone is empty → P2 total = 0
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         ctx.evaluate_condition(&score_gt_opponent_condition()),
         "P1 score 2 > P2 score 0 should PASS with operator='>'"
@@ -271,7 +327,7 @@ fn score_gt_opponent_equal_fails() {
         .cards
         .push(p2_live);
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         !ctx.evaluate_condition(&score_gt_opponent_condition()),
         "P1 score 2 == P2 score 2 should FAIL with operator='>' (strictly greater)"
@@ -291,7 +347,7 @@ fn score_gt_opponent_p1_lower_fails() {
     game.state.player2.success_live_card_zone.cards.push(p2_a);
     game.state.player2.success_live_card_zone.cards.push(p2_b);
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         !ctx.evaluate_condition(&score_gt_opponent_condition()),
         "P1 score 2 < P2 score 4 should FAIL with operator='>'"
@@ -312,7 +368,7 @@ fn compound_dododo_hasunosora_on_stage_passes() {
     let hasunosora_member = game.id("PL!HS-pb1-023-N");
     game.state.player1.stage.stage = [-1, hasunosora_member, -1];
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         ctx.evaluate_condition(&compound_dododo_condition()),
         "P1 score 2 > P2 score 0 AND 蓮ノ空 on stage → should PASS"
@@ -333,7 +389,7 @@ fn compound_dododo_no_hasunosora_fails() {
     let filler = game.id("PL!-sd1-010-SD");
     game.state.player1.stage.stage = [-1, filler, -1];
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         !ctx.evaluate_condition(&compound_dododo_condition()),
         "P1 score 2 > P2 score 0 but NO 蓮ノ空 on stage → should FAIL"
@@ -363,7 +419,7 @@ fn compound_dododo_tied_score_with_hasunosora_fails() {
     let hasunosora_member = game.id("PL!HS-pb1-023-N");
     game.state.player1.stage.stage = [-1, hasunosora_member, -1];
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         !ctx.evaluate_condition(&compound_dododo_condition()),
         "P1 score 2 == P2 score 2 AND 蓮ノ空 on stage → should FAIL (score not >)"
@@ -383,7 +439,7 @@ fn hasunosora_group_member_present_passes() {
     let hasunosora = game.id("PL!HS-pb1-023-N");
     game.state.player1.stage.stage = [-1, hasunosora, -1];
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         ctx.evaluate_condition(&group_condition()),
         "蓮ノ空 member on stage → group condition should PASS"
@@ -399,7 +455,7 @@ fn hasunosora_group_no_member_fails() {
     let filler = game.id("PL!-sd1-010-SD");
     game.state.player1.stage.stage = [-1, filler, -1];
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         !ctx.evaluate_condition(&group_condition()),
         "Non-蓮ノ空 member on stage → group condition should FAIL"
@@ -417,7 +473,7 @@ fn hasunosora_group_mixed_stage_passes() {
     let filler_copy2 = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage = [filler, hasunosora, filler_copy2];
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         ctx.evaluate_condition(&group_condition()),
         "蓮ノ空 member + other members on stage → group condition should PASS (at least one)"
@@ -441,7 +497,7 @@ fn score_comparison_without_operator_always_passes() {
     // P1 score = 0 (no cards), P2 score = 0 (no cards) — equal
     let condition_no_op = score_comparison_condition(None);
 
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         ctx.evaluate_condition(&condition_no_op),
         "Without operator, compare_counts returns true even when scores are equal (0 == 0)"

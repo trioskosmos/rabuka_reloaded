@@ -16,6 +16,25 @@ use super::neural::PolicyNet;
 use super::observation::PublicObservation;
 use super::v7_ismcts;
 
+/// S7 gate: pooled rollout clones (`take_pooled_raw` — full-value
+/// clone reusing pooled allocations, NO bookkeeping clearing, so
+/// rollout semantics are bit-identical) instead of raw
+/// `GameState::clone()` at the two world-clone sites. Opt-in only
+/// (`RABUKA_AB_NEURAL_POOL` set; `sim_bench --ab neural_pool`
+/// toggles it in-process) until the interleaved A/B proves
+/// identical games and a speed delta beyond noise.
+fn neural_pool_enabled() -> bool {
+    #[cfg(not(feature = "no_std"))]
+    {
+        crate::core::runtime_flags::ab_flag("neural_pool")
+            && std::env::var("RABUKA_AB_NEURAL_POOL").is_ok()
+    }
+    #[cfg(feature = "no_std")]
+    {
+        false
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct NeuralSearchConfig {
     pub worlds: usize,
@@ -145,8 +164,8 @@ fn sample_clean_world(
                 .iter()
                 .position(|&cid| db.get_card(cid).is_some_and(|c| c.is_live()))
             {
-                *slot = opp.main_deck.cards.swap_remove(pos);
-            } else if let Some(cid) = opp.main_deck.cards.pop() {
+                *slot = opp.main_deck.swap_remove_at(pos);
+            } else if let Some(cid) = opp.main_deck.pop_back() {
                 *slot = cid;
             }
         }
@@ -290,8 +309,16 @@ fn choose_greedy_neural_action<'a>(
     adm: &[usize],
     seat: u8,
 ) -> &'a Action {
-    if adm.len() <= 1 {
-        return &actions[adm.first().copied().unwrap_or(0)];
+    if adm.is_empty() {
+        // No admissible action (should not happen — Pass is always
+        // admissible in generated sets): explicit last-resort fallback
+        // instead of a blind index (C5). Callers guarantee `actions`
+        // is non-empty (rollout loops check `is_empty` first).
+        debug_assert!(!actions.is_empty());
+        return &actions[0];
+    }
+    if adm.len() == 1 {
+        return &actions[adm[0]];
     }
     let obs = PublicObservation::from_state(gs, seat);
     let enc_state = net.encode_state(&obs);
@@ -304,7 +331,7 @@ fn choose_greedy_neural_action<'a>(
         .iter()
         .copied()
         .max_by(|&a, &b| logits[a].total_cmp(&logits[b]))
-        .unwrap_or(adm[0]);
+        .expect("adm checked non-empty above");
     &actions[best]
 }
 
@@ -609,12 +636,17 @@ fn search_live_card_set(
     }
 
     let start_turn = gs.turn_number;
+    let pooled = neural_pool_enabled();
     let mut port_qs = Vec::with_capacity(portfolios.len());
     for port in &portfolios {
         let mut v_sum = 0.0f32;
         for w in 0..w_eval {
             crate::rng::seed(world_rng_seeds[w]);
-            let mut sim = worlds[w].clone();
+            let mut sim = if pooled {
+                crate::bot::solver::main_dag::take_pooled_raw(&worlds[w])
+            } else {
+                worlds[w].clone()
+            };
             for &rel_i in port {
                 let _ = crate::bin_common::execute_and_settle(&mut sim, &root_actions[rel_i]);
             }
@@ -622,6 +654,9 @@ fn search_live_card_set(
             settle_to_decision(&mut sim);
             let v = rollout_to_turn_boundary(net, &mut sim, me, start_turn, 4);
             v_sum += v;
+            if pooled {
+                crate::bot::solver::main_dag::recycle_sim(sim);
+            }
         }
         port_qs.push((v_sum / w_eval as f32).clamp(-1.0, 1.0));
     }
@@ -780,6 +815,7 @@ pub fn search_decision(
     }
 
     let w_count = cfg.worlds.max(1);
+    let pooled = neural_pool_enabled();
     let mut ismcts_cfg = v7_ismcts::Config::from_env();
     ismcts_cfg.own_pool = cfg.own_pool;
 
@@ -835,7 +871,11 @@ pub fn search_decision(
             // CRN-pair every surviving candidate against the same world and RNG stream.
             for &edge in &cur_active {
                 crate::rng::seed(r_seed);
-                let mut sim = base_world.clone();
+                let mut sim = if pooled {
+                    crate::bot::solver::main_dag::take_pooled_raw(base_world)
+                } else {
+                    base_world.clone()
+                };
                 let mut path: Vec<(usize, usize, u8)> = Vec::with_capacity(cfg.max_depth + 1);
 
                 let act0 = tree[0].actions[edge].clone();
@@ -911,6 +951,9 @@ pub fn search_decision(
                 }
                 root_visits[edge] += 1;
                 root_vsum[edge] += v_for_me;
+                if pooled {
+                    crate::bot::solver::main_dag::recycle_sim(sim);
+                }
             }
             rem_budget = rem_budget.saturating_sub(cur_active.len());
         }

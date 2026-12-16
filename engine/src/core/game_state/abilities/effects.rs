@@ -75,7 +75,7 @@ impl GameState {
                 self.player2.timed_yell_from_bottom,
             );
         }
-        self.mods.heart_color_multiplier.clear();
+        self.mods.clear_heart_color_multipliers();
         self.cheer_check_base = None;
         self.yell_count_modifiers.clear();
         self.player1.timed_yell_from_bottom = false;
@@ -116,9 +116,10 @@ impl GameState {
                 // ALSO carries the 常時 printing (PL!S-bp7-022-L) would wrongly
                 // silence the constant until the next unrelated recalculation.
                 let target = effect.target_player_id.clone();
-                let player = self.resolve_target_player_mut(&target);
-                player.timed_yell_from_bottom = false;
-                player.yell_from_bottom = false;
+                if let Some(player) = self.try_resolve_target_player_mut(&target) {
+                    player.timed_yell_from_bottom = false;
+                    player.yell_from_bottom = false;
+                }
                 log::debug!("[YELL_SOURCE] expired for {} — yell back to the deck top", target);
                 return true;
             }
@@ -295,7 +296,7 @@ impl GameState {
             "set_heart_type" => {
                 if let Some(ref data) = effect.effect_data {
                     if let Some(card_id) = data.card_id() {
-                        self.mods.heart_color_multiplier.remove(&card_id);
+                        self.mods.remove_heart_color_multiplier(card_id);
                         log::debug!("Removed heart color multiplier for card {}", card_id);
                     }
                 }

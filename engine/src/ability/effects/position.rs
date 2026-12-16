@@ -36,7 +36,7 @@ impl AbilityResolver {
         let count: u8 = effect.count_or(1);
         let target = effect.target_name();
         log::debug!("play_baton_touch: count={}, target={}", count, target);
-        let player_id = gs.resolve_target_player(target).id.clone();
+        let player_id = gs.try_resolve_target_player(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?.id.clone();
         if gs.get_baton_touch_count(&player_id) > 0 {
             // Already performed baton touch during play action — no-op now.
             return Ok(());
@@ -45,7 +45,7 @@ impl AbilityResolver {
         // which 2 occupied positions to replace. This path is used when the
         // constant ability is triggered directly (e.g. via web UI buttons).
         if count > 1 {
-            let player = gs.resolve_target_player(target);
+            let player = gs.try_resolve_target_player(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
             let stage_ids = [
                 player.stage.stage[0],
                 player.stage.stage[1],
@@ -129,7 +129,7 @@ impl AbilityResolver {
                 .and_then(|e| e.triggering_member_id)
             {
                 let cur_idx = {
-                    let player = gs.resolve_target_player_mut(target);
+                    let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
                     player
                         .stage
                         .stage
@@ -188,7 +188,7 @@ impl AbilityResolver {
         // "front" destination for opponent: the destination is fixed (front area of
         // activating card). Create a choice to select which OPPONENT member to move.
         let valid_sources: Vec<String> = {
-            let player = gs.resolve_target_player(target);
+            let player = gs.try_resolve_target_player(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
             (0..3)
                 .filter(|&i| player.stage.stage[i] != -1)
                 .map(|i| util::pos_to_area(i).to_string())
@@ -238,7 +238,7 @@ impl AbilityResolver {
 
             let mut sources = Vec::new();
             for player_key in &players_to_check {
-                let player = gs.resolve_target_player(player_key);
+                let player = gs.try_resolve_target_player(player_key).ok_or_else(|| format!("unresolvable target '{player_key}' — refusing (wrong-player guard)"))?;
                 for i in 0..3 {
                     let card_id = player.stage.stage[i];
                     if card_id == -1 {
@@ -335,7 +335,7 @@ impl AbilityResolver {
             // duplicate ever reaches the board again.
             let mut entries: Vec<crate::ability::resolver::FormationEntry> = Vec::new();
             {
-                let player = gs.resolve_target_player_mut(target_m);
+                let player = gs.try_resolve_target_player_mut(target_m).ok_or_else(|| format!("unresolvable target '{target_m}' — refusing (wrong-player guard)"))?;
                 for i in 0..3 {
                     let cid = player.stage.stage[i];
                     if cid != -1 {
@@ -407,7 +407,7 @@ impl AbilityResolver {
         if !position_str.is_empty() {
             // Position is SOURCE ("member AT center"). Find that member on
             // the target's stage and create choice to pick destination.
-            let player = gs.resolve_target_player_mut(target);
+            let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
             let pos_idx = util::stage_position_index(position_str)
                 .ok_or_else(|| format!("Unknown position: {}", position_str))?;
             if player.stage.stage[pos_idx] == -1 {
@@ -461,7 +461,7 @@ impl AbilityResolver {
         // Find the activating card's current position on stage.
         let activating_card_id = gs.activating_card;
         let from_label = {
-            let player = gs.resolve_target_player_mut(target);
+            let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
             let pos = player
                 .stage
                 .stage
@@ -503,7 +503,7 @@ impl AbilityResolver {
         let card_db = gs.card_database.clone();
         // Collect stage card info before mutable borrow
         let stage_snapshot: Vec<(i16, String)> = {
-            let player = gs.resolve_target_player_mut(&target_m);
+            let player = gs.try_resolve_target_player_mut(&target_m).ok_or_else(|| format!("unresolvable target '{target_m}' — refusing (wrong-player guard)"))?;
             (0..3)
                 .filter_map(|i| {
                     let cid = player.stage.stage[i];
@@ -637,7 +637,7 @@ impl AbilityResolver {
                 .map(|e| e.player_id.clone())
                 .unwrap_or_default(),
         );
-        let player = gs.resolve_target_player_mut(target);
+        let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
         let target_index = util::stage_position_index(position_str)
             .ok_or_else(|| format!("Unknown position: {}", position_str))?;
 
@@ -722,7 +722,9 @@ impl AbilityResolver {
         target: &str,
     ) -> Vec<String> {
         let card_db = self.card_db();
-        let player = gs.resolve_target_player(target);
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return Vec::new();
+        };
         let activating_card_id = gs.activating_card;
         let gns_binding = effect.group_names_any();
         let group_names = gns_binding.as_ref();
@@ -851,9 +853,9 @@ impl AbilityResolver {
         // arrangement -- no eviction bookkeeping needed. Keying by slot (not
         // card id) is what makes a duplicated id survivable: the two slots are
         // two independent members even when they carry the same id.
-        let player = gs.resolve_target_player_mut(target);
+        let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
         let old_stage = player.stage.stage;
-        let old_under = core::mem::take(&mut player.stage.under_cards);
+        let old_under = player.stage.take_all_under();
         let mut new_stage = [-1i16; 3];
         let mut new_under = [
             smallvec::SmallVec::new(),
@@ -929,8 +931,8 @@ impl AbilityResolver {
         }
 
         // Apply atomic update
-        player.stage.stage = new_stage;
-        player.stage.under_cards = new_under;
+        player.stage.replace_slots(new_stage);
+        player.stage.replace_under_all(new_under);
 
         // Record position_change_events and push_movement_event for each moved card
         for &(moved_card_id, old_pos, new_pos) in &events {
@@ -995,9 +997,9 @@ impl AbilityResolver {
         // destination "front" means the area in front of the activating member
         // (mirrored position on opponent's stage per Rule 4.5.7).
         let dest_owned: Cow<'_, str> = if destination == "front" {
+            let self_player = gs.try_resolve_target_player("self").ok_or_else(|| format!("unresolvable target 'self' — refusing (wrong-player guard)"))?;
             let front_pos = gs.activating_card.and_then(|cid| {
-                let player = gs.resolve_target_player("self");
-                let idx = player.stage.stage.iter().position(|&id| id == cid)?;
+                let idx = self_player.stage.stage.iter().position(|&id| id == cid)?;
                 let area = util::pos_to_area(idx);
                 let front = area.front_area();
                 match front {
@@ -1029,7 +1031,7 @@ impl AbilityResolver {
 
         if let Some(source) = source_position {
             // Source position specified: move member AT source TO destination.
-            let player = gs.resolve_target_player_mut(target);
+            let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
             let source_idx = util::stage_position_index(source)
                 .ok_or_else(|| format!("Unknown source position: {}", source))?;
             if player.stage.stage[source_idx] == -1 {
@@ -1063,7 +1065,7 @@ impl AbilityResolver {
             if *card_no != "this_member" {
                 log::debug!("[EPCWD] card_no branch: card_no={}", card_no);
                 let card_db = self.card_db();
-                let player = gs.resolve_target_player_mut(target);
+                let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
                 let current_index = player.stage.stage.iter().position(|&cid| {
                     if cid == -1 {
                         false
@@ -1106,7 +1108,7 @@ impl AbilityResolver {
                 target_index
             );
             if let Some(activating_card_id) = self.session.activating_card_id {
-                let player = gs.resolve_target_player_mut(target);
+                let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
                 log::debug!("[EPCWD] stage: {:?}", player.stage.stage);
 
                 let current_index = player
@@ -1163,7 +1165,7 @@ impl AbilityResolver {
 
         for tgt in targets {
             let (moved_card_ids, original_positions): (Vec<i16>, Vec<(u8, u8)>) = {
-                let player = gs.resolve_target_player_mut(tgt);
+                let player = gs.try_resolve_target_player_mut(tgt).ok_or_else(|| format!("unresolvable target '{tgt}' — refusing (wrong-player guard)"))?;
 
                 // Snapshot current stage
                 let snapshot_cards = player.stage.stage;
@@ -1174,8 +1176,8 @@ impl AbilityResolver {
 
                 // Clear the stage
                 for i in 0..3 {
-                    player.stage.stage[i] = -1;
-                    player.stage.under_cards[i].clear();
+                    player.stage.set_slot(i, -1);
+                    player.stage.clear_under(i);
                 }
 
                 let mut moved = Vec::new();
@@ -1187,8 +1189,8 @@ impl AbilityResolver {
                         continue;
                     }
                     let dest_idx = rotation_map[src_idx];
-                    player.stage.stage[dest_idx] = card_id;
-                    player.stage.under_cards[dest_idx] = snapshot_under[src_idx].clone();
+                    player.stage.set_slot(dest_idx, card_id);
+                    player.stage.set_under(dest_idx, snapshot_under[src_idx].clone());
                     moved.push(card_id);
                     positions.push((
         src_idx.u8_count(),

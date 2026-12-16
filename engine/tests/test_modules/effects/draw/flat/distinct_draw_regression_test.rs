@@ -42,7 +42,8 @@ fn distinct_draw_preserves_duplicates_and_scans_for_another_name() {
                 .cards
                 .extend([other, duplicate, first]);
         }
-        let mut resolver = AbilityResolver::new(game.state.card_database.clone(), None);
+        game.state.activating_card = Some(first);
+        let mut resolver = AbilityResolver::new(game.state.card_database.clone(), Some(first));
         resolver
             .execute_draw(
                 &mut game.state,
@@ -82,7 +83,8 @@ fn distinct_draw_stops_when_only_duplicates_remain() {
         } else {
             game.state.player1.waitroom.cards.extend([duplicate, first]);
         }
-        let mut resolver = AbilityResolver::new(game.state.card_database.clone(), None);
+        game.state.activating_card = Some(first);
+        let mut resolver = AbilityResolver::new(game.state.card_database.clone(), Some(first));
         resolver
             .execute_draw(
                 &mut game.state,
@@ -118,7 +120,8 @@ fn ordinary_draw_keeps_same_name_cards() {
         } else {
             game.state.player1.waitroom.cards.extend([duplicate, first]);
         }
-        let mut resolver = AbilityResolver::new(game.state.card_database.clone(), None);
+        game.state.activating_card = Some(first);
+        let mut resolver = AbilityResolver::new(game.state.card_database.clone(), Some(first));
         resolver
             .execute_draw(
                 &mut game.state,
@@ -145,7 +148,8 @@ fn filtered_draw_stops_after_scanning_nonmatching_deck() {
         let mut game = TestGame::new(load_real_database());
         let member = game.id("PL!-sd1-010-SD");
         game.state.player1.main_deck.cards.push(member);
-        let mut resolver = AbilityResolver::new(game.state.card_database.clone(), None);
+        game.state.activating_card = Some(member);
+        let mut resolver = AbilityResolver::new(game.state.card_database.clone(), Some(member));
         resolver
             .execute_draw(
                 &mut game.state,

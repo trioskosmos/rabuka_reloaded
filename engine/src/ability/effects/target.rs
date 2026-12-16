@@ -160,8 +160,12 @@ impl AbilityResolver {
         for_self.target = Some("self".into());
         for_self.set_action_by(Some("self".into())); // self makes the choice
         if is_both_activation {
-            let opp_has_waited = gs
-                .resolve_target_player("opponent")
+            let Some(opponent_player) = gs.try_resolve_target_player("opponent") else {
+                return Err(format!(
+                    "unresolvable target 'opponent' — refusing (wrong-player guard)"
+                ));
+            };
+            let opp_has_waited = opponent_player
                 .stage
                 .stage
                 .iter()
@@ -259,8 +263,10 @@ impl AbilityResolver {
                 .as_ref()
                 .and_then(|p| p.get_position())?;
             let stage_idx = util::stage_position_index(pos)?;
-            let card_id = gs.resolve_target_player_mut(effect.target_name()).stage.stage
-                [stage_idx];
+            let Some(player) = gs.try_resolve_target_player_mut(effect.target_name()) else {
+                return None;
+            };
+            let card_id = player.stage.stage[stage_idx];
             return (card_id != -1).then_some(card_id);
         }
         let unqualified_self = effect.target_count_any().is_none()
@@ -309,7 +315,11 @@ impl AbilityResolver {
         }
         let card_db = self.card_db();
         let stage_ids: Vec<i16> = {
-            let p = gs.resolve_target_player(target);
+            let Some(p) = gs.try_resolve_target_player(target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
             p.stage
                 .stage
                 .iter()
@@ -355,7 +365,11 @@ impl AbilityResolver {
         if let Some(pos) = effect.position_any() {
             if let Some(p) = pos.get_position() {
                 if let Some(stage_idx) = util::stage_position_index(p) {
-                    let p = gs.resolve_target_player(target);
+                    let Some(p) = gs.try_resolve_target_player(target) else {
+                        return Err(format!(
+                            "unresolvable target '{target}' — refusing (wrong-player guard)"
+                        ));
+                    };
                     let expected = p.stage.stage.get(stage_idx).copied().unwrap_or(-1);
                     candidates.retain(|cid| *cid == expected);
                 }
@@ -408,7 +422,11 @@ impl AbilityResolver {
             return Ok(false);
         }
         let stage_snapshot: Vec<i16> = {
-            let p = gs.resolve_target_player(target);
+            let Some(p) = gs.try_resolve_target_player(target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
             p.stage.stage.to_vec()
         };
         let filtered_indices: Vec<usize> = candidates

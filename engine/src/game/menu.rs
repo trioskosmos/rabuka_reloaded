@@ -21,7 +21,7 @@ use crate::ability::util::zone_cards;
 
 use crate::game::game_setup;
 use crate::game::language::{more_line, scroll_hint, skip_row, Lang};
-use crate::game::platform_ui::{card_ability_text, card_detail_title, card_stat_text, choose_card_grid, one_line, PlatformUi, wrap_text};
+use crate::game::platform_ui::{card_ability_text, card_detail_title, card_stat_text, choose_card_grid, one_line_with, PlatformUi, wrap_text_with};
 use crate::game_state::GameState;
 use crate::turn::TurnEngine;
 
@@ -82,7 +82,7 @@ fn show_lines(ui: &mut dyn PlatformUi, lines: &[String]) {
 /// Wrap `text` and show it in a scrollable viewer (L: full action/ability text).
 pub(crate) fn show_detail(ui: &mut dyn PlatformUi, text: &str) {
     let cols = ui.option_cols();
-    let lines = wrap_text(text, cols);
+    let lines = wrap_text_with(text, cols, &|inner: &str| ui.icon_token_cols(inner));
     show_lines(ui, &lines);
 }
 
@@ -275,9 +275,10 @@ pub fn select_options(
     let cols = ui.option_cols();
     // Same hoist as the other selectors: wrap once, swap the cursor
     // per frame.
+    let est = |inner: &str| ui.icon_token_cols(inner);
     let rows: Vec<String> = options
         .iter()
-        .map(|opt| one_line(&format!("   {}", opt.label), cols))
+        .map(|opt| one_line_with(&format!("   {}", opt.label), cols, &est))
         .collect();
     loop {
         draw_option_page(ui, title, &rows, sel, &mut scroll, vis, |_| "");
@@ -367,9 +368,10 @@ pub fn menu_select(
     // Rows are invariant while the menu is open; wrap them once (the 3-space
     // base keeps the original "prefix + space + item" layout) and per frame
     // only swap the cursor onto a reused buffer.
+    let est = |inner: &str| ui.icon_token_cols(inner);
     let rows: Vec<String> = all_items
         .iter()
-        .map(|item| one_line(&format!("   {item}"), cols))
+        .map(|item| one_line_with(&format!("   {item}"), cols, &est))
         .collect();
     // Per-row detail kinds: real items open their full text; the
     // appended [Skip] row is a basic option with no detail.
@@ -445,9 +447,10 @@ pub fn menu_select_with_cards(
     let vis = ui.option_rows();
     let cols = ui.option_cols();
     // Rows are invariant while the menu is open; wrap them once.
+    let est = |inner: &str| ui.icon_token_cols(inner);
     let rows: Vec<String> = all_items
         .iter()
-        .map(|item| one_line(&format!("   {item}"), cols))
+        .map(|item| one_line_with(&format!("   {item}"), cols, &est))
         .collect();
     let card_nos = card_nos.unwrap_or(&[]);
     let is_dimmed = |n: usize| -> bool { dimmed.and_then(|d| d.get(n).copied()).unwrap_or(false) };
@@ -547,9 +550,10 @@ pub fn menu_select_detailed(
     let vis = ui.option_rows();
     let cols = ui.option_cols();
     // Bodies are invariant while the menu is open; wrap once.
+    let est = |inner: &str| ui.icon_token_cols(inner);
     let bodies: Vec<Vec<String>> = all_items
         .iter()
-        .map(|(_, body, _)| wrap_text(body, cols))
+        .map(|(_, body, _)| wrap_text_with(body, cols, &est))
         .collect();
     // Line count of one item (header + body), for the v+N remainder.
     let item_lines = |n: usize| -> usize { 1 + bodies[n].len() };
@@ -693,6 +697,9 @@ pub fn select_action(
     // Rows carry the neutral 2-char prefix through one_line so the wrapped
     // width matches the original exactly; per frame only bytes [0..2] differ,
     // swapped onto a reused buffer instead of re-running fmt machinery.
+    // Token widths come from the port's icon advances, so a row shown
+    // truncated here truncates at the port's true line width.
+    let est = |inner: &str| ui.icon_token_cols(inner);
     let rows: Vec<String> = acts
         .iter()
         .map(|a| {
@@ -708,7 +715,7 @@ pub fn select_action(
                 .filter(|c| !line.contains(c.name.as_ref()))
                 .map(|c| format!(" [{}]", c.name))
                 .unwrap_or_default();
-            one_line(&format!("  {line}{tag_str}"), cols)
+            one_line_with(&format!("  {line}{tag_str}"), cols, &est)
         })
         .collect();
     let action_cards: Vec<String> = {
@@ -761,6 +768,13 @@ pub fn select_action(
                 == Some(true)
         })
         .collect();
+    // Per-row descriptions for graphical pickers whose rows may sit
+    // outside the printed scroll window (baton sheet). Computed once:
+    // the action list and language are fixed for this selection.
+    let action_descs: Vec<String> = acts
+        .iter()
+        .map(|a| a.display_desc_for(lang).lines().next().unwrap_or("").to_string())
+        .collect();
     loop {
         ui.clear_screen();
         ui.println(&header_turn);
@@ -787,6 +801,7 @@ pub fn select_action(
         ui.set_action_rows(&action_rows);
         ui.set_action_zones(&action_zones);
         ui.set_action_baton(&action_batons);
+        ui.set_action_descriptions(&action_descs);
         ui.set_selected_action(
             acts[sel].display_desc_for(lang).lines().next().unwrap_or(""),
             sel,

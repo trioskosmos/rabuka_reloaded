@@ -213,7 +213,8 @@ Four cheap gates now run without a human deciding to run them:
 
 1. **CI wiring.** `coverage.yml` gained two steps after the parser round-trip:
    `python cards/ability_extraction/tests/test_clause_linter.py` and
-   `python cards/certify_abilities.py --check` (with both files added to the
+   `python cards/certify_abilities.py --check` (retired D42, 2026-12-14 —
+   permanently red from invalidation churn; see TECH_DEBT.md) (with both files added to the
    `push`/`pull_request` path filters). `engine-tests.yml` gained
    `cargo run --locked --bin bot_arena -- --games 8 --seed 1 --jobs 4` right
    after the suite — a seeded conservation smoke, cheap enough for every PR.

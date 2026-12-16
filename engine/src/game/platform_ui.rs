@@ -79,6 +79,15 @@ pub trait PlatformUi {
     /// alongside [`PlatformUi::set_action_zones`]. Default: ignored.
     fn set_action_baton(&mut self, _baton: &[bool]) {}
 
+    /// Per-row first-line descriptions for the current action list
+    /// (`descs[i]` = first line of row `i`'s description in the UI
+    /// language), for graphical ports that present rows outside the
+    /// printed list window (e.g. a baton picker sheet for a tapped
+    /// card whose rows may never have scrolled into view). Called
+    /// each frame alongside [`PlatformUi::set_action_baton`].
+    /// Default: ignored.
+    fn set_action_descriptions(&mut self, _descs: &[String]) {}
+
     /// Multi-card selection (`Choice::SelectCard` with count > 1:
     /// mulligan swaps, live sets, discards) on this port's own board
     /// UI. `items`/`card_nos`/`dimmed` are 1:1 (dimmed = unpickable);
@@ -196,6 +205,22 @@ pub trait PlatformUi {
         30
     }
 
+    /// Width (halfwidth columns) of a `{{icon|label}}` token for
+    /// line wrapping/truncation: `inner` is the token body between
+    /// `{{` and `}}`. The default is the label-length estimate
+    /// (`token_label_cols`), which is wrong in both directions for
+    /// real icons — a heart token's label "heart_01" estimates 8
+    /// columns for a 2-column glyph (lines wrap at a third of the
+    /// screen), while a wide word icon (`leftside`, label 2
+    /// columns, glyph ~9) overflows the line. Ports whose renderer
+    /// knows each icon's true advance (DS bitmap icons, GBA tile
+    /// icons) override this so `wrap_text`/`one_line` pack lines
+    /// by the same maths the renderer draws with (the 3DS
+    /// graphical flow does the equivalent in pixels).
+    fn icon_token_cols(&self, inner: &str) -> usize {
+        token_label_cols(inner)
+    }
+
     /// Max menu items visible at once (the scroll window height).
     /// Platforms with tall screens override this so menus use the full
     /// display instead of scrolling after 7 items. The engine adds a
@@ -240,7 +265,9 @@ pub trait PlatformUi {
             Some(c) => (card_detail_title(c), card_ability_text(c)),
             None => (card_no.to_string(), String::new()),
         };
-        let lines = wrap_text(&body, self.option_cols());
+        let lines = wrap_text_with(&body, self.option_cols(), &|inner: &str| {
+            self.icon_token_cols(inner)
+        });
         let mut off = 0usize;
         const H: usize = 8;
         loop {
@@ -283,7 +310,7 @@ pub trait PlatformUi {
         // (a trait default method cannot forward unsized `self` as
         // `&mut dyn PlatformUi`). Mirrors show_detail_screen below.
         let cols = self.option_cols();
-        let lines = wrap_text(selected, cols);
+        let lines = wrap_text_with(selected, cols, &|inner: &str| self.icon_token_cols(inner));
         let lang = self.ui_lang();
         let mut off = 0usize;
         const H: usize = 8;
@@ -349,7 +376,9 @@ pub trait PlatformUi {
         if !header.is_empty() && !body.trim().is_empty() {
             lines.push(String::new());
         }
-        lines.extend(wrap_text(body, cols));
+        lines.extend(wrap_text_with(body, cols, &|inner: &str| {
+            self.icon_token_cols(inner)
+        }));
         let mut off = 0usize;
         const H: usize = 8; // 9 screen rows, one held for a hint bar
         loop {
@@ -413,16 +442,19 @@ pub(crate) fn char_cols(c: char) -> usize {
 /// Column width estimate for a `{{name|label}}` texticon token's inner part.
 /// Renderers substitute the token with a baked icon whose width varies by
 /// name; the label's column count (min 2, like a CJK glyph) is a close
-/// portable estimate good enough to wrap around.
-fn token_cols(inner: &str) -> usize {
+/// portable estimate good enough to wrap around — the default
+/// `PlatformUi::icon_token_cols` returns this; ports with real
+/// per-icon advances override it.
+pub fn token_label_cols(inner: &str) -> usize {
     let label = inner.split('|').next_back().unwrap_or("");
     2.max(label.chars().map(char_cols).sum())
 }
 
 /// Split `text` into per-char pieces, keeping `{{...}}` texticon tokens as
 /// single atomic `(width, token)` units so wrapping never cuts a token in
-/// half (renderers draw the whole token as one inline icon).
-fn text_units(text: &str) -> Vec<(usize, &str)> {
+/// half (renderers draw the whole token as one inline icon). Token
+/// widths come from `est` (see `PlatformUi::icon_token_cols`).
+fn text_units_with<'a>(text: &'a str, est: &dyn Fn(&str) -> usize) -> Vec<(usize, &'a str)> {
     let mut units: Vec<(usize, &str)> = Vec::new();
     let mut i = 0usize;
     while i < text.len() {
@@ -430,7 +462,7 @@ fn text_units(text: &str) -> Vec<(usize, &str)> {
             if let Some(close) = text[i + 2..].find("}}") {
                 let end = i + 2 + close + 2;
                 let inner = &text[i + 2..i + 2 + close];
-                units.push((token_cols(inner), &text[i..end]));
+                units.push((est(inner), &text[i..end]));
                 i = end;
                 continue;
             }
@@ -445,13 +477,22 @@ fn text_units(text: &str) -> Vec<(usize, &str)> {
 /// Wrap `text` into lines of at most `cols` half-width columns, honouring
 /// existing newlines as hard breaks and keeping `{{...}}` texticon tokens
 /// intact. Public so console ports reuse it instead of re-rolling
-/// token-unaware wrappers.
+/// token-unaware wrappers. Token widths use the label estimate
+/// (`token_label_cols`); ports with real icon advances should call
+/// `wrap_text_with` with their `PlatformUi::icon_token_cols`.
 pub fn wrap_text(text: &str, cols: usize) -> Vec<String> {
+    wrap_text_with(text, cols, &token_label_cols)
+}
+
+/// `wrap_text` with a caller-supplied token-width estimator
+/// (`inner` = token body between `{{` and `}}`), for ports whose
+/// icons have known advances.
+pub fn wrap_text_with(text: &str, cols: usize, est: &dyn Fn(&str) -> usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut cur = String::new();
     let mut w = 0usize;
     for piece in text.split('\n') {
-        for (cw, unit) in text_units(piece) {
+        for (cw, unit) in text_units_with(piece, est) {
             if w + cw > cols && !cur.is_empty() {
                 out.push(core::mem::take(&mut cur));
                 w = 0;
@@ -474,10 +515,16 @@ pub fn wrap_text(text: &str, cols: usize) -> Vec<String> {
 /// cut so the player knows more is available (see the L/R detail viewer).
 /// `{{...}}` texticon tokens are kept whole: a token that no longer fits
 /// ends the line instead of being cut in half. Public for console ports.
+/// Token widths use the label estimate; see `one_line_with`.
 pub fn one_line(text: &str, cols: usize) -> String {
+    one_line_with(text, cols, &token_label_cols)
+}
+
+/// `one_line` with a caller-supplied token-width estimator.
+pub fn one_line_with(text: &str, cols: usize, est: &dyn Fn(&str) -> usize) -> String {
     let mut s = String::new();
     let mut w = 0usize;
-    for (cw, unit) in text_units(text) {
+    for (cw, unit) in text_units_with(text, est) {
         if w + cw > cols {
             s.push_str("..");
             break;
@@ -488,7 +535,7 @@ pub fn one_line(text: &str, cols: usize) -> String {
     s
 }
 
-#[cfg(feature = "gba")]
+#[cfg(any(feature = "gba", feature = "ds"))]
 fn heart_icon_for(c: &crate::card::HeartColor) -> Option<&'static str> {
     use crate::card::HeartColor;
     match c {
@@ -510,7 +557,7 @@ fn heart_icon_for(c: &crate::card::HeartColor) -> Option<&'static str> {
 }
 
 /// Format a heart map — GBA/3DS emit `{{icon}}` markers, other ports keep "R2 B3" plain.
-#[cfg(feature = "gba")]
+#[cfg(any(feature = "gba", feature = "ds"))]
 pub fn heart_str(hm: &crate::card::HeartMap) -> String {
     hm.iter()
         .map(|(c, v)| {
@@ -523,7 +570,7 @@ pub fn heart_str(hm: &crate::card::HeartMap) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
-#[cfg(not(feature = "gba"))]
+#[cfg(not(any(feature = "gba", feature = "ds")))]
 pub fn heart_str(hm: &crate::card::HeartMap) -> String {
     hm.iter()
         .map(|(c, v)| format!("{}{}", c.short_label(), v))
@@ -531,8 +578,8 @@ pub fn heart_str(hm: &crate::card::HeartMap) -> String {
         .join(" ")
 }
 
-/// Single-line stat summary — GBA uses baked texticons, others keep plain codes.
-#[cfg(feature = "gba")]
+/// Single-line stat summary — GBA/DS use baked texticons, others keep plain codes.
+#[cfg(any(feature = "gba", feature = "ds"))]
 pub fn card_stat_text(card: &Card) -> String {
     use crate::card::CardType;
     match card.card_type {
@@ -577,7 +624,7 @@ pub fn card_stat_text(card: &Card) -> String {
         CardType::Energy => String::new(),
     }
 }
-#[cfg(not(feature = "gba"))]
+#[cfg(not(any(feature = "gba", feature = "ds")))]
 pub fn card_stat_text(card: &Card) -> String {
     use crate::card::CardType;
     match card.card_type {

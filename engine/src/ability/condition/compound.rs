@@ -36,12 +36,15 @@ impl<'a> ConditionContext<'a> {
     }
 
     pub(crate) fn any_of_matches(&self, condition_type: &str) -> bool {
-        let master = self.game_state.resolve_target_player("self");
+        // `None` (unresolvable self) refuses only the master-dependent arms
+        // below (`false`); the phase arms never read `master` and keep
+        // their verdict, as before.
+        let master = self.try_resolve_condition_player("self");
         match condition_type {
-            "has_member" => stage_has_any_member(master),
-            "has_energy" => !master.energy_zone.cards.is_empty(),
-            "has_hand" => !master.hand.cards.is_empty(),
-            "has_blade_heart" => master.stage.stage.iter().any(|&id| {
+            "has_member" => master.is_some_and(stage_has_any_member),
+            "has_energy" => master.is_some_and(|m| !m.energy_zone.cards.is_empty()),
+            "has_hand" => master.is_some_and(|m| !m.hand.cards.is_empty()),
+            "has_blade_heart" => master.is_some_and(|m| m.stage.stage.iter().any(|&id| {
                 id != crate::constants::EMPTY_SLOT
                     && self
                         .game_state
@@ -49,12 +52,12 @@ impl<'a> ConditionContext<'a> {
                         .get_card(id)
                         .map(|c| c.has_blade_heart())
                         .unwrap_or(false)
-            }),
+            })),
             // No `any_of` list in the corpus names this (the parser never emits
             // `any_of` at all), but the `_ =>` arm logs and returns false, so leaving
             // it out would turn a future `any_of: ["no_blade_heart"]` into a silent
             // "no member qualifies".
-            "no_blade_heart" => master.stage.stage.iter().any(|&id| {
+            "no_blade_heart" => master.is_some_and(|m| m.stage.stage.iter().any(|&id| {
                 id != crate::constants::EMPTY_SLOT
                     && self
                         .game_state
@@ -62,8 +65,8 @@ impl<'a> ConditionContext<'a> {
                         .get_card(id)
                         .map(|c| !c.has_blade_heart())
                         .unwrap_or(false)
-            }),
-            "has_live_card" => !master.live_card_zone.cards.is_empty(),
+            })),
+            "has_live_card" => master.is_some_and(|m| !m.live_card_zone.cards.is_empty()),
             "is_active_phase" => matches!(
                 self.game_state.current_phase,
                 crate::game_state::Phase::Active
@@ -96,10 +99,11 @@ impl<'a> ConditionContext<'a> {
         let db = &self.game_state.card_database;
         let cards = match Zone::from_str(location) {
             Some(Zone::RevealedCards) => self.revealed_cards_scoped(child),
-            _ => {
-                let player = self.resolve_condition_player(child.get_target().unwrap_or("self"));
-                crate::ability::util::zone_cards(player, location).to_vec()
-            }
+            _ => self
+                .try_resolve_condition_player(child.get_target().unwrap_or("self"))
+                .map_or_else(Vec::new, |player| {
+                    crate::ability::util::zone_cards(player, location).to_vec()
+                }),
         };
         cards
             .into_iter()

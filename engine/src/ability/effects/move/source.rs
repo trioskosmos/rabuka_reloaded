@@ -322,10 +322,15 @@ impl AbilityResolver {
         // (owner = None) is NOT eligible for either seat when scoped —
         // producers record owners via `push_revealed_card`.
         let wanted_seat = match effect.target_any() {
-            Some(t @ ("self" | "opponent")) => {
-                Some(gs.seat_index_by_id(&gs.resolve_target_player(t).id))
-            }
-            _ => None,
+            // Scoped targets fail CLOSED (A1): an unresolvable
+            // "self"/"opponent" refuses the move outright instead of
+            // collapsing to the unscoped pool (both players' reveals
+            // eligible). Explicit seat labels scope to that seat.
+            Some(t @ ("self" | "opponent")) => Some(gs.resolve_target_seat(t).ok_or_else(|| {
+                format!("unresolvable target '{t}' for revealed-cards move — refusing (wrong-player guard)")
+            })?),
+            Some(t) => gs.resolve_target_seat(t),
+            None => None,
         };
         let eligible: Vec<usize> = (0..gs.revealed_cards.len())
             .filter(|&i| {
@@ -470,18 +475,18 @@ impl AbilityResolver {
         // deck and must be removed here to avoid duplication.
         for &id in &taken {
             if let Some(pos) = gs.player1.main_deck.cards.iter().position(|&c| c == id) {
-                gs.player1.main_deck.cards.remove(pos);
+                gs.player1.main_deck.remove_at(pos);
             } else if let Some(pos) = gs.player2.main_deck.cards.iter().position(|&c| c == id) {
-                gs.player2.main_deck.cards.remove(pos);
+                gs.player2.main_deck.remove_at(pos);
             }
         }
         // Remove from waitroom too — yell cards went to waitroom after
         // check_live_success drained the resolution zone (Rule 8.4.7).
         for &id in &taken {
             if let Some(pos) = gs.player1.waitroom.cards.iter().position(|&c| c == id) {
-                gs.player1.waitroom.cards.remove(pos);
+                gs.player1.waitroom.remove_at(pos);
             } else if let Some(pos) = gs.player2.waitroom.cards.iter().position(|&c| c == id) {
-                gs.player2.waitroom.cards.remove(pos);
+                gs.player2.waitroom.remove_at(pos);
             }
         }
         Ok(taken)
@@ -686,11 +691,7 @@ impl AbilityResolver {
                     let player = c.player_mut(gs);
                     let mut taken = Vec::new();
                     for _ in 0..c.count {
-                        if let Some(card) = player.energy_zone.cards.pop() {
-                            player.energy_zone.active_energy_count = player
-                                .energy_zone
-                                .active_energy_count
-                                .saturating_sub(1);
+                        if let Some(card) = player.energy_zone.pop_back() {
                             taken.push(card);
                         }
                     }
@@ -745,17 +746,17 @@ impl AbilityResolver {
             //   [3] draw remaining 1 from new deck
             if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
                 // Move already-drawn cards to waitroom so refresh includes them
-                player.waitroom.cards.extend(drawn.drain(..));
+                player.waitroom.add_cards(drawn.drain(..));
                 player.refresh();
             }
             if let Some(card) = player.main_deck.draw() {
                 attempts += 1;
                 if !util::card_matches_type(card_db, card, c.card_type_filter) {
-                    player.main_deck.cards.push(card);
+                    player.main_deck.add_to_bottom(card);
                     continue;
                 }
                 if !util::card_matches_group_str(card_db, card, c.group_name) {
-                    player.main_deck.cards.push(card);
+                    player.main_deck.add_to_bottom(card);
                     continue;
                 }
                 drawn.push(card);
@@ -794,16 +795,22 @@ impl AbilityResolver {
         } else {
             gs.player1.id.clone()
         };
+        let deck_bottom_target = c.effect.target.as_deref().unwrap_or("self");
+        let deck_len = {
+            let Some(deck_player) = gs.try_resolve_target_player(deck_bottom_target) else {
+                return Err(format!(
+                    "unresolvable target '{deck_bottom_target}' — refusing (wrong-player guard)"
+                ));
+            };
+            deck_player.main_deck.cards.len()
+        };
         log::debug!(
             "[DECK_BOTTOM_MOVE] count={} source={:?} dest={:?} optional={:?} deck_len={}",
             count,
             c.source_str,
             c.destination,
             c.effect.optional,
-            gs.resolve_target_player(c.effect.target.as_deref().unwrap_or("self"))
-                .main_deck
-                .cards
-                .len()
+            deck_len
         );
         let track_depletion = matches!(
             Zone::from_str(c.destination),
@@ -1094,7 +1101,7 @@ impl AbilityResolver {
                 .ok_or_else(|| "Self hand cost has no activating card".to_string())?;
             let player = c.player_mut(gs);
             if let Some(pos) = player.hand.cards.iter().position(|&id| id == card_id) {
-                player.hand.cards.remove(pos);
+                player.hand.remove_at(pos);
                 log::debug!(
                     "[HAND_SELF_COST_RESOLVE] card={} from=hand position={}",
                     card_id,
@@ -1103,7 +1110,7 @@ impl AbilityResolver {
                 return Ok(vec![card_id]);
             }
             if let Some(pos) = player.waitroom.cards.iter().position(|&id| id == card_id) {
-                player.waitroom.cards.remove(pos);
+                player.waitroom.remove_at(pos);
                 log::debug!(
                     "[HAND_SELF_COST_RESOLVE] card={} from=waitroom position={}",
                     card_id,
@@ -1131,7 +1138,7 @@ impl AbilityResolver {
                 .ok_or_else(|| "Self discard cost has no activating card".to_string())?;
             let player = c.player_mut(gs);
             if let Some(pos) = player.waitroom.cards.iter().position(|&id| id == card_id) {
-                player.waitroom.cards.remove(pos);
+                player.waitroom.remove_at(pos);
                 log::debug!(
                     "[DISCARD_SELF_COST_RESOLVE] card={} from=waitroom position={} dest={}",
                     card_id,
@@ -1681,7 +1688,11 @@ impl AbilityResolver {
         ) {
             let activating = c.activating_card_id.or(gs.activating_card);
             let idx_opt = {
-                let player = gs.resolve_target_player(target);
+                let Some(player) = gs.try_resolve_target_player(target) else {
+                    return Err(format!(
+                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                    ));
+                };
                 activating
                     .and_then(|aid| player.stage.stage.iter().position(|&id| id == aid))
             };
@@ -1695,7 +1706,11 @@ impl AbilityResolver {
                 return Ok(vec![]);
             };
             let taken: Vec<i16> = {
-                let player = gs.resolve_target_player(target);
+                let Some(player) = gs.try_resolve_target_player(target) else {
+                    return Err(format!(
+                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                    ));
+                };
                 let matching: Vec<i16> = player.stage.under_cards[idx]
                     .iter()
                     .copied()
@@ -1711,8 +1726,12 @@ impl AbilityResolver {
                 }
             };
             if !taken.is_empty() {
-                let player = gs.resolve_target_player_mut(target);
-                player.stage.under_cards[idx].retain(|cid| !taken.contains(cid));
+                let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                    return Err(format!(
+                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                    ));
+                };
+                player.stage.retain_under(idx, |cid| !taken.contains(cid));
                 // Mirror the energy-drain branch below: record the gs batch
                 // here only. selection.moved_cards is appended by the
                 // placement paths (plain finalize / order handler) —
@@ -1747,7 +1766,11 @@ impl AbilityResolver {
             log::debug!("[UNDER_MEMBER] second call selected={:?}", self.selection.cards);
             let selected_member_id = self.selection.cards[0];
             let idx_opt = {
-let player = gs.resolve_target_player(target);
+                let Some(player) = gs.try_resolve_target_player(target) else {
+                    return Err(format!(
+                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                    ));
+                };
                 player.stage.stage.iter().position(|&id| id == selected_member_id)
             };
             if let Some(idx) = idx_opt {
@@ -1766,7 +1789,11 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
         }
 
         // First call: find candidates and optionally prompt
-        let player = gs.resolve_target_player(target);
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         let candidates: Vec<usize> = (0..3)
             .filter(|&i| {
                 !player.stage.under_cards[i].is_empty()

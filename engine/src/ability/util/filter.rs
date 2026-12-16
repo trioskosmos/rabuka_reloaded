@@ -439,10 +439,11 @@ impl<'a> CardFilter<'a> {
             return false;
         }
         // ONE database probe for every field check below. Previously each helper
-        // re-ran `db.get_card(id)` — a SipHash plus a dependent L1 miss for the
-        // SAME key, up to ten times per candidate. `Option<&Card>` is Copy, so
-        // the single lookup is threaded through freely (E5: every check_*
-        // helper now takes this binding instead of re-probing by id).
+        // re-ran `db.get_card(id)` for the SAME key, up to ten times per
+        // candidate (each a bounds-checked dense-Vec index probe plus a
+        // dependent L1 miss). `Option<&Card>` is Copy, so the single lookup
+        // is threaded through freely (E5: every check_* helper now takes
+        // this binding instead of re-probing by id).
         let card = db.get_card(id);
         if !self.check_exclude_names(card) {
             return false;

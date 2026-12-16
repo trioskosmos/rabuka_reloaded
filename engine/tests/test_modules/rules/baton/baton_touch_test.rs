@@ -369,7 +369,7 @@ fn card_count_condition_baton_touch_filter() {
     };
 
     // Without any baton touches, the condition should fail
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         !ctx.evaluate_condition(&condition),
         "card_count_condition with baton_touch_trigger should fail with 0 baton touches"
@@ -382,7 +382,7 @@ fn card_count_condition_baton_touch_filter() {
     // Since record_baton_touch pushed member1 and member2 into
     // baton_touch_arriving_card_ids, and both are on stage,
     // the condition should pass.
-    let ctx2 = ConditionContext::new(&game.state);
+    let ctx2 = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         ctx2.evaluate_condition(&condition),
         "card_count_condition with baton_touch_trigger=2 should pass with 2 baton touched members on stage"
@@ -392,7 +392,7 @@ fn card_count_condition_baton_touch_filter() {
     game.state
         .baton_touch_arriving_card_ids
         .retain(|id| *id != member2);
-    let ctx3 = ConditionContext::new(&game.state);
+    let ctx3 = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         !ctx3.evaluate_condition(&condition),
         "Should fail when only 1 of 2 stage members arrived via baton touch"

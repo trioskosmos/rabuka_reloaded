@@ -1,4 +1,5 @@
 mod determinization;
+pub use determinization::DeterminizationSampler;
 pub mod conductor;
 pub mod encoding;
 pub mod evaluation;
@@ -54,8 +55,6 @@ use crate::card::CardDatabase;
 use crate::game_setup::{Action, ActionType};
 use crate::game_state::GameState;
 use crate::Arc;
-
-use determinization::DeterminizationSampler;
 
 pub struct BotConfig {
     pub iterations: u32,

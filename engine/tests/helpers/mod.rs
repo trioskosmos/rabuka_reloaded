@@ -1,3 +1,5 @@
+#![allow(dead_code, unused_imports)] // shared across test crates (run_all + extracted roots); usage varies per crate
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -44,7 +46,14 @@ use rabuka_engine::turn::TurnEngine;
 use rabuka_engine::types::{Phase, TurnPhase};
 use rabuka_engine::zones::MemberArea;
 
+// Under `compact_card_data` (the default) `load_cards_from_strs`
+// ignores its argument and decodes the embedded blob, so embedding
+// the 4 MB JSON here was pure lex/link weight on every test-crate
+// compile. Only the non-compact (serde JSON) path needs the text.
+#[cfg(not(feature = "compact_card_data"))]
 static CARDS_JSON: &str = include_str!("../../../cards/cards.json");
+#[cfg(feature = "compact_card_data")]
+static CARDS_JSON: &str = "";
 
 struct PreloadedDb {
     db: CardDatabase,
@@ -562,12 +571,20 @@ impl TestGame {
     }
 
     pub fn try_play_to_stage(&mut self, card_id: i16, area: MemberArea) -> Result<(), String> {
-        self.run_main_action(
+        // Gated on `trace.live()`: `run_main_action` only emits when
+        // tracing, and `ref_of` scans every zone — building the label
+        // unconditionally was pure waste on normal runs.
+        let label = if self.trace.live() {
             Some(format!(
                 "A play {} {}",
                 trace::ref_of(self, card_id),
                 area.to_index()
-            )),
+            ))
+        } else {
+            None
+        };
+        self.run_main_action(
+            label,
             &ActionType::PlayMemberToStage,
             Some(card_id),
             Some(area),
@@ -581,11 +598,16 @@ impl TestGame {
     }
 
     pub fn try_activate_ability(&mut self, stage_card_id: i16) -> Result<(), String> {
-        self.run_main_action(
+        let label = if self.trace.live() {
             Some(format!(
                 "A activate {}",
                 trace::ref_of(self, stage_card_id)
-            )),
+            ))
+        } else {
+            None
+        };
+        self.run_main_action(
+            label,
             &ActionType::UseAbility,
             Some(stage_card_id),
             None,
@@ -603,12 +625,17 @@ impl TestGame {
         stage_card_id: i16,
         ability_index: usize,
     ) -> Result<(), String> {
-        self.run_main_action(
+        let label = if self.trace.live() {
             Some(format!(
                 "A activate_idx {} {}",
                 trace::ref_of(self, stage_card_id),
                 ability_index
-            )),
+            ))
+        } else {
+            None
+        };
+        self.run_main_action(
+            label,
             &ActionType::UseAbility,
             Some(stage_card_id),
             None,
@@ -617,8 +644,13 @@ impl TestGame {
     }
 
     pub fn set_live_card(&mut self, card_id: i16) {
+        let label = if self.trace.live() {
+            Some(format!("A setlive {}", trace::ref_of(self, card_id)))
+        } else {
+            None
+        };
         self.run_main_action(
-            Some(format!("A setlive {}", trace::ref_of(self, card_id))),
+            label,
             &ActionType::SetLiveCard,
             Some(card_id),
             None,

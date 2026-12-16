@@ -34,12 +34,20 @@ impl AbilityResolver {
         let cause_cid = gs.activating_card;
         let mut placed_energy: Vec<i16> = Vec::new();
         let player_id = {
-            let player = gs.resolve_target_player_mut(target);
+            let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                return;
+            };
             for _ in 0..count {
                 if let Some(energy_id) = player.energy_deck.draw() {
-                    player.energy_zone.cards.push(energy_id);
+                    // Active placement inserts at the boundary
+                    // (`push_active`, as `draw_energy` does): appending
+                    // past waited cards and bumping the count would
+                    // promote a previously-waited card instead of this
+                    // one (A11/D116 analysis).
                     if state_change == "active" {
-                        player.energy_zone.add_active(1);
+                        player.energy_zone.push_active(energy_id);
+                    } else {
+                        player.energy_zone.add_card_wait(energy_id);
                     }
                     placed_energy.push(energy_id);
                 }
@@ -88,7 +96,7 @@ pub(crate) fn execute_energy_state_change(
             None
         };
         let (wait_cards, wait_positions) = {
-            let player = gs.resolve_target_player_mut(target);
+            let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
 
             let mut filter = effect.filter_subset();
             if card_type_filter == Some("energy_card") {
@@ -251,7 +259,7 @@ pub(crate) fn execute_energy_state_change(
                 // (skipping immune members). No blind arithmetic.
                 {
                     let skip_set = skip.clone();
-                    let player = gs.resolve_target_player_mut(target);
+                    let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
                     let idx: Vec<usize> = wait_positions
                         .iter()
                         .copied()
@@ -272,7 +280,7 @@ pub(crate) fn execute_energy_state_change(
                 }
                 // Same positions the ids were taken from (parallel arrays).
                 {
-                    let player = gs.resolve_target_player_mut(target);
+                    let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
                     player.energy_zone.set_indices_active(&wait_positions);
                 }
             }
@@ -331,10 +339,12 @@ pub(crate) fn execute_energy_state_change(
             && effect.destination == Some(Zone::Energy)
             && effect.state_change_any() == Some("wait");
         if wants_wait_energy_to_zone || canonical_energy_deck_to_zone {
-            let player = gs.resolve_target_player_mut(&target);
+            let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                return;
+            };
             for _ in 0..count {
                 if let Some(energy) = player.energy_deck.draw() {
-                    player.energy_zone.cards.push(energy);
+                    player.energy_zone.add_card_wait(energy);
                     // Don't increment active_energy_count — wait state
                 } else {
                     break;
@@ -348,7 +358,9 @@ pub(crate) fn execute_energy_state_change(
         if source.as_deref() == Some("under_member")
             && effect.destination == Some(Zone::EmptyArea)
         {
-            let player = gs.resolve_target_player(&target);
+            let Some(player) = gs.try_resolve_target_player(&target) else {
+                return;
+            };
             let has_empty_slot = (0..3).any(|i| player.stage.stage[i] == -1);
             if !has_empty_slot {
                 return;
@@ -417,7 +429,9 @@ pub(crate) fn execute_energy_state_change(
                     None => true,
                 }
             };
-            let player = gs.resolve_target_player_mut(&target);
+            let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                return;
+            };
             if player.energy_deck.cards.is_empty() {
                 return;
             }
@@ -460,7 +474,9 @@ pub(crate) fn execute_energy_state_change(
         }
 
         if Zone::from_str(source.as_deref().unwrap_or("")) == Some(Zone::UnderMember) {
-            let player = gs.resolve_target_player_mut(&target);
+            let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                return;
+            };
             let mut all_under: Vec<i16> = Vec::new();
             for si in 0..3 {
                 for &cid in &player.stage.under_cards[si] {
@@ -503,13 +519,21 @@ pub(crate) fn execute_energy_state_change(
         // member. Both active and waited energy cards are selectable. Skippable
         // only when the placement is optional (single prompt, no separate
         // pay/skip gate).
-        if gs.resolve_target_player(&target).energy_zone.cards.is_empty() {
+        let energy_zone_is_empty = {
+            let Some(player) = gs.try_resolve_target_player(&target) else {
+                return;
+            };
+            player.energy_zone.cards.is_empty()
+        };
+        if energy_zone_is_empty {
             return;
         }
         // State counts so the player can tell active apart from waited —
         // both are selectable here, unlike payment menus.
         let (active_n, waited_n) = {
-            let player = gs.resolve_target_player(&target);
+            let Some(player) = gs.try_resolve_target_player(&target) else {
+                return;
+            };
             let active = player.energy_zone.active_count() as usize;
             (active, player.energy_zone.cards.len().saturating_sub(active))
         };
@@ -549,7 +573,7 @@ pub(crate) fn execute_energy_state_change(
                 .unwrap_or_else(|| effect.count_or(0))
         };
         if effect.optional.unwrap_or(false) {
-            let player = gs.resolve_target_player(effect.target_name());
+            let player = gs.try_resolve_target_player(effect.target_name()).ok_or_else(|| format!("unresolvable target '{}' — refusing (wrong-player guard)", effect.target_name()))?;
             if player.energy_zone.active_count() < count {
                 // Insufficient energy: skip payment and clear remaining actions
                 self.in_flight.cancel_remaining_commands = true;
@@ -570,7 +594,7 @@ pub(crate) fn execute_energy_state_change(
             return Ok(());
         }
         if count > 0 {
-            let player = gs.resolve_target_player_mut(effect.target_name());
+            let player = gs.try_resolve_target_player_mut(effect.target_name()).ok_or_else(|| format!("unresolvable target '{}' — refusing (wrong-player guard)", effect.target_name()))?;
             player.energy_zone.pay_energy(count)?;
             // Energy-count constants (「エネルギーがちょうどN枚あるかぎり」)
             // are live state — re-evaluate right after the payment.

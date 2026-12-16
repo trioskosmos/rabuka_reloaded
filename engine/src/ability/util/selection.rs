@@ -138,15 +138,15 @@ pub fn zone_remove_at_indices(
     sorted
         .iter()
         .map(|&i| match Zone::from_str(zone) {
-            Some(Zone::Hand) => player.hand.cards.remove(i),
-            Some(Zone::Discard) | Some(Zone::Waitroom) => player.waitroom.cards.remove(i),
-            Some(Zone::Energy) => player.energy_zone.cards.remove(i),
-            Some(Zone::LiveCardZone) => player.live_card_zone.cards.remove(i),
-            Some(Zone::SuccessLiveZone) => player.success_live_card_zone.cards.remove(i),
-            Some(Zone::EnergyDeck) => player.energy_deck.cards.remove(i),
+            Some(Zone::Hand) => player.hand.remove_at(i),
+            Some(Zone::Discard) | Some(Zone::Waitroom) => player.waitroom.remove_at(i),
+            Some(Zone::Energy) => player.energy_zone.remove_at(i).unwrap_or(-1),
+            Some(Zone::LiveCardZone) => player.live_card_zone.remove_at(i),
+            Some(Zone::SuccessLiveZone) => player.success_live_card_zone.remove_at(i),
+            Some(Zone::EnergyDeck) => player.energy_deck.remove_at(i),
             _ => {
                 if zone == "those_cards" {
-                    player.waitroom.cards.remove(i)
+                    player.waitroom.remove_at(i)
                 } else {
                     -1
                 }

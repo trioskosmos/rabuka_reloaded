@@ -601,8 +601,9 @@ fn duplicate_live_start_entry_skip_keeps_first_grant() {
         {
             break;
         }
-        if game.has_pending_choice() {
-            match game.pending_choice_type().as_deref() {
+        // Strict dispatch (A5): an unexpected prompt kind panics in the
+        // `Some(other)` arm below instead of being soft-guarded past.
+        match game.pending_choice_type().as_deref() {
                 Some("SelectAutoAbility") => {
                     let mut pick = 0usize;
                     if let rabuka_engine::ability::types::Choice::SelectAutoAbility {
@@ -636,13 +637,14 @@ fn duplicate_live_start_entry_skip_keeps_first_grant() {
                             game.state.mods.get_blade_modifier(karin);
                     }
                 }
-                other => panic!("unexpected live-start prompt kind: {other:?}"),
+            Some(other) => panic!("unexpected live-start prompt kind: {other:?}"),
+            None => {
+                game.pass();
+                continue;
             }
-            // Replay-drain mirror: settle after every answer.
-            rabuka_engine::game_setup::settle_single_player_state(&mut game.state);
-            continue;
         }
-        game.pass();
+        // Replay-drain mirror: settle after every answer.
+        rabuka_engine::game_setup::settle_single_player_state(&mut game.state);
     }
 
     assert!(
@@ -654,10 +656,23 @@ fn duplicate_live_start_entry_skip_keeps_first_grant() {
         additive_after_karin, 3,
         "Ayumu +1 and Karin self +2 applied after Karin discard (pendings={karin_discards})"
     );
-    if additive_after_duplicate_skip >= 0 {
+    // A5 strictness without a stale premise: the replay produced a
+    // DUPLICATE Karin entry, but the scan-once dedupe guard (pinned by
+    // `live_start_scan_enqueues_once_per_live` below) now prevents the
+    // second enqueue entirely. Pin whichever branch the engine took —
+    // if a duplicate prompt DID occur, skipping it must keep the grant;
+    // if dedupe ate it, exactly one discard prompt may have occurred.
+    // (The pre-A5 `if additive_after_duplicate_skip >= 0` silently
+    // skipped both branches when the value stayed -1.)
+    if karin_discards > 1 {
         assert_eq!(
             additive_after_duplicate_skip, 3,
             "skipping the duplicate Karin entry must not revert the first grant"
+        );
+    } else {
+        assert_eq!(
+            karin_discards, 1,
+            "scan-once dedupe: exactly one Karin discard prompt expected (got {karin_discards})"
         );
     }
 }

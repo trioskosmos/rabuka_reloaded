@@ -334,3 +334,6 @@ engine/arena_failure_*.min*.json
 .workbuddy-ai/
 platforms/3ds/.button_icon_cache/
 engine/timer_report.txt
+# A14: root-level engine scratch outputs (engine/rules/*.txt are tracked
+# reference texts and are NOT matched by this root-anchored pattern).
+/engine/*.txt

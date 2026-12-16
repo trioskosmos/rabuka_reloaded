@@ -168,9 +168,18 @@ fn resolve_target_player_honors_explicit_p2_id_and_main_clears_reveals() {
     let mut game = TestGame::new(load_real_database());
     // Explicit "p2" / "player2" must resolve to player2, never default to player1
     // (caught by 100-deck sweep where P2's move_from_revealed gave cards to P1).
-    assert_eq!(game.state.resolve_target_player("p2").id.as_ref(), "p2");
-    assert_eq!(game.state.resolve_target_player_mut("p2").id.as_ref(), "p2");
-    assert_eq!(game.state.resolve_target_player("p1").id.as_ref(), "p1");
+    assert_eq!(
+        game.state.try_resolve_target_player("p2").expect("explicit p2 resolves").id.as_ref(),
+        "p2"
+    );
+    assert_eq!(
+        game.state.try_resolve_target_player_mut("p2").expect("explicit p2 resolves").id.as_ref(),
+        "p2"
+    );
+    assert_eq!(
+        game.state.try_resolve_target_player("p1").expect("explicit p1 resolves").id.as_ref(),
+        "p1"
+    );
 
     // P1's Main-phase reveals must clear when transitioning to P2's turn.
     let card = game.new_id("PL!-bp6-003-R＋");
@@ -188,6 +197,55 @@ fn resolve_target_player_honors_explicit_p2_id_and_main_clears_reveals() {
         game.state.revealed_cards.is_empty(),
         "P1 Main-phase reveals must be cleared when entering SecondAttackerNormal"
     );
+}
+
+/// A1 (E11 residual): an unresolvable "self"/"opponent" must NEVER be
+/// silently attributed to a real seat — that default offered P2's
+/// ability choices to P1. The only resolvers are fail-closed (`None`);
+/// the legacy defaulting wrappers were deleted in wave 2 so no caller
+/// can fall back to a guessed seat.
+#[test]
+fn unresolvable_target_never_defaults_to_a_real_seat() {
+    let mut game = TestGame::new(load_real_database());
+    // No queue entry, no activating card: "self"/"opponent" have no truthful seat.
+    assert_eq!(game.state.resolve_target_seat("self"), None);
+    assert_eq!(game.state.resolve_target_seat("opponent"), None);
+    assert_eq!(game.state.resolve_target_seat("both"), None);
+    assert_eq!(game.state.resolve_target_seat("bogus"), None);
+    assert!(game.state.try_resolve_target_player("self").is_none());
+    assert!(game.state.try_resolve_target_player_mut("opponent").is_none());
+    assert!(game.state.try_opponent_id("bogus").is_none());
+    assert_eq!(game.state.try_seat_index_by_id(""), None);
+    assert_eq!(game.state.try_seat_index_by_id("nobody"), None);
+
+    // No master, no located activating card: nothing resolved, and both
+    // real hands are untouched (a refusal must not mutate anyone).
+    assert!(game.state.player1.hand.cards.is_empty());
+    assert!(game.state.player2.hand.cards.is_empty());
+
+    // Once the activating card is locatable in P2's zones, "self" IS P2
+    // and "opponent" IS P1 — resolution follows evidence, not defaults.
+    let p2_card = lane_card(&mut game);
+    game.state.player2.hand.cards.push(p2_card);
+    game.state.activating_card = Some(p2_card);
+    assert_eq!(game.state.resolve_target_seat("self"), Some(1));
+    assert_eq!(game.state.resolve_target_seat("opponent"), Some(0));
+    assert_eq!(
+        game.state.try_resolve_target_player("self").unwrap().id.as_ref(),
+        game.state.player2.id.as_ref()
+    );
+    assert_eq!(
+        game.state.try_opponent_id("p2").unwrap().as_ref(),
+        game.state.player1.id.as_ref()
+    );
+    // Explicit seat labels always resolve without any master.
+    assert_eq!(game.state.resolve_target_seat("p1"), Some(0));
+    assert_eq!(game.state.resolve_target_seat("player2"), Some(1));
+}
+
+/// Mint one pooled card id for `unresolvable_target_never_defaults_to_a_real_seat`.
+fn lane_card(game: &mut TestGame) -> i16 {
+    game.new_id("PL!-sd1-010-SD")
 }
 
 #[test]

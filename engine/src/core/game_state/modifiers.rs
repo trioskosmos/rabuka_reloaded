@@ -790,11 +790,10 @@ fn commit_constant_results(
                 self.mods.p2_constant_total_score_bonus, p2_constant_score_bonus
             );
         }
-        // Plain assignment. This read `i16::try_from(p1_constant_score_bonus).unwrap()`
-        // on a value that was ALREADY an `i16` into an `i16` field, so the conversion
-        // could not fail and the `unwrap` implied a narrowing that never happens.
-        self.mods.p1_constant_total_score_bonus = p1_constant_score_bonus;
-        self.mods.p2_constant_total_score_bonus = p2_constant_score_bonus;
+        // Plain assignment (both values are already `i16` — no narrowing
+        // conversion is involved; see `set_constant_total_score_bonuses`).
+        self.mods
+            .set_constant_total_score_bonuses(p1_constant_score_bonus, p2_constant_score_bonus);
 
         // Heart — clear old constant heart modifiers first, then re-apply new ones.
         tdbg!("RC:10 HEART");
@@ -1315,7 +1314,13 @@ fn commit_constant_results(
             self.card_database.clone(),
             self.activating_card,
         );
-        let _ = resolver.execute_gain_ability_from_source(self, effect);
+        // A3: never discard a constant-accumulation failure silently.
+        if let Err(e) = resolver.execute_gain_ability_from_source(self, effect) {
+            log::warn!(
+                "[CONSTANT_GAIN_SOURCE] execute_gain_ability_from_source failed: {}",
+                e
+            );
+        }
     }
 
     /// E3 per-arm split: the `ModifyRequiredHeartsGlobal` arm of
@@ -1327,17 +1332,36 @@ fn commit_constant_results(
         effect: &crate::card::AbilityEffect,
     ) {
         let target_name = effect.target_name();
-        let target_player = self.resolve_target_player(target_name);
+        // Fail closed (A1/A2): the pre-A1 code defaulted an unresolvable
+        // target to player1 and an unknown op to "increase" — a P2-owned
+        // constant could raise P1's required hearts. `activating_card`
+        // is the constant's source here, so "self" resolves via its
+        // located owner; anything unresolvable warns + skips.
+        let Some(target_player) = self.try_resolve_target_player(target_name) else {
+            log::warn!(
+                "[REQ_HEARTS_CONST_GLOBAL] unresolvable target '{target_name}' — skipping (card={})",
+                card_id
+            );
+            return;
+        };
         let value = i16::from(effect.value_or_count(1));
-        let op_str = effect.operation_any().unwrap_or("increase");
-        let op = op_str;
+        let op = effect.operation_typed_or(crate::card::Operation::Increase);
         // `saturating_neg` so a "decrease" of a value
         // that cannot be negated in i16 clamps rather
         // than wrapping into a positive delta.
         let delta = match op {
-            "increase" => value,
-            "decrease" => value.saturating_neg(),
-            _ => value,
+            crate::card::Operation::Increase => value,
+            crate::card::Operation::Decrease => value.saturating_neg(),
+            // Fail closed, mirroring the member arm below (D41): other
+            // variants previously fell into `_ => value` — an increase.
+            other => {
+                log::warn!(
+                    "[REQ_HEARTS_CONST_GLOBAL] unknown operation '{}' — skipping (card={})",
+                    other.as_str(),
+                    effect.text
+                );
+                return;
+            }
         };
         let heart_colors = effect.heart_colors_any();
         let colors = heart_colors.iter().map(String::as_str).chain(
@@ -1475,19 +1499,28 @@ fn commit_constant_results(
         // `constant_entry_gate_met` before we get here, so this
         // arm only has to apply the target filters.
         let target_name = effect.target_name();
-        let target_player = self.resolve_target_player(target_name);
+        // Fail closed (A1): see the Global arm above — never evaluate a
+        // required-hearts constant against a guessed seat.
+        let Some(target_player) = self.try_resolve_target_player(target_name) else {
+            log::warn!(
+                "[REQ_HEARTS_CONST] unresolvable target '{target_name}' — skipping (card={})",
+                card_id
+            );
+            return;
+        };
         let value = i16::from(effect.value_or_count(1));
-        let op_str = effect.operation_any().unwrap_or("decrease");
-        let delta = match op_str {
-            "increase" => value,
-            "decrease" => value.saturating_neg(),
-            // Fail closed (D41): `set` and unknown spellings previously
+        let op = effect.operation_typed_or(crate::card::Operation::Decrease);
+        let delta = match op {
+            crate::card::Operation::Increase => value,
+            crate::card::Operation::Decrease => value.saturating_neg(),
+            // Fail closed (D41): `set` and other variants previously
             // fell into `_ => value` — an increase. A 常時 `set` has no
             // constant-accumulator field, so skip with a warn (cf. the
             // live-start `set` handling in effects/required_hearts.rs).
             other => {
                 log::warn!(
-                    "[REQ_HEARTS_CONST] unknown operation '{other}' — skipping (card={})",
+                    "[REQ_HEARTS_CONST] unknown operation '{}' — skipping (card={})",
+                    other.as_str(),
                     effect.text
                 );
                 return;
@@ -1912,9 +1945,12 @@ fn commit_constant_results(
             let tgt_opt = effect.target_any();
             let tgt = tgt_opt.unwrap_or("self");
             if rt == "cannot_activate_by_effect" {
-                let resolved = self.resolve_target_player(tgt).id.to_string();
-                if !self.cannot_activate_members.contains(&resolved) {
-                    self.cannot_activate_members.push(resolved);
+                if let Some(resolved) =
+                    self.try_resolve_target_player(tgt).map(|p| p.id.to_string())
+                {
+                    if !self.cannot_activate_members.contains(&resolved) {
+                        self.cannot_activate_members.push(resolved);
+                    }
                 }
             } else if rt == "cannot_activate" {
                 if tgt == "self" {
@@ -1923,15 +1959,20 @@ fn commit_constant_results(
                         .push(card_id.to_string());
                 } else {
                     // Player-level: block all members of the target player
-                    let resolved =
-                        self.resolve_target_player(tgt).id.to_string();
-                    self.constant_cannot_activate_members.push(resolved);
+                    if let Some(resolved) =
+                        self.try_resolve_target_player(tgt).map(|p| p.id.to_string())
+                    {
+                        self.constant_cannot_activate_members.push(resolved);
+                    }
                 }
             }
             if rt == "cannot_live" {
-                let resolved = self.resolve_target_player(tgt).id.clone();
-                if !self.cannot_live_players.contains(&resolved) {
-                    self.cannot_live_players.push(resolved);
+                if let Some(resolved) =
+                    self.try_resolve_target_player(tgt).map(|p| p.id.clone())
+                {
+                    if !self.cannot_live_players.contains(&resolved) {
+                        self.cannot_live_players.push(resolved);
+                    }
                 }
             }
             // ver.1.09 / PL!HS-bp8-008-P 桂城 泉:
@@ -2182,10 +2223,15 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         self.constant_wait_immune_members = acc.constant_wait_immune;
 
         // Also recalculate cost modifiers from hand cards (hand-based cost reductions)
-        // Pass pre-collected stage effects to avoid re-scanning the stage
+        // Pass pre-collected stage effects to avoid re-scanning the stage.
+        // Hand ids ride a scratch buffer ping-ponged the same way as the
+        // stage `entries` above, instead of a fresh Vec per pass.
         tdbg!("RC:13 COST_MODIFIERS_WITH_ENTRIES");
-        let hand_ids = self.collect_constant_hand_effect_ids();
+        let mut hand_ids = core::mem::take(&mut self.scratch_constant_hand_ids);
+        self.collect_constant_hand_effect_ids_into(&mut hand_ids);
         self.recalculate_constant_cost_modifiers_with_ids(&entries, &hand_ids);
+        hand_ids.clear();
+        self.scratch_constant_hand_ids = hand_ids;
         entries.clear();
         self.scratch_constant_effect_ids = entries;
         // Dropped HERE, not at end of scope. A `let _t = Timer::start(..)` guard nests, so
@@ -2305,9 +2351,13 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 // discount her printed cost + 1 (ことり 4 → 5, per the ruling).
                 if effect.action == crate::ability::enums::ActionType::GainAbility {
                     if let Some(gained) = effect.gained_effect_any() {
-                        if gained.action == crate::ability::enums::ActionType::PlayBatonTouch
-                            && gained.text.as_ref().contains("コストに1足した")
-                        {
+                        // X15: typed baton_discount_bonus replaces the
+                        // former 「コストに1足した」 text sniff — the parser
+                        // emits the field on play_baton_touch gained
+                        // effects (corpus-verified on PL!-bp8-003).
+                        if gained.action == crate::ability::enums::ActionType::PlayBatonTouch {
+                            if let Some(bonus_u8) = gained.baton_discount_bonus_any() {
+                            let bonus = i16::from(bonus_u8);
                             let owner = if owns(&self.player1, cid) {
                                 Some(&self.player1)
                             } else if owns(&self.player2, cid) {
@@ -2335,19 +2385,21 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                     expected_baton.insert(
                                         mid,
                                         crate::core::game_modifiers::BatonDiscountGrant {
-                                            bonus: 1,
+                                            bonus,
                                             groups: groups.clone(),
                                         },
                                     );
                                     log::debug!(
-                                        "[Q326] waited baton source {} gets +1 DISCOUNT \
+                                        "[Q326] waited baton source {} gets +{} DISCOUNT \
                                          (groups={:?}; cost is unchanged)",
                                         mid,
+                                        bonus,
                                         groups
                                     );
                                 }
                             }
                             continue;
+                            }
                         }
                     }
                 }
@@ -2383,7 +2435,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 // LL-bp7-001 play-time cost (手札3枚捨てて10) is NOT a passive constant;
                 // it is handled via the pre-play choice hook in phases.rs.
                 // Detect by: set 10 + location hand + 3 characters + optional.
-                let is_ll_bp7_play_cost = effect.operation_any() == Some("set")
+                let is_ll_bp7_play_cost = effect.operation_typed() == Some(crate::card::Operation::Set)
                     && effect.value_any() == Some(10)
                     && effect.location_any() == Some("hand")
                     && effect.optional.unwrap_or(false)
@@ -2486,7 +2538,27 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                         wrapper.filter(|w| w.per_unit_any().unwrap_or(false))
                     };
                     if let Some(pu) = per_unit_src {
-                        let player = self.resolve_target_player(pu.target_name());
+                        // A1/A2: seat from the SOURCE card's owner (computed
+                        // above for the gate ctx), never from ambient
+                        // master state — this pass runs after the recalc
+                        // loop restored `activating_card`, so the old
+                        // `resolve_target_player` defaulted every P2
+                        // constant's per-unit count to P1's zones (and
+                        // P1's to P1 by luck). Unresolvable ⇒ skip leaf.
+                        let pu_target = pu.target_name();
+                        let pu_player = match (pu_target, owner_in_p1, owner_in_p2) {
+                            ("opponent", true, _) => Some(&self.player2),
+                            ("opponent", _, true) => Some(&self.player1),
+                            ("self", true, _) => Some(&self.player1),
+                            ("self", _, true) => Some(&self.player2),
+                            _ => self.try_resolve_target_player(pu_target),
+                        };
+                        let Some(player) = pu_player else {
+                            log::error!(
+                                "[COST_MOD] unresolvable per-unit target '{pu_target}' for cid={cid} — skipping cost leaf (wrong-player guard)"
+                            );
+                            continue;
+                        };
                         // per_unit_location overrides the counting zone when the
                         // parser determines the per-unit count targets a different
                         // zone than the effect's location (e.g. count stage members
@@ -2545,7 +2617,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                             log::debug!(
                                 "[COST_MOD_PER_UNIT] under_member group={group_name:?} count={matches}"
                             );
-                            u8::try_from(matches).unwrap()
+                            matches.u8_count()
                         } else {
                             crate::ability::util::zone_cards(player, count_zone)
                                 .len()
@@ -2572,52 +2644,42 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                         value
                     );
 
-                    let op_str = effect.operation_any().unwrap_or("add");
-                    let op = op_str;
-                    match op {
-                        "add" => {
+                    let op = effect.operation_typed_or(crate::card::Operation::Add);
+                    // One (apply, signed display value, kind) triple per op;
+                    // the BonusSource push below is shared (display-only
+                    // attribution, read solely by game/display.rs). Unknown
+                    // ops warn + skip instead of the old silent `_ => {}`.
+                    let (signed_value, source_kind): (i16, &str) = match op {
+                        crate::card::Operation::Add => {
                             *expected.entry(cid).or_insert(0) += value;
-                            // Display-only attribution (constant_cost_sources
-                            // is read solely by game/display.rs).
-                            if crate::core::runtime_flags::action_display_enabled() {
-                                cost_sources.push(crate::core::game_modifiers::BonusSource::new(
-                                    cid,
-                                    ui_text(&effect.text),
-                                    cid,
-                                    value,
-                                    None,
-                                    ui_kind("cost"),
-                                ));
-                            }
+                            (value, "cost")
                         }
-                        "subtract" => {
+                        crate::card::Operation::Subtract => {
                             *expected.entry(cid).or_insert(0) -=
                                 crate::constants::saturate_i16(i32::from(value));
-                            if crate::core::runtime_flags::action_display_enabled() {
-                                cost_sources.push(crate::core::game_modifiers::BonusSource::new(
-                                    cid,
-                                    ui_text(&effect.text),
-                                    cid,
-                                    value.saturating_neg(),
-                                    None,
-                                    ui_kind("cost"),
-                                ));
-                            }
+                            (value.saturating_neg(), "cost")
                         }
-                        "set" => {
+                        crate::card::Operation::Set => {
                             expected_set.insert(cid, value);
-                            if crate::core::runtime_flags::action_display_enabled() {
-                                cost_sources.push(crate::core::game_modifiers::BonusSource::new(
-                                    cid,
-                                    ui_text(&effect.text),
-                                    cid,
-                                    value,
-                                    None,
-                                    ui_kind("cost_set"),
-                                ));
-                            }
+                            (value, "cost_set")
                         }
-                        _ => {}
+                        other => {
+                            log::warn!(
+                                "[COST_MOD] unknown operation '{}' for cid={cid} — skipping",
+                                other.as_str()
+                            );
+                            continue;
+                        }
+                    };
+                    if crate::core::runtime_flags::action_display_enabled() {
+                        cost_sources.push(crate::core::game_modifiers::BonusSource::new(
+                            cid,
+                            ui_text(&effect.text),
+                            cid,
+                            signed_value,
+                            None,
+                            ui_kind(source_kind),
+                        ));
                     }
                 }
                 } // for (effect, wrapper) in cost_leaves
@@ -3268,7 +3330,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         self.clear_baton_touch_tracking();
         // Opponent-cause watcher dedupe is turn-scoped: a given move can arm
         // a marked watcher once, and the set resets with the movement data.
-        self.mods.opp_cause_fired_keys.clear();
+        self.mods.clear_opp_cause_fired();
     }
 
     pub fn remove_revealed_card(&mut self, card_id: i16) {
@@ -3465,7 +3527,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
     /// Clears need_heart_modifiers first, then delegates to
     /// evaluate_success_zone_constant_modifiers for the tracked bonuses.
     pub fn evaluate_success_zone_constant_abilities(&mut self) {
-        self.mods.need_heart_modifiers.clear();
+        self.mods.clear_need_heart_modifiers();
         self.evaluate_success_zone_constant_modifiers();
     }
 
@@ -3753,7 +3815,13 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 self.ability_queue
                     .push_constant_context(crate::core::player::PlayerId::from(owner_id));
                 let mut resolver = AbilityResolver::new(self.card_database.clone(), Some(cid));
-                let _ = resolver.execute_modify_required_hearts(self, effect);
+                // A3: never discard a success-zone constant failure silently.
+                if let Err(e) = resolver.execute_modify_required_hearts(self, effect) {
+                    log::warn!(
+                        "[CONSTANT_REQ_HEARTS] execute_modify_required_hearts failed: {}",
+                        e
+                    );
+                }
                 self.ability_queue.pop_constant_context();
                 self.activating_card = prev;
             }
@@ -3931,8 +3999,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 };
                 // value_or_count is u8-bounded, so i16 storage never truncates here.
                 let value = i16::from(effect.value_or_count(1));
-                let op_binding = effect.operation_any();
-                let op = op_binding.unwrap_or("add");
+                let op = effect.operation_typed_or(crate::card::Operation::Add);
                 // 「ライブの合計スコアを＋１する」 on a card in a live zone modifies the
                 // OWNER'S live total, not any one card. This arm previously had only
                 // `self_target` (per-card, how Angelic Angel works) and "target the
@@ -3943,14 +4010,8 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 // `live_total` case all along (see the `belongs_to_p1` routing in
                 // recalculate_constants); this is the same routing for live zones.
                 if effect.target_any() == Some("live_total") {
-                    let delta = if op == "set" { value } else { value };
-                    if player_idx == 0 {
-                        self.mods.p1_constant_total_score_bonus =
-                            self.mods.p1_constant_total_score_bonus.saturating_add(delta);
-                    } else {
-                        self.mods.p2_constant_total_score_bonus =
-                            self.mods.p2_constant_total_score_bonus.saturating_add(delta);
-                    }
+                    let delta = if op == crate::card::Operation::Set { value } else { value };
+                    self.mods.add_constant_total_score_bonus(player_idx == 0, delta);
                     self.mods.constant_score_sources.push((
                         cid,
                         ui_text(&effect.text),
@@ -3968,7 +4029,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 };
                 for &target_id in &targets {
                     match op {
-                        "set" => {
+                        crate::card::Operation::Set => {
                             self.mods.set_score_modifier(target_id, value);
                             self.mods
                                 .success_zone_score_bonuses
@@ -3987,7 +4048,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                 );
                             }
                         }
-                        "add" => {
+                        crate::card::Operation::Add => {
                             self.mods.add_score_modifier(target_id, value);
                             *self
                                 .mods
@@ -4009,12 +4070,13 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                             }
                         }
                         other => {
-                            // Fail closed (D41): unknown ops (`remove` on
-                            // this path, typos) previously fell into the
+                            // Fail closed (D41): other variants (`remove` on
+                            // this path) previously fell into the
                             // add arm. The corpus `remove` node lives on
                             // the live-success dispatch, not this scan.
                             log::warn!(
-                                "[SZ_SCORE] unknown operation '{other}' — skipping (card={})",
+                                "[SZ_SCORE] unknown operation '{}' — skipping (card={})",
+                                other.as_str(),
                                 effect.text
                             );
                         }

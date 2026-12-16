@@ -19,8 +19,8 @@ never in parser.py.
 Imports: text helpers come straight from parser_text (the leaf that owns
 them). The recursive parse_* entries cannot be imported from parser.py
 at module top if parser.py is to import this module at its top — so
-they arrive via bind(), injected once by parser.py's
-_bind_recursive_handlers(). Behaviour is unchanged.
+they are reached through the lazy delegates below (X12), resolved at
+call time. Behaviour is unchanged.
 """
 
 import re
@@ -29,20 +29,26 @@ from typing import Any, Dict
 from parser_text import TRIGGER_GATE_SEPARATORS, categorize_quoted_text
 from parser_utils import extract_all_quoted_names
 
-# Injected by parser.py via bind() at import time (same pattern as the
-# extracted handler bands). None until then; apply_card_overrides only
-# runs inside the finalization pipeline, long after injection.
-parse_action = None
-parse_condition = None
-parse_effect = None
+def parse_action(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_action (X12 bind()
+    elimination: resolves the circular import at call time)."""
+    from parser import parse_action as _impl
+
+    return _impl(*args, **kwargs)
 
 
-def bind(*, parse_action_fn, parse_condition_fn, parse_effect_fn):
-    """Inject parser.py's recursive entries. Called once, at import."""
-    global parse_action, parse_condition, parse_effect
-    parse_action = parse_action_fn
-    parse_condition = parse_condition_fn
-    parse_effect = parse_effect_fn
+def parse_condition(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_condition (X12)."""
+    from parser import parse_condition as _impl
+
+    return _impl(*args, **kwargs)
+
+
+def parse_effect(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_effect (X12)."""
+    from parser import parse_effect as _impl
+
+    return _impl(*args, **kwargs)
 
 
 def _cards_match(ability, substrings, ab_index=None):

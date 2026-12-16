@@ -2,10 +2,11 @@
 
 Leaf module: imports only parser_utils (+ stdlib) at module level. The
 handlers call parser.py's recursive entry points (parse_action /
-parse_condition / parse_effect) and the _is_real_condition predicate; those
-are injected explicitly via bind() below, called by parser.py at import
-time once those functions exist — the reverse import (this module importing
-parser) would be circular, since parser.py imports this module at its top.
+parse_condition / parse_effect) and the _is_real_condition predicate;
+those are reached through lazy delegates below (X12) — the reverse
+import (this module importing parser at top) would be circular, since
+parser.py imports this module at its top, so delegates resolve at
+call time when parser.py is fully loaded.
 Registration order is _EFFECT_FRONT_PRIORITY in parser.py (P4 bands); keep
 the definitions here in the same relative order.
 """
@@ -28,21 +29,33 @@ from parser_utils import (
     normalize_fullwidth_digits,
 )
 
-# Injected by parser.py via bind() at import time (see module docstring).
-parse_action = None
-parse_condition = None
-parse_effect = None
-_is_real_condition = None
+def parse_action(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_action (X12 bind()
+    elimination: resolves the circular import at call time)."""
+    from parser import parse_action as _impl
+
+    return _impl(*args, **kwargs)
 
 
-def bind(*, parse_action_fn, parse_condition_fn, parse_effect_fn, is_real_condition_fn):
-    """Inject parser.py's recursive entry points. Called once, at import,
-    before _EFFECT_FRONT_PRIORITY registration completes dispatch use."""
-    global parse_action, parse_condition, parse_effect, _is_real_condition
-    parse_action = parse_action_fn
-    parse_condition = parse_condition_fn
-    parse_effect = parse_effect_fn
-    _is_real_condition = is_real_condition_fn
+def parse_condition(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_condition (X12)."""
+    from parser import parse_condition as _impl
+
+    return _impl(*args, **kwargs)
+
+
+def parse_effect(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_effect (X12)."""
+    from parser import parse_effect as _impl
+
+    return _impl(*args, **kwargs)
+
+
+def _is_real_condition(*args, **kwargs):
+    """Lazy delegate to parser.py's _is_real_condition (X12)."""
+    from parser import _is_real_condition as _impl
+
+    return _impl(*args, **kwargs)
 
 
 def deduped_groups(text):

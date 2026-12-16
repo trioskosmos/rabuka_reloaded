@@ -50,7 +50,9 @@ pub(crate) fn moved_member_included_colours(
     if moved_colours.is_empty() {
         return (false, 0);
     }
-    let player = gs.resolve_target_player(target);
+    let Some(player) = gs.try_resolve_target_player(target) else {
+        return (false, 0);
+    };
     let mut stage_colours: crate::HashSet<crate::card::HeartColor> = crate::HashSet::default();
     for &id in player.stage.stage.iter() {
         if id == -1 {

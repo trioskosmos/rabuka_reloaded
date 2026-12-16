@@ -15,14 +15,20 @@ use alloc::{
 
 impl AbilityResolver {
     /// Indices into `looked_at` matching the select action: non-empty
-    /// `options` override the filter (OR across options); otherwise the
-    /// action's own filter applies, or everything when unfiltered.
+    /// `options` override the filter (OR across options, type override
+    /// ignored there); otherwise the action's own filter applies —
+    /// conjuncted with `type_override` (the or-card-types winner) when
+    /// present — or everything when unfiltered and no override.
+    /// THE shared matching computation for every looked-at selection
+    /// prompt (X13): `offer_looked_at_selection` passes `None`,
+    /// `execute_select_cards` passes its or-card-type winner.
     /// Collapses the two copy-pasted filter blocks (empty-options and
     /// missing-options took the identical path).
     fn looked_at_matching_indices(
         looked_at: &[i16],
         card_db: &crate::card::CardDatabase,
         select_action: &AbilityEffect,
+        type_override: Option<&str>,
     ) -> Vec<usize> {
         // Compute which looked-at card indices match the filter.
         // Keep ALL cards in looked_at_cards — non-matching ones appear
@@ -43,13 +49,17 @@ impl AbilityResolver {
             }
         }
         let filter = super::util::CardFilter::from_effect(select_action);
-        if !filter.has_filter() {
+        if !filter.has_filter() && type_override.is_none() {
             return (0..looked_at.len()).collect();
         }
         looked_at
             .iter()
             .enumerate()
-            .filter(|&(_, &card_id)| filter.matches(card_db, card_id, false))
+            .filter(|&(_, &card_id)| {
+                type_override
+                    .is_none_or(|ct| util::card_matches_type(card_db, card_id, Some(ct)))
+                    && filter.matches(card_db, card_id, false)
+            })
             .map(|(i, _)| i)
             .collect()
     }
@@ -178,7 +188,7 @@ impl AbilityResolver {
         let total_count = gs.looked_at_cards.len();
 
         let matching_indices =
-            Self::looked_at_matching_indices(&gs.looked_at_cards, card_db, select_action);
+            Self::looked_at_matching_indices(&gs.looked_at_cards, card_db, select_action, None);
 
         let matching_count = matching_indices.len();
         if matching_count == 0 {
@@ -380,7 +390,7 @@ pub fn execute_reveal(
             .as_ref()
             .is_some_and(|e| e.any_number_any().unwrap_or(false));
         let looked_at_len = gs.looked_at_cards.len();
-        let player = gs.resolve_target_player(target);
+        let player = gs.try_resolve_target_player(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
 
         let available = Self::reveal_available(player, looked_at_len, source);
 
@@ -517,7 +527,7 @@ pub fn execute_reveal(
                 .collect();
             let turn = gs.turn_number;
             let master = gs.ability_master_id();
-            let player_label = super::util::target_player_label(target, master);
+            let player_label = super::util::try_target_player_label(target, master).unwrap_or("?");
             gs.push_rule_log_fmt(format_args!(
                 "[Turn {}] {} [[log_reveal_zone:source={}]] » {}",
                 turn,
@@ -630,16 +640,11 @@ pub fn execute_reveal(
     ) -> Option<Vec<usize>> {
         if Zone::from_str(source) == Some(Zone::Stage) {
             let looked = gs.looked_at_cards.clone();
+            let stage = gs.try_resolve_target_player_mut(target)?.stage.stage;
             Some(
                 looked
                     .iter()
-                    .filter_map(|&id| {
-                        gs.resolve_target_player_mut(target)
-                            .stage
-                            .stage
-                            .iter()
-                            .position(|&sid| sid == id)
-                    })
+                    .filter_map(|&id| stage.iter().position(|&sid| sid == id))
                     .collect(),
             )
         } else if distinct
@@ -647,10 +652,14 @@ pub fn execute_reveal(
                 && Zone::from_str(source) == Some(Zone::Discard))
         {
             let looked = gs.looked_at_cards.clone();
+            // C9: skip ids absent from the pool (the Stage branch above
+            // and the ability-filtered remap below both filter_map) —
+            // `unwrap_or(0)` offered card_ids[0] under an unknown
+            // looked card's identity and left the real card unofferable.
             Some(
                 looked
                     .iter()
-                    .map(|&id| card_ids.iter().position(|&cid| cid == id).unwrap_or(0))
+                    .filter_map(|&id| card_ids.iter().position(|&cid| cid == id))
                     .collect(),
             )
         } else {
@@ -741,7 +750,7 @@ pub fn execute_reveal(
         let optional = effect.optional.unwrap_or(false) || effect.max.unwrap_or(false);
         let card_db = gs.card_database.clone();
         let target = effect.target_name().to_string();
-        let player = gs.resolve_target_player(&target);
+        let player = gs.try_resolve_target_player(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
 
         let card_ids: Vec<i16> = Self::collect_select_candidates(
             player,
@@ -854,7 +863,7 @@ pub fn execute_reveal(
                 .map(|g| g.to_vec())
                 .unwrap_or_default();
             let unit_names: Vec<crate::core::types::ArcStr> = {
-                let p = gs.resolve_target_player(&target);
+                let p = gs.try_resolve_target_player(&target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
                 p.success_live_card_zone
                     .cards
                     .iter()
@@ -981,14 +990,7 @@ pub fn execute_reveal(
             // looked_at path above already does this correctly: compute the
             // matching indices and hand them to the Choice as `filtered_indices`.
             let matching_indices: Option<Vec<usize>> = if filter.has_filter() {
-                Some(
-                    gs.revealed_cards
-                        .iter()
-                        .enumerate()
-                        .filter(|&(_, &cid)| filter.matches(card_db, cid, false))
-                        .map(|(i, _)| i)
-                        .collect(),
-                )
+                Some(util::matching_indices(&gs.revealed_cards, card_db, &filter, false))
             } else {
                 None
             };
@@ -1046,55 +1048,12 @@ pub fn execute_reveal(
         let card_db = &gs.card_database;
         let total_count = gs.looked_at_cards.len();
 
-        // Compute matching indices without removing cards from looked_at_cards.
+        // Compute matching indices without removing cards from looked_at_cards
+        // (shared computation, X13 — or-card-type winner conjuncted in
+        // the filter path exactly as the inline blocks did).
         let oct = override_card_type.as_deref();
-        let matching_indices: Vec<usize> = if let Some(opts) = &effect.options_any() {
-            if opts.is_empty() {
-                let filter = util::CardFilter::from_effect(effect);
-                if filter.has_filter() || oct.is_some() {
-                    gs.looked_at_cards
-                        .iter()
-                        .enumerate()
-                        .filter(|&(_, &card_id)| {
-                            oct.is_none_or(|ct| {
-                                util::card_matches_type(card_db, card_id, Some(ct))
-                            }) && filter.matches(card_db, card_id, false)
-                        })
-                        .map(|(i, _)| i)
-                        .collect()
-                } else {
-                    (0..total_count).collect()
-                }
-            } else {
-                gs.looked_at_cards
-                    .iter()
-                    .enumerate()
-                    .filter(|&(_, &card_id)| {
-                        opts.iter().any(|opt| {
-                            let f = util::CardFilter::from_effect(opt);
-                            f.matches(card_db, card_id, false)
-                        })
-                    })
-                    .map(|(i, _)| i)
-                    .collect()
-            }
-        } else {
-            let filter = util::CardFilter::from_effect(effect);
-            if filter.has_filter() || oct.is_some() {
-                gs.looked_at_cards
-                    .iter()
-                    .enumerate()
-                    .filter(|&(_, &card_id)| {
-                        oct.is_none_or(|ct| {
-                            util::card_matches_type(card_db, card_id, Some(ct))
-                        }) && filter.matches(card_db, card_id, false)
-                    })
-                    .map(|(i, _)| i)
-                    .collect()
-            } else {
-                (0..total_count).collect()
-            }
-        };
+        let matching_indices: Vec<usize> =
+            Self::looked_at_matching_indices(&gs.looked_at_cards, card_db, effect, oct);
 
         let matching_count = matching_indices.len();
         if matching_count == 0 {
@@ -1287,7 +1246,9 @@ pub fn execute_reveal(
         if !effect.per_unit_any().unwrap_or(false) {
             return base_count;
         }
-        let player = gs.resolve_target_player(effect.target_name());
+        let Some(player) = gs.try_resolve_target_player(effect.target_name()) else {
+            return 0;
+        };
         let filter = util::CardFilter::from_effect(effect);
         let per_mult = util::resolve_per_unit_count(
             true,
@@ -1350,7 +1311,7 @@ pub fn execute_reveal(
                 // cards of the deck. The bottom-most card is the last index.
                 let n = player.main_deck.cards.len();
                 let start = n.saturating_sub(count);
-                player.main_deck.cards.drain(start..).collect()
+                player.main_deck.drain_from(start)
             }
             Some(Zone::Stage) => {
                 let sc: Vec<i16> = player
@@ -1384,12 +1345,12 @@ pub fn execute_reveal(
             Some(Zone::Deck | Zone::DeckTop | Zone::DeckBottom)
         );
         if look_from_deck {
-            let deck_count = gs.resolve_target_player(target).main_deck.cards.len();
+            let deck_count = gs.try_resolve_target_player(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?.main_deck.cards.len();
             if deck_count.u8_count() < count {
                 return self.look_at_with_refresh(gs, effect, count, target, source);
             }
         }
-        let player = gs.resolve_target_player_mut(target);
+        let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
 
         let fetch_all = effect.all_any().unwrap_or(false);
         let cards: Vec<i16> = Self::fetch_look_pool(player, source, count as usize, fetch_all);
@@ -1420,7 +1381,7 @@ pub fn execute_reveal(
     ) -> Result<(), String> {
         let count = count as usize;
         let first = {
-            let player = gs.resolve_target_player_mut(target);
+            let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
             let take = player.main_deck.cards.len();
             if take > 0 {
                 player.main_deck.draw_multiple(take)
@@ -1431,13 +1392,13 @@ pub fn execute_reveal(
         let mut looked = first;
         if looked.len() < count {
             {
-                let player = gs.resolve_target_player_mut(target);
+                let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
                 if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
                     player.refresh();
                 }
             }
             let remaining = count - looked.len();
-            let player = gs.resolve_target_player_mut(target);
+            let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
             if !player.main_deck.cards.is_empty() {
                 let more = core::cmp::min(remaining, player.main_deck.cards.len());
                 looked.extend(player.main_deck.draw_multiple(more));
@@ -1458,7 +1419,7 @@ pub fn execute_reveal(
         let target = effect.target_name();
         let card_db = gs.card_database.clone();
         let card_ids: Vec<i16> = {
-            let player = gs.resolve_target_player(target);
+            let player = gs.try_resolve_target_player(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
             match Zone::from_str(source) {
                 Some(Zone::Hand) => player.hand.cards.iter().copied().collect(),
                 Some(Zone::Deck) => player
@@ -1513,7 +1474,7 @@ pub fn execute_reveal(
         if !card_ids.is_empty() {
             let turn = gs.turn_number;
             let master = gs.ability_master_id();
-            let player_label = super::util::target_player_label(target, master);
+            let player_label = super::util::try_target_player_label(target, master).unwrap_or("?");
             gs.push_rule_log_fmt(format_args!(
                 "[Turn {}] {} [[log_reveal_group:n={},source=zone_{}]]",
                 turn,
@@ -1575,7 +1536,9 @@ fn reveal_until_check<F>(
 
         loop {
             let card_id = {
-                let player = gs.resolve_target_player_mut(target);
+                let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                    return (Vec::new(), None);
+                };
                 player.main_deck.draw()
             };
             match card_id {
@@ -1594,14 +1557,16 @@ fn reveal_until_check<F>(
                     }
                 }
                 None => {
-                    let player = gs.resolve_target_player_mut(target);
+                    let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                        return (Vec::new(), None);
+                    };
                     let refresh_count = player.waitroom.cards.len();
                     if refresh_count == 0 {
                         break;
                     }
                     for _ in 0..refresh_count {
-                        if let Some(card) = player.waitroom.cards.pop() {
-                            player.main_deck.cards.push(card);
+                        if let Some(card) = player.waitroom.pop_back() {
+                            player.main_deck.add_to_bottom(card);
                         }
                     }
                     player.main_deck.shuffle();
@@ -1628,7 +1593,7 @@ fn reveal_until_check<F>(
         if !all_revealed.is_empty() {
             let turn = gs.turn_number;
             let master = gs.ability_master_id();
-            let player_label = super::util::target_player_label(target, master);
+            let player_label = super::util::try_target_player_label(target, master).unwrap_or("?");
             let found = matched_idx.is_some();
             let names: Vec<String> = all_revealed
                 .iter()
@@ -1747,11 +1712,11 @@ fn reveal_until_check<F>(
                 let other_cards = gs.looked_at_cards[1..].to_vec();
 
                 // Move chosen card to hand
-                let player = gs.resolve_target_player_mut(effect.target_name());
-                player.hand.cards.push(chosen_card);
+                let player = gs.try_resolve_target_player_mut(effect.target_name()).ok_or_else(|| format!("unresolvable target '{}' — refusing (wrong-player guard)", effect.target_name()))?;
+                player.hand.add_card(chosen_card);
 
                 // Move other cards to discard
-                player.waitroom.cards.extend(other_cards);
+                player.waitroom.add_cards(other_cards);
 
                 // Clear looked_at_cards
                 gs.looked_at_cards.clear();

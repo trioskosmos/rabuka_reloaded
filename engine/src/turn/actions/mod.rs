@@ -64,12 +64,17 @@ impl super::TurnEngine {
             let target = effect.target_name();
             let player = if let Some((seat, _)) = activating_card.and_then(|c| gs.locate_card(c)) {
                 match (target, seat) {
-                    ("self", 1) | ("opponent", 0) => &gs.player2,
-                    ("self", _) | ("opponent", _) => &gs.player1,
-                    _ => gs.resolve_target_player(target),
+                    ("self", 1) | ("opponent", 0) => Some(&gs.player2),
+                    ("self", _) | ("opponent", _) => Some(&gs.player1),
+                    _ => gs.try_resolve_target_player(target),
                 }
             } else {
-                gs.resolve_target_player(target)
+                gs.try_resolve_target_player(target)
+            };
+            let Some(player) = player else {
+                return Some(format!(
+                    "mandatory select target '{target}' unresolvable"
+                ));
             };
             let db = &gs.card_database;
             let filter = crate::ability::util::CardFilter::from_effect(effect);
@@ -541,7 +546,7 @@ impl super::TurnEngine {
             .is_some_and(|cost| Self::cost_has_hand_self_action(&cost.0));
         if loc == Zone::Hand && !hand_self_cost {
             let player = game_state.active_player_mut();
-            player.hand.cards.retain(|id| *id != card_id);
+            player.hand.retain_cards(|id| *id != card_id);
             player.waitroom.add_card(card_id);
         } else if loc == Zone::Hand {
             log::debug!("[HAND_ACTIVATION] card={} defer_self_cost=true", card_id);
@@ -980,14 +985,14 @@ impl super::TurnEngine {
                     // and put the original card in waitroom.
                     if let Some(selected_idx) = physical_idx {
                         if selected_idx < player.waitroom.cards.len() {
-                            let selected_card_id = player.waitroom.cards.remove(selected_idx);
+                            let selected_card_id = player.waitroom.remove_at(selected_idx);
                             // Remove the original card from live_card_zone if present
                             player
                                 .live_card_zone
                                 .cards
                                 .retain(|cid| *cid != replaced_card_id);
                             if returns_to_hand {
-                                player.hand.cards.push(replaced_card_id);
+                                player.hand.add_card(replaced_card_id);
                             } else {
                                 player.waitroom.add_card(replaced_card_id);
                             }
@@ -1000,7 +1005,7 @@ impl super::TurnEngine {
                     while !player.live_card_zone.cards.is_empty() {
                         player
                             .waitroom
-                            .add_card(player.live_card_zone.cards.remove(0));
+                            .add_card(player.live_card_zone.remove_at(0));
                     }
                 }
                 _ => {
@@ -1013,7 +1018,7 @@ impl super::TurnEngine {
                     while !player.live_card_zone.cards.is_empty() {
                         player
                             .waitroom
-                            .add_card(player.live_card_zone.cards.remove(0));
+                            .add_card(player.live_card_zone.remove_at(0));
                     }
                 }
             }
@@ -1029,7 +1034,7 @@ impl super::TurnEngine {
                     &mut game_state.player2
                 };
                 if placeable {
-                    player.success_live_card_zone.cards.push(cid);
+                    player.success_live_card_zone.add_card(cid);
                 } else {
                     log::debug!(
                         "[SUCCESS_REPLACEMENT] card={} cannot be placed in the success zone — waitroom",
@@ -1217,14 +1222,21 @@ impl super::TurnEngine {
         None
     }
 
-    /// Bounds-checked option pick with fallback. Shared by the
-    /// SelectHeartColor / SelectHeartType arms (both default heart00).
-    fn pick_heart_option(options: &[String], card_id: Option<i16>) -> String {
+    /// Bounds-checked option pick. Shared by the
+    /// SelectHeartColor / SelectHeartType arms. An answer that does
+    /// not name an offered option is an error (the SelectLiveSuccess
+    /// contract below) — it used to fall back to options[0] / the
+    /// literal "heart00", silently substituting a colour the player
+    /// never chose. A MISSING answer still defaults to index 0,
+    /// mirroring `answer_index`.
+    fn pick_heart_option(options: &[String], card_id: Option<i16>) -> Result<String, String> {
         let idx = card_id.and_then(|id| usize::try_from(id).ok()).unwrap_or(0);
-        options
-            .get(idx)
-            .cloned()
-            .unwrap_or_else(|| "heart00".to_string())
+        options.get(idx).cloned().ok_or_else(|| {
+            format!(
+                "heart option answer {idx} is out of range ({} option(s) offered)",
+                options.len()
+            )
+        })
     }
 
     /// Answer index, indices channel first, then card id, else 0. Shared by
@@ -1237,6 +1249,241 @@ impl super::TurnEngine {
             .unwrap_or(0)
     }
 
+    // Per-variant result builders (X4 verbatim extraction from
+    // `build_choice_result`'s match): one helper per Choice variant
+    // so the dispatch below reads as a table. Heart arms stay inline
+    // — they are already one-liners over the shared
+    // `pick_heart_option`.
+    fn build_choice_result_select_card(
+        card_id: Option<i16>,
+        card_indices: Option<smallvec::SmallVec<[usize; 2]>>,
+    ) -> Result<crate::ability::types::ChoiceResult, String> {
+        let indices = card_indices.unwrap_or_else(|| {
+            card_id
+                .and_then(|id| usize::try_from(id).ok())
+                .map(|id| smallvec::smallvec![id])
+                .unwrap_or_default()
+        });
+        Ok(crate::ability::types::ChoiceResult::CardSelected { indices })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build_choice_result_select_target(
+        target: &str,
+        options: Option<&Vec<String>>,
+        card_id: Option<i16>,
+        card_indices: Option<smallvec::SmallVec<[usize; 2]>>,
+        choice_card_no: Option<&ChoiceRoute>,
+    ) -> Result<crate::ability::types::ChoiceResult, String> {
+        log::debug!(
+            "[BCR] SelectTarget target={} card_id={:?} card_indices={:?} options={:?}",
+            target,
+            card_id,
+            card_indices,
+            options
+        );
+        let selected = match target {
+            t @ (crate::ability::types::PAY_SKIP_TARGET
+            | "pay_cost_all:discard_all"
+            | "primary|alternative") => {
+                Self::binary_target_result(t, card_id).unwrap_or_default()
+            }
+            "choice" | "choice_string" | "conditional_optional" => {
+                // card_id=None + card_indices absent/empty means skip
+                if card_id.is_none() && card_indices.as_deref().is_none_or(|v| v.is_empty())
+                {
+                    return Ok(crate::ability::types::ChoiceResult::Skip);
+                }
+                card_id
+                    .map(|id| id.to_string())
+                    .unwrap_or_else(|| "0".into())
+            }
+            _ => {
+                // For position_change:opponent choices, use card_id as option index
+                // to look up the actual option string instead of the raw index.
+                if choice_card_no
+                    == Some(&ChoiceRoute::Raw(
+                        "position_change:opponent:front".to_string(),
+                    ))
+                {
+                    if let Some(found) =
+                        Self::lookup_option_target(options, card_id, &None)
+                    {
+                        return Ok(crate::ability::types::ChoiceResult::TargetSelected {
+                            target: found,
+                        });
+                    }
+                }
+                // For position|destination choices, look up the option text in the
+                // options array by index.  The options array contains the actual
+                // position names (e.g. "left", "center", "right") that the handler
+                // expects, not raw numeric indices.
+                // double_baton_touch likewise: its handler parses the option
+                // text as an "area1,area2" pair and cannot read numeric ids.
+                // self_or_opponent likewise: its options are the two player
+                // names, not a zone.
+                //
+                // Indices channel (select_indices / web UI): map the
+                // first index through the option list. Before this arm
+                // existed, an indices-channel answer fell through and
+                // the raw number became the destination string ("0"),
+                // which matches no zone — the card was silently dropped
+                // (found by zone_change_gate_test riko_responds_only_to_own_side).
+                let target_needs_option_text = matches!(
+                    target,
+                    "position|destination" | "area_select" | "double_baton_touch" | "self_or_opponent"
+                );
+                if target_needs_option_text {
+                    if let Some(found) =
+                        Self::lookup_option_target(options, card_id, &card_indices)
+                    {
+                        return Ok(crate::ability::types::ChoiceResult::TargetSelected {
+                            target: found,
+                        });
+                    }
+                    // An EMPTY answer is a decline. This is deliberately narrower
+                    // than "no option was resolved": an out-of-range index
+                    // (`card_indices: Some([2])` against `options: ["center"]`) also
+                    // fails the lookup, but that is a malformed answer from a caller,
+                    // not a player declining, and the existing `None => "0"`
+                    // first-option fallback is a separate concern. Conflating them
+                    // changed accept-path behaviour, because
+                    // formation_change_test::stay_in_place_no_new_move answers its
+                    // third prompt with index 2 when only one destination is offered.
+                    //
+                    // An empty answer can only mean "declined" because a
+                    // non-skippable prompt with an empty answer is rejected upstream
+                    // ("non-skippable {kind} prompt requires a selection"), and
+                    // accepting always names an option.
+                    //
+                    // Before this, declining フォーメーションチェンジ fell through to
+                    // `None => "0".into()` and `handle_position_change_choice` maps
+                    // `"0" => "left"` — so declining SELECTED THE LEFT AREA. That is
+                    // card-destroying, not cosmetic: the plan was armed, advanced to
+                    // the next member, and `finalize_formation_change` dropped every
+                    // planned member whose destination was still empty, removing them
+                    // from the stage into no zone while `cards_moved_this_turn`
+                    // recorded them as moved.
+                    //
+                    // Routed as `TargetSelected { target: "skip" }` rather than
+                    // `ChoiceResult::Skip` on purpose: `handle_position_change_choice`
+                    // already has the correct decline branch (clear the formation
+                    // plan, drop the pending actions, resume), whereas
+                    // `handle_general_skip` does not clear the carried plan. The
+                    // other three option-text targets are left alone — their handlers
+                    // do not read "skip" (`handle_area_select` falls back to the first
+                    // option), so a blanket change would be wrong for them.
+                    let declined = card_id.is_none()
+                        && card_indices.as_deref().is_none_or(|v| v.is_empty());
+                    if target == "position|destination" && declined {
+                        return Ok(crate::ability::types::ChoiceResult::TargetSelected {
+                            target: "skip".to_string(),
+                        });
+                    }
+                }
+                match card_id {
+                    Some(-1) => "skip".to_string(),
+                    Some(id) => id.to_string(),
+                    None => "0".into(),
+                }
+            }
+        };
+        Ok(crate::ability::types::ChoiceResult::TargetSelected { target: selected })
+    }
+
+    fn build_choice_result_select_position(
+        position: &str,
+        card_id: Option<i16>,
+        card_indices: &Option<smallvec::SmallVec<[usize; 2]>>,
+    ) -> Result<crate::ability::types::ChoiceResult, String> {
+        // Two answer channels, each with its own encoding:
+        // generated ChoicePosition actions carry the GLOBAL
+        // slot (0=left, 1=center, 2=right) in card_id; the
+        // indices channel is an ORDINAL into the offered
+        // positions (`position` csv). Out-of-range on either
+        // channel is an error (C2), mirroring SelectLiveSuccess.
+        let pos = if let Some(&idx) = card_indices.as_deref().and_then(|v| v.first()) {
+            let offered: Vec<&str> = position.split(',').map(|a| a.trim()).collect();
+            let area = offered.get(idx).copied().ok_or_else(|| {
+                format!(
+                    "position answer {idx} is out of range ({} option(s) offered)",
+                    offered.len()
+                )
+            })?;
+            // Normalize to the canonical names the generated
+            // actions produce (game_setup.rs area mapping);
+            // unknown tokens pass through unchanged.
+            match area {
+                "left" | "left_side" | "左サイドエリア" => "left",
+                "center" | "センターエリア" => "center",
+                "right" | "right_side" | "右サイドエリア" => "right",
+                other => other,
+            }
+            .to_string()
+        } else if let Some(id) = card_id {
+            let idx = usize::try_from(id).map_err(|_| {
+                format!("position answer {id} is out of range (0=left, 1=center, 2=right)")
+            })?;
+            ["left", "center", "right"]
+                .get(idx)
+                .copied()
+                .ok_or_else(|| {
+                    format!(
+                        "position answer {idx} is out of range (0=left, 1=center, 2=right)"
+                    )
+                })?
+                .to_string()
+        } else {
+            return Err("position answer missing".to_string());
+        };
+        Ok(crate::ability::types::ChoiceResult::PositionSelected { position: pos })
+    }
+
+    fn build_choice_result_select_live_success(
+        options: &[crate::ability::types::LiveSuccessOption],
+        card_id: Option<i16>,
+        card_indices: &Option<smallvec::SmallVec<[usize; 2]>>,
+    ) -> Result<crate::ability::types::ChoiceResult, String> {
+        let idx = Self::answer_index(card_id, card_indices);
+        // `unwrap_or(0)` here used to mean "if the answer does not name an
+        // option, place whatever is at live-zone index 0" — a silent
+        // substitution that could hand the success zone a card the player
+        // never chose (and, before the picker filtered them, a prohibited
+        // one). An answer that does not name an offered option is an error.
+        let card_index = options
+            .get(idx)
+            .map(|o| o.card_index)
+            .ok_or_else(|| {
+                format!(
+                    "live success answer {idx} is out of range ({} option(s) offered)",
+                    options.len()
+                )
+            })?;
+        Ok(crate::ability::types::ChoiceResult::LiveSuccessSelected { card_index })
+    }
+
+    fn build_choice_result_select_auto_ability(
+        options: &[crate::ability::types::AutoAbilityOption],
+        card_id: Option<i16>,
+    ) -> Result<crate::ability::types::ChoiceResult, String> {
+        // NOTE: card_id only (no indices channel) — preserved as-is.
+        // Out-of-range is an error (C2): queue entry 0 need not be
+        // one of the offered options, let alone the chosen one.
+        let idx = card_id.and_then(|id| usize::try_from(id).ok()).unwrap_or(0);
+        let queue_idx = options
+            .get(idx)
+            .map(|o| o.queue_index)
+            .ok_or_else(|| {
+                format!(
+                    "auto-ability answer {idx} is out of range ({} option(s) offered)",
+                    options.len()
+                )
+            })?;
+        Ok(crate::ability::types::ChoiceResult::AutoAbilitySelected {
+            queue_index: queue_idx,
+        })
+    }
+
     fn build_choice_result(
         choice: &crate::ability::types::Choice,
         card_id: Option<i16>,
@@ -1245,189 +1492,67 @@ impl super::TurnEngine {
     ) -> Result<crate::ability::types::ChoiceResult, String> {
         match choice {
             crate::ability::types::Choice::SelectCard { .. } => {
-                let indices = card_indices.unwrap_or_else(|| {
-                    card_id
-                        .and_then(|id| usize::try_from(id).ok())
-                        .map(|id| smallvec::smallvec![id])
-                        .unwrap_or_default()
-                });
-                Ok(crate::ability::types::ChoiceResult::CardSelected { indices })
+                Self::build_choice_result_select_card(card_id, card_indices)
             }
             crate::ability::types::Choice::SelectTarget {
                 target, options, ..
-            } => {
-                log::debug!(
-                    "[BCR] SelectTarget target={} card_id={:?} card_indices={:?} options={:?}",
-                    target,
-                    card_id,
-                    card_indices,
-                    options
-                );
-                let selected = match target.as_str() {
-                    t @ (crate::ability::types::PAY_SKIP_TARGET
-                    | "pay_cost_all:discard_all"
-                    | "primary|alternative") => {
-                        Self::binary_target_result(t, card_id).unwrap_or_default()
-                    }
-                    "choice" | "choice_string" | "conditional_optional" => {
-                        // card_id=None + card_indices absent/empty means skip
-                        if card_id.is_none() && card_indices.as_deref().is_none_or(|v| v.is_empty())
-                        {
-                            return Ok(crate::ability::types::ChoiceResult::Skip);
-                        }
-                        card_id
-                            .map(|id| id.to_string())
-                            .unwrap_or_else(|| "0".into())
-                    }
-                    _ => {
-                        // For position_change:opponent choices, use card_id as option index
-                        // to look up the actual option string instead of the raw index.
-                        if choice_card_no
-                            == Some(&ChoiceRoute::Raw(
-                                "position_change:opponent:front".to_string(),
-                            ))
-                        {
-                            if let Some(found) =
-                                Self::lookup_option_target(options.as_ref(), card_id, &None)
-                            {
-                                return Ok(crate::ability::types::ChoiceResult::TargetSelected {
-                                    target: found,
-                                });
-                            }
-                        }
-                        // For position|destination choices, look up the option text in the
-                        // options array by index.  The options array contains the actual
-                        // position names (e.g. "left", "center", "right") that the handler
-                        // expects, not raw numeric indices.
-                        // double_baton_touch likewise: its handler parses the option
-                        // text as an "area1,area2" pair and cannot read numeric ids.
-                        // self_or_opponent likewise: its options are the two player
-                        // names, not a zone.
-                        //
-                        // Indices channel (select_indices / web UI): map the
-                        // first index through the option list. Before this arm
-                        // existed, an indices-channel answer fell through and
-                        // the raw number became the destination string ("0"),
-                        // which matches no zone — the card was silently dropped
-                        // (found by zone_change_gate_test riko_responds_only_to_own_side).
-                        let target_needs_option_text = matches!(
-                            target.as_str(),
-                            "position|destination" | "area_select" | "double_baton_touch" | "self_or_opponent"
-                        );
-                        if target_needs_option_text {
-                            if let Some(found) =
-                                Self::lookup_option_target(options.as_ref(), card_id, &card_indices)
-                            {
-                                return Ok(crate::ability::types::ChoiceResult::TargetSelected {
-                                    target: found,
-                                });
-                            }
-                            // An EMPTY answer is a decline. This is deliberately narrower
-                            // than "no option was resolved": an out-of-range index
-                            // (`card_indices: Some([2])` against `options: ["center"]`) also
-                            // fails the lookup, but that is a malformed answer from a caller,
-                            // not a player declining, and the existing `None => "0"`
-                            // first-option fallback is a separate concern. Conflating them
-                            // changed accept-path behaviour, because
-                            // formation_change_test::stay_in_place_no_new_move answers its
-                            // third prompt with index 2 when only one destination is offered.
-                            //
-                            // An empty answer can only mean "declined" because a
-                            // non-skippable prompt with an empty answer is rejected upstream
-                            // ("non-skippable {kind} prompt requires a selection"), and
-                            // accepting always names an option.
-                            //
-                            // Before this, declining フォーメーションチェンジ fell through to
-                            // `None => "0".into()` and `handle_position_change_choice` maps
-                            // `"0" => "left"` — so declining SELECTED THE LEFT AREA. That is
-                            // card-destroying, not cosmetic: the plan was armed, advanced to
-                            // the next member, and `finalize_formation_change` dropped every
-                            // planned member whose destination was still empty, removing them
-                            // from the stage into no zone while `cards_moved_this_turn`
-                            // recorded them as moved.
-                            //
-                            // Routed as `TargetSelected { target: "skip" }` rather than
-                            // `ChoiceResult::Skip` on purpose: `handle_position_change_choice`
-                            // already has the correct decline branch (clear the formation
-                            // plan, drop the pending actions, resume), whereas
-                            // `handle_general_skip` does not clear the carried plan. The
-                            // other three option-text targets are left alone — their handlers
-                            // do not read "skip" (`handle_area_select` falls back to the first
-                            // option), so a blanket change would be wrong for them.
-                            let declined = card_id.is_none()
-                                && card_indices.as_deref().is_none_or(|v| v.is_empty());
-                            if target == "position|destination" && declined {
-                                return Ok(crate::ability::types::ChoiceResult::TargetSelected {
-                                    target: "skip".to_string(),
-                                });
-                            }
-                        }
-                        match card_id {
-                            Some(-1) => "skip".to_string(),
-                            Some(id) => id.to_string(),
-                            None => "0".into(),
-                        }
-                    }
-                };
-                Ok(crate::ability::types::ChoiceResult::TargetSelected { target: selected })
-            }
-            crate::ability::types::Choice::SelectPosition { .. } => {
-                let pos = card_id
-                    .and_then(|id| usize::try_from(id).ok())
-                    .and_then(|idx| ["left", "center", "right"].get(idx).copied())
-                    .unwrap_or("center")
-                    .to_string();
-                Ok(crate::ability::types::ChoiceResult::PositionSelected { position: pos })
+            } => Self::build_choice_result_select_target(
+                target,
+                options.as_ref(),
+                card_id,
+                card_indices,
+                choice_card_no,
+            ),
+            crate::ability::types::Choice::SelectPosition { position, .. } => {
+                Self::build_choice_result_select_position(position, card_id, &card_indices)
             }
             crate::ability::types::Choice::SelectHeartColor {
                 count: _, options, ..
             } => Ok(crate::ability::types::ChoiceResult::HeartColorSelected {
-                colors: vec![Self::pick_heart_option(options, card_id)],
+                colors: vec![Self::pick_heart_option(options, card_id)?],
             }),
             crate::ability::types::Choice::SelectHeartType {
                 count: _, options, ..
             } => Ok(crate::ability::types::ChoiceResult::HeartTypeSelected {
-                types: vec![Self::pick_heart_option(options, card_id)],
+                types: vec![Self::pick_heart_option(options, card_id)?],
             }),
             crate::ability::types::Choice::SelectLiveSuccess { options, .. } => {
-                let idx = Self::answer_index(card_id, &card_indices);
-                // `unwrap_or(0)` here used to mean "if the answer does not name an
-                // option, place whatever is at live-zone index 0" — a silent
-                // substitution that could hand the success zone a card the player
-                // never chose (and, before the picker filtered them, a prohibited
-                // one). An answer that does not name an offered option is an error.
-                let card_index = options
-                    .get(idx)
-                    .map(|o| o.card_index)
-                    .ok_or_else(|| {
-                        format!(
-                            "live success answer {idx} is out of range ({} option(s) offered)",
-                            options.len()
-                        )
-                    })?;
-                Ok(crate::ability::types::ChoiceResult::LiveSuccessSelected { card_index })
+                Self::build_choice_result_select_live_success(options, card_id, &card_indices)
             }
             crate::ability::types::Choice::SelectAutoAbility { options, .. } => {
-                // NOTE: card_id only (no indices channel) — preserved as-is.
-                let idx = card_id.and_then(|id| usize::try_from(id).ok()).unwrap_or(0);
-                let queue_idx = options.get(idx).map(|o| o.queue_index).unwrap_or(0);
-                Ok(crate::ability::types::ChoiceResult::AutoAbilitySelected {
-                    queue_index: queue_idx,
-                })
+                Self::build_choice_result_select_auto_ability(options, card_id)
             }
         }
     }
 
     /// `entry_player_id.clone().unwrap_or_else(|| "p1")` appears at every
     /// completion site below. ONE fallback for "no entry, assume p1".
-    /// The completing entry's player, or player 1 when the snapshot
-    /// carries none. Borrows the snapshot's `String` instead of
-    /// cloning it — every consumer takes `&str`, and this ran once
-    /// per choice answer (a `String` clone per call, on top of the
-    /// capture clone, for a value that is always "p1"/"p2"/"player1"/
-    /// "player2").
-    fn entry_player_or_p1(entry_player_id: &Option<crate::core::player::PlayerId>) -> &str {
-        entry_player_id.as_deref().unwrap_or("p1")
+    /// Shared completion head (X4): finish the current entry and clear
+    /// per-batch tracking. The watcher-processing tails differ per
+    /// completion route (skipped / scanned / paid) and stay at their
+    /// call sites; `finish_paid_ability` guards completion on
+    /// `!has_pending_choice` and does not use this.
+    fn finish_entry_and_clear_tracking(game_state: &mut GameState) {
+        game_state.ability_queue.complete_current();
+        game_state.clear_effect_tracking();
+    }
+
+    /// The completing entry's player, resolved fail-closed (C7/X2):
+    /// the snapshot id must name a real seat in `game_state`.
+    /// `None` (no snapshot, empty dummy id, or unresolvable id) means
+    /// completion processing must SKIP its watcher scans — the old
+    /// helper substituted "p1", silently firing P1's watchers for a
+    /// P2 (or dummy-entry) completion and vice versa. Returns the
+    /// canonical stored id (owned; `PlayerId` clone is an Arc bump).
+    fn entry_player(
+        game_state: &GameState,
+        entry_player_id: &Option<crate::core::player::PlayerId>,
+    ) -> Option<crate::core::player::PlayerId> {
+        let raw = entry_player_id.as_deref()?;
+        if raw.is_empty() {
+            return None;
+        }
+        game_state.try_player_by_id(raw).map(|p| p.id.clone())
     }
 
     /// AutoAbility-choice fast path of `resume_queue_with_choice`: promote
@@ -1642,10 +1767,24 @@ impl super::TurnEngine {
             targets_opponent
         );
         if targets_opponent {
-            let opponent_id = game_state.opponent_id(&current);
-            log::debug!("[RWC_G1] SET choice_player_id={}", opponent_id);
-            if let Some(entry) = game_state.ability_queue.current_entry_mut() {
-                entry.choice_player_id = Some(opponent_id);
+            // Fail-closed: never set `choice_player_id` from an
+            // unresolvable activator id (the legacy `opponent_id`
+            // silently substituted player1): error-log and leave
+            // `choice_player_id` untouched so the choice cannot be
+            // routed to the wrong player.
+            match game_state.try_opponent_id(&current) {
+                Some(opponent_id) => {
+                    log::debug!("[RWC_G1] SET choice_player_id={}", opponent_id);
+                    if let Some(entry) = game_state.ability_queue.current_entry_mut() {
+                        entry.choice_player_id = Some(opponent_id);
+                    }
+                }
+                None => {
+                    log::error!(
+                        "[RWC_G1] unresolvable activator '{}' — refusing to set opponent choice_player_id (wrong-player guard)",
+                        current
+                    );
+                }
             }
         } else if self_targeted {
             log::debug!("[RWC_G1] RESET choice_player_id to activator={}", current);
@@ -1663,11 +1802,15 @@ impl super::TurnEngine {
         reason: SkipReason,
     ) {
         log::debug!("[RWC] completing skipped ability reason={:?}", reason);
-        game_state.ability_queue.complete_current();
-        game_state.clear_effect_tracking();
-        let player_id = Self::entry_player_or_p1(&common.entry_player_id);
+        Self::finish_entry_and_clear_tracking(game_state);
         game_state.set_just_completed(common.just_completed_key);
-        game_state.process_pending_auto_abilities(player_id);
+        match Self::entry_player(game_state, &common.entry_player_id) {
+            Some(player_id) => game_state.process_pending_auto_abilities(&player_id),
+            None => log::error!(
+                "[RWC] completing entry has no resolvable player (snapshot={:?}) — skipping pending-auto processing (wrong-player guard)",
+                common.entry_player_id
+            ),
+        }
         game_state.just_completed_ability_key = None;
         Self::clear_tracking_preserving_queued_triggers(game_state);
     }
@@ -1699,42 +1842,66 @@ impl super::TurnEngine {
         game_state.ability_queue.set_resolver(resolver);
         game_state.process_current_ability();
         if game_state.has_pending_choice() {
-            let player_id = game_state
+            // Fail-closed (C7/X2): no current entry / unresolvable id
+            // skips completed-key processing instead of defaulting to P1.
+            let current_pid = game_state
                 .ability_queue
                 .current_entry()
-                .map(|e| e.player_id.clone())
-                .unwrap_or_else(|| crate::core::player::PlayerId::p1().clone());
-            game_state.process_with_completed_key(common.just_completed_key, &player_id);
+                .map(|e| e.player_id.clone());
+            match Self::entry_player(game_state, &current_pid) {
+                Some(player_id) => {
+                    game_state.process_with_completed_key(common.just_completed_key, &player_id)
+                }
+                None => log::error!(
+                    "[RWC] reprocess: current entry has no resolvable player (snapshot={current_pid:?}) — skipping completed-key processing (wrong-player guard)"
+                ),
+            }
         } else {
             // Effect completed without sub-choice — process any newly
             // enqueued watcher abilities (e.g. each_time triggers).
-            let player_id = Self::entry_player_or_p1(&common.entry_player_id);
-            game_state.process_with_completed_key(common.just_completed_key, player_id);
+            match Self::entry_player(game_state, &common.entry_player_id) {
+                Some(player_id) => {
+                    game_state.process_with_completed_key(common.just_completed_key, &player_id)
+                }
+                None => log::error!(
+                    "[RWC] completing entry has no resolvable player (snapshot={:?}) — skipping completed-key processing (wrong-player guard)",
+                    common.entry_player_id
+                ),
+            }
         }
     }
 
     /// Shared completion tail: finish the entry, fire movement/event-based
     /// triggers (event bus scan), and resume. Used by `FinishPaid` and `CompleteIdle`.
     fn complete_and_scan(game_state: &mut GameState, common: &CompletionCommon) {
-        game_state.ability_queue.complete_current();
-        game_state.clear_effect_tracking();
-        let player_id = Self::entry_player_or_p1(&common.entry_player_id);
+        Self::finish_entry_and_clear_tracking(game_state);
+        // Fail-closed (C7/X2): an unresolvable completing player skips
+        // BOTH watcher scans below (logged) instead of firing P1's.
+        let player_id = Self::entry_player(game_state, &common.entry_player_id);
+        if player_id.is_none() {
+            log::error!(
+                "[RWC] completing entry has no resolvable player (snapshot={:?}) — skipping post-completion watcher scans (wrong-player guard)",
+                common.entry_player_id
+            );
+        }
         // Post-resolution event-bus scan for movement/event triggers.
         // Mirrors process_current_ability's post-resolution scan, which is
         // NOT called when a resolver completes via this path.
         // Must run AFTER complete_current() to match process_current_ability ordering.
-        if game_state.recently_moved_cards().is_some()
-            || game_state.last_energy_placed_by_effect()
-            || !game_state.recently_appeared_cards.is_empty()
-            || !game_state.pending_events.is_empty()
-        {
-            // Inline for batches of <= 4 cards, so no allocation in the common case.
-            let moved = game_state.recently_moved_cards().unwrap_or_default();
-            game_state.set_just_completed(common.just_completed_key);
-            game_state.trigger_auto_abilities_for_player_with_event(player_id, &moved);
-            game_state.just_completed_ability_key = None;
+        if let Some(player_id) = &player_id {
+            if game_state.recently_moved_cards().is_some()
+                || game_state.last_energy_placed_by_effect()
+                || !game_state.recently_appeared_cards.is_empty()
+                || !game_state.pending_events.is_empty()
+            {
+                // Inline for batches of <= 4 cards, so no allocation in the common case.
+                let moved = game_state.recently_moved_cards().unwrap_or_default();
+                game_state.set_just_completed(common.just_completed_key);
+                game_state.trigger_auto_abilities_for_player_with_event(player_id, &moved);
+                game_state.just_completed_ability_key = None;
+            }
+            game_state.process_with_completed_key(common.just_completed_key, player_id);
         }
-        game_state.process_with_completed_key(common.just_completed_key, player_id);
         Self::clear_tracking_preserving_queued_triggers(game_state);
     }
 
@@ -1777,20 +1944,32 @@ impl super::TurnEngine {
             }
         }
         // Post-resolution each_time for LiveStart/LiveSuccess
+        // (fail-closed on the completing player, C7/X2).
         if !noop_optional_skip {
-            let pid = Self::entry_player_or_p1(&common.entry_player_id);
-            if let Some(crate::game_state::AbilityTrigger::LiveStart) = trigger {
-                if let Some(cid) = card_id {
-                    game_state.trigger_each_time_for_member(pid, crate::triggers::LIVE_START, cid);
+            match Self::entry_player(game_state, &common.entry_player_id) {
+                Some(pid) => {
+                    if let Some(crate::game_state::AbilityTrigger::LiveStart) = trigger {
+                        if let Some(cid) = card_id {
+                            game_state.trigger_each_time_for_member(
+                                &pid,
+                                crate::triggers::LIVE_START,
+                                cid,
+                            );
+                        }
+                    } else if let Some(crate::game_state::AbilityTrigger::LiveSuccess) = trigger {
+                        if let Some(cid) = card_id {
+                            game_state.trigger_each_time_for_member(
+                                &pid,
+                                crate::triggers::LIVE_SUCCESS,
+                                cid,
+                            );
+                        }
+                    }
                 }
-            } else if let Some(crate::game_state::AbilityTrigger::LiveSuccess) = trigger {
-                if let Some(cid) = card_id {
-                    game_state.trigger_each_time_for_member(
-                        pid,
-                        crate::triggers::LIVE_SUCCESS,
-                        cid,
-                    );
-                }
+                None => log::error!(
+                    "[FINISH_PAID] completing entry has no resolvable player (snapshot={:?}) — skipping each_time triggers (wrong-player guard)",
+                    common.entry_player_id
+                ),
             }
         }
         // Don't complete if a pending choice (e.g. SelectPosition) was
@@ -2163,9 +2342,9 @@ impl super::TurnEngine {
         for &(i, card_id, is_energy) in invalids.iter().rev() {
             let player = game_state.seat_player_mut(seat);
             if i < player.live_card_zone.cards.len() {
-                player.live_card_zone.cards.remove(i);
+                player.live_card_zone.remove_at(i);
                 if is_energy {
-                    player.energy_deck.cards.push(card_id);
+                    player.energy_deck.add_card(card_id);
                     moved.push((card_id, "energy_deck"));
                 } else {
                     player.waitroom.add_card(card_id);
@@ -2204,7 +2383,7 @@ impl super::TurnEngine {
                 moved += 1;
                 for card_id in under_cards {
                     if card_db.is_energy_card(card_id) {
-                        player.energy_deck.cards.push(card_id);
+                        player.energy_deck.add_card(card_id);
                     } else {
                         player.waitroom.add_card(card_id);
                     }
@@ -2240,7 +2419,10 @@ impl super::TurnEngine {
         let mut moved = 0;
         for &i in invalid_indices.iter().rev() {
             if i < player.energy_zone.cards.len() {
-                let card_id = player.energy_zone.cards.remove(i);
+                let card_id = player
+                    .energy_zone
+                    .remove_at(i)
+                    .expect("energy_zone remove_at index in range");
                 player.waitroom.add_card(card_id);
                 moved += 1;
             }
@@ -2259,12 +2441,12 @@ impl super::TurnEngine {
         for area_idx in 0..3 {
             let top = player.stage.stage[area_idx];
             if top == -1 {
-                let under = core::mem::take(&mut player.stage.under_cards[area_idx]);
+                let under = player.stage.take_under(area_idx);
                 for cid in under {
                     if card_db.is_energy_card(cid) {
-                        player.energy_deck.cards.push(cid);
+                        player.energy_deck.add_card(cid);
                     } else {
-                        player.waitroom.cards.push(cid);
+                        player.waitroom.add_card(cid);
                     }
                     moved += 1;
                 }
@@ -2274,12 +2456,18 @@ impl super::TurnEngine {
     }
 
     pub(crate) fn check_invalid_resolution_zone(game_state: &mut GameState) {
-        let cards = core::mem::take(&mut game_state.resolution_zone.cards);
-        let owners = core::mem::take(&mut game_state.resolution_zone.owners);
+        let taken_zone = game_state.resolution_zone.take_zone();
+        let cards = taken_zone.cards;
+        let owners = taken_zone.owners;
         if cards.is_empty() {
             return;
         }
-        let active_seat = game_state.seat_index_by_id(&game_state.active_player().id);
+        // Active player is one of the two Player objects by construction.
+        let active_seat = if core::ptr::eq(game_state.active_player(), &game_state.player1) {
+            0u8
+        } else {
+            1u8
+        };
         for (index, card_id) in cards.into_iter().enumerate() {
             let owner = owners.get(index).copied().unwrap_or(active_seat);
             let player = if owner == 0 {
@@ -2295,7 +2483,7 @@ impl super::TurnEngine {
                 is_energy
             );
             if is_energy {
-                player.energy_deck.cards.push(card_id);
+                player.energy_deck.add_card(card_id);
             } else {
                 player.waitroom.add_card(card_id);
             }

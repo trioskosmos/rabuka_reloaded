@@ -93,10 +93,12 @@ one, because art is not a build input.
 | card art parity | a card in `cards.json` has no `.webp` |
 
 The provenance gate recompiles in-process rather than trusting
-`generation_manifest.json`, because that file is a **single slot shared by both
+`generation_manifest.json`: its top level is a **single slot shared by both
 compilers** — `compile_cards.py` and `compile_abilities.py` both write it, so after a
-full run it describes `abilities.json` and says nothing about the card blob. That is
-also why `refresh.py`'s step order is fixed rather than configurable.
+full run the top level describes whichever ran last (D130 keeps per-compiler
+sections under `compilers.abilities` / `compilers.cards`, which `refresh.py` and
+`build.rs` now read for the cards/abilities facts respectively). That is also why
+`refresh.py`'s step order is fixed rather than configurable.
 
 ---
 

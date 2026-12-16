@@ -14,6 +14,13 @@ their numbers are old — several are the only record of *why* a rule exists.
 | Working on tests | [TEST_AUDIT_PLAN.md](TEST_AUDIT_PLAN.md) (policy) + [TEST_AUDIT_BACKLOG.md](TEST_AUDIT_BACKLOG.md) (gaps/queue/history) and [engine/tests/WRITING_TESTS.md](../engine/tests/WRITING_TESTS.md) |
 | Working on card data or the parser pipeline | [ADDING_AN_EXPANSION.md](ADDING_AN_EXPANSION.md) and [cards/ABILITY_DOCUMENTATION.md](../cards/ABILITY_DOCUMENTATION.md) |
 | Engine performance measurements | [PERF_ENGINE_COMBINED.md](PERF_ENGINE_COMBINED.md) — the single current performance document |
+| Hot-path audit (allocator/choice-cost measurements) | [HOT_PATH_AUDIT.md](HOT_PATH_AUDIT.md) — still cited by TECH_DEBT D38/D70 |
+| Perf-review logging runbook | [PERF_REVIEW_LOGGING.md](PERF_REVIEW_LOGGING.md) |
+| Ability dials (env-gated bot/choice knobs) | [ABILITY_DIALS.md](ABILITY_DIALS.md) |
+| Parser pipeline history | [ABILITY_PIPELINE.md](ABILITY_PIPELINE.md) — historical (pre-parser-split); current structure is in cards/ability_extraction/ module docstrings |
+| Jidou event-bus design | [JIDOU_EVENT_BUS.md](JIDOU_EVENT_BUS.md) |
+| Trigger-gap worklist | [TRIGGER_GAP_WORKLIST.md](TRIGGER_GAP_WORKLIST.md) |
+| QA triage Q349–Q363 | [QA_TRIAGE_Q349_Q363.md](QA_TRIAGE_Q349_Q363.md) |
 | Bot solver design & active worklist | [MATH_SOLVER_DESIGN.md](MATH_SOLVER_DESIGN.md), [V15_GAP_WORKLIST.md](V15_GAP_WORKLIST.md), [BOT_STRATEGY.md](BOT_STRATEGY.md) |
 | Web multiplayer / deck sharing | [WEB_MULTIPLAYER_ARCHITECTURE.md](WEB_MULTIPLAYER_ARCHITECTURE.md), [QR_DECK_SHARING.md](QR_DECK_SHARING.md) |
 | Console ports | [3ds/VISUAL_DESIGN.md](3ds/VISUAL_DESIGN.md), `engine/PORTS.md`, `platforms/gba/output/GBA_PORT_NOTES.md` |

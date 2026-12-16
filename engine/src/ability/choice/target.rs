@@ -336,7 +336,9 @@ impl super::resolver::AbilityResolver {
             let card_db = gs.card_database.clone();
             let target = effect.target.as_deref().unwrap_or("self");
             let zone_prohibited = gs.zone_placement_prohibited(destination);
-            let player = gs.resolve_target_player_mut(target);
+            let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                return Err(format!("unresolvable target '{target}' — refusing draw (wrong-player guard)"));
+            };
             if count > 0 {
                 crate::ability::effects::draw_cards_for_player(
                     player,
@@ -418,16 +420,18 @@ impl super::resolver::AbilityResolver {
             })
             .collect();
         log::debug!("[ORDER_DONE] target={} cards={:?}", target, ordered);
-        let player = gs.resolve_target_player_mut(&target);
+        let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+            return Err(format!("unresolvable target '{target}' — refusing deck order placement (wrong-player guard)"));
+        };
         if to_bottom {
             // 「デッキの下に置く」: the player names the group top-to-bottom, so
             // `ordered[0]` sits closest to the cards above it — append in order.
             // (Reversing here would flip the group, which is the mirror of the bug
             // this branch exists to fix.)
-            player.main_deck.cards.extend(ordered.iter().copied());
+            player.main_deck.add_cards(ordered.iter().copied());
         } else {
             for &card_id in ordered.iter().rev() {
-                player.main_deck.cards.insert(0, card_id);
+                player.main_deck.add_to_top(card_id);
             }
         }
         log::debug!(

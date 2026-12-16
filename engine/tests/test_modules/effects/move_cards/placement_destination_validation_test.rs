@@ -13,7 +13,7 @@ fn unknown_destination_refuses_placement_to_waitroom() {
 
     let placed = place_card_in_zone_checked(
         &mut game.state,
-        "self",
+        "p1",
         card,
         "bogus_zone_xyz",
         None,
@@ -40,7 +40,7 @@ fn empty_destination_keeps_waitroom_convention() {
     let mut game = TestGame::new(db);
     let card = game.id("PL!-sd1-010-SD");
 
-    let placed = place_card_in_zone_checked(&mut game.state, "self", card, "", None, false, 1);
+    let placed = place_card_in_zone_checked(&mut game.state, "p1", card, "", None, false, 1);
     assert!(placed, "empty destination keeps the waitroom convention");
     assert!(
         game.state.player1.waitroom.cards.contains(&card),
@@ -61,7 +61,7 @@ fn same_area_full_stage_goes_to_waitroom_not_hand() {
     // Vacated slot supplied but occupied, and no empty slot anywhere.
     let placed = place_card_in_zone_checked(
         &mut game.state,
-        "self",
+        "p1",
         card,
         "same_area",
         Some(1),

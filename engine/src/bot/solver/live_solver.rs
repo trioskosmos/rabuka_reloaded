@@ -613,13 +613,13 @@ pub(crate) fn project_live_start_full_cached(
             let p = sim.seat_player_mut(me);
             for hi in remove_indices {
                 if hi < p.hand.cards.len() {
-                    p.hand.cards.remove(hi);
+                    p.hand.remove_at(hi);
                 }
             }
             for &cid in &live_ids {
-                let _ = p.live_card_zone.add_card(cid, db);
+                p.live_card_zone.add_card(cid);
             }
-            p.live_card_zone.face_up = true;
+            p.live_card_zone.set_face_up(true);
             // Rule 8.2.2/8.2.4: setting k cards (lives AND junk) draws k cards
             // immediately before Performance starts, keeping net hand size intact
             // and shrinking `main_deck.len()` by k for mid-yell refresh checks.

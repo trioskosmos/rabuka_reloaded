@@ -427,8 +427,13 @@ fn revealed_cards_filtered_by_player_ownership() {
     .build();
     game.state.ability_queue.pause_for_choice(choice);
 
-    // Set choice_player_id so generate_possible_actions resolves "self" to P1
+    // Declare the subject explicitly (A1 fail-closed): pause_for_choice on an
+    // idle queue synthesises a placeholder entry with an empty player_id,
+    // which shadows the activating-card fallback in resolve_master_id — so
+    // stamp the entry itself as P1 (p1_card is staged in P1's waitroom).
+    game.state.activating_card = Some(p1_card);
     if let Some(entry) = game.state.ability_queue.current_entry_mut() {
+        entry.player_id = "p1".into();
         entry.choice_player_id = Some("p1".into());
     }
 

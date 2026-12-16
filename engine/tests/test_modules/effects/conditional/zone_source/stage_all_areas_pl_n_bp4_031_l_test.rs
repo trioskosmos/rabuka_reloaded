@@ -75,7 +75,7 @@ fn gate_with(slots: [Option<&str>; 3]) -> bool {
         }
     }
     game.state.player1.stage.stage = stage;
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     ctx.evaluate_condition(&cond)
 }
 

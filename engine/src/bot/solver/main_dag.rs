@@ -579,6 +579,23 @@ pub fn evaluate_end_of_main_rooted(
     me: u8,
     db: &CardDatabase,
 ) -> f64 {
+    let (live_v, dev_v, hand_v) =
+        evaluate_end_of_main_rooted_parts(sim, root_deck, root_refreshed, me, db);
+    live_v + dev_v + hand_v
+}
+
+/// Parts-returning twin of [`evaluate_end_of_main_rooted`] (S1): the DAG
+/// records `(live_v, dev_v, hand_v)` at score time so
+/// `ranked_main_candidates` never re-evaluates leaves it already scored.
+/// Identical computation — the deck-swap branch evaluates the swapped sim,
+/// exactly as the total-only form did via `evaluate_end_of_main`.
+pub fn evaluate_end_of_main_rooted_parts(
+    sim: &mut GameState,
+    root_deck: &[i16],
+    root_refreshed: bool,
+    me: u8,
+    db: &CardDatabase,
+) -> (f64, f64, f64) {
     let _t = crate::timer::Timer::start("dag::leaf");
     let crossed_refresh = sim.seat_player(me).deck_refreshed_this_turn && !root_refreshed;
     if !crossed_refresh && sim.seat_player(me).main_deck.cards.len() < root_deck.len() {
@@ -586,11 +603,11 @@ pub fn evaluate_end_of_main_rooted(
             &mut sim.seat_player_mut(me).main_deck.cards,
             root_deck.to_vec().into(),
         );
-        let out = evaluate_end_of_main(sim, Some(root_deck), root_refreshed, me, db);
+        let out = evaluate_end_of_main_parts(sim, Some(root_deck), root_refreshed, me, db);
         sim.seat_player_mut(me).main_deck.cards = real;
         out
     } else {
-        evaluate_end_of_main(sim, Some(root_deck), root_refreshed, me, db)
+        evaluate_end_of_main_parts(sim, Some(root_deck), root_refreshed, me, db)
     }
 }
 
@@ -1177,35 +1194,60 @@ pub fn evaluate_end_of_main_parts(
     (live_v, dev_v, hand_v)
 }
 
-/// Distinct legal options for a pending Main-phase choice, keeping every field
-/// that changes the decision (modal choices carry `card_id=None`).
-fn dedup_choice_indices(actions: &[Action], cap: usize) -> Vec<usize> {
-    let mut seen: HashSet<(
-        u8, Option<i16>, Option<u8>, Option<usize>, Option<smallvec::SmallVec<[usize; 2]>>,
-        Option<usize>, Option<bool>, Option<bool>,
-    )> = HashSet::new();
-    let mut out = Vec::new();
+/// Decision-bearing action identity for candidate dedup (X5 canonical
+/// helper — `choice_eval`'s candidate loops route here too; previously
+/// each spelled this key and its own seen-set). Modal choices carry
+/// `card_id=None`, so every decision-bearing field is in the key.
+type DecisionActionKey = (
+    u8,
+    Option<i16>,
+    Option<u8>,
+    Option<usize>,
+    Option<smallvec::SmallVec<[usize; 2]>>,
+    Option<usize>,
+    Option<bool>,
+    Option<bool>,
+);
+
+fn decision_action_key(act: &Action) -> DecisionActionKey {
+    let p = act.parameters.as_ref();
+    (
+        crate::bot::encoding::action_type_index(&act.action_type),
+        p.and_then(|x| x.card_id),
+        p.and_then(|x| x.stage_area_index),
+        p.and_then(|x| x.card_index),
+        p.and_then(|x| x.card_indices.as_ref())
+            .map(|v| v.iter().copied().collect::<smallvec::SmallVec<[usize; 2]>>()),
+        p.and_then(|x| x.ability_index),
+        act.selected,
+        p.and_then(|x| x.use_baton_touch),
+    )
+}
+
+/// First-occurrence indices of distinct actions under
+/// `decision_action_key`, capped at `cap`. Inline SmallVec scan:
+/// candidate sets are ≤12 by construction at every call site.
+pub(crate) fn dedup_action_indices_capped(actions: &[Action], cap: usize) -> Vec<usize> {
+    let mut seen: smallvec::SmallVec<[DecisionActionKey; 12]> = smallvec::SmallVec::new();
+    let mut out = Vec::with_capacity(actions.len().min(cap));
     for (idx, act) in actions.iter().enumerate() {
-        let p = act.parameters.as_ref();
-        let key = (
-            crate::bot::encoding::action_type_index(&act.action_type),
-            p.and_then(|x| x.card_id),
-            p.and_then(|x| x.stage_area_index),
-            p.and_then(|x| x.card_index),
-            p.and_then(|x| x.card_indices.as_ref())
-                .map(|v| v.iter().copied().collect::<smallvec::SmallVec<[usize; 2]>>()),
-            p.and_then(|x| x.ability_index),
-            act.selected,
-            p.and_then(|x| x.use_baton_touch),
-        );
-        if seen.insert(key) {
-            out.push(idx);
-            if out.len() >= cap {
-                break;
-            }
+        let key = decision_action_key(act);
+        if seen.contains(&key) {
+            continue;
+        }
+        seen.push(key);
+        out.push(idx);
+        if out.len() >= cap {
+            break;
         }
     }
     out
+}
+
+/// Distinct legal options for a pending Main-phase choice, keeping every
+/// field that changes the decision (modal choices carry `card_id=None`).
+fn dedup_choice_indices(actions: &[Action], cap: usize) -> Vec<usize> {
+    dedup_action_indices_capped(actions, cap)
 }
 
 /// Cheap ordering score for Pass 2/3 follow-ups. `V15_FOLLOWUP_ORDER=1`
@@ -1255,18 +1297,10 @@ pub fn ranked_main_candidates(
     let _rng = RngGuard::new();
     let db = &gs.card_database;
     let fair_root = make_fair_search_root(gs, me);
-    let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
-    let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
-    let world = run_dag_world(&fair_root, actions, me, db, true);
-    let mut out: Vec<(usize, f64, f64, f64, f64)> = world
-        .root_best
-        .into_iter()
-        .map(|(idx, total, st)| {
-            let (lv, dv, hv) =
-                evaluate_end_of_main_parts(&st, Some(&root_deck), root_refreshed, me, db);
-            (idx, total, lv, dv, hv)
-        })
-        .collect();
+    // S1: scalars are recorded at score time — no tracked states, no
+    // post-hoc leaf re-evaluation per root candidate.
+    let world = run_dag_world(&fair_root, actions, me, db, false);
+    let mut out = world.root_scores;
     out.sort_by(|a, b| b.1.total_cmp(&a.1));
     out
 }
@@ -1307,16 +1341,17 @@ pub fn ranked_main_candidates_with_feats(
     let _rng = RngGuard::new();
     let db = &gs.card_database;
     let fair_root = make_fair_search_root(gs, me);
-    let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
-    let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
+    // States still tracked (feature extraction reads the board), but
+    // the parts come from the score-time record (S1) — `root_scores`
+    // and `root_best` share first-recorded order, so zipping aligns.
     let world = run_dag_world(&fair_root, actions, me, db, true);
     let mut out: Vec<(usize, f64, [f32; super::pair_residual::FEAT_DIM])> = world
-        .root_best
+        .root_scores
         .into_iter()
-        .map(|(idx, total, st)| {
-            let (lv, dv, hv) =
-                evaluate_end_of_main_parts(&st, Some(&root_deck), root_refreshed, me, db);
-            let feat = super::pair_residual::extract_features(&st, me, db, lv, dv, hv);
+        .zip(world.root_best.iter())
+        .map(|((idx, total, lv, dv, hv), (best_idx, _, st))| {
+            debug_assert_eq!(idx, *best_idx, "root_scores/root_best order diverged");
+            let feat = super::pair_residual::extract_features(st, me, db, lv, dv, hv);
             (idx, total, feat)
         })
         .collect();
@@ -1560,14 +1595,18 @@ fn deduplicate_main_actions(actions: &[Action]) -> Vec<usize> {
     // already keeps these fields; make root dedup consistent under this arm.
     static FULL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *FULL.get_or_init(|| variant::env_flag("V15_DEDUP_BATON")) {
-        let mut full_seen: HashSet<(
-            u8,
-            Option<i16>,
-            Option<u8>,
-            Option<usize>,
-            Option<bool>,
-            Option<usize>,
-        )> = HashSet::with_capacity(actions.len());
+        // Linear SmallVec scan (≤48 actions): cheaper than hashing +
+        // allocating a HashSet per DAG expansion/root call.
+        let mut full_seen: smallvec::SmallVec<
+            [(
+                u8,
+                Option<i16>,
+                Option<u8>,
+                Option<usize>,
+                Option<bool>,
+                Option<usize>,
+            ); 16],
+        > = smallvec::SmallVec::new();
         let mut full_keep: Vec<usize> = Vec::with_capacity(actions.len());
         for (idx, act) in actions.iter().enumerate() {
             let p = act.parameters.as_ref();
@@ -1579,14 +1618,18 @@ fn deduplicate_main_actions(actions: &[Action]) -> Vec<usize> {
                 p.and_then(|x| x.use_baton_touch),
                 p.and_then(|x| x.card_index),
             );
-            if full_seen.insert(key) {
-                full_keep.push(idx);
+            if full_seen.contains(&key) {
+                continue;
             }
+            full_seen.push(key);
+            full_keep.push(idx);
         }
         return full_keep;
     }
-    let mut seen: HashSet<(u8, Option<i16>, Option<u8>, Option<usize>)> =
-        HashSet::with_capacity(actions.len());
+    // Linear SmallVec scan (≤48 actions) instead of a fresh HashSet
+    // allocation + hashing per DAG expansion/root call.
+    let mut seen: smallvec::SmallVec<[(u8, Option<i16>, Option<u8>, Option<usize>); 16]> =
+        smallvec::SmallVec::new();
     let mut keep: Vec<usize> = Vec::with_capacity(actions.len());
     for (idx, act) in actions.iter().enumerate() {
         let p = act.parameters.as_ref();
@@ -1596,9 +1639,10 @@ fn deduplicate_main_actions(actions: &[Action]) -> Vec<usize> {
             p.and_then(|x| x.stage_area_index),
             p.and_then(|x| x.ability_index),
         );
-        if !seen.insert(key) {
+        if seen.contains(&key) {
             continue;
         }
+        seen.push(key);
         keep.push(idx);
     }
     keep
@@ -1622,7 +1666,7 @@ fn collapse_empty_slot_actions(
         return keep;
     }
     let center_empty = stage[1] < 0;
-    let mut seen_empty_card: HashSet<i16> = HashSet::with_capacity(8);
+    let mut seen_empty_card: smallvec::SmallVec<[i16; 8]> = smallvec::SmallVec::new();
     let mut filtered = Vec::with_capacity(keep.len());
     for idx in keep {
         let act = &actions[idx];
@@ -1642,9 +1686,10 @@ fn collapse_empty_slot_actions(
                         if center_empty && s_idx != 1 {
                             continue;
                         }
-                        if !seen_empty_card.insert(cid) {
+                        if seen_empty_card.contains(&cid) {
                             continue;
                         }
+                        seen_empty_card.push(cid);
                     }
                 }
             }
@@ -2084,8 +2129,15 @@ fn choose_main_action_with(
 /// One fair-permutation world's 3-pass Main DAG.
 struct DagWorld {
     /// Best end-of-Main `(root_action_idx, value, state)` reached under each
-    /// distinct root action, in first-recorded order.
+    /// distinct root action, in first-recorded order. Populated only when
+    /// the caller requested tracked states.
     root_best: Vec<(usize, f64, GameState)>,
+    /// `(root_action_idx, total, live_v, dev_v, hand_v)` per distinct root,
+    /// best total per root, first-recorded order — recorded
+    /// UNCONDITIONALLY at score time (S1), so scalar consumers never pay
+    /// for state clones or a second leaf evaluation. `total` may exceed
+    /// the parts sum only under `V15_RECOVER_LIVE` (bonus is total-only).
+    root_scores: Vec<(usize, f64, f64, f64, f64)>,
     /// `v15`'s pick: first strictly-better (`> +1e-6`) root in exploration order.
     best_root_idx: usize,
 }
@@ -2161,7 +2213,27 @@ fn run_dag_world_inner(
     } else {
         Vec::new()
     };
-    let record_root = |rb: &mut Vec<(usize, f64, GameState)>, r: usize, v: f64, s: &GameState| {
+    // Scalars recorded unconditionally (S1); states cloned only when
+    // tracking was requested. Both vecs share first-recorded order and
+    // the strictly-greater update rule, so positions stay aligned.
+    // The Pass entry's parts are `root_parts` (first root evaluation) —
+    // under `V15_MATCHPOINT` its total is the second, centred call,
+    // matching what the old post-hoc re-evaluation reported.
+    let mut root_scores: Vec<(usize, f64, f64, f64, f64)> =
+        vec![(best_root_idx, best_root_val, root_parts.0, root_parts.1, root_parts.2)];
+    let record_root = |rb: &mut Vec<(usize, f64, GameState)>,
+                       scores: &mut Vec<(usize, f64, f64, f64, f64)>,
+                       r: usize,
+                       v: f64,
+                       parts: (f64, f64, f64),
+                       s: &GameState| {
+        if let Some(entry) = scores.iter_mut().find(|(idx, _, _, _, _)| *idx == r) {
+            if v > entry.1 {
+                *entry = (r, v, parts.0, parts.1, parts.2);
+            }
+        } else {
+            scores.push((r, v, parts.0, parts.1, parts.2));
+        }
         if !track_root_states {
             return;
         }
@@ -2230,10 +2302,11 @@ fn run_dag_world_inner(
                 let _t = crate::timer::Timer::start("dag::state_key");
                 state_key(&child, me, db)
             };
-            let mut val = {
+            let parts = {
                 let _t = crate::timer::Timer::start("dag::p1_leaf");
-                evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db)
+                evaluate_end_of_main_rooted_parts(&mut child, &root_deck, root_refreshed, me, db)
             };
+            let mut val = parts.0 + parts.1 + parts.2;
             // `V15_RECOVER_LIVE=1` (default OFF): the sacrifice-to-recover 起動
             // family (pb2-035, pb2-016, PR-026, sd1-009, bp8-017, …) is offered
             // ~200 times across the BP08 audits and taken only ~20. The leaf
@@ -2269,7 +2342,7 @@ fn run_dag_world_inner(
                 }
             }
             let is_new = explicitly_branched || visited.insert(c_key);
-            record_root(&mut root_best, r_idx, val, &child);
+            record_root(&mut root_best, &mut root_scores, r_idx, val, parts, &child);
             if val > best_root_val + 1e-6 {
                 best_root_val = val;
                 best_root_idx = r_idx;
@@ -2351,8 +2424,10 @@ fn run_dag_world_inner(
             if !visited.insert(n_key) {
                 continue;
             }
-            let val = evaluate_end_of_main_rooted(&mut next_state, &root_deck, root_refreshed, me, db);
-            record_root(&mut root_best, r_idx, val, &next_state);
+            let parts =
+                evaluate_end_of_main_rooted_parts(&mut next_state, &root_deck, root_refreshed, me, db);
+            let val = parts.0 + parts.1 + parts.2;
+            record_root(&mut root_best, &mut root_scores, r_idx, val, parts, &next_state);
             if val > best_root_val + 1e-6 {
                 best_root_val = val;
                 best_root_idx = r_idx;
@@ -2399,8 +2474,10 @@ fn run_dag_world_inner(
             if !visited.insert(n_key) {
                 continue;
             }
-            let val = evaluate_end_of_main_rooted(&mut next_state, &root_deck, root_refreshed, me, db);
-            record_root(&mut root_best, r_idx, val, &next_state);
+            let parts =
+                evaluate_end_of_main_rooted_parts(&mut next_state, &root_deck, root_refreshed, me, db);
+            let val = parts.0 + parts.1 + parts.2;
+            record_root(&mut root_best, &mut root_scores, r_idx, val, parts, &next_state);
             if val > best_root_val + 1e-6 {
                 best_root_val = val;
                 best_root_idx = r_idx;
@@ -2411,6 +2488,7 @@ fn run_dag_world_inner(
     ROOT_DEV.with(|r| *r.borrow_mut() = None);
     DagWorld {
         root_best,
+        root_scores,
         best_root_idx,
     }
 }
@@ -2558,6 +2636,101 @@ fn apply_lookahead(
     best_root_idx
 }
 
+/// S3 Milestone 1 gate: journaled in-place execution for
+/// `choose_main_action_fast`'s root loop replaces one pooled clone per
+/// root with checkpoint/rollback on a single owned state. Opt-in only
+/// (`RABUKA_AB_FAST_JOURNAL` set; `sim_bench --ab fast_journal`
+/// toggles it in-process via `runtime_flags`) until the interleaved
+/// A/B proves bit-identical games and a speed delta beyond noise.
+fn fast_journal_enabled() -> bool {
+    #[cfg(not(feature = "no_std"))]
+    {
+        crate::core::runtime_flags::ab_flag("fast_journal")
+            && std::env::var("RABUKA_AB_FAST_JOURNAL").is_ok()
+    }
+    #[cfg(feature = "no_std")]
+    {
+        false
+    }
+}
+
+/// Journaled twin of `choose_main_action_fast`'s root loop (S3
+/// Milestone 1): one owned `take_pooled_sim` state (the identical
+/// starting value the pooled path clones per root), checkpointed
+/// once; each root executes in place after a rollback to the mark.
+/// The RNG stream is never rewound — the pooled path advances one
+/// shared stream across roots in the same order, so draws stay
+/// bit-identical. A movement-log refusal (turn-crossing branch,
+/// D142 precondition) resyncs wholesale from `gs` and re-marks.
+#[allow(clippy::too_many_arguments)]
+fn fast_root_loop_journaled(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+    db: &CardDatabase,
+    root_keep: &[usize],
+    fast_nosim: bool,
+    rich_leaf: bool,
+    fast_res: bool,
+    best_idx: &mut usize,
+    best_val: &mut f64,
+) {
+    let mut owned = take_pooled_sim(gs);
+    let mut undo = super::journal::GameStateUndo::new();
+    let mut mark = {
+        let _t = crate::timer::Timer::start("fast_journal::checkpoint");
+        undo.checkpoint_all(&mut owned)
+    };
+    for &r_idx in root_keep {
+        if actions[r_idx].action_type == ActionType::Pass {
+            continue;
+        }
+        let rolled = {
+            let _t = crate::timer::Timer::start("fast_journal::rollback");
+            undo.rollback_all(&mut owned, mark)
+        };
+        if !rolled {
+            owned = take_pooled_sim(gs);
+            let _t = crate::timer::Timer::start("fast_journal::checkpoint");
+            mark = undo.checkpoint_all(&mut owned);
+        }
+        let _t = crate::timer::Timer::start("fast_main::journal_exec");
+        if crate::bin_common::execute_and_settle(&mut owned, &actions[r_idx]).is_err() {
+            continue;
+        }
+        settle_main_clone_fast(&mut owned, me);
+        let val = {
+            let _t = crate::timer::Timer::start("fast_main::eval");
+            let lv = if fast_nosim {
+                live_solver::evaluate_live_phase_value_fast_nosim(&owned, me, db)
+            } else {
+                live_solver::evaluate_live_phase_value_fast(&owned, me, db)
+            };
+            let bv = if rich_leaf {
+                rich_fast_board_score(&owned, me, db)
+            } else {
+                cheap_next_board_score(&owned, me, db)
+            };
+            let pr = if fast_res {
+                super::pair_residual::eval_pair_residual(&owned, me, db, lv, bv, 0.0)
+            } else {
+                0.0
+            };
+            bv + lv + pr
+        };
+        if val > *best_val + 1e-6 {
+            *best_val = val;
+            *best_idx = r_idx;
+        }
+    }
+    // End per-op recorders before the owned state returns to the pool
+    // (thread-local mods/zone recorders must not leak into the next branch).
+    crate::zones::end_zone_op_journal();
+    owned.mods.end_op_journal();
+    owned.ability_queue.end_op_journal();
+    recycle_sim(owned);
+}
+
 /// Fast 1-pass Main-phase action selector for inner rollout steps inside `v12`
 /// PIMC (Pass 1 only, no Pass 2/3, no 2-turn lookahead, fast board+1-live eval).
 pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Action {
@@ -2580,7 +2753,7 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
     let root_keep: Vec<usize> = if fast_empty_dedup {
         let stage = gs.seat_player(me).stage.stage;
         let center_empty = stage[1] < 0;
-        let mut seen_empty_card: HashSet<i16> = HashSet::with_capacity(8);
+        let mut seen_empty_card: smallvec::SmallVec<[i16; 8]> = smallvec::SmallVec::new();
         let mut filtered = Vec::with_capacity(root_keep_raw.len());
         for &idx in &root_keep_raw {
             let act = &actions[idx];
@@ -2600,9 +2773,10 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
                             if center_empty && s_idx != 1 {
                                 continue;
                             }
-                            if !seen_empty_card.insert(cid) {
+                            if seen_empty_card.contains(&cid) {
                                 continue;
                             }
+                            seen_empty_card.push(cid);
                         }
                     }
                 }
@@ -2640,13 +2814,32 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
             0.0
         };
 
+    if fast_journal_enabled() {
+        fast_root_loop_journaled(
+            gs,
+            actions,
+            me,
+            db,
+            &root_keep,
+            fast_nosim,
+            rich_leaf,
+            fast_res,
+            &mut best_idx,
+            &mut best_val,
+        );
+        return actions[best_idx].clone();
+    }
+
     for &r_idx in &root_keep {
         if actions[r_idx].action_type == ActionType::Pass {
             continue;
         }
         let child = {
             let _t = crate::timer::Timer::start("fast_main::clone_exec");
-            let mut c = take_pooled_sim(gs);
+            let mut c = {
+                let _tt = crate::timer::Timer::start("fast_main::pooled_take");
+                take_pooled_sim(gs)
+            };
             if crate::bin_common::execute_and_settle(&mut c, &actions[r_idx]).is_err() {
                 recycle_sim(c);
                 continue;

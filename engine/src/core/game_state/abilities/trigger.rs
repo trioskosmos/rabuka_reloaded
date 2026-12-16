@@ -286,7 +286,9 @@ impl GameState {
             // docs/JIDOU_COMBINATION_WORK.md §6.
             trigger_appeared_cards: self.recently_appeared_cards.clone(),
             triggering_member_id,
-            snapshot_movements: SmallVec::new(),
+            // Movement snapshot captured here too (A8/D104): the three
+            // enqueue callers previously overwrote this after building.
+            snapshot_movements: self.batch_movements.clone(),
             choice_effect_text: None,
             choice_repeats_remaining: 0,
             condition_cache: SmallVec::new(),
@@ -298,6 +300,15 @@ impl GameState {
         cids: impl IntoIterator<Item = i16>,
     ) -> Vec<(i16, usize)> {
         let mut ids = Vec::new();
+        self.collect_constant_ids_for_into(cids, &mut ids);
+        ids
+    }
+
+    fn collect_constant_ids_for_into(
+        &self,
+        cids: impl IntoIterator<Item = i16>,
+        ids: &mut Vec<(i16, usize)>,
+    ) {
         for cid in cids {
             if let Some(card) = self.card_database.get_card(cid) {
                 for (idx, ar) in card.abilities.iter().enumerate() {
@@ -350,7 +361,6 @@ impl GameState {
                 }
             }
         }
-        ids
     }
 
     /// Like collect_constant_stage_effect_ids but for hand cards.
@@ -362,6 +372,26 @@ impl GameState {
                 .iter()
                 .chain(self.player2.hand.cards.iter())
                 .copied(),
+        )
+    }
+
+    /// `collect_constant_hand_effect_ids` into a caller-owned buffer
+    /// (the recalculate_constants commit path ping-pongs a scratch Vec
+    /// the same way it does for stage entries, instead of allocating
+    /// per pass). The buffer is appended to, not cleared — callers
+    /// own the lifecycle, mirroring `collect_reusable_constant_*`.
+    pub(crate) fn collect_constant_hand_effect_ids_into(
+        &self,
+        out: &mut Vec<(i16, usize)>,
+    ) {
+        self.collect_constant_ids_for_into(
+            self.player1
+                .hand
+                .cards
+                .iter()
+                .chain(self.player2.hand.cards.iter())
+                .copied(),
+            out,
         )
     }
 
@@ -687,10 +717,9 @@ impl GameState {
                     moved_card_id,
                     self.movement_event_counter,
                 );
-                if self.mods.opp_cause_fired_keys.contains(&ekey) {
+                if !self.mods.record_opp_cause_fired(ekey) {
                     continue;
                 }
-                self.mods.opp_cause_fired_keys.push(ekey);
                 // Also claim the plain batch key so empty-batch rescan passes
                 // (which bypass movement gating for composites) cannot
                 // re-fire this watcher after the hook already did.
@@ -842,11 +871,7 @@ pub fn trigger_auto_ability(
             "queue+ {} card={} trigger={:?}",
             ability_id, entry.card_no, entry.trigger_type
         ));
-        // Snapshot batch_movements and energy flags at enqueue time so the
-        // "moves" and energy conditions can check what triggered the ability
-        // even after clear_effect_tracking clears the global lists.
-        let mut entry = entry;
-        entry.snapshot_movements = self.batch_movements.clone();
+        // snapshot_movements is captured in build_ability_queue_entry (A8/D104).
         if crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed) {
             log::debug!(
                 "[ABILITY_QUEUE] enqueue owner={} card={} id={:?} ability={} trigger={:?}",
@@ -908,8 +933,6 @@ pub fn trigger_auto_ability(
                 triggering_member_id,
             },
         );
-        let mut entry = entry;
-        entry.snapshot_movements = self.batch_movements.clone();
         if *trigger_type == AbilityTrigger::LiveSuccess {
             let ability_index = crate::ability::types::GAINED_ABILITY_INDEX_BASE + gidx;
             self.record_live_success_fire((cid.u32_count() << 16) | ability_index.u32_count());
@@ -982,8 +1005,6 @@ pub fn trigger_auto_ability_by_index(
                             triggering_member_id,
                         },
                     );
-                    let mut entry = entry;
-                    entry.snapshot_movements = self.batch_movements.clone();
                     if crate::ability::debug::ABILITY_DEBUG
                         .load(core::sync::atomic::Ordering::Relaxed)
                     {

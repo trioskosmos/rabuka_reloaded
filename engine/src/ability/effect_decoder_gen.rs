@@ -97,6 +97,7 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "anaphora" => { ek.anaphora = bc.read_arc_str_value(); Some(true) }
             "answers" => { ek.answers = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
             "any_number" => { ek.any_number = bc.read_bool_value(); Some(true) }
+            "baton_discount_bonus" => { ek.baton_discount_bonus = bc.read_u8_value(); Some(true) }
             "baton_touch_trigger" => { ek.baton_touch_trigger = bc.read_bool_value(); Some(true) }
             "blade_limit" => { ek.blade_limit = bc.read_u8_value(); Some(true) }
             "blade_limit_from_activating_member" => { ek.blade_limit_from_activating_member = bc.read_bool_value(); Some(true) }
@@ -271,6 +272,7 @@ pub(crate) struct EffectFilterLocals {
     pub anaphora: Option<ArcStr>,
     pub answers: Option<Vec<String>>,
     pub any_number: Option<bool>,
+    pub baton_discount_bonus: Option<u8>,
     pub baton_touch_trigger: Option<bool>,
     pub blade_limit: Option<u8>,
     pub blade_limit_from_activating_member: Option<bool>,
@@ -561,6 +563,7 @@ fn build_filter(ek: &EffectFilterLocals) -> Option<Box<EffectFilter>> {
         count: ek.count,
         exclude_by_name_source: ek.exclude_by_name_source.clone(),
         baton_touch_trigger: ek.baton_touch_trigger,
+        baton_discount_bonus: ek.baton_discount_bonus,
         resource_on_select: ek.resource_on_select.clone(),
         resource: ek.resource.clone(),
         heart_colors_from_selected_card: ek.heart_colors_from_selected_card,

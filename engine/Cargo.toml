@@ -5,8 +5,9 @@ edition = "2021"
 
 # Release builds previously took 86-126s after ANY edit to the lib, while the
 # tests themselves run in 0.20s - i.e. 99.8% of a `cargo test --release` was
-# compilation. Measured on this crate: 5.29 MB across 162 files, opt-level 3,
-# no incremental cache, so every edit was a clean full rebuild.
+# compilation. Measured on this crate at the time: 5.29 MB across 162 files,
+# opt-level 3, no incremental cache, so every edit was a clean full rebuild.
+# (Re-measured 2026-12-16: 7.88 MB across 226 files in engine/src.)
 #
 # `incremental = true` is the fix and it costs a few percent of runtime, not
 # correctness. It matters because arena measurements want release speed while
@@ -180,6 +181,9 @@ neural = ["dep:matrixmultiply"]
 # (a static array indexed by slot, or a Cell<FreeLists> with no Box). Until
 # then this stays off and is only enabled deliberately for A/B measurement.
 fast_alloc = []
+# Archived diagnostic bins (X9): preserved tools that no CI/docs lane
+# builds by default. Opt in with --features bot-archive to build them.
+bot-archive = []
 # Generic no_std flag  Eused in cfg gates so ports don't touch engine source
 no_std = []
 # PSP target: no_std + alloc mode for mipsel-sony-psp
@@ -310,16 +314,6 @@ name = "ppo_collect"
 path = "src/bin/ppo_collect.rs"
 test = false
 
-[[bin]]
-name = "test_hang"
-path = "src/bin/test_hang.rs"
-test = false
-
-[[bin]]
-name = "trace_game"
-path = "src/bin/trace_game.rs"
-test = false
-
 # Dev/debug tools  Edeclared explicitly with test = false so bare `cargo test`
 # doesn't build and run each one as an empty test harness.
 [[bin]]
@@ -335,16 +329,6 @@ test = false
 [[bin]]
 name = "calibrate"
 path = "src/bin/calibrate.rs"
-test = false
-
-[[bin]]
-name = "diag_stall"
-path = "src/bin/diag_stall.rs"
-test = false
-
-[[bin]]
-name = "hunt_loop"
-path = "src/bin/hunt_loop.rs"
 test = false
 
 # These two were previously auto-discovered from src/bin/  Ewithout explicit
@@ -385,11 +369,6 @@ path = "src/bin/live_calibrate.rs"
 test = false
 
 [[bin]]
-name = "move_stats"
-path = "src/bin/move_stats.rs"
-test = false
-
-[[bin]]
 name = "ppo_learn"
 path = "src/bin/ppo_learn.rs"
 test = false
@@ -413,3 +392,12 @@ test = false
 name = "regret_miner"
 path = "src/bin/regret_miner.rs"
 test = false
+
+# turn_tree (87 KB turn-tree analysis dump): zero CI/docs references,
+# preserved behind bot-archive (X9) instead of deleted — opt in with
+# `cargo run --features bot-archive --bin turn_tree`.
+[[bin]]
+name = "turn_tree"
+path = "src/bin/turn_tree.rs"
+test = false
+required-features = ["bot-archive"]

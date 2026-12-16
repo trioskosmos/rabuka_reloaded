@@ -119,6 +119,31 @@ impl<'a> MoveSourceContext<'a> {
 }
 
 
+/// Outcome of the take phase (X8): either the move is complete
+/// (an early `Ok(())` in the original inline flow — or-card-type
+/// prompt raised, no empty slot, deck-order prompt raised) or the
+/// taken cards plus every value placement/finalize consume.
+pub(crate) enum TakePhase<'a> {
+    Done,
+    Ready(TakenCards<'a>),
+}
+
+/// Cards picked from the source plus the routing values the place +
+/// finalize phases need (X8 verbatim extraction from
+/// `execute_move_cards`).
+pub(crate) struct TakenCards<'a> {
+    pub taken: Vec<i16>,
+    pub moved_cards: Vec<i16>,
+    pub source: &'a str,
+    pub destination: &'static str,
+    pub tgt: Option<&'a str>,
+    pub use_p2: bool,
+    pub vacated_stage_area: Option<u8>,
+    pub is_max: bool,
+    pub count: usize,
+    pub card_db: crate::Arc<CardDatabase>,
+}
+
 impl AbilityResolver {
     /// Parse the 1-based deck position from the effect into a 0-based index.
     /// Unifies the two copy-pasted `PositionInfo` parses (spawn context + placement).
@@ -393,7 +418,7 @@ impl AbilityResolver {
                     &mut gs.player1
                 };
                 let clamped = pos.min(player.main_deck.cards.len());
-                player.main_deck.cards.insert(clamped, card_id);
+                player.main_deck.insert_at(clamped, card_id);
                 log_move_result(player, card_db, card_id, source, destination);
             } else if destination == "deck_top_or_bottom" {
                 // Multi-card batch: park it so the answer handler places
@@ -463,33 +488,17 @@ impl AbilityResolver {
         Ok(false)
     }
 
-    pub fn execute_move_cards(
+    /// Take phase of `execute_move_cards` (X8 verbatim extraction):
+    /// parameter/filter resolution, or-card-types, the vacated/baton
+    /// prelude, source picking, the optional/armed movement
+    /// bookkeeping, the deck-order prompt and distinct dedupe.
+    /// Early `Ok(())` exits of the original inline flow become
+    /// `TakePhase::Done`; errors propagate unchanged.
+    fn take_move_cards<'a>(
         &mut self,
         gs: &mut GameState,
-        effect: &AbilityEffect,
-    ) -> Result<(), String> {
-        // Both-players moves ("both", or legacy multiple-target "deck")
-        // go through the dedicated both path (opponent first, then self).
-        if effect.target.as_deref() == Some("both")
-            || (effect.multiple_targets_any().unwrap_or(false)
-                && effect.target.as_deref() == Some("deck"))
-        {
-            return self.execute_move_cards_both(gs, effect);
-        }
-        // A lone target:"deck" is the shuffle leg's zone word leaking into
-        // the player field (parser fold); the printed shape is always the
-        // ACTIVATING player's own zones (「自分の控え室…デッキの下に置く」).
-        // Resolve it as "self" with a warn instead of resolve_target_player's
-        // player1 default, which moved the WRONG seat's waitroom whenever
-        // seat 2 played the card.
-        if effect.target.as_deref() == Some("deck") {
-            log::warn!(
-                "[MOVE_TARGET] move_cards target 'deck' (zone leak) — resolving as self"
-            );
-            let mut eff = effect.clone();
-            eff.target = Some("self".into());
-            return self.execute_move_cards(gs, &eff);
-        }
+        effect: &'a AbilityEffect,
+    ) -> Result<TakePhase<'a>, String> {
         let count = if let Some(c) = effect.count {
             c as usize
         } else if let Some(dc) = effect.dynamic_count_any() {
@@ -506,7 +515,7 @@ impl AbilityResolver {
         // Handle or_card_types: let the player pick which type to search for
         let (card_type_owned, or_resolved) = self.resolve_or_card_type(gs, effect)?;
         if !or_resolved {
-            return Ok(());
+            return Ok(TakePhase::Done);
         }
         let card_type_filter: Option<&str> = card_type_owned.as_deref();
         let tgt: Option<&str> = effect.target.as_deref();
@@ -517,6 +526,11 @@ impl AbilityResolver {
         let card_db = gs.card_database.clone();
         let activating_card_id = gs.activating_card;
         let mut vacated_stage_area = gs.last_vacated_stage_area;
+        let Some(log_player) = gs.try_resolve_target_player("self") else {
+            return Err(
+                "unresolvable target 'self' — refusing (wrong-player guard)".to_string(),
+            );
+        };
         log::debug!(
             "[MOVE_EFFECT_READ] activating={:?} dest={:?} source={:?} last_vacated={:?} \
              stage={:?}",
@@ -524,7 +538,7 @@ impl AbilityResolver {
             effect.destination,
             effect.source,
             vacated_stage_area,
-            gs.resolve_target_player("self").stage.stage
+            log_player.stage.stage
         );
 
         // Character name filter from the effect
@@ -567,7 +581,11 @@ impl AbilityResolver {
                 .and_then(|condition| condition.get_baton_touch_trigger())
                 .unwrap_or(false)
         {
-            let player = gs.resolve_target_player(target);
+            let Some(player) = gs.try_resolve_target_player(target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
             gs.baton_touch_arriving_card_id
                 .and_then(|arriving| player.stage.stage.iter().position(|&id| id == arriving))
                 .map(|area| area.u8_count())
@@ -643,10 +661,14 @@ impl AbilityResolver {
         // For empty_area / stage destinations: skip selection prompt entirely
         // if the target has no empty slots (card text says "メンバーのいないエリアに").
         if Zone::from_str(destination) == Some(Zone::EmptyArea) {
-            let player = gs.resolve_target_player(target);
+            let Some(player) = gs.try_resolve_target_player(target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
             let has_empty_slot = (0..3).any(|i| player.stage.stage[i] == -1);
             if !has_empty_slot {
-                return Ok(());
+                return Ok(TakePhase::Done);
             }
         }
 
@@ -711,7 +733,7 @@ impl AbilityResolver {
             destination,
             &mut moved_cards,
         ) {
-            return Ok(());
+            return Ok(TakePhase::Done);
         }
 
 // Apply distinct card name filter if specified
@@ -724,6 +746,67 @@ if util::distinct_should_dedupe(distinct) {
     }
 }
 
+        Ok(TakePhase::Ready(TakenCards {
+            taken,
+            moved_cards,
+            source,
+            destination,
+            tgt,
+            use_p2,
+            vacated_stage_area,
+            is_max,
+            count,
+            card_db,
+        }))
+    }
+
+    pub fn execute_move_cards(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+    ) -> Result<(), String> {
+        // Both-players moves ("both", or legacy multiple-target "deck")
+        // go through the dedicated both path (opponent first, then self).
+        if effect.target.as_deref() == Some("both")
+            || (effect.multiple_targets_any().unwrap_or(false)
+                && effect.target.as_deref() == Some("deck"))
+        {
+            return self.execute_move_cards_both(gs, effect);
+        }
+        // A lone target:"deck" is the shuffle leg's zone word leaking into
+        // the player field (parser fold); the printed shape is always the
+        // ACTIVATING player's own zones (「自分の控え室…デッキの下に置く」).
+        // Resolve it as "self" with a warn instead of resolve_target_player's
+        // player1 default, which moved the WRONG seat's waitroom whenever
+        // seat 2 played the card.
+        if effect.target.as_deref() == Some("deck") {
+            log::warn!(
+                "[MOVE_TARGET] move_cards target 'deck' (zone leak) — resolving as self"
+            );
+            let mut eff = effect.clone();
+            eff.target = Some("self".into());
+            return self.execute_move_cards(gs, &eff);
+        }
+        // Take phase extracted (X8): params, filters, vacated/baton
+        // prelude, source picking, deck-order prompt and distinct
+        // dedupe all run in `take_move_cards`; placement + finalize
+        // stay here.
+        let taken_phase = self.take_move_cards(gs, effect)?;
+        let TakenCards {
+            taken,
+            mut moved_cards,
+            source,
+            destination,
+            tgt,
+            use_p2,
+            vacated_stage_area,
+            is_max,
+            count,
+            card_db,
+        } = match taken_phase {
+            TakePhase::Done => return Ok(()),
+            TakePhase::Ready(t) => t,
+        };
         // --- STEP 3: Place cards in destination ---
         let deck_pos = Self::parse_effect_deck_pos(effect);
 
@@ -795,8 +878,25 @@ if util::distinct_should_dedupe(distinct) {
                     // seat 1 for a seat-2 activator granted player1 phantom
                     // active energy while the placed card counted as waited
                     // (PL!-bp5-005-P/R, the corpus's one active-placement).
-                    let p = gs.resolve_target_player_mut(target.unwrap_or("self"));
-                    p.energy_zone.active_energy_count += moved_cards.len().u8_count();
+                    let finalize_target = target.unwrap_or("self");
+                    let Some(p) = gs.try_resolve_target_player_mut(finalize_target) else {
+                        return;
+                    };
+                    // Positional promotion (D129): the placement arm appended
+                    // the placed card(s) PAST the active boundary (waited),
+                    // so bumping the count alone promoted previously waited
+                    // cards into the active prefix instead of the placed
+                    // ones. Move the placed cards across the boundary by
+                    // index — the zone's own batch primitive. A placed id
+                    // not found in the zone (refused placement) promotes
+                    // nothing and does not inflate the count.
+                    let indices: Vec<usize> = moved_cards
+                        .iter()
+                        .filter_map(|cid| {
+                            p.energy_zone.cards.iter().position(|&c| c == *cid)
+                        })
+                        .collect();
+                    p.energy_zone.set_indices_active(&indices);
                 }
             }
         }
@@ -860,7 +960,10 @@ if util::distinct_should_dedupe(distinct) {
     /// This is the single canonical function for debut processing — every
     /// code path that places a card on stage must call this.
     pub(crate) fn fire_debut_side_effects(&self, gs: &mut GameState, card_id: i16, target: &str) {
-        let player_id = gs.resolve_target_player(target).id.clone();
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return;
+        };
+        let player_id = player.id.clone();
 
         let source = self.in_flight.spawn_context.source.unwrap_or("");
         gs.record_card_appearance(card_id, source);
@@ -1000,7 +1103,11 @@ if util::distinct_should_dedupe(distinct) {
     ) -> Result<(), String> {
         let target_count: u8 = effect.target_count_any().unwrap_or(0);
         let target = effect.target_name();
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         let current_count = player.hand.cards.len();
         if current_count <= target_count as usize {
             return Ok(());

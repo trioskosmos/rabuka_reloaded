@@ -76,7 +76,8 @@ fn gate_with(own: &[&str]) -> bool {
         *slot = game.id(c);
     }
     game.state.player1.stage.stage = slots;
-    let ctx = ConditionContext::new(&game.state);
+    // A1: declare the evaluating subject (was: implicit P1 default).
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     ctx.evaluate_condition(&cond)
 }
 
@@ -143,7 +144,7 @@ fn two_prints_of_the_same_character_are_not_distinct() {
     let cond = gate(&game);
     game.state.player1.stage.stage[0] = a;
     game.state.player1.stage.stage[1] = b;
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(
         !ctx.evaluate_condition(&cond),
         "名前の異なる — two copies of one character are not two distinct names"

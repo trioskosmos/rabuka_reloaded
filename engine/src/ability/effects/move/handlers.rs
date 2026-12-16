@@ -3,7 +3,6 @@ use super::super::super::resolver::AbilityResolver;
 use super::super::super::types::{Choice, ExecutionContext, LookAndSelectStep};
 use super::super::super::util;
 use crate::card::{AbilityEffect, CardDatabase, Operator, PlacementOrder};
-use crate::core::constants::CountCast;
 use crate::game_state::GameState;
 use crate::HashMap;
 use super::placement::log_move_result;
@@ -192,7 +191,7 @@ impl AbilityResolver {
                                 if player.stage.stage[idx] != -1 {
                                     player.waitroom.add_card(player.stage.stage[idx]);
                                 }
-                                player.stage.stage[idx] = card_id;
+                                player.stage.set_slot(idx, card_id);
                                 if should_lock {
                                     // Rule 9.6.2.1.2.1: Track card deployed from non-stage.
                                     player.track_deployment(card_id);
@@ -223,10 +222,14 @@ impl AbilityResolver {
 
                 let pos_idx = super::util::stage_position_index(position);
 
-                let player = gs.resolve_target_player_mut(&target);
+                let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                    return Err(format!(
+                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                    ));
+                };
                 let mut placed = match pos_idx {
                     Some(idx) if idx < 3 && player.stage.stage[idx] == -1 => {
-                        player.stage.stage[idx] = card_id;
+                        player.stage.set_slot(idx, card_id);
                         if should_lock {
                             // Rule 9.6.2.1.2.1: Track card deployed from non-stage.
                             player.track_deployment(card_id);
@@ -240,7 +243,7 @@ impl AbilityResolver {
                     if let Some(idx) = pos_idx {
                         if idx < 3 && player.stage.stage[idx] != -1 {
                             player.waitroom.add_card(player.stage.stage[idx]);
-                            player.stage.stage[idx] = card_id;
+                            player.stage.set_slot(idx, card_id);
                             if should_lock {
                                 // Rule 9.6.2.1.2.1: Track card deployed from non-stage.
                                 player.track_deployment(card_id);
@@ -262,7 +265,12 @@ impl AbilityResolver {
                     gs.set_orientation(card_id, "wait");
                 }
                 log::debug!("[DEPLOY_POSITION] target={} position={} placed={} next=debut_side_effects", target, position, placed);
-                log_move_result(gs.resolve_target_player(&target), &gs.card_database, card_id, source_zone, "stage");
+                let Some(log_player) = gs.try_resolve_target_player(&target) else {
+                    return Err(format!(
+                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                    ));
+                };
+                log_move_result(log_player, &gs.card_database, card_id, source_zone, "stage");
                 self.fire_debut_side_effects(gs, card_id, &target);
             }
             _ => {}
@@ -396,8 +404,13 @@ pub fn execute_selected_cards_from_zone(
         };
 
         // Filter indices to only include cards that match required filters.
+        let Some(target_player) = gs.try_resolve_target_player(&target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         let filtered_indices: Vec<usize> =
-            filter.retain_valid(gs.resolve_target_player(&target), zone, indices);
+            filter.retain_valid(target_player, zone, indices);
 
         let zone_enum = Zone::from_str(zone);
         let dest = destination.unwrap_or(if zone_enum == Some(Zone::Discard) {
@@ -427,7 +440,11 @@ pub fn execute_selected_cards_from_zone(
                 order_indices.sort_unstable_by(|a, b| b.cmp(a));
             }
             let order_card_ids = {
-                let player = gs.resolve_target_player(&target);
+                let Some(player) = gs.try_resolve_target_player(&target) else {
+                    return Err(format!(
+                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                    ));
+                };
                 util::resolve_indices_to_ids(player, zone, &order_indices)
             };
             let mut order_moved = Vec::new();
@@ -440,7 +457,11 @@ pub fn execute_selected_cards_from_zone(
                 &mut order_moved,
             ) {
                 let removed = {
-                    let player = gs.resolve_target_player_mut(&target);
+                    let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                        return Err(format!(
+                            "unresolvable target '{target}' — refusing (wrong-player guard)"
+                        ));
+                    };
                     util::zone_remove_at_indices(player, zone, &filtered_indices)
                 };
                 gs.on_cards_left_zones(&removed);
@@ -455,7 +476,11 @@ pub fn execute_selected_cards_from_zone(
             | Some(Zone::Deck)
             | Some(Zone::LiveCardZone) => {
                 if Zone::from_str(dest) == Some(Zone::Stage) {
-                    let player = gs.resolve_target_player(&target);
+                    let Some(player) = gs.try_resolve_target_player(&target) else {
+                        return Err(format!(
+                            "unresolvable target '{target}' — refusing (wrong-player guard)"
+                        ));
+                    };
                     if player.stage.stage.iter().all(|&id| id != -1) {
                         log::debug!("[STAGE_PLACEMENT] stage is full, cannot place cards");
                         return Ok(());
@@ -471,7 +496,11 @@ pub fn execute_selected_cards_from_zone(
                 let sum_operator = cost_total_operator;
                 if zone_enum == Some(Zone::Discard) {
                     if let Some(limit) = sum_limit {
-                        let player = gs.resolve_target_player(&target);
+                        let Some(player) = gs.try_resolve_target_player(&target) else {
+                            return Err(format!(
+                                "unresolvable target '{target}' — refusing (wrong-player guard)"
+                            ));
+                        };
                         let op = sum_operator.unwrap_or("<=");
                         let card_ids =
                             util::resolve_indices_to_ids(player, zone, &filtered_indices);
@@ -497,7 +526,11 @@ pub fn execute_selected_cards_from_zone(
                 }
 
                 let card_ids = {
-                    let player = gs.resolve_target_player(&target);
+                    let Some(player) = gs.try_resolve_target_player(&target) else {
+                        return Err(format!(
+                            "unresolvable target '{target}' — refusing (wrong-player guard)"
+                        ));
+                    };
                     util::resolve_indices_to_ids(player, zone, &filtered_indices)
                 };
 
@@ -531,16 +564,24 @@ pub fn execute_selected_cards_from_zone(
                             .map(|p| if p > 0 { p - 1 } else { 0 });
                         for &cid in &card_ids {
                             if let Some(pos) = deck_pos {
-                                let player = gs.resolve_target_player_mut(&target);
+                                let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                                    return Err(format!(
+                                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                                    ));
+                                };
                                 let clamped = (pos as usize).min(player.main_deck.cards.len());
-                                player.main_deck.cards.insert(clamped, cid);
+                                player.main_deck.insert_at(clamped, cid);
                             } else {
                                 util::place_card_in_zone_checked(
                                     gs, &target, cid, dest, None, false, 1,
                                 );
                             }
                         }
-                        let player = gs.resolve_target_player_mut(&target);
+                        let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                            return Err(format!(
+                                "unresolvable target '{target}' — refusing (wrong-player guard)"
+                            ));
+                        };
                         util::zone_remove_at_indices(player, zone, &filtered_indices);
                         for &cid in &card_ids {
                             log_move_result(player, &card_db, cid, zone, dest);
@@ -601,7 +642,11 @@ pub fn execute_selected_cards_from_zone(
                         let (_, member_under, energy_under) =
                             util::move_cards(gs, &target, &card_ids, zone, dest, None, &card_db);
                         {
-                            let player = gs.resolve_target_player(&target);
+                            let Some(player) = gs.try_resolve_target_player(&target) else {
+                                return Err(format!(
+                                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                                ));
+                            };
                             for &cid in &card_ids {
                                 log_move_result(player, &card_db, cid, zone, dest);
                             }
@@ -615,7 +660,12 @@ pub fn execute_selected_cards_from_zone(
                         // record the under-card placements here
                         // so the 「…控え室に置かれたとき」
                         // watchers fire.
-                        let owner_id = gs.resolve_target_player(&target).id.clone();
+                        let Some(owner_player) = gs.try_resolve_target_player(&target) else {
+                            return Err(format!(
+                                "unresolvable target '{target}' — refusing (wrong-player guard)"
+                            ));
+                        };
+                        let owner_id = owner_player.id.clone();
                         gs.record_under_card_recycling(
                             owner_id.as_str(),
                             &member_under,
@@ -629,12 +679,15 @@ pub fn execute_selected_cards_from_zone(
                     && (Zone::from_str(dest) == Some(Zone::Discard)
                         || Zone::from_str(dest) == Some(Zone::Waitroom))
                 {
-                    gs.mods.last_cost_discard_count = moved.len().u8_count();
-                    gs.mods.last_cost_moved_card_ids = moved.clone().into();
+                    gs.mods.record_last_cost_discards(&moved);
                 }
             }
             Some(Zone::Stage) => {
-                let player = gs.resolve_target_player_mut(&target);
+                let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                    return Err(format!(
+                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                    ));
+                };
                 for &idx in &filtered_indices {
                     if idx < 3 && player.stage.stage[idx] != -1 {
                         self.selection.cards.push(player.stage.stage[idx]);
@@ -952,8 +1005,13 @@ pub fn execute_selected_cards_from_zone(
         // `place_card_in_zone`'s `vacated_stage_area` is exactly the target
         // slot index for an `under_member` destination.
         let under_member_host = if destination == Zone::UnderMember.to_str() {
+            let Some(host_player) = gs.try_resolve_target_player(&target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
             gs.activating_card.and_then(|c| {
-                gs.resolve_target_player(&target)
+                host_player
                     .stage
                     .stage
                     .iter()
@@ -962,7 +1020,11 @@ pub fn execute_selected_cards_from_zone(
         } else {
             None
         };
-        let player = gs.resolve_target_player_mut(&target);
+        let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         // 「デッキの上からN番目に置く」— numeric deck position insert
         // (PositionInfo position "4" = 4th from the TOP = index N-1).
         // The effect context is gone at answer time, so also honor the
@@ -979,7 +1041,7 @@ pub fn execute_selected_cards_from_zone(
         if let Some(n) = numeric_deck_pos {
             for &card_id in &selected_cards {
                 let idx = (n - 1).min(player.main_deck.cards.len());
-                player.main_deck.cards.insert(idx, card_id);
+                player.main_deck.insert_at(idx, card_id);
                 log::debug!(
                     "[LA_DECK_POS] inserted card {} at index {} ({}th from top)",
                     card_id, idx, n
@@ -1207,16 +1269,26 @@ pub fn execute_selected_cards_from_zone(
         destination: Option<String>,
         validate_card: &mut impl FnMut(i16) -> bool,
     ) -> Result<(), String> {
+        let Some(log_player) = gs.try_resolve_target_player("self") else {
+            return Err(
+                "unresolvable target 'self' — refusing (wrong-player guard)".to_string(),
+            );
+        };
         log::debug!(
             "[ENERGY_SEL] indices={:?} count={} dst={:?} zone_now={:?}",
             indices,
             count,
             destination,
-            gs.resolve_target_player("self").energy_zone.cards
+            log_player.energy_zone.cards
         );
         if let Some(ref dst) = destination {
             let cids: Vec<i16> = {
-                let player = gs.resolve_target_player_mut("self");
+                let Some(player) = gs.try_resolve_target_player_mut("self") else {
+                    return Err(
+                        "unresolvable target 'self' — refusing (wrong-player guard)"
+                            .to_string(),
+                    );
+                };
                 let mut removed = Vec::new();
                 // High→low so earlier removals don't shift later indices.
                 // remove_at adjusts the counter only for actually-active
@@ -1294,15 +1366,20 @@ pub fn execute_selected_cards_from_zone(
             self.place_energy_under_distinct_members(gs, cids);
             return;
         }
+        let Some(self_player) = gs.try_resolve_target_player("self") else {
+            return;
+        };
         let activating_pos =
-            gs.activating_card.and_then(|c| gs.resolve_target_player("self").stage.stage.iter().position(|&id| id == c));
-        let player = gs.resolve_target_player_mut("self");
+            gs.activating_card.and_then(|c| self_player.stage.stage.iter().position(|&id| id == c));
+        let Some(player) = gs.try_resolve_target_player_mut("self") else {
+            return;
+        };
         let target_index = if let Some(idx) = activating_pos {
             if player.stage.stage[idx] != -1 {
                 idx
             } else {
                 for &card in cids {
-                    player.energy_deck.cards.push(card);
+                    player.energy_deck.add_card(card);
                 }
                 return;
             }
@@ -1321,13 +1398,13 @@ pub fn execute_selected_cards_from_zone(
             2
         } else {
             for &card in cids {
-                player.energy_deck.cards.push(card);
+                player.energy_deck.add_card(card);
             }
             return;
         };
         if player.stage.stage[target_index] == -1 {
             for &card in cids {
-                player.energy_deck.cards.push(card);
+                player.energy_deck.add_card(card);
             }
             return;
         }
@@ -1382,7 +1459,9 @@ pub fn execute_selected_cards_from_zone(
             .and_then(|e| e.group_names_any())
             .map(|g| g.iter().map(|x| x.to_string()).collect())
             .unwrap_or_default();
-        let self_stage = gs.resolve_target_player("self");
+        let Some(self_stage) = gs.try_resolve_target_player("self") else {
+            return;
+        };
         let this_idx = gs
             .activating_card
             .and_then(|c| self_stage.stage.stage.iter().position(|&id| id == c));
@@ -1399,7 +1478,9 @@ pub fn execute_selected_cards_from_zone(
                     }))
         });
         let hosts = [this_idx, other_idx];
-        let player = gs.resolve_target_player_mut("self");
+        let Some(player) = gs.try_resolve_target_player_mut("self") else {
+            return;
+        };
         for (n, &card) in cids.iter().enumerate() {
             // 「それぞれ1枚まで」 is an upper bound PER HOST, so host n takes at
             // most one card. There is deliberately NO fallback to the first
@@ -1415,7 +1496,7 @@ pub fn execute_selected_cards_from_zone(
                     let area = util::pos_to_area(i);
                     player.stage.place_under_card(area, card);
                 }
-                None => player.energy_deck.cards.push(card),
+                None => player.energy_deck.add_card(card),
             }
         }
         let cause_pid = gs
@@ -1446,7 +1527,11 @@ pub fn execute_selected_cards_from_zone(
         indices: &[usize],
         _count: usize,
     ) -> Result<(), String> {
-        let player = gs.resolve_target_player_mut("self");
+        let Some(player) = gs.try_resolve_target_player_mut("self") else {
+            return Err(
+                "unresolvable target 'self' — refusing (wrong-player guard)".to_string(),
+            );
+        };
         // Snapshot the selected ids BEFORE rebuilding (positions shift).
         let to_mark: Vec<i16> = indices
             .iter()

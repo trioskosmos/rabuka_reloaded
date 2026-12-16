@@ -26,7 +26,10 @@ impl AbilityResolver {
     pub(crate) fn execute_re_yell(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
         let lose_blade_hearts = effect.lose_blade_hearts_any().unwrap_or(false);
         let target = effect.target_name();
-        let performer_id = gs.resolve_target_player(target).id.to_string();
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return;
+        };
+        let performer_id = player.id.to_string();
         log::debug!(
             target: "rabuka_engine::ability::effects::misc",
             "[RE_YELL] performer={} lose_blade_hearts={}",
@@ -121,19 +124,29 @@ impl AbilityResolver {
             effect.count_or(1)
         };
 
-        let is_replace = match effect.operation_any() {
-            Some("replace") => true,
-            Some("add") => false,
+        // Typed operation (X14): the former `Some("replace")` arm was
+        // already dead — both decode paths map spellings through
+        // `parse_operation`, which has no "replace" variant (unknown
+        // spellings decode to None), so operation_any() could never
+        // yield "replace". Its fall-through (`_ => re_yell_occurred`)
+        // is preserved exactly.
+        let is_replace = match effect.operation_typed() {
+            Some(crate::card::Operation::Add) => false,
             _ => gs.re_yell_occurred,
         };
 
         let target = effect.target_name();
-        let performer_id = gs.resolve_target_player(target).id.to_string();
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return;
+        };
+        let performer_id = player.id.to_string();
         let card_db = gs.card_database.clone();
         let bm = gs.mods.blade_modifiers.clone();
         let om = gs.mods.orientation_modifiers.clone();
         let override_color = {
-            let performer = gs.resolve_target_player(target);
+            let Some(performer) = gs.try_resolve_target_player(target) else {
+                return;
+            };
             crate::turn::live::blade_type_override_for_stage(
                 &performer.stage.stage,
                 &gs.mods.blade_type_modifiers,
@@ -143,8 +156,10 @@ impl AbilityResolver {
 
         // Determine total cards to reveal from deck.
         let cards_to_reveal: usize = if is_replace {
-            let base_blades = gs
-                .resolve_target_player(target)
+            let Some(performer) = gs.try_resolve_target_player(target) else {
+                return;
+            };
+            let base_blades = performer
                 .stage
                 .total_blades(&card_db, &bm, &om, false);
             let per_yell = gs.effective_cheer_checks_required(&performer_id, base_blades);
@@ -156,7 +171,9 @@ impl AbilityResolver {
         let mut all_drawn: Vec<i16> = Vec::with_capacity(cards_to_reveal);
         let mut refreshed_cards: Vec<i16> = Vec::new();
         {
-            let player = gs.resolve_target_player_mut(target);
+            let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                return;
+            };
             let from_bottom = player.yell_from_bottom;
             // Q104 / Rule 10.2.1: refresh from waitroom mid-draw.
             // G8 (恋になりたいAQUARIUM / 花丸): reveal from deck bottom when active.
@@ -266,7 +283,9 @@ impl AbilityResolver {
             // Rule 8.3.12.1: each revealed draw icon draws 1 card (with Q104/Q339 refresh).
             let mut draw_refreshed: Vec<i16> = Vec::new();
             {
-                let player = gs.resolve_target_player_mut(target);
+                let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                    return;
+                };
                 for _ in 0..draw_total {
                     if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
                         draw_refreshed.extend_from_slice(&player.waitroom.cards);
@@ -340,7 +359,11 @@ impl AbilityResolver {
 
     pub(crate) fn execute_modify_yell_count(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
         let has_dynamic = effect.dynamic_count_any().is_some();
-        let operation = effect.operation_or(if has_dynamic { "add" } else { "subtract" });
+        let operation = effect.operation_typed_or(if has_dynamic {
+            crate::card::Operation::Add
+        } else {
+            crate::card::Operation::Subtract
+        });
         let count: u8 = if let Some(dc) = effect.dynamic_count_any() {
             let resolved = self.resolve_dynamic_count(gs, dc);
             log::debug!(
@@ -361,7 +384,7 @@ impl AbilityResolver {
             .unwrap_or_default();
         gs.push_rule_log_fmt(format_args!(
             "{} {}: [[log_yell_count:op={},n={}]]",
-            pp, act_name, operation, count
+            pp, act_name, operation.as_str(), count
         ));
         // Every modifier is registered as data; the required count is derived
         // from base + Σ deltas at read time (see effective_cheer_checks_required).
@@ -374,9 +397,14 @@ impl AbilityResolver {
         .map(|idx| idx + 1)
         .unwrap_or_else(|| if pp.contains('2') { 2 } else { 1 });
         match operation {
-            "add" => gs.add_yell_count_modifier(slot, count as i32),
-            "subtract" => gs.add_yell_count_modifier(slot, -(count as i32)),
-            other => log::warn!("[YELL_COUNT] unknown operation '{other}' — no-op"),
+            crate::card::Operation::Add => gs.add_yell_count_modifier(slot, count as i32),
+            crate::card::Operation::Subtract => {
+                gs.add_yell_count_modifier(slot, -(count as i32))
+            }
+            other => log::warn!(
+                "[YELL_COUNT] unknown operation '{}' — no-op",
+                other.as_str()
+            ),
         }
     }
 }

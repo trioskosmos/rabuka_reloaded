@@ -97,7 +97,7 @@ fn eval(game: &mut TestGame, cond: &Condition, reveal: &[i16]) -> bool {
     // returns false before the property is ever consulted, and the test would be
     // measuring the gate instead of the quantifier.
     game.state.yell_occurred = true;
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     ctx.evaluate_condition(cond)
 }
 
@@ -113,7 +113,7 @@ fn eval_stage(game: &mut TestGame, cond: &Condition, stage: &[i16]) -> bool {
         *slot = id;
     }
     game.state.player1.stage.stage = slots;
-    let ctx = ConditionContext::new(&game.state);
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     ctx.evaluate_condition(cond)
 }
 

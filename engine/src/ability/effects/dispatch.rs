@@ -209,7 +209,7 @@ pub fn execute_effect(
             } else {
                 resolver.execute_modify_required_hearts_standard(
                     gs,
-                    effect.operation_or("increase"),
+                    effect.operation_typed_or(crate::card::Operation::Increase),
                     effect.value_or_count(1),
                     effect.heart_colors_any(),
                     effect.target_name(),

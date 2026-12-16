@@ -239,7 +239,7 @@ pub fn dedupe_by_normalized_name<T: Copy>(
 /// The set of single-name constituents owned by `groups` (E5): one DB
 /// scan, built once per pool expansion instead of per name per
 /// candidate. `None` means "no group restriction" (admit everything).
-fn qualifying_name_set(
+pub fn qualifying_name_set(
     db: &CardDatabase,
     groups: &[String],
 ) -> Option<HashSet<String>> {
@@ -296,6 +296,18 @@ pub fn qualifying_constituent_names(
     groups: &[String],
 ) -> Vec<ArcStr> {
     let set = qualifying_name_set(db, groups);
+    qualifying_constituent_names_with_set(db, card_id, &set)
+}
+
+/// [`qualifying_constituent_names`] against a precomputed
+/// [`qualifying_name_set`], for callers resolving several cards under
+/// one group restriction (the set is a pure function of the DB and the
+/// groups, so recomputing it per card only repeats the same DB scan).
+pub fn qualifying_constituent_names_with_set(
+    db: &CardDatabase,
+    card_id: i16,
+    set: &Option<HashSet<String>>,
+) -> Vec<ArcStr> {
     db.get_card_names(card_id)
         .into_iter()
         .filter(|name| set.as_ref().is_none_or(|s| s.contains(*name)))

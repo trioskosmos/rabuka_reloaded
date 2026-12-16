@@ -44,7 +44,9 @@ impl AbilityResolver {
         {
             return (self.selection.moved_cards.len().u8_count() / per_unit_cnt) * count.max(1);
         }
-        let player = gs.resolve_target_player(target);
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return 0;
+        };
         let location = effect
             .location_any()
             .unwrap_or(Zone::Stage.to_str());
@@ -145,8 +147,13 @@ impl AbilityResolver {
         if effect.blade_limit_from_energy_under_any().unwrap_or(false) {
             // C5: dynamic limit = (energy cards under the activating member) + offset.
             let base = effect.blade_limit_offset_any().unwrap_or(0) as i32;
+            // Fail-closed: an unresolvable "self" reports the unreachable
+            // limit (<0 matches nothing), aborting candidate collection
+            // rather than deriving a limit from a 0 under-count.
+            let Some(p) = gs.try_resolve_target_player("self") else {
+                return (Some(0), true);
+            };
             let under_count = gs.activating_card.map_or(0, |aid| {
-                let p = gs.resolve_target_player("self");
                 p.stage
                     .stage
                     .iter()
@@ -173,7 +180,9 @@ impl AbilityResolver {
         card_type_filter: Option<&str>,
         group_filter: Option<&str>,
     ) -> bool {
-        let p = gs.resolve_target_player(target_player_id);
+        let Some(p) = gs.try_resolve_target_player(target_player_id) else {
+            return false;
+        };
         p.stage.stage.iter().any(|&cid| {
             if cid == -1 {
                 return false;
@@ -287,7 +296,9 @@ impl AbilityResolver {
                 if candidates.iter().any(|(_, cid)| *cid == act_id) {
                     candidates.retain(|(_, cid)| *cid == act_id);
                 } else {
-                    let player = gs.resolve_target_player(target);
+                    let Some(player) = gs.try_resolve_target_player(target) else {
+                        return None;
+                    };
                     let on_stage = player.stage.stage.contains(&act_id);
                     if !on_stage {
                         log::debug!(
@@ -606,7 +617,11 @@ impl AbilityResolver {
 
             // Check cannot_activate_by_effect restriction before mutable borrow.
             let is_cannot_activate_by_effect = if state_change == "active" {
-                let target_player = gs.resolve_target_player(&target);
+                let Some(target_player) = gs.try_resolve_target_player(&target) else {
+                    return Err(format!(
+                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                    ));
+                };
                 gs.cannot_activate_members
                     .iter()
                     .any(|x| x.as_str() == target_player.id.as_str())
@@ -621,7 +636,11 @@ impl AbilityResolver {
             };
 
             let card_db = self.card_db();
-            let player = gs.resolve_target_player_mut(&target);
+            let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
 
             let filter = crate::ability::util::CardFilter {
                 card_type: card_type_filter.as_deref(),
@@ -645,7 +664,11 @@ impl AbilityResolver {
             // End the &mut player borrow before the immutable-gs helper call
             // (the inline block's `let _ = player;` did the same job).
             let _ = player;
-            let player_ref = gs.resolve_target_player(&target);
+            let Some(player_ref) = gs.try_resolve_target_player(&target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
             let Some(candidates) = self.collect_member_candidates(
                 gs,
                 effect,

@@ -293,7 +293,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let operation = effect.operation_or("add").to_string();
+        let operation = effect.operation_typed_or(crate::card::Operation::Add);
         let value: u8 = effect.value_any().unwrap_or(0);
         let target = effect.target_name().to_string();
         let duration = effect.duration_any().map(|s| s.to_string());
@@ -312,7 +312,7 @@ impl AbilityResolver {
             && crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed) { log::debug!("[SCORE_DIAG] execute_modify_score called: value={} target={} op={} condition={:?}",
                 value,
                 target,
-                operation,
+                operation.as_str(),
                 effect.condition.is_some()); }
         let card_db = self.card_db();
         let exclude_self_id = if effect.exclude_self_any().unwrap_or(false) {
@@ -328,172 +328,35 @@ impl AbilityResolver {
         // below holds a MUTABLE player borrow while it counts. Resolve the
         // surplus-heart total once, here, before that borrow exists.
         let surplus_heart_count = (per_unit_type_str.as_deref() == Some("surplus_heart"))
-            .then(|| {
-                surplus_heart_count_for(
-                    gs,
-                    gs.resolve_target_player(resolved_target),
-                    effect.per_unit_heart_colors_any(),
-                )
-            });
+            .then_some(())
+            .and_then(|()| gs.try_resolve_target_player(resolved_target))
+            .map(|player| surplus_heart_count_for(gs, player, effect.per_unit_heart_colors_any()));
         let orientation_modifiers = gs.mods.orientation_modifiers.clone();
         let last_energy = gs.mods.last_cost_energy_count;
         let has_floor = is_live_total
             && (effect.effect_constraint_any() == Some("min:0")
                 || effect.score_floor_any().is_some());
         if is_live_total {
-            let effective_value: u8 = if per_unit {
-                let player = gs.resolve_target_player(resolved_target);
-                let mut filter = util::CardFilter::from_effect(effect);
-                if let Some(ref ct) = card_type_filter {
-                    filter.card_type = Some(ct.as_str());
-                }
-                if let Some(ref g) = group_filter {
-                    filter.group = Some(g.as_str());
-                }
-                filter.exclude_self = exclude_self_id;
-                let matching_count = per_unit_matching_count(
-                    player,
-                    &card_db,
-                    effect,
-                    &filter,
-                    heart_colors,
-                    per_unit_type_str.as_deref(),
-                    location.as_deref(),
-                    &orientation_modifiers,
-                    last_energy,
-                    &util::revealed_cards_of(gs, resolved_target),
-                    surplus_heart_count,
-                );
-                value * capped_units(matching_count, per_unit_count_val, effect.repeat_limit_any())
-            } else {
-                value
-            };
-            let delta: i16 = match operation.as_str() {
-                "add" => effective_value as i16,
-                "remove" => -(effective_value as i16),
-                "set" => effective_value as i16,
-                _ => {
-                    log::warn!(
-                        "[MODIFY_SCORE] unknown operation '{operation}' — delta 0"
-                    );
-                    0
-                }
-            };
-            // A `set` on live_total is NOT the same operation as a `set` on a card.
-            //
-            // The per-card path below calls `set_score_modifier`, which writes a
-            // SEPARATE `set` field that replaces the printed score while leaving
-            // `additive` alone. Here there is one shared accumulator,
-            // `p*_constant_total_score_bonus`, fed by every constant ability, and
-            // the code below only ever does `+=`. So a `set` used to be applied
-            // additively — the same as `add` — which is the opposite of what
-            // 「ライブの合計スコアがNになる」 says, and it fails silently.
-            //
-            // It is left unimplemented rather than guessed. "Set" is genuinely
-            // ambiguous here: it could mean "this ability's contribution is N" (so
-            // re-applying it replaces its own previous value) or "the total IS N"
-            // (so every other constant ability's contribution is discarded). The
-            // per-card model answers the analogous question with a distinct `set`
-            // field, and the live total has no such field. No card in the corpus
-            // uses it; adding one is a model change, not a bug fix.
-            if operation == "set" {
-                log::error!(
-                    "[MODIFY_SCORE] operation 'set' on target 'live_total' is not \
-                     implemented and would silently behave as 'add' ({} points added \
-                     to the shared total rather than replacing anything). p1={} p2={}. \
-                     Either add a live-total set field alongside \
-                     p*_constant_total_score_bonus, or map the printed phrase to 'add' \
-                     in the parser if that is what it means.",
-                    effective_value,
-                    gs.mods.p1_constant_total_score_bonus,
-                    gs.mods.p2_constant_total_score_bonus,
-                );
-                return Ok(());
-            }
-            // Resolve correctly via player lookup: use resolved_target ("self") to pick owner
-            let owner_is_p1 = {
-                let p = gs.resolve_target_player(resolved_target);
-                p.id == gs.player1.id
-            };
-            let current_bonus = if owner_is_p1 {
-                gs.mods.p1_constant_total_score_bonus
-            } else {
-                gs.mods.p2_constant_total_score_bonus
-            };
-            // Estimate live base total for floor check (live + success zones, since
-            // LiveSuccess fires after cards may have been moved to success)
-            let base_total: i32 = {
-                let player = gs.resolve_target_player(resolved_target);
-                player
-                    .live_card_zone
-                    .cards
-                    .iter()
-                    .chain(player.success_live_card_zone.cards.iter())
-                    .filter_map(|&cid| gs.card_database.get_card(cid).map(|c| c.get_score() as i32))
-                    .sum()
-            };
-            let projected_total = base_total + current_bonus as i32 + delta as i32;
-            let clamped_delta = if has_floor && projected_total < 0 {
-                // Clamp so total stays >=0
-                let max_negative = -(base_total + current_bonus as i32);
-                max_negative.max(i32::from(delta)).i16_count()
-            } else {
-                delta
-            };
-            if clamped_delta == 0 && has_floor && delta < 0 {
-                log::debug!("[SCORE_CLAMP] live_total floor 0 blocked delta {}", delta);
-                // Still record but with 0 delta for audit
-            } else {
-                if owner_is_p1 {
-                    gs.mods.p1_constant_total_score_bonus += clamped_delta;
-                } else {
-                    gs.mods.p2_constant_total_score_bonus += clamped_delta;
-                }
-            }
-            let card_id = gs.activating_card.unwrap_or(-1);
-            if crate::core::runtime_flags::logging_enabled() {
-                let pp = gs.player_prefix();
-                let act_name = gs
-                    .activating_card
-                    .and_then(|id| gs.card_database.get_card(id))
-                    .map(|c| c.name.to_string())
-                    .unwrap_or_default();
-                gs.push_rule_log_fmt(format_args!(
-                    "{} {}: [[log_score_modify:op={},value={},applied={},live_total=true,floor={}]]",
-                    pp, act_name, operation, effective_value, if clamped_delta != 0 {1} else {0}, has_floor
-                ));
-            }
-            gs.record_ability_application(
-                gs.activating_card.unwrap_or(-1),
-                effect.text.to_string(),
-                if operation == "set" { "score_set" } else { "score_bonus" },
-                card_id,
-                None,
-                clamped_delta,
-            );
-            // Temporary effect for revert (live-scoped, will be cleared after live)
-            let effect_data = Some(crate::core::types::EffectData::MultiCard {
-                items: vec![crate::core::types::CardEffectItem {
-                    card_id,
-                    amount: clamped_delta,
-                    color: None,
-                }],
-            });
-            util::push_temporary_effect(
+            return self.execute_modify_score_live_total(
                 gs,
-                &format!("modify_score_{}", operation),
-                duration.as_deref(),
-                &target,
-                &format!("Modify live_total by {} (clamped delta {})", effective_value, clamped_delta),
-                effect_data,
+                effect,
+                resolved_target,
+                has_floor,
+                &orientation_modifiers,
+                last_energy,
+                surplus_heart_count,
+                exclude_self_id,
             );
-            return Ok(());
         }
         // The reveal buffer lives on the `GameState`, and the block below holds a
         // MUTABLE borrow of it, so the owner-scoped list is resolved first.
         let revealed_self = util::revealed_cards_of(gs, resolved_target);
         let (live_card_ids, final_value) = {
-            let player = gs.resolve_target_player_mut(resolved_target);
+            let Some(player) = gs.try_resolve_target_player_mut(resolved_target) else {
+                return Err(format!(
+                    "unresolvable target '{resolved_target}' — refusing (wrong-player guard)"
+                ));
+            };
 
             // Use CardFilter::from_effect (not filter_subset) so that
             // need_heart_total, need_heart_operator, and other condition
@@ -611,15 +474,21 @@ impl AbilityResolver {
                     }
                 })
                 .map(|&card_id| {
-                    if !matches!(operation.as_str(), "add" | "remove" | "set") {
+                    if !matches!(
+                        operation,
+                        crate::card::Operation::Add
+                            | crate::card::Operation::Remove
+                            | crate::card::Operation::Set
+                    ) {
                         log::warn!(
-                            "[MODIFY_SCORE] unknown operation '{operation}' — delta 0"
+                            "[MODIFY_SCORE] unknown operation '{}' — delta 0",
+                            operation.as_str()
                         );
                     }
-                    let delta = match operation.as_str() {
-                        "add" => final_value as i16,
-                        "remove" => -(final_value as i16),
-                        "set" => final_value as i16,
+                    let delta = match operation {
+                        crate::card::Operation::Add => final_value as i16,
+                        crate::card::Operation::Remove => -(final_value as i16),
+                        crate::card::Operation::Set => final_value as i16,
                         _ => 0i16,
                     };
                     (card_id, delta)
@@ -628,7 +497,7 @@ impl AbilityResolver {
 
             log::debug!(
                 "▶ Score {} {} {} {}: {} applied to [{}]",
-                operation,
+                operation.as_str(),
                 final_value,
                 if self_target { "(self)" } else { "" },
                 duration.as_deref().unwrap_or(""),
@@ -656,7 +525,7 @@ impl AbilityResolver {
                     continue;
                 }
             }
-            if operation == "set" {
+            if operation == crate::card::Operation::Set {
                 gs.mods.set_score_modifier(*card_id, *delta);
                 gs.record_ability_application(
                     gs.activating_card.unwrap_or(-1),
@@ -693,12 +562,12 @@ impl AbilityResolver {
         };
         util::push_temporary_effect(
             gs,
-            &format!("modify_score_{}", operation),
+            &format!("modify_score_{}", operation.as_str()),
             duration.as_deref(),
             &target,
             &format!(
                 "Modify score by {} {} (applied to {} cards)",
-                operation, final_value, count_applied
+                operation.as_str(), final_value, count_applied
             ),
             effect_data,
         );
@@ -711,9 +580,196 @@ impl AbilityResolver {
                 .unwrap_or_default();
             gs.push_rule_log_fmt(format_args!(
                 "{} {}: [[log_score_modify:op={},value={},applied={}]]",
-                pp, act_name, operation, final_value, count_applied
+                pp, act_name, operation.as_str(), final_value, count_applied
             ));
         }
         Ok(())
+    }
+
+    /// `live_total` arm of `execute_modify_score`, extracted verbatim
+    /// (A12/D100). Effect locals are re-derived from `effect` exactly as
+    /// the caller derives them; caller-owned state arrives as params.
+    #[allow(clippy::too_many_arguments)]
+    fn execute_modify_score_live_total(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        resolved_target: &str,
+        has_floor: bool,
+        orientation_modifiers: &crate::HashMap<i16, crate::core::game_modifiers::CardOrientation>,
+        last_energy: u8,
+        surplus_heart_count: Option<u8>,
+        exclude_self_id: Option<i16>,
+    ) -> Result<(), String> {
+        let operation = effect.operation_typed_or(crate::card::Operation::Add);
+        let value: u8 = effect.value_any().unwrap_or(0);
+        let target = effect.target_name().to_string();
+        let duration = effect.duration_any().map(|s| s.to_string());
+        let card_type_filter = effect
+            .card_type_any()
+            .map(|ct| ct.as_card_str().to_string());
+        let group_filter = effect.group_name().map(|s| s.to_string());
+        let per_unit = effect.per_unit_any().unwrap_or(false);
+        let per_unit_count_val = effect.per_unit_count_any().unwrap_or(1);
+        let per_unit_type_str = effect.per_unit_type_any().map(|s| s.to_string());
+        let location = effect.location_any().map(|s| s.to_string());
+        let heart_colors = effect.heart_colors_any();
+        let card_db = self.card_db();
+        let effective_value: u8 = if per_unit {
+            let Some(player) = gs.try_resolve_target_player(resolved_target) else {
+                return Err(format!(
+                    "unresolvable target '{resolved_target}' — refusing (wrong-player guard)"
+                ));
+            };
+            let mut filter = util::CardFilter::from_effect(effect);
+            if let Some(ref ct) = card_type_filter {
+                filter.card_type = Some(ct.as_str());
+            }
+            if let Some(ref g) = group_filter {
+                filter.group = Some(g.as_str());
+            }
+            filter.exclude_self = exclude_self_id;
+            let matching_count = per_unit_matching_count(
+                player,
+                &card_db,
+                effect,
+                &filter,
+                heart_colors,
+                per_unit_type_str.as_deref(),
+                location.as_deref(),
+                orientation_modifiers,
+                last_energy,
+                &util::revealed_cards_of(gs, resolved_target),
+                surplus_heart_count,
+            );
+            value * capped_units(matching_count, per_unit_count_val, effect.repeat_limit_any())
+        } else {
+            value
+        };
+        let delta: i16 = match operation {
+            crate::card::Operation::Add => effective_value as i16,
+            crate::card::Operation::Remove => -(effective_value as i16),
+            crate::card::Operation::Set => effective_value as i16,
+            _ => {
+                log::warn!(
+                    "[MODIFY_SCORE] unknown operation '{}' — delta 0",
+                    operation.as_str()
+                );
+                0
+            }
+        };
+        // A `set` on live_total is NOT the same operation as a `set` on a card.
+        //
+        // The per-card path below calls `set_score_modifier`, which writes a
+        // SEPARATE `set` field that replaces the printed score while leaving
+        // `additive` alone. Here there is one shared accumulator,
+        // `p*_constant_total_score_bonus`, fed by every constant ability, and
+        // the code below only ever does `+=`. So a `set` used to be applied
+        // additively — the same as `add` — which is the opposite of what
+        // 「ライブの合計スコアがNになる」 says, and it fails silently.
+        //
+        // It is left unimplemented rather than guessed. "Set" is genuinely
+        // ambiguous here: it could mean "this ability's contribution is N" (so
+        // re-applying it replaces its own previous value) or "the total IS N"
+        // (so every other constant ability's contribution is discarded). The
+        // per-card model answers the analogous question with a distinct `set`
+        // field, and the live total has no such field. No card in the corpus
+        // uses it; adding one is a model change, not a bug fix.
+        if operation == crate::card::Operation::Set {
+            log::error!(
+                "[MODIFY_SCORE] operation 'set' on target 'live_total' is not \
+                 implemented and would silently behave as 'add' ({} points added \
+                 to the shared total rather than replacing anything). p1={} p2={}. \
+                 Either add a live-total set field alongside \
+                 p*_constant_total_score_bonus, or map the printed phrase to 'add' \
+                 in the parser if that is what it means.",
+                effective_value,
+                gs.mods.p1_constant_total_score_bonus,
+                gs.mods.p2_constant_total_score_bonus,
+            );
+            return Ok(());
+        }
+        // Resolve correctly via player lookup: use resolved_target ("self") to pick owner
+        let owner_is_p1 = {
+            let Some(p) = gs.try_resolve_target_player(resolved_target) else {
+                return Err(format!(
+                    "unresolvable target '{resolved_target}' — refusing (wrong-player guard)"
+                ));
+            };
+            p.id == gs.player1.id
+        };
+        let current_bonus = if owner_is_p1 {
+            gs.mods.p1_constant_total_score_bonus
+        } else {
+            gs.mods.p2_constant_total_score_bonus
+        };
+        // Estimate live base total for floor check (live + success zones, since
+        // LiveSuccess fires after cards may have been moved to success)
+        let base_total: i32 = {
+            let Some(player) = gs.try_resolve_target_player(resolved_target) else {
+                return Err(format!(
+                    "unresolvable target '{resolved_target}' — refusing (wrong-player guard)"
+                ));
+            };
+            player
+                .live_card_zone
+                .cards
+                .iter()
+                .chain(player.success_live_card_zone.cards.iter())
+                .filter_map(|&cid| gs.card_database.get_card(cid).map(|c| c.get_score() as i32))
+                .sum()
+        };
+        let projected_total = base_total + current_bonus as i32 + delta as i32;
+        let clamped_delta = if has_floor && projected_total < 0 {
+            // Clamp so total stays >=0
+            let max_negative = -(base_total + current_bonus as i32);
+            max_negative.max(i32::from(delta)).i16_count()
+        } else {
+            delta
+        };
+        if clamped_delta == 0 && has_floor && delta < 0 {
+            log::debug!("[SCORE_CLAMP] live_total floor 0 blocked delta {}", delta);
+            // Still record but with 0 delta for audit
+        } else {
+            gs.mods.add_constant_total_score_bonus(owner_is_p1, clamped_delta);
+        }
+        let card_id = gs.activating_card.unwrap_or(-1);
+        if crate::core::runtime_flags::logging_enabled() {
+            let pp = gs.player_prefix();
+            let act_name = gs
+                .activating_card
+                .and_then(|id| gs.card_database.get_card(id))
+                .map(|c| c.name.to_string())
+                .unwrap_or_default();
+            gs.push_rule_log_fmt(format_args!(
+                "{} {}: [[log_score_modify:op={},value={},applied={},live_total=true,floor={}]]",
+                pp, act_name, operation.as_str(), effective_value, if clamped_delta != 0 {1} else {0}, has_floor
+            ));
+        }
+        gs.record_ability_application(
+            gs.activating_card.unwrap_or(-1),
+            effect.text.to_string(),
+            if operation == crate::card::Operation::Set { "score_set" } else { "score_bonus" },
+            card_id,
+            None,
+            clamped_delta,
+        );
+        // Temporary effect for revert (live-scoped, will be cleared after live)
+        let effect_data = Some(crate::core::types::EffectData::MultiCard {
+            items: vec![crate::core::types::CardEffectItem {
+                card_id,
+                amount: clamped_delta,
+                color: None,
+            }],
+        });
+        util::push_temporary_effect(
+            gs,
+            &format!("modify_score_{}", operation.as_str()),
+            duration.as_deref(),
+            &target,
+            &format!("Modify live_total by {} (clamped delta {})", effective_value, clamped_delta),
+            effect_data,
+        );
+        return Ok(());
     }
 }

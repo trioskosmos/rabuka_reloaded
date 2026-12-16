@@ -400,7 +400,7 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
                 .filter_map(|c| s(c, "instance_id").map(str::to_string))
                 .collect();
         }
-        player.hand.cards.extend(hand_ids.iter().copied());
+        player.hand.add_cards(hand_ids.iter().copied());
         let hand_count_declared = pv.get("hand_count").and_then(Value::as_u64).unwrap_or(hand_list.len() as u64) as usize;
 
         // Stage + stacked members.
@@ -420,14 +420,14 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
             };
             let id = register_instance(room, &mut id_to_instance, inst, no)?;
             instance_to_id.insert(inst.to_string(), id);
-            player.stage.stage[slot_i] = id;
+            player.stage.set_slot(slot_i, id);
             for under in arr(cell, "stacked_members") {
                 let (Some(uinst), Some(uno)) = (s(under, "instance_id"), s(under, "card_no")) else {
                     continue;
                 };
                 let uid = register_instance(room, &mut id_to_instance, uinst, uno)?;
                 instance_to_id.insert(uinst.to_string(), uid);
-                player.stage.under_cards[slot_i].push(uid);
+                player.stage.push_under(slot_i, uid);
             }
             if (i64_of(cell, "entered_turn") == turn as i64 && turn >= 1)
                 || cell.get("entered_this_turn").and_then(Value::as_bool).unwrap_or(false)
@@ -457,15 +457,15 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
         }
         let active_count = ez_ids.len() as u8;
         ez_ids.extend(waited);
-        player.energy_zone.cards.extend(ez_ids);
-        player.energy_zone.active_energy_count = active_count;
+        player.energy_zone.add_cards_wait(ez_ids);
+        player.energy_zone.set_active_count(active_count);
 
         // Waiting room / success lives (public zones).
         for zone_key in ["waiting_room", "success_lives"] {
             let list = arr(pv, zone_key);
             let ids = register_list(list, room, &mut id_to_instance, &mut instance_to_id)?;
             if zone_key == "waiting_room" {
-                player.waitroom.cards.extend(ids);
+                player.waitroom.add_cards(ids);
                 if !is_us {
                     for c in list {
                         if let Some(no) = s(c, "card_no") {
@@ -474,7 +474,7 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
                     }
                 }
             } else {
-                player.success_live_card_zone.cards.extend(ids);
+                player.success_live_card_zone.add_cards(ids);
             }
         }
 
@@ -492,12 +492,13 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
             }
             let id = register_instance(room, &mut id_to_instance, inst, no)?;
             instance_to_id.insert(inst.to_string(), id);
-            player.live_card_zone.cards.push(id);
+            player.live_card_zone.add_card(id);
             if c.get("revealed").and_then(Value::as_bool).unwrap_or(false) && !is_us {
                 opp_visible_nos.push(no.to_string());
             }
         }
-        player.live_card_zone.face_up = live_hidden == 0 && !player.live_card_zone.cards.is_empty();
+        let face_up = live_hidden == 0 && !player.live_card_zone.cards.is_empty();
+        player.live_card_zone.set_face_up(face_up);
 
         // Decks. Our own lists are real instances but order must not leak
         // into decisions: shuffle below. Opponent lists are [] (counts only).
@@ -506,13 +507,13 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
         if is_us && !req.open_deck_order {
             rng.shuffle(&mut main_ids);
         }
-        player.main_deck.cards.extend(main_ids);
+        player.main_deck.add_cards(main_ids);
         let energy_list = arr(pv, "energy_deck");
         let mut energy_ids = register_list(energy_list, room, &mut id_to_instance, &mut instance_to_id)?;
         if is_us && !req.open_deck_order {
             rng.shuffle(&mut energy_ids);
         }
-        player.energy_deck.cards.extend(energy_ids);
+        player.energy_deck.add_cards(energy_ids);
 
         // Opponent hidden-zone placeholders (determinized sample).
         if !is_us {
@@ -527,12 +528,12 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
             let need_hand = hand_count_declared.saturating_sub(player.hand.cards.len());
             if need_hand > 0 {
                 let ph = sample_placeholders(need_hand, &opp_main_pool, false, room, &mut rng);
-                player.hand.cards.extend(ph);
+                player.hand.add_cards(ph);
             }
             let need_live = live_hidden;
             if need_live > 0 {
                 let ph = sample_placeholders(need_live, &opp_main_pool, false, room, &mut rng);
-                player.live_card_zone.cards.extend(ph);
+                player.live_card_zone.add_cards(ph);
             }
             let main_count = pv
                 .get("main_deck_count")
@@ -541,7 +542,7 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
             let need_main = main_count.saturating_sub(player.main_deck.cards.len());
             if need_main > 0 {
                 let ph = sample_placeholders(need_main, &opp_main_pool, false, room, &mut rng);
-                player.main_deck.cards.extend(ph);
+                player.main_deck.add_cards(ph);
             }
             let energy_count = pv
                 .get("energy_deck_count")
@@ -550,7 +551,7 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
             let need_energy = energy_count.saturating_sub(player.energy_deck.cards.len());
             if need_energy > 0 {
                 let ph = sample_placeholders(need_energy, &opp_energy_pool, true, room, &mut rng);
-                player.energy_deck.cards.extend(ph);
+                player.energy_deck.add_cards(ph);
             }
         }
 
@@ -1028,8 +1029,8 @@ fn simulate_discard_pick(
             }
             let mut cand = sim.clone();
             if let Some(pos) = cand.seat_player(me).hand.cards.iter().position(|c| c == rid) {
-                cand.seat_player_mut(me).hand.cards.remove(pos);
-                cand.seat_player_mut(me).waitroom.cards.push(*rid);
+                cand.seat_player_mut(me).hand.remove_at(pos);
+                cand.seat_player_mut(me).waitroom.add_card(*rid);
             }
             let s = crate::bot::strategy_v8::score_actions_v8(&cand, std::slice::from_ref(&pass_act), me);
             let v = s.first().map(|(v, _)| *v).unwrap_or(f64::NEG_INFINITY);
@@ -1045,7 +1046,7 @@ fn simulate_discard_pick(
         let inst = tr.id_to_instance.get(&rid)?.clone();
         picked.push(inst);
         if let Some(pos) = sim.seat_player(me).hand.cards.iter().position(|c| *c == rid) {
-            sim.seat_player_mut(me).hand.cards.remove(pos);
+            sim.seat_player_mut(me).hand.remove_at(pos);
         }
     }
     if picked.len() == need {
@@ -1095,7 +1096,7 @@ fn simulate_pick_choice(
             if ptype == "pick_judge_success_live" {
                 let f = take_from!(p.live_card_zone.cards, rid);
                 if f {
-                    p.success_live_card_zone.cards.push(rid);
+                    p.success_live_card_zone.add_card(rid);
                 }
                 f
             } else if ptype == "optional_wait_group_member_blade" {
@@ -1107,7 +1108,7 @@ fn simulate_pick_choice(
                 let f = take_from!(p.waitroom.cards, rid)
                     || take_from!(p.live_card_zone.cards, rid);
                 if f {
-                    p.hand.cards.push(rid);
+                    p.hand.add_card(rid);
                 }
                 f
             }
@@ -1127,8 +1128,8 @@ fn simulate_pick_choice(
                     let p = sim.seat_player_mut(me);
                     // Stage is a fixed [i16; 3]; empty slot sentinel -1.
                     if let Some(pos) = p.stage.stage.iter().position(|c| *c == srid) {
-                        p.stage.stage[pos] = -1;
-                        p.waitroom.cards.push(srid);
+                        p.stage.set_slot(pos, -1);
+                        p.waitroom.add_card(srid);
                     }
                 }
             }
@@ -7769,11 +7770,15 @@ fn sync_zones(
     let mut orient: Vec<(i16, bool)> = Vec::new();
     for (player, pid) in [(&mut gs.player1, "p1"), (&mut gs.player2, "p2")] {
         let Some(z) = zs.get(pid) else { continue };
-        player.hand.cards = ids(z.get("hand")).into_iter().collect();
-        player.main_deck.cards = ids(z.get("deck")).into_iter().collect();
-        player.waitroom.cards = ids(z.get("wr")).into_iter().collect();
-        player.success_live_card_zone.cards = ids(z.get("succ")).into_iter().collect();
-        player.live_card_zone.cards = ids(z.get("live")).into_iter().collect();
+        player.hand.replace_cards(ids(z.get("hand")).into_iter().collect());
+        player.main_deck.replace_cards(ids(z.get("deck")).into_iter().collect());
+        player.waitroom.replace_cards(ids(z.get("wr")).into_iter().collect());
+        player
+            .success_live_card_zone
+            .replace_cards(ids(z.get("succ")).into_iter().collect());
+        player
+            .live_card_zone
+            .replace_cards(ids(z.get("live")).into_iter().collect());
         if let Some(energy) = z.get("energy").and_then(Value::as_array) {
             // Clone convention: active energy is a prefix of cards.
             let mut act: Vec<i16> = Vec::new();
@@ -7793,8 +7798,9 @@ fn sync_zones(
                     wait.push(sid);
                 }
             }
-            player.energy_zone.active_energy_count = act.len() as u8;
-            player.energy_zone.cards = act.into_iter().chain(wait).collect();
+            player
+                .energy_zone
+                .replace_cards(act.len() as u8, act.into_iter().chain(wait));
         }
         if let Some(stage) = z.get("stage").and_then(Value::as_object) {
             let mut deployed: Vec<i16> = Vec::new();
@@ -7812,7 +7818,7 @@ fn sync_zones(
                     .and_then(|s| inst_to_id.get(s))
                     .copied()
                     .unwrap_or(-1);
-                player.stage.stage[idx] = sid;
+                player.stage.set_slot(idx, sid);
                 if sid >= 0 {
                     orient.push((sid, active));
                     if entered.is_some() && entered == turn_val {
@@ -8786,7 +8792,7 @@ fn simulate_activation_target(
     {
         let pl = sim.seat_player_mut(me);
         if let Some(pos) = pl.waitroom.cards.iter().position(|c| *c == src_rid) {
-            pl.waitroom.cards.remove(pos);
+            pl.waitroom.remove_at(pos);
         }
     }
     for step_i in 0..8 {

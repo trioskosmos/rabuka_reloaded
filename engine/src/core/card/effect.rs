@@ -573,6 +573,11 @@ pub struct EffectFilter {
     pub count: Option<u8>,
     pub exclude_by_name_source: Option<ArcStr>,
     pub baton_touch_trigger: Option<bool>,
+    /// Q326 baton-discount bonus (X15): typed replacement for the
+    /// gained-effect text sniff (「コストにN足した値」) in the
+    /// constant-cost pass. Emitted by the parser on `play_baton_touch`
+    /// gained effects; the bonus added to a waited source's discount.
+    pub baton_discount_bonus: Option<u8>,
     pub resource_on_select: Option<Box<AbilityEffect>>,
     pub resource: Option<ArcStr>,
     pub heart_colors_from_selected_card: Option<bool>,
@@ -1076,6 +1081,7 @@ impl AbilityEffect {
                 count: u8_field!("count"),
                 exclude_by_name_source: str_field!("exclude_by_name_source"),
                 baton_touch_trigger: bool_field!("baton_touch_trigger"),
+                baton_discount_bonus: u8_field!("baton_discount_bonus"),
                 resource_on_select: effect_field!("resource_on_select"),
                 resource: str_field!("resource"),
                 heart_colors_from_selected_card: bool_field!("heart_colors_from_selected_card"),
@@ -1402,6 +1408,8 @@ impl AbilityEffect {
 
     filter_u8_getter!(need_heart_total_any, need_heart_total);
 
+    filter_u8_getter!(baton_discount_bonus_any, baton_discount_bonus);
+
     filter_bool_getter!(negation_any, negation);
 
     pub fn operation_any(&self) -> Option<&'static str> {
@@ -1411,13 +1419,28 @@ impl AbilityEffect {
             .map(|op| op.as_str())
     }
 
-    /// `operation` with an explicit caller-supplied default.
+    /// Typed operation (X14): the decoded enum itself, for consumers
+    /// that match/compare instead of interpolating log text. Both
+    /// decode paths (bytecode `read_operation_value`, JSON
+    /// `parse_operation`) already produce this type — unknown
+    /// spellings decode to `None`, never to a catch-all variant.
+    pub fn operation_typed(&self) -> Option<Operation> {
+        self.kind.as_deref()?.operation
+    }
+
+    /// [`Self::operation_typed`] with an explicit caller-supplied
+    /// default for effects that omit the field.
+    pub fn operation_typed_or(&self, default: Operation) -> Operation {
+        self.operation_typed().unwrap_or(default)
+    }
+
+    /// `operation` with an explicit caller-supplied default, string form.
     ///
     /// The field is decoded once into [`Operation`] at load time; this helper only
-    /// chooses the fallback for an effect that omits it. Callers used to spell
-    /// `operation_any().unwrap_or("…")` independently, and the three copies could
-    /// drift silently. The default remains the STRING form because the match arms
-    /// on `operation` are unchanged — this centralises the choice, not the type.
+    /// chooses the fallback for an effect that omits it. Prefer
+    /// [`Self::operation_typed_or`] for matching/comparison; this string
+    /// form remains for sites that interpolate the operation into effect
+    /// types/descriptions (activation-cost type strings, describe output).
     pub fn operation_or(&self, default: &'static str) -> &'static str {
         self.operation_any().unwrap_or(default)
     }

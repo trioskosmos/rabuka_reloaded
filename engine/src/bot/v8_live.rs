@@ -856,7 +856,7 @@ fn effective_lives(
             return printed;
         };
         ids.push(cid);
-        let _ = sim.seat_player_mut(me).live_card_zone.add_card(cid, db);
+        sim.seat_player_mut(me).live_card_zone.add_card(cid);
     }
     crate::turn::TurnEngine::trigger_live_start_abilities(&mut sim, &me_id);
     sim.process_pending_auto_abilities(&me_id);
@@ -1509,7 +1509,7 @@ fn project_live_start(
     for life in lives {
         // `Life` carries a hand SLOT, not a card id.
         if let Some(&cid) = sim.seat_player(me).hand.cards.get(life.index) {
-            let _ = sim.seat_player_mut(me).live_card_zone.add_card(cid, db);
+            sim.seat_player_mut(me).live_card_zone.add_card(cid);
         }
     }
 let queued_before = sim.ability_queue_len();

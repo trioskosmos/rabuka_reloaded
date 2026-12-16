@@ -96,8 +96,8 @@ fn path_attr(p: &Path) -> String {
     p.display().to_string().replace('\\', "/")
 }
 
-fn generate_test_module_declarations(src_root: &Path, mirror_root: &Path) {
-    fn visit(src_dir: &Path, mirror_dir: &Path) -> Option<String> {
+fn generate_test_module_declarations(src_root: &Path, mirror_root: &Path, skip_top: &[&str]) {
+    fn visit(src_dir: &Path, mirror_dir: &Path, is_root: bool, skip_top: &[&str]) -> Option<String> {
         // A read_dir failure is not "empty directory": it hides every test
         // under it from the suite. Surface it and treat this subtree as
         // absent for the parent's module list (same as before), but loudly.
@@ -121,7 +121,13 @@ fn generate_test_module_declarations(src_root: &Path, mirror_root: &Path) {
                 None => continue,
             };
             if path.is_dir() {
-                if visit(&path, &mirror_dir.join(&name)).is_some() {
+                // X11 category roots: top-level categories extracted to
+                // their own test crates are skipped here (their own
+                // mirror tree is generated separately in main()).
+                if is_root && skip_top.contains(&name.as_str()) {
+                    continue;
+                }
+                if visit(&path, &mirror_dir.join(&name), false, skip_top).is_some() {
                     mods.push((name, true));
                 }
             } else if name.ends_with(".rs") && name != "mod.rs" {
@@ -198,7 +204,7 @@ fn generate_test_module_declarations(src_root: &Path, mirror_root: &Path) {
 
     // run_all.rs pulls in the generated root once via #[path]; the mirror
     // tree under OUT_DIR/test_modules reproduces the source hierarchy.
-    visit(src_root, mirror_root);
+    visit(src_root, mirror_root, true, skip_top);
 }
 
 fn main() {
@@ -281,9 +287,27 @@ fn main() {
             }
         }
     }
+    // Input-digest witness: the manifest records the SHA-256 of the
+    // abilities.json compile_abilities.py last consumed. When it matches
+    // the current file, the generated outputs beside it (abilities_gen.rs,
+    // abilities.bin.z) are products of that same run — their mtimes may
+    // legitimately be older (write-if-changed regeneration preserves them
+    // on byte-identical output, and fresh checkouts scramble mtimes), so
+    // the mtime warnings below are gated on digest mismatch, mirroring
+    // the manifest check further down.
+    let manifest_path = Path::new(&manifest_dir).join("../cards/build/generation_manifest.json");
+    let input_hash = std::fs::read(&abilities_json)
+        .ok()
+        .map(|b| sha256_hex(&b)[..16].to_string());
+    let input_digest_ok = match &input_hash {
+        Some(h) => std::fs::read_to_string(&manifest_path)
+            .map(|t| t.contains(&format!("\"sha256\": \"{h}\"")))
+            .unwrap_or(false),
+        None => false,
+    };
     if let (Ok(abilities_meta), Ok(gen_meta)) = (std::fs::metadata(&abilities_json), std::fs::metadata(&abilities_gen)) {
         if let (Ok(abilities_time), Ok(gen_time)) = (abilities_meta.modified(), gen_meta.modified()) {
-            if gen_time < abilities_time {
+            if gen_time < abilities_time && !input_digest_ok {
                 println!("cargo:warning=abilities_gen.rs is older than abilities.json – run `python cards/compile_abilities.py`");
                 stale = true;
             }
@@ -292,18 +316,14 @@ fn main() {
     // Also check generation_manifest.json freshness — its input.sha256 is a
     // 16-hex-char truncation of the abilities.json SHA-256 (cards/build_lib.py
     // write_generation_manifest), verified by digest here.
-    let manifest_path = Path::new(&manifest_dir).join("../cards/build/generation_manifest.json");
     let mut digest_stale = false;
-    if let (Ok(abilities_bytes), Ok(manifest_text)) = (
-        std::fs::read(&abilities_json),
-        std::fs::read_to_string(&manifest_path),
-    ) {
+    if let Ok(_manifest_text) = std::fs::read_to_string(&manifest_path) {
         // Digest check first: mtime lies after a fresh checkout (git sets
         // checkout time on every file), but content hashes do not.
-        let input_hash = sha256_hex(&abilities_bytes)[..16].to_string();
-        let digest_ok = manifest_text.contains(&format!("\"sha256\": \"{input_hash}\""));
-        if !digest_ok {
-            println!("cargo:warning=generation_manifest.json input hash does not match abilities.json ({input_hash}) – re-run `python cards/compile_abilities.py` from cards/");
+        let digest_ok = input_digest_ok;
+        if !digest_ok && input_hash.is_some() {
+            let input_hash_disp = input_hash.as_deref().unwrap_or("?");
+            println!("cargo:warning=generation_manifest.json input hash does not match abilities.json ({input_hash_disp}) – re-run `python cards/compile_abilities.py` from cards/");
             stale = true;
             digest_stale = true;
         }
@@ -318,11 +338,14 @@ fn main() {
     }
     // Also check compressed bytecode staleness vs abilities.json — the
     // manifest's output.sha256 is a headerless-payload digest (compile_abilities.py:610),
-    // so a whole-file comparison here would be wrong; mtime is the only cheap check.
+    // so a whole-file comparison here would be wrong. The input-digest
+    // witness above stands in for it: when the manifest hash matches the
+    // current abilities.json, the blob beside it came from that same run
+    // regardless of mtimes.
     let build_bin_z = Path::new(&manifest_dir).join("../cards/build/abilities.bin.z");
     if let (Ok(abilities_meta), Ok(bin_meta)) = (std::fs::metadata(&abilities_json), std::fs::metadata(&build_bin_z)) {
         if let (Ok(abilities_time), Ok(bin_time)) = (abilities_meta.modified(), bin_meta.modified()) {
-            if bin_time < abilities_time {
+            if bin_time < abilities_time && !input_digest_ok {
                 println!("cargo:warning=abilities.bin.z is older than abilities.json – run `python cards/compile_abilities.py` to regenerate bytecode blob (C3 magic+version pending)");
                 stale = true;
             }
@@ -367,7 +390,34 @@ let test_modules = PathBuf::from(&manifest_dir).join("tests/test_modules");
         );
         let out_dir = std::env::var("OUT_DIR").unwrap_or_default();
         let mirror_root = PathBuf::from(&out_dir).join("test_modules");
-        generate_test_module_declarations(&test_modules, &mirror_root);
+        // X11 category roots: categories listed here live in their own
+        // test crates (tests/<cat>_tests.rs, helpers via #[path]) with
+        // a separate mirror tree; run_all's tree skips them.
+        const EXTRACTED_CATEGORIES: &[&str] = &[
+            "integration",
+            "effects",
+            "rules",
+            "jidou",
+            "characterization",
+            "abilities",
+            "perf",
+        ];
+        generate_test_module_declarations(&test_modules, &mirror_root, EXTRACTED_CATEGORIES);
+        for cat in EXTRACTED_CATEGORIES {
+            let cat_src = test_modules.join(cat);
+            if cat_src.is_dir() {
+                let cat_mirror = PathBuf::from(&out_dir).join(format!("test_modules_{cat}"));
+                generate_test_module_declarations(&cat_src, &cat_mirror, &[]);
+            }
+        }
+        // Shared support mirror: extracted category crates that import
+        // `crate::test_modules::support::…` (effects today) include it
+        // beside their own tree so paths match the run_all layout.
+        let support_src = test_modules.join("support");
+        if support_src.is_dir() {
+            let support_mirror = PathBuf::from(&out_dir).join("test_modules_support");
+            generate_test_module_declarations(&support_src, &support_mirror, &[]);
+        }
     }
 
 }

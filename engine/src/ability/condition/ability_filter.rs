@@ -70,7 +70,9 @@ impl<'a> ConditionContext<'a> {
         );
         let target = condition.get_target().unwrap_or("self");
         let card_db = &self.game_state.card_database;
-        let player = self.game_state.resolve_target_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
         let filter = condition
             .get_ability_filter()
             .unwrap_or(&AbilityFilter::NoAbility);
@@ -142,7 +144,9 @@ impl<'a> ConditionContext<'a> {
     ) -> bool {
         let card_db = &self.game_state.card_database;
         let target = condition.get_target().unwrap_or("self");
-        let player = self.game_state.resolve_target_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
 
         let location = condition.get_location().unwrap_or(Zone::Stage.to_str());
         let Some(card_ids) = self.ability_filter_scope(player, location) else {

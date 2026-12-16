@@ -922,13 +922,23 @@ fn named_option_actions<'a>(
 /// Candidate `(zone_index, card_id)` pairs offered by a `SelectCard` prompt,
 /// resolved against the requesting player and the named zone.
 fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> Vec<(usize, i16)> {
-    let master = game_state.ability_master_id();
-    let player = match (target, master) {
-        ("self", Some("player2") | Some("p2")) => &game_state.player2,
-        ("self", _) => &game_state.player1,
-        ("opponent", Some("player2") | Some("p2")) => &game_state.player1,
-        ("opponent", _) => &game_state.player2,
-        _ => &game_state.player1,
+    // Offer generation must never default to a seat: an unresolvable
+    // target offers no candidates (the prompt itself is withheld
+    // upstream on the same rule). Zone::LookedAt below is seatless and
+    // stays available; the seat-scoped zones refuse here.
+    let player = match game_state.try_resolve_target_player(target) {
+        Some(player) => player,
+        None => {
+            return match Zone::from_str(zone) {
+                Some(Zone::LookedAt) => game_state
+                    .looked_at_cards
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .collect(),
+                _ => Vec::new(),
+            };
+        }
     };
     match Zone::from_str(zone) {
         Some(Zone::Hand) => player.hand.cards.iter().copied().enumerate().collect(),
@@ -973,7 +983,11 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
             // Only use cheer buffer if revealed_cards is empty but cheer isn't.
             let use_gs_revealed = !game_state.revealed_cards.is_empty() || cheer.is_empty();
             if use_gs_revealed {
-                let player = game_state.resolve_target_player(target);
+                // Offer-generation must never fall back to a default seat:
+                // an unresolvable target offers no revealed candidates.
+                let Some(player) = game_state.try_resolve_target_player(target) else {
+                    return Vec::new();
+                };
                 // At the Rule 8.3.14 pause the yell cards live in the BOXED
                 // `pending_performance.resolution_zone` (the live zone was
                 // `mem::take`n into it), in no player zone at all. Accept
@@ -1986,46 +2000,30 @@ fn activation_offer_cost(
     )
 }
 
-fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
-    #[cfg(not(feature = "no_std"))]
-    let _timer = crate::timer::Timer::start("generate_main_phase_actions");
-    let active_player = game_state.active_player();
-    // Pre-size the buffer: `vec![Pass]` starts at capacity 1 and this
-    // function pushes ~30 actions per call, so it was reallocating ~5
-    // times per call (39,239 calls per benchmark) and memcpy-ing the
-    // growing buffer each time. A hand card × 3 areas × 2 baton pairs
-    // plus stage/waitroom activations plus Pass tops out well under 48.
-    let mut actions = Vec::with_capacity(48);
-    actions.push(
-        make_action(ActionType::Pass, "Pass - End Main Phase")
-            .with_ja("パス - メインフェーズ終了"),
-    );
-    // Computed lazily on the first activatable stage/discard ability rather than
-    // on every main-phase action generation pass.
-    let mut stage_groups_cache: Option<u8> = None;
+/// Shared state for the three generation scans below (X3 split of the
+/// former 840-line `generate_main_phase_actions`): the borrowed game
+/// state + active player, the actions being built, and the lazily
+/// computed stage-groups cache shared by both activation scans.
+struct GenCtx<'a> {
+    game_state: &'a GameState,
+    active_player: &'a crate::player::Player,
+    actions: Vec<Action>,
+    stage_groups_cache: Option<u8>,
+}
 
-    // The three stage-area names are compile-time constants, so their
-    // `Arc<str>` handles are built once per call and then cloned — a refcount
-    // bump — by the per-hand-card `available_areas` construction below. Only
-    // borrowed on the clone path, so this costs three small allocations per
-    // call instead of three per hand card.
-    //
-    // They are constants, so the handles themselves are built once per
-    // process: a `LazyLock` static turns the three per-call allocations
-    // (~590k over a 10 s bench run) into three refcount bumps. no_std
-    // builds have no `LazyLock`, so they keep the per-call construction.
-    #[cfg(not(feature = "no_std"))]
-    let interned_area_names = &*INTERNED_AREA_NAMES;
-    #[cfg(feature = "no_std")]
-    let interned_area_names: [ArcStr; 3] =
-        core::array::from_fn(|slot| ArcStr(Arc::from(AREA_NAMES[slot])));
-
-    if !game_state.is_action_prohibited("play_member") {
+impl GenCtx<'_> {
+    /// Hand-play scan (X3 verbatim move from `generate_main_phase_actions`):
+    /// every playable hand member × area, incl. baton-touch and
+    /// legal non-baton occupied-slot plays. Caller gates on the
+    /// `play_member` prohibition.
+    fn generate_hand_play_actions(&mut self, interned_area_names: &[ArcStr]) {
+        let game_state = self.game_state;
+        let active_player = self.active_player;
         // Rule 7.7.2.2: Main Phase - Can play member cards to stage.
         // Bound the reserve so the largest burst right at the Main boundary
         // can't over-allocate past the 4MB DS heap before settling.
         let estimated = (active_player.hand.cards.len() * 3 + 1).min(64);
-        actions.reserve(estimated);
+        self.actions.reserve(estimated);
 
         let display = action_display_enabled();
 
@@ -2248,7 +2246,7 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                             } else {
                                 String::new()
                             };
-                            actions.push(make_play_member_action(
+                            self.actions.push(make_play_member_action(
                                 card,
                                 *card_id,
                                 hand_index,
@@ -2304,7 +2302,7 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                                 } else {
                                     String::new()
                                 };
-                                actions.push(make_play_member_action(
+                                self.actions.push(make_play_member_action(
                                     card,
                                     *card_id,
                                     hand_index,
@@ -2357,7 +2355,7 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                                     area_label_ja(pair.areas[1].as_str()),
                                     area_label_ja(pair.placement.as_str()),
                                 );
-                                actions.push(make_play_member_action(
+                                self.actions.push(make_play_member_action(
                                     card,
                                     *card_id,
                                     hand_index,
@@ -2402,19 +2400,76 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
             }
         }
     }
+}
+
+fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
+    #[cfg(not(feature = "no_std"))]
+    let _timer = crate::timer::Timer::start("generate_main_phase_actions");
+    let active_player = game_state.active_player();
+    // Pre-size the buffer: `vec![Pass]` starts at capacity 1 and this
+    // function pushes ~30 actions per call, so it was reallocating ~5
+    // times per call (39,239 calls per benchmark) and memcpy-ing the
+    // growing buffer each time. A hand card × 3 areas × 2 baton pairs
+    // plus stage/waitroom activations plus Pass tops out well under 48.
+    // `stage_groups_cache` is computed lazily on the first activatable
+    // stage/discard ability rather than on every main-phase pass.
+    let mut ctx = GenCtx {
+        game_state,
+        active_player,
+        actions: Vec::with_capacity(48),
+        stage_groups_cache: None,
+    };
+    ctx.actions.push(
+        make_action(ActionType::Pass, "Pass - End Main Phase")
+            .with_ja("パス - メインフェーズ終了"),
+    );
+
+    // The three stage-area names are compile-time constants, so their
+    // `Arc<str>` handles are built once per call and then cloned — a refcount
+    // bump — by the per-hand-card `available_areas` construction below. Only
+    // borrowed on the clone path, so this costs three small allocations per
+    // call instead of three per hand card.
+    //
+    // They are constants, so the handles themselves are built once per
+    // process: a `LazyLock` static turns the three per-call allocations
+    // (~590k over a 10 s bench run) into three refcount bumps. no_std
+    // builds have no `LazyLock`, so they keep the per-call construction.
+    #[cfg(not(feature = "no_std"))]
+    let interned_area_names = &*INTERNED_AREA_NAMES;
+    #[cfg(feature = "no_std")]
+    let interned_area_names: [ArcStr; 3] =
+        core::array::from_fn(|slot| ArcStr(Arc::from(AREA_NAMES[slot])));
+
+    if !game_state.is_action_prohibited("play_member") {
+        ctx.generate_hand_play_actions(interned_area_names.as_slice());
+    }
 
     // Check stage cards for abilities that can be activated (skip entirely when
     // ability activation is prohibited by a restriction effect — mirrors
     // `handle_use_ability`).
     let activation_prohibited = game_state.is_action_prohibited("cannot_activate")
         || game_state.is_action_prohibited("cannot_activate_by_effect");
-    let stage_positions = [
-        (active_player.stage.stage[0], "left"),
-        (active_player.stage.stage[1], "center"),
-        (active_player.stage.stage[2], "right"),
-    ];
+    ctx.generate_stage_activation_actions(activation_prohibited);
+    ctx.generate_discard_activation_actions(activation_prohibited);
 
-    if !activation_prohibited {
+    // Stage and discard activation scans run via the ctx helpers (X3).
+
+    ctx.actions
+}
+
+impl GenCtx<'_> {
+    /// Stage activation scan (X3 verbatim move): offer every
+    /// activatable ability of every stage member (printed + gained).
+    fn generate_stage_activation_actions(&mut self, activation_prohibited: bool) {
+        let game_state = self.game_state;
+        let active_player = self.active_player;
+        let stage_positions = [
+            (active_player.stage.stage[0], "left"),
+            (active_player.stage.stage[1], "center"),
+            (active_player.stage.stage[2], "right"),
+        ];
+
+        if !activation_prohibited {
     for (slot, &(card_id, area_name)) in stage_positions.iter().enumerate() {
         if card_id == -1 {
             continue;
@@ -2461,8 +2516,14 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                 // The resolver enforces this too, but only at resolve time and only while
                 // the cost is unpaid, so without this the player was offered an action that
                 // could not be taken. See `ability_activation_gate_holds`.
-                if !crate::ability::util::ability_activation_gate_holds(game_state, ability)
-                {
+                // Subject owner is known here (active player's own stage
+                // slot), so thread it instead of paying a locate_card scan.
+                if !crate::ability::util::ability_activation_gate_holds_for_player(
+                    game_state,
+                    ability,
+                    card_id,
+                    Some(active_player),
+                ) {
                     return;
                 }
                 if !ability.trigger_position_allows(card_position) {
@@ -2498,7 +2559,7 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                     ability,
                     card_id,
                     ability_index,
-                    &mut stage_groups_cache,
+                    &mut self.stage_groups_cache,
                     active_player,
                 ) else {
                     return;
@@ -2617,15 +2678,21 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                                 })
                             };
                             let target = p.target_any().unwrap_or("self");
+                            // Fail-closed gate: an unresolvable opponent
+                            // reads as not-met for the opponent side
+                            // (`is_some_and` → false), so an opponent-only
+                            // activation is not offered; a "both" activation
+                            // still offers on the active player's own waited
+                            // member. Wrong-player prompts never happen here.
                             let ok = match target {
-                                "opponent" => {
-                                    has_waited(game_state.resolve_target_player("opponent"))
-                                }
+                                "opponent" => game_state
+                                    .try_resolve_target_player("opponent")
+                                    .is_some_and(has_waited),
                                 "both" => {
                                     has_waited(active_player)
-                                        || has_waited(
-                                            game_state.resolve_target_player("opponent"),
-                                        )
+                                        || game_state
+                                            .try_resolve_target_player("opponent")
+                                            .is_some_and(has_waited)
                                 }
                                 _ => has_waited(active_player),
                             };
@@ -2690,7 +2757,7 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                         trigger_info
                     ));
                 }
-                actions.push(ua);
+                self.actions.push(ua);
             };
             for (ability_index, ar) in card.abilities.iter().enumerate() {
 // `peek()` — read-only, so repeat generation passes skip
@@ -2710,16 +2777,17 @@ let owned;
         }
     }
     } // end if !activation_prohibited (stage)
+    }
+}
 
-    // Also check discard pile for cards that activate from discard
-    // (activation_condition_parsed with location = discard). The
-    // `discard_abilities` index is built from the same
-    // `activates_from_discard` predicate at load, so the probe
-    // answers the per-ability test for the whole card: most
-    // waitroom cards carry no discard-activating ability and are
-    // skipped on one HashMap lookup, without resolving any
-    // ability (see `CardDatabase::discard_ability_indices`).
-    if !activation_prohibited {
+impl GenCtx<'_> {
+    /// Discard-pile activation scan (X3 verbatim move): offer every
+    /// activatable ability of every waitroom card via the
+    /// `discard_abilities` index.
+    fn generate_discard_activation_actions(&mut self, activation_prohibited: bool) {
+        let game_state = self.game_state;
+        let active_player = self.active_player;
+        if !activation_prohibited {
     for &card_id in &active_player.waitroom.cards {
         let discard_indices =
             game_state.card_database.discard_ability_indices(card_id);
@@ -2743,8 +2811,13 @@ let owned;
                     continue;
                 }
                 // Same 「…のみ起動できる」 gate as the stage path above.
-                if !crate::ability::util::ability_activation_gate_holds(game_state, &ability)
-                {
+                // Subject owner known (active player's own waitroom).
+                if !crate::ability::util::ability_activation_gate_holds_for_player(
+                    game_state,
+                    &ability,
+                    card_id,
+                    Some(active_player),
+                ) {
                     continue;
                 }
 
@@ -2755,7 +2828,7 @@ let owned;
                     ability,
                     card_id,
                     ability_index,
-                    &mut stage_groups_cache,
+                    &mut self.stage_groups_cache,
                     active_player,
                 ) else {
                     continue;
@@ -2800,13 +2873,12 @@ let owned;
                         ability.full_text
                     ));
                 }
-                actions.push(ua);
+                self.actions.push(ua);
             }
         }
     }
     } // end if !activation_prohibited (discard)
-
-    actions
+    }
 }
 
 fn generate_live_card_set_actions(game_state: &GameState) -> Vec<Action> {

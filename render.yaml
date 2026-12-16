@@ -8,6 +8,12 @@ services:
     plan: free
     region: oregon
     healthCheckPath: /health
+    # A13 (2026-12-15): THIS is the single live server deploy trigger.
+    # The GHCR+Render-API workflow and the Fly workflow were deleted:
+    # no RENDER_API_KEY/RENDER_SERVICE_ID/FLY_API_TOKEN secrets exist
+    # (verified via gh secret list), so both always skipped while
+    # autoDeploy here silently did the real deploys — two triggers for
+    # one service. Render builds ./Dockerfile from this repo on push.
     autoDeploy: true
     envVars:
       - key: PORT

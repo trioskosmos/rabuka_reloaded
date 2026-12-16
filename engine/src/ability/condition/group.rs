@@ -11,7 +11,7 @@ use alloc::{
 impl<'a> ConditionContext<'a> {
     pub(crate) fn evaluate_group_condition(&self, condition: &Condition) -> bool {
         let g_target = condition.get_target().unwrap_or("self");
-        let g_player = self.resolve_condition_player(g_target);
+        let g_player = self.try_resolve_condition_player(g_target);
         let g_location = condition.get_location().unwrap_or("");
 
         // 「エリアすべてに…」 is checked FIRST, before the `all_members` shortcut below.
@@ -30,7 +30,7 @@ impl<'a> ConditionContext<'a> {
             let groups = condition.get_group_names().unwrap_or(&[]);
             let card_type = condition.get_card_type().map(|ct| ct.as_str());
             let excluded = condition.get_exclude_characters().unwrap_or(&[]);
-            let result = g_player.stage.stage.iter().all(|&card_id| {
+            let result = g_player.is_some_and(|gp| gp.stage.stage.iter().all(|&card_id| {
                 card_id != -1
                     && (groups.is_empty()
                         || groups.iter().any(|group| {
@@ -44,12 +44,12 @@ impl<'a> ConditionContext<'a> {
                                 || card.card_no.contains(name)
                         })
                     })
-            });
+            }));
             log::debug!(
                 "[GROUP_ALL_AREAS] target={} result={} stage={:?}",
                 g_target,
                 result,
-                g_player.stage.stage
+                g_player.map_or(&[][..], |gp| &gp.stage.stage[..])
             );
             return result;
         }
@@ -64,7 +64,9 @@ impl<'a> ConditionContext<'a> {
         }
 
         // Aggregate total check (sum of heart values, e.g. heart02 >= 6)
-        if let Some(res) = self.check_aggregate_total(condition, g_player, g_location) {
+        if let Some(res) =
+            g_player.and_then(|gp| self.check_aggregate_total(condition, gp, g_location))
+        {
             return res;
         }
 
@@ -73,20 +75,21 @@ impl<'a> ConditionContext<'a> {
         let hc: &[String] = condition.get_heart_colors().unwrap_or(&[]);
         if !hc.is_empty() {
             let target = condition.get_target().unwrap_or("self");
-            let player = self.resolve_condition_player(target);
+            let player = self.try_resolve_condition_player(target);
             let group_name = condition
                 .get_group_names()
                 .and_then(|gn| gn.first().map(|s| s.as_str()));
             let location = condition.get_location().unwrap_or("");
             let source_cards: Vec<i16> = match Zone::from_str(location) {
                 Some(Zone::RevealedCards) => self.revealed_cards_scoped(condition),
-                Some(Zone::Stage) => player
-                    .stage
-                    .stage
-                    .iter()
-                    .copied()
-                    .filter(|&id| id != -1)
-                    .collect(),
+                Some(Zone::Stage) => player.map_or_else(Vec::new, |p| {
+                    p.stage
+                        .stage
+                        .iter()
+                        .copied()
+                        .filter(|&id| id != -1)
+                        .collect()
+                }),
                 _ => return false,
             };
             let required_colors: Vec<crate::card::HeartColor> = hc
@@ -111,13 +114,16 @@ impl<'a> ConditionContext<'a> {
                 let ct = condition.get_card_type().map(|ct| ct.as_str());
                 let exc = condition.get_exclude_characters();
                 let location = condition.get_location().unwrap_or("");
+                let Some(gp) = g_player else {
+                    return false;
+                };
                 let cards: &[i16] = match Zone::from_str(location) {
-                    Some(Zone::Stage) => &g_player.stage.stage,
-                    Some(Zone::Hand) => &g_player.hand.cards,
-                    Some(Zone::Discard) | Some(Zone::Waitroom) => &g_player.waitroom.cards,
-                    Some(Zone::LiveCardZone) => &g_player.live_card_zone.cards,
-                    Some(Zone::SuccessLiveZone) => &g_player.success_live_card_zone.cards,
-                    Some(Zone::Energy) => &g_player.energy_zone.cards,
+                    Some(Zone::Stage) => &gp.stage.stage,
+                    Some(Zone::Hand) => &gp.hand.cards,
+                    Some(Zone::Discard) | Some(Zone::Waitroom) => &gp.waitroom.cards,
+                    Some(Zone::LiveCardZone) => &gp.live_card_zone.cards,
+                    Some(Zone::SuccessLiveZone) => &gp.success_live_card_zone.cards,
+                    Some(Zone::Energy) => &gp.energy_zone.cards,
                     _ => return false,
                 };
                 for group_name in groups {
@@ -138,7 +144,9 @@ impl<'a> ConditionContext<'a> {
         {
             if let Some(activating_card_id) = self.activating_card_id {
                 let target = condition.get_target().unwrap_or("self");
-                let player = self.resolve_condition_player(target);
+                let Some(player) = self.try_resolve_condition_player(target) else {
+                    return false;
+                };
                 let card_db = &self.game_state.card_database;
                 let groups = condition.get_group_names().unwrap();
                 return self.game_state.turn_area_movements().any(|m| {
@@ -170,6 +178,9 @@ impl<'a> ConditionContext<'a> {
         // Both printed clauses are existence tests (「…がいる/いない場合」), so
         // the compared member count is 0/1; top-level negation handles 「いない」.
         if let Some(blade_bound) = condition.get_blade_limit() {
+            let Some(gp) = g_player else {
+                return false;
+            };
             let card_db = &self.game_state.card_database;
             let groups = condition.get_group_names().unwrap_or(&[]);
             let ct = condition.get_card_type().map(|c| c.as_str());
@@ -178,7 +189,7 @@ impl<'a> ConditionContext<'a> {
                 .get_blade_limit_operator()
                 .map(|o| o.as_str())
                 .or(Some(">="));
-            let matching = g_player
+            let matching = gp
                 .stage
                 .stage
                 .iter()
@@ -188,7 +199,7 @@ impl<'a> ConditionContext<'a> {
                         return false;
                     }
                     if let Some(p) = pos {
-                        if util::card_at_position(g_player, p) != Some(cid) {
+                        if util::card_at_position(gp, p) != Some(cid) {
                             return false;
                         }
                     }
@@ -232,6 +243,9 @@ impl<'a> ConditionContext<'a> {
         // its DISTINCT printed names instead of its size: three
         // same-name prints of one unit are one name, not three.
         if condition.get_same_unit_name().unwrap_or(false) {
+            let Some(gp) = g_player else {
+                return false;
+            };
             let card_db = &self.game_state.card_database;
             let groups = condition.get_group_names().unwrap_or(&[]);
             let ct = condition.get_card_type().map(|c| c.as_str());
@@ -239,7 +253,7 @@ impl<'a> ConditionContext<'a> {
                 .get_distinct()
                 .is_some_and(|d| d.is_distinct());
             let mut buckets: Vec<(String, Vec<i16>)> = Vec::new();
-            for &cid in g_player.stage.stage.iter() {
+            for &cid in gp.stage.stage.iter() {
                 if cid == -1 {
                     continue;
                 }
@@ -297,13 +311,23 @@ impl<'a> ConditionContext<'a> {
             return verdict;
         }
 
+        // Fail closed on the player-dependent final count: a count of 0
+        // from an unresolvable target must not satisfy `<=`-style
+        // comparisons. The preceding-moved path counts moved cards and
+        // never reads the player, so it keeps its verdict.
+        if g_player.is_none()
+            && !condition.get_source().is_some_and(super::is_moved_source)
+        {
+            return false;
+        }
         let mut count = self.get_group_card_count(condition);
         if condition.get_exclude_self().unwrap_or(false) {
             if let Some(aid) = self.activating_card_id {
                 let target = condition.get_target().unwrap_or("self");
-                let player = self.resolve_condition_player(target);
-                if player.stage.stage.contains(&aid) {
-                    count = count.saturating_sub(1);
+                if let Some(player) = self.try_resolve_condition_player(target) {
+                    if player.stage.stage.contains(&aid) {
+                        count = count.saturating_sub(1);
+                    }
                 }
             }
         }

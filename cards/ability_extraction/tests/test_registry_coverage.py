@@ -43,10 +43,22 @@ CORPUS_PATH = os.path.join(
 #
 # Investigate a rule here before "fixing" it: check which rule shadows it and
 # whether the shadowing is intended. Removing the loser is usually wrong.
+_TEXTS_CACHE = None
+
+
 def load_ability_texts():
-    """Load all unique ability triggerless texts from the extracted corpus."""
+    """Load all unique ability triggerless texts from the extracted corpus.
+
+    Cached at module level: three tests consume the corpus and this
+    module is run as one process by `_runner`, so re-reading +
+    re-parsing abilities.json per test was pure repetition.
+    """
+    global _TEXTS_CACHE
+    if _TEXTS_CACHE is not None:
+        return _TEXTS_CACHE
     if not os.path.exists(CORPUS_PATH):
-        return []
+        _TEXTS_CACHE = []
+        return _TEXTS_CACHE
     with open(CORPUS_PATH, encoding="utf-8") as f:
         data = json.load(f)
     texts = []
@@ -55,7 +67,22 @@ def load_ability_texts():
             t = ab.get("triggerless_text")
             if t:
                 texts.append(t)
+    _TEXTS_CACHE = texts
     return texts
+
+
+# parse_ability results shared between the effect-text extraction and
+# the no-crash test: text -> (parsed dict or {}, crash message or None).
+_PARSE_CACHE = {}
+
+
+def _parse_cached(t):
+    if t not in _PARSE_CACHE:
+        try:
+            _PARSE_CACHE[t] = (parse_ability(t), None)
+        except Exception as e:
+            _PARSE_CACHE[t] = ({}, str(e)[:100])
+    return _PARSE_CACHE[t]
 
 
 def test_action_rules_are_normalized():
@@ -69,10 +96,7 @@ def _extract_effect_texts(texts):
     Falls back to the raw text if parsing yields no effect."""
     out = []
     for t in texts:
-        try:
-            ab = parse_ability(t)
-        except Exception:
-            ab = {}
+        ab, _crash = _parse_cached(t)
         eff = ab.get("effect") if isinstance(ab, dict) else None
         if isinstance(eff, dict) and eff.get("text"):
             out.append(eff["text"])
@@ -105,16 +129,25 @@ def test_all_effect_rules_triggered():
         )
     )
 
+    handlers = _effect_registry.sorted_handlers()
+    all_rules = {name for _, name, _ in handlers}
     triggered = set()
     for t in all_inputs:
-        for _priority, name, handler in _effect_registry.sorted_handlers():
+        for _priority, name, handler in handlers:
+            # Already-triggered rules cannot change the verdict by
+            # matching again (the set only grows), so skip re-dispatch.
+            if name in triggered:
+                continue
             try:
                 if handler(t) is not None:
                     triggered.add(name)
             except Exception:
                 pass
+        # Every rule already triggered: remaining texts cannot change
+        # the verdict, so stop instead of dispatching the full corpus.
+        if len(triggered) == len(all_rules):
+            break
 
-    all_rules = {name for _, name, _ in _effect_registry.sorted_handlers()}
     dead = all_rules - triggered
     assert not dead, f"Effect rules never triggered by corpus: {sorted(dead)}"
 
@@ -124,16 +157,21 @@ def test_all_condition_rules_triggered():
     texts = load_ability_texts()
     assert texts, "Corpus is empty — cannot run coverage test"
 
+    handlers = _condition_registry.sorted_handlers()
+    all_rules = {name for _, name, _ in handlers}
     triggered = set()
     for t in texts:
-        for _priority, name, handler in _condition_registry.sorted_handlers():
+        for _priority, name, handler in handlers:
+            if name in triggered:
+                continue
             try:
                 if handler(t) is not None:
                     triggered.add(name)
             except Exception:
                 pass
+        if len(triggered) == len(all_rules):
+            break
 
-    all_rules = {name for _, name, _ in _condition_registry.sorted_handlers()}
     dead = all_rules - triggered
     assert not dead, f"Condition rules never triggered by corpus: {sorted(dead)}"
 
@@ -167,10 +205,9 @@ def test_parse_ability_no_crash():
 
     crashes = []
     for t in texts:
-        try:
-            parse_ability(t)
-        except Exception as e:
-            crashes.append((t[:60], str(e)[:100]))
+        _ab, crash = _parse_cached(t)
+        if crash is not None:
+            crashes.append((t[:60], crash))
     assert not crashes, f"parse_ability crashed on {len(crashes)} abilities: {crashes[:5]}"
 
 

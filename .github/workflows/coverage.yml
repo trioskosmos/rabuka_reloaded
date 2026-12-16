@@ -92,8 +92,9 @@ jobs:
           # cards_gen.rs is deliberately NOT checked here: it is gitignored
           # (.gitignore:208), so it is a local build artifact rather than a
           # reviewable file, and hand-editing it has no effect on anyone else.
+          # extract_card_abilities.py already subprocesses compile_abilities.py
+          # (and both decoder generators); re-running it here was a duplicate.
           (cd cards && python ability_extraction/extract_card_abilities.py > /dev/null)
-          (cd cards && python compile_abilities.py > /dev/null)
           git diff --exit-code -- engine/src/ability/abilities_gen.rs \
             || { echo "::error::abilities_gen.rs is stale or hand-edited. Run: python cards/ability_extraction/extract_card_abilities.py && python cards/compile_abilities.py"; exit 1; }
           echo "Generated ability bytecode is up-to-date."

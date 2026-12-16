@@ -46,6 +46,13 @@ pub struct PublicObservation {
     /// obs v2 damage-calc block (see `damage_features`).
     pub damage_features: Vec<f32>,
     pub resolution_zone: Vec<i16>,
+    /// Owner seat (0/1, absolute) per `resolution_zone` entry,
+    /// parallel to it (C8): determinization tags sampled resolution
+    /// cards with their real owners instead of defaulting every tag
+    /// to P1. Sourced from the zone's own owners vec; a desynced
+    /// zone (direct card pushes) pads/shortens exactly as stored.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub resolution_zone_owners: Vec<u8>,
     /// Last [`OBS_HISTORY_EVENTS`] decisions, filtered to what this observer
     /// may see: `card` ids of hidden cards are masked to -1 (the action TYPE
     /// of a public-zone action is public information — board changes are
@@ -151,9 +158,26 @@ fn card_ability_features(state: &GameState, card_id: i16, include_runtime: bool)
     let Some(card) = state.card_database.get_card(card_id) else {
         return features;
     };
-    for (ability_index, ability) in card.resolved_abilities().enumerate() {
+    // Invalidation verdicts depend only on (card, trigger kind), so they
+    // are computed once per card here instead of up to 7 linear scans
+    // per ability below.
+    let inv_activation =
+        state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::Activation);
+    let inv_any = inv_activation
+        || state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::Debut)
+        || state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::LiveStart)
+        || state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::LiveSuccess)
+        || state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::Constant)
+        || state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::Auto);
+    for (ability_index, ar) in card.abilities.iter().enumerate() {
+        // Peek-borrowed read (see `resolve_ability!`): feature computation
+        // is read-only, and `resolved_abilities()` paid an Arc clone
+        // (atomic RMW on the shared decode slot) per ability per card
+        // per observation.
+        let owned;
+        let ability = crate::resolve_ability!(ar, owned);
         features.printed = features.printed.saturating_add(1);
-        add_ability_trigger_count(&mut features, ability.as_ref());
+        add_ability_trigger_count(&mut features, ability);
         if let Some(limit) = ability.use_limit {
             features.limited_total = features.limited_total.saturating_add(limit);
             features.limited_used = features
@@ -161,18 +185,12 @@ fn card_ability_features(state: &GameState, card_id: i16, include_runtime: bool)
                 .saturating_add(state.ability_uses_used(card_id, ability_index));
         }
         if ability.has_trigger(crate::triggers::TriggerKind::Activation)
-            && !state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::Activation)
+            && !inv_activation
             && state.ability_has_remaining_uses(card_id, ability_index)
         {
             features.usable_activation = features.usable_activation.saturating_add(1);
         }
-        if state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::Activation)
-            || state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::Debut)
-            || state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::LiveStart)
-            || state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::LiveSuccess)
-            || state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::Constant)
-            || state.is_ability_invalidated(card_id, &crate::core::types::AbilityTrigger::Auto)
-        {
+        if inv_any {
             features.invalidated = features.invalidated.saturating_add(1);
         }
     }
@@ -334,7 +352,11 @@ fn live_heart_shortfall(pool_board: &[i16; 11], required: &[i16; 11]) -> i32 {
     color_shortfall + (i32::from(required[0].max(0)) - surplus).max(0)
 }
 
-fn math_features(state: &GameState, perspective_player: u8) -> [f32; MATH_FEATURES] {
+fn math_features(
+    state: &GameState,
+    perspective_player: u8,
+    pool_board: &[i16; 11],
+) -> [f32; MATH_FEATURES] {
     use crate::bot::strategy_common::{acc_add, requirements_met, Acc};
     use crate::bot::strategy_v4;
     use crate::bot::strategy_v5;
@@ -345,8 +367,11 @@ fn math_features(state: &GameState, perspective_player: u8) -> [f32; MATH_FEATUR
     let opp = if perspective_player == 0 { &state.player2 } else { &state.player1 };
     let db = &state.card_database;
     let (blades, density) = strategy_v4::flip_stats(state, perspective_player, db);
-    let expected = strategy_v4::expected_flip_units(state, perspective_player, db);
-    let pool_board = strategy_v4::heart_pool_inner(state, perspective_player, db, 0.0);
+    // `pool_board` is computed once by the caller and shared with the
+    // damage block (identical args); expected units reuse this call's
+    // blade count instead of re-running `flip_stats` inside.
+    let expected =
+        strategy_v4::expected_flip_units_with_blades(state, perspective_player, db, blades);
     let mut out = [0.0f32; MATH_FEATURES];
     let stage_cost: i32 = me
         .stage
@@ -444,7 +469,11 @@ fn math_features(state: &GameState, perspective_player: u8) -> [f32; MATH_FEATUR
 /// the net previously had to re-derive from raw card ids (Foul Play's engine
 /// is a damage calculator at heart; Jaxcalibur spends 24 tokens on exactly
 /// this).
-fn damage_features(state: &GameState, perspective_player: u8) -> Vec<f32> {
+fn damage_features(
+    state: &GameState,
+    perspective_player: u8,
+    pool_board: &[i16; 11],
+) -> Vec<f32> {
     use crate::bot::strategy_common::{acc_add, Acc};
     use crate::card::CardType;
     use crate::core::stats_pipeline;
@@ -452,7 +481,7 @@ fn damage_features(state: &GameState, perspective_player: u8) -> Vec<f32> {
     let me = if perspective_player == 0 { &state.player1 } else { &state.player2 };
     let opp = if perspective_player == 0 { &state.player2 } else { &state.player1 };
     let db = &state.card_database;
-    let pool_board = crate::bot::strategy_v4::heart_pool_inner(state, perspective_player, db, 0.0);
+    // `pool_board` shared with the math block (computed once by caller).
     let mut out = vec![0.0f32; DAMAGE_FEATURES];
     let opp_blades = opp.stage.total_blades(
         db,
@@ -774,14 +803,28 @@ impl PublicObservation {
             .map(|entry| entry.ability_index.u8_count());
         let ability_queue_current_trigger = ability_queue_current
             .map(|entry| ability_trigger_index(&entry.trigger_type));
-        let resolution_zone = if resolution_visible_to(state, perspective_player) {
+        let resolution_visible = resolution_visible_to(state, perspective_player);
+        let resolution_zone = if resolution_visible {
             state.resolution_zone.cards.to_vec()
         } else {
             Vec::new()
         };
-        let mut public_math = math_features(state, perspective_player);
+        let resolution_zone_owners = if resolution_visible {
+            state.resolution_zone.owners.to_vec()
+        } else {
+            Vec::new()
+        };
+        // One heart-pool fold shared by the math and damage blocks
+        // (identical state/perspective/confidence args).
+        let pool_board = crate::bot::strategy_v4::heart_pool_inner(
+            state,
+            perspective_player,
+            &state.card_database,
+            0.0,
+        );
+        let mut public_math = math_features(state, perspective_player, &pool_board);
         public_math[31] = if pending_choice_for_viewer { 1.0 } else { 0.0 };
-        let public_damage = damage_features(state, perspective_player);
+        let public_damage = damage_features(state, perspective_player, &pool_board);
 
         // History: the most recent OBS_HISTORY_EVENTS decisions, visibility-
         // filtered. A card the observer cannot see (opponent hand plays) is
@@ -858,6 +901,7 @@ impl PublicObservation {
             math_features: public_math,
             damage_features: public_damage,
             resolution_zone,
+            resolution_zone_owners,
             history,
         }
     }
@@ -892,6 +936,7 @@ impl Hash for PublicObservation {
             value.to_bits().hash(state);
         }
         self.resolution_zone.hash(state);
+        self.resolution_zone_owners.hash(state);
         for event in &self.history {
             event.turn.hash(state);
             event.seat.hash(state);

@@ -1,5 +1,6 @@
 """Compile cards.json into a compact binary blob + cards_gen.rs."""
 
+import hashlib
 import json
 import struct
 import sys
@@ -7,7 +8,7 @@ import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from build_lib import StringTable, encode_strtab, write_blob_and_offsets, compress_with_header, write_generation_manifest, sha256_short
+from build_lib import StringTable, encode_strtab, write_blob_and_offsets, compress_with_header, write_generation_manifest, sha256_short, write_bytes_if_changed
 
 HEART_COLORS = {
     "heart00": 0,
@@ -134,9 +135,10 @@ def compile_all(cards_dict: dict) -> tuple[bytes, list[int], list[str]]:
     return blob, lengths, strings
 
 
-def generate_cards_gen(blob: bytes, lengths: list[int], strings: list[str], build_dir: Path, write_rs: bool = True):
+def generate_cards_gen(blob: bytes, lengths: list[int], strings: list[str], build_dir: Path, write_rs: bool = True, write_bin: bool = True):
     build_dir.mkdir(parents=True, exist_ok=True)
-    (build_dir / "cards.bin").write_bytes(blob)
+    if write_bin:
+        write_bytes_if_changed(build_dir / "cards.bin", blob)
     if not write_rs:
         # P9: the cards/build/cards_gen.rs copy had no consumer (only the
         # engine/src/core copy is compiled; the build copy's include_bytes!
@@ -158,7 +160,12 @@ pub const CARD_BLOB: &[u8] = include_bytes!("../../../cards/build/cards.bin");
 /// String table for card data. Indexed by u16 references in the blob.
 pub const CARD_STRINGS: &[&str] = &[{str_lits}];
 """
-    (build_dir / "cards_gen.rs").write_text(src, encoding="utf-8")
+    # newline="\n" (P12/A17): pin LF so Windows text mode cannot rewrite
+    # the generated Rust to CRLF (the sole remaining CRLF hole, D71).
+    # Byte-compare first (write_bytes_if_changed) so an unchanged
+    # regeneration keeps the mtime — and a CRLF leftover still differs
+    # from the LF bytes and gets rewritten.
+    write_bytes_if_changed(build_dir / "cards_gen.rs", src.encode("utf-8"))
 
 
 def main():
@@ -182,11 +189,15 @@ def main():
     print(f"Wrote cards.bin ({len(blob)} bytes)")
 
     engine_dir = Path(__file__).parent.parent / "engine" / "src" / "core"
-    generate_cards_gen(blob, lengths, strings, engine_dir)
+    # A17: write_bin=False — the generated cards_gen.rs includes
+    # ../../../cards/build/cards.bin (written above); an engine/src/core
+    # copy was a dead 729KB duplicate no path ever read.
+    generate_cards_gen(blob, lengths, strings, engine_dir, write_bin=False)
     print(f"Wrote cards_gen.rs to {engine_dir}")
 
-    (build_dir / "cards.bin.z").write_bytes(compress_with_header(blob, b"CARD"))
-    print(f"Compressed: {len(open(build_dir / 'cards.bin.z', 'rb').read())} bytes")
+    compressed = compress_with_header(blob, b"CARD")
+    write_bytes_if_changed(build_dir / "cards.bin.z", compressed)
+    print(f"Compressed: {len(compressed)} bytes")
 
     write_generation_manifest(
         build_dir,
@@ -196,7 +207,7 @@ def main():
         sha256_short(cards_path),
         len(cards_dict),
         len(blob),
-        len(open(build_dir / "cards.bin.z", "rb").read()),
+        len(compressed),
         "cards",
         # zlib output depends on the zlib BUILD, not just the level, so the same
         # cards.json compresses to different bytes under a different Python. That
@@ -204,6 +215,11 @@ def main():
         # indistinguishable from corruption unless it is recorded. `refresh.py
         # --check` compares these against the running interpreter.
         extra={
+            # In-memory hashes (cards.bin == blob, cards.bin.z == compressed
+            # by construction above) so the manifest writer need not
+            # re-read the files it just wrote.
+            "sha256": hashlib.sha256(blob).hexdigest()[:16],
+            "compressed_sha256": hashlib.sha256(compressed).hexdigest()[:16],
             "zlib": zlib.ZLIB_VERSION,
             "python": "%d.%d.%d" % sys.version_info[:3],
         },

@@ -15,9 +15,10 @@ pub(crate) fn drain_under_cards_to_energy_zone(
     stage_idx: usize,
     limit: Option<usize>,
 ) -> Vec<i16> {
-    let under = core::mem::take(
-        &mut gs.resolve_target_player_mut(target).stage.under_cards[stage_idx],
-    );
+    let Some(player) = gs.try_resolve_target_player_mut(target) else {
+        return Vec::new();
+    };
+    let under = player.stage.take_under(stage_idx);
     let mut moved = Vec::new();
     let pid = gs.ability_queue.current_entry()
         .map(|e| e.player_id.clone())
@@ -28,10 +29,16 @@ pub(crate) fn drain_under_cards_to_energy_zone(
             if limit.is_some_and(|cap| moved.len() >= cap) {
                 // Count already satisfied: the surplus energy stays under
                 // its member instead of being swept along.
-                gs.resolve_target_player_mut(target).stage.under_cards[stage_idx].push(cid);
+                let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                    return moved;
+                };
+                player.stage.push_under(stage_idx, cid);
                 continue;
             }
-            gs.resolve_target_player_mut(target).energy_zone.cards.push(cid);
+            let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                return moved;
+            };
+            player.energy_zone.add_card_wait(cid);
             gs.set_orientation(cid, "wait");
             moved.push(cid);
             gs.push_movement_event_typed(
@@ -47,7 +54,10 @@ pub(crate) fn drain_under_cards_to_energy_zone(
             // member (「すべてのエネルギーカード」). A member card stacked
             // under the same member stays with its host (Rule 4.5.5) until
             // the host itself leaves the stage (Rule 10.5.3).
-            gs.resolve_target_player_mut(target).stage.under_cards[stage_idx].push(cid);
+            let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                return moved;
+            };
+            player.stage.push_under(stage_idx, cid);
         }
     }
     gs.recalculate_constants();
@@ -68,18 +78,18 @@ pub(crate) fn remove_card_from_any_zone(
     card_id: i16,
 ) -> bool {
     if let Some(pos) = player.hand.cards.iter().position(|&id| id == card_id) {
-        player.hand.cards.remove(pos);
+        player.hand.remove_at(pos);
         true
     } else if let Some(pos) = player.waitroom.cards.iter().position(|&id| id == card_id) {
-        player.waitroom.cards.remove(pos);
+        player.waitroom.remove_at(pos);
         true
     } else if let Some(pos) = player.stage.stage.iter().position(|&id| id == card_id) {
-        player.stage.stage[pos] = -1;
+        player.stage.set_slot(pos, -1);
         player.deployed_this_turn.retain(|id| *id != card_id);
         *last_vacated_stage_area = Some(pos.u8_count());
         true
     } else if let Some(pos) = player.energy_zone.cards.iter().position(|&id| id == card_id) {
-        player.energy_zone.cards.remove(pos);
+        let _ = player.energy_zone.remove_at(pos);
         true
     } else if let Some(pos) = player
         .live_card_zone
@@ -87,7 +97,7 @@ pub(crate) fn remove_card_from_any_zone(
         .iter()
         .position(|&id| id == card_id)
     {
-        player.live_card_zone.cards.remove(pos);
+        player.live_card_zone.remove_at(pos);
         true
     } else {
         false
@@ -172,11 +182,11 @@ pub(crate) fn matching_waitroom_indices(player: &Player, cards: &[i16]) -> Vec<u
 /// wins, so a card present on both sides is taken from one, not both.
 fn remove_one_from_physical_zones(gs: &mut GameState, cid: i16, is_yell_reveal: bool) -> bool {
     if let Some(pos) = gs.player1.waitroom.cards.iter().position(|&c| c == cid) {
-        gs.player1.waitroom.cards.remove(pos);
+        gs.player1.waitroom.remove_at(pos);
         return true;
     }
     if let Some(pos) = gs.player2.waitroom.cards.iter().position(|&c| c == cid) {
-        gs.player2.waitroom.cards.remove(pos);
+        gs.player2.waitroom.remove_at(pos);
         return true;
     }
     if !is_yell_reveal {
@@ -186,11 +196,11 @@ fn remove_one_from_physical_zones(gs: &mut GameState, cid: i16, is_yell_reveal: 
         // into main_deck — searching main_deck/hand for a yell reveal would
         // either pull a refreshed card illegally or delete an aliased copy.
         if let Some(pos) = gs.player1.main_deck.cards.iter().position(|&c| c == cid) {
-            gs.player1.main_deck.cards.remove(pos);
+            gs.player1.main_deck.remove_at(pos);
             return true;
         }
         if let Some(pos) = gs.player2.main_deck.cards.iter().position(|&c| c == cid) {
-            gs.player2.main_deck.cards.remove(pos);
+            gs.player2.main_deck.remove_at(pos);
             return true;
         }
         if let Some(pos) = gs.player1.hand.cards.iter().position(|&c| c == cid) {
@@ -198,7 +208,7 @@ fn remove_one_from_physical_zones(gs: &mut GameState, cid: i16, is_yell_reveal: 
                 "[REMOVE_FROM_PHYSICAL] cid={} removed from p1.hand before placement",
                 cid
             );
-            gs.player1.hand.cards.remove(pos);
+            gs.player1.hand.remove_at(pos);
             return true;
         }
         if let Some(pos) = gs.player2.hand.cards.iter().position(|&c| c == cid) {
@@ -206,7 +216,7 @@ fn remove_one_from_physical_zones(gs: &mut GameState, cid: i16, is_yell_reveal: 
                 "[REMOVE_FROM_PHYSICAL] cid={} removed from p2.hand before placement",
                 cid
             );
-            gs.player2.hand.cards.remove(pos);
+            gs.player2.hand.remove_at(pos);
             return true;
         }
     }
@@ -299,7 +309,11 @@ impl AbilityResolver {
         dst: &str,
         target: &str,
     ) -> Result<Vec<i16>, String> {
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         let mut cards_to_move: Vec<(usize, i16)> = Vec::new();
         for &idx in indices.iter() {
             let mut global_idx = 0;
@@ -353,9 +367,7 @@ impl AbilityResolver {
             util::place_card_in_zone_checked(gs, target, cid, dst, None, false, 1);
         }
         for host in host_ids {
-            if !gs.mods.last_under_move_host_ids.contains(&host) {
-                gs.mods.last_under_move_host_ids.push(host);
-            }
+            gs.mods.record_under_move_host(host);
         }
         gs.recalculate_constants();
         // Don't save energy card IDs in selected_cards — they would leak

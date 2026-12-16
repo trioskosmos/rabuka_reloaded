@@ -94,17 +94,17 @@ fn resolve_cost_player<'a>(
     gs: &'a GameState,
     target: &str,
     activating_card: Option<i16>,
-) -> &'a crate::core::player::Player {
+) -> Option<&'a crate::core::player::Player> {
     if let Some(cid) = activating_card {
         if let Some((seat, _)) = gs.locate_card(cid) {
             return match (target, seat) {
-                ("self", 1) | ("opponent", 0) => &gs.player2,
-                ("self", _) | ("opponent", _) => &gs.player1,
-                _ => gs.resolve_target_player(target),
+                ("self", 1) | ("opponent", 0) => Some(&gs.player2),
+                ("self", _) | ("opponent", _) => Some(&gs.player1),
+                _ => gs.try_resolve_target_player(target),
             };
         }
     }
-    gs.resolve_target_player(target)
+    gs.try_resolve_target_player(target)
 }
 
 fn reveal_cost_candidates(gs: &GameState, cost: &AbilityEffect) -> Vec<i16> {
@@ -123,7 +123,9 @@ fn reveal_cost_candidates_for(
     let self_card = activating_card.or_else(|| gs.current_ability_source_card_id());
 
     let mut card_ids: Vec<i16> = {
-        let player = resolve_cost_player(gs, target, activating_card);
+        let Some(player) = resolve_cost_player(gs, target, activating_card) else {
+            return Vec::new();
+        };
         if self_reveal {
             self_card
                 .filter(|&cid| player.hand.cards.contains(&cid))
@@ -202,7 +204,9 @@ fn get_change_state_candidates(
     state: Option<&str>,
     activating_card: Option<i16>,
 ) -> Vec<i16> {
-    let player = resolve_cost_player(gs, target, activating_card);
+    let Some(player) = resolve_cost_player(gs, target, activating_card) else {
+        return Vec::new();
+    };
     let card_db = &gs.card_database;
     let activating_id = activating_card;
 
@@ -358,7 +362,11 @@ impl AbilityResolver {
                 let count = cost.count.unwrap_or(1) as usize;
                 let source = cost.source_str().unwrap_or("");
                 let target_str = cost.target.as_deref().unwrap_or("self");
-                let player = resolve_cost_player(gs, target_str, activating_card);
+                let Some(player) = resolve_cost_player(gs, target_str, activating_card) else {
+                    return Err(format!(
+                        "unresolvable target '{target_str}' — refusing (wrong-player guard)"
+                    ));
+                };
                 // `source: "discard"` decodes to Zone::Discard, not
                 // Zone::Waitroom. Both name the 控え室. Leaving Discard out
                 // made every mandatory discard-sourced cost skip the upfront
@@ -425,7 +433,11 @@ impl AbilityResolver {
             }
             ActionType::EnergyCondition => {
                 let count = cost.count.unwrap_or(1) as usize;
-                let player = resolve_cost_player(gs, "self", activating_card);
+                let Some(player) = resolve_cost_player(gs, "self", activating_card) else {
+                    return Err(format!(
+                        "unresolvable target 'self' — refusing (wrong-player guard)"
+                    ));
+                };
                 if player.energy_zone.cards.len() < count {
                     return Err(format!(
                         "Not enough energy cards: need {}, have {}",
@@ -505,7 +517,11 @@ impl AbilityResolver {
             ActionType::PlaceEnergyUnderMember => {
                 let count = cost.count.unwrap_or(1) as usize;
                 let target_str = cost.target.as_deref().unwrap_or("self");
-                let player = resolve_cost_player(gs, target_str, activating_card);
+                let Some(player) = resolve_cost_player(gs, target_str, activating_card) else {
+                    return Err(format!(
+                        "unresolvable target '{target_str}' — refusing (wrong-player guard)"
+                    ));
+                };
                 let available = player.energy_zone.cards.len();
                 log::debug!(
                     "[COST_VALIDATE] place_energy_under count={} available={} verdict={}",
@@ -607,13 +623,17 @@ impl AbilityResolver {
             ActionType::MoveCards if branch.source_str() == Some("hand") => {
                 let count = branch.count.unwrap_or(1) as usize;
                 let target_str = branch.target.as_deref().unwrap_or("self");
-                let player = resolve_cost_player(gs, target_str, activating_card);
+                let Some(player) = resolve_cost_player(gs, target_str, activating_card) else {
+                    return false;
+                };
                 player.hand.cards.len() >= count
             }
             ActionType::PayEnergy => {
                 let energy = branch.energy_count_any().unwrap_or(0) as usize;
                 let target_str = branch.target.as_deref().unwrap_or("self");
-                let player = resolve_cost_player(gs, target_str, activating_card);
+                let Some(player) = resolve_cost_player(gs, target_str, activating_card) else {
+                    return false;
+                };
                 usize::from(player.energy_zone.active_count()) >= energy
             }
             _ => {
@@ -739,7 +759,9 @@ impl AbilityResolver {
         };
         let target = cost.target.as_deref().unwrap_or("self");
         let card_db = &gs.card_database;
-        let player = gs.resolve_target_player(target);
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return false;
+        };
         // `filter_subset` is the full CardFilter (card_type / group / cost bounds
         // / card_property + negation), so the eligibility count below sees the
         // same cards the pay-time selection will.
@@ -808,7 +830,10 @@ impl AbilityResolver {
         // auto-skip), the resolver's cost_was_skipped path prevents the gated
         // effect from firing (e.g. "手札をすべて控え室に置いてもよい：カードを6枚引く").
         let target_str = cost.target.as_deref().unwrap_or("self");
-        let hand_len = gs.resolve_target_player(target_str).hand.cards.len();
+        let Some(player) = gs.try_resolve_target_player(target_str) else {
+            return;
+        };
+        let hand_len = player.hand.cards.len();
         let is_optional = (optional || is_any_number) && !is_activation;
         if hand_len == 0 {
             log::debug!("  └─ skip (optional all-hand discard, hand is empty)");
@@ -844,7 +869,9 @@ impl AbilityResolver {
         count: usize,
     ) -> (Vec<usize>, bool) {
         let target_str = cost.target.as_deref().unwrap_or("self");
-        let pl = gs.resolve_target_player(target_str);
+        let Some(pl) = gs.try_resolve_target_player(target_str) else {
+            return (Vec::new(), false);
+        };
         let card_db = &gs.card_database;
         let is_same_group_name =
             cost.group_reference_any() == Some("same_group_name");
@@ -944,7 +971,11 @@ impl AbilityResolver {
         let (matching_indices, is_same_group_name) =
             Self::hand_cost_matching_indices(gs, cost, card_type.as_deref(), count);
         let target_str = cost.target.as_deref().unwrap_or("self");
-        let pl = gs.resolve_target_player(target_str);
+        let Some(pl) = gs.try_resolve_target_player(target_str) else {
+            return Err(format!(
+                "unresolvable target '{target_str}' — refusing (wrong-player guard)"
+            ));
+        };
         let card_db = &gs.card_database;
         // Built only for the `log::debug!` below — one String per eligible hand
         // card plus the join, per hand-discard cost, whenever the log level is
@@ -1123,7 +1154,11 @@ impl AbilityResolver {
         target: &str,
     ) -> Result<(), String> {
         let card_db = gs.card_database.clone();
-        let player_ref = gs.resolve_target_player(target);
+        let Some(player_ref) = gs.try_resolve_target_player(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         let hand_cards = player_ref.hand.cards.clone();
         let card_type_owned = cost.card_type_any().map(|s| s.to_string());
         let mut filter = cost.filter_subset();
@@ -1188,7 +1223,11 @@ impl AbilityResolver {
     ) -> Result<(), String> {
         let target = cost.target.as_deref().unwrap_or("self");
         let cost_limit = cost.cost_limit_any();
-        let player = gs.resolve_target_player(target);
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         let card_db = &gs.card_database;
         let card_type_owned = cost.card_type_any().map(|s| s.to_string());
         let mut filter = cost.filter_subset();
@@ -1571,8 +1610,12 @@ impl AbilityResolver {
                     if sub_cost.action == ActionType::PayEnergy {
                         let energy_needed = sub_cost.energy_count_any().unwrap_or(0);
                         let target = sub_cost.target.as_deref().unwrap_or("self");
-                        let active_energy =
-                            gs.resolve_target_player(target).energy_zone.active_count();
+                        let Some(seq_player) = gs.try_resolve_target_player(target) else {
+                            return Err(format!(
+                                "unresolvable target '{target}' — refusing (wrong-player guard)"
+                            ));
+                        };
+                        let active_energy = seq_player.energy_zone.active_count();
                         if energy_needed > 0 && active_energy < energy_needed {
                             log::debug!(
                                 "[COST_AUTO_DECLINE] deferred optional PayEnergy unpayable: need={} have={}",
@@ -1672,7 +1715,11 @@ impl AbilityResolver {
         gs: &mut GameState,
         target: &str,
     ) -> Result<bool, String> {
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         let active_count = player.energy_zone.active_count();
         if active_count == 0 {
             // No energy to pay — treat as skip
@@ -1729,7 +1776,11 @@ impl AbilityResolver {
         }
 
         if optional && !is_activation {
-            let player = gs.resolve_target_player(target);
+            let Some(player) = gs.try_resolve_target_player(target) else {
+                return Err(format!(
+                    "unresolvable target '{target}' — refusing (wrong-player guard)"
+                ));
+            };
             let active = player.energy_zone.active_count();
             if active < energy {
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
@@ -1762,7 +1813,11 @@ impl AbilityResolver {
             return Ok(());
         }
 
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
 
         if energy > 0 {
             player.energy_zone.pay_energy(energy)?
@@ -1780,7 +1835,11 @@ impl AbilityResolver {
     ) -> Result<(), String> {
         let count = cost.count.unwrap_or(1) as usize;
         let target = cost.target.as_deref().unwrap_or("self");
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         if player.energy_zone.cards.len() < count {
             return Err(format!(
                 "Not enough energy cards: need {}, have {}",
@@ -1797,7 +1856,7 @@ impl AbilityResolver {
             }
             let tail = player.energy_zone.cards.len() - 1;
             if let Some(card) = player.energy_zone.remove_at(tail) {
-                player.energy_deck.cards.push(card);
+                player.energy_deck.add_card(card);
             }
         }
         Ok(())
@@ -1860,12 +1919,17 @@ impl AbilityResolver {
         // optional auto-decline in agreement about what is revealable.
         let card_ids = reveal_cost_candidates(gs, cost);
 
+        let Some(reveal_player) = gs.try_resolve_target_player(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         log::debug!(
             "[REVEAL_COST_SELF] self_reveal={} source_card={:?} activating={:?} hand={:?} candidates={:?}",
             self_reveal,
             self_card,
             gs.activating_card,
-            gs.resolve_target_player(target).hand.cards,
+            reveal_player.hand.cards,
             card_ids
         );
         if card_ids.is_empty() {
@@ -2083,7 +2147,11 @@ impl AbilityResolver {
     fn settle_optional_energy_prepayment(&mut self, gs: &mut GameState) -> Result<bool, String> {
         if let Some(count) = self.awaiting.energy_payment {
             self.awaiting.energy_payment = None;
-            let player = gs.resolve_target_player_mut("self");
+            let Some(player) = gs.try_resolve_target_player_mut("self") else {
+                return Err(format!(
+                    "unresolvable target 'self' — refusing (wrong-player guard)"
+                ));
+            };
             if player.energy_zone.active_count() >= count {
                 player.energy_zone.pay_energy(count)?;
             } else {
@@ -2162,10 +2230,12 @@ impl AbilityResolver {
                 // Q159: The card must be on stage to be put to wait.
                 // When activated from discard (e.g. via activate_ability),
                 // the card is not on stage, so the cost cannot be paid.
-                let on_stage = gs
-                    .resolve_target_player_mut("self")
-                    .stage
-                    .stage.contains(&id);
+                let Some(self_player) = gs.try_resolve_target_player_mut("self") else {
+                    return Err(format!(
+                        "unresolvable target 'self' — refusing (wrong-player guard)"
+                    ));
+                };
+                let on_stage = self_player.stage.stage.contains(&id);
                 if !on_stage {
                     return Err("Cannot pay cost: member is not on stage".to_string());
                 }
@@ -2277,9 +2347,12 @@ impl AbilityResolver {
             if let Some(energy) = cost.energy_count_any() {
                 if energy > 0 {
                     let tgt = cost.target.as_deref().unwrap_or("self");
-                    gs.resolve_target_player_mut(tgt)
-                        .energy_zone
-                        .pay_energy(energy)?;
+                    let Some(energy_player) = gs.try_resolve_target_player_mut(tgt) else {
+                        return Err(format!(
+                            "unresolvable target '{tgt}' — refusing (wrong-player guard)"
+                        ));
+                    };
+                    energy_player.energy_zone.pay_energy(energy)?;
                 }
             }
             if self.pay_optional_wait_costs(gs, &cost)? {
@@ -2457,12 +2530,13 @@ impl AbilityResolver {
                 .as_ref()
                 .and_then(|c| c.source_str())
                 .unwrap_or("hand");
-            let player = gs.resolve_target_player_mut(target_str);
-            let hand_ids: Vec<i16> = player.hand.cards.drain(..).collect();
-            player
-                .waitroom
-                .cards
-                .extend(hand_ids.iter().copied());
+            let Some(player) = gs.try_resolve_target_player_mut(target_str) else {
+                return Err(format!(
+                    "unresolvable target '{target_str}' — refusing (wrong-player guard)"
+                ));
+            };
+            let hand_ids: Vec<i16> = player.hand.take_all().into_iter().collect();
+            player.waitroom.add_cards(hand_ids.iter().copied());
             for &cid in &hand_ids {
                 // Cost payment ⇒ effect_only=false (mirrors choice.rs:544).
                 // 「カードの効果によって」 triggers must not see cost moves

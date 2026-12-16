@@ -221,19 +221,20 @@ def provenance():
 
     same_length = len(want) == len(got)
 
-    # Distinguish "stale" from "compressed elsewhere". `generation_manifest.json`
-    # is a single slot shared with compile_abilities.py, so it describes whichever
-    # compiler ran last — but both record the zlib that did the compressing, which
-    # is the fact that matters here.
+    # Distinguish "stale" from "compressed elsewhere". The manifest's
+    # top level describes whichever compiler ran last, but D130 keeps
+    # per-compiler sections — the CARDS section's zlib is the fact that
+    # matters here, regardless of run order (top level kept as the
+    # fallback for pre-merge manifests).
     built_zlib = "?"
     manifest_path = CARDS / "build" / "generation_manifest.json"
     if manifest_path.exists():
         try:
-            built_zlib = (
-                json.loads(manifest_path.read_text(encoding="utf-8"))
-                .get("output", {})
-                .get("zlib", "?")
-            )
+            man = json.loads(manifest_path.read_text(encoding="utf-8"))
+            cards_section = (man.get("compilers") or {}).get("cards") or {}
+            built_zlib = (cards_section.get("output") or {}).get("zlib") or man.get(
+                "output", {}
+            ).get("zlib", "?")
         except (ValueError, OSError):
             pass
 
@@ -287,21 +288,39 @@ def wire_contract():
     return ok
 
 
-def check():
-    """Every gate, without writing anything. Returns True when clean."""
+def check(regenerated=False):
+    """Every gate, without writing anything. Returns True when clean.
+
+    `regenerated=True` (the default `main()` flow, where `regenerate()`
+    just ran in this process): the parser round-trip and inventory
+    freshness steps are skipped because their inputs were produced by
+    the steps above moments ago — re-running them only re-read the
+    same files the regeneration just wrote (~40s of a default run).
+    Everything not produced by `regenerate()` (provenance recompiled
+    in-process, wire contract, semantic invariants, name_key, art)
+    still runs. Standalone `--check` passes False and runs all steps.
+    """
     step("verify")
     results = []
 
     step("build provenance")
     results.append(("build provenance", provenance()))
 
-    ok = run("parser round-trip + validation baseline", [
-        "ability_extraction/extract_card_abilities.py", "--validate-only",
-    ])
-    results.append(("parser round-trip", ok))
+    if regenerated:
+        step("parser round-trip + validation baseline (skipped: just regenerated)")
+        results.append(("parser round-trip", True))
+    else:
+        ok = run("parser round-trip + validation baseline", [
+            "ability_extraction/extract_card_abilities.py", "--validate-only",
+        ])
+        results.append(("parser round-trip", ok))
 
-    ok = run("inventory freshness", ["test_inventory.py", "--check"])
-    results.append(("inventory freshness", ok))
+    if regenerated:
+        step("inventory freshness (skipped: just regenerated)")
+        results.append(("inventory freshness", True))
+    else:
+        ok = run("inventory freshness", ["test_inventory.py", "--check"])
+        results.append(("inventory freshness", ok))
 
     ok = run("name_key freshness", ["normalise_names.py", "--check"])
     results.append(("name_key freshness", ok))
@@ -358,8 +377,10 @@ def main():
     elif args.import_expansion:
         ok = import_expansion(args.import_expansion, with_images)
 
+    regenerated = False
     if ok and not args.no_regen:
         ok = regenerate()
+        regenerated = ok
         if with_images and not args.redownload:
             ok &= fetch_images(optional=True)
 
@@ -367,7 +388,7 @@ def main():
         ok = cargo_test()
 
     if ok:
-        ok = check()
+        ok = check(regenerated=regenerated)
     return 0 if ok else 1
 
 

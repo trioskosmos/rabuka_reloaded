@@ -1,7 +1,7 @@
 """Per-unit (「〜につき」) effect handlers for ability_extraction (P3, D57).
 
 Leaf module: imports parser_utils / parser_text / parser_vocab /
-parser_fields only, plus bind()-injected recursive entries
+parser_fields only, plus lazy-delegate recursive entries
 (parse_action/parse_condition/parse_effect, _try_look_and_select,
 _normalize_wire_enums) from parser.py. Band moved line-identical
 from parser.py; CHOICE_MARKER/_INERT_ACTIONS moved with it.
@@ -23,30 +23,40 @@ from parser_text import _is_real_action, _strip_duration_prefix, split_condition
 from parser_vocab import _heart_ref_ids
 from parser_fields import detect_exclude_self
 
-parse_action = None
-parse_condition = None
-parse_effect = None
-_try_look_and_select = None
-_normalize_wire_enums = None
+def parse_action(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_action (X12 bind()
+    elimination: resolves the circular import at call time)."""
+    from parser import parse_action as _impl
+
+    return _impl(*args, **kwargs)
 
 
-def bind(
-    *,
-    parse_action_fn,
-    parse_condition_fn,
-    parse_effect_fn,
-    look_and_select_fn,
-    normalize_wire_enums_fn,
-):
-    """Inject parser.py's recursive entries. Called once, at import,
-    after _try_look_and_select/_normalize_wire_enums exist."""
-    global parse_action, parse_condition, parse_effect
-    global _try_look_and_select, _normalize_wire_enums
-    parse_action = parse_action_fn
-    parse_condition = parse_condition_fn
-    parse_effect = parse_effect_fn
-    _try_look_and_select = look_and_select_fn
-    _normalize_wire_enums = normalize_wire_enums_fn
+def parse_condition(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_condition (X12)."""
+    from parser import parse_condition as _impl
+
+    return _impl(*args, **kwargs)
+
+
+def parse_effect(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_effect (X12)."""
+    from parser import parse_effect as _impl
+
+    return _impl(*args, **kwargs)
+
+
+def _try_look_and_select(*args, **kwargs):
+    """Lazy delegate to parser.py's _try_look_and_select (X12)."""
+    from parser import _try_look_and_select as _impl
+
+    return _impl(*args, **kwargs)
+
+
+def _normalize_wire_enums(*args, **kwargs):
+    """Lazy delegate to parser.py's _normalize_wire_enums (X12)."""
+    from parser import _normalize_wire_enums as _impl
+
+    return _impl(*args, **kwargs)
 
 
 CHOICE_MARKER = "以下から1つを選ぶ"

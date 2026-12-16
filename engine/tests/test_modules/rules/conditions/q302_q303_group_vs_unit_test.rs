@@ -83,7 +83,7 @@ fn condition_holds_with(live_cards: &[&str]) -> bool {
     }
 
     let condition = rikko_live_start_condition(&game);
-    ConditionContext::new(&game.state).evaluate_condition(&condition)
+    ConditionContext::new_with_self(&game.state, Some(&game.state.player1)).evaluate_condition(&condition)
 }
 
 /// The heart02+heart04+heart05 total the fixtures produce, read off card data.

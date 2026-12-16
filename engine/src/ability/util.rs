@@ -24,14 +24,15 @@ pub use selection::{classify_selection, get_selection_indices, resolve_selection
 // (Bodies moved out; re-exported at the top of this file.)
 
 pub use gates::{
-    ability_activation_gate_holds, ability_effective_cost, ability_trigger_can_activate,
-    ability_under_use_limit, activates_from_discard, activates_from_hand,
+    ability_activation_gate_holds, ability_activation_gate_holds_for_player,
+    ability_effective_cost, ability_trigger_can_activate, ability_under_use_limit,
+    activates_from_discard, activates_from_hand,
 };
 pub(crate) use gates::Unconstrained;
 
 pub use cost::{
     baton_grant_adjustment, calculate_play_cost_reduction, compute_play_cost, find_modify_cost,
-    target_player_index, target_player_label,
+    target_player_index, try_target_player_label,
 };
 pub(crate) use cost::is_play_time_cost;
 
@@ -64,7 +65,8 @@ pub use query::{
     count_matching_iter_with_mods, count_matching_with_mods,
     dedupe_by_normalized_name, expand_constituent_candidates, filter_distinct,
     matching_ids, matching_ids_filtered, matching_ids_with_mods,
-    matching_indices, qualifying_constituent_names, stage_position_index,
+    matching_indices, qualifying_constituent_names,
+    qualifying_constituent_names_with_set, qualifying_name_set, stage_position_index,
 };
 pub use zones::{
     active_energy_indices, count_in_zone, get_zone_card_count, zone_card_ids, zone_cards,

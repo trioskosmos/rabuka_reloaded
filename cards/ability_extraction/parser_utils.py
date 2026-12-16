@@ -10,6 +10,21 @@ import inspect
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple, Callable
 
+# A6: swallowed parse errors (rule guards / specialized OR helpers that
+# trip on a missing key) used to vanish silently. They still degrade to
+# "no match" by design, but every occurrence is now counted here and the
+# extractor prints the totals — a rising count is a visible regression
+# signal instead of a plausible wrong parse.
+_SWALLOWED_PARSE_ERRORS: Dict[str, int] = {}
+
+
+def note_swallowed_parse_error(site: str) -> None:
+    _SWALLOWED_PARSE_ERRORS[site] = _SWALLOWED_PARSE_ERRORS.get(site, 0) + 1
+
+
+def swallowed_parse_error_counts() -> Dict[str, int]:
+    return dict(_SWALLOWED_PARSE_ERRORS)
+
 # Precompiled regex patterns for performance
 #
 # The counters card text counts with, in priority order: a text carrying both
@@ -249,7 +264,7 @@ def as_int_mixed(text):
     """as_int for mixed digit/kanji numerals ("4", "４", "四", "十三").
 
     Printed counts in this corpus are overwhelmingly Arabic/full-width
-    digits, but a clause may spell a count in kanji — a `\d+`-only regex
+    digits, but a clause may spell a count in kanji — a digit-only regex
     then misses the clause entirely and the handler falls through to a
     generic parse with the opposite meaning. Non-numeric input yields 0,
     matching as_int's convention.
@@ -458,11 +473,24 @@ def walk_dict_tree(
     prepare_child = hooks.get("prepare_child")
     after_child = hooks.get("after_child")
     after_key = hooks.get("after_key")
+    # Validation + hook extraction happen once here; the recursive
+    # inner walk (below) carries the resolved hooks positionally
+    # instead of re-validating and re-packing `**hooks` per node.
+    _walk_dict_tree_inner(
+        value, keys, list_keys, context,
+        enter, leave, child_context, prepare_child, after_child, after_key,
+    )
 
+
+def _walk_dict_tree_inner(
+    value, keys, list_keys, context,
+    enter, leave, child_context, prepare_child, after_child, after_key,
+):
     if isinstance(value, list):
         for item in value:
-            walk_dict_tree(
-                item, keys=keys, list_keys=list_keys, context=context, **hooks
+            _walk_dict_tree_inner(
+                item, keys, list_keys, context,
+                enter, leave, child_context, prepare_child, after_child, after_key,
             )
         return
     if not isinstance(value, dict):
@@ -489,7 +517,13 @@ def walk_dict_tree(
                 continue
             if prepare_child:
                 item = prepare_child(value, node_context, key, item)
-            walk_dict_tree(item, keys=keys, context=item_context, **hooks)
+            # NOTE: `list_keys` deliberately NOT forwarded here — the
+            # original recursive call omitted it (default None), and
+            # that asymmetry is preserved verbatim.
+            _walk_dict_tree_inner(
+                item, keys, None, item_context,
+                enter, leave, child_context, prepare_child, after_child, after_key,
+            )
             if after_child:
                 after_child(value, context, key, item)
         if after_key:
@@ -1232,13 +1266,32 @@ def _as_two_arg(f: Optional[Callable]) -> Optional[Callable]:
     return wrapped
 
 
+def _compile_extract(extract: Dict[str, Any]) -> Dict[str, Any]:
+    """Precompile a rule's extract patterns once, at construction.
+
+    `_apply_rule_fields` runs per matched rule per parse; compiling the
+    same literal pattern strings on every call was pure overhead
+    (CPython's regex cache made it a lookup, but still a lookup +
+    string-key hash per field). `re.compile` on an already-compiled
+    pattern returns it unchanged, so precompiled inputs are safe too.
+    """
+    return {name: re.compile(pat) for name, pat in extract.items()}
+
+
 def _apply_rule_fields(rule, text: str, result: Dict[str, Any]) -> None:
     result["action"] = rule.action
     result.update(rule.defaults)
-    for field, pattern in rule.extract.items():
-        match = re.search(pattern, text)
-        if match:
-            result[field] = _coerce_capture(match.group(1))
+    compiled = getattr(rule, "_compiled_extract", None)
+    if compiled is not None:
+        for field_name, pat in compiled.items():
+            match = pat.search(text)
+            if match:
+                result[field_name] = _coerce_capture(match.group(1))
+    else:
+        for field_name, pattern in rule.extract.items():
+            match = re.search(pattern, text)
+            if match:
+                result[field_name] = _coerce_capture(match.group(1))
 
 
 class _TextRule:
@@ -1320,12 +1373,18 @@ class ActionRule(_TextRule):
     setter: Optional[Callable] = None  # complex setter (text, action) → None
     extract_optional: bool = False  # auto-detect optional from "もよい"
     name: str = ""
+    # Precompiled `extract` patterns (built in __post_init__); `extract`
+    # itself stays the declared string dict other readers expect.
+    _compiled_extract: Dict[str, Any] = field(
+        default_factory=dict, repr=False, compare=False
+    )
 
     def __post_init__(self):
         if not self.name:
             self.name = self.action
         self.condition = _as_two_arg(self.condition)
         self.setter = _as_two_arg(self.setter)
+        self._compiled_extract = _compile_extract(self.extract)
 
     def matches(self, text: str, action: Optional[Dict] = None) -> bool:
         if not self.matches_text(text):
@@ -1333,12 +1392,16 @@ class ActionRule(_TextRule):
         if self.condition and action is not None:
             try:
                 return bool(self.condition(text, action))
-            except (KeyError, IndexError, AttributeError, TypeError):
+            except (KeyError, IndexError, AttributeError, TypeError) as e:
                 # A guard that trips over a missing key is a rule that cannot
                 # decide; treat it as "no match" and let the next rule answer.
                 # Anything else (a bad regex, a logic error) is a real bug and
                 # must reach the caller instead of silently selecting a
                 # different rule and producing a plausible wrong parse.
+                # Counted (A6) so the total is visible in every regen log.
+                note_swallowed_parse_error(
+                    f"rule-guard:{self.action}:{type(e).__name__}"
+                )
                 return False
         return True
 
@@ -1348,8 +1411,13 @@ class ActionRule(_TextRule):
             try:
                 self.setter(text, action)
             except Exception as e:
-                # Surface real setter bugs instead of silently dropping fields.
-                print(f"ActionRule({self.action}) setter raised: {e!r} on {text!r}")
+                # A6: a setter bug used to print and continue with a
+                # partially-mutated action — a plausible wrong parse.
+                # Fail the regen loudly instead; setters must not raise
+                # on corpus text.
+                raise RuntimeError(
+                    f"ActionRule({self.action}) setter raised on {text!r}"
+                ) from e
         if self.extract_optional and ("もよい" in text or "してもよい" in text):
             action["optional"] = True
 
@@ -1385,6 +1453,13 @@ class EffectPattern(_TextRule):
     condition: Optional[Callable] = None
     setter: Optional[Callable] = None
     handler: Optional[Callable] = None
+    # Precompiled `extract` patterns (built in __post_init__).
+    _compiled_extract: Dict[str, Any] = field(
+        default_factory=dict, repr=False, compare=False
+    )
+
+    def __post_init__(self):
+        self._compiled_extract = _compile_extract(self.extract)
 
     def matches(self, text: str) -> bool:
         if self.handler is not None:

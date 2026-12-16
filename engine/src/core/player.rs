@@ -292,11 +292,11 @@ impl Player {
     }
 
     pub fn set_main_deck(&mut self, cards: VecDeque<i16>) {
-        self.main_deck.cards = cards.into_iter().collect();
+        self.main_deck.replace_cards(cards.into_iter().collect());
     }
 
     pub fn set_energy_deck(&mut self, cards: VecDeque<i16>) {
-        self.energy_deck.cards = cards.into_iter().collect();
+        self.energy_deck.replace_cards(cards.into_iter().collect());
     }
 
     // Helper method to get card index by card_id using linear search
@@ -309,7 +309,7 @@ impl Player {
     // Helper method to add a card to the hand
 
     pub fn add_card_to_hand(&mut self, card_id: i16) {
-        self.hand.cards.push(card_id);
+        self.hand.add_card(card_id);
     }
 
     // Helper method to remove a card from hand by index
@@ -345,7 +345,7 @@ impl Player {
             return (None, SmallVec::new(), SmallVec::new());
         }
         let card_id = self.stage.stage[index];
-        self.stage.stage[index] = crate::constants::EMPTY_SLOT;
+        self.stage.set_slot(index, crate::constants::EMPTY_SLOT);
         // Recycle under-cards
         let area = crate::zones::MemberArea::from_index(index)
             .unwrap_or(crate::zones::MemberArea::RightSide);
@@ -356,7 +356,7 @@ impl Player {
             self.waitroom.add_card(*cid);
         }
         for cid in &energy_under {
-            self.energy_deck.cards.push(*cid);
+            self.energy_deck.add_card(*cid);
         }
         (Some(card_id), member_under, energy_under)
     }
@@ -396,13 +396,13 @@ pub fn move_card_from_hand_to_stage(
             return Err("Invalid hand index".to_string());
         }
 
-        let card_id = self.hand.cards.remove(hand_index);
+        let card_id = self.hand.remove_at(hand_index);
 
         if let Some(card) = card_db.get_card(card_id) {
             // log::debug!("Retrieved card: {} (card_no: {})", card.name, card.card_no);
 
             if !card.is_member() {
-                self.hand.cards.insert(hand_index, card_id);
+                self.hand.insert_at(hand_index, card_id);
 
                 return Err("Only member cards can be placed on stage".to_string());
             }
@@ -439,7 +439,7 @@ pub fn move_card_from_hand_to_stage(
             // this turn currently exists (applies to both baton and non-baton plays
             // into an occupied area).
             if occupied && self.is_area_locked(stage_area) {
-                self.hand.cards.insert(hand_index, card_id);
+                self.hand.insert_at(hand_index, card_id);
                 return Err("Cannot play into occupied area: area is locked this turn".to_string());
             }
 
@@ -482,7 +482,7 @@ pub fn move_card_from_hand_to_stage(
                 } else {
                     // No member in target area, can't baton touch
 
-                    self.hand.cards.insert(hand_index, card_id);
+                    self.hand.insert_at(hand_index, card_id);
 
                     return Err("Cannot baton touch - no member in target area".to_string());
                 }
@@ -503,7 +503,7 @@ pub fn move_card_from_hand_to_stage(
                             )
                         });
                     if has_protection {
-                        self.hand.cards.insert(hand_index, card_id);
+                        self.hand.insert_at(hand_index, card_id);
                         return Err(
                             "Cannot baton touch: member has baton touch discard protection"
                                 .to_string(),
@@ -518,7 +518,7 @@ pub fn move_card_from_hand_to_stage(
                 // Use EnergyZone::pay_energy to actually tap energy cards
 
                 if let Err(e) = self.energy_zone.pay_energy(cost_to_pay) {
-                    self.hand.cards.insert(hand_index, card_id);
+                    self.hand.insert_at(hand_index, card_id);
 
                     return Err(e);
                 }
@@ -539,14 +539,14 @@ pub fn move_card_from_hand_to_stage(
                     let (old_card_opt, mu, eu) =
                         self.remove_member_from_stage_with_recycling(index, card_db);
                     if let Some(old_card) = old_card_opt {
-                        self.waitroom.cards.push(old_card);
+                        self.waitroom.add_card(old_card);
                     }
                     (old_card_opt, mu, eu)
                 } else {
                     (None, SmallVec::new(), SmallVec::new())
                 };
 
-            self.stage.stage[index] = card_id;
+            self.stage.set_slot(index, card_id);
             // Rule 9.6.2.1.2.1: Card moved from hand (non-stage) to stage, track it.
             self.track_deployment(card_id);
 
@@ -564,7 +564,7 @@ pub fn move_card_from_hand_to_stage(
                 baton_energy_under.into_iter().collect(),
             ))
         } else {
-            self.hand.cards.insert(hand_index, card_id);
+            self.hand.insert_at(hand_index, card_id);
 
             Err("Card not found in database".to_string())
         }
@@ -607,7 +607,8 @@ pub fn move_card_from_hand_to_stage(
     /// flagged cards are subtracted from the count instead of being keyed per card.
     pub fn activate_all_energy_exclude(&mut self, excluded: usize) {
         let total = self.energy_zone.cards.len().u8_count();
-        self.energy_zone.active_energy_count = total.saturating_sub(excluded.u8_count());
+        self.energy_zone
+            .set_active_count(total.saturating_sub(excluded.u8_count()));
     }
 
     /// IDs of every card this player currently owns across all zones. Used to scope
@@ -699,7 +700,7 @@ pub fn move_card_from_hand_to_stage(
             // Rule 10.2.3: Refreshed cards go to the bottom
             // (existing deck cards stay on top)
             for card in waitroom_cards {
-                self.main_deck.cards.push(card);
+                self.main_deck.add_to_bottom(card);
             }
             self.deck_refreshed_this_turn = true;
             self.deck_refresh_pending_event = true;

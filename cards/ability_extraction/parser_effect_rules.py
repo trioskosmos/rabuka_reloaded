@@ -1,8 +1,8 @@
 """Effect rule tables for ability_extraction (P3 extraction, D62).
 
 Leaf module: imports parser_utils / parser_defaults / parser_fields /
-parser_cascade / parser_front only, plus bind()-injected
-parse_ability/parse_action/parse_effect from parser.py. Band moved
+parser_cascade / parser_front only, plus lazy-delegate
+parse_ability/parse_action/parse_effect from parser.py (X12). Band moved
 line-identical from parser.py: _STRUCTURAL_EFFECT_RULES, the
 _Effect_RULES registry rows and their _set_* setters, plus
 _try_yell_source_modifier. Registration order is file order here,
@@ -82,18 +82,26 @@ from parser_front import (
     _try_those_cards_add_hand_optional,
 )
 
-parse_ability = None
-parse_action = None
-parse_effect = None
+def parse_ability(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_ability (X12 bind()
+    elimination: resolves the circular import at call time)."""
+    from parser import parse_ability as _impl
+
+    return _impl(*args, **kwargs)
 
 
-def bind(*, parse_ability_fn, parse_action_fn, parse_effect_fn):
-    """Inject parser.py's recursive entries. Called once, at import,
-    after parse_action exists."""
-    global parse_ability, parse_action, parse_effect
-    parse_ability = parse_ability_fn
-    parse_action = parse_action_fn
-    parse_effect = parse_effect_fn
+def parse_action(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_action (X12)."""
+    from parser import parse_action as _impl
+
+    return _impl(*args, **kwargs)
+
+
+def parse_effect(*args, **kwargs):
+    """Lazy delegate to parser.py's parse_effect (X12)."""
+    from parser import parse_effect as _impl
+
+    return _impl(*args, **kwargs)
 
 
 _try_yell_source_modifier = EffectPattern(

@@ -126,7 +126,10 @@ impl GameState {
             }
             Some("revealed_cards") | Some("previous_reveal") => self.revealed_count(),
             Some("unit_count") => {
-                let player = self.resolve_target_player("self");
+                let Some(player) = self.try_resolve_target_player("self") else {
+                    log::warn!("[DYN_COUNT] unit_count: 'self' unresolvable — counting 0");
+                    return 0;
+                };
                 player.stage.stage.iter().filter(|&&c| c != -1).count().u8_count()
             }
             Some("energy_difference") => {
@@ -135,7 +138,10 @@ impl GameState {
                     .as_deref()
                     .and_then(|s| s.parse::<u8>().ok())
                     .unwrap_or(0);
-                let player = self.resolve_target_player("self");
+                let Some(player) = self.try_resolve_target_player("self") else {
+                    log::warn!("[DYN_COUNT] energy_difference: 'self' unresolvable — counting 0");
+                    return 0;
+                };
                 (player.energy_zone.cards.len().u8_count()).saturating_sub(threshold)
             }
             Some("success_pile_count_difference") => {
@@ -181,7 +187,10 @@ impl GameState {
                 )
             }
             Some("total_live_score") => {
-                let player = self.resolve_target_player("self");
+                let Some(player) = self.try_resolve_target_player("self") else {
+                    log::warn!("[DYN_COUNT] total_live_score: 'self' unresolvable — counting 0");
+                    return 0;
+                };
                 player
                     .live_card_zone
                     .cards
@@ -190,17 +199,26 @@ impl GameState {
                     .sum::<u8>()
             }
             Some("stage_member_count") => {
-                let player = self.resolve_target_player("self");
+                let Some(player) = self.try_resolve_target_player("self") else {
+                    log::warn!("[DYN_COUNT] stage_member_count: 'self' unresolvable — counting 0");
+                    return 0;
+                };
                 player.stage.stage.iter().filter(|&&c| c != -1).count().u8_count()
             }
             Some("opponent_stage_member_count") => {
-                let player = self.resolve_target_player("opponent");
+                let Some(player) = self.try_resolve_target_player("opponent") else {
+                    log::warn!("[DYN_COUNT] opponent_stage_member_count: 'opponent' unresolvable — counting 0");
+                    return 0;
+                };
                 player.stage.stage.iter().filter(|&&c| c != -1).count().u8_count()
             }
             // 「相手のステージにいるウェイト状態のメンバーの数まで」 — only
             // WAITED opponents count; the old fuzzy arm counted everyone.
             Some("opponent_waited_member_count") => {
-                let player = self.resolve_target_player("opponent");
+                let Some(player) = self.try_resolve_target_player("opponent") else {
+                    log::warn!("[DYN_COUNT] opponent_waited_member_count: 'opponent' unresolvable — counting 0");
+                    return 0;
+                };
                 player
                     .stage
                     .stage
@@ -217,7 +235,10 @@ impl GameState {
             // group. The centre slot never counts (printed side areas).
             Some("own_waited_side_blade_total") => {
                 let group = dc.base_reference.as_deref();
-                let player = self.resolve_target_player("self");
+                let Some(player) = self.try_resolve_target_player("self") else {
+                    log::warn!("[DYN_COUNT] own_waited_side_blade_total: 'self' unresolvable — counting 0");
+                    return 0;
+                };
                 let total: i32 = player
                     .stage
                     .stage
@@ -273,11 +294,17 @@ impl GameState {
                         })
                     })
                     .unwrap_or(0);
-                let player = self.resolve_target_player("self");
+                let Some(player) = self.try_resolve_target_player("self") else {
+                    log::warn!("[DYN_COUNT] waitroom_count_below_base: 'self' unresolvable — counting 0");
+                    return 0;
+                };
                 threshold.saturating_sub(player.waitroom.cards.len().u8_count())
             }
             Some("energy_cards_under_this_member") => {
-                let player = self.resolve_target_player("self");
+                let Some(player) = self.try_resolve_target_player("self") else {
+                    log::warn!("[DYN_COUNT] energy_cards_under_this_member: 'self' unresolvable — counting 0");
+                    return 0;
+                };
                 let activating_id = self.activating_card;
                 // Previously defaulted to the CENTRE slot: an off-stage
                 // activating card silently counted the centre member's
@@ -308,7 +335,10 @@ impl GameState {
                         })
                     })
                     .unwrap_or(0);
-                let player = self.resolve_target_player("self");
+                let Some(player) = self.try_resolve_target_player("self") else {
+                    log::warn!("[DYN_COUNT] hand_size_below_base: 'self' unresolvable — counting 0");
+                    return 0;
+                };
                 threshold.saturating_sub(player.hand.cards.len().u8_count())
             }
             _ => match dc.count_type.as_str() {
@@ -333,7 +363,10 @@ impl GameState {
         if !cheer.is_empty() {
             return cheer.len().u8_count();
         }
-        let player = self.resolve_target_player("self");
+        let Some(player) = self.try_resolve_target_player("self") else {
+            log::warn!("[DYN_COUNT] revealed_count: 'self' unresolvable — counting 0");
+            return 0;
+        };
         self.revealed_cards
             .iter()
             .filter(|&&cid| {

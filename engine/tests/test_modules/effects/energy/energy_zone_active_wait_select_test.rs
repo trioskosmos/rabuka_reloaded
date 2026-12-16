@@ -102,7 +102,8 @@ fn tap_already_waited_energy_leaves_counter() {
     game.state.player1.energy_zone.cards.push(e2);
     game.state.player1.energy_zone.set_active_count(1);
 
-    let mut resolver = AbilityResolver::new(game.state.card_database.clone(), None);
+    game.state.activating_card = Some(e1);
+    let mut resolver = AbilityResolver::new(game.state.card_database.clone(), Some(e1));
     resolver
         .execute_selected_energy_zone_cards(&mut game.state, &[1], 1)
         .expect("tap waited executes");

@@ -85,11 +85,12 @@ impl<'a> ConditionContext<'a> {
         // (all zones incl. decks/under-cards) replaces the narrower
         // contains_card scan, which missed deck-resident owners.
         if let Some(entry) = gs.ability_queue.current_entry() {
-            if entry.player_id == gs.player1.id {
-                return Some(&gs.player1);
-            }
-            if entry.player_id == gs.player2.id {
-                return Some(&gs.player2);
+            // Seat labels too ("p1"/"player1"), not just exact ids — the
+            // gs-side resolver accepts both spellings (A1).
+            match gs.try_seat_index_by_id(&entry.player_id) {
+                Some(0) => return Some(&gs.player1),
+                Some(_) => return Some(&gs.player2),
+                None => {}
             }
         }
         gs.activating_card.and_then(|cid| {
@@ -409,7 +410,11 @@ impl<'a> ConditionContext<'a> {
         let color: crate::card::HeartColor = chosen
             .parse()
             .unwrap_or(crate::card::HeartColor::Heart00);
-        let player = self.resolve_condition_player(condition.get_target().unwrap_or("self"));
+        let Some(player) =
+            self.try_resolve_condition_player(condition.get_target().unwrap_or("self"))
+        else {
+            return false;
+        };
         // `specify_heart_color` stores the chosen colour as a `heart_override`
         // on the activating card so a later gain_resource can read it. That
         // override is bookkeeping, not a heart the member actually HAS, so it
@@ -539,8 +544,10 @@ impl<'a> ConditionContext<'a> {
         {
             let location = condition.get_location().unwrap_or("");
             let target = condition.get_target().unwrap_or("self");
-            let player = self.resolve_condition_player(target);
-            if let Some(result) = self.check_aggregate_total(condition, player, location) {
+            if let Some(result) = self
+                .try_resolve_condition_player(target)
+                .and_then(|p| self.check_aggregate_total(condition, p, location))
+            {
                 return result;
             }
         }
@@ -599,16 +606,21 @@ impl<'a> ConditionContext<'a> {
         // stage, so a condition with `target: "opponent"` would otherwise test the
         // activating card against the opponent's slots and always fail.
         if let Some(act_pos) = condition.get_activation_position() {
-            let player = self.resolve_condition_player("self");
-            let passes = act_pos.split(',').any(|p| {
-                let Some(idx) = crate::ability::util::activation_position_index(p) else {
-                    return false;
-                };
-                idx < player.stage.stage.len()
-                    && self
-                        .activating_card_id
-                        .is_some_and(|cid| player.stage.stage[idx] == cid)
-            });
+            let passes = self
+                .try_resolve_condition_player("self")
+                .is_some_and(|player| {
+                    act_pos.split(',').any(|p| {
+                        let Some(idx) =
+                            crate::ability::util::activation_position_index(p)
+                        else {
+                            return false;
+                        };
+                        idx < player.stage.stage.len()
+                            && self
+                                .activating_card_id
+                                .is_some_and(|cid| player.stage.stage[idx] == cid)
+                    })
+                });
             if !passes {
                 return false;
             }
@@ -783,7 +795,9 @@ impl<'a> ConditionContext<'a> {
     /// this gate is checking, not to the property it tests.
     pub fn evaluate_stage_members_share_heart_colour(&self, condition: &Condition) -> bool {
         let target = condition.get_target().unwrap_or("self");
-        let player = self.game_state.resolve_target_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
         let groups = condition.get_group_names().unwrap_or(&[]);
         let card_db = &self.game_state.card_database;
         let members: Vec<i16> = player
@@ -910,16 +924,17 @@ impl<'a> ConditionContext<'a> {
             }
             Some(ConditionType::GroupCondition) => {
                 let player =
-                    self.resolve_condition_player(condition.get_target().unwrap_or("self"));
+                    self.try_resolve_condition_player(condition.get_target().unwrap_or("self"));
                 let loc = condition.get_location().unwrap_or("stage");
                 let ids: Vec<i16> = match Zone::from_str(loc) {
-                    Some(Zone::Stage) => player
-                        .stage
-                        .stage
-                        .iter()
-                        .filter(|&&id| id != -1)
-                        .copied()
-                        .collect(),
+                    Some(Zone::Stage) => player.map_or_else(Vec::new, |p| {
+                        p.stage
+                            .stage
+                            .iter()
+                            .filter(|&&id| id != -1)
+                            .copied()
+                            .collect()
+                    }),
                     _ => vec![],
                 };
                 let names: Vec<String> = ids
@@ -939,14 +954,15 @@ impl<'a> ConditionContext<'a> {
             }
             Some(ConditionType::PositionCondition) => {
                 let player =
-                    self.resolve_condition_player(condition.get_target().unwrap_or("self"));
-                let ids: Vec<(usize, &i16)> = player
-                    .stage
-                    .stage
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, &id)| id != -1)
-                    .collect();
+                    self.try_resolve_condition_player(condition.get_target().unwrap_or("self"));
+                let ids: Vec<(usize, &i16)> = player.map_or_else(Vec::new, |p| {
+                    p.stage
+                        .stage
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, &id)| id != -1)
+                        .collect()
+                });
                 if ids.is_empty() {
                     "不在".into()
                 } else {
@@ -978,22 +994,23 @@ impl<'a> ConditionContext<'a> {
             Some(ConditionType::StateCondition) => {
                 let state = condition.get_state().map(|s| s.as_str()).unwrap_or("状態");
                 let target = condition.get_target().unwrap_or("self");
-                let player = self.resolve_condition_player(target);
+                let player = self.try_resolve_condition_player(target);
                 let resource_type = condition.get_resource_type();
                 if resource_type == Some("energy") {
-                    let active = player.energy_zone.active_count();
-                    let total = player.energy_zone.cards.len();
+                    let active = player.map_or(0, |p| p.energy_zone.active_count());
+                    let total = player.map_or(0, |p| p.energy_zone.cards.len());
                     format!("エネルギー active={}/{}", active, total)
                 } else {
                     let loc = condition.get_location().unwrap_or("stage");
                     let stage_cards: Vec<i16> = match Zone::from_str(loc) {
-                        Some(Zone::Stage) => player
-                            .stage
-                            .stage
-                            .iter()
-                            .filter(|&&id| id != -1)
-                            .copied()
-                            .collect(),
+                        Some(Zone::Stage) => player.map_or_else(Vec::new, |p| {
+                            p.stage
+                                .stage
+                                .iter()
+                                .filter(|&&id| id != -1)
+                                .copied()
+                                .collect()
+                        }),
                         _ => vec![],
                     };
                     let matching = stage_cards
@@ -1077,7 +1094,7 @@ impl<'a> ConditionContext<'a> {
     #[cfg(feature = "serde_support")]
     fn describe_appearance_actual(&self, condition: &Condition) -> String {
         let target = condition.get_target().unwrap_or("self");
-        let player = self.resolve_condition_player(target);
+        let player = self.try_resolve_condition_player(target);
         let location = condition.get_location().unwrap_or("");
 
         // Check position constraints first
@@ -1086,25 +1103,28 @@ impl<'a> ConditionContext<'a> {
             position_str = format!("位置={}", pos.get_position().unwrap_or("?"));
         } else if let Some(ref act_pos) = condition.get_activation_position() {
             let card_id = self.activating_card_id;
-            let ok = act_pos.split(',').any(|p| {
-                let Some(idx) = crate::ability::util::activation_position_index(p) else {
-                    return true;
-                };
-                idx < player.stage.stage.len()
-                    && card_id.is_some()
-                    && player.stage.stage[idx] == card_id.unwrap()
+            let ok = player.is_some_and(|pl| {
+                act_pos.split(',').any(|p| {
+                    let Some(idx) = crate::ability::util::activation_position_index(p) else {
+                        return true;
+                    };
+                    idx < pl.stage.stage.len()
+                        && card_id.is_some()
+                        && pl.stage.stage[idx] == card_id.unwrap()
+                })
             });
             if ok {
                 position_str = format!("位置=OK({})", act_pos);
             } else {
                 let actual_pos = card_id
                     .and_then(|id| {
-                        player
-                            .stage
-                            .stage
-                            .iter()
-                            .position(|&c| c == id)
-                            .map(|i| ["左", "中", "右"][i])
+                        player.and_then(|pl| {
+                            pl.stage
+                                .stage
+                                .iter()
+                                .position(|&c| c == id)
+                                .map(|i| ["左", "中", "右"][i])
+                        })
                     })
                     .unwrap_or("?");
                 position_str = format!("位置=不適合(現在{}、期待{})", actual_pos, act_pos);
@@ -1113,13 +1133,14 @@ impl<'a> ConditionContext<'a> {
 
         match Zone::from_str(location) {
             Some(Zone::Stage) => {
-                let stage_ids: Vec<i16> = player
-                    .stage
-                    .stage
-                    .iter()
-                    .filter(|&&id| id != -1)
-                    .copied()
-                    .collect();
+                let stage_ids: Vec<i16> = player.map_or_else(Vec::new, |p| {
+                    p.stage
+                        .stage
+                        .iter()
+                        .filter(|&&id| id != -1)
+                        .copied()
+                        .collect()
+                });
                 if stage_ids.is_empty() {
                     return format!("不在 {}", position_str).trim().to_string();
                 }
@@ -1200,8 +1221,13 @@ impl<'a> ConditionContext<'a> {
                     format!("在籍=[{}] {}", names.join(", "), position_str)
                 }
             }
-            Some(Zone::Hand) => format!("手札={}枚", player.hand.cards.len()),
-            Some(Zone::Discard) => format!("控え室={}枚", player.waitroom.cards.len()),
+            Some(Zone::Hand) => {
+                format!("手札={}枚", player.map_or(0, |p| p.hand.cards.len()))
+            }
+            Some(Zone::Discard) => format!(
+                "控え室={}枚",
+                player.map_or(0, |p| p.waitroom.cards.len())
+            ),
             _ => String::new(),
         }
     }

@@ -15,6 +15,73 @@ use alloc::{
 };
 
 impl<'a> ConditionContext<'a> {
+    /// Per-zone filtered count (with `count_as_multiple` weights), extracted
+    /// verbatim from the closure formerly defined on
+    /// `resolve_zone_card_count` (A12/D101).
+    #[allow(clippy::too_many_arguments)]
+    fn count_zone_filtered(
+        &self,
+        condition: &Condition,
+        hc: &[String],
+        group_names: Option<&[String]>,
+        activating_id: Option<i16>,
+        zone_source: &[i16],
+        ct: &str,
+    ) -> usize {
+        let is_distinct = condition.get_distinct().is_some_and(|d| d.is_distinct())
+            || condition.get_group_reference() == Some("different_group_names");
+        if is_distinct {
+            self.count_distinct_in_cards(
+                zone_source,
+                condition,
+                Some(ct).filter(|c| !c.is_empty()),
+                group_names,
+            ) as usize
+        } else {
+            // A card can be worth more than one when something counts it:
+            // 「このカードは2枚として扱う」 (PL!-pb2-041-L). Membership is decided
+            // by the SAME filter the base count uses, so a weighted card can
+            // only ever be a card this count would already have included —
+            // the weight changes the total, never which cards qualify.
+            //
+            // The weight is a property of the card, not of a zone, so it
+            // applies on every path through this closure rather than only
+            // the success live zone. That is safe because the rule's own
+            // condition scopes it: a card outside the success live zone
+            // has no active weight.
+            //
+            // One pass: the membership the base count needs IS the
+            // membership the weight sum needs, so `matching_card_ids`
+            // returns it and both read the result. The old shape re-ran
+            // the entire filter — and rebuilt `filter_subset` — once per
+            // card to re-derive what the base pass already computed.
+            let matching = self.matching_card_ids(
+                zone_source,
+                Some(ct),
+                group_names,
+                hc,
+                condition.get_cost_limit(),
+                condition.get_cost_limit_operator().map(|o| o.as_str()),
+                None,
+                // true: honor original_value so per-card current-vs-
+                // original heart/blade comparisons gate each counted
+                // card (「元々持つハートの数より多い…メンバー」).
+                true,
+                condition,
+            );
+            let base = matching.len() as u32;
+            let extra: u32 = matching
+                .iter()
+                .map(|&cid| {
+                    self.game_state
+                        .count_as_multiple_weight(cid, activating_id)
+                        .saturating_sub(1)
+                })
+                .sum();
+            (base + extra) as usize
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn resolve_zone_card_count(
         &self,
@@ -30,61 +97,6 @@ impl<'a> ConditionContext<'a> {
         let exclude_self = condition.get_exclude_self().unwrap_or(false);
         let activating_id = self.activating_card_id;
         let card_db = &self.game_state.card_database;
-        let count_filtered = |zone_source: &[i16], ct: &str| -> usize {
-            let is_distinct = condition.get_distinct().is_some_and(|d| d.is_distinct())
-                || condition.get_group_reference() == Some("different_group_names");
-            if is_distinct {
-                self.count_distinct_in_cards(
-                    zone_source,
-                    condition,
-                    Some(ct).filter(|c| !c.is_empty()),
-                    group_names,
-                ) as usize
-            } else {
-                // A card can be worth more than one when something counts it:
-                // 「このカードは2枚として扱う」 (PL!-pb2-041-L). Membership is decided
-                // by the SAME filter the base count uses, so a weighted card can
-                // only ever be a card this count would already have included —
-                // the weight changes the total, never which cards qualify.
-                //
-                // The weight is a property of the card, not of a zone, so it
-                // applies on every path through this closure rather than only
-                // the success live zone. That is safe because the rule's own
-                // condition scopes it: a card outside the success live zone
-                // has no active weight.
-                //
-                // One pass: the membership the base count needs IS the
-                // membership the weight sum needs, so `matching_card_ids`
-                // returns it and both read the result. The old shape re-ran
-                // the entire filter — and rebuilt `filter_subset` — once per
-                // card to re-derive what the base pass already computed.
-                let matching = self.matching_card_ids(
-                    zone_source,
-                    Some(ct),
-                    group_names,
-                    hc,
-                    condition.get_cost_limit(),
-                    condition.get_cost_limit_operator().map(|o| o.as_str()),
-                    None,
-                    // true: honor original_value so per-card current-vs-
-                    // original heart/blade comparisons gate each counted
-                    // card (「元々持つハートの数より多い…メンバー」).
-                    true,
-                    condition,
-                );
-                let base = matching.len() as u32;
-                let extra: u32 = matching
-                    .iter()
-                    .map(|&cid| {
-                        self.game_state
-                            .count_as_multiple_weight(cid, activating_id)
-                            .saturating_sub(1)
-                    })
-                    .sum();
-                (base + extra) as usize
-            }
-        };
-
         let actual = match Zone::from_str(location) {
             Some(Zone::RevealedCards) => {
                 // Same 「自分の」 scope as evaluate_location_condition: the pool
@@ -156,114 +168,23 @@ impl<'a> ConditionContext<'a> {
                         })
                         .count()
                 } else {
-                    count_filtered(&scoped, card_type)
+                    self.count_zone_filtered(condition, hc, group_names, activating_id, &scoped, card_type)
                 }
             }
-            Some(Zone::Stage) => {
-                let stage_cards: SmallVec<[i16; 6]> = if is_both {
-                    let opp = self.resolve_condition_player("opponent");
-                    let mut combined: SmallVec<[i16; 6]> =
-                        player.stage.stage.iter().copied().collect();
-                    combined.extend_from_slice(&opp.stage.stage);
-                    combined
-                } else {
-                    player.stage.stage.iter().copied().collect()
-                };
-                // Filter by state (wait/active) if specified
-                let stage_cards: SmallVec<[i16; 6]> = if let Some(ref state) = condition.get_state()
-                {
-                    stage_cards
-                        .into_iter()
-                        .filter(|&cid| {
-                            if cid == -1 {
-                                return false;
-                            }
-                            util::orientation_matches_state(
-                                self.game_state.mods.get_orientation_modifier(cid),
-                                state.as_str(),
-                            )
-                        })
-                        .collect()
-                } else {
-                    stage_cards
-                };
-                // Baton touch filter: when baton_touch_trigger is set on a
-                // card_count_condition with location=stage, only count cards
-                // that arrived via baton touch this turn.
-                let stage_cards: SmallVec<[i16; 6]> =
-                    if condition.get_baton_touch_trigger().unwrap_or(false) {
-                        let player_id = player.id.as_str();
-                        let bt_ids = &self.game_state.baton_touch_arriving_card_ids;
-                        // Also gate on per-player baton touch count
-                        if let Some(min_count) = condition.get_min_baton_touch_count() {
-                            if self.game_state.get_baton_touch_count(player_id) < min_count {
-                                SmallVec::new()
-                            } else {
-                                stage_cards
-                                    .into_iter()
-                                    .filter(|cid| bt_ids.contains(cid))
-                                    .collect()
-                            }
-                        } else {
-                            stage_cards
-                                .into_iter()
-                                .filter(|cid| bt_ids.contains(cid))
-                                .collect()
-                        }
-                    } else {
-                        stage_cards
-                    };
-                // Exclude the activating card itself (このメンバー以外).
-                // Without this, a lone Wien counts herself and
-                // "このメンバー以外のメンバーが1人以上いる" passes with 0 others.
-                let stage_cards: SmallVec<[i16; 6]> = if exclude_self {
-                    stage_cards
-                        .into_iter()
-                        .filter(|&cid| Some(cid) != activating_id)
-                        .collect()
-                } else {
-                    stage_cards
-                };
-                let is_distinct_cost = condition.get_distinct().is_some_and(
-                    |d| matches!(d, crate::core::card::DistinctInfo::String(s) if s == "cost"),
-                );
-                if is_distinct_cost {
-                    self.count_distinct_cost(
-                        &stage_cards,
-                        if card_type.is_empty() {
-                            None
-                        } else {
-                            Some(card_type)
-                        },
-                    )
-                } else if condition.get_unit() == Some("types") {
-                    let required_colors: Vec<crate::card::HeartColor> = hc
-                        .iter()
-                        .map(|s| crate::card::parse_heart_color(s))
-                        .collect();
-                    let is_blade = condition.get_heart_source() == Some("blade");
-                    self.count_distinct_heart_types(
-                        &stage_cards,
-                        &required_colors,
-                        is_blade,
-                        None,
-                        None,
-                    )
-                } else {
-                    count_filtered(&stage_cards, card_type)
-                }
-            }
+            Some(Zone::Stage) => self.resolve_stage_card_count(
+                condition, hc, is_both, player, card_type, group_names, exclude_self, activating_id,
+            ),
             Some(Zone::Hand)
             | Some(Zone::Deck)
             | Some(Zone::LiveCardZone)
             | Some(Zone::Energy)
             | Some(Zone::SuccessLiveZone) => {
                 if target == "either" || target == "both" {
-                    let p1 = count_filtered(
+                    let p1 = self.count_zone_filtered(condition, hc, group_names, activating_id, 
                         util::zone_cards(&self.game_state.player1, location),
                         card_type,
                     );
-                    let p2 = count_filtered(
+                    let p2 = self.count_zone_filtered(condition, hc, group_names, activating_id, 
                         util::zone_cards(&self.game_state.player2, location),
                         card_type,
                     );
@@ -277,9 +198,9 @@ impl<'a> ConditionContext<'a> {
                     // this is the plain path. Kept explicit so the success live zone
                     // is visibly covered: it is the zone 「このカードは2枚として扱う」
                     // applies in.
-                    count_filtered(util::zone_cards(player, location), card_type)
+                    self.count_zone_filtered(condition, hc, group_names, activating_id, util::zone_cards(player, location), card_type)
                 } else {
-                    count_filtered(util::zone_cards(player, location), card_type)
+                    self.count_zone_filtered(condition, hc, group_names, activating_id, util::zone_cards(player, location), card_type)
                 }
             }
             Some(Zone::UnderMember) => {
@@ -288,7 +209,7 @@ impl<'a> ConditionContext<'a> {
                 if let Some(cid) = self.activating_card_id {
                     let pos = player.stage.stage.iter().position(|&id| id == cid);
                     if let Some(idx) = pos {
-                        count_filtered(&player.stage.under_cards[idx], card_type)
+                        self.count_zone_filtered(condition, hc, group_names, activating_id, &player.stage.under_cards[idx], card_type)
                     } else {
                         0
                     }
@@ -304,7 +225,7 @@ impl<'a> ConditionContext<'a> {
                         .flat_map(|sv| sv.iter())
                         .copied()
                         .collect();
-                    count_filtered(&all_under, card_type)
+                    self.count_zone_filtered(condition, hc, group_names, activating_id, &all_under, card_type)
                 }
             }
             Some(Zone::Discard) | Some(Zone::Waitroom) => {
@@ -312,7 +233,7 @@ impl<'a> ConditionContext<'a> {
                 // counts (手札から…置かれた) use source=preceding_moved and
                 // never reach this arm (resolved earlier via
                 // resolve_moved_cards_source).
-                count_filtered(&player.waitroom.cards, card_type)
+                self.count_zone_filtered(condition, hc, group_names, activating_id, &player.waitroom.cards, card_type)
             }
             None | Some(_) => {
                 // Unlisted/unstated location: the arms below substitute a
@@ -325,11 +246,12 @@ impl<'a> ConditionContext<'a> {
                 match card_type {
                 "live_card" => {
                     if is_both {
-                        let opp = self.resolve_condition_player("opponent");
-                        count_filtered(&player.waitroom.cards, card_type)
-                            + count_filtered(&opp.waitroom.cards, card_type)
+                        self.count_zone_filtered(condition, hc, group_names, activating_id, &player.waitroom.cards, card_type)
+                            + self.try_resolve_condition_player("opponent").map_or(0, |opp| {
+                                self.count_zone_filtered(condition, hc, group_names, activating_id, &opp.waitroom.cards, card_type)
+                            })
                     } else {
-                        count_filtered(&player.waitroom.cards, card_type)
+                        self.count_zone_filtered(condition, hc, group_names, activating_id, &player.waitroom.cards, card_type)
                     }
                 }
                 "member_card" => {
@@ -341,13 +263,17 @@ impl<'a> ConditionContext<'a> {
                             true,
                         );
                         if is_both {
-                            let opp = self.resolve_condition_player("opponent");
                             (self_blade
-                                + opp.stage.total_blades(
-                                    card_db,
-                                    &self.game_state.mods.blade_modifiers,
-                                    &self.game_state.mods.orientation_modifiers,
-                                    true,
+                                + self.try_resolve_condition_player("opponent").map_or(
+                                    0,
+                                    |opp| {
+                                        opp.stage.total_blades(
+                                            card_db,
+                                            &self.game_state.mods.blade_modifiers,
+                                            &self.game_state.mods.orientation_modifiers,
+                                            true,
+                                        )
+                                    },
                                 )) as usize
                         } else {
                             self_blade as usize
@@ -357,10 +283,11 @@ impl<'a> ConditionContext<'a> {
                         // SmallVec covers the combined walk without a
                         // heap allocation.
                         let stage_slots: SmallVec<[i16; 6]> = if is_both {
-                            let opp = self.resolve_condition_player("opponent");
                             let mut combined: SmallVec<[i16; 6]> =
                                 player.stage.stage.iter().copied().collect();
-                            combined.extend_from_slice(&opp.stage.stage);
+                            if let Some(opp) = self.try_resolve_condition_player("opponent") {
+                                combined.extend_from_slice(&opp.stage.stage);
+                            }
                             combined
                         } else {
                             player.stage.stage.iter().copied().collect()
@@ -402,8 +329,10 @@ impl<'a> ConditionContext<'a> {
                 }
                 "energy_card" => {
                     if is_both {
-                        let opp = self.resolve_condition_player("opponent");
-                        player.energy_zone.cards.len() + opp.energy_zone.cards.len()
+                        player.energy_zone.cards.len()
+                            + self
+                                .try_resolve_condition_player("opponent")
+                                .map_or(0, |opp| opp.energy_zone.cards.len())
                     } else {
                         player.energy_zone.cards.len()
                     }
@@ -414,6 +343,116 @@ impl<'a> ConditionContext<'a> {
         }
         .u8_count();
         actual
+    }
+
+    /// `Zone::Stage` arm of `resolve_zone_card_count`, extracted verbatim
+    /// (A12/D101): stage pool assembly (both/state/baton/exclude-self
+    /// filters), then distinct-cost / types / filtered counting.
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_stage_card_count(
+        &self,
+        condition: &Condition,
+        hc: &[String],
+        is_both: bool,
+        player: &crate::player::Player,
+        card_type: &str,
+        group_names: Option<&[String]>,
+        exclude_self: bool,
+        activating_id: Option<i16>,
+    ) -> usize {
+        let stage_cards: SmallVec<[i16; 6]> = if is_both {
+            let mut combined: SmallVec<[i16; 6]> =
+                player.stage.stage.iter().copied().collect();
+            if let Some(opp) = self.try_resolve_condition_player("opponent") {
+                combined.extend_from_slice(&opp.stage.stage);
+            }
+            combined
+        } else {
+            player.stage.stage.iter().copied().collect()
+        };
+        // Filter by state (wait/active) if specified
+        let stage_cards: SmallVec<[i16; 6]> = if let Some(ref state) = condition.get_state()
+        {
+            stage_cards
+                .into_iter()
+                .filter(|&cid| {
+                    if cid == -1 {
+                        return false;
+                    }
+                    util::orientation_matches_state(
+                        self.game_state.mods.get_orientation_modifier(cid),
+                        state.as_str(),
+                    )
+                })
+                .collect()
+        } else {
+            stage_cards
+        };
+        // Baton touch filter: when baton_touch_trigger is set on a
+        // card_count_condition with location=stage, only count cards
+        // that arrived via baton touch this turn.
+        let stage_cards: SmallVec<[i16; 6]> =
+            if condition.get_baton_touch_trigger().unwrap_or(false) {
+                let player_id = player.id.as_str();
+                let bt_ids = &self.game_state.baton_touch_arriving_card_ids;
+                // Also gate on per-player baton touch count
+                if let Some(min_count) = condition.get_min_baton_touch_count() {
+                    if self.game_state.get_baton_touch_count(player_id) < min_count {
+                        SmallVec::new()
+                    } else {
+                        stage_cards
+                            .into_iter()
+                            .filter(|cid| bt_ids.contains(cid))
+                            .collect()
+                    }
+                } else {
+                    stage_cards
+                        .into_iter()
+                        .filter(|cid| bt_ids.contains(cid))
+                        .collect()
+                }
+            } else {
+                stage_cards
+            };
+        // Exclude the activating card itself (このメンバー以外).
+        // Without this, a lone Wien counts herself and
+        // "このメンバー以外のメンバーが1人以上いる" passes with 0 others.
+        let stage_cards: SmallVec<[i16; 6]> = if exclude_self {
+            stage_cards
+                .into_iter()
+                .filter(|&cid| Some(cid) != activating_id)
+                .collect()
+        } else {
+            stage_cards
+        };
+        let is_distinct_cost = condition.get_distinct().is_some_and(
+            |d| matches!(d, crate::core::card::DistinctInfo::String(s) if s == "cost"),
+        );
+        if is_distinct_cost {
+            self.count_distinct_cost(
+                &stage_cards,
+                if card_type.is_empty() {
+                    None
+                } else {
+                    Some(card_type)
+                },
+            )
+        } else if condition.get_unit() == Some("types") {
+            let required_colors: Vec<crate::card::HeartColor> = hc
+                .iter()
+                .map(|s| crate::card::parse_heart_color(s))
+                .collect();
+            let is_blade = condition.get_heart_source() == Some("blade");
+            self.count_distinct_heart_types(
+                &stage_cards,
+                &required_colors,
+                is_blade,
+                None,
+                None,
+            )
+        } else {
+            self.count_zone_filtered(condition, hc, group_names, activating_id, &stage_cards, card_type)
+        }
     }
 
     pub(crate) fn evaluate_card_count_condition(&self, condition: &Condition) -> bool {
@@ -427,7 +466,7 @@ impl<'a> ConditionContext<'a> {
         let target = self.resolve_target_for_scope(condition);
         let is_both = target == "both";
         let count = condition.get_count().unwrap_or(1);
-        let player = self.resolve_condition_player(target);
+        let player = self.try_resolve_condition_player(target);
         let card_db = &self.game_state.card_database;
 
         // Per-turn activation history: count the members switched OUT of wait this
@@ -485,18 +524,20 @@ impl<'a> ConditionContext<'a> {
             condition.get_position().and_then(|p| p.get_position()),
             condition.get_position_compare(),
         ) {
-            return [pos, pos_cmp].iter().all(|slot| {
-                util::card_at_position(player, slot)
-                    .map(|cid| {
-                        card_db.get_card(cid).is_some_and(|c| {
-                            c.is_member()
-                                && condition
-                                    .get_blade_limit()
-                                    .map(|lim| c.blade == lim)
-                                    .unwrap_or(true)
+            return player.is_some_and(|p| {
+                [pos, pos_cmp].iter().all(|slot| {
+                    util::card_at_position(p, slot)
+                        .map(|cid| {
+                            card_db.get_card(cid).is_some_and(|c| {
+                                c.is_member()
+                                    && condition
+                                        .get_blade_limit()
+                                        .map(|lim| c.blade == lim)
+                                        .unwrap_or(true)
+                            })
                         })
-                    })
-                    .unwrap_or(false)
+                        .unwrap_or(false)
+                })
             });
         }
 
@@ -511,7 +552,9 @@ impl<'a> ConditionContext<'a> {
             condition.get_aggregate()
         );
         if !stage_types {
-            if let Some(res) = self.check_aggregate_total(condition, player, location) {
+            if let Some(res) =
+                player.and_then(|p| self.check_aggregate_total(condition, p, location))
+            {
                 return res;
             }
         }
@@ -552,14 +595,17 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
                 "live_card" => "live_card",
                 _ => "energy_card",
             };
-            let n = player
+            let Some(p) = player else {
+                return false;
+            };
+            let n = p
                 .stage
                 .stage
                 .iter()
                 .enumerate()
                 .filter(|&(_, &id)| id != -1)
                 .filter(|&(idx, _)| {
-                    player.stage.under_cards[idx]
+                    p.stage.under_cards[idx]
                         .iter()
                         .any(|&cid| util::card_matches_type(card_db, cid, Some(want_card_type)))
                 })
@@ -593,101 +639,15 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
             );
             n
         } else {
-            self.resolve_zone_card_count(condition, location, hc, is_both, player, card_type, group_names)
-        };
-        // Comparison target (e.g. "自分のエネルギーが相手より2枚以上多い"):
-        // self is `count` more than the opponent → self_count >= opp_count + count.
-        // When comparison_target is opponent, the effective comparison is the
-        // DIFFERENCE between self and opponent, not a fixed threshold.
-        if condition.get_comparison_target() == Some(ComparisonTarget::Opponent) {            let opp_count = self.get_count_for_target(condition, "opponent");
-            let threshold = opp_count.saturating_add(count);
-            let op = condition
-                .get_operator()
-                .unwrap_or(if count == 0 { "==" } else { ">=" });
-            log::debug!(
-                "[CARD_COUNT_OPPONENT] self={} opp={} count={} threshold={} op={}",
-                actual,
-                opp_count,
-                count,
-                threshold,
-                op
-            );
-            return compare_counts(Some(op), actual, threshold);
-        }
-        // 「相手の手札の枚数が自分の手札枚数より2以上多い場合」 (PL!S-pb1-001-R)
-        // targets the OPPONENT but compares against SELF. The block above
-        // only covers the reverse orientation (`target=self,
-        // comparison_target=opponent`); without this arm the clause fell
-        // through to the plain `actual >= count` path and evaluated
-        // `opp_hand >= 2`, ignoring the printed gap against the own hand.
-        // The threshold is self_count + count, so an empty own hand can
-        // never satisfy the comparison.
-        //
-        // Gated on the two seats actually differing: the parser also emits
-        // `target=self, comparison_target=self` for same-seat clauses
-        // (上原歩夢 「エールにより公開された自分のカードが持つブレードハートに
-        // …3種類以上ある場合」), where the gap is the count itself and the
-        // plain threshold below is the printed rule.
-        let seats_differ = match (target, condition.get_comparison_target()) {
-            ("self", Some(ComparisonTarget::Opponent))
-            | ("opponent", Some(ComparisonTarget::Self_)) => true,
-            _ => false,
-        };
-        if seats_differ && condition.get_comparison_target() == Some(ComparisonTarget::Self_) {
-            // The RIGHT-hand side is the seat that OWNS the activating card
-            // (千歌 PL!S-pb1-001-R 「相手の手札の枚数が自分の手札枚数より2以上
-            // 多い場合」), counted in the condition's own zone. On a 登場
-            // trigger the card has already left that hand, so the count is
-            // hand-after-play, not hand-before-play — which is exactly what
-            // the printed rule measures at resolution time.
-            //
-            // Not `resolve_condition_player("self")`: that path can collapse
-            // to the same seat as `target` (opponent) when the activating
-            // card is not on a stage the resolver can see, so both sides of
-            // the comparison would count one hand and a printed gap of 2
-            // would pass at a gap of 0.
-            let own_player = self
-                .activating_card_id
-                .and_then(|cid| self.game_state.owner_of_card(cid));
-            let own_count = match (own_player, Zone::from_str(location)) {
-                (Some(p), Some(Zone::Hand)) => p.hand.cards.len().u8_count(),
-                (Some(p), Some(Zone::Discard)) | (Some(p), Some(Zone::Waitroom)) => {
-                    p.waitroom.cards.len().u8_count()
-                }
-                (Some(p), Some(Zone::Stage)) => p.stage.stage.len().u8_count(),
-                (Some(p), Some(Zone::Energy)) => p.energy_zone.cards.len().u8_count(),
-                (Some(p), Some(Zone::LiveCardZone)) => p.live_card_zone.cards.len().u8_count(),
-                (Some(p), Some(Zone::SuccessLiveZone)) => {
-                    p.success_live_card_zone.cards.len().u8_count()
-                }
-                _ => {
-                    // Fail closed (D40): an unresolvable own seat (the
-                    // activating card sits in a zone `owner_of_card`
-                    // does not scan) or an unknown zone must not
-                    // silently become own_count = 0, which passed the
-                    // printed gap at gap 0. The pre-D40 `_ => 0` did
-                    // exactly that.
-                    log::warn!(
-                        "[CARD_COUNT_SELF] own seat/zone unresolvable (activating={:?} location={}) — failing closed",
-                        self.activating_card_id,
-                        location
-                    );
-                    return false;
-                }
+            let Some(p) = player else {
+                return false;
             };
-            let threshold = own_count.saturating_add(count);
-            let op = condition
-                .get_operator()
-                .unwrap_or(if count == 0 { "==" } else { ">=" });
-            log::debug!(
-                "[CARD_COUNT_SELF] self={} own={} count={} threshold={} op={}",
-                actual,
-                own_count,
-                count,
-                threshold,
-                op
-            );
-            return compare_counts(Some(op), actual, threshold);
+            self.resolve_zone_card_count(condition, location, hc, is_both, p, card_type, group_names)
+        };
+        if let Some(verdict) =
+            self.evaluate_card_count_comparison_target(condition, actual, count, target, location)
+        {
+            return verdict;
         }
         // Operator ownership: when original_value=true WITHOUT a blade_limit,
         // the condition operator belongs to the PER-CARD heart comparison
@@ -701,12 +661,14 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
         // Same-name constraint: if set, ensure at least 2 counted cards share a name
         if passed && condition.get_same_name().unwrap_or(false) {
             let stage_cards: SmallVec<[i16; 6]> = if is_both {
-                let opp = self.resolve_condition_player("opponent");
-                let mut combined: SmallVec<[i16; 6]> = player.stage.stage.iter().copied().collect();
-                combined.extend_from_slice(&opp.stage.stage);
+                let mut combined: SmallVec<[i16; 6]> = player
+                    .map_or_else(SmallVec::new, |p| p.stage.stage.iter().copied().collect());
+                if let Some(opp) = self.try_resolve_condition_player("opponent") {
+                    combined.extend_from_slice(&opp.stage.stage);
+                }
                 combined
             } else {
-                player.stage.stage.iter().copied().collect()
+                player.map_or_else(SmallVec::new, |p| p.stage.stage.iter().copied().collect())
             };
             // Apply state filter for same-name check if specified
             let stage_cards: SmallVec<[i16; 6]> = if let Some(ref state) = condition.get_state() {
@@ -780,6 +742,115 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
             super::push_cond_verdict(condition, &format!("{}枚", actual), passed, vec![]);
         }
         passed
+    }
+
+    /// Comparison-target arms of `evaluate_card_count_condition`,
+    /// extracted verbatim (A12/D102): `Some(v)` = the dispatcher returns
+    /// `v`, `None` = fall through to the plain threshold comparison.
+    fn evaluate_card_count_comparison_target(
+        &self,
+        condition: &Condition,
+        actual: u8,
+        count: u8,
+        target: &str,
+        location: &str,
+    ) -> Option<bool> {
+        // Comparison target (e.g. "自分のエネルギーが相手より2枚以上多い"):
+        // self is `count` more than the opponent → self_count >= opp_count + count.
+        // When comparison_target is opponent, the effective comparison is the
+        // DIFFERENCE between self and opponent, not a fixed threshold.
+        if condition.get_comparison_target() == Some(ComparisonTarget::Opponent) {
+            let opp_count = self.get_count_for_target(condition, "opponent");
+            let threshold = opp_count.saturating_add(count);
+            let op = condition
+                .get_operator()
+                .unwrap_or(if count == 0 { "==" } else { ">=" });
+            log::debug!(
+                "[CARD_COUNT_OPPONENT] self={} opp={} count={} threshold={} op={}",
+                actual,
+                opp_count,
+                count,
+                threshold,
+                op
+            );
+            return Some(compare_counts(Some(op), actual, threshold));
+        }
+        // 「相手の手札の枚数が自分の手札枚数より2以上多い場合」 (PL!S-pb1-001-R)
+        // targets the OPPONENT but compares against SELF. The block above
+        // only covers the reverse orientation (`target=self,
+        // comparison_target=opponent`); without this arm the clause fell
+        // through to the plain `actual >= count` path and evaluated
+        // `opp_hand >= 2`, ignoring the printed gap against the own hand.
+        // The threshold is self_count + count, so an empty own hand can
+        // never satisfy the comparison.
+        //
+        // Gated on the two seats actually differing: the parser also emits
+        // `target=self, comparison_target=self` for same-seat clauses
+        // (上原歩夢 「エールにより公開された自分のカードが持つブレードハートに
+        // …3種類以上ある場合」), where the gap is the count itself and the
+        // plain threshold below is the printed rule.
+        let seats_differ = match (target, condition.get_comparison_target()) {
+            ("self", Some(ComparisonTarget::Opponent))
+            | ("opponent", Some(ComparisonTarget::Self_)) => true,
+            _ => false,
+        };
+        if seats_differ && condition.get_comparison_target() == Some(ComparisonTarget::Self_) {
+            // The RIGHT-hand side is the seat that OWNS the activating card
+            // (千歌 PL!S-pb1-001-R 「相手の手札の枚数が自分の手札枚数より2以上
+            // 多い場合」), counted in the condition's own zone. On a 登場
+            // trigger the card has already left that hand, so the count is
+            // hand-after-play, not hand-before-play — which is exactly what
+            // the printed rule measures at resolution time.
+            //
+            // Not `resolve_condition_player("self")`: that path can collapse
+            // to the same seat as `target` (opponent) when the activating
+            // card is not on a stage the resolver can see, so both sides of
+            // the comparison would count one hand and a printed gap of 2
+            // would pass at a gap of 0.
+            let own_player = self
+                .activating_card_id
+                .and_then(|cid| self.game_state.owner_of_card(cid));
+            let own_count = match (own_player, Zone::from_str(location)) {
+                (Some(p), Some(Zone::Hand)) => p.hand.cards.len().u8_count(),
+                (Some(p), Some(Zone::Discard)) | (Some(p), Some(Zone::Waitroom)) => {
+                    p.waitroom.cards.len().u8_count()
+                }
+                (Some(p), Some(Zone::Stage)) => p.stage.stage.len().u8_count(),
+                (Some(p), Some(Zone::Energy)) => p.energy_zone.cards.len().u8_count(),
+                (Some(p), Some(Zone::LiveCardZone)) => p.live_card_zone.cards.len().u8_count(),
+                (Some(p), Some(Zone::SuccessLiveZone)) => {
+                    p.success_live_card_zone.cards.len().u8_count()
+                }
+                _ => {
+                    // Fail closed (D40): an unresolvable own seat (the
+                    // activating card sits in a zone `owner_of_card`
+                    // does not scan) or an unknown zone must not
+                    // silently become own_count = 0, which passed the
+                    // printed gap at gap 0. The pre-D40 `_ => 0` did
+                    // exactly that.
+                    log::warn!(
+                        "[CARD_COUNT_SELF] own seat/zone unresolvable (activating={:?} location={}) — failing closed",
+                        self.activating_card_id,
+                        location
+                    );
+                    return Some(false);
+                }
+            };
+            let threshold = own_count.saturating_add(count);
+            let op = condition
+                .get_operator()
+                .unwrap_or(if count == 0 { "==" } else { ">=" });
+            log::debug!(
+                "[CARD_COUNT_SELF] self={} own={} count={} threshold={} op={}",
+                actual,
+                own_count,
+                count,
+                threshold,
+                op
+            );
+            return Some(compare_counts(Some(op), actual, threshold));
+        }
+        None
     }
 
     pub(crate) fn evaluate_card_blade_condition(&self, condition: &Condition) -> bool {
@@ -954,11 +1025,12 @@ pub(crate) fn card_matches_count_filters(
         let card_db = &self.game_state.card_database;
         let blade_type_override = if condition.get_location() == Some("revealed_cards") {
             let target = condition.get_target().unwrap_or("self");
-            let player = self.resolve_condition_player(target);
-            crate::turn::live::blade_type_override_for_stage(
-                &player.stage.stage,
-                &self.game_state.mods.blade_type_modifiers,
-            )
+            self.try_resolve_condition_player(target).and_then(|player| {
+                crate::turn::live::blade_type_override_for_stage(
+                    &player.stage.stage,
+                    &self.game_state.mods.blade_type_modifiers,
+                )
+            })
         } else {
             None
         };
@@ -1390,115 +1462,8 @@ pub(crate) fn card_matches_count_filters(
             }
             return total;
         }
-        if comparison_type == Some("cost") {
-            // 「これにより控え室に置いたカードがコスト13以下の…の場合」 — the
-            // clause is about the card THIS ability's cost moved, so the cost
-            // read must be that card's, not an aggregate over the zone it now
-            // sits in. The zone paths below sum (or maximise) the costs of
-            // every matching card, which turns a second 『蓮ノ空』 member in the
-            // waitroom into a different verdict on a single-card clause —
-            // Q346's own scenario puts one there. `source: preceding_moved` is
-            // how the parser marks this reading; the score analogue above
-            // (`count_for_preceding_moved_score`) is the same shape.
-            if condition
-                .get_source()
-                .is_some_and(super::is_moved_source)
-            {
-                return self.count_for_preceding_moved_cost(condition);
-            }
-            if condition.get_location().is_none()
-                || condition.get_location() == Some("revealed_cards")
-            {
-                let card_db = &self.game_state.card_database;
-                let ct = condition.get_card_type().map(|ct| ct.as_str());
-                // When a preceding move_cards consumed the reveal (Kosuzu
-                // pattern: branch 1 moves the card out of revealed_cards, then
-                // branch 4 checks the SAME card's cost), fall back to the moved
-                // cards so the cost is still read. Only relevant for
-                // `location: revealed_cards`; the location-empty path keeps its
-                // own fallback below.
-                let revealed = self.revealed_cards_scoped(condition);
-                let source = if revealed.is_empty()
-                    && condition.get_location() == Some("revealed_cards")
-                {
-                    log::debug!(
-                        "cond cost+revealed_cards: revealed empty, falling back to moved_cards ({})",
-                        self.moved_cards.len()
-                    );
-                    self.moved_cards.to_vec()
-                } else {
-                    revealed
-                };
-                return source
-                    .iter()
-                    .filter(|&&id| ct.is_none() || util::card_matches_type(card_db, id, ct))
-                    .map(|&id| self.effective_condition_cost(id))
-                    .sum();
-            }
-            // comparison_type=cost + comparison_target=self means individual
-            // cost comparison ("このメンバーよりコストの大きいメンバー").
-            // Return the MAXIMUM cost among matching cards so the caller
-            // can compare it against the self card's cost via compare_counts.
-            // When comparison_target != "self", the condition uses total sum
-            // (handled by count_for_player_target instead).
-            if condition.get_comparison_target() == Some(ComparisonTarget::Self_) {
-                let player = self.resolve_condition_player(target);
-                let card_db = &self.game_state.card_database;
-                let location = condition.get_location().unwrap_or("stage");
-                let exclude_id = if condition.get_exclude_self().unwrap_or(false) {
-                    self.activating_card_id
-                } else {
-                    None
-                };
-                let mut filter = condition.filter_subset();
-                filter.exclude_self = exclude_id;
-                let groups_vec = condition.get_group_names().map(|v| v.to_vec());
-                filter.groups = groups_vec.as_deref();
-                let mut max_cost: u8 = 0;
-                for id in util::zone_cards_occupied(player, location) {
-                    if !filter.matches_with_mods(card_db, id, false, Some(&self.game_state.mods)) {
-                        continue;
-                    }
-                    if let Some(base) = card_db.get_card(id).and_then(|c| c.cost) {
-                        let v = self.game_state.mods.effective_cost(id, base);
-                        if v > max_cost {
-                            max_cost = v;
-                        }
-                    }
-                }
-                return max_cost;
-            }
-            // Fallback for cost comparison with specific location and non-self
-            // target (e.g. "自分のステージにいる『蓮ノ空』のメンバーのコストの
-            // 合計が、相手のステージにいるメンバーのコストの合計より高い").
-            // Sum modified costs with group/type filtering.
-            if let Some(loc) = condition.get_location() {
-                if !loc.is_empty() {
-                    let player = self.resolve_condition_player(target);
-                    let card_db = &self.game_state.card_database;
-                    let total: u8 = util::zone_cards_occupied(player, loc)
-                        .filter(|&id| {
-                            if let Some(groups) = condition.get_group_names() {
-                                if !groups.is_empty()
-                                    && !groups
-                                        .iter()
-                                        .any(|g| util::card_matches_group_str(card_db, id, Some(g)))
-                                {
-                                    return false;
-                                }
-                            }
-                            if let Some(ref ct) = condition.get_card_type() {
-                                if !util::card_matches_type(card_db, id, Some(ct)) {
-                                    return false;
-                                }
-                            }
-                            true
-                        })
-                        .map(|id| self.effective_condition_cost(id))
-                        .sum();
-                    return total;
-                }
-            }
+        if let Some(n) = self.count_for_cost_condition(condition, target) {
+            return n;
         }
         if resource_type == Some("hand_count") {
             // 「自分と相手の手札の枚数の合計」 (PL!S-pb2-040-L): both
@@ -1510,17 +1475,19 @@ pub(crate) fn card_matches_count_filters(
                 log::debug!("[GET_COUNT] hand_count both total={}", total);
                 return total.u8_count();
             }
-            let player = self.resolve_condition_player(target);
-            return player.hand.len().u8_count();
+            return self
+                .try_resolve_condition_player(target)
+                .map_or(0, |p| p.hand.len().u8_count());
         }
         if let Some(rt) = resource_type {
             if rt.starts_with("heart") {
                 let clean: String = rt.chars().filter(|&c| c != '_').collect();
                 let color = crate::card::parse_heart_color(&clean);
-                let player = self.resolve_condition_player(target);
                 let card_db = &self.game_state.card_database;
                 let position = condition.get_position().and_then(|p| p.get_position());
-                return Self::heart_count_at_or_all(player, card_db, color, position);
+                return self.try_resolve_condition_player(target).map_or(0, |p| {
+                    Self::heart_count_at_or_all(p, card_db, color, position)
+                });
             }
         }
         if resource_type == Some("surplus_heart") {
@@ -1541,8 +1508,9 @@ pub(crate) fn card_matches_count_filters(
                 log::debug!("[GET_COUNT] resource_type=energy both total={}", total);
                 return total.u8_count();
             }
-            let player = self.resolve_condition_player(target);
-            let count = player.energy_zone.cards.len().u8_count();
+            let count = self
+                .try_resolve_condition_player(target)
+                .map_or(0, |p| p.energy_zone.cards.len().u8_count());
             log::debug!(
                 "[GET_COUNT] resource_type=energy target={} → {}",
                 target,
@@ -1659,7 +1627,7 @@ pub(crate) fn card_matches_count_filters(
             log::debug!("[REVEALED_COST_FALLBACK] target={} scoped_revealed={:?}", target, scoped_revealed);
             return self.total_effective_cost(&scoped_revealed);
         }
-        let player = self.resolve_condition_player(target);
+        let player = self.try_resolve_condition_player(target);
         // Character-name zone count: when a comparison condition specifies
         // `characters` (e.g. "これにより「桜内梨子」か「渡辺曜」を手札に加えた場合")
         // against a location, count the matching cards rather than returning the
@@ -1675,7 +1643,9 @@ pub(crate) fn card_matches_count_filters(
                 let source_cards: SmallVec<[i16; 8]> = if !self.moved_cards.is_empty() {
                     self.moved_cards.iter().copied().collect()
                 } else {
-                    util::zone_cards(player, location).iter().copied().collect()
+                    player.map_or_else(SmallVec::new, |p| {
+                        util::zone_cards(p, location).iter().copied().collect()
+                    })
                 };
                 let matching: u8 = source_cards
                     .iter()
@@ -1685,7 +1655,131 @@ pub(crate) fn card_matches_count_filters(
                 return matching;
             }
         }
-        self.zone_len(player, location)
+        player.map_or(0, |p| self.zone_len(p, location))
+    }
+
+    /// `comparison_type == "cost"` block of `get_count_for_condition`,
+    /// extracted verbatim (A12/D103): `Some(v)` = the dispatcher returns
+    /// `v`, `None` = fall through to the resource arms below.
+    fn count_for_cost_condition(&self, condition: &Condition, target: &str) -> Option<u8> {
+        if condition.get_comparison_type() != Some("cost") {
+            return None;
+        }
+        // 「これにより控え室に置いたカードがコスト13以下の…の場合」 — the
+        // clause is about the card THIS ability's cost moved, so the cost
+        // read must be that card's, not an aggregate over the zone it now
+        // sits in. The zone paths below sum (or maximise) the costs of
+        // every matching card, which turns a second 『蓮ノ空』 member in the
+        // waitroom into a different verdict on a single-card clause —
+        // Q346's own scenario puts one there. `source: preceding_moved` is
+        // how the parser marks this reading; the score analogue above
+        // (`count_for_preceding_moved_score`) is the same shape.
+        if condition
+            .get_source()
+            .is_some_and(super::is_moved_source)
+        {
+            return Some(self.count_for_preceding_moved_cost(condition));
+        }
+        if condition.get_location().is_none()
+            || condition.get_location() == Some("revealed_cards")
+        {
+            let card_db = &self.game_state.card_database;
+            let ct = condition.get_card_type().map(|ct| ct.as_str());
+            // When a preceding move_cards consumed the reveal (Kosuzu
+            // pattern: branch 1 moves the card out of revealed_cards, then
+            // branch 4 checks the SAME card's cost), fall back to the moved
+            // cards so the cost is still read. Only relevant for
+            // `location: revealed_cards`; the location-empty path keeps its
+            // own fallback below.
+            let revealed = self.revealed_cards_scoped(condition);
+            let source = if revealed.is_empty()
+                && condition.get_location() == Some("revealed_cards")
+            {
+                log::debug!(
+                    "cond cost+revealed_cards: revealed empty, falling back to moved_cards ({})",
+                    self.moved_cards.len()
+                );
+                self.moved_cards.to_vec()
+            } else {
+                revealed
+            };
+            return Some(
+                source
+                    .iter()
+                    .filter(|&&id| ct.is_none() || util::card_matches_type(card_db, id, ct))
+                    .map(|&id| self.effective_condition_cost(id))
+                    .sum(),
+            );
+        }
+        // comparison_type=cost + comparison_target=self means individual
+        // cost comparison ("このメンバーよりコストの大きいメンバー").
+        // Return the MAXIMUM cost among matching cards so the caller
+        // can compare it against the self card's cost via compare_counts.
+        // When comparison_target != "self", the condition uses total sum
+        // (handled by count_for_player_target instead).
+        if condition.get_comparison_target() == Some(ComparisonTarget::Self_) {
+            let Some(player) = self.try_resolve_condition_player(target) else {
+                return Some(0);
+            };
+            let card_db = &self.game_state.card_database;
+            let location = condition.get_location().unwrap_or("stage");
+            let exclude_id = if condition.get_exclude_self().unwrap_or(false) {
+                self.activating_card_id
+            } else {
+                None
+            };
+            let mut filter = condition.filter_subset();
+            filter.exclude_self = exclude_id;
+            let groups_vec = condition.get_group_names().map(|v| v.to_vec());
+            filter.groups = groups_vec.as_deref();
+            let mut max_cost: u8 = 0;
+            for id in util::zone_cards_occupied(player, location) {
+                if !filter.matches_with_mods(card_db, id, false, Some(&self.game_state.mods)) {
+                    continue;
+                }
+                if let Some(base) = card_db.get_card(id).and_then(|c| c.cost) {
+                    let v = self.game_state.mods.effective_cost(id, base);
+                    if v > max_cost {
+                        max_cost = v;
+                    }
+                }
+            }
+            return Some(max_cost);
+        }
+        // Fallback for cost comparison with specific location and non-self
+        // target (e.g. "自分のステージにいる『蓮ノ空』のメンバーのコストの
+        // 合計が、相手のステージにいるメンバーのコストの合計より高い").
+        // Sum modified costs with group/type filtering.
+        if let Some(loc) = condition.get_location() {
+            if !loc.is_empty() {
+                let Some(player) = self.try_resolve_condition_player(target) else {
+                    return Some(0);
+                };
+                let card_db = &self.game_state.card_database;
+                let total: u8 = util::zone_cards_occupied(player, loc)
+                    .filter(|&id| {
+                        if let Some(groups) = condition.get_group_names() {
+                            if !groups.is_empty()
+                                && !groups
+                                    .iter()
+                                    .any(|g| util::card_matches_group_str(card_db, id, Some(g)))
+                            {
+                                return false;
+                            }
+                        }
+                        if let Some(ref ct) = condition.get_card_type() {
+                            if !util::card_matches_type(card_db, id, Some(ct)) {
+                                return false;
+                            }
+                        }
+                        true
+                    })
+                    .map(|id| self.effective_condition_cost(id))
+                    .sum();
+                return Some(total);
+            }
+        }
+        None
     }
 
     fn count_surplus_heart(&self, condition: &Condition, target: &str) -> u8 {
@@ -1709,8 +1803,10 @@ pub(crate) fn card_matches_count_filters(
             // snap.surplus_hearts is populated at live.rs:~148 before LiveSuccess
             // abilities fire, so it is safe to read here.
             if let Some(colors) = condition.get_heart_colors() {
-                let player = self.resolve_condition_player(target);
-                let player_id = &player.id;
+                if let Some(pid) =
+                    self.try_resolve_condition_player(target).map(|p| p.id.clone())
+                {
+                let player_id = &pid;
                 for snap in &self.game_state.performance_snapshots {
                     if &snap.player_id == player_id {
                         let mut total = 0u8;
@@ -1721,22 +1817,24 @@ pub(crate) fn card_matches_count_filters(
                         return total;
                     }
                 }
+                }
             }
             return match target {
                 "opponent" => self.game_state.opponent_live_surplus_count,
-                _ => {
-                    let player = self.resolve_condition_player(target);
-                    if player.id == self.game_state.player1.id {
+                _ => match self.try_resolve_condition_player(target) {
+                    Some(p) if p.id == self.game_state.player1.id => {
                         self.game_state.self_live_surplus_count
-                    } else {
-                        self.game_state.opponent_live_surplus_count
                     }
-                }
+                    Some(_) => self.game_state.opponent_live_surplus_count,
+                    None => 0,
+                },
             };
         }
         // Fallback: compute from current state (before live clearance or if snapshot
         // unavailable). Supports color-specific surplus via condition.get_heart_colors().
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return 0;
+        };
         let card_db = &self.game_state.card_database;
 
         if let Some(colors) = condition.get_heart_colors() {
@@ -1827,10 +1925,13 @@ pub(crate) fn card_matches_count_filters(
                     + self.game_state.player2.energy_zone.cards.len();
                 return total.u8_count();
             }
-            let player = self.resolve_condition_player(target);
-            return player.energy_zone.cards.len().u8_count();
+            return self
+                .try_resolve_condition_player(target)
+                .map_or(0, |p| p.energy_zone.cards.len().u8_count());
         }
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return 0;
+        };
         let mut count = self.count_for_player_target(player, location, comparison_type);
         if count == 0 && location.is_empty() {
             if let Some(locs) = condition.get_locations() {
@@ -1853,18 +1954,21 @@ pub(crate) fn card_matches_count_filters(
     pub(crate) fn get_group_card_count(&self, condition: &Condition) -> u8 {
         let group_filter = condition.get_group_names();
         let target = condition.get_target().unwrap_or("self");
-        let player = self.resolve_condition_player(target);
+        let player = self.try_resolve_condition_player(target);
         let group_name = group_filter.and_then(|g| g.first().map(|s| s.as_str()));
 
         let is_aggregate = condition.get_aggregate() == Some("total");
 
         if is_aggregate {
+            let Some(p) = player else {
+                return 0;
+            };
             let location = condition.get_location().unwrap_or("");
             let ct = condition.get_card_type().map(|ct| ct.as_str());
             return match Zone::from_str(location) {
-                Some(Zone::Stage) => self.sum_group_hearts_in_stage(player, group_name),
+                Some(Zone::Stage) => self.sum_group_hearts_in_stage(p, group_name),
                 Some(Zone::LiveCardZone) => self.sum_group_filtered_zone(
-                    &player.live_card_zone.cards,
+                    &p.live_card_zone.cards,
                     ct,
                     group_name,
                     |card| {
@@ -1875,7 +1979,7 @@ pub(crate) fn card_matches_count_filters(
                     },
                 ),
                 Some(Zone::SuccessLiveZone) => self.sum_group_filtered_zone(
-                    &player.success_live_card_zone.cards,
+                    &p.success_live_card_zone.cards,
                     ct,
                     group_name,
                     |card| card.score.unwrap_or(0),
@@ -1919,9 +2023,12 @@ pub(crate) fn card_matches_count_filters(
         // This handles zone-transition conditions (e.g. "card in live_card_zone OR discard").
         if let Some(locs) = condition.get_locations() {
             if locs.len() >= 2 {
+                let Some(p) = player else {
+                    return 0;
+                };
                 let mut total = 0u8;
                 for loc in locs {
-                    let cards = crate::ability::util::zone_cards(player, loc.as_str());
+                    let cards = crate::ability::util::zone_cards(p, loc.as_str());
                     total += self.count_group_cards_in_cards(cards, group_filter, ct, exc);
                 }
                 return total;
@@ -1936,27 +2043,30 @@ pub(crate) fn card_matches_count_filters(
         } else {
             location
         };
+        let Some(p) = player else {
+            return 0;
+        };
         match Zone::from_str(location) {
             Some(Zone::Stage) => {
-                self.count_group_cards_in_cards(&player.stage.stage, group_filter, ct, exc)
+                self.count_group_cards_in_cards(&p.stage.stage, group_filter, ct, exc)
             }
             Some(Zone::Hand) => {
-                self.count_group_cards_in_cards(&player.hand.cards, group_filter, ct, exc)
+                self.count_group_cards_in_cards(&p.hand.cards, group_filter, ct, exc)
             }
             Some(Zone::Discard) | Some(Zone::Waitroom) => {
-                self.count_group_cards_in_cards(&player.waitroom.cards, group_filter, ct, exc)
+                self.count_group_cards_in_cards(&p.waitroom.cards, group_filter, ct, exc)
             }
             Some(Zone::LiveCardZone) => {
-                self.count_group_cards_in_cards(&player.live_card_zone.cards, group_filter, ct, exc)
+                self.count_group_cards_in_cards(&p.live_card_zone.cards, group_filter, ct, exc)
             }
             Some(Zone::SuccessLiveZone) => self.count_group_cards_in_cards(
-                &player.success_live_card_zone.cards,
+                &p.success_live_card_zone.cards,
                 group_filter,
                 ct,
                 exc,
             ),
             Some(Zone::Energy) => {
-                self.count_group_cards_in_cards(&player.energy_zone.cards, group_filter, ct, exc)
+                self.count_group_cards_in_cards(&p.energy_zone.cards, group_filter, ct, exc)
             }
             _ => 0,
         }
@@ -1968,7 +2078,9 @@ pub(crate) fn card_matches_count_filters(
     pub(crate) fn evaluate_resource_condition(&self, condition: &Condition) -> bool {
         let resource = condition.get_resource_type().unwrap_or("");
         let target = condition.get_target().unwrap_or("self");
-        let player = self.resolve_condition_player(target);
+        let Some(player) = self.try_resolve_condition_player(target) else {
+            return false;
+        };
         let card_db = &self.game_state.card_database;
         let location = condition.get_location().unwrap_or("stage");
         let op = condition.get_operator();

@@ -79,7 +79,8 @@ pub(crate) fn execute_conditional_on_result(
                 let changed = resolver.selection.cards.last().copied();
                 let target = c.get_target().unwrap_or("self");
                 let met = changed.is_some_and(|cid| {
-                    gs.resolve_target_player(target).stage.stage.contains(&cid)
+                    gs.try_resolve_target_player(target)
+                        .is_some_and(|p| p.stage.stage.contains(&cid))
                 });
                 log::debug!(
                     "[CONDITIONAL_RESULT] change_state binding changed={:?} target={} met={}",
@@ -162,9 +163,8 @@ pub(crate) fn execute_conditional_on_optional(
             let need = opt.energy_count_any().unwrap_or(0) as usize;
             if need > 0 {
                 let active = gs
-                    .resolve_target_player(opt.target.as_deref().unwrap_or("self"))
-                    .energy_zone
-                    .active_count() as usize;
+                    .try_resolve_target_player(opt.target.as_deref().unwrap_or("self"))
+                    .map_or(0, |p| p.energy_zone.active_count() as usize);
                 if active < need {
                     log::debug!("[CONDITION] source={:?} action={} branch=conditional next_action={} reason=insufficient_energy active={} need={} negation={}", resolver.session.activating_card_id, effect.action, cond.action, active, need, is_negation);
                     if crate::core::runtime_flags::logging_enabled() {
@@ -192,10 +192,8 @@ pub(crate) fn execute_conditional_on_optional(
         {
             let need = opt.count.unwrap_or(0).max(0) as usize;
             let hand_len = gs
-                .resolve_target_player(opt.target.as_deref().unwrap_or("self"))
-                .hand
-                .cards
-                .len();
+                .try_resolve_target_player(opt.target.as_deref().unwrap_or("self"))
+                .map_or(0, |p| p.hand.cards.len());
             if need > 0 && hand_len < need {
                 log::debug!(
                     "[CONDITION] source={:?} action={} optional discard unpayable (hand {} < {}) — auto-skip",

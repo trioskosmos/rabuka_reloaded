@@ -167,105 +167,72 @@ pub enum BotKind {
 }
 
 impl BotKind {
-    /// All CLI names, for help text.
-    pub const ALL: &'static [&'static str] = &[
-        "v1",
-        "v2",
-        "v3",
-        "v4",
-        "v5",
-        "v6",
-        "v7",
-        "v7plain",
-        "v7rollout",
-        "v8",
-        "v8cg",
-        "v9",
-        "v10",
-        "v11",
-        "v12",
-        "v13",
-        "v14",
-        "v15",
-        "v16",
-        "azalea",
-        "vbr",
-        "vbr15",
-        "v15probe",
-        "v17",
-        "v18",
-        "v19",
-        "neural",
-        "conductor",
-        "random",
+    /// THE name↔kind table (X10): single source for `ALL`, `parse`
+    /// and `name` — previously three hand-synced copies that could
+    /// drift independently. Row order is user-visible (help text
+    /// joins `ALL`), so it matches the historical `ALL` order.
+    /// Adding a variant = adding a row here (the round-trip pin in
+    /// `bot_registry_tests` catches table-internal drift).
+    const KINDS: &[(BotKind, &'static str)] = &[
+        (BotKind::V1, "v1"),
+        (BotKind::V2, "v2"),
+        (BotKind::V3, "v3"),
+        (BotKind::V4, "v4"),
+        (BotKind::V5, "v5"),
+        (BotKind::V6, "v6"),
+        (BotKind::V7, "v7"),
+        (BotKind::V7Plain, "v7plain"),
+        (BotKind::V7Rollout, "v7rollout"),
+        (BotKind::V8, "v8"),
+        (BotKind::V8Commit, "v8cg"),
+        (BotKind::V9, "v9"),
+        (BotKind::V10, "v10"),
+        (BotKind::V11, "v11"),
+        (BotKind::V12, "v12"),
+        (BotKind::V13, "v13"),
+        (BotKind::V14, "v14"),
+        (BotKind::V15, "v15"),
+        (BotKind::V16, "v16"),
+        (BotKind::Azalea, "azalea"),
+        (BotKind::Vbr, "vbr"),
+        (BotKind::Vbr15, "vbr15"),
+        (BotKind::V15Probe, "v15probe"),
+        (BotKind::V17, "v17"),
+        (BotKind::V18, "v18"),
+        (BotKind::V19, "v19"),
+        (BotKind::Neural, "neural"),
+        (BotKind::Conductor, "conductor"),
+        (BotKind::Random, "random"),
     ];
 
-    pub fn parse(s: &str) -> Self {
-        match s {
-            "v1" => BotKind::V1,
-            "v2" => BotKind::V2,
-            "v3" => BotKind::V3,
-            "v4" => BotKind::V4,
-            "v5" => BotKind::V5,
-            "v6" => BotKind::V6,
-            "v7" => BotKind::V7,
-            "v7plain" => BotKind::V7Plain,
-            "v7rollout" => BotKind::V7Rollout,
-            "v8" => BotKind::V8,
-            "v8cg" => BotKind::V8Commit,
-            "v9" => BotKind::V9,
-            "v10" => BotKind::V10,
-            "v11" => BotKind::V11,
-            "v12" => BotKind::V12,
-            "v13" => BotKind::V13,
-            "v14" => BotKind::V14,
-            "v15" => BotKind::V15,
-            "v16" => BotKind::V16,
-            "azalea" => BotKind::Azalea,
-            "vbr" => BotKind::Vbr,
-            "vbr15" => BotKind::Vbr15,
-            "v15probe" => BotKind::V15Probe,
-            "v17" => BotKind::V17,
-            "v18" => BotKind::V18,
-            "v19" => BotKind::V19,
-            "neural" => BotKind::Neural,
-            "conductor" => BotKind::Conductor,
-            _ => BotKind::Random,
+    /// All CLI names, for help text.
+    pub const ALL: &'static [&'static str] = &{
+        let mut names: [&'static str; Self::KINDS.len()] = [""; Self::KINDS.len()];
+        let mut i = 0;
+        while i < Self::KINDS.len() {
+            names[i] = Self::KINDS[i].1;
+            i += 1;
         }
+        names
+    };
+
+    pub fn parse(s: &str) -> Self {
+        // Catch-all preserved: unknown names parse as Random (the
+        // arena validates against `ALL` first and errors there;
+        // in-process callers have always relied on this fallback).
+        Self::KINDS
+            .iter()
+            .find(|(_, n)| *n == s)
+            .map(|(k, _)| *k)
+            .unwrap_or(BotKind::Random)
     }
 
     pub fn name(self) -> &'static str {
-        match self {
-            BotKind::V1 => "v1",
-            BotKind::V2 => "v2",
-            BotKind::V3 => "v3",
-            BotKind::V4 => "v4",
-            BotKind::V5 => "v5",
-            BotKind::V6 => "v6",
-            BotKind::V7 => "v7",
-            BotKind::V7Plain => "v7plain",
-            BotKind::V7Rollout => "v7rollout",
-            BotKind::V8 => "v8",
-            BotKind::V8Commit => "v8cg",
-            BotKind::V9 => "v9",
-            BotKind::V10 => "v10",
-            BotKind::V11 => "v11",
-            BotKind::V12 => "v12",
-            BotKind::V13 => "v13",
-            BotKind::V14 => "v14",
-            BotKind::V15 => "v15",
-            BotKind::V16 => "v16",
-            BotKind::Azalea => "azalea",
-            BotKind::Vbr => "vbr",
-            BotKind::Vbr15 => "vbr15",
-            BotKind::V15Probe => "v15probe",
-            BotKind::V17 => "v17",
-            BotKind::V18 => "v18",
-            BotKind::V19 => "v19",
-            BotKind::Neural => "neural",
-            BotKind::Conductor => "conductor",
-            BotKind::Random => "random",
-        }
+        Self::KINDS
+            .iter()
+            .find(|(k, _)| *k == self)
+            .map(|(_, n)| *n)
+            .unwrap_or("random")
     }
 
     /// Main-phase (and any other action-phase) decision.

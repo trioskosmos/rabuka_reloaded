@@ -70,8 +70,13 @@ impl AbilityResolver {
                 .group_names_any()
                 .map(|g| g.to_vec())
                 .unwrap_or_default();
-            let candidates: Vec<usize> = gs
-                .resolve_target_player(effect.target_name())
+            let target_name = effect.target_name();
+            let Some(target_player) = gs.try_resolve_target_player(target_name) else {
+                return Err(format!(
+                    "unresolvable target '{target_name}' — refusing (wrong-player guard)"
+                ));
+            };
+            let candidates: Vec<usize> = target_player
                 .stage
                 .stage
                 .iter()
@@ -319,7 +324,9 @@ impl AbilityResolver {
         }
         let target = effect.target_name().to_string();
         {
-            let player = gs.resolve_target_player_mut(&target);
+            let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                return;
+            };
             player.timed_yell_from_bottom = true;
             player.yell_from_bottom = true;
         }
@@ -667,7 +674,11 @@ impl AbilityResolver {
         }
 
         let target = effect.target.as_deref().unwrap_or("self");
-        let player = gs.resolve_target_player(target);
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         let stage_ids: Vec<i16> = player
             .stage
             .stage

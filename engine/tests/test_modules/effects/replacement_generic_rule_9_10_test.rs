@@ -18,7 +18,8 @@ fn setup() -> (TestGame, AbilityResolver, i16) {
     let b = game.id("PL!HS-bp1-005-P");
     let c = game.id("PL!S-bp3-019-L");
     game.state.player1.main_deck.cards.extend([a, b, c, a, b, c]);
-    let resolver = AbilityResolver::new(game.state.card_database.clone(), None);
+    game.state.activating_card = Some(a);
+    let resolver = AbilityResolver::new(game.state.card_database.clone(), Some(a));
     (game, resolver, a)
 }
 

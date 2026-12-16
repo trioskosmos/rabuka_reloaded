@@ -21,12 +21,13 @@ disagree.
 
 | group | series | units (with a member card number each) |
 |---|---|---|
-| **Aqours** | `ラブライブ！サンシャイン!!` | `CYaRon！` (136) — `PL!S-PR-013-PR`, `Guilty Kiss` (133) — `PL!S-PR-014-PR`, `AZALEA` (128) — `PL!S-PR-015-PR`, `None` (64), `Saint Snow` (15) — `PL!S-bp5-111-P＋`, `AZAREA` (2), `Aqours/Saint Snow` (1) |
-| **Liella!** | `ラブライブ！スーパースター!!` | `5yncri5e!` (234) — `PL!SP-PR-005-PR`, `CatChu!` (151) — `PL!SP-PR-003-PR`, `KALEIDOSCORE` (144) — `PL!SP-PR-004-PR`, `None` (113) — `PL!SP-pb2-000-DUO`, `Sunny Passion` (10) — `PL!SP-bp5-111-P＋` |
-| **μ's** | `ラブライブ！` | `Printemps` (160) — `PL!-PR-001-PR`, `lily white` (144) — `PL!-PR-004-PR`, `BiBi` (142) — `PL!-PR-002-PR`, `None` (101) — `PL!-pb2-000-DUO`, `A-RISE` (10) — `PL!-bp5-111-P＋`, `AiScReam` (1) |
-| **蓮ノ空** | `ラブライブ！蓮ノ空女学院スクールアイドルクラブ` | `スリーズブーケ` (131) — `PL!HS-PR-001-PR`, `DOLLCHESTRA` (116) — `PL!HS-PR-002-PR`, `みらくらぱーく！` (72) — `PL!HS-PR-018-PR`, `Edel Note` (62) — `PL!HS-PR-022-PR`, `みらくらぱーく!` (45) — `PL!HS-PR-005-PR`, `None` (31), `EdelNote` (8) — `PL!HS-pb1-007-P＋` |
-| **虹ヶ咲** | `ラブライブ！虹ヶ咲学園スクールアイドル同好会` | `QU4RTZ` (192) — `PL!N-PR-004-PR`, `A・ZU・NA` (168) — `PL!N-PR-003-PR`, `R3BIRTH` (139) — `PL!N-PR-012-PR`, `DiverDiva` (100) — `PL!N-PR-006-PR`, `None` (89) |
+| **Aqours** | `ラブライブ！サンシャイン!!` | `CYaRon！` (160) — `PL!S-PR-013-PR`, `Guilty Kiss` (158) — `PL!S-PR-014-PR`, `AZALEA` (151) — `PL!S-PR-015-PR`, `None` (106) — `PL!S-pb2-000-DUO`, `Saint Snow` (15) — `PL!S-bp5-111-P＋`, `Aqours/Saint Snow` (3), `AZAREA` (2) |
+| **Liella!** | `ラブライブ！スーパースター!!` | `5yncri5e!` (235) — `PL!SP-PR-005-PR`, `CatChu!` (153) — `PL!SP-PR-003-PR`, `KALEIDOSCORE` (144) — `PL!SP-PR-004-PR`, `None` (113) — `PL!SP-pb2-000-DUO`, `Sunny Passion` (10) — `PL!SP-bp5-111-P＋`, `Liella!` (3) — `PL!SP-PR-033-PR` |
+| **μ's** | `ラブライブ！` | `Printemps` (162) — `PL!-PR-001-PR`, `lily white` (144) — `PL!-PR-004-PR`, `BiBi` (142) — `PL!-PR-002-PR`, `None` (101) — `PL!-pb2-000-DUO`, `A-RISE` (10) — `PL!-bp5-111-P＋`, `AiScReam` (1) |
+| **蓮ノ空** | `ラブライブ！蓮ノ空女学院スクールアイドルクラブ` | `スリーズブーケ` (131) — `PL!HS-PR-001-PR`, `DOLLCHESTRA` (119) — `PL!HS-PR-002-PR`, `みらくらぱーく！` (72) — `PL!HS-PR-018-PR`, `Edel Note` (63) — `PL!HS-PR-022-PR`, `みらくらぱーく!` (45) — `PL!HS-PR-005-PR`, `None` (31), `EdelNote` (8) — `PL!HS-pb1-007-P＋`, `蓮ノ空女学院スクールアイドルクラブ` (1) |
+| **虹ヶ咲** | `ラブライブ！虹ヶ咲学園スクールアイドル同好会` | `QU4RTZ` (196) — `PL!N-PR-004-PR`, `A・ZU・NA` (169) — `PL!N-PR-003-PR`, `R3BIRTH` (139) — `PL!N-PR-012-PR`, `DiverDiva` (100) — `PL!N-PR-006-PR`, `None` (89) |
 | **(UNMAPPED)** | `イキヅライブ！ LOVELIVE! BLUEBIRD` | `いきづらい部！` (2) |
+| **(UNMAPPED)** | `ラブライブ！シリーズ` | `None` (2) |
 
 ## Units with NO series
 

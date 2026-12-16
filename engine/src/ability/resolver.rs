@@ -836,14 +836,15 @@ impl AbilityResolver {
         if effect.condition.is_none() {
             if let Some(ref act_pos) = effect.activation_position_any() {
                 let card_id = gs.activating_card;
-                let player = gs.resolve_target_player("self");
-                let passes = act_pos.split(',').any(|p| {
-                    let Some(idx) = crate::ability::util::activation_position_index(p) else {
-                        return false;
-                    };
-                    idx < player.stage.stage.len()
-                        && card_id.is_some()
-                        && player.stage.stage[idx] == card_id.unwrap()
+                let passes = gs.try_resolve_target_player("self").is_some_and(|player| {
+                    act_pos.split(',').any(|p| {
+                        let Some(idx) = crate::ability::util::activation_position_index(p) else {
+                            return false;
+                        };
+                        idx < player.stage.stage.len()
+                            && card_id.is_some()
+                            && player.stage.stage[idx] == card_id.unwrap()
+                    })
                 });
                 if !passes {
                     log::debug!(
@@ -1655,8 +1656,9 @@ impl AbilityResolver {
         #[cfg(not(feature = "no_std"))]
         drop(_t);
 
-        // Final use limit recording
-        let _ = record_use_limit(self, gs, &ability, ability_key, cost_already_paid, UseLimitPhase::Final, None);
+        // Final use limit recording (Final phase returns None by design —
+        // named binding, not a discard).
+        let _final_verdict = record_use_limit(self, gs, &ability, ability_key, cost_already_paid, UseLimitPhase::Final, None);
         self.finish_ability_resolution(gs);
 
         Ok(())
@@ -1695,7 +1697,9 @@ impl AbilityResolver {
         }
         let effect = ability.effect.as_ref()?;
         let mod_cost = util::find_modify_cost(effect, None, None)?;
-        if mod_cost.operation_any() != Some("subtract") || !mod_cost.per_unit_any().unwrap_or(false) {
+        if mod_cost.operation_typed() != Some(crate::card::Operation::Subtract)
+            || !mod_cost.per_unit_any().unwrap_or(false)
+        {
             return None;
         }
         let mut adjusted = cost.clone();
@@ -1790,18 +1794,27 @@ impl AbilityResolver {
         {
             // PB1-007: hand discard 3 reduced by 1 per success live (e.g. PL!-pb1-007-R)
             // per_unit_type may be live_card_zone due to parser gap; handle both.
-            let player_id = gs
-                .ability_queue
-                .current_entry()
-                .map(|e| e.player_id.clone())
-                .unwrap_or_else(|| gs.player1.id.clone());
-            let success_len = gs
-                .try_player_by_id(&player_id)
-                .unwrap_or(&gs.player2)
-                .success_live_card_zone
-                .cards
-                .len()
-                .u8_count();
+            // C3 (fail-closed, mirroring the modifiers per-unit refusal):
+            // the seat comes from the queue entry ONLY. The old chain
+            // defaulted entry-less to P1 and unresolvable ids to P2 —
+            // counting the wrong player's success pile silently
+            // mispriced the discard. No entry (or an unresolvable id,
+            // e.g. a dummy placeholder): skip the reduction entirely
+            // (the full printed cost stands).
+            let Some(entry) = gs.ability_queue.current_entry() else {
+                log::error!(
+                    "[COST_REDUCE_HAND] no current queue entry — skipping success-zone per-unit reduction (wrong-player guard)"
+                );
+                return;
+            };
+            let Some(player) = gs.try_player_by_id(&entry.player_id) else {
+                log::error!(
+                    "[COST_REDUCE_HAND] unresolvable entry player '{}' — skipping success-zone per-unit reduction (wrong-player guard)",
+                    entry.player_id
+                );
+                return;
+            };
+            let success_len = player.success_live_card_zone.cards.len().u8_count();
             let reduction = Self::per_unit_reduction(success_len, per_unit_count, unit);
             let new_count = cost.count.unwrap_or(0).saturating_sub(reduction);
             cost.count = Some(new_count);

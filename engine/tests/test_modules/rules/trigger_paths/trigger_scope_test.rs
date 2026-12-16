@@ -23,7 +23,8 @@ const FILLER: &str = "PL!-sd1-010-SD"; // original blade 1
 /// effect, through the canonical movement pipeline.
 fn push_energy_placement(game: &mut TestGame, energy: i16, owner_pid: &str, causer: &str) {
     game.state
-        .resolve_target_player_mut(owner_pid)
+        .try_resolve_target_player_mut(owner_pid)
+        .expect("explicit owner label must resolve")
         .energy_zone
         .cards
         .push(energy);

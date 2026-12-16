@@ -31,11 +31,13 @@ Run:
     python cards/test_inventory.py --check --check-json  # also verify the 1.7 MB JSON
 """
 import argparse
+import bisect
 import hashlib
 import json
 import re
 import sys
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -660,12 +662,30 @@ def _test_body(text, start):
     return text[start : start + nxt.start()] if nxt else text[start:]
 
 
+_TEST_FILE_TEXTS_CACHE = None
+
+
+def _test_file_texts():
+    """[(path, rel, text)] for every test .rs file, read once per process.
+
+    The five ratchet counters below each used to rglob + re-read the
+    whole test tree; they now share this one pass. Iteration order is
+    sorted (the counters' outputs are sorted or keyed before use).
+    """
+    global _TEST_FILE_TEXTS_CACHE
+    if _TEST_FILE_TEXTS_CACHE is None:
+        entries = []
+        for path in sorted(TESTS_DIR.rglob("*.rs")):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            entries.append((path, path.relative_to(ROOT).as_posix(), text))
+        _TEST_FILE_TEXTS_CACHE = entries
+    return _TEST_FILE_TEXTS_CACHE
+
+
 def count_name_assertion_mismatches():
     """`{file: [test names]}` whose name promises an effect the body first denies."""
     out = {}
-    for path in TESTS_DIR.rglob("*.rs"):
-        text = path.read_text(encoding="utf-8", errors="replace")
-        rel = path.relative_to(ROOT).as_posix()
+    for _path, rel, text in _test_file_texts():
         for m in FN_TEST_RE.finditer(text):
             name = m.group(1)
             if not AFFIRMATIVE_NAME_RE.search(name) or NEGATED_NAME_RE.search(name):
@@ -702,9 +722,7 @@ def count_name_assertion_mismatches():
 def count_defect_names():
     """`{file: [test names]}` carrying defect vocabulary."""
     out = {}
-    for path in TESTS_DIR.rglob("*.rs"):
-        text = path.read_text(encoding="utf-8", errors="replace")
-        rel = path.relative_to(ROOT).as_posix()
+    for _path, rel, text in _test_file_texts():
         for m in FN_TEST_RE.finditer(text):
             if DEFECT_NAME_RE.search(m.group(1)):
                 out.setdefault(rel, []).append(m.group(1))
@@ -719,9 +737,7 @@ def count_deferral_markers():
     `_test_body`'s span. Code lines are skipped — see `COMMENT_LINE_RE`.
     """
     out = {}
-    for path in TESTS_DIR.rglob("*.rs"):
-        text = path.read_text(encoding="utf-8", errors="replace")
-        rel = path.relative_to(ROOT).as_posix()
+    for _path, rel, text in _test_file_texts():
         for line in text.splitlines():
             if not COMMENT_LINE_RE.match(line):
                 continue
@@ -803,8 +819,7 @@ def count_soft_guards():
     without the total changing; keyed sites make a swap visible.
     """
     out = {}
-    for path in sorted((ROOT / "engine" / "tests").rglob("*.rs")):
-        text = path.read_text(encoding="utf-8", errors="replace")
+    for _path, rel, text in _test_file_texts():
         sites = []
         for m in SOFT_GUARD_RE.finditer(text):
             # Content-based identity, NOT line number: editing code above a site
@@ -812,7 +827,7 @@ def count_soft_guards():
             snippet = " ".join(m.group(0).split())[:120]
             sites.append(snippet)
         if sites:
-            out[str(path.relative_to(ROOT)).replace("\\", "/")] = sites
+            out[rel] = sites
     return out
 
 
@@ -849,8 +864,7 @@ def count_drain_loops():
     why counting them made the number unreachable.
     """
     out = {}
-    for path in sorted((ROOT / "engine" / "tests").rglob("*.rs")):
-        text = path.read_text(encoding="utf-8", errors="replace")
+    for _path, rel, text in _test_file_texts():
         sites = []
         for m in DRAIN_LOOP_RE.finditer(text):
             body = drain_loop_body(text, m.end())
@@ -866,7 +880,7 @@ def count_drain_loops():
                 ident = " ".join(body.split())[:160] or "blind drain"
                 sites.append(ident)
         if sites:
-            out[str(path.relative_to(ROOT)).replace("\\", "/")] = sites
+            out[rel] = sites
     return out
 
 
@@ -1220,11 +1234,27 @@ def unplayable_live_cards():
     return out
 
 
+# Compiled `r"\b<word>\b"` patterns, cached by word: the coverage and
+# quality passes search alias/helper names against the same bodies over
+# and over, and recompiling per (name, body) pair dominated profile time.
+_WORD_RE_CACHE = {}
+
+
+def _word_re(word):
+    pat = _WORD_RE_CACHE.get(word)
+    if pat is None:
+        pat = re.compile(r"\b" + re.escape(word) + r"\b")
+        _WORD_RE_CACHE[word] = pat
+    return pat
+
+
+@lru_cache(maxsize=None)
 def card_base(card_no):
     m = re.match(r"^(.*?-\d+)", card_no)
     return m.group(1) if m else card_no
 
 
+@lru_cache(maxsize=None)
 def card_set(card_no):
     m = re.search(r"-(bp\d+|sd\d+|pb\d+|cl\d+|PR)-\d+", card_no)
     if m:
@@ -1759,6 +1789,7 @@ def _assert_calls(body):
     return out
 
 
+@lru_cache(maxsize=8192)
 def _strip_rust_strings(body):
     """Blank out string literals so an assertion MESSAGE cannot classify it.
 
@@ -1915,6 +1946,11 @@ def is_test_fn(text, fn_start):
         i = m.start()
 
 
+# Cached by (text, tests_only): the same file text is split by the
+# coverage pass, the quality audit, and helper profiling in one run.
+# All callers treat the returned list as read-only (dict/list comps,
+# len, iteration), so sharing it is safe.
+@lru_cache(maxsize=None)
 def split_rust_fns(text, tests_only):
     """Split Rust source into (name, code-only body, start_line, is_test).
 
@@ -1923,6 +1959,9 @@ def split_rust_fns(text, tests_only):
     With tests_only=True, only #[test] fns are returned (helpers skipped).
     """
     out = []
+    # Newline offsets for O(log n) start_line computation; the old
+    # `text.count("\n", 0, m.start())` per fn was O(file) per fn.
+    newline_offsets = [m.start() for m in re.finditer("\n", text)]
     pat = (
         r"^[ \t]*#\[test\][ \t]*\r?\n[ \t]*(?:pub[ \t]+)?fn[ \t]+(\w+)"
         if tests_only
@@ -1972,7 +2011,7 @@ def split_rust_fns(text, tests_only):
                         break
             j += 1
         body = strip_rust_line_comments(text[i : j + 1])
-        start_line = text.count("\n", 0, m.start()) + 1
+        start_line = bisect.bisect_left(newline_offsets, m.start()) + 1
         out.append((name, body, start_line, is_test))
     return out
 
@@ -2867,6 +2906,8 @@ def build_inventory():
     fn_bodies = {}
     const_binds = {}
     helper_bodies = {}
+    covers_by_rel = {}
+    covers_trigger_by_rel = {}
     for _p, rel, text, _fns in files:
         # Unescape on the way in: a file may write the card as
         # "PL!N-bp7-011-R＋" or as "PL!N-bp7-011-R＋" — same card, and the
@@ -2878,6 +2919,13 @@ def build_inventory():
             for m in Q_CONST_CARD_BIND_RE.finditer(text)
         }
         const_binds[rel] = binds
+        # @covers lines scanned once per file here; the per-ability loop
+        # used to re-run both regexes over every file for every ability.
+        covers_by_rel[rel] = [m.group(1).strip() for m in COVERS_RE.finditer(text)]
+        covers_trigger_by_rel[rel] = [
+            (m.group(1).strip(), m.group(2).strip())
+            for m in COVERS_TRIGGER_RE.finditer(text)
+        ]
         try:
             fn_bodies[rel] = {n: b for n, b, _l in split_test_fns(text)}
             # A test often reaches the card through a fixture helper
@@ -2903,6 +2951,9 @@ def build_inventory():
 
     # per-ability gap
     untested = []
+    # Unicode-unescaped file text, computed lazily once per file (the
+    # fallback below previously re-substituted the whole file per pair).
+    unescaped_by_rel = {}
 
     for idx, u in enumerate(abilities):
         cards = [c.split(" | ")[0] for c in u.get("cards", [])]
@@ -2926,24 +2977,29 @@ def build_inventory():
         covers_override = None
         trigger_overrides = set()
         for p, rel, text, fns in files:
-            # check @covers override first
-            if COVERS_RE.search(text):
-                # if any card in ability matches an @covers line, treat as covered
-                for m in COVERS_RE.finditer(text):
-                    if m.group(1).strip() in cards or card_base(m.group(1).strip()) == base:
-                        covers_override = m.group(1).strip()
-            for m in COVERS_TRIGGER_RE.finditer(text):
-                if m.group(1).strip() in cards or card_base(m.group(1).strip()) == base:
-                    trigger_overrides.add(m.group(2).strip())
+            # check @covers override first (precomputed per file above;
+            # same files order and same within-file match order as the
+            # per-pair regex scans this replaces)
+            for cover_card in covers_by_rel.get(rel, []):
+                if cover_card in cards or card_base(cover_card) == base:
+                    covers_override = cover_card
+            for cover_card, cover_trigger in covers_trigger_by_rel.get(rel, []):
+                if cover_card in cards or card_base(cover_card) == base:
+                    trigger_overrides.add(cover_trigger)
             hit = any(c in text for c in cards) or (base in text)
             if not hit:
                 # Same card_no written with Rust unicode escapes
                 # (e.g. "PL!N-bp4-007-R\u{ff0b}" for the R+ print).
-                esc = Q_RUST_ESCAPE_RE.search(text)
-                if esc:
-                    unescaped = Q_RUST_ESCAPE_RE.sub(
-                        lambda m: chr(int(m.group(1), 16)), text
-                    )
+                # Unescaped text cached per file: computed at most once.
+                if rel not in unescaped_by_rel:
+                    if Q_RUST_ESCAPE_RE.search(text):
+                        unescaped_by_rel[rel] = Q_RUST_ESCAPE_RE.sub(
+                            lambda m: chr(int(m.group(1), 16)), text
+                        )
+                    else:
+                        unescaped_by_rel[rel] = None
+                unescaped = unescaped_by_rel[rel]
+                if unescaped is not None:
                     hit = any(c in unescaped for c in cards) or (base in unescaped)
             if hit:
                 covered_rels.append(rel)
@@ -2962,23 +3018,14 @@ def build_inventory():
                     for h, hb in helper_bodies.get(rel, {}).items()
                     if any(c in hb for c in cards)
                     or base in hb
-                    or any(
-                        re.search(r"\b" + re.escape(a) + r"\b", hb)
-                        for a in aliases
-                    )
+                    or any(_word_re(a).search(hb) for a in aliases)
                 }
                 for name, body in fn_bodies.get(rel, {}).items():
                     if (
                         any(c in body for c in cards)
                         or base in body
-                        or any(
-                            re.search(r"\b" + re.escape(a) + r"\b", body)
-                            for a in aliases
-                        )
-                        or any(
-                            re.search(r"\b" + re.escape(h) + r"\b", body)
-                            for h in helpers
-                        )
+                        or any(_word_re(a).search(body) for a in aliases)
+                        or any(_word_re(h).search(body) for h in helpers)
                     ):
                         direct_fns.append(name)
                         # The test's own body, PLUS the bodies of the local
@@ -2992,7 +3039,7 @@ def build_inventory():
                         # call other helpers to reach a trigger.
                         direct_bodies.append(body)
                         for helper_name, helper_body in helper_bodies.get(rel, {}).items():
-                            if re.search(r"\b" + re.escape(helper_name) + r"\b", body):
+                            if _word_re(helper_name).search(body):
                                 direct_bodies.append(helper_body)
 
         covered = bool(covered_rels) or covers_override is not None
@@ -3943,7 +3990,9 @@ def main():
         driven_idx = {a["idx"] for a in inv["abilities"] if a["trigger_path_verified"]}
         print(f"certification: {len(cert_idx)}/{n_ab} certified, {len(cert_idx & driven_idx)} of them directly driven; {len(driven_idx) - len(cert_idx & driven_idx)} driven but uncertified (review queue)")
     else:
-        print("certification: retired 2026-12-14 (D42) — driven coverage above is the review queue")
+        # ASCII hyphen only: an em-dash here crashed regen on cp932 consoles
+        # after all files were written (same class as the D42 certify fix).
+        print("certification: retired 2026-12-14 (D42) - driven coverage above is the review queue")
     return 0
 
 

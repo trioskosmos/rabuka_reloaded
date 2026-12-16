@@ -55,7 +55,9 @@ impl AbilityResolver {
         let target = effect.target_name();
         let ct_binding = effect.card_type_any();
         let card_type = ct_binding;
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return;
+        };
         let mut card_ids: SmallVec<[i16; 8]> = if Some(&crate::card::CardType::Live) == card_type {
             player.live_card_zone.cards.iter().copied().collect()
         } else if Some(&crate::card::CardType::Member) == card_type {
@@ -92,7 +94,7 @@ impl AbilityResolver {
     }
 
     pub(crate) fn execute_modify_cost(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let operation = effect.operation_or("add");
+        let operation = effect.operation_typed_or(crate::card::Operation::Add);
         let target = effect.target_name();
         let ct_binding = effect.card_type_any();
         let card_type = ct_binding;
@@ -112,7 +114,9 @@ impl AbilityResolver {
                     "card"
                 }
             });
-            let player = gs.resolve_target_player(target);
+            let Some(player) = gs.try_resolve_target_player(target) else {
+                return;
+            };
             // Use resolve_per_unit_count which handles under_member,
             // discard, waitroom_card and other special zones that
             // zone_cards() cannot represent as a flat slice.
@@ -145,9 +149,11 @@ impl AbilityResolver {
             .unwrap_or_default();
         gs.push_rule_log_fmt(format_args!(
             "{} {}: [[log_modify_cost:op={},value={}]]",
-            pp, act_name, operation, value
+            pp, act_name, operation.as_str(), value
         ));
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return;
+        };
         let is_hand_cost = effect.source_any() == Some("hand")
             || effect.location_any() == Some("hand")
             || effect.location_any() == Some("deck") && effect.source_any() == Some("hand");
@@ -193,8 +199,7 @@ impl AbilityResolver {
         // +5する」) — "self" means "your own side's stage" and the pick names
         // the recipient. That pick is honoured by the selection restriction
         // below, not by this activating-card restriction.
-        let is_set_from_reference =
-            effect.operation_any().is_some_and(|op| op == "set_from_reference");
+        let is_set_from_reference = operation == crate::card::Operation::SetFromReference;
         if effect.is_self_target()
             || (effect.target_any() == Some("self") && is_set_from_reference)
         {
@@ -243,7 +248,7 @@ impl AbilityResolver {
         //
         // NOTE: must run BEFORE the plain add/subtract/set delta match — that
         // match's wildcard arm treats any other operation string as unknown.
-        if operation == "set_from_reference" {
+        if operation == crate::card::Operation::SetFromReference {
             // 「選んだメンバー」 resolves from selection results FIRST — a
             // preceding select action stores its target in selected_cards.
             // moved_cards only holds cards physically MOVED (e.g. a discarded
@@ -349,16 +354,19 @@ impl AbilityResolver {
             return;
         }
         let delta = match operation {
-            "add" => value as i16,
-            "subtract" => -(value as i16),
-            "set" => value as i16,
-            _ => {
-                log::warn!("[MODIFY_COST] unknown operation '{operation}' — no-op");
+            crate::card::Operation::Add => value as i16,
+            crate::card::Operation::Subtract => -(value as i16),
+            crate::card::Operation::Set => value as i16,
+            other => {
+                log::warn!(
+                    "[MODIFY_COST] unknown operation '{}' — no-op",
+                    other.as_str()
+                );
                 return;
             }
         };
         for card_id in &card_ids {
-            if operation == "set" {
+            if operation == crate::card::Operation::Set {
                 gs.mods.set_cost_modifier(*card_id, delta);
                 gs.record_ability_application(
                     gs.activating_card.unwrap_or(-1),
@@ -382,7 +390,7 @@ impl AbilityResolver {
         }
         if let Some(dur) = duration {
             if dur != "permanent" {
-                if operation == "set" {
+                if operation == crate::card::Operation::Set {
                     // A `set` cost lives in the entry's `set` field, and expiry's
                     // `modify_cost` revert calls `remove_cost_modifier`, which only
                     // touches `additive` — so a `set` with a duration would never be
@@ -422,7 +430,7 @@ impl AbilityResolver {
                     "modify_cost",
                     Some(dur),
                     &target_str,
-                    &format!("Cost {} {} ({})", operation, value, dur),
+                    &format!("Cost {} {} ({})", operation.as_str(), value, dur),
                     Some(crate::core::types::EffectData::MultiCard { items }),
                 );
             }

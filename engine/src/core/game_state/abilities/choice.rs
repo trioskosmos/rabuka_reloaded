@@ -201,25 +201,35 @@ impl GameState {
                 }) = self.ability_queue.is_waiting_for_choice()
                 {
                         let target = target_player_id.as_deref().unwrap_or("self");
-                        let player = self.resolve_target_player(target);
+                        let player = self.try_resolve_target_player(target);
                         let card_ids: Vec<i16> = match Zone::from_str(zone) {
-                            Some(Zone::Hand) => player.hand.cards.iter().copied().collect(),
-                            Some(Zone::Discard) | Some(Zone::Waitroom) => {
-                                player.waitroom.cards.iter().copied().collect()
-                            }
-                            Some(Zone::Stage) => player
-                                .stage
-                                .stage
-                                .iter()
-                                .copied()
-                                .filter(|&id| id != -1)
-                                .collect(),
-                            Some(Zone::Energy) | Some(Zone::EnergyZone) => {
-                                player.energy_zone.cards.iter().copied().collect()
-                            }
+                            Some(Zone::Hand) => player
+                                .map_or_else(Vec::new, |p| p.hand.cards.iter().copied().collect()),
+                            Some(Zone::Discard) | Some(Zone::Waitroom) => player.map_or_else(
+                                Vec::new,
+                                |p| p.waitroom.cards.iter().copied().collect(),
+                            ),
+                            Some(Zone::Stage) => player.map_or_else(
+                                Vec::new,
+                                |p| {
+                                    p.stage
+                                        .stage
+                                        .iter()
+                                        .copied()
+                                        .filter(|&id| id != -1)
+                                        .collect()
+                                },
+                            ),
+                            Some(Zone::Energy) | Some(Zone::EnergyZone) => player.map_or_else(
+                                Vec::new,
+                                |p| p.energy_zone.cards.iter().copied().collect(),
+                            ),
                             Some(Zone::LookedAt) => self.looked_at_cards.to_vec(),
                             Some(Zone::RevealedCards) => self.revealed_cards.to_vec(),
-                            Some(Zone::Deck) => player.main_deck.cards.iter().copied().collect(),
+                            Some(Zone::Deck) => player.map_or_else(
+                                Vec::new,
+                                |p| p.main_deck.cards.iter().copied().collect(),
+                            ),
                             Some(Zone::SelectedCards) => entry
                                 .resolver
                                 .as_ref()

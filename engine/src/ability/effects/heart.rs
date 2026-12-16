@@ -50,7 +50,9 @@ impl AbilityResolver {
             // Need target selection: find eligible stage members
             let target = effect.target_name();
             let stage_ids: Vec<i16> = {
-                let p = gs.resolve_target_player(target);
+                let Some(p) = gs.try_resolve_target_player(target) else {
+                    return;
+                };
                 p.stage
                     .stage
                     .iter()
@@ -91,7 +93,9 @@ impl AbilityResolver {
             } else {
                 // Multiple eligible: create SelectCard choice
                 let stage_snapshot: Vec<i16> = {
-                    let p = gs.resolve_target_player(target);
+                    let Some(p) = gs.try_resolve_target_player(target) else {
+                        return;
+                    };
                     p.stage.stage.to_vec()
                 };
                 let filtered_indices: Vec<usize> = candidates
@@ -209,7 +213,7 @@ impl AbilityResolver {
         }
         let color = crate::card::parse_heart_color(&ht);
         for card_id in targets {
-            gs.mods.heart_color_multiplier.insert(card_id, color);
+            gs.mods.set_heart_color_multiplier(card_id, color);
             gs.record_ability_application(
                 card_id,
                 format!("Transform hearts to {}", ht),
@@ -259,7 +263,9 @@ impl AbilityResolver {
         // moved cards) that now sit under the member; fall back to scanning the
         // member's under_cards for the most recent card.
         let source_card: Option<i16> = {
-            let player = gs.resolve_target_player("self");
+            let Some(player) = gs.try_resolve_target_player("self") else {
+                return;
+            };
             let pos = player.stage.stage.iter().position(|&id| id == member_card);
             let under = pos.and_then(|p| player.stage.under_cards.get(p));
             match under {

@@ -395,7 +395,11 @@ pub(crate) fn execute_gain_surplus_heart(
         sign: Option<&str>,
         is_all: bool,
     ) -> Result<(), String> {
-        let player = gs.resolve_target_player(target);
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        };
         let is_p1 = player.id == gs.player1.id;
         let old = if sign == Some("negative") && is_all {
             // Compute surplus from snapshot total_hearts minus requirements,
@@ -429,7 +433,7 @@ pub(crate) fn execute_gain_surplus_heart(
                 } else {
                     gs.opponent_live_surplus_count
                 });
-            gs.mods.last_surplus_loss_count = v;
+            gs.mods.set_last_surplus_loss_count(v);
             if is_p1 {
                 gs.self_live_surplus_count = 0;
             } else {
@@ -488,7 +492,9 @@ pub(crate) fn execute_gain_surplus_heart(
             return base_count;
         }
         let card_db = self.card_db();
-        let player = gs.resolve_target_player(target);
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return 0;
+        };
 
         // Shared profile dispatch (E6/E10 round 3): primary arms
         // (member-with-energy, activated-history, score, revealed, paid,
@@ -558,7 +564,11 @@ pub(crate) fn execute_gain_surplus_heart(
             crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed);
         let target_ids: Vec<i16> = {
             let target_str = effect.target_name().to_string();
-            let player = gs.resolve_target_player_mut(&target_str);
+            let Some(player) = gs.try_resolve_target_player_mut(&target_str) else {
+                return Err(format!(
+                    "unresolvable target '{target_str}' — refusing (wrong-player guard)"
+                ));
+            };
             player
                 .stage
                 .stage
@@ -649,7 +659,11 @@ pub(crate) fn execute_gain_surplus_heart(
             .and_then(|e| e.triggering_member_id);
         let activating = gs.activating_card;
         let has_explicit_target = effect.target_any().is_some();
-        let player = gs.resolve_target_player_mut(&target_str);
+        let Some(player) = gs.try_resolve_target_player_mut(&target_str) else {
+            return Err(format!(
+                "unresolvable target '{target_str}' — refusing (wrong-player guard)"
+            ));
+        };
         let card_id = triggering_member.or_else(|| {
             if let Some(pos) = effect.position_any() {
                 let pos_str = pos.get_position()?;
@@ -865,7 +879,9 @@ pub(crate) fn execute_gain_surplus_heart(
     ) -> HashSet<i16> {
         // Issue 6: Pre-compute appeared/moved-this-turn sets before mutable borrow
         if effect.timing_condition_any() == Some("appeared_this_turn") {
-            let p = gs.resolve_target_player(target);
+            let Some(p) = gs.try_resolve_target_player(target) else {
+                return HashSet::default();
+            };
             p.stage
                 .stage
                 .iter()
@@ -877,7 +893,9 @@ pub(crate) fn execute_gain_surplus_heart(
                 .turn_area_movements()
                 .map(|m| m.moved_card_id)
                 .collect();
-            let p = gs.resolve_target_player(target);
+            let Some(p) = gs.try_resolve_target_player(target) else {
+                return HashSet::default();
+            };
             p.stage
                 .stage
                 .iter()
@@ -980,12 +998,12 @@ pub(crate) fn execute_gain_surplus_heart(
         final_count: u8,
     ) -> Option<Result<(), String>> {
         let card_id = activating_card_id?;
-        if !gs
-            .resolve_target_player_mut(target)
-            .stage
-            .stage
-            .contains(&card_id)
-        {
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return Some(Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            )));
+        };
+        if !player.stage.stage.contains(&card_id) {
             return Some(Err(
                 "Cannot use self_target on gain_resource: activating card not on stage"
                     .to_string(),
@@ -1231,6 +1249,14 @@ pub(crate) fn execute_gain_surplus_heart(
 
         let orientation_modifiers = gs.mods.orientation_modifiers.clone();
         let last_energy = gs.mods.last_cost_energy_count;
+        // Fail-closed: refuse here so an unresolvable target cannot reach
+        // resolve_gain_resource_targets' empty-target fallback grants
+        // (apply_blade_resource / apply_heart_resource) in this caller.
+        if gs.try_resolve_target_player(target).is_none() {
+            return Err(format!(
+                "unresolvable target '{target}' — refusing (wrong-player guard)"
+            ));
+        }
         let appeared_ids = Self::precompute_appeared_ids(gs, effect, &target);
         let GainTargets {
             blade_targets,
@@ -1529,7 +1555,10 @@ pub(crate) fn execute_gain_surplus_heart(
                 && effect.position_any().is_none()
             {
                 let stage_ids: Vec<i16> = {
-                    let player = gs.resolve_target_player(effect.target_name());
+                    let Some(player) = gs.try_resolve_target_player(effect.target_name())
+                    else {
+                        return None;
+                    };
                     player
                         .stage
                         .stage
@@ -1551,7 +1580,11 @@ pub(crate) fn execute_gain_surplus_heart(
                 if let Some(pos_info) = effect.position_any().as_ref() {
                     if let Some(p) = pos_info.get_position() {
                         if let Some(stage_idx) = util::stage_position_index(p) {
-                            let player = gs.resolve_target_player_mut(effect.target_name());
+                            let Some(player) =
+                                gs.try_resolve_target_player_mut(effect.target_name())
+                            else {
+                                return None;
+                            };
                             let card_id = player.stage.stage[stage_idx];
                             if card_id != -1 {
                                 Self::grant_blade(gs, effect, card_id, blades_to_add);
@@ -1664,7 +1697,9 @@ pub(crate) fn execute_gain_surplus_heart(
     ) -> SmallVec<[i16; 8]> {
         if filter.has_current_blade_filter() {
             let stage_ids: Vec<i16> = {
-                let p = gs.resolve_target_player(target);
+                let Some(p) = gs.try_resolve_target_player(target) else {
+                    return SmallVec::new();
+                };
                 util::zone_cards(p, Zone::Stage.to_str()).to_vec()
             };
             util::filter_current_blade(
@@ -1687,7 +1722,9 @@ pub(crate) fn execute_gain_surplus_heart(
         selected_for_current: &[i16],
         moved_cards: &[i16],
     ) -> bool {
-        let player = gs.resolve_target_player(target);
+        let Some(player) = gs.try_resolve_target_player(target) else {
+            return false;
+        };
         let stage_ids: Vec<i16> = player
             .stage
             .stage
@@ -2172,7 +2209,17 @@ pub(crate) fn execute_gain_surplus_heart(
             selection_targets_are_valid_recipients,
         ) = self.prepare_gain_resolution(gs, effect, req, &exclude_names);
 
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            return GainTargets {
+                blade_targets: SmallVec::new(),
+                heart_targets: Vec::new(),
+                heart_color_str: single_fixed_heart
+                    .clone()
+                    .or_else(|| effect.heart_color_any().map(|s| s.to_string()))
+                    .or_else(|| effect.heart_colors_any().first().map(|s| s.to_string())),
+                final_count,
+            };
+        };
 
         let has_selection_filter =
             effect.target_count_any().is_some() || effect.distinct_any().is_some();

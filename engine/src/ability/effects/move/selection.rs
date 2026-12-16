@@ -229,7 +229,10 @@ pub(crate) fn take_cards_from_standard_zone(
         if decided {
             return false;
         }
-        let player = gs.resolve_target_player(effect.target.as_deref().unwrap_or("self"));
+        let gate_target = effect.target.as_deref().unwrap_or("self");
+        let Some(player) = gs.try_resolve_target_player(gate_target) else {
+            return false;
+        };
         let available = match source_zone {
             Zone::EnergyDeck => player.energy_deck.cards.len(),
             Zone::Deck | Zone::DeckTop | Zone::DeckBottom => player.main_deck.cards.len(),

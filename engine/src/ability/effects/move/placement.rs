@@ -71,7 +71,11 @@ pub(crate) fn place_card_with_stage_choice(
         under_self: bool,
     ) -> Result<bool, String> {
         let activating_card = gs.activating_card;
-        let player = gs.resolve_target_player_mut(player_target);
+        let Some(player) = gs.try_resolve_target_player_mut(player_target) else {
+            return Err(format!(
+                "unresolvable target '{player_target}' — refusing (wrong-player guard)"
+            ));
+        };
         if Zone::from_str(destination) == Some(Zone::EmptyArea)
             || Zone::from_str(destination) == Some(Zone::Stage)
         {
@@ -98,12 +102,17 @@ pub(crate) fn place_card_with_stage_choice(
                 // Prefer the vacated area (other baton-passed position) if still empty
                 if let Some(va) = vacated_area {
                     if va < 3 && player.stage.stage[va as usize] == -1 {
-                        player.stage.stage[va as usize] = card_id;
+                        player.stage.set_slot(va as usize, card_id);
                         if source_zone != Zone::Stage.to_str() {
                             // Rule 9.6.2.1.2.1: Track card deployed from non-stage.
                             player.track_deployment(card_id);
                         }
-                        log_move_result(gs.resolve_target_player(player_target), &gs.card_database, card_id, source_zone, destination);
+                        let Some(log_player) = gs.try_resolve_target_player(player_target) else {
+                            return Err(format!(
+                                "unresolvable target '{player_target}' — refusing (wrong-player guard)"
+                            ));
+                        };
+                        log_move_result(log_player, &gs.card_database, card_id, source_zone, destination);
                         return Ok(false);
                     }
                 }
@@ -155,13 +164,18 @@ pub(crate) fn place_card_with_stage_choice(
                     // Replace existing card
                     player.waitroom.add_card(player.stage.stage[slot]);
                 }
-                player.stage.stage[slot] = card_id;
+                player.stage.set_slot(slot, card_id);
                 if source_zone != Zone::Stage.to_str() {
                     // Rule 9.6.2.1.2.1: Track card deployed from non-stage.
                     player.track_deployment(card_id);
                 }
                 log::debug!("[DEPLOY_POSITION] target={} slot={} reason=only_available_slot", player_target, slot);
-                log_move_result(gs.resolve_target_player(player_target), &gs.card_database, card_id, source_zone, destination);
+                let Some(log_player) = gs.try_resolve_target_player(player_target) else {
+                    return Err(format!(
+                        "unresolvable target '{player_target}' — refusing (wrong-player guard)"
+                    ));
+                };
+                log_move_result(log_player, &gs.card_database, card_id, source_zone, destination);
                 return Ok(false);
             }
         }
@@ -220,7 +234,12 @@ pub(crate) fn place_card_with_stage_choice(
         } else if Zone::from_str(destination) == Some(Zone::Deck)
             || Zone::from_str(destination) == Some(Zone::DeckTop)
         {
-            deck_position.or(vacated_area.map(|v| v as usize))
+            // C1: no numeric position in the effect text means the TOP
+            // of the deck (index 0). The vacated stage slot is a stage
+            // concept — falling back to it inserted the card at deck
+            // index 1–2 whenever this move (or a preceding sequential
+            // leg) had vacated a non-left slot.
+            Some(deck_position.unwrap_or(0))
         } else {
             vacated_area.map(|v| v as usize)
         };
@@ -242,7 +261,12 @@ pub(crate) fn place_card_with_stage_choice(
             count,
         );
         if placed {
-            log_move_result(gs.resolve_target_player(player_target), &gs.card_database, card_id, source_zone, destination);
+            let Some(log_player) = gs.try_resolve_target_player(player_target) else {
+                return Err(format!(
+                    "unresolvable target '{player_target}' — refusing (wrong-player guard)"
+                ));
+            };
+            log_move_result(log_player, &gs.card_database, card_id, source_zone, destination);
         } else {
             log::debug!("[MOVE_SKIPPED] target={} destination={} reason=insufficient_stage_capacity", player_target, destination);
         }
@@ -285,7 +309,9 @@ pub(crate) fn place_card_with_stage_choice(
         }
         if let Some(group_names) = crate::turn::TurnEngine::get_success_replacement_info(gs, card_id)
         {
-            let player = gs.resolve_target_player(target);
+            let Some(player) = gs.try_resolve_target_player(target) else {
+                return false;
+            };
             let player_id = player.id.clone();
             let filtered_indices: Vec<usize> = player
                 .waitroom
@@ -381,7 +407,11 @@ pub(crate) fn place_card_with_stage_choice(
         let mut moved = Vec::new();
         for (pos, &card_id) in card_ids.iter().enumerate() {
             {
-                let player = gs.resolve_target_player_mut(target);
+                let Some(player) = gs.try_resolve_target_player_mut(target) else {
+                    return Err(format!(
+                        "unresolvable target '{target}' — refusing (wrong-player guard)"
+                    ));
+                };
                 util::remove_card_from_zone(player, card_id, src_zone, &card_db);
             }
             let entry_effect = gs
@@ -417,7 +447,11 @@ pub(crate) fn place_card_with_stage_choice(
                     moved.push(card_id);
                     self.in_flight.sub_choice_created = true;
                     for &rcid in &card_ids[pos + 1..] {
-                        let pl = gs.resolve_target_player_mut(target);
+                        let Some(pl) = gs.try_resolve_target_player_mut(target) else {
+                            return Err(format!(
+                                "unresolvable target '{target}' — refusing (wrong-player guard)"
+                            ));
+                        };
                         self.awaiting.stage_cards.push((rcid, target.to_string()));
                         util::remove_card_from_zone(pl, rcid, src_zone, &card_db);
                     }

@@ -85,11 +85,11 @@ wrong-gameplay risk, not by ease:
 - **P2-7 Engine latent silences** — DONE (D24): warn-level visibility at
   all four sites behind corpus probes; grant_blade_heart already
   error-logged.
-- **P3-8 Decisions, not engineering** — OPEN, needs a human call: P8
-  registry (147 human recertifications — staff it or retire it; blind
-  re-pin falsifies it); P9 dual-write copies (consumed, documented —
-  ready to close out); Kanon pb2-001 representation (deliberate
-  encoding, outcomes verified equivalent — skip).
+- **P3-8 Decisions, not engineering** — CLOSED: P8 registry RETIRED
+  2026-12-14 (D42, measured 149/192 invalidated — permanent CI red);
+  P9 dual-write copies (consumed, documented — ready to close out);
+  Kanon pb2-001 representation (deliberate encoding, outcomes verified
+  equivalent — skip).
 
 New issue found while working (fixed): two dirty-tree test files used
 `Phase` without import (E0433) — imports added, then deduplicated against
@@ -1720,3 +1720,2682 @@ that session's; left alone after dedupe.
   target dir). Remaining: P1-3 E1 field deletion (blocked on foreign
   tracking.rs), P1-4 parser fragile gates, P1-5 queue u8, P2 thin
   jidou + latent silences, P3 decisions.
+
+---
+
+## Post-D70 audit backlog (2026-12-15 sweep — all items below adopted as work)
+
+Independent re-audit after D70 (four parallel sweeps: engine, parser,
+tests, repo periphery). Ledger DONE claims re-verified still true
+(E3/E4/E6/E7 decompositions, TODO/FIXME = 0 in engine+parser,
+`#[ignore]` = 0, `_try_bp8_*`/`_fix_bp8_*` defs = 0, executable `PL!`
+literals in parser = 0). New/stale findings, ranked:
+
+### Tier 1 (gameplay / false-confidence risk)
+
+- **A1 (E11 residual, highest priority).** Twin `resolve_target_player[_mut]`
+  at `core/game_state/abilities/mod.rs:627-662` / `:812-847` error-log an
+  unknown master/target then still default to P1 (self/unknown) or P2
+  (opponent) — an ability can be offered to / executed for the WRONG player.
+  Third silent resolver `opponent_id` (`:857-863`) returns P1 for any
+  unrecognised id, no log. A fail-closed resolver exists at
+  `ability/util/cost.rs:504` (`target_player_index -> Option<u8>`), so
+  semantics depend on entry point. `"player1" => "p1"` normalisation is
+  spelled out at 6+ sites. Fix: one `Option<u8>` seat resolver shared by
+  all variants; unknown ⇒ refuse (no prompt, no execution), never default.
+- **A2.** Divergent op-string defaults in `core/game_state/modifiers.rs`:
+  global required-hearts `:1332-1340` unknown op silently *increases* (the
+  twin D41 missed — its member arm `:1480-1494` warns+skips); cost arm
+  `:2575` silently skips; `recalculate_constant_cost_modifiers_with_ids`
+  (`:2246-2649`) triplicates the `BonusSource` push per op and `_ => {}`
+  silently at `:2620`. 20 `operation_any()` raw-string sites in 8 files.
+  Fix: typed `Operation` accessor + one `apply_op` helper; unknown warns+skips.
+- **A3.** Silent `let _ =` on core execution paths (~7 of 111 total):
+  `modifiers.rs:1318,3756` (inside `recalculate_constants`),
+  `turn/live/resolution.rs:573`, `ability/choice/select_card.rs:418`,
+  `ability/gates.rs:369,371`. Fix: warn-log the `Err`.
+- **A4.** JSON-structural tests survive (banned by AGENTS.md):
+  `live_success_surplus_score_zero_floor_test.rs` (6× `abilities.json` reads,
+  shape asserts `:105-110`; behavioural sibling exists),
+  `characterization/ability_golden_test.rs:7`, duplicative custom-scan in
+  `run_all.rs:78-88`. Fix: delete/rewrite driven.
+- **A5.** Soft guard landed: `live_success_rules_test.rs:604`
+  `if …has_pending_choice() {` vs `{}` baseline (ratchet flags as NEW);
+  same file 948 lines breaches the T6 ~810 park. Fix guard strictly; split file.
+- **A6.** Parser silent fallbacks: `parser_condh.py:984` swallows
+  KeyError/IndexError; `parser_utils.py:1348-1352` setter exceptions print
+  only, parse continues half-mutated; `extract_card_abilities.py:697-701`
+  decoder-regen failure warning-only then validates against stale decoders;
+  `:675` missing compile script silently skips bytecode regen. Fix: count/log,
+  hard-fail decoder step.
+
+### Tier 2 (structural, when touching)
+
+- **A7. DEPRIORITISED (user directive 2026-12-15): llcg is an experiment.**
+  `game/llcg.rs` (9,117 lines): `answer_prompt` `:1148-6980` is a
+  5,833-line god function, 174 raw `ptype ==` comparisons. Not in original
+  ledger (llcg excluded from E-counts). Fix incrementally per ptype ONLY
+  if llcg work resumes; do not spend cleanup budget here while it stays
+  experimental.
+- **A8 (E1 residual).** Snapshot fallback chain intact:
+  `resolve_moved_cards_source` (`ability/condition/movement.rs:89`, 517
+  lines) chains ctx → enqueue snapshot → global; ~180 `recently_moved`
+  hits unchanged. Ledger PARTIAL accurate; needs planned enqueue migration.
+  Progress D104: enqueue side migrated — `snapshot_movements` is now
+  captured centrally in `build_ability_queue_entry` (trigger.rs:291)
+  instead of per-caller overwrites; reader-side chain remains.
+  Progress D105: `preceding_moved_pool` snapshot leg is terminal
+  (movement.rs:78); `moved_fact` global fallthrough remains.
+  Progress D106: `moved_fact` snapshot leg is terminal too
+  (movement.rs:48); global fallback only when no snapshot recorded.
+  Progress D107: revealed-move verdict snapshot-terminal
+  (movement.rs:1068); position/energy legs remain.
+  Progress D108: energy leg snapshot-terminal (movement.rs:1280+);
+  position-change `in_current_batch` global leg remains.
+  Progress D109: position-change batch leg snapshot-terminal
+  (movement.rs:1156); global leg only with no current entry.
+  Progress D110: M1d typed-batch leg scoped to no-snapshot
+  (movement.rs:181+); engine reader chain complete except llcg.
+- **A9 (P3 stale-DONE).** `parser.py` 2,229 kernel ✓, but `parser_cascade.py`
+  3,660 lines/99 defs and `parser_finalize.py` 2,985/79 are new god-modules;
+  kernel `parse_action` 481 lines; family 23.4k vs 19.3k monolith. Fix: split
+  cascade/finalize along handler bands (line-identical moves, regen-diff gate).
+- **A10 (P2).** Stack stands 37+9+6; COR wrapper 355 lines
+  (`parser_finalize.py:2205-2559`). D69 deferral mechanism partly
+  mis-attributed (`_propagate_context` does not touch `heart_colors`;
+  walk/defaults heart extraction at `parser_walk.py:442`, `parser_defaults.py:966`
+  re-stamps). Stamp-guard or corpus-last validator (S/M) beats full fold (L).
+  Value low: 5 remaining corpus passes each fire on exactly 1 ability.
+- **A11 (T3).** Direct-state pokes unchanged/grown: `.cards.push(` 6,576/912,
+  `state.mods.` 3,044/622, `recalculate_constants()` 837/194. Incremental only.
+- **A12.** Evaluator dispatchers >300 lines remain: `condition/state.rs:23`
+  (451), `condition/location.rs:747` (438), `effects/score.rs:291` (428),
+  `condition/card_count.rs:19` (399). Churn-only.
+
+### Tier 3 (repo hygiene)
+
+- **A13.** Deploy sprawl: `deploy-fly.yml:33` flies with no `fly.toml`;
+  Render double-trigger (`deploy-server.yml:36-58` + `render.yaml:4-11`
+  autoDeploy); `cloudbuild.yaml` orphaned; README `deployment_scripts/`
+  nonexistent + `yourusername/…/main/` URL vs `master`-only workflows.
+- **A14.** Tracked scratch: `engine/{test_run7,t_out,t_err,_persist_probe}.txt`
+  (~2.5 MB, unreferenced); `.workbuddy-ai/` 33 tracked files despite
+  `.gitignore:334` (108 commits/180d); orphan root `Cargo.lock` (no root
+  `Cargo.toml`); `models/pair_residual_v1.bin` superseded by v2;
+  `platforms/gba/full_old_display.rs` dead duplicate display impl.
+- **A15.** Stale pointers: `docs/TEST_AUDIT_BACKLOG.md:216` invokes deleted
+  `certify_abilities.py` (retired D42); `docs/README.md` omits 7 live docs;
+  README card/ability counts self-contradictory (`:115-116` vs `:5`);
+  this ledger's status table P3-8 row still says P8 OPEN though D42 retired it.
+- **A16.** Hardcoded `C:\Users\trios\…` in tracked tools (13 hits; worst
+  `tools/check_lz77.py:11`, `tools/deck_audit.py:33-34`); ~22 MB tracked
+  fonts duplicated across `tools/font/` and `platforms/gba/assets/`.
+- **A17.** Parser litter: dead `_fold_reveal_remainder_sweep`
+  (`parser_walk.py:1885`, zero callers); `compile_cards.py:139,184-186`
+  duplicate unconsumed 729 KB `cards.bin` in `engine/src/core/` + non-atomic
+  `write_text` at `:161` (sole remaining P12 CRLF hole, untracked output).
+- **A18.** 136 local branches (133 dated 2026-09-24/26) — merged-only prune.
+
+### Explicitly not work
+
+P5 effectively done (bp8 names gone; remaining corpus skeletons 1-ability
+each, payloads text-derived; 2 `card_overrides.py` patches deliberate);
+undo-journal deferred (throughput not binding, D70); frozen ports and
+`engine_c_wip/` are owner/out-of-scope decisions; `platforms/ds/*` in-flight
+on `feat/3ds-ui-motion` — do not disturb.
+
+### D71 (2026-12-15, Tier 1 A1–A6 landed)
+
+- **A1 (E11 residual, headline).** One fail-closed seat rule:
+  `resolve_target_seat` + `try_resolve_target_player[_mut]` /
+  `try_opponent_id` / `try_seat_index_by_id` in `abilities/mod.rs` +
+  `game_state/mod.rs`. Legacy `resolve_target_player[_mut]` now serves an
+  inert scratch player (`unresolved_target_scratch`, empty id/zones)
+  instead of defaulting to P1/P2 — an unresolvable "self" can neither
+  mutate nor be offered to the wrong real player. `opponent_id` legacy
+  logs on unknown ids; `seat_index_by_id` logs on unknown ids.
+  `target_player_label` unresolvable reads "?" (`try_target_player_label`
+  added). Choice-execution paths migrated to `try_*` with refusal:
+  `ability/choice/*` (27 sites), `effects/choice.rs` (incl. the
+  choice_player_id opponent routing), `effects/selection.rs`,
+  `game_setup` offer generation (`select_card_candidates`, activation
+  gate now takes the subject card), `turn/actions` + `turn/phases`
+  opponent scans, `condition/card.rs` opponent derivation from ctx self.
+  Found while working: idle-queue pauses synthesise a placeholder queue
+  entry with EMPTY `player_id` — `ability_master_id` now filters "" so
+  it cannot shadow the activating-card fallback or read as seat 0.
+  Behavioural pin: `unresolvable_target_never_defaults_to_a_real_seat`
+  (phase_boundary_hygiene_tests). Wave-2 remainder: long-tail legacy
+  callers in effects/cost/conditions still ride the scratch containment
+  (safe, never a real seat) — migrate file-by-file to `try_*`.
+- **A2.** `modifiers.rs`: global required-hearts arm unknown op now
+  warns+skips (was silent increase — the twin D41 missed); member arm
+  target via `try_resolve_target_player`; cost-modifiers per-unit seat
+  now derives from the SOURCE card's owner (`owner_in_p1/p2` already
+  computed for the gate ctx) instead of ambient master state — this was
+  mis-seating every P2 constant's per-unit count to P1 after
+  `activating_card` restore; op arm unified (one BonusSource push,
+  unknown op warns+skips); `u8::try_from(..).unwrap()` → `u8_count()`.
+- **A3.** Silent `let _ =` on core paths now warn-log:
+  `modifiers.rs` ×2 (constant gain-source / required-hearts),
+  `turn/live/resolution.rs` delayed gained, `select_card.rs` keep-shuffle
+  both-draw. `record_use_limit` Pending/Final discards replaced with
+  named verdict bindings (those phases return `None` by design).
+- **A4.** JSON-structural tests deleted/rewritten driven:
+  `live_success_surplus_score_zero_floor_test.rs` rewritten on baked-DB
+  effects (+ surplus==1 driven pin); `ability_golden_test.rs` deleted;
+  `run_all.rs` custom-action JSON scan deleted (extraction hard-fails
+  on `custom` since D14). Legitimate bytecode-vs-JSON oracles
+  (`json_path_test`-gated) untouched.
+- **A5.** Soft guard at `live_success_rules_test.rs:604` restructured to
+  strict kind dispatch (unexpected kind panics); duplicate-Karin assert
+  made branch-strict (scan-once dedupe means the duplicate prompt no
+  longer occurs — both branches pinned explicitly). Verified:
+  soft-guard ratchet FAIL on HEAD, clean after (inventory --check).
+- **A6.** Parser: swallowed guard/OR-helper errors counted
+  (`parser_utils.note_swallowed_parse_error`, extractor prints totals —
+  current corpus: zero); rule setters now RAISE instead of
+  print-and-continue half-mutated (corpus: zero triggers);
+  decoder-regen failure and missing compile/decoder scripts hard-fail
+  (were warning/skip). Validate-only + `--check` green, zero-diff.
+  Also fixed `test_inventory.py` cp932 crash on its final print.
+  Fixture-class note: ~40 tests relied on the implicit-P1 default in
+  direct ctx/resolver evaluation — fixed by declaring the subject
+  (`new_with_self`, `activating_card`, resolver subject, explicit "p1")
+  with assertions unchanged. Inventory regen after the test-count
+  changes; trigger-path ratchet idx909 (PL!N-bp3-027) verified
+  PRE-EXISTING on clean HEAD.
+- Suite: 6102 passed / 0 failed (full run, private target dir).
+  Remaining after D71: A7 llcg god function, A8 E1 snapshot chain,
+  A9/A10 parser splits/folds, A11 T3 pockets, A12 evaluator sizes,
+  A13–A18 repo hygiene (Tier 3), A1 wave-2 legacy migration.
+- **2026-12-15, Batch D72 (A13–A18 repo hygiene + A17 parser litter)**:
+  A13 deploy consolidation by secret evidence (`gh secret list`: only
+  HF_TOKEN + RABUKA_BACKEND_URL exist) — deleted `deploy-fly.yml`
+  (never fires: no token, no fly.toml), `deploy-server.yml` (GHCR+API
+  never fires: no Render secrets; autoDeploy was the live path), and
+  orphaned `cloudbuild.yaml`; `render.yaml` autoDeploy documented as
+  THE single server trigger; README Option-1 rewritten to match.
+  A14: untracked `engine/{test_run7,t_out,t_err,_persist_probe}.txt`
+  (+ root-anchored `/engine/*.txt` ignore; `engine/rules/*.txt` kept),
+  untracked `.workbuddy-ai/` (33 files, rule already existed), deleted
+  orphan root `Cargo.lock`, superseded `models/pair_residual_v1.bin`,
+  and unreferenced `platforms/gba/full_old_display.rs`.
+  A15: stale-pointer fixes (BACKLOG certify note → retired D42;
+  docs/README index +7 live docs; this ledger's P3-8 row corrected to
+  CLOSED; README counts → 3,008 cards / 1,143 abilities / 6,102 tests
+  in header, features, and tree; curl owner/branch → trioskosmos/master;
+  fictional `deployment_scripts/` tree line removed).
+  A16: hardcoded `C:\Users\trios\…` in `tools/check_lz77.py` /
+  `tools/deck_audit.py` → repo-relative / `$TEMP`-based with env
+  overrides (`RABUKA_CARD_ART_DIR`, `BOT_ARENA_EXE`); fonts: deleted
+  byte-identical duplicate `platforms/gba/assets/NotoSubset.otf`
+  (canonical copy in tools/font/, zero references), the 14-byte
+  "404: Not Found" stub `tools/font/MPLUS1p-Regular.ttf`, and
+  unreferenced `tools/font/MPLUS1p.ttf`. Kept deliberately:
+  `yoster_ja.ttf` (live GBA/DS bake input), 16 MB
+  `NotoSansCJKjp-Regular.otf` (canonical bake source), MPLUS1-Regular
+  (3DS font build input).
+  A17: deleted dead `_fold_reveal_remainder_sweep` (zero callers;
+  `discard_remaining` is emitted at build in parser_cascade);
+  `compile_cards.py` no longer writes the unconsumed duplicate
+  `engine/src/core/cards.bin` (canonical `cards/build/cards.bin` is
+  what cards_gen.rs includes) and pins `newline="\n"` (last P12 hole);
+  stale duplicate bin deleted from disk. The shared
+  `generation_manifest.json` collision is BY DESIGN (build_lib merge
+  semantics + c_artifacts preservation) — normal flow recompiles
+  abilities last; verified byte-identical digests after resync
+  (only the engine_commit stamp refreshed).
+  A18: deleted 107 merged September-2026 local branches
+  (`git branch -d`, merged-to-master only): 136 → 29 local branches.
+  Verification: extract `--validate-only --check` green (zero-diff
+  parser), py_compile clean on touched tools, inventory regenerated
+  (soft-guard ratchet clean; trigger ratchet idx909 pre-existing on
+  HEAD — proven in a clean worktree). Suite unchanged since D71 green
+  (6102 passed) — no engine src touched in D72.
+- **2026-12-15, Batch D73 (A1 wave 2 complete + COR decomposition)**:
+  All 180 remaining legacy `resolve_target_player[_mut]` sites in
+  engine/src migrated to `try_*` with fn-appropriate refusal (effects
+  score/deck/resource, cost handlers incl. `resolve_cost_player` now
+  Option-returning, move pipeline, position/look/energy, change_state /
+  required_hearts / reyell / blade / target / heart / restriction,
+  conditional_on, modifiers restriction arm, turn/actions shortfall
+  helper, resolver activation gate, abilities choice/effects), plus
+  ~80 condition-layer `resolve_condition_player` sites to
+  `try_resolve_condition_player` (bool fns refuse false; u8 count
+  helpers return 0 — the known `<=0`-comparison exposure is documented
+  at those helpers). Legacy wrappers DELETED (zero call sites remain
+  repo-wide in src/tests/platforms): `resolve_target_player[_mut]`,
+  `opponent_id`, `seat_index_by_id`, `resolve_condition_player`,
+  `resolve_condition_opponent`, `target_player_label`, and the
+  `unresolved_target_scratch` field + factory. Same class fixed in
+  `distinct_stage_groups` (now resolves via the seat rule — callers
+  pass "self" as well as ids; unknown counts 0 + error log),
+  `cheer_count_by_id` / `set_cheer_count_by_id` / `score_bonus_by_id`
+  (unknown id logs + 0/no-op instead of silently reading/writing
+  player2). Seven `seat_index_by_id` callers in turn/ migrated to
+  `try_seat_index_by_id` with explicit refusal. One compile fix:
+  score.rs surplus closure restructured (`?` in u8 closure).
+  A10 assessed DEFERRED with probe evidence: a blanket
+  `_fill_heart_colors` stamp guard for choice/look_and_select roots
+  would hit 5 choice roots + 10 look_and_select nodes that carry
+  `heart_colors` today (engine consumption unverified) to fold ONE
+  corpus pass firing on exactly one ability — risk > value; corpus
+  passes stay corpus-last. COR wrapper decomposed instead: all 10
+  former-corpus blocks extracted verbatim to `_cor_*` helpers in
+  parser_finalize.py (wrapper is now a call sequence);
+  `unique_abilities` sha256 identical before/after full regen
+  (b8495c94…), abilities.json diff = stamps only. A7 (llcg)
+  deprioritised per user directive — experiment, not cleanup budget.
+  Suite: 6102 passed / 0 failed (full run, private target dir), twice
+  (post-wave-2 and post-regen). Remaining: A9 cascade/finalize module
+  splits (navigation only), A12 evaluator fn splits (navigation only),
+  A11 T3 pockets (incremental), A8 E1 snapshot chain (planned
+  migration; no safe increment).
+- **2026-12-15, Batch D74 (A9a: cascade tail split)**:
+  `parser_cascade_tail.py` (647 lines) extracted verbatim from
+  parser_cascade lines 3062-3660 (field setters + duration/cannot-play/
+  heart-choice handlers + D63 dispatch tail; segment byte-identical to
+  HEAD, probe-verified). AST dependency probe: zero calls to earlier
+  cascade defs; only bind-injected parse_* + leaf imports. Own bind()
+  wired in parser.py `_bind_recursive_handlers`; cascade re-exports
+  all 21 names (parser.py/effect_rules unchanged).
+  `unique_abilities` sha256 identical (b8495c94…); cascade 3660→3091.
+- **2026-12-15, Batch D75 (A9b: cascade conditional split)**:
+  `parser_cascade_conditional.py` (776 lines) extracted verbatim
+  (activation-history tiers, conditional alternatives, character
+  gains, cost modification, answer choice, each-time watchers,
+  opponent-action family; byte-identical segment probe-verified).
+  Same wiring (re-export + bind). Cascade 3091→2397 lines; corpus
+  hash identical, bytecode untouched. AST band probe for what
+  remains: clean next bands are kore-niyori/conditional/activation
+  (~420 lines, ext=∅) and placement/unless/shi-te (~290 lines, ext=∅);
+  furthermore/sequential band has one outward call
+  (`_rest_to_discard_node`) and conditional-sequential/choice calls
+  `_set_choice_per_unit_multiplier` from the next band — both need
+  import care; enrich/select-builder bands are cross-wired both ways.
+  Suite: 6102 passed / 0 failed after each split.
+- **2026-12-15, Batch D76 (A9c: conditional-effects band split)**:
+  `parser_conditional_effects.py` (469 lines) extracted verbatim from
+  parser_cascade (choice per-unit multiplier, kore-niyori cascade,
+  period-conditional, generic 場合 conditional, ability activation,
+  baton-touch conditional; byte-identical segment probe-verified).
+  AST probe: ext=[] (only bind-injected parse_* + leaf imports);
+  sole reverse caller `_try_choice` resolves via cascade re-export.
+  Same wiring (re-export + bind). Cascade 2397→1985 lines; corpus
+  hash identical (b8495c94…), suite 6102 passed. Remaining cascade
+  bands: placement/unless/shi-te (~290 lines, clean), furthermore/
+  sequential (one outward call `_rest_to_discard_node`), conditional-
+  sequential/choice (outward call now lands in
+  parser_conditional_effects), enrich/select builders (cross-wired);
+  parser_finalize.py split still open.
+- **2026-12-15, Batch D77 (A9d: placement/result band split)**:
+  `parser_cascade_result.py` (336 lines) extracted verbatim from
+  parser_cascade (PLACEMENT_MARKERS + `_fix_placement_condition`,
+  kore-niyori result conditionals, sou-shinakatta, unless-pay,
+  shi/te connector sequentials; byte-identical segment
+  probe-verified; ext=[] and reverse=[] by AST probe — fully
+  self-contained). Same wiring (re-export + bind). Cascade
+  1985→1714 lines; corpus hash identical (b8495c94…), bytecode
+  untouched, suite 6102 passed. Remaining cascade bands:
+  furthermore/sequential (one outward call `_rest_to_discard_node`),
+  conditional-sequential/choice (outward call now lands in
+  parser_conditional_effects), enrich/select builders (cross-wired
+  both ways — joint move), look/followup machinery;
+  parser_finalize.py (3,034 lines) split still open.
+- **2026-12-15, Batch D78 (A9e: conditional-sequential/choice split)**:
+  `parser_cascade_sequential.py` (371 lines) extracted verbatim from
+  parser_cascade (select+energy split, stated-destination move step,
+  conditional sequentials, sequential marker, preceding-moved
+  condition resolution, bullet choice handler; byte-identical
+  segment probe-verified). AST probe: ext=[] (the former outward call
+  `_set_choice_per_unit_multiplier` now imports from
+  parser_conditional_effects), reverse=[]. Same wiring (re-export +
+  bind). Cascade 1714→1404 lines; corpus hash identical
+  (b8495c94…), bytecode untouched, suite 6102 passed. Remaining
+  cascade bands: furthermore/sequential (one outward call
+  `_rest_to_discard_node` in the look/followup band), enrich/select
+  builders + look/followup machinery (cross-wired both ways — joint
+  move), implicit-sequential; parser_finalize.py split still open.
+- **2026-12-15, Batch D79 (A9f: furthermore/sequential split)**:
+  `parser_cascade_furthermore.py` (402 lines) extracted verbatim from
+  parser_cascade (self-and-other, reveal-until-live, furthermore
+  depth split + setter, sequential-duration, compound select,
+  implicit sequential) together with `_rest_to_discard_node` — the
+  band's sole outward call, moved with its consumer and re-exported
+  for the look band that remains in cascade (both segments
+  byte-identical probe-verified). Same wiring (re-export + bind).
+  Cascade 1404→1076 lines; corpus hash identical (b8495c94…),
+  bytecode untouched, suite 6102 passed. Remaining cascade bands:
+  enrich/select builders + look/followup machinery (cross-wired both
+  ways — joint move); parser_finalize.py (3,034 lines) split still
+  open.
+- **2026-12-15, Batch D80 (A9g: enrich/select + look/followup joint
+  split — cascade body empty)**:
+  `parser_cascade_select.py` (904 lines) extracted verbatim from
+  parser_cascade (card-property/select filter enrichment, pool-filter
+  walk, or-select criteria, look/select builders, heart-select
+  reveal, look-action/followup machinery, reveal-until-chosen;
+  byte-identical segment probe-verified). Same wiring (re-export +
+  bind). Cascade trimmed to a 204-line header/re-export/bind shim
+  (leaf imports removed after repo-wide attribute-access check: only
+  comments matched). Cascade progression 3660→3091→2397→1985→1714→
+  1404→1076→204. Corpus hash identical (b8495c94…), bytecode untouched,
+  suite 6102 passed. Remaining A9: parser_finalize.py (3,034 lines)
+  split; parser_condh.py (2,188) and parser_walk.py (1,884) are the
+  next-largest bands if the split continues.
+- **2026-12-15, Batch D81 (A9h: finalize wire-tail split)**:
+  `parser_wire.py` (410 lines) extracted verbatim from
+  parser_finalize.py (self-appearance strip, wire-enum normalization,
+  dead trigger-key pruning, cost-shape normalization, clean/propagate/
+  parenthetical tail; byte-identical segment probe-verified incl. the
+  original triple blank line). AST probe: ext=[]/rev=[] (only leaf
+  imports + bind-injected parse_condition). Same wiring (finalize
+  re-export + single-kwarg bind in parser.py). Finalize 3034→2674
+  lines; corpus hash identical (b8495c94…), bytecode untouched,
+  suite 6102 passed. Remaining finalize bands by probe: B2
+  collapse/gain (~340, clean), B3 member-selection (~370, clean), B6
+  condition-enrichment tail (~220, clean), B4 characters/propagate
+  (~300, ext=[] but reverse callers in B5 — re-export covers), B5
+  propagate-context/recursive (~450, ext into B4), B7 COR (~700, ext
+  into B1+B5), B1 (~160, reverse into B7 via re-export).
+- **2026-12-15, Batch D82 (A9i: finalize collapse/gain split)**:
+  `parser_gain.py` (376 lines) extracted verbatim from
+  parser_finalize.py (collapse fields + position-change collapse,
+  elided-condition location propagation, gain_ability target unleak,
+  count-as-multiple typing, replacement-appearance typing, gained-
+  effect enrichment; byte-identical segment probe-verified). AST
+  probe: ext=[]/rev=[] (only leaf imports + bind-injected
+  _card_property_from_icons/parse_effect). Same wiring (finalize
+  re-export + bind with both kwargs in parser.py). Finalize
+  2674→2347 lines; corpus hash identical (b8495c94…), bytecode
+  untouched, suite 6102 passed. Remaining finalize bands: B3
+  member-selection (~370, clean), B6 condition-enrichment tail
+  (~220, clean), B4 characters/propagate (~300, reverse into B5),
+  B5 propagate-context/recursive (~450, ext into B4), B7 COR (~700,
+  ext into B1+B5), B1 (~160, reverse into B7 via re-export).
+- **2026-12-15, Batch D83 (A9j: finalize B3 member-selection split)**:
+  `parser_postfix.py` (381 lines) extracted verbatim from
+  parser_finalize.py (member-selection target fix, reference-name
+  distinction, cost/select post-fixes, activated-this-turn marking
+  with elliptical-history inheritance, unsupported child-location
+  drop, compound branch context propagation; byte-identical segment
+  probe-verified). AST probe: ext=[]/rev=[] (only leaf imports +
+  bind-injected _mark_activated_this_turn). Same wiring (finalize
+  re-export + bind in parser.py). Finalize 2347→2006 lines; corpus
+  hash identical (b8495c94…), bytecode untouched, suite 6102 passed.
+  Remaining finalize bands: B6 condition-enrichment tail (~220,
+  clean), B4 characters/propagate (~300, reverse into B5), B5
+  propagate-context/recursive (~450, ext into B4), B7 COR (~700,
+  ext into B1+B5), B1 (~160, reverse into B7 via re-export).
+- **2026-12-15, Batch D84 (A9k: finalize B6 condition-enrichment
+  tail split)**: `parser_enrich_tail.py` (247 lines) extracted
+  verbatim from parser_finalize.py (prefix condition reparse, action
+  inference rules, both-target normalization, allow-occupied stamp,
+  primary negation, compound gain split, spurious sequential cleanup,
+  auto-condition extraction; byte-identical segment probe-verified).
+  AST probe: ext=[]/rev=[] (only copy + leaf imports + bind-injected
+  parse_condition). Same wiring (finalize re-export + single-kwarg
+  bind in parser.py). Finalize 2006→1799 lines; corpus hash
+  identical (b8495c94…), bytecode untouched, suite 6102 passed.
+  Remaining finalize bands: B4 characters/propagate (~300, reverse
+  into B5), B5 propagate-context/recursive (~450, ext into B4), B7
+  COR (~700, ext into B1+B5), B1 (~160, reverse into B7 via
+  re-export); then parser_condh.py (2,188) / parser_walk.py (1,884).
+- **2026-12-15, Batch D85 (A9l: finalize B4 characters/propagate
+  split)**: `parser_characters.py` (343 lines) extracted verbatim
+  from parser_finalize.py (nested-effect keys, joined-character
+  splitting, character enrichment, gain/per-unit cleaning, compound
+  location propagation, alt-inherited key tables, heart-source and
+  baton-touch inference; byte-identical segment probe-verified).
+  AST probe: ext=[] (only leaf imports; no bind-injected names),
+  reverse callers are B5's `_propagate_context` /
+  `_apply_recursive_fixes` / `_fix_condition_enrichment` — covered by
+  finalize re-export. Finalize re-export wired; no bind needed.
+  Finalize 1799→1489 lines; corpus hash identical (b8495c94…),
+  bytecode untouched, suite 6102 passed. Remaining finalize bands:
+  B5 propagate-context/recursive (~450, ext now lands in
+  parser_characters), B7 COR (~700, ext into B1+B5), B1 (~160,
+  reverse into B7 via re-export); then parser_condh.py (2,188) /
+  parser_walk.py (1,884).
+- **2026-12-15, Batch D86 (A9m: finalize B5 propagate-context split)**:
+  `parser_propagate.py` (474 lines) extracted verbatim from
+  parser_finalize.py (context propagation walk, recursive fixes,
+  chain-kind tables, sequential-chain source adoption, both-
+  characters condition rebuild, condition enrichment; byte-identical
+  segment probe-verified). AST probe: ext=[] (B4 calls now import
+  from parser_characters), reverse = COR wrapper + `_repair_corpus`
+  — covered by finalize re-export. No bind needed (no injected
+  names used). Finalize 1489→1055 lines; corpus hash identical
+  (b8495c94…), bytecode untouched, suite 6102 passed. Remaining
+  finalize bands: B7 COR (~700, ext into B1 + now-extracted B5 via
+  parser_propagate), B1 (~160, reverse into B7 via re-export); then
+  parser_condh.py (2,188) / parser_walk.py (1,884).
+- **2026-12-15, Batch D87 (A9n: finalize B7 COR + B1 co-move)**:
+  `parser_cor.py` (896 lines) extracted verbatim from
+  parser_finalize.py — B7 (COR restructure, named-character
+  exclusion, per-unit folds, ten `_cor_*` helpers, conditional-on-
+  result wrapper, `_CORPUS_FIXES`, `_repair_corpus`) together with
+  B1 (property-negation split, sono-member condition binding,
+  implicit single-member cost pick), the COR band's sole internal
+  outward call. Both segments byte-identical probe-verified. AST
+  probe on the combined segment: ext=[] (B5 calls now import from
+  parser_propagate; corpus passes from parser_corpus), reverse=[]
+  within finalize. Finalize re-export wired; no bind needed.
+  Finalize is now a 221-line header/re-export/bind shim (progression
+  3034→2674→2347→2006→1799→1489→1055→221); corpus hash identical
+  (b8495c94…), bytecode untouched, suite 6102 passed. Remaining A9:
+  parser_condh.py (2,188) / parser_walk.py (1,884) splits.
+- **2026-12-15, Batch D88 (A9o: condh tail split)**:
+  `parser_condh_tail.py` (456 lines) extracted verbatim from
+  parser_condh.py (opponent-choice, unless-pay, position-change +
+  fields, position, ability-filter, state-change, otherwise,
+  card-property-from-icons, zone card-property, heart possession,
+  live-mid; byte-identical segment probe-verified). AST probe:
+  ext=[]/rev=[] (only leaf imports + condh marker constants, which
+  the tail imports back — condh re-export placed after its marker
+  assignments so the partial-init import resolves; registry at file
+  end unchanged). Condh 2188→1785 lines; corpus hash identical
+  (b8495c94…), bytecode untouched, suite 6102 passed. Remaining A9:
+  condh bands (early handlers ~295 clean; card-count ~300 ext into
+  movement band; stage/temporal ~360 ext into movement; movement/
+  zone ~326 clean; appearance/state ~337 clean), parser_walk.py
+  (1,884) split.
+- **2026-12-15, Batch D89 (A9p: condh early-handlers split)**:
+  `parser_condh_early.py` (332 lines) extracted verbatim from
+  parser_condh.py (this-turn opponent live-success, complex delegate,
+  character-each, compound, dual-distinct, distinct, blade-count;
+  byte-identical segment probe-verified). AST probe: ext=[]/rev=[]
+  (only leaf imports + condh COMPOUND_OPERATOR marker + bind-injected
+  parse_condition). Same wiring (condh re-export after markers +
+  single-kwarg bind in parser.py). Condh 1785→1504 lines; corpus
+  hash identical (b8495c94…), bytecode untouched, suite 6102 passed.
+  Remaining A9: condh bands (appearance/state ~337 clean; movement/
+  zone ~326 clean; card-count ~300 ext into movement band via
+  `_try_either_target`; stage/temporal ~360 ext into movement via
+  `_fix_distributed_baton_arrival`), parser_walk.py (1,884) split.
+- **2026-12-15, Batch D90 (A9q: condh appearance/state split)**:
+  `parser_appearance.py` (365 lines) extracted verbatim from
+  parser_condh.py (live-success-or-move, appear-or-move, appearance,
+  energy-state, state, revealed-card conditions; byte-identical
+  segment probe-verified). AST probe: ext=[]/rev=[] (only leaf
+  imports; no bind-injected names, no condh markers). Condh
+  re-export wired after marker constants; no bind needed. Condh
+  1504→1183 lines; corpus hash identical (b8495c94…), bytecode
+  untouched, suite 6102 passed. Remaining A9: condh bands (movement/
+  zone ~326 clean; card-count ~300 ext into movement via
+  `_try_either_target`; stage/temporal ~360 ext into movement via
+  `_fix_distributed_baton_arrival`), parser_walk.py (1,884) split.
+- **2026-12-15, Batch D91 (A9r: condh movement/zone split)**:
+  `parser_condh_movement.py` (345 lines) extracted verbatim from
+  parser_condh.py (distributed-baton-arrival fix, place-restriction
+  destination extraction, either-target, movement/energy-placed,
+  zone-change verb/phrase tables, zone placement; byte-identical
+  segment probe-verified). AST probe: ext=[] (only leaf imports),
+  reverse = card-count band's `_enrich_card_count_condition` and
+  stage/temporal's `_try_or` — covered by condh re-export. Condh
+  1183→874 lines; corpus hash identical (b8495c94…), bytecode
+  untouched, suite 6102 passed. Remaining A9: condh bands
+  (card-count ~300 — ext into movement now lands in
+  parser_condh_movement; stage/temporal ~360 — ext same), then
+  parser_walk.py (1,884) split.
+- **2026-12-15, Batch D92 (A9s: condh card-count split)**:
+  `parser_condh_cardcount.py` (338 lines) extracted verbatim from
+  parser_condh.py (`_enrich_card_count_condition`,
+  `_try_hand_count_compound`, `_try_card_count`,
+  `_try_cost_override_condition`; byte-identical segment
+  probe-verified). AST probe: ext=[] (sole outward call
+  `_try_either_target` imports from parser_condh_movement),
+  rev=[]. Condh re-export wired after marker constants +
+  single-kwarg bind in parser.py. Condh 874→586 lines; corpus hash
+  identical (b8495c94…), bytecode untouched, suite 6102 passed.
+  Remaining A9: condh stage/temporal band (~360 — ext into movement
+  via `_fix_distributed_baton_arrival`, now in
+  parser_condh_movement), parser_walk.py (1,884) split.
+- **2026-12-15, Batch D93 (A9t: condh stage/temporal split)**:
+  `parser_condh_temporal.py` (414 lines) extracted verbatim from
+  parser_condh.py (stage-area spellings + highest-cost-on-stage,
+  both, activated-this-turn marking, self-became-wait,
+  temporal-this-turn, phase gate, temporal turn phase, baton touch,
+  temporal count, OR; byte-identical segment probe-verified). AST
+  probe: ext=[] for condh-local defs (outward calls
+  `_fix_distributed_baton_arrival` from parser_condh_movement and
+  `_try_live_success_or_move`/`_try_appear_or_move` from
+  parser_appearance import directly), rev=[]. Condh re-export wired
+  after marker constants (temporal module imports TEMPORAL_PATTERNS
+  back) + single-kwarg bind in parser.py. Condh 586→234 lines —
+  header + markers + re-exports + registry only; condh body bands
+  complete (progression 2188→1785→1504→1183→874→586→234). Corpus
+  hash identical (b8495c94…), bytecode untouched, suite 6102
+  passed. Remaining A9: parser_walk.py (1,884) split.
+- **2026-12-15, Batch D94 (A9u: walk tail split)**:
+  `parser_walk_tail.py` (932 lines) extracted verbatim from
+  parser_walk.py lines 980-1882 (under-card/live-total marks, mixed
+  state-change split, success-pile difference marking, gain-ability
+  heart split, chosen-heart/distinct-names restores, dynamic-count
+  canonicalization, three-way look split, mid-sentence duration
+  stamping, baton-placement source inference, shuffle folds,
+  parallel picks, gain-target typing; byte-identical segment
+  probe-verified). AST probe on both sub-bands: ext=[]/rev=[]
+  combined (only leaf imports; no bind()-injected names in walk at
+  all). Walk re-export wired after its leaf imports (parser.py /
+  parser_finalize sites unchanged). Walk 1884→1012 lines; corpus
+  hash identical (b8495c94…), bytecode untouched, suite 6102
+  passed. Remaining A9: walk core bands (clause-text helpers
+  48-303 ext=[] rev into walker bands; text-context/heart/link
+  propagators 303-721 ext into helpers; defaults/position/flags +
+  `_walk` 721-980 ext into both) — cross-calls land in the helper
+  module once it moves first.
+- **2026-12-15, Batch D95 (A9v: walk clause-text helpers split)**:
+  `parser_walk_helpers.py` (265 lines) extracted verbatim from
+  parser_walk.py (condition-clause prefixes, own-clause text,
+  anaphoric markers, position keywords, context-field/blocked-action
+  tables, propagation gate, action-list cleaning, text ensuring,
+  activation-position propagation; byte-identical segment
+  probe-verified, incl. the four-blank-line gap after
+  `_has_position_keywords`). AST probe: ext=[] (only parser_fields
+  position detectors), reverse = `_walk` + heart/position
+  propagators — covered by walk re-export (parser.py /
+  parser_finalize `_own_clause_text` sites unchanged). Walk
+  1012→774 lines; corpus hash identical (b8495c94…), bytecode
+  untouched, suite 6102 passed. Remaining A9: walk propagator bands
+  (text-context/heart/link 303-721 orig — ext `_propagation_allowed`
+  now lands in parser_walk_helpers; defaults/position/flags +
+  `_walk` 721-980 orig — ext into helpers + propagators).
+- **2026-12-15, Batch D96 (A9w: walk text-context/heart/link split)**:
+  `parser_walk_propagators.py` (444 lines) extracted verbatim from
+  parser_walk.py (clause separators, group-filter acceptance,
+  condition-text helpers, group-names-from-context, text-context
+  fields, heart-color extraction, all/targets, moved/revealed count
+  binding, sequential links; byte-identical segment probe-verified).
+  AST probe: ext(walk-local)=[] (outward `_propagation_allowed`
+  imports from parser_walk_helpers directly), reverse = `_walk` —
+  covered by walk re-export (parser.py / parser_finalize
+  `_walk_propagate_sequential_links` sites unchanged). Walk
+  774→371 lines; corpus hash identical (b8495c94…), bytecode
+  untouched, suite 6102 passed. Remaining A9: walk defaults/
+  position/flags + `_walk` band (orig. 721-980 — ext into helpers +
+  propagators, both now separate modules).
+- **2026-12-15, Batch D97 (A9x: walk core split — walk body empty)**:
+  `parser_walk_core.py` (293 lines) extracted
+  verbatim from parser_walk.py (counted-condition types + comparison
+  words, comparison-operator inference, set-defaults,
+  position/flags propagation, unqualified group-move fix, text
+  cleanup, walk child keys, `_walk` driver; byte-identical segment
+  probe-verified incl. the five-blank-line gap after
+  `_walk_propagate_flags`). AST probe: ext(walk-local)=[]/rev=[]
+  (outward calls import from parser_walk_helpers +
+  parser_walk_propagators directly). Walk re-export wired; walk
+  then trimmed to a 92-line header/re-export shim (leaf imports
+  removed after repo-wide attribute-access check: only comments
+  matched). Walk progression 1884→1012→774→371→92. Corpus hash
+  identical (b8495c94…), bytecode untouched, suite 6102 passed.
+  A9 parser splits complete for cascade/finalize/condh/walk.
+  Remaining: A12 evaluator splits, A11 T3 pockets, A8 E1 snapshot
+  chain (planned migration).
+- **2026-12-15, Batch D98 (A12a: temporal dispatcher split, first)**:
+  Probe of condition/{state,location,card_count}.rs + effects/score.rs
+  (brace-span probe): >300-line fns today are
+  `evaluate_temporal_condition` state.rs:25 (461),
+  `evaluate_location_condition` location.rs:749 (446),
+  `execute_modify_score` score.rs:291 (440),
+  `resolve_zone_card_count` card_count.rs:19 (408),
+  `evaluate_card_count_condition` card_count.rs:428 (377),
+  `get_count_for_condition` card_count.rs:1371 (350).
+  First clean split: the `during_live`/`this_live` arm of
+  `evaluate_temporal_condition` extracted verbatim (dedent-only)
+  into new private helper `evaluate_temporal_during_live`
+  (state.rs:323, 167 lines); arm is now a one-line call (state.rs:265).
+  Early `return`s in the arm map 1:1 to helper returns (arm value was
+  the fn result); `'zone_loop` label stays internal. Span probe
+  after: dispatcher 461→294 lines (under the 300 threshold).
+  Suite: 6102 passed / 0 failed (full run, private target dir).
+  Remaining A12: location dispatcher (446), score executor (440),
+  card_count trio (408/377/350), temporal `this_turn` arm if the
+  dispatcher grows again.
+- **2026-12-15, Batch D99 (A12b: location dispatcher split)**:
+  The final scan block of `evaluate_location_condition`
+  (location.rs:1016-1193 pre-move: group override, zone-card Cow
+  selection, collective `all_heart_colors_present` check,
+  threshold/operator hoist + per-side match counting, revealed-heart
+  collective check, `all_areas` gate, final compare) extracted
+  verbatim — same indent, no dedent needed — into new private helper
+  `evaluate_location_scan(condition, player, is_both, location)`
+  (location.rs:1022); dispatcher tail is now a one-line return call
+  (location.rs:1016). Block-internal early returns map 1:1 to helper
+  returns; `card_db` rebind inside helper mirrors
+  `check_card_property`. Deletion done in reverse chunk order with
+  unique-context anchors (helper copy made plain duplicates).
+  Span probe after: dispatcher 446→269 lines (under threshold);
+  helper ~190 lines. Suite: 6102 passed / 0 failed (full run,
+  private target dir). Remaining A12: score executor (440),
+  card_count trio (408/377/350).
+- **2026-12-15, Batch D100 (A12c: score executor split)**:
+  The `live_total` arm of `execute_modify_score` (score.rs:339-499
+  pre-move: per-unit effective value, delta match, unimplemented
+  `set` refusal, owner/bonus resolution, floor clamp, apply +
+  rule-log + temporary-effect record) extracted verbatim
+  (dedent-only) into new private helper
+  `execute_modify_score_live_total` (score.rs:587); arm is now a
+  `return self.execute_modify_score_live_total(...)` call
+  (score.rs:340). Effect locals are re-derived inside the helper
+  from `effect` exactly as the caller derives them (same pattern as
+  `per_unit_matching_count`'s wide-param style, with its
+  `too_many_arguments` allow); caller-owned state
+  (resolved_target/has_floor/orientation_modifiers/last_energy/
+  surplus_heart_count/exclude_self_id) arrives as params — the last
+  three are Copy, so the per-card path below is unaffected. Arm
+  early returns (Err refusals, `set` Ok, final Ok) map 1:1.
+  Deletion in reverse chunk order with unique-context anchors.
+  Span probe after: executor 440→291 lines (under threshold).
+  Suite: 6102 passed / 0 failed (full run, private target dir).
+  Remaining A12: card_count trio (408/377/350).
+- **2026-12-15, Batch D101 (A12d: zone card-count split)**:
+  Two verbatim extractions from `resolve_zone_card_count`
+  (card_count.rs:19, 408 lines). (1) The `count_filtered` closure
+  became private method `count_zone_filtered(condition, hc,
+  group_names, activating_id, zone_source, ct)` (card_count.rs:22;
+  dedent-only) and all 12 call sites were rewritten to it — this
+  also removes the closure's captures so arms can move. (2) The
+  `Zone::Stage` match arm (pool assembly + state/baton/exclude-self
+  filters + distinct-cost/types/filtered tail) extracted verbatim
+  (dedent-only) into private helper `resolve_stage_card_count`
+  (card_count.rs:352); arm is now a one-line call (card_count.rs:174).
+  No early returns in either moved block (arm value was the match
+  result). Span probe after: dispatcher 408→261 lines (under
+  threshold); helpers ~60/~95 lines. Suite: 6102 passed / 0 failed
+  (full run, private target dir). Remaining A12:
+  `evaluate_card_count_condition` (377), `get_count_for_condition`
+  (350).
+- **2026-12-15, Batch D102 (A12e: card-count evaluator split)**:
+  The two comparison-target blocks of `evaluate_card_count_condition`
+  (opponent-gap arm + seats-differ/self-gap arm, pre-move
+  card_count.rs:647-740) extracted verbatim — same indent — into new
+  private helper `evaluate_card_count_comparison_target(condition,
+  actual, count, target, location) -> Option<bool>`
+  (card_count.rs:750); dispatcher now calls it and returns on
+  `Some` (card_count.rs:648). Block returns map to `Some(...)`
+  (including the fail-closed `return false` in the own-seat match,
+  now `Some(false)`); `None` falls through to the plain threshold.
+  Span probe after: dispatcher 377→288 lines (under threshold).
+  Suite: 6102 passed / 0 failed (full run, private target dir).
+  Remaining A12: `get_count_for_condition` (350) — the last
+  >300-line evaluator.
+- **2026-12-15, Batch D103 (A12f: count-for-condition split)**:
+  The `comparison_type == "cost"` block of `get_count_for_condition`
+  (pre-move card_count.rs:1465-1578: preceding-moved cost,
+  revealed/no-location cost sum, max-cost self-comparison, fallback
+  cost sum) extracted verbatim (dedent-only) into new private helper
+  `count_for_cost_condition(condition, target) -> Option<u8>`
+  (card_count.rs:1664); dispatcher calls it and returns on `Some`
+  (card_count.rs:1465). First extraction dropped the block's outer
+  `comparison_type == Some("cost")` guard, so the helper intercepted
+  non-cost conditions — caught immediately by the full suite
+  (88 failures, w38); fixed by restoring the guard as the helper's
+  first statement (`!= cost -> None`), then green (w39). Lesson
+  recorded: an extracted guard block must carry its outer condition
+  into the helper or the call site. Span probe after:
+  `get_count_for_condition` 350→239 lines. All six A12 ledger
+  dispatchers are now under 300 (temporal 294, location 269, score
+  291, resolve_zone 261, evaluate_card_count 288,
+  get_count_for_condition 239); A12 complete. Suite: 6102 passed /
+  0 failed (full run, private target dir). Remaining: A11 T3
+  pockets (incremental), A8 E1 snapshot chain (planned migration).
+- **2026-12-15, Batch D104 (A8a: movement snapshot captured centrally)**:
+  Enqueue-site map for the E1 snapshot chain (`snapshot_movements`
+  readers: movement.rs:1091/1271/1291/1312, abilities/mod.rs:565-582
+  area-move snapshot getters): every engine enqueue goes through
+  `build_ability_queue_entry` (trigger.rs:220), whose three callers
+  each overwrote `entry.snapshot_movements = batch_movements.clone()`
+  after building (`enqueue_printed_ability`, `enqueue_gained_ability`,
+  `trigger_auto_ability_by_index_refs`); the builder itself
+  initialized the field empty. Migration: builder now captures
+  `self.batch_movements.clone()` directly (trigger.rs:291, same
+  central-capture pattern as `trigger_appeared_cards` at :287) and
+  the three post-build overwrites are deleted — values identical
+  (no movement mutation between build and overwrite at any site).
+  Suite: 6102 passed / 0 failed (full run, private target dir).
+  Remaining A8: reader-side fallback chain in
+  `resolve_moved_cards_source` (ctx → enqueue snapshot → global,
+  movement.rs:90+) and the other snapshot readers still consult the
+  global batch when the snapshot is absent/empty; llcg's entry
+  construction (llcg.rs:971, deprioritised with A7) still initializes
+  snapshot fields empty.
+- **2026-12-15, Batch D105 (A8b: pool snapshot terminal)**:
+  `preceding_moved_pool` (movement.rs:78) migrated to the explicit
+  snapshot path: `Some(ev)` enqueue snapshot is now terminal even
+  when empty (was: empty snapshot resurrected the global
+  `recently_moved_cards` batch). This removes the divergence
+  `resolve_moved_cards_source`'s new-movement path already refused
+  (its comment updated); `None` (no entry / no batch recorded —
+  fixture and manual setups) keeps the global fallback, and the ctx
+  leg is unchanged. Affected readers: the legacy
+  `resolve_moved_cards_source` path, `moved_card_pool` (card.rs:318),
+  card_count preceding-moved count (card_count.rs:2001). Suite:
+  6102 passed / 0 failed (full run, private target dir) — no fixture
+  depended on global resurrection against an empty snapshot.
+  Remaining A8: `moved_fact` still falls through to the global typed
+  batch when the snapshot is present but lacks the card (movement.rs
+  :48); other readers (revealed/position/energy snapshot legs) keep
+  their snapshot-or-live shape; A11 T3 pockets incremental.
+- **2026-12-15, Batch D106 (A8c: moved_fact snapshot terminal)**:
+  `moved_fact` (movement.rs:48) migrated to the explicit snapshot
+  path: when the current entry carries a typed snapshot
+  (`trigger_moved_typed` is `Some`), the lookup returns the snapshot
+  search result directly — `cid` absent yields `None` without
+  consulting the global typed batch (whose facts may describe a
+  later batch). The global fallback now only serves entries with no
+  typed snapshot recorded (fixture/manual setups), mirroring
+  `preceding_moved_pool` (D105). Callers (owner gate, typed-dest
+  filter, fixture allowances in `resolve_moved_cards_source`) already
+  handle `None` via locate/zone fallbacks. Suite: 6102 passed /
+  0 failed (full run, private target dir). Remaining A8: other
+  snapshot readers (revealed/position/energy legs in movement.rs)
+  keep snapshot-or-live shapes; A11 T3 pockets incremental.
+- **2026-12-15, Batch D107 (A8d: revealed-move snapshot terminal)**:
+  `evaluate_revealed_card_moved` verdict (movement.rs:1068) migrated
+  to the explicit snapshot path: when a current entry exists, its
+  `snapshot_movements` verdict is terminal (batch/turn legs ignored);
+  with no current entry (pre-enqueue scans) batch||turn applies as
+  before. Was: `snapshot || batch || turn` unconditionally, which
+  let live evidence from a possibly later batch satisfy the watcher
+  after enqueue. Mirrors D105/D106. Suite: 6102 passed / 0 failed
+  (full run, private target dir). Remaining A8: position-change
+  `in_current_batch` global leg (movement.rs:1153) and the energy
+  leg's snapshot-or-live triples (movement.rs:1277+) keep
+  snapshot-or-live shapes; A11 T3 pockets incremental.
+- **2026-12-15, Batch D108 (A8e: energy leg snapshot terminal)**:
+  All three snapshot-or-live triples in the `moves` energy leg
+  (movement.rs:1280+) migrated to terminal semantics gated on
+  `has_entry`: `energy_val` (snapshot_has vs live_has), `dest_ok`
+  (snapshot_dest_ok vs live_dest_ok), and `energy_player`
+  (snapshot_player.or(live_player) → snapshot only when an entry
+  exists). The pre-existing comment already stated the intended
+  semantics ("post-enqueue the durable snapshot does [govern]") —
+  the code now matches it. Live values still computed/logged as
+  before. Suite: 6102 passed / 0 failed (full run, private target
+  dir). Remaining A8: position-change `in_current_batch` global leg
+  (movement.rs:1153); A11 T3 pockets incremental.
+- **2026-12-15, Batch D109 (A8f: position-change batch leg terminal)**:
+  The `position_change` arm's `in_current_batch` membership closure
+  (movement.rs:1156) migrated to terminal semantics gated on
+  `entry_present`: with a current entry, membership is ctx
+  (`self.moved_cards`) or the entry trigger snapshot only — the
+  global `recently_moved_cards` leg no longer rescues a cid absent
+  from both (it could describe a later batch). With no current entry
+  (pre-enqueue scans) the global leg applies as before. The
+  `[POS_CHANGE_EVAL]` trace still logs the global batch for
+  diagnosis. Suite: 6102 passed / 0 failed (full run, private target
+  dir). Remaining A8: `resolve_moved_cards_source`'s own
+  source-leg/global references (movement.rs:146/183-191 M1d gate
+  typed-batch leg) and llcg entry construction (deprioritised);
+  A11 T3 pockets incremental.
+- **2026-12-15, Batch D110 (A8g: M1d gate typed-batch leg scoped)**:
+  The M1d gate in `resolve_moved_cards_source` (movement.rs:181+):
+  a pooled id with no turn-movement fact now passes via the live
+  typed-batch leg only when no snapshot was recorded
+  (`enq_snapshot.is_none()`); with a snapshot recorded, the snapshot
+  leg is the terminal evidence source (mirroring D105/D106). The
+  snapshot leg itself and the empty-turn-log fixture leg are
+  unchanged, as is the global-pool leg (`source_leg == "global"`
+  implies no snapshot by construction). Suite: 6102 passed /
+  0 failed (full run, private target dir). Remaining A8: llcg entry
+  construction only (deprioritised with A7); A11 T3 pockets
+  incremental.
+- **2026-12-15, Batch D111 (A11a: MainDeck bottom-placement cluster)**:
+  Enumeration (engine/src): `.cards.push(` 84 lines/26 files,
+  `.mods.` 466 lines/65 files. Smallest self-contained cluster found:
+  MainDeck bottom placement. MainDeck convention is index 0 = top
+  (zones.rs:832-835: push appends to the BOTTOM) but `MainDeck` had
+  no placement API, so all 12 bottom-placement sites used raw
+  `main_deck.cards.push(`. Added `MainDeck::add_to_bottom`
+  (zones.rs:880, next to `draw_bottom`) and migrated all 12 sites,
+  each verified bottom-intended in context: deck.rs reject-rotation
+  x3 (comments already say "return to deck bottom"), source.rs
+  search rejects x2, selection.rs keep-shuffle under-deck,
+  look.rs/phases.rs refresh/mulligan (pre-shuffle), utility.rs
+  `DeckBottom` arm, player.rs `refresh()` (comment: refreshed cards
+  go to bottom), determinization.rs deck fill x2. Zero
+  `main_deck.cards.push(` remain in engine/src; `transport.rs:41`
+  energy push deliberately NOT migrated (`EnergyZone::add_card`
+  would increment active count — that site places WAIT). Suite:
+  6102 passed / 0 failed (full run, private target dir). Remaining
+  A11: other `.cards.push(` clusters (energy_zone/energy_deck/
+  waitroom/hand raw pushes in handlers/phases/zones/bot), `.mods.`
+  pokes (466 lines/65 files in src).
+- **2026-12-15, Batch D112 (A11b: EnergyDeck cluster)**:
+  `EnergyDeck` was the remaining zone struct without an `add_card`
+  API (Hand/Waitroom/SuccessLiveCardZone/LiveCardZone all have one).
+  Added `EnergyDeck::add_card` (zones.rs:921, plain append — the deck
+  has no active/waited distinction; `draw` reads index 0 so appends
+  go to the bottom unread) and migrated all 13 raw
+  `energy_deck.cards.push(` sites in engine/src, each verified
+  append-intended in context: cost/handlers energy-condition payment
+  return, utility `EnergyDeck` placement arm, move/handlers
+  under-member fallback returns x4, turn/actions Q213 eviction /
+  duplicate-member / orphaned-under / resolution-cleanup recycling
+  x4, player.rs stage-leave under-card recycling, determinization
+  deck fill, web_server debug cheat. Zero `energy_deck.cards.push(`
+  remain in engine/src. Suite: 6102 passed / 0 failed (full run,
+  private target dir; first attempt w48 died on a full disk —
+  os error 112 writing the incremental query cache, cleared
+  `debug/incremental` (~5.7 GB), rerun w49 green). Remaining A11:
+  energy_zone/waitroom/hand/live-zone raw pushes (several are
+  deliberate WAIT/active placements where `add_card` semantics
+  differ — verify per site), `.mods.` pokes.
+- **2026-12-15, Batch D113 (A11c: Hand/Waitroom cluster)**:
+  Migrated all 13 non-llcg raw `hand.cards.push(` /
+  `waitroom.cards.push(` sites in engine/src to the existing
+  `Hand::add_card` / `Waitroom::add_card` (both plain appends, no
+  active/waited semantics in either zone; each site verified
+  append-intended in context): determinization hand fill x2 +
+  waitroom fill, phases stage-replace/discard-to-waitroom x2,
+  look chosen-to-hand, live resolution fail-to-waitroom,
+  player.rs stage-leave recycling + `add_card_to_hand` now delegating
+  to `hand.add_card`, match_runner scenario hand seed,
+  turn/actions replaced-to-hand + orphaned-under-to-waitroom,
+  pimc hand rebuild. Zero hand/waitroom raw pushes remain outside
+  llcg (3 sites, deprioritised with A7). Suite: 6102 passed /
+  0 failed (full run, private target dir). Remaining A11:
+  energy_zone/live_zone/success_zone raw pushes (WAIT/active
+  semantics differ per site — e.g. transport.rs drain places WAIT
+  deliberately), `.mods.` pokes (466 lines/65 files in src).
+- **2026-12-15, Batch D114 (A11d: SuccessLiveCardZone cluster)**:
+  Enumeration of energy/live/success raw pushes (18 sites):
+  energy_zone x5, live_card_zone x5 (incl. llcg), success x8
+  (incl. llcg). SuccessLiveCardZone::add_card is a plain append with
+  no active/waited semantics, so its cluster migrated cleanly: all 7
+  non-llcg `success_live_card_zone.cards.push(` sites →
+  `add_card(` (utility placement arm, web_server debug cheats x2,
+  turn/actions success replacement, live resolution success
+  placements x2, determinization fill), each verified append in
+  context. Deliberately NOT migrated, per-site semantics differ:
+  energy_zone pushes (transport.rs places WAIT deliberately —
+  `EnergyZone::add_card` would start the card ACTIVE and increment
+  the count; energy.rs placement manages active boundary manually;
+  utility generic placement appends past the active boundary;
+  determinization fill is followed by `set_active_count(view)`) and
+  live_card_zone pushes (`LiveCardZone::add_card` returns Result and
+  phases.rs:1518 would borrow-conflict with `active_player_mut`).
+  Suite: 6102 passed / 0 failed (full run, private target dir).
+  Remaining A11: energy_zone (5) + live_card_zone (4 non-llcg) raw
+  pushes with per-site semantics decisions, `.mods.` pokes.
+- **2026-12-15, Batch D115 (A11e: LiveCardZone cluster)**:
+  `LiveCardZone::add_card` simplified to a plain append
+  (zones.rs:569): its `can_place_card` validation is unconditionally
+  true (Rule 8.2 — any hand card may be set), so the
+  db-taking `Result` form only ever pushed and every caller already
+  discarded the `Ok` (`let _ =`). Signature is now
+  `add_card(card_id)` returning `()` like SuccessLiveCardZone;
+  `can_place_card` kept as the query API. Updated the 3 existing bot
+  callers (v8_live x2, live_solver x1) and migrated all 4 non-llcg
+  raw `live_card_zone.cards.push(` sites, each verified append in
+  context: utility generic placement arm, web_server debug cheat,
+  phases live-set confirmation (borrow conflict gone with the db
+  param), determinization live-zone fill. Zero live-zone raw pushes
+  remain outside llcg (1 site, deprioritised). Suite: 6102 passed /
+  0 failed (full run, private target dir). Remaining A11:
+  energy_zone raw pushes (5) with per-site WAIT/active decisions,
+  `.mods.` pokes (466 lines/65 files in src).
+- **2026-12-15, Batch D116 (A11f: EnergyZone cluster + active-placement fix)**:
+  Added `EnergyZone::add_card_wait` (zones.rs:713: append past the
+  active boundary, count untouched — the named form of the raw push)
+  and migrated all 5 `energy_zone.cards.push(` sites, each verified
+  in context: transport.rs drain (WAIT explicit + `set_orientation`
+  wait), energy.rs canonical wait placement (comment already said
+  "don't increment"), utility generic placement arm (append =
+  waited; the active accounting for generic moves lives in
+  `finalize_card_movement`'s separate `active_energy_count += len`,
+  so the arm must stay append-only or it would double-count),
+  determinization fill (followed by `set_active_count(view)`).
+  Analysis finding (user-prompted): `execute_energy_placement`'s
+  ACTIVE branch used push+`add_active(1)`, which corrupts the
+  positional active prefix when waited cards exist (promotes the
+  first waited card instead of the placed one) — the exact failure
+  `push_active` (zones.rs:761, used by `draw_energy`) documents.
+  Active branch now uses `push_active` (insert at boundary);
+  wait branch stays `add_card_wait`. NOT changed, recorded as
+  finding: `finalize_card_movement` (move/mod.rs:802-816) still
+  appends via the utility arm then increments the count — same
+  positional quirk, acknowledged in its own comment (PL!-bp5-005);
+  fixing it requires changing placement arm + finalize increment
+  together (push_active there, drop the `+= len`), a separate
+  behavior change. Suite: 6102 passed / 0 failed (full run, private
+  target dir). Remaining A11: `.mods.` pokes (466 lines/65 files in
+  src); energy_zone raw pushes now zero in engine/src.
+- **2026-12-15, Batch D117 (A11g: last-event tracking fields)**:
+  Enumeration of `.mods.` in engine/src: 466 lines total, only 59
+  write-like (assignment/compound/mutating-call) across 11 files —
+  the rest are reads and existing `GameModifiers` helper calls.
+  Smallest self-contained cluster migrated: the two dedupe-tracked
+  fields. Added `GameModifiers::record_opp_cause_fired(key) -> bool`
+  (contains+push, returns newly-recorded), `clear_opp_cause_fired`,
+  `record_under_move_host` (deduped push), and
+  `clear_under_move_hosts` (game_modifiers.rs:447+ "LAST-EVENT
+  TRACKING" section). Migrated: trigger.rs watcher dedupe
+  (contains+push → `!record_opp_cause_fired(ekey)` continue),
+  transport.rs host recording loop, and both clears
+  (game_state/mod.rs `clear_effect_tracking`, modifiers.rs turn
+  reset). Field reads (resource.rs clone) unchanged. Zero direct
+  writes to either field remain outside game_modifiers.rs. Suite:
+  6102 passed / 0 failed (full run, private target dir). Remaining
+  A11 `.mods.` writes: last_cost_discard_count/last_cost_moved_card_ids
+  (move/handlers.rs x2, paired with last_cost_energy_count reset in
+  clear_effect_tracking), last_surplus_loss_count (resource.rs x1),
+  heart_color_multiplier clear/remove (abilities/effects.rs x2),
+  score bonus += (score.rs live_total helper x2), llcg removes x2
+  (deprioritised), plus >4-write files (mod.rs x4 counted in probe
+  tail, modifiers.rs internals).
+- **2026-12-15, Batch D118 (A11h: last_cost_* cluster)**:
+  Added `GameModifiers` helpers in the LAST-EVENT TRACKING section:
+  `record_last_cost_discards(cards)` (count+ids set together, so the
+  pair cannot disagree — replaces the paired assignments at
+  move/handlers.rs cost-discard recording and choice/payment.rs x2
+  hand-payment completions), `add_last_cost_discards(cards)`
+  (accumulating discard recording in payment.rs), `add_last_cost_energy`
+  (payment.rs energy payment), and `clear_last_cost_tracking`
+  (all three fields; replaces the three reset lines in
+  `clear_effect_tracking`, game_state/mod.rs). Saturating
+  `u8::try_from` conversion matches `CountCast::u8_count` semantics
+  without a new import. Reads unchanged (dynamic_count, deck,
+  resource, score, display). Zero direct writes to the three fields
+  remain outside game_modifiers.rs (grep-verified). Suite: 6102
+  passed / 0 failed (full run, private target dir). Remaining A11
+  `.mods.` writes: last_surplus_loss_count (resource.rs x1),
+  heart_color_multiplier clear/remove (abilities/effects.rs x2),
+  score bonus += (score.rs live_total helper x2), llcg removes x2
+  (deprioritised), plus >4-write files (mod.rs tail, modifiers.rs
+  internals).
+- **2026-12-15, Batch D119 (A11i: heart-colour multiplier + surplus loss)**:
+  Two small clusters migrated together (both are single-field
+  lifecycles in the LAST-EVENT TRACKING section). Heart-colour
+  multiplier: added `set_heart_color_multiplier` /
+  `remove_heart_color_multiplier` / `clear_heart_color_multipliers`
+  on `GameModifiers`; migrated heart.rs transform insert,
+  abilities/effects.rs live-end clear and `set_heart_type` revert
+  remove (sibling arm already used the `clear_blade_type_modifier`
+  helper pattern). The `clear_all_for_card` internal remove stays
+  (owner struct method). Surplus loss: added
+  `set_last_surplus_loss_count`; migrated the single write at
+  resource.rs surplus-gain zeroing (reads in card_count delta arms
+  unchanged). Zero external writes to either field remain
+  (grep-verified). Suite: 6102 passed / 0 failed (full run, private
+  target dir). Remaining A11 `.mods.` writes: score bonus +=
+  (score.rs live_total helper x2), llcg removes x2 (deprioritised),
+  plus >4-write files (mod.rs tail, modifiers.rs internals).
+- **2026-12-15, Batch D120 (A11j: constant score bonus fields)**:
+  Added `GameModifiers::set_constant_total_score_bonuses(p1, p2)` and
+  `add_constant_total_score_bonus(is_p1, delta)` (SCORE section,
+  saturating — matching the success-zone constant path; the
+  live_total helper previously used plain `+=`, saturating differs
+  only beyond i16 range which bonus accumulation cannot reach).
+  Migrated all 6 writes to `p1_/p2_constant_total_score_bonus`:
+  score.rs live_total helper clamped-delta application (if/else →
+  one helper call), modifiers.rs `recalculate_constants` pair
+  assignment, and success-zone constant saturating adds. Zero
+  external writes to either field remain (grep-verified). Suite:
+  6102 passed / 0 failed (full run, private target dir). Remaining
+  A11 `.mods.` writes: llcg removes x2 (deprioritised), plus
+  >4-write files (mod.rs tail, modifiers.rs internals — largely the
+  modifiers' own recompute internals).
+- **2026-12-16, Batch D121 (PERF-1: engine micro-wins + test harness)**:
+  Three-audit sweep (engine hot paths / Python pipeline / test-build
+  workflow) executed in oracle-gated batches. Engine: PIMC's six
+  per-candidate determinization clones (main CRN ×2 seq/par, race,
+  live CRN ×2, mulligan) now use `take_pooled_raw` + `recycle_sim`
+  (exact `clone_from` semantics, allocation reuse; the raw-clone
+  sites D37's pooling claim had missed). `deduplicate_main_actions`
+  (both key arms) and both empty-slot dedups: fresh `HashSet` per DAG
+  expansion → inline `SmallVec` linear scan (≤48 actions). Two raw
+  `env_flag` reads in live_game (`V15_TRACE_SET`, `V15_NO_LIVE`) →
+  `env_once!`. `qualifying_name_set` hoisted out of the per-card loop
+  in select_card.rs (new `qualifying_constituent_names_with_set`;
+  set is a pure function of (DB, groups)). Removed now-unused
+  `CountCast` import in move/handlers.rs (warning). Test harness:
+  4 MB `cards.json` `include_str!` cfg-gated to non-`compact_card_data`
+  (default build decodes the embedded blob and never read it); four
+  eager trace labels gated on `trace.live()` (`ref_of` zone scans no
+  longer run on normal runs); `select_via_generated` multi-index
+  rejection hoisted before action generation (identical fallback).
+  Deliberately NOT done, with reasons: always-on ABILITY_DEBUG
+  (documented assertion substrate, helpers/mod.rs:287 — a previous
+  quiet switch was removed as a trap); skipping single-index action
+  generation in `select_indices` (it is the indices-validation path,
+  not waste); `qualifying_name_set` pointer-keyed memoization
+  (address-reuse staleness risk). Suite: 6102 passed / 0 failed
+  (full runs w59+w60, private target dir; compile 116s→31s warm).
+- **2026-12-16, Batch D122 (PERF-2: Python pipeline)**:
+  `test_registry_coverage.py`: corpus load + `parse_ability` results
+  cached across tests, `sorted_handlers()` hoisted, already-triggered
+  handlers skipped (set-monotone, verdict-identical), early exit at
+  full coverage. Measured 7.23s → 2.35s (3.1x, stashed-baseline A/B),
+  5 passed. `test_inventory.py`: `@covers`/`@covers trigger=` lines
+  precomputed once per file (was 2 full-text regex scans per
+  ability×file pair); unicode-unescaped text cached lazily per file;
+  `card_base`/`card_set` lru_cached; `_word_re` compiled-pattern
+  cache replaces per-(name,body) recompilation; `split_rust_fns`
+  lru_cached by (text, tests_only) (all callers read-only) with
+  O(log n) bisect newline offsets replacing per-fn `text.count`;
+  `_strip_rust_strings` lru_cached (8192); five ratchet counters
+  share one `_test_file_texts()` pass instead of five rglob+re-reads.
+  Measured `--check` 68.21s → 33.64s (2.0x); oracle identical —
+  only the pre-existing idx909 trigger-path ratchet failure
+  (`PL!N-bp3-027`, red on clean HEAD) before and after.
+- **2026-12-16, Batch D123 (PERF-3: write-if-changed chain + CI dedup +
+  comment fix-ups)**: Generated-output writers now byte-compare and
+  skip identical writes, preserving mtimes so cargo does not rebuild
+  through unchanged artifacts: `compile_abilities.atomic_write_bytes`
+  (early return; atomic temp+rename kept for changed content),
+  `build_lib.write_bytes_if_changed` (new; used by compile_cards for
+  cards.bin/cards.bin.z/cards_gen.rs, by the manifest writer, and
+  mirrored inline in both decoder generators and
+  `tools/bake_deck_cards.py`). Manifest hashes come from memory when
+  the caller supplies them in `extra` (compile_cards now passes
+  blob/compressed hashes; both were previously re-read from disk,
+  for compile_abilities after being overwritten anyway). Verified:
+  full chain run on a synced tree left every generated file
+  byte-identical with mtimes preserved (sole exception:
+  `generation_manifest.json` — the two compilers alternate ownership
+  of that single slot mid-chain and rewrite it back to identical
+  bytes; merging per-compiler outputs is a schema change, deferred).
+  `build.rs` mtime warnings for abilities_gen.rs/abilities.bin.z are
+  now gated on the manifest input-digest witness (write-if-changed
+  preservation made them false-positive); the digest hard-error path
+  is unchanged. `rank_trigger_gaps.py` reads `TEST_INVENTORY.json`
+  (fields re-derived for older schemas) instead of rebuilding the
+  inventory: 1.8s, output = the single known idx909 gap.
+  `refresh.py` default flow passes `regenerated=True` to `check()`,
+  skipping the parser round-trip and inventory-freshness re-runs
+  whose inputs were just produced in-process (~35s saved per default
+  run; standalone `--check` unchanged). `bake_deck_cards.py` gained
+  `--engine-only` (CI engine job writes no platform files; verified
+  all seven platforms/*/decks_baked.rs mtimes untouched, DS included)
+  — its engine outputs regenerated with new content (1267-deck table
+  was stale vs the harvested decks; legitimate catch-up). CI
+  (`engine-tests.yml`): oracle step executes only
+  `bytecode_deep_matches_json_path` (compile remains the rot guard),
+  perf-audit env folded into the main gate (Drop-only audit; was a
+  third full execution), duplicate wire-contract/semantic steps
+  removed (`refresh.py --check` remains the single gate), `docs/**`
+  trigger narrowed to the two generated docs, actions/cache replaced
+  by Swatinem/rust-cache (rustc-version-keyed, prunes incremental).
+  `coverage.yml`: redundant second compile_abilities run removed
+  (extract already subprocesses it); generate-then-check inventory
+  retained per its documented ratchet rationale. Stale comments
+  fixed: filter.rs SipHash (get_card is a dense Vec index), start.bat
+  `C:\rust_targets` → `%TEMP%\rabuka_target` (AGENTS.md: C:\ denies
+  rustc temp-archive deletion), Cargo.toml lib-size comment
+  (162 files/5.29MB → 226 files/7.88MB, re-measured 2026-12-16), and
+  PERF_ENGINE_COMBINED.md errata (lto WAS landed same-day; fast_alloc
+  since demoted OFF/default-broken-MT per Cargo.toml:167-181).
+  `rollout.rs`: fair determinizations precomputed once per seed and
+  cloned per candidate in all three pricing loops (identical seeded
+  samples; per-iteration reseeds preserved). Verification: full
+  default `refresh.py --no-images` run 51.5s (all PASS except the
+  pre-existing card-art parity on missing local downloads);
+  `unique_abilities` canonical hash identical before/after regen;
+  both workflow YAMLs parse; suite 6102 passed / 0 failed (w63).
+  NOT done from the audits, recorded honestly: undo-journal search
+  state (multi-week, ~1.3-1.8x ceiling), recalculate_constants
+  cost-pass/guard micros (~4% ceiling), PublicObservation printed-
+  feature caching, movement-condition nested scans, locate_card seat
+  threading, run_all crate split, E0786 -j1/-j2 root cause, parser
+  pattern precompiles (~0.5-1s), manifest per-compiler merge, and
+  the D116 finalize_card_movement active-placement quirk.
+- **2026-12-16, Batch D124 (PERF-4: locate_card seat threading)**:
+  `ability_activation_gate_holds` (gates.rs) split into a locating
+  wrapper + `gate_holds_with_subject` core +
+  `ability_activation_gate_holds_for_player` for callers that already
+  know the subject's owner. Both action-generation call sites in
+  game_setup.rs (stage activations, discard activations) walk the
+  ACTIVE player's own stage slots / waitroom, so they now thread
+  `Some(active_player)` instead of paying a `locate_card` scan (worst
+  case both players' full zone lists, P2 subjects scanning all of P1
+  first) per gated ability per generation pass. The wrapper locates
+  only when an activation gate actually exists (ungated abilities
+  skip the scan entirely — previously the locate sat after the
+  early returns too, so the saving is the gated-ability scan).
+  Other locate_card callers audited and left alone with reasons:
+  `resolve_self_player`/`resolve_master_id` fallbacks (zone order
+  must be preserved exactly in duplicate-id states), dynamic_count
+  success-pile arm, utility placement/removal, movement fallbacks,
+  modifiers moved_fact/limbo paths — none has a caller-known seat.
+  Suite: 6102 passed / 0 failed (full run w64, private target dir).
+- **2026-12-16, Batch D125 (PERF-5: recalculate_constants hand-id scratch)**:
+  The commit path's hand-constant id collection allocated a fresh Vec
+  every pass; it now ping-pongs `scratch_constant_hand_ids` exactly
+  like the stage entries (`collect_constant_hand_effect_ids_into` /
+  `collect_constant_ids_for_into` in trigger.rs; allocating wrappers
+  kept for the standalone cost-modifiers entry). Two audit-suggested
+  recalc micros were analysed and REJECTED with reasons: (1) filtering
+  cost-relevant effects during the main loop — the cost pass
+  deliberately evaluates `effect.condition` under
+  `skip_phase_gate=true` with its own owner-resolved ctx, so
+  main-loop `cond_met` filtering would change which cost effects
+  apply; (2) guarding stage collect with `CARD_FLAG_CONSTANT` — the
+  flag is exact-text (`triggers == "常時"`, data.rs index pass) while
+  the collect predicate is parse-based (`has_trigger(Constant)`), so
+  multi-trigger cards (e.g. `常時、ライブ開始時`) would be skipped;
+  widening the flag is possible (`has_constant_ability` currently has
+  no engine callers) but the saving is a few peeks per card on a
+  board where most members carry constants — not worth the semantic
+  widening this turn. Suite: 6102 passed / 0 failed (full run w65,
+  private target dir).
+- **2026-12-16, Batch D126 (PERF-6: movement-condition single-pass)**:
+  `resolve_moved_cards_source` (condition/movement.rs) rescanned the
+  whole `turn_movements` log once per pooled event card and allocated
+  a SmallVec of that card's events per id (O(event_cards ×
+  turn_movements) + an alloc per id, on the trigger-prefilter path).
+  Replaced with one pass aggregating both consumers: `from_tm`
+  (lenient `empty_src_ok=true` match; event order and duplicates
+  preserved) and a per-card strict (`empty_src_ok=false`) any-match
+  verdict in a small linear table. Pooled ids with no turn-log event
+  record no verdict and fall into the unchanged M1d gate (A8/D110
+  snapshot-terminal scoping verbatim). Verdict-identical by
+  construction: `any` over a card's events is the OR the single pass
+  accumulates; empty-`tm` ≡ no recorded verdict. Suite: 6102 passed
+  / 0 failed (full run w66, private target dir).
+- **2026-12-16, Batch D127 (PERF-7: observation fold sharing)**:
+  `PublicObservation::from_state` computed the same folds repeatedly:
+  `heart_pool_inner` twice (math + damage blocks, identical args),
+  and `flip_stats` four times in total (math direct, math's
+  `expected_flip_units`, and once inside each pool fold), plus
+  `blade_unit_densities` twice. Now: one shared `pool_board` computed
+  in `from_state` and threaded into both feature blocks, and
+  `strategy_v4::expected_flip_units_with_blades` lets the math block
+  reuse its own `flip_stats` blade count (`expected_flip_units`
+  delegates to it, other callers unchanged). All folds are pure reads
+  over immutable state, so features are bit-identical. Printed-feature
+  caching per card_id was NOT done: the ability-feature aggregation
+  mixes printed data with runtime state (invalidations, queue
+  membership), so a per-card cache would need invalidation plumbing
+  the saving does not justify yet. Suite: 6102 passed / 0 failed
+  (full run w67, private target dir).
+- **2026-12-16, Batch D128 (PERF-8: parser pattern precompiles)**:
+  (1) `ActionRule`/`EffectPattern` extract patterns precompiled once
+  in `__post_init__` (`_compile_extract`); `_apply_rule_fields` searches
+  the compiled cache (string fallback retained). `rule.extract` has no
+  post-construction mutation sites (grep-verified across
+  ability_extraction). (2) `walk_dict_tree` validates hooks and
+  resolves them once in the wrapper; the recursive inner walk carries
+  them positionally — the original `list_keys` asymmetry between the
+  list-branch recursion (forwarded) and the child recursion (dropped)
+  is preserved verbatim and commented. (3) Finite dynamic patterns
+  cached: typed-group phrase regex in parser_defaults
+  (`_typed_group_phrase_re`) and result-marker regexes in
+  parser_cascade_result (`_result_marker_re`, 3 markers × 2 suffixes).
+  Zero-diff proof: full extract regen before/after — `unique_abilities`
+  canonical sha256 identical, whole-file diff vs pre-edit corpus shows
+  NO non-stamp differences (only `generated_at` moved; `input_hash`
+  unchanged), and every generated binary/source (abilities.bin[.z],
+  abilities_gen.rs ×2, bytecode_data.c ×2, both decoder gens,
+  cards.bin[.z], cards_gen.rs) byte-identical with mtimes preserved
+  (manifest moved only via the abilities.json stamp hash). Timing:
+  extract 4.07s baseline vs 4.44/4.33s after — within run-to-run noise
+  on this machine (subprocess spawns dominate the tail); no speedup
+  claimed, the win is removing per-call compile/cache-lookup and
+  per-node hook validation from the dispatch/walk hot paths. Suite:
+  6102 passed / 0 failed (full run w68, private target dir).
+- **2026-12-16, Batch D129 (finalize_card_movement active-placement fix,
+  behaviour change — closes the D116 finding)**: The utility placement
+  arm always appends energy placements waited (`add_card_wait`), and
+  `finalize_card_movement`'s active branch then bumped
+  `active_energy_count` by the moved count — promoting previously
+  WAITED cards into the active prefix instead of the placed ones
+  whenever waited energy existed (positional convention zones.rs:661).
+  Fix is finalize-local (the arm has no state_change parameter to
+  thread): placed ids are located in the zone and promoted across the
+  boundary via the zone's own `set_indices_active`; a placed id absent
+  from the zone (refused placement) promotes nothing and no longer
+  inflates the count. Corpus case PL!-bp5-005-P/R (Rin) covered by a
+  new behavioural pin
+  (`rin_active_placement_promotes_placed_card_not_waited`, distinct
+  energy copies): proven discriminating by temporarily reverting the
+  hunk (pre-fix: placed card 3071 absent from prefix
+  [3076..3079, 7×7]; post-fix: prefix ends with the placed card,
+  count 11 = 20 − 10 debut cost + 1). Note: with duplicate energy ids
+  (same copy id staged repeatedly) positional identity is inherently
+  ambiguous — `position()` takes the first occurrence; physical copy
+  ids are distinct in real games. Suite: 6103 passed / 0 failed (full
+  run w70, private target dir; w69 also green with the fix).
+- **2026-12-16, Batch D130 (manifest per-compiler merge)**:
+  `generation_manifest.json` was a single slot: top level described
+  whichever of compile_cards/compile_abilities ran last, so a
+  compile_cards-only run left build.rs's abilities.json digest check
+  reading a cards.json hash as staleness (panic path), and provenance
+  zlib stamps depended on run order. `write_generation_manifest`
+  (build_lib.py) now also records/merges per-compiler sections under
+  `compilers.abilities` / `compilers.cards` (each writer carries the
+  other's section forward untouched; legacy single-slot manifests
+  seed their writer's section from top-level fields on migration;
+  first-ever builds seed their own). Top level intentionally remains
+  last-writer-wins with unchanged key order — every existing reader
+  keeps its exact semantics: build.rs substring digest (now finds the
+  abilities hash in `compilers.abilities` regardless of run order),
+  engine_c_wip verify_artifacts.py first-`"sha256"` match,
+  test_artifacts_consistent.c `c_artifacts` block (still preserved).
+  `refresh.py` provenance now prefers `compilers.cards.output.zlib`.
+  Verified: alternating the two compilers preserves the other
+  section byte-identically (cards output sha a4440455… stable across
+  an abilities run); full suite green in the cards-last state
+  (6103 passed, w71 — the pre-merge panic state); full default
+  `refresh.py --no-images` run: provenance PASS ("3008 cards ->
+  95603b, matches cards.json exactly"), corpus canonical sha
+  identical before/after, all gates PASS except pre-existing
+  card-art parity; suite green post-refresh (w72).
+  `docs/ADDING_AN_EXPANSION.md` single-slot paragraphs updated.
+- **2026-12-16, Batch D131 (idx909 trigger-path gap closed)**:
+  PL!N-bp3-027-L La Bella Patria (ライブ成功時: surplus heart04 ≥1 +
+  虹ヶ咲 member on stage → place 1 energy waited from energy deck) was
+  the sole current-list trigger-path violation — referenced but read
+  as never-dispatched. Root cause was evidence-shaped, not behavioural:
+  `bella_positive_surplus_heart04_ability_fires` already drove the
+  real dispatch (Emma Verde surplus heart04, energy deck −1 asserted)
+  via a blind `pass()`×8 loop whose body contains none of the
+  inventory's ライブ成功時 tokens. The test now drives explicitly —
+  `advance_to_phase(Phase::LiveVictoryDetermination)` then `pass()`
+  (the sibling real-live idiom; determination itself is too early,
+  the ability resolves as the live closes) — assertions unchanged.
+  (`--update-trigger-baseline` rewritten as a no-op: the baseline was
+  already `{}` — idx909 was a current-list violation, never a
+  grandfathered entry.) Docs regenerated (trigger-driven
+  1142→1143/1143, gap list empty).
+  Verification: suite 6103 passed (w73 after the test edit, w74
+  final); `test_inventory.py --check` exit 0 with empty stderr
+  (previously the lone idx909 FAIL since before D121).
+- **2026-12-16, Batch D132 (E0786 root-cause probe + jobs cap)**:
+  Measured on this machine (7.3 GB RAM, 12 logical cores, ~2.5 GB
+  resident desktop apps + 1.5 GB memory compression): a single cold
+  `cargo test --test run_all` at default jobs succeeded — 12 rustc
+  processes peaked at only 683 MB total during the dep phase, while
+  the one big crate (lib/test) peaked at 1,894 MB. TWO simultaneous
+  cold builds in separate target dirs also both succeeded (6103
+  passed each): concurrent rustc working-set peak 2,576 MB (24
+  processes, 1,165 MB in dep phase). E0786 was therefore NOT
+  reproduced under controlled conditions today. The sharper measured
+  cliff is disk: free space fell to 0.94 GB with two probe target
+  dirs alive (main dir alone is 7.18 GB incl. 2.03 GB incremental) —
+  matching the D112 os-error-112 incident and the historical
+  pattern (D14 shared-dir races, separately fixed by private target
+  dirs; D23/D26 E0786 under concurrent cold builds at default jobs).
+  Mitigation encoded (was per-session folklore, lost each time):
+  `engine/.cargo/config.toml` now caps `build.jobs = 4` with the
+  derivation in-comment (1.9 GB big-crate peak + 3×~0.3 GB deps ≈
+  2.8 GB worst-case per build); CI overrides via job-level
+  `CARGO_BUILD_JOBS=8` (env beats config). Disk hygiene: keep >3 GB
+  free on C:; clear `debug/incremental` when tight. Probe target
+  dirs deleted after measurement (free space restored to 7.25 GB).
+- **2026-12-16, Batch D133 (observation peek + speed baselines)**:
+  `card_ability_features` iterated `resolved_abilities()` — an Arc
+  clone (atomic RMW on the shared decode slot) per ability per card
+  per observation — for a purely read-only computation. Now
+  peek-borrowed via the existing `resolve_ability!` macro (fallback
+  owned Arc only on undecoded slots), and the six per-kind
+  invalidation probes (linear scans) hoisted to once per card
+  instead of up to 7 per ability. Assessed and rejected: VecDeque
+  for `action_history` (~500 B memmove/action at cap 64 — churn not
+  worth ~0.1%); gating bot_arena's per-action history (it is the
+  exact-replay recipe the conservation gate depends on); dual
+  `total_blades` calls (3-slot scans, trivial). Current speed
+  baselines (single 20 s runs, jobs=1, aqours_cup seed 1, release,
+  NOT interleaved A/B — treat as snapshots, documented drift is
+  ±12%): random 1062.7 gps / 178,548 aps; v8 22.7 gps / 2,587 aps
+  (Oct documented: 1365.6 / 23.1 gps — game length has since grown
+  118→168 actions/game for random, so aps is the comparable figure;
+  v8 within noise). Suite: 6103 passed / 0 failed (full run w75,
+  private target dir, jobs cap from D132 active).
+- **2026-12-16, Batch D134 (undo-journal equivalence harness, EnergyZone)**:
+  First slice of the multi-week undo-journal item, scoped to prove the
+  mechanics before any search path depends on them:
+  `EnergyZoneUndo` (bot/solver/journal.rs) — a checkpoint stack for one
+  bounded zone (MAX_ENERGY_CARDS=12; snapshot is an inline-SmallVec
+  clone, zero heap). Mark semantics fit sibling-branch search:
+  `rollback_to(mark)` restores and truncates above the mark but KEEPS
+  it valid for repeated sibling rollbacks; `undo()` pops one;
+  out-of-range marks fail without changing the zone. Harness
+  (`unit_tests/journal_equivalence_tests.rs`, 3 tests): a 4000-step
+  deterministic random walk over every EnergyZone mutator (push
+  waited/active, pay, positional set-indices both ways, remove_at,
+  activate_all, count nudges) interleaved with checkpoint/rollback/
+  undo/bogus-mark ops, asserting exact zone equality (cards + active
+  count) against mirror snapshots after every rollback; sibling-branch
+  repeated rollback to one retained mark; and a GameState-level
+  apply/rollback proving only the target zone changes. NOT wired into
+  search yet — remaining for production: other zones' vec ops, stage/
+  under stacks, orientation+mods map entries (old-or-absent), queue/
+  choice state, movement-log truncation, activating/master state, RNG
+  stream, each with the same equivalence proof; ceiling ~1.3–1.8×.
+  Suite: 6106 passed / 0 failed (full run w76, private target dir).
+- **2026-12-16, Batch D135 (undo journal extended to Hand)**:
+  `EnergyZoneUndo` generalised into the shared snapshot core
+  `ZoneUndo<T: Clone>` (bot/solver/journal.rs; `EnergyZoneUndo`
+  remains as a type alias, D134 API/tests unchanged), with
+  `HandUndo = ZoneUndo<Hand>` added. Hand differs from EnergyZone in
+  snapshot cost only: inline ≤7 cards, heap beyond — still trivial
+  next to a whole-GameState clone. Harness extended
+  (journal_equivalence_tests.rs): 4000-step random walk over Hand
+  mutators mixing the API (`add_card`/`remove_card`) with the direct
+  field writes real engine code performs (push/remove/insert/retain/
+  swap/reverse/clear), asserting exact restoration after every
+  rollback/undo and bogus-mark refusal; plus a GameState-level
+  test that rollback restores only the hand (opponent hand, own
+  energy zone and turn counter untouched). Still not wired into
+  search paths; remaining areas as listed in D134. Suite: 6108
+  passed / 0 failed (full run w77, private target dir).
+- **2026-12-16, Batch D136 (undo journal extended to Waitroom + RNG
+  contract)**: `WaitroomUndo = ZoneUndo<Waitroom>` added (inline ≤30
+  cards). Harness: 4000-step random walk over the real Waitroom
+  surface — `add_card` (incl. duplicate copies), `take_all`,
+  `remove_card` retain-all, `shuffle`, direct field writes
+  (push/remove/retain/swap/reverse/clear) — exact restoration
+  asserted after every rollback/undo; GameState-level isolation test
+  (opponent waitroom + own hand untouched). RNG-STREAM CONTRACT
+  pinned by a dedicated test: rollback restores shuffle ORDER but
+  does NOT rewind the thread-local RNG stream (`Waitroom::shuffle`
+  consumes it; post-rollback draws differ from baseline), while
+  caller-side `rng::checkpoint`/`restore` (the existing RngGuard
+  pattern) rewinds it exactly — documented in journal.rs module doc
+  so future search wiring combines the two deliberately. Suite:
+  6111 passed / 0 failed (full run w78, private target dir).
+- **2026-12-16, Batch D137 (undo journal extended to both decks)**:
+  `MainDeckUndo` (inline ≤64) and `EnergyDeckUndo` (inline ≤20)
+  added as `ZoneUndo` aliases (bot/solver/journal.rs). Harness:
+  4000-step random walks per deck over the real surfaces — MainDeck:
+  draw/draw_bottom/draw_multiple/add_to_bottom/shuffle + direct
+  top/mid inserts, removals, retain, swaps (the determinization
+  mutation shapes); EnergyDeck: draw/add_card (incl. duplicates) +
+  direct writes — exact restoration asserted after every rollback.
+  GameState-level test: draw+shuffle+return inside a branch rolls
+  back to the exact deck order with opponent deck and own hand
+  untouched. Journal now covers EnergyZone/Hand/Waitroom/MainDeck/
+  EnergyDeck; still unwired into search, remaining areas as listed
+  in D134/D136. Suite: 6114 passed / 0 failed (full run w79,
+  private target dir).
+- **2026-12-16, Batch D138 (undo journal extended to the live pair)**:
+  `LiveCardZoneUndo` (cards ≤3 inline + `face_up` bool — snapshot
+  clone covers the flag, and the harness asserts it by name) and
+  `SuccessLiveCardZoneUndo` (≤3 inline) added as `ZoneUndo` aliases.
+  Harness: 4000-step random walks per zone over the real surfaces —
+  LiveCardZone: add_card/clear() API + direct writes incl. face_up
+  flips; SuccessLiveCardZone: add_card + direct writes (duplicates
+  exercised in both) — exact restoration (cards, and face_up for the
+  live zone) after every rollback. GameState-level test: branch
+  clear+add+face_up=true rolls back to the exact zone with opponent
+  live zone and own success zone untouched. Journal now covers
+  EnergyZone/Hand/Waitroom/MainDeck/EnergyDeck/LiveCardZone/
+  SuccessLiveCardZone; remaining per D134/D136 (under-card stacks,
+  stage, mods maps, queue/choice, movement logs, activating/master,
+  RNG wiring into search). Suite: 6117 passed / 0 failed (full run
+  w80, private target dir).
+- **2026-12-16, Batch D139 (undo journal extended to ExclusionZone + Stage)**:
+  `ExclusionZoneUndo` (≤10 inline) and `StageUndo` added as `ZoneUndo`
+  aliases. Stage snapshots cover all three fields together — slots,
+  under-card stacks, and pending-duplicate members (the D129-class
+  positional state plus the duplicate-member pending queues a
+  baton-touch replacement creates). Harness: 4000-step random walks
+  per type — ExclusionZone over `add_card` (face_up arg currently
+  ignored by the impl, exercised anyway) + direct writes; Stage over
+  `set_area` (incl. EMPTY_SLOT clears), `stage_member_for_check_timing`
+  (pending-duplicate push), `place_under_card`,
+  `take_pending_duplicate_members`, and direct slot/under writes —
+  exact restoration of all fields asserted after every rollback.
+  GameState-level test: baton replacement + under growth + slot clear
+  in a branch rolls back exactly, opponent stage and own hand
+  untouched. Journal now covers every per-player zone type except
+  ResolutionZone (shared, owner-tagged — next); still unwired into
+  search. Suite: 6120 passed / 0 failed (full run w81, private
+  target dir).
+- **2026-12-16, Batch D140 (undo journal extended to ResolutionZone;
+  zone coverage complete)**: `ResolutionZoneUndo` added (cards +
+  owners parallel `SmallVec<[..; 10]>` snapshot — owner-tag pairing
+  asserted by name in the harness, including after deliberate desync
+  mutations: card-without-owner and owner-without-card pushes, which
+  snapshot restore undoes exactly like paired writes). Harness:
+  4000-step random walk over `add_card`/`add_card_for_owner`/paired
+  `swap_slots`/`clear` + direct writes to either vec (paired and
+  desync shapes); GameState-level test (swap+add+clear branch rolls
+  back to the exact tagged state, both hands untouched). The journal
+  now covers every zone type in zones.rs (EnergyZone, Hand,
+  Waitroom, MainDeck, EnergyDeck, LiveCardZone,
+  SuccessLiveCardZone, ExclusionZone, Stage, ResolutionZone) —
+  remaining production-journal areas are non-zone state only (mods
+  maps, queue/choice, movement logs, activating/master, RNG wiring).
+  Still unwired into search paths. Suite: 6122 passed / 0 failed
+  (full run w82, private target dir).
+- **2026-12-16, Batch D141 (undo journal extended to GameModifiers)**:
+  First non-zone state area: `GameModifiersUndo =
+  ZoneUndo<GameModifiers>` — whole-struct snapshot per checkpoint
+  (populated maps allocate on clone, empty ones do not; still
+  trivial next to a whole-GameState clone). Harness asserts the map
+  state the reviewer named — blade/score/heart/need-heart/cost/
+  orientation modifier maps plus both constant-total-score-bonus
+  scalars — over a 4000-step random walk through the public helper
+  surface (`add_/remove_/set_/clear_*` for blade, score, heart,
+  need-heart, cost; orientation; constant score bonuses; direct map
+  inserts/removes; `clear_all_for_card`), exact equality after every
+  rollback/undo. GameState-level test: branch-applied blade/score/
+  orientation/heart-colour mutations roll back exactly (hand and
+  turn counter untouched; heart_color_multiplier asserted too).
+  Remaining journal areas: ability queue + pending-choice state,
+  movement logs, activating/master state, RNG wiring into search.
+  Suite: 6124 passed / 0 failed (full run w83, private target dir).
+- **2026-12-16, Batch D142 (undo journal extended to movement logs)**:
+  `MovementLogUndo` (bot/solver/journal.rs) — the first
+  truncation-shaped journal, not a `ZoneUndo`: checkpoint records
+  the three append-only log lengths (`turn_movements`,
+  `batch_movements`, `position_change_events`) + counter, and
+  snapshots only the small wholesale-replaced views (typed batch,
+  from-zone marker, publicly-seen hand cards, recently appeared);
+  rollback truncates + rewinds counter + restores snapshots with
+  the same mark semantics (sibling marks retained, bogus marks
+  refused unchanged). Precondition made explicit after the harness
+  caught a real flaw: length-only guards let a mid-branch clear +
+  regrowth past the marked length truncate onto wrong contents
+  (first failure at walk step 35; a last-timestamp-only fingerprint
+  still collided at step 2075 via counter-stamped direct pushes).
+  Marks now carry first AND last event fingerprints per log
+  ((card, timestamp) pairs; position events by identity tuple) and
+  refuse cleanly on mismatch — production branches do not clear
+  logs mid-branch, and the guard converts that contract violation
+  from silent corruption into a refusal. Deliberately excluded:
+  `push_movement_event`'s gained-ability/turn-limit side effects
+  (mods/queue areas). Harness: 4000-step random walk over
+  push_movement_event[_typed]/set_recently_moved_batch/direct log
+  writes/clear_effect_tracking (the clear op is what exercises the
+  guard), mirror-reachability computed test-side from snapshot
+  fingerprints; dedicated clear-refusal test; GameState isolation
+  test. Suite: 6127 passed / 0 failed (full run w88, private
+  target dir; w84–w87 were the Debug/str_as_str compile fixes and
+  the two fingerprint iterations).
+- **2026-12-16, Batch D143 (undo journal extended to AbilityQueue)**:
+  `AbilityQueueUndo = ZoneUndo<AbilityQueue>` — whole-queue snapshot
+  per checkpoint (entries incl. per-entry resolver/effect state,
+  `QueueState` with any waiting choice, current index,
+  `snapshot_requested`, constant-context stack). Scope note: the
+  GameState-level `pending_loop_protocol` choice is a separate field
+  and is NOT covered (named next-area candidate). Harness asserts
+  whole-queue equality via Debug rendering (no PartialEq on the
+  queue; Debug prints every field) over a 4000-step random walk
+  through the real API — enqueue, start_next, pause_for_choice,
+  take/restore waiting choice, entry flag flips, mark_cost_paid/
+  waived, direct state assignment (Idle/auto-choice/paying-cost),
+  snapshot_requested flips, push/pop_constant_context, clear —
+  exact restoration after every rollback. GameState-level test:
+  enqueue+start+pause parks a pending choice (`get_pending_choice`
+  Some), rollback restores the queue and clears the prompt (None),
+  hand untouched. Suite: 6129 passed / 0 failed (full run w89,
+  private target dir).
+- **2026-12-16, Batch D144 (undo journal extended to pending_loop_protocol)**:
+  `LoopProtocolUndo = ZoneUndo<Option<PermanentLoopProtocol>>` — the
+  generic snapshot core applied directly to the GameState field, no
+  new journal machinery. Scope is the field value only: writers'
+  side effects (`record_action_boundary` history pushes,
+  `resolve_loop_protocol`'s game-result write) are GameState
+  lifecycle state outside this journal, like the RNG stream
+  (documented in journal.rs). Harness: 4000-step random walk over
+  direct assignment plus the real writers (`record_action_boundary`
+  repetition arming, `resolve_loop_protocol`,
+  `reset_loop_detection`), Debug-equality vs mirror snapshots after
+  every rollback. GameState-level test drives the genuine Rule 12-1
+  path (same action ×3 arms the prompt; `get_pending_choice` Some)
+  and rolls back to None with the hand untouched. Remaining journal
+  areas: activating/master state, RNG wiring into search. Suite:
+  6131 passed / 0 failed (full run w90, private target dir).
+- **2026-12-16, Batch D145 (undo journal extended to activating/loop
+  state)**: `ActivatingStateUndo` (bot/solver/journal.rs) —
+  snapshot journal over the GameState activating/loop fields
+  (`activating_card`, `activating_ability_index`,
+  `just_completed_ability_key`, `just_completed_moved`,
+  `this_batch_triggered_ability_ids`, `loop_detected`,
+  `loop_last_action`, `game_state_history`). Master resolution has
+  no stored field beyond the queue entry (D143) and the activating
+  card (here), so this closes the master question; the history vec
+  is snapshot-cloned rather than truncated because writers clear it
+  on action changes (exact under every writer, clears included).
+  Harness: 4000-step random walk over direct field writes plus the
+  real writers (`record_action_boundary`, `resolve_loop_protocol`,
+  `reset_loop_detection`), field-wise equality after every rollback;
+  GameState-level test (Rule 12-1 arming rolls back
+  loop_detected/history/activating exactly; protocol field itself
+  stays — D144's journal owns it, scope pinned by assertion).
+  Unblock note: verification first hit compile errors in the
+  concurrent DS session's in-flight platform_ui.rs/choice_renderer.rs
+  (E0106 lifetime on `text_units_with`; E0502 closure borrow across
+  mutable UI calls in `render_choice_page`). Fixed minimally at the
+  user's request: named lifetime on the text parameter only (return
+  borrows solely from `text`), and render_choice_page restructured
+  into borrow phase (pre-render est-dependent strings) then mutable
+  phase — output order unchanged. Suite: 6133 passed / 0 failed
+  (full run w94, private target dir).
+- **2026-12-16, Batch D146 (undo journal extended to the RNG stream;
+  journal areas complete)**: `RngUndo` (bot/solver/journal.rs,
+  `cfg(not(no_std))` — `checkpoint`/`restore` exist only on the std
+  RNG path; console ports do not run solver search) — checkpoint
+  stack over `crate::rng` thread-local stream states with the same
+  mark semantics as `ZoneUndo`. Threading contract documented:
+  marks are raw `u32` states; restoring on another thread sets that
+  thread's stream, so journals are per-thread objects like the
+  search lanes themselves. Harness: 4000-step random walk mixing
+  draws/shuffles/reseeds with checkpoint/rollback/undo/bogus-mark
+  ops, mirror states captured independently via `rng::checkpoint()`
+  and asserted after every rollback; plus a joint zone+RNG replay
+  test (Waitroom shuffle branch rolls back order AND stream, replay
+  reproduces the baseline draws exactly — the D136 contract
+  completed). Every state area named in D134–D145 now has a proven
+  checkpoint/rollback journal; remaining work is wiring them into
+  search paths (clone-per-node replacement) behind bot_arena A/B.
+  Suite: 6135 passed / 0 failed (full run w95, private target dir).
+
+## POST-D146 AUDIT (2026-12-16): prioritised speed / correctness / rewrites
+
+Fresh three-lane audit (engine correctness risks, bot/solver speed,
+poorly-written systems) after D146 closed the journal areas.
+Priorities: C = correctness (silent wrong results first), S = speed,
+W = large rewrites. Verified-closed items from D121–D146 are not
+re-listed. Baselines: random 178,548 aps / v8 22.7 gps (D133,
+single 20s snapshots, jobs=1); v15 clone share ~18% of search
+(HOT_PATH_AUDIT).
+
+### Correctness
+- **C1 (P0) Deck-top placement inserts at the vacated stage-slot
+  index.** `move/placement.rs:234-237` falls back to
+  `vacated_area` when the effect carries no numeric deck position,
+  and the utility Deck arm inserts there — a stage→deck-top move (or
+  a sequential leg after a stage vacation) lands the card at deck
+  index 1–2 instead of 0. Fix: `deck_position.unwrap_or(0)` for
+  Deck/DeckTop; pin with a real-card activation test.
+- **C2 (P0) Out-of-range choice answers silently substitute
+  defaults** (`turn/actions/mod.rs`): SelectAutoAbility → queue
+  entry 0 (`:1417-1421`), SelectPosition → "center" (`:1380-1384`),
+  SelectHeartColor/Type → options[0]/"heart00" (`:1227-1232`). The
+  SelectLiveSuccess sibling already Errs (`:1399-1412`) — mirror it.
+- **C3 (P1) Per-unit success-zone cost seat default pair**
+  (`ability/resolver.rs:1795-1806`): entry-less → P1, unresolvable
+  entry id → P2; a hand-rolled fallback that survived A1 because it
+  never called the fail-closed resolvers. Fail closed instead.
+- **C4 (P1) Mulligan/live-set index substitution**
+  (`turn/phases.rs:1272-1277,1338-1344`): not-found card id →
+  hand index 0 toggled instead of refused (contrast
+  `handle_set_live_card` which correctly errors).
+- **C5 (P1) Panic hardening batch**: stage_discard
+  `ctx.count - mapped.len()` underflow on over-answers
+  (`choice/stage_discard.rs:802`); `u8::try_from(idx).unwrap()` on
+  client indices (`turn/phases.rs:1290,1351,1485`); bot choosers
+  indexing actions[0] on empty admissible sets
+  (`neural_search.rs:293`, `choice_eval.rs:641` et al.).
+- **C6 (P1) Production RNG is predictable**: web server never seeds
+  (thread-local xorshift starts at 1 per worker — identical first
+  shuffles), link host sends constant seed 0x5EED with decklists
+  exchanged (`game/web_server.rs`, `game/match_runner.rs:445,477`,
+  `rng.rs:77-116`). Hidden-information leak; seed from entropy at
+  room/match creation.
+- **C7 (P2) Dummy-entry completion player ""/default-"p1"**
+  (`turn/actions/mod.rs:1434-1435` feeds `:1687,1730,1740,1800`):
+  post-completion each-time watchers can silently never fire.
+- **C8 (P2) `ResolutionZone::add_card` hard-defaults owner P1**
+  (`zones.rs:1097`): only bot determinization calls it (D140
+  journal covers the zone; the writer should tag the real owner).
+- **C9 (P2) Looked-at index mapping defaults unknown ids to 0**
+  (`ability/effects/look.rs:648`): prompt can offer a duplicated
+  card and make the real looked card unofferable.
+
+### Speed (bot/solver)
+- **S1 (P1) Discarded DAG re-evaluation** (`main_dag.rs:1246-1272`
+  re-evals leaves `run_dag_world` already scored; v17/v18 keep only
+  totals — `ranked_main_candidates_with_end_state` proves totals
+  are already recorded). Record scalars unconditionally; clone
+  states only when tracking requested. Low risk, identity gate.
+- **S2 (P1) choice_eval HashSet dedups** (4 sites,
+  `choice_eval.rs:609,754,952,1137`): same SmallVec-linear-scan fix
+  as D121's main_dag dedup, missed there. Trivial.
+- **S3 (P2) Journal Milestone 0+1** (completeness then wiring):
+  add PlayerMisc/GameStateMisc snapshot journals + GameState-level
+  equivalence harness (random legal execute sequences → rollback →
+  clone-baseline equality), then switch ONE sibling loop
+  (`choose_main_action_fast`, main_dag.rs:2654-2693) to journaled
+  in-place apply/rollback behind an `ab_flag` toggle; gates:
+  bit-identical `sim_bench --policy v17 --games 200` outcomes +
+  interleaved `--ab` speed delta beyond ±12% noise. Ceiling
+  ~1.1–1.25× on that loop; full 1.3–1.8× needs proj::sim too.
+- **S4 (P2) Per-decision leaf-input caches** (belief/JunkCtx/
+  DeckYellCache rebuilt per leaf, `live_game.rs:1639-1819`):
+  identical inputs across sibling leaves; cache keys must cover
+  every input (the rejected recalc-signature lesson). ~3–8% est.
+- **S5 (P2) DeterminizationSampler string rebuilds**
+  (`determinization.rs:48-188`): full-DB scans + String allocs +
+  sort per world vs pimc's in-place i16 determinizer. Changes RNG
+  consumption → strength A/B gate, not identity.
+- **S6 (P3) v18 race-by-default**: elimination machinery exists
+  (`V18_RACE`, pimc.rs:1045) but is env-OFF; 30–50% est. on clear
+  decisions. Needs paired arena strength data before flipping.
+- **S7 (P3) Neural-search clone/encode pooling**
+  (`neural_search.rs:838` raw clone per edge; encode admissible
+  only). Arena/collector-seat only, unprofiled.
+
+### Rewrites (large, sequenced)
+- **W1 (P1) Movement-evidence object**: replace the 5-leg sourcing
+  chain (`movement.rs:101-644`, four re-derivations of the same
+  precedence) with one typed evidence captured at
+  `build_ability_queue_entry`. Highest correctness benefit;
+  medium-high risk, leg-by-leg migration path exists (D104–D110).
+- **W2 (P2) Parser bind() kernel elimination**: 22 bind() modules /
+  141 mentions / 26 globals; composition-root rewrite behind the
+  corpus-sha gate. Do before the next handler family lands.
+- **W3 (P2) run_all split, pilot first**: extract
+  `llcg_bridge_tests.rs` (7,046 lines, zero helpers deps) as its
+  own test root; measure cold compile; then journal tests, then
+  #[path]-helpers category roots. CI `--test run_all` → `--tests`.
+- **W4 (P2) Bot zoo**: single name↔kind table (3 copies today),
+  env surface parsed once into typed BotConfig (305 env names),
+  feature-gate pre-v7/measured-negative arms behind `bot-archive`.
+- **W5 (P3) Look/select plan struct**: one `LookAndSelectPlan`
+  built once, shared matching-index computation (look.rs/
+  handlers.rs duplication incl. the 4-source re-derivation).
+- **W6 (P3) Typed Operation enum at decode** (both decoder paths;
+  bytecode↔JSON oracle is the safety net). Operation-only scope.
+- **W7 (P3) Constant cost-pass consolidation**: shared sequential-
+  leaf iterator for both recalc passes; Q326 text-sniff
+  (`modifiers.rs:2353`) becomes a typed arm. Hot path — arena A/B.
+- Rejected with reasons (auditor-verified): llcg rewrite (A7),
+  describe_effect table-izing (D55 landed), standalone file splits
+  of modifiers/phases/resource (E3/E6 landed), JSON-path deletion
+  (it IS the fidelity oracle), full typed-field IR, web_server
+  modularization (feature-gated off in test builds).
+- **2026-12-16, Batch D147 (audit C1+C2 fixes)**: C1 — deck-top
+  placement no longer falls back to the vacated stage-slot index
+  (`placement.rs` Deck/DeckTop branch now `deck_position.unwrap_or(0)`;
+  a stage-slot index has no meaning as a deck insert index, and
+  numeric positions from effect text still honoured). Honest pin
+  note: two behavioural stagings (preset stale field; baton-touch
+  debut) both proved NON-discriminating — the deployment/debut
+  frames clear the field before the placement reads it — and a
+  corpus probe found no same-frame arming shape (no
+  stage→deck_top ability, no sequential same_area→deck_top), so no
+  pin test was kept; the fix stands on inspection + suite.
+  C2 — out-of-range choice answers now Err instead of silently
+  substituting: SelectHeartColor/Type (`pick_heart_option` →
+  Result, literal "heart00" fallback gone; missing answer still
+  defaults index 0 like the sibling), SelectAutoAbility (no more
+  queue-entry-0 substitution), SelectPosition (indices channel =
+  ordinal into the OFFERED position list, normalized like the
+  generated-action mapping; card_id channel = global slot;
+  out-of-range on either channel Errs). One existing test
+  (q199 deploy) relied on the old indices-ignoring centre default
+  (it answered a position prompt via select_indices intending a
+  SelectCard that the engine auto-selects); updated to answer the
+  position prompt it actually faces. Suite: 6139 passed / 0 failed
+  (full run w100, private target dir; intermediate w96/w97
+  failures were the position-arm iterations this entry describes).
+- **2026-12-16, Batch D148 (audit C3: per-unit cost seat fail-closed)**:
+  `apply_per_unit_cost_reduction` (resolver.rs success/live-zone
+  branch) resolved its seat via entry-id-else-P1 +
+  try_player_by_id-else-P2 — counting the wrong player's success
+  pile silently mispriced the discard. Now fail-closed exactly like
+  the modifiers per-unit refusal (D141 pattern): no current queue
+  entry or an unresolvable entry player (incl. dummy placeholder
+  ids) logs an error and skips the reduction entirely (full printed
+  cost stands). Single site confirmed (generation-side evaluator
+  uses `active_player()` by construction; the `unwrap_or(&player2)`
+  pattern has no other instance in engine/src). Positive path
+  (valid entry → reduction applied) remains covered by the existing
+  PB1-007 tests; no new pin (the entry-less path is not reachable
+  through public game flow). Suite: 6139 passed / 0 failed (full
+  run w101, private target dir).
+- **2026-12-16, Batch D149 (audit C4: mulligan/live-set selections
+  refuse not-found answers)**: `resolve_hand_answer_index`
+  (turn/phases.rs) now returns `Result<usize,String>` over an
+  explicit owner `&Player`: explicit indices are bounds-checked
+  against that hand, card-id answers must be present in it, and a
+  missing answer (both channels empty/absent) errors — mirroring
+  `handle_set_live_card`'s "Selected card not found in hand". The
+  mulligan handler's inline duplicate of the same logic (with its
+  own unwrap_or(0) against the mulligan owner) now goes through the
+  shared helper; `handle_live_card_selection` likewise. Adjacent
+  F7 unwraps in the same two handlers (`u8::try_from(idx).unwrap()`
+  in deselect/push paths) became propagated errors. Generated
+  toggle actions always carry consistent id+index pairs, so no
+  legit flow changes (suite-unproven paths would have failed here).
+  Suite: 6139 passed / 0 failed (full run w102, private target dir).
+- **2026-12-16, Batch D150 (audit C5: underflow + empty-admissible
+  guards)**: stage_discard over-answer underflows fixed at both
+  unguarded sites (:729 sub-choice branch — its `remaining > 0`
+  check ran AFTER the subtraction — and :802 fallthrough) via
+  `saturating_sub` (remaining floors at 0 → finalize path, matching
+  the guarded :587 sibling, verified branch-guarded and left
+  alone). Residual noted: an over-answer still moves the extra
+  cards downstream (`execute_selected_cards_from_zone`) — count
+  validation at choice dispatch is the proper home, future item.
+  Bot choosers: `choose_greedy_neural_action` (neural_search.rs)
+  empty-admissible fallback made explicit (documented last-resort
+  actions[0] + debug_assert on the caller non-empty contract) and
+  the unreachable `unwrap_or(adm[0])` after the len>1 guard became
+  an expect with message. Checked and cleared: the audit's
+  choice_eval sites do not exist in current code (no
+  `admissible_indices`/`actions[` indexing there), the RPS
+  unwrap_or sites are behind acts-empty continues, and
+  `search_decision`'s chosen_idx default is bounds-guarded at its
+  single write. Suite: 6139 passed / 0 failed (full run w103,
+  private target dir).
+- **2026-12-16, Batch D151 (audit C6: production RNG seeding)**:
+  Desktop first-use seeding is entropy, not constant 1:
+  `rng.rs` `seed_value()` now draws `entropy_seed()` (OS RNG via
+  `rand::thread_rng` when the `rand` feature is on, else
+  system-time⊕pid; never 0), so every worker thread's initial
+  shuffle stream is unpredictable — web workers previously repeated
+  identical first-room permutations. `entropy_seed()` is public on
+  both RNG paths (no_std stub draws from the stream itself,
+  documented limitation). Link mode: the host picks its setup seed
+  from entropy (`match_runner.rs` link_exchange_setup returns it
+  alongside the peer's; host adopts its own sent seed, guest adopts
+  the host's via the existing packet — lockstep determinism across
+  the link unchanged, constant 0x5EED gone). Web server reseeds
+  from entropy at both match-creation sites, so consecutive rooms
+  on one worker cannot be predicted from the previous game's
+  stream. Explicitly seeded flows (bots, benches, tests) unaffected.
+  Verification: default suite 6139 passed (w104) AND
+  `--features server` suite 6139 passed (w105, 520 s incl. actix
+  deps compile) — the feature-gated web_server edits compile and
+  pass under their real cfg.
+- **2026-12-16, Batch D152 (simplification Tier-1 first batch: X1+X2)**:
+  X1 — the four identical HashSet candidate-dedup loops in
+  bot/solver/choice_eval.rs (each spelling the same 8-field key)
+  replaced by one shared `dedup_candidate_indices` helper
+  (inline SmallVec linear scan; candidate sets ≤12 by construction —
+  same unification D121 landed in main_dag, missed here). HashSet
+  import removed (those were its only uses in the file).
+  X2/C7 — `entry_player_or_p1` deleted: completion paths in
+  turn/actions now resolve the completing player fail-closed
+  through `try_player_by_id` (empty dummy ids and unresolvable
+  snapshots skip watcher processing with an error log, instead of
+  defaulting to P1 / propagating "" into seat matching where
+  watchers silently never fired). All five sites converted
+  (complete_skipped_ability, reprocess_ability ×2 incl. the inline
+  `unwrap_or_else(p1)` on the current entry, complete_and_scan,
+  finish_paid each_time). Suite: 6139 passed / 0 failed (full run
+  w106, private target dir).
+- **2026-12-16, Batch D153 (simplification X3: generate_main_phase_actions
+  split)**: the 840-line `generate_main_phase_actions`
+  (game_setup.rs) decomposed into a ~55-line orchestrator over a
+  file-local `GenCtx` (game_state, active_player, actions buffer,
+  stage-groups cache) with three verbatim-moved helper methods:
+  `generate_hand_play_actions` (hand loop: costs, cannot-play,
+  baton protections, area candidates, double-baton, Q336 plays),
+  `generate_stage_activation_actions` (stage scan incl. the
+  offer_activation closure), `generate_discard_activation_actions`
+  (waitroom scan). Only receiver qualification changed at the
+  push/cache sites (`self.actions`, `self.stage_groups_cache`);
+  `activation_prohibited` is computed once in the orchestrator and
+  threaded to both activation helpers. Behaviour-preserving:
+  6139 passed / 0 failed (full run w108, private target dir; w107
+  was an as_slice coercion fix at the hand-helper call site).
+- **2026-12-16, Batch D154 (simplification X4: execute_choice_action
+  arm extraction)**: `build_choice_result`'s match decomposed into
+  per-variant helpers (`build_choice_result_select_card`,
+  `_select_target` (the 118-line option-text/decline-routing arm),
+  `_select_position`, `_select_live_success`,
+  `_select_auto_ability`) — verbatim bodies, signatures carry the
+  arm-bound fields; the dispatch is now a table. Heart arms stay
+  inline (already one-liners over the shared `pick_heart_option`).
+  Completion tails: the one genuinely shared core
+  (`complete_current` + `clear_effect_tracking`, identical in
+  `complete_skipped_ability` and `complete_and_scan`) extracted as
+  `finish_entry_and_clear_tracking`; `finish_paid_ability` keeps
+  its pending-guarded sequence (documented why it cannot share).
+  Suite: 6139 passed / 0 failed (full run w109, private target dir).
+
+## SIMPLIFICATION PROGRAMME (2026-12-16, user directive)
+
+Directive: break up god functions, simplify across the board,
+unify reusable helpers, less if-if-if routing, legibility and
+interpretability up, remove superfluous bloat. Rules for every
+batch: behaviour-preserving unless labelled a behaviour fix;
+full `cargo test --test run_all` gate; parser batches additionally
+corpus-sha + stamps-only-diff gated (D128 pattern). Evidence:
+POST-D146 audit census + re-verified site counts below.
+
+### Tier 1 — safe unifications + god-function splits (do first)
+- **X1 choice_eval dedup unification** (audit S2, sites re-verified
+  2026-12-16): four `HashSet::with_capacity(actions.len())` dedup
+  sites in `bot/solver/choice_eval.rs:618,763,961,1146` → the same
+  inline-SmallVec linear scan D121 landed in main_dag. One shared
+  `dedup_action_indices` helper replaces all four copies.
+- **X2 C7 entry-player fail-closed** (audit C7, prep done):
+  `entry_player_or_p1` (turn/actions/mod.rs:1486) + inline
+  `unwrap_or_else(p1)` (:1777) → one `entry_player(gs, snapshot) ->
+  Option<&str>` resolving through `try_player_by_id`; four
+  completion call sites skip watcher processing on None (logged),
+  mirroring D148/D149 refusals.
+- **X3 `generate_main_phase_actions` split** (840 lines,
+  game_setup.rs:2003-2841): extract the stage-activation scan, the
+  discard-activation scan, and the hand-play loop into named fns
+  over a small `GenCtx` (actions vec + stage-groups cache +
+  active player/seat). Verbatim moves; the adjacent 563-line
+  `generate_pending_choice_actions` gets the same treatment.
+- **X4 `execute_choice_action` arm extraction** (turn/actions):
+  one helper fn per Choice variant (the match is the routing
+  centre; helpers like `lookup_option_target` already set the
+  pattern). Completion tails (`complete_skipped_ability`,
+  `complete_and_scan`, `finish_paid_ability`, `reprocess_ability`)
+  unified behind one `complete_entry` shape where they overlap.
+- **X5 dedup-helper census**: `deduped_desc` (phases.rs),
+  `dedupe_by_normalized_name` (util), main_dag/choice_eval action
+  dedup — one canonical implementation per shape (index-list,
+  name-keyed, action-keyed), call sites rewired.
+
+### Tier 2 — routing flattening (medium risk)
+- **X6 = audit W1 movement-evidence object**: single typed
+  evidence captured at `build_ability_queue_entry`; delete the
+  5-leg fallback chain and its four re-derivations. Biggest
+  if-chain removal in the engine.
+- **X7 `resolve_moved_cards_source` decomposition** (545 lines):
+  per-leg fns (ctx/snapshot/global/turn-log) behind the evidence
+  read; `source_leg` string tagging becomes typed enum.
+- **X8 `execute_move_cards` phase split** (move/mod.rs): take →
+  prompt/deck-order → place → finalize are already partially
+  factored (`place_taken_cards`, `finalize_card_movement`); extract
+  the take phase (source picking incl. or-card-types) into its own
+  fn returning a taken-cards struct.
+
+### Tier 3 — dead/bloat removal
+- **X9 orphan diag bins**: `turn_tree.rs` (87 KB, 2,280 lines, audit
+  found 0 CI/docs references) + `test_hang`/`diag_stall`/
+  `hunt_loop`/`trace_game`/`move_stats` (~2 refs each): reference
+  check, then delete or feature-gate behind `bot-archive`.
+  `bot_arena.rs` (160 KB) and `ppo_collect.rs` (87 KB) are live
+  tools — explicitly NOT in this item.
+- **X10 = audit W4 bot zoo**: single name↔kind const table (three
+  copies today, registry.rs:171-269); env surface (305 names /
+  334 reads) parsed once into a typed BotConfig at startup;
+  pre-v7 generations + measured-negative arms feature-gated
+  behind `bot-archive` (reversible; no deletion in step 1).
+- Reviewed-and-kept (do not re-litigate): `fast_alloc` pool
+  (A/B-only, documented), llcg (A7 user directive).
+
+### Tier 4 — large rewrites (sequenced last, each its own gate)
+- **X11 = audit W3 run_all split, pilot first**: extract
+  `llcg_bridge_tests.rs` (7,046 lines, zero helpers deps) as its
+  own test root; measure cold compile; then journal tests, then
+  #[path]-helpers category roots; CI `--test run_all` → `--tests`.
+- **X12 = audit W2 parser bind() elimination** (composition-root
+  rewrite behind corpus-sha gate, one band at a time).
+- **X13 = audit W5 look/select plan struct** (after X6 reuses its
+  evidence pattern).
+- **X14 = audit W6 typed Operation enum at decode** (both decoder
+  paths; bytecode↔JSON oracle gates).
+- **X15 = audit W7 cost-pass consolidation** (shared sequential-
+  leaf iterator; Q326 text-sniff → typed arm; arena A/B).
+
+Sequencing: X1+X2 (small, immediate) → X3/X4/X5 (god-function and
+helper tiers) → X9/X10 (bloat, with reference checks) → X6/X7/X8
+(routing) → X11 pilot → X12–X15. Journal wiring into search
+items S1/S3 from the audit ride along with X3 (generator) and
+their own A/B gates; they are not simplification batches.
+- **2026-12-16, Batch D155 (simplification X5: dedup census +
+  action-dedup unification)**: Census verdicts — `deduped_desc`
+  (turn/phases.rs) and `dedupe_by_normalized_name`
+  (ability/util/query.rs) are already single canonical definitions
+  (their doc comments record the copies they replaced); kept as-is.
+  The real duplication was the identical 8-field decision-key dedup
+  spelled twice: `main_dag::dedup_choice_indices` (HashSet) and
+  choice_eval's `dedup_candidate_indices` (D152 SmallVec). Unified
+  behind `main_dag::dedup_action_indices_capped` (canonical key type
+  + inline SmallVec scan, cap semantics identical);
+  `dedup_choice_indices` is now a wrapper and choice_eval's local
+  helper+key type are deleted (its four loop sites route to
+  main_dag). Deliberately NOT unified: `deduplicate_main_actions`'
+  coarser 4-field key and its opt-in 6-field FULL arm — different
+  dedup semantics by design (baton-collapse), documented at the
+  helper. Suite: 6139 passed / 0 failed (full run w110, private
+  target dir).
+- **2026-12-16, Batch D156 (audit C8: resolution-zone owner tags
+  survive determinization)**: `PublicObservation` now carries a
+  parallel `resolution_zone_owners: Vec<u8>` (serde-defaulted for
+  snapshot compat; hashed alongside the cards), filled from the
+  zone's own owners vec whenever the zone is visible.
+  `DeterminizationSampler::sample` tags sampled resolution cards
+  with their real owners via `add_card_for_owner` (missing tag →
+  explicit seat-0 last resort, documented) instead of the old
+  hard-coded P1 default that could drain P2's resolution cards
+  into P1's waitroom in sims. `ResolutionZone::add_card` doc now
+  points at `add_card_for_owner`. Pin test
+  (`bot_determinization_tests`): owners [1,0,1] survive
+  observation → sampling exactly. Suite: 6140 passed / 0 failed
+  (full run w114, private target dir; w111–w113 were the pin's
+  private-module re-export fixups).
+- **2026-12-16, Batch D157 (audit C9: looked-at index mapping skips
+  unknown ids)**: the discard/distinct branch of
+  `select_filtered_indices` (`ability/effects/look.rs:648`) used
+  `unwrap_or(0)`, so a looked-at id absent from the pool offered
+  `card_ids[0]` under its identity and left the real card
+  unofferable. Changed to `filter_map`, matching the Stage branch
+  above and the ability-filtered remap below — unknown ids are now
+  skipped, never defaulted. No pin kept: no cheap discriminating
+  staging was found (the desync needs a looked-at id outside the
+  source pool, which public flow does not currently produce; the
+  fix aligns the branch with its two siblings by construction).
+  Suite: 6140 passed / 0 failed (full run w115, private target dir).
+- **2026-12-16, Batch D158 (audit S1: discarded DAG re-evaluation
+  eliminated)**: `DagWorld` now records `root_scores`
+  `(idx, total, live_v, dev_v, hand_v)` UNCONDITIONALLY at score time
+  (all three passes, strictly-greater update, first-recorded order);
+  end-of-Main states are cloned only when `track_root_states` is set.
+  New `evaluate_end_of_main_rooted_parts` returns the parts at score
+  time (the total-only `evaluate_end_of_main_rooted` now sums it —
+  same computation, same addition order, totals bit-identical).
+  `ranked_main_candidates` runs with tracking OFF and returns the
+  recorded scalars — no per-root clones, no post-hoc leaf re-eval
+  (previously one full extra leaf solve per root candidate).
+  `ranked_main_candidates_with_feats` still tracks states (feature
+  extraction reads the board) but takes parts from the record.
+  Recorded parts equal the old re-evaluated parts at default envs;
+  under `V15_MATCHPOINT=1` they now match the recorded totals (the
+  old re-eval ran after `ROOT_DEV` was cleared, so its parts never
+  carried the centring the totals had — totals unchanged either way).
+  `V15_RECOVER_LIVE` bonus remains total-only, as before. Bench
+  (release, deck 10003, jobs=1, `--secs 20`): 63 games, 3.15 gps /
+  333 aps, clean outcomes — a snapshot only (no pre-change v15
+  single-deck baseline exists; no delta claimed). Suite: 6140
+  passed / 0 failed (w116 `--test run_all`; w118 `--tests` after
+  D159/D160, same total).
+- **2026-12-16, Batch D159 (simplification X9: orphan diag bins)**:
+  reference check found zero CI/docs/AGENTS references to
+  `turn_tree`/`test_hang`/`diag_stall`/`hunt_loop`/`trace_game`/
+  `move_stats`. Deleted the five stale small bins (untouched since
+  2026-09/10: test_hang, diag_stall, hunt_loop, trace_game,
+  move_stats) plus their `[[bin]]` entries. `turn_tree` (87 KB,
+  touched 2026-12-14) is preserved behind the new `bot-archive`
+  Cargo feature (`required-features`): verified excluded by
+  default (`cargo run --bin turn_tree` → "requires the features:
+  `bot-archive`") and building/running under `--features
+  bot-archive` (`--help` prints usage). Live tools (bot_arena,
+  ppo_collect, sim_bench, …) untouched.
+- **2026-12-16, Batch D160 (simplification X11 pilot: run_all split
+  begins)**: `unit_tests/llcg_bridge_tests.rs` (299 tests, zero
+  helpers/super deps) extracted via `git mv` to its own test root
+  `engine/tests/llcg_bridge.rs`; `pub mod` line removed. Local gate
+  and CI main step move from `--test run_all` to `--tests`
+  (superset: run_all + extracted roots; filtered oracle/alloc steps
+  stay on `--test run_all`). AGENTS.md gate wording updated to
+  match. Test inventory regenerated (`py -3
+  cards/test_inventory.py`, exit 0; paths now `tests/llcg_bridge.rs`).
+  Suite: llcg_bridge 299 passed + run_all 5841 passed = 6140 total
+  (w118, `--tests`) — identical total to the pre-move single-crate
+  run, so the extraction neither dropped nor duplicated a test.
+  Disk note: w117's link step failed with `no space on device`
+  (release bench + debug suite filled C: to 0 bytes); freed 4.3 GB
+  by clearing `debug/incremental` + `release/incremental`
+  (D112 precedent) → 3.9 GB free, w118 green. Keep >3 GB free on C:
+  before release builds (D132).
+- **2026-12-16, Batch D161 (audit S3 Milestone 0: Player/GameState
+  misc snapshot journals + GameState-level equivalence harness)**:
+  completeness phase of the undo-journal programme. New in
+  `bot/solver/journal.rs`: `PlayerMiscSnapshot`/`PlayerMiscUndo`
+  (every mutable non-zone Player field — `id` is the one deliberate
+  exclusion: construction-set identity, never reassigned;
+  `is_first_attacker` IS flow-assigned, so it rides along) and
+  `GameStateMiscSnapshot`/`GameStateMiscUndo` (every GameState field
+  not already covered by the zone/mods/queue (D134–D141/D143),
+  movement-log (D142), loop-protocol (D144), activating/loop (D145)
+  and RNG (D146) journals; `card_database` is an immutable Arc).
+  Field lists follow the struct definitions order-for-order. Proof:
+  new GameState-level harness in `journal_equivalence_tests.rs`
+  drives 4000 randomized legal-action steps on a staged real-db game
+  through EVERY journal composite (`FullUndo`): checkpoint-all →
+  execute generated action → rollback-all must reproduce the
+  checkpoint state under full-state Debug comparison (db swapped
+  out — the omission detector for the hand-listed fields), sibling
+  branches reuse the retained mark, re-execution on an untouched
+  clone must land bit-identical including RNG stream position and
+  execute verdict/error text. The one designed refusal
+  (MovementLogUndo clear+regrow guard on turn-crossing branches) is
+  asserted to occur only on turn rollover. Passed first run.
+  Suite: 299 + 5842 = 6141 passed / 0 failed (w122, `--tests`).
+  Remaining S3: Milestone 1 — wire ONE sibling loop
+  (`choose_main_action_fast`) to journaled in-place apply/rollback
+  behind `ab_flag`, bit-identical `sim_bench` + interleaved `--ab`
+  gates.
+- **2026-12-16, Batch D162 (audit S3 Milestone 1: journaled
+  choose_main_action_fast wired behind ab_flag — identity proven,
+  speed verdict negative, gate stays OFF)**: new lib composite
+  `GameStateUndo` in journal.rs (every area; movement log rolls
+  back first so its refusal aborts cleanly; RNG deliberately
+  excluded — the pooled path advances one shared stream across
+  roots and only an untouched stream stays bit-identical).
+  `choose_main_action_fast`'s root loop gains a journaled twin
+  (`fast_root_loop_journaled`): one owned `take_pooled_sim` state
+  (identical starting value per root), checkpoint once, execute
+  each root in place after rollback-to-mark; turn-crossing
+  movement refusals resync wholesale and re-mark. Gated by
+  `RABUKA_AB_FAST_JOURNAL` + `runtime_flags::ab_flag("fast_journal")`
+  (sim_bench `--ab fast_journal` toggles in-process), default OFF.
+  Verification: full suite green with the gate OFF (w124) AND with
+  `RABUKA_AB_FAST_JOURNAL=1` forced on (w125, 6141 passed — every
+  pinned bot decision reproduced through the journaled loop).
+  Interleaved AB bench (release, v17, deck 10003, 10 games/arm,
+  jobs=1): off/on/off/on arms all **1094 total actions — identical
+  games**; secs 305.1/335.8/264.9/319.2 (off mean 285.0, on mean
+  327.5; within-arm spread ±13% exceeds the ±12% noise band, point
+  estimate ≈ +15% for journaled). Verdict: snapshot journals are
+  correctness-proven at GameState scope but NOT faster on this loop
+  — snapshot restore re-allocates maps/vecs per rollback where the
+  pooled path's `clone_from` reuses capacities. Production flip
+  rejected; the gate remains opt-in for future per-op inverse-op
+  journals (the already-documented refinement). The 5th AB tally
+  arm was cut by shell timeout (v17 runs ~0.03 gps); the four
+  interleaved arms suffice for the identity verdict.
+- **2026-12-16, Batch D163 (simplification X11 step 2: journal tests
+  extracted to their own root)**: `unit_tests/
+  journal_equivalence_tests.rs` (33 tests incl. the D161
+  GameState-level harness) moved to `engine/tests/
+  journal_equivalence.rs` as its own test root, sharing
+  `helpers` via `#[path = "helpers/mod.rs"]` (helpers has no
+  run_all-specific references; subset-use warnings silenced with
+  targeted allows on the mod declaration). `pub mod` line removed;
+  inventory regenerated (exit 0). Suite: journal_equivalence 33 +
+  llcg_bridge 299 + run_all 5811 = 6143 total (w134, `--tests`,
+  jobs=1) — 6141 pre-move + 2 registry pins from D164. Machine
+  note: verification was delayed by a concurrent session's
+  `git gc` worker (`pack-objects --window=250`, measured 5.5–6.6 GB
+  private commit) starving system commit to 0.12 GB headroom —
+  rustc/lld OOM failures w126–w131; the worker was stopped after
+  measurement (tmp-pack only renames on completion, repo verified
+  healthy after), headroom recovered, w132–w134 green.
+- **2026-12-16, Batch D164 (simplification X10 step 1: bot
+  name↔kind single table)**: `BotKind::ALL`/`parse`/`name` (three
+  hand-synced copies, registry.rs) unified behind one const table
+  `KINDS: &[(BotKind, &str)]` in historical `ALL` order (help-text
+  visible, preserved). `ALL` is now const-derived from the table;
+  `parse` keeps its catch-all→`Random` fallback; `name` reads the
+  same rows. Pins (`bot_registry_tests`): every CLI name in `ALL`
+  round-trips parse→name→parse, no duplicate names, catch-all
+  semantics unchanged for unknown/empty input. Remaining X10:
+  env surface → typed BotConfig parse-once (305 env names) and
+  `bot-archive` feature-gating of pre-v7/measured-negative arms
+  (reversible step 1 only). Suite: 6143 passed / 0 failed (w134).
+- **2026-12-16, Batch D165 (card-art parity closed)**: the
+  long-standing missing-art gap — `cards/fetch_missing_images.py
+  --check` reported 124 of 3008 corpus cards without a local
+  `web_ui/img/cards_webp/<card_no>.webp` (newest PR-era cards).
+  Downloaded all 124 from each entry's upstream `img` URL (Pillow
+  WEBP q90 conversion, the script's standard path): 124 ok /
+  0 failed; `--check` now exits 0 at 3008/3008 present. Suite
+  unaffected (6143 passed, w135 `--tests`).
+- **2026-12-16, Batch D166 (simplification X8: execute_move_cards
+  take-phase extraction)**: the ~315-line `execute_move_cards`
+  decomposed into routing guards + ~90-line orchestrator (take →
+  place → finalize) with the take phase extracted verbatim into
+  `take_move_cards` returning `TakePhase::{Done, Ready(TakenCards)}`
+  — params/count/cost resolution, or-card-types, vacated/baton
+  prelude, spawn context, empty-area guard, `resolve_cards_from_source`,
+  optional/Q118 bookkeeping, deck-order prompt and distinct dedupe
+  all moved unchanged; the original inline `Ok(())` exits became
+  `Done`, errors propagate identically. `TakenCards` carries the
+  taken/moved vecs plus source/destination/tgt/use_p2/
+  vacated/is_max/count/card_db for place+finalize. Backup-diffed
+  against the pre-move file; only the return-shape lines differ.
+  Suite: 6143 passed / 0 failed (w136, `--tests`).
+- **2026-12-16, Batch D167 (simplification X6 = audit W1:
+  movement-evidence object)**: the preceding-moved pool chain is
+  now captured ONCE as typed evidence (`MovedPoolEvidence { cards,
+  leg: MovedPoolLeg, has_snapshot }` in ability/condition/
+  movement.rs) by `preceding_moved_pool_evidence`;
+  `preceding_moved_pool` delegates to it (card.rs/card_count.rs
+  callers unchanged). `resolve_moved_cards_source`'s new-format
+  branch consumes the evidence directly: the `source_leg` string
+  re-derivation from the same three sources is deleted, the
+  empty-snapshot special case is deleted (redundant since D105 —
+  the pool already returns a present empty snapshot terminally),
+  and the M1d gate reads `leg == Snapshot` / `!has_snapshot`
+  instead of re-checking `entry_trigger_moved_cards()`. The
+  `[MOVED_SOURCE]` trace keeps its exact leg names via
+  `MovedPoolLeg::as_str`. Behaviour-preserving by construction
+  (same precedence ctx → snapshot-terminal → global, same gate
+  predicates); suite: 6143 passed / 0 failed (w137, `--tests`).
+  Remaining X7: decompose the rest of `resolve_moved_cards_source`
+  into per-leg helpers behind the evidence read.
+- **2026-12-16, Batch D168 (simplification X7:
+  resolve_moved_cards_source decomposition)**: the 545-line
+  `resolve_moved_cards_source` is now a ~110-line pipeline
+  (select → restrict → owner-gate → filter → count) over verbatim
+  per-leg helpers: `moved_source_new_format` (evidence branch +
+  turn-log single pass + M1d gate + turn-wide fallback),
+  `restrict_self_target`, `apply_moved_owner_gate`,
+  `moved_dest_zone` / `placement_only_zone_of` (associated fns),
+  and `moved_card_passes` (the former filter closure, inputs
+  bundled in `MovedCardFilter`). All bodies moved unchanged
+  (backup-diffed); only receiver/signature lines differ. The
+  `source_leg` string tagging is gone (typed `MovedPoolLeg` since
+  D167). Suite: 6143 passed / 0 failed (w138, `--tests`).
+- **2026-12-16, Batch D169 (simplification X11 pilot 2: integration
+  category root)**: build.rs generalized for category roots — each
+  `EXTRACTED_CATEGORIES` entry gets its own OUT_DIR mirror tree
+  (`test_modules_<cat>`) and is skipped in run_all's tree (root-only
+  skip in the generator). Pilot category `integration` (26 files)
+  extracted to `tests/integration_tests.rs` (helpers via #[path]).
+  Characterization was deliberately NOT piloted: the CI bytecode
+  oracle step is pinned to `--test run_all` with a path filter, and
+  extracting it would silently void that gate (0 matches = exit 0)
+  unless the step moves too. Suite: integration_tests 218 +
+  journal_equivalence 33 + llcg_bridge 299 + run_all 5593 = 6143
+  total (w139, `--tests`) — exact preservation (5811 − 218 = 5593).
+  Inventory regenerated (exit 0).
+- **2026-12-16, Batch D170 (simplification X11: effects category
+  root)**: `effects` (878 files / 3990 tests) extracted to
+  `tests/effects_tests.rs` using the run_all-mirroring layout
+  (`mod test_modules { support + effects }`, build.rs now always
+  generates a `test_modules_support` mirror) because effects tests
+  import `crate::test_modules::support::…` helpers. Per-crate
+  dead-code silenced at the shared sources (`helpers/mod.rs`,
+  the three support files) since usage varies per root. Suite:
+  effects_tests 3990 + integration 218 + journal 33 + llcg 299 +
+  run_all 1603 = 6143 (w142/w143, `--tests`, zero warnings).
+- **2026-12-16, Batch D171 (simplification X11 complete: remaining
+  category roots + oracle rot fix)**: `rules`, `jidou`,
+  `characterization`, `abilities`, `perf` extracted to their own
+  test roots (uniform test_modules-mirror layout); run_all now
+  carries only unit_tests + harness + support + its two inline
+  tests. The two path-pinned CI steps moved with their tests
+  (oracle → `--test characterization_tests`, alloc gate →
+  `--test perf_tests -- alloc_profile`) and both were executed
+  locally to prove they match (alloc: 6 passed; oracle: 1 passed /
+  117 filtered) — no silent-void filters. Verifying the oracle
+  step exposed pre-existing rot: `bytecode_deep_compare_test.rs`
+  called `Arc::make_mut` on the `Box<CompoundBranch>` compound
+  field (the exact rot class its CI step exists to catch; the
+  feature-gated body never compiles in the default suite) — fixed
+  to a direct Box-deref assignment. Suite: abilities 46 +
+  characterization 117 + effects 3990 + integration 218 + jidou 549
+  + journal 33 + llcg 299 + perf 0 (cfg-gated) + rules 764 +
+  run_all 127 = 6143 (w145/w146, `--tests`, zero warnings).
+  Remaining X11 tail: `harness` (1 file) stays in run_all by
+  design; cold-build wall-clock measurement across the 10 roots
+  not taken (compile parallelism now available to CI jobs).
+- **2026-12-16, Batch D172 (simplification X13 = audit W5,
+  rescoped by census)**: the audit's look/select duplication is
+  inside look.rs itself. `looked_at_matching_indices` generalized
+  with the or-card-type override conjunct (options-override arm
+  unchanged, override ignored there — matching both former
+  callers); `execute_select_cards`' ~47-line inline matching block
+  (whose empty-options and missing-options arms were verbatim
+  duplicates) and the revealed-cards arm's inline enumerate-filter
+  replaced by the shared computation / `util::matching_indices`.
+  Cost-side hand matching (`hand_cost_matching_indices`,
+  `hand_matching_indices`) audited as genuinely distinct
+  predicates (same-group-name counting; validate-closure + unit
+  conjunct) — deliberately not unified. Suite: 6143 passed / 0
+  failed (w147, `--tests`).
+- **2026-12-16, Batch D173 (audit S4 measured and rejected)**:
+  profiling-feature release run (v15, deck 10003, jobs=1, 20 s
+  timed + warmup; 56 games, timer depth-1 wall ≈ 30.0 s) puts
+  `v14::belief` + `v14::junk` at ≈354 ms total ≈ **1.2%** — the
+  audit's 3–8% leaf-cache estimate does not survive measurement,
+  and the cache-key hazard (belief inputs vary per leaf) buys
+  nothing. Dominant cost is `leaf::live → proj::sim →
+  execute_main_phase_action` (engine execution inside
+  projections), i.e. the S3 journal-wiring ceiling, not leaf
+  input rebuilds. S4 closed as measured-negative; timer report
+  deleted after harvest (regenerable via
+  `cargo run --release --features profiling --bin sim_bench`).
+- **2026-12-16, Batch D174 (simplification X10 steps 2–3 disposed
+  by census)**: env surface measured at 312 reads / 283 distinct
+  names engine-wide (254 reads under `bot/`; densest: pimc.rs 50,
+  main_dag.rs 41, live_game.rs 30). Step 2 (parse-once typed
+  BotConfig) REJECTED as churn: hot-path reads already go through
+  OnceLock-cached `env_once!`, uncached `env_flag` hits are
+  negligible next to search (cf. D173 profile), and the env
+  surface is the arena experimentation interface — a typed struct
+  would thread through every call site for no measured gain.
+  Step 3 (feature-gate pre-v7/measured-negative generations behind
+  `bot-archive`) REJECTED: `bot_arena`'s documented default
+  opponent is v2, so gating would break default arena invocation;
+  the variants' dispatch cost is compile-time only and the
+  `bot-archive` feature already gates the archived diag bin
+  (D159). X10 closes with step 1 (D164 table) landed.
+- **2026-12-16, Batch D175 (audit S5 step 1: determinization pool
+  precompute, identity-preserving)**: `DeterminizationSampler`
+  stores sorted `(card_no, count)` base pools precomputed at
+  construction (both deck-list pools and the fair-mode ×4 pool)
+  instead of rebuilding HashMaps + full-DB scan + sort inside
+  every `sample()`; seen-counting probes by borrowed `&str` key
+  before allocating. Pad-card sources preserved separately
+  (first-list-entry vs smallest-card_no fallbacks unchanged).
+  Same counts, same sorted order, same shuffle inputs → sampled
+  worlds bit-identical per RNG stream (suite green incl. the C8
+  determinization pin). Remaining S5 step 2 (i16 in-place
+  determinizer à la pimc, changing RNG consumption) still needs
+  its strength A/B gate before landing. Suite: 6143 passed / 0
+  failed (w148, `--tests`).
+- **2026-12-16, Batch D176 (simplification X12 = audit W2: parser
+  bind() elimination, complete)**: all 22 band modules' `bind()`
+  injection replaced by per-band lazy delegate functions
+  (`def parse_action(*a, **kw): from parser import parse_action as
+  _impl; return _impl(*a, **kw)` — one named delegate per injected
+  entry, resolving the circular import at call time when parser.py
+  is fully loaded; nothing calls a delegated name at import time,
+  registries store handler functions). Done band-by-band in four
+  corpus-gated waves (pilot parser_text; condh family; cascade
+  family ×9; misc ×7 + card_overrides), each wave: full regen →
+  canonical `unique_abilities` sha256 identical
+  (`96ed930a…`, 1143 abilities) → all 64 ability_extraction python
+  tests green. `_bind_recursive_handlers()`, its call, the header
+  comment block and all 22 `bind` alias imports deleted from
+  parser.py; stale bind() docstrings swept across the converted
+  bands. Regen stderr empty throughout. Full suite: 6143 passed /
+  0 failed (w149, `--tests`, zero warnings).
+- **2026-12-16, Batch D177 (simplification X14 = audit W6: typed
+  Operation at the consumer boundary)**: census found both decode
+  paths already produce the typed `Operation` enum (JSON via
+  `parse_operation` at decode, bytecode via
+  `read_operation_value` → `parse_operation`; unknown spellings
+  decode to `None` on both). The stringly residue was the
+  `operation_any() -> Option<&'static str>` flattening accessor
+  and ~20 consumer sites re-matching string literals. Added
+  `operation_typed()` / `operation_typed_or(Operation)` and
+  migrated every match/compare consumer to the enum:
+  required_hearts ×3 fns (incl. `&str` → `Operation` parameters),
+  modifiers.rs ×5 sites, phases ×2, util/cost (`find_modify_cost`
+  signature), resolver, effects/cost, effects/score ×2,
+  restriction, reyell ×2. Error/log strings kept byte-identical
+  via `as_str()` at interpolation points. Dead `"replace"` arm in
+  reyell removed with proof (no such variant can exist post-decode;
+  its fall-through arm is preserved). Genuine string sinks kept:
+  describe output, activation-cost effect-type strings, debug-log
+  operation dumps. Gates: full suite 6143 passed (w151, zero
+  warnings) AND bytecode↔JSON oracle passed (characterization
+  root, `json_path_test`, 1 passed / 117 filtered).
+- **2026-12-16, Batch D182 (audit W7/X15 closure by census — no
+  code change)**: the audit's second-pass leaf-walk dedup is
+  already satisfied: both recalc passes (accumulate_sequential_
+  constant at modifiers.rs:1634 and the cost pass at :2421) walk
+  leaves through the shared `collect_constant_sequential_leaves`
+  (:201); the remaining Sequential sites are dispatch (1200) and
+  the success-zone recursive descent (4086, wrapper-free by
+  design). With D181's typed Q326 arm, X15/W7 is complete.
+- **2026-12-16, Batch D178 (audit W7/X15 census; implementation
+  scoped as its own gated batch)**: the Q326 text-sniff
+  (`modifiers.rs:2355`, gained-effect text contains
+  「コストに1足した」) has NO typed parser field behind it — the
+  +1 bonus exists only inside the gained `play_baton_touch`
+  effect's text (parser census: no bonus/discount field is emitted
+  for this grant family). The typed arm therefore requires a
+  parser change (emit a typed field on that gained effect) +
+  corpus regen with a GOLDEN DIFF (sha changes legitimately —
+  parser-gap class, not zero-diff) + engine reads typed-first
+  with the text sniff as fallback + arena A/B (hot recalc path).
+  Sequential-leaf iteration already shares
+  `collect_constant_sequential_leaves` in the cost pass; the
+  second recalc pass's leaf walk is the remaining dedup target.
+  Scoped as the next X15 batch; not started here to avoid mixing
+  a corpus-changing parser edit into the X14 verification.
+- **2026-12-16, Batch D179 (audit S7 measured: neural clone pooling
+  identity-proven, speed-neutral, gate stays OFF)**: profile first
+  (profiling-feature release, neural policy, deck 10003, jobs=1):
+  execute_and_settle + generate_possible_actions dominate
+  (~50/50 depth-1); clone sites are uninstrumented and the rollout
+  loop's unattributed share is small. Implemented the
+  identity-safe pooled swap anyway behind `ab_flag("neural_pool")`
+  (+`RABUKA_AB_NEURAL_POOL` opt-in): both raw `GameState::clone()`
+  sites in neural_search (portfolio worlds, tree-search rollouts)
+  route through `take_pooled_raw`/`recycle_sim` when enabled —
+  full-value clones, no bookkeeping clearing, semantics identical
+  by construction. Interleaved AB bench (release, neural, 200
+  games/arm): **identical_games=true** (120000 actions both arms),
+  delta +0.003s (+0.3%, noise). Verdict: pooling correct but not
+  faster on this loop (clone share too small vs execution);
+  production remains raw clones, gate opt-in. Suite: 6143 passed
+  (w152, `--tests`).
+- **2026-12-16, Batch D180 (audit S6 measured: v18 race-by-default
+  REJECTED on paired arena evidence)**: ladder test, v18 vs v15
+  reference, deck 5CP3Z idou, seed 11, 400 paired games/arm,
+  jobs=4. Race OFF: 218–182 (54.5%), 696.2 s. Race ON
+  (`V18_RACE=1`): 234–166 (58.5%), 752.8 s. Paired McNemar:
+  discordant 51 candidate-only vs 35 baseline-only, **p = 0.105**
+  (not significant); arena verdict verbatim: "no significant
+  difference (do not ship a change on this evidence)". The audit's
+  30–50% speed estimate also fails to materialize (point estimate
+  +8% SLOWER, within run noise). Default stays OFF (`V18_RACE`
+  env remains the opt-in; elimination machinery unchanged).
+  No code change in this batch — evidence only.
+- **2026-12-16, Batch D183 (audit S5 step 2: i16 remaining pool;
+  arena A/B superseded by identity proof)**: `DeterminizationSampler`
+  pools now store pre-resolved `(card_no, id, count)` triples
+  (id = `card_no_to_id` value or -1 sentinel, resolved once at
+  construction; pad ids likewise precomputed). `build_player`
+  emits `Vec<i16>` remaining instead of `Vec<String>` — no
+  per-sample String clones (fair mode was ~5600/sample) and no
+  per-card `card_no_to_id` lookups in hand/deck fills. Identity
+  vs the String sampler is by construction: identical sorted
+  remaining order, identical index-shuffle draws (len-driven),
+  identical resolutions, sentinel-skip ≡ lookup-failure skip
+  (incl. the hand-sample counting quirk and pad-break semantics);
+  constructor RNG consumption unchanged. The audit's arena gate
+  presumed pimc-style RNG divergence, which this implementation
+  path does not have — substituted a golden seeded-sequence pin
+  (`fair_sampler_seed_sequence_is_pinned`: exact hands + deck head
+  for worlds 1–2). Suite: 6144 passed / 0 failed (w157, `--tests`,
+  zero warnings). S5 complete (D175 + D183).
+- **2026-12-16, Batch D196 (S3 per-op modifier journal implemented;
+  wholesale-replacement bug caught by AB identity check and fixed;
+  delta +2.0%, gate stays OFF)**: `GameModifiers` gains a per-op
+  recorder (thread-local, pointer-keyed to the journaled instance):
+  COW first-write capture per (map, key) across all 41 mutators,
+  begin snapshots for Vec/scalar fields, begin snapshots for the
+  nine wholesale-replaced constant/success-zone maps
+  (recalculate_constants mem::takes + reassigns them whole —
+  the first AB run diverged (690 vs 681 actions) precisely
+  because per-key capture cannot see whole-map replacement; the
+  wholesale snapshots fix it and identity was restored).
+  Wired into `GameStateUndo` (mods area), completing the per-op
+  set for queue (D188) + modifiers; zones remain swap-restore
+  (inline-SmallVec clones are allocation-free in the common case).
+  Direct clear site in the recalc pass converted to the journaled
+  `clear_need_heart_modifiers` method. AB re-run (v17, 6 games/arm,
+  interleaved): **identical_games=true**, delta +2.8 s (+2.0%) —
+  progression +15% → +1.7% → +1.5% → +0.4% → +2.0% across
+  D162/D185/D186/D188/D196, all inside noise and below the ±12%
+  flip threshold; `fast_journal` remains opt-in/OFF. Suites:
+  default and env-forced both 6144 passed, zero warnings
+  (w176/w177).
+- **2026-12-16, Batch D197 (S3 per-op zone journals implemented;
+  AB identical games, delta +2.9%, gate stays OFF)**: completes the
+  per-op set (queue D188 + modifiers D196 + zones here). Zones gain
+  a ptr-keyed recorder in `core/zones.rs` (thread-local capture map
+  keyed by zone-instance address, mirroring mods): every mutator
+  across all ten zone types COW-snapshots the whole zone value on
+  first in-branch write; rollback restores via per-type
+  `clone_from_reset` (buffer-reusing) and clears captures for
+  siblings. `GameStateUndo` drops its 19 zone snapshot stacks —
+  checkpoint now begins the recorder, rollback replays touched
+  zones only. Bypass conversions to reach the funnel: `face_up`
+  writes → `LiveCardZone::set_face_up`, resolution-zone whole-take →
+  `ResolutionZone::take_zone`, live-zone `mem::take`s → `clear()`,
+  deck shuffles → `MainDeck::shuffle`/`EnergyDeck::shuffle` (new),
+  formation apply → `Stage::replace_slots`/`take_all_under`/
+  `replace_under_all` (new), under take → `take_under`, direct
+  `active_energy_count` writes → `set_active_count`. Also fixed,
+  before gating: the misplaced `EnergyZone::replace_cards` that had
+  landed in Waitroom (duplicate definition) and a moved-`drawn`
+  borrow in move/source — both from the unrecorded post-D195
+  conversion wave, now gated. Residual direct writes are outside
+  journaled branches (determinization/cloned-sim construction,
+  test staging). Gates: default suite 6144 (w199), env-forced
+  journaled suite 6144 (w200), `--features server` 6144 (w201),
+  zero warnings all. AB re-run (v17, 6 games/arm, interleaved):
+  **identical_games=true** (681 actions both arms), delta +4.2 s
+  (+2.9%) — progression +15% → +1.7% → +1.5% → +0.4% → +2.0% →
+  +2.9% (D162/D185/D186/D188/D196/D197), every measurement inside
+  the ±12% noise band and consistent with D189's bound (total
+  journal overhead ≈3.5–4% of loop wall caps any journaling gain
+  below the flip threshold). Per the pre-set criterion the
+  `fast_journal` gate remains opt-in/OFF in production; what has
+  changed is that the full per-op machinery now exists, is
+  wired into the fast loop, and is identity-proven end-to-end —
+  flipping it later is a one-line default change if loop cost
+  composition ever shifts.
+- **2026-12-16, Batch D195 (S3 interception prerequisite, wave 4:
+  bulk/under/bare/game/bot conversions complete)**: new APIs
+  `Hand::insert_at/take_all/clear`, `Waitroom::insert_at/pop_back`,
+  `MainDeck::insert_at/drain_from/pop_back/swap_remove_at/clear`,
+  `EnergyDeck::add_cards`, `LiveCardZone::add_cards`,
+  `SuccessLiveCardZone::add_cards`, `ExclusionZone::add_cards`,
+  `EnergyZone::pop_back` (positional active adjustment — fixes
+  the source.rs take site's unconditional decrement on waited
+  pops and web_server's pop+clamp), `EnergyZone::add_cards_wait`.
+  Converted: deck pop/insert, look drain/pop/extend, utility +
+  move-handlers deck inserts, core/player hand inserts (×6),
+  transport under pushes, neural_search swap_remove/pop,
+  llcg construction writes (extends/pushes/slot writes/removes),
+  match_runner hand clear+extend, web_server hand drain,
+  pimc determinization clears. Energy-zone semantics audit:
+  the 4 D192 remove conversions + pop_back verified against the
+  suite (no pin depended on stale active counts). Remaining
+  direct writes are outside search branches (test helpers,
+  binaries' setup code) or reads. Per-op inverse records remain
+  unbuilt on top of the completed funnel; D189's bound (~4%
+  max journal gain) still caps the flip outcome below ±12%.
+  Suites: default 6144 (w172) and `--features server` 6144
+  (w173), zero warnings both.
+- **2026-12-16, Batch D194 (S3 interception prerequisite, wave 4:
+  energy pop audit + game/bot conversions + warning sweep)**: energy-zone
+  semantics audited — `move/source.rs` popped from the zone end with an
+  unconditional active decrement (wrong for waited pops); converted to new
+  `EnergyZone::pop_back` (positional adjustment: decrement only when the
+  popped card was in the active prefix), as was web_server's clamp site
+  (end state identical there). `add_cards_wait`/`add_cards`/`clear`
+  APIs completed across zones; llcg state-construction writes (~15
+  sites: extends, slot writes, under push, removes) and pimc
+  determinization clears converted. Pre-existing server-feature
+  warnings fixed: deleted dead `ZoneChange` struct and the unused
+  `is_automatic_phase`/`is_live_card_set_phase` wrappers in
+  web_server.rs. Suites: default 6144 passed (w169) AND
+  `--features server` 6144 passed with zero warnings (w170/w171).
+  Remaining direct writes: bulk ops in game/bot construction code
+  outside search branches, `under_cards` reads (not writes), and
+  test/helpers. Per-op records still unbuilt on top; D189's bound
+  (~4% max journal gain) still caps the flip outcome below ±12%.
+- **2026-12-16, Batch D193 (S3 interception prerequisite, wave 3:
+  bulk + under_cards + bare removes converted)**: new APIs
+  `Hand::take_all/add_cards/retain_cards`, `Waitroom::add_cards/
+  retain_cards`, `MainDeck::add_cards/add_to_top`, `Stage::
+  clear_under/set_under/retain_under/take_under`. Converted in
+  execute paths: resolution-zone clear pair → `clear()` (also
+  fixes owner desync the separate clears allowed), main-deck
+  extend/insert(0) → add_cards/add_to_top, waitroom extends →
+  add_cards, live-zone drain-sweeps → `clear()` takes, scoring
+  drain → `clear()` (owners cleared in step), hand/waitroom
+  retains → retain_cards, hand drain-collect → take_all,
+  under_cards clear/assign/retain/take → Stage helpers,
+  core/player + bot live_solver bare removes → remove_at.
+  Deliberately NOT converted: `energy_zone.cards.pop()` at
+  move/source.rs:694 (unconditional active decrement differs
+  from remove_at semantics — needs its own audit), game/llcg +
+  web_server construction writes, pimc determinization clears
+  (cloned-sim construction, outside journaled branches).
+  Per-op inverse records still not built on top; D189's bound
+  (~4% max journal gain) still caps the flip outcome below the
+  ±12% threshold. Suite: 6144 passed / 0 failed (w168).
+- **2026-12-16, Batch D192 (S3 interception prerequisite, wave 2:
+  stage slots + energy-zone removes converted)**: `Stage::set_slot`
+  added; all 19 true stage-slot assignment sites in execute paths
+  (turn/phases ×3, ability choice/position ×2, effects/position
+  ×2, util/utility ×4, move/handlers ×3, move/placement ×2,
+  move/transport ×1, core/player ×2) converted from
+  `stage.stage[i] = v` to `stage.set_slot(i, v)` (identical panic
+  semantics). The 4 `energy_zone.cards.remove` sites converted to
+  `EnergyZone::remove_at` (active-count-adjusting — previously
+  direct removes left `active_energy_count` stale when removing
+  from the active prefix; suite green either way, so no pin
+  depended on the stale count). Remaining direct-write surface:
+  bulk extend/retain/clear/drain on zone cards (~13 execute-path
+  sites in turn/ability, more in game/bot construction code),
+  under_cards direct writes, bare-binding removes outside the
+  dotted patterns, and game/llcg+web_server slot writes (state
+  construction, outside search branches). Per-op inverse records
+  still not built on top — and D189's bound (~4% max journal
+  gain) still caps the outcome below the ±12% flip threshold
+  regardless of conversion completeness. Suite: 6144 passed /
+  0 failed (w166, `--tests`).
+- **2026-12-16, Batch D184 (audit S3 per-op journals: census and
+  honest scoping — no code change)**: D162 proved snapshot-journal
+  wiring decision-identical but not faster than pooled clones
+  (restore re-allocates where `clone_from` reuses). True per-op
+  inverse journals are NOT a localized change in this codebase:
+  mutations flow through arbitrary engine code paths (direct field
+  writes, positional rebuilds, clear+regrow — the D129/D142
+  lessons), so inverse records would require mutation-site
+  journaling across zones/mods/misc writers engine-wide, not a
+  search-side swap. Cheaper intermediate (not yet done):
+  capacity-reusing restore — `ZoneUndo::rollback_to` currently
+  assigns a fresh clone; per-type manual `clone_from` for the
+  SmallVec zones could reuse live capacities, but derived Clone
+  does not dispatch to field clone_from, so ~10 zone types +
+  GameModifiers + misc need hand-written implementations, then
+  re-measure on the D162 AB harness (gate stays opt-in until a
+  >±12% delta shows). Snapshot journals (D134–D161) + the D162
+  wiring remain the landed mechanism; S3 closes at its Milestone
+  0/1 evidence level with per-op work explicitly deferred as a
+  multi-batch project, not a batch-sized edit.
+- **2026-12-16, Batch D186 (S3 queue restore + AB re-measure:
+  still neutral, gate stays OFF)**: `AbilityQueue`/`AbilityQueueEntry`
+  gain capacity-reusing `clone_from_reset` (entries refreshed
+  slot-wise in place; per-entry container buffers reused), wired
+  into `GameStateUndo`'s queue restore (swap + slot reset, same
+  pattern as mods). Suite green (6144, w160; eq. harness covers
+  queue sibling semantics). AB re-measure on the D162 harness
+  (v17, 6 games/arm, interleaved): **identical_games=true**,
+  delta +2.1 s (+1.5%) — unchanged from D185's +1.7% within
+  noise. Two independent restore-cost reductions (D185 zones/
+  mods/misc, D186 queue) leave the journaled loop at parity with
+  pooled clones; checkpoint-side costs (full snapshot per
+  decision + slot refresh per rollback) offset restore savings.
+  Per the pre-set flip criterion (>±12% with identical games)
+  the `fast_journal` gate remains opt-in/OFF in production.
+  Remaining S3 speed work is true per-op inverse records
+  (D184 scoping), not more snapshot tuning.
+- **2026-12-16, Batch D188 (S3 per-op queue journal implemented;
+  AB at parity, gate stays OFF)**: `AbilityQueue` gains a
+  copy-on-write per-op branch journal (`begin_op_journal` /
+  `rollback_op_journal`): scalars + lengths captured at begin
+  (full entries snapshot only when the queue is non-empty at
+  begin — index-shifting ops invalidate indices), entries
+  snapshotted lazily on first mutable access via the closed
+  write surface (`current_entry_mut`, `complete_current`,
+  `pause_for_choice`, `mark_last_cost_waived` — every other
+  mutator funnels through `current_entry_mut`), structural
+  pushes undone by truncation. Wired into `GameStateUndo`
+  (checkpoint now takes `&mut GameState`). Correctness: full
+  suite green with the journaled fast loop forced on
+  (`RABUKA_AB_FAST_JOURNAL=1`, 6144 passed) and off (6144).
+  AB progression on the D162 harness (v17, interleaved,
+  identical games every time): snapshot wiring +15% (D162) →
+  capacity-reusing restores +1.7% (D185) → queue clone_from
+  +1.5% (D186) → per-op queue journal **+0.4%** (this batch).
+  Parity reached; the >±12% flip criterion is still not met,
+  so `fast_journal` remains opt-in/OFF in production. The
+  remaining journal cost is checkpoint capture + misc/mods
+  restore, which now matches pooled `clone_from` economics —
+  no further snapshot-family tuning is expected to cross the
+  threshold; true engine-wide mutation interception (D184)
+  remains the only path past parity.
+- **2026-12-16, Batch D191 (S3 interception prerequisite, wave 1:
+  zone remove_at APIs + dotted-remove conversions)**: `remove_at`
+  (Vec::remove-identical semantics) added to MainDeck, EnergyDeck,
+  Hand, Waitroom, LiveCardZone, SuccessLiveCardZone, ExclusionZone
+  and ResolutionZone (the latter also removing the parallel owner
+  tag). Converted ~38 dotted `.cards.remove(` sites in execute
+  paths (turn/phases, turn/actions, turn/live/resolution,
+  ability effects/selection, ability util/selection+utility,
+  move/source, move/transport) to `remove_at`. Deliberately NOT
+  converted: `energy_zone` removes (its `remove_at` adjusts the
+  active count — different semantics, needs per-site audit),
+  stage-slot assignments (40 sites, no setter API yet),
+  extend/retain/clear/drain bulk writes (~50 execute-path sites),
+  bare-binding removes and core/game/bot sites (~10). Census
+  refinement: execute-path pushes were already API-clean;
+  `selection.cards` pushes dominate the raw `.cards.push` count
+  and are not zones. Interception-readiness improves (one funnel
+  per zone removal); per-op records and the AB flip remain
+  gated on completing the conversion — and D189's bound (~4%
+  max journal gain) still caps the outcome below the ±12% flip
+  threshold regardless. Suite: 6144 passed / 0 failed (w165).
+- **2026-12-16, Batch D189 (S3 overhead bound measured: flip
+  criterion arithmetically unreachable on this loop)**: permanent
+  timers added around checkpoint/rollback in
+  `fast_root_loop_journaled` (+ pooled-take timer in the pooled
+  loop). Profiling run (v17, journal ON, 3 games + warmup):
+  `fast_journal::rollback` 490684 calls / 4175 ms (8.5 µs avg),
+  `fast_journal::checkpoint` 43562 calls / 359 ms, inside
+  `fast_main::journal_exec` 102269 ms of execution/eval. Total
+  journal overhead ≈ 4.5 s ≈ 3.5–4% of wall — so even a
+  hypothetical zero-cost per-op journal caps the gain at ~4%,
+  structurally below the ±12% flip threshold regardless of
+  interception completeness. Combined with D185–D188 (three
+  AB measurements at parity, identical games), `fast_journal`
+  stays opt-in/OFF permanently for this loop shape; S3 is
+  closed with this bound (reopening requires the loop's cost
+  composition itself to change, e.g. execution becoming cheaper
+  than journaling, which D173's profile contradicts: proj::sim
+  execution dominates). Suite: 6144 passed (w164).
+- **2026-12-16, Batch D190 (S3 interception census: two independent
+  blockers — no code change)**: mutation-site census over
+  `engine/src` (excluding zones.rs/journal itself): zone mutations
+  via API methods (`add_card`, `push_active`, `pay_energy`,
+  `add_to_bottom`, …) = 114 call sites, but DIRECT field writes =
+  157 (`.cards.push/extend/insert/retain/clear/remove/pop/...`)
+  plus 40 `stage.stage[i] =` slot assignments — ≥197 direct-write
+  sites vs 114 API calls. Modifier maps are the exception (only 7
+  direct `.mods.<map>.insert/remove/clear` sites; the rest go
+  through `add_*`/`set_*` methods). API-level interception would
+  therefore miss the majority of zone writes and silently diverge
+  on rollback — correctness would require first converting ~200
+  direct-write sites to API mutators (a multi-batch refactor with
+  its own regression risk). And even a complete interception
+  cannot clear the adoption gate: D189 measures total journal
+  overhead at ~3.5–4% of loop wall, capping any journaling gain
+  below the ±12% flip threshold. S3 is closed on both grounds;
+  `fast_journal` remains opt-in/OFF with snapshot+swap-restore
+  journals (D185/D186) and the per-op queue journal (D188) as
+  the landed mechanism.
+- **2026-12-16, Batch D187 (S3 per-op queue journal: scoped and
+  measured-null by construction — no code change)**: census of
+  `AbilityQueue`'s mutator surface (enqueue/start_next/pause_for_
+  choice/resume/complete_current/clear_completed/constant-context/
+  pending-actions/promote/set_current/resolver take-set) shows the
+  structural ops are API-closed, BUT entry field writes escape
+  interception via `current_entry_mut() -> &mut AbilityQueueEntry`
+  (resolver writes cost_paid/optional_cost_result/choice fields
+  directly), so any correct per-op queue journal must still
+  snapshot pre-existing entries' fields at checkpoint — i.e. the
+  entries clone it exists to avoid. Newly enqueued entries could
+  be inverse-popped, but at `choose_main_action_fast` roots the
+  queue is idle/empty (the fn early-returns on pending choice;
+  completions drain entries between decisions), so the queue
+  slice of checkpoint+restore cost is ~0 — corroborated by D186:
+  capacity-reusing queue restore changed the AB delta by nothing
+  (+1.7% → +1.5%, identical games). Zone/modifier mutators have
+  the same escape (direct field writes across the engine,
+  D184). Conclusion: per-op inverse records cannot beat the
+  landed snapshot+swap-restore journals on this loop; the
+  remaining journal overhead is checkpoint capture itself, and
+  pooled clones already match it. `fast_journal` gate stays
+  OFF. S3 is closed at this evidence level; reopening requires
+  the engine-wide mutation-interception refactor scoped in D184.
+- **2026-12-16, Batch D185 (S3 intermediate: capacity-reusing
+  journal restores; re-measured, gate still OFF)**: `ZoneUndo::
+  rollback_to` is now swap-restore (live zone takes the snapshot
+  by swap — zero allocation on the live side; journal slot
+  restored via `clone_from` reusing its container buffers);
+  `GameStateMiscSnapshot::restore` and `PlayerMiscSnapshot::
+  restore` convert per field to `clone_from` (Vec/String/SmallVec
+  buffer reuse); `GameModifiers` gains `clone_from_reset`
+  (HashMap clear+extend retains buckets) wired into
+  `GameStateUndo`'s mods restore. Equivalence harness green
+  (sibling-mark semantics preserved under swap). Re-measured on
+  the D162 harness (v17, deck 10003, 6 games/arm, interleaved):
+  **identical_games=true**, delta +2.4 s (+1.7%) vs the D162
+  snapshot wiring's +15% point estimate — improved but still
+  inside the ±12% noise band, so per the pre-set criterion the
+  `fast_journal` gate remains opt-in/OFF. Checkpoint-side costs
+  (one full snapshot clone per decision + slot clone_from per
+  rollback) roughly match pooled `clone_from` economics on this
+  loop; flipping production remains unjustified without a
+  >±12% result. Suite: 6144 passed / 0 failed (w158).
+- **2026-12-16, Batch D181 (simplification X15 = audit W7: Q326
+  typed arm implemented)**: parser now emits typed
+  `baton_discount_bonus` on `play_baton_touch` gained effects
+  (regex `コストに(\d+)足した` in `_enrich_gain_abilities`);
+  `AbilityEffect` gains the `Option<u8>` field (EffectFilter,
+  mirroring `operation`) with JSON decode, `filter_u8_getter`
+  accessor, regenerated bytecode decoder (3-line gen diff) and
+  generic encoder carry-through. The constant-cost pass's Q326
+  text-sniff replaced by the typed field (bonus value now
+  data-driven; log prints the actual bonus). Corpus golden diff
+  verified surgical: exactly one gained node (PL!-bp8-003 family)
+  carries `baton_discount_bonus=1`; sha `96ed930a…` →
+  `f5f446ee…` (1143 abilities, stamps aside). Behavior-identical
+  by construction (typed 1 replaces hardcoded 1 on the sole
+  carrier), so no arena A/B was needed beyond the oracle.
+  Gates: python parser tests 64/64, full suite 6143 passed
+  (w154, zero warnings), bytecode↔JSON oracle passed. The
+  sequential-leaf second-pass dedup half of W7 remains open
+  (cost pass already shares `collect_constant_sequential_leaves`).

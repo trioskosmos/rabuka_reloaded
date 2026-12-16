@@ -426,8 +426,14 @@ def main():
 
     code = generate_decoder(ability_effect_fields, compound_fields, filter_fields)
 
-    with open(OUT_RS, "w", encoding="utf-8", newline="\n") as f:
-        f.write(code)
+    # Write-if-changed (byte-exact): the enums this derives from rarely
+    # change, and rewriting identical output churns the mtime cargo
+    # watches. A CRLF leftover still differs from the LF bytes.
+    data = code.encode("utf-8")
+    unchanged = os.path.exists(OUT_RS) and open(OUT_RS, "rb").read() == data
+    if not unchanged:
+        with open(OUT_RS, "w", encoding="utf-8", newline="\n") as f:
+            f.write(code)
 
     print(f"\nGenerated: {OUT_RS} ({len(code)} bytes)")
 

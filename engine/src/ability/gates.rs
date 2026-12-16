@@ -365,11 +365,13 @@ pub fn handle_pending_choice(
                 Choice::SelectTarget { target, .. } => Some(target.as_str()),
                 _ => None,
             }).map(|s| s.to_string());
-            if let Some(target) = choice_target {
-                let _ = record_use_limit(resolver, gs, ability, ability_key, cost_already_paid, UseLimitPhase::Pending, Some(&target));
+            // Pending phase returns None by design (it records inline and
+            // has no verdict to thread) — named binding, not a discard.
+            let _pending_verdict = if let Some(target) = choice_target {
+                record_use_limit(resolver, gs, ability, ability_key, cost_already_paid, UseLimitPhase::Pending, Some(&target))
             } else {
-                let _ = record_use_limit(resolver, gs, ability, ability_key, cost_already_paid, UseLimitPhase::Pending, None);
-            }
+                record_use_limit(resolver, gs, ability, ability_key, cost_already_paid, UseLimitPhase::Pending, None)
+            };
         }
     }
 

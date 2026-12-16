@@ -10,11 +10,11 @@ use crate::core::constants::CountCast;
 
 pub fn find_modify_cost<'a>(
     effect: &'a crate::card::AbilityEffect,
-    op: Option<&str>,
+    op: Option<crate::card::Operation>,
     loc: Option<&str>,
 ) -> Option<&'a crate::card::AbilityEffect> {
     if effect.action == crate::ability::enums::ActionType::ModifyCost
-        && op.is_none_or(|o| effect.operation_any() == Some(o))
+        && op.is_none_or(|o| effect.operation_typed() == Some(o))
         && loc.is_none_or(|l| effect.location_any() == Some(l))
     {
         return Some(effect);
@@ -173,7 +173,9 @@ pub fn calculate_play_cost_reduction(
         let owned;
         let ability = crate::resolve_ability!(ar, owned);
         if let Some(ref effect) = ability.effect {
-            if let Some(mod_cost) = find_modify_cost(effect, Some("subtract"), Some("hand")) {
+            if let Some(mod_cost) =
+                find_modify_cost(effect, Some(crate::card::Operation::Subtract), Some("hand"))
+            {
                 if !play_cost_reduction_matches(
                     mod_cost,
                     card_id,
@@ -406,7 +408,7 @@ fn scan_abilities_for_cost_reduction(
         let ability = crate::resolve_ability!(ar, owned);
         if let Some(ref effect) = ability.effect {
             if effect.action != ActionType::ModifyCost
-                || effect.operation_any() != Some("subtract")
+                || effect.operation_typed() != Some(crate::card::Operation::Subtract)
                 || effect.location_any().and_then(Zone::from_str) != Some(Zone::Hand)
             {
                 continue;
@@ -522,13 +524,15 @@ pub fn target_player_index(target: &str, master: Option<&str>) -> Option<u8> {
     }
 }
 
-pub fn target_player_label(target: &str, master: Option<&str>) -> &'static str {
-    match (target, master) {
-        ("self", Some("player2") | Some("p2")) => "P2",
-        ("self", _) => "P1",
-        ("opponent", Some("player2") | Some("p2")) => "P1",
-        ("opponent", _) => "P2",
-        (_, _) => "P1",
+/// Fail-closed seat label (`P1`/`P2`), `None` when the seat cannot be
+/// resolved — same rule as `GameState::resolve_target_seat`. Log/display
+/// paths use this so an unresolvable target never prints as a real seat.
+pub fn try_target_player_label(target: &str, master: Option<&str>) -> Option<&'static str> {
+    match target_player_index(target, master)? {
+        0 => Some("P1"),
+        _ => Some("P2"),
     }
 }
+
+
 

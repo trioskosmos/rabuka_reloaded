@@ -201,7 +201,9 @@ fn source_dest_condition_matches_turn_movements() {
     game.state.player1.waitroom.cards.push(member);
 
     let cond = source_dest_condition("live_card_zone", "discard");
-    let ctx = ConditionContext::new(&game.state);
+    // A1: a plain ctx has no implicit self seat anymore — declare P1 as
+    // the evaluating player (pre-A1 this silently defaulted to P1).
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(ctx.evaluate_condition(&cond));
 }
 
@@ -219,7 +221,9 @@ fn source_dest_condition_wrong_source_fails() {
     game.state.player1.waitroom.cards.push(member);
 
     let cond = source_dest_condition("live_card_zone", "discard");
-    let ctx = ConditionContext::new(&game.state);
+    // A1: a plain ctx has no implicit self seat anymore — declare P1 as
+    // the evaluating player (pre-A1 this silently defaulted to P1).
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(!ctx.evaluate_condition(&cond));
 }
 
@@ -236,7 +240,9 @@ fn source_dest_condition_card_not_in_dest_fails() {
     push_movement_p1(&mut game, member, "live_card_zone", "waitroom");
 
     let cond = source_dest_condition("live_card_zone", "discard");
-    let ctx = ConditionContext::new(&game.state);
+    // A1: a plain ctx has no implicit self seat anymore — declare P1 as
+    // the evaluating player (pre-A1 this silently defaulted to P1).
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(!ctx.evaluate_condition(&cond));
 }
 
@@ -254,7 +260,9 @@ fn source_dest_condition_needs_multiple_fails() {
     game.state.player1.waitroom.cards.push(member);
 
     let cond = source_dest_condition_with_count("live_card_zone", "discard", 2);
-    let ctx = ConditionContext::new(&game.state);
+    // A1: a plain ctx has no implicit self seat anymore — declare P1 as
+    // the evaluating player (pre-A1 this silently defaulted to P1).
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(!ctx.evaluate_condition(&cond));
 }
 
@@ -312,7 +320,9 @@ fn source_dest_condition_excludes_other_player() {
 
     // "self" resolves to P1 in plain ConditionContext → P2's movement should NOT count
     let cond = source_dest_condition("live_card_zone", "discard");
-    let ctx = ConditionContext::new(&game.state);
+    // A1: a plain ctx has no implicit self seat anymore — declare P1 as
+    // the evaluating player (pre-A1 this silently defaulted to P1).
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(!ctx.evaluate_condition(&cond));
 }
 
@@ -332,7 +342,9 @@ fn source_dest_condition_opponent_target_includes_other_player() {
 
     // target="opponent" → should count P2's movements
     let cond = source_dest_condition_targeted("live_card_zone", "discard");
-    let ctx = ConditionContext::new(&game.state);
+    // A1: a plain ctx has no implicit self seat anymore — declare P1 as
+    // the evaluating player (pre-A1 this silently defaulted to P1).
+    let ctx = ConditionContext::new_with_self(&game.state, Some(&game.state.player1));
     assert!(ctx.evaluate_condition(&cond));
 }
 

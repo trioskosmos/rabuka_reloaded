@@ -536,7 +536,13 @@ impl TurnEngine {
                 owner.id,
                 snap.yell_cards.len()
             );
-            let seat = game_state.seat_index_by_id(&owner.id);
+            let Some(seat) = game_state.try_seat_index_by_id(&owner.id) else {
+                log::error!(
+                    "[DELAYED_GAINED] owner id '{}' matches neither seat — skipping delayed effect",
+                    owner.id
+                );
+                continue;
+            };
             game_state.revealed_cards = snap.yell_cards.iter().map(|yc| yc.card_id).collect();
             // Owner tags for the swapped-in snapshot: every yell card in it was
             // revealed by the snapshot's performer, so a `target=self` condition
@@ -570,7 +576,15 @@ impl TurnEngine {
                         let mut resolver =
                             AbilityResolver::new(game_state.card_database.clone(), Some(*card_id));
                         resolver.session.activating_card_id = Some(*card_id);
-                        let _ = resolver.execute_effect(game_state, apply);
+                        // A3: a failed delayed-gained application must be
+                        // visible, not indistinguishable from success.
+                        if let Err(e) = resolver.execute_effect(game_state, apply) {
+                            log::warn!(
+                                "[DELAYED_GAINED] applying delayed effect for card {} failed: {}",
+                                card_id,
+                                e
+                            );
+                        }
                     }
                 }
             }
@@ -1394,8 +1408,8 @@ impl TurnEngine {
             // `None` and the whole zone goes to the waitroom.
             match place_index.filter(|&i| i < card_count) {
                 Some(i) => {
-                    let card_id = player.live_card_zone.cards.remove(i);
-                    player.success_live_card_zone.cards.push(card_id);
+                    let card_id = player.live_card_zone.remove_at(i);
+                    player.success_live_card_zone.add_card(card_id);
                     placed_in_success = Some(card_id);
                 }
                 None => {
@@ -1406,9 +1420,9 @@ impl TurnEngine {
                 }
             }
         }
-        let remaining = core::mem::take(&mut player.live_card_zone.cards);
+        let remaining = player.live_card_zone.clear();
         moved_to_waitroom.extend_from_slice(&remaining);
-        player.waitroom.cards.extend(remaining);
+        player.waitroom.add_cards(remaining);
         (placed_in_success, moved_to_waitroom)
     }
 
@@ -1834,21 +1848,21 @@ impl TurnEngine {
         } else {
             &mut game_state.player2
         };
-        player.live_card_zone.cards.remove(selected_index);
+        player.live_card_zone.remove_at(selected_index);
         if placeable {
-            player.success_live_card_zone.cards.push(card_id);
+            player.success_live_card_zone.add_card(card_id);
         } else {
             log::debug!(
                 "[LIVE_SUCCESS_CHOICE] card={} cannot be placed in success zone — waitroom",
                 card_id
             );
-            player.waitroom.cards.push(card_id);
+            player.waitroom.add_card(card_id);
         }
-        let remaining = core::mem::take(&mut player.live_card_zone.cards);
+        let remaining = player.live_card_zone.clear();
         let mut moved = Vec::with_capacity(1 + remaining.len());
         moved.push(card_id);
         moved.extend_from_slice(&remaining);
-        player.waitroom.cards.extend(remaining);
+        player.waitroom.add_cards(remaining);
         log::debug!(
             "[LIVE_SUCCESS_CHOICE] player={} card={} success_count={}",
             player_id,
@@ -1879,14 +1893,14 @@ impl TurnEngine {
             } else {
                 &mut game_state.player1
             };
-            let swept: Vec<i16> = other.live_card_zone.cards.drain(..).collect();
+            let swept: Vec<i16> = other.live_card_zone.clear().into_iter().collect();
             if !swept.is_empty() {
                 log::debug!(
                     "[LIVE_SUCCESS_CHOICE] game ended by player={} — sweeping other live zone {:?} to waitroom",
                     player_id,
                     swept
                 );
-                other.waitroom.cards.extend_from_slice(&swept);
+                other.waitroom.add_cards(swept.iter().copied());
             }
         }
         game_state.push_structured_log(crate::types::LogEntry {
@@ -1907,12 +1921,9 @@ impl TurnEngine {
     /// Q68/Rule: "cannot_live" discards live cards during performance.
     /// Returns the discarded card ids for `moved_live_card_ids`.
     pub(crate) fn discard_live_on_cannot_live(player: &mut crate::player::Player) -> Vec<i16> {
-        let moved: Vec<i16> = player.live_card_zone.cards.iter().copied().collect();
-        player
-            .waitroom
-            .cards
-            .extend(player.live_card_zone.cards.drain(..));
-        moved
+        let taken = player.live_card_zone.clear();
+        player.waitroom.add_cards(taken.iter().copied());
+        taken.iter().copied().collect()
     }
 
     /// A1+A2: member heart+blade layering via stats_pipeline (single source

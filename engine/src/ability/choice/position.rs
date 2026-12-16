@@ -271,7 +271,10 @@ modified.destination = Some(Zone::from_source_str(dest));
         destination: &str,
     ) {
         let target = effect.target.as_deref().unwrap_or("self");
-        let player = gs.resolve_target_player_mut(target);
+        let Some(player) = gs.try_resolve_target_player_mut(target) else {
+            gs.trigger_auto_abilities_for_movement_current();
+            return;
+        };
         let src_idx = util::stage_position_index(source).unwrap_or(999);
         let dst_idx = util::stage_position_index(destination).unwrap_or(999);
         if src_idx != dst_idx && src_idx < 3 && dst_idx < 3 && player.stage.stage[src_idx] != -1 {
@@ -445,7 +448,9 @@ modified.destination = Some(Zone::from_source_str(dest));
                     batch,
                     destination
                 );
-                let player = gs.resolve_target_player_mut(&target);
+                let Some(player) = gs.try_resolve_target_player_mut(&target) else {
+                    return Err(format!("unresolvable target '{target}' — refusing position destination (wrong-player guard)"));
+                };
                 // Player chose to skip — card stays in waitroom, no-op.
                 if destination == "skip" {
                     if ABILITY_DEBUG.load(Ordering::Relaxed) {
@@ -491,7 +496,7 @@ modified.destination = Some(Zone::from_source_str(dest));
                             );
                         }
                         let before = player.waitroom.cards.len();
-                        player.waitroom.cards.retain(|c| *c != cid);
+                        player.waitroom.retain_cards(|c| *c != cid);
                         if ABILITY_DEBUG.load(Ordering::Relaxed) {
                             log::debug!(
                                 "[DECK_DIAG] waitroom after retain={:?} ({} -> {})",
@@ -508,7 +513,7 @@ modified.destination = Some(Zone::from_source_str(dest));
                                 cid
                             );
                         }
-                        player.hand.cards.retain(|c| *c != cid);
+                        player.hand.retain_cards(|c| *c != cid);
                     }
                     crate::ability::util::place_card_in_zone_checked_player(
                         &mut *player,
@@ -604,7 +609,7 @@ modified.destination = Some(Zone::from_source_str(dest));
             let old_id = p1.stage.stage[idx1];
             p1.waitroom.add_card(old_id);
             replaced_ids.push(old_id);
-            p1.stage.stage[idx1] = -1;
+            p1.stage.set_slot(idx1, -1);
             // Rule 9.6.2.1.2.1: Card left stage, clean up tracking (member-based, not area-based).
             p1.deployed_this_turn.retain(|id| *id != old_id);
         }
@@ -612,7 +617,7 @@ modified.destination = Some(Zone::from_source_str(dest));
             let old_id = p1.stage.stage[idx2];
             p1.waitroom.add_card(old_id);
             replaced_ids.push(old_id);
-            p1.stage.stage[idx2] = -1;
+            p1.stage.set_slot(idx2, -1);
             p1.deployed_this_turn.retain(|id| *id != old_id);
         }
         let p1_id = gs.player1.id.clone();

@@ -14,7 +14,7 @@ use alloc::string::String;
 use alloc::string::ToString;
 use alloc::vec::Vec;
 
-use crate::game::platform_ui::{PlatformUi, card_ability_text, card_detail_title, card_stat_text, one_line, wrap_text};
+use crate::game::platform_ui::{PlatformUi, card_ability_text, card_detail_title, card_stat_text, one_line_with, wrap_text_with};
 use crate::game_state::GameState;
 
 /// Stage-size cards (5x6 tiles) are the largest art that fits a shared grid
@@ -260,11 +260,42 @@ fn render_choice_page(
     ui.clear_screen();
 
     let page_no = page_start / CARDS_PER_PAGE + 1;
-    if total_pages > 1 {
-        ui.println(&one_line(&format!("{} [{}/{}]", title, page_no, total_pages.max(1)), 30));
+    // Borrow phase: `est` immutably borrows `ui`, so every string whose
+    // width depends on token estimates is rendered HERE, before the
+    // first mutable draw/println below. (The closure previously lived
+    // until the ability preview, spanning mutable calls — E0502.)
+    let est = |inner: &str| ui.icon_token_cols(inner);
+    let title_line = if total_pages > 1 {
+        one_line_with(&format!("{} [{}/{}]", title, page_no, total_pages.max(1)), 30, &est)
     } else {
-        ui.println(&one_line(title, 30));
-    }
+        one_line_with(title, 30, &est)
+    };
+    let on_skip = skip_idx == Some(sel);
+    let selected_line: Option<String> = if on_skip || sel >= cards.len() {
+        None
+    } else {
+        let dim_mark = if dimmed.and_then(|d| d.get(sel).copied()).unwrap_or(false) {
+            " --"
+        } else {
+            ""
+        };
+        Some(one_line_with(
+            &format!("> [{}] {}{}", cards[sel].card_no, cards[sel].name, dim_mark),
+            30,
+            &est,
+        ))
+    };
+    let ability_line: Option<String> = if !on_skip && sel < cards.len() {
+        let abil = cards[sel].ability_text.replace('\n', " ");
+        if abil.trim().is_empty() {
+            None
+        } else {
+            wrap_text_with(&abil, 30, &est).into_iter().next()
+        }
+    } else {
+        None
+    };
+    ui.println(&title_line);
 
     let cards_to_draw = (page_end - page_start).min(cards.len().saturating_sub(page_start));
 
@@ -298,30 +329,17 @@ fn render_choice_page(
     // Selected card identity (card_no + name, like the 3DS label row).
     // Dimmed cursors are marked in text too, so text-only ports (whose
     // draw_card_image is a no-op) still show the unpickable state.
-    let on_skip = skip_idx == Some(sel);
+    // (Rendered in the borrow phase above; printed here in order.)
     if on_skip {
         ui.println("> [Skip]");
-    } else if sel < cards.len() {
-        let dim_mark = if dimmed.and_then(|d| d.get(sel).copied()).unwrap_or(false) {
-            " --"
-        } else {
-            ""
-        };
-        ui.println(&one_line(
-            &format!("> [{}] {}{}", cards[sel].card_no, cards[sel].name, dim_mark),
-            30,
-        ));
+    } else if let Some(line) = &selected_line {
+        ui.println(line);
     }
 
     // Ability preview of the selected card (3DS ability banner equivalent,
     // first wrapped line so the text budget holds).
-    if !on_skip && sel < cards.len() {
-        let abil = cards[sel].ability_text.replace('\n', " ");
-        if !abil.trim().is_empty() {
-            if let Some(line) = wrap_text(&abil, 30).into_iter().next() {
-                ui.println(&line);
-            }
-        }
+    if let Some(line) = &ability_line {
+        ui.println(line);
     }
 
     // Skip row when it sits on this page but the cursor is elsewhere.

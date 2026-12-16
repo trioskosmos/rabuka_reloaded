@@ -662,10 +662,12 @@ pub(crate) fn build_ability_indexes(card: &Card) -> AbilityIndexes {
             }
         }
         // SuppressAbilityTrigger matches by `effect.action`, the
-        // same predicate `is_trigger_suppressed` uses. The pool
-        // currently carries zero such abilities, so this stays
-        // false for every card and `is_trigger_suppressed`'s
-        // empty-set fast path returns before the board walk.
+        // same predicate `is_trigger_suppressed` uses. Only two
+        // printings in the pool carry one (Butterfly Wing
+        // `PL!SP-pb2-046-L` and the `みらくらぱーく！` debut-suppress
+        // ability), so this stays false for nearly every card and
+        // `is_trigger_suppressed`'s empty-set fast path returns
+        // before the board walk on synthetic/empty pools.
         if let Some(ef) = ability.effect.as_ref() {
             if ef.action == crate::ability::enums::ActionType::SuppressAbilityTrigger {
                 indexes.suppress = true;
@@ -737,10 +739,12 @@ pub struct CardDatabase {
     /// [`TriggerAbilityIndex`].
     pub trigger_indices: HashMap<i16, TriggerAbilityIndex>,
     /// Card ids carrying at least one `SuppressAbilityTrigger`
-    /// action. See [CardDatabase::has_suppress_ability]. The
-    /// pool currently carries zero such abilities, so this is
-    /// empty and `is_trigger_suppressed`'s empty-set fast path
-    /// returns before walking the board.
+    /// action. See [CardDatabase::has_suppress_ability]. Only two
+    /// printings in the pool qualify (Butterfly Wing
+    /// `PL!SP-pb2-046-L` and the `みらくらぱーく！` debut-suppress
+    /// ability); on pools without either, the set is empty and
+    /// `is_trigger_suppressed`'s empty-set fast path returns
+    /// before walking the board.
     pub suppress_cards: HashSet<i16>,
     /// Per-card ability indices that activate from the discard
     /// pile. The waitroom scan in `generate_main_phase_actions`
@@ -933,7 +937,10 @@ impl CardDatabase {
     /// answer it.
     #[inline]
     pub fn has_suppress_ability(&self, card_id: i16) -> bool {
-        self.suppress_cards.contains(&card_id)
+        // Empty-set guard first: on pools with no suppress printing
+        // (synthetic test DBs) this avoids a HashSet probe entirely,
+        // matching `is_trigger_suppressed`'s fast path.
+        !self.suppress_cards.is_empty() && self.suppress_cards.contains(&card_id)
     }
 
     /// The ability indices on `card_id` carrying `kind`, in

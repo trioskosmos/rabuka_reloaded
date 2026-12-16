@@ -41,71 +41,12 @@ fn test_parse_heart_color() {
 // `extract_card_abilities.py --validate-only --check` against a seeded
 // validation baseline (audit items H2/H3), which fails loudly on regressions.
 
-/// Recursively find all keys named "action" with value "custom" in a JSON value.
-fn find_custom_actions(val: &serde_json::Value, path: &str, results: &mut Vec<String>) {
-    match val {
-        serde_json::Value::Object(map) => {
-            if let Some(action_val) = map.get("action") {
-                if action_val == "custom" {
-                    results.push(path.to_string());
-                }
-            }
-            for (k, v) in map {
-                let child = if path.is_empty() {
-                    k.clone()
-                } else {
-                    format!("{}.{}", path, k)
-                };
-                find_custom_actions(v, &child, results);
-            }
-        }
-        serde_json::Value::Array(arr) => {
-            for (i, v) in arr.iter().enumerate() {
-                let child = if path.is_empty() {
-                    format!("{}[{}]", path, i)
-                } else {
-                    format!("{}.{}", path, i)
-                };
-                find_custom_actions(v, &child, results);
-            }
-        }
-        _ => {}
-    }
-}
-
-/// Load abilities.json and check that no effect has `action: "custom"`.
-/// A custom action means the parser could not determine a standard action type.
-#[test]
-fn test_no_custom_actions() {
-    let abilities_path = std::path::Path::new("../cards/abilities.json");
-    assert!(
-        abilities_path.exists(),
-        "abilities.json not found at {:?} — cannot validate",
-        abilities_path
-    );
-    let contents = std::fs::read_to_string(abilities_path).expect("Failed to read abilities.json");
-    let data: serde_json::Value =
-        serde_json::from_str(&contents).expect("Failed to parse abilities.json");
-
-    let mut custom_actions = Vec::new();
-    if let Some(unique_abilities) = data.get("unique_abilities").and_then(|v| v.as_array()) {
-        for (i, entry) in unique_abilities.iter().enumerate() {
-            let prefix = format!("unique_abilities[{}]", i);
-            find_custom_actions(entry, &prefix, &mut custom_actions);
-        }
-    }
-
-    if !custom_actions.is_empty() {
-        eprintln!("\nCUSTOM ACTIONS DETECTED — parser could not determine action type:");
-        for ca in &custom_actions {
-            eprintln!("  {}", ca);
-        }
-        panic!(
-            "{} custom action(s) found. These need parser updates.",
-            custom_actions.len()
-        );
-    }
-}
+// NOTE (A4): the old `test_no_custom_actions` JSON scan lived here. It
+// asserted on `cards/abilities.json` structure (banned: tests drive
+// engine behaviour, never pipeline artifacts) and duplicated the
+// extraction hard-fail — `custom` was removed from `_KNOWN_ACTIONS` and
+// extraction now fails loudly on any untyped `custom` node (D14), so a
+// `custom` action cannot reach the committed corpus undetected.
 
 /// Scenario oracle for the C replay runner (`engine_c/tests/replay.c`
 /// scenario mode). Hand-authored pipe-format scenario files describe ONE

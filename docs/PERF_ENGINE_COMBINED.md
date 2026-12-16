@@ -253,6 +253,12 @@ work: `--jobs 256` buys 6.8× (the throughput peak; 128 is 6.4×).
    the pool active (4364/4364, 4.29s run), which was the
    gate for default-on. `no_std` ports are unaffected — they
    declare their own allocators and never enable the feature.
+   **Corrected 2026-12-16:** since demoted OFF by default
+   (`engine/Cargo.toml:167-181`): ~1.5% with overlapping spread, and
+   broken on multi-threaded hosts (TLS `Box::new` re-entry stack
+   overflow). The figures above are the 2026-10-09 measurement, not
+   current default behaviour; re-measure interleaved before
+   re-enabling.
 2. **`lto = "thin"` + `codegen-units = 1` landed (+5.6%
    jobs=1, +4.2% jobs=256).** The catalogue's blocker was
    that the full suite "could not be run to completion under
@@ -822,7 +828,7 @@ bench. Workaround for corpus-wide runs:
 | idea | recorded result |
 | --- | --- |
 | `lto = "fat"` + `codegen-units = 1` | +2–4% single-threaded, inside noise; appeared to cost throughput at high `--jobs`. Deliberately uncommitted. |
-| Pooling allocator (`fast_alloc`) | **Landed 2026-10-09: +13%, extended to +17% with the floor fix.** jobs=1: 143,231 aps vs 124,386 baseline; jobs=256: 879,066 vs 844,883 pool-only; `total_actions=328173` byte-identical; 4354/4354 tests pass *with the pool active*; allocator self-time 11.5% → 3.0%. The previous "2.8% slower" measurement was on a pool whose `FreeLists` was `#[derive(Clone, Copy)]` = 310 bytes, and `Cell::get()`/`Cell::set()` copied the whole struct on every alloc and every dealloc — ~1.5 KB per alloc+dealloc pair × 7.3M pairs ≈ 11 GB of copying, which dwarfed whatever the pool saved. The fix is an 8-byte pointer cell (`Cell<*const FreeLists>`) mutating through a raw pointer, with the struct allocated through `System.alloc` at first use so `Box::new` cannot re-enter and stack-overflow on the first allocation. The floor extension 32B → 16B (`3f7d41f3`) captures the 8–15B class (2.2M of 7.3M allocations, 30%) that fell through to System. Enable with `--features fast_alloc`. |
+| Pooling allocator (`fast_alloc`) | **Landed 2026-10-09: +13%, extended to +17% with the floor fix.** jobs=1: 143,231 aps vs 124,386 baseline; jobs=256: 879,066 vs 844,883 pool-only; `total_actions=328173` byte-identical; 4354/4354 tests pass *with the pool active*; allocator self-time 11.5% → 3.0%. The previous "2.8% slower" measurement was on a pool whose `FreeLists` was `#[derive(Clone, Copy)]` = 310 bytes, and `Cell::get()`/`Cell::set()` copied the whole struct on every alloc and every dealloc — ~1.5 KB per alloc+dealloc pair × 7.3M pairs ≈ 11 GB of copying, which dwarfed whatever the pool saved. The fix is an 8-byte pointer cell (`Cell<*const FreeLists>`) mutating through a raw pointer, with the struct allocated through `System.alloc` at first use so `Box::new` cannot re-enter and stack-overflow on the first allocation. The floor extension 32B → 16B (`3f7d41f3`) captures the 8–15B class (2.2M of 7.3M allocations, 30%) that fell through to System. Enable with `--features fast_alloc`. **Corrected 2026-12-16:** currently OFF by default and broken for multi-threaded hosts (`engine/Cargo.toml:167-181` — TLS `Box::new` re-entry); the +13% figures are the 2026-10-09 measurement. |
 | `Condition` `Box<T>` → `Arc<T>` | **Negative**: −683 allocations, −0.007%. The inference is the useful part — condition cloning was never the bottleneck; `EffectFilter` underneath it is. |
 | Ability re-decode at call time | Dead on desktop (`OnceLock` per slot; only 17 `get_ability` calls). **Still live on `no_std`** — no cache there. |
 | State hashing to short-circuit repeats | Dead. Ablation showed repeats are already cheap. |
@@ -839,7 +845,7 @@ bench. Workaround for corpus-wide runs:
 | GPU | No, and not close: unpredictable branching, pointer chasing, 7M host allocations per run. The only theoretical path is batching N independent games into a struct-of-arrays lockstep layout — a rewrite of all 2011 abilities. If the training loop runs a neural policy, batch *that* instead. |
 | `--jobs` plateau is 256, not 128 | **Corrected 2026-10-09.** The high-end sweep (128/256/512/1024/2048) shows the peak is at 256 (844,883 aps), not 128 (795,987); it degrades past that (512 −4%, 1024 −16%, 2048 −11%). The old "flat from 64 to 256" line was measured before the pool landed and is stale. `total_actions=328173` is identical at every setting. |
 | `card_database` refcount contention is the top multithreading cost | **Disproven 2026-10-09 by measurement.** jobs=64 → 779,913 aps, jobs=128 → 879,066 aps (+12%). If contention were the bottleneck, jobs=128 would be *worse* than jobs=64; it is better, and throughput degrades only past the 256 plateau. The "invisible at `--jobs 1`, appears only at the top of the thread range" explanation was wrong — three profiling rounds that mandated `--jobs 1` never saw it because it was never there. The `Box::leak` fix is real but noise-level. |
-| `lto = "thin"` + `codegen-units = 1` | **Measured 2026-10-09: +5.6%** (909,674 / 898,071 / 868,727 aps at jobs=256 vs 844,883 pool-only, `total_actions=328173` byte-identical), but doubles build time (~30s → ~59s) and the full test suite could not be run to completion under LTO here, so it is NOT set in `Cargo.toml` — the measurement is recorded in the `Cargo.toml` comment for whoever wants to re-measure with the 4354/4354-tests gate. |
+| `lto = "thin"` + `codegen-units = 1` | **Measured 2026-10-09: +5.6%** (909,674 / 898,071 / 868,727 aps at jobs=256 vs 844,883 pool-only, `total_actions=328173` byte-identical), but doubles build time (~30s → ~59s) and the full test suite could not be run to completion under LTO here, so it is NOT set in `Cargo.toml` — the measurement is recorded in the `Cargo.toml` comment for whoever wants to re-measure with the 4354/4354-tests gate. **Corrected 2026-12-16:** it WAS landed the same day (see §1 item 2 above; the suite then ran 4364/4364 under LTO) and `engine/Cargo.toml` `[profile.release]` sets `lto = "thin"` + `codegen-units = 1` today. The "NOT set" clause above is superseded. |
 
 ## 6. Parallelism — the largest single result
 

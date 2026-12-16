@@ -1535,7 +1535,7 @@ fn solve_live_set_adversarial_inner(
                 (0..n_cols).map(|j| opp_q[j] * matrix[i][j]).sum::<f64>()
             }
         };
-        if variant::env_flag("V15_TRACE_SET") {
+        if variant::env_once!(bool, variant::env_flag("V15_TRACE_SET")) {
             eprintln!(
                 "V15SET t{} me{} first={} succ={}-{} p_opp={:.3} opp_sc={:?} fp={:.3} cand{} lives={:?} junk={:?} ppass={:.3} score={:?} val={:.4}",
                 gs.turn_number,
@@ -2020,7 +2020,7 @@ pub fn choose_live_set_v15(gs: &GameState, actions: &[Action], db: &CardDatabase
     // Phase-0 diagnostic: isolate the live-set solver's contribution to v15.
     // Default OFF; `V11_NO_LIVE` cannot be used here because v14+ bypasses
     // `solver::choose_live_set` entirely.
-    if variant::env_flag("V15_NO_LIVE") {
+    if variant::env_once!(bool, variant::env_flag("V15_NO_LIVE")) {
         return crate::bot::strategy_v8::choose_live_set(gs, actions, db);
     }
     let _gen = variant::GenGuard::enter(variant::GEN_V15);

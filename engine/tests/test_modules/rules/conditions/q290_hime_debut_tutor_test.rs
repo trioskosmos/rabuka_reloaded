@@ -90,7 +90,7 @@ fn condition_holds_with(partner: Option<&str>) -> bool {
         game.state.player1.stage.stage[0] = id;
     }
     let condition = hime_debut_condition(&game);
-    ConditionContext::new(&game.state).evaluate_condition(&condition)
+    ConditionContext::new_with_self(&game.state, Some(&game.state.player1)).evaluate_condition(&condition)
 }
 
 /// Build the board for a real play: `partner` on stage, `live_cards` in the

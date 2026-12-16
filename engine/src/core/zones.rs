@@ -45,6 +45,110 @@ static MAIN_DECK_DRAW_WARNED: OnceFlag = OnceFlag::new();
 static MAIN_DECK_DRAW_BOTTOM_WARNED: OnceFlag = OnceFlag::new();
 static ENERGY_DECK_DRAW_WARNED: OnceFlag = OnceFlag::new();
 
+// ============== PER-OP ZONE JOURNAL (D197) ==============
+//
+// Ptr-keyed copy-on-write recorder for the journaled fast loop
+// (`GameStateUndo`, mirroring the D196 mods recorder): begin installs
+// an empty capture map; every zone mutator calls `journal_touch()`
+// first, snapshotting the whole zone value the first time a given
+// instance (by address) is written in the branch; rollback restores
+// captured snapshots via `clone_from_reset` (buffer-reusing) and the
+// capture map clears for sibling branches. Same-instance contract:
+// the owned search state never moves during a branch, so instance
+// addresses are stable between begin and rollback. Outside journaled
+// branches the recorder is `None` and touches are a thread-local
+// check + return.
+#[derive(Clone)]
+enum ZoneSnapshot {
+    Stage(Stage),
+    LiveCardZone(LiveCardZone),
+    EnergyZone(EnergyZone),
+    MainDeck(MainDeck),
+    EnergyDeck(EnergyDeck),
+    Hand(Hand),
+    Waitroom(Waitroom),
+    SuccessLiveCardZone(SuccessLiveCardZone),
+    ExclusionZone(ExclusionZone),
+    ResolutionZone(ResolutionZone),
+}
+
+thread_local! {
+    static ZONE_OP_LOG: core::cell::RefCell<Option<crate::HashMap<usize, ZoneSnapshot>>> =
+        const { core::cell::RefCell::new(None) };
+}
+
+/// Begin a per-op zone rollback branch (replaces any leaked recorder;
+/// begin/end symmetry in the fast loop prevents leaks entirely).
+pub fn begin_zone_op_journal() {
+    ZONE_OP_LOG.with(|log| *log.borrow_mut() = Some(crate::HashMap::default()));
+}
+
+/// End the branch without rolling back.
+pub fn end_zone_op_journal() {
+    ZONE_OP_LOG.with(|log| *log.borrow_mut() = None);
+}
+
+pub fn zone_op_journal_active() -> bool {
+    ZONE_OP_LOG.with(|log| log.borrow().is_some())
+}
+
+/// Reset captures for the next sibling branch (snapshots themselves
+/// are restored from before this is called).
+pub fn clear_zone_op_journal() {
+    ZONE_OP_LOG.with(|log| {
+        if let Some(map) = log.borrow_mut().as_mut() {
+            map.clear();
+        }
+    });
+}
+
+fn zone_journal_touch(ptr: usize, make: impl FnOnce() -> ZoneSnapshot) {
+    ZONE_OP_LOG.with(|log| {
+        let mut slot = log.borrow_mut();
+        if let Some(map) = slot.as_mut() {
+            if !map.contains_key(&ptr) {
+                map.insert(ptr, make());
+            }
+        }
+    });
+}
+
+fn zone_journal_snapshot(ptr: usize) -> Option<ZoneSnapshot> {
+    ZONE_OP_LOG.with(|log| {
+        log.borrow()
+            .as_ref()
+            .and_then(|map| map.get(&ptr).cloned())
+    })
+}
+
+macro_rules! impl_zone_op_journal {
+    ($($zone:ty => $variant:ident),+ $(,)?) => {
+        $(
+            impl $zone {
+                /// COW-capture this instance before its first in-branch
+                /// mutation (no-op outside journaled branches).
+                fn journal_touch(&mut self) {
+                    let ptr = self as *const Self as usize;
+                    zone_journal_touch(ptr, || ZoneSnapshot::$variant(self.clone()));
+                }
+
+                /// Restore the captured begin-of-branch value, if this
+                /// instance was touched. Returns true when restored.
+                pub fn rollback_op_journal(&mut self) -> bool {
+                    let ptr = self as *const Self as usize;
+                    match zone_journal_snapshot(ptr) {
+                        Some(ZoneSnapshot::$variant(snap)) => {
+                            self.clone_from_reset(&snap);
+                            true
+                        }
+                        _ => false,
+                    }
+                }
+            }
+        )+
+    };
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
 pub enum Orientation {
@@ -305,7 +409,73 @@ impl Stage {
         }
     }
 
+    /// Reset to `other` reusing live buffers (D197 journal restore).
+    /// Value-identical to `*self = other.clone()`.
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.stage = other.stage;
+        for i in 0..STAGE_SIZE {
+            self.under_cards[i].clone_from(&other.under_cards[i]);
+            self.pending_duplicate_members[i].clone_from(&other.pending_duplicate_members[i]);
+        }
+    }
+
+    /// Write a slot by raw index (panics out of range, like the
+    /// direct `stage[idx] = …` this replaces — D192 mutation funnel).
+    pub fn set_slot(&mut self, index: usize, card_id: i16) {
+        self.journal_touch();
+        self.stage[index] = card_id;
+    }
+
+    /// Replace all three slots wholesale (D197 — formation apply).
+    pub fn replace_slots(&mut self, slots: [i16; STAGE_SIZE]) {
+        self.journal_touch();
+        self.stage = slots;
+    }
+
+    /// Take every slot's under-cards, leaving all empty (D197).
+    pub fn take_all_under(&mut self) -> [SmallVec<[i16; 4]>; STAGE_SIZE] {
+        self.journal_touch();
+        core::mem::take(&mut self.under_cards)
+    }
+
+    /// Replace every slot's under-cards wholesale (D197).
+    pub fn replace_under_all(&mut self, under: [SmallVec<[i16; 4]>; STAGE_SIZE]) {
+        self.journal_touch();
+        self.under_cards = under;
+    }
+
+    /// Append a card under the member at `index` (D193).
+    pub fn push_under(&mut self, index: usize, card_id: i16) {
+        self.journal_touch();
+        self.under_cards[index].push(card_id);
+    }
+
+    /// Clear all cards under the member at `index` (D193).
+    pub fn clear_under(&mut self, index: usize) {
+        self.journal_touch();
+        self.under_cards[index].clear();
+    }
+
+    /// Replace the under-cards of `index` wholesale (D193).
+    pub fn set_under(&mut self, index: usize, cards: SmallVec<[i16; 4]>) {
+        self.journal_touch();
+        self.under_cards[index] = cards;
+    }
+
+    /// Drop under-cards satisfying `keep == false` (D193).
+    pub fn retain_under(&mut self, index: usize, keep: impl FnMut(&mut i16) -> bool) {
+        self.journal_touch();
+        self.under_cards[index].retain(keep);
+    }
+
+    /// Take all under-cards of `index`, leaving the slot empty (D193).
+    pub fn take_under(&mut self, index: usize) -> SmallVec<[i16; 4]> {
+        self.journal_touch();
+        core::mem::take(&mut self.under_cards[index])
+    }
+
     pub fn set_area(&mut self, area: MemberArea, card_id: i16) {
+        self.journal_touch();
         debug_assert!(self.invariant(), "Stage invariant violated before set");
         let index = match area {
             MemberArea::LeftSide => 0,
@@ -317,6 +487,7 @@ impl Stage {
     }
 
     pub fn stage_member_for_check_timing(&mut self, area: MemberArea, card_id: i16) {
+        self.journal_touch();
         let index = area.to_index();
         log::debug!(
             "[DUPLICATE_STAGE] area={} older={} newest={}",
@@ -336,10 +507,12 @@ impl Stage {
         &mut self,
         area: MemberArea,
     ) -> Vec<(i16, SmallVec<[i16; 4]>)> {
+        self.journal_touch();
         core::mem::take(&mut self.pending_duplicate_members[area.to_index()])
     }
 
     pub fn place_under_card(&mut self, area: MemberArea, card_id: i16) {
+        self.journal_touch();
         let index = match area {
             MemberArea::LeftSide => 0,
             MemberArea::Center => 1,
@@ -388,6 +561,7 @@ impl Stage {
         area: MemberArea,
         card_db: &CardDatabase,
     ) -> (SmallVec<[i16; 4]>, SmallVec<[i16; 4]>) {
+        self.journal_touch();
         let index = match area {
             MemberArea::LeftSide => 0,
             MemberArea::Center => 1,
@@ -417,6 +591,7 @@ impl Stage {
         if from_area == to_area {
             return Err("Cannot move to same area".to_string());
         }
+        self.journal_touch();
 
         let from_index = match from_area {
             MemberArea::LeftSide => 0,
@@ -566,21 +741,51 @@ impl LiveCardZone {
         true
     }
 
-    pub fn add_card(&mut self, card_id: i16, card_db: &CardDatabase) -> Result<(), String> {
-        if !self.can_place_card(card_db, card_id) {
-            if let Some(card) = card_db.get_card(card_id) {
-                return Err(format!(
-                    "Cannot place energy card '{}' in live card zone",
-                    card.name
-                ));
-            }
-            return Err("Cannot place unknown card in live card zone".to_string());
-        }
+    /// Append a card to the live card zone. Validation-free on purpose
+    /// (A11/D115): `can_place_card` above is unconditionally true
+    /// (Rule 8.2 — any hand card may be set), so the former
+    /// `Result`-returning, db-taking form only ever pushed; callers
+    /// discarded the `Ok` at every site. Query `can_place_card` where
+    /// a check is actually needed.
+    /// Reset to `other` reusing live buffers (D197 journal restore).
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.cards.clone_from(&other.cards);
+        self.face_up = other.face_up;
+    }
+
+    pub fn set_face_up(&mut self, face_up: bool) {
+        self.journal_touch();
+        self.face_up = face_up;
+    }
+
+    pub fn add_card(&mut self, card_id: i16) {
+        self.journal_touch();
         self.cards.push(card_id);
-        Ok(())
+    }
+
+    /// Remove and return the card at `index` (panics out of range,
+    /// exactly like the raw `cards.remove` this replaces — D191
+    /// mutation-funnel conversion).
+    pub fn remove_at(&mut self, index: usize) -> i16 {
+        self.journal_touch();
+        self.cards.remove(index)
+    }
+
+    /// Append many cards in iteration order (D194).
+    pub fn add_cards(&mut self, ids: impl IntoIterator<Item = i16>) {
+        for id in ids {
+            self.add_card(id);
+        }
+    }
+
+    /// Replace the whole live-zone contents (D196).
+    pub fn replace_cards(&mut self, cards: SmallVec<[i16; MAX_LIVE_CARDS]>) {
+        self.journal_touch();
+        self.cards = cards;
     }
 
     pub fn clear(&mut self) -> SmallVec<[i16; 3]> {
+        self.journal_touch();
         core::mem::take(&mut self.cards)
     }
 
@@ -704,9 +909,47 @@ impl EnergyZone {
         }
 
         // New energy cards start in Active state (Rule 7.4)
+        self.journal_touch();
         self.cards.push(card_id);
         self.active_energy_count += 1;
         Ok(())
+    }
+
+    /// Reset to `other` reusing live buffers (D197 journal restore).
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.cards.clone_from(&other.cards);
+        self.active_energy_count = other.active_energy_count;
+    }
+
+    /// Append a card in WAIT state: lands past the active boundary
+    /// (`cards[0..active_energy_count]` are active), so the active
+    /// count is untouched. The named form of the raw push the
+    /// wait-placement sites used (A11/D116) — `add_card` above would
+    /// start the card ACTIVE instead.
+    pub fn add_card_wait(&mut self, card_id: i16) {
+        self.journal_touch();
+        self.cards.push(card_id);
+    }
+
+    /// Append many WAIT-state cards in iteration order (D194).
+    pub fn add_cards_wait(&mut self, ids: impl IntoIterator<Item = i16>) {
+        for id in ids {
+            self.add_card_wait(id);
+        }
+    }
+
+    /// Pop the last card, adjusting the active count only when the
+    /// popped card was in the active prefix (D194 — replaces the
+    /// raw `cards.pop()` + unconditional decrement at the
+    /// zone→energy_deck take site, which decremented even for
+    /// waited pops).
+    pub fn pop_back(&mut self) -> Option<i16> {
+        let idx = self.cards.len().checked_sub(1)?;
+        self.journal_touch();
+        if idx < self.active_energy_count as usize {
+            self.active_energy_count = self.active_energy_count.saturating_sub(1);
+        }
+        self.cards.pop()
     }
 
     pub fn active_count(&self) -> u8 {
@@ -714,14 +957,17 @@ impl EnergyZone {
     }
 
     pub fn set_active_count(&mut self, count: u8) {
+        self.journal_touch();
         self.active_energy_count = count;
     }
 
     pub fn add_active(&mut self, delta: u8) {
+        self.journal_touch();
         self.active_energy_count = self.active_energy_count.saturating_add(delta);
     }
 
     pub fn sub_active(&mut self, delta: u8) {
+        self.journal_touch();
         self.active_energy_count = self.active_energy_count.saturating_sub(delta);
     }
 
@@ -730,6 +976,7 @@ impl EnergyZone {
         // log::debug!("pay_energy called: amount={}, active_energy_count={}", amount, self.active_energy_count);
 
         if self.active_energy_count >= amount {
+            self.journal_touch();
             self.active_energy_count -= amount;
             // log::debug!("pay_energy result: success, remaining active_energy_count={}", self.active_energy_count);
             Ok(())
@@ -745,6 +992,7 @@ impl EnergyZone {
     }
 
     pub fn activate_all(&mut self) {
+        self.journal_touch();
         // Set all energy cards to active state
         self.active_energy_count = self.cards.len().u8_count();
         // log::debug!("Activated {} energy cards (active_energy_count={})", self.cards.len(), self.active_energy_count);
@@ -754,6 +1002,7 @@ impl EnergyZone {
     /// inserted at the active/wait boundary (not appended — appending an
     /// active card past waited ones would corrupt the prefix).
     pub fn push_active(&mut self, card_id: i16) {
+        self.journal_touch();
         let at = (self.active_energy_count as usize).min(self.cards.len());
         self.cards.insert(at, card_id);
         self.active_energy_count = self.active_energy_count.saturating_add(1);
@@ -767,6 +1016,7 @@ impl EnergyZone {
     /// Fully positional — duplicate ids are harmless. Indices out of range
     /// are ignored; already-waited indices are no-ops.
     pub fn set_indices_waited(&mut self, indices: &[usize]) {
+        self.journal_touch();
         // Two passes into one inline `SmallVec`: the previous version built TWO
         // heap `Vec`s (both `with_capacity(len)`) and then copied their contents
         // back into the zone, so every batch index change paid 3 allocations and
@@ -792,6 +1042,7 @@ impl EnergyZone {
     /// Set exactly the given INDICES to active (mirror of `set_indices_waited`):
     /// rebuilds as [newly + still-active in order] ++ [rest in order].
     pub fn set_indices_active(&mut self, indices: &[usize]) {
+        self.journal_touch();
         // Same single-inline-buffer rebuild as `set_indices_waited`.
         let active = (self.active_energy_count as usize).min(self.cards.len());
         let mut reordered: SmallVec<[i16; MAX_ENERGY_CARDS]> = SmallVec::new();
@@ -817,10 +1068,19 @@ impl EnergyZone {
         if index >= self.cards.len() {
             return None;
         }
+        self.journal_touch();
         if index < self.active_energy_count as usize {
             self.active_energy_count = self.active_energy_count.saturating_sub(1);
         }
         Some(self.cards.remove(index))
+    }
+
+    /// Replace contents + active count together (D196 — llcg clone
+    /// convention: active is a prefix of the card list).
+    pub fn replace_cards(&mut self, active_count: u8, cards: impl IntoIterator<Item = i16>) {
+        self.journal_touch();
+        self.cards = cards.into_iter().collect();
+        self.active_energy_count = active_count;
     }
 }
 
@@ -849,7 +1109,13 @@ impl MainDeck {
         }
     }
 
+    /// Reset to `other` reusing live buffers (D197 journal restore).
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.cards.clone_from(&other.cards);
+    }
+
     pub fn shuffle(&mut self) {
+        self.journal_touch();
         crate::rng::shuffle_slice(&mut self.cards);
     }
 
@@ -861,6 +1127,7 @@ impl MainDeck {
             }
             None
         } else {
+            self.journal_touch();
             Some(self.cards.remove(0))
         }
     }
@@ -873,12 +1140,93 @@ impl MainDeck {
             }
             None
         } else {
+            self.journal_touch();
             self.cards.pop()
         }
     }
 
+    /// Place a card on the bottom of the deck (append; index 0 is top).
+    /// The named form of `cards.push` for bottom placement (A11/D111):
+    /// bottom-placement sites previously went through the raw vec push,
+    /// whose bottom semantics live only in the field doc above.
+    pub fn add_to_bottom(&mut self, card_id: i16) {
+        self.journal_touch();
+        self.cards.push(card_id);
+    }
+
     pub fn draw_multiple(&mut self, count: usize) -> Vec<i16> {
         (0..count).filter_map(|_| self.draw()).collect()
+    }
+
+    /// Remove and return the card at `index` (panics out of range,
+    /// like the raw `cards.remove` this replaces — D191).
+    pub fn remove_at(&mut self, index: usize) -> i16 {
+        self.journal_touch();
+        self.cards.remove(index)
+    }
+
+    /// Append many cards to the bottom in iteration order (D193).
+    pub fn add_cards(&mut self, ids: impl IntoIterator<Item = i16>) {
+        for id in ids {
+            self.add_to_bottom(id);
+        }
+    }
+
+    /// Place a card on the top of the deck (insert at index 0 — the
+    /// named form of the raw `cards.insert(0, …)`, D193).
+    pub fn add_to_top(&mut self, card_id: i16) {
+        self.journal_touch();
+        self.cards.insert(0, card_id);
+    }
+
+    /// Insert a card at `index` (panics out of range like
+    /// `Vec::insert` — D195).
+    pub fn insert_at(&mut self, index: usize, card_id: i16) {
+        self.journal_touch();
+        self.cards.insert(index, card_id);
+    }
+
+    /// Drain cards from `start..` to the end, returning them (D195).
+    pub fn drain_from(&mut self, start: usize) -> Vec<i16> {
+        self.journal_touch();
+        self.cards.drain(start..).collect()
+    }
+
+    /// Pop the last card (bottom) (D195).
+    pub fn pop_back(&mut self) -> Option<i16> {
+        self.journal_touch();
+        self.cards.pop()
+    }
+
+    /// Remove the card at `index` by swapping the last card into its
+    /// place (panics out of range like `Vec::swap_remove` — D195).
+    pub fn swap_remove_at(&mut self, index: usize) -> i16 {
+        self.journal_touch();
+        self.cards.swap_remove(index)
+    }
+
+    /// Discard every card (D194).
+    pub fn clear(&mut self) {
+        self.journal_touch();
+        self.cards.clear();
+    }
+
+    /// Replace the whole deck contents (D196).
+    pub fn replace_cards(&mut self, cards: SmallVec<[i16; 64]>) {
+        self.journal_touch();
+        self.cards = cards;
+    }
+
+    /// Resize to `len`, filling with `fill` (D196).
+    pub fn resize_cards(&mut self, len: usize, fill: i16) {
+        self.journal_touch();
+        self.cards.resize(len, fill);
+    }
+
+    /// Swap two positions (D196 — determinization shuffle path).
+    pub fn swap_cards(&mut self, i: usize, j: usize) {
+        self.journal_touch();
+        self.cards.swap(i, j);
     }
 }
 
@@ -911,8 +1259,55 @@ impl EnergyDeck {
             }
             None
         } else {
+            self.journal_touch();
             Some(self.cards.remove(0))
         }
+    }
+
+    /// Shuffle the energy deck (D197 — named form of the raw
+    /// `shuffle_slice(&mut cards)` deck.rs used).
+    pub fn shuffle(&mut self) {
+        self.journal_touch();
+        crate::rng::shuffle_slice(&mut self.cards);
+    }
+
+    /// Reset to `other` reusing live buffers (D197 journal restore).
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.cards.clone_from(&other.cards);
+    }
+
+    /// Add a card to the energy deck (append — `draw` reads index 0, so
+    /// appended cards come up last). Named form of the raw push every
+    /// other zone already exposes as `add_card` (A11/D112).
+    pub fn add_card(&mut self, card_id: i16) {
+        self.journal_touch();
+        self.cards.push(card_id);
+    }
+
+    /// Append many cards in iteration order (D194).
+    pub fn add_cards(&mut self, ids: impl IntoIterator<Item = i16>) {
+        for id in ids {
+            self.add_card(id);
+        }
+    }
+
+    /// Remove and return the card at `index` (panics out of range,
+    /// like the raw `cards.remove` this replaces — D191).
+    pub fn remove_at(&mut self, index: usize) -> i16 {
+        self.journal_touch();
+        self.cards.remove(index)
+    }
+
+    /// Replace the whole energy-deck contents (D196).
+    pub fn replace_cards(&mut self, cards: SmallVec<[i16; 20]>) {
+        self.journal_touch();
+        self.cards = cards;
+    }
+
+    /// Resize to `len`, filling with `fill` (D196).
+    pub fn resize_cards(&mut self, len: usize, fill: i16) {
+        self.journal_touch();
+        self.cards.resize(len, fill);
     }
 
     pub fn is_empty(&self) -> bool {
@@ -943,16 +1338,75 @@ impl Hand {
         }
     }
 
+    /// Reset to `other` reusing live buffers (D197 journal restore).
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.cards.clone_from(&other.cards);
+    }
+
     pub fn add_card(&mut self, card_id: i16) {
+        self.journal_touch();
         self.cards.push(card_id);
     }
 
     pub fn remove_card(&mut self, index: usize) -> Option<i16> {
         if index < self.cards.len() {
+            self.journal_touch();
             Some(self.cards.remove(index))
         } else {
             None
         }
+    }
+
+    /// Remove and return the card at `index` (panics out of range,
+    /// like the raw `cards.remove` this replaces — D191; distinct
+    /// from the bounds-checked `remove_card` above).
+    pub fn remove_at(&mut self, index: usize) -> i16 {
+        self.journal_touch();
+        self.cards.remove(index)
+    }
+
+    /// Take every card, leaving the hand empty (D193).
+    pub fn take_all(&mut self) -> SmallVec<[i16; 7]> {
+        self.journal_touch();
+        core::mem::take(&mut self.cards)
+    }
+
+    /// Discard every card (D194).
+    pub fn clear(&mut self) {
+        self.journal_touch();
+        self.cards.clear();
+    }
+
+    /// Append many cards in iteration order (D193).
+    pub fn add_cards(&mut self, ids: impl IntoIterator<Item = i16>) {
+        for id in ids {
+            self.add_card(id);
+        }
+    }
+
+    /// Drop cards satisfying `keep == false` (D193).
+    pub fn retain_cards(&mut self, keep: impl FnMut(&mut i16) -> bool) {
+        self.journal_touch();
+        self.cards.retain(keep);
+    }
+
+    /// Insert a card at `index` (panics out of range like
+    /// `Vec::insert` — D195).
+    pub fn insert_at(&mut self, index: usize, card_id: i16) {
+        self.journal_touch();
+        self.cards.insert(index, card_id);
+    }
+
+    /// Replace the whole hand contents (D196).
+    pub fn replace_cards(&mut self, cards: SmallVec<[i16; 7]>) {
+        self.journal_touch();
+        self.cards = cards;
+    }
+
+    /// Resize to `len`, filling with `fill` (D196).
+    pub fn resize_cards(&mut self, len: usize, fill: i16) {
+        self.journal_touch();
+        self.cards.resize(len, fill);
     }
 }
 
@@ -980,19 +1434,67 @@ impl Waitroom {
         }
     }
 
+    /// Reset to `other` reusing live buffers (D197 journal restore).
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.cards.clone_from(&other.cards);
+    }
+
     pub fn add_card(&mut self, card_id: i16) {
+        self.journal_touch();
         self.cards.push(card_id);
     }
 
+    /// Append many cards in iteration order (D193).
+    pub fn add_cards(&mut self, ids: impl IntoIterator<Item = i16>) {
+        for id in ids {
+            self.add_card(id);
+        }
+    }
+
+    /// Drop cards satisfying `keep == false` (D193).
+    pub fn retain_cards(&mut self, keep: impl FnMut(&mut i16) -> bool) {
+        self.journal_touch();
+        self.cards.retain(keep);
+    }
+
+    /// Insert a card at `index` (panics out of range like
+    /// `Vec::insert` — D195).
+    pub fn insert_at(&mut self, index: usize, card_id: i16) {
+        self.journal_touch();
+        self.cards.insert(index, card_id);
+    }
+
+    /// Pop the last card (D195).
+    pub fn pop_back(&mut self) -> Option<i16> {
+        self.journal_touch();
+        self.cards.pop()
+    }
+
+    /// Remove and return the card at `index` (panics out of range,
+    /// like the raw `cards.remove` this replaces — D191).
+    pub fn remove_at(&mut self, index: usize) -> i16 {
+        self.journal_touch();
+        self.cards.remove(index)
+    }
+
     pub fn take_all(&mut self) -> SmallVec<[i16; 30]> {
+        self.journal_touch();
         core::mem::take(&mut self.cards)
     }
 
+    /// Replace the whole waitroom contents (D196).
+    pub fn replace_cards(&mut self, cards: SmallVec<[i16; 30]>) {
+        self.journal_touch();
+        self.cards = cards;
+    }
+
     pub fn shuffle(&mut self) {
+        self.journal_touch();
         crate::rng::shuffle_slice(&mut self.cards);
     }
 
     pub fn remove_card(&mut self, card_id: i16) {
+        self.journal_touch();
         self.cards.retain(|c| *c != card_id);
     }
 }
@@ -1021,8 +1523,40 @@ impl SuccessLiveCardZone {
         }
     }
 
+    /// Reset to `other` reusing live buffers (D197 journal restore).
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.cards.clone_from(&other.cards);
+    }
+
     pub fn add_card(&mut self, card_id: i16) {
+        self.journal_touch();
         self.cards.push(card_id);
+    }
+
+    /// Append many cards in iteration order (D194).
+    pub fn add_cards(&mut self, ids: impl IntoIterator<Item = i16>) {
+        for id in ids {
+            self.add_card(id);
+        }
+    }
+
+    /// Replace the whole success-zone contents (D196).
+    pub fn replace_cards(&mut self, cards: SmallVec<[i16; 3]>) {
+        self.journal_touch();
+        self.cards = cards;
+    }
+
+    /// Discard every card (D196).
+    pub fn clear(&mut self) {
+        self.journal_touch();
+        self.cards.clear();
+    }
+
+    /// Remove and return the card at `index` (panics out of range,
+    /// like the raw `cards.remove` this replaces — D191).
+    pub fn remove_at(&mut self, index: usize) -> i16 {
+        self.journal_touch();
+        self.cards.remove(index)
     }
 }
 
@@ -1049,9 +1583,29 @@ impl ExclusionZone {
         }
     }
 
+    /// Reset to `other` reusing live buffers (D197 journal restore).
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.cards.clone_from(&other.cards);
+    }
+
     pub fn add_card(&mut self, card_id: i16, _face_up: bool) {
+        self.journal_touch();
         // Face state tracking moved to GameState modifiers
         self.cards.push(card_id);
+    }
+
+    /// Append many cards in iteration order (D194).
+    pub fn add_cards(&mut self, ids: impl IntoIterator<Item = i16>) {
+        for id in ids {
+            self.add_card(id, true);
+        }
+    }
+
+    /// Remove and return the card at `index` (panics out of range,
+    /// like the raw `cards.remove` this replaces — D191).
+    pub fn remove_at(&mut self, index: usize) -> i16 {
+        self.journal_touch();
+        self.cards.remove(index)
     }
 }
 
@@ -1074,11 +1628,29 @@ impl ResolutionZone {
         }
     }
 
+    /// Owner defaults to seat 0 (P1) — prefer `add_card_for_owner`
+    /// whenever the owner is known (determinization does, via the
+    /// observation's parallel owners vec, C8).
     pub fn add_card(&mut self, card_id: i16) {
         self.add_card_for_owner(card_id, 0);
     }
 
+    /// Reset to `other` reusing live buffers (D197 journal restore):
+    /// both parallel vecs.
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.cards.clone_from(&other.cards);
+        self.owners.clone_from(&other.owners);
+    }
+
+    /// Take the whole zone, leaving an empty one (D197 — named form
+    /// of the `mem::take` performance-phase site).
+    pub fn take_zone(&mut self) -> ResolutionZone {
+        self.journal_touch();
+        core::mem::take(self)
+    }
+
     pub fn add_card_for_owner(&mut self, card_id: i16, owner: u8) {
+        self.journal_touch();
         self.cards.push(card_id);
         self.owners.push(owner);
     }
@@ -1100,14 +1672,25 @@ impl ResolutionZone {
             .get(right_slot)
             .ok_or_else(|| "Right Resolution Zone slot has no owner".to_string())?;
 
+        self.journal_touch();
         self.cards.swap(left_slot, right_slot);
         self.owners.swap(left_slot, right_slot);
         Ok(())
     }
 
     pub fn clear(&mut self) -> SmallVec<[i16; 10]> {
+        self.journal_touch();
         self.owners.clear();
         core::mem::take(&mut self.cards)
+    }
+
+    /// Remove and return the card at `index` together with its owner
+    /// tag (D191: keeps the parallel vecs aligned, which the raw
+    /// `cards.remove` did not). Panics out of range like `Vec::remove`.
+    pub fn remove_at(&mut self, index: usize) -> i16 {
+        self.journal_touch();
+        self.owners.remove(index);
+        self.cards.remove(index)
     }
 }
 
@@ -1136,4 +1719,17 @@ impl_zone_len_is_empty!(
     Waitroom,
     SuccessLiveCardZone,
     ResolutionZone,
+);
+
+impl_zone_op_journal!(
+    Stage => Stage,
+    LiveCardZone => LiveCardZone,
+    EnergyZone => EnergyZone,
+    MainDeck => MainDeck,
+    EnergyDeck => EnergyDeck,
+    Hand => Hand,
+    Waitroom => Waitroom,
+    SuccessLiveCardZone => SuccessLiveCardZone,
+    ExclusionZone => ExclusionZone,
+    ResolutionZone => ResolutionZone,
 );
