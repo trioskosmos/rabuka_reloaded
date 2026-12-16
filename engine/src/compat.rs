@@ -82,9 +82,8 @@ pub use std::collections::VecDeque;
 ///
 /// `std::sync::OnceLock` does not exist under `no_std`. Console
 /// ports are single-threaded, so a `core::cell::OnceCell` wrapper
-/// exposed as `Sync` is a drop-in for the lazy statics that use it
-/// (`PlayerId::p1`/`p2`): `get_or_init` runs at most once, from the
-/// single game thread.
+/// exposed as `Sync` is a drop-in for the lazy statics that use it:
+/// `get_or_init` runs at most once, from the single game thread.
 #[cfg(feature = "no_std")]
 pub mod once_lock {
     pub struct OnceLock<T>(core::cell::OnceCell<T>);

@@ -7,7 +7,7 @@ use crate::zones::{
 use crate::card::CardDatabase;
 use crate::core::game_modifiers::ModifierEntry;
 
-use crate::{Arc, HashMap, OnceLock, VecDeque};
+use crate::{Arc, HashMap, VecDeque};
 use core::ops::Deref;
 #[cfg(feature = "no_std")]
 use alloc::string::{String, ToString};
@@ -15,26 +15,85 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use smallvec::SmallVec;
 
-/// A player id — always "p1" or "p2", i.e. two bytes.
+/// Which seat a canonical player id denotes. `PlayerId`'s representation
+/// (C2 seat interning): the two seat ids are unit variants, so cloning
+/// them — 75+ `.id.clone()` sites in the hot ability path — is a memcpy,
+/// not an `Arc` refcount bump on a shared cache line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Seat {
+    P1,
+    P2,
+}
+
+impl Seat {
+    /// 0 for P1, 1 for P2 — the engine's seat index space.
+    #[inline]
+    pub const fn index(self) -> u8 {
+        match self {
+            Seat::P1 => 0,
+            Seat::P2 => 1,
+        }
+    }
+
+    #[inline]
+    pub const fn opponent(self) -> Seat {
+        match self {
+            Seat::P1 => Seat::P2,
+            Seat::P2 => Seat::P1,
+        }
+    }
+
+    #[inline]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Seat::P1 => "p1",
+            Seat::P2 => "p2",
+        }
+    }
+}
+
+/// A player id — in practice always "p1" or "p2", i.e. two bytes.
 ///
-/// This is a shared, immutable handle rather than an owned `String`. The engine
-/// allocates roughly 36.7k times per game and more than half of those
-/// allocations were 15 bytes or smaller; `Player.id` was the single densest
-/// source, because the ability path clones it constantly (75+ `.id.clone()`
-/// sites in the engine, several per resolved ability) and every one of those
-/// clones was a heap allocation to copy the text "p1".
-///
-/// It is a newtype rather than a bare `Arc<str>` so that the `PartialEq`
-/// impls keep every existing `player.id == "p1"` comparison compiling — std
-/// provides no `Arc<str> == &str` impl. Serialization is byte-identical to the
-/// old `String`: it writes as a plain string.
-#[derive(Clone, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
-pub struct PlayerId(Arc<str>);
+/// Representation (C2): a seat enum for the canonical ids plus a `Custom`
+/// escape hatch preserving every legacy value byte-for-byte — the
+/// "player1"/"player2" spellings some callers construct, the empty
+/// `Default` sentinel (fail-closed seat resolvers key on it), and any
+/// other string a caller or the wire supplies. `From`/`Deserialize`
+/// normalize exact "p1"/"p2" to the seat variants, so `Custom` never
+/// holds them and derived equality/hash match the old content semantics.
+/// Serialization is byte-identical to the old `String`: it writes as a
+/// plain string.
+#[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PlayerId(PlayerIdRepr);
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+enum PlayerIdRepr {
+    Seat(Seat),
+    Custom(Arc<str>),
+}
+
+impl Default for PlayerId {
+    fn default() -> Self {
+        PlayerId(PlayerIdRepr::Custom(Arc::from("")))
+    }
+}
 
 impl PlayerId {
     #[inline]
     pub fn as_str(&self) -> &str {
-        &self.0
+        match &self.0 {
+            PlayerIdRepr::Seat(seat) => seat.as_str(),
+            PlayerIdRepr::Custom(s) => s,
+        }
+    }
+
+    /// The seat this id denotes, when it is one of the canonical two.
+    #[inline]
+    pub fn seat(&self) -> Option<Seat> {
+        match &self.0 {
+            PlayerIdRepr::Seat(seat) => Some(*seat),
+            PlayerIdRepr::Custom(_) => None,
+        }
     }
     // No inherent `to_string`: `Display` already gives every caller the same
     // owned `String` through the `ToString` blanket impl, and an inherent
@@ -46,20 +105,20 @@ impl Deref for PlayerId {
     type Target = str;
     #[inline]
     fn deref(&self) -> &str {
-        &self.0
+        self.as_str()
     }
 }
 
 impl AsRef<str> for PlayerId {
     #[inline]
     fn as_ref(&self) -> &str {
-        &self.0
+        self.as_str()
     }
 }
 
 impl core::fmt::Display for PlayerId {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(self.as_str())
     }
 }
 
@@ -67,35 +126,47 @@ impl PlayerId {
     /// Returns the static PlayerId for "p1" — no allocation on normalization.
     #[inline]
     pub fn p1() -> &'static Self {
-        static P1: OnceLock<PlayerId> = OnceLock::new();
-        P1.get_or_init(|| PlayerId(Arc::from("p1")))
+        static P1: PlayerId = PlayerId(PlayerIdRepr::Seat(Seat::P1));
+        &P1
     }
     /// Returns the static PlayerId for "p2" — no allocation on normalization.
     #[inline]
     pub fn p2() -> &'static Self {
-        static P2: OnceLock<PlayerId> = OnceLock::new();
-        P2.get_or_init(|| PlayerId(Arc::from("p2")))
+        static P2: PlayerId = PlayerId(PlayerIdRepr::Seat(Seat::P2));
+        &P2
     }
 }
 
 impl From<&str> for PlayerId {
     fn from(s: &str) -> Self {
-        PlayerId(Arc::from(s))
+        match s {
+            "p1" => PlayerId(PlayerIdRepr::Seat(Seat::P1)),
+            "p2" => PlayerId(PlayerIdRepr::Seat(Seat::P2)),
+            _ => PlayerId(PlayerIdRepr::Custom(Arc::from(s))),
+        }
     }
 }
 impl From<String> for PlayerId {
     fn from(s: String) -> Self {
-        PlayerId(Arc::from(s))
+        match s.as_str() {
+            "p1" => PlayerId(PlayerIdRepr::Seat(Seat::P1)),
+            "p2" => PlayerId(PlayerIdRepr::Seat(Seat::P2)),
+            _ => PlayerId(PlayerIdRepr::Custom(Arc::from(s))),
+        }
     }
 }
 impl From<&String> for PlayerId {
     fn from(s: &String) -> Self {
-        PlayerId(Arc::from(s.as_str()))
+        PlayerId::from(s.as_str())
     }
 }
 impl From<Arc<str>> for PlayerId {
     fn from(s: Arc<str>) -> Self {
-        PlayerId(s)
+        match s.as_ref() {
+            "p1" => PlayerId(PlayerIdRepr::Seat(Seat::P1)),
+            "p2" => PlayerId(PlayerIdRepr::Seat(Seat::P2)),
+            _ => PlayerId(PlayerIdRepr::Custom(s)),
+        }
     }
 }
 impl From<&PlayerId> for PlayerId {
@@ -105,51 +176,54 @@ impl From<&PlayerId> for PlayerId {
 }
 impl From<&PlayerId> for Arc<str> {
     fn from(id: &PlayerId) -> Self {
-        id.0.clone()
+        match &id.0 {
+            PlayerIdRepr::Seat(seat) => Arc::from(seat.as_str()),
+            PlayerIdRepr::Custom(s) => s.clone(),
+        }
     }
 }
 
 impl PartialEq<str> for PlayerId {
     #[inline]
     fn eq(&self, other: &str) -> bool {
-        &*self.0 == other
+        self.as_str() == other
     }
 }
 impl PartialEq<&str> for PlayerId {
     #[inline]
     fn eq(&self, other: &&str) -> bool {
-        &*self.0 == *other
+        self.as_str() == *other
     }
 }
 impl PartialEq<String> for PlayerId {
     #[inline]
     fn eq(&self, other: &String) -> bool {
-        &*self.0 == other.as_str()
+        self.as_str() == other.as_str()
     }
 }
 impl PartialEq<PlayerId> for str {
     #[inline]
     fn eq(&self, other: &PlayerId) -> bool {
-        self == &*other.0
+        self == other.as_str()
     }
 }
 impl PartialEq<PlayerId> for &str {
     #[inline]
     fn eq(&self, other: &PlayerId) -> bool {
-        *self == &*other.0
+        *self == other.as_str()
     }
 }
 impl PartialEq<PlayerId> for String {
     #[inline]
     fn eq(&self, other: &PlayerId) -> bool {
-        self.as_str() == &*other.0
+        self.as_str() == other.as_str()
     }
 }
 
 #[cfg(feature = "serde_support")]
 impl serde::Serialize for PlayerId {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&self.0)
+        s.serialize_str(self.as_str())
     }
 }
 #[cfg(feature = "serde_support")]
@@ -162,7 +236,7 @@ impl<'de> serde::Deserialize<'de> for PlayerId {
                 f.write_str("a player id string")
             }
             fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<PlayerId, E> {
-                Ok(PlayerId(Arc::from(v)))
+                Ok(PlayerId::from(v))
             }
         }
         d.deserialize_str(V)
