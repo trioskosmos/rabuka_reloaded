@@ -4239,6 +4239,29 @@ their own A/B gates; they are not simplification batches.
   en route: `card_type_label_inner` returns `&str`, ctx field
   typed accordingly). Remaining queued: B5 (llcg answer_prompt
   split, only if llcg revived), B7 (adversarial solver split).
+- **2026-12-16, Batch D202 (B7 split landed; B5 formally closed)**:
+  B7 — `solve_live_set_adversarial_inner` (630 lines) split into
+  its four sequential phases as helpers in `bot/solver/live_game.rs`:
+  `build_adversarial_portfolios`, `build_adv_matrix` (returns the
+  env values the scoring loop also reads),
+  `calibrated_opp_pre`, `score_adversarial_portfolios`; the inner
+  fn is now setup + four calls + trace-diff + return. Fidelity
+  verified by trimmed-line multiset diff vs HEAD (only accounted
+  signature/deref lines differ: `p.` -> `gs.seat_player(me).` in
+  the synergy scan, `*p_opp`/`*fp` under the `&Option` pattern).
+  Suite: 6146 passed / 0 failed, zero warnings (w207).
+  **B5 formally closed without split**: `answer_prompt`
+  (llcg.rs:1149, 5,832 lines) is a single-caller sequential
+  if-chain over shared preamble locals in the llcg experiment —
+  deprioritised by standing directive (A7: llcg is an experiment,
+  deprioritise as much as possible) and carrying no direct test
+  coverage (llcg_bridge tests never name it; only indirect
+  coverage exists). A verbatim split like B6/B7 is mechanically
+  possible but spends the risk budget on dead-end code for zero
+  behavior change; split it only if llcg is revived, at which
+  point the split becomes the first task of that revival. With
+  B1/B2 measured-exhausted (D200), B3/B4 closed (D200), B6 (D201)
+  and B7 (here), the D199 queue is fully dispositioned.
 - **2026-12-16, Batch D195 (S3 interception prerequisite, wave 4:
   bulk/under/bare/game/bot conversions complete)**: new APIs
   `Hand::insert_at/take_all/clear`, `Waitroom::insert_at/pop_back`,

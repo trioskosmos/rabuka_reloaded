@@ -1023,6 +1023,462 @@ fn solve_live_set_adversarial_inner(
     }
     all_live_slots.sort_unstable_by_key(|&(_, cid, ns)| (ns, cid));
 
+    let portfolios = build_adversarial_portfolios(
+        gs,
+        me,
+        db,
+        max_slots,
+        i_am_first,
+        total_hand_lives,
+        &all_live_slots,
+        &distinct_lives,
+        my_succ,
+        opp_succ,
+        my_power,
+    );
+
+    let (matrix, opp_q, n_cols, adv_min_w, fa_mode, fa_w, use_cal_opp) = build_adv_matrix(
+        gs,
+        me,
+        db,
+        &portfolios,
+        &table,
+        my_succ,
+        opp_succ,
+        i_am_first,
+        deck_len,
+        deck_lives,
+    );
+
+    let cal_opp_pre = calibrated_opp_pre(
+        gs,
+        me,
+        db,
+        omniscient_eval_only,
+        use_cal_opp,
+        &table,
+        my_succ,
+        opp_succ,
+        i_am_first,
+        opp_player,
+    );
+
+    let (best_i, best_val) = score_adversarial_portfolios(
+        gs,
+        me,
+        p,
+        &portfolios,
+        &table,
+        &cal_opp_pre,
+        &matrix,
+        &opp_q,
+        n_cols,
+        adv_min_w,
+        fa_mode,
+        fa_w,
+        deck_len,
+        deck_lives,
+        my_succ,
+        opp_succ,
+        i_am_first,
+    );
+
+    let chosen = &portfolios[best_i];
+    if variant::env_once!(bool, std::env::var("V14_TRACE_DIFF").as_deref() == Ok("1")) {
+        let (v11_l, v11_j, v11_val, v11_p) =
+            live_solver::solve_live_set(gs, me, db, true, usize::MAX);
+        if v11_l != chosen.lives || v11_j != chosen.junk {
+            let p = gs.seat_player(me);
+            let h_lives = p
+                .hand
+                .cards
+                .iter()
+                .filter(|&&c| db.get_card(c).is_some_and(|card| card.card_type == CardType::Live))
+                .count();
+            log::debug!(
+                "DIFF t{} me{} first={} succ={}-{} h_lives={} | v14(L={:?} J={:?} p={:.2} v={:.3}) vs v11(L={:?} J={:?} p={:.2} v={:.3})",
+                gs.turn_number,
+                me,
+                p.is_first_attacker,
+                p.success_live_card_zone.cards.len(),
+                gs.seat_player(1 - me).success_live_card_zone.cards.len(),
+                h_lives,
+                chosen.lives,
+                chosen.junk,
+                chosen.p_pass,
+                best_val,
+                v11_l,
+                v11_j,
+                v11_p,
+                v11_val
+            );
+        }
+    }
+    (chosen.lives.clone(), chosen.junk.clone(), best_val)
+}
+
+/// Phase C of `solve_live_set_adversarial_inner` (B7 split, body
+/// verbatim): ablation env reads + the `|A_me| x |A_opp|` archetype
+/// matrix / CFR+ opponent mixture, built only when an ablation
+/// actually reads them. Returns the matrix triple plus the env
+/// values the scoring loop also reads.
+#[allow(clippy::too_many_arguments)]
+fn build_adv_matrix(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+    portfolios: &[CandidatePortfolio],
+    table: &MacroValueTable,
+    my_succ: usize,
+    opp_succ: usize,
+    i_am_first: bool,
+    deck_len: usize,
+    deck_lives: usize,
+) -> (Vec<Vec<f64>>, Vec<f64>, usize, f64, u8, f64, bool) {
+    let use_cal_opp = variant::env_once!(bool, std::env::var("V14_CAL_OPP").as_deref() != Ok("0"));
+    let adv_min_w: f64 = variant::env_once!(
+        f64,
+        std::env::var("V14_ADV_MIN_W")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|w| (0.0..=1.0).contains(w))
+            .unwrap_or(0.0)
+    );
+    // `v15` First-Attacker Stackelberg response (`V15_FA`: 0 = fixed prior,
+    // 1 = CFR+ equilibrium mixture `opp_q`, 2 = worst-case archetype).
+    // MEASURED NEGATIVE, default OFF.
+    let fa_mode: u8 = variant::env_once!(
+        u8,
+        std::env::var("V15_FA")
+            .ok()
+            .and_then(|v| v.parse::<u8>().ok())
+            .filter(|m| *m <= 2)
+            .unwrap_or(0)
+    );
+    let fa_w = variant::env_once!(f64, variant::env_f64("V15_FA_W", 1.0, 0.0, 1.0));
+
+    // Only build the `|A_me| x |A_opp|` archetype matrix and run 32-iter CFR+
+    // when an ablation actually reads `matrix` or `opp_q`. In the default
+    // `v14`/`v15`/`v17` path (`use_cal_opp && fa_mode == 0 && adv_min_w == 0`),
+    // both were previously computed and discarded on every live-set call.
+    let need_adv_matrix = !use_cal_opp
+        || (i_am_first && (adv_min_w > 0.0 || (fa_mode > 0 && fa_w > 0.0)));
+    let (matrix, opp_q, n_cols) = if need_adv_matrix {
+        let opp_archs = build_opponent_archetypes(gs, me, db);
+        let avg_opp_pass: f64 = {
+            let p_sum: f64 = opp_archs.iter().map(|a| a.prior).sum();
+            if p_sum > 1e-12 {
+                opp_archs.iter().map(|a| a.prior * a.p_pass).sum::<f64>() / p_sum
+            } else {
+                0.5
+            }
+        };
+        let fold_pen = table.fold_penalty(my_succ, opp_succ, i_am_first, avg_opp_pass.max(0.25));
+        let n_rows = portfolios.len();
+        let n_cols = opp_archs.len();
+        let mut matrix = vec![vec![0.0f64; n_cols]; n_rows];
+        for (i, cand) in portfolios.iter().enumerate() {
+            for (j, oa) in opp_archs.iter().enumerate() {
+                let (base_ev, p_cont, p_place) = if cand.lives.is_empty() || cand.placeable_lives == 0 {
+                    let (ev0, pc, pp) = table.check_payoff_pair_ext(
+                        0.0,
+                        &[(0, 1.0)],
+                        oa.p_pass,
+                        &oa.score_dist,
+                        my_succ,
+                        opp_succ,
+                        i_am_first,
+                    );
+                    let utility_bonus = if !cand.lives.is_empty() && cand.placeable_lives == 0 {
+                        let scale = if opp_succ >= 2 {
+                            0.02
+                        } else {
+                            0.10 * (1.0 - 0.65 * oa.p_pass)
+                        };
+                        cand.p_pass * scale
+                    } else {
+                        0.0
+                    };
+                    (ev0 + utility_bonus, pc, pp)
+                } else {
+                    table.check_payoff_pair_ext(
+                        cand.p_pass,
+                        &cand.score_dist,
+                        oa.p_pass,
+                        &oa.score_dist,
+                        my_succ,
+                        opp_succ,
+                        i_am_first,
+                    )
+                };
+                let cont_adj = continuation_adjustment(
+                    cand, p_cont, p_place, deck_len, deck_lives, fold_pen, my_succ, opp_succ,
+                );
+                matrix[i][j] = base_ev + cont_adj;
+            }
+        }
+        let priors: Vec<f64> = {
+            let s: f64 = opp_archs.iter().map(|a| a.prior).sum();
+            if s > 1e-12 {
+                opp_archs.iter().map(|a| a.prior / s).collect()
+            } else {
+                vec![1.0 / (n_cols as f64); n_cols]
+            }
+        };
+        let eq_q = cfr_plus_opp_strategy(&matrix, &priors);
+        let cfr_w: f64 = variant::env_once!(
+            f64,
+            std::env::var("V14_CFR_W")
+                .ok()
+                .and_then(|v| v.parse::<f64>().ok())
+                .filter(|w| (0.0..=1.0).contains(w))
+                .unwrap_or(0.50)
+        );
+        let mut opp_q = vec![0.0f64; n_cols];
+        for j in 0..n_cols {
+            opp_q[j] = cfr_w * eq_q[j] + (1.0 - cfr_w) * priors[j];
+        }
+        (matrix, opp_q, n_cols)
+    } else {
+        (Vec::new(), Vec::new(), 0)
+    };
+    (matrix, opp_q, n_cols, adv_min_w, fa_mode, fa_w, use_cal_opp)
+}
+
+/// Phase D of `solve_live_set_adversarial_inner` (B7 split, body
+/// verbatim): the calibrated (or exact omniscient second-attacker)
+/// opponent pre-read shared by every portfolio score.
+#[allow(clippy::too_many_arguments)]
+fn calibrated_opp_pre(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+    omniscient_eval_only: bool,
+    use_cal_opp: bool,
+    table: &MacroValueTable,
+    my_succ: usize,
+    opp_succ: usize,
+    i_am_first: bool,
+    opp_player: &crate::player::Player,
+) -> Option<(f64, Vec<(i32, f64)>, f64)> {
+    if use_cal_opp || omniscient_eval_only {
+        if omniscient_eval_only && !i_am_first {
+            // Exact Second-Attacker omniscient read: inspect ONLY the actual
+            // Live cards opponent already committed face-down in their zone,
+            // ignoring junk cards (Rule 8.3.4).
+            let opp_idx = 1 - me;
+            let opp_lives: Vec<i16> = opp_player
+                .live_card_zone
+                .cards
+                .iter()
+                .copied()
+                .filter(|&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
+                .collect();
+            if opp_lives.is_empty() {
+                let fp = table.fold_penalty(my_succ, opp_succ, i_am_first, 0.25);
+                Some((0.0, vec![(0, 1.0)], fp))
+            } else {
+                let opp_board = v8_model::board_pool(gs, opp_idx, db);
+                let mut need = [0i16; 11];
+                let mut total_score = 0i32;
+                for &cid in &opp_lives {
+                    let one = v8_model::life_need(gs, cid);
+                    for (d, s) in need.iter_mut().zip(one.iter()) {
+                        *d = d.saturating_add(*s);
+                    }
+                    total_score += v8_model::printed_score(db, cid);
+                }
+                let opp_blades = v8_model::active_blades(gs, opp_idx, db);
+                let p_opp = live_solver::exact_pass_probability_with_refresh(
+                    gs, opp_idx, db, &opp_board, &need, opp_blades,
+                )
+                .clamp(0.0, 1.0);
+                let opp_dist = live_solver::yell_score_distribution(
+                    gs, opp_idx, db, total_score, opp_blades,
+                );
+                let fp = table.fold_penalty(my_succ, opp_succ, i_am_first, p_opp.max(0.25));
+                Some((p_opp, opp_dist, fp))
+            }
+        } else {
+            let opp = belief::build_calibrated_opp_model(gs, me, db);
+            let p_opp = opp.pass_prob.clamp(0.0, 1.0);
+            let mut opp_dist: Vec<(i32, f64)> = Vec::with_capacity(8);
+            for (s, &pr) in opp.score_dist.iter().enumerate() {
+                if pr > 1e-6 {
+                    opp_dist.push((s as i32, pr));
+                }
+            }
+            if opp_dist.is_empty() {
+                opp_dist.push((0, 1.0));
+            }
+            let fp = table.fold_penalty(my_succ, opp_succ, i_am_first, p_opp.max(0.25));
+            Some((p_opp, opp_dist, fp))
+        }
+    } else {
+        None
+    }
+}
+
+/// Phase E of `solve_live_set_adversarial_inner` (B7 split, body
+/// verbatim): score every portfolio against the calibrated opponent
+/// pre-read (or the adversarial matrix when an ablation selects it)
+/// and return the winning index + value.
+#[allow(clippy::too_many_arguments)]
+fn score_adversarial_portfolios(
+    gs: &GameState,
+    me: u8,
+    p: &crate::player::Player,
+    portfolios: &[CandidatePortfolio],
+    table: &MacroValueTable,
+    cal_opp_pre: &Option<(f64, Vec<(i32, f64)>, f64)>,
+    matrix: &[Vec<f64>],
+    opp_q: &[f64],
+    n_cols: usize,
+    adv_min_w: f64,
+    fa_mode: u8,
+    fa_w: f64,
+    deck_len: usize,
+    deck_lives: usize,
+    my_succ: usize,
+    opp_succ: usize,
+    i_am_first: bool,
+) -> (usize, f64) {
+    let mut best_i = 0usize;
+    let mut best_val = f64::NEG_INFINITY;
+    for (i, cand) in portfolios.iter().enumerate() {
+        let visible_count = cand.lives.len() + cand.junk.len();
+        let val = if let Some((p_opp, ref opp_dist, fp)) = cal_opp_pre {
+            let (base_ev, p_cont, p_place) = if cand.lives.is_empty() || cand.placeable_lives == 0 {
+                let (ev0, pc, pp) = table.check_payoff_pair_ext(
+                    0.0,
+                    &[(0, 1.0)],
+                    *p_opp,
+                    opp_dist,
+                    my_succ,
+                    opp_succ,
+                    i_am_first,
+                );
+                let utility_bonus = if !cand.lives.is_empty() && cand.placeable_lives == 0 {
+                    let scale = if opp_succ >= 2 {
+                        0.02
+                    } else {
+                        0.10 * (1.0 - 0.65 * *p_opp)
+                    };
+                    cand.p_pass * scale
+                } else {
+                    0.0
+                };
+                let open_fold_pen = if i_am_first && visible_count == 0 && !p.hand.cards.is_empty() {
+                    -0.06
+                } else {
+                    0.0
+                };
+                (ev0 + utility_bonus + open_fold_pen, pc, pp)
+            } else {
+                table.check_payoff_pair_ext(
+                    cand.p_pass,
+                    &cand.score_dist,
+                    *p_opp,
+                    opp_dist,
+                    my_succ,
+                    opp_succ,
+                    i_am_first,
+                )
+            };
+            let cont_adj = continuation_adjustment(
+                cand, p_cont, p_place, deck_len, deck_lives, *fp, my_succ, opp_succ,
+            );
+            let adv_value = if i_am_first && visible_count > 0 && fa_mode > 0 && fa_w > 0.0 {
+                let adv = if fa_mode >= 2 {
+                    matrix[i].iter().copied().fold(f64::INFINITY, f64::min)
+                } else {
+                    (0..n_cols).map(|j| opp_q[j] * matrix[i][j]).sum::<f64>()
+                };
+                if adv.is_finite() {
+                    Some(adv)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let base = base_ev + cont_adj;
+            if !cand.lives.is_empty() && cand.placeable_lives > 0 && cand.p_pass < 1e-4 {
+                f64::NEG_INFINITY
+            } else if i_am_first && visible_count == 0 && adv_min_w > 0.0 {
+                let adv_min = matrix[i]
+                    .iter()
+                    .copied()
+                    .fold(f64::INFINITY, f64::min);
+                (1.0 - adv_min_w) * base + adv_min_w * adv_min
+            } else if let Some(adv) = adv_value {
+                (1.0 - fa_w) * base + fa_w * adv
+            } else {
+                base
+            }
+        } else if i_am_first && visible_count == 0 {
+            // Open `c1 = 0` fold as First Attacker: opponent KNOWS we folded and
+            // adversarially picks their best response (free placement!).
+            if !cand.lives.is_empty() && cand.placeable_lives > 0 && cand.p_pass < 1e-4 {
+                f64::NEG_INFINITY
+            } else {
+                matrix[i]
+                    .iter()
+                    .copied()
+                    .fold(f64::INFINITY, f64::min)
+            }
+        } else {
+            if !cand.lives.is_empty() && cand.placeable_lives > 0 && cand.p_pass < 1e-4 {
+                f64::NEG_INFINITY
+            } else {
+                (0..n_cols).map(|j| opp_q[j] * matrix[i][j]).sum::<f64>()
+            }
+        };
+        if variant::env_once!(bool, variant::env_flag("V15_TRACE_SET")) {
+            eprintln!(
+                "V15SET t{} me{} first={} succ={}-{} p_opp={:.3} opp_sc={:?} fp={:.3} cand{} lives={:?} junk={:?} ppass={:.3} score={:?} val={:.4}",
+                gs.turn_number,
+                me,
+                p.is_first_attacker,
+                my_succ,
+                opp_succ,
+                cal_opp_pre.as_ref().map(|x| x.0).unwrap_or(-1.0),
+                cal_opp_pre.as_ref().map(|x| x.1.clone()).unwrap_or_default(),
+                cal_opp_pre.as_ref().map(|x| x.2).unwrap_or(-1.0),
+                i,
+                cand.lives,
+                cand.junk,
+                cand.p_pass,
+                cand.score_dist,
+                val
+            );
+        }
+        if val > best_val {
+            best_val = val;
+            best_i = i;
+        }
+    }
+    (best_i, best_val)
+}
+
+/// Phase B of `solve_live_set_adversarial_inner` (B7 split, body
+/// verbatim): fold + 1-live + multi-live portfolio construction.
+/// The synergy scan reads `me` via `gs.seat_player(me)` (the inner
+/// fn's `p` binding) — same player, no other change.
+#[allow(clippy::too_many_arguments)]
+fn build_adversarial_portfolios(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+    max_slots: usize,
+    i_am_first: bool,
+    total_hand_lives: usize,
+    all_live_slots: &[(usize, i16, i32)],
+    distinct_lives: &[(usize, i16)],
+    my_succ: usize,
+    opp_succ: usize,
+    my_power: f64,
+) -> Vec<CandidatePortfolio> {
     let mut portfolios: Vec<CandidatePortfolio> = Vec::with_capacity(distinct_lives.len() + 8);
     let old_deck_avg = variant::env_once!(bool, std::env::var("V14_OLD_DECK_AVG").as_deref() == Ok("1"));
     let junk_ctx = if !old_deck_avg {
@@ -1071,7 +1527,7 @@ fn solve_live_set_adversarial_inner(
     };
 
     // 2. Every distinct 1-live portfolio + optimal spare-slot junk cycle.
-    for (li, _cid) in distinct_lives {
+    for &(li, _cid) in distinct_lives {
         let lives_after = total_hand_lives.saturating_sub(1);
         let (junk, gain) = if let Some(ref ctx) = junk_ctx {
             ctx.select(max_slots.saturating_sub(1), lives_after, false)
@@ -1130,17 +1586,17 @@ fn solve_live_set_adversarial_inner(
             cand.junk_quality_gain = 0.0;
         }
     }
-    let has_multi_live_synergy = p.stage.stage.iter().any(|&cid| {
+    let has_multi_live_synergy = gs.seat_player(me).stage.stage.iter().any(|&cid| {
         cid >= 0
             && db
                 .get_card(cid)
                 .is_some_and(|c| c.ability.contains("ライブ中のカードが"))
-    }) || p.hand.cards.iter().any(|&cid| {
+    }) || gs.seat_player(me).hand.cards.iter().any(|&cid| {
         db.get_card(cid)
             .is_some_and(|c| c.ability.contains("ライブ中のカードが"))
     });
     let has_unplaceable_rider = all_live_slots.iter().any(|&(_, cid, _)| {
-        !gs.can_place_card_in_zone(cid, "success_live_card_zone", &p.id)
+        !gs.can_place_card_in_zone(cid, "success_live_card_zone", &gs.seat_player(me).id)
     });
     let allow_2live = has_multi_live_synergy
         || has_unplaceable_rider
@@ -1278,320 +1734,7 @@ fn solve_live_set_adversarial_inner(
             }
         }
     }
-
-    let use_cal_opp = variant::env_once!(bool, std::env::var("V14_CAL_OPP").as_deref() != Ok("0"));
-    let adv_min_w: f64 = variant::env_once!(
-        f64,
-        std::env::var("V14_ADV_MIN_W")
-            .ok()
-            .and_then(|v| v.parse::<f64>().ok())
-            .filter(|w| (0.0..=1.0).contains(w))
-            .unwrap_or(0.0)
-    );
-    // `v15` First-Attacker Stackelberg response (`V15_FA`: 0 = fixed prior,
-    // 1 = CFR+ equilibrium mixture `opp_q`, 2 = worst-case archetype).
-    // MEASURED NEGATIVE, default OFF.
-    let fa_mode: u8 = variant::env_once!(
-        u8,
-        std::env::var("V15_FA")
-            .ok()
-            .and_then(|v| v.parse::<u8>().ok())
-            .filter(|m| *m <= 2)
-            .unwrap_or(0)
-    );
-    let fa_w = variant::env_once!(f64, variant::env_f64("V15_FA_W", 1.0, 0.0, 1.0));
-
-    // Only build the `|A_me| x |A_opp|` archetype matrix and run 32-iter CFR+
-    // when an ablation actually reads `matrix` or `opp_q`. In the default
-    // `v14`/`v15`/`v17` path (`use_cal_opp && fa_mode == 0 && adv_min_w == 0`),
-    // both were previously computed and discarded on every live-set call.
-    let need_adv_matrix = !use_cal_opp
-        || (i_am_first && (adv_min_w > 0.0 || (fa_mode > 0 && fa_w > 0.0)));
-    let (matrix, opp_q, n_cols) = if need_adv_matrix {
-        let opp_archs = build_opponent_archetypes(gs, me, db);
-        let avg_opp_pass: f64 = {
-            let p_sum: f64 = opp_archs.iter().map(|a| a.prior).sum();
-            if p_sum > 1e-12 {
-                opp_archs.iter().map(|a| a.prior * a.p_pass).sum::<f64>() / p_sum
-            } else {
-                0.5
-            }
-        };
-        let fold_pen = table.fold_penalty(my_succ, opp_succ, i_am_first, avg_opp_pass.max(0.25));
-        let n_rows = portfolios.len();
-        let n_cols = opp_archs.len();
-        let mut matrix = vec![vec![0.0f64; n_cols]; n_rows];
-        for (i, cand) in portfolios.iter().enumerate() {
-            for (j, oa) in opp_archs.iter().enumerate() {
-                let (base_ev, p_cont, p_place) = if cand.lives.is_empty() || cand.placeable_lives == 0 {
-                    let (ev0, pc, pp) = table.check_payoff_pair_ext(
-                        0.0,
-                        &[(0, 1.0)],
-                        oa.p_pass,
-                        &oa.score_dist,
-                        my_succ,
-                        opp_succ,
-                        i_am_first,
-                    );
-                    let utility_bonus = if !cand.lives.is_empty() && cand.placeable_lives == 0 {
-                        let scale = if opp_succ >= 2 {
-                            0.02
-                        } else {
-                            0.10 * (1.0 - 0.65 * oa.p_pass)
-                        };
-                        cand.p_pass * scale
-                    } else {
-                        0.0
-                    };
-                    (ev0 + utility_bonus, pc, pp)
-                } else {
-                    table.check_payoff_pair_ext(
-                        cand.p_pass,
-                        &cand.score_dist,
-                        oa.p_pass,
-                        &oa.score_dist,
-                        my_succ,
-                        opp_succ,
-                        i_am_first,
-                    )
-                };
-                let cont_adj = continuation_adjustment(
-                    cand, p_cont, p_place, deck_len, deck_lives, fold_pen, my_succ, opp_succ,
-                );
-                matrix[i][j] = base_ev + cont_adj;
-            }
-        }
-        let priors: Vec<f64> = {
-            let s: f64 = opp_archs.iter().map(|a| a.prior).sum();
-            if s > 1e-12 {
-                opp_archs.iter().map(|a| a.prior / s).collect()
-            } else {
-                vec![1.0 / (n_cols as f64); n_cols]
-            }
-        };
-        let eq_q = cfr_plus_opp_strategy(&matrix, &priors);
-        let cfr_w: f64 = variant::env_once!(
-            f64,
-            std::env::var("V14_CFR_W")
-                .ok()
-                .and_then(|v| v.parse::<f64>().ok())
-                .filter(|w| (0.0..=1.0).contains(w))
-                .unwrap_or(0.50)
-        );
-        let mut opp_q = vec![0.0f64; n_cols];
-        for j in 0..n_cols {
-            opp_q[j] = cfr_w * eq_q[j] + (1.0 - cfr_w) * priors[j];
-        }
-        (matrix, opp_q, n_cols)
-    } else {
-        (Vec::new(), Vec::new(), 0)
-    };
-
-    let cal_opp_pre = if use_cal_opp || omniscient_eval_only {
-        if omniscient_eval_only && !i_am_first {
-            // Exact Second-Attacker omniscient read: inspect ONLY the actual
-            // Live cards opponent already committed face-down in their zone,
-            // ignoring junk cards (Rule 8.3.4).
-            let opp_idx = 1 - me;
-            let opp_lives: Vec<i16> = opp_player
-                .live_card_zone
-                .cards
-                .iter()
-                .copied()
-                .filter(|&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
-                .collect();
-            if opp_lives.is_empty() {
-                let fp = table.fold_penalty(my_succ, opp_succ, i_am_first, 0.25);
-                Some((0.0, vec![(0, 1.0)], fp))
-            } else {
-                let opp_board = v8_model::board_pool(gs, opp_idx, db);
-                let mut need = [0i16; 11];
-                let mut total_score = 0i32;
-                for &cid in &opp_lives {
-                    let one = v8_model::life_need(gs, cid);
-                    for (d, s) in need.iter_mut().zip(one.iter()) {
-                        *d = d.saturating_add(*s);
-                    }
-                    total_score += v8_model::printed_score(db, cid);
-                }
-                let opp_blades = v8_model::active_blades(gs, opp_idx, db);
-                let p_opp = live_solver::exact_pass_probability_with_refresh(
-                    gs, opp_idx, db, &opp_board, &need, opp_blades,
-                )
-                .clamp(0.0, 1.0);
-                let opp_dist = live_solver::yell_score_distribution(
-                    gs, opp_idx, db, total_score, opp_blades,
-                );
-                let fp = table.fold_penalty(my_succ, opp_succ, i_am_first, p_opp.max(0.25));
-                Some((p_opp, opp_dist, fp))
-            }
-        } else {
-            let opp = belief::build_calibrated_opp_model(gs, me, db);
-            let p_opp = opp.pass_prob.clamp(0.0, 1.0);
-            let mut opp_dist: Vec<(i32, f64)> = Vec::with_capacity(8);
-            for (s, &pr) in opp.score_dist.iter().enumerate() {
-                if pr > 1e-6 {
-                    opp_dist.push((s as i32, pr));
-                }
-            }
-            if opp_dist.is_empty() {
-                opp_dist.push((0, 1.0));
-            }
-            let fp = table.fold_penalty(my_succ, opp_succ, i_am_first, p_opp.max(0.25));
-            Some((p_opp, opp_dist, fp))
-        }
-    } else {
-        None
-    };
-
-    let mut best_i = 0usize;
-    let mut best_val = f64::NEG_INFINITY;
-    for (i, cand) in portfolios.iter().enumerate() {
-        let visible_count = cand.lives.len() + cand.junk.len();
-        let val = if let Some((p_opp, ref opp_dist, fp)) = cal_opp_pre {
-            let (base_ev, p_cont, p_place) = if cand.lives.is_empty() || cand.placeable_lives == 0 {
-                let (ev0, pc, pp) = table.check_payoff_pair_ext(
-                    0.0,
-                    &[(0, 1.0)],
-                    p_opp,
-                    opp_dist,
-                    my_succ,
-                    opp_succ,
-                    i_am_first,
-                );
-                let utility_bonus = if !cand.lives.is_empty() && cand.placeable_lives == 0 {
-                    let scale = if opp_succ >= 2 {
-                        0.02
-                    } else {
-                        0.10 * (1.0 - 0.65 * p_opp)
-                    };
-                    cand.p_pass * scale
-                } else {
-                    0.0
-                };
-                let open_fold_pen = if i_am_first && visible_count == 0 && !p.hand.cards.is_empty() {
-                    -0.06
-                } else {
-                    0.0
-                };
-                (ev0 + utility_bonus + open_fold_pen, pc, pp)
-            } else {
-                table.check_payoff_pair_ext(
-                    cand.p_pass,
-                    &cand.score_dist,
-                    p_opp,
-                    opp_dist,
-                    my_succ,
-                    opp_succ,
-                    i_am_first,
-                )
-            };
-            let cont_adj = continuation_adjustment(
-                cand, p_cont, p_place, deck_len, deck_lives, fp, my_succ, opp_succ,
-            );
-            let adv_value = if i_am_first && visible_count > 0 && fa_mode > 0 && fa_w > 0.0 {
-                let adv = if fa_mode >= 2 {
-                    matrix[i].iter().copied().fold(f64::INFINITY, f64::min)
-                } else {
-                    (0..n_cols).map(|j| opp_q[j] * matrix[i][j]).sum::<f64>()
-                };
-                if adv.is_finite() {
-                    Some(adv)
-                } else {
-                    None
-                }
-            } else {
-                None
-            };
-            let base = base_ev + cont_adj;
-            if !cand.lives.is_empty() && cand.placeable_lives > 0 && cand.p_pass < 1e-4 {
-                f64::NEG_INFINITY
-            } else if i_am_first && visible_count == 0 && adv_min_w > 0.0 {
-                let adv_min = matrix[i]
-                    .iter()
-                    .copied()
-                    .fold(f64::INFINITY, f64::min);
-                (1.0 - adv_min_w) * base + adv_min_w * adv_min
-            } else if let Some(adv) = adv_value {
-                (1.0 - fa_w) * base + fa_w * adv
-            } else {
-                base
-            }
-        } else if i_am_first && visible_count == 0 {
-            // Open `c1 = 0` fold as First Attacker: opponent KNOWS we folded and
-            // adversarially picks their best response (free placement!).
-            if !cand.lives.is_empty() && cand.placeable_lives > 0 && cand.p_pass < 1e-4 {
-                f64::NEG_INFINITY
-            } else {
-                matrix[i]
-                    .iter()
-                    .copied()
-                    .fold(f64::INFINITY, f64::min)
-            }
-        } else {
-            if !cand.lives.is_empty() && cand.placeable_lives > 0 && cand.p_pass < 1e-4 {
-                f64::NEG_INFINITY
-            } else {
-                (0..n_cols).map(|j| opp_q[j] * matrix[i][j]).sum::<f64>()
-            }
-        };
-        if variant::env_once!(bool, variant::env_flag("V15_TRACE_SET")) {
-            eprintln!(
-                "V15SET t{} me{} first={} succ={}-{} p_opp={:.3} opp_sc={:?} fp={:.3} cand{} lives={:?} junk={:?} ppass={:.3} score={:?} val={:.4}",
-                gs.turn_number,
-                me,
-                p.is_first_attacker,
-                my_succ,
-                opp_succ,
-                cal_opp_pre.as_ref().map(|x| x.0).unwrap_or(-1.0),
-                cal_opp_pre.as_ref().map(|x| x.1.clone()).unwrap_or_default(),
-                cal_opp_pre.as_ref().map(|x| x.2).unwrap_or(-1.0),
-                i,
-                cand.lives,
-                cand.junk,
-                cand.p_pass,
-                cand.score_dist,
-                val
-            );
-        }
-        if val > best_val {
-            best_val = val;
-            best_i = i;
-        }
-    }
-
-    let chosen = &portfolios[best_i];
-    if variant::env_once!(bool, std::env::var("V14_TRACE_DIFF").as_deref() == Ok("1")) {
-        let (v11_l, v11_j, v11_val, v11_p) =
-            live_solver::solve_live_set(gs, me, db, true, usize::MAX);
-        if v11_l != chosen.lives || v11_j != chosen.junk {
-            let p = gs.seat_player(me);
-            let h_lives = p
-                .hand
-                .cards
-                .iter()
-                .filter(|&&c| db.get_card(c).is_some_and(|card| card.card_type == CardType::Live))
-                .count();
-            log::debug!(
-                "DIFF t{} me{} first={} succ={}-{} h_lives={} | v14(L={:?} J={:?} p={:.2} v={:.3}) vs v11(L={:?} J={:?} p={:.2} v={:.3})",
-                gs.turn_number,
-                me,
-                p.is_first_attacker,
-                p.success_live_card_zone.cards.len(),
-                gs.seat_player(1 - me).success_live_card_zone.cards.len(),
-                h_lives,
-                chosen.lives,
-                chosen.junk,
-                chosen.p_pass,
-                best_val,
-                v11_l,
-                v11_j,
-                v11_p,
-                v11_val
-            );
-        }
-    }
-    (chosen.lives.clone(), chosen.junk.clone(), best_val)
+    portfolios
 }
 
 /// Fast live-phase value estimate for `main_dag` leaf evaluation: zero `v8_live` /
