@@ -1539,6 +1539,10 @@ fn clone_for_search(gs: &GameState) -> GameState {
     c.rule_log.clear();
     c.structured_log.clear();
     c.debug_trace.clear();
+    // C4: same speculative-history drops as bound_sim_bookkeeping
+    // (game_state_history kept here by design, see above).
+    c.performance_snapshots.clear();
+    c.last_ability_trace = None;
     c
 }
 

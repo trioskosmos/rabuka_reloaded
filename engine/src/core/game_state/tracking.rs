@@ -232,5 +232,12 @@ impl GameState {
         self.rule_log.clear();
         self.structured_log.clear();
         self.game_state_history.clear();
+        // C4 (POST_TECH_DEBT): snapshots are per-live display/replay history
+        // (readers: display, replay/live_calibrate bins, llcg on its own
+        // reconstructed state — none route through here); a speculative
+        // clone would otherwise copy the ever-growing Vec + its 12-vec
+        // entries per node. The trace is debug-session-only diagnostics.
+        self.performance_snapshots.clear();
+        self.last_ability_trace = None;
     }
 }
