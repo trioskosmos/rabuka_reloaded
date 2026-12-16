@@ -34,7 +34,7 @@ fn wakana_008_debut_move_to_empty_area() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
 
-    let wakana = game.id("PL!SP-pb1-008-R");
+    let wakana = game.id("PL!SP-pb1-008-R"); game.assert_card_identity(wakana, "PL!SP-pb1-008-R");
     let filler = game.id("PL!-sd1-010-SD");
 
     // Fill deck so draw works
@@ -128,7 +128,7 @@ fn wakana_008_debut_move_to_occupied_area() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
 
-    let wakana = game.id("PL!SP-pb1-008-R");
+    let wakana = game.id("PL!SP-pb1-008-R"); game.assert_card_identity(wakana, "PL!SP-pb1-008-R");
     let occupant = game.id("PL!-sd1-010-SD");
     let filler = game.id("PL!-sd1-010-SD");
 
@@ -195,7 +195,7 @@ fn wakana_bp2_008_activate_move_to_empty_area() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
 
-    let wakana = game.id("PL!SP-bp2-008-R");
+    let wakana = game.id("PL!SP-bp2-008-R"); game.assert_card_identity(wakana, "PL!SP-bp2-008-R");
     let _filler = game.id("PL!-sd1-010-SD");
 
     // Deploy wakana to stage manually (no debut ability test here)
@@ -271,7 +271,7 @@ fn wakana_bp2_008_activate_move_to_occupied_area() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
 
-    let wakana = game.id("PL!SP-bp2-008-R");
+    let wakana = game.id("PL!SP-bp2-008-R"); game.assert_card_identity(wakana, "PL!SP-bp2-008-R");
     let occupant = game.id("PL!-sd1-010-SD");
 
     game.state.player1.stage.stage = [wakana, occupant, -1];
@@ -315,7 +315,7 @@ fn wakana_bp2_008_use_limit_blocks_second_activation() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
 
-    let wakana = game.id("PL!SP-bp2-008-R");
+    let wakana = game.id("PL!SP-bp2-008-R"); game.assert_card_identity(wakana, "PL!SP-bp2-008-R");
     let _filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.stage.stage = [wakana, -1, -1];
@@ -346,7 +346,7 @@ fn wakana_bp2_008_use_limit_blocks_second_activation() {
 fn setup_wakana_debut_game(deck_count: usize) -> (TestGame, i16, i16) {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let wakana = game.id("PL!SP-pb1-008-R");
+    let wakana = game.id("PL!SP-pb1-008-R"); game.assert_card_identity(wakana, "PL!SP-pb1-008-R");
     let filler = game.id("PL!-sd1-010-SD");
     for _ in 0..deck_count {
         game.state.player1.main_deck.cards.push(filler);
@@ -572,7 +572,7 @@ fn wakana_008_debut_draw_last_card_then_move() {
 fn wakana_008_debut_empty_deck_draw_noop_then_move() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let wakana = game.id("PL!SP-pb1-008-R");
+    let wakana = game.id("PL!SP-pb1-008-R"); game.assert_card_identity(wakana, "PL!SP-pb1-008-R");
     game.add_to_hand(wakana);
     game.give_energy(15);
     game.state.player1.main_deck.cards.clear();
@@ -640,7 +640,7 @@ fn wakana_008_debut_position_change_flag_swap() {
 fn wakana_bp2_008_activate_left_to_empty_right() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let wakana = game.id("PL!SP-bp2-008-R");
+    let wakana = game.id("PL!SP-bp2-008-R"); game.assert_card_identity(wakana, "PL!SP-bp2-008-R");
     game.state.player1.stage.stage = [wakana, -1, -1];
     game.give_energy(1);
     game.activate_ability(wakana);
@@ -658,7 +658,7 @@ fn wakana_bp2_008_activate_left_to_empty_right() {
 fn wakana_bp2_008_activate_center_to_empty_left() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let wakana = game.id("PL!SP-bp2-008-R");
+    let wakana = game.id("PL!SP-bp2-008-R"); game.assert_card_identity(wakana, "PL!SP-bp2-008-R");
     game.state.player1.stage.stage = [-1, wakana, -1];
     game.give_energy(1);
     game.activate_ability(wakana);
@@ -676,7 +676,7 @@ fn wakana_bp2_008_activate_center_to_empty_left() {
 fn wakana_bp2_008_activate_right_swap_with_center() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let wakana = game.id("PL!SP-bp2-008-R");
+    let wakana = game.id("PL!SP-bp2-008-R"); game.assert_card_identity(wakana, "PL!SP-bp2-008-R");
     let occupant = game.id("PL!-sd1-010-SD");
     game.state.player1.stage.stage = [-1, occupant, wakana];
     game.give_energy(1);
@@ -701,7 +701,7 @@ fn wakana_bp2_008_activate_right_swap_with_center() {
 fn wakana_bp2_008_choice_is_select_target() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let wakana = game.id("PL!SP-bp2-008-R");
+    let wakana = game.id("PL!SP-bp2-008-R"); game.assert_card_identity(wakana, "PL!SP-bp2-008-R");
     game.state.player1.stage.stage = [wakana, -1, -1];
     game.give_energy(1);
     game.activate_ability(wakana);
@@ -728,7 +728,7 @@ fn wakana_bp2_008_choice_is_select_target() {
 fn wakana_bp2_008_no_energy_skips_effect() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let wakana = game.id("PL!SP-bp2-008-R");
+    let wakana = game.id("PL!SP-bp2-008-R"); game.assert_card_identity(wakana, "PL!SP-bp2-008-R");
     game.state.player1.stage.stage = [wakana, -1, -1];
     // No energy given
     let err = game.try_activate_ability(wakana).unwrap_err();
@@ -755,7 +755,7 @@ fn wakana_bp2_008_no_energy_skips_effect() {
 fn wakana_bp2_008_position_change_flag_swap() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let wakana = game.id("PL!SP-bp2-008-R");
+    let wakana = game.id("PL!SP-bp2-008-R"); game.assert_card_identity(wakana, "PL!SP-bp2-008-R");
     let occupant = game.id("PL!-sd1-010-SD");
     game.state.player1.stage.stage = [-1, wakana, occupant];
     game.give_energy(1);

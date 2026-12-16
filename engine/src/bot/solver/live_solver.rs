@@ -468,6 +468,49 @@ thread_local! {
     static LIVE_SIM_NEED: RefCell<HashMap<i16, u8>> = RefCell::new(HashMap::with_capacity(64));
 }
 
+/// Permanent rate counters for the projection sim gate (B1, D199):
+/// which `needs_live_start_sim` arm fires decides whether narrowing
+/// the text-flag set is worth attempting. Printed by `sim_bench`.
+static PROJ_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PROJ_NEED_LIVE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PROJ_NEED_STAGE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PROJ_NEED_OPP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PROJ_NO_SIM: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PROJ_LIVE_LS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PROJ_LIVE_MID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PROJ_LIVE_CONST: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PROJ_LIVE_PAIDLS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// (calls, need_live, need_stage, need_opp, no_sim) since process start.
+pub fn proj_sim_counters() -> (u64, u64, u64, u64, u64) {
+    use core::sync::atomic::Ordering::Relaxed;
+    (
+        PROJ_CALLS.load(Relaxed),
+        PROJ_NEED_LIVE.load(Relaxed),
+        PROJ_NEED_STAGE.load(Relaxed),
+        PROJ_NEED_OPP.load(Relaxed),
+        PROJ_NO_SIM.load(Relaxed),
+    )
+}
+
+/// Within need_live: (live_start_text, live_mid_text, constant_only).
+pub fn proj_live_sub_counters() -> (u64, u64, u64) {
+    use core::sync::atomic::Ordering::Relaxed;
+    (
+        PROJ_LIVE_LS.load(Relaxed),
+        PROJ_LIVE_MID.load(Relaxed),
+        PROJ_LIVE_CONST.load(Relaxed),
+    )
+}
+
+/// need_live firings whose firing card has ONLY a paid LiveStart
+/// (`icon_energy` cost, single ライブ開始時 mention) while `me` has
+/// zero active energy — the one sub-case a board-aware skip could
+/// still reclaim.
+pub fn proj_live_paidls_counter() -> u64 {
+    PROJ_LIVE_PAIDLS.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 #[inline]
 fn sim_need_flags(cid: i16, db: &CardDatabase) -> u8 {
     if cid < 0 {
@@ -519,11 +562,28 @@ fn sim_need_flags(cid: i16, db: &CardDatabase) -> u8 {
 }
 
 fn needs_live_start_sim(gs: &GameState, me: u8, db: &CardDatabase, live_ids: &[i16]) -> bool {
-    if live_ids
-        .iter()
-        .any(|&cid| sim_need_flags(cid, db) & SIM_NEED_LIVE != 0)
-    {
-        return true;
+    use core::sync::atomic::Ordering::Relaxed;
+    for &cid in live_ids {
+        if sim_need_flags(cid, db) & SIM_NEED_LIVE != 0 {
+            PROJ_NEED_LIVE.fetch_add(1, Relaxed);
+            // Sub-reason split (B1): which text arm set LIVE on the
+            // first firing card — decides if the flag set can narrow.
+            let ab: &str = db.get_card(cid).map(|c| c.ability.as_ref()).unwrap_or("");
+            if ab.contains("ライブ開始時") {
+                PROJ_LIVE_LS.fetch_add(1, Relaxed);
+                if ab.contains("icon_energy")
+                    && ab.matches("ライブ開始時").count() == 1
+                    && gs.seat_player(me).energy_zone.active_count() == 0
+                {
+                    PROJ_LIVE_PAIDLS.fetch_add(1, Relaxed);
+                }
+            } else if ab.contains("ライブ中") {
+                PROJ_LIVE_MID.fetch_add(1, Relaxed);
+            } else {
+                PROJ_LIVE_CONST.fetch_add(1, Relaxed);
+            }
+            return true;
+        }
     }
     let me_p = gs.seat_player(me);
     let has_active_e = me_p.energy_zone.active_count() > 0;
@@ -538,6 +598,7 @@ fn needs_live_start_sim(gs: &GameState, me: u8, db: &CardDatabase, live_ids: &[i
         .iter()
         .any(|&cid| sim_need_flags(cid, db) & stage_mask != 0)
     {
+        PROJ_NEED_STAGE.fetch_add(1, Relaxed);
         return true;
     }
     if gs
@@ -547,8 +608,10 @@ fn needs_live_start_sim(gs: &GameState, me: u8, db: &CardDatabase, live_ids: &[i
         .iter()
         .any(|&cid| sim_need_flags(cid, db) & SIM_NEED_OPP_STAGE != 0)
     {
+        PROJ_NEED_OPP.fetch_add(1, Relaxed);
         return true;
     }
+    PROJ_NO_SIM.fetch_add(1, Relaxed);
     false
 }
 
@@ -574,6 +637,7 @@ pub(crate) fn project_live_start_full_cached(
     junk_hand_indices: &[usize],
     deck_cache: Option<&DeckYellCache>,
 ) -> ProjectedCheck {
+    PROJ_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     let hand = &gs.seat_player(me).hand.cards;
     let mut live_ids: Vec<i16> = Vec::with_capacity(live_hand_indices.len());
     for &hi in live_hand_indices {

@@ -102,7 +102,7 @@ fn bp3_008_activation_recovers_a_mus_live_from_the_discard() {
 #[test]
 fn hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard() {
     let mut game = setup();
-    let me = game.id("PL!HS-bp5-002-P");
+    let me = game.id("PL!HS-bp5-002-P"); game.assert_card_identity(me, "PL!HS-bp5-002-P");
     let cheap = game.new_id("PL!-bp6-017-N"); // cost 2, no abilities
     let expensive = game.new_id("PL!-sd1-001-SD"); // cost 11
     game.state.player1.waitroom.cards.push(expensive);
@@ -258,6 +258,9 @@ fn bp4_023_live_success_draws_when_surplus_heart01_exists() {
         control.new_id("PL!HS-bp2-002-P"),
         control.new_id("PL!HS-bp2-002-P"),
     ];
+    for &cid in &control.state.player1.stage.stage {
+        control.assert_card_identity(cid, "PL!HS-bp2-002-P");
+    }
     let drawn2 = control.new_id(FILLER);
     control.state.player1.main_deck.cards.insert(0, drawn2);
     fire_trigger(

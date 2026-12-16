@@ -292,7 +292,7 @@ fn activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery
 fn ayumu_bp3n_debit_place_one_under_draw_two() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let ayumu = game.id("PL!N-bp3-013-N");
+    let ayumu = game.id("PL!N-bp3-013-N"); game.assert_card_identity(ayumu, "PL!N-bp3-013-N");
     let filler = game.id("PL!-sd1-010-SD");
     // Add extra fillers to hand so we can track card count after play_to_stage moves the played card
     game.state.player1.hand.cards.push(ayumu);
@@ -333,7 +333,7 @@ fn ayumu_bp3n_debit_place_one_under_draw_two() {
 fn ayumu_bp3n_debut_skip_no_draw() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let ayumu = game.id("PL!N-bp3-013-N");
+    let ayumu = game.id("PL!N-bp3-013-N"); game.assert_card_identity(ayumu, "PL!N-bp3-013-N");
     let filler = game.id("PL!-sd1-010-SD");
     game.state.player1.hand.cards.push(ayumu);
     game.state.player1.hand.cards.push(filler);
@@ -366,7 +366,7 @@ fn ayumu_bp3n_debut_skip_no_draw() {
 fn ayumu_bp3n_q157_wait_energy_placed_under() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let ayumu = game.id("PL!N-bp3-013-N");
+    let ayumu = game.id("PL!N-bp3-013-N"); game.assert_card_identity(ayumu, "PL!N-bp3-013-N");
     let filler = game.id("PL!-sd1-010-SD");
     game.state.player1.hand.cards.push(ayumu);
     game.state.player1.hand.cards.push(filler);
@@ -402,7 +402,7 @@ fn ayumu_bp3n_q157_wait_energy_placed_under() {
 fn live_start_with_under_energy_grants_one_heart01() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let ayumu = game.id("PL!N-bp5-013-N");
+    let ayumu = game.id("PL!N-bp5-013-N"); game.assert_card_identity(ayumu, "PL!N-bp5-013-N");
     let filler_live = game.id("PL!-sd1-020-SD");
     let filler = game.id("PL!-sd1-010-SD");
     game.state.player1.stage.stage = [filler, ayumu, -1];
@@ -439,7 +439,7 @@ fn live_start_with_under_energy_grants_one_heart01() {
 fn live_start_without_under_energy_grants_no_heart01() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let ayumu = game.id("PL!N-bp5-013-N");
+    let ayumu = game.id("PL!N-bp5-013-N"); game.assert_card_identity(ayumu, "PL!N-bp5-013-N");
     let filler_live = game.id("PL!-sd1-020-SD");
     let filler = game.id("PL!-sd1-010-SD");
     game.state.player1.stage.stage = [filler, ayumu, -1];
@@ -483,7 +483,7 @@ fn live_start_without_under_energy_grants_no_heart01() {
 fn the_under_energy_clause_parses_as_a_discriminating_existence_check() {
     let db = load_real_database();
     let game = TestGame::new(db);
-    let ayumu = game.id("PL!N-bp5-013-N");
+    let ayumu = game.id("PL!N-bp5-013-N"); game.assert_card_identity(ayumu, "PL!N-bp5-013-N");
     let eff = {
         let owned = game
             .db

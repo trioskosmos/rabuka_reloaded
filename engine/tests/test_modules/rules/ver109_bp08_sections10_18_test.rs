@@ -233,7 +233,7 @@ const NON_MEMBER: &str = "PL!-bp8-019-L"; // a LIVE card — must stay in the di
 /// card id (which must NOT move).
 fn nigi_board(group_members: usize) -> (TestGame, i16, Vec<i16>, i16) {
     let mut game = setup();
-    let nigi = game.id(NIGI_BP8);
+    let nigi = game.id(NIGI_BP8); game.assert_card_identity(nigi, NIGI_BP8);
     game.add_to_hand(nigi);
     game.give_energy(10);
 
@@ -242,7 +242,7 @@ fn nigi_board(group_members: usize) -> (TestGame, i16, Vec<i16>, i16) {
         .iter()
         .take(group_members)
     {
-        let id = game.id(no);
+        let id = game.id(no); game.assert_card_identity(id, no);
         game.add_to_discard(id);
         moved.push(id);
     }
@@ -310,7 +310,7 @@ const IZUMI_BP8: &str = "PL!HS-bp8-008-P"; // cost 9, Edel Note
 #[test]
 fn the_named_partner_makes_this_member_wait_immune() {
     let mut game = setup();
-    let izumi = game.id(IZUMI_BP8);
+    let izumi = game.id(IZUMI_BP8); game.assert_card_identity(izumi, IZUMI_BP8);
     game.add_to_stage(MemberArea::Center, izumi);
     // セラス 柳田 リリエンフェルト — the named partner.
     let seras = game.id(SERAS);
@@ -332,7 +332,7 @@ fn the_named_partner_makes_this_member_wait_immune() {
 #[test]
 fn the_wait_immunity_lapses_when_the_named_partner_leaves() {
     let mut game = setup();
-    let izumi = game.id(IZUMI_BP8);
+    let izumi = game.id(IZUMI_BP8); game.assert_card_identity(izumi, IZUMI_BP8);
     game.add_to_stage(MemberArea::Center, izumi);
     let seras = game.id(SERAS);
     game.add_to_stage(MemberArea::LeftSide, seras);
@@ -352,7 +352,7 @@ fn the_wait_immunity_lapses_when_the_named_partner_leaves() {
 #[test]
 fn without_the_named_partner_the_member_is_not_wait_immune() {
     let mut game = setup();
-    let izumi = game.id(IZUMI_BP8);
+    let izumi = game.id(IZUMI_BP8); game.assert_card_identity(izumi, IZUMI_BP8);
     game.add_to_stage(MemberArea::Center, izumi);
     // A different member in the other slot: the printed name is the whole gate.
     let other = game.id(FILLER);
@@ -375,7 +375,7 @@ const WAIT_OPPONENT_9: &str = "PL!HS-bp6-004-P";
 /// debuts the cost-≤9 wait card, which can only point at 泉.
 fn opponent_wait_board(with_partner: bool) -> (TestGame, i16) {
     let mut game = setup();
-    let izumi = game.id(IZUMI_BP8);
+    let izumi = game.id(IZUMI_BP8); game.assert_card_identity(izumi, IZUMI_BP8);
     game.state.player2.stage.stage[0] = izumi;
     if with_partner {
         let seras = game.id(SERAS);
@@ -433,11 +433,11 @@ const EDEL_OTHER: &str = "PL!HS-bp5-008-P"; // 桂城 泉 (vanilla Edel Note), c
 #[test]
 fn the_sacrifice_ability_cannot_revive_a_member_from_the_discard() {
     let mut game = setup();
-    let izumi = game.id(IZUMI_BP8);
+    let izumi = game.id(IZUMI_BP8); game.assert_card_identity(izumi, IZUMI_BP8);
     game.add_to_stage(MemberArea::Center, izumi);
     // NO other 『Edel Note』 member on the stage — the sacrifice leg has nothing
     // to take, so the second leg must not run either.
-    let benched = game.id(EDEL_OTHER);
+    let benched = game.id(EDEL_OTHER); game.assert_card_identity(benched, EDEL_OTHER);
     game.add_to_discard(benched);
     let fodder = game.id(FILLER);
     game.add_to_hand(fodder);
@@ -464,7 +464,7 @@ fn the_sacrifice_ability_cannot_revive_a_member_from_the_discard() {
 #[test]
 fn the_sacrifice_ability_returns_the_sacrificed_member_to_its_own_area() {
     let mut game = setup();
-    let izumi = game.id(IZUMI_BP8);
+    let izumi = game.id(IZUMI_BP8); game.assert_card_identity(izumi, IZUMI_BP8);
     game.add_to_stage(MemberArea::Center, izumi);
     // Exactly one other 『Edel Note』 member, in the LEFT area.
     let partner = game.id(EDEL_OTHER);

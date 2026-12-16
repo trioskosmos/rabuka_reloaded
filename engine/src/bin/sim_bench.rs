@@ -1222,6 +1222,25 @@ fn real_main() -> Result<(), String> {
         mean_aps,
         total_actions,
     );
+    // B1 projection-sim gate rates (D199): which needs-sim arm fires.
+    let (proj_calls, need_live, need_stage, need_opp, no_sim) =
+        rabuka_engine::bot::solver::live_solver::proj_sim_counters();
+    if proj_calls > 0 {
+        println!(
+            "PROJ_SIM_COUNTERS calls={} need_live={} need_stage={} need_opp={} no_sim={}",
+            proj_calls, need_live, need_stage, need_opp, no_sim
+        );
+        let (live_ls, live_mid, live_const) =
+            rabuka_engine::bot::solver::live_solver::proj_live_sub_counters();
+        println!(
+            "PROJ_LIVE_SUB ls={} mid={} const_only={}",
+            live_ls, live_mid, live_const
+        );
+        println!(
+            "PROJ_LIVE_PAIDLS_ZERO_E={}",
+            rabuka_engine::bot::solver::live_solver::proj_live_paidls_counter()
+        );
+    }
 
     // In-process A/B. Run `--ab <flag>` to play the sweep twice — optimisation ON then
     // OFF — inside THIS process, so both arms share the `RandomState` hash seed and

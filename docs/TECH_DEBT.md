@@ -4161,6 +4161,71 @@ their own A/B gates; they are not simplification batches.
   byte-identical to the landing tree for all scoped paths
   before the ref move; DS-owned dirty files in the main tree
   were left untouched). No open items remain in this ledger.
+- **2026-12-16, Batch D199 (POST-D198 re-audit: BIG items, prioritised;
+  trigger-gap closure landed)**: fresh census over engine+parser —
+  zero TODO/FIXME/unimplemented!, zero `#[ignore]`d tests (3 doc
+  mentions only). Largest files: `game/llcg.rs` 9,123 (single
+  `answer_prompt` fn 5,832 lines — A7-deprioritised experiment),
+  `core/game_state/modifiers.rs` 4,105, web_server 3,902,
+  bot_arena 3,866, strategy_v7 3,400, main_dag 3,128. Longest
+  non-generated fns after llcg: `describe_effect` 813,
+  `solve_live_set_adversarial_inner` 630, v7 `score_actions` 627,
+  `generate_pending_choice_actions` 562,
+  `recalculate_constant_cost_modifiers_with_ids` 420. Fresh v17
+  profile (profiling feature, 25 s budget): depth-1 = clone_exec
+  48% + eval 32%; inside eval, `live::project` 20.5 s of which
+  `proj::sim` 18.9 s; timer call counts prove `proj::sim` runs on
+  476,805 of 480,309 projections (99.3% — the
+  `needs_live_start_sim` skip gate almost never fires); pooled
+  clone (`pooled_take`) 3,161 ms; `generate_possible_actions`
+  only ~438 ms depth-1 (not hot for v17). Prioritised queue:
+  **B1 (speed, largest measured pool)** — `proj::sim` per-call
+  cost: fair-root clone + LiveStart trigger scan + pending-auto
+  processing + ≤3 choice rounds, ~29% of profiled wall. Levers
+  to measure first (rate counters, per the runtime_flags lesson):
+  sim-internal clone share vs trigger-scan share, and why the
+  needs-sim flag set is ~always true; any change gated on
+  decision identity (fixed-seed outcome pins + sim_bench A/B).
+  **B2 (speed)** — `execute_main_phase_action` trigger chain
+  (`process_pending`/`current_ability` rows inside clone_exec):
+  scan-redundancy counters before touching. **B3 (correctness)**
+  — confusable-number sweep (~31 `similar_cards` rows,
+  TEST_AUDIT_BACKLOG top priority): verify staged card identity
+  per file vs cards.json. **B4 (correctness, DONE here)** —
+  trigger gap idx 909 PL!N-bp3-027-L: behavioural tests added
+  (surplus-heart04 + 虹ヶ咲 positive places 1 waited energy;
+  no-surplus negative places nothing); engine already handled
+  it — coverage-only gap. Regenerated worklist: **0 gaps**.
+  **B5** — llcg `answer_prompt` split (only if llcg revived).
+  **B6** — `describe_effect` split (display path, mechanical).
+  **B7** — adversarial live-set solver split within B1's gate.
+  Suite for B4: new tests 2 passed (filtered diagnosis run);
+  full gate recorded with the batch commit.
+- **2026-12-16, Batch D200 (B1/B2 measured-exhausted; B3 sweep closed)**:
+  B1 gate-narrowing measured dead by permanent counters
+  (`proj_sim_counters`, printed by sim_bench): v17/deck10003,
+  578,151 projections -> need_live 558,212 (96.5%), need_stage
+  14,955, need_opp 697, no_sim 4,287. Sub-split of need_live:
+  **all** firings are ライブ開始時-text cards (mid=0, const-only=0),
+  and paid-only-LiveStart-at-zero-active-energy = **0** — every
+  sim run is semantically required trigger execution, so no
+  board-aware skip exists to take. Clone share inside proj::sim
+  (~8.9us pooled take of ~59us sim avg) also cannot be journaled
+  away (checkpoint+rollback measured 16.7us at D189). B1 closes
+  as measured-exhausted at this engine shape, same bound family
+  as D189. B2 likewise: `process_pending_auto_abilities` already
+  carries the empty-queue short-circuit, and its in-code record
+  shows two prior scan "wins" destroyed by in-process A/B
+  (23,674/25,908 vs 26,402 aps) — remaining cost is real
+  resolution work. **B3 closed**: all 5 unpinned similar_cards
+  rows (4 files) pinned at every confusable staging site;
+  regenerated TEST_QUALITY reports unpinned (0); mechanical
+  filename/header-vs-staged cross-check over all 49 pinned rows
+  found one flag, adjudicated false positive (const-staged
+  PL!SP-pb1-014-PR). TEST_AUDIT_BACKLOG sweep item checked off.
+  Counters kept as permanent diagnostics (sim_bench prints
+  PROJ_SIM_COUNTERS / PROJ_LIVE_SUB / PROJ_LIVE_PAIDLS_ZERO_E).
+  Full gate for the batch recorded with its commit.
 - **2026-12-16, Batch D195 (S3 interception prerequisite, wave 4:
   bulk/under/bare/game/bot conversions complete)**: new APIs
   `Hand::insert_at/take_all/clear`, `Waitroom::insert_at/pop_back`,

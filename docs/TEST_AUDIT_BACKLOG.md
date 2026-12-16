@@ -16,7 +16,7 @@ verbatim._
 - [x] Toubatsu wrong-card staging (bp2-011 vs pb2-011 are DIFFERENT cards:
       debut-only vs auto+live-start). Auto tests now stage `pb2-011-R`;
       all 3 choice options pinned. See AGENTS.md failure points.
-- [ ] Confusable-number sweep (TOP PRIORITY): walk every `similar_cards`
+- [x] Confusable-number sweep (TOP PRIORITY): walk every `similar_cards`
       row in `TEST_QUALITY.md` (~31). For each file, verify the staged
       card's identity against `cards/cards.json` and confirm the test
       drives the card its header claims. Fix the number or assert identity.
@@ -24,6 +24,12 @@ verbatim._
       DISPROVEN — the confusion was static wrong numbers in test source,
       not nondeterministic lookup. Do not chase pool nondeterminism
       without a 3-run probe first (AGENTS.md).
+      DONE (D199): 44 pinned rows runtime-proven by their passing
+      `assert_card_identity` pins; the 5 `unpinned_similar_cards` rows
+      (4 files) gained pins at every confusable staging site ->
+      regenerated inventory reports unpinned (0); mechanical
+      filename/header-vs-staged cross-check over all 49 rows found
+      one flag, adjudicated false positive (const-staged card).
 
 - [ ] Cost-9 search family: DONE (see above) — remaining: 蓮ノ空
       sibling lives in `izumi_bp5_test.rs`; unify into the family helper
