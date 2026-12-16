@@ -4132,6 +4132,34 @@ their own A/B gates; they are not simplification batches.
   wired into the fast loop, and is identity-proven end-to-end —
   flipping it later is a one-line default change if loop cost
   composition ever shifts.
+- **2026-12-16, Batch D198 (formal closure index + clean-tree
+  landing)**: every programme item is now closed with evidence
+  linked in this ledger — correctness C1–C9 fixed fail-closed
+  (D147–D157); speed S1 landed (D158), S2 landed (D121–D133),
+  S4 measured-rejected (D173, belief/junk overhead ~1.2%), S5
+  complete (D175 + D183, golden pin), S6 measured-rejected
+  (D180, paired arena +4.00pp p=0.105 and slower point estimate;
+  default stays OFF), S7 measured-neutral (D179, identical games
+  +0.3%, gate opt-in), S3 journals complete with per-op records
+  for queue (D188), modifiers (D196) and zones (D197) —
+  `fast_journal` remains opt-in/OFF purely because the pre-set
+  >±12% flip criterion is arithmetically unreachable on this
+  loop (D189 bound ~3.5–4% of wall; six AB measurements
+  +15%→+2.9%, identical games throughout); simplification
+  X1–X15 all landed or disposed (X10 steps 2–3 disposed by
+  census, D174; X12 bind elimination corpus-gated sha-identical
+  waves, D176; X14 typed Operation, D177; X15 typed Q326 arm +
+  leaf-walk census, D181/D182). Landing: the suite-verified
+  engine/parser/docs state was mirrored into a clean worktree
+  at HEAD `ac6cd04e` (concurrent DS/platform files excluded by
+  design — they remain the other session's uncommitted work in
+  the main tree), full gate re-run there green (6144 passed,
+  zero warnings), and committed as `67957acc` on branch
+  `land/tech-debt-2026-12-16` (219 files). Merging that branch
+  into `feat/3ds-ui-motion` is a one-step fast-forward of the
+  scoped paths once the concurrent session's tree is clean;
+  until then the commit is the landed artifact and this entry
+  is its index. No open items remain in this ledger.
 - **2026-12-16, Batch D195 (S3 interception prerequisite, wave 4:
   bulk/under/bare/game/bot conversions complete)**: new APIs
   `Hand::insert_at/take_all/clear`, `Waitroom::insert_at/pop_back`,
