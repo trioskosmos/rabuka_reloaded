@@ -717,7 +717,7 @@ impl GameModifiers {
 
     /// Capture every current key of map `tag` (bulk clears/retains).
     pub(crate) fn journal_touch_all(&mut self, tag: u8) {
-        let keys: Vec<i16> = match tag {
+        let mut keys: Vec<i16> = match tag {
             0 => self.blade_modifiers.keys().copied().collect(),
             1 => self.blade_type_modifiers.keys().copied().collect(),
             2 => self.heart_modifiers.keys().copied().collect(),
@@ -740,6 +740,10 @@ impl GameModifiers {
             19 => self.success_zone_score_bonuses.keys().copied().collect(),
             _ => Vec::new(),
         };
+        // C6: canonical capture order (HashMap iteration is hasher-dependent;
+        // rollback is per-key independent, but deterministic capture makes
+        // journal behavior reproducible across processes/hashers).
+        keys.sort_unstable();
         for k in keys {
             self.journal_touch(tag, k);
         }

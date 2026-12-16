@@ -42,7 +42,7 @@ the core per-op journals (zones/mods/queue, D188/D196/D197) stay.
 | C3 | **Delete `CardFilter`.** Make `EffectFilter::matches` the one filter; delete the translation layer that downgrades enums to `&str` and hardcodes `cost_values: None` (`ability/util/filter.rs:647`), `exclude_cards: None` (:696). First slice: wire the dropped fields (fidelity fix). | PARTIAL (2026-12-16): `cost_values` wired from `effect.cost_values_any()`. Census: corpus carries `cost_values`/`exclude_cards`/`exclude_names` **0 times**; `EffectFilter` has no exclude fields (prompt-side only) — so no live fidelity hole existed. Full layer deletion still TODO. |
 | C4 | **`GameState` Core/Display split.** 142 fields; `sim_clone()` clones logs/snapshots then clears them (`tracking.rs:214`); `performance_snapshots` never cleared. Display/session state behind `Option<Box<…>>`, `None` before clone. | PARTIAL (2026-12-16): scoped wins landed — `bound_sim_bookkeeping` + `clone_for_search` now also clear `performance_snapshots` (ever-growing, cloned per node) and `last_ability_trace`. Full split dispositioned as multi-week migration (142-field direct-access surface across engine/bins/tests + serde flatten; several "display" fields are gameplay-adjacent: `ability_applications`/`considered_abilities` feed turn/live resolution, snapshots feed llcg/replay on real states; scratch buffers are read by bot_arena exact-state snapshots and recalc take/restore is not reentrancy-proven for TLS). Log clone-then-clear measured non-dominant in headless configs (logs empty when logging off). |
 | C5 | **One event log with cursors.** One movement stored 5× (`modifiers.rs:3024-3125`); queue entries snapshot 4 more times (`queue.rs:125-147`). Single `events: Vec<GameEvent>` + cursor windows (batch/turn/entry). Finishes E1 structurally. | PARTIAL (2026-12-16): slice 1 DONE — `batch_movements` Vec deleted; batch is now a cursor window (`batch_start`) into `turn_movements` via `batch_movements()` (one stored clone per movement instead of two; serde-skipped derived field). Remaining stores dispositioned: `recently_moved_typed` derivation loses the Some(empty) snapshot-terminal distinction fixtures seed; `cards_moved_this_turn` has a second writer (modifiers.rs:2852) not via the log; `position_change_events` is a distinct typed watcher list written by position effects directly; queue-entry snapshots must stay durable copies while the turn log clears/retains. Full single-log design needs an epoch-stamped append-only log (no clear/retain) — multi-week E1 migration. |
-| C6 | **Deterministic modifier tables.** Replace 20 `HashMap`s in `GameModifiers` with sorted dense structures; kills hash-order gameplay dependence (`compat.rs:36-52`). Moonshot: needs outcome-diffing budget. | TODO |
+| C6 | **Deterministic modifier tables.** Replace 20 `HashMap`s in `GameModifiers` with sorted dense structures; kills hash-order gameplay dependence (`compat.rs:36-52`). Moonshot: needs outcome-diffing budget. | DONE as measured rejection + journal sort (2026-12-16): full BTreeMap swap implemented (suite green, bench `total_actions` identical 33,570) but **allocations +7.3%** (1,761,027 → 1,889,615, release alloc_tracker build, aqours_cup 200g random) — BTreeMap node-per-insert in the recalc rebuild hot path fails the PERF alloc gate. Census showed no order-sensitive iteration over mods maps outside the journal key-collect, so the swap bought determinism where nothing iterates. Reverted; landed instead: `journal_touch_all` keys sorted (canonical capture, journaled-mode only, zero hot-path cost). Revisit only if a real order-sensitive site appears. |
 
 ### Tier 2 — speed: attack execution volume, not clones
 
@@ -195,6 +195,20 @@ clones ≈18% of wall (HOT_PATH_AUDIT). Execution *count* is the mass.
   Environment note: disk hit 0-free mid-batch (target incremental
   cache 8.3GB+); deleted `rabuka_target/debug/incremental` (31.9GB
   recovered; first rebuild slower, correctness unaffected).
+- **2026-12-16, Batch C6 (deterministic modifier tables — measured
+  rejection):** census first: no iteration over GameModifiers maps
+  anywhere outside the D196 journal key-collect (`for`/`.iter()`/
+  multiline forms all checked; readers are `get`/`entry`/clone).
+  BTreeMap swap implemented anyway as the experiment (20 fields +
+  scratch/accumulators + ~25 signature sites + HeartColor Ord +
+  compat unconditional BTreeMap): full suite green, bench
+  `total_actions` identical (33,570), but allocs **+7.3%**
+  (1,889,615 vs 1,761,027 baseline, same release alloc_tracker
+  build, aqours_cup 200g seed1 random) — node-per-insert in recalc
+  rebuilds. Per PERF contract (gate on alloc counts) the swap was
+  **reverted**; landed instead: sorted journal key capture in
+  `journal_touch_all` (game_modifiers.rs). Suite after sort:
+  **6,113 passed / 0 failed**, zero warnings.
 - **2026-12-16, Batch C2 slice 1 (movement ZoneId round-trip):**
   `push_movement_event_inner` extracted in
   `core/game_state/modifiers.rs`; typed entry canonicalizes
