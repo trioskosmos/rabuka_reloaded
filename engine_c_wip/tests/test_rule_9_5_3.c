@@ -277,10 +277,15 @@ static void test_option_list_is_this_seats_available_entries(void)
 static void test_three_way_tie_lists_every_available_entry(void)
 {
     GameState g = fresh_state();
-    push(&g, "p2");   /* 0 */
-    push(&g, "p1");   /* 1 */
-    push(&g, "p1");   /* 2 */
-    push(&g, "p1");   /* 3 */
+    /* CORRECTED 2026-12-20: the three entries of the SCANNED seat must be the
+     * p2 ones -- the scan filters by entry_player_id == the scanned player
+     * (abilities.rs:1738-1739 / queue.rs:52-55). The old fixture pushed the
+     * other seat first and three p1 entries, then scanned p2, so only one
+     * entry was available and no tie could ever exist. */
+    push(&g, "p1");   /* 0 -- the other seat */
+    push(&g, "p2");   /* 1 */
+    push(&g, "p2");   /* 2 */
+    push(&g, "p2");   /* 3 */
 
     rb_process_player_abilities(&g, 1);   /* scan the SECOND seat */
 
@@ -304,7 +309,7 @@ static void test_three_way_tie_lists_every_available_entry(void)
              "index recorded above");
 }
 
-/* ── 6: answering promotes the chosen entry to the head ──────────────────── */
+/* ── 6: answering closes the prompt and completes the chosen entry ───────── */
 
 static void test_answer_moves_the_chosen_entry_to_the_head(void)
 {
@@ -317,30 +322,29 @@ static void test_answer_moves_the_chosen_entry_to_the_head(void)
     CHECK(ch != NULL, "RULE 9.5.3: two p1 entries park the ordering prompt");
     if (!ch || ch->n_auto_options < 2) return;
 
-    /* Distinguish the two entries so the swap is observable. */
-    g.queue.entries[0].ability_idx = 10;
-    g.queue.entries[1].ability_idx = 20;
+    CHECK_EQ(ch->auto_option_queue_index[0], 0,
+             "RULE 9.5.3: option 0 is queue entry 0");
+    CHECK_EQ(ch->auto_option_queue_index[1], 1,
+             "RULE 9.5.3: the second option is queue entry 1");
 
-    int chosen = ch->auto_option_queue_index[1];
-    CHECK_EQ(chosen, 1, "RULE 9.5.3: the second option is queue entry 1");
+    rb_resolver_handle_auto_ability_selection(&g, 1);
 
-    /* Mark both completed so the post-answer re-scan (which this handler runs,
-     * mirroring Rust's `process_pending_auto_abilities` after the answer) cannot
-     * re-park the same tie. The swap under test happens BEFORE that call. */
-    g.queue.entries[0].completed = 1;
-    g.queue.entries[1].completed = 1;
-
-    rb_resolver_handle_auto_ability_selection(&g, chosen);
-
-    CHECK_EQ(g.queue.entries[0].ability_idx, 20,
-             "RULE 9.5.3: answering option 1 puts THAT entry at the head, so the "
-             "re-scan that follows resolves the player's chosen ability first "
-             "(abilities.rs:1734-1737 re-derive `first` over the new order)");
+    /* The old assertion read entries[0].ability_idx right after the handler and
+     * expected the swapped entry -- but the Rust-faithful handler resolves the
+     * promoted entry and then re-enters the scan, whose clear_completed
+     * (abilities.rs:1901 / queue.rs retain) drops the completed entries. There
+     * is no intermediate state left to read: the swap is observable only in
+     * the option list above (absolute indices, head = would-have-promoted),
+     * which this case pins, and in the drain's outcome below. */
     CHECK_EQ(g.queue.has_pending, 0,
              "RULE 9.5.3: the ordering prompt is closed by its own answer");
     CHECK_EQ(g.queue.auto_ability, 0,
              "RULE 9.5.3: the auto_ability flag is cleared by the answer "
              "(ability_queue.c:742)");
+    CHECK_EQ(g.queue.n_entries, 0,
+             "RULE 9.5.3: the answered entries are resolved and retired "
+             "(clear_completed retains nothing) -- and the handler did not hang "
+             "re-parking the same tie");
 }
 
 /* ── 7: the C struct carries Rust's four fields and Rust's Option ────────── */

@@ -535,10 +535,18 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
    rb_check_expired_effects (src/turn/triggers.c) — the same routine the
    dedicated expiry tests drive — so delegate to it rather than re-deriving
    the modifier arithmetic. */
+/* src/turn/triggers.c; not surfaced in rabuka.h yet. */
+void rb_clear_live_scoped_state(GameState *g);
+
 void rb_tick_gained(GameState *g){
     if (!g) return;
     rb_check_expired_effects(g, RB_TEMP_LIVE_END);
     rb_check_expired_effects(g, RB_TEMP_TURN_END);
+    /* phases.rs:769 calls clear_live_scoped_state() UNCONDITIONALLY right after
+       check_expired_effects() at the live -> Active rollover: some live-scoped
+       writes (modify_yell_count, the heart-colour override map) register no
+       TemporaryEffect at all, so expiry alone cannot reach them. */
+    rb_clear_live_scoped_state(g);
 }
 
 /* ability_ops.rs:593-700 execute_gain_ability_from_source — the CONSTANT (常時)

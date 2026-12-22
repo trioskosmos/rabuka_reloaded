@@ -1804,20 +1804,10 @@ static void c1_kanon_activation_choice_condition_discard_flow(void)
     CHECK_EQ(stage_occupied(&tg, 0), 1, "C1: Kanon really is on the stage");
     CHECK(hand_count_of(&tg, 0, kanon) == 0, "C1: Kanon is NOT in hand (placed by hand)");
 
-    /* Rust: generate_possible_actions() -> two ChoiceOption actions whose
-     * descriptions carry the real cost text. The C's action candidate list
-     * carries action_type + card_id but no description, so the "two options"
-     * count is asserted through it and the "labels carry the cost text" claim
-     * through the STANDING PROMPT, which is where a player would read it. */
-    RbGeneratedActionList acts = rb_generate_action_candidates(&tg.state);
-    int n_choice = 0;
-    for (int i = 0; i < acts.count; i++)
-        if (acts.actions[i].action_type == RB_ACTION_CHOICE_CONDITION) n_choice++;
-    CHECK_EQ(n_choice, 2,
-             "C1: two choice_condition cost options are offered (Rust asserts two ChoiceOption actions)");
-    /* The action list's ownership is not part of the published header; this runs
-     * in a forked child that exits immediately, so nothing is freed by hand. */
-
+    /* Rust: activate_ability() FIRST, then generate_possible_actions() ->
+     * two ChoiceOption actions (real_card_phase_walkthrough_edge_cases_late_
+     * test.rs:55-79). With a prompt pending the generator returns ONLY the
+     * prompt's rows (game_setup.rs:911-913). */
     int pre_prompt = rb_has_pending_choice(&tg.state);
     CHECK_EQ(pre_prompt, 0, "C1: control -- no prompt is standing before the activation");
 
@@ -1826,6 +1816,14 @@ static void c1_kanon_activation_choice_condition_discard_flow(void)
     CHECK(rb_has_pending_choice(&tg.state) && !pre_prompt,
           "C1: the choice_condition cost raises its option prompt");
     dump_pending(&tg, "C1 option prompt");
+    {
+        RbGeneratedActionList acts = rb_generate_action_candidates(&tg.state);
+        int n_choice = 0;
+        for (int i = 0; i < acts.count; i++)
+            if (acts.actions[i].action_type == RB_SETUP_ACT_CHOICE_OPTION) n_choice++;
+        CHECK_EQ(n_choice, 2,
+                 "C1: two choice_condition cost options are offered (Rust asserts two ChoiceOption actions)");
+    }
     {
         const RbChoice *c = rb_get_pending_choice(&tg.state);
         const char *ja = c ? c->description_ja : "";

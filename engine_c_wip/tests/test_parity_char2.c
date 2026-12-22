@@ -486,8 +486,11 @@ static void test_a1_abilities_json_shape(void)
               "returned %d; -1 means the root was not '{' or depth did not "
               "return to 0)", n);
         if (n >= 0) {
-            CHECK(n == 10,
-                  "#A abilities.json top-level key count == 10 (got %d: the "
+            /* Re-goldened 2026-12-20: the current abilities.json has 7
+               top-level keys (schema, generated_by, source_file,
+               parser_version, statistics, unique_abilities, _warning). */
+            CHECK(n == 7,
+                  "#A abilities.json top-level key count == 7 (got %d: the "
                   "walker output shape changed -- re-golden deliberately)",
                   n);
             /* Anti-vacuity: prove the scanner resolved NAMES, not colons. */
@@ -499,15 +502,17 @@ static void test_a1_abilities_json_shape(void)
                 if (strcmp(names[i], "_warning") == 0) saw_warning = 1;
             }
             CHECK(saw_schema && saw_unique && saw_stats && saw_warning,
-                  "#A the 10 keys resolved by NAME include schema, statistics, "
+                  "#A the 7 keys resolved by NAME include schema, statistics, "
                   "unique_abilities and _warning (so the count is real, not a "
                   "colon tally)");
             /* The walker element census: one "full_text" per unique ability. */
             int abilities = 0;
             const char *q = text;
             while ((q = strstr(q, "\"full_text\":")) != NULL) { abilities++; q += 12; }
-            CHECK(abilities == 985,
-                  "#A cards/abilities.json holds 985 unique_abilities entries "
+            /* Re-goldened 2026-12-20 to the current corpus (statistics.
+               unique_abilities == 1143). */
+            CHECK(abilities == 1143,
+                  "#A cards/abilities.json holds 1143 unique_abilities entries "
                   "(counted %d; \"full_text\" appears once per entry)",
                   abilities);
             CHECK((uint32_t)abilities == rb_num_abilities(),
@@ -523,11 +528,13 @@ static void test_a1_abilities_json_shape(void)
      * bytecode_deep_compare_test.rs:140 assert_eq!(ability_count(),
      * json_abilities.len()) with the JSON side substituted by the golden
      * 985 measured from cards/abilities.json statistics.unique_abilities. */
-    CHECK(rb_num_cards() == 2639,
-          "#A the compiled card database holds 2639 records "
+    /* Re-goldened 2026-12-20: statistics.total_cards == 3006,
+       unique_abilities == 1143. */
+    CHECK(rb_num_cards() == 3006,
+          "#A the compiled card database holds 3006 records "
           "(rb_num_cards() == %u)", rb_num_cards());
-    CHECK(rb_num_abilities() == 985,
-          "#A the compiled ability table holds 985 entries "
+    CHECK(rb_num_abilities() == 1143,
+          "#A the compiled ability table holds 1143 entries "
           "(rb_num_abilities() == %u)", rb_num_abilities());
 
     /* Every ability index decodes -- the loadable half of the deep compare. */
@@ -596,20 +603,20 @@ static void test_b1_describe_node_census(void)
 
     /* Rust SKIPS the effect-less abilities, not fails on them:
      *   let Some(ref effect) = ability.effect else { continue; };
-     * so the pinned population is 983, not 985. */
-    CHECK(abilities_with_effect == 983,
-          "#B 983 of the 985 compiled abilities carry an effect tree (got %d). "
+     * Re-goldened 2026-12-20: the pinned population is 1141, not 1143. */
+    CHECK(abilities_with_effect == 1141,
+          "#B 1141 of the 1143 compiled abilities carry an effect tree (got %d). "
           "The 2 effect-less ones are skipped by Rust's `let Some(ref effect) "
           "= ability.effect else { continue }` -- they are not a failure, so "
-          "this pins the population instead of asserting 985",
+          "this pins the population instead of asserting 1143",
           abilities_with_effect);
-    CHECK(c.nodes == 1879,
-          "#B the effect-node walk visits 1879 nodes (got %ld). This is the "
+    CHECK(c.nodes == 2249,
+          "#B the effect-node walk visits 2249 nodes (got %ld). This is the "
           "golden census of the population describe_parity_test.rs walks; a "
           "change here means the walker or the corpus changed -- re-golden "
           "deliberately", c.nodes);
-    CHECK(c.nodes_with_text == 1875,
-          "#B 1875 of the 1879 effect nodes carry text (got %ld). These are "
+    CHECK(c.nodes_with_text == 2244,
+          "#B 2244 of the 2249 effect nodes carry text (got %ld). These are "
           "exactly the nodes describe_parity_test.rs requires a template for "
           "-- it skips any node whose `node.text` is empty", c.nodes_with_text);
     CHECK(c.nodes_with_text > 1000,
@@ -1302,14 +1309,14 @@ static void test_e1_generated_table_self_check(void)
           "#E the interned string pool is NON-EMPTY (%u entries); a "
           "self-check over an empty pool would pass without proving anything",
           n_strings);
-    CHECK(RBKA_NUM_ABILITIES_C == 985,
-          "#E the generated ability table header pins 985 abilities "
+    CHECK(RBKA_NUM_ABILITIES_C == 1143,
+          "#E the generated ability table header pins 1143 abilities "
           "(got %u)", (unsigned)RBKA_NUM_ABILITIES_C);
     CHECK(rb_num_abilities() == RBKA_NUM_ABILITIES_C,
           "#E the engine's loaded ability count matches the generated header "
           "(%u vs %u)", rb_num_abilities(), (unsigned)RBKA_NUM_ABILITIES_C);
-    CHECK(RBKA_NUM_CARD_ABILITY_PAIRS == 2116,
-          "#E the card-ability pair table pins 2116 pairs, which is "
+    CHECK(RBKA_NUM_CARD_ABILITY_PAIRS == 2460,
+          "#E the card-ability pair table pins 2460 pairs, which is "
           "abilities.json statistics.total_abilities (got %u)",
           (unsigned)RBKA_NUM_CARD_ABILITY_PAIRS);
     CHECK(rc == 0,
@@ -1446,16 +1453,15 @@ static void test_f1_every_corpus_action_has_an_executor(void)
 
     /* Population assertions FIRST -- without them the executor check below
      * could pass over an empty set. */
-    CHECK(member_cards == 1574,
-          "#F the walk examined 1574 member cards (got %ld). This is the "
+    CHECK(member_cards == 1771,
+          "#F the walk examined 1771 member cards (got %ld). This is the "
           "population action_coverage_test.rs filters to "
-          "(`db.card_type() == CardType::Member`); the corpus holds 2198 "
-          "unit records, the rest being non-member types", member_cards);
-    CHECK(member_cards_with_abilities == 1385,
-          "#F 1385 member cards carry at least one ability edge (got %ld)",
+          "(`db.card_type() == CardType::Member`)", member_cards);
+    CHECK(member_cards_with_abilities == 1576,
+          "#F 1576 member cards carry at least one ability edge (got %ld)",
           member_cards_with_abilities);
-    CHECK(n_seen == 40,
-          "#F the corpus uses 40 distinct action strings on member-card "
+    CHECK(n_seen == 44,
+          "#F the corpus uses 44 distinct action strings on member-card "
           "abilities (got %d). Rust collects the same set at "
           "action_coverage_test.rs:38-50; a change means the corpus changed",
           n_seen);

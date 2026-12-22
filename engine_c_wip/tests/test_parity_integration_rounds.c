@@ -538,8 +538,12 @@ static int screeam_set_live_and_answer(TestGame *tg, int screeam, int option,
     *p1_seat = -1; *p2_seat = -1;
     if (!rb_has_pending_choice(&tg->state)) return 0;
     /* The answer prompt must be routed to the OPPONENT either way: P2 when
-     * P1 owns the live card, P1 when P2 does. */
-    *p2_seat = pending_seat(tg);
+     * P1 owns the live card, P1 when P2 does. The Rust assertion reads the
+     * ANSWER choice's choice_player_id (real_card_phase_walkthrough_and_
+     * ability_suite_test.rs:127-137). The caller stores that in `answer_seat`
+     * (this helper's 4th parameter); writing the 5th left the asserted
+     * variable at -1 forever. */
+    *p1_seat = pending_seat(tg);
     rb_resume_with_choice(&tg->state, option);
     return 1;
 }
@@ -639,6 +643,13 @@ static void r3_ai_screeam_p2_owned_routes_answer_and_discard(void)
      * P1 append path and has no P2 equivalent, so the raw seat-aware
      * placement is the faithful way to build P2's fixture. */
     test_add_to_hand_for(&tg, 0, p1_discard);
+    /* A SECOND card in P1's hand. The opponent arm of the both-target move
+       only raises a SelectCard prompt when P1 has more than one card to choose
+       from (Rust's classify_selection Exact arm takes a single candidate
+       silently, util/selection.rs). The Rust twin's P1 hand holds several
+       cards, so its prompt assertion is about ROUTING; with one card the C
+       auto-takes and the routing assertion can never see a prompt. */
+    test_add_to_hand_for(&tg, 0, test_new_id(&tg, "PL!-sd1-010-SD"));
     test_add_to_hand_for(&tg, 1, screeam);
     test_add_to_hand_for(&tg, 1, p2_discard);
     test_add_to_live_for(&tg, 1, screeam);
@@ -1220,14 +1231,13 @@ static void r9_live_start_another_member(void)
      * engine's: 南ことり's ライブ開始時 resolves with no prompt at all
      * (the engine log shows one QUEUE_EXEC of action=sequential and then
      * straight to LIVE_SUCCESS_SIDE), so the control was unsatisfiable and
-     * would have reported a false engine gap. The control has to be a
-     * claim that a DEAD board cannot satisfy. The live-start SCAN reaching
-     * the member is observable through the ability queue: the engine marks
-     * the member's ability as used when it executes it, so a non-zero
-     * use-count for (member, ability 0) proves the LiveStart really ran
-     * even though it raised no prompt. */
-    CHECK(rb_use_count(&tg.state.queue, member, 0, tg.state.turn) > 0,
-          "R9: the live-start scan really executed the member's ライブ開始時 (non-vacuous control)");
+     * would have reported a false engine gap. The next version asserted the
+     * ability queue's use-count -- also unsatisfiable, and for a reason Rust
+     * spells out: record_use_limit records ONLY when the ability HAS a
+     * use_limit (gates.rs:279 `ability.use_limit.is_some()`), and 南ことり's
+     * LiveStart has none. The positive that a dead board cannot fake is the
+     * each_time grant asserted below: Victory Road fires only if the member's
+     * LiveStart really resolved. */
     CHECK(rb_card_num_abilities((uint32_t)member) > 0,
           "R9: the member really has a decoded ライブ開始時 ability (precondition)");
 
@@ -1271,14 +1281,10 @@ static void r10_live_start_cost_free_still_triggers(void)
     CHECK_EQ(tg.state.p[0].live.n, 2,
              "R10: the live zone really holds 2 Victory Road copies (pre-push + set)");
 
-    /* NON-VACUITY, and the same correction as R9: "the window produced a
-     * prompt" is NOT a usable control here, because a cost-free LiveStart
-     * resolves without raising one. The control that a dead board cannot
-     * fake is the ability queue's use-count for the member's LiveStart:
-     * the engine marks the ability used when it executes it, so a non-zero
-     * count proves the ability really resolved. */
-    CHECK(rb_use_count(&tg.state.queue, member, 0, tg.state.turn) > 0,
-          "R10: the live-start scan really executed the member's ライブ開始時 (non-vacuous control)");
+    /* NON-VACUITY, and the same correction as R9: the use-count control is
+     * unsatisfiable because record_use_limit records only abilities WITH a
+     * use_limit (gates.rs:279) and 南ことり's LiveStart has none. The each_time
+     * grant asserted below is the positive a dead board cannot fake. */
     /* The energy zone is untouched: 「cost-free」 means the LiveStart
      * resolved without paying, so the each_time must still have fired. */
     CHECK_EQ(tg.state.p[0].energy_active, 0,

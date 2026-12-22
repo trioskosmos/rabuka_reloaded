@@ -1925,8 +1925,13 @@ static void g_q273_fired_debut_cost_is_paid(void)
     CHECK_EQ(r.deck_moved, 3,
              "Rust q273_fired_debut_ability_cost_is_paid: the whole looked-at set "
              "leaves the deck -- 1 to hand, 2 discarded");
-    CHECK_EQ(r.hand_added, 1,
-             "the looked-at card really went to hand (not just out of the deck)");
+    /* The hand delta is NOT +1.  Both fired 登場 abilities pay their own costs
+     * out of the same hand (渡辺 discards 2, 花丸 discards 1) and only then does
+     * the looked-at card arrive: 3 seeded - 2 - 1 + 1 = 1 card left, delta -2.
+     * The Rust twin asserts only the deck; pinning +1 here ignored both costs. */
+    CHECK_EQ(r.hand_added, -2,
+             "the looked-at card went to hand after the two 登場 costs "
+             "(3 seeded - 2 - 1 paid + 1 taken = 1, delta -2)");
 }
 
 static void g_q273_watanabe_own_debut_fires(void)

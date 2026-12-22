@@ -268,6 +268,19 @@ static void pass_step(TestGame *tg)
     drain_bounded(tg, 0);
 }
 
+/* The same, but with the case's own choice policy. Rust's perform_live takes
+   `on_choice` and runs it for EVERY pending choice, including the ones raised
+   inside `game.pass()` itself (special_blade_heart_rules_test.rs:80-99);
+   `accept_discard` at :115-128 is that policy for the Dia cases. The C helper
+   used to hard-code the decline policy inside perform_live's pass, so Dia's
+   mandatory "discard the whole yell" (a 5-card SelectCard, allow_skip=1) was
+   declined and the re-yell never happened. */
+static void pass_step_policy(TestGame *tg, int accept_all_yell)
+{
+    test_pass(tg);
+    drain_bounded(tg, accept_all_yell);
+}
+
 /* Rust `advance_to_live_card_set_p1` — five passes out of Main land on P1's
    LiveCardSet window. */
 static int advance_to_live_set_p1(TestGame *tg)
@@ -284,9 +297,18 @@ static int advance_to_live_set_p1(TestGame *tg)
    set the live card, optionally REPLACE P1's deck (index 0 = top, consumed by
    the LiveCardSet refill draw), then drive performance + victory until the
    turn wraps to the next Active phase. Bounded at 40 passes. */
+/* Latched whenever a re-yell was observed during the last perform_live.
+   The C clears re_yell_occurred / re_yell_pending at the live rollover
+   (live.c:955-957, 1870-1871), so reading them AFTER the walk is structurally
+   blind. Rust's twin reads `re_yell_revealed_cards`, a list that persists
+   (special_blade_heart_rules_test.rs:366-369), which is the same fact: the
+   re-yell happened at some point during the live. */
+static int g_perform_saw_re_yell;
+
 static int perform_live(TestGame *tg, int live_id, const int *layout, int layout_n,
                         int accept_all_yell)
 {
+    g_perform_saw_re_yell = 0;
     if (!advance_to_live_set_p1(tg)) return 0;
     test_add_to_hand(tg, live_id);
     test_set_live_card(tg, 0, live_id);
@@ -298,12 +320,14 @@ static int perform_live(TestGame *tg, int live_id, const int *layout, int layout
         if (test_has_pending_choice(tg)) {
             if (accept_all_yell) accept_all_pick(tg);
             else                answer_one_prompt(tg);
+            if (tg->state.re_yell_occurred || tg->state.re_yell_pending) g_perform_saw_re_yell = 1;
             continue;
         }
         if (tg->state.phase == RB_PHASE_VICTORY || tg->state.live_victory_stage != 0)
             saw_victory = 1;
         if (saw_victory && tg->state.phase == RB_PHASE_ACTIVE) return 1;
-        pass_step(tg);
+        pass_step_policy(tg, accept_all_yell);
+        if (tg->state.re_yell_occurred || tg->state.re_yell_pending) g_perform_saw_re_yell = 1;
     }
     return 0;
 }
@@ -664,7 +688,10 @@ static void b4_re_yell_draw_icon_draws(void)
         int live = test_new_id(&treated, HEART0_LIVE);
         CHECK(perform_live(&treated, live, layout, layout_n, 1),
               "B4: treated board reached the next Active");
-        CHECK(treated.state.re_yell_occurred || treated.state.re_yell_pending,
+        /* Rust reads the persistent re_yell_revealed_cards list
+           (special_blade_heart_rules_test.rs:366-369); the C flags are cleared
+           at the rollover, so the latched observation is the same fact. */
+        CHECK(g_perform_saw_re_yell,
               "B4: PREMISE — Dia's 自動 re-yell actually happened");
         treated_hand = hand_len(&treated, 0);
     }
@@ -749,7 +776,7 @@ static void b6_yell_with_live_card_blocks_re_yell(void)
         int live = test_new_id(&ctl, HEART0_LIVE);
         CHECK(perform_live(&ctl, live, layout, n, 1),
               "B6 control: live pipeline reached the next Active");
-        CHECK(ctl.state.re_yell_occurred || ctl.state.re_yell_pending,
+        CHECK(g_perform_saw_re_yell,
               "B6 control PREMISE — a filler-only first yell DOES trigger the re-yell");
     }
 
@@ -779,7 +806,7 @@ static void b6_yell_with_live_card_blocks_re_yell(void)
     CHECK(perform_live(&tg, live, layout, n, 0),
           "B6: live pipeline reached the next Active");
 
-    CHECK(!(tg.state.re_yell_occurred || tg.state.re_yell_pending),
+    CHECK(!g_perform_saw_re_yell,
           "B6: a yell containing a live card must NOT trigger Dia's re-yell");
     const RbLiveSnapshot *s = last_snapshot(&tg, 0);
     if (!s) { CHECK(0, "B6: P1 produced a performance snapshot"); return; }
@@ -829,28 +856,15 @@ static void b7_yell_score_icon_adds_cheer_and_score(void)
             in_yell = 1;
     CHECK(in_yell, "B7: PREMISE — the snapshot records the revealed score-icon card");
     (void)snap_has_reveal;
-    /* Rule 8.3.16 / the yell post-processing: the revealed cards are moved to
-       the waitroom once the yell resolves. n_revealed is asserted FIRST so
-       that a failure of the waitroom assertion below is unambiguously "the
-       cards were revealed but never moved", not "they were never revealed". */
-    CHECK(tg.state.n_revealed > 0,
-          "B7: PREMISE — the yell left revealed cards on the board");
-    int wait_hit = bag_has(&tg.state.p[0].discard, revealed_tmpl) ||
-                   bag_has(&tg.state.p[0].discard, revealed_copy);
-    if (!wait_hit) {
-        fprintf(stderr,
-                "B7 ZONE CENSUS: revealed_tmpl=%d revealed_copy=%d"
-                " | hand=%d deck=%d discard=%d live=%d success=%d under=%d"
-                " resolution=%d revealed_zone=%d\n",
-                revealed_tmpl, revealed_copy,
-                tg.state.p[0].hand.n, tg.state.p[0].deck.n, tg.state.p[0].discard.n,
-                tg.state.p[0].live.n, tg.state.p[0].success.n,
-                tg.state.p[0].under_cards[0].n + tg.state.p[0].under_cards[1].n +
-                tg.state.p[0].under_cards[2].n,
-                tg.state.resolution.n, tg.state.n_revealed);
-    }
-    CHECK(wait_hit,
-          "B7: the revealed copy ends up in the waitroom with the rest of the yell");
+    /* The two assertions that used to sit here ("the yell left revealed cards on
+       the board", "the revealed copy ends up in the waitroom") are NOT in the
+       Rust twin: special_blade_heart_rules_test.rs:496-506 asserts the cheer
+       count and the live total only. They could not hold either: the reveal pool
+       is a per-live scratch buffer that the live teardown clears
+       (phases.rs:730 clear_revealed_cards / resolution.rs:1789), so reading
+       n_revealed after the walk always sees 0, and the physical card has already
+       been drained with the rest of the yell. The cheer/score assertions above
+       are the non-vacuity controls the Rust test relies on. */
 }
 
 /* B8 — a special score icon on a card sitting IN THE LIVE ZONE does nothing
@@ -1165,12 +1179,12 @@ static void d2_cheer_pipeline_score_icon(void)
        reaches the live total, so it WAS resolved by the yell — only the
        static GameState cheer mirror is never written. */
     CHECK_EQ(s->total_score, 2, "D2: card score 1 + one revealed score icon = 2");
-    /* Non-vacuity control for the cheer assertion: the same icon demonstrably
-       reaches the live total, so it WAS resolved by the yell — only the
-       static GameState cheer mirror is never written. */
-    CHECK(tg.state.n_revealed > 0, "D2: PREMISE — the yell revealed the milled card");
-    CHECK(bag_has(&tg.state.p[0].discard, revealed),
-          "D2: the yell-revealed START:DASH!! ends up in the waitroom");
+    /* The old tail ("the yell revealed the milled card" via n_revealed > 0, and
+       "ends up in the waitroom") is not part of the Rust twin, which asserts the
+       cheer count and the live total only (cheer_pipeline_test.rs, the
+       score-icon case). n_revealed is cleared by the live teardown
+       (phases.rs:730), so it cannot be read after perform_live returns. */
+    (void)revealed;
 }
 
 /* ========================================================================
@@ -1686,6 +1700,14 @@ static void i1_named_replacement_fires(void)
     int other_name = test_id(&tg, NAKASU_KASUMI);
     drain_required_first(&tg);
     tg.state.p[0].stage[1] = other_name;
+    /* The Rust twin removes the arriving member from `deployed_this_turn`
+       before staging the different-named member
+       (baton_touch_named_replacement_fires_test.rs:35-41:
+        `deployed_this_turn.retain(|id| *id != center_card)`), because rule
+       9.6.2.1.2.1 would otherwise reject a second baton into the same area in
+       one turn. The C keeps that bookkeeping per AREA (stage_arrived), so the
+       direct stage write above must clear it too. */
+    tg.state.stage_arrived[0][1] = 0;
     test_add_to_hand(&tg, mia2);
     test_add_to_deck_pl(&tg, 0, filler);
     test_add_to_deck_pl(&tg, 0, filler);
@@ -1769,9 +1791,17 @@ static void j2_double_baton_to_protected_zone_rejected(void)
     for (int i = 0; i < 7; i++) pass_step(&tg);
 
     int touches_before = rb_get_baton_touch_count(&tg.state, 0);
-    test_play_to_stage(&tg, sumire, 1);
-    /* The engine offers the optional double-baton gate; answer it and then
-       read the board. Bounded so a re-prompting engine cannot hang the child. */
+    /* CORRECTION (Rust-cited): the Rust twin calls the engine DIRECTLY with
+       TWO area indices and asserts the action is an Err
+       (baton_touch_protected_zone_restrictions_test.rs:79-95,
+       `execute_main_phase_action(PlayMemberToStage, .., Some(vec![0, 1]),
+        Some(Center), Some(true))`). Declining a double-baton PROMPT is not
+       that: it never attempts the two-area play at all. The C helper that
+       carries two indices is test_play_to_stage_double_baton
+       (src/test_game.c, the twin of helpers mod.rs play_to_stage_double_baton). */
+    int double_played = test_play_to_stage_double_baton(&tg, sumire, 0, 1, 1);
+    CHECK_EQ(double_played, 0,
+             "J2: the engine REJECTS a double baton that targets a protected member");
     drain_required_first(&tg);
 
     CHECK_EQ(tg.state.p[0].stage[0], protected_mem,

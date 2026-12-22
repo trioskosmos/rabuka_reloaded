@@ -102,6 +102,8 @@ int rb_decode_card_by_index(uint32_t i, Card *out) {
     out->cost        = (r[18] & 8) ? r[19] : 0;
     out->blade       = r[20];
     out->score       = (r[18] & 16) ? r[21] : 0;
+    out->has_cost    = (r[18] & 8) ? 1 : 0;
+    out->has_score   = (r[18] & 16) ? 1 : 0;
     out->num_base    = r[22];
     out->num_blade   = r[23];
     out->num_need    = r[24];
@@ -980,7 +982,13 @@ static void card_filter_cost_values(const char *src, int dst[16], int *count) {
     }
 }
 
-static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out) {
+/* Rust has TWO builders over AbilityEffect and they disagree on exactly one
+ * field: CardFilter::from_effect copies heart_colors UNCONDITIONALLY
+ * (util/filter.rs:655), while AbilityEffect::filter_subset copies them only
+ * when filter_targets_by_heart_colors is set (core/card/effect.rs:1769 --
+ * "a gained resource color must not become a target filter"). `gated` picks
+ * the subset reading; the ungated reading is rb_effect_filter_from_effect. */
+static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, int gated) {
     if (!e || !out) return;
     const char *card_type = e->card_type_field[0] ? e->card_type_field : fx_extra(e, "card_type");
     card_filter_set_text(out->card_type, sizeof(out->card_type), card_type);
@@ -1110,7 +1118,9 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out) {
     out->negation = negation && (!strcmp(negation, "true") || strtol(negation, NULL, 10) != 0);
     const char *heart_gate = fx_extra(e, "filter_targets_by_heart_colors");
     const char *heart_colors = fx_extra(e, "heart_colors");
-    if (heart_gate && (!strcmp(heart_gate, "true") || strtol(heart_gate, NULL, 10) != 0) && heart_colors && *heart_colors) {
+    int heart_ok = heart_colors && *heart_colors &&
+        (!gated || (heart_gate && (!strcmp(heart_gate, "true") || strtol(heart_gate, NULL, 10) != 0)));
+    if (heart_ok) {
         const char *cursor = heart_colors;
         while (*cursor && out->n_heart_colors < 8) {
             while (*cursor == ',' || *cursor == ' ' || *cursor == '[' || *cursor == ']' || *cursor == '"') cursor++;
@@ -1231,7 +1241,17 @@ int rb_effect_filter_subset(const AbilityEffect *e, RbCardFilter *out) {
     if (!out) return 0;
     memset(out, 0, sizeof(*out));
     if (!e) return 0;
-    card_filter_from_effect(e, out);
+    card_filter_from_effect(e, out, 1);
+    return out->has_filter;
+}
+
+/* CardFilter::from_effect (util/filter.rs:608) -- the UNGATED builder:
+ * heart_colors copy unconditionally (filter.rs:655). */
+int rb_effect_filter_from_effect(const AbilityEffect *e, RbCardFilter *out) {
+    if (!out) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!e) return 0;
+    card_filter_from_effect(e, out, 0);
     return out->has_filter;
 }
 

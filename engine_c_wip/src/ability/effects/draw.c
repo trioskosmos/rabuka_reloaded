@@ -419,6 +419,10 @@ int rb_draw_cards_for_player(RbPlayer *player, uint8_t count, const char *source
             }
         }
     }
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[DRAW_PLAYER] source=%s dest=%s count=%d drawn=%d hand=%d\n",
+                source ? source : "-", destination ? destination : "-",
+                (int)count, drawn, player->hand.n);
     return drawn;
 }
 
@@ -442,8 +446,30 @@ static int draw_effect_target_player(const AbilityEffect *e, int actor) {
    target both/self/opponent, optional pay-skip gate, and card_type filter
    are handled here. */
 
+/* gates.rs:206-222 incomplete_placement_gate (Q118) -- inside an accepted
+   conditional_on_optional placement the answering entry carries
+   optional_moves_all_moved (position.rs:766-775 arms it true; a move that
+   found no card clears it false, move/mod.rs:719-733). While it reads
+   Some(false), DrawCard and DrawUntilCount are STOPPED: 「…置いてもよい。
+   そうしたとき、カードを1枚引く」 is all-or-nothing.
+   ENCODING: 0 = unset (memset's default, Rust None), 1 = armed and everything
+   moved (Some(true)), 2 = armed and a move found nothing (Some(false)). Only 2
+   blocks -- an entry that was never armed must keep drawing, which is what the
+   first two-state version got wrong (0 doubled as Some(false) and suppressed
+   every draw on every entry: 13 suites went red). */
+static int draw_blocked_by_incomplete_placement(const GameState *g) {
+    if (!g) return 0;
+    int cur = g->queue.cur;
+    if (cur < 0 || cur >= g->queue.n_entries) return 0;
+    return g->queue.entries[cur].optional_moves_all_moved == 2;
+}
+
 int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid) {
     if (!g || !e) return 0;
+    /* gates.rs:206-222 incomplete_placement_gate (Q118), the EFFECT gate that
+       runs before DrawCard / DrawUntilCount. See
+       draw_blocked_by_incomplete_placement. */
+    if (draw_blocked_by_incomplete_placement(g)) return 0;
     const char *act = e->action;
 
     /* draw_until_count is its OWN ActionType in Rust: executor.rs dispatches
@@ -530,10 +556,17 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
             /* Rust (draw.rs:403-414): resolve_discard_per_unit_count counts the
                tracked moved cards through the effect's own CardFilter and falls
                back to last_cost_discard_count, then divides by per_unit_count.
-               C keeps only the counts, so use the tracked-moved count with the
-               cost-discard fallback. */
-            int disc = g->n_recently_moved > 0 ? g->n_recently_moved
-                                               : g->mods.last_cost_discard_count;
+               The C kept only the raw moved count, so a group/type/property
+               filter on the clause counted every card in the batch (full_round
+               A5: a μ's member was drawn for). */
+            int disc;
+            if (g->n_recently_moved > 0) {
+                RbCardFilter pf;
+                rb_effect_filter_subset(e, &pf);
+                disc = rb_count_matching_filter(&pf, g->recently_moved, g->n_recently_moved);
+            } else {
+                disc = g->mods.last_cost_discard_count;
+            }
             multiplier = per_unit_count > 0 ? disc / per_unit_count : disc;
         } else {
             /* util::calculate_per_unit_multiplier (util.rs:2274-2313), with
@@ -671,8 +704,18 @@ int rb_execute_draw_wrapper(GameState *g, int actor, AbilityEffect *e, int host_
 
 /* ── execute_select_effect ────────────────────────────────────────────────── */
 
+/* ability_queue.c:619 -- mints a current entry only when `cur` is out of range. */
+int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
+
 void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host_cid) {
     if (!g || !e) return;
+    fprintf(stderr, "[SEL_ENTER] action=%s src=%s or_ct='%s' ctype_field='%s' host=%d entries=%d cur=%d epid='%s' ecpid='%s'\n",
+            e->action ? e->action : "-", e->source ? e->source : "-",
+            draw_extra(e, "or_card_types") ? draw_extra(e, "or_card_types") : "-",
+            e->card_type_field[0] ? e->card_type_field : "-", host_cid,
+            g->queue.n_entries, g->queue.cur,
+            (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].player_id : "?",
+            (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].choice_player_id : "?");
     char heart_colors_buf[8][24];
     const char *heart_colors_arr[8];
     int n_hc = draw_heart_colors(e, heart_colors_buf, 8);
@@ -705,6 +748,35 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        at line 692. */
     const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
 
+    /* or_card_types gate (look.rs::handle_or_card_types): choose ONE card type
+       from the printed list before the look proceeds. The C had the fields but
+       never wrote or read them, so the "choose live_card or member_card" step
+       of PL!-pb1-001-R was silently skipped and the reveal always hunted
+       "live_card" (rb_effect_reveal_until_target). */
+    if (or_ct)
+        fprintf(stderr, "[OR_GATE] or_ct='%s' answer='%s'\n", or_ct,
+                rb_look_or_answer() ? rb_look_or_answer() : "-");
+    if (or_ct && !rb_look_or_answer()) {
+        const char *types[8]; int nt = 0;
+        char buf[128];
+        snprintf(buf, sizeof buf, "%s", or_ct);
+        char *tok = strtok(buf, ",");
+        while (tok && nt < 8) { types[nt++] = tok; tok = strtok(NULL, ","); }
+        if (nt > 0) {
+            RbChoice ch; memset(&ch, 0, sizeof(ch));
+            ch.kind = RB_CHOICE_SELECT_TARGET;
+            snprintf(ch.target, sizeof(ch.target), "or_card_types");
+            ch.count = 1;
+            for (int i = 0; i < nt; i++)
+                snprintf(ch.heart_options[i], 24, "%s", types[i]);
+            ch.n_heart_options = nt;
+            snprintf(ch.description, sizeof(ch.description), "Choose a card type");
+            rb_queue_pause_for_choice(g, &ch);
+            g->queue.resume_eff = e;
+            return;
+        }
+    }
+
     /* Area select: no source, no heart_colors, no or_card_types, no characters, no group */
     if (!src && n_hc == 0 && !or_ct && !chars && !group) {
         rb_effect_area_select(g, actor, e, host_cid);
@@ -730,8 +802,216 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
                          ? (src ? src : "hand")
                          : (src ? src : "stage");
     int cnt = e->count >= 0 ? e->count : 1;
-    rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, source, ctype, cnt,
+    /* Stage slots of the candidate pool, kept for the Choice's
+       filtered_indices (look.rs:944-945) -- written into `pending` only after
+       rb_emit_choice, which memsets it. */
+    int sel_stage[RB_STAGE_SIZE];
+    int n_sel_stage = 0;
+    /* Candidate positions in the scanned zone for every NON-stage source;
+       written into `pending` after rb_emit_choice, which memsets it. */
+    int sel_pos[RB_MAX_ZONE];
+    int n_sel_pos = 0;
+    /* Dynamic count (look.rs:742-750: `effect.count.or_else(||
+       resolve_dynamic_count(...)).unwrap_or(1)`). The generic select used to
+       read a bare 1 whenever `count` was unset, so a 「〜の数まで」 select
+       (karin ab#1: reference=opponent_waited_member_count, mode=max) always
+       offered exactly one card even with ZERO waited opponent members.
+       Rust then clamps: clamp_select_count (look.rs:617-629) returns None for
+       a zero count, so NOTHING is offered and nothing moves. */
+    if (e->count < 0 && (draw_extra(e, "reference") || draw_extra(e, "count_type")))
+        cnt = rb_effect_count(g, actor, host_cid, e, 0);
+    if (cnt <= 0) return;
+    /* Rust's invariant: execute_effect always runs attached to a queue entry
+       (queue.rs:311-409 mints a dummy for Idle), so current_entry_mut() is
+       never None and pause_for_choice can stamp choice_player_id. The C
+       reaches this select with n_entries == 0 (measured [SEL_ENTER]
+       entries=0 for Q118's debut), so rb_emit_choice skipped the pause and the
+       seat stayed unstamped -- H1's "step 1 is routed to the ACTIVATOR" read
+       -1. Mint only when cur is out of range (the helper's own guard), the
+       same safe close misc.c:1853 does for position prompts. */
+    /* A selection with NO MATCHING CANDIDATE has nothing to choose: Rust
+       auto-completes with NO choice (discard_score_energy_live_recovery_
+       edges_test.rs:37-40: an empty waitroom, and a waitroom whose only card
+       fails the live-card filter, both must prompt nothing). Relay sources
+       (selected_cards / those_cards / looked_at) keep their own pools.
+       `src` is the effect's RAW source field; when it is absent Rust still
+       collects from the RESOLVED zone (look.rs:761-769 passes `source`, the
+       ZoneId execute_select_effect derived at :74-80). Stage is the one zone
+       this C derives from card_type alone (member_card with no source), so
+       scan it here too instead of skipping the whole block: the Dazzling Game
+       select had no source field and therefore never narrowed its candidates
+       (parity_wave1a E3). */
+    const char *scan_src = src;
+    if (!scan_src && !strcmp(source, "stage")) scan_src = "stage";
+    if (scan_src && (!strcmp(scan_src,"hand") || !strcmp(scan_src,"discard") || !strcmp(scan_src,"waitroom") ||
+                !strcmp(scan_src,"stage") || !strcmp(scan_src,"energy") || !strcmp(scan_src,"live") ||
+                !strcmp(scan_src,"live_card_zone") || !strcmp(scan_src,"success") ||
+                !strcmp(scan_src,"success_live_zone") || !strcmp(scan_src,"revealed_cards"))) {
+        /* The cards come from the EFFECT's target seat, not the answering
+           actor: Rust resolves try_resolve_target_player(effect.target_name())
+           before scanning (look.rs:758-759). Reading the actor's zone made an
+           opponent-discard select scan the activator's empty zone and return
+           silently (measured gin_ko). */
+        int sel_seat = actor;
+        {
+            int t = rb_resolve_target_player(g, e->target ? e->target : "self");
+            if (t >= 0) sel_seat = t;
+        }
+        int zids[RB_MAX_ZONE];
+        int zn = rb_zone_cards(g, sel_seat, scan_src, zids, RB_MAX_ZONE);
+        int out[RB_MAX_ZONE];
+        int nm = 0;
+        if (zn > 0) {
+            RbCardFilter sf;
+            rb_effect_filter_subset(e, &sf);
+            nm = rb_matching_ids(&sf, zids, zn, out, RB_MAX_ZONE);
+            /* look.rs:848-851 -- `exclude_selected` drops cards already in this
+               resolution's selection (`self.selection.cards`; the C working pool
+               is g->selected_cards). Without it the SECOND Dazzling Game select
+               re-offered the first pick, so the exclude_selected step could
+               never pick the other Liella! member (parity_wave1a E3). */
+            const char *excl_sel = draw_extra(e, "exclude_selected");
+            if (excl_sel && (!strcmp(excl_sel, "true") || !strcmp(excl_sel, "1"))) {
+                int w = 0;
+                for (int i = 0; i < nm; i++) {
+                    int hit = 0;
+                    for (int k = 0; k < g->n_selected_cards; k++)
+                        if (g->selected_cards[k] == out[i]) { hit = 1; break; }
+                    if (!hit) out[w++] = out[i];
+                }
+                nm = w;
+            }
+        }
+        /* selection.rs execute_select -- `same_name_from_success_zone`
+           derives the names at RESOLUTION time from the 『Aqours』 lives in the
+           success zone (`name_fragments` cannot carry them), and the flag is
+           also the per-unit gate: an EMPTY success zone means zero units and
+           no selection at all. The C had no arm, so PL!S-cl1-012-CL offered
+           every Aqours live (or, with a card_type filter, the wrong set). */
+        if (draw_extra(e, "same_name_from_success_zone") &&
+            (!strcmp(draw_extra(e, "same_name_from_success_zone"), "true") ||
+             !strcmp(draw_extra(e, "same_name_from_success_zone"), "1"))) {
+            /* 48 KB scratch, HEAP and allocated once (2026-12-23 RAM audit):
+               as a local it made rb_effect_select_effect's measured frame
+               53 880 B, above the Dreamcast's whole 32 KiB KOS main-thread
+               stack. It is live only across the decode calls below, none of
+               which can re-enter this function. */
+            static char (*unit_names)[96];
+            if (!unit_names)
+                unit_names = (char (*)[96])rb_malloc(sizeof(char[96]) * RB_MAX_ZONE);
+            if (!unit_names) return;   /* OOM: no name pool, no selection */
+            int n_units = 0;
+            const RbPlayer *SP = &g->p[sel_seat];
+            for (int i = 0; i < SP->success.n && n_units < RB_MAX_ZONE; i++) {
+                int cid = SP->success.cards[i];
+                if (!rb_card_is_live(cid)) continue;
+                if (!rb_card_matches_group_str(cid, "Aqours")) continue;
+                Card cc;
+                if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+                rb_card_normalize_name(cc.name ? cc.name : "", unit_names[n_units],
+                                       sizeof unit_names[0]);
+                rb_free_card(&cc);
+                n_units++;
+            }
+            int w = 0;
+            for (int i = 0; i < nm; i++) {
+                int cid = out[i];
+                if (!rb_card_is_live(cid)) continue;
+                Card cc;
+                if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+                char key[96];
+                rb_card_normalize_name(cc.name ? cc.name : "", key, sizeof key);
+                rb_free_card(&cc);
+                for (int u = 0; u < n_units; u++)
+                    if (!strcmp(key, unit_names[u])) { out[w++] = cid; break; }
+            }
+            nm = w;
+        }
+        if (nm == 0) return;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[SEL_POOL] src=%s cnt=%d zn=%d nm=%d group=%s ct=%s\n",
+                    src, cnt, zn, nm, group ? group : "-", ctype ? ctype : "-");
+        /* look.rs:617-629 clamp_select_count:
+               if count == 0 || pool_len == 0 { return None; }
+               if distinct && pool_len < count { return None; }   // Q118 only
+               Some(count.min(pool_len))
+           A plain 「N枚まで」 select with fewer candidates than N still
+           PROMPTS for what exists; only a DISTINCT shortfall is a silent Skip.
+           The old guard skipped every non-optional select that could not fill
+           its count, so Just Believe!!!'s 「控え室に置いた枚数に等しい数まで」
+           stage select (2 discarded, 1 eligible member) never prompted and the
+           following blade gain had no selection. */
+        {
+            const char *dist = draw_extra(e, "distinct");
+            int distinct_sel = e->distinct_flag ||
+                (dist && strcmp(dist, "false") != 0 && strcmp(dist, "0") != 0);
+            if (nm < cnt && distinct_sel) return;
+            if (nm < cnt) cnt = nm;
+        }
+        /* The Choice's filtered_indices for a STAGE source: the stage SLOTS of
+           the candidate pool (look.rs:944-945 select_filtered_indices, whose
+           Stage branch maps each pool id to its stage position). Recorded here
+           and written into `pending` after rb_emit_choice, which memsets it. */
+        if (!strcmp(source, "stage"))
+            for (int i = 0; i < nm && n_sel_stage < RB_STAGE_SIZE; i++)
+                for (int q = 0; q < RB_STAGE_SIZE; q++)
+                    if (g->p[sel_seat].stage[q] == out[i]) {
+                        sel_stage[n_sel_stage++] = q;
+                        break;
+                    }
+        /* selection.rs:44 `.filtered_indices(filtered_indices)` applies to
+           EVERY zone, not only stage: map_choice_index reads the table, and
+           with it empty the answer is a RAW zone position, so offer position 0
+           could take an ineligible card (PL!S-cl1-012-CL answered 0 and took
+           the decoy). */
+        if (strcmp(source, "stage"))
+            for (int i = 0; i < nm && n_sel_pos < RB_MAX_ZONE; i++)
+                for (int q = 0; q < zn; q++)
+                    if (zids[q] == out[i]) { sel_pos[n_sel_pos++] = q; break; }
+    }
+    rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
+    /* selection.rs:39-43 -- Rust stamps the prompt's seat from `action_by`:
+       an `action_by: opponent` select is ANSWERED by the opponent
+       (debut_two_distinct_live_cards_opponent_picks_one_q118_test asserts
+       entry.choice_player_id == Some("p2")). This pairs with the duplicate
+       guard in look.c's plain-select recording: together they take
+       parity_sequential from 10 to 4 result lines in the mirror. */
+    int ab_by_opp = 0;
+    {
+        const char *ab_by = rb_effect_action_by_any(e);
+        ab_by_opp = (ab_by && !strcmp(ab_by, "opponent"));
+    }
+    rb_emit_choice(g, ab_by_opp ? (actor ^ 1) : actor,
+                   RB_CHOICE_SELECT_CARD, source, ctype, cnt,
                    e->is_optional ? 1 : 0, NULL);
+    /* look.rs:944-945 `select_filtered_indices` -- for a STAGE source the
+       Choice's filtered_indices are the STAGE SLOTS of the candidate pool and
+       the answer is an INDEX into that list (`ctx.mfi`, choice.rs:2044). The
+       C stage answer path already maps through them when present
+       (choice.c rb_resolver_handle_stage_selection -> map_choice_index), so
+       leaving the table empty made the answer address the raw stage slot: the
+       second Dazzling pick re-picked the first member (parity_wave1a E3). */
+    if (!strcmp(source, "stage")) {
+        g->queue.pending.n_filtered_indices = n_sel_stage;
+        for (int i = 0; i < n_sel_stage; i++)
+            g->queue.pending.filtered_indices[i] = sel_stage[i];
+    } else if (n_sel_pos > 0) {
+        g->queue.pending.n_filtered_indices = n_sel_pos;
+        for (int i = 0; i < n_sel_pos; i++)
+            g->queue.pending.filtered_indices[i] = sel_pos[i];
+    }
+    /* The pause's stamp ran inside rb_emit_choice, before this write, so the
+       routed seat is written on the entry directly. */
+    if (ab_by_opp && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+        snprintf(g->queue.entries[g->queue.cur].choice_player_id,
+                 sizeof g->queue.entries[g->queue.cur].choice_player_id, "%s",
+                 (actor == 0) ? "p2" : "p1");
+    /* Stamp the seat the candidates come from so the answer resolves the same
+       zone the producer scanned (Rust's Choice carries target_player_id,
+       selection.rs:39-43). */
+    snprintf(g->queue.pending.target_player_id,
+             sizeof g->queue.pending.target_player_id, "%s",
+             e->target ? e->target : "self");
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.pending.filter_group[0] = 0;
     if (group)
@@ -858,7 +1138,14 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
     }
     /* phase == 2: opponent's selection resolved */
     {
-        int opp = actor ^ 1;
+        /* `actor` IS the opponent here: phase 1 raised the prompt with
+           rb_emit_choice(g, opp, ...) and pause_for_choice publishes that seat
+           as g->queue.actor, so the mode-5 answer arrives with actor == the
+           seat phase 1 called `opp`. The old `actor ^ 1` therefore moved
+           non-kept cards out of the ACTIVATOR's hand (and pushed them under
+           the ACTIVATOR's deck) -- measured J1: P2 kept all 4 and drew 3
+           (7 vs 6) while P1 lost a card that was never selected. */
+        int opp = actor;
         RbPlayer *Po = &g->p[opp];
         int *snap = g->keep_shuffle_under_snapshot[1];
         int ns = g->keep_shuffle_under_snapshot_n[1];
@@ -893,6 +1180,13 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
             if (Po->deck.n < RB_MAX_ZONE)
                 Po->deck.cards[Po->deck.n++] = to_move[i];
     }
+    /* select_card.rs:415-443 -- the sequential's second action is "draw 3 for
+       both"; the pending queue may be corrupted (observed [select, draw]), so
+       Rust draws directly here and clears the pending draw to avoid a double
+       draw. The C only reset the phase, so the draw half was lost (J). */
+    for (int d = 0; d < 3; d++) rb_draw(g, 0);
+    for (int d = 0; d < 3; d++) rb_draw(g, 1);
+    rb_queue_take_pending_actions(g);
     g->keep_shuffle_under_phase = 0;
     g->keep_shuffle_under_count = 0;
     g->keep_shuffle_under_snapshot_n[0] = 0;
@@ -934,6 +1228,9 @@ static int draw_until_target_count(const AbilityEffect *e) {
 
 void rb_effect_draw_until_count(GameState *g, int actor, AbilityEffect *e) {
     if (!g || !e) return;
+    /* gates.rs:206-222 incomplete_placement_gate (Q118) also covers
+       DrawUntilCount -- reached directly from executor.c:318. */
+    if (draw_blocked_by_incomplete_placement(g)) return;
     (void)actor;  /* Rust resolves the target through the ability master, not the caller */
 
     int target_count = draw_until_target_count(e);
@@ -1016,6 +1313,12 @@ void rb_effect_select_heart_color(GameState *g, int actor, int count,
         g->queue.pending.heart_options[i][sizeof(g->queue.pending.heart_options[i]) - 1] = '\0';
         g->queue.pending.n_heart_options++;
     }
+    if (getenv("RB_MOVE_DEBUG")) {
+        fprintf(stderr, "[HEART_OPTS] n=%d:", g->queue.pending.n_heart_options);
+        for (int i = 0; i < g->queue.pending.n_heart_options; i++)
+            fprintf(stderr, " %s", g->queue.pending.heart_options[i]);
+        fprintf(stderr, "\n");
+    }
     g->queue.resume_mode = 0;
     g->queue.resume_eff = NULL;
 }
@@ -1078,6 +1381,14 @@ void rb_effect_area_select(GameState *g, int actor, AbilityEffect *e, int host_c
     rb_queue_pause_for_choice(g, &g->queue.pending);
     snprintf(g->queue.pending.description, sizeof(g->queue.pending.description),
              "Choose an area: %s", opts);
+    /* The offered list, in the SAME order choice_store_area_select resolves the
+       answer against (choice.c:946-963 / selection.rs:182-193). Without it the
+       answer is a bare index and a harness can only guess which area it names. */
+    g->queue.pending.n_filtered_indices = 0;
+    for (int i = 0; i < 3 && g->queue.pending.n_filtered_indices < RB_MAX_ZONE; i++) {
+        if (host_cid >= 0 && g->p[actor].stage[i] == host_cid) continue;
+        g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = i;
+    }
 }
 
 /* ── resolve_gain_heart_color (mirrors draw.rs::resolve_gain_heart_color) ────
@@ -1118,6 +1429,12 @@ int rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
                 sizeof(g->queue.pending.heart_options[i]) - 1);
         g->queue.pending.heart_options[i][sizeof(g->queue.pending.heart_options[i]) - 1] = '\0';
         g->queue.pending.n_heart_options++;
+    }
+    if (getenv("RB_MOVE_DEBUG")) {
+        fprintf(stderr, "[HEART_OPTS] n=%d:", g->queue.pending.n_heart_options);
+        for (int i = 0; i < g->queue.pending.n_heart_options; i++)
+            fprintf(stderr, " %s", g->queue.pending.heart_options[i]);
+        fprintf(stderr, "\n");
     }
     g->queue.resume_mode = 0;
     g->queue.resume_eff = NULL;

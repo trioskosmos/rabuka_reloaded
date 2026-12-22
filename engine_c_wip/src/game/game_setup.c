@@ -793,9 +793,17 @@ int rb_setup_execute_action(GameState *g, const RbSetupAction *a) {
          * so a gained-ability activation (RB_GAINED_ABILITY_INDEX_BASE + n)
          * cannot be routed yet. card_id alone reaches handle_use_ability's
          * find_gained_activation fallback. */
+        /* SUCCESS IS > 0, NOT == 0. rb_execute_main_phase_action's UseAbility
+         * arm returns rb_activate_card, whose documented contract is
+         * "1 = the activation ran, 0 = refused" (engine.c:1685-1690), and the
+         * Rust twin game_setup.rs:694-702 returns Ok(()) when it ran. The old
+         * `== 0` therefore reported a SUCCESSFUL activation as a failure --
+         * every caller (rb_setup_execute_action_for_player and, before this,
+         * nothing at all) saw the inverse. -1 (unsupported) stays a failure,
+         * which `> 0` keeps. */
         return rb_execute_main_phase_action(g, 0,
                                             a->has_card_id ? a->card_id : -1,
-                                            g->active, -1, -1) == 0;
+                                            g->active, -1, -1) > 0;
     }
 
     /* actions/mod.rs:267-271 — any other action while a choice is pending is
@@ -1251,18 +1259,23 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
 
             int offer = 1;
             int base = 0, effective = 0;
-            if (!setup_ability_trigger_can_activate(&ab)) offer = 0;
-            else if (!setup_ability_activation_gate_holds(g, pl, &ab, card_id)) offer = 0;
-            else if (!rb_check_trigger_position(ab.triggers, slot)) offer = 0;
+            const char *reject = NULL;
+            if (!setup_ability_trigger_can_activate(&ab)) { offer = 0; reject = "trigger"; }
+            else if (!setup_ability_activation_gate_holds(g, pl, &ab, card_id)) { offer = 0; reject = "gate"; }
+            else if (!rb_check_trigger_position(ab.triggers, slot)) { offer = 0; reject = "trigger_position"; }
             else if (!rb_check_effect_position(
-                         setup_effect_extra(ab.effect, "activation_position"), slot)) offer = 0;
-            else if (setup_ability_activates_from_discard(&ab)) offer = 0;
+                         setup_effect_extra(ab.effect, "activation_position"), slot)) { offer = 0; reject = "effect_position"; }
+            else if (setup_ability_activates_from_discard(&ab)) { offer = 0; reject = "from_discard"; }
             else if (ab.use_limit >= 0 &&
                      rb_resolver_use_limit_reached(g, card_id, ability_index, ab.use_limit))
-                offer = 0;
+                { offer = 0; reject = "use_limit"; }
             else if (!setup_ability_cost_offered(g, pl, &ab, card_id, stage_groups,
                                                  active_energy_count, &base, &effective))
-                offer = 0;
+                { offer = 0; reject = "cost"; }
+            if (getenv("RB_OFFER_DEBUG"))
+                fprintf(stderr, "[OFFER] cid=%d aidx=%d slot=%d offer=%d reject=%s cost=%d eff=%d\n",
+                        card_id, ability_index, slot, offer, reject ? reject : "-",
+                        base, effective);
 
             if (offer) {
                 out[n].card_id = card_id;

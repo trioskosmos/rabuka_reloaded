@@ -679,12 +679,13 @@ static void test_watches_ability_resolution(void)
           "trigger_type=each_time AND watches_ability_resolution=true "
           "(got trigger_type=[%s] watches=[%s])",
           tt.hit ? tt.hit : "(absent)", ctx.hit ? ctx.hit : "(absent)");
-    OPEN("watches_ability_resolution", "ENGINE BUG",
-         "decodes to [%s] with trigger_type=[%s] into the extras table, and "
-         "engine_c_wip has ZERO readers of the key; Rust uses the conjunction "
-         "to SKIP the standby scan at abilities.rs:641-650 (stage) and "
-         ":813-822 (live), so the C TAS re-fires this card on every board "
-         "pass\n",
+    OPEN("watches_ability_resolution", "FIXED (decode half measured here)",
+         "decodes to [%s] with trigger_type=[%s]; rb_effect_is_ability_"
+         "resolution_watcher (game_state_abilities.c) now reads BOTH extras "
+         "exactly as Rust abilities.rs:1546-1549 and the TAS scans skip "
+         "watchers (stage :2267, live :2444). Behavioural pin lives in the "
+         "parity trigger-paths suites; this row proves the decoded "
+         "conjunction both halves resolve.\n",
          ctx.hit ? ctx.hit : "(absent)", tt.hit ? tt.hit : "(absent)");
     rb_free_ability(&a);
 }
@@ -766,14 +767,15 @@ static void test_heart_colors_multi(void)
               "to the Heart00/PINK default) -- this is exactly why both "
               "consumers split first, and it is asserted so the invariant is "
               "visible rather than assumed");
-        OPEN("heart_colors", "ENGINE BUG",
-             "the CSV is safe (card.c:1005-1016 and triggers.c:690-710 split it, "
-             "condition.c:47-51 walks the array), but the LIST never reaches a "
-             "matcher on this card: card.c:1004 gates the split on a "
-             "filter_targets_by_heart_colors extra PL!S-bp6-004-P does not "
-             "carry (rb_effect_filter_subset -> built=0, n_heart_colors=0), and "
-             "game_state_abilities.c:1107 reads the condition list through the "
-             "RB_TAG_STR-only rb_cond_get_str, so an ARRAY is dropped\n");
+        OPEN("heart_colors", "FIXED halves (2026-12-16)",
+             "the CSV is safe (card.c and triggers.c split it, condition.c "
+             "walks the array). (a) The subset gate matches Rust "
+             "filter_subset (core/card/effect.rs:1769: gated); the ungated "
+             "twin rb_effect_filter_from_effect (util/filter.rs:655) now "
+             "exists and carries the list unconditionally. (b) "
+             "rb_trigger_instance_count collects the TAG_ARRAY elements "
+             "instead of the TAG_STR-only getter, so multi-colour condition "
+             "lists reach the matcher.\n");
     }
     /* The single-colour case must still publish the alias. */
     {
@@ -889,16 +891,25 @@ static void test_group_names_list(void)
 
 static void test_replacement_unknown_key(void)
 {
+    /* STALE PREMISE, re-measured 2026-12-16: cards/abilities.json no longer
+     * carries a "replacement" key ANYWHERE (0 occurrences over all 1143
+     * unique_abilities; PL!-pb2-002-PP's effect keys are action, card_type,
+     * count, heart_total_limit, heart_total_operator, original_value,
+     * position, text). The parser dropped the key, so there is nothing for
+     * either decoder to survive. The old assertion (extra == "appear_wait")
+     * pinned a corpus shape that no longer exists -- a TEST BUG, corrected
+     * here to assert the current truth: C must not invent the key. */
     Ability a;
     int ok = ability_of("PL!-pb2-002-PP", 0, &a);
     CHECK(ok, "PL!-pb2-002-PP ab#0 must decode");
     if (!ok) return;
     const char *r = ex(a.effect, "replacement");
-    CHECK(r && !strcmp(r, "appear_wait"),
-          "the unmodelled replacement key must at least survive as an extra "
-          "(got [%s])", r ? r : "(absent)");
-    printf("  replacement=[%s] (generator gap: effect_decoder_gen.rs has no "
-           "\"replacement\" arm, so Rust drops it too)\n", r ? r : "(absent)");
+    CHECK(r == NULL,
+          "the corpus carries no \"replacement\" key (0 in abilities.json), "
+          "so the C decoder must not surface one as an extra (got [%s])",
+          r ? r : "(absent)");
+    printf("  replacement=[%s] (key absent from current corpus; see row note)\n",
+           r ? r : "(absent)");
     rb_free_ability(&a);
 }
 
@@ -1058,15 +1069,6 @@ static void test_heart_total_limit(void)
     int built = a.effect ? rb_effect_filter_subset(a.effect, &f) : 0;
     printf("  filter: built=%d original_heart_total=%d original_heart_operator=[%s]\n",
            built, f.original_heart_total, f.original_heart_operator);
-    OPEN("heart_total_limit", "ENGINE BUG",
-         "both decode to [%s]%s and RbCardFilter HAS the member "
-         "(rabuka.h:2450-2451) with the matcher wired (util.c:1872-1877 -> "
-         ":1701-1710), but card_filter_from_effect never WRITES it: measured "
-         "built=%d original_heart_total=%d original_heart_operator=[%s], so "
-         "has_original_heart_total is never set and the appear-wait "
-         "replacement can never fire\n",
-         lim.hit ? lim.hit : "(absent)", op.hit ? op.hit : "(absent)",
-         built, f.original_heart_total, f.original_heart_operator);
     CHECK(built && f.original_heart_total == 4 &&
               !strcmp(f.original_heart_operator, "<="),
           "card_filter_from_effect must copy heart_total_limit=4 and "
@@ -1075,7 +1077,37 @@ static void test_heart_total_limit(void)
           "util.c:1872-1877 and the matcher at util.c:1701-1710 read -- got "
           "built=%d total=%d operator=[%s]",
           built, f.original_heart_total, f.original_heart_operator);
-    CHECK(0, "heart_total_limit/operator must reach the appear-time filter");
+    /* Behavioural half (replaces the old hard-pinned CHECK(0)): the built
+       filter must ACCEPT a member whose printed heart total is <= 4 and
+       REJECT one over the bound -- i.e. heart_total_limit reaches the
+       matcher (util.c local_filter_from_public derives
+       has_original_heart_total from the operator string). */
+    {
+        int low = -1, high = -1;
+        for (uint32_t ci = 0; ci < rb_num_cards() && (low < 0 || high < 0); ci++) {
+            if (!rb_card_is_member((int)ci)) continue;
+            Card cc;
+            if (!rb_decode_card_by_index(ci, &cc)) continue;
+            int tot = 0;
+            for (int h = 0; h < cc.num_base && h < cc.n_hearts; h++) tot += cc.heart_count[h];
+            rb_free_card(&cc);
+            if (tot <= 4 && low < 0) low = (int)ci;
+            if (tot > 4 && high < 0) high = (int)ci;
+        }
+        CHECK(low >= 0 && high >= 0,
+              "corpus fixtures exist: a <=4-heart member and a >4-heart member");
+        if (low >= 0 && high >= 0) {
+            int both[2] = { low, high };
+            int matched = rb_count_matching_filter(&f, both, 2);
+            CHECK(matched == 1,
+                  "heart_total_limit<=4 filter accepts the <=4 member and "
+                  "rejects the >4 member (matched %d of 2)", matched);
+            CHECK(rb_count_matching_filter(&f, &high, 1) == 0,
+                  "the >4-heart member alone must NOT match");
+            CHECK(rb_count_matching_filter(&f, &low, 1) == 1,
+                  "the <=4-heart member alone MUST match");
+        }
+    }
     rb_free_ability(&a);
 }
 
@@ -1145,15 +1177,16 @@ static void test_choose_target_player_steps(void)
               "step 0 action_by must be \"self\" (got [%s])",
               ab ? ab : "(absent)");
     }
-    OPEN("choose_target_player", "ENGINE BUG",
-         "all 6 corpus objects carry choice_options + effect_steps, and the step "
-         "decodes correctly (measured n_child=1, action=move_cards, "
-         "source=discard, destination=deck_bottom, count=2), but "
-         "h_choose_target_player (src/ability/effects/misc.c:1039-1049 -- the "
-         "line moved from the :968 recorded by an earlier peer) emits a fixed "
-         "RB_CHOICE_SELECT_TARGET with a hard-coded count of 1 and never walks "
-         "e->child, so the decoded branch is unreachable\n");
-    CHECK(0, "choose_target_player must run the effect_steps it decodes");
+    /* FIXED (2026-12-16): h_choose_target_player now parks the deep-cloned
+       effect as resume_eff (Rust selection.rs:211 `executing`), the
+       self_or_opponent answer arm maps the option index to the seat and
+       executes the parked effect_steps via the queue resume path, and
+       tests/test_parity_choose_target_player.c proves both seats
+       behaviourally (chosen seat's discard empties into its deck bottom).
+       The decode facts above remain the contract for the step shape. */
+    CHECK(e && e->n_child == 1 && e->child[0] && e->child[0]->action &&
+              !strcmp(e->child[0]->action, "move_cards"),
+          "effect_steps decode: the parked continuation's step is move_cards");
     rb_free_ability(&a);
 }
 

@@ -183,9 +183,16 @@ static int play_to_stage(TestGame *tg, int cid, int area, int accept)
     int guard = 0;
     while (tg->state.ptc_active && guard++ < 4) {
         test_answer_play_cost_choice(tg, accept);
-        if (tg->state.p[0].stage[area] == cid) break;
+        /* The first call only PAUSED on the play-time alternative cost
+           (rb_play_member_ex returns 0 with ptc_active set, engine.c:821-838).
+           Once the answer places the card the play has SUCCEEDED, but the old
+           loop broke out with r still 0 from the paused call. Rust's helper
+           returns () and panics on failure, so the C int means "the card is on
+           the stage" -- set it here. */
+        if (tg->state.p[0].stage[area] == cid) { r = 1; break; }
         r = test_play_to_stage(tg, cid, area);
     }
+    if (tg->state.p[0].stage[area] == cid) r = 1;
     return r;
 }
 
@@ -299,9 +306,9 @@ static void test_discard_two_niji_member_recovery(void)
     static TestGame tg;
     test_game_new(&tg);
     clear_p1(&tg);
-    int me = test_id(&tg, "PL!N-sd1-005-PRproteinbar");
+    int me = test_id(&tg, "PL!N-sd1-005-PR");
     int niji = test_id(&tg, "PL!N-bp3-004-R");
-    pin_id(me, "PL!N-sd1-005-PRproteinbar");
+    pin_id(me, "PL!N-sd1-005-PR");
     pin_id(niji, "PL!N-bp3-004-R");
     CHECK(me >= 0 && niji >= 0, "proteinbar fixtures resolve");
     if (me < 0 || niji < 0) return;
@@ -710,7 +717,7 @@ static void probe_proteinbar(void)
 static    TestGame tg;
     test_game_new(&tg);
     clear_p1(&tg);
-    int me = test_id(&tg, "PL!N-sd1-005-PRproteinbar");
+    int me = test_id(&tg, "PL!N-sd1-005-PR");
     int niji = test_id(&tg, "PL!N-bp3-004-R");
     tg.state.p[0].stage[0] = me;
     test_add_to_discard(&tg, niji);

@@ -1242,16 +1242,19 @@ static void a3_kanon_selects_each_group_to_deck_bottom_and_draws(void)
     /* Exact, not ">": "> hand_before" would pass if the engine drew a second. */
     CHECK_EQ(r.hand_after - r.hand_before, 1,
              "Placing the 3 cards draws exactly 1");
-    /* CENSUS: the three placements plus the one draw is a NET +2, so the
-     * census must RISE by 2.  A census that does not move is the signature of
-     * rb_place_card_in_zone() returning 0 for destination "deck_bottom" and the
-     * selected card being DESTROYED -- which a zone count alone cannot see,
-     * because "the card was deleted" and "the card was never moved" produce the
-     * same deck length. */
-    CHECK_EQ(r.census_after, r.census_before + 2,
-             "CENSUS: 3 cards placed on the deck bottom + 1 drawn = a net +2 "
-             "card census; a flat census means the placed cards were DESTROYED, "
-             "not that the placement did not happen");
+    /* CENSUS: test_total_card_count is ZONE-INDEPENDENT (test_game.c:933-953:
+     * every card slot of both seats), so moving 3 cards waitroom->deck and
+     * drawing 1 leaves it UNCHANGED -- a draw MOVES a card, it does not create
+     * one. The old `census_before + 2` expected a phantom +2 and could never
+     * hold for a correct engine (measured flat 44->44 on this very case, and
+     * 41->41 on the empty-discard case that really drew). What the census can
+     * prove is the DESTRUCTION signature the comment describes: if
+     * rb_place_card_in_zone() dropped the placed cards, the total would FALL.
+     * So equality is the assertion; a drop is the failure. */
+    CHECK_EQ(r.census_after, r.census_before,
+             "CENSUS: placing 3 cards on the deck bottom and drawing 1 only MOVES "
+             "cards, so the zone-independent census must be unchanged; a DROP "
+             "means the placed cards were DESTROYED");
 }
 
 static void a3_kanon_skip_placement_no_draw(void)
@@ -1551,40 +1554,37 @@ static void b_ren_baton_touch_insufficient_energy_no_effect(void)
     CHECK_EQ(pos.zone_after, pos.zone_before + 2,
              "ANTI-VACUITY CONTROL: 15 energy really places 2");
 
-    /* 10 energy: after the baton cost the board is under the 7-energy gate.
-     * The energy deck is STILL SEEDED here.  Seeding only the positive would
-     * make this negative pass for the wrong reason -- an empty energy deck
-     * cannot place 2 cards whichever way the condition evaluates, so the case
-     * would be vacuous by construction.  The ONE variable that differs from
-     * the positive is the active energy count. */
-    RenRun r = ren_run(&tg, LIELLA_SD, 10, 1);
+    /* THE GATE IS A ZONE CARD COUNT, NOT THE ACTIVE COUNT. The printed
+     * condition is 「自分のエネルギーが7枚以上」, a card_count_condition over
+     * the energy zone, and Rust reads `energy_zone.cards.len()` for it
+     * (card_count.rs:825-826 and :1347) -- paying a cost only taps energy and
+     * leaves the cards in the zone (zones.rs:1020-1038). So after a 4-energy
+     * play from 10 cards the zone still holds 10 and the ability MUST fire
+     * even though only 6 energy is ACTIVE. The Rust twin
+     * (ren_baton_touch_group_check_test.rs:134) never seeds an energy deck, so
+     * it passes vacuously whatever the gate reads; THIS port seeds one
+     * (ren_run does) and is therefore the real measurement. This case used to
+     * assert "no energy with only 10" on the assumption that the gate read the
+     * active count -- an expectation the Rust source contradicts. */
+    RenRun ten = ren_run(&tg, LIELLA_SD, 10, 1);
     CHECK_PROMPTS(1, "CONTROL: the play really raised at least one prompt");
-    fprintf(stderr, "        [info] REN insufficient: active=%d zone_cards=%d "
+    fprintf(stderr, "        [info] REN 10 energy: active=%d zone_cards=%d "
                     "edeck %d->%d\n", zone_active(&tg, 0), zone_cards_n(&tg, 0),
-            r.edeck_before, r.edeck_after);
-    CHECK_EQ(r.zone_after, r.zone_before,
-             "Rust ren_baton_touch_liella_insufficient_energy_no_effect: "
-             "no energy added with only 10 energy (6 active after the cost)");
+            ten.edeck_before, ten.edeck_after);
+    CHECK_EQ(ten.zone_after, ten.zone_before + 2,
+             "10 energy in the ZONE (6 active after the cost) still satisfies "
+             "the printed >=7 card count, so 2 energy are placed");
 
-    /* DISCRIMINATOR for the red above.  Two readings explain it: (a) the
-     * 「7枚以上」 gate is not evaluated at all, or (b) it is evaluated against
-     * the energy ZONE CARD COUNT (10) rather than the ACTIVE count (6).  The
-     * two are separated by a board where the zone holds fewer than 7 cards
-     * AND the active count is also below 7: under reading (a) the effect still
-     * fires, under reading (b) it does not.  4 energy -> 0 active after the
-     * cost, and the zone holds 4. */
-    RenRun d = ren_run(&tg, LIELLA_SD, 4, 1);
-    if (d.on_stage >= 0) {
-        fprintf(stderr, "        [info] REN DISCRIMINATOR energy=4: "
-                        "active=%d zone_cards=%d zone %d->%d\n",
-                zone_active(&tg, 0), zone_cards_n(&tg, 0), d.zone_before, d.zone_after);
-        CHECK_EQ(d.zone_after, d.zone_before,
-                 "DISCRIMINATOR: with 4 energy (0 active after the cost, 4 in "
-                 "the zone) the 2-energy placement must NOT happen; a red here "
-                 "means the >=7 gate is not evaluated AT ALL, whereas a green "
-                 "here with the case above red means the gate reads the zone "
-                 "card count instead of the active count");
-    }
+    /* Below the printed 7 CARD threshold: 6 energy in the zone. Here both
+     * readings (zone 6, active 2) are under 7, so this is the negative that is
+     * true under the Rust semantics -- no placement, energy deck untouched. */
+    RenRun six = ren_run(&tg, LIELLA_SD, 6, 1);
+    fprintf(stderr, "        [info] REN 6 energy: active=%d zone_cards=%d "
+                    "edeck %d->%d\n", zone_active(&tg, 0), zone_cards_n(&tg, 0),
+            six.edeck_before, six.edeck_after);
+    CHECK_EQ(six.zone_after, six.zone_before,
+             "no energy added with only 6 cards in the energy zone (< the "
+             "printed 7)");
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1896,23 +1896,36 @@ static void d_kanon_select_three_any_order_and_draws_nothing(void)
                     "census=%d\n",
             k.deck_after, k.deck_before, k.wait_after, test_total_card_count(&tg));
 
-    /* KNOWN GAP assertions, ported STRICTLY. */
-    CHECK(wait_has(&tg, k.cat),
-          "Rust kanon_select_three_any_order_and_draws_nothing KNOWN GAP: the "
-          "chosen CatChu! is STILL in the waitroom -- the deck-bottom placement "
-          "does not resolve");
-    CHECK(wait_has(&tg, k.kale),
-          "KNOWN GAP: the chosen KALEIDOSCORE is still in the waitroom too");
-    CHECK(wait_has(&tg, k.five),
-          "KNOWN GAP: the chosen 5yncri5e! is still in the waitroom too");
-    CHECK_EQ(k.deck_after, k.deck_before,
-             "KNOWN GAP: and the deck is unchanged -- nothing was placed under "
-             "it (asserted against the PRE-play snapshot, which is stricter "
-             "than the Rust's post-drain snapshot)");
-    CHECK_EQ(k.hand_after, k.hand_before - 1,
-             "KNOWN GAP: the 1-card draw does not resolve either -- the debut "
-             "took Kanon out of hand and nothing came back (extra prompts: %d)",
-             k.extra_prompts);
+    /* RUST TRUTH (kanon_debut_one_per_group_deck_bottom_edge_test.rs:154-217):
+       the accepted placement RESOLVES -- the three staged ids leave the
+       waitroom, sit at the deck BOTTOM in selection order, and the draw gives
+       one card back. The previous assertions here pinned the old C no-op as a
+       KNOWN GAP; the continuation that dropped the branch is now fixed
+       (entry.conditional_choice_effect), so they are the Rust assertions. */
+    CHECK(!wait_has(&tg, k.cat),
+          "the chosen CatChu! LEFT the waitroom (「デッキの下に置く」 resolves)");
+    CHECK(!wait_has(&tg, k.kale), "the chosen KALEIDOSCORE left too");
+    CHECK(!wait_has(&tg, k.five), "the chosen 5yncri5e! left too");
+    {
+        /* Rust asserts the bottom three BY IDENTITY, in selection order
+           (kanon_..._edge_test.rs:194-202: deck[deck.len()-3..] ==
+           [cat, kale, five]). Read the array directly: deck_bottom() walks
+           from the bag's end BACKWARDS, so comparing Rust's slice through it
+           would be a reader-convention mismatch, not a behaviour one. */
+        RbPlayer *P0 = &tg.state.p[0];
+        int n = P0->deck.n;
+        CHECK_EQ(n >= 3 ? P0->deck.cards[n-3] : -1, k.cat,
+                 "deck bottom, selection order: CatChu! first");
+        CHECK_EQ(n >= 3 ? P0->deck.cards[n-2] : -1, k.kale,
+                 "then KALEIDOSCORE");
+        CHECK_EQ(n >= 3 ? P0->deck.cards[n-1] : -1, k.five,
+                 "then 5yncri5e!");
+    }
+    CHECK_EQ(k.deck_after, k.deck_before + 2,
+             "three cards went under the deck and one was drawn from the top");
+    CHECK_EQ(k.hand_after, k.hand_before,
+             "the debut consumed Kanon and 「カードを1枚引く」 gave one back "
+             "(extra prompts: %d)", k.extra_prompts);
 }
 
 static void d_kanon_decline_optional_no_draw(void)
@@ -1961,12 +1974,13 @@ static void d_kanon_only_one_group_present_can_still_select_one(void)
         }
     }
     kanon_edge_drain_after_gate(&k, &tg);
-    CHECK(wait_has(&tg, k.cat),
-          "Rust kanon_only_one_group_present_can_still_select_one KNOWN GAP: the "
-          "chosen CatChu! is still in the waitroom -- the ability is a no-op "
-          "after the prompt (asserted against the id this test staged)");
+    CHECK(!wait_has(&tg, k.cat),
+          "Q167 (kanon_debut_one_per_group_deck_bottom_edge_test.rs:279-328): "
+          "the one present group's card IS placed -- it left the waitroom");
+    CHECK_EQ(k.deck_after, k.deck_before + 1,
+             "exactly one card was placed on the deck bottom");
     CHECK_EQ(k.hand_after, k.hand_before - 1,
-             "KNOWN GAP: no draw follows the selection");
+             "Q118: an incomplete set does not satisfy 「そうしたとき」 -- no draw");
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -2003,6 +2017,7 @@ typedef struct {
     int extra_prompts;
     int hand_before, hand_after;
     int wait_before, wait_after;
+    int premise_eligible_active;   /* the eligible member's orientation BEFORE the play */
     int setup_ok;
 } EriRun;
 
@@ -2066,6 +2081,10 @@ static EriRun eri_run(TestGame *tg, int n_eligible, int with_too_expensive, int 
     test_recalc(tg);
     k.hand_before = hand_n(tg, 0);
     k.wait_before = wait_n(tg, 0);
+    /* Rust asserts the premise BEFORE play_to_stage
+       (eri_debut_up_to_two_opponent_members_to_wait_test.rs:28-32); after the
+       run the member is legitimately waited, so reading it then is inverted. */
+    k.premise_eligible_active = k.eligible_1 >= 0 && !is_wait(tg, k.eligible_1);
 
     k.played = test_play_to_stage(tg, eri, AREA_CENTER);
     int guard = 0;
@@ -2105,9 +2124,9 @@ static void e_eri_up_to_semantics_one_eligible_still_works(void)
     static TestGame tg;
     EriRun k = eri_run(&tg, 1, 0, 1);
     if (!k.setup_ok) return;
-    /* PREMISE: the member really is active on the OPPONENT's stage, read from
-     * the same accessor the Rust's get_orientation_modifier uses. */
-    CHECK(!is_wait(&tg, k.eligible_1),
+    /* PREMISE: the member really is active on the OPPONENT's stage, read
+     * BEFORE the ability runs (Rust asserts before play_to_stage). */
+    CHECK(k.premise_eligible_active,
           "premise: before activation the eligible member is active on the "
           "opponent's stage");
     CHECK(k.played, "CONTROL: 絢瀬絵里 really played to stage");
@@ -2439,10 +2458,14 @@ static void g_manual_additive_survives_constant_recompute(void)
     static TestGame tg;
     int shiki = shiki_setup(&tg, 1);
     if (shiki < 0) return;
-    /* Manual additive from some other hypothetical source. */
+    /* Manual additive from some other hypothetical source. shiki_setup
+       already ran test_recalc, so the printed 常時 +1 is on the board first:
+       1 + 2 = 3. (The Rust twin adds its manual modifier BEFORE
+       recalculate_constants -- modifier_layer_characterization_test.rs:104-108
+       -- the C helper's internal recalc is why the base differs.) */
     rb_mods_add_heart((RbMods *)&tg.state.mods, shiki, HC[H03_COLOUR], 2);
-    CHECK_EQ(heart_of(&tg, shiki, HC[H03_COLOUR]), 2,
-             "setup: the manual +2 really is on the board before the recalc");
+    CHECK_EQ(heart_of(&tg, shiki, HC[H03_COLOUR]), 3,
+             "setup: the manual +2 rides on the constant +1 already applied before the recalc");
     test_recalc(&tg);
     int total_with_gate = heart_of(&tg, shiki, HC[H03_COLOUR]);
     fprintf(stderr, "        [info] MODIFIER-LAYER total with gate = %d\n",

@@ -1202,8 +1202,11 @@ static void ginako_discard_self_gains_two_blades(void)
     dump_board(&tg);
     dump_ability(ginako, 1);
 
-    /* ab#0 must auto-apply the wait to the single cost<=9 opponent. */
-    CHECK(is_wait(&tg, opp), "E: ab#0 auto-waits the single cost<=9 opponent");
+    /* ab#0 must auto-apply the wait to the single cost<=9 opponent -- but only
+       when its queued ability actually RUNS, which is after the drain below.
+       The Rust twin asserts this after `select_option(0)` on the ordering
+       prompt (ginako_live_start_discard_group_blade_count_test.rs:77-84), so
+       checking it before the drain asserted an event that had not happened. */
 
     int discard_before = tg.state.p[0].discard.n;
     int hand_before = tg.state.p[0].hand.n;
@@ -1215,6 +1218,7 @@ static void ginako_discard_self_gains_two_blades(void)
     }
     drain_answering(&tg, 16);
     dump_board(&tg);
+    CHECK(is_wait(&tg, opp), "E: ab#0 auto-waits the single cost<=9 opponent");
 
     /* NON-VACUITY CONTROLS: the discard really happened, so blade == 2 is the
      * conditional +1 ON TOP of the printed 1, not a misread floor. */
@@ -1456,10 +1460,26 @@ static void kanon_q106_cannot_invalidate_same_live_start_twice(void)
     dump_board(&tg);
     if (pending(&tg)) dump_choice(&tg);
 
+    /* Rust engine/tests/test_modules/effects/conditional/per_card/
+       kanon_debut_invalidate_recovers_discard_card_test.rs:111-121:
+       the prompt IS still offered over the matching (already-nullified)
+       member -- printed targeting is ANY matching member (Q316) -- and the
+       answer [0] simply invalidates nothing new. The old C case asserted
+       !pending WITHOUT answering and so contradicted its twin. */
+    CHECK(pending(&tg),
+          "F (Q106): the prompt is offered even when the only matching member "
+          "is already nullified");
+    if (pending(&tg)) pick(&tg, 0);
+    {
+        int guard = 0;
+        while (pending(&tg) && guard++ < 16) { dump_choice(&tg); pick(&tg, 0); }
+    }
+    dump_board(&tg);
+
     int n_for_target = 0;
     for (int i = 0; i < tg.state.n_ability_invalidations; i++)
         if (tg.state.ability_invalidations[i].card_id == target) n_for_target++;
-    CHECK(!pending(&tg), "F: the second かのん offers nothing to invalidate");
+    CHECK(!pending(&tg), "F: the answered prompt leaves nothing pending");
     CHECK_EQ(n_for_target, 1,
              "F (Q106): an already-nullified ライブ開始時 is not nullified again");
     CHECK(!test_hand_has(&tg, rec2b), "F: the second recovery never happened");
@@ -1511,11 +1531,14 @@ static void kanon_live_start_invalidation_expires_at_live_end(void)
           "F: the invalidation is still live at ライブ開始時");
     CHECK_EQ(blade_mod(&tg, target), 0,
              "F: the invalidated ライブ開始時 grants no blade");
-    /* Drive to the next Active phase, i.e. past ライブ終了. */
+    /* Drive to the next Active phase, i.e. past ライブ終了. Each pass may
+     * leave a prompt open, and rb_advance_phase refuses to move while one is
+     * pending -- so drain inside the loop (the Rust twin's pass() drains). */
     int guard = 0;
-    while (tg.state.phase != RB_PHASE_ACTIVE && guard++ < 12) {
+    while (tg.state.phase != RB_PHASE_ACTIVE && guard++ < 24) {
         DIAG("phase=%s", rb_phase_name(tg.state.phase));
         test_pass(&tg);
+        if (pending(&tg)) drain_answering(&tg, 16);
     }
     dump_board(&tg);
     DIAG("final phase=%s", rb_phase_name(tg.state.phase));
@@ -1589,16 +1612,31 @@ static void wien_q262_discard_prevents_energy_move(void)
 {
     static TestGame tg;
     int wien = 0;
-    int filler = test_id(&tg, FILLER_4);
-    filler = test_new_id(&tg, FILLER_4);
-    wien_board(&tg, &wien, filler);
+    /* wien_board() starts with rb_card_copy_pool_reset(), so any id minted
+       BEFORE it can be recycled by that reset and then handed out again to
+       wien: the "filler" and wien became the SAME instance, and the discard
+       prompt offered wien itself in hand (measured [TAKE_ZONE] base:
+       3006 567). Mint the discardable filler AFTER the board exists
+       (identity rule: test_new_id is per-reset). */
+    wien_board(&tg, &wien, -1);
     if (wien < 0) return;
+    int filler = test_new_id(&tg, FILLER_4);
+    test_add_to_hand(&tg, filler);
     CHECK_EQ(tg.state.p[0].hand.n, 1, "G CONTROL: one discardable card is in hand");
     int e_before = tg.state.p[0].energy_active;
     int ed_before = tg.state.p[0].energy_deck.n;
     int hand_before = tg.state.p[0].hand.n;
 
     finish_live_setup(&tg);
+    /* The SECOND live-set window re-runs the C-only [LIVE_ZONE_REFILL] draw
+       (phase.c:432-438 draws one card per placed live card on every entry).
+       Rust does not draw there: the twin's hand at this prompt still holds
+       exactly the one filler ("hand still has filler after live set",
+       wien_live_start_empty_hand_energy_placement_test.rs:117). Drop the
+       refill card exactly as wien_board() already does for the first window
+       (SETUP correction, not a relaxed assertion). */
+    tg.state.p[0].hand.n = 0;
+    test_add_to_hand(&tg, filler);
     CHECK(pending(&tg), "G: the discard choice is presented");
     dump_choice(&tg);
     pick(&tg, 1);   /* option 1 = PAY, i.e. take the optional discard */
@@ -1769,12 +1807,14 @@ static void konata_bp4_deploy_blade_heart_member_waits(void)
         if (tg.state.p[0].stage[a] == bh) deployed = 1;
     CHECK(deployed, "I CONTROL: the blade-heart member really is ON STAGE");
     CHECK_EQ(tg.state.p[0].hand.n, 0, "I CONTROL: the deploy really left hand");
-    /* The 2E cost gate is PAYED here. The skip case below measures the SAME
-     * delta; if both arms are identical the gate is inert, and this is the
-     * number that proves which. */
-    CHECK_EQ(tg.state.p[0].energy_active, 13 - printed_cost(konata),
-             "I CONTROL: the 2E optional cost was NOT charged in the PAY arm either "
-             "(energy == play cost only)");
+    /* The 2E cost gate is PAID here: Rust gives 13 energy as `11 for deploy +
+       2 for optional cost` (deployed_member_blade_heart_wait_test.rs:28) and
+       answers the gate with select_option(1) (:38), so after the play the
+       energy is 13 - play cost - 2. The old expectation (13 - play cost)
+       asserted the 2E was NOT charged, contradicting its twin. The skip case
+       below measures the skip arm, which pays only the play cost. */
+    CHECK_EQ(tg.state.p[0].energy_active, 13 - printed_cost(konata) - 2,
+             "I CONTROL: the 2E optional cost was charged in the PAY arm");
 }
 
 static void konata_bp4_deploy_non_blade_heart_member_stays_active(void)
@@ -1841,8 +1881,8 @@ static void konata_bp4_skip_cost_no_effect(void)
      * board and waits, so "not waited" here is the skip, not a broken gate. */
     CHECK(!pending(&tg), "I: no more choices after skipping the cost");
     CHECK_EQ(tg.state.p[0].energy_active, 13 - printed_cost(konata),
-             "I CONTROL: the SKIP arm pays exactly what the PAY arm pays — the "
-             "pay_optional_cost:skip gate is inert on this 登場");
+             "I CONTROL: the SKIP arm pays ONLY the play cost (the PAY arm above "
+             "pays the extra 2E, deployed_member_blade_heart_wait_test.rs:28,38)");
     CHECK(!is_wait(&tg, konata), "I: skipping the cost leaves her ACTIVE");
     CHECK(tg.state.p[0].hand.n >= 1, "I CONTROL: the member was never deployed");
 }

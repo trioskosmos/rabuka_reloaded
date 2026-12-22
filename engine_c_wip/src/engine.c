@@ -10,6 +10,17 @@
    include/rabuka.h because the value is only meaningful to the resolver loop
    that just paid the cost. */
 int rb_cost_optional_skipped(void);
+/* ability_queue.c:944 -- entry.pending_actions.extend (Rust queue.rs:521).
+   Declared here like the latch above; it is consumed by the park block below. */
+void rb_queue_extend_pending_actions(GameState *g, AbilityEffect *const *actions, int count);
+/* ability_queue.c -- mark the just-extended tail as already run by the
+   continuation walk (see the park block below). */
+void rb_queue_mark_pending_ran_from(GameState *g, int from);
+/* core/zones.c:185 -- zones::check_effect_position, the activation_position gate. */
+int rb_check_effect_position(const char *effect_pos, int card_position);
+/* core/zones.c:1051 -- Player::remove_member_from_stage_with_recycling. Not in
+   include/rabuka.h, so the baton branch below declares it like the latch above. */
+int rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int index);
 
 /* ───────────────────────────── RNG ───────────────────────────── */
 static uint32_t rng_state = 0;
@@ -186,7 +197,10 @@ int rb_draw(GameState *g, int pl) {
     RbPlayer *P = &g->p[pl];
     if (P->deck.n == 0) rb_player_refresh(g, pl);   /* refresh shuffles waitroom in */
     if (P->deck.n == 0) return 0;
-    if (P->hand.n >= RB_MAX_HAND) return 0;
+    /* Rust's Hand has no bound (zones.rs:890-892): the only real limit is the
+       RbBag backing array, RB_MAX_ZONE. The old RB_MAX_HAND (40) cap refused
+       a legal draw into a 40-card hand. */
+    if (P->hand.n >= RB_MAX_ZONE) return 0;
     bag_push(&P->hand, bag_remove_at(&P->deck, 0));
     return 1;
 }
@@ -288,6 +302,20 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
 /* Mirror Rust's `activating_card`: the card whose ability is resolving.
    Threaded through so per-card modifiers (blade/heart) attribute correctly. */
 static int s_exec_depth = 0;
+/* Non-zero while the inline activation wrapper's COST child is executing. The
+   wrapper (below) runs child 0 either through rb_pay_cost or -- for shapes the
+   effect executor already handles, e.g. move_cards -- through
+   rb_execute_effect_ex, so rb_in_cost_payment cannot see the second route.
+   Move code needs the distinction because Rust writes deck_emptied_by_effect
+   only from the EFFECT move resolver (move/source.rs:800-817), never a cost. */
+static int s_activation_cost_depth = 0;
+int rb_in_activation_cost(void) { return s_activation_cost_depth > 0; }
+/* Is an EFFECT being executed right now? Rust's deck_emptied_by_effect is
+   written only by the EFFECT move resolver (move/source.rs:800-817), never by a
+   cost, and the C cost path reuses the same move helper -- so the move code
+   needs to tell the two apart. rb_in_cost_payment is not enough: a hand-cost
+   selection is applied from the ANSWER, outside pay_cost_inner's depth. */
+int rb_effect_exec_depth(void) { return s_exec_depth; }
 void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_cid) {
     if (!e) return;
     if (g->yell_occurred)
@@ -297,7 +325,20 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
     if (rb_ability_debug_enabled() || (e->action && !strcmp(e->action, "draw_until_count")))
         fprintf(stderr, "[EXEC_EFFECT_ENTER] action=%s host=%d pending=%d depth=%d ptr=%p\n",
                 e->action ? e->action : "-", host_cid, rb_has_pending_choice(g), s_exec_depth, (void *)e);
-    g->queue.resume_host = host_cid;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[EXEC_SHAPE] action=%s host=%d nchild=%d nopt=%d opt=%p cond=%p condneg=%d\n",
+                e->action ? e->action : "-", host_cid, e->n_child, e->n_options,
+                (void *)e->optional_action, (void *)e->conditional_action,
+                e->conditional_negation);
+    /* Do not clobber a host that a prompt producer has already parked for the
+       OPEN choice. A nested frame returning from a prompt-raising call runs here
+       with its own (often -1) host and used to overwrite the producer's value:
+       measured h6 (parity_target_player) -- the SelectPosition was emitted with
+       resume_host=3008 by rb_move_place_card_with_stage_choice, and by the time
+       the answer arrived resume_host was -1, so rb_move_handle_select_position
+       got card_id -1 and placed nothing. Rust publishes activating_card once
+       per resolution, not per nested effect call. */
+    if (!rb_has_pending_choice(g)) g->queue.resume_host = host_cid;
     /* Park guard (see the resume_parent block below). The continuation parked by
         a DEEPER frame of this same effect tree must survive the return path here,
         so remember what resume_parent held when this frame was entered: if a
@@ -319,8 +360,20 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
         s_exec_depth--;
         return;
     }
-    if (e->has_condition && e->condition) {
+    if (e->has_condition && e->condition &&
+        !(e->action && !strcmp(e->action, "conditional_alternative"))) {
+        /* conditional_alternative is exempt: its `condition` is the PRIMARY
+           branch's gate, not the effect's, and compound.rs:684-803 evaluates
+           BOTH conditions itself (alternative first). Gating here on the
+           primary returned before the alternative could ever run (measured
+           PL!S-bp7-023-L: opponent 2 ahead -> primary "== 1" false -> the
+           +2 alternative was dropped). */
         int condition_ok = rb_eval_condition_for_host(g, actor, host_cid, e->condition);
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[EXEC_COND] action=%s host=%d ok=%d act=%d bt_cnt=%d bt_arr=%d bt_rep=%d n_recent=%d\n",
+                    e->action ? e->action : "-", host_cid, condition_ok, g->activating_card,
+                    g->baton_touch_count_p1, g->baton_touch_arriving_card_id,
+                    g->baton_touch_replaced_member_id, g->n_recently_moved);
         if (g->yell_occurred && e->action && !strcmp(e->action, "gain_resource"))
             fprintf(stderr, "[YELL_EXEC_COND] host=%d occurred=%d revealed=%d result=%d\n",
                     host_cid, g->yell_occurred, g->n_revealed, condition_ok);
@@ -328,9 +381,50 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
             fprintf(stderr, "[EXEC_EFFECT_COND] action=%s ok=%d\n", e->action, condition_ok);
         if (!condition_ok) { s_exec_depth--; return; }
     }
+    /* replacement.rs:30-108 run_replacement_effects, then :112-137
+       register_replacement_effect (effects/mod.rs:227-247). A replacement that
+       fired consumes the original event; a choice-based one stops here until
+       its apply_replacement answer. */
+    {
+        int rep = rb_rules_run_replacement_effects(g, actor, e);
+        if (rep != 0) { s_exec_depth--; return; }
+        if (rb_rules_register_replacement_effect(g, e)) { s_exec_depth--; return; }
+    }
     for (int i = 0; i < e->n_child; i++) {
         if (!(e->action && rb_executor_is_structural(e->action))) {
-            rb_execute_effect_ex(g, actor, e->child[i], host_cid);
+            /* The inline activation wrapper's first child is the ability COST.
+               For a `sequential_cost` the effect table has no executor at all,
+               so running it as an effect was a silent no-op: measured
+               PL!SP-bp4-010-R, neither the {E} charge nor the self-wait
+               happened while the effect half still ran. Route ONLY that shape
+               through the cost path: rerouting every cost regressed
+               parity_under_member 23 -> 46 (though it fixed two margarete
+               cases), so shapes the effect executor already handles keep their
+               old route. */
+            if (!e->action && i == 0 && e->n_child >= 2 && g->activation_act == e)
+                s_activation_cost_depth++;
+            if (!e->action && i == 0 && e->n_child >= 2 && g->activation_act == e &&
+                e->child[i] && e->child[i]->action &&
+                (!strcmp(e->child[i]->action, "sequential_cost") ||
+                 !strcmp(e->child[i]->action, "choice_condition") ||
+                 /* change_state joined: Rust pays an activation ChangeState
+                    through pay_cost_change_state (handlers.rs:2076), whose
+                    exact-count guard raises a SelectCard when more members than
+                    `count` are active (handlers.rs:1544-1605). As an EFFECT the
+                    same node ran change_state.rs's auto-select-this-member arm
+                    instead, so 「メンバー1人をウェイトにする」 waited the source
+                    and never asked (parity_live_total J3-J8). */
+                 !strcmp(e->child[i]->action, "change_state"))) {
+                /* choice_condition joined 2026-12-21: as an ordinary effect its
+                   children were walked ALL AT ONCE (both cost options paid),
+                   which is neither Rust's dispatch (ChoiceCondition is Ok(()))
+                   nor a cost. pay_cost_inner raises the option prompt instead. */
+                rb_pay_cost(g, actor, e->child[i]);
+            } else {
+                rb_execute_effect_ex(g, actor, e->child[i], host_cid);
+            }
+            if (!e->action && i == 0 && e->n_child >= 2 && g->activation_act == e)
+                s_activation_cost_depth--;
         }
         if (rb_has_pending_choice(g)) {
                 /* A child emitted a pending choice and stalled this effect chain.
@@ -351,29 +445,70 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                                       !strcmp(ch->action, "select_cards") ||
                                       !strcmp(ch->action, "select") ||
                                       !strcmp(ch->action, "look_and_select"));
-                    /* Mirror Rust pending_actions: the choice's remaining body
-                        (the sibling effects that follow it in the parent, e.g. the
-                        gain_resource that follows a heart-color select) runs AFTER
-                        the player answers. Park the parent + the choice's child
-                        index so resume executes the later siblings — but only if
-                        no DEEPER frame already parked. Without that guard the
-                        OUTER loop re-entered here after the grandchild's prompt
-                        was raised, saw rb_has_pending_choice, and overwrote the
-                        grandchild's (parent=e_inner, child=i_inner) with its own
-                        (parent=e_outer, child=i_outer) — so answering the prompt
-                        resumed the OUTER frame's remaining siblings and the inner
-                        frame's own remaining siblings were orphaned and never ran.
-                        Rust keeps a per-resolution pending_actions LIST
-                        (ability_queue.rs:521), so the innermost frame's
-                        continuation is the one that survives; this single-slot
-                        queue must therefore let the first (innermost) writer win.
-                        The `is_gate` arm had the same overwrite hazard, so both
-                        arms share the one guard. */
-                    if ((is_choice || is_gate) && g->queue.resume_parent == entry_park) {
+                    /* The INLINE activation wrapper (engine.c:1241-1255) is an
+                       actionless parent holding [cost, effect]. A MANDATORY cost
+                       leg that opens a prompt (place_energy_under_member,
+                       move_cards, change_state, ...) is neither a "choice" nor
+                       an OPTIONAL gate, so nothing parked and the effect after
+                       the cost was simply lost once the prompt was answered
+                       (measured: parity_under_member energy_under_original_
+                       blade_limit_* never waits anyone, and
+                       activation_paid_under_energy_recovers_exact_nijigasaki_
+                       live never recovers the live). Rust keeps the whole
+                       resolution in pending_actions and resumes both halves
+                       (resolver.rs:1592-1607 + choice/result_handlers skip
+                       arms), so the wrapper's cost child must park here too. */
+                    int is_activation_cost = (!e->action && i == 0 &&
+                                              e->n_child >= 2 &&
+                                              g->activation_act == e);
+                    int parked = ((is_choice || is_gate || is_activation_cost) &&
+                                  g->queue.resume_parent == entry_park);
+                    if (parked) {
                         g->queue.resume_parent = e;
                         g->queue.resume_child = i;
-                        g->queue.resume_host = host_cid;
+                        if (getenv("RB_TRACE_PARK"))
+                            fprintf(stderr, "[PARK_SET] site=engine.c:420 p=%p child=%d of=%d action='%s' keep=%p keepv=%d\n",
+                                    (void *)e, i, e->n_child,
+                                    e->action ? e->action : "-",
+                                    (void *)g->activation_keepalive.effect,
+                                    g->activation_keepalive_valid);
+                        /* Same rule as the entry publish above: an outer
+                           frame returning from a prompt-raising call must not
+                           overwrite the host the PROMPT's producer parked.
+                           Measured h6: the SelectPosition producer set 3008,
+                           the outer park rewrote it to -1, and the answer
+                           placed nothing. */
+                        if (!rb_has_pending_choice(g) || g->queue.resume_host < 0)
+                            g->queue.resume_host = host_cid;
                     }
+                    /* Inline-activation remainder cursor: armed when the
+                       wrapper stalls. When the wrapper owns the single slot the
+                       cont walk covers the remainder; when a deeper frame owns
+                       it, the answer tail runs it through this cursor
+                       (choice.c). MEASURED: letting the wrapper skip the slot
+                       entirely regressed parity_under_member 37 -> 42, so the
+                       slot is kept and the cursor is the second chance only. */
+                    if (is_activation_cost)
+                        g->activation_next_child = parked ? e->n_child : i + 1;
+                    /* compound/pause.rs `save_remaining_actions` ->
+                       queue.rs:521 `entry.pending_actions.extend(remaining)`:
+                       EVERY stalled frame extends the entry's OWNED list with
+                       its remaining siblings. The recursion appends inner
+                       before outer, which is Rust's order (each pause saves as
+                       it unwinds), and rb_resolver_continue_siblings consumes
+                       this list BEFORE the single-slot `cont` walk. The single
+                       slot above is kept for the arms that still read it, but
+                       the list is what makes the parked tail complete instead
+                       of one frame deep. */
+                    int n_park_before = (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                                            ? g->queue.entries[g->queue.cur].pending_actions_n : 0;
+                    rb_queue_extend_pending_actions(g, e->child + i + 1,
+                                                    e->n_child - i - 1);
+                    /* These siblings are executed by the single-slot
+                       continuation walk (rb_resolver_continue_siblings), so a
+                       flag-aware resume must release them instead of running
+                       them again. */
+                    rb_queue_mark_pending_ran_from(g, n_park_before);
                 }
                 s_exec_depth--;
                 return;
@@ -517,9 +652,14 @@ static int rb_find_set_cost_value(const AbilityEffect *e, int *out) {
 
 /* Detect a play-time alternative cost: a 常時/プレイ時 ability whose effect sets the
     card's cost to a fixed value (Rust play_time_cost_reduction_hook's alt-cost).
-    Returns the alternative value, or 0 if none. */
+    Returns the alternative value, or 0 if none.
+    phases.rs:2363-2364 offers the alt cost only when
+    `has_play_time_alt_cost_hand_cards` says the hand can pay it, so detection
+    must apply the same gate: the old body returned 1 on the card alone, and
+    every "no alternative with an incomplete hand" control then saw a prompt. */
+extern int rb_has_play_time_alt_cost_hand_cards(const GameState *g, int card_id);
+extern int rb_play_time_cost_reduction_amount(const GameState *g, int card_id);
 static int rb_detect_alt_cost(GameState *g, int card, int *set_out) {
-    (void)g;
     int n = rb_card_num_abilities((uint32_t)card);
     for (int ai = 0; ai < n; ai++) {
         Ability ab;
@@ -529,10 +669,21 @@ static int rb_detect_alt_cost(GameState *g, int card, int *set_out) {
         int val = 0;
         if (is_pt && ab.effect && rb_find_set_cost_value(ab.effect, &val)) {
             rb_free_ability(&ab);
+            if (!rb_has_play_time_alt_cost_hand_cards(g, card)) return 0;
             *set_out = val;
             return 1;
         }
         rb_free_ability(&ab);
+    }
+    /* Plain play-time reduction (「控え室のメンバーを全部デッキの下に置いてもよい：
+       コストは2減る」, PL!N-bp7-011): phases.rs:2325-2362 arms it whenever the
+       amount exists -- the shuffle of an empty waitroom is legal, so unlike the
+       named-discard shape there is no affordability gate. -1 in *set_out is the
+       hook's "no alternative SET cost" (phase.c rb_play_time_cost_reduction_hook
+       re-entry: `ptc_set < 0 && ptc_base >= 0` is the plain-reduction answer). */
+    if (rb_play_time_cost_reduction_amount(g, card) != (-32768) /* RB_PTC_NONE, phase.c:1145 */) {
+        *set_out = -1;
+        return 1;
     }
     return 0;
 }
@@ -571,6 +722,39 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
     else { i1 = eligible[1]; i2 = eligible[2]; }
     if (i1 >= RB_STAGE_SIZE || i2 >= RB_STAGE_SIZE) return 0;
     int old1 = P->stage[i1], old2 = P->stage[i2];
+    /* phases.rs:1602-1636 + :1666-1670 (play_double_baton): the cost is paid
+       BEFORE any state change.
+           combined_reduction = sum over both replaced areas of
+               floored_cost(base + cost_modifier)         // :1602-1631
+           final_cost = compute_play_cost(card)
+                              .saturating_sub(combined_reduction)  // :1632-1636
+           if final_cost > 0 { pay final_cost }                   // :1666-1670
+       This completion path never touched energy_active, so an auto-detected
+       double baton was free (full_round B7). The floored cost mirrors
+       rb_play_double_baton_ex (engine.c) which ports the explicit half. */
+    {
+        int combined = 0;
+        int replaced[2] = { old1, old2 };
+        for (int k = 0; k < 2; k++) {
+            if (replaced[k] == RB_EMPTY_SLOT) continue;
+            Card ec;
+            int base = 0;
+            if (rb_decode_card_by_index((uint32_t)replaced[k], &ec)) {
+                base = (int)ec.cost;
+                rb_free_card(&ec);
+            }
+            int floored = base + rb_mods_get_cost(&g->mods, replaced[k]);
+            if (floored < 0) floored = 0;
+            if (floored < 1) floored = 1;   /* floored_cost's .max(1), constants.rs:116 */
+            combined += floored;
+        }
+        int final_cost = rb_compute_play_cost(g, actor, card, 0) - combined;
+        if (final_cost < 0) final_cost = 0;
+        if (final_cost > 0) {
+            if (P->energy_active < final_cost) return 0;   /* :1666-1669 Err */
+            P->energy_active -= final_cost;
+        }
+    }
     for (int u = 0; u < P->under_cards[i1].n; u++)
         rb_send_to_waitroom(g, actor, P->under_cards[i1].cards[u]);
     for (int u = 0; u < P->under_cards[i2].n; u++)
@@ -589,17 +773,35 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
     for (int i = hand_idx; i + 1 < P->hand.n; i++) P->hand.cards[i] = P->hand.cards[i + 1];
     P->hand.n--;
     int dst = g->baton_last_vacated_area[actor];
-    if (dst < 0 || dst >= RB_STAGE_SIZE || dst == i1 || dst == i2) dst = i1;
+    /* phases.rs:1899-1901 `let area = stage_area.unwrap_or(db_areas[0])` then
+       :1727 `player.stage.set_slot(area as usize, card_id)`: the arriving card
+       goes to the area the player PLAYED INTO. The old guard also rejected the
+       played area whenever it was one of the two replaced areas --
+       which it always is by construction -- so every double baton landed in
+       the first vacated area instead (full_round B1/B7). */
+    if (dst < 0 || dst >= RB_STAGE_SIZE) dst = i1;
     P->stage[dst] = card;
     P->stage_wait[dst] = 0;
     g->stage_arrived[actor][dst] = 1;
+    /* phases.rs:1049-1055 + :1722 `last_vacated_stage_area = other_vacated`:
+       the vacated area left for the NEXT placement (ab#1's deploy 「メンバーの
+       いないエリアに」) is the OTHER baton-passed area, not the one the arriver
+       took. The prompt emitter wrote the played-into area here, so the deploy
+       saw an occupied slot and prompted instead of placing (full_round B1/B7). */
+    g->baton_last_vacated_area[actor] = (i1 != dst) ? i1 : i2;
     g->baton_touch_used[actor] = 1;
     rb_record_baton_touch(g, actor, card);
     rb_record_baton_touch(g, actor, card);
     g->baton_touch_replaced_member_id = old2;
     g->baton_touch_arriving_card_id = card;
-    g->recently_moved[0] = old1;
-    if (g->n_recently_moved < 1) g->n_recently_moved = 1;
+    /* Rust play_double_baton pushes a movement event for EACH replaced member
+       (turn/phases.rs:1696-1706), and the per-unit "discard" count reads that
+       batch. The arriving card is NOT in it. The old body overwrote ring slot 0
+       with old1 and forced n to 1; replace the batch with exactly the two
+       replaced members. */
+    g->n_recently_moved = 0;
+    g->recently_moved[g->n_recently_moved++] = old1;
+    g->recently_moved[g->n_recently_moved++] = old2;
     /* Mirror phases.rs:1065-1066 (the double-baton completion arm of
         handle_play_member_to_stage):
 
@@ -685,6 +887,15 @@ int rb_play_member(GameState *g, int pl, int hand_idx, int stage_pos) {
 }
 
 int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use_baton_touch) {
+    /* phases.rs:1144 (handle_play_member_to_stage) -- the FIRST statement of every
+       member play clears the PLAY-scoped baton fields (modifiers.rs:1442-1447).
+       The action-layer caller rb_handle_play_member_to_stage already does it
+       (phase.c), but the direct placement entry point used by the test harness
+       and by effect-driven re-entrant plays did not, so the second play of a
+       turn inherited the first one's replaced/arriving identity. The clear is
+       idempotent, so doing it here as well cannot lose the action layer's. */
+    extern void rb_clear_play_scoped_baton_touch(GameState *g);
+    rb_clear_play_scoped_baton_touch(g);
     RbPlayer *P=&g->p[pl];
     if (hand_idx < 0 || hand_idx >= P->hand.n) return 0;
     if (stage_pos < 0 || stage_pos >= RB_STAGE_SIZE) return 0;
@@ -692,6 +903,14 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         recurse into this fn. Cap the depth so a pathological chain cannot overflow
         the stack (headless: the deepest legitimate chain is shallow). */
     if (g->play_depth > 4) return 0;
+    /* A top-level play is a NEW movement batch. Rust's this_batch_triggered_
+       ability_ids (queue.rs:236-243) is cleared when the previous batch
+       drained, and the C's drained-batch tail does not run on every play entry
+       point, so clear here instead: a key left by the previous event vetoed
+       this one (parity_jidou_watch setsuna_turn2_budget). Only at depth 0 --
+       an effect-driven nested play is part of the outer batch and must not
+       reset its dedupe set. */
+    if (g->play_depth == 0) g->n_batch_triggered_keys = 0;
     g->play_depth++;
     Card c;
     if (!rb_decode_card_by_index((uint32_t)P->hand.cards[hand_idx], &c)) { g->play_depth--; return 0; }
@@ -706,7 +925,13 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
             int ne = 0;
             for (int q = 0; q < RB_STAGE_SIZE; q++)
                 if (P->stage[q] != RB_EMPTY_SLOT && !g->stage_arrived[pl][q]) ne++;
-            if (ne >= 2) {
+            /* A double baton is a baton touch, so it can only be offered when
+               the destination area holds a member (or the request demands it):
+               core/player.rs:394-395 `use_baton_touch || stage.get_area(area)
+               .is_some()`. The old test only counted eligible members, so a
+               play into an EMPTY area still raised the double-baton prompt and
+               replaced two unrelated members (full_round B2). */
+            if (ne >= 2 && (use_baton_touch || P->stage[stage_pos] != RB_EMPTY_SLOT)) {
                 int pairs = ne * (ne - 1) / 2;
                 g->baton_last_vacated_area[pl] = stage_pos;
                 rb_emit_choice(g, pl, RB_CHOICE_SELECT_TARGET, NULL, NULL, pairs, 1, "double_baton_touch");
@@ -749,15 +974,44 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        immovable. Also enforce one baton per play-action. */
     if (is_baton) {
         int old = P->stage[stage_pos];
-        if (g->baton_touch_used[pl] || rb_card_arrived_this_turn(g, pl, old) ||
+        /* `g->baton_touch_used` is deliberately NOT consulted: Rust's
+           baton_touch_used is a LOCAL computed for ONE play action
+           (player.rs:520-565, passed through phases.rs:1979-2126); there is no
+           persistent per-turn flag, and the Rust twins perform two baton plays
+           in one turn (baton_arrivals_required_hearts_reduction_test.rs:42-44).
+           arrived-this-turn and cannot_baton_touch remain the real gates. */
+        if (rb_card_arrived_this_turn(g, pl, old) ||
             rb_card_has_restriction(g, cid, old, "cannot_baton_touch")) {
             rb_free_card(&c); g->play_depth--; return 0;
         }
     }
 
     int base_cost = c.cost;
+    /* Rule 9.6.2.3 / phases.rs:1968-1972: the play cost is
+       util::compute_play_cost (set-override + 常時 hand reduction + constant
+       INCREASE), not `printed + mods.get_cost`. The constant cost map keys an
+       aura discount on the ability OWNER (modifiers.rs:2777-2786
+       `expected.entry(cid)`), so Chisato's -2 (PL!SP-bp5-003) lands on Chisato
+       herself and never on the cost-10 Liella! member; payment prices that
+       member through calculate_play_cost_reduction (util/cost.rs:334-368),
+       which rb_compute_play_cost mirrors. The old expression charged 10 where
+       the Rust charges 8. */
+    int cost = rb_compute_play_cost(g, pl, cid, 0);
+    /* util/cost.rs:358-366 -- the POSITIVE part of the constant cost map is
+       added on top (a hand card's 「コストは…1増える」); its NEGATIVE part is
+       already priced by the reduction scan above, so re-adding it would
+       double-discount. */
     int cost_mod = rb_mods_get_cost(&g->mods, cid);
-    int cost = base_cost + cost_mod;
+    if (cost_mod > 0) cost = (int)rb_saturate_u8(cost + cost_mod);
+    if (cost < 0) cost = 0;
+    /* phases.rs:1970-1992 -- the single-play path pays
+       util::compute_play_cost (reductions incl. conditions + set-override),
+       computed HERE while the card is still in hand. The old body charged
+       base + mods, so rb_compute_play_cost priced the reductions (the UI and
+       the C's own price helper read it) and the charge ignored them: measured
+       parity_cost_discount f_reduction_applies_to_no_ability_member paid 4 for
+       a card priced 3. */
+    cost = rb_compute_play_cost(g, pl, cid, 0);
     if (cost < 0) cost = 0;
     if (is_baton) {
         /* Baton: pay only the difference vs the replaced member's cost. */
@@ -795,6 +1049,10 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         }
     }
     /* Cost gate: member play cost is never optional, so reject if insufficient. */
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[PLAY_COST] pl=%d card=%d cost=%d is_baton=%d old=%d active=%d\n",
+                pl, cid, cost, is_baton, is_baton ? P->stage[stage_pos] : -1,
+                P->energy_active);
     if (P->energy_active < cost) {
         rb_free_card(&c); g->play_depth--; return 0;
     }
@@ -817,10 +1075,25 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         g->baton_touch_zero_cost = cost == 0;
         g->baton_touch_replaced_member_cost = old_cost;
         g->baton_touch_replaced_member_id = old;
-        for (int u = 0; u < P->under_cards[stage_pos].n; u++)
-            rb_send_to_waitroom(g, pl, P->under_cards[stage_pos].cards[u]);
-        P->under_cards[stage_pos].n = 0;
-        rb_send_to_waitroom(g, pl, old);
+        /* player.rs:413-436 remove_member_from_stage_with_recycling: MEMBER
+           under-cards go to the waitroom, ENERGY under-cards return to the
+           energy deck. The old loop sent every under-card (energy included)
+           to the waitroom, so a baton touch lost the owner's under-energy
+           (parity_under_member baton_touch_recycles_owner_under_energy:
+           got 0 expected 2). */
+        int recycled_member = rb_player_remove_member_from_stage_with_recycling(g, pl, stage_pos);
+        if (recycled_member >= 0) {
+            rb_send_to_waitroom(g, pl, recycled_member);
+            /* modifiers.rs:3226-3236 -- record_card_movement clears a card's
+               gained abilities the moment it leaves the stage (left_stage).
+               This baton path removes the member by hand, so it must do the
+               same or the granted 常時 outlives its recipient
+               (parity_live_total J7: "the gained ability dies with the
+               recipient"). */
+            extern int rb_clear_gained_abilities_for_card(GameState *g, int card_id);
+            rb_clear_gained_abilities_for_card(g, recycled_member);
+            rb_recalc_constants(g);
+        }
         P->stage[stage_pos] = -1;
         g->baton_touch_used[pl] = 1;
         rb_record_baton_touch(g, pl, card);
@@ -828,6 +1101,11 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     }
     P->stage[stage_pos] = card;
     P->stage_wait[stage_pos] = 0;
+    /* phases.rs:1281 (both ordinary and baton paths) — replacement
+       appearance rules resolve ONCE, here as the card lands, before any
+       ability trigger can observe the orientation. */
+    if (rb_mods_replacement_appear_wait_applies(g, card, stage_pos))
+        rb_mods_set_orientation(&g->mods, card, "wait");
     g->stage_arrived[pl][stage_pos] = 1;
     /* Mirror GameState::debut_count_this_turn — a member debuted (登場) on this
         turn; bump the per-player counter so temporal conditions gate on it. */
@@ -855,13 +1133,22 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         (the reader takes the FIRST match), so a card that debuts twice records
         one list entry and two source entries — which is what Rust produces. */
     rb_record_card_appearance(g, card, RB_ZONE_HAND);
-    /* Mirror Rust set_recently_moved_batch: the played (or baton-replaced) member
-        is now "recently moved" so movement-condition gates and auto-abilities-for-
-        movement (trigger_auto_abilities_for_movement) see it during this resolution. */
-    g->recently_moved[0] = is_baton && baton_replaced >= 0 ? baton_replaced : card;
-    g->n_recently_moved = 1;
+    /* Mirror the movement batch Rust has open at the debut:
+       phases.rs:2054-2063 pushes ONLY the replaced member's stage->waitroom
+       move (a plain play pushes nothing; the arriving card's hand->stage move
+       is not a movement event). The old body forced the ARRIVING card into the
+       batch for a normal play, so a following per-unit "discard" clause counted
+       it (parity_sequential p_discard drew one extra). */
+    g->n_recently_moved = 0;
+    if (is_baton && baton_replaced >= 0)
+        g->recently_moved[g->n_recently_moved++] = baton_replaced;
     if (is_baton && baton_replaced >= 0)
         g->moved_this_turn[baton_replaced] = 1;
+    /* Rust record_card_movement records the ARRIVING card too -- the play is a
+       hand->stage move -- and cards_moved_this_turn is what the per-unit
+       appeared_or_moved_this_turn filter reads (score.rs:833-846 /
+       modifiers.rs:2973-3007). Only the displaced card was marked here. */
+    if (card >= 0 && card < RB_MAX_CARD_IDS) g->moved_this_turn[card] = 1;
     if (is_baton) g->baton_last_vacated_area[pl] = stage_pos;
 
     /* Fire ALL debut / baton abilities on the played card. Mirrors Rust's
@@ -899,15 +1186,76 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                    is never reached (resolver.rs:1214). The C discarded the
                    return value and ran the effect anyway, so an unpayable
                    debut cost still applied its effect. */
+                /* NOTE: no n_recently_moved reset here. Rust's per-resolution
+                   list is Selection.moved_cards, NOT the global batch: the
+                   global still holds the placement batch at debut time and
+                   legitimate abilities read it (member_activation_debut_live_
+                   start: Kinako recovers the displaced Liella! member).
+                   A reset here regressed that suite while only helping
+                   q242_nineteen, whose condition ordering needs the real
+                   selection-first rule instead (see PORT_STATUS). */
+                /* Selection.moved_cards is the OTHER list, and it IS
+                   per-resolution: clear it here, before the cost, exactly as
+                   resolver.rs:235 gives each resolution a fresh Selection. The
+                   global recently_moved above is deliberately left alone. */
+                g->n_resolution_moved = 0;
+                /* resolver.rs:235 -- the same fresh Selection covers
+                   selection.cards. This inline resolution has no queue entry,
+                   so nothing else resets it and the previous debut's self-wait
+                   stayed in the pool: A15's second copy then took the FIRST
+                   copy as its 「このメンバー」 target (execute_change_state's
+                   prior-selection relay matched 3006 on stage). Saved and
+                   restored so an OUTER resolution's selection survives a
+                   nested play, which is what owning one Selection per
+                   resolution means. */
+                int saved_n_selected = g->n_selected_cards;
+                g->n_selected_cards = 0;
+                /* resolver.rs:409-430 / zones::check_effect_position -- the
+                   STANDALONE activation_position gate. resolve_ability_body
+                   applies it (resolver.c:829-842) and the 起動 path has it
+                   (engine.c rb_activate_card), but this inline 登場 loop did
+                   not: PL!SP-bp5-015-N prints 「センター…+2ブレード」 and gained
+                   it from Left/Right too. */
+                if (ab.effect) {
+                    int area = -1;
+                    for (int s = 0; s < RB_STAGE_SIZE; s++)
+                        if (P->stage[s] == card) { area = s; break; }
+                    const char *ap = NULL;
+                    for (int k = 0; k < ab.effect->n_extra; k++)
+                        if (ab.effect->extra_k[k] && ab.effect->extra_v[k] &&
+                            !strcmp(ab.effect->extra_k[k], "activation_position"))
+                            ap = ab.effect->extra_v[k];
+                    if (ap && area >= 0 && !rb_check_effect_position(ap, area)) {
+                        rb_free_ability(&ab);
+                        continue;
+                    }
+                }
+                /* resolver.rs:695-734 -- the activation condition gates the
+                   whole ability (cost AND effect) before anything is paid. */
+                extern int rb_activation_condition_ok(GameState *g, int actor,
+                                                      const AbilityEffect *e, int host_cid);
+                int act_ok = rb_activation_condition_ok(g, pl, ab.effect, card);
                 int cost_ok = 1;
                 int cost_skipped = 0;
-                if (ab.cost && !rb_has_pending_choice(g)) {
+                if (act_ok && ab.cost && !rb_has_pending_choice(g)) {
                     cost_ok = rb_pay_cost(g, pl, ab.cost);
                     cost_skipped = rb_cost_optional_skipped();
                     if (rb_has_pending_choice(g) && ab.effect) {
                         g->queue.deferred = ab.effect;
                         g->queue.resume_host = card;
                         g->queue.resume_eff = ab.effect;
+                        /* This inline resolution has NO queue entry, so
+                           rb_entry_cost() is NULL when the pay/skip gate is
+                           answered and rb_handle_optional_cost_payment would
+                           have nothing to pay or run (measured: the H3 debut
+                           cost accepted the E and granted no hearts). Park the
+                           gated cost the same way the effect-driven move gate
+                           does (cost.c:1409-1417, move.c:1232-1241). Only for
+                           the gate itself: a child prompt owns its own data. */
+                        if (strstr(g->queue.pending.target, "pay_optional")) {
+                            extern void rb_park_optional_cost(const AbilityEffect *cost);
+                            rb_park_optional_cost(ab.cost);
+                        }
                         fprintf(stderr, "[DEBUT_COST_PENDING] card=%d deferred=%p eff=%p cur=%d n=%d state=%d\n",
                                 card, (void *)g->queue.deferred, (void *)ab.effect,
                                 g->queue.cur, g->queue.n_entries, g->queue.state);
@@ -919,7 +1267,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                    (optional_cost_result == Some(false)) stops the resolution
                    before the effect. The C has no gate table here, so the same
                    verdict arrives through rb_cost_optional_skipped(). */
-                if (cost_ok && !cost_skipped && ab.effect && !rb_has_pending_choice(g))
+                if (act_ok && cost_ok && !cost_skipped && ab.effect && !rb_has_pending_choice(g))
                     rb_execute_effect_ex(g, pl, ab.effect, card);
                 rb_drain_ability_queue(g);
                 if (rb_has_pending_choice(g)) {
@@ -940,25 +1288,41 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                        closed), so the detach-and-leak is kept rather than traded
                        for a crash.
 
-                       The real fix is Rust's: the 登場 trigger reaches
-                       resolve_ability THROUGH the ability queue
-                       (resolver.rs:1159-1161), so the resolver owns the ability
-                       for the whole resolution and the queue entry frees it when
-                       the resolution completes. That means pushing a real entry
-                       with rb_queue_push_with_trigger instead of resolving inline,
-                       and it also retires the `s_cost_deferred_host` workaround in
-                       cost.c and the `choice_debut_cost_action` reconstruction in
-                       choice.c — both exist only because this loop owns no entry
-                       and therefore has no `activating_card` window. Recommended
-                       to the owner of the queue. */
+                       The rest of the card's debut abilities are enqueued as
+                       real entries instead of being dropped: in Rust each one
+                       is its own queue entry (trigger_scan.rs ->
+                       trigger_auto_ability), so after the answer they resolve
+                       in order. Without this the loop below fell through with
+                       the prompt still open and its `!rb_has_pending_choice`
+                       gate silently skipped every later ability (measured:
+                       parity_condition_and_effect, 果南 ab#1 never ran). */
                     ab.cost = NULL;
                     ab.effect = NULL;
+                    extern int rb_queue_debut_remaining(GameState *g, int pl, int card_id,
+                                                        int first_idx, int is_baton);
+                    rb_queue_debut_remaining(g, pl, card, ai + 1, is_baton);
+                    rb_free_ability(&ab);
+                    break;
                 }
+                /* Only restore when this resolution left nothing parked: a
+                   pending choice owns the working selection until it is
+                   answered (the resume path reads it). */
+                if (!rb_has_pending_choice(g)) g->n_selected_cards = saved_n_selected;
             }
             rb_free_ability(&ab);
         }
     }
-    g->activating_card = saved_activating;
+    /* resolver.rs:1161 publishes activating_card for the WHOLE resolution and
+       clears it in finish_ability_resolution -- a prompt is a pause of that
+       resolution, not its end. The same rule the selection restore above
+       follows (resolver.rs:235, kept while parked) applies here: an open choice
+       owns activating_card until it is answered, and the answer path re-reads
+       it as the ability's own card. Restoring it here while parked made the
+       change_state tail of 近江彼方's debut resolve 「このメンバー」 against the
+       DEPLOYED member (the position prompt's resume_host, 3007) instead of
+       Kanata (3006). MEASURED: DEBUG [EXEC_CHANGE_STATE] applying card_id=3007.
+       Rust deployed_member_blade_heart_wait_test.rs:38-53 waits KANATA. */
+    if (!rb_has_pending_choice(g)) g->activating_card = saved_activating;
     g->current_is_baton = 0;
     /* A member placed on stage is an event that triggers that player's 自動
         (Auto) abilities — mirrors engine/src/turn/actions.rs
@@ -998,6 +1362,14 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     pair[0] = a1;
     pair[1] = a2;
     if (g->play_depth > 4) return 0;
+    /* A top-level play is a NEW movement batch. Rust's this_batch_triggered_
+       ability_ids (queue.rs:236-243) is cleared when the previous batch
+       drained, and the C's drained-batch tail does not run on every play entry
+       point, so clear here instead: a key left by the previous event vetoed
+       this one (parity_jidou_watch setsuna_turn2_budget). Only at depth 0 --
+       an effect-driven nested play is part of the outer batch and must not
+       reset its dedupe set. */
+    if (g->play_depth == 0) g->n_batch_triggered_keys = 0;
     g->play_depth++;
     int cid = P->hand.cards[hand_idx];
 
@@ -1213,8 +1585,40 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
      * flagged as decoding from a different byte slice in Rust than in C. That
      * landing needs a 325-specific A/B before it lands. */
     if (ab->cost && !rb_validate_mandatory_cost(g, pl, ab->cost, card_id)) {
+        fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s REFUSED\n", card_id,
+                ab->cost->action ? ab->cost->action : "-");
         g->activating_card = saved_act;
         return 0;
+    }
+    {
+        /* handlers.rs check_mandatory_activation_cost -- the energy half of the
+           activation gate, absent C-side until now. */
+        extern int rb_check_mandatory_activation_cost(const GameState *g, int actor,
+                                                      const AbilityEffect *cost);
+        if (ab->cost && !rb_check_mandatory_activation_cost(g, pl, ab->cost)) {
+            fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s REFUSED (energy)\n",
+                    card_id, ab->cost->action ? ab->cost->action : "-");
+            g->activating_card = saved_act;
+            return 0;
+        }
+    }
+    fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s accepted\n", card_id,
+            (ab->cost && ab->cost->action) ? ab->cost->action : "-");
+    /* resolver.rs:1105-1112 pay_ability_cost -> adjusted_cost_after_modify
+       (resolver.rs:1396-1487): the ability effect's per-unit modify_cost is
+       folded into the cost BEFORE the cost handlers read its count. The queue
+       path does this in pca_resolve_entry (game_state_abilities.c:3404+) and
+       the standalone resolver at resolver.c:1065; THIS inline activation path
+       built its tree from the raw cost, so PL!-pb1-007-R's 「成功ライブカード
+       1枚につき、控え室に置く手札の数が1枚減る」 still asked for the full 3.
+       In place: `ab` is this activation's own decode, kept alive across the
+       prompt by activation_keepalive, and rb_free_ability releases every extra
+       slot (vm.c:455) -- so no clone/inserted-index bookkeeping is needed. */
+    if (ab->cost) {
+        extern void rb_resolver_fold_cost_reduction(GameState *g,
+                                                    AbilityEffect *cost,
+                                                    const Ability *ability);
+        rb_resolver_fold_cost_reduction(g, ab->cost, ab);
     }
     /* rb_cost_optional_skipped() (cost.c:47) is a STICKY latch: a
        decline sets it, the next cost PAYMENT clears it. Sample it before
@@ -1229,14 +1633,20 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
     AbilityEffect *act = (AbilityEffect *)malloc(sizeof(AbilityEffect));
     memset(act, 0, sizeof(*act));
     act->n_child = 0;
+    {
+        extern void rb_ledger_effect_alloc(const AbilityEffect *e);
+        rb_ledger_effect_alloc(act);
+    }
     if (ab->cost)   act->child[act->n_child++] = ab->cost;
     if (ab->effect) act->child[act->n_child++] = ab->effect;
     /* DEFECT 4 re-entrancy guard — see the ownership note above. */
     AbilityEffect *saved_act_slot = g->activation_act;
     Ability saved_keepalive = g->activation_keepalive;
     int saved_keepalive_valid = g->activation_keepalive_valid;
+    int saved_next_child = g->activation_next_child;
     rb_activate_act_depth++;
     g->activation_act = act;
+    g->activation_next_child = -1;
     g->activation_keepalive = *ab;
     g->activation_keepalive_valid = 1;
     g->n_recently_moved = 0;
@@ -1263,9 +1673,18 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
          n_child and letting rb_free_ability walk the keepalive is the
          total, single-owner release: each of cost, effect and act is
          freed exactly once. */
+        /* Retire a continuation parked into the trees released below before
+         * they are freed -- the same dangling-slot hazard the answer tail
+         * documents (choice.c rb_retire_dangling_continuation). */
+        extern void rb_retire_dangling_continuation(GameState *g);
+        rb_retire_dangling_continuation(g);
         act->n_child = 0;
         rb_free_ability(&g->activation_keepalive);
         g->activation_keepalive_valid = 0;
+        {
+            extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
+            rb_ledger_effect_freed(act, __builtin_return_address(0));
+        }
         free(act);
         g->activation_act = NULL;
         /* Restore the slot the caller had published so an enclosing
@@ -1273,6 +1692,7 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
         g->activation_act = saved_act_slot;
         g->activation_keepalive = saved_keepalive;
         g->activation_keepalive_valid = saved_keepalive_valid;
+        g->activation_next_child = saved_next_child;
     }
     /* Prompt still open: THIS pair stays published and choice.c owns its
        release; the saved (outer) pair is NOT restored, or choice.c's tail
@@ -1300,6 +1720,10 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
     int declined = ab->cost && rb_cost_optional_skipped() && !pre_skipped;
     if (ab->use_limit > 0 && !declined)
         rb_record_use(&g->queue, card_id, ability_index, g->turn);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[USE_REC_E] g=%p q=%p turn=%d q_turn=%d n_uses=%d rec=%d\n",
+                (void *)g, (void *)&g->queue, g->turn, g->queue.use_turn,
+                g->queue.n_uses, rb_use_count(&g->queue, card_id, ability_index, g->turn));
     g->activating_card = saved_act;
     /* 1 = the activation ran. 0 = refused by the mandatory-cost gate above,
      * which is Rust's `?` at actions/mod.rs:559-563: the caller must then NOT
@@ -1369,6 +1793,22 @@ int rb_activate_card(GameState *g, int pl, int card_id) {
         int is_activate = ab.triggers && strstr(ab.triggers, "起動");
         if (is_activate) {
             has_activate = 1;
+            /* activation_position gate (zones::check_effect_position -- the
+               same helper the offer sites use at game_setup.c:1258 and
+               triggers.c:279). The DIRECT activation path had no such check,
+               so a center-only 起動 was accepted from another area. Rust never
+               offers it there in the first place. */
+            {
+                int area = -1;
+                for (int s = 0; s < RB_STAGE_SIZE; s++)
+                    if (g->p[pl].stage[s] == card_id) { area = s; break; }
+                const char *ap = NULL;
+                for (int k = 0; ab.effect && k < ab.effect->n_extra; k++)
+                    if (ab.effect->extra_k[k] && ab.effect->extra_v[k] &&
+                        !strcmp(ab.effect->extra_k[k], "activation_position"))
+                        ap = ab.effect->extra_v[k];
+                if (ap && area >= 0 && !rb_check_effect_position(ap, area)) continue;
+            }
             /* USE LIMIT — turn/actions/mod.rs:519-528 (handle_use_ability) with
                ability/util.rs:78-89 (ability_under_use_limit). A 起動 that
                carries 「{{ターン1回}}」 whose use is already spent THIS turn is
@@ -1380,11 +1820,25 @@ int rb_activate_card(GameState *g, int pl, int card_id) {
             if (ab.use_limit > 0 &&
                 rb_use_limit_reached(&g->queue, card_id, a, ab.use_limit, g->turn))
                 continue;
-            /* Rust actions/mod.rs:559-563 `?` — a mandatory-unpayable 起動 is
-             * REFUSED, so it is not a match and contributes nothing. */
+            /* Rust actions/mod.rs:559-563 `?` -- a mandatory-unpayable 起動 is
+             * REFUSED, so it is not a match and contributes nothing. The
+             * activation-CONDITION gate is deliberately NOT checked here:
+             * handle_use_ability (turn/actions/mod.rs:466-560) never consults
+             * it -- gates.rs:42-65 ability_activation_gate_holds is an
+             * OFFER-side predicate (game_setup.rs) only. Adding it to this path
+             * refused activations Rust accepts (parity_deploy_multi D16/D17,
+             * parity_ability_mod). */
+            /* Rust actions/mod.rs:549-551 -- ONE ability per activation:
+               `ability_to_activate = Some(..); break;`. The C loop used to
+               run EVERY activatable 起動 on the card in one call, so a card
+               with two kidou abilities paid (and resolved) both: measured
+               parity_state_per_card N, where 近江彼方's 2E-draw AND the
+               discard->activate leg both fired and the second leg's prompt
+               hijacked the first leg's outcome. */
             if (!activate_resolved_ability(g, pl, card_id, a, &ab)) continue;
             any = 1;
             matched++;
+            break;
         }
         /* Don't free ab.cost/ab.effect here - the keepalive inside
            activate_resolved_ability owns them, not this decode. */
@@ -1453,8 +1907,29 @@ int rb_complete_play_with_cost(GameState *g, int pl, int accept) {
     if (!g->ptc_active) return 0;
     int card = g->ptc_card, hand = g->ptc_hand, area = g->ptc_area;
     int set = g->ptc_set, base = g->ptc_base;
-    if (accept && set != base)
-        rb_mods_set_cost(&g->mods, card, set - base);
+    if (accept) {
+        if (set >= 0 && set != base) {
+            /* phases.rs:2286-2301 -- discard one NAMED member per slot from hand,
+               then `set_cost_modifier(card_id, set_value)`. The old body wrote the
+               modifier (as a DELTA into the set field) and never paid the named
+               discard, so the accepted alternative cost discarded nothing.
+               phases.rs:2296-2299 is an Err when the hand cannot cover it. */
+            extern int rb_discard_play_time_alt_cost(GameState *g, int pl, int played_card_id);
+            if (!rb_discard_play_time_alt_cost(g, pl, card)) return 0;
+            rb_mods_set_cost(&g->mods, card, set);
+        } else if (set < 0) {
+            /* phase.c rb_play_time_cost_reduction_hook re-entry
+               (phases.rs:1332-1355) -- the plain-reduction answer: set the cost
+               to base - reduction and shuffle the waitroom members to the deck
+               bottom (the payment). */
+            extern void rb_shuffle_waitroom_members_to_deck_bottom(GameState *g, int pl);
+            int reduction = rb_play_time_cost_reduction_amount(g, card);
+            if (reduction != (-32768) /* RB_PTC_NONE, phase.c:1145 */) {
+                rb_mods_set_cost(&g->mods, card, base - reduction);
+                rb_shuffle_waitroom_members_to_deck_bottom(g, pl);
+            }
+        }
+    }
     g->ptc_resuming = 1;
     int placed;
     if (s_explicit.active && s_explicit.pair[1] >= 0) {
@@ -1470,6 +1945,10 @@ int rb_complete_play_with_cost(GameState *g, int pl, int accept) {
     }
     g->ptc_resuming = 0;
     g->ptc_active = 0;
+    /* phases.rs:2136-2138 -- clear the one-time set cost after use, or it
+       persists forever (recalculate_constants skips play-time costs), and the
+       NEXT play of the same card would be priced at the old alternative. */
+    rb_mods_clear_cost_set(&g->mods, card);
     if (!placed) explicit_play_clear();
     return placed;
 }
@@ -1722,6 +2201,10 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
      g->baton_touch_replaced_member_cost = -1;
      g->baton_touch_replaced_member_id = -1;
      g->baton_touch_arriving_card_id = -1;
+     /* Rust's last_vacated_stage_area is Option<u8>, None on a new game
+        (core/game_state/mod.rs:889); the C's int pair needs the explicit -1
+        because memset's 0 is a legal area index. */
+     for (int pl = 0; pl < 2; pl++) g->baton_last_vacated_area[pl] = -1;
      /* Rust: `pending_success_replacement_card_id: Option<i16>` is None on a new
       * game. memset leaves 0, and 0 is a LEGAL card index, so the -1 sentinel
       * has to be written explicitly or every fresh game claims card 0. */

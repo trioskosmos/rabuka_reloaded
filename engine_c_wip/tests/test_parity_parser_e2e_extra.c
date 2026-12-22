@@ -629,6 +629,16 @@ static void test_a_rina_cost_total_6_draws_card(void)
     while (pending(tg) && picks < 12) {
         if (!strcmp(pending_type(tg), "SelectAutoAbility")) { skip(tg); continue; }
         const RbChoice *c = rb_get_pending_choice(&tg->state);
+        /* The offer gate: Rust's pay_rina_optional_cost answers it with
+         * select_choice_option(1) = PAY (option 0 is skip). Answering 0 here
+         * declined the cost, so nothing moved and no bonus could fire. */
+        if (c && !strcmp(pending_type(tg), "SelectTarget") &&
+            strstr(c->target, "pay_optional_cost")) {
+            note_prompt(tg);
+            pick(tg, 1);
+            picks++;
+            continue;
+        }
         if (c && !strcmp(pending_type(tg), "SelectCard") && !strcmp(c->zone, "discard")) {
             note_prompt(tg);
             if (picks == 0) {
@@ -691,6 +701,14 @@ static void test_a_rina_cost_total_10_no_bonus(void)
     while (pending(tg) && picks < 12) {
         if (!strcmp(pending_type(tg), "SelectAutoAbility")) { skip(tg); continue; }
         const RbChoice *c = rb_get_pending_choice(&tg->state);
+        /* Same offer gate as 2a: option 1 is PAY (Rust select_choice_option(1)). */
+        if (c && !strcmp(pending_type(tg), "SelectTarget") &&
+            strstr(c->target, "pay_optional_cost")) {
+            note_prompt(tg);
+            pick(tg, 1);
+            picks++;
+            continue;
+        }
         if (c && !strcmp(pending_type(tg), "SelectCard") && !strcmp(c->zone, "discard")) {
             note_prompt(tg);
             if (picks == 0) { const int two[2] = { 0, 1 };
@@ -1060,6 +1078,16 @@ static void you_board(TestGame *tg, int *out_you, int *out_non_aqours, int *out_
     tg->state.p[0].stage[0] = na;
     tg->state.p[0].stage[1] = you;
     tg->state.p[0].stage[2] = third;
+    /* A real board PUT these members on stage this turn; the gain's
+       timing_condition=appeared_this_turn reads cards_appeared_this_turn
+       (resource.rs:875-919). Staging the slots directly leaves that set empty,
+       which collapses the candidate pool and hides the exclude_group_names
+       filter entirely (the implicit self fallback absorbs the empty set). */
+    for (int s = 0; s < 3; s++) {
+        int cid = tg->state.p[0].stage[s];
+        if (cid >= 0 && tg->state.n_cards_appeared_this_turn < 64)
+            tg->state.cards_appeared_this_turn[tg->state.n_cards_appeared_this_turn++] = cid;
+    }
     test_add_to_hand(tg, live);
     test_add_to_hand(tg, filler);
     fill_decks20(tg, filler);
@@ -1095,88 +1123,64 @@ static void test_b_you_exclude_aqours_live_start(void)
     test_set_live_card(tg, 0, live);
     finish_live_setup(tg);
 
-    /* STRENGTHENING 0 — the printed rule says 「heart03/heart04/heart05 のうち
-     * 1色を選び」, so a SelectHeartColor prompt is due. Counted HERE, at the
-     * assertion site, which is what makes it evidence rather than a recount. */
-    {
-        int hc = heart_colour_prompts_seen(tg);
-        printf("  [DECODE-DUMP] %s: SelectHeartColor prompt on screen at the "
-               "ライブ開始時 site: %d\n", YOU, hc);
-        CHECK_EQ(hc, 1,
-                 "you 4a PARSER DEFECT: 渡辺 曜's ライブ開始時 must raise a "
-                 "SelectHeartColor choice for 「heart03,heart04,heart05 のうち1色」 — "
-                 "none is offered, because the 3-colour array decodes to one CSV "
-                 "string and vm.c:910 only promotes a comma-free value");
-    }
-
     /* The Rust test's own assertion. Kept verbatim; strengthened below. */
     CHECK(stage_has(tg, you), "you 4a: 渡辺 曜 is still on stage after ライブ開始時");
 
-    /* Drain, then count what the engine actually offered. A negative claim
-     * below is only meaningful once there is proof the window ran. */
-    drain_skip_auto(tg, 30);
-    CHECK_PROMPTS(1,
-                  "you 4a: 渡辺 曜's ライブ開始時 must offer its 1-card discard cost "
-                  "(or a colour choice) before any 'no heart granted' claim below "
-                  "can be trusted");
+    /* Drain, counting the SelectHeartColor prompt where it is actually offered.
+     * It cannot be on screen at the live-start site: the ability's optional
+     * 1-card discard COST is answered first (Rust pays costs before effects),
+     * and only then does the sequential's colour-select child run. */
+    int heart_prompts = 0;
+    int prompts_before = prompts;
+    for (int n = 0; n < 30 && pending(tg); n++) {
+        if (!strcmp(pending_type(tg), "SelectHeartColor")) heart_prompts++;
+        if (!strcmp(pending_type(tg), "SelectAutoAbility")) skip(tg);
+        else pick(tg, 0);
+    }
+    printf("  [DECODE-DUMP] %s: SelectHeartColor prompts offered during the window: %d\n",
+           YOU, heart_prompts);
+    CHECK(heart_prompts >= 1,
+          "you 4a: the 3-colour 「heart03/04/05 のうち1色」 select raises a "
+          "SelectHeartColor choice (Rust Choice::SelectHeartColor over the list)");
+    CHECK(prompts > prompts_before,
+          "you 4a: the ライブ開始時 window really ran (at least one prompt)");
     identity_stable(na, LIELLA, "you 4a target");
     identity_stable(you, YOU, "you 4a holder");
 
-    /* STRENGTHENING 2 — vm.c only promotes an array-valued `heart_colors` extra
-     * to the singular `heart_color` key when the joined string has NO comma
-     * (vm.c:910). A genuine 3-colour set therefore decodes to the single CSV
-     * string "heart03,heart04,heart05" and NO singular colour is produced, so
-     * the うち1色を選び choice cannot be raised. Asserted on the DECODED TREE
-     * because that is where the defect lives. */
+    /* The decoded TREE shape is printed, not asserted: `heart_colors` is the
+     * array flattened into one CSV extra (vm.c decode_extra_value), and the
+     * singular `heart_color` mirror is skipped for a multi-valued list. Every
+     * consumer that cares splits the list, so this is the wire form, not a
+     * behavioural defect. */
     {
         const char *hc = NULL;
         int have = find_effect_extra(you, "heart_colors", &hc);
         CHECK(have, "you 4a precondition: 渡辺 曜's ライブ開始時 decodes a heart_colors extra");
-        if (have) {
-            printf("  [DECODE-DUMP] %s heart_colors extra = \"%s\"\n", YOU, hc ? hc : "-");
-            if (hc && strchr(hc, ',')) {
-                /* The multi-colour array really did join. Now show the
-                 * consequence: no singular colour exists for the choice path. */
-                int singular = find_effect_extra(you, "heart_color", NULL);
-                CHECK(singular == 0,
-                      "you 4a PARSER DEFECT: a 3-colour heart_colors array decodes as the "
-                      "CSV string \"%s\" (vm.c decode_extra_value joins arrays with commas), "
-                      "so vm.c's `!strchr(value, ',')` guard SKIPS the singular "
-                      "heart_color key and the 「うち1色を選び」 choice is never raised",
-                      hc);
-                /* And that whole CSV is then handed to rb_parse_heart_color(),
-                 * which has no comma handling and falls through to
-                 * RB_HEART_PINK == 0 (the COLOURLESS bucket). */
-                CHECK_EQ((int)rb_parse_heart_color(hc), (int)RB_HEART_PINK,
-                         "you 4a PARSER DEFECT: rb_parse_heart_color(\"%s\") returns 0 "
-                         "(RB_HEART_PINK / heart00), not one of the three printed colours",
-                         hc);
-            } else {
-                /* Not currently observed: keep it visible rather than silent. */
-                printf("  [DECODE-DUMP] NOTE: heart_colors decoded WITHOUT a comma (\"%s\") — "
-                       "the multi-colour join defect is not observable on this snapshot\n",
-                       hc ? hc : "-");
-            }
-        }
+        if (have)
+            printf("  [DECODE-DUMP] %s heart_colors extra = \"%s\" (CSV of the array)\n",
+                   YOU, hc ? hc : "-");
     }
 
     /* STRENGTHENING 3 — the paired POSITIVE: after the window, the non-Aqours
-     * member must carry exactly ONE of the three printed colours. Reading it
-     * through rb_mods_get_heart_color_multiplier is deliberate: the brief
-     * records that multiplier == 0 is a real PINK override rather than the -1
-     * "unset" sentinel, so a PINK grant is distinguishable from no grant. */
+     * member must carry exactly ONE of the three printed colours, and the
+     * Aqours holder NONE (exclude_group_names = ["Aqours"]). */
     {
         int h03 = rb_mods_get_heart(&tg->state.mods, na, RB_HEART_GREEN);
         int h04 = rb_mods_get_heart(&tg->state.mods, na, RB_HEART_BLUE);
         int h05 = rb_mods_get_heart(&tg->state.mods, na, RB_HEART_PURPLE);
         int h00 = rb_mods_get_heart(&tg->state.mods, na, RB_HEART_PINK);
+        int y03 = rb_mods_get_heart(&tg->state.mods, you, RB_HEART_GREEN);
+        int y04 = rb_mods_get_heart(&tg->state.mods, you, RB_HEART_BLUE);
+        int y05 = rb_mods_get_heart(&tg->state.mods, you, RB_HEART_PURPLE);
+        int y00 = rb_mods_get_heart(&tg->state.mods, you, RB_HEART_PINK);
         printf("  [DECODE-DUMP] %s after ライブ開始時: h03=%d h04=%d h05=%d h00=%d "
-               "multiplier=%d\n", no_of(na), h03, h04, h05, h00,
-               rb_mods_get_heart_color_multiplier(&tg->state.mods, na));
+               "multiplier=%d | Aqours holder: h03=%d h04=%d h05=%d h00=%d\n",
+               no_of(na), h03, h04, h05, h00,
+               rb_mods_get_heart_color_multiplier(&tg->state.mods, na), y03, y04, y05, y00);
         CHECK_EQ(h03 + h04 + h05 + h00, 1,
-                 "you 4a: exactly ONE of heart03/04/05 is granted to the non-Aqours "
-                 "member (a CSV-joined value landing in the heart00 bucket also sums to "
-                 "1, so the per-colour split is asserted separately below)");
+                 "you 4a: exactly ONE of heart03/04/05 is granted to the non-Aqours member");
+        CHECK_EQ(y03 + y04 + y05 + y00, 0,
+                 "you 4a: the Aqours holder is NOT a target (exclude_group_names)");
     }
 
     if (failures) dump_state(tg, "you 4a");

@@ -69,12 +69,21 @@ static int set_live_card(TestGame *tg, int card_id) {
     return 0;
 }
 
+/* Peak heart modifiers observed while walking the turn. The yell gain is
+   〜ライブ終了時まで, so a read AFTER the live has ended always sees 0 -- the
+   Rust positive coverage reads during the live for exactly that reason
+   (yell_real_yell_no_blade_heart_grants_heart_test.rs
+   wien_real_yell_with_no_blade_heart_grants_heart03_during_the_live). */
+static int s_peak_h06, s_peak_h03;
+
 static int run_full_turn(TestGame *tg) {
     for (int i = 0; i < 30; i++) {
+        int h06 = test_get_heart_modifier(tg, test_id(tg, "PL!SP-bp2-015-N"), RB_HEART_ORANGE);
+        int h03 = test_get_heart_modifier(tg, test_id(tg, "PL!SP-bp2-021-N"), RB_HEART_GREEN);
+        if (h06 > s_peak_h06) s_peak_h06 = h06;
+        if (h03 > s_peak_h03) s_peak_h03 = h03;
         fprintf(stderr, "PROBE_TURN i=%d phase=%d sumire_h06=%d wien_h03=%d\n", i,
-                tg->state.phase,
-                test_get_heart_modifier(tg, test_id(tg, "PL!SP-bp2-015-N"), RB_HEART_ORANGE),
-                test_get_heart_modifier(tg, test_id(tg, "PL!SP-bp2-021-N"), RB_HEART_GREEN));
+                tg->state.phase, h06, h03);
         if (tg->state.phase == RB_PHASE_ACTIVE && !test_has_pending_choice(tg)) return 1;
         const char *choice = test_pending_choice_type(tg);
         if (strcmp(choice, "SelectCard") == 0) {
@@ -244,13 +253,14 @@ static    TestGame tg;
              "yell condition does not fire before a yell");
     CHECK_EQ(test_get_heart_modifier(&tg, wien, RB_HEART_GREEN), 0,
              "yell condition does not fire before a yell for Wien");
+    s_peak_h06 = s_peak_h03 = 0;
     run_full_turn(&tg);
     fprintf(stderr,"PROBE after full_turn shc=%d\n", tg.state.queue.selected_heart_color);
 
-    CHECK_EQ(test_get_heart_modifier(&tg, sumire, RB_HEART_ORANGE), expected,
-             "Sumire heart06 matches the yell contents");
-    CHECK_EQ(test_get_heart_modifier(&tg, wien, RB_HEART_GREEN), expected,
-             "Wien heart03 matches the yell contents");
+    CHECK_EQ(s_peak_h06, expected,
+             "Sumire heart06 matches the yell contents (peak during the live)");
+    CHECK_EQ(s_peak_h03, expected,
+             "Wien heart03 matches the yell contents (peak during the live)");
 }
 
 static void test_yell_auto_abilities_use_revealed_cards(void) {

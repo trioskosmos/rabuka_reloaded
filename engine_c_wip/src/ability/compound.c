@@ -23,6 +23,7 @@ int rb_ability_debug_enabled(void);
    save_remaining extends them (Rust ability_queue.rs:521). Declared here
    rather than in rabuka.h because the queue header is not this file's. */
 void rb_queue_extend_pending_actions(GameState *g, AbilityEffect *const *actions, int count);
+int  rb_queue_ensure_current_entry(GameState *g, const char *player_id);
 /* cost.c owns energy_count_any(): the Rust decoder folds both wire keys
    "energy_count" and "energy" onto one field
    (engine/src/ability/effect_decoder_gen.rs:164 and :226). */
@@ -101,6 +102,10 @@ static AbilityEffect *g_seq_keep[SEQ_KEEP_CAP];
 static GameState      *g_seq_keep_owner[SEQ_KEEP_CAP];
 static int            g_seq_keep_pinned[SEQ_KEEP_CAP];
 static int            g_seq_keep_stale[SEQ_KEEP_CAP];
+/* Nesting depth of C frames currently iterating a slot. Distinct from
+   `pinned`, which a call site clears right before executing a step; a frame
+   pin is held for the whole loop and must survive that. */
+static int            g_seq_keep_frame[SEQ_KEEP_CAP];
 static int g_seq_keep_n = 0;
 
 /* Is this AbilityEffect still reachable from a live continuation slot? */
@@ -132,16 +137,22 @@ static int seq_keep_reachable(const GameState *g, const AbilityEffect *e) {
 }
 
 static void seq_keep_drop(int idx) {
+    {
+        extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
+        rb_ledger_effect_freed(g_seq_keep[idx], __builtin_return_address(0));
+    }
     free(g_seq_keep[idx]);
     g_seq_keep[idx] = NULL;
     g_seq_keep_owner[idx] = NULL;
     g_seq_keep_pinned[idx] = 0;
     g_seq_keep_stale[idx] = 0;
+    g_seq_keep_frame[idx] = 0;
     for (int j = idx; j + 1 < g_seq_keep_n; j++) {
         g_seq_keep[j] = g_seq_keep[j + 1];
         g_seq_keep_owner[j] = g_seq_keep_owner[j + 1];
         g_seq_keep_pinned[j] = g_seq_keep_pinned[j + 1];
         g_seq_keep_stale[j] = g_seq_keep_stale[j + 1];
+        g_seq_keep_frame[j] = g_seq_keep_frame[j + 1];
     }
     g_seq_keep_n--;
 }
@@ -158,7 +169,7 @@ static void seq_keep_drop(int idx) {
    use-after-free this pool exists to remove. */
 static void seq_keep_gc(GameState *g) {
     for (int i = 0; i < g_seq_keep_n; ) {
-        if (g_seq_keep_pinned[i]) { i++; continue; }
+        if (g_seq_keep_pinned[i] || g_seq_keep_frame[i]) { i++; continue; }
         if (g_seq_keep_owner[i] == g && seq_keep_reachable(g, g_seq_keep[i])) {
             g_seq_keep_stale[i] = 0;
             i++;
@@ -180,6 +191,10 @@ static AbilityEffect *seq_keep_push(GameState *g, const AbilityEffect *src) {
     }
     AbilityEffect *slot = (AbilityEffect *)malloc(sizeof(AbilityEffect));
     *slot = clone_effect(src);     /* SHALLOW — mirrors action.clone() */
+    {
+        extern void rb_ledger_effect_alloc(const AbilityEffect *e);
+        rb_ledger_effect_alloc(slot);
+    }
     g_seq_keep[g_seq_keep_n] = slot;
     g_seq_keep_owner[g_seq_keep_n] = g;
     g_seq_keep_pinned[g_seq_keep_n] = 1;   /* held by this C frame */
@@ -192,6 +207,19 @@ static void seq_keep_unpin(AbilityEffect *slot) {
     if (!slot) return;
     for (int i = 0; i < g_seq_keep_n; i++)
         if (g_seq_keep[i] == slot) { g_seq_keep_pinned[i] = 0; return; }
+}
+
+/* Frame pin: held for the whole execute_sequential_effect body, counted so a
+   nested sequential over the same slot cannot release the outer one early. */
+static void seq_keep_frame_push(const AbilityEffect *e) {
+    if (!e) return;
+    for (int i = 0; i < g_seq_keep_n; i++)
+        if (g_seq_keep[i] == e) { g_seq_keep_frame[i]++; return; }
+}
+static void seq_keep_frame_pop(const AbilityEffect *e) {
+    if (!e) return;
+    for (int i = 0; i < g_seq_keep_n; i++)
+        if (g_seq_keep[i] == e) { if (g_seq_keep_frame[i] > 0) g_seq_keep_frame[i]--; return; }
 }
 
 static void seq_keep_release(AbilityEffect *slot) {
@@ -278,14 +306,25 @@ static int conditions_equal(const Condition *a, const Condition *b){
 
 /* ── resolver transient statics (mirror AbilityResolver fields not in GameState) ── */
 static int g_last_move_moved_any = -1; /* -1 none, 0 false, 1 true (set by move_cards.rs) */
+/* Rust keeps this on the RESOLVER (resolver.rs:328 carried.last_move_moved_any),
+   whose lifetime is one resolution; the C's file static outlived it, so a
+   resolution that ended right after a move gated the FIRST consequence of the
+   next one (measured: parity_cost_and_effect H1 modify_score skipped after G).
+   The queue's entry completion is the C's resolution boundary. */
+void rb_compound_reset_carried(void) { g_last_move_moved_any = -1; }
+/* A move answered out of a prompt completes AFTER compound.c's step loop
+   returned, so its carried 「last move moved」 verdict has to be refreshed by
+   the answer path. Without it the gated consequence that follows
+   (compound.rs:405-423) reads the pre-answer 0 and is skipped. */
+void rb_compound_note_last_move_moved(int moved_any) {
+    g_last_move_moved_any = moved_any ? 1 : 0;
+}
 /* Non-static: declared in include/rabuka.h. This flag is the queue-level carrier
  * that lets compound.c's 「〜したら」 branch reach choice.c's deferred_conditional_gate
  * resolver field. While it was file-static it was WRITE-ONLY - nothing could read
  * it, so the flag never crossed and the branch never fired. */
 int g_deferred_conditional_gate = 0;
 static int g_cancel_remaining_commands = 0;
-static AbilityEffect *g_pending_repeat_buf[64];
-static int g_pending_repeat_n = 0;
 static int g_ability_debug_seq = 0;
 
 /* per-unit support check (mirrors matches!(action, DrawCard|GainResource|...)) */
@@ -326,6 +365,15 @@ static int eff_distinct_any(const AbilityEffect *e){
 /* save_remaining — mirrors compound.rs inner fn: extend queue pending_actions */
 static void save_remaining(GameState *g, AbilityEffect **remaining, int n_remaining){
     if(!g||!remaining||n_remaining<=0) return;
+    if(getenv("RB_TRACE_PENDING")) {
+        fprintf(stderr, "[SAVE_REMAINING] n=%d:", n_remaining);
+        for(int i = 0; i < n_remaining; i++)
+            fprintf(stderr, " [%d]%s(t=%s,c=%d)", i,
+                    remaining[i] && remaining[i]->action ? remaining[i]->action : "-",
+                    remaining[i] && remaining[i]->target ? remaining[i]->target : "-",
+                    remaining[i] ? remaining[i]->count : 0);
+        fprintf(stderr, "\n");
+    }
     if(rb_ability_debug_enabled()) {
         /* log::debug!("[SAVE_REMAINING] count={} actions={:?}", remaining.len(), ...) */
     }
@@ -343,7 +391,18 @@ static void save_remaining(GameState *g, AbilityEffect **remaining, int n_remain
        count bump had, and hands the entry a deep clone it owns outright, so
        the continuation no longer depends on the source tree outliving this
        frame. */
+    int n_before_park = 0;
+    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+        n_before_park = g->queue.entries[g->queue.cur].pending_actions_n;
     rb_queue_extend_pending_actions(g, remaining, n_remaining);
+    /* These tail clones MIRROR tree nodes the sequential walk still executes
+       itself, so they are ALREADY RUN: the resume must release them, not
+       re-run them (that is the measured double-count). Slots appended above. */
+    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+        RbQueueEntry *en = &g->queue.entries[g->queue.cur];
+        for (int i = n_before_park; i < en->pending_actions_n; i++)
+            en->pending_actions_ran[i] = 1;
+    }
 }
 
 /* public save_remaining by count (header ABI) */
@@ -378,7 +437,7 @@ __attribute__((unused)) static const AbilityEffect *rb_on_optional_branch(const 
 
 
 /* ── compound_sequential: faithful port of execute_sequential_effect (compound.rs:66-655) ── */
-int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, int host_cid){
+static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect *eff, int host_cid){
     if(!eff) return 0;
     /* Reclaim step copies abandoned by an earlier resolution (declined cost,
        resolver error, rb_queue_clear) — no continuation points at them any
@@ -394,12 +453,25 @@ int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, in
     /* top-level condition gate (compound.rs:116-125) */
     if(eff->has_condition && eff->condition){
         int passed = rb_eval_condition_for_host(g,actor,host_cid,eff->condition);
+        if(getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[SEQ_TOP_GATE] host=%d passed=%d act=%d bt_cnt=%d bt_arr=%d bt_rep=%d\n",
+                    host_cid, passed, g->activating_card, g->baton_touch_count_p1,
+                    g->baton_touch_arriving_card_id, g->baton_touch_replaced_member_id);
         if(!passed) return 1;
     }
     if(is_further){
         /* log::debug!("Further conditional effect ...") */
     }
     int n = eff->n_child;
+    if(getenv("RB_MOVE_DEBUG")){
+        fprintf(stderr, "[SEQ_SHAPE] eff=%p host=%d has_cond=%d n_child=%d pu=%d puc=%d:", (void*)eff, host_cid, eff->has_condition, n, eff->per_unit, eff->per_unit_count);
+        for(int k=0;k<n;k++)
+            fprintf(stderr, " [%d]%s(cond=%d,opt=%d)", k,
+                    (eff->child[k] && eff->child[k]->action) ? eff->child[k]->action : "-",
+                    eff->child[k] ? eff->child[k]->has_condition : -1,
+                    eff->child[k] ? eff->child[k]->is_optional : -1);
+        fprintf(stderr, "\n");
+    }
     int has_repeat = 0;
     int repeat_max = 1;
     if(n>0 && eff->child[n-1] && eff->child[n-1]->action && !strcmp(eff->child[n-1]->action,"repeat_procedure")){
@@ -410,7 +482,12 @@ int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, in
     }
     const AbilityEffect *repeat_actions[RB_MAX_CHILD];
     for(int i=0;i<n;i++) repeat_actions[i]=eff->child[i];
-    if(has_repeat) g_pending_repeat_n=0;
+    /* The repeat list is queue-owned now (Rust awaiting.repeat_actions): the
+       old file-static g_pending_repeat_buf was written and never read. */
+    extern void rb_queue_clear_repeat_actions(GameState *g);
+    extern int  rb_queue_extend_repeat_actions(GameState *g, const AbilityEffect *const *actions, int n);
+    extern int  rb_queue_feed_repeat(GameState *g, int actor);
+    if(has_repeat) rb_queue_clear_repeat_actions(g);
     if(rb_ability_debug_enabled()){
         /* log sequential actions/repeat_max */
     }
@@ -440,6 +517,9 @@ int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, in
                     int passed;
                     if(hit) passed=cached;
                     else { passed = rb_eval_condition_for_host(g,actor,host_cid,cond); store_condition_verdict(g,cond,passed); }
+                    if(getenv("RB_MOVE_DEBUG"))
+                        fprintf(stderr, "[SEQ_CHILD_COND] action=%s host=%d hit=%d passed=%d act=%d\n",
+                                action->action ? action->action : "-", host_cid, hit, passed, g->activating_card);
                     if(!action->is_optional) condition_failed = passed?0:1;
                     if(!passed) continue;
                 }
@@ -454,9 +534,19 @@ int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, in
             if(supports_per_unit(action->action)){
                 const char *pu = eff_extra(action_to_execute,"per_unit");
                 const char *eff_pu = eff_extra(eff,"per_unit");
-                if((!pu||!*pu) && eff_pu && *eff_pu){
-                    eff_set_extra(action_to_execute,"per_unit",eff_pu);
+                /* per_unit is decoded into the STRUCT FIELD (vm.c:1178-1200),
+                   not the extras table, so the extra-only read never inherited
+                   it: DISTORTION's per-unit sequential left its two
+                   modify_required_hearts children at one unit (3 CatChu! names
+                   read as 1, 0 read as 1). Rust reads the typed
+                   `per_unit_any()` (sequential.rs:163-165). */
+                if((!pu||!*pu) && ((eff_pu && *eff_pu) || eff->per_unit)){
+                    if(eff_pu && *eff_pu) eff_set_extra(action_to_execute,"per_unit",eff_pu);
                     if(eff->per_unit) action_to_execute->per_unit = eff->per_unit;
+                    if(getenv("RB_MOVE_DEBUG"))
+                        fprintf(stderr, "[PU_INH] act=%s pu_in=%s eff_pu=%s eff_field=%d -> %d\n",
+                                action->action ? action->action : "-", pu ? pu : "-",
+                                eff_pu ? eff_pu : "-", eff->per_unit, action_to_execute->per_unit);
                 }
                 const char *puc = eff_extra(action_to_execute,"per_unit_count");
                 const char *eff_puc = eff_extra(eff,"per_unit_count");
@@ -467,6 +557,12 @@ int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, in
                 if((!put||!*put) && eff_put && *eff_put) eff_set_extra(action_to_execute,"per_unit_type",eff_put);
                 if(action->action && !strcmp(action->action,"modify_required_hearts") && !eff_distinct_any(action_to_execute)){
                     if(eff_distinct_any(eff)) eff_set_extra(action_to_execute,"distinct","true");
+                    /* `distinct` is decoded into the STRUCT FIELD (vm.c:1178-
+                       1200); the handler reads the field first (score.c:is_
+                       distinct), so the extra alone left the dedupe off and a
+                       same-name pair counted twice. Rust inherits the typed
+                       filter (sequential.rs:254-261). */
+                    if(eff->distinct_flag) action_to_execute->distinct_flag = eff->distinct_flag;
                 }
             }
             /* self_target inheritance */
@@ -506,6 +602,10 @@ int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, in
             }
             int moved_before = g->n_recently_moved;
             int selected_before = g->n_selected_cards;
+            if(getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[SEQ_STEP] rep=%d i=%d/%d action=%s host=%d pu=%d puc=%d\n",
+                        rep, i, n, action->action ? action->action : "-", host_cid,
+                        action_to_execute->per_unit, action_to_execute->per_unit_count);
             /* gated consequence (compound.rs:405-423) */
             int is_gated_consequence = 0;
             if(action->action && !strcmp(action->action,"modify_score")) is_gated_consequence=1;
@@ -543,7 +643,12 @@ int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, in
                 int n_remaining=0;
                 if(current_was_optional && i+1 < n && !is_opponent_action && !completes_in_handler){
                     for(int k=i;k<n;k++) remaining_buf[n_remaining++]= (AbilityEffect*)repeat_actions[k];
-                    if(n_remaining>0) remaining_buf[0]->is_optional=0;
+                    /* Clear the flag for the CLONE only, not the decoded tree:
+                       save_remaining deep-clones the tail, so the temporary
+                       mutation cannot escape. Rust pause.rs:75-79 clones and
+                       make_mut's, leaving the original optional; mutating the
+                       tree here made every later iteration's step
+                       non-optional (no prompt). */
                 } else {
                     for(int k=i+1;k<n;k++) remaining_buf[n_remaining++]= (AbilityEffect*)repeat_actions[k];
                 }
@@ -560,14 +665,36 @@ int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, in
                 if(repeats_remaining>0 && has_repeat){
                     const AbilityEffect *repeat_action = eff->child[eff->n_child-1];
                     if(repeat_action && repeat_action->action && !strcmp(repeat_action->action,"repeat_procedure") && repeat_action->is_optional){
-                        for(int r=0;r<repeats_remaining;r++) for(int k=0;k<n;k++) if(g_pending_repeat_n<64) g_pending_repeat_buf[g_pending_repeat_n++]=(AbilityEffect*)repeat_actions[k];
+                        for(int r=0;r<repeats_remaining;r++)
+                            rb_queue_extend_repeat_actions(g, repeat_actions, n);
                     }
                 }
-                if(n_remaining>0) save_remaining(g, remaining_buf, n_remaining);
-                /* park resume parent/child (mirrors choice resume) */
+                if(n_remaining>0){
+                    int saved_opt = remaining_buf[0]->is_optional;
+                    remaining_buf[0]->is_optional = 0;
+                    save_remaining(g, remaining_buf, n_remaining);
+                    remaining_buf[0]->is_optional = saved_opt;
+                }
+                /* park resume parent/child (mirrors choice resume). The HOST
+                   is only filled when the prompt producer left none: a move
+                   that raised a position prompt parks its own card in
+                   resume_host (move.c:2536 rb_move_prompt_deck_top_or_bottom),
+                   and overwriting it here made the answer place the ABILITY's
+                   host instead of the taken card (measured sd1_009: taken 3008,
+                   capture host=3007, the card never reached the deck). */
                 g->queue.resume_parent = eff;
                 g->queue.resume_child = i;
-                g->queue.resume_host = host_cid;
+                if (getenv("RB_TRACE_PARK")) {
+                    int pool = -1;
+                    for (int k = 0; k < g_seq_keep_n; k++)
+                        if (g_seq_keep[k] == eff) { pool = k; break; }
+                    fprintf(stderr, "[PARK_SET] site=compound.c:634 p=%p child=%d of=%d action='%s' keep=%p keepv=%d pool=%d\n",
+                            (void *)eff, i, eff->n_child,
+                            eff->action ? eff->action : "-",
+                            (void *)g->activation_keepalive.effect,
+                            g->activation_keepalive_valid, pool);
+                }
+                if (g->queue.resume_host < 0) g->queue.resume_host = host_cid;
                 return 1;
             }
             /* No choice is pending, so no continuation parked the step copy:
@@ -602,10 +729,12 @@ int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, in
         if(repeats_remaining>0){
             const AbilityEffect *repeat_action = eff->child[eff->n_child-1];
             if(repeat_action && repeat_action->action && !strcmp(repeat_action->action,"repeat_procedure") && repeat_action->is_optional){
-                for(int r=0;r<repeats_remaining;r++) for(int k=0;k<n;k++) if(g_pending_repeat_n<64) g_pending_repeat_buf[g_pending_repeat_n++]=(AbilityEffect*)repeat_actions[k];
-                /* emit repeat prompt (compound.rs:632-640) */
-                rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,0,1,"repeat");
-                if(g->queue.cur>=0&&g->queue.cur<g->queue.n_entries) g->queue.entries[g->queue.cur].pending_actions_n = g_pending_repeat_n;
+                for(int r=0;r<repeats_remaining;r++)
+                    rb_queue_extend_repeat_actions(g, repeat_actions, n);
+                /* choice/mod.rs:161-171 -- feed ONE action and raise the
+                   Repeat? prompt (the old code only bumped a count with no
+                   pointers behind it). */
+                rb_queue_feed_repeat(g, actor);
                 return 1;
             }
         }
@@ -615,11 +744,30 @@ int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, in
     return 1;
 }
 
+/* The frame pin wrapper. `seq_keep_push` (the per-step shallow clone) runs
+   `seq_keep_gc`, whose reachability test only inspects queue fields -- it cannot
+   see this C frame's `eff`. MEASURED on DISTORTION (PL!SP-pb2-048-L): the inner
+   sequential's slot was judged dead and dropped, malloc then handed the SAME
+   address to the child clone, and the parent's `per_unit` read back 0 (three
+   distinct CatChu! members counted as one unit). Rust's `effect:
+   &AbilityEffect` is borrowed for the whole loop (compound/sequential.rs:100-279)
+   and can never be freed under it, so the port holds the slot for the frame. */
+int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, int host_cid) {
+    seq_keep_frame_push(eff);
+    int r = compound_sequential_impl(g, actor, eff, host_cid);
+    seq_keep_frame_pop(eff);
+    return r;
+}
+
 /* ── conditional_alternative: faithful (compound.rs:684-803) ── */
 int rb_compound_conditional_alternative(GameState *g, int actor, const AbilityEffect *eff, int branch, int host_cid){
     (void)branch;
     int has_primary = (eff->primary_effect != NULL);
     int has_alt = (eff->alternative_effect != NULL);
+    if (getenv("RB_MOVE_DEBUG") && has_primary && has_alt)
+        fprintf(stderr, "[COND_ALT] cond=%d altcond=%d\n",
+                eff->condition ? rb_eval_condition_for_host(g, actor, host_cid, eff->condition) : -1,
+                eff->alternative_condition ? rb_eval_condition_for_host(g, actor, host_cid, eff->alternative_condition) : -1);
     if(has_primary && has_alt){
         if(eff->alternative_condition && eff->condition){
             if(rb_eval_condition_for_host(g,actor,host_cid,eff->alternative_condition)){
@@ -663,6 +811,22 @@ int rb_compound_conditional_alternative(GameState *g, int actor, const AbilityEf
 
 /* ── conditional_on_result: faithful (compound.rs:805-866) ── */
 int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffect *eff, int host_cid){
+    if (getenv("RB_TRACE_PENDING"))
+        fprintf(stderr, "[COND_ON_ENTER] eff=%p action=%s primary=%p cond=%p\n",
+                (void *)eff, eff && eff->action ? eff->action : "-",
+                eff ? (void *)eff->primary_effect : NULL,
+                eff ? (void *)eff->condition : NULL);
+    /* `eff` may point into the sequential-step keep-alive pool, and the
+       recursive execute below can recycle that slot: seq_keep_gc releases a
+       copy once no PARKED continuation refers to it, and this frame's own
+       reference is not something it can see. MEASURED (parity_sequential E2):
+       after the primary paused, `eff`'s slot held the move_cards step, so the
+       re-entry parked a move_cards "finish" instead of the conditional and the
+       follow-up change_state wait was lost. Capture the shallow copy up front
+       and read every field from it after the recursion. */
+    AbilityEffect saved;
+    memset(&saved, 0, sizeof saved);
+    if (eff) saved = *eff;
     int cost_was_paid = 1;
     int cur=g->queue.cur;
     if(cur>=0&&cur<g->queue.n_entries){
@@ -677,8 +841,8 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
         (void)has_cost;
     }
     if(!cost_was_paid) return 1;
-    if(eff->primary_effect){
-        rb_execute_effect_ex(g,actor,(AbilityEffect*)eff->primary_effect,host_cid);
+    if(saved.primary_effect){
+        rb_execute_effect_ex(g,actor,(AbilityEffect*)saved.primary_effect,host_cid);
         if(rb_has_pending_choice(g)){
             /* conditional_on.rs:39-45 — when the PRIMARY action stops on a
                prompt, Rust clones the whole conditional, sets
@@ -690,20 +854,45 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
                entry reported one pending action and owned none, so both the
                result gate and the followup were dropped (ren ab#1's recover,
                q242's retrieve+blade+2). */
-            AbilityEffect finish = clone_effect(eff);
+            AbilityEffect finish = saved;   /* the pre-recursion copy, NOT eff */
             finish.primary_effect = NULL;
             finish.condition = NULL;
             AbilityEffect *rest[1];
             rest[0] = &finish;
+            rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
+            if (getenv("RB_TRACE_PENDING")) {
+                int nb = (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                             ? g->queue.entries[g->queue.cur].pending_actions_n : -1;
+                fprintf(stderr, "[COND_ON_REST] finish_action=%s finish_primary=%p cur=%d n_entries=%d list_before=%d\n",
+                        finish.action ? finish.action : "-", (void *)finish.primary_effect,
+                        g->queue.cur, g->queue.n_entries, nb);
+            }
+            /* RE-MEASURED 2026-12-20 after the day's other fixes: REPLACE
+               (conditional_on.rs:39-45's set_pending_actions(vec![finish]))
+               STILL makes parity_sequential 13 -> 37. The C's append is
+               load-bearing because its pause saves several frames' tails,
+               which the single `finish` would drop; Rust can replace because
+               its execution context is coherent. The identity dedupe below
+               keeps the re-entry from parking another copy. Revisit only with
+               the resolver-context rebuild. */
             rb_queue_extend_pending_actions(g, rest, 1);
+            if (getenv("RB_TRACE_PENDING") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                fprintf(stderr, "[COND_ON_REST] after: list=%d\n",
+                        g->queue.entries[g->queue.cur].pending_actions_n);
             return 1;
         }
     }
     int cond_met = 1;
-    if(eff->result_condition) cond_met = rb_eval_condition_for_host(g,actor,host_cid,eff->result_condition);
-    if(cond_met && eff->followup_action){
+    if(saved.result_condition) cond_met = rb_eval_condition_for_host(g,actor,host_cid,saved.result_condition);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[COND_ON_RESULT] host=%d cond=%p met=%d followup=%s those=%d recently=%d\n",
+                host_cid, (void *)saved.result_condition, cond_met,
+                saved.followup_action && saved.followup_action->action
+                    ? saved.followup_action->action : "-",
+                g->n_those_cards, g->n_recently_moved);
+    if(cond_met && saved.followup_action){
         g->n_selected_cards=0;
-        rb_execute_effect_ex(g,actor,(AbilityEffect*)eff->followup_action,host_cid);
+        rb_execute_effect_ex(g,actor,(AbilityEffect*)saved.followup_action,host_cid);
     }
     if(g->queue.cur>=0&&g->queue.cur<g->queue.n_entries) g->queue.entries[g->queue.cur].optional_cost_result = -1; /* clear conditional_choice analogue */
     return 1;
@@ -715,6 +904,12 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
     const AbilityEffect *optional_action = eff ? eff->optional_action : NULL;
     const AbilityEffect *conditional_action = eff ? eff->conditional_action : NULL;
     int is_negation = eff ? eff->conditional_negation : 0;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[COND_OPT_ENTER] opt=%p cond=%p neg=%d taken=%d entry_v=%d fallback=%d\n",
+                (void *)optional_action, (void *)conditional_action, is_negation, taken,
+                (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                    ? g->queue.entries[g->queue.cur].optional_cost_result : -99,
+                g->queue.last_optional_cost_result);
     /* Q92: if optional pay_energy and insufficient active energy, skip choice and run conditional directly */
     if(optional_action && conditional_action && optional_action->action && !strcmp(optional_action->action,"pay_energy")){
         int need = optional_action->count>=0? optional_action->count : 0;
@@ -731,16 +926,54 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
             }
         }
     }
+    /* conditional_on.rs:195-218 -- Unpayable hand-discard offer (empty/short
+       hand): auto-skip without presenting the gate. The printed 「〜してもよい」
+       cannot be paid, so there is no decision to offer and NEITHER branch runs
+       (the (false, false) route fires nothing). The C used to present the gate
+       and then still run the conditional sibling after an EMPTY hand answer:
+       measured parity_jidou_state A_empty_hand_auto_skips, where the member was
+       reactivated with an empty hand. */
+    if (optional_action && optional_action->action &&
+        !strcmp(optional_action->action, "move_cards")) {
+        const char *osrc = optional_action->source ? optional_action->source : "";
+        const char *odst = optional_action->destination ? optional_action->destination : "";
+        if (!strcmp(osrc, "hand") && !strcmp(odst, "discard")) {
+            int need = optional_action->count >= 0 ? optional_action->count : 0;
+            const char *otgt = optional_action->target ? optional_action->target : "self";
+            int opl = rb_resolve_target_player(g, otgt);
+            int hand_len = (opl >= 0 && opl <= 1) ? g->p[opl].hand.n : g->p[actor].hand.n;
+            if (need > 0 && hand_len < need) {
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[COND_OPT_HAND_SHORT] need=%d hand=%d -- auto-skip\n",
+                            need, hand_len);
+                return 1;
+            }
+        }
+    }
     if(optional_action && conditional_action){
         int result = -2;
         int cur=g->queue.cur;
+        int dbg_v = -99;
         if(cur>=0&&cur<g->queue.n_entries){
             int v=g->queue.entries[cur].optional_cost_result;
+            dbg_v = v;
             if(v==0||v==1) result=v;
+        }
+        if (getenv("RB_TRACE_PENDING"))
+            fprintf(stderr, "[COND_OPT_PROBE] cur=%d entry_v=%d fallback=%d result=%d\n",
+                    cur, dbg_v, g->queue.last_optional_cost_result, result);
+        /* Inline-path fallback: no entry carries the latch there, so the
+           pay/skip answer stores it on the queue instead (0 unset, 1 paid,
+           2 declined). Consumed once, like Rust's per-entry latch. */
+        if(result==-2 && g->queue.last_optional_cost_result != 0){
+            result = (g->queue.last_optional_cost_result == 1) ? 1 : 0;
+            g->queue.last_optional_cost_result = 0;
         }
         if(result==0||result==1){
             int chose_yes = (result==1);
             const AbilityEffect *cmd = route_conditional_branch_ptr(eff,chose_yes,is_negation);
+            fprintf(stderr, "[COND_OPT_BRANCH] result=%d cmd=%s those=%d\n", result,
+                    cmd && cmd->action ? cmd->action : "(null)", g->n_those_cards);
             if(cmd) rb_execute_effect_ex(g,actor,(AbilityEffect*)cmd,host_cid);
             return 1;
         }
@@ -750,6 +983,25 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
             return 1;
         }
         /* no result yet: emit choice (conditional_choice = Effect) */
+        fprintf(stderr, "[COND_OPT_EMIT] actor=%d cur=%d n=%d result=%d taken=%d optv=%d\n",
+                actor, cur, g->queue.n_entries, result, taken,
+                (cur >= 0 && cur < g->queue.n_entries)
+                    ? g->queue.entries[cur].optional_cost_result : -99);
+        /* position.rs:234-236 -- `entry.conditional_choice =
+           Some(ConditionalChoice::Effect(effect.clone()))` BEFORE the prompt, so
+           the answer can route the branch even when rb_entry_effect() cannot
+           answer (inline path: no entry; the minted dummy has card_id -1). The
+           entry is minted here for the same reason pause_for_choice would in
+           Rust (queue.rs:311-409): a prompt raised while an effect executes
+           always has an entry behind it. */
+        if (rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2")) {
+            int c2 = g->queue.cur;
+            if (c2 >= 0 && c2 < g->queue.n_entries) {
+                if (g->queue.entries[c2].conditional_choice_effect)
+                    rb_effect_free(g->queue.entries[c2].conditional_choice_effect);
+                g->queue.entries[c2].conditional_choice_effect = rb_effect_deep_clone(eff);
+            }
+        }
         rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,0,1,"conditional_optional");
         return 1;
     }

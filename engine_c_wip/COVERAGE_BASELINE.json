@@ -1,0 +1,8 @@
+{
+ "referenced_rust": 1298,
+ "dangling_citations": 11,
+ "uncovered_cards": 33,
+ "c_files_without_rust_ref": 90,
+ "rust_files": 1360,
+ "ability_cards": 1142
+}

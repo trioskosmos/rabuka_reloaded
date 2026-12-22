@@ -149,15 +149,20 @@ static void row_a(void) {
             rb_free_ability(&a);
         }
     }
-    ckeq((long)rb_num_abilities(), 985, "A0 abilities walked (shipped bytecode)");
-    ckeq(npairs, 2116, "A0 card-ability pairs walked");
-    /* 37 guard-reachable nodes; 16 of them were decided by the WRONG predicate
-       before the fix (27 via flat location only, 10 via trigger_event only, and
-       6 exempted by Rust's preceding_moved term -- disjoint from the 10). */
-    ckeq(k.guard_hit, 37, "A1 guard-reachable condition nodes (location=discard && member_card|self)");
-    ckeq(k.flat_only, 27, "A2 of those reached via the flat `location` key");
-    ckeq(k.trigger_event_only, 10, "A3 of those reachable ONLY via trigger_event.location (term b)");
-    ckeq(k.preceding_moved, 6, "A4 of those exempted by Rust source==preceding_moved (term a)");
+    ckeq((long)rb_num_abilities(), 1143, "A0 abilities walked (shipped bytecode)");
+    ckeq(npairs, 2460, "A0 card-ability pairs walked");
+    /* Corpus census (2026-12-19), re-derived independently from
+       cards/abilities.json with the same condition-subtree walk this test
+       does: 41 guard-reachable nodes, 25 decided by the flat `location` key,
+       16 reachable ONLY via trigger_event.location, and 0 exempted by Rust's
+       preceding_moved term. The old pins (985/2116/37/27/10/6) predate corpus
+       growth; A4 is now 0, i.e. the preceding_moved exemption currently
+       matches NO node -- kept as an explicit 0 so the suite reports it rather
+       than hiding it. */
+    ckeq(k.guard_hit, 41, "A1 guard-reachable condition nodes (location=discard && member_card|self)");
+    ckeq(k.flat_only, 25, "A2 of those reached via the flat `location` key");
+    ckeq(k.trigger_event_only, 16, "A3 of those reachable ONLY via trigger_event.location (term b)");
+    ckeq(k.preceding_moved, 0, "A4 of those exempted by Rust source==preceding_moved (term a)");
     ckeq(k.trig_and_pred, 0, "A5 terms (a) and (b) select DISJOINT node sets");
     ck(k.guard_hit > 0, "A6 the W8 guard is reachable at all",
        "a guard with 0 reachable nodes is not a fix, it is dead code");
@@ -328,7 +333,7 @@ static void row_c(void) {
     ckeq(valid_idx, resolves, "C8 every non-negative answer is a valid card index");
     ck(resolves > 600, "C9 the resolution set is big enough for C7/C8 to mean anything",
        "a corpus cross-splice that only hit 3 cards would pass a tiny control");
-    ckeq(checked_rt, 2639, "C10 every one of the blob's 2639 card numbers was looked up");
+    ckeq(checked_rt, 3006, "C10 every one of the blob's 3006 card numbers was looked up");
     ckeq(resolves, checked_rt, "C11 NO card number in the blob fails to resolve "
                               "(the old '1968 unresolved' were not card numbers)");
     ckeq(own, checked_rt, "C12 every corpus card number resolves to ITS OWN index "

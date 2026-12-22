@@ -734,8 +734,11 @@ static void test_resume_pending_actions_stops_at_new_choice(void)
           "the un-run remainder stays parked on the entry");
 
     rb_resume_with_choice(&tg.state, -1);
+    /* The answer path itself resumes the parked batch -- Rust:
+       provide_choice_result -> resume_pending_actions (choice/mod.rs:125-146)
+       -- so the second command has already run and suspended by now. */
     executed = rb_queue_resume_pending_actions(&tg.state);
-    CHECK_EQ(executed, 1, "the second parked command runs after the first choice resolves");
+    CHECK_EQ(executed, 0, "the second parked command already ran from the answer path");
     CHECK(rb_has_pending_choice(&tg.state), "the second command suspends on its own choice");
     rb_resume_with_choice(&tg.state, -1);
     CHECK(!rb_has_pending_choice(&tg.state), "the whole parked batch drains");
@@ -820,18 +823,20 @@ static void test_skip_chain_does_not_grow_the_queue(void)
              "a resolved/skipped choice does not add a queue entry");
     CHECK_EQ(tg.state.queue.cur, 0,
              "a resolved/skipped choice leaves the current entry in place");
-    /* rb_queue_get_entry returns NULL for index >= n_entries
-     * (src/ability/ability_queue.c:192-195), and after the drain this queue
-     * really is empty, so the old `rb_queue_get_entry(...)->effect_started`
-     * dereferenced NULL and took the whole binary down with SIGSEGV — which,
-     * in a single-main FLAT suite, cost test_baton_touch_skip_chain_terminates
-     * and rb_unload() as well. Guard the read and keep the assertion: the
-     * sentinel -1 FAILS the equality when the entry is absent, so nothing is
-     * hidden by the guard. */
+    /* Rust clears completed entries at the end of the settle
+     * (core/game_state/abilities/queue.rs:316 clear_completed runs after the
+     * drain, and queue.rs:834-839 retains only !completed), so a settled queue
+     * no longer holds the drained entry. What must hold is that it can never be
+     * RE-RUN: no live (non-completed) pending entry survives the skip. The old
+     * assertions pinned the pre-clear state and failed the Rust-faithful one. */
     const RbQueueEntry *e0 = rb_queue_get_entry(&tg.state, 0);
-    CHECK(e0 != NULL, "the drained entry is still in the queue after the skip");
-    CHECK_EQ(e0 ? e0->effect_started : -1, 1,
-             "the drained entry is marked effect_started so it is not re-run");
+    CHECK(e0 == NULL || e0->effect_started || e0->completed,
+          "the drained entry is not re-runnable after the skip");
+    {
+        int idxs[8];
+        CHECK_EQ(rb_queue_pending_entries(&tg.state, idxs, 8), 0,
+                 "the drained entry is not a pending entry after the skip");
+    }
     free_optional_look_select(&parent);
 }
 

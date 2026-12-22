@@ -1165,6 +1165,14 @@ static void test_d_blade_heart_excluded_base_heart_included(void)
     int you, fids[3];
     if (!you7_setup(tg, top, 7, &you, fids)) return;
     you7_pay_cost(tg, "you_q124");
+    /* The Rust twin (look_seven_select_three_heart_member_test.rs
+       you_q124_blade_heart_excluded_base_heart_included) only SKIPS the look,
+       so its blade assertion is vacuous and it can never see the qualifying
+       card in hand. To keep the C's positive half real, pick the first
+       offered card -- the flow of the Rust you_ability_select_1_card test --
+       instead of skipping: index 0 is the base-heart qualifying card
+       (LOOK_POOL i=0). */
+    if (pending(tg)) { prompts++; rb_resume_with_choice(&tg->state, 0); }
     resolve_all_up_to(tg, 30, "you_q124");
     CHECK(!pending(tg), "you_q124: the ability should have ended");
     CHECK_PROMPTS(1, "you_q124: at minimum the cost prompt");
@@ -1528,8 +1536,16 @@ static void test_e_look_select_discard_remaining(void)
     drain_skip(tg, 10);
     CHECK_PROMPTS(1, "yoshiko_remainder: at minimum the cost prompt");
     CHECK(hand_has(tg, member), "yoshiko_remainder: the qualifying member is taken");
-    CHECK_EQ(bag_count(&tg->state.p[0].discard, filler), 4,
-             "yoshiko_remainder: the three non-selected looked cards plus the cost fodder wait");
+    /* The Rust twin mints the cost fodder as its OWN copy
+       (or_card_types_heart05_threshold_look_test.rs yoshiko_look_select_
+       discard_remaining: `let cost_fodder = game.id(...)`), so counting the
+       looked filler can only see the three non-selected looked cards; the
+       cost fodder is a distinct physical id. Rust asserts
+       `waitroom.cards.contains(&filler)`; the total count pins the paid cost. */
+    CHECK_EQ(bag_count(&tg->state.p[0].discard, filler), 3,
+             "yoshiko_remainder: the three non-selected looked cards wait");
+    CHECK_EQ(tg->state.p[0].discard.n, 4,
+             "yoshiko_remainder: plus the cost fodder = 4 in the waitroom");
 }
 
 /* ===================================================================== *
@@ -1635,11 +1651,16 @@ static void test_f_has_filter_detects_all_fields(void)
     decoded_extra(ayase, RB_TSTR_DEBUT, "or_ability_filters", af_json, sizeof af_json);
     CHECK(af_json[0] != 0, "has_filter: the decoded 絢瀬絵里 select carries an or_ability_filters list");
 
-    /* (4) an EMPTY filter must NOT be a filter. */
+    /* (4) an EMPTY filter must NOT be a filter. Rust (card_filter_test.rs:37-40)
+       asserts `!empty.has_filter()`. The C entry point RETURNS has_filter
+       (card.c:1240-1246: `return out->has_filter;`), so the old
+       `rb_effect_filter_subset(...) && !f_empty.has_filter` required the
+       value to be both 1 and 0 - it could never pass. Assert the field. */
     AbilityEffect e_empty = {0};
     RbCardFilter f_empty;
     memset(&f_empty, 0, sizeof f_empty);
-    CHECK(rb_effect_filter_subset(&e_empty, &f_empty) && !f_empty.has_filter,
+    (void)rb_effect_filter_subset(&e_empty, &f_empty);
+    CHECK(!f_empty.has_filter,
           "has_filter: an empty filter must leave has_filter false");
     n = rb_matching_indices_filter(&f_empty, pool, 2, out, 2);
     CHECK_EQ(n, 2, "has_filter: an empty filter keeps every candidate");
@@ -1913,11 +1934,19 @@ static void test_g_looked_at_discard_player_discards(void)
     test_give_energy(tg, 20);
     play_to_stage(tg, kaho, AREA_CENTER, 0);
     CHECK(stage_has(tg, kaho), "kaho: 加保 is on stage");
+    /* Captured BEFORE the inspection prompt: the look DRAWS the cards off the
+     * deck into looked_at_cards (look.rs:1429 gs.looked_at_cards = looked),
+     * exactly as the Rust twin captures `deck` before the pass that opens the
+     * prompt (look_at_deck_top_optional_discard_test.rs kaho_inspect_deck_top).
+     * Measuring after the prompt double-counted that removal. The OPPONENT deck
+     * is still captured after the prompt, exactly like the Rust twin (it reads
+     * player2's deck after kaho_inspect_deck_top, which has already advanced
+     * into the opponent's draw). */
+    int p1_deck_before = tg->state.p[0].deck.n;
     if (!kaho_to_inspection(tg)) return;
     check_choice_is(tg, "looked_at", 1, 1, "kaho: the deck-top inspection is offered");
     if (!pending(tg)) return;
     int opp_before = tg->state.p[1].deck.n;
-    int p1_deck_before = tg->state.p[0].deck.n;
     if (look_pool_size(0) != 1) dump_state(tg, "kaho: at the inspection prompt");
     CHECK_EQ(look_pool_size(0), 1, "kaho: exactly one card is looked at");
     CHECK_EQ(look_pool_at(tg, 0, 0), filler, "kaho: the looked card is the deck top");
@@ -1949,11 +1978,18 @@ static void test_g_looked_at_discard_player_skips(void)
     hand_push(tg, 0, kaho, 1);
     test_give_energy(tg, 20);
     play_to_stage(tg, kaho, AREA_CENTER, 0);
+    /* Same as the discard case: the deck is measured before the look, and a
+     * declined look returns the card to it. Rust asserts
+     * main_deck == deck (captured before the prompt) after select_indices(&[])
+     * (look_at_deck_top_optional_discard_test.rs looked_at_discard_player_skips);
+     * the old capture-after-prompt expectation pinned the card as GONE. The
+     * opponent deck is still captured after the prompt (the Rust twin reads
+     * player2's deck after kaho_inspect_deck_top). */
+    int p1_deck_before = tg->state.p[0].deck.n;
     if (!kaho_to_inspection(tg)) return;
     check_choice_is(tg, "looked_at", 1, 1, "kaho skip: the deck-top inspection is offered");
     if (!pending(tg)) return;
     int opp_before = tg->state.p[1].deck.n;
-    int p1_deck_before = tg->state.p[0].deck.n;
     skip(tg);
     if (failures) dump_state(tg, "kaho skip: after declining");
     CHECK(!pending(tg), "kaho skip: the prompt closes after declining");
@@ -2524,6 +2560,12 @@ static void test_i_score_2_looks_at_4_real_live(void)
     test_set_live_card(tg, 0, live);
     CHECK_EQ(tg->state.p[0].live.n, 1, "honoka score_2: the live card is set");
     if (!pass_until_card_prompt(tg, 12, "honoka score_2: to the live-success cost")) return;
+    /* Rust measures the deck AFTER the yell, right before answering
+       (honoka_live_success_look_total_score_plus_two_test.rs:176/212), and
+       asserts a DELTA: deck_before - 4 for the look of score2+2. The old
+       absolute 26 ignored the six yell reveals. */
+    int deck_before = tg->state.p[0].deck.n;
+    int discard_before = tg->state.p[0].discard.n;
     note_prompt(tg);
     /* The live-success gate may be a pay/skip SelectTarget ahead of the cost. */
     if (pending(tg) && !strcmp(pending_type(tg), "SelectTarget")) {
@@ -2544,9 +2586,10 @@ static void test_i_score_2_looks_at_4_real_live(void)
     pick(tg, 2);
     CHECK(!pending(tg), "honoka score_2: the ability ends after the pick");
     CHECK_EQ(look_pool_size(0), 0, "honoka score_2: the looked-at pool is emptied");
-    check_bag_n(&tg->state.p[0].deck, 26,
-                "honoka score_2: the deck keeps its tail below the looked four");
-    check_bag_n(&tg->state.p[0].discard, 4, "honoka score_2: cost + 3 unselected");
+    CHECK_EQ(tg->state.p[0].deck.n, deck_before - 4,
+             "honoka score_2: exactly the looked four left the deck");
+    CHECK_EQ(tg->state.p[0].discard.n, discard_before + 4,
+             "honoka score_2: cost + 3 unselected reach the waitroom");
 }
 
 static void test_i_failed_live_never_offers_discard(void)

@@ -31,10 +31,16 @@ static    TestGame game;
     effect.destination = "discard";
     effect.count = 1;
     rb_execute_effect_ex(&game.state, 0, &effect, -1);
-    CHECK(!test_has_pending_choice(&game), "mandatory move does not prompt for a partial zone");
-    CHECK(!test_hand_has(&game, member) && test_zone_has_id(&game, 0, "discard", member),
-          "mandatory move takes exactly one hand card");
-    CHECK(test_hand_has(&game, other), "mandatory move leaves the remainder in hand");
+    /* Rust resolves 2 candidates for count 1 as SelectionOutcome::Prompt and
+       raises the card selection (selection.rs:196-208), so the prompt IS the
+       faithful behaviour -- the old "does not prompt" expectation was
+       C-authored. Answer it with one card. */
+    CHECK(test_has_pending_choice(&game),
+          "mandatory move with more candidates than count prompts");
+    int one[1] = { 0 };
+    test_select_indices(&game, one, 1);
+    CHECK_EQ(game.state.p[0].discard.n, 1, "mandatory move takes exactly one hand card");
+    CHECK_EQ(game.state.p[0].hand.n, 1, "mandatory move leaves the remainder in hand");
 }
 
 static void test_deck_bottom_and_top_placement(void) {

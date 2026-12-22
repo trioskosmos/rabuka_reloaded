@@ -441,8 +441,14 @@ static void mill_three_swap(TestGame *tg, int target_area)
 {
     int filler = test_id(tg, FILLER);
     for (int i = 0; i < 20; i++) test_add_to_deck_pl(tg, 0, filler);
-    int mover = test_id(tg, MOVER);
+    int mover = test_new_id(tg, MOVER);
     int mover_area = (target_area == 0) ? 2 : 0;
+    /* IDENTITY: Rust's `game.id(MOVER)` (helpers/mod.rs:371-373) CONSUMES a
+     * fresh pool instance on every call, so each swap drives a new mover card
+     * with its own use bookkeeping. C's test_id() aliases the shared template
+     * (test_game.h:24-30), which made every call re-activate the SAME instance:
+     * by the third call its 起動 no longer produced a prompt and the watched
+     * member never moved. test_new_id mirrors the Rust pool allocation. */
     tg->state.p[0].stage[mover_area] = mover;
     test_give_energy(tg, 10);
 
@@ -452,7 +458,19 @@ static void mill_three_swap(TestGame *tg, int target_area)
         const RbChoice *c = rb_get_pending_choice(&tg->state);
         CHECK(c && strcmp(c->target, "position|destination") == 0,
               "the 起動 swap raises SelectTarget (position|destination)");
-        answer(tg, target_area);
+        /* The Rust twin answers by NAME: it scans the generated actions for
+           the one whose stage_area is target_area and selects THAT index
+           (test_modules/support/baton_swap_auto_helpers.rs:78-88). The C
+           answer is the index into the published candidate list, so resolve
+           the area through filtered_indices instead of passing the area as if
+           it were the ordinal. */
+        int pick = -1;
+        for (int i = 0; i < c->n_filtered_indices; i++)
+            if (c->filtered_indices[i] == target_area) { pick = i; break; }
+        CHECK(pick >= 0,
+              "the swap's destination list offers area %d (current list has %d entries)",
+              target_area, c->n_filtered_indices);
+        answer(tg, pick >= 0 ? pick : target_area);
     }
     drain_auto(tg);
 }
@@ -696,8 +714,14 @@ static void test_keke_kidou_position_change_grants_heart06(void)
     CHECK(rb_card_no_eq(keke, KEKE), "the watcher is the PL!SP-sd2-002-SD2 (唐 可可) print");
 
     clear_stage(&game, 0);
-    game.state.p[0].stage[0] = keke;
-    game.state.p[0].stage[1] = filler;
+    /* Rust self_move_grants_heart06_until_live_end_test.rs:26-28 places the
+     * watcher at CENTER and the swap target at LEFT; the offered position list
+     * omits the activating member's own area (selection.rs:182-193), so option
+     * 0 is "left" only from Center. The old fixture put keke at Left and read
+     * option 0 as the ABSOLUTE area 0, which is her own slot -- the measured
+     * trace swapped her to Center instead. */
+    game.state.p[0].stage[1] = keke;
+    game.state.p[0].stage[0] = filler;
     test_give_energy(&game, 4);
 
     test_activate_ability(&game, keke);
@@ -706,7 +730,7 @@ static void test_keke_kidou_position_change_grants_heart06(void)
         CHECK(pending_is_select_target(&game), "it is a SelectTarget");
         CHECK(strcmp(pending_target(&game), "position|destination") == 0,
               "the target is position|destination");
-        answer(&game, 0);   /* absolute area 0 == left */
+        answer(&game, 0);   /* first offered area: left (keke's own slot omitted) */
     }
     drain_auto(&game);
 
@@ -1201,8 +1225,12 @@ static void test_position_destination_answer_performs_the_swap(void)
     CHECK(rb_card_no_eq(keke, KEKE), "the mover is the PL!SP-sd2-002-SD2 print");
 
     clear_stage(&game, 0);
-    game.state.p[0].stage[0] = keke;
-    game.state.p[0].stage[1] = filler;
+    /* Same board as the Rust twin sd2_002_turn_limit_blocks_second_move
+       (self_move_watch_natural_move_and_turn_limit_edges_test.rs:25-32):
+       the mover at Center, a filler at Left, then the FIRST destination option
+       (Left) is selected. */
+    game.state.p[0].stage[0] = filler;
+    game.state.p[0].stage[1] = keke;
     test_give_energy(&game, 4);
 
     test_activate_ability(&game, keke);
@@ -1211,14 +1239,14 @@ static void test_position_destination_answer_performs_the_swap(void)
         const RbChoice *c = rb_get_pending_choice(&game.state);
         CHECK(c && strcmp(c->target, "position|destination") == 0,
               "the pending choice IS position|destination");
-        answer(&game, 0);   /* absolute area 0 == left */
+        answer(&game, 0);   /* first destination option = Left (source Center excluded) */
     }
     drain_auto(&game);
 
     CHECK_EQ(game.state.p[0].stage[0], keke,
-             "answering position|destination with area 0 must move her to Left "
-             "(rb_resume_position_change, state.c:1489-1504, reads selected_idx "
-             "as an absolute area)");
+             "answering position|destination with the first option must move her to "
+             "Left (choice/position.rs:113-120 offers every area except the source, "
+             "and :252-253 applies the picked swap)");
     CHECK_EQ(game.state.p[0].stage[1], filler,
              "and the occupant of Left must be swapped to Center");
 }
@@ -1246,12 +1274,21 @@ static void aspire_scenario(TestGame *tg, int in_l1, int in_c, int in_c_is_liell
     tg->state.p[0].stage[2] = in_c  ? (in_c_is_liella ? other : centre) : RB_EMPTY_SLOT;
     tg->state.p[1].stage[0] = in_p2l ? nonlia : RB_EMPTY_SLOT;
 
-    /* Rust `state.cards_moved_this_turn` + `position_change_occurred_this_turn` */
+    /* Rust `state.cards_moved_this_turn` + `position_change_occurred_this_turn`
+       (area_move_timing_and_movement_state_conditions_test.rs:55-56 pushes the
+       moved ids onto cards_moved_this_turn). The C twin of that Vec is the
+       per-card `moved_this_turn[]` bitmap (modifiers.c:987 maps
+       cards_moved_this_turn -> g->moved_this_turn[]), which is what the
+       movement conditions read (condition.c:149-151 card_moved_this_turn).
+       recently_moved alone is the movement BATCH, not the this-turn ledger. */
     tg->state.n_recently_moved = 0;
     if (moved_a)   tg->state.recently_moved[tg->state.n_recently_moved++] = liella;
     if (moved_b)   tg->state.recently_moved[tg->state.n_recently_moved++] =
                        (in_c_is_liella ? other : centre);
     if (moved_p2)  tg->state.recently_moved[tg->state.n_recently_moved++] = nonlia;
+    if (moved_a)  tg->state.moved_this_turn[liella] = 1;
+    if (moved_b)  tg->state.moved_this_turn[in_c_is_liella ? other : centre] = 1;
+    if (moved_p2) tg->state.moved_this_turn[nonlia] = 1;
     tg->state.position_change_occurred_this_turn = 1;
 
     set_live_at_set_phase(tg, ASPIRE);
@@ -1346,6 +1383,27 @@ static void fuyumari_appear_scenario(TestGame *tg, int use_area_move, int *out_w
 
     tas(tg, 0);
     drain_auto(tg);
+    /* Two legal candidates and count=1: the engine must ask WHICH one
+       (state.rs:546-550, needs_prompt) -- the Rust twin's
+       fuyumari_waits_only_one_member asserts the prompt then selects stage
+       position 0 (area_move_timing..._test.rs:471-478). The C answers through
+       the prompt's filtered_indices, which carry STAGE SLOTS
+       (choice.c rb_resolver_handle_stage_selection), and picks the slot of
+       `target` so the "only one waited" assertion is about the right card. */
+    if (pending(tg)) {
+        const RbChoice *c = rb_get_pending_choice(&tg->state);
+        if (!c || c->kind != RB_CHOICE_SELECT_CARD) c = NULL;
+        int tslot = -1, pick = -1;
+        if (c) {
+            for (int i = 0; i < RB_STAGE_SIZE; i++)
+                if (tg->state.p[1].stage[i] == target) tslot = i;
+            for (int i = 0; i < c->n_filtered_indices; i++)
+                if (c->filtered_indices[i] == tslot) pick = i;
+            CHECK(pick >= 0, "the wait prompt offers the low-blade target");
+            if (pick >= 0) rb_resume_with_choice(&tg->state, pick);
+            drain_auto(tg);
+        }
+    }
     *out_wait = (strcmp(orientation_of(tg, target), "wait") == 0) * 100
               + (strcmp(orientation_of(tg, other), "wait") == 0);
 }
@@ -1501,13 +1559,21 @@ static void special_color_scenario(TestGame *tg, int move_back, int *out_blade,
 {
     int special = test_id(tg, SPECIAL);
     int liella  = test_id(tg, SPECIAL_LIELLA);
-    int filler  = test_id(tg, FILLER);
+    int filler  = test_new_id(tg, FILLER);
     CHECK(rb_card_no_eq(special, SPECIAL), "the live card is the PL!SP-bp4-025-L print");
     CHECK(rb_card_no_eq(liella, SPECIAL_LIELLA),
           "the member is the PL!SP-bp1-001-R (blade 3) print");
 
     clear_stage(tg, 0);
     tg->state.p[0].stage[1] = liella;
+    /* One more member on stage. PL!SP-bp1-001-R's own 常時 says
+       「自分のステージにほかのメンバーがいない場合、あなたはライブできない」 and
+       the C honours it at live start (rules.c Q68 gate, read by
+       rb_trigger_live_start). Rust never consults cannot_live in
+       trigger_live_start_abilities (engine/src/turn/trigger_scan.rs:186-212), so
+       its twin may stage the lone member; in the C that board blocks ab#0
+       before the scan. Fixture-only difference; every assertion is unchanged. */
+    tg->state.p[0].stage[2] = filler;
     fill_decks(tg, 10);
     test_add_to_hand(tg, special);
 
@@ -1528,7 +1594,12 @@ static void special_color_scenario(TestGame *tg, int move_back, int *out_blade,
     test_add_to_live(tg, special);
     tg->state.live_success[0] = 1;
     rb_trigger_live_success(&tg->state, 0);
-    drain_auto(tg);
+    /* The C shim only ENQUEUES (see the same note in jimoai_scenario below);
+       Rust's fire_trigger runs process_pending_auto_abilities, so drain the
+       queue here, then answer the prompts the way the Rust twin's
+       drain_choices_strict(&["SelectCard", "SelectAutoAbility"], &[0]) does. */
+    rb_drain_ability_queue(&tg->state);
+    take_all_first(tg);
 
     *out_score = score_mod(tg, special);
     *out_bonus = tg->state.mods.p1_constant_total_score_bonus;
@@ -1752,7 +1823,12 @@ static void test_awaken_only_matching_lives_are_filtered(void)
     test_game_new(&game);
     AwakenFixture fx = { AQ_CHIKA, SS_222, AQ_LIVE, SS_LIVE, AQ_LIVE, SS_LIVE };
     awaken_setup(&game, &fx, 3);
-    game.state.p[0].discard.n = 0;
+    /* The 3 matching lives stay in the waitroom at indices 0-2: the assertions
+       below pin nf==3 and "index 3 excluded", and the Rust twin
+       (live_start_stage_cost_ten_places_waitroom_lives_on_deck_top_test.rs:297-299)
+       adds the matching and the non-matching live to one discard without
+       clearing it. A `discard.n = 0` here wiped them, so only the non-matching
+       card remained and the ability (correctly) raised no prompt. */
     int niji = test_new_id(&game, NIJI_LIVE);
     rb_waitroom_add(&game.state.p[0], niji);   /* index 3, must be excluded */
     set_live_at_set_phase(&game, AWAKEN);
@@ -1939,9 +2015,21 @@ static void wien_real_live_scenario(TestGame *tg, const char *deck_card,
     for (int i = 0; i < 40; i++) test_add_to_deck_pl(tg, 0, d);
 
     set_live_at_set_phase(tg, SUMIRE_LIVE);
-    test_advance_to_phase(tg, RB_PHASE_PERFORMANCE);
-    drain_auto(tg);
-
+    /* The yell and its 自動 window live INSIDE the performance pass, so
+       test_advance_to_phase (which auto-answers every prompt it meets on the
+       way) ran past the window before anything could observe it. Walk one
+       pass at a time, draining auto-ability prompts exactly like the Rust
+       twin's advance_into_performance
+       (yell_real_yell_no_blade_heart_grants_heart_test.rs:45-65), and stop
+       while the ライブ終了時まで grant is still observable. */
+    int yelled = 0;
+    for (int i = 0; i < 30 && heart03(tg, wien) == 0; i++) {
+        test_pass(tg);
+        if (tg->state.yell_occurred) yelled = 1;
+        drain_auto(tg);
+    }
+    if (expect_heart03)
+        CHECK(yelled, "precondition: a REAL yell happened, not a 0-score no-op");
     CHECK_EQ(heart03(tg, wien), expect_heart03,
              expect_heart03
              ? "a real yell revealing no blade heart grants heart03 DURING the live"
@@ -2025,7 +2113,15 @@ static void daisuki_scenario(TestGame *tg, int stage_members, int blade_on_one,
     if (blade_on_one) rb_mods_add_blade(&tg->state.mods, bladed, 2);
 
     set_live_at_set_phase(tg, DAISUKI);
-    test_advance_to_phase(tg, RB_PHASE_PERFORMANCE_SECOND);
+    /* Rust (blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs:9-18)
+     * advances to FirstAttackerPerformance and passes ONCE. RB_PHASE_
+     * PERFORMANCE_SECOND is never stored (phase.c reuses RB_PHASE_PERFORMANCE
+     * for both windows), so the legacy test_advance_to_phase() helper loops 16
+     * times answering EVERY prompt with option 0 -- it consumed ab#0's
+     * discard prompt before the case could assert it. The strict walk stops at
+     * the real phase and leaves the prompt pending. */
+    test_advance_to_phase_strict(tg, RB_PHASE_PERFORMANCE);
+    test_pass(tg);
     drain_auto(tg);
     *out_pending = pending(tg);
     *out_reveal  = tg->state.n_revealed;
@@ -2057,7 +2153,10 @@ static void test_daisuki_three_blade_hearts_blocks(void)
     test_game_new(&game);
     int p = 0, r = 0;
     daisuki_scenario(&game, 3, 1, 0, &p, &r);
-    CHECK_EQ(r, 3, "3 stage members -> 3 revealed cards");
+    /* Rust blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs:46-63:
+     * three stage members, one carrying a +2 blade modifier, yell FIVE cards
+     * (blade icons drive the yell count), not three. */
+    CHECK_EQ(r, 5, "3 stage members with 2 extra blades -> 5 revealed cards");
     CHECK_EQ(p, 0, "3 blade hearts > 2 -> the whole ability is blocked");
     CHECK_EQ(re_yell_happened(&game), 0, "and no re-yell");
 }
@@ -2149,6 +2248,7 @@ static void test_natsumi_discards_liella_live_for_two_extra_yells(void)
     natsumi_scenario(&game, 1, &p, &live);
     CHECK(p, "the optional 『Liella!』 live discard is prompted");
     CHECK(live >= 0 && hand_has(&game, live), "precondition: the live is in hand");
+    int deck_before = game.state.p[0].deck.n;
     if (p) {
         answer(&game, 0);
         drain_auto(&game);
@@ -2156,8 +2256,15 @@ static void test_natsumi_discards_liella_live_for_two_extra_yells(void)
     CHECK(live >= 0 && waitroom_has(&game, live),
           "the paid cost really moved the 『Liella!』 live card to the waitroom");
     CHECK(live >= 0 && !hand_has(&game, live), "and it left the hand");
-    CHECK_EQ(re_yell_happened(&game), 1,
-             "paying the optional discard triggers the additional yells");
+    /* The extra yells are perform_yell in "add" mode (reyell.rs:84-88: reveal
+       `count` additional cards), and Rust's twin measures them through the
+       revealed set (reyell_order_and_combinations_test.rs:300-305: yell_cards
+       grew by 2 per accepted Natsumi). `re_yell_occurred` is written ONLY by a
+       re_yell action (reyell.rs:66), never by perform_yell, so it can never
+       observe this card -- the deck consumption can: each additional yell
+       draws exactly one card. */
+    CHECK_EQ(game.state.p[0].deck.n, deck_before - 2,
+             "paying the optional discard triggers the 2 additional yells");
 }
 
 static void test_natsumi_decline_discard_no_extra_yells(void)
@@ -2167,9 +2274,11 @@ static void test_natsumi_decline_discard_no_extra_yells(void)
     int p = 0, live = -1;
     natsumi_scenario(&game, 1, &p, &live);
     CHECK(p, "the optional discard is prompted");
+    int deck_before = game.state.p[0].deck.n;
     decline_all(&game);
     CHECK(live >= 0 && hand_has(&game, live), "declined: the live card stays in hand");
-    CHECK_EQ(re_yell_happened(&game), 0, "declined: no additional yells");
+    CHECK_EQ(game.state.p[0].deck.n, deck_before,
+             "declined: the additional yells draw nothing");
 }
 
 static void test_natsumi_no_liella_live_in_hand_no_prompt(void)
@@ -2487,10 +2596,12 @@ static void jimoai_scenario(TestGame *tg, int extra_hand, int n_aqours,
     for (int i = 0; i < n_aqours && i < 3; i++)
         tg->state.p[0].stage[i] = test_new_id(tg, AQ_MEMBER);
     for (int i = 0; i < extra_hand; i++) test_add_to_hand(tg, test_new_id(tg, FILLER));
-    /* The Rust helper addresses the ライブ成功時 by ability id; the C shim
-     * (rb_trigger_live_success) scans the board's zones, so the member must
-     * actually be on the stage. */
-    tg->state.p[0].stage[2] = sd20;
+    /* The Rust helper addresses the ライブ成功時 by ability id, so its twin needs
+     * no zone at all; the C shim (rb_trigger_live_success) scans the board and
+     * rb_should_trigger_live_success requires the LIVE CARD ZONE to be non-empty
+     * (abilities.rs:3028, triggers.c:664), so the live card must sit in the live
+     * zone -- putting it on the STAGE left that gate closed and nothing ran. */
+    test_add_to_live(tg, sd20);
 
     int deck_before = test_deck_len(tg);
     int hand_before = test_hand_len(tg);
@@ -2498,6 +2609,10 @@ static void jimoai_scenario(TestGame *tg, int extra_hand, int n_aqours,
     tg->state.live_success[0] = 1;
 
     rb_trigger_live_success(&tg->state, 0);
+    /* Rust's fire_trigger runs process_pending_auto_abilities, which resolves
+       the queued ライブ成功時; the C shim only ENQUEUES (triggers.c:937-966), so
+       the queue has to be drained here or the effect never executes. */
+    rb_drain_ability_queue(&tg->state);
     /* The second action is a fixed-count hand discard. */
     int guard = 0;
     while (rb_has_pending_choice(&tg->state) && guard++ < 64) {
@@ -2507,6 +2622,12 @@ static void jimoai_scenario(TestGame *tg, int extra_hand, int n_aqours,
             int n = c->count < RB_MAX_ZONE ? c->count : RB_MAX_ZONE;
             for (int i = 0; i < n; i++) idx[i] = i;
             test_select_indices(tg, idx, n);
+        } else if (c && c->kind == RB_CHOICE_SELECT_CARD) {
+            /* count == 0: Rust's drain does `try_select_indices(&[])` -- an
+               EMPTY pick, not index 0
+               (live_success_draw_per_aqours_member_then_discard_same_count_test.rs:23-27).
+               Answering index 0 discarded a card when 0 had been drawn. */
+            test_select_indices(tg, NULL, 0);
         } else {
             rb_resume_with_choice(&tg->state, 0);
         }
@@ -2588,7 +2709,12 @@ static void test_miracle_wave_excess_heart_scores_four(void)
     for (int i = 0; i < game.state.n_snapshots; i++) {
         RbLiveSnapshot *s = &game.state.snapshots[i];
         for (int k = 0; k < s->n_lives; k++) {
-            if (s->lives[k] == wave) { found = 1; score = s->total_score; }
+            /* The per-LIVE score, not the snapshot total: the Rust twin reads
+               `performance_snapshots[0].lives.iter().find(|l| l.card_id ==
+               wave).score` (live_success_no_blade_heart_or_two_excess_hearts_
+               scores_four_test.rs:66-71), and total_score sums every live plus
+               the allocation, so it can never be the printed 4. */
+            if (s->lives[k] == wave) { found = 1; score = s->live_score_detail[k]; }
         }
     }
     CHECK(found, "a performance snapshot for the live card exists");
@@ -2620,7 +2746,12 @@ static void dia_scenario(TestGame *tg, int *out_pending)
     test_give_energy(tg, 15);
 
     set_live_at_set_phase(tg, GENERIC_LIVE);
-    test_advance_to_phase(tg, RB_PHASE_PERFORMANCE_SECOND);
+    /* Same driver note as daisuki_scenario above: PERFORMANCE_SECOND is never
+     * stored, so the legacy walk drained the discard prompt before the
+     * assertion. Rust (no_live_card_revealed_discard_all_and_re_yell_test.rs)
+     * reaches FirstAttackerPerformance and passes once. */
+    test_advance_to_phase_strict(tg, RB_PHASE_PERFORMANCE);
+    test_pass(tg);
     drain_auto(tg);
     *out_pending = pending(tg);
 }

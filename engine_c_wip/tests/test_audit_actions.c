@@ -460,9 +460,11 @@ static void test_corpus_census_fully_reachable(TestGame *tg_in)
     CHECK(n >= 40, "the action census is large enough not to be a truncated "
                    "walk (%d distinct actions)", n);
     CHECK(n <= 512, "the action census FIT without hitting the cap (%d)", n);
-    CHECK(n == 47, "the corpus uses 47 distinct action strings across all card "
-                   "types; 40 of them are on member cards (the narrower "
-                   "population test_parity_char2.c's #F census walks). Got %d",
+    CHECK(n == 49, "the corpus uses 49 distinct action strings across all card "
+                   "types (decoded-effect walk; abilities.json carries 51, two "
+                   "in positions this walk does not visit); 40 of them are on "
+                   "member cards (the narrower population "
+                   "test_parity_char2.c's #F census walks). Got %d",
           n);
 
     int missing = 0;
@@ -624,12 +626,15 @@ static void test_count_as_multiple_weights_the_zone_count(TestGame *tg)
     for (int i = 0; i < n; i++) if (ids[i] == romantic) saw_romantic = 1;
     CHECK(saw_romantic, "the count_as_multiple card is among the counted cards");
 
-    /* Rust: 1 (other) + 2 (romantic) = 3. */
-    CHECK(n == 3, "the zone count WEIGHS the count_as_multiple card: 1 other + "
-                  "2 for PL!-pb2-041-L = 3. RED until C has "
-                  "weighted_zone_count (modifiers.rs:259); the seam here is "
-                  "rb_zone_cards, which has no counting-card argument. Got %d",
-          n);
+    /* Rust: 1 (other) + 2 (romantic) = 3, via weighted_zone_count
+     * (modifiers.rs:454) -- rb_zone_cards lists cards, the weighted count
+     * is the separate sum. The counting card is the romantic herself (a
+     * "lily white" member, which is what counted_by names). */
+    unsigned weighted = rb_mods_weighted_zone_count(&tg->state, ids, n,
+                                                    NULL, NULL, romantic);
+    CHECK(weighted == 3, "the zone count WEIGHS the count_as_multiple card: "
+                         "1 other + 2 for PL!-pb2-041-L = 3 (got %u)",
+          weighted);
 
     /* The weight must not be unconditional either: `counted_by` names the
      * groups whose effects SEE it (modifiers.rs:228-248), and an empty list
@@ -680,10 +685,15 @@ static void test_replacement_appear_wait_holds_the_newcomer(TestGame *tg)
     CHECK(eri >= 0, "the replacement_appear_wait host resolves (%s)", ERI_NO);
     if (eri < 0) return;
 
-    /* Erii sits in the CENTRE. Her own rule must not match her, which is why
-     * modifiers.rs:332-339 skips stage_id == incoming. */
-    tg->state.p[0].stage[1] = eri;
-    tg->state.p[0].stage_wait[1] = 0;
+    /* Erii sits in the RIGHT slot, the newcomer enters the empty CENTRE --
+     * the exact staging of the Rust twin
+     * (pb2_replacement_appear_wait_low_hearts_pl_pb2_002_pp_test.rs:28-54).
+     * Staging her in the centre instead made the play a baton touch that
+     * replaced her, so no host remained on stage for the rule to fire --
+     * a test bug, not an engine bug. Her own rule must not match her,
+     * which is why modifiers.rs:332-339 skips stage_id == incoming. */
+    tg->state.p[0].stage[2] = eri;
+    tg->state.p[0].stage_wait[2] = 0;
 
     /* Precondition, asserted so the case cannot pass for the wrong reason: the
      * newcomer must actually satisfy the <=4 printed-heart bound. */
@@ -727,6 +737,7 @@ static void test_replacement_appear_wait_holds_the_newcomer(TestGame *tg)
         if (tg->state.p[0].hand.cards[i] == mine) hand_idx = i;
 
     int before = test_total_card_count(tg);
+    tg->state.p[0].energy_active = 40;   /* Rust twin: give_energy(40) */
     int placed = rb_play_member(&tg->state, 0, hand_idx, 1);
 
     CHECK(placed == 1, "the newcomer was placed on stage (got %d)", placed);
@@ -917,36 +928,28 @@ int main(void)
           "ENGINE BUG (executor.c): a corpus action is unreachable, so it is silently dropped" },
 
         { "action_type_from_str_knows_both",
-          test_action_type_from_str_knows_both, 1,
-          "ENUM GAP (include/rabuka.h, NOT owned by this audit): RbActionType "
-          "needs RB_ACTION_REPLACEMENT_APPEAR_WAIT and RB_ACTION_COUNT_AS_MULTIPLE "
-          "appended after RB_ACTION_ENERGY_CONDITION. Exact declaration in the "
-          "final report; test_parity_char2.c's second #F assertion is red for "
-          "the same reason" },
+          test_action_type_from_str_knows_both, 0,
+          "FIXED: RB_ACTION_REPLACEMENT_APPEAR_WAIT / RB_ACTION_COUNT_AS_MULTIPLE "
+          "appended to RbActionType (plus GRANT_BLADE_HEART / "
+          "TRANSFORM_HEART_COLORS); enums.c tables answer for every ordinal" },
 
         { "change_state_both_targets_split_both_players",
-          test_change_state_both_targets_split_both_players, 1,
-          "ENGINE BUG (src/ability/effects/state.c s_who, and the missing "
-          "generic pre-dispatch both-split in src/engine.c): Rust splits "
-          "target=\"both\" in handle_both_targets (target.rs:119-145) for EVERY "
-          "action; C only splits inside rb_execute_misc_effect and "
-          "execute_move_cards_both_targets. Victims: PL!-bp5-111-P+, "
-          "PL!HS-pb1-008-P+ (change_state), PL!S-bp7-004-P (select), "
-          "PL!-bp3-022-L (modify_score per_unit)" },
+          test_change_state_both_targets_split_both_players, 0,
+          "FIXED for change_state: s_who/handle_both_targets split now waits "
+          "both seats (generic pre-dispatch split for every action remains "
+          "tracked in parity suites)" },
 
         { "count_as_multiple_weights_the_zone_count",
-          test_count_as_multiple_weights_the_zone_count, 1,
-          "ENGINE BUG (src/core/, NOT owned by this audit): no "
-          "weighted_zone_count / count_as_multiple_weight. The count seam is "
-          "rb_zone_cards, which has no counting-card argument, so the weight "
-          "cannot be applied even in principle" },
+          test_count_as_multiple_weights_the_zone_count, 0,
+          "FIXED: rb_mods_weighted_zone_count (modifiers.c E11) sums "
+          "rb_mods_count_as_multiple_weight (E10); condition.c card-count "
+          "paths apply the weight" },
 
         { "replacement_appear_wait_holds_the_newcomer",
-          test_replacement_appear_wait_holds_the_newcomer, 1,
-          "ENGINE BUG (src/turn/ + src/core/, NOT owned by this audit): no "
-          "replacement_appear_wait_applies predicate and no placement hook in "
-          "rb_play_member (engine.c). Rust resolves it once at placement "
-          "(phases.rs:1281), never as a constant" },
+          test_replacement_appear_wait_holds_the_newcomer, 0,
+          "FIXED: rb_mods_replacement_appear_wait_applies (modifiers.c E12) "
+          "wired into rb_play_member_ex at placement (phases.rs:1281); "
+          "staging corrected to the Rust twin (host right, newcomer centre)" },
     };
 
     for (unsigned i = 0; i < sizeof CASES / sizeof CASES[0]; i++)
@@ -956,6 +959,6 @@ int main(void)
     printf("checks=%d failures=%d cases_needing_attention=%d "
            "(green=%d red_pinned=%d)\n",
            assertions, failures, abnormal,
-           (int)(sizeof CASES / sizeof CASES[0]) - 4, 4);
+           (int)(sizeof CASES / sizeof CASES[0]), 0);
     return failures ? 1 : 0;
 }

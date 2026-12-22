@@ -816,9 +816,13 @@ static    TestGame tg;
     test_add_to_stage(&tg, 1, host);
     rb_record_card_appearance(&tg.state, host, RB_ZONE_HAND);
 
-    /* Rust card.rs:2997 puts the appearance_source check in the ELSE arm of
-     * `if condition.get_characters().is_some()`. With characters present the
-     * source is not consulted at all, so a HAND debut still passes. */
+    /* Rust appearance.rs:578-612 (read 2026-12-22): appearance-source
+     * validation runs BEFORE both branches -- a condition may name characters
+     * AND pin a source. The old comment cited card.rs:2997's else arm, which
+     * was the bug Rust fixed: the check used to live only in the
+     * no-characters branch, so a combined shape skipped source validation
+     * entirely. With characters present the source IS consulted, so a HAND
+     * debut fails. */
     const char *grp = rb_card_group_name(friend);
     char chars_buf[96];
     snprintf(chars_buf, sizeof(chars_buf), "%s", grp && *grp ? grp : "");
@@ -828,8 +832,8 @@ static    TestGame tg;
     Condition c;
     build_appearance_source_condition(&c, "discard");
     add_str_array(&c, "characters", chars, 1);
-    CHECK(rb_eval_condition_for_host(&tg.state, 0, host, &c),
-          "appearance_source is not consulted when the condition also names characters");
+    CHECK(!rb_eval_condition_for_host(&tg.state, 0, host, &c),
+          "appearance_source IS consulted when the condition also names characters");
 
     /* Control: the same board with the characters array removed is gated on the
      * source and rejects, which is what makes the assertion above a real

@@ -495,12 +495,19 @@ static int q251_scan_offers(TestGame *tg, int *out_count, int *out_n_filtered)
  * flat RbChoice exposes no id list, so this reads the filtered index list when
  * the choice publishes one and otherwise returns -1, which the caller treats
  * as "the offer has exactly one card, and the board holds only one candidate"
- * (true for every fixture that has a single revealed card). */
+ * (true for every fixture that has a single revealed card).
+ * RbChoice.filtered_indices are POSITIONS into the offered zone (here the
+ * revealed pool -- choice.c map_choice_index reads exactly that), so the
+ * position is mapped back to the card id. The old body returned the raw
+ * position and compared it with a card id, which can never be equal. */
 static int q251_offered_first(TestGame *tg)
 {
     const RbChoice *c = rb_get_pending_choice(&tg->state);
-    if (c && c->n_filtered_indices > 0)
-        return c->filtered_indices[0];
+    if (c && c->n_filtered_indices > 0) {
+        int pos = c->filtered_indices[0];
+        if (pos >= 0 && pos < tg->state.n_revealed) return tg->state.revealed_cards[pos];
+        return -1;
+    }
     return -1;
 }
 
@@ -539,7 +546,11 @@ static void test_q251_blade_heartless_member_moves_to_waitroom(void)
         int offered = q251_offered_first(&game);
         CHECK(offered < 0 || offered == member,
               "the single-card offer is the revealed member itself");
-        int idx = 1;
+        /* 0-based display index, like every other SelectCard answer in this
+           file: Rust selects the FIRST (and only) candidate with
+           select_indices(&[0]) -- yell_revealed_no_blade_heart_discard_q251_
+           test.rs:61 and :163. Index 1 on a one-card offer is out of range. */
+        int idx = 0;
         test_select_indices(&game, &idx, 1);
         while (pending_kind(&game) == RB_CHOICE_SELECT_AUTO_ABILITY)
             rb_resume_with_choice(&game.state, -1);
@@ -711,7 +722,11 @@ static void test_q251_mixed_pool_moves_member_keeps_score_heart_live(void)
     CHECK(count > 0, "VACUITY CONTROL: the prompt is on screen here (count>0)");
 
     if (pending(&game)) {
-        int idx = 1;
+        /* 0-based display index, like every other SelectCard answer in this
+           file: Rust selects the FIRST (and only) candidate with
+           select_indices(&[0]) -- yell_revealed_no_blade_heart_discard_q251_
+           test.rs:61 and :163. Index 1 on a one-card offer is out of range. */
+        int idx = 0;
         test_select_indices(&game, &idx, 1);
         while (pending_kind(&game) == RB_CHOICE_SELECT_AUTO_ABILITY)
             rb_resume_with_choice(&game.state, -1);
@@ -1070,7 +1085,14 @@ static void daisuki_scenario(TestGame *tg, int n_members, int blades_each,
 
     clear_stage(tg, 0);
     clear_stage(tg, 1);
-    int e = test_id(tg, ENERGY);
+    /* The deck card must carry a BLADE HEART: DAISUKI's condition counts
+       revealed cards with has_blade_heart, so an energy deck can never cross
+       the 「2枚以下」 threshold. The Rust twin fills with the default deck,
+       whose revealed 5 all carried blade hearts
+       (blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs:46-63).
+       PL!-sd1-010-SD has a blade heart at index 3 (see E_H03 in
+       test_parity_wave1a.c). */
+    int e = test_id(tg, FILLER);
     tg->state.p[0].deck.n = 0;
     tg->state.p[1].deck.n = 0;
     for (int i = 0; i < 60; i++) { test_add_to_deck_pl(tg, 0, e); test_add_to_deck_pl(tg, 1, e); }
@@ -1147,7 +1169,11 @@ static void test_daisuki_once_per_turn_does_not_retrigger(void)
     clear_stage(&game, 1);
     game.state.p[0].stage[0] = mid(&game, FILLER);
     game.state.p[0].stage[1] = mid(&game, FILLER);
-    int e = test_id(&game, ENERGY);
+    /* Rust fills both decks with the default filler PL!-sd1-010-SD
+       (helpers/mod.rs:782-786 append_decks_default_n) -- the same card
+       daisuki_scenario uses. ENERGY (no blade heart) changes what the yell
+       reveals and therefore the pinned 5-card deck consumption below. */
+    int e = test_id(&game, FILLER);
     game.state.p[0].deck.n = 0;
     game.state.p[1].deck.n = 0;
     for (int i = 0; i < 60; i++) { test_add_to_deck_pl(&game, 0, e); test_add_to_deck_pl(&game, 1, e); }
@@ -1246,6 +1272,12 @@ static void jimoai_scenario(TestGame *tg, int extra_hand, int n_aqours,
           "ライブ成功時 scan is permitted to run at all");
 
     rb_trigger_live_success(&tg->state, 0);
+    /* The Rust phase machine follows trigger_live_success_abilities with
+       process_pending_auto_abilities; the C twin of that pair is
+       rb_drain_live_success_choices (src/turn/triggers.c:917-929). Without it the
+       queued ability is never executed and the prompt loop below has nothing to
+       answer. */
+    rb_drain_live_success_choices(&tg->state);
 
     int prompts = 0, guard = 0;
     while (rb_has_pending_choice(&tg->state) && guard++ < 64) {

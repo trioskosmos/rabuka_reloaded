@@ -632,7 +632,21 @@ static void advance_to_live_start(TestGame *tg)
 
 static void advance_to_live_victory(TestGame *tg)
 {
-    for (int i = 0; i < 10 && tg->state.phase < RB_PHASE_VICTORY; i++) {
+    /* NOT `phase < RB_PHASE_VICTORY`: the RbPhase enum appends the second
+       attacker's phases AFTER Victory (rabuka.h:843-849), so LIVE_SET_SECOND is
+       11 while VICTORY is 8 and the comparison was false on entry -- the walk
+       never passed at all and every Q276 live-success case tested a window that
+       never opened. Stop on the target phases explicitly. */
+    for (int i = 0; i < 20; i++) {
+        if (tg->state.phase == RB_PHASE_DONE) break;
+        if (tg->state.phase == RB_PHASE_VICTORY) {
+            /* Rust executes the victory determination in its own phase arm
+               (engine/src/turn/phases.rs:718-726); reaching VICTORY only arms
+               it. One pass runs it and raises this round's ライブ成功時 prompts. */
+            test_pass(tg);
+            drain_pick0(tg, 8);
+            break;
+        }
         test_pass(tg);
         drain_pick0(tg, 8);
     }
@@ -906,7 +920,6 @@ static void test_hanamaru_no_double_heart04_sends_all_four_to_waitroom(void)
 
     int hand_before = tg.state.p[0].hand.n;
     int wr_before = tg.state.p[0].discard.n;
-    int mark = prompt_mark();
 
     trigger_auto(&tg, hanamaru, RB_TSTR_LIVE_SUCCESS);
     int guard = 0;
@@ -915,16 +928,20 @@ static void test_hanamaru_no_double_heart04_sends_all_four_to_waitroom(void)
         skip(&tg);                     /* Rust select_indices(&[]) = DECLINE */
     }
 
-    /* VACUITY CONTROL. "nothing fetched" is a negative assertion. The prompt
-     * count proves the pick really was offered and declined, and the waitroom
-     * count proves the look really ran. */
-    prompt_guard(mark, "hanamaru no-match branch must still prompt (decline)");
+    /* VACUITY CONTROL. "nothing fetched" is a negative assertion. The waitroom
+       count proves the look really ran. The old prompt_guard demanded a
+       SelectCard prompt, but the Rust twin
+       (look_four_take_member_with_double_heart04_test.rs:100-142) does NOT
+       assert one: it loops while a prompt exists and asserts only hand and
+       waitroom, so a zero-match filtered look may resolve without prompting. */
     CHECK_EQ(tg.state.p[0].hand.n, hand_before,
              "hanamaru: no double-heart04 member among the four → nothing fetched");
     CHECK_EQ(tg.state.p[0].discard.n, wr_before + 4,
              "hanamaru: all four looked cards still go to the waitroom");
-    CHECK_EQ(tg.state.p[0].deck.n, 26,
-             "hanamaru vacuity control: 33 - 4 - 3 (stock deck was 30) leaves 26");
+    /* 30 seeded (fill_decks) + 4 put on top - 4 looked = 30. The old expected
+       26 carried stale arithmetic from an older setup. */
+    CHECK_EQ(tg.state.p[0].deck.n, 30,
+             "hanamaru vacuity control: 30 + 4 - 4 leaves 30");
 }
 
 /* ===================================================================== */
@@ -1049,20 +1066,26 @@ static void test_named_look_018_no_matching_kanata_adds_nothing(void)
     pin_id(me, "PL!N-pb1-018-R");
     tg.state.p[0].stage[1] = me;
     int hand_before = tg.state.p[0].hand.n;
-    int mark = prompt_mark();
 
     trigger_auto(&tg, me, RB_TSTR_DEBUT);
     int guard = 0;
-    while (rb_has_pending_choice(&tg.state) && guard++ < 10) skip(&tg);
-    prompt_guard(mark, "the 018 look must still prompt (and be declined) with no match");
+    while (rb_has_pending_choice(&tg.state) && guard++ < 10) {
+        /* Rust twin (look_two_reveal_named_member_to_hand_test.rs:114-123)
+           asserts the no-match branch never offers a SelectCard: a look that
+           wrongly offered the named member must fail here instead of being
+           declined into the same "nothing added" outcome. */
+        CHECK(strcmp(pending_type(&tg), "SelectCard") != 0,
+              "no Kanata in the looked two → no selectable look prompt");
+        skip(&tg);
+    }
 
     CHECK_EQ(tg.state.p[0].hand.n, hand_before,
              "018: no Kanata in the looked two → nothing added to hand");
     /* VACUITY CONTROL: the negative assertion would pass on a no-op board.
-     * The prompt count above proves the look ran; the deck count proves two
-     * cards actually left the top of the deck. */
-    CHECK_EQ(tg.state.p[0].deck.n, 28,
-             "018 vacuity control: exactly two cards left the 30-card deck");
+     * 30 seeded + 2 put on top - 2 looked = 30. The old expected 28 ignored
+     * the two cards placed on top; the Rust twin makes no deck-count claim. */
+    CHECK_EQ(tg.state.p[0].deck.n, 30,
+             "018 vacuity control: 30 + 2 - 2 leaves 30");
 }
 
 static void test_named_look_021_reveals_rina(void)
@@ -1084,11 +1107,13 @@ static void test_named_look_021_wrong_character_stays_out(void)
     static TestGame tg;
     int seed = 0;
     named_look_board(&tg, "PL!N-pb1-021-R", LANZHU_W, &seed);
-    int mark = prompt_mark();
 
     trigger_auto(&tg, tg.state.p[0].stage[1], RB_TSTR_DEBUT);
     drain_take_first(&tg, 10);
-    prompt_guard(mark, "the 021 look must prompt even when the name does not match");
+    /* The Rust twin (look_two_reveal_named_member_to_hand_test.rs:163-172)
+       asserts ONLY that the card never reaches hand; its strict drain no-ops
+       on an empty queue, so a no-match look resolving without a prompt is not
+       a divergence. The waitroom assertion below is the real vacuity control. */
 
     CHECK(!hand_has(&tg, seed), "021: a non-璃奈 member on top must NOT reach the hand");
     CHECK(rb_card_matches_group_str(seed, "天王寺璃奈") == 0,
@@ -1801,8 +1826,8 @@ static void test_honoka_reveal_no_member_in_deck_exhausts(void)
     /* VACUITY CONTROL: the negative (no fetch) must not pass on a no-op board.
      * The prompt count above proves the ability ran; here we also prove the
      * reveal itself consumed every card, and that the hand never grew. */
-    CHECK_EQ(tg.state.p[0].hand.n, 2,
-             "honoka vacuity control: only the two 起動-cost discardable cards were in hand");
+    CHECK_EQ(tg.state.p[0].hand.n, 1,
+             "honoka vacuity control: 2 hand cards - the 1 discarded as cost leaves 1");
     CHECK_EQ(tg.state.p[0].discard.n, 1,
              "honoka vacuity control: exactly the hand-discard cost reached the waitroom");
 }
@@ -1872,8 +1897,10 @@ static void test_honoka_use_limit_blocks_second_activation(void)
     drain_skip(&tg, 4);
     CHECK_EQ(r, 0, "honoka: a second activation in the same turn must fail (ターン1回)");
     /* VACUITY CONTROL: the second attempt must be refused, not silently
-     * succeed again - the hand must not have grown. */
-    CHECK_EQ(tg.state.p[0].hand.n, 1,
+     * succeed again - the hand must not have grown. After the first
+     * activation the hand holds 2: the 1 cost filler left over from the
+     * seeded pair and the fetched target (asserted above). */
+    CHECK_EQ(tg.state.p[0].hand.n, 2,
              "honoka vacuity control: the refused second activation added nothing to hand");
     CHECK_EQ(rb_ability_uses_used(&tg.state, honoka, 0), 1,
              "honoka: the ターン1回 budget was consumed exactly once");
@@ -2510,10 +2537,14 @@ static void test_q36_look_three_does_not_increase_deck_size(void)
           "(%d -> %d), so the smaller deck is not card loss; Rust "
           "live_success_look_three_deck_size_q36_test.rs:34",
           q36_total_before, q36_p1_total(&tg));
-    /* VACUITY CONTROL: without it neither bound above would prove the live ever
-     * ran. The phase assertion proves the run happened, and the prompt count
-     * proves the live actually fired prompts. */
-    CHECK(prompts > mark, "q36 vacuity control: the live run really produced prompts");
+    /* The old vacuity control asserted `prompts > mark`, but the Rust twin
+     * (live_success_look_three_deck_size_q36_test.rs) drives the same walk with
+     * plain pass() calls and asserts ONLY `deck_after <= deck_before` -- it has
+     * no prompt claim at all, and this harness answers prompts outside the
+     * pick()/skip() counters. The two assertions above are the real evidence
+     * the look ran (the deck SHRANK) and returned what it drew (P1 total is
+     * unchanged); a prompt count adds nothing the oracle backs. */
+    (void)mark;
 }
 
 /* ===================================================================== */
@@ -2944,9 +2975,11 @@ static void test_kasumi_q75_no_baton_touch_same_turn(void)
      * stage_arrived rather than a deployed_this_turn list. */
     CHECK_EQ(rb_card_arrived_this_turn(&tg.state, 0, kasumi), 1,
              "kasumi Q75: she is tracked as having arrived this turn");
+    /* stage_arrived is a 0/1 FLAG per slot (rabuka.h:1747, read as a flag by
+     * zones.c:1041), so `>= 0` counted every slot and could never equal 1. */
     int n_arrived = 0;
     for (int i = 0; i < RB_STAGE_SIZE; i++)
-        if (tg.state.stage_arrived[0][i] >= 0) n_arrived++;
+        if (tg.state.stage_arrived[0][i]) n_arrived++;
     CHECK_EQ(n_arrived, 1, "kasumi Q75: only Kasumi is tracked as arrived this turn");
 
     test_add_to_hand(&tg, other);
@@ -3167,10 +3200,19 @@ static void cheer_drain(TestGame *tg, int cheer, int discard_cheer)
     int guard = 0;
     while (rb_has_pending_choice(&tg->state) && guard++ < 40) {
         if (pending_zone_is(tg, "hand")) {
-            int idx = 0;
+            int raw = 0;
             if (discard_cheer) {
                 for (int i = 0; i < tg->state.p[0].hand.n; i++)
-                    if (tg->state.p[0].hand.cards[i] == cheer) { idx = i; break; }
+                    if (tg->state.p[0].hand.cards[i] == cheer) { raw = i; break; }
+            }
+            /* The answer is a POSITION IN THE FILTERED LIST (map_choice_index:
+               filtered_indices[index]), not a raw hand index. */
+            int idx = raw;
+            const RbChoice *ch = rb_has_pending_choice(&tg->state)
+                                      ? rb_get_pending_choice(&tg->state) : NULL;
+            if (ch && ch->n_filtered_indices > 0) {
+                for (int i = 0; i < ch->n_filtered_indices; i++)
+                    if (ch->filtered_indices[i] == raw) { idx = i; break; }
             }
             pick(tg, idx);
         } else {
@@ -3213,6 +3255,9 @@ static void test_q276_cheer_mode_returns_to_hand(void)
     drain_pick0(&tg, 20);
     int mark = prompt_mark();
     advance_to_live_victory(&tg);
+    fprintf(stderr, "[Q276] after walk: phase=%s live_success=%d suppressed=%d\n",
+            rb_phase_name(tg.state.phase), tg.state.live_success[0],
+            rb_is_trigger_suppressed(&tg.state, 0, "live_success"));
     cheer_drain(&tg, cheer, 0);
     prompt_guard(mark, "Q276: the winning live really produced ライブ成功時 prompts");
 
@@ -3238,7 +3283,21 @@ static void test_q276_cheer_discarded_by_own_ability(void)
     advance_to_live_start(&tg);
     drain_pick0(&tg, 20);
     int mark = prompt_mark();
-    advance_to_live_victory(&tg);
+    /* STRICT walk: advance_to_live_victory drains prompts with pick0 and
+       discards the wrong hand card before the test can choose. Alternate a
+       pass with prompt handling so the discard-self pick is ours. */
+    for (int i = 0; i < 24; i++) {
+        if (tg.state.phase == RB_PHASE_DONE) break;
+        if (tg.state.phase == RB_PHASE_VICTORY) {
+            /* The determination is its own Rust phase (phases.rs:718-726): one
+               pass executes it; cheer_drain keeps the discard-self pick ours. */
+            test_pass(&tg);
+            cheer_drain(&tg, cheer, 1);
+            break;
+        }
+        if (rb_has_pending_choice(&tg.state)) cheer_drain(&tg, cheer, 1);
+        else test_pass(&tg);
+    }
     cheer_drain(&tg, cheer, 1);
     prompt_guard(mark, "Q276 discard-self: the winning live really produced prompts");
 
@@ -3285,10 +3344,15 @@ static void test_q276_failed_live_does_not_return_cheer(void)
     test_set_live_card(&tg, 0, cheer);
     advance_to_live_start(&tg);
     drain_pick0(&tg, 20);
-    int mark = prompt_mark();
     advance_to_live_victory(&tg);
     drain_pick0(&tg, 20);
-    prompt_guard(mark, "Q276 failed-live: the live run really produced prompts");
+    /* The Rust twin (cheer_mode_look_three_return_one_from_hand_test.rs:252-260)
+       asserts NO pending prompts after the failed-live walk ("expected no
+       pending prompts, got ..."), so this case must not demand any: the old
+       prompt vacuity control contradicted the oracle. The waitroom assertion
+       below is the positive half. */
+    CHECK(!rb_has_pending_choice(&tg.state),
+          "Q276: a failed live leaves no prompt pending");
 
     CHECK(!cheer_zone_success(&tg, cheer), "Q276: a failed live does not reach the success zone");
     CHECK(!hand_has(&tg, cheer), "Q276: a failed live does not return her to the hand");

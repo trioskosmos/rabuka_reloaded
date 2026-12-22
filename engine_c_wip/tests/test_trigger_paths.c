@@ -72,7 +72,7 @@ static int checks;
  * U+6642 = E3 83 A9 E3 82 A4 E3 83 96 E9 96 8B E5 A7 8B E6 99 82, which is what
  * the two macros above now carry. */
 
-/* „Ÿ„Ÿ shared helpers „Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ */
+/* ï¿½ï¿½ï¿½ï¿½ shared helpers ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ */
 
 #define FILLER "PL!-sd1-010-SD"
 
@@ -998,7 +998,7 @@ static void kasumi_turn1_ability_used_only_once_per_turn(void) {
 
     int kasumi = test_id(&game, KASUMI);
     int filler = test_id(&game, FILLER);
-    int niji_live = test_id(&game, "PL!SP-SD2-025-SD2");
+    int niji_live = test_id(&game, "PL!SP-sd2-025-SD2");
     CHECK(kasumi >= 0 && filler >= 0 && niji_live >= 0,
           "Kasumi once-limit: fixtures resolve");
     if (kasumi < 0 || niji_live < 0) return;
@@ -1008,7 +1008,7 @@ static void kasumi_turn1_ability_used_only_once_per_turn(void) {
     test_add_to_hand(&game, filler);
     test_add_to_discard(&game, niji_live);
     expect_card_no(kasumi, KASUMI);
-    expect_card_no(niji_live, "PL!SP-SD2-025-SD2");
+    expect_card_no(niji_live, "PL!SP-sd2-025-SD2");
     expect_trigger(kasumi, TRIG_ACTIVATION, 1);
 
     CHECK(rb_ability_uses_used(&game.state, kasumi, 0) == 0,
@@ -1063,7 +1063,7 @@ static void kasumi_turn1_ability_available_again_next_turn(void) {
 
     int kasumi = test_id(&game, KASUMI);
     int filler = test_id(&game, FILLER);
-    int niji_live = test_id(&game, "PL!SP-SD2-025-SD2");
+    int niji_live = test_id(&game, "PL!SP-sd2-025-SD2");
     if (kasumi < 0 || niji_live < 0) {
         CHECK(0, "Kasumi turn reset: fixtures resolve");
         return;
@@ -1099,7 +1099,7 @@ static    TestGame game;
     int k1 = test_new_id(&game, KASUMI);
     int k2 = test_new_id(&game, KASUMI);
     int filler = test_id(&game, FILLER);
-    int niji1 = test_id(&game, "PL!SP-SD2-025-SD2");
+    int niji1 = test_id(&game, "PL!SP-sd2-025-SD2");
     int niji2 = test_id(&game, "PL!SP-SD2-023-SD2");
     CHECK(k1 >= 0 && k2 >= 0 && k1 != k2, "Kasumi per-instance: two distinct copies");
     if (k1 < 0 || k2 < 0 || niji1 < 0 || niji2 < 0) return;
@@ -1133,7 +1133,7 @@ static    TestGame game;
           "Kasumi per-instance: k2 is still available after k1 used its own activation");
 }
 
-/* „Ÿ„Ÿ runner „Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ„Ÿ */
+/* ï¿½ï¿½ï¿½ï¿½ runner ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ */
 
 int main(void) {
     if (rb_load("src") != 0) {

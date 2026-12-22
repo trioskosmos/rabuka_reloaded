@@ -696,6 +696,20 @@ static void drain_auto(TestGame *tg)
     drain_pick_first(tg, 24);
 }
 
+/* Rust drain_auto_ability_choices (helpers/choices.rs:438-453): answer ONLY
+ * SelectAutoAbility prompts (with an empty answer) and leave every other
+ * prompt standing. drain_auto above answers EVERY prompt, which eats the
+ * SelectCards a test wants to assert on (E3). */
+static void drain_auto_only(TestGame *tg)
+{
+    int guard = 0;
+    while (pending(tg) && guard++ < 24) {
+        const RbChoice *c = rb_get_pending_choice(&tg->state);
+        if (!c || c->kind != RB_CHOICE_SELECT_AUTO_ABILITY) break;
+        rb_resume_with_choice(&tg->state, -1);
+    }
+}
+
 /* CENSUS CONTROL.  test_total_card_count() is a zone-independent count of
  * every card slot of BOTH seats across every zone.  A card that moves between
  * zones must leave this total unchanged; a drop means cards were DESTROYED,
@@ -991,8 +1005,18 @@ static void a_after_auto(TestGame *tg, int waited, int eri)
     deck_append(tg, 0, filler);
     for (int i = 0; i < 11; i++) deck_append(tg, 0, filler);
     set_stage(tg, 0, AREA_CENTER, eri);
-    if (waited)
+    if (waited) {
         rb_mods_set_orientation((RbMods *)&tg->state.mods, eri, "wait");
+        /* Rust's positive fixture records the transition as the change_state
+         * effect does -- turn_state_changes.push((src, eri, Active, Wait))
+         * (pb2_self_wait_or_cost_paid_activates_and_gains_blade_pl_pb2_021_n_
+         * test.rs:107-114). The C evaluator reads the per-card from/to the
+         * effect writes (condition.c eval_state_change <- state.c:538-539), so
+         * a bare orientation write is the NEGATIVE case (Rust :229-260
+         * being_in_wait_without_a_transition_does_not_trigger_it). */
+        tg->state.state_change_from[eri] = 0;  /* active */
+        tg->state.state_change_to[eri]   = 1;  /* wait   */
+    }
     CHECK(fire_trigger(tg, eri, RB_TSTR_AUTO, RB_TSTR_AUTO),
           "A: the %s card carries a %s ability in the compiled record",
           A_ERI, RB_TSTR_AUTO);
@@ -1073,6 +1097,12 @@ static void a3_does_not_fire_for_another_cards_ability(void)
      * engine produces, so the IDENTICAL setup is then driven through the 自動
      * with the STAGED instance and must gain.  Without this control A3 would
      * pass on an engine that never grants a blade at all. */
+    /* The control board must satisfy one branch, as Rust's positive fixtures do:
+       record the active->wait transition for the STAGED twin (Rust
+       pb2_self_wait_or_cost_paid_..._test.rs:107-114 pushes it into
+       turn_state_changes; the C evaluator reads state_change_from/to). */
+    tg.state.state_change_from[other] = 0;
+    tg.state.state_change_to[other]   = 1;
     CHECK(fire_trigger(&tg, other, RB_TSTR_AUTO, RB_TSTR_AUTO),
           "A3 CONTROL: the staged instance has a 自動 in the compiled record");
     drain_auto(&tg);
@@ -2081,10 +2111,17 @@ static void e2_leaves_draw_and_colorless_icons_unchanged(void)
 {
     static TestGame tg;
     fresh(&tg);
-    int filler = mid(&tg, E_FILLER);
+    /* The non-discriminating slots are ENERGY (no blade heart). The Rust twin
+       asserts PER CARD (dazzling_game_test.rs:144-152) and never claims a
+       global purple total; the C's RbLiveSnapshot only carries the aggregate,
+       so with filler extras (PL!-sd1-010-SD has a colored blade heart, also
+       recoloured) the "only the draw card" aggregate would be false even in
+       Rust. Energy extras make the aggregate assertion measure exactly the
+       two cards under test. */
+    int filler = mid(&tg, "LL-E-001-SD");
     int draw   = mid(&tg, E_DRAW);
     int colour = mid(&tg, E_COLORLESS);
-    int extra  = mid(&tg, E_FILLER);
+    int extra  = mid(&tg, "LL-E-001-SD");
     int layout[9] = { filler, draw, colour, extra, extra, extra, extra, extra, extra };
 
     int host = 0, ex = 0;
@@ -2157,17 +2194,17 @@ static void e3_q187_exclude_selected_liella_other_pickable(void)
             rb_card_group_name(liella), rb_card_unit_name(liella),
             rb_card_group_name(third));
 
-    for (int i = 0; i < 5; i++) { test_pass(&tg); drain_auto(&tg); }
+    for (int i = 0; i < 5; i++) { test_pass(&tg); drain_auto_only(&tg); }
     CHECK_EQ(tg.state.phase, RB_PHASE_LIVE_SET,
              "E3: five passes from Main land on the live-card-set window");
     test_set_live_card(&tg, 0, dazzling);
-    drain_auto(&tg);
+    drain_auto_only(&tg);
     /* The prompt control point is taken AFTER the live is set, so it measures
      * only the two sequential-selection prompts the LiveStart owes. */
     int pbase = tal ? tal->prompts : 0;
     test_pass(&tg);
     test_pass(&tg);
-    drain_auto(&tg);
+    drain_auto_only(&tg);
     census_take(&tg);
 
     /* LiveStart fires: 3 sequential actions.
@@ -2176,8 +2213,6 @@ static void e3_q187_exclude_selected_liella_other_pickable(void)
     CHECK(strcmp(test_pending_choice_type(&tg), "SelectCard") == 0,
           "E3: expected a SelectCard stage prompt (got \"%s\")",
           test_pending_choice_type(&tg));
-    CHECK_PROMPTS_GT(pbase, 1,
-                     "E3: the first real selection prompt was offered");
     if (pending(&tg)) {
         const RbChoice *ch = rb_get_pending_choice(&tg.state);
         fprintf(stderr, "        [choice] zone=\"%s\" count=%d n_filtered=%d "
@@ -2188,6 +2223,9 @@ static void e3_q187_exclude_selected_liella_other_pickable(void)
                     card_no_of(ch->filtered_indices[i]));
     }
     pick(&tg, 0);
+    /* the prompt was answered: the counter now proves it was offered */
+    CHECK_PROMPTS_GT(pbase, 1,
+                     "E3: the first real selection prompt was offered");
     /* Action 1: select 1 Liella! member OTHER than the first pick
      * (exclude_selected=true). */
     CHECK(pending(&tg),
@@ -2195,9 +2233,6 @@ static void e3_q187_exclude_selected_liella_other_pickable(void)
     CHECK(strcmp(test_pending_choice_type(&tg), "SelectCard") == 0,
           "E3: expected a SelectCard stage prompt on the second selection "
           "(got \"%s\")", test_pending_choice_type(&tg));
-    CHECK_PROMPTS_GT(pbase, 2,
-                     "E3: a SECOND real prompt was offered (a single-prompt "
-                     "board would make the first CHECK vacuous)");
     if (pending(&tg)) {
         const RbChoice *ch = rb_get_pending_choice(&tg.state);
         fprintf(stderr, "        [choice] 2nd: zone=\"%s\" count=%d "
@@ -2208,6 +2243,9 @@ static void e3_q187_exclude_selected_liella_other_pickable(void)
                     card_no_of(ch->filtered_indices[i]));
     }
     pick(&tg, 0);
+    CHECK_PROMPTS_GT(pbase, 2,
+                     "E3: a SECOND real prompt was offered (a single-prompt "
+                     "board would make the first CHECK vacuous)");
     drain_auto(&tg);
 
     fprintf(stderr, "        [info] E3 blades: kanon=%d liella=%d third=%d\n",

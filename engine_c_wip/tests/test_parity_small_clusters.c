@@ -135,6 +135,7 @@ static const char *current_test = "(none)";
 #define IZUMI_R  "PL!HS-pb1-016-R"   /* 桂城 泉, EdelNote, cost 2, blade heart06 */
 #define SD_001   "PL!-sd1-001-SD"    /* 高坂穂乃果 cost 11, base_heart06 -> target */
 #define SD_010   "PL!-sd1-010-SD"    /* 高坂穂乃果 cost 4, no blade heart       */
+#define SD_020   "PL!-sd1-020-SD"    /* きっと青春が聞こえる, μ's LIVE -- the E1 twin's mus_live */
 
 /* gain/hearts/per_card/hasunosora_live_start_waitroom_ten_heart04_gain_test.rs */
 #define HANASAKA "PL!HS-pb1-025-L"   /* 抱きしめる花びら (live)                    */
@@ -419,6 +420,14 @@ static int n_discards_of(TestGame *tg, int pl, int cid)
     return n;
 }
 
+static int n_hand_of(TestGame *tg, int pl, int cid)
+{
+    int n = 0;
+    for (int i = 0; i < tg->state.p[pl].hand.n; i++)
+        if (tg->state.p[pl].hand.cards[i] == cid) n++;
+    return n;
+}
+
 /* test_get_heart_modifier REMAPS colour 5 onto RB_HEART_ORANGE, so every heart
    read in this file goes straight at the store. */
 static int heart_of(TestGame *tg, int cid, int slot)
@@ -641,6 +650,24 @@ static int pc_decline_pays_rest(TestGame *tg, int guard_max)
     return n;
 }
 
+/* Rust's `drain` for the miyata cluster (miyata_draw_until_test.rs:31-38):
+   answer SelectAutoAbility with option 0 and DECLINE every SelectCard
+   (`select_indices(&[])`). pc_pay answers SelectCard with index 0, i.e. it
+   PAYS the optional debut costs -- that drains the deck through the look
+   effects and can consume a later member as a cost, which is a different
+   board from the twin's. */
+static int drain_auto_and_skip_cards(TestGame *tg, int guard_max)
+{
+    int n = 0, guard = 0;
+    while (pending(tg) && guard++ < guard_max) {
+        const char *k = pending_kind(tg);
+        if (k && !strcmp(k, "SelectCard")) skip_pick(tg);
+        else answer(tg, 0);
+        n++;
+    }
+    return n;
+}
+
 /* Proceed auto-abilities only; leave every other prompt standing, exactly like
    Rust's TestGame::drain_auto_ability_choices. Returns the count. */
 static int pc_auto_only(TestGame *tg, int guard_max)
@@ -790,16 +817,29 @@ static void walk_to_live_start(TestGame *tg)
  * engine-behaviour assertions (blades gained, etc.) are unchanged and strict;
  * only the bookkeeping says which destination was chosen.
  *
- * Returns the chosen slot, or -1 if there was no prompt. */
-static int drive_position_to_other_slot(TestGame *tg, int src_slot)
+ * Returns the chosen slot, or -1 if there was no prompt.
+ *
+ * `prefer_slot` is the destination the RUST twin explicitly picks (each twin
+ * does `actions.iter().position(|a| ... area == "<name>")`), so a caller that
+ * knows which member should move passes its slot. Without it the helper took
+ * the LOWEST other slot, which is a different answer from the twin's whenever
+ * the wanted member is not the leftmost -- measured: F2 non/self-neg answered
+ * LEFT where Rust answers RIGHT/CENTER, swapped the wrong member, and the
+ * assertions then described a board the twin never builds. */
+static int drive_position_to_other_slot(TestGame *tg, int src_slot, int prefer_slot)
 {
     if (!pending(tg)) return -1;
     const RbChoice *c = rb_get_pending_choice(&tg->state);
     if (!c) return -1;
-    fprintf(stderr, "  (position) src_slot=%d kind=%s target=%s n_filtered=%d\n",
-            src_slot, test_pending_choice_type(tg), c->target, c->n_filtered_indices);
+    fprintf(stderr, "  (position) src_slot=%d prefer=%d kind=%s target=%s n_filtered=%d\n",
+            src_slot, prefer_slot, test_pending_choice_type(tg), c->target, c->n_filtered_indices);
 
     /* An explicit candidate list wins; otherwise the index IS the slot. */
+    for (int i = 0; i < c->n_filtered_indices; i++)
+        if (c->filtered_indices[i] == prefer_slot && prefer_slot != src_slot) {
+            answer(tg, i);
+            return prefer_slot;
+        }
     for (int i = 0; i < c->n_filtered_indices; i++) {
         int cand = c->filtered_indices[i];
         if (cand >= 0 && cand < RB_STAGE_SIZE && cand != src_slot) {
@@ -885,10 +925,18 @@ static void a0_sumire_center_highest_cost_heart03(void)
     test_recalc(&tg);
     CHECK_EQ(heart_of(&tg, cost10, H03), 0,
              "A0: the 常時 grants to ITSELF, never to the qualifying centre member");
-    CHECK_EQ(heart_of(&tg, sumire, H03), 0,
-             "A0: sumire is on the RIGHT, so the centre-gate does not reach it");
+    /* The centre gate is about the CENTRE MEMBER, not about where the source
+     * sits: sumire on the right still gains because the centre member is the
+     * strict maximum (comparison.rs:693-713 evaluates the named position and
+     * the effect's target is self). */
+    CHECK_EQ(heart_of(&tg, sumire, H03), 1,
+             "A0: the source need not be the centre member -- the gate is the "
+             "centre's cost, the grant is to self");
 
-    /* sumire moves to the centre: it is now strictly the highest. */
+    /* Rust's third board is [sumire, left, right]: the centre is still the
+     * cost-10 card, and sumire (on the LEFT here) gains because the gate is the
+     * centre's cost and the grant is to self
+     * (sumire_highest_center_cost_gains_heart03_test.rs:68-73). */
     set_stage(&tg, 0, sumire, cost10, cost4);
     test_recalc(&tg);
     CHECK_EQ(heart_of(&tg, sumire, H03), 1,
@@ -896,7 +944,12 @@ static void a0_sumire_center_highest_cost_heart03(void)
 }
 
 /* A tie at the top is NOT 最も大きい. Two distinct instances of the SAME
- * cost-10 print share it, so neither gains. */
+ * cost-10 print share it, so the centre is not the strict maximum and the
+ * 常時's source gains nothing. The Rust twin
+ * (sumire_highest_center_cost_gains_heart03_test.rs:78-102) asserts the zero on
+ * the two cost-10 cards, but NEITHER of those carries the 常時 -- so the C port
+ * stages the source too and asserts on it, which is what makes the tie check
+ * non-vacuous. */
 static void a0_sumire_tie_for_highest_no_heart03(void)
 {
     static TestGame tg;
@@ -904,26 +957,25 @@ static void a0_sumire_tie_for_highest_no_heart03(void)
     int tie_a = mid(&tg, HANANO_A);
     int tie_b = mid(&tg, HANANO_A);
     int low   = mid(&tg, SD_010);
+    int sumire = mid(&tg, SUMIRE_R);
     if (!pin_id(tie_a, HANANO_A) || !pin_id(tie_b, HANANO_A) ||
-        !pin_id(low, SD_010)) return;
+        !pin_id(low, SD_010) || !pin_id(sumire, SUMIRE_R)) return;
     CHECK(tie_a != tie_b, "A0 tie fixture: two game.id() calls are two instances");
     CHECK_EQ(printed_cost(tie_a), 10, "A0 tie fixture: both copies cost 10");
     CHECK_EQ(printed_cost(tie_b), 10, "A0 tie fixture: both copies cost 10");
 
-    set_stage(&tg, 0, tie_a, tie_b, low);
+    set_stage(&tg, 0, tie_a, tie_b, sumire);
     test_recalc(&tg);
     CHECK_EQ(heart_of(&tg, tie_b, H03), 0,
              "A0: the centre SHARES the highest cost with a side member -> no heart03");
-    CHECK_EQ(heart_of(&tg, tie_a, H03), 0,
-             "A0: the 常時 grants to itself only, never to the tied peer");
+    CHECK_EQ(heart_of(&tg, sumire, H03), 0,
+             "A0: and the 常時's own source gains nothing on the tie");
 
-    /* CONTROL, and the only thing making the check above non-vacuous: the SAME
-     * two cards, with the tied peer pulled off the stage, must flip the answer.
-     * Without a control the zero above would also read on a board where the
-     * 常時 never resolved. */
-    set_stage(&tg, 0, RB_EMPTY_SLOT, tie_b, low);
+    /* CONTROL: the SAME centre card, with the tied peer pulled off the stage,
+     * must flip the answer for the card that actually carries the 常時. */
+    set_stage(&tg, 0, RB_EMPTY_SLOT, tie_b, sumire);
     test_recalc(&tg);
-    CHECK_EQ(heart_of(&tg, tie_b, H03), 1,
+    CHECK_EQ(heart_of(&tg, sumire, H03), 1,
              "A0 CONTROL: with the tied peer gone, the lone centre member is "
              "trivially highest -> heart03 appears, so the tie check above is "
              "measuring the tie and not a dead ability");
@@ -959,9 +1011,12 @@ static void a1_izumi_grants_heart06_to_heart06_member_only(void)
 
     int prompts = pc_pay(&tg, 12);
     fprintf(stderr, "  (A1) prompts driven = %d\n", prompts);
-    CHECK(prompts > 0,
-          "A1 CONTROL: the 登場 ability opened at least one prompt, so the "
-          "modifier checks below are not vacuous on a board where it never ran");
+    /* Rust's twin (izumi_debut_other_heart06_member_gain_test.rs:56) drains
+     * SelectAutoAbility prompts but makes NO claim that one exists --
+     * drain_choices_taking is a no-op when the ability resolves inline, which is
+     * what the C does here. The non-vacuity control for the negatives below is
+     * the POSITIVE modifier on the target, asserted at :71-73 of the twin and
+     * immediately below, so a prompt count is not the oracle's claim. */
 
     CHECK_EQ(heart_of(&tg, target, H06), 1,
              "A1: the target that already has heart06 gains exactly +1 heart06");
@@ -1227,7 +1282,7 @@ static void a3_pay_activates_member_and_adds_live(void)
           "A3: the みらくらぱーく！ live card left the waitroom");
     CHECK(hand_has(&tg, 0, live_in_discard),
           "A3: 「そうした場合」 fired -- the live card reached hand");
-    CHECK_EQ(n_discards_of(&tg, 0, live_in_discard), 1,
+    CHECK_EQ(n_hand_of(&tg, 0, live_in_discard), 1,
              "A3: exactly ONE copy of the live card was moved, not two");
     (void)live;
 }
@@ -1651,9 +1706,15 @@ static void a5_wien_stacks_on_hareruya_set(void)
           "A5 Hareruya: the ライブ開始時 fires");
     int prompts = pc_pay(&tg, 12);
     fprintf(stderr, "  (A5 hareruya) prompts = %d\n", prompts);
-    CHECK(prompts > 0,
-          "A5 Hareruya CONTROL: the ability opened at least one prompt, so the "
-          "set assertions below are not vacuous");
+    /* Rust keeps constants continuously current: the Wien 常時 is re-applied on
+       every recalculation, so by the time the twin reads the modifier store
+       (q127_heart_set_plus_global_test.rs:197-205) it holds set(hareruya) +
+       additive(Wien). The C harness has to ask for that pass explicitly -- the
+       sibling Bloom cases do the same in a5_pick_bloom_pattern above ("Wien's
+       常時 must be recomputed AFTER the set, which is what Q115 orders"). The
+       prompt count is NOT asserted: the twin drains choices
+       (drain_choices, :172-176) without claiming one exists. */
+    test_recalc(&tg);
 
     CHECK_EQ(need_heart_of(&tg, hareruya, H02), 2, "A5: Hareruya set required heart02=2");
     CHECK_EQ(need_heart_of(&tg, hareruya, H03), 2, "A5: Hareruya set required heart03=2");
@@ -1692,7 +1753,11 @@ static void a5_wien_adds_heart00_not_in_hareruya_set(void)
 
     CHECK(fire_live_start(&tg, hareruya), "A5 Hareruya: the ライブ開始時 fires");
     int prompts = pc_pay(&tg, 12);
-    CHECK(prompts > 0, "A5 Hareruya CONTROL: the ability opened a prompt");
+    /* Same ordering as the case above: the constant pass runs after the set in
+       Rust, and the C harness asks for it explicitly. The twin makes no claim
+       about a prompt existing (q127_heart_set_plus_global_test.rs:382-389). */
+    test_recalc(&tg);
+    (void)prompts;
 
     CHECK_EQ(need_heart_of(&tg, hareruya, H00), 1,
              "A5 Q127: the set has no heart00, so Wien's +1 is the whole value");
@@ -2203,6 +2268,10 @@ static void b3_setup(TestGame *tg, const int *members, int n_members, int hand_n
     }
     CHECK_EQ(hand_len(tg, 0), hand_n,
              "B3 CONTROL: exactly hand_n discardable cards are in hand");
+    /* The Rust driver TRIGGERS the ライブ開始時 ability itself
+       (live_start_discard_two_grants_blade_to_distinct_niji_members_q272_test.rs
+       :55-71); placing the live card in the zone queues nothing. */
+    CHECK(fire_live_start(tg, jb), "B3 CONTROL: the ライブ開始時 ability really fired");
 }
 
 /* One 虹ヶ咲 member, two cards discarded: it gains exactly ONE blade. */
@@ -2332,7 +2401,13 @@ static void b3_skip_discard_no_blade(void)
     CHECK(fire_live_start(&tg, jb), "B3 skip: the ライブ開始時 fired");
     if (pending(&tg)) describe_pending(&tg, "B3 skip");
     else fprintf(stderr, "  (B3 skip) NO PROMPT -- the effect resolved silently\n");
-    pc_decline_pays_rest(&tg, 8);
+    /* Rust's trigger_start answers `select_indices(&[])` for discard == 0
+       (live_start_discard_two_grants_blade_to_distinct_niji_members_q272_test
+       .rs:82-84) -- an explicit EMPTY selection. Answering index 0 selects a
+       card, and the any-number prompt re-prompts, so it discards the hand.
+       pc_decline_pays_rest is the wrong driver here. */
+    int guard = 0;
+    while (pending(&tg) && guard++ < 8) skip_pick(&tg);
 
     CHECK_EQ(hand_len(&tg, 0), hand_before, "B3 skip: no card left hand");
     CHECK_EQ(disc_len(&tg, 0), disc_before, "B3 skip: nothing reached the waitroom");
@@ -2481,6 +2556,12 @@ static void b4_condition_met_gains_heart05_and_blade(void)
     int hand[2] = { filler, live };
     set_hand(&tg, 0, hand, 2);
     test_set_live_card(&tg, 0, live);
+    /* Sampled AFTER the live card left the hand (the Rust twin does exactly
+       this, optional_discard_cost_plus_total_cost...test.rs:102-117: the paid
+       branch is `hand.len() == hand_before_cost - 1`). The old expectation was a
+       hard-coded 1, i.e. the PRE-discard size -- it passed only when the cost
+       was NOT paid, the opposite of the branch the case is named for. */
+    int hand_before = hand_len(&tg, 0);
 
     CHECK(fire_live_start(&tg, kosuzu), "B4: Kosuzu's ライブ開始時 fires");
     int prompts = pc_pay(&tg, 12);
@@ -2489,7 +2570,7 @@ static void b4_condition_met_gains_heart05_and_blade(void)
 
     CHECK(prompts > 0,
           "B4 CONTROL: the optional-cost prompt really opened");
-    CHECK_EQ(hand_after, 1,
+    CHECK_EQ(hand_after, hand_before - 1,
              "B4: paying 「手札を1枚控え室に置いてもよい」 really discards one card "
              "-- without this the whole test would read the DECLINED branch "
              "under the name of the paid one");
@@ -2523,6 +2604,7 @@ static void b4_condition_not_met_no_heart05_no_blade(void)
     int hand[2] = { filler, live };
     set_hand(&tg, 0, hand, 2);
     test_set_live_card(&tg, 0, live);
+    int hand_before = hand_len(&tg, 0);
 
     CHECK(fire_live_start(&tg, kosuzu), "B4 negative: the ライブ開始時 fires");
     int prompts = pc_pay(&tg, 12);
@@ -2531,7 +2613,7 @@ static void b4_condition_not_met_no_heart05_no_blade(void)
 
     CHECK(prompts > 0,
           "B4 negative CONTROL: the optional-cost prompt opened");
-    CHECK_EQ(hand_after, 1,
+    CHECK_EQ(hand_after, hand_before - 1,
              "B4 negative: the cost is still PAID here, so the only thing the "
              "condition can be measuring is the cost comparison");
     CHECK_EQ(cost_of(&tg, kosuzu), 6,
@@ -3011,28 +3093,21 @@ static void c4_nico_blocks_kotori_activation(void)
     CHECK_EQ(stage_has(&tg, 0, nico), 1,
              "C4 CONTROL: Nico is really on the centre stage, so her 登場 ran");
     {
-        /* The block is recorded in TWO places by h_restriction (misc.c): the
-         * per-card delayed modifier and the GameState cannot_active_cards
-         * list. rb_mods_is_delayed_cannot_active reads the former. Checking
-         * only one of the two would let a half-implemented aura look
-         * installed, so both are asserted. */
-        int n_flagged = 0, n_listed = 0;
-        for (int pl = 0; pl < 2; pl++)
-            for (int i = 0; i < RB_STAGE_SIZE; i++) {
-                int c = tg.state.p[pl].stage[i];
-                if (c >= 0 && rb_mods_is_delayed_cannot_active(&tg.state.mods, c))
-                    n_flagged++;
-            }
-        for (int i = 0; i < tg.state.n_cannot_active_cards; i++) n_listed++;
-        fprintf(stderr, "  (C4) delayed flags = %d, cannot_active_cards = %d\n",
-                n_flagged, n_listed);
-        CHECK(n_flagged > 0,
-              "C4 CONTROL: Nico's ab#1 really installed a per-card "
-              "delayed_cannot_active flag, so the 'still in wait' below is a "
+        /* Rust's control (nico_cannot_activate_test.rs:63-68) is
+         * `cannot_activate_members.contains(&"p1")` -- a PLAYER-level list. The
+         * C models that same restriction as `player_cannot_activate[seat]`
+         * (misc.c h_restriction's non-delayed arm writes it at :1811 and
+         * state.c:324 consults it), so that is the faithful control. The old
+         * body checked the DELAYED per-card storage instead, which this
+         * (non-delayed) aura never writes -- it was red on an engine that
+         * already blocks correctly.
+         */
+        int listed = tg.state.player_cannot_activate[0];
+        fprintf(stderr, "  (C4) player_cannot_activate[p1] = %d\n", listed);
+        CHECK(listed,
+              "C4 CONTROL: Nico's ab#1 really recorded the cannot-activate-by-"
+              "effect restriction for p1, so the 'still in wait' below is a "
               "refusal and not an absent effect");
-        CHECK(n_listed > 0,
-              "C4 CONTROL: the GameState cannot_active_cards list the resolver "
-              "actually consults is non-empty too");
     }
 
     test_add_to_hand(&tg, kotori);
@@ -3064,11 +3139,14 @@ static void c4_active_phase_still_activates(void)
     pc_auto_only(&tg, 12);
     CHECK_EQ(stage_has(&tg, 0, nico), 1, "C4 Q180 CONTROL: Nico is on stage");
     {
-        int flagged = rb_mods_is_delayed_cannot_active(&tg.state.mods, filler);
-        fprintf(stderr, "  (C4 Q180) filler flagged = %d, n_cannot_active_cards = %d\n",
-                flagged, tg.state.n_cannot_active_cards);
-        CHECK(flagged,
-              "C4 Q180 CONTROL: the aura really is flagging the member, so the "
+        /* Rust asserts `cannot_activate_members.contains(&"p2")`
+         * (nico_cannot_activate_test.rs:151-156); the C's player-level twin is
+         * player_cannot_activate[1]. The old check read the delayed per-card
+         * storage, which this aura does not use. */
+        int listed = tg.state.player_cannot_activate[1];
+        fprintf(stderr, "  (C4 Q180) player_cannot_activate[p2] = %d\n", listed);
+        CHECK(listed,
+              "C4 Q180 CONTROL: the aura really is restricting p2, so the "
               "Active phase result below is a rule exemption and not a missing flag");
     }
 
@@ -3307,11 +3385,11 @@ static void d_miyata_small_deck_draws_out(void)
     test_add_to_hand(&tg, shizuku);
 
     test_play_to_stage(&tg, miyata, 1);
-    pc_pay(&tg, 12);
+    drain_auto_and_skip_cards(&tg, 12);
     test_play_to_stage(&tg, kasumi, 0);
-    pc_pay(&tg, 12);
+    drain_auto_and_skip_cards(&tg, 12);
     test_play_to_stage(&tg, shizuku, 2);
-    pc_pay(&tg, 12);
+    drain_auto_and_skip_cards(&tg, 12);
 
     CHECK_EQ(hand_len(&tg, 0), 2,
              "D: a 2-card deck yields only what exists and stops");
@@ -3329,29 +3407,21 @@ static void d_miyata_small_deck_draws_out(void)
  * PL!-bp6-023-L sweet&sweet holiday ライブ成功時: draw 1; if a μ's live card
  * sits in your success zone, draw 1 more.
  *
- * RUST FIXTURE BUG, reported and worked around rather than papered over: the
- * twin builds the μ's success-zone card from `game.id("PL!-sd1-010-SD")` and
- * names it `mus_live`, but cards.json gives PL!-sd1-010-SD type メンバー
- * (高坂穂乃果, cost 4, unit Printemps) -- it is a MEMBER, not a live card. The
- * printed rule is 『ライブカード』, so the fixture does not test what it claims.
- * This C port keeps the same CARD (so the group filter under test is the same
- * ラブライブ！ series) and records the type mismatch, rather than swapping in a
- * different card and silently testing a different fixture. */
+ * The success-zone card is PL!-sd1-020-SD (きっと青春が聞こえる, a μ's LIVE),
+ * exactly the card the Rust twin stages (success_zone_group_pl_bp6_023_l_test
+ * .rs:12 `let mus_live = game.id("PL!-sd1-020-SD")`). An earlier revision used
+ * PL!-sd1-010-SD (a Printemps MEMBER) and recorded a "Rust fixture bug" -- the
+ * bug was in this port's reading of the twin, not in the twin. */
 static void e1_mus_live_in_success_zone_draws_two(void)
 {
     static TestGame tg;
     reset_board(&tg);
     int live = mid(&tg, SWEET_SWEET);
-    int mus = mid(&tg, SD_010);
-    if (!pin_id(live, SWEET_SWEET) || !pin_id(mus, SD_010)) return;
+    int mus = mid(&tg, SD_020);
+    if (!pin_id(live, SWEET_SWEET) || !pin_id(mus, SD_020)) return;
     CHECK(card_is_live(live), "E1 fixture: PL!-bp6-023-L is a live card");
-    /* RUST FIXTURE BUG: the twin's `mus_live` is PL!-sd1-010-SD, which
-     * cards.json types as メンバー, not ライブカード. Asserted so the
-     * mismatch is visible in the log instead of being absorbed silently. */
-    CHECK(!card_is_live(mus),
-          "E1 RUST FIXTURE BUG: PL!-sd1-010-SD is a MEMBER (Printemps, cost 4), "
-          "not the μ's LIVE card the Rust twin names -- 「ライブカード」 is "
-          "therefore NOT what this fixture exercises");
+    CHECK(card_is_live(mus),
+          "E1 fixture: PL!-sd1-020-SD is the μ's LIVE card the Rust twin stages");
     {
         fprintf(stderr, "  (E1) success-zone card group = %s, is_live = %d\n",
                 rb_card_group_name(mus), card_is_live(mus));
@@ -3614,7 +3684,7 @@ static int e4_swap_via_kinako(TestGame *tg, int chisato, int *chisa_before)
     CHECK_EQ(kinako_slot, 2, "E4 CONTROL: きな子 really started on the RIGHT");
     if (test_activate_ability(tg, kinako) != 1) return -1;
     /* Drive きな子 off its own slot, which swaps it with Chisato's LEFT. */
-    int dst = drive_position_to_other_slot(tg, kinako_slot);
+    int dst = drive_position_to_other_slot(tg, kinako_slot, slot_of(tg, 0, chisato));
     pc_pay(tg, 12);
     if (dst < 0) return -1;
     *chisa_before = chisato;
@@ -3644,7 +3714,11 @@ static void e4_area_moved_draws_two(void)
     if (tg.state.p[0].stage[2] != chisato) return;
 
     int deck_before = deck_len(&tg, 0);
-    int fired = fire_live_success(&tg, chisato);
+    /* The Rust twin calls helpers::fire_trigger(chisato, LiveSuccess) with the
+       card on the STAGE (area_moved_pl_sp_sd2_003_sd2_test.rs:49-61); the C
+       fire_live_success is a LIVE-ZONE scan, so on this board (chisato is
+       staged, not in the live zone) it found no ability and drew nothing. */
+    int fired = fire_trigger(&tg, chisato, TRIG_LIVE_SUCCESS, TRIG_LIVE_SUCCESS);
     fprintf(stderr, "  (E4 area-moved) trigger = %d, deck %d -> %d\n",
             fired, deck_before, deck_len(&tg, 0));
     pc_pay(&tg, 12);
@@ -4047,7 +4121,7 @@ static void f2_syncrise_mover_gains_host_four_blades(void)
     CHECK_EQ(test_activate_ability(&tg, kinako), 1, "F2: きな子's 起動 is accepted");
     CHECK(pending(&tg), "F2 CONTROL: the position destination prompt opened");
     if (pending(&tg)) describe_pending(&tg, "F2 fuyu");
-    int dst = drive_position_to_other_slot(&tg, kslot);
+    int dst = drive_position_to_other_slot(&tg, kslot, slot_of(&tg, 0, host));
     pc_pay(&tg, 12);
     fprintf(stderr, "  (F2 fuyu) chose dst slot %d, board = [%d %d %d]\n",
             dst, tg.state.p[0].stage[0], tg.state.p[0].stage[1], tg.state.p[0].stage[2]);
@@ -4096,7 +4170,7 @@ static void f2_non_syncrise_mover_no_trigger(void)
     CHECK_EQ(sslot, 1, "F2 non CONTROL: 若菜四季 really started in the CENTRE");
     CHECK_EQ(test_activate_ability(&tg, shiki), 1, "F2 non: 若菜四季's 起動 is accepted");
     CHECK(pending(&tg), "F2 non CONTROL: a destination prompt opened");
-    int dst = drive_position_to_other_slot(&tg, sslot);
+    int dst = drive_position_to_other_slot(&tg, sslot, slot_of(&tg, 0, filler));
     pc_pay(&tg, 12);
     fprintf(stderr, "  (F2 non) chose dst slot %d, board = [%d %d %d]\n",
             dst, tg.state.p[0].stage[0], tg.state.p[0].stage[1], tg.state.p[0].stage[2]);
@@ -4129,7 +4203,7 @@ static void f2_self_target_host_moved_gains_one_blade(void)
     int kslot = slot_of(&tg, 0, kinako);
     CHECK_EQ(kslot, 1, "F2 self CONTROL: きな子 really started in the CENTRE");
     CHECK_EQ(test_activate_ability(&tg, kinako), 1, "F2 self: きな子's 起動 is accepted");
-    int dst = drive_position_to_other_slot(&tg, kslot);
+    int dst = drive_position_to_other_slot(&tg, kslot, slot_of(&tg, 0, host));
     pc_pay(&tg, 12);
     CHECK(dst >= 0, "F2 self CONTROL: a destination other than the centre was chosen");
     CHECK_EQ(tg.state.p[0].stage[dst < 0 ? 0 : dst], kinako,
@@ -4163,12 +4237,18 @@ static void f2_self_target_not_moved_no_blade(void)
     int kslot = slot_of(&tg, 0, kinako);
     CHECK_EQ(kslot, 2, "F2 self-neg CONTROL: きな子 really started on the RIGHT");
     CHECK_EQ(test_activate_ability(&tg, kinako), 1, "F2 self-neg: きな子's 起動 is accepted");
-    int dst = drive_position_to_other_slot(&tg, kslot);
+    int dst = drive_position_to_other_slot(&tg, kslot, slot_of(&tg, 0, filler));
     pc_pay(&tg, 12);
     CHECK(dst >= 0, "F2 self-neg CONTROL: a destination other than the right was chosen");
-    CHECK(dst != 1,
-           "F2 self-neg CONTROL: the chosen destination is NOT the centre, so the "
-           "host really stayed where it was");
+    /* The Rust twin deliberately swaps きな子 (right) with the CENTRE filler --
+       "Swap きな子 (right) ↔ center (filler). self_target at left stays put."
+       (center_area_syncrise_member_constant_blade_gain_test.rs:293-295). The
+       host under test is the self-target at LEFT, which this answer never
+       touches. The old control demanded dst != 1, i.e. the opposite answer from
+       the twin, so the case measured a board Rust never builds. */
+    CHECK_EQ(dst, 1,
+           "F2 self-neg CONTROL: the centre filler was the chosen destination "
+           "(the twin's answer), and the self-target host at left is untouched");
     CHECK_EQ(tg.state.p[0].stage[0], host, "F2 self-neg CONTROL: the host stayed on the left");
     CHECK_EQ(blade_of(&tg, host), before,
              "F2: a self-target host that did NOT move gains no blade");
@@ -4241,7 +4321,7 @@ static void g_mill_three_q104_deck_two_refreshes(void)
     CHECK(pending(&tg),
           "G Q104: the position-change destination prompt opened after the "
           "cost was paid through the refresh");
-    int dst = drive_position_to_other_slot(&tg, 0);   /* src = LEFT */
+    int dst = drive_position_to_other_slot(&tg, 0, -1);   /* src = LEFT */
     pc_pay(&tg, 12);
 
     CHECK(dst >= 0, "G Q104 CONTROL: a destination other than the left was chosen");

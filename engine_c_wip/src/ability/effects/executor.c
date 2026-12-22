@@ -50,6 +50,7 @@ static const ExecutorEntry executor_table[] = {
      * verdict-suppression set is verdict_structural below, exactly as
      * dispatch.rs:30-38 spells it. */
     {"choose_target_player", 1}, {"choose_required_hearts", 0},
+    {"pay_cost_all:discard_all", 0},
     {"perform_yell", 0}, {"repeat_procedure", 1}, {"sequential", 1},
     {"conditional_alternative", 1}, {"look_and_select", 1},
     {"conditional_on_result", 1}, {"conditional_on_optional", 1},
@@ -87,7 +88,12 @@ static const ExecutorEntry executor_table[] = {
      *     GameState::weighted_zone_count (condition/card.rs:2124).
      * Neither consumer exists in C yet; that is tracked by the red tests in
      * tests/test_audit_actions.c, NOT here. */
-    {"replacement_appear_wait", 0}, {"count_as_multiple", 0}
+    {"replacement_appear_wait", 0}, {"count_as_multiple", 0},
+    /* Real executors (dispatch.rs:150-161): grant_blade_heart records the
+     * orange-blade owner marker; transform_heart_colors recolours hearts.
+     * Both were unreachable until RB_ACTION_GRANT_BLADE_HEART /
+     * RB_ACTION_TRANSFORM_HEART_COLORS were appended (enums.rs:189,194). */
+    {"grant_blade_heart", 0}, {"transform_heart_colors", 0}
 };
 
 /* engine/src/ability/effects/executor.rs:10-18 — push_effect_verdict's
@@ -374,6 +380,10 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
                strcmp(action, "choose_required_hearts") == 0 ||
                strcmp(action, "re_yell") == 0 ||
                strcmp(action, "perform_yell") == 0 ||
+               /* Rust dispatch has an arm for PayCostAllDiscard; the C's misc
+                  table handles the exact literal at misc.c:3032 but the
+                  executor never routed it here. */
+               strcmp(action, "pay_cost_all:discard_all") == 0 ||
                strcmp(action, "shuffle") == 0) {
         result = execute_misc(g, actor, effect, host_cid);
     } else if (strcmp(action, "custom") == 0) {
@@ -464,6 +474,10 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
         rb_effect_set_heart_type(g, actor, effect, host_cid);
     } else if (strcmp(action, "specify_heart_color") == 0) {
         rb_effect_specify_heart_color(g, actor, effect, host_cid);
+    } else if (strcmp(action, "grant_blade_heart") == 0) {
+        rb_effect_grant_blade_heart(g, actor, effect, host_cid);
+    } else if (strcmp(action, "transform_heart_colors") == 0) {
+        rb_effect_transform_heart_colors(g, actor, effect, host_cid);
     } else if (strcmp(action, "activate_ability") == 0) {
         result = rb_translated_execute_activate_ability(g, actor, effect, host_cid);
     } else if (strcmp(action, "invalidate_ability") == 0) {

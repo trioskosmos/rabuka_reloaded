@@ -1,6 +1,7 @@
 #include "rabuka.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 int rb_member_area_to_index(const char *area){
     if(!area) return -1;
@@ -303,8 +304,52 @@ int rb_stage_position_change(int stage[RB_STAGE_SIZE], int from_area, int to_are
    source). */
 int rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area){
     if(!P) return -1;
-    return rb_stage_position_change_core(P->stage, P->under_cards, P->stage_wait,
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[STAGE_POS_SWAP] %d<->%d stage=%d/%d under=%d/%d\n",
+                from_area, to_area, P->stage[from_area], P->stage[to_area],
+                P->under_cards[from_area].n, P->under_cards[to_area].n);
+    int r = rb_stage_position_change_core(P->stage, P->under_cards, P->stage_wait,
                                          from_area, to_area);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[STAGE_POS_SWAP] after %d<->%d stage=%d/%d under=%d/%d\n",
+                from_area, to_area, P->stage[from_area], P->stage[to_area],
+                P->under_cards[from_area].n, P->under_cards[to_area].n);
+    return r;
+}
+
+/* Rule 10.4 / 10.5.3-4: recycle a member that was displaced out of an area,
+   together with the cards stacked under it.
+
+   This is the per-pending body of TurnEngine::check_duplicate_members
+   (engine/src/turn/actions/mod.rs:2426-2443):
+       player.waitroom.add_card(member_id);
+       for card_id in under_cards {
+           if card_db.is_energy_card(card_id) { player.energy_deck.add_card(card_id); }
+           else                               { player.waitroom.add_card(card_id); }
+       }
+   In Rust the pending list is `Stage::pending_duplicate_members`, filled only
+   by the TEST-ONLY `Stage::stage_member_for_check_timing` (core/zones.rs:527-542;
+   it has no production caller). The C RbPlayer has no such field, so the caller
+   hands the displaced pair in -- see tests/test_parity_rules.c, which carries
+   the parking list locally and calls this rule. */
+int rb_stage_recycle_displaced_member(GameState *g, int pl, int member_id,
+                                      const int *under_cards, int n_under) {
+    if (!g || pl < 0 || pl > 1 || member_id < 0) return 0;
+    RbPlayer *P = &g->p[pl];
+    rb_waitroom_add(P, member_id);
+    int moved = 1;
+    for (int i = 0; i < n_under; i++) {
+        int cid = under_cards ? under_cards[i] : -1;
+        if (cid < 0) continue;
+        if (rb_card_is_energy(cid)) {
+            if (P->energy_deck.n < RB_MAX_ZONE)
+                P->energy_deck.cards[P->energy_deck.n++] = cid;
+        } else {
+            rb_waitroom_add(P, cid);
+        }
+        moved++;
+    }
+    return moved;
 }
 
 /* Mirror util::stage_first_empty (ability/util.rs:2541-2551). The probe order is
@@ -566,6 +611,8 @@ int rb_energy_can_place_card(const RbPlayer *player, int card_id){
 int rb_energy_add_card(RbPlayer *player, int card_id){
     if(!player) return -1;
     if(player->energy.n >= RB_MAX_ZONE) return -1;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[ACT_MUT] energy_add_card cid=%d active %d->%d\n", card_id, player->energy_active, player->energy_active + 1);
     player->energy.cards[player->energy.n++] = card_id;
     player->energy_active++; /* new energy starts Active (Rule 7.4) */
     return 0;
@@ -593,6 +640,8 @@ int rb_energy_active_count(const RbPlayer *player){
 void rb_energy_set_active_count(RbPlayer *player, int count){
     if(!player) return;
     if(count < 0) count = 0;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[ACT_MUT] set_active_count %d->%d\n", player->energy_active, count);
     player->energy_active = count;
 }
 
@@ -613,6 +662,8 @@ void rb_energy_set_active_count(RbPlayer *player, int count){
  */
 void rb_energy_add_active(RbPlayer *player, int delta){
     if(!player || delta <= 0) return;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[ACT_MUT] add_active delta=%d %d->%d\n", delta, player->energy_active, player->energy_active + delta);
     player->energy_active += delta;
     if(player->energy_active < 0) player->energy_active = 0;
     if(player->energy_active > 255) player->energy_active = 255;
@@ -671,7 +722,10 @@ int rb_live_len(const RbPlayer *player){
 
 void rb_hand_add(RbPlayer *player, int card_id){
     if(!player) return;
-    if(player->hand.n < RB_MAX_HAND) player->hand.cards[player->hand.n++] = card_id;
+    /* Rust Hand is an unbounded SmallVec (zones.rs:890-910); the backing
+       array is RB_MAX_ZONE, so cap there, not at the old invented
+       RB_MAX_HAND (40) -- a 60-card deck can legitimately be held. */
+    if(player->hand.n < RB_MAX_ZONE) player->hand.cards[player->hand.n++] = card_id;
 }
 
 int rb_hand_remove_card(RbPlayer *player, int index){
@@ -693,6 +747,9 @@ int rb_hand_is_empty(const RbPlayer *player){
 /* ── Waitroom helpers (mirror Waitroom; backed by RbPlayer::discard) ── */
 
 void rb_waitroom_add(RbPlayer *player, int card_id){
+    if (getenv("RB_TRACE_CARD") && atoi(getenv("RB_TRACE_CARD")) == card_id)
+        fprintf(stderr, "[TRACE_CARD] waitroom_add cid=%d (waitroom now %d)\n",
+                card_id, player ? player->discard.n : -1);
     if(!player) return;
     if(player->discard.n < RB_MAX_ZONE) player->discard.cards[player->discard.n++] = card_id;
 }
@@ -716,10 +773,19 @@ int rb_waitroom_len(const RbPlayer *player){
 
 void rb_waitroom_remove_card(RbPlayer *player, int card_id){
     if(!player) return;
-    int w = 0;
+    /* ONE card, like Rust's Vec::remove(pos). The old retain-style loop
+       removed EVERY copy of the id, so recovering one card from a batch of
+       duplicate ids emptied them all (measured ren ab#1d: 3 milled copies of
+       one id, 1 recovered, waitroom went 4 -> 1 instead of 4 -> 3). Duplicate
+       ids are legitimate -- the Rust twin pushes one id three times too
+       (liella_milled_per_unit_blades_recovery_test.rs:203-205). */
     for(int i=0;i<player->discard.n;i++)
-        if(player->discard.cards[i]!=card_id) player->discard.cards[w++] = player->discard.cards[i];
-    player->discard.n = w;
+        if(player->discard.cards[i]==card_id){
+            for(int k=i;k<player->discard.n-1;k++)
+                player->discard.cards[k]=player->discard.cards[k+1];
+            player->discard.n--;
+            return;
+        }
 }
 
 /* ── SuccessLiveCardZone helpers (mirror SuccessLiveCardZone; RbPlayer::success) ── */
@@ -1193,7 +1259,8 @@ int rb_player_all_card_ids(const GameState *g, int pl, int *out, int max){
 int rb_player_draw_card(GameState *g, int pl){
     if (!g || pl<0 || pl>1) return -1;
     RbPlayer *P = &g->p[pl];
-    if (P->hand.n >= RB_MAX_HAND) return -1;
+    /* Rust's Hand is unbounded; the real bound is the RbBag backing array. */
+    if (P->hand.n >= RB_MAX_ZONE) return -1;
     int cid = rb_zone_draw(g, pl);
     if(cid < 0) return -1;
     rb_hand_add(P, cid);
@@ -1249,6 +1316,8 @@ int rb_player_draw_energy(GameState *g, int pl){
         for(int i = P->energy.n; i > at; i--) P->energy.cards[i] = P->energy.cards[i-1];
         P->energy.cards[at] = cid;
         P->energy.n++;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[ACT_MUT] draw_energy cid=%d active %d->%d\n", cid, P->energy_active, P->energy_active + 1);
         P->energy_active++;
         if(P->energy_active > 255) P->energy_active = 255;
     }

@@ -227,23 +227,23 @@ static void fx1_cause_card_id_arm(void)
 
 /* ═══════════════ FX2 — check_card_property's empty check set ═══════════════
  *
- * The reconciliation box claimed the C's `if (n == 0) return 1;` is a defect
- * ("an empty check set is FALSE in Rust and TRUE in C"), citing card.rs:230-252's
- * trailing `!matching.is_empty()`. That is FALSE: card.rs:133-136 short-circuits
+ * CORRECTED 2026-12-20: the current Rust (ability/condition/location.rs:62-68,
+ * moved out of card.rs) short-circuits
  *
  *     let neg = condition.get_negation().unwrap_or(false);
+ *     // An EMPTY zone satisfies a negated clause vacuously (「…がない」 is true when
+ *     // there is nothing to find) and can never satisfy a positive one (「…がある」
+ *     // is false). The old `return true` here answered "true" for BOTH, so a
+ *     // positive `card_property` on an empty zone passed unconditionally.
  *     if check_cards.is_empty() {
- *         return true;
+ *         return neg;
  *     }
  *
- * BEFORE the matching loop, so `!matching.is_empty()` is unreachable for an empty
- * zone, and Rust's own comment at card.rs:112-117 says "the empty case below
- * returns TRUE". engine/src/ability/condition/card.rs is UNMODIFIED in git, so
- * this is not a half-applied reference edit. Cluster D removed its assertion
- * rather than pin this; these CHECKs restore it, with the citation.
- *
- * 73 card_property nodes carry this, so getting the polarity backwards would be a
- * wide regression, not a cosmetic one.
+ * This test used to pin the OLD `return true` for both polarities, citing
+ * card.rs:133-136. That citation is stale: the code says `return neg` now and
+ * documents the old behaviour as the bug. The positive-over-empty case is FALSE,
+ * the negated one TRUE. 73 card_property nodes carry this, so the polarity
+ * matters.
  */
 static void fx2_card_property_empty_set_is_true(void)
 {
@@ -261,14 +261,14 @@ static void fx2_card_property_empty_set_is_true(void)
     plain.fields[2] = (CondField){"target",        cstr((char *)"self")};
     plain.n_fields = 3;
 
-    CHECK_EQ(rb_eval_condition_for_host(g, 0, -1, &plain), 1,
-             "FX2: a card_property over an EMPTY zone is TRUE (card.rs:134-136)");
+    CHECK_EQ(rb_eval_condition_for_host(g, 0, -1, &plain), 0,
+             "FX2: a card_property over an EMPTY zone is FALSE (location.rs:66-68 returns neg)");
 
     Condition negated = plain;
     negated.fields[3] = (CondField){"negation", ctrue()};
     negated.n_fields = 4;
     CHECK_EQ(rb_eval_condition_for_host(g, 0, -1, &negated), 1,
-             "FX2: the NEGATED form over an empty zone is TRUE too — the early return precedes the negation fold (card.rs:133-136)");
+             "FX2: the NEGATED form over an empty zone is TRUE — the empty set satisfies 「…がない」 (location.rs:62-68)");
 
     /* The control: a NON-empty zone with no matching card is FALSE, so the
        empty-set result above is the early return and not the general answer. */
@@ -305,8 +305,8 @@ static void fx2_card_property_empty_set_is_true(void)
        (26 of the 73 nodes name it). */
     Condition rev = plain;
     rev.fields[1] = (CondField){"location", cstr((char *)"revealed_cards")};
-    CHECK_EQ(rb_eval_condition_for_host(g, 0, -1, &rev), 1,
-             "FX2: revealed_cards with nothing revealed is TRUE (card.rs:119 + :134-136)");
+    CHECK_EQ(rb_eval_condition_for_host(g, 0, -1, &rev), 0,
+             "FX2: revealed_cards with nothing revealed is FALSE for a positive clause (location.rs:62-68)");
 }
 
 /* ═══════════════ FX3 — movement:"position_change" ═════════════════════════

@@ -43,9 +43,13 @@ static int checks;
    from_str can produce that variant from a string at all, and — for the rows
    it cannot — what from_str must return for that string instead.  Rows with
    parseable == 0 are variants that only exist as to_str outputs:
-   Zone::EnergyZone (Rust parses "energy_zone" to Zone::Energy, enums.rs:88),
-   Zone::LiveTotal and Zone::Unknown (no from_str arm at all, enums.rs:80-110,
-   so the C port returns its Unknown fallback). */
+   Zone::LiveTotal and Zone::Unknown (no from_str arm, core/types.rs:851-890,
+   so the C port returns its Unknown fallback).
+
+   CORRECTED 2026-12-20: Zone::EnergyZone IS reachable from a string now.
+   core/types.rs:868-869 has two arms -- "energy" => Energy, "energy_zone" =>
+   EnergyZone -- with a comment saying the round trip must hold.  This table
+   used to pin "energy_zone" => Energy, citing an older enums.rs:88. */
 typedef struct {
     int         value;
     const char *wire;
@@ -67,7 +71,7 @@ static const WireRow ZONE_ROWS[] = {
     { RB_ABILITY_ZONE_DISCARD,             "discard",             1, 0 },
     { RB_ABILITY_ZONE_WAITROOM,            "waitroom",            1, 0 },
     { RB_ABILITY_ZONE_ENERGY,              "energy",              1, 0 },
-    { RB_ABILITY_ZONE_ENERGY_ZONE,         "energy_zone",         0, RB_ABILITY_ZONE_ENERGY },
+    { RB_ABILITY_ZONE_ENERGY_ZONE,         "energy_zone",         1, 0 },
     { RB_ABILITY_ZONE_DECK,                "deck",                1, 0 },
     { RB_ABILITY_ZONE_DECK_TOP,            "deck_top",            1, 0 },
     { RB_ABILITY_ZONE_DECK_BOTTOM,         "deck_bottom",         1, 0 },
@@ -94,9 +98,9 @@ static const WireRow ZONE_ROWS[] = {
 };
 #define N_ZONE_ROWS ((int)(sizeof(ZONE_ROWS) / sizeof(ZONE_ROWS[0])))
 
-/* Every string Rust's Zone::from_str accepts (enums.rs:80-111) and the
-   variant it yields.  Includes the 5 aliases plus "energy_zone", which is an
-   alias of Zone::Energy (Zone::EnergyZone is unreachable from a string). */
+/* Every string Rust's ZoneId::from_str accepts (core/types.rs:851-890) and the
+   variant it yields.  Includes the aliases; "energy" and "energy_zone" are two
+   DISTINCT variants (types.rs:868-869). */
 static const WireRow ZONE_PARSE[] = {
     { RB_ABILITY_ZONE_HAND,                "hand",                    1, 0 },
     { RB_ABILITY_ZONE_STAGE,               "stage",                   1, 0 },
@@ -108,7 +112,7 @@ static const WireRow ZONE_PARSE[] = {
     { RB_ABILITY_ZONE_DISCARD,             "discard",                 1, 0 },
     { RB_ABILITY_ZONE_WAITROOM,            "waitroom",                1, 0 },
     { RB_ABILITY_ZONE_ENERGY,              "energy",                  1, 0 },
-    { RB_ABILITY_ZONE_ENERGY,              "energy_zone",             1, 0 },
+    { RB_ABILITY_ZONE_ENERGY_ZONE,         "energy_zone",             1, 0 },
     { RB_ABILITY_ZONE_DECK,                "deck",                    1, 0 },
     { RB_ABILITY_ZONE_DECK_TOP,            "deck_top",                1, 0 },
     { RB_ABILITY_ZONE_DECK_BOTTOM,         "deck_bottom",             1, 0 },
@@ -605,25 +609,26 @@ static void test_corpus_decode_completeness(void) {
     printf("     corpus: %d actions, %d zone values, %d states, %d ability_filters\n",
            corpus_actions, corpus_zones, corpus_states, corpus_abfilters);
 
-    /* 2228 of the 2230 decoded effects carry a non-empty action; the other 2
-       spell it as the empty string, which is Rust's `ArcStr::from("")` default
-       rather than a wire value. */
-    CHECK(corpus_actions == 2228,
-          "corpus: 2228 of 2230 effects carry a non-empty action");
+    /* Census pin over the CURRENT corpus snapshot (it grew from 2230 to 2663
+       decoded effects): a handful spell the action as the empty string, which
+       is Rust's `ArcStr::from("")` default rather than a wire value. The pin's
+       job is to make the next corpus change show up for review; the real gates
+       are the *_unknown == 0 checks below. */
+    CHECK(corpus_actions == 2663,
+          "corpus: 2663 decoded effects carry a non-empty action");
     CHECK(corpus_action_unknown == 0,
           "corpus: every action spelling is a row ActionType::from_str knows "
           "(enums.rs:379-458) - none falls through to the Custom default");
-    /* 996 non-null sources + 786 non-null destinations = 1782. */
-    CHECK(corpus_zones == 1782,
-          "corpus: 1782 non-null source/destination values across 2230 effects");
+    CHECK(corpus_zones == 2130,
+          "corpus: 2130 non-null source/destination values");
     CHECK(corpus_zone_unknown == 0,
           "corpus: every source/destination is a row ability::enums::Zone knows "
           "(enums.rs:79-167)");
     CHECK(corpus_zone_table_disagree == 0,
           "corpus: ability::enums::Zone and core::types::ZoneId agree on every "
           "value, so vm.c's substitution of ZoneId for Zone is inert here");
-    CHECK(corpus_states == 208,
-          "corpus: 208 state/state_change values (wait 147, active 61)");
+    CHECK(corpus_states == 236,
+          "corpus: 236 state/state_change values");
     CHECK(corpus_state_unknown == 0,
           "corpus: every state is a row EffectState::from_str knows "
           "(enums.rs:799-821) - no Other(ArcStr) fallback needed");

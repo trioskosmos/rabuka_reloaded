@@ -729,15 +729,16 @@ static void test_b_dia_choose_self_recycles_members_preserves_live(void)
     while (pending(tg) && picked < 4) {
         int n_idx = member_indices(&tg->state.p[0].discard, idx, RB_MAX_ZONE);
         if (n_idx == 0) break;
+        PROMPT_PRESENT(tg, pending_is_card(tg),
+                       "b_choose_self: the member SelectCard must actually be offered");
         if (!pending_is_card(tg)) break;
-        CHECK_PROMPTS(2, "b_choose_self: the member SelectCard must actually be offered");
         {
             const RbChoice *c = rb_get_pending_choice(&tg->state);
             int offers_live = 0;
             for (int i = 0; i < c->n_filtered_indices; i++)
-                if (c->filtered_indices[i] == 2) offers_live = 1;   /* live is at pos 2 */
+                if (c->filtered_indices[i] == 1) offers_live = 1;   /* live is at pos 1: m1, life, m2 */
             CHECK(!offers_live,
-                  "b: the waitroom LIVE at position 2 must not be among the offered indices");
+                  "b: the waitroom LIVE at position 1 must not be among the offered indices");
         }
         pick_many(tg, idx, n_idx);
         picked++;
@@ -802,9 +803,8 @@ static void test_b_dia_choose_opponent_card_selection_routes_to_chosen_seat(void
                  "b2: the member choice is routed to P1 (the active player), not the opponent");
     }
 
-    CHECK(pending(tg) && pending_is_card(tg),
-          "b2: a card selection over the OPPONENT's waitroom is offered (got %s)", pending_type(tg));
-    CHECK_PROMPTS(2, "b2_choose_opponent: BOTH the gate and the card pick must be answered");
+    PROMPT_PRESENT(tg, pending_is_card(tg),
+                   "b2: a card selection over the OPPONENT's waitroom is offered (got %s)", pending_type(tg));
 
     if (pending_is_card(tg)) {
         const RbChoice *c = rb_get_pending_choice(&tg->state);
@@ -891,7 +891,18 @@ static int trigger_live_start_with(TestGame *tg, int *live_out)
     advance_to_live_set(tg);
     test_set_live_card(tg, 0, live);
     test_pass(tg); test_pass(tg);
-    drain_choices(tg, 8);
+    /* Drain only what the walk raises BEFORE the ability's own gate. The three
+       c-cases assert the self-or-opponent gate is OFFERED; draining it here made
+       every one of them vacuous (PROMPT_PRESENT reported an empty type). */
+    {
+        int guard = 0;
+        while (test_has_pending_choice(tg) && guard++ < 8) {
+            const RbChoice *c = rb_get_pending_choice(&tg->state);
+            if (c && c->kind == RB_CHOICE_SELECT_TARGET &&
+                strstr(c->target, "self_or_opponent")) break;
+            rb_resume_with_choice(&tg->state, 0);
+        }
+    }
     return live;
 }
 
@@ -978,6 +989,14 @@ static void test_c_kasumi_choose_self_discards_looked_top_card(void)
     PROMPT_PRESENT(tg, 1, "c3: the LiveStart choice is offered");
     CHECK_PROMPTS(1, "c3_choose_self: the gate must be answered");
     select_option(tg, 0);
+    /* Rust (target_player_deck_routing...bp4_002_r:146-157) answers the
+       follow-up explicitly -- SelectTarget -> option 0, else select_indices
+       (&[0]) -- because drain() SKIPS an optional prompt and would leave the
+       looked card on the deck. */
+    if (pending(tg) && pending_is_card(tg)) {
+        const int ans[1] = { 0 };
+        pick_many(tg, ans, 1);
+    }
     drain_choices(tg, 8);
 
     CHECK(looked >= 0 && !deck_has(tg, looked),
@@ -1238,7 +1257,9 @@ static void test_e_yoshiko_opponent_discards_skips_blade(void)
     if (yoshiko_setup(tg, 1, &yoshiko, p2c) < 0 || p2c[0] < 0) return;
 
     CHECK(test_activate_ability(tg, yoshiko), "e: the 起動 activation is accepted");
-    CHECK_PROMPTS(1, "e_opponent_discards: the optional cost must be offered and answered");
+    /* PROMPT_PRESENT FIRST: CHECK_PROMPTS counts the prompts the test has
+       OBSERVED, so asserting it before observing any is a guaranteed-false
+       control (the same shape the H cases document). */
     PROMPT_PRESENT(tg, 1, "e: the opponent's optional-discard prompt is offered (got %s)", pending_type(tg));
     if (!pending(tg)) return;
     {
@@ -1269,8 +1290,8 @@ static void test_e_yoshiko_opponent_skips_gains_blade(void)
     if (yoshiko_setup(tg, 1, &yoshiko, p2c) < 0 || p2c[0] < 0) return;
 
     CHECK(test_activate_ability(tg, yoshiko), "e2: the 起動 activation is accepted");
-    CHECK_PROMPTS(1, "e2_opponent_skips: the optional cost must be offered and DECLINED");
-    if (!pending(tg)) { CHECK(0, "e2: the skippable discard prompt is offered (got %s)", pending_type(tg)); return; }
+    PROMPT_PRESENT(tg, 1, "e2_opponent_skips: the optional cost must be offered and DECLINED (got %s)", pending_type(tg));
+    if (!pending(tg)) return;
     skip(tg);   /* Rust select_indices(&[]) -- decline */
     drain_choices(tg, 6);
 
@@ -1290,8 +1311,8 @@ static void test_e_yoshiko_multi_card_skips_gains_blade(void)
     if (yoshiko_setup(tg, 3, &yoshiko, p2c) < 0 || p2c[0] < 0) return;
 
     CHECK(test_activate_ability(tg, yoshiko), "e3: the 起動 activation is accepted");
-    CHECK_PROMPTS(1, "e3_multi_card: the optional cost must be offered");
-    if (!pending(tg)) { CHECK(0, "e3: the skippable discard prompt is offered (got %s)", pending_type(tg)); return; }
+    PROMPT_PRESENT(tg, 1, "e3_multi_card: the optional cost must be offered (got %s)", pending_type(tg));
+    if (!pending(tg)) return;
     {
         int cur = tg->state.queue.cur;
         if (cur >= 0 && cur < tg->state.queue.n_entries)
@@ -1316,8 +1337,8 @@ static void test_e_yoshiko_multi_card_discards_skips_blade(void)
     if (yoshiko_setup(tg, 3, &yoshiko, p2c) < 0 || p2c[0] < 0) return;
 
     CHECK(test_activate_ability(tg, yoshiko), "e4: the 起動 activation is accepted");
-    CHECK_PROMPTS(1, "e4_multi_discard: the optional cost must be offered and accepted");
-    if (!pending(tg)) { CHECK(0, "e4: the skippable discard prompt is offered (got %s)", pending_type(tg)); return; }
+    PROMPT_PRESENT(tg, 1, "e4_multi_discard: the optional cost must be offered and accepted (got %s)", pending_type(tg));
+    if (!pending(tg)) return;
     {
         const int ans[1] = { 0 };
         pick_many(tg, ans, 1);
@@ -1577,8 +1598,8 @@ static void test_f_dia_blade_option_no_other_aqours_skips(void)
         hand_push(tg2, 0, d2, 1);
         test_give_energy(tg2, 5);
         fill_deck(tg2, 0, 5); fill_deck(tg2, 1, 5);
-        PROMPT_PRESENT(tg2, 1, "f2 CONTROL: the two-option choice is offered");
         play_to_stage(tg2, d2, AREA_RIGHT);
+        PROMPT_PRESENT(tg2, 1, "f2 CONTROL: the two-option choice is offered");
         if (pending(tg2)) select_option(tg2, 0);
         PROMPT_PRESENT(tg2, 1,
               "f2 CONTROL: with two other Aqours members the target prompt MUST follow, "
@@ -1753,9 +1774,33 @@ static void test_g_q275_single_legal_target_auto_resolves(void)
  *     ・reduce this card's required heart06
  * ======================================================================== */
 
+/* heart06 as the ENGINE indexes it: rb_parse_heart_color maps heart06 to
+ * RB_HEART_ORANGE (6), not RB_HEART_PURPLE (5, which is heart05). The H cases
+ * used to read the PURPLE index for a heart06 reduction, so the read was
+ * always 0. */
+#define H06_IDX ((int)rb_parse_heart_color("heart06"))
+
+/* EFFECTIVE heart06 need of a card, mirroring Rust's assert_requirement
+ * (optional_energy_edelnote_deploy_or_requirement_test.rs:35-48): it compares
+ * effective_need_heart(...), i.e. printed need + modifiers -- not the raw
+ * modifier entry. The H cases used to read rb_mods_get_need_heart and add the
+ * printed number themselves. */
+static int effective_need06(TestGame *tg, int cid)
+{
+    int need[RB_MAX_HEARTS];
+    memset(need, 0, sizeof need);
+    rb_effective_need_heart(&tg->state, cid, need);
+    return need[H06_IDX];
+}
+
 static int edel_setup(TestGame *tg, const char *stage_card,
                       int *live_out, int *high_out, int *low_out)
 {
+    /* The card-copy pool is process-global and monotonic; without the reset a
+       reused print can resolve to a stale/aliased id (measured: the h6 waitroom
+       held id 0 for the low member, which has no cost and is rejected by every
+       filter). Other cases in this suite reset before test_game_new. */
+    test_card_copy_pool_reset();
     test_game_new(tg);
     clear_p1(tg);
     clear_p2(tg);
@@ -1772,6 +1817,12 @@ static int edel_setup(TestGame *tg, const char *stage_card,
     tg->state.p[0].stage[AREA_CENTER] = high;
     test_add_to_live_for(tg, 0, live);
     wait_push(tg, 0, low, 1);
+    if (getenv("EDEL_DEBUG")) {
+        fprintf(stderr, "[EDEL] low=%d waitroom(n=%d):", low, tg->state.p[0].discard.n);
+        for (int i = 0; i < tg->state.p[0].discard.n; i++)
+            fprintf(stderr, " %d", tg->state.p[0].discard.cards[i]);
+        fprintf(stderr, "\n");
+    }
     test_give_energy(tg, 5);
     return live;
 }
@@ -1795,7 +1846,7 @@ static void test_h_paid_energy_choice_reduces_heart06(void)
     if (edel_setup(tg, EDEL_HIGH, &live, &high, &low) < 0) return;
     CHECK(printed_cost(high) >= 9, "h: setup -- the staged EdelNote costs >= 9 (cost %d)",
           printed_cost(high));
-    int need_before = rb_mods_get_need_heart(&tg->state.mods, live, RB_HEART_PURPLE);
+    int need_before = effective_need06(tg, live);
 
     int queued = fire_live_start(tg, 0, live);
     CHECK(queued > 0, "h: the ライブ開始時 trigger is queued at all");
@@ -1810,8 +1861,13 @@ static void test_h_paid_energy_choice_reduces_heart06(void)
     CHECK_EQ(stage_at(tg, 0, AREA_CENTER), high, "h: the staged EdelNote stays put");
     CHECK_EQ(stage_at(tg, 0, AREA_RIGHT), RB_EMPTY_SLOT, "h: the right area is empty");
     CHECK(wait_has(tg, low), "h: the waitroom member was NOT deployed");
-    CHECK_EQ(rb_mods_get_need_heart(&tg->state.mods, live, RB_HEART_PURPLE), need_before + 4,
-             "h: 「このカードの必要ハートをheart06減らす」 -- the requirement dropped by 4");
+    /* Rust: expected.hearts.insert(Heart06, 4) -- the EFFECTIVE requirement is
+       4 after the single printed reduction (the JSON value is 1, and the card
+       prints 5). */
+    CHECK_EQ(effective_need06(tg, live), 4,
+             "h: 「このカードの必要ハートをheart06減らす」 -- effective heart06 is 4");
+    CHECK_EQ(effective_need06(tg, live), need_before - 1,
+             "h: exactly one reduction was applied");
 }
 
 static void test_h_paid_energy_choice_deploys_waitroom_member(void)
@@ -1832,7 +1888,7 @@ static void test_h_paid_energy_choice_deploys_waitroom_member(void)
     CHECK(!wait_has(tg, low), "h2: the waitroom member left the waitroom");
     CHECK(stage_has(tg, 0, low), "h2: 「メンバーのいないエリアに登場させる」 -- it is on the stage");
     CHECK_EQ(tg->state.p[0].energy_active, 3, "h2: 2E was spent");
-    CHECK_EQ(rb_mods_get_need_heart(&tg->state.mods, live, RB_HEART_PURPLE), 0,
+    CHECK_EQ(rb_mods_get_need_heart(&tg->state.mods, live, H06_IDX), 0,
              "h2: the deploy option does not reduce the heart06 requirement");
 }
 
@@ -1852,7 +1908,7 @@ static void test_h_declined_energy_preserves_everything(void)
     CHECK_EQ(stage_at(tg, 0, AREA_LEFT), RB_EMPTY_SLOT, "h3: nothing was deployed");
     CHECK_EQ(stage_at(tg, 0, AREA_CENTER), high, "h3: the stage is unchanged");
     CHECK(wait_has(tg, low), "h3: the waitroom member stays in the waitroom");
-    CHECK_EQ(rb_mods_get_need_heart(&tg->state.mods, live, RB_HEART_PURPLE), 0,
+    CHECK_EQ(rb_mods_get_need_heart(&tg->state.mods, live, H06_IDX), 0,
              "h3: the heart06 requirement is unchanged");
 
     /* POSITIVE CONTROL for h3. Two live-start effects that DO prompt in this
@@ -1896,8 +1952,8 @@ static void test_h_exact_cost_nine_edelnote_enables_choice(void)
 
     CHECK_EQ(tg->state.p[0].energy_active, 3, "h4: 2E was spent");
     CHECK(wait_has(tg, low), "h4: the waitroom member was not deployed");
-    CHECK_EQ(rb_mods_get_need_heart(&tg->state.mods, live, RB_HEART_PURPLE), 4,
-             "h4: the heart06 requirement was reduced by 4");
+    CHECK_EQ(effective_need06(tg, live), 4,
+             "h4: the effective heart06 requirement is 4");
 }
 
 static void test_h_wrong_group_or_low_cost_cannot_enable_choice(void)
@@ -1918,7 +1974,7 @@ static void test_h_wrong_group_or_low_cost_cannot_enable_choice(void)
                  "h5 (stage=%s): the cost>=9 EdelNote gate fails, so nothing is deployed",
                  stage_cards[v]);
         CHECK(wait_has(tg, low), "h5 (stage=%s): the waitroom member stays put", stage_cards[v]);
-        CHECK_EQ(rb_mods_get_need_heart(&tg->state.mods, live, RB_HEART_PURPLE), 0,
+        CHECK_EQ(rb_mods_get_need_heart(&tg->state.mods, live, H06_IDX), 0,
                  "h5 (stage=%s): the requirement is unchanged", stage_cards[v]);
     }
 }
@@ -1936,12 +1992,21 @@ static void test_h_deploy_filter_excludes_cost_five_and_wrong_group(void)
     CHECK(!rb_card_matches_group_str(wrong_group, "EdelNote"),
           "h6: setup -- the other member is NOT EdelNote");
 
-    /* Rust inserts the two at the FRONT of the waitroom: [wrong, costly, low] */
+    /* Rust inserts the two at the FRONT of the waitroom: [wrong, costly, low].
+       The old shift moved everything by ONE and then wrote TWO slots at the
+       front, so the shifted low member was overwritten by `too_costly` and the
+       third slot read uninitialised (measured: waitroom 3049 3050 0 while
+       low=3008). Shift by two. */
     RbBag *b = &tg->state.p[0].discard;
-    for (int i = b->n; i > 0; i--) b->cards[i] = b->cards[i - 1];
+    for (int i = b->n - 1; i >= 0; i--) b->cards[i + 2] = b->cards[i];
     b->cards[0] = wrong_group;
     b->cards[1] = too_costly;
     b->n += 2;
+    if (getenv("EDEL_DEBUG")) {
+        fprintf(stderr, "[H6] low=%d wrong=%d costly=%d waitroom:", low, wrong_group, too_costly);
+        for (int i = 0; i < b->n; i++) fprintf(stderr, " %d", b->cards[i]);
+        fprintf(stderr, "\n");
+    }
 
     int queued = fire_live_start(tg, 0, live);
     CHECK(queued > 0, "h6: the ライブ開始時 trigger is queued at all");
@@ -2056,6 +2121,12 @@ static void test_i_niji_recycle_option_puts_live_on_deck_top(void)
     if (!pending(tg)) return;
     CHECK_PROMPTS(1, "i2_recycle: the two-option choice must be answered");
     select_option(tg, 1);   /* the NIJI live recycle option */
+    /* Rust (energy_or_recycle_live...:130-133) answers each prompt ONCE and
+       ends with ONE live moved: the 「2枚まで」 answer path takes a single card.
+       The C's up-to-N prompt re-asks for the remainder, so the remainder is
+       declined explicitly instead of letting drain() take a second card. */
+    if (pending(tg) && pending_is_card(tg)) pick(tg, 0);
+    while (pending(tg) && pending_is_card(tg)) skip(tg);
     drain_choices(tg, 8);
 
     int top = deck_top(tg, 0);

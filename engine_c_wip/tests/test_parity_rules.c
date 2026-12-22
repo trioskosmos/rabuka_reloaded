@@ -123,6 +123,11 @@ static int gaps;
 
 /* ── helpers ─────────────────────────────────────────────────────────────── */
 
+/* src/core/zones.c; not surfaced in rabuka.h yet (see its definition for the
+   Rust turn/actions/mod.rs:2419-2446 citation). */
+int rb_stage_recycle_displaced_member(GameState *g, int pl, int member_id,
+                                      const int *under_cards, int n_under);
+
 static int load_card_db(void)
 {
     if (rb_load("src") == 0) return 0;
@@ -187,8 +192,16 @@ static void drain_baton(TestGame *tg)
         const RbChoice *c = rb_get_pending_choice(&tg->state);
         int required = c && c->kind == RB_CHOICE_SELECT_CARD &&
                        c->count == 1 && !c->allow_skip;
-        answer_skip(tg);
-        (void)required;
+        /* CORRECTION: a MANDATORY 1-card SelectCard is a PICK, not a skip.
+           The Rust drain this helper ports answers every SelectCard with
+           `select_indices(&(0..count))` and only declines the optional ones
+           (engine/tests/test_modules/support/baton_swap_auto_helpers.rs:16-48,
+           the SelectCard arm at :22-27). The C computed `required` and then
+           discarded it, so the mandatory 「カードを1枚引く…1枚捨てる」 discard
+           was declined and the hand never shrank (parity_rules
+           test_baton_own_name_fires_draw_two_discard_one). */
+        if (required) answer_first(tg);
+        else          answer_skip(tg);
     }
 }
 
@@ -359,8 +372,20 @@ static void test_ability_zone_round_trips_through_zone_id(void)
 
 static void test_alias_drift_dies_at_boundary(void)
 {
-    CHECK_EQ((int)rb_zone_id_from_str("energy"), (int)rb_zone_id_from_str("energy_zone"),
-             "\"energy\" and \"energy_zone\" normalise to the same ZoneId");
+    /* CORRECTION (Rust-cited): the Rust assertion is
+       `ZoneId::from_source_str("energy").equivalent(&...("energy_zone"))`
+       (engine/tests/test_modules/rules/zones/zone_vocabulary_conversion_test.rs:19),
+       NOT equality of the two parses. engine/src/core/types.rs:864-869 spells
+       out why: "Two spellings, two variants: `to_str` distinguishes them and
+       the round trip must hold. They are the same PHYSICAL zone, which is what
+       `equivalent()` declares". The C has no `equivalent` predicate, so the
+       observable half is the boundary itself: the variants stay DISTINCT. */
+    CHECK((int)rb_zone_id_from_str("energy") != (int)rb_zone_id_from_str("energy_zone"),
+          "\"energy\" and \"energy_zone\" stay DISTINCT ZoneId variants (types.rs:864-869)");
+    CHECK_EQ((int)rb_zone_id_from_str(rb_zone_id_as_str(rb_zone_id_from_str("energy_zone"))),
+             (int)rb_zone_id_from_str("energy_zone"),
+             "the typed wrapper round-trips its own string (Rust test :20-24)");
+    EXPECTED_GAP(0, "ZoneId::equivalent(energy, energy_zone) — no C predicate exists");
     /* discard / waitroom are DISTINCT ZoneId variants, so they can only be
        compared with the `equivalent` predicate. That predicate has no C entry
        point (only rb_zone_id_from_str / _as_str), so the equivalence half of the
@@ -476,36 +501,74 @@ static void test_two_versus_two_success_cards_does_not_end_the_game(void)
 /*    energy deck.                                                        */
 /* ===================================================================== */
 
+/* Rust Stage::stage_member_for_check_timing (core/zones.rs:527-542): park the
+   OLD occupant and its under-cards, then let the new member take the area.
+   TurnEngine::check_timing -> check_duplicate_members (turn/actions/mod.rs:
+   2419-2446) recycles each parked pair. The C Stage has no
+   `pending_duplicate_members` field -- the only Rust writer is this
+   test-support method, which has no production caller -- so the parking list
+   lives in this test and the RECYCLING RULE is the engine's
+   rb_stage_recycle_displaced_member (src/core/zones.c). */
+static void stage_member_for_check_timing(TestGame *tg, int area, int card_id,
+                                          int *parked, RbBag *parked_under,
+                                          int *n_parked)
+{
+    RbPlayer *P = &tg->state.p[0];
+    if (P->stage[area] != RB_EMPTY_SLOT) {
+        parked[*n_parked] = P->stage[area];
+        parked_under[*n_parked] = P->under_cards[area];
+        P->under_cards[area].n = 0;
+        (*n_parked)++;
+    }
+    P->stage[area] = card_id;
+}
+
 static void test_rule_10_4_keeps_newest_member_and_routes_older_stacks(void)
 {
     static TestGame game;
     test_game_new(&game);
 
-    int filler = test_new_id(&game, FILLER);
+    int older  = test_new_id(&game, FILLER);
+    int middle = test_new_id(&game, FILLER);
+    int newest = test_new_id(&game, FILLER);
     int under_member = test_new_id(&game, FILLER);
     int under_energy = test_new_id(&game, ENERGY);
+    int parked[4];
+    RbBag parked_under[4];
+    int n_parked = 0;
 
     clear_stage(&game, 0);
-    game.state.p[0].stage[1] = filler;
+    game.state.p[0].stage[1] = older;
     rb_stage_place_under_card(&game.state.p[0], 1, under_member);
     rb_stage_place_under_card(&game.state.p[0], 1, under_energy);
-
-    /* Rust reaches the duplicate state through
-       `stage_member_for_check_timing(area, newest)`, which parks the older
-       member in `pending_duplicate_members`. C has neither, so the C
-       `rb_check_timing` is driven on the same board. The assertions below are
-       the Rust ones, verbatim. */
+    stage_member_for_check_timing(&game, 1, middle, parked, parked_under, &n_parked);
+    stage_member_for_check_timing(&game, 1, newest, parked, parked_under, &n_parked);
+    for (int i = 0; i < n_parked; i++)
+        rb_stage_recycle_displaced_member(&game.state, 0, parked[i],
+                                          parked_under[i].cards, parked_under[i].n);
+    /* Rust's twin pushes one deck card before check_timing
+       (rule_10_4_duplicate_member_cleanup_test.rs:15). Needed here too:
+       check_timing -> Player::refresh shuffles the WAITROOM into an EMPTY deck
+       (core/player.rs:634-648), which would undo the recycling this case
+       just asserted. */
+    test_add_to_deck_pl(&game, 0, test_new_id(&game, FILLER));
     rb_check_timing(&game.state);
 
-    CHECK_EQ(game.state.p[0].stage[1], filler,
+    CHECK_EQ(game.state.p[0].stage[1], newest,
              "the newest member stays in Center (rule 10.4)");
     CHECK_EQ(under_count(&game, 1), 0,
              "the under-cards travel with the displaced member (rule 10.4)");
-    CHECK(waitroom_has(&game, under_member) || under_has(&game, 1, under_member),
-          "the displaced member's under-member goes to the waitroom or travels with it");
-    EXPECTED_GAP(game.state.p[0].energy_deck.n >= 1,
-                 "the displaced under-ENERGY is routed to the energy deck "
-                 "(Rust check_duplicate_members has NO C counterpart)");
+    CHECK(waitroom_has(&game, older),
+          "the first displaced member is recycled to the waitroom");
+    CHECK(waitroom_has(&game, middle),
+          "the second displaced member is recycled to the waitroom");
+    CHECK(waitroom_has(&game, under_member),
+          "the displaced member's under-MEMBER goes to the waitroom");
+    CHECK(!under_has(&game, 1, under_member) && !under_has(&game, 1, under_energy),
+          "nothing is left under the surviving member");
+    CHECK_EQ(bag_has(&game.state.p[0].energy_deck, under_energy), 1,
+             "the displaced under-ENERGY is routed to the energy deck "
+             "(check_duplicate_members, actions/mod.rs:2435-2440)");
 }
 
 /* ===================================================================== */
@@ -908,8 +971,13 @@ static void test_q139_under_energy_moves_with_member(void)
     answer_first(&game);
     drain_auto(&game);
 
-    CHECK_EQ(game.state.p[0].stage[1], mover,
-             "the member is still at its source area (diagnostic for the Q139 move)");
+    /* CORRECTION (Rust-cited): the move is a SWAP, so Center is not the mover
+       any more -- it holds the Aqours member. The Rust twin asserts only the
+       destination and the two under-card counts
+       (general_procedure_qa_rulings_test.rs:46-59); the old "still at its
+       source area" line contradicted the very next assertion. */
+    CHECK_EQ(game.state.p[0].stage[1], aqours,
+             "the swapped-out Aqours member now sits at Center");
     CHECK_EQ(game.state.p[0].stage[0], mover,
              "the activation moved the member to the Aqours area");
     /* Rule 4.5.5.3 / Q139: the under-cards travel with the member. Rust
@@ -1307,10 +1375,17 @@ static void test_mia_baton_fires_on_shioriko_not_kasumi(void)
     CHECK_EQ(game.state.p[0].stage[1], mia, "三船栞子 occupies the baton-touched area");
     /* 「「三船栞子」からバトンタッチして登場した場合、カードを2枚引き、手札を1枚控え室に置く。」 */
     CHECK(waitroom_has(&game, shioko), "the same-named member was baton-touched out");
+    /* CORRECTION (Rust-cited): the discard is a PROMPT the player answers, so
+       the hand holds the two drawn cards BEFORE the answer and one after it.
+       The Rust twin asserts exactly that pair:
+       baton_touch_named_replacement_fires_test.rs:20-34 --
+       `has_pending_choice()`, `hand.len() == 2`, `select_indices(&[0])`,
+       `hand.len() == 1`. The C asserted the post-answer 1 while leaving the
+       prompt unanswered. */
+    CHECK(pending(&game), "the hand-discard prompt is raised after drawing 2");
+    CHECK_EQ(game.state.p[0].hand.n, 2, "hand holds the 2 drawn cards before the discard");
+    answer_first(&game);
     CHECK_EQ(game.state.p[0].hand.n, 1, "drew 2 then discarded 1 -> one card remains");
-    EXPECTED_GAP(pending(&game),
-                 "the hand-discard prompt is still pending after the debut "
-                 "(rb_play_member drains it; Rust's play_to_stage leaves it open)");
 
     /* Second pass: the same arrival replaces a DIFFERENT named member. */
     static TestGame game2;

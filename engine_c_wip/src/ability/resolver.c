@@ -675,6 +675,26 @@ static AbilityEffect apply_modify_cost_to_ability_cost(GameState *g, const Abili
     return res;
 }
 
+/* In-place twin of apply_modify_cost_to_ability_cost for callers that OWN the
+   cost structure (the inline activation path keeps its decode in
+   g->activation_keepalive across the prompt, so the folded extras are released
+   by rb_free_ability like any other decoded field). Rust folds into a copy
+   only because the Ability is Arc-shared and immutable there
+   (resolver.rs:1396-1408); the arithmetic is the same
+   `apply_per_unit_cost_reduction`. */
+void rb_resolver_fold_cost_reduction(GameState *g, AbilityEffect *cost,
+                                     const Ability *ability) {
+    if (!g || !cost || !ability || !ability->effect) return;
+    const AbilityEffect *mod = find_modify_cost_in_effect(ability->effect);
+    if (!mod) return;
+    const char *op = eff_extra(mod, "operation");
+    const char *per_unit = eff_extra(mod, "per_unit");
+    if (!op || strcmp(op, "subtract") != 0) return;
+    if (!per_unit || strcmp(per_unit, "true") != 0) return;
+    int inserted_index = -1;
+    apply_per_unit_cost_reduction(g, cost, mod, &inserted_index);
+}
+
 /* ── Card helpers delegation ── */
 int rb_resolver_card_matches_type(int cid, const char *filter) {
     return rb_card_matches_type(cid, filter);
@@ -820,6 +840,9 @@ int rb_can_activate_effect(const GameState *g, int actor, const AbilityEffect *e
 
         store_condition_verdict((GameState *)g, eff->condition, passed);
         if (passed) rb_resolver_drain_verdicts_since((GameState *)g, cond_snapshot);
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[CAN_ACTIVATE] host=%d actor=%d action=%s passed=%d\n",
+                    host_cid, actor, eff->action ? eff->action : "-", passed);
         if (!passed) return 0;
     }
 
@@ -828,6 +851,9 @@ int rb_can_activate_effect(const GameState *g, int actor, const AbilityEffect *e
         const char *actpos = rb_effect_activation_position(eff);
         if (actpos && actpos[0] && host_cid >= 0) {
             int pos = rb_find_card_stage_position(g, host_cid);
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[ACT_POS] host=%d actpos='%s' pos=%d\n",
+                        host_cid, actpos ? actpos : "-", pos);
             if (pos < 0) return 0;
             int passes = 0;
             char buf[64]; strncpy(buf, actpos, sizeof(buf)-1); buf[sizeof(buf)-1]='\0';
@@ -946,6 +972,38 @@ static void record_ability_use_guarded(GameState *g, int card_id, int ability_id
    AbDebug::flush_to_* — which C only reaches through this one seam. Collapsing
    the body's eleven early returns into a single flush would mean a goto chain;
    a wrapper leaves every one of them untouched. */
+/* Rust keeps `use_limit_recorded` on the ENTRY, so one activation records one
+   use. The C entry flag covers the queued path, but on the no-entry path the
+   same activation records at several sites (measured [USE_REC] cid=1417
+   idx=1 before=0 then before=1). This pair is the last recorded key; it is
+   reset per top-level resolution in rb_resolve_ability, so separate
+   activations still record separately. */
+static int s_last_use_cid = -1;
+static int s_last_use_idx = -1;
+
+/* Record ONE use for this activation: the first site wins, later sites for the
+   same (card, ability) are no-ops. */
+static int use_record_once(GameState *g, int cid, int idx) {
+    if (!g || cid < 0) return 0;
+    if (s_last_use_cid == cid && s_last_use_idx == idx) return 0;
+    int before = rb_use_count(&g->queue, cid, idx, g->turn);
+    rb_record_ability_use(g, cid, idx);
+    int after = rb_use_count(&g->queue, cid, idx, g->turn);
+    if (after > before) { s_last_use_cid = cid; s_last_use_idx = idx; }
+    return after > before;
+}
+/* The guarded variant decides internally whether a use is spent; the key is
+   only claimed when the count really moved. */
+static void use_record_guarded_once(GameState *g, int cid, int idx, int turn,
+                                    const Ability *ab) {
+    if (!g || cid < 0) return;
+    if (s_last_use_cid == cid && s_last_use_idx == idx) return;
+    int before = rb_use_count(&g->queue, cid, idx, turn);
+    record_ability_use_guarded(g, cid, idx, turn, ab, 0);
+    if (rb_use_count(&g->queue, cid, idx, turn) > before) {
+        s_last_use_cid = cid; s_last_use_idx = idx;
+    }
+}
 static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int ability_idx, int host_cid, int *resolved) {
     if (resolved) *resolved = 0;
     if (!g || !ab) return 0;
@@ -1046,6 +1104,23 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
         if (g->queue.has_pending) {
             /* mark cost_paid on entry */
             if (cur >= 0 && cur < RB_QUEUE_DEPTH) g->queue.entries[cur].cost_paid = 1;
+            /* INLINE resolution (no queue entry owns this ability): the
+               effect must survive the cost prompt. Rust resumes it from the
+               ENTRY after the cost answer (resolver.rs:1344-1346 stores the
+               prompt and returns; turn/actions/mod.rs:103-128 re-enters
+               resolve_ability, which runs run_ability_effect because
+               cost_already_paid short-circuits the payment at
+               resolver.rs:1096-1098). With no entry the C had no owner for
+               the effect at all, so after the discard answer the
+               conditional_alternative never executed ([CONT_SIB] cont=0x0
+               keep_valid=0). Park it exactly as the inline 登場 loop does
+               (engine.c:1236-1238): the answer path re-runs queue.deferred
+               when a non-cost prompt is answered. */
+            if (!(cur >= 0 && cur < g->queue.n_entries) && ab->effect) {
+                g->queue.deferred = ab->effect;
+                g->queue.resume_host = host_cid;
+                g->queue.resume_eff = ab->effect;
+            }
             rb_resolver_store_pending_choice(g);
             if (resolved) *resolved = 1;
             g_current_ability_valid = 0;
@@ -1060,13 +1135,22 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
     int is_optional_effect = ab->effect && ab->effect->is_optional;
     if (!cost_already_paid && !g->queue.has_pending && !is_cond_opt && !is_optional_effect) {
         if (ability_key_valid) {
-            record_ability_use_guarded(g, ability_key_cid, ability_key_idx, ability_key_turn, ab, 0);
+            use_record_guarded_once(g, ability_key_cid, ability_key_idx, ability_key_turn, ab);
         }
     }
 
     /* pending choice from cost payment: store and return */
     if (g->queue.has_pending) {
         if (!cost_already_paid && cur >= 0 && cur < g->queue.n_entries) g->queue.entries[cur].cost_paid = 1;
+        /* Same inline-resolution park as the arm above (see the long note
+           there): with no entry owning the ability, the effect has no other
+           owner across the prompt round trip. */
+        if (!(cur >= 0 && cur < g->queue.n_entries) && ab->effect &&
+            !g->queue.deferred) {
+            g->queue.deferred = ab->effect;
+            g->queue.resume_host = host_cid;
+            g->queue.resume_eff = ab->effect;
+        }
         rb_resolver_store_pending_choice(g);
         if (resolved) *resolved = 1;
         g_current_ability_valid = 0;
@@ -1112,7 +1196,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
                 /* For 起動 abilities, the player deliberately paid the cost,
                    so the attempt counts toward the turn limit. */
                 if (ab->use_limit >= 0 && ability_is_activation(ab) && host_cid >= 0) {
-                    rb_record_ability_use(g, host_cid, ability_idx);
+                    use_record_once(g, host_cid, ability_idx);
                 }
                 /* resolver.rs:1183 — `dbg.p("RESULT", "effect condition not met
                    — skipped")`, on the `!passed` arm of run_ability_effect. */
@@ -1146,7 +1230,9 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
                 if (!strcmp(g->queue.pending.target, "conditional_optional")) skip_use = 1;
                 if (!strcmp(g->queue.pending.target, "position|destination") && is_optional_effect) skip_use = 1;
             }
-            if (host_cid >= 0 && ab->use_limit >= 0 && !skip_use) rb_record_ability_use(g, host_cid, ability_idx);
+            if (host_cid >= 0 && ab->use_limit >= 0 && !skip_use) {
+                use_record_once(g, host_cid, ability_idx);
+            }
             /* Mark effect as started when a pending choice comes from effect execution (not cost) */
             int is_paid = cost_already_paid;
             if (!is_paid) {
@@ -1169,8 +1255,11 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
     }
 
     /* ── final use_limit recording (Rust line 1094-1120) ── */
+    /* The pending arm above may have recorded THIS activation already (the
+       no-entry path has no entry flag to dedupe it); skip a second record for
+       the same (card, ability). */
     if (!cost_already_paid && host_cid >= 0 && ab->use_limit >= 0) {
-        record_ability_use_guarded(g, host_cid, ability_idx, ability_key_turn, ab, 0);
+        use_record_guarded_once(g, host_cid, ability_idx, ability_key_turn, ab);
     }
     if (ability_key_valid && ab->use_limit >= 0) {
         int is_cond_opt2 = ab->effect && ab->effect->action && !strcmp(ab->effect->action, "conditional_on_optional");
@@ -1178,7 +1267,8 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
         if (!(cost_already_paid && is_cond_opt2)) {
             if (ab->effect) guard_ok = rb_can_activate_effect(g, actor, ab->effect, host_cid);
         }
-        if (guard_ok) rb_record_ability_use(g, ability_key_cid, ability_key_idx);
+        if (guard_ok)
+            use_record_once(g, ability_key_cid, ability_key_idx);
     }
 
     g_current_ability_valid = 0;
@@ -1207,8 +1297,30 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
    drains a buffer :1405 just emptied — and calling only the first would leave
    rb_abdebug_flush_to_structured_log dead, which is the very defect class this
    work is closing. */
+
+/* The activation-condition gate with Rust's position OVERLAY, for callers
+   outside this file (the inline 登場 loop). resolver.rs:695-734 evaluates
+   effect.activation_condition_parsed after merging the effect's own
+   position/activation_position into it when the condition names no position of
+   its own; a bare evaluation regressed two suites when it was tried inline. */
+int rb_activation_condition_ok(GameState *g, int actor, const AbilityEffect *e, int host_cid) {
+    if (!g || !e || !e->activation_condition) return 1;
+    Condition scratch;
+    int injected = 0;
+    const Condition *cond = position_overlay(e, e->activation_condition, &scratch, &injected);
+    int ok = rb_eval_condition_for_host(g, actor, host_cid, cond);
+    if (injected) overlay_release(&scratch);
+    return ok;
+}
+
 int rb_resolve_ability(GameState *g, int actor, const Ability *ab, int ability_idx, int host_cid, int *resolved) {
+    /* One activation = one use. Save/restore rather than clear: a nested
+       resolution (an effect activating another ability) must not clobber its
+       caller's scope on return. */
+    int saved_cid = s_last_use_cid, saved_idx = s_last_use_idx;
+    s_last_use_cid = -1; s_last_use_idx = -1;
     int r = resolve_ability_body(g, actor, ab, ability_idx, host_cid, resolved);
+    s_last_use_cid = saved_cid; s_last_use_idx = saved_idx;
     rb_abdebug_flush_to_rule_log(NULL);
     rb_abdebug_flush_to_structured_log(NULL);
     return r;

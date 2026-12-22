@@ -1,7 +1,7 @@
 #include "rabuka.h"
 #include <string.h>
 #include <stdio.h>
-
+#include <stdlib.h>
 /* Forward: rb_perform_live calls this at the point Rust's phases.rs:583 calls
    enrich_from_applications (after check_live_success, at the snapshot push);
    the definition sits far below, beside the other display-projection helpers. */
@@ -405,7 +405,7 @@ int rb_backtrack_allocate(const int pool[8], const int card_needs[8], int n_card
 static int allocate_and_verdict(const GameState *g, int pl, const int total_hearts[8],
                                 int score_bonus, int *out_passed, int *out_score,
                                 int *out_surplus, int *out_per_live,
-                                const int *pre_score){
+                                const int16_t *pre_score){
     RbPlayer *P=(RbPlayer*)&g->p[pl];
     int total_score=0;
     int pool[8]; memcpy(pool,total_hearts,8*sizeof(int));
@@ -415,8 +415,17 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
     int n=0;
     rb_build_card_needs(g, pl, needs, &n);
     rb_compute_future_demand(needs, n, future);
+    if (getenv("RB_ALLOC_DEBUG"))
+        fprintf(stderr, "[LIVE_ALLOC_IN] pl=%d n=%d pool=[%d,%d,%d,%d,%d,%d,%d,%d] need0=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
+                pl, n, total_hearts[0], total_hearts[1], total_hearts[2], total_hearts[3],
+                total_hearts[4], total_hearts[5], total_hearts[6], total_hearts[7],
+                needs[0], needs[1], needs[2], needs[3], needs[4], needs[5], needs[6], needs[7]);
     rb_greedy_allocate(pool, needs, n, future, filled);
     int all_pass = rb_allocations_pass(filled, needs, n) ? 1 : 0;
+    if (getenv("RB_ALLOC_DEBUG"))
+        fprintf(stderr, "[LIVE_ALLOC_GREEDY] pl=%d n=%d pass=%d pool_left=[%d,%d,%d,%d,%d,%d,%d,%d] filled0=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
+                pl, n, all_pass, pool[0], pool[1], pool[2], pool[3], pool[4], pool[5], pool[6], pool[7],
+                filled[0], filled[1], filled[2], filled[3], filled[4], filled[5], filled[6], filled[7]);
     if (!all_pass && n > 0) {
         int backtrack_allocs[RB_MAX_LIVE_CARDS * 8 * 255];
         int max_allocs = (int)(sizeof(backtrack_allocs) / sizeof(backtrack_allocs[0]));
@@ -458,9 +467,15 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
 
     for(int li=0; li<P->live.n; li++){
         int need[8]; memcpy(need, needs+li*8, 8*sizeof(int));
-        int got=0; for(int c=0;c<8;c++) got+=filled[li*8+c];
-        int reqt=0; for(int c=0;c<8;c++) reqt+=need[c];
-        int ok = (reqt==0) || (got>=reqt);
+        /* The per-card acceptance must be the SAME rule rb_allocations_pass
+           applies to the whole set (total coverage, heart00 bucket, per-colour
+           deficits coverable by icon_all) -- a bare `got >= reqt` sum test
+           accepts a card whose colours are wrong as long as the total heart
+           count is high enough, and that inflated its score (parity_abilitymod
+           _conditional B3: a FAILED live still reported total_score 1 because
+           its colours never covered the requirement). Reuse the one
+           definition on this card's own slices. */
+        int ok = rb_allocations_pass(filled + li*8, needs + li*8, 1) ? 1 : 0;
         int score=0;
         if(out_per_live && li<RB_MAX_LIVE_CARDS) out_per_live[li]=ok?1:0;
         if(ok){
@@ -693,14 +708,32 @@ int rb_perform_live(GameState *g, int pl){
         }
         g->yell_occurred = 0;
     } else {
-        if(P->live.n==0) return 0;
+        if (P->live.n == 0) {
+            /* live.rs:2086 returns early from player_perform_live on an empty
+               live zone, but the caller (phases.rs:621-632) STILL calls
+               build_snapshot + push_performance_snapshot for that performer.
+               The Rust test helper therefore finds a snapshot for a seat that
+               set no live card (lives empty, success false, total 0), while the
+               C returned without pushing one
+               (parity_abilitymod_conditional B4: "owner=0 must have a
+               performance snapshot"). Mirror the push here. */
+            if (g->n_snapshots < RB_MAX_SNAPSHOTS) {
+                RbLiveSnapshot *s = &g->snapshots[g->n_snapshots++];
+                memset(s, 0, sizeof *s);
+                s->player = pl;
+                s->turn = g->turn;
+                s->success = 0;
+                s->total_score = 0;
+            }
+            return 0;
+        }
         g->re_yell_occurred = 0;
         g->re_yell_note_icons = 0;
         memset(g->re_yell_blade_hearts, 0, sizeof(g->re_yell_blade_hearts));
-        g->n_revealed = 0;
+        rb_clear_revealed_cards(g);
         do_yell(g, pl, yell_cards, &n_yell, blade_hearts, &note_icons);
         for (int i = 0; i < n_yell && i < RB_MAX_REVEALED_CARDS; i++)
-            g->revealed_cards[g->n_revealed++] = yell_cards[i];
+            rb_revealed_push(g, yell_cards[i], RB_REVEAL_YELL);
         /* phases.rs:405-408 -- the PERFORMER's cheer buffer, a second list
          * holding the same ids:
          *
@@ -734,13 +767,36 @@ int rb_perform_live(GameState *g, int pl){
             for (int i = 0; i < n_yell; i++)
                 if (*ncbuf < cap) cbuf[(*ncbuf)++] = yell_cards[i];
         }
+        /* phases.rs:1037 `game_state.set_cheer_count_by_id(&performer_id,
+           note_icons)` right after the primary yell's reveal. The C kept
+           note_icons only in the local allocation and never mirrored it into
+           the per-seat cheer count, so every スコア icon revealed by a yell
+           contributed to the live total but read back as 0 from
+           player1_cheer_blade_heart_count (parity_rules_phases B7 / D2). */
+        rb_gsc_set_cheer_count_by_id(g, pl == 0 ? "p1" : "p2", note_icons);
         g->yell_occurred = n_yell > 0;
-        int queued = rb_queue_yell_auto_abilities(g, pl);
+        /* Rust scans ALL 自動 abilities here with the general event scan
+           (turn/phases.rs:869 `trigger_auto_abilities_for_player(&pending.
+           performer_id)` inside the performance window), and the ability's own
+           condition decides. The C's yell-specific scan additionally required a
+           literal `yell_trigger` marker on the condition, which Dia's
+           「エールにより公開された自分のカードの中にライブカードがないとき」
+           (PL!S-bp2-004-R) does not carry -- its condition is about the
+           revealed_cards pool -- so her re-yell could never enqueue. The
+           general scan is rb_trigger_auto_abilities_for_player
+           (src/turn/triggers.c, the port of turn/triggers.rs). */
+        int queued = rb_trigger_auto_abilities_for_player(g, pl);
         fprintf(stderr, "[YELL_PERFORM] queued=%d entries=%d state=%d occurred=%d revealed=%d\n",
                 queued, g->queue.n_entries, g->queue.state, g->yell_occurred, g->n_revealed);
         if (queued > 0) {
             rb_queue_set_state(&g->queue, RB_QUEUE_IDLE);
-            rb_drain_ability_queue(g);
+            /* phases.rs:1050-1051 -- trigger_auto_abilities_for_player then
+               process_pending_auto_abilities, whose per-seat loop raises the
+               Rule 9.5.3.2 ordering prompt when 2+ entries are available
+               (abilities.rs:1755-1788; C twin rb_process_player_abilities).
+               The bare drain here bypassed that prompt, so two 自動 on one
+               yell resolved in queue order with no choice (parity_yell C). */
+            rb_process_pending_auto_abilities(g);
         }
         if (rb_has_pending_choice(g)) {
             if (g->queue.pending.kind != RB_CHOICE_SELECT_AUTO_ABILITY)
@@ -831,8 +887,23 @@ int rb_perform_live(GameState *g, int pl){
            push, not a separate later line. */
         rb_enrich_from_applications(g);
     }
-    for (int i = 0; i < n_yell; i++) {
-        if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = yell_cards[i];
+    /* phases.rs:793-845 reconcile_resolution_zone: drain every revealed card
+       that is NOT an in-place reveal (Ability/Cost) — i.e. Yell / ReYell /
+       Untracked limbo cards — to the performer's waitroom. The old loop walked
+       the ORIGINAL yell_cards array and only drained ids still present in the
+       pool, so cards revealed by a re-yell / additional yell
+       (rules.c rb_rules_execute_perform_yell pushes them into the pool but not
+       into yell_cards) were never drained and vanished when the pool was
+       cleared (multi_match_soak match 14 lost card 3039). The pool itself is
+       NOT consumed here: Rust drains a separate resolution_zone copy and
+       clears the reveal buffer later (phases.rs:730, resolution.rs:1789), so
+       later abilities still see the revealed cards (GALAXY's
+       「公開された中にライブカードがある場合」). The physical take is the
+       mover's job (choice.c revealed handler, mirroring transport.rs). */
+    for (int j = 0; j < g->n_revealed; j++) {
+        int k = rb_revealed_kind_at(g, j);
+        if (k == RB_REVEAL_ABILITY || k == RB_REVEAL_COST) continue;
+        if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = g->revealed_cards[j];
     }
     if (g->live_batch_mode) {
         g->live_pre_valid[pl] = 1;
@@ -1024,6 +1095,28 @@ void rb_populate_live_verdicts(GameState *g){
     for(int si=0; si<g->n_snapshots; si++){
         RbLiveSnapshot *s=&g->snapshots[si];
         for(int i=0;i<s->n_lives && i<RB_MAX_LIVE_CARDS;i++){
+            /* Rust populates ONCE per determination, while every live card is
+               still in the live zone: resolution.rs:1370 populate_live_verdicts
+               runs BEFORE :1415 revert_live_success_score_modifiers and BEFORE
+               :1446 move_to_success_and_update_attacker. A live already moved
+               out of the zone (a direct rb_perform_live call finalized it, the
+               C-only non-batch path at live.c:954-1002) must NOT have its
+               snapshot line rewritten later: the ライブ成功時 score grant has
+               been reverted by then, so a rewrite would replace the pre-revert
+               score with the post-revert one. Rust keeps the pre-revert value
+               (zero_tested_action_types_test.rs vitamin_summer asserts
+               l.score - l.base_score == 1 after the live). */
+            int still_in_zone = 0;
+            if (s->player >= 0 && s->player <= 1) {
+                for (int k = 0; k < g->p[s->player].live.n; k++)
+                    if (g->p[s->player].live.cards[k] == s->lives[i]) { still_in_zone = 1; break; }
+            }
+            if (!still_in_zone) {
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[POPULATE_KEEP] si=%d i=%d card=%d score=%d (already moved out of the live zone)\n",
+                            si, i, s->lives[i], s->live_score_detail[i]);
+                continue;
+            }
             int *filled=s->live_filled[i];
             int *req=s->live_required[i];
             int icon_all=filled[7];
@@ -1048,6 +1141,9 @@ void rb_populate_live_verdicts(GameState *g){
                ライブ成功時 triggers have granted their (still-unreverted)
                score modifiers. */
             s->live_score_detail[i] = live_score_for_card(g, s->lives[i]);
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[POPULATE_VERDICT] si=%d i=%d card=%d ok=%d score=%d\n",
+                        si, i, s->lives[i], ok, s->live_score_detail[i]);
         }
     }
 }
@@ -1283,15 +1379,21 @@ static void rb_compute_snapshot_surplus(GameState *g) {
    1:1 to the heart color of the same index (Peach→heart01 … Purple→heart06); the
     ALL blade maps to HeartColor::All (icon_all, index 7) per rule 2.1.1.3. */
 int rb_blade_color_to_heart(int bc){
-    if (bc >= 1 && bc <= 6) return bc;
-    if (bc == 7) return RB_HEART_ALL;
-    return RB_HEART_PINK; /* fallback (should not happen for a real blade color) */
+    /* live/scoring.rs:99-111 BladeColor -> HeartColor. The stored blade_type
+       is the BladeColor ORDINAL (state.c s_blade_color_idx, triggers.c recalc):
+       Peach->heart01, Red->heart02, Yellow->heart03, Green->heart04,
+       Blue->heart05, Purple->heart06, All->all. The old body returned the
+       ordinal unchanged, so Dazzling Game's purple recolour landed on heart05
+       (parity_wave1a E1). 7 is the legacy triggers.c spelling of 'all'. */
+    if (bc >= 0 && bc <= 5) return bc + 1;
+    if (bc == 6 || bc == 7) return RB_HEART_ALL;
+    return RB_HEART_PINK; /* no colour set / unknown (Rust: no override) */
 }
 
 /* Mirror live.rs::TurnEngine::score_delta_since: total (current - prev) across the
     given zone cards. Both arrays are cid-indexed (size RB_MAX_CARD_IDS); a missing
     prev entry defaults to 0, mirroring Rust's HashMap::get().copied().unwrap_or(0). */
-int rb_score_delta_since(const int *current, const int *prev, const int *zone_cards, int n){
+int rb_score_delta_since(const int *current, const int16_t *prev, const int *zone_cards, int n){
     int total = 0;
     for (int i = 0; i < n; i++){
         int cid = zone_cards[i];
@@ -1336,7 +1438,7 @@ void rb_compute_pregame_scores(const GameState *g, int p1_extra, int p2_extra,
         int total[8];
         for (int i = 0; i < 8; i++) total[i] = stage[i] + g->p[pl].hearts[i];
         int passed = 0, score = 0, surplus = -1;
-        const int *pre = g->live_pre_valid[pl] ? g->live_pre_score[pl] : NULL;
+        const int16_t *pre = g->live_pre_valid[pl] ? g->live_pre_score[pl] : NULL;
         allocate_and_verdict(g, pl, total, rb_latest_snapshot_note_icons(g, pl),
                              &passed, &score, &surplus, NULL, pre);
         int extra = (pl == 0) ? p1_extra : p2_extra;
@@ -1635,6 +1737,13 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
     g->queue.actor = player_pl;
     g->queue.pending.actor = player_pl;
     g->queue.resume_actor = player_pl;
+    /* The entry stamp above is the Rust carrier, but when no entry is
+       current (the queue is Idle at a live-phase replacement) there is
+       nothing to stamp and the getter had no seat at all. Keep the same seat
+       on the PROMPT: rb_get_pending_choice_player_id reads it as the
+       explicit-picker fallback (core/game_state/abilities/mod.rs:369-390). */
+    snprintf(g->queue.pending.picker, sizeof(g->queue.pending.picker),
+             "%s", player_pl == 1 ? "p2" : "p1");
     /* live.rs:1761 `game_state.pending_success_replacement_card_id = Some(card_id)`.
      *
      * The replaced card is carried in the DEDICATED field, exactly as Rust does,
@@ -1840,6 +1949,7 @@ void rb_rebuild_stage_hearts_with_yell(GameState *g) {
     }
     for (int pl = 0; pl < 2; pl++) {
         for (int c = 0; c < 8; c++) g->stage_hearts[pl][c] = stage[pl][c];
+        g->stage_hearts_valid[pl] = 1;
     }
     g->live_surplus_ready_this_turn = 1;
 }
@@ -1878,6 +1988,13 @@ void rb_record_pretrigger_live_results(GameState *g) {
     for (int i = 0; i < g->n_snapshots; i++) {
         RbLiveSnapshot *s = &g->snapshots[i];
         if (s->turn != g->turn || s->player < 0 || s->player > 1) continue;
+        /* live.rs:240-242 / cheer.rs:210-212: a seat with no lives is SKIPPED --
+           Rust leaves its success flags untouched ("Seats that performed no
+           lives are LEFT untouched", cheer.rs:299-300). Overwriting them with 0
+           clobbered a pre-armed value that Strawberry Trapper's
+           「相手が…成功していた場合」 then read as "the opponent failed"
+           (parity_jidou_state F1/F5). */
+        if (s->n_lives == 0) continue;
         int passed = s->n_lives > 0;
         for (int live = 0; live < s->n_lives && live < RB_MAX_LIVE_CARDS; live++)
             if (!s->live_passed[live]) passed = 0;
@@ -1972,11 +2089,13 @@ void rb_revert_live_success_score_modifiers(GameState *g) {
 void rb_process_delayed_gained_effects(GameState *g) {
     if (!g || g->n_delayed_gained_effects == 0) return;
     int saved_revealed[RB_MAX_REVEALED_CARDS];
+    unsigned char saved_revealed_kind[RB_REVEAL_KIND_BYTES];
     int saved_revealed_n = g->n_revealed;
     int saved_activating = g->activating_card;
     for (int i = 0; i < saved_revealed_n && i < RB_MAX_REVEALED_CARDS; i++) {
         saved_revealed[i] = g->revealed_cards[i];
     }
+    memcpy(saved_revealed_kind, g->revealed_kind, sizeof saved_revealed_kind);
 
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
         RbDelayedGainedEffect *delayed = &g->delayed_gained_effects[i];
@@ -1996,9 +2115,9 @@ void rb_process_delayed_gained_effects(GameState *g) {
         }
         if (!passed) continue;
 
-        g->n_revealed = 0;
+        rb_clear_revealed_cards(g);
         for (int j = 0; j < snapshot->n_yell_cards && j < RB_MAX_REVEALED_CARDS; j++) {
-            g->revealed_cards[g->n_revealed++] = snapshot->yell_cards[j];
+            rb_revealed_push(g, snapshot->yell_cards[j], RB_REVEAL_YELL);
         }
         g->activating_card = delayed->card_id;
         rb_execute_effect_ex(g, owner, delayed->effect, delayed->card_id);
@@ -2009,6 +2128,7 @@ void rb_process_delayed_gained_effects(GameState *g) {
     for (int i = 0; i < saved_revealed_n && i < RB_MAX_REVEALED_CARDS; i++) {
         g->revealed_cards[i] = saved_revealed[i];
     }
+    memcpy(g->revealed_kind, saved_revealed_kind, sizeof saved_revealed_kind);
     g->activating_card = saved_activating;
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
         rb_effect_free(g->delayed_gained_effects[i].effect);
@@ -2324,8 +2444,16 @@ static void rb_move_to_success_and_update_attacker(GameState *g, int p1_won, int
 
 /* Mirror live.rs::execute_live_victory_determination — main orchestration for
    live victory determination. */
+/* rb_clear_revealed_cards lives in src/core/modifiers.c and is declared in no
+   header; this is the tree's idiom for such helpers. */
+extern void rb_clear_revealed_cards(GameState *g);
+
 void rb_execute_live_victory_determination(GameState *g) {
     if (!g) return;
+    if (getenv("RB_LIVE_TRACE"))
+        fprintf(stderr, "[LVD_ENTER] stage=%d p1_live=%d p2_live=%d p1_won=%d p2_won=%d live_success=%d,%d\n",
+                g->live_victory_stage, g->p[0].live.n, g->p[1].live.n,
+                g->p1_live_won, g->p2_live_won, g->live_success[0], g->live_success[1]);
     if (g->live_victory_stage == 3) {
         fprintf(stderr, "[LIVE_VICTORY_RESUME] stage=3 p1_live=%d p2_live=%d\n",
                 g->p[0].live.n, g->p[1].live.n);
@@ -2334,6 +2462,14 @@ void rb_execute_live_victory_determination(GameState *g) {
                                                &rn, &ra, &rn, &ra);
         if (rb_has_pending_choice(g)) return;
         g->live_victory_stage = 0;
+        /* phases.rs:730 clears the reveal pool after
+           execute_live_victory_determination returns without a pending choice.
+           The stage-3 resume path is the completion of a paused LVD and used to
+           return here without the clear, so the yell snapshot survived the turn
+           boundary and a later revealed_cards move copied the card (measured:
+           seed 1353449473 decks=1/1 first=0 step=577, card 3096 in p2.hand and
+           p2.discard[3]). */
+        rb_clear_revealed_cards(g);
         return;
     }
     rb_apply_deferred_reyell(g);
@@ -2364,6 +2500,24 @@ void rb_execute_live_victory_determination(GameState *g) {
 
     rb_rebuild_stage_hearts_with_yell(g);
     rb_record_pretrigger_live_results(g);
+
+    /* live/resolution.rs:1303 re-snapshots the score baseline on EVERY entry
+       of execute_live_victory_determination (including re-entries after a
+       choice pause) before the live-success triggers run; the revert at :1372
+       subtracts only post - pre. The C captured live_pre_score once per
+       performance in rb_perform_live (batch mode, live.c:838-840), so a
+       modifier applied in an earlier, incomplete entry was reverted against
+       the stale baseline at :2411 -- Q253 case 3 measured [LIVE_SCORE] p1=5
+       at verdict time and a final GALAXY modifier of 0. Re-baselining here
+       absorbs earlier entries exactly as Rust does. */
+    for (int pl = 0; pl < 2; pl++) {
+        for (int i = 0; i < g->p[pl].live.n; i++) {
+            int cid = g->p[pl].live.cards[i];
+            if (cid >= 0 && cid < RB_MAX_CARD_IDS)
+                g->live_pre_score[pl][cid] = rb_mods_get_score(&g->mods, cid);
+        }
+        g->live_pre_valid[pl] = 1;
+    }
 
     if (g->live_victory_stage == 0) {
         /* live.rs:1202-1206 — `if !live_success_triggered_this_turn { set it;
@@ -2420,6 +2574,14 @@ void rb_execute_live_victory_determination(GameState *g) {
                                            &p1_now, &p1_added, &p2_now, &p2_added);
     if (rb_has_pending_choice(g)) return;
     g->live_victory_stage = 0;
+    /* Rust clears the reveal pool in the post-LVD cleanup
+       (resolution.rs cleanup_and_trigger_post_live_placement_autos ->
+       clear_revealed_cards, and phases.rs:730). The C twin
+       rb_clear_revealed_cards existed with NO caller anywhere, so the pool
+       leaked into later conditions and the post-live census still held 11
+       leftover cards. Cleared only once LVD has COMPLETED -- a paused LVD
+       returns above and keeps its pool for the re-entry. */
+    rb_clear_revealed_cards(g);
 }
 
 /* Mirror live.rs::process_player_live_result (live.rs:1437-1458) — move a
@@ -2531,6 +2693,20 @@ static int bt_card_ok(const int filled[8], const int need[8]) {
      return 1;
 }
 
+/* Push `units` copies of one encoded allocation entry. The out_allocs format is
+   one entry PER HEART UNIT (see the encoding note above BT_ALLOC_ENTRY), and
+   the Rust backtrack records one Allocation with an `amount`, which the
+   consumers sum by amount. Pushing a single entry for a multi-heart take loses
+   the amount: the decoder counts entries, so a 5-heart surplus take decoded as
+   1 heart and the verdict rejected an allocation the search had accepted
+   (measured: A_T12_live_success_each_time_draws_3, allocation entries=9
+   pass=0 for a 13-heart requirement). */
+static void bt_push_units(int *allocs, int *n_allocs, int max_allocs,
+                          int entry, int units) {
+     for (int u = 0; u < units && *n_allocs < max_allocs; u++)
+          allocs[(*n_allocs)++] = entry;
+}
+
 /* Forward declarations */
 static int bt_search(int *pool, const int *card_needs, int n_cards, int idx,
                       int *allocs, int *n_allocs, int max_allocs);
@@ -2552,7 +2728,11 @@ static int bt_try_surplus(int *pool, const int *card_needs, int n_cards, int idx
                            const int *colors, int n_colors,
                            int remaining, int color_idx, int filled[8]) {
      if (color_idx >= n_colors) {
-          if (remaining > 0) return 0;
+          /* live.rs try_surplus_compositions leaf: leftover surplus is an
+             upper bound, not an obligation ("Leftover surplus stays in the
+             pool for the NEXT card: the budgets are upper bounds, not
+             obligations"). Rejecting remaining > 0 made every leaf that did
+             not spend the whole budget unreachable. */
           return bt_try_phase4(pool, card_needs, n_cards, idx, allocs, n_allocs, max_allocs, filled);
      }
      int saved_pool[8]; memcpy(saved_pool, pool, sizeof(saved_pool));
@@ -2563,7 +2743,7 @@ static int bt_try_surplus(int *pool, const int *card_needs, int n_cards, int idx
           int new_filled[8]; memcpy(new_filled, filled, sizeof(new_filled));
           if (take > 0) {
                int entry = BT_ALLOC_ENTRY(idx, c);
-               if (*n_allocs < max_allocs) allocs[(*n_allocs)++] = entry;
+               bt_push_units(allocs, n_allocs, max_allocs, entry, take);
                pool[c] -= take;
                new_filled[c] += take;
           }
@@ -2655,7 +2835,8 @@ static int bt_try_all_distribution(int *pool, const int *card_needs, int n_cards
                                     const int *deficit_colors, int n_deficits,
                                     const int *deficit_amts, int remaining, int di) {
      if (di >= n_deficits) {
-          if (remaining > 0) return 0;
+          /* live.rs try_all_distribution leaf: leftover icon_all stays in the
+             pool for the next card (upper bound, not obligation). */
           int need[8]; memcpy(need, &card_needs[idx * 8], sizeof(need));
           /* live.rs:2777 — same exported twin as in bt_try_phase4 above. */
           if (rb_card_ok_with_wildcard(filled, need)) {
@@ -2706,8 +2887,7 @@ static int bt_search(int *pool, const int *card_needs, int n_cards, int idx,
           if (need[c] > 0 && pool[c] > 0) {
                int take = pool[c] < need[c] ? pool[c] : need[c];
                int entry = BT_ALLOC_ENTRY(idx, c);
-               for (int u = 0; u < take && *n_allocs < max_allocs; u++)
-                    allocs[(*n_allocs)++] = entry;
+               bt_push_units(allocs, n_allocs, max_allocs, entry, take);
                pool[c] -= take;
                filled[c] += take;
           }

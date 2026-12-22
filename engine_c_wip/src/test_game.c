@@ -8,6 +8,11 @@
 #include <fcntl.h>
 #endif
 
+/* src/ability/effects/rules.c:140 -- drop the rules side tables belonging to a
+   GameState. Not in rabuka.h (the rules state is private to that file), so it
+   is declared here at the reset site that needs it. */
+void rb_rules_forget(GameState *g);
+
 /* ═══════════════════════════════════════════════════════════════════════════
  * UTF-8 OUTPUT, DECLARED BY THE WRITER RATHER THAN ASSUMED BY THE READER.
  * ═══════════════════════════════════════════════════════════════════════════
@@ -127,6 +132,14 @@ int test_utf8_roundtrip(const char *path, const char *s)
 void test_game_new(TestGame *tg){
     memset(tg,0,sizeof(*tg));
     rb_look_reset_all();
+    /* The rules side tables (src/ability/effects/rules.c:113) are keyed by the
+       GameState POINTER, and a suite reuses one static TestGame for many
+       independent cases -- so a per-turn latch such as cannot_live_players
+       survived into the next case while `turn` went back to 1 (its turn stamp
+       still matched). Rust has no such global: every TestGame owns its state.
+       rb_rules_forget (rules.c:140, written for exactly this reset path) drops
+       the tables for this GameState. */
+    rb_rules_forget(&tg->state);
     rb_mods_init(&tg->state.mods);
     tg->state.winner=-1; tg->state.turn=1;
     tg->state.phase=RB_PHASE_MAIN;
@@ -136,6 +149,11 @@ void test_game_new(TestGame *tg){
     tg->state.baton_touch_replaced_member_cost = -1;
     tg->state.baton_touch_replaced_member_id = -1;
      tg->state.baton_touch_arriving_card_id = -1;
+     /* Rust models "which stage area did the last member leave" as
+        Option<u8> (core/game_state/mod.rs:277), None in a fresh game.
+        memset leaves 0 and 0 is a LEGAL area index, so the None sentinel
+        must be written explicitly. */
+     for (int p = 0; p < 2; p++) tg->state.baton_last_vacated_area[p] = -1;
      /* Option<i16> = None. memset leaves 0 and 0 is a legal card index. */
      tg->state.queue.pending_success_replacement_card_id = -1;
      for (int i = 0; i < 64; i++) tg->state.gained_card_ids[i] = -1;
@@ -321,8 +339,7 @@ void test_set_energy_active(TestGame *tg, int pl, int n){
     tg->state.p[pl].energy_active = n;
 }
 void test_add_to_revealed(TestGame *tg, int card_id){
-    if(tg->state.n_revealed < RB_MAX_REVEALED_CARDS)
-        tg->state.revealed_cards[tg->state.n_revealed++]=card_id;
+    rb_revealed_push(&tg->state, card_id, RB_REVEAL_UNTRACKED);
 }
 void test_give_opp_energy(TestGame *tg, int count){
     test_give_energy_for(tg, 1, count);
@@ -360,6 +377,24 @@ void test_give_energy_for(TestGame *tg, int pl, int count){
     for(int i=0;i<count;i++){
         if(P->energy.n >= RB_MAX_ZONE) return;  /* bypasses the 7/12 cap, not the bag */
         P->energy.cards[P->energy.n++]=eid;
+        P->energy_active++;
+    }
+}
+
+/* Like test_give_energy_for, but every copy gets a DISTINCT id -- Rust's
+   TestGame::give_energy_for mints a new id per copy (helpers/mod.rs:418-425).
+   With one shared id, an identity assertion such as "the PAID card left the
+   energy zone" (!bag_has(zone, paid_id)) can never pass while any copy
+   remains, and its positive twin under_has(paid_id) passes vacuously. */
+void test_give_energy_distinct(TestGame *tg, int pl, int count){
+    if(!tg || pl<0 || pl>1) return;
+    int eid = rb_find_card_by_no("LL-E-001-SD");
+    if(eid<0) eid=0;
+    RbPlayer *P=&tg->state.p[pl];
+    for(int i=0;i<count;i++){
+        if(P->energy.n >= RB_MAX_ZONE) return;
+        int id = test_new_id(tg, "LL-E-001-SD");
+        P->energy.cards[P->energy.n++] = (id >= 0) ? id : eid;
         P->energy_active++;
     }
 }
@@ -716,7 +751,15 @@ void test_print_board(TestGame *tg){ rb_print_state(&tg->state); }
 
 /* Advance the current player's phase, mirroring Rust TestGame::pass() which
    feeds execute_main_phase_action(ActionType::Pass). */
-void test_pass(TestGame *tg){ rb_advance_phase(&tg->state); }
+void test_pass(TestGame *tg){
+    if(getenv("RB_TEST_PHASE_DEBUG"))
+        fprintf(stderr, "[TEST_PASS] before=%d active=%d pending=%d\n",
+                tg->state.phase, tg->state.active, rb_has_pending_choice(&tg->state));
+    rb_advance_phase(&tg->state);
+    if(getenv("RB_TEST_PHASE_DEBUG"))
+        fprintf(stderr, "[TEST_PASS] after=%d active=%d pending=%d\n",
+                tg->state.phase, tg->state.active, rb_has_pending_choice(&tg->state));
+}
 
 const char *test_pending_choice_type(TestGame *tg){
     if(!rb_has_pending_choice(&tg->state)) return "";
@@ -1180,15 +1223,21 @@ int test_advance_to_phase_strict_ex(TestGame *tg, int target, int max_passes,
         int phase_before = tg->state.phase;
         int active_before= tg->state.active;
         rb_advance_phase(&tg->state);
+        if(getenv("RB_TEST_PHASE_DEBUG"))
+            fprintf(stderr, "[TEST_PHASE_STEP] i=%d target=%d %d->%d active=%d->%d pending=%d winner=%d\n",
+                    i, target, phase_before, tg->state.phase, active_before, tg->state.active,
+                    rb_has_pending_choice(&tg->state), tg->state.winner);
         r.passes++;
         if(tg->state.phase==phase_before && tg->state.active==active_before)
             r.noops++;
         if(phase_is(tg, target)){ r.reached = 1; break; }
         /* A prompt raised by the step we just took is the CALLER's. Stop. */
         if(rb_has_pending_choice(&tg->state)) break;
-        /* A decided game stops advancing (phase.c:38). Anything further would
-           spin to max_passes reporting a stuck machine. */
-        if(tg->state.winner != -1) break;
+        /* NO winner break: Rust's helper (helpers/mod.rs:718-742) keeps passing
+           after a game result is recorded -- `game_ended` does not freeze
+           advance_phase there -- and only panics if the target is never
+           reached. A fixture that stages 3 success live cards therefore still
+           walks to its target in Rust (parity_live_total2 041). */
     }
 done:
     /* Both flags can be true: a single step can arrive at the target AND

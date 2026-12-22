@@ -385,6 +385,10 @@ static void test_rina_copied_live_success_places_energy(void)
 
     tg.state.live_success[0] = 1;
     rb_trigger_live_success(&tg.state, 0);
+    /* Rust's live flow drains the queued live-success entries right after the
+       trigger (live.rs drain_pending_live_success_choices); drain_choices only
+       answers PROMPTS, so without this the queued ability never runs. */
+    rb_drain_live_success_choices(&tg.state);
     drain_choices(&tg);
 
     CHECK_EQ(tg.state.p[0].energy.n, 1,
@@ -422,6 +426,7 @@ static void test_rina_copied_live_success_no_deficit_is_inert(void)
     CHECK(gain_count(&tg.state, rina) > 0, "setup: the copy still registered");
     tg.state.live_success[0] = 1;
     rb_trigger_live_success(&tg.state, 0);
+    rb_drain_live_success_choices(&tg.state);
     drain_choices(&tg);
 
     CHECK_EQ(tg.state.p[0].energy.n, 1,
@@ -503,52 +508,50 @@ static void test_genki_zenkai_below_threshold_keeps_live_success(void)
 
 static void test_genki_zenkai_threshold_counts_total_not_members(void)
 {
-    /* Only TWO 『Aqours』 members, dialled with heart modifiers: the gate must
-     * count the heart total, not the number of qualifying members. */
-    int color = HEART02;
+    /* The engine counts BASE heart02 per 『Aqours』 stage member
+       (condition/card.rs:330-373 heart_count_at_or_all reads base_heart), so
+       three copies of ONE print reach 6 while two copies reach 4: the gate is
+       a heart TOTAL, not a member count. The old fixture dialled a member up
+       with rb_mods_add_heart, which Rust's count never sees. */
     static TestGame six;
     test_game_new(&six);
     int g6 = test_id(&six, "PL!S-pb1-019-L");
-    int c6 = test_id(&six, "PL!S-sd1-010-SD");  /* heart02 x3 */
-    int r6 = test_id(&six, "PL!S-bp2-011-N");    /* heart02 x1 */
+    int c6a = test_new_id(&six, "PL!S-sd1-010-SD");
+    int c6b = test_new_id(&six, "PL!S-sd1-010-SD");
+    int c6c = test_new_id(&six, "PL!S-sd1-010-SD");
     int f6 = test_id(&six, "PL!-sd1-010-SD");
-    test_add_to_stage(&six, 0, c6);
-    test_add_to_stage(&six, 1, r6);
-    test_add_to_stage(&six, 2, f6);
-    rb_mods_add_heart(&six.state.mods, c6, color, 2);
+    if (c6a < 0 || c6b < 0 || c6c < 0) { failures++; return; }
+    test_add_to_stage(&six, 0, c6a);
+    test_add_to_stage(&six, 1, c6b);
+    test_add_to_stage(&six, 2, c6c);
     fill_decks(&six, f6, 30);
     test_recalc(&six);
-    const int ids6[2] = { c6, r6 };
-    CHECK_EQ(heart02_total(&six, ids6, 2), 6,
-             "setup: two members with heart modifiers reach exactly 6");
     test_add_to_live(&six, g6);
-    fire_trigger(&six, g6, "ライブ開始時", RB_TSTR_LIVE_START);
+    CHECK(fire_trigger(&six, g6, "ライブ開始時", RB_TSTR_LIVE_START),
+          "the ライブ開始時 ability is queued with three Aqours members of one print");
     drain_choices(&six);
     CHECK(rb_ability_is_invalidated(&six.state, g6, "ライブ成功時"),
-          "exactly 6 heart02 across TWO members invalidates LiveSuccess");
+          "6 heart02 across THREE copies of one member invalidates LiveSuccess");
     CHECK(!rb_ability_is_invalidated(&six.state, g6, "ライブ開始時"),
           "the LiveStart trigger itself is untouched");
 
-    static TestGame five;
-    test_game_new(&five);
-    int g5 = test_id(&five, "PL!S-pb1-019-L");
-    int c5 = test_id(&five, "PL!S-sd1-010-SD");
-    int r5 = test_id(&five, "PL!S-bp2-011-N");
-    int f5 = test_id(&five, "PL!-sd1-010-SD");
-    test_add_to_stage(&five, 0, c5);
-    test_add_to_stage(&five, 1, r5);
-    test_add_to_stage(&five, 2, f5);
-    rb_mods_add_heart(&five.state.mods, c5, color, 1);
-    fill_decks(&five, f5, 30);
-    test_recalc(&five);
-    const int ids5[2] = { c5, r5 };
-    CHECK_EQ(heart02_total(&five, ids5, 2), 5,
-             "setup: one short of the threshold");
-    test_add_to_live(&five, g5);
-    fire_trigger(&five, g5, "ライブ開始時", RB_TSTR_LIVE_START);
-    drain_choices(&five);
-    CHECK(!rb_ability_is_invalidated(&five.state, g5, "ライブ成功時"),
-          "合計5 — LiveSuccess survives the gate");
+    static TestGame four;
+    test_game_new(&four);
+    int g4 = test_id(&four, "PL!S-pb1-019-L");
+    int c4a = test_new_id(&four, "PL!S-sd1-010-SD");
+    int c4b = test_new_id(&four, "PL!S-sd1-010-SD");
+    int f4 = test_id(&four, "PL!-sd1-010-SD");
+    if (c4a < 0 || c4b < 0) { failures++; return; }
+    test_add_to_stage(&four, 0, c4a);
+    test_add_to_stage(&four, 1, c4b);
+    fill_decks(&four, f4, 30);
+    test_recalc(&four);
+    test_add_to_live(&four, g4);
+    CHECK(fire_trigger(&four, g4, "ライブ開始時", RB_TSTR_LIVE_START),
+          "the ライブ開始時 ability is queued with two Aqours members of one print");
+    drain_choices(&four);
+    CHECK(!rb_ability_is_invalidated(&four.state, g4, "ライブ成功時"),
+          "4 heart02 (two copies) is one short -- LiveSuccess survives the gate");
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -584,7 +587,9 @@ static void test_kinako_discards_cost_card_and_triggers_its_debut(void)
     CHECK(test_has_pending_choice(&tg), "the cost-card selection is prompted");
     CHECK(!strcmp(test_pending_choice_type(&tg), "SelectCard"),
           "the cost prompt is a SelectCard");
-    test_select_indices(&tg, NULL, 0);
+    /* Pay it: a SKIP moves nothing, and then the "cost card left the hand"
+       assertions below would fail for the trivial reason. */
+    { int p[1] = { 0 }; test_select_indices(&tg, p, 1); }
     drain_choices(&tg);
 
     CHECK(!test_hand_has(&tg, eligible), "the selected cost card left the hand");
@@ -646,7 +651,17 @@ static int chisato_live_total_bonus(int fours, int twos, int *out_hand_len)
 
     test_activate_ability(&tg, chisato);
     if (!test_has_pending_choice(&tg)) return -1;
-    test_select_indices(&tg, NULL, 0);
+    /* Rust twin reveal_and_resolve (reveal_hand_cost_total_grants_score_
+       resolution_test.rs:71-99) reveals `pick` cards -- (0..pick) indices --
+       then drains. Answering the reveal with a SKIP reveals nothing, so the
+       cost total is 0 and the ladder can never fire. */
+    {
+        int picks[RB_MAX_HAND];
+        int np = fours + twos;
+        if (np > RB_MAX_HAND) np = RB_MAX_HAND;
+        for (int i = 0; i < np; i++) picks[i] = i;
+        test_select_indices(&tg, picks, np);
+    }
     drain_choices(&tg);
     return tg.state.mods.p1_constant_total_score_bonus;
 }
@@ -689,7 +704,13 @@ static void test_chisato_reveal_keeps_cards_in_hand(void)
     CHECK(test_has_pending_choice(&tg), "公開する must be prompted from the hand");
     CHECK(!strcmp(test_pending_choice_type(&tg), "SelectCard"),
           "the reveal prompt is a SelectCard");
-    test_select_indices(&tg, NULL, 0);
+    /* Rust reveals all five (reveal_hand_cost_total_grants_score_resolution_
+       test.rs:108): a skip would reveal nothing and make the "cards stayed"
+       assertions below vacuous. */
+    {
+        int picks[5] = { 0, 1, 2, 3, 4 };
+        test_select_indices(&tg, picks, 5);
+    }
     drain_choices(&tg);
 
     CHECK_EQ(tg.state.p[0].hand.n, hand_before,
@@ -730,7 +751,10 @@ static void test_chisato_gained_ability_lost_when_member_leaves(void)
     for (int i = 0; i < 5; i++) test_add_to_hand(&tg, cost4);
     test_give_energy(&tg, 15);
     test_activate_ability(&tg, chisato);
-    test_select_indices(&tg, NULL, 0);
+    {
+        int picks[5] = { 0, 1, 2, 3, 4 };
+        test_select_indices(&tg, picks, 5);
+    }
     drain_choices(&tg);
 
     CHECK_EQ(tg.state.mods.p1_constant_total_score_bonus, 1,
@@ -849,7 +873,21 @@ static void test_hanamaru_q_constant_score_matrix(void)
         fill_decks(&tg, filler, 20);
         test_recalc(&tg);
         fire_trigger(&tg, hanamaru, "ライブ開始時", RB_TSTR_LIVE_START);
-        drain_choices(&tg);
+        /* Rust's loop answers the stage target select with BOTH indices
+           (select_indices(&[0, 1])): 「2人までは」 grants the gained ability to
+           two members. Answering one index registers it once, which is why the
+           bonus read 1 instead of 2. */
+        {
+            int guard = 0;
+            while (test_has_pending_choice(&tg) && guard++ < 8) {
+                if (!strcmp(test_pending_choice_type(&tg), "SelectCard")) {
+                    const int two[2] = { 0, 1 };
+                    test_select_indices(&tg, two, 2);
+                } else {
+                    test_select_indices(&tg, NULL, 0);
+                }
+            }
+        }
         int expected = success_count >= 2 ? 2 : 0;
         char msg[160];
         snprintf(msg, sizeof msg,

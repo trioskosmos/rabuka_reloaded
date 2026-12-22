@@ -8,7 +8,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-
 /* ── Resolver-local state (mirrors AbilityResolver fields not in GameState) ──
    Deferred sub-costs live in GameState::queue (owned deep clones) so they
    survive across choice pauses and cannot dangle when the caller's tree is
@@ -64,6 +63,13 @@ int rb_cost_take_stage_select_intent(void)
     int v = s_stage_select_intent;
     s_stage_select_intent = 0;
     return v;
+}
+
+/* Producer-side writer (Rust sets `awaiting.stage_select_intent` at the prompt
+   site, energy.rs:462-463). Values are documented at the header declaration. */
+void rb_cost_set_stage_select_intent(int v)
+{
+    s_stage_select_intent = v;
 }
 
 /* ── "the optional cost was declined" latch ──
@@ -821,14 +827,41 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
     const char *dst = cost->destination ? cost->destination : "discard";
     int count = cost->count > 0 ? cost->count : 1;
     int moved = 0;
+    int moved_ids[RB_MAX_ZONE];
     RbPlayer *P = &g->p[actor];
 
     if (!strcmp(src, "stage")) {
+        /* handlers.rs:192-196 passes the activating card EXPLICITLY for
+           self_cost filters; move/mod.rs:1021-1042's is_self_cost arm then pays
+           THIS member (recycling its under-cards), not the first stage slot.
+           The old loop walked slot order, so activating the second member's
+           起動 paid the first member instead -- measured: PL!S-bp6-008-R removed
+           the PL!N-PR-033-PR watcher standing left of it, so the watcher's
+           appearance draw never fired. */
+        int self_cost = eff_bool(cost, "self_cost", 0);
+        extern int rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int index);
         for (int i = 0; i < RB_STAGE_SIZE && moved < count; i++) {
             if (P->stage[i] != RB_EMPTY_SLOT) {
-                int cid = P->stage[i];
-                P->stage[i] = RB_EMPTY_SLOT;
-                P->stage_wait[i] = 0;
+                if (self_cost) {
+                    int act = cost_self_activating_card(g);
+                    if (act < 0 || P->stage[i] != act) continue;
+                }
+                int cid;
+                if (self_cost) {
+                    cid = rb_player_remove_member_from_stage_with_recycling(g, actor, i);
+                    if (cid < 0) continue;
+                } else {
+                    cid = P->stage[i];
+                    P->stage[i] = RB_EMPTY_SLOT;
+                    P->stage_wait[i] = 0;
+                }
+                /* move/transport.rs:43-53 remove_card_from_any_zone records
+                   last_vacated_stage_area for EVERY stage removal, cost
+                   included: a following `same_area` placement consumes it
+                   (move/mod.rs:625-650). Without this the B1 cost vacated
+                   nothing and the retrieved card landed in the first free slot
+                   (parity_wave1c B1/B3). */
+                g->baton_last_vacated_area[actor] = i;
                 if (!strcmp(dst, "waitroom") || !strcmp(dst, "discard")) {
                     if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = cid;
                 } else if (!strcmp(dst, "energy")) {
@@ -837,7 +870,18 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
                     if (P->hand.n < RB_MAX_HAND) P->hand.cards[P->hand.n++] = cid;
                 } else if (!strcmp(dst, "energy_deck")) {
                     if (P->energy_deck.n < RB_MAX_ZONE) P->energy_deck.cards[P->energy_deck.n++] = cid;
+                } else if (!strcmp(dst, "deck_bottom") || !strcmp(dst, "deck")) {
+                    /* C main deck is top-index-0 (see move.c resolve_from_deck),
+                       so the BOTTOM is the append end. */
+                    if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = cid;
+                } else if (!strcmp(dst, "deck_top")) {
+                    if (P->deck.n < RB_MAX_ZONE) {
+                        for (int k = P->deck.n; k > 0; k--) P->deck.cards[k] = P->deck.cards[k - 1];
+                        P->deck.cards[0] = cid;
+                        P->deck.n++;
+                    }
                 }
+                if (moved < RB_MAX_ZONE) moved_ids[moved] = cid;
                 moved++;
             }
         }
@@ -850,8 +894,41 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
         else if (!strcmp(src, "energy") || !strcmp(src, "energy_zone")) src_bag = &P->energy;
 
         if (src_bag) {
+            /* 「このカードを控え室からデッキの一番下に置く」 -- a self-cost whose
+               SOURCE is the waitroom. Rust move/source.rs:1174-1190 resolves it
+               against activating_card_id with NO selection prompt; the C had the
+               same arm for `stage` only (above), so this leg popped the LAST
+               card of the bag (whatever it was) instead of the activating card.
+               Measured: PL!-bp8-006-P moved an unrelated member to the deck
+               bottom and left Maki in the waitroom (Rust twin
+               bp08_sections/maki_test.rs:48-70 expects Maki at the bottom).
+               Swapping the activating card to the bag end lets the generic
+               loop below place it with the shared destination ladder. */
+            if (eff_bool(cost, "self_cost", 0)) {
+                int act = cost_self_activating_card(g);
+                int pos = -1;
+                for (int i = 0; i < src_bag->n; i++)
+                    if (src_bag->cards[i] == act) { pos = i; break; }
+                if (pos >= 0 && pos != src_bag->n - 1) {
+                    int t = src_bag->cards[pos];
+                    src_bag->cards[pos] = src_bag->cards[src_bag->n - 1];
+                    src_bag->cards[src_bag->n - 1] = t;
+                }
+            }
             while (moved < count && src_bag->n > 0) {
-                int cid = src_bag->cards[--src_bag->n];
+                int cid;
+                if (src_bag == &P->deck) {
+                    /* The C main deck is TOP-INDEX-0 (see the deck_top
+                       DESTINATION arm below), so popping the bag's END mills the
+                       BOTTOM card. Rust resolves a deck source with
+                       main_deck.draw() = cards.remove(0) (core/zones.rs:1196-1205). */
+                    cid = src_bag->cards[0];
+                    for (int k = 0; k + 1 < src_bag->n; k++)
+                        src_bag->cards[k] = src_bag->cards[k + 1];
+                    src_bag->n--;
+                } else {
+                    cid = src_bag->cards[--src_bag->n];
+                }
                 if (!strcmp(dst, "waitroom") || !strcmp(dst, "discard")) {
                     if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = cid;
                 } else if (!strcmp(dst, "energy")) {
@@ -860,11 +937,35 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
                     if (P->hand.n < RB_MAX_HAND) P->hand.cards[P->hand.n++] = cid;
                 } else if (!strcmp(dst, "energy_deck")) {
                     if (P->energy_deck.n < RB_MAX_ZONE) P->energy_deck.cards[P->energy_deck.n++] = cid;
+                } else if (!strcmp(dst, "deck_bottom") || !strcmp(dst, "deck")) {
+                    if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = cid;
+                } else if (!strcmp(dst, "deck_top")) {
+                    if (P->deck.n < RB_MAX_ZONE) {
+                        for (int k = P->deck.n; k > 0; k--) P->deck.cards[k] = P->deck.cards[k - 1];
+                        P->deck.cards[0] = cid;
+                        P->deck.n++;
+                    }
                 }
+                if (moved < RB_MAX_ZONE) moved_ids[moved] = cid;
                 moved++;
             }
             g->mods.last_cost_discard_count = moved;
         }
+    }
+    if (moved > 0) {
+        /* Record the cost movement (Rust preceding_moved reads it) and arm
+           movement watchers (ren ab#1). This cost-local transfer recorded
+           neither, so mills paid as costs never fired their watchers. */
+        for (int i = 0; i < moved && i < RB_MAX_ZONE; i++)
+            if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
+                g->recently_moved[g->n_recently_moved++] = moved_ids[i];
+        /* those_cards = this batch (Rust finalize assignment): the
+           conditional recovery after a cost mill reads source=those_cards
+           and found only 1 stale entry without this. */
+        g->n_those_cards = 0;
+        for (int i = 0; i < moved && i < RB_MAX_RECENTLY_MOVED; i++)
+            g->those_cards[g->n_those_cards++] = moved_ids[i];
+        rb_trigger_auto_abilities_for_movement(g, actor);
     }
     return moved;
 }
@@ -876,9 +977,14 @@ int execute_place_energy_under_member_non_optional(GameState *g, int actor, cons
 
 /* ── cost_zone_cards ──
    Mirror util::count_in_zone's zone coverage. Returns the card array for the
-   source zones this file's validators care about, or NULL for every other zone
-   (Rust handlers.rs:209-214 returns Ok(()) for anything that is not
-   Hand/Stage/Waitroom/Energy — e.g. a deck-sourced cost is never validated).
+   source zones this file's validators care about, or NULL for every other zone.
+
+   Rust handlers.rs:377-414 now VALIDATES
+   Hand|Stage|Waitroom|Discard|Energy|EnergyZone|Deck|DeckTop|DeckBottom and
+   counts a DECK source against deck + waitroom (the refresh pool). An earlier
+   version of this table followed handlers.rs:209-214, which no longer describes
+   the code, and left the three deck spellings out -- so a 30-card mill from an
+   empty deck validated as PAYABLE and fizzled instead of being refused.
 
    "energy_zone" was MISSING here and its absence was a refusal, not a pass:
    ability/enums.rs:98 spells the alias `"energy" | "energy_zone" => Energy`, and
@@ -895,6 +1001,9 @@ static const int *cost_zone_cards(const RbPlayer *P, const char *src, int *n) {
         !strcmp(src, "discard"))       { *n = P->discard.n;       return P->discard.cards; }
     if (!strcmp(src, "energy") ||
         !strcmp(src, "energy_zone"))   { *n = P->energy.n;        return P->energy.cards; }
+    if (!strcmp(src, "deck") ||
+        !strcmp(src, "deck_top") ||
+        !strcmp(src, "deck_bottom"))   { *n = P->deck.n;          return P->deck.cards; }
     if (!strcmp(src, "stage")) {
         static int stage_ids[RB_STAGE_SIZE];
         int k = 0;
@@ -931,6 +1040,26 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         RbCardFilter f;
         rb_effect_filter_subset(cost, &f);
         int available = rb_count_matching_filter(&f, cards, n_cards);
+        /* handlers.rs:404-414 -- a deck-sourced mill draws on the REFRESH pool:
+           when the deck runs out mid-mill the waitroom shuffles back in, so the
+           waitroom's matching cards count as available too (idx 176 Hazuki:
+           mill-3 with deck+waitroom both empty was accepted and fizzled
+           instead of being refused). */
+        if (!strcmp(src, "deck") || !strcmp(src, "deck_top") ||
+            !strcmp(src, "deck_bottom")) {
+            int nw = 0;
+            const int *w = cost_zone_cards(&g->p[tpl], "waitroom", &nw);
+            if (w && nw > 0) available += rb_count_matching_filter(&f, w, nw);
+        }
+        if (getenv("RB_MOVE_DEBUG")) {
+            fprintf(stderr, "[COST_LEAF] src='%s' count=%d n_cards=%d available=%d chars='%s'",
+                    src, count, n_cards, available,
+                    eff_extra(cost, "characters") ? eff_extra(cost, "characters") : "-");
+            for (int ci = 0; ci < n_cards; ci++)
+                fprintf(stderr, " %d:%d", cards[ci],
+                        rb_count_matching_filter(&f, &cards[ci], 1));
+            fprintf(stderr, "\n");
+        }
         /* Rule 9.4.2.3 / Q56: costs must be paid in full. */
         if (available < count) return 0;
         return 1;
@@ -1026,6 +1155,47 @@ static int validate_mandatory_cost(const GameState *g, int actor,
     if (cost->action && !strcmp(cost->action, "choice_condition")) return 1;
     if (cost_is_energy(cost)) return 1;
     return validate_leaf_cost_for(g, actor, cost, activating_card);
+}
+
+/* handlers.rs `check_mandatory_activation_cost` -- the ENERGY gate that
+   validate_mandatory_cost deliberately leaves out (its PayEnergy arm returns 1
+   because "energy stays owned by check_mandatory_activation_cost"). The C had
+   no counterpart at all, so an activation whose {E} cost could not be paid was
+   still accepted and paid zero: measured parity_under_member
+   margarete_bp4_010_r_no_energy_refused_without_waiting_self (activation
+   accepted with 0 energy, energy deck still consumed).
+   Walks the cost tree exactly like validate_mandatory_cost: optional /
+   any-number / max legs resolve to pay-zero-or-skip and never refuse. */
+int rb_check_mandatory_activation_cost(const GameState *g, int actor,
+                                       const AbilityEffect *cost) {
+    if (!g || !cost) return 1;
+    if (cost->is_optional || eff_bool(cost, "any_number", 0) ||
+        eff_bool(cost, "max", 0))
+        return 1;
+    if (cost_is_sequential(cost)) {
+        for (int i = 0; i < cost->n_child; i++)
+            if (!rb_check_mandatory_activation_cost(g, actor, cost->child[i]))
+                return 0;
+        return 1;
+    }
+    if (cost_is_energy(cost)) {
+        int need = eff_energy_count(cost, 0);
+        if (need <= 0) need = cost->count > 0 ? cost->count : 1;
+        /* resolver.rs:1693-1708 -- adjusted_cost_after_modify materialises
+           cost_reduction_per_group before the gate sees the amount, so
+           affordability must price the REDUCED cost (card/effect.rs:1467-1474
+           effective_energy_cost_total). Without this a 1-group 海未 activation
+           costing 3 was refused at 3 energy. */
+        if (cost->cost_reduction_per_group > 0) {
+            int groups = rb_distinct_stage_groups(g, actor);
+            int reduced = rb_effective_activation_cost_for(g, actor, cost, groups);
+            need = reduced;
+        }
+        int tp = rb_resolve_target_player(g, cost->target ? cost->target : "self");
+        if (tp < 0 || tp > 1) tp = (actor >= 0 && actor <= 1) ? actor : 0;
+        return rb_energy_active_count(&g->p[tp]) >= need;
+    }
+    return 1;
 }
 
 /* ── offer_same_unit_cost (handlers.rs:648-711) ──────────────────────────────
@@ -1205,8 +1375,50 @@ static int check_zone_cost_availability(GameState *g, int actor,
 }
 
 /* ── pay_cost_move_cards ── */
+/* Is an ACTIVATION cost being paid right now?
+   The queue path can answer from its current entry's ability, but the INLINE
+   activation path (engine.c activate_resolved_ability) creates no entry at
+   all -- so every activation cost there was classified as a non-activation
+   one: any-number energy opened a selection instead of paying, and optional
+   fixed energy opened a pay/skip gate. `g->activation_act` is published for
+   exactly the duration of that inline activation (engine.c:1244-1274), so it
+   is the explicit frame flag the classification needs. */
+static int cost_is_activation_context(GameState *g) {
+    if (!g) return 0;
+    if (g->activation_act) return 1;
+    int cur = g->queue.cur;
+    if (cur >= 0 && cur < g->queue.n_entries) {
+        int cid = g->queue.entries[cur].card_id;
+        int aidx = g->queue.entries[cur].ability_idx;
+        Ability ab;
+        if (rb_decode_card_ability((uint32_t)cid, aidx, &ab)) {
+            int r = rb_resolver_current_ability_is_activation(&ab);
+            rb_free_ability(&ab);
+            return r;
+        }
+    }
+    return 0;
+}
+
+/* DIAGNOSTIC: the gated cost kept alive across its prompt (see the pay path). */
+static AbilityEffect *s_cost_parked;
+/* 1 while the parked cost is a choice_condition whose option prompt is open. */
+static int s_cost_choice_armed;
+
+/* Park an optional-cost effect for the pay/skip answer. The answer path reads
+   rb_entry_cost() first and falls back to this slot (see the note at
+   rb_handle_optional_cost_payment's head); an effect-driven gate (a move_cards
+   child of a sequential, with no cost on the entry) has nothing else to resume
+   from. Exported because the producer lives in the move executor. */
+void rb_park_optional_cost(const AbilityEffect *cost) {
+    if (s_cost_parked) rb_effect_free(s_cost_parked);
+    s_cost_parked = cost ? rb_effect_deep_clone((AbilityEffect *)cost) : NULL;
+}
+
 static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cost) {
     const char *source = cost->source ? cost->source : "";
+    fprintf(stderr, "[PAY_MC] src='%s' count=%d hand=%d optional=%d\n",
+            source, cost->count, g->p[actor].hand.n, cost->is_optional);
     int is_any_number = eff_bool(cost, "any_number", 0);
     /* handlers.rs:786 `let count = cost.count.unwrap_or(1) as usize;`
        `unwrap_or(1)` supplies the default ONLY when the field is ABSENT, so an
@@ -1242,21 +1454,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
        (engine/src/ability/move_cards.rs:958-982). */
     int hand_self_cost = is_from_hand && eff_bool(cost, "self_cost", 0) &&
                          !optional && !is_any_number;
-    int is_activation = 0;
-
-    /* Determine is_activation from current queue entry */
-    {
-        int cur = g->queue.cur;
-        if (cur >= 0 && cur < g->queue.n_entries) {
-            int cid = g->queue.entries[cur].card_id;
-            int aidx = g->queue.entries[cur].ability_idx;
-            Ability ab;
-            if (rb_decode_card_ability((uint32_t)cid, aidx, &ab)) {
-                is_activation = rb_resolver_current_ability_is_activation(&ab);
-                rb_free_ability(&ab);
-            }
-        }
-    }
+    int is_activation = cost_is_activation_context(g);
 
     /* Optional stage-move costs: emit pay/skip gate first.
        handlers.rs:326-332 (gate_optional_stage_cost) counts stage members with
@@ -1275,23 +1473,74 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
        (handlers.rs:333-341) WITHOUT opening a prompt. Both paired positives
        (the same card plus a non-excluded Liella! member, and Wonderful Rush's
        group-filtered gate) are unaffected -- see tests/test_audit_triggers.c A5. */
-    if (optional && !is_activation && !is_from_hand && !strcmp(source, "stage")) {
-        int stage_ids[RB_STAGE_SIZE];
-        int n_stage = 0;
-        for (int i = 0; i < RB_STAGE_SIZE; i++)
-            if (P->stage[i] != RB_EMPTY_SLOT) stage_ids[n_stage++] = P->stage[i];
+    if (optional && !is_activation && !is_from_hand &&
+        (!strcmp(source, "stage") || !strcmp(source, "discard"))) {
+        /* handlers.rs:740-817 gate_optional_zone_cost: the pay/skip gate
+           exists for BOTH Stage and Discard sources. The C had the Stage arm
+           only, so a 「控え室にある…2枚を好きな順番でデッキの下に置いてもよい」
+           cost (PL!N-bp3-009-R＋, PL!-bp8-014-N, …) executed with no gate at
+           all: the player was never offered the choice and the gated reward
+           fired whether or not anything was paid. */
+        int is_stage = !strcmp(source, "stage");
+        int ids[RB_MAX_ZONE];
+        int n_ids = 0;
+        if (is_stage) {
+            for (int i = 0; i < RB_STAGE_SIZE; i++)
+                if (P->stage[i] != RB_EMPTY_SLOT) ids[n_ids++] = P->stage[i];
+        } else {
+            for (int i = 0; i < P->discard.n && n_ids < RB_MAX_ZONE; i++)
+                ids[n_ids++] = P->discard.cards[i];
+        }
         RbCardFilter gate_filter;
         rb_effect_filter_subset(cost, &gate_filter);
         /* rb_count_matching_filter returns n when has_filter is 0, so a
-           filterless optional stage cost still counts every occupied slot. */
-        int matching = rb_count_matching_filter(&gate_filter, stage_ids, n_stage);
+           filterless optional zone cost still counts every card. */
+        int matching = rb_count_matching_filter(&gate_filter, ids, n_ids);
         if (matching < count) {
             return cost_auto_decline(g);
         }
-        emit_pay_skip_gate(g, actor, cost,
-                           "Put members from stage to waitroom (or skip)?",
-                           1, "OptionalCost");
+        if (is_stage) {
+            /* Park the gated cost so the ANSWER can find it: the inline path
+               has no queue entry, so rb_entry_cost() is NULL when the gate is
+               answered and rb_handle_optional_cost_payment falls back to this
+               slot (cost.c:2258). The change_state gate below already parks it;
+               the move_cards gate did not, so a paid stage cost executed NOTHING
+               (measured D20: [OPT_PAY] action=(null), no second [PAY_MC], the
+               chosen stage member never left the stage). */
+            if (s_cost_parked) rb_effect_free(s_cost_parked);
+            s_cost_parked = rb_effect_deep_clone((AbilityEffect *)cost);
+            emit_pay_skip_gate(g, actor, cost,
+                               "Put members from stage to waitroom (or skip)?",
+                               1, "OptionalCost");
+        } else {
+            char desc[128];
+            snprintf(desc, sizeof desc,
+                     "Put %d card(s) from the waiting room to %s (or skip)?",
+                     count, cost->destination ? cost->destination : "discard");
+            emit_pay_skip_gate(g, actor, cost, desc, 1, "OptionalCost");
+        }
         return 1;
+    }
+
+    /* handlers.rs:1577-1590 / move/selection.rs:269-283 -- the MOVE EXECUTOR's
+       own optional-source gate. It covers ENERGY sources (energy/energy_zone
+       and energy_deck), which the stage/discard block above does not, so an
+       optional 「エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置いて
+       もよい」 cost was paid silently: no prompt was offered to pay or skip and
+       the gated reward fired either way (PL!SP-bp7-027-L, PL!S-bp7-023-L).
+       The accepted answer re-enters through the pay path below with
+       optionality stripped (handlers.rs:2101-2115). */
+    if (optional && !is_activation && !is_from_hand) {
+        extern int rb_move_optional_gate_source(const char *zone_str);
+        extern int rb_move_gate_optional_source(GameState *g, int actor,
+                                               const AbilityEffect *e,
+                                               const char *zone_str, int count);
+        if (rb_move_optional_gate_source(source)) {
+            if (s_cost_parked) rb_effect_free(s_cost_parked);
+            s_cost_parked = rb_effect_deep_clone((AbilityEffect *)cost);
+            rb_move_gate_optional_source(g, actor, cost, source, count);
+            return 1;
+        }
     }
 
     /* All-hand discard */
@@ -1345,13 +1594,13 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
             char group_names_buf[32][64];
             int group_counts[32];
             int n_groups = 0;
+            /* The STORED group field is empty for every card in cards.bin; the
+               engine's `card.group` is DERIVED from the series and exposed by
+               rb_card_group_name (handlers.rs:884-895 reads Card.group). */
             for (int i = 0; i < P->hand.n && n_groups < 32; i++) {
                 int cid = P->hand.cards[i];
-                Card c;
-                if (!rb_decode_card_by_index((uint32_t)cid, &c)) continue;
-                if (!c.group_idx) { rb_free_card(&c); continue; }
-                const char *gn = rb_get_string(c.group_idx);
-                if (!gn || !*gn) { rb_free_card(&c); continue; }
+                const char *gn = rb_card_group_name(cid);
+                if (!gn || !*gn) continue;
                 int found = -1;
                 for (int g = 0; g < n_groups; g++)
                     if (!strcmp(group_names_buf[g], gn)) { found = g; break; }
@@ -1362,22 +1611,17 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                     group_counts[found] = 0;
                 }
                 group_counts[found]++;
-                rb_free_card(&c);
             }
             for (int i = 0; i < P->hand.n && n_matching < RB_MAX_HAND; i++) {
                 int cid = P->hand.cards[i];
-                Card c;
-                if (!rb_decode_card_by_index((uint32_t)cid, &c)) continue;
-                if (!c.group_idx) { rb_free_card(&c); continue; }
-                const char *gn = rb_get_string(c.group_idx);
-                if (!gn || !*gn) { rb_free_card(&c); continue; }
+                const char *gn = rb_card_group_name(cid);
+                if (!gn || !*gn) continue;
                 for (int g = 0; g < n_groups; g++) {
                     if (!strcmp(group_names_buf[g], gn) && group_counts[g] >= count) {
                         matching_indices[n_matching++] = i;
                         break;
                     }
                 }
-                rb_free_card(&c);
             }
         } else {
             const char *cost_limit = eff_extra(cost, "cost_limit");
@@ -1434,6 +1678,14 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         if (!is_any_number && n_matching < count) {
             /* handlers.rs:513-523 — an optional hand cost short of `count`
                auto-skips: no prompt, cost_paid=true, result=false. */
+            fprintf(stderr, "[PAY_MC_SHORT] n_matching=%d count=%d optional=%d\n",
+                    n_matching, count, is_optional);
+            if (getenv("RB_MOVE_DEBUG"))
+                for (int i = 0; i < P->hand.n; i++) {
+                    const char *hgn = rb_card_group_name(P->hand.cards[i]);
+                    fprintf(stderr, "  hand[%d]=%d grp='%s'\n", i, P->hand.cards[i],
+                            hgn && *hgn ? hgn : "-");
+                }
             if (is_optional) return cost_auto_decline(g);
             return 0;
         }
@@ -1481,7 +1733,32 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         strncpy(pending->zone, "hand", sizeof(pending->zone) - 1);
         pending->count = effective_count;
         pending->allow_skip = is_optional;
+        /* The answer re-asks while moved < the cost's count
+           (choice/payment.rs:311-316, cost_max_cap). There is no queue entry on
+           the inline activation path, so carry the cap on the prompt. An ABSENT
+           count is Rust's `unwrap_or(usize::MAX)` -- NO cap -- not the
+           `unwrap_or(1)` default used for the prompt's own count above; an
+           up-to-N cost whose count lives in `max` must keep re-asking. */
+        pending->max_count = (is_any_number && cost->count > 0) ? cost->count : 0;
         pending->route = RB_ROUTE_SELECT_CARDS;
+        /* handlers.rs:596-626 hands the cost's filter to the Choice, and
+           Choice.filtered_indices is the OFFERED set: the answer is a position
+           in it, resolved by ctx.mfi (choice/mod.rs:62-66, payment.rs:172).
+           The C published only filter_group / cost_limit / characters, so the
+           answer side had no table to map through and treated the answer as a
+           RAW hand position -- a filtered 「手札の『μ's』のカードを1枚」 cost
+           accepted any card at index 0. matching_indices is exactly the set
+           this prompt offers (built above), so it becomes the table. */
+        if (n_matching > 0) {
+            int nn = n_matching;
+            if (nn > (int)(sizeof(pending->filtered_indices) /
+                           sizeof(pending->filtered_indices[0])))
+                nn = (int)(sizeof(pending->filtered_indices) /
+                           sizeof(pending->filtered_indices[0]));
+            for (int i = 0; i < nn; i++)
+                pending->filtered_indices[i] = matching_indices[i];
+            pending->n_filtered_indices = nn;
+        }
         strncpy(pending->description, desc, sizeof(pending->description) - 1);
         /* handlers.rs:614-626 builds the JA prompt from the SAME
            cost_filter_desc_ja whose twin this file previously lacked, and
@@ -1489,6 +1766,17 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         strncpy(pending->description_ja, desc_ja, sizeof(pending->description_ja) - 1);
         if (card_type && *card_type)
             strncpy(pending->card_type, card_type, sizeof(pending->card_type) - 1);
+        /* handlers.rs:1134-1138 + :1170 -- a same_group_name cost carries its
+           matched hand positions as the prompt's filtered_indices
+           (`.filtered_indices(if is_same_group_name { Some(matching_indices) }
+           else { None })`), and the answer path maps through them. Without the
+           list the prompt's index space was the RAW hand, so every card in
+           hand was selectable and the answer could name an ineligible one. */
+        if (is_same_group_name) {
+            for (int i = 0; i < n_matching && i < RB_MAX_ZONE; i++)
+                pending->filtered_indices[i] = matching_indices[i];
+            pending->n_filtered_indices = n_matching;
+        }
         const char *group_names_cost = eff_extra(cost, "group_names");
         if (group_names_cost && *group_names_cost)
             strncpy(pending->filter_group, group_names_cost, sizeof(pending->filter_group) - 1);
@@ -1590,20 +1878,7 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
     int self_cost = eff_bool(cost, "self_cost", 0);
     int tp = rb_resolve_target_player(g, target);
     int tpl = (tp >= 0) ? tp : actor;
-    int is_activation = 0;
-
-    {
-        int cur = g->queue.cur;
-        if (cur >= 0 && cur < g->queue.n_entries) {
-            int cid = g->queue.entries[cur].card_id;
-            int aidx = g->queue.entries[cur].ability_idx;
-            Ability ab;
-            if (rb_decode_card_ability((uint32_t)cid, aidx, &ab)) {
-                is_activation = rb_resolver_current_ability_is_activation(&ab);
-                rb_free_ability(&ab);
-            }
-        }
-    }
+    int is_activation = cost_is_activation_context(g);
 
     /* Optional gate for wait-state costs — emit pay/skip prompt and return */
     if (optional && !is_activation && !strcmp(state_change, "wait")) {
@@ -1613,6 +1888,8 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
                                             self_cost, 0, "active",
                                             pos, RB_STAGE_SIZE);
         if (n == 0) return 1;   /* no eligible targets → auto-decline */
+        if (s_cost_parked) rb_effect_free(s_cost_parked);
+        s_cost_parked = rb_effect_deep_clone((AbilityEffect *)cost);
         emit_pay_skip_gate(g, actor, cost,
                            "Put this member to wait state", 1, "OptionalCost");
         return 1;
@@ -1642,6 +1919,10 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
                                         group_names, exclude_self,
                                         self_cost, 1, "active",
                                         pos, RB_STAGE_SIZE);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[PAY_CS] actor=%d tpl=%d target=%s ct=%s sc=%d count=%d n=%d act=%d\n",
+                actor, tpl, target ? target : "-", card_type ? card_type : "-",
+                self_cost, count, n, g->activating_card);
     if (n == 0) return 0;   /* handlers.rs:936-938 -- Err, the cost cannot be paid */
 
     if (n <= count) {
@@ -1649,7 +1930,11 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
          * of them is waited, and each joins last_cost_waited_members. */
         for (int i = 0; i < n; i++) {
             int cid = pos[i];
-            rb_mods_set_orientation(&g->mods, cid, "wait");
+            /* handlers.rs:940-949 calls gs.set_orientation(card_id, "wait"),
+               which records the transition in recently_state_changed and
+               turn_state_changes (state_changes.rs:113-149). The raw modifier
+               write here left a paid self-wait out of both logs. */
+            rb_set_orientation(g, cid, "wait");
             g->last_cost_waited_members[g->n_last_cost_waited_members++] = (int16_t)cid;
         }
     } else {
@@ -1744,8 +2029,14 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
                     s_cost_deferred_host = host;
                 }
                 had_binary_auto_pay = 1;
+                fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d DEFERRED\n",
+                        i, sub->action ? sub->action : "-", sub->is_optional);
             } else {
-                if (!pay_cost_inner(g, actor, sub)) return 0;
+                int ok = pay_cost_inner(g, actor, sub);
+                fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d ok=%d pending=%d\n",
+                        i, sub->action ? sub->action : "-", sub->is_optional, ok,
+                        g->queue.has_pending);
+                if (!ok) return 0;
             }
             /* Update cost_paid_index on the current queue entry */
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
@@ -1764,6 +2055,13 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
 
     /* ChoiceCondition */
     if (cost->action && !strcmp(cost->action, "choice_condition")) {
+        /* Park the cost so the ANSWER can pay the chosen option. Rust reads it
+           back from gs.entry_cost() (target.rs pending_choice_cost_options);
+           the inline activation path has no queue entry, so the parked clone
+           is the C carrier (same keepalive purpose as the gate parks above). */
+        if (s_cost_parked) rb_effect_free(s_cost_parked);
+        s_cost_parked = rb_effect_deep_clone((AbilityEffect *)cost);
+        s_cost_choice_armed = 1;
         char opts[8][128];
         int n_opts = 0;
         for (int i = 0; i < cost->n_child && n_opts < 8; i++) {
@@ -1784,6 +2082,17 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
         pending->kind = RB_CHOICE_SELECT_TARGET;
         strncpy(pending->target, "choice_condition", sizeof(pending->target) - 1);
         strncpy(pending->description, desc, sizeof(pending->description) - 1);
+        /* The option TEXTS ride the generic string-option slot (the same one
+           or_card_types uses), because the pending-choice action generator
+           (game_setup.rs:1250-1541 choice_option_actions) offers one row per
+           option and the C has nowhere else to keep them. Rust keeps them in
+           Choice::SelectTarget.options. */
+        pending->n_heart_options = 0;
+        for (int i = 0; i < n_opts && i < 8; i++) {
+            strncpy(pending->heart_options[i], opts[i],
+                    sizeof(pending->heart_options[i]) - 1);
+            pending->n_heart_options++;
+        }
         pending->allow_skip = 0;
         pending->route = RB_ROUTE_CHOICE_COST;
         g->queue.has_pending = 1;
@@ -1803,26 +2112,21 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
     /* PayEnergy */
     if (cost_is_energy(cost)) {
         int energy = eff_energy_count(cost, 0);
+        /* resolver.rs:1693-1708 -- the per-group activation discount is folded
+           into the cost BEFORE it is paid. Reached on the queue path when the
+           cost is a plain pay_energy step (the inline activation path charges
+           through h_pay_energy, which folds the same way). */
+        if (cost->cost_reduction_per_group > 0) {
+            int groups = rb_distinct_stage_groups(g, actor);
+            energy = rb_effective_activation_cost_for(g, actor, cost, groups);
+        }
         const char *target = cost->target ? cost->target : "self";
         int optional = cost->is_optional;
         int any_number = eff_bool(cost, "any_number", 0);
         int tp = rb_resolve_target_player(g, target);
         int tpl = (tp >= 0) ? tp : actor;
         RbPlayer *P = &g->p[tpl];
-        int is_activation = 0;
-
-        {
-            int cur = g->queue.cur;
-            if (cur >= 0 && cur < g->queue.n_entries) {
-                int cid = g->queue.entries[cur].card_id;
-                int aidx = g->queue.entries[cur].ability_idx;
-                Ability ab;
-                if (rb_decode_card_ability((uint32_t)cid, aidx, &ab)) {
-                    is_activation = rb_resolver_current_ability_is_activation(&ab);
-                    rb_free_ability(&ab);
-                }
-            }
-        }
+        int is_activation = cost_is_activation_context(g);
 
         /* any_number: show active energy for selection */
         if (any_number && (optional || !is_activation)) {
@@ -1863,6 +2167,14 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
                    without opening the pay/skip gate. */
                 return cost_auto_decline(g);
             }
+            /* Park the gated cost: the answer path re-derives the amount from
+               the ENTRY's cost in Rust (handlers.rs:1482-1490), and the inline
+               debut path has no queue entry -- this keepalive stands in for it
+               (h_pay_energy's gate is the other emitter). Without it an accepted
+               optional E never tapped energy (recover_live h_cl1002_accept:
+               5 -> 5). */
+            if (s_cost_parked) rb_effect_free(s_cost_parked);
+            s_cost_parked = rb_effect_deep_clone((AbilityEffect *)cost);
             emit_pay_skip_gate(g, actor, cost,
                                "Pay energy (or skip)?", 1, "OptionalCost");
             return 1;
@@ -1908,11 +2220,14 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
         int n_ids = 0;
         int optional = eff_bool(cost, "optional", 0);
 
+        /* Hoisted out of the hand block so the PROMPT can carry them
+           (handlers.rs:1306 `.cost_values(...)`). */
+        int has_cost_values = 0;
+        int vals[16], nvals = 0;
         if (!strcmp(source, "hand")) {
             const char *cost_values = eff_extra(cost, "cost_values");
             const char *group_names_cost = eff_extra(cost, "group_names");
-            int has_cost_values = cost_values && *cost_values;
-            int vals[16], nvals = 0;
+            has_cost_values = cost_values && *cost_values;
             if (has_cost_values) {
                 char vbuf[256];
                 strncpy(vbuf, cost_values, sizeof(vbuf) - 1);
@@ -1960,15 +2275,30 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
 
         int has_explicit_count = cost->count > 0;
         int explicit_count = cost->count > 0 ? cost->count : 1;
+        if (getenv("RB_COST_DEBUG"))
+            fprintf(stderr, "[REVEAL_COST] n_ids=%d count=%d optional=%d ctype=%s\n",
+                    n_ids, explicit_count, optional, card_type ? card_type : "-");
 
         /* handlers.rs:1260-1283 — a mandatory reveal cost whose eligible set is
            exactly `explicit_count` wide reveals without opening a choice. */
         if (!optional && has_explicit_count && n_ids == explicit_count) {
             int effect_uses_selected =
                 (rb_entry_effect(g) && effect_uses_selected_cards(rb_entry_effect(g)));
+            if (!effect_uses_selected) {
+                /* The inline activation path owns no queue entry, so
+                   entry_effect() is NULL there. Rust also checks the entry's
+                   own ABILITY effect (handlers.rs:1937-1945); the C's carriers
+                   for that effect on this path are the activation wrapper's
+                   second child and the parked resume slots. */
+                const AbilityEffect *follow = NULL;
+                if (g->activation_act && g->activation_act->n_child >= 2)
+                    follow = g->activation_act->child[1];
+                if (!follow) follow = g->queue.resume_eff;
+                if (!follow) follow = g->queue.deferred;
+                effect_uses_selected = follow && effect_uses_selected_cards(follow);
+            }
             for (int i = 0; i < n_ids; i++) {
-                if (g->n_revealed < RB_MAX_REVEALED_CARDS)
-                    g->revealed_cards[g->n_revealed++] = card_ids[i];
+                rb_revealed_push(g, card_ids[i], RB_REVEAL_COST);
                 /* handlers.rs:1285-1286 -- the SAME loop pushes into TWO lists:
                  *
                  *     gs.push_revealed_card(card_id, cost_source, false, cost_owner, "cost");
@@ -2025,6 +2355,11 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
         const char *group_names_cost = eff_extra(cost, "group_names");
         if (group_names_cost && *group_names_cost)
             strncpy(pending->filter_group, group_names_cost, sizeof(pending->filter_group) - 1);
+        /* handlers.rs:1306 -- the printed 「コスト10か20」 values ride the choice
+           so the answer side can reject anything else. */
+        pending->n_cost_values = 0;
+        for (int i = 0; i < nvals && pending->n_cost_values < 16; i++)
+            pending->cost_values[pending->n_cost_values++] = vals[i];
         g->queue.has_pending = 1;
         cost_publish_pending(g, actor);
         return 1;
@@ -2044,10 +2379,18 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
 }
 
 /* ── Public: rb_pay_cost ── */
+/* Depth of cost payment. The move resolver consults this because Rust pays a
+   HAND cost by ALWAYS opening a SelectCard (cost/handlers.rs:1154-1172 builds
+   the choice unconditionally, no exact-count shortcut), while the shared take
+   classifies a 2-of-2 hand discard as Exact and would discard silently. */
+static int s_cost_depth;
+int rb_in_cost_payment(void) { return s_cost_depth > 0; }
 int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost) {
     if (!cost) return 1;
     s_cost_optional_skipped = 0;
+    s_cost_depth++;
     int result = pay_cost_inner(g, actor, cost);
+    s_cost_depth--;
     if (result && !g->queue.has_pending) {
         const char *pp = player_prefix(g, g->activating_card);
         const char *act_name = "";
@@ -2148,8 +2491,41 @@ static int cost_entry_route_is_optional(const GameState *g) {
     return g->queue.entries[g->queue.cur].choice_card_no == RB_ROUTE_OPTIONAL_COST;
 }
 
-/* ── Public: rb_handle_optional_cost_payment ── */
+/* ── Public: rb_cost_set_pending_energy_payment ──
+   Rust records the amount of an optional pay_energy when its gate is EMITTED
+   (`self.awaiting.energy_payment = Some(count)`, effects/energy.rs:589) and
+   settles it on the ANSWER in settle_optional_energy_prepayment
+   (cost/handlers.rs:2193-2215: pay when active >= count, otherwise cancel).
+   The C keeps the same latch in s_pending_energy_payment, but it is file-local
+   and nothing outside this file could write it, so an EFFECT-level optional
+   pay_energy (h_pay_energy, effects/misc.c) opened its gate, the player said
+   yes, and no energy was ever tapped. This setter is that writer; the reader
+   is the prepayment block at the top of the pay arm below. */
+void rb_cost_set_pending_energy_payment(int count) {
+    s_pending_energy_payment = count > 0 ? count : 0;
+}
+
+/* ── Public: rb_handle_optional_cost_payment ──
+   Wrapper: the parked clone is ONE answer's keepalive (see s_cost_parked), so
+   it is taken out of the static for the duration of this answer and released
+   afterwards. Left in place it leaked into the NEXT optional gate: measured in
+   parity_cost_and_effect, H1 read a stale move_cards cost from an earlier case
+   and sacrificed a member that was never part of its cost (score +1 then went
+   to the wrong card). */
+static int handle_optional_cost_payment_body(GameState *g, int actor,
+                                             const AbilityEffect *cost, int pay);
 int rb_handle_optional_cost_payment(GameState *g, int actor, const AbilityEffect *cost, int pay) {
+    AbilityEffect *parked = NULL;
+    if (s_cost_parked && !s_cost_choice_armed) {
+        parked = s_cost_parked;
+        s_cost_parked = NULL;
+    }
+    int r = handle_optional_cost_payment_body(g, actor, cost ? cost : parked, pay);
+    if (parked) rb_effect_free(parked);
+    return r;
+}
+
+static int handle_optional_cost_payment_body(GameState *g, int actor, const AbilityEffect *cost, int pay) {
     g->n_last_cost_waited_members = 0;
 
     if (!pay) {
@@ -2160,6 +2536,8 @@ int rb_handle_optional_cost_payment(GameState *g, int actor, const AbilityEffect
         s_cost_optional_skipped = 1;
         g->queue.has_pending = 0;
         s_pending_energy_payment = 0;
+        /* Fallback latch for a resolution with no queue entry (inline path). */
+        g->queue.last_optional_cost_result = 2;   /* declined */
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
             g->queue.entries[g->queue.cur].cost_paid = 1;
             g->queue.entries[g->queue.cur].optional_cost_result = 0;
@@ -2221,6 +2599,22 @@ int rb_handle_optional_cost_payment(GameState *g, int actor, const AbilityEffect
        allowed to stand. */
     int has_pending = rb_queue_has_pending_actions(g);
     int has_cost = (rb_entry_cost(g) != NULL);
+    fprintf(stderr, "[OPT_PAY] has_pending=%d has_cost=%d action=%s src=%s dst=%s cur=%d n=%d card=%d act=%d gate_energy=%d\n",
+            has_pending, has_cost, cost && cost->action ? cost->action : "(null)",
+            cost && cost->source ? cost->source : "",
+            cost && cost->destination ? cost->destination : "",
+            g->queue.cur, g->queue.n_entries,
+            (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                ? g->queue.entries[g->queue.cur].card_id : -1,
+            g->activating_card,
+            cost ? eff_energy_count(cost, -1) : -1);
+    if (getenv("RB_STATE_DEBUG") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+        fprintf(stderr, "[OPT_PAY_ENTRY] card_id=%d ab_idx=%d started=%d paid=%d optres=%d\n",
+                g->queue.entries[g->queue.cur].card_id,
+                g->queue.entries[g->queue.cur].ability_idx,
+                g->queue.entries[g->queue.cur].effect_started,
+                g->queue.entries[g->queue.cur].cost_paid,
+                g->queue.entries[g->queue.cur].optional_cost_result);
 
     /* handlers.rs:1462-1471 — the pay answer stamps the entry DECIDED. Before
        this the C stamped cost_paid / optional_cost_result only inside the
@@ -2239,6 +2633,7 @@ int rb_handle_optional_cost_payment(GameState *g, int actor, const AbilityEffect
        clears, so there is nowhere in cost.c to leave a durable "already
        decided" mark. Setting effect_started = 0 without one would re-open the
        very gate the player just answered. See the KEEP-REPORT note. */
+    g->queue.last_optional_cost_result = 1;   /* paid (inline-path fallback) */
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         g->queue.entries[g->queue.cur].cost_paid = 1;
         g->queue.entries[g->queue.cur].optional_cost_result = 1;
@@ -2295,20 +2690,40 @@ int rb_handle_optional_cost_payment(GameState *g, int actor, const AbilityEffect
            the 「これによりウェイト状態になった」 gains that read that list
            (effects/ability_ops.rs:127-129) had nothing to bind to. */
         const char *cs_state = eff_extra(cost, "state_change");
+        fprintf(stderr, "[OPT_WAIT] cs_state='%s' self_cost=%d activating=%d\n",
+                cs_state ? cs_state : "-", eff_bool(cost, "self_cost", 0),
+                g->activating_card);
         if (cs_state && !strcmp(cs_state, "wait")) {
             if (eff_bool(cost, "self_cost", 0)) {
                 /* handlers.rs:1492-1514 — Q159: the member must be on stage;
                    Q137 / Rule 1.3.2.1: an already-waited member is left alone
                    (the act itself does not happen, so no error either). */
                 int self_id = g->activating_card;
+                int on_stage = 0;
                 if (self_id >= 0) {
-                    int on_stage = 0;
                     for (int s = 0; s < RB_STAGE_SIZE; s++)
                         if (g->p[actor].stage[s] == self_id) { on_stage = 1; break; }
-                    if (!on_stage) return 0;   /* Err: "member is not on stage" */
+                }
+                if (on_stage) {
                     const char *ori = rb_mods_get_orientation(&g->mods, self_id);
                     if (!ori || strcmp(ori, "wait") != 0)
                         rb_mods_set_orientation(&g->mods, self_id, "wait");
+                } else {
+                    /* activating_card is not trustworthy on the continuation
+                       (measured [OPT_WAIT] activating=0 -- not a real card),
+                       so resolve the self-wait candidates rather than
+                       returning the "not on stage" error for a member that IS
+                       on stage. */
+                    int pos[RB_STAGE_SIZE];
+                    int n2 = get_change_state_candidates(g, actor, "self", NULL, NULL,
+                                                         0, 0, 0, "active", pos,
+                                                         RB_STAGE_SIZE);
+                    for (int i = 0; i < n2; i++) {
+                        rb_mods_set_orientation(&g->mods, pos[i], "wait");
+                        if (g->n_last_cost_waited_members < RB_MAX_ZONE)
+                            g->last_cost_waited_members[g->n_last_cost_waited_members++] =
+                                (int16_t)pos[i];
+                    }
                 }
             } else {
                 /* handlers.rs:1515-1537 — Q183: always your OWN stage. */
@@ -2373,24 +2788,29 @@ int rb_handle_optional_cost_payment(GameState *g, int actor, const AbilityEffect
            optional_cost_result are stamped, and the payment is RECORDED
            (handlers.rs:1389). */
         if (cost->action && !strcmp(cost->action, "move_cards")) {
-            const char *src = cost->source ? cost->source : "";
-            /* handlers.rs:1584-1585 compares the resolved ZONE, so the
-               energy_zone wire alias (ability/enums.rs:98) counts too. */
-            int from_stage = !strcmp(src, "stage");
-            int energy_to_deck = (!strcmp(src, "energy") ||
-                                  !strcmp(src, "energy_zone")) && cost->destination &&
-                                 !strcmp(cost->destination, "energy_deck");
-            if (from_stage || energy_to_deck) {
-                AbilityEffect committed = *cost;
-                committed.is_optional = 0;
-                if (!pay_cost_move_cards(g, actor, &committed)) return 0;
-                if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
-                    g->queue.entries[g->queue.cur].cost_paid = 1;
-                    g->queue.entries[g->queue.cur].optional_cost_result = 1;
-                }
-                rb_record_cost_paid(g);
-                return 1;
+            /* handlers.rs:2101-2115 accept_optional_move_cost is the general
+               arm: it clones the cost, strips optionality and calls
+               pay_cost_move_cards for EVERY move shape. The C restricted it to
+               stage and energy->energy_deck, so a paid 「控え室の…2枚をデッキ
+               の下に置いてもよい」 moved nothing (parity_sequential D1: "the two
+               cost members moved in (got 0 expected 2)") while still marking
+               the cost paid and letting the gated reward run. */
+            AbilityEffect committed = *cost;
+            committed.is_optional = 0;
+            /* The extra_kv "optional" is a SECOND spelling h_pay_energy reads
+               (effects/misc.c); point it at a false literal if present, so the
+               committed payment cannot re-open the gate it just answered. */
+            static const char k_false[] = "false";
+            for (int i = 0; i < committed.n_extra; i++)
+                if (committed.extra_k[i] && !strcmp(committed.extra_k[i], "optional"))
+                    committed.extra_v[i] = (char *)k_false;
+            if (!pay_cost_move_cards(g, actor, &committed)) return 0;
+            if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+                g->queue.entries[g->queue.cur].cost_paid = 1;
+                g->queue.entries[g->queue.cur].optional_cost_result = 1;
             }
+            rb_record_cost_paid(g);
+            return 1;
         }
 
         /* handlers.rs:1592-1607 — sequential_cost sub-costs, paid after the
@@ -2423,14 +2843,35 @@ int rb_handle_optional_cost_payment(GameState *g, int actor, const AbilityEffect
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
         effect_started = g->queue.entries[g->queue.cur].effect_started;
 
-    const AbilityEffect *entry_cost = rb_entry_cost(g);
+    /* ONE owned copy for cost AND effect. rb_entry_cost / rb_entry_effect are
+       ring-backed: their pointer stays valid for only a few further entry
+       accessor calls, and rb_execute_effect_ex re-enters those accessors.
+       MEASURED on PL!-pb1-003-R (parity_wait_activation, the paid self-wait):
+       the pointer handed to rb_execute_effect_ex read back as the COST --
+       member_card, self_cost=true -- instead of the energy-activation effect,
+       so the payoff never ran. rb_entry_ability_copy is the documented
+       preferred, alias-free shape (game_state_abilities.c:1912-1915). */
+    Ability entry_ab;
+    memset(&entry_ab, 0, sizeof(entry_ab));
+    int have_entry_ab = rb_entry_ability_copy(g, &entry_ab);
+    const AbilityEffect *entry_cost = have_entry_ab ? entry_ab.cost : NULL;
     if (entry_cost && !effect_started) {
-        const AbilityEffect *entry_eff = rb_entry_effect(g);
+        const AbilityEffect *entry_eff = entry_ab.effect;
         if (entry_eff) {
             if (entry_eff->action && !strcmp(entry_eff->action, "place_energy_under_member")) {
                 execute_place_energy_under_member_non_optional(g, actor, entry_eff);
             } else if (entry_eff->action) {
-                rb_execute_effect_ex(g, actor, (AbilityEffect *)entry_eff, g->activating_card);
+                /* Rust keeps `gs.activating_card = Some(card_id)` published for
+                   the WHOLE resolution (resolver.rs:1317, cleared only at
+                   finish_ability_resolution), so the effect that follows a paid
+                   cost still resolves against the ability's card. The C
+                   restores the field when the activation frame unwinds, so on
+                   this resumed path it can read -1; fall back to the entry's
+                   own card, which is the same value (queue.rs current_entry). */
+                int host = g->activating_card;
+                if (host < 0 && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                    host = g->queue.entries[g->queue.cur].card_id;
+                rb_execute_effect_ex(g, actor, (AbilityEffect *)entry_eff, host);
             }
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                 g->queue.entries[g->queue.cur].effect_started = 1;
@@ -2459,10 +2900,28 @@ int rb_handle_optional_cost_payment(GameState *g, int actor, const AbilityEffect
            execute_place_energy_under_member_non_optional — the same
            non-optional call the two arms above use, which is what keeps an
            optional place-energy effect from re-opening this very gate. */
-        const AbilityEffect *entry_eff = rb_entry_effect(g);
+        const AbilityEffect *entry_eff = entry_ab.effect;
         if (entry_eff)
             execute_place_energy_under_member_non_optional(g, actor, entry_eff);
     }
+    /* The effect executed above may have stalled on a prompt with a parked
+       continuation pointing INTO this locally decoded tree (compound.c:634
+       parks queue.resume_parent = the sequential being walked). Rust keeps the
+       tree alive for the resolution (Arc effect_steps + owned pending actions);
+       the C's owner for that lifetime is the keepalive. Hand the decode over
+       instead of freeing it, exactly like ability_queue.c:1982 does for the
+       drain's own tree; with both keepalive slots taken, leak it rather than
+       leave the continuation dangling (the documented bounded-leak shape). */
+    if (rb_has_pending_choice(g)) {
+        if (!g->cont_keepalive_valid) {
+            g->cont_keepalive = entry_ab;
+            g->cont_keepalive_valid = 1;
+            memset(&entry_ab, 0, sizeof(entry_ab));
+        } else {
+            memset(&entry_ab, 0, sizeof(entry_ab));
+        }
+    }
+    rb_free_ability(&entry_ab);
     return 1;
 }
 
@@ -2497,7 +2956,17 @@ int rb_handle_pay_cost_all_discard(GameState *g, int actor, const char *selected
             if (entry_eff->action && !strcmp(entry_eff->action, "place_energy_under_member")) {
                 execute_place_energy_under_member_non_optional(g, actor, entry_eff);
             } else if (entry_eff->action) {
-                rb_execute_effect_ex(g, actor, (AbilityEffect *)entry_eff, g->activating_card);
+                /* Rust keeps `gs.activating_card = Some(card_id)` published for
+                   the WHOLE resolution (resolver.rs:1317, cleared only at
+                   finish_ability_resolution), so the effect that follows a paid
+                   cost still resolves against the ability's card. The C
+                   restores the field when the activation frame unwinds, so on
+                   this resumed path it can read -1; fall back to the entry's
+                   own card, which is the same value (queue.rs current_entry). */
+                int host = g->activating_card;
+                if (host < 0 && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                    host = g->queue.entries[g->queue.cur].card_id;
+                rb_execute_effect_ex(g, actor, (AbilityEffect *)entry_eff, host);
             }
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                 g->queue.entries[g->queue.cur].effect_started = 1;
@@ -2605,7 +3074,21 @@ static const AbilityEffect *cr_find_modify_cost(const AbilityEffect *e,
     return NULL;
 }
 
-static int cr_reduction_matches(const AbilityEffect *e, int card_id, const Card *card) {
+/* util/cost.rs:438-443 (`ctx.allows(effect)`) -- the aura's own condition is
+   evaluated for the card whose text is being scanned, never skipped. Without
+   this a condition-gated self-reduction (PL!N-pb1-008-P＋ 「ウェイト状態の
+   『虹ヶ咲』のメンバーがいるかぎり、手札にあるこのメンバーカードのコストは
+   2減る」) discounted the play unconditionally: the Q206 negative arm (no
+   waited Emma on stage, 15 energy against cost 17) became playable. */
+static int cr_condition_allows(const GameState *g, int actor, int host_cid,
+                               const AbilityEffect *e) {
+    if (!e || !e->condition) return 1;
+    return rb_eval_condition_for_host(g, actor, host_cid, e->condition);
+}
+
+static int cr_reduction_matches(const GameState *g, int actor,
+                                const AbilityEffect *e, int card_id, const Card *card) {
+    if (!cr_condition_allows(g, actor, card_id, e)) return 0;
     /* util.rs:193-200 play_cost_reduction_matches — `gn.first()` gates the
        single group name. Whole-CSV compare admitted no card at all. */
     const char *gn = cr_eff_extra(e, "group_names");
@@ -2677,7 +3160,7 @@ static const char *cond_get_state(const Condition *c) {
     return NULL;
 }
 
-static int cr_scan_one_effect(const AbilityEffect *eff, int target_id,
+static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int target_id,
                               const Card *target_card, const GameState *g,
                               int actor, int hand_count, int hand_guard) {
     if (!eff || !eff->action || strcmp(eff->action, "modify_cost") != 0) return -1;
@@ -2685,6 +3168,25 @@ static int cr_scan_one_effect(const AbilityEffect *eff, int target_id,
     const char *loc = cr_eff_extra(eff, "location");
     if (!(op && !strcmp(op, "subtract"))) return -1;
     if (!(loc && !strcmp(loc, "hand"))) return -1;
+    /* util/cost.rs:117-128 self_effect_zone_ok -- a self-targeting effect acts
+       only in the zone it names: `self_target_any() == Some(true)` then
+       `source_any() == owner_zone`. §2 scans STAGE cards and §3 the SUCCESS
+       zone (hand_guard tells them apart), so a 「手札にあるこのメンバーカード」
+       self-reduction on either must not discount another card being played.
+       Without this, a staged 渡辺 曜 triple discounted an unrelated hand card
+       by its whole hand size (parity_cost_discount
+       h_on_stage_card_ignores_hand_for_other_card_cost, got 3 expected 0). */
+    {
+        int self_t = (eff->self_target_field[0] &&
+                      !strcmp(eff->self_target_field, "true"));
+        const char *stx = cr_eff_extra(eff, "self_target");
+        if (!eff->self_target_field[0] && stx && !strcmp(stx, "true")) self_t = 1;
+        if (self_t) {
+            const char *src = cr_eff_extra(eff, "source");
+            const char *owner_zone = hand_guard ? "stage" : "success_live_card_zone";
+            if (src && strcmp(src, owner_zone)) return -1;
+        }
+    }
     if (hand_guard && eff->condition) {
         for (uint32_t i = 0; i < eff->condition->n_fields; i++) {
             if (eff->condition->fields[i].key &&
@@ -2723,6 +3225,9 @@ static int cr_scan_one_effect(const AbilityEffect *eff, int target_id,
             if (!met) return -1;
         }
     }
+    /* util/cost.rs:438-443 -- the FULL condition, not only the wait-state arm
+       above (which stays as the already-measured subset). */
+    if (!cr_condition_allows(g, actor, src_card_id, eff)) return -1;
     /* util.rs:477-480 scan_abilities_for_cost_reduction — this twin spells out
        `card_matches_any_group(card_db, target_id, gns)` (util.rs:799), NOT
        `group_name()`. A split-and-accept-any compare, so 「『A』と『B』の」 auras
@@ -2749,14 +3254,32 @@ static int cr_scan_one_effect_source(int src_card_id, int target_id,
 static int cr_calc_reduction(const GameState *g, int actor, int card_id,
                              const Card *card) {
     int cost_reduction = 0;
-    int hand_count = g->p[actor].hand.n + 1;
+    /* util/cost.rs:142 -- `hand_count = player.hand.cards.len()`; the card being
+       played is STILL IN HAND at this point (compute_play_cost is called before
+       the hand removal, phases.rs:1970). The old `hand.n + 1` reconstructed the
+       count for a POST-removal caller that no longer exists, so a per-unit
+      「このカード以外の手札1枚につき」 counted one card too many:
+       parity_cost_discount i_hand_size_reduces_play_cost_with_zero_floor priced
+       20 - 3 = 17 where Rust prices 20 - 2 = 18. */
+    int hand_count = g->p[actor].hand.n;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int ai = 0; ai < n; ai++) {
         Ability ab;
         if (!rb_decode_card_ability((uint32_t)card_id, ai, &ab)) continue;
         if (ab.effect) {
             const AbilityEffect *mc = cr_find_modify_cost(ab.effect, "subtract", "hand");
-            if (mc && cr_reduction_matches(mc, card_id, card)) {
+            if (mc && cr_reduction_matches(g, actor, mc, card_id, card)) {
+                /* util/cost.rs:194-196 -- `ctx.allows(mod_cost)` evaluates the
+                   WHOLE condition, not just the field filters. The C only ran
+                   cr_reduction_matches, so エマ PL!N-pb1-008-P's
+                   「ウェイト状態のエマがいる場合、コスト-2」 applied with no
+                   waited member and a 17-cost card was playable on 15 energy
+                   (parity_parser_e2e_extra Q206 negative arm). */
+                int cond_ok = 1;
+                if (mc->condition)
+                    cond_ok = rb_eval_condition_for_host(g, actor, card_id,
+                                                         mc->condition);
+                if (!cond_ok) { rb_free_ability(&ab); continue; }
                 if (cr_per_unit(mc))
                     cost_reduction = cr_per_unit_reduction(mc, g, actor, hand_count);
                 else {
@@ -2777,13 +3300,18 @@ static int cr_calc_reduction(const GameState *g, int actor, int card_id,
             if (r >= 0) cost_reduction += r;
         }
     }
-    if (cost_reduction == 0) {
+    /* util/cost.rs:237-243 -- §3 is scanned ALWAYS ("Always scanned (the old
+       `if cost_reduction == 0` gate silently masked a qualifying success-zone
+       reduction whenever §1/§2 had found one)"); within the success zone the
+       FIRST qualifying effect wins ("この効果は重複しない"). The C kept the
+       removed gate. */
+    {
         const RbPlayer *P = &g->p[actor];
         for (int i = 0; i < P->success.n; i++) {
             int id = P->success.cards[i];
             int r = cr_scan_one_effect_source(id, card_id, card, g, actor,
                                              hand_count, 0);
-            if (r >= 0) { if (r > cost_reduction) cost_reduction = r; break; }
+            if (r >= 0) { cost_reduction += r; break; }
         }
     }
     return cost_reduction;
@@ -2798,7 +3326,7 @@ static int cr_scan_one_effect_source(int src_card_id, int target_id,
         if (!rb_decode_card_ability((uint32_t)src_card_id, ai, &ab)) continue;
         int r = -1;
         if (ab.effect)
-            r = cr_scan_one_effect(ab.effect, target_id, target_card, g,
+            r = cr_scan_one_effect(src_card_id, ab.effect, target_id, target_card, g,
                                    actor, hand_count, hand_guard);
         rb_free_ability(&ab);
         if (r >= 0) return r;
@@ -2808,36 +3336,30 @@ static int cr_scan_one_effect_source(int src_card_id, int target_id,
 
 int rb_compute_play_cost(const GameState *g, int actor, int card_id,
                          int set_override) {
+    /* util/cost.rs:334-368 compute_play_cost -- the single source of truth for
+       a played card's price:
+         effective_base = set-override (when present and != base) or base;
+         cost           = effective_base - calculate_play_cost_reduction;
+         cost          += constant cost modifier (POSITIVE part only);
+       The old body added a hand-rolled success-zone +1 scan -- a duplicate of
+       the constant pass, applied even to an IN-HAND card -- and never read the
+       constant modifier at all. Q155 is explicit
+       (success_zone_stage_cost_deploy_energy_test.rs:36-52): the stage-only +1
+       never touches the deploy cost, and an in-hand copy carries no modifier;
+       it applies to the STAGED member's cost, where the constant pass records
+       it in mods (read by the baton credit, phases.rs:1955-1964). */
     Card card;
     if (!rb_decode_card_by_index((uint32_t)card_id, &card)) return 0;
     int base_cost = card.cost;
-    int hand_count = g->p[actor].hand.n + 1;
+    int mods_set = rb_mods_get_cost_set((RbMods *)&g->mods, card_id);
+    int ov = set_override != 0 ? set_override : mods_set;
+    int effective_base = (ov != 0 && ov != base_cost) ? ov : base_cost;
     int reduction = cr_calc_reduction(g, actor, card_id, &card);
-    int increase = 0;
-    int n = rb_card_num_abilities((uint32_t)card_id);
-    for (int ai = 0; ai < n; ai++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, ai, &ab)) continue;
-        if (ab.effect && ab.effect->action &&
-            !strcmp(ab.effect->action, "modify_cost")) {
-            const char *op  = cr_eff_extra(ab.effect, "operation");
-            const char *loc = cr_eff_extra(ab.effect, "location");
-            if (op && (!strcmp(op, "increase") || !strcmp(op, "add")) &&
-                loc && !strcmp(loc, "success_live_zone")) {
-                int per_unit_count = ab.effect->per_unit_count > 0
-                                     ? ab.effect->per_unit_count : 1;
-                int success_count = g->p[actor].success.n;
-                int multiplier = ab.effect->count > 0 ? ab.effect->count : 1;
-                increase = (success_count / per_unit_count) * multiplier;
-            }
-        }
-        rb_free_ability(&ab);
-    }
-    int cost = base_cost - reduction + increase;
+    int cost = effective_base - reduction;
     if (cost < 0) cost = 0;
+    int constant_add = rb_mods_get_cost((RbMods *)&g->mods, card_id) - mods_set;
+    if (constant_add > 0) cost += constant_add;
     if (cost > 255) cost = 255;
-    if (set_override != 0 && set_override != base_cost)
-        cost = (int)rb_saturate_u8(set_override);
     rb_free_card(&card);
     return cost;
 }
@@ -2890,4 +3412,45 @@ static int cost_move_from_source(GameState *g, int actor, const char *src, int c
     }
     g->mods.last_cost_discard_count = moved;
     return moved;
+}
+
+/* ?? the choice_condition cost's answer side ????????????????????????????????
+    Rust: handle_choice_condition (choice/target.rs:498-557) reads the pending
+    options off `gs.entry_cost()`, pays the selected branch with `pay_cost`, and
+    keeps any sub-choice it created. The C's inline activation path owns no
+    entry, so pay_cost_inner parks the choice cost in s_cost_parked and arms
+    s_cost_choice_armed; these two functions are the read side. */
+int rb_cost_parked_choice_available(void)
+{
+    return s_cost_choice_armed && s_cost_parked && s_cost_parked->action &&
+           !strcmp(s_cost_parked->action, "choice_condition");
+}
+
+int rb_cost_pay_parked_choice(GameState *g, int idx)
+{
+    if (!g || !rb_cost_parked_choice_available()) return 0;
+    const AbilityEffect *cost = s_cost_parked;
+    if (idx < 0 || idx >= cost->n_child) idx = 0;
+    int actor = g->queue.actor >= 0 ? g->queue.actor : g->active;
+    /* The self_cost leg of the chosen branch needs the member the ability is
+       resolving for. Rust reads gs.activating_card, which stays published for
+       the whole resolution; the C restores it when the activation returns, so
+       the answer path's parked host is the faithful stand-in -- published for
+       the duration of the payment exactly as resolver.rs:1161 keeps it. */
+    int saved_act = g->activating_card;
+    if (g->queue.resume_host >= 0) {
+        g->activating_card = g->queue.resume_host;
+        s_cost_deferred_host = g->queue.resume_host;
+    }
+    /* One shot: the option is the whole answer to this prompt. */
+    s_cost_choice_armed = 0;
+    int paid = rb_pay_cost(g, actor, cost->child[idx]);
+    g->activating_card = saved_act;
+    /* The parked clone was this prompt's answer side; release it unless the
+       payment itself re-parked a NEW one. */
+    if (s_cost_parked == cost) {
+        rb_effect_free(s_cost_parked);
+        s_cost_parked = NULL;
+    }
+    return paid;
 }

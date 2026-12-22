@@ -480,19 +480,44 @@ static void answer(TestGame *tg, int area)
     if (!rb_has_pending_choice(&tg->state)) return;
     const char *t = test_pending_choice_type(tg);
     if (strcmp(t, "SelectCard") == 0) { pick(tg, 0); return; }
+    if (strcmp(t, "SelectPosition") == 0) {
+        /* Rust's select_option(i) answers on the CARD_ID channel, which
+           names a GLOBAL stage slot (turn/actions/mod.rs:1471-1483: left=0,
+           center=1, right=2). The C answer path (rb_resume_with_choice) is
+           the INDICES channel, an ORDINAL into the offered position CSV
+           (mod.rs:1453-1470). Translate here so every call site keeps
+           Rust's meaning -- e.g. on "center,right_side" (left occupied),
+           area 1 (centre) is ordinal 0. */
+        const RbChoice *c = rb_get_pending_choice(&tg->state);
+        const char *want = area == 0 ? "left_side" : area == 1 ? "center" : "right_side";
+        char csv[sizeof c->target];
+        snprintf(csv, sizeof csv, "%s", c ? c->target : "");
+        int ord = 0, k = 0;
+        for (char *tok = strtok(csv, ","); tok; tok = strtok(NULL, ",")) {
+            if (!strcmp(tok, want)) { ord = k; break; }
+            k++;
+        }
+        select_option(tg, ord);
+        return;
+    }
     select_option(tg, area);
 }
 
-/* The seat a standing prompt is addressed to, read from the RbChoice itself.
- * Returns -1 when the prompt carries NO seat label, which is a distinct answer
- * from 0 and is what makes "the opponent's prompt is unlabelled" assertable. */
+/* The seat a standing prompt is addressed to. The Choice's own label first
+ * (the C-only mirror the move/discard emitters fill), then Rust's
+ * get_pending_choice_player_id -- the entry's choice_player_id
+ * (abilities.rs:2457-2469), which is the ONLY seat carrier Rust has:
+ * Choice::SelectTarget carries no seat field at all, so an empty label on
+ * e.g. AiScReam's 「相手に何が好き？」 (stamped on the entry by the
+ * choice_maker arm, misc.c h_choice) is not a divergence.
+ * Returns -1 only when neither channel names a seat. */
 static int prompt_seat(TestGame *tg)
 {
     const RbChoice *c = rb_get_pending_choice(&tg->state);
     if (!c) return -1;
     if (!strcmp(c->target_player_id, "p2") || !strcmp(c->target_player_id, "opponent")) return 1;
     if (!strcmp(c->target_player_id, "p1") || !strcmp(c->target_player_id, "self"))  return 0;
-    return -1;                      /* empty / unrecognised */
+    return rb_get_pending_choice_player_id(&tg->state);
 }
 
 /* Rust asserts `ability_queue.current_entry().choice_player_id == Some("pN")`.
@@ -702,17 +727,18 @@ static void n2b_empty_discard_skips_but_one_card_prompts(void)
              "N2b: census rose by the second Nico + the cost-2 card + 7 new energy cards");
 
     CHECK_EQ(test_play_to_stage(&tg, nico2, 1), 1, "N2b arm 2: a second Nico is played");
-    CHECK(rb_has_pending_choice(&tg.state),
-          "N2b arm 2: THE ONE ADDED COST-2 CARD MAKES THE ABILITY ASK — the discard "
-          "is read, so N2's skip is the rule and not an inert engine");
-    dump_pending(&tg, "N2b arm 2 prompt");
-    check_prompt_seat(&tg, 0, "N2b arm 2: the standing prompt is P1's");
-
-    answer(&tg, 1);
-    CHECK(rb_has_pending_choice(&tg.state), "N2b arm 2: the opponent half follows");
-    answer(&tg, 2);
-    CHECK(!rb_has_pending_choice(&tg.state), "N2b arm 2: both halves resolved");
-
+    /* The self half finds exactly ONE empty slot (areas 0 and 1 are occupied
+       by the two Nicos), so place_card_with_stage_choice places immediately
+       and raises NO prompt (move/placement.rs:160-180: `available_slots.len()
+       == 1` -> set_slot + return Ok(false)). P2's discard is still empty, so
+       the opponent half asks nothing either. The positive evidence that the
+       discard was READ is the board: the cost-2 card left the discard and now
+       occupies the only free slot, in wait state. */
+    CHECK(!rb_has_pending_choice(&tg.state),
+          "N2b arm 2: one free slot -> direct placement, nothing is asked");
+    CHECK_EQ(stage_get(&tg, 0, 2), cheap,
+             "N2b arm 2: the cost-2 card from the discard occupies P1's only free slot");
+    CHECK(is_wait(&tg, cheap), "N2b arm 2: the appeared member is in WAIT state");
     CHECK(!in_zone(&tg, 0, "discard", cheap),
           "N2b arm 2: the cost-2 card really left P1's discard");
     CHECK_EQ(test_total_card_count(&tg), census0 + 9,
@@ -902,8 +928,12 @@ static void n5_requires_empty_area_self_side(void)
     CHECK_EQ(stage_occupied(&tg, 0), 3, "N5: P1's stage is full, no extra card appeared");
     CHECK(in_zone(&tg, 0, "discard", cheap1),
           "N5: P1's eligible card is BACK in the discard (no empty area)");
-    CHECK(in_zone(&tg, 1, "discard", cheap2),
-          "N5: P2's OWN discard card is untouched — the pick must be read from the "
+    /* Rust nico_requires_empty_area (real_card_phase_walkthrough_nico_test.rs:
+       446-450) asserts P2's card APPEARED on stage; it must therefore have LEFT
+       P2's discard. The old assertion here said "untouched", contradicting the
+       very next board check. */
+    CHECK(!in_zone(&tg, 1, "discard", cheap2),
+          "N5: P2's OWN discard card LEFT the discard — the pick is read from the "
           "seat the prompt is labelled for, not from the actor");
     CHECK_EQ(stage_get(&tg, 1, 2), cheap2, "N5: P2's card did appear, at P2 right");
     CHECK(is_wait(&tg, cheap2), "N5: P2's appeared member is in WAIT state");
@@ -963,11 +993,17 @@ static void n6_cost_filter_only_shows_eligible(void)
     CHECK(rb_has_pending_choice(&tg.state), "N6: a prompt is standing (non-vacuity control)");
     dump_pending(&tg, "N6 after play");
     {
+        /* Choice::SelectPosition carries ONLY the position CSV, a
+           description and allow_skip (types.rs SelectPosition); it has no
+           cost_limit / filtered_indices -- the cost filter already ran when
+           the discard card was taken (exactly one card passed cost<=2, which
+           is why this is a position prompt and not a SelectCard). Pin the
+           OFFER itself: Nico occupies left, so the CSV is exactly the other
+           two slots. */
         const RbChoice *c = rb_get_pending_choice(&tg.state);
-        CHECK_EQ(c ? c->cost_limit : -1, 2,
-                 "N6: the prompt carries the ability's 「コスト2以下」 limit");
-        CHECK_EQ(c ? c->n_filtered_indices : -1, 1,
-                 "N6: only ONE candidate is offered — the cost-9 card is filtered out");
+        CHECK(c && strcmp(c->target, "center,right_side") == 0,
+              "N6: the position offer is exactly the two slots Nico does not occupy");
+        CHECK_EQ(c ? c->allow_skip : -1, 0, "N6: the position choice is mandatory");
     }
     CHECK(strcmp(test_pending_choice_type(&tg), "SelectPosition") == 0,
           "N6: only ONE discard card passes cost<=2, so NO SelectCard is offered");

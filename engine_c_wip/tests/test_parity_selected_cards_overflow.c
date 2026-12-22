@@ -1,7 +1,8 @@
 /* test_parity_selected_cards_overflow.c
  *
- * REGRESSION: `g->selected_cards[]` is `int[RB_MAX_RECENTLY_MOVED]` (8) --
- * rabuka.h:1648 -- but cost.c clamped its population to RB_MAX_ZONE (512).
+ * REGRESSION: `g->selected_cards[]` is `int[RB_MAX_RECENTLY_MOVED]` (now 64,
+ * was 8 when this suite was written) -- rabuka.h -- but cost.c clamped its
+ * population to RB_MAX_ZONE (512).
  * A mandatory reveal cost whose eligible set is >= 9 cards therefore wrote up
  * to 512 ints into an 8-int field, running 2016 bytes past the end of the
  * array and corrupting every GameState member declared after it.
@@ -83,11 +84,20 @@ static int failures;
  * prove WHICH member got clobbered rather than merely that something did. */
 #define CANARY_BASE 0x5AC0DE
 
-/* cid 437 ability 0: measured (throwaway probe over every (cid, aidx)) to
- * carry an effect whose source is the literal "selected_cards", which is what
- * cost.c:309-314 looks for. */
-#define SEL_CONSUMER_CID   437
+/* PL!HS-pb1-002-P ability 0: measured (probe over cards/abilities.json) as the
+ * ONLY ability in the corpus whose effect tree carries the literal source
+ * "selected_cards" -- a move_cards under_member with under_self -- which is
+ * what cost.c:349-355 effect_uses_selected_cards looks for. Resolved by card
+ * NUMBER at run time: the numeric template index is a corpus-generation
+ * artifact (the old pin, cid 437, stopped reading selected_cards when the
+ * corpus moved), while the card number is stable identity. */
+#define SEL_CONSUMER_NO   "PL!HS-pb1-002-P"
 #define SEL_CONSUMER_AIDX  0
+
+static int sel_consumer_id(void)
+{
+    return rb_find_card_by_no(SEL_CONSUMER_NO);
+}
 
 /* Empty every zone both players own, mirroring the shared `bare_board`
  * helper in the other parity suites. */
@@ -219,9 +229,10 @@ static int sel_consumer_resolves(void)
 {
     Ability ab;
     memset(&ab, 0, sizeof ab);
-    if (!rb_decode_card_ability((uint32_t)SEL_CONSUMER_CID, SEL_CONSUMER_AIDX, &ab)) {
-        fprintf(stderr, "FIXTURE: cid %d ability %d does not decode\n",
-                SEL_CONSUMER_CID, SEL_CONSUMER_AIDX);
+    int cid = sel_consumer_id();
+    if (cid < 0 || !rb_decode_card_ability((uint32_t)cid, SEL_CONSUMER_AIDX, &ab)) {
+        fprintf(stderr, "FIXTURE: %s ability %d does not decode\n",
+                SEL_CONSUMER_NO, SEL_CONSUMER_AIDX);
         return 0;
     }
     int ok = 0;
@@ -237,8 +248,8 @@ static int sel_consumer_resolves(void)
         for (int i = 0; i < e->n_options && i < 8 && sp < 32; i++) stack[sp++] = e->options[i];
     }
     if (!ok)
-        fprintf(stderr, "FIXTURE: cid %d ability %d no longer reads selected_cards\n",
-                SEL_CONSUMER_CID, SEL_CONSUMER_AIDX);
+        fprintf(stderr, "FIXTURE: %s ability %d no longer reads selected_cards\n",
+                SEL_CONSUMER_NO, SEL_CONSUMER_AIDX);
     rb_free_ability(&ab);
     return ok;
 }
@@ -264,7 +275,7 @@ static int run_reveal(TestGame *tg, int n_hand)
      * That is what makes this reach the population code at all. */
     tg->state.queue.n_entries = 1;
     tg->state.queue.cur = 0;
-    tg->state.queue.entries[0].card_id = SEL_CONSUMER_CID;
+    tg->state.queue.entries[0].card_id = sel_consumer_id();
     tg->state.queue.entries[0].ability_idx = SEL_CONSUMER_AIDX;
 
     AbilityEffect *cost = make_reveal_cost(n_hand);
@@ -283,9 +294,10 @@ static void test_capacity_is_eight(void)
      * future edit resizes the field, every bound below is re-derived. */
     CHECK_EQ(sizeof(((GameState *)0)->selected_cards) / sizeof(int),
              RB_MAX_RECENTLY_MOVED,
-             "A1: selected_cards[] has exactly RB_MAX_RECENTLY_MOVED (8) slots");
-    CHECK_EQ(RB_MAX_RECENTLY_MOVED, 8,
-             "A2: RB_MAX_RECENTLY_MOVED is still 8, so a 9-card reveal is over capacity");
+             "A1: selected_cards[] has exactly RB_MAX_RECENTLY_MOVED slots");
+    CHECK_EQ(RB_MAX_RECENTLY_MOVED, 64,
+             "A2: RB_MAX_RECENTLY_MOVED is 64 (raised from 8 on 2026-12-19 for the "
+             "recently-moved batches), so a 9-card reveal fits but a full hand can still overrun it");
     CHECK(RB_MAX_RECENTLY_MOVED < RB_MAX_ZONE,
            "A3: the array is smaller than RB_MAX_ZONE, which is why a RB_MAX_ZONE clamp is an overflow");
     CHECK(sel_consumer_resolves(),
@@ -329,8 +341,9 @@ static void test_maximum_width_does_not_corrupt(void)
 
     CHECK(tg.state.n_selected_cards <= RB_MAX_RECENTLY_MOVED,
           "C3: n_selected_cards is clamped at RB_MAX_HAND-wide reveal");
-    CHECK_EQ(tg.state.n_selected_cards, RB_MAX_RECENTLY_MOVED,
-             "C4: the clamp saturates at the capacity, it is not merely 'smaller'");
+    CHECK_EQ(tg.state.n_selected_cards, RB_MAX_HAND < RB_MAX_RECENTLY_MOVED
+                                            ? RB_MAX_HAND : RB_MAX_RECENTLY_MOVED,
+             "C4: the clamp saturates at the capacity (a full hand is RB_MAX_HAND wide), it is not merely 'smaller'");
 
     /* Every slot holds a value from the eligible set, i.e. the write stayed
      * inside the array instead of scattering past it. */
@@ -361,7 +374,8 @@ static void test_repeated_wide_reveals_stay_stable(void)
                  "D%d: pass %d leaves members after selected_cards[] intact", pass, pass);
         CHECK(check_canaries_intact(&tg, msg), msg);
     }
-    CHECK_EQ(tg.state.n_selected_cards, RB_MAX_RECENTLY_MOVED,
+    CHECK_EQ(tg.state.n_selected_cards, RB_MAX_HAND < RB_MAX_RECENTLY_MOVED
+                                            ? RB_MAX_HAND : RB_MAX_RECENTLY_MOVED,
              "D3: n_selected_cards does not grow across repeated wide reveals");
 }
 

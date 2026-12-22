@@ -138,18 +138,16 @@ static Condition *find_cond_in_effect(const AbilityEffect *e, int variant,
      * written. Walking that is a wild pointer read, and it shows up as a
      * SIGSEGV inside the LOOKUP rather than as the setup bug it is. */
     if (!e || depth > 4) return NULL;
-    if (e->condition && e->condition->variant == (uint8_t)variant &&
-        cond_has_key(e->condition, key))
-        return e->condition;
-    if (e->result_condition && e->result_condition->variant == (uint8_t)variant &&
-        cond_has_key(e->result_condition, key))
-        return e->result_condition;
-    if (e->alternative_condition && e->alternative_condition->variant == (uint8_t)variant &&
-        cond_has_key(e->alternative_condition, key))
-        return e->alternative_condition;
-    if (e->activation_condition && e->activation_condition->variant == (uint8_t)variant &&
-        cond_has_key(e->activation_condition, key))
-        return e->activation_condition;
+    /* Each of the four slots goes through match_cond, which is the RECURSIVE
+       search: the wanted node is often NESTED (aggregate inside a compound's
+       conditions[], group_names inside a state_change, not_moved inside a
+       temporal's `condition`). Comparing only the root condition's variant
+       missed all of them and reported "the card has no such condition". */
+    Condition *r = NULL;
+    if ((r = match_cond(e->condition, variant, key))) return r;
+    if ((r = match_cond(e->result_condition, variant, key))) return r;
+    if ((r = match_cond(e->alternative_condition, variant, key))) return r;
+    if ((r = match_cond(e->activation_condition, variant, key))) return r;
     const struct AbilityEffect *kids[] = {
         e->primary_effect, e->alternative_effect, e->followup_action,
         e->optional_action, e->conditional_action, e->look_action,
@@ -173,6 +171,34 @@ static Condition *find_cond_in_effect(const AbilityEffect *e, int variant,
         }
     }
     return NULL;
+}
+
+/* Decoded-tree dump for the setup-bug path: prints each Condition's variant and
+   field keys (with tags) plus nested conditions, so a failed lookup can be
+   compared with the JSON instead of guessed at. Env-guarded (RB_COND_DUMP). */
+static void dump_cond(const Condition *c, int depth) {
+    if (!c || depth > 6) return;
+    fprintf(stderr, "[COND_DUMP]%*s v=%d n=%u:", depth * 2, "", c->variant, c->n_fields);
+    for (uint32_t i = 0; i < c->n_fields; i++)
+        fprintf(stderr, " %s(t%d)", c->fields[i].key ? c->fields[i].key : "?",
+                (int)c->fields[i].v.tag);
+    fprintf(stderr, "\n");
+    for (uint32_t i = 0; i < c->n_fields; i++) {
+        if (c->fields[i].v.cond) dump_cond(c->fields[i].v.cond, depth + 1);
+        if (c->fields[i].v.tag == RB_TAG_ARRAY)
+            for (uint32_t j = 0; j < c->fields[i].v.arr_n; j++)
+                if (c->fields[i].v.arr[j].cond) dump_cond(c->fields[i].v.arr[j].cond, depth + 1);
+    }
+}
+
+static void dump_effect_conds(const AbilityEffect *e, int depth) {
+    if (!e || depth > 4) return;
+    if (e->condition) dump_cond(e->condition, 1);
+    if (e->result_condition) dump_cond(e->result_condition, 1);
+    if (e->alternative_condition) dump_cond(e->alternative_condition, 1);
+    if (e->activation_condition) dump_cond(e->activation_condition, 1);
+    for (int i = 0; i < e->n_child && i < RB_MAX_CHILD; i++)
+        dump_effect_conds(e->child[i], depth + 1);
 }
 
 /* Decode ability `ab_idx` of `card_no` and copy out its first Condition of
@@ -201,6 +227,12 @@ static int load_cond(TestGame *tg, const char *card_no, int ab_idx, int variant,
     if (!c && out_ability->cost)
         c = find_cond_in_effect(out_ability->cost, variant, key, 0);
     if (!c) {
+        if (getenv("RB_COND_DUMP")) {
+            fprintf(stderr, "[COND_DUMP] card=%s ab=%d want v=%d key=%s\n",
+                    card_no, ab_idx, variant, key ? key : "-");
+            dump_effect_conds(out_ability->effect, 0);
+            if (out_ability->cost) dump_effect_conds(out_ability->cost, 0);
+        }
         rb_free_ability(out_ability);
         memset(out_ability, 0, sizeof *out_ability);
         return -1;
@@ -382,10 +414,10 @@ static void case_aggregate_total_three_colours(Shared *sh) {
  * count_distinct_heart_types counted every printed colour rather than filtering
  * to the ones the condition names, and ignored heart_source entirely.
  *
- * The revealed zone is used because that is what this card reads. Three members
- * with overlapping blade colour sets give a union of at least three distinct
- * blade colours; one member alone gives fewer. Same card, same condition, only
- * the revealed set differs.
+ * The revealed zone is used because that is what this card reads. Three
+ * blade-only lives (b_heart01 / b_heart03 / b_heart05) give a union of three
+ * distinct blade colours; one member alone gives one. Same card, same
+ * condition, only the revealed set differs.
  * ====================================================================== */
 static void case_unit_types(Shared *sh) {
     static TestGame tg;
@@ -396,7 +428,12 @@ static void case_unit_types(Shared *sh) {
     cid = find_cond_any(&tg, "PL!N-bp5-001-AR", RB_COND_LOCATION, "unit", &cond, &ab, &abi);
     if (cid < 0) { sh->failures++; return; }
 
-    const char *three[] = { "LL-bp1-001-R\uff0b", "LL-bp2-001-R\uff0b", "LL-bp3-001-R\uff0b" };
+    /* The old trio (LL-bp1/2/3-001-R+) carried NO blade heart at all -- only
+     * base hearts -- so the "distinct BLADE colours" pair was satisfied by the
+     * plain CARD count it used to fall through to (3 cards >= 3), not by a
+     * blade-colour union. These three are blade-only lives: b_heart01,
+     * b_heart03, b_heart05 -> a real union of 3 (cards.json). */
+    const char *three[] = { "PL!-bp3-022-L", "PL!-sd1-022-SD", "PL!N-bp1-027-L" };
     int ids[3]; int n = 0;
     for (int i = 0; i < 3; i++) {
         int id = test_id_exact(&tg, three[i]);
@@ -668,16 +705,20 @@ static TestGame t1;
     CHECK_EQ(rb_eval_condition_for_host(&t1.state, 0, cid, &c1), 0,
              "PL!N-pb1-038-L temporal aggregate:total false OUTSIDE the live window");
 
-    /* Positive: inside the live window, one live card needing heart01 clears the
-     * no-operator arm's default threshold of 1 for the single named colour. */
-    int live_id = test_id_exact(&t1, "LL-bp5-002-L");   /* need heart01 x2 */
+    /* Positive (Rust twin live_start_reciprocal_live_heart01_threshold:
+       Phoenix + Stellar both in the live zone; heart01 need sums over
+       live+success eligible (group) cards = 3+4=7 >= count 4). The old
+       fixture used a mu's live card against the condition's Nijigasaki
+       group gate with threshold misread as 1 -- a test bug. */
+    int live_id = test_id_exact(&t1, "PL!N-pb1-039-L");   /* Stellar Stream, need heart01 x4 */
     if (live_id >= 0) {
+        test_add_to_live(&t1, cid);
         test_add_to_live(&t1, live_id);
         t1.state.phase = RB_PHASE_PERFORMANCE;
         int pos = rb_eval_condition_for_host(&t1.state, 0, cid, &c1);
         CHECK_EQ(pos, 1,
                  "PL!N-pb1-038-L temporal aggregate:total true in the live window when "
-                 "need heart01 >= 1");
+                 "need heart01 >= 4 over live+success");
         /* NON-VACUITY: a different colour on a fresh board must fail, so the
          * pass above came from the heart and not merely from the phase. */
         static TestGame t2;

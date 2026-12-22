@@ -379,9 +379,24 @@ static void b_t2_mandatory_select_card_rejects_the_empty_answer(void)
     }
     set_stage_hearts_support(&tg);
     test_pass(&tg);
+    /* The victory determination is its OWN phase in Rust
+       (engine/src/turn/phases.rs:718-726: the LiveVictoryDetermination arm runs
+       execute_live_victory_determination), entered by the pass above; the
+       ライブ成功時 window -- and therefore 鬼塚夏美's mandatory discard -- opens
+       on the pass that EXECUTES it. This C suite used to rely on the old fused
+       performance+determination step. */
+    test_pass(&tg);
     {   int guard = 0;
-        while (rb_has_pending_choice(&tg.state) && guard++ < 20)
+        /* The Rust drain contract STOPS at a SelectCard that cannot be
+           skipped (drain_choices_picking_first answers it with index 0
+           precisely because the empty answer is not a legal decline). The old
+           loop answered EVERY prompt with -1, consuming the mandatory discard
+           before the assertion below could observe it. */
+        while (rb_has_pending_choice(&tg.state) && guard++ < 20) {
+            const RbChoice *pc = rb_get_pending_choice(&tg.state);
+            if (pc && pc->kind == RB_CHOICE_SELECT_CARD && !pc->allow_skip) break;
             rb_resume_with_choice(&tg.state, -1);
+        }
     }
 
     const RbChoice *c = rb_get_pending_choice(&tg.state);

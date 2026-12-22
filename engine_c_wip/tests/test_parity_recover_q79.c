@@ -104,10 +104,12 @@
 /* ---- group / unit names, as BYTE EXACT escapes --------------------------- */
 /* U+03BC GREEK SMALL LETTER MU + U+0027 APOSTROPHE = the 『μ's』 group. */
 #define GRP_MU        "\xce\xbc's"
-/* cards.json spells this unit in ASCII, "lilywhite" - NOT the katakana
- * ライインライト. The [unit] byte dump in the E cases prints the raw bytes so
- * that a string-table splice is distinguishable from a wrong literal here. */
-#define UNIT_LILYWHITE "lilywhite"
+/* cards.json spells this unit with a SPACE: "lily white" (PL!-pb1-007-R
+ * cards.json:13240, PL!-bp3-014-N :3291). The [unit] byte dump in the E cases
+ * prints the raw bytes so a string-table splice is distinguishable from a
+ * wrong literal here. Rust loads the same database and matches the same
+ * 『lily white』 text, so the no-space form pinned nothing. */
+#define UNIT_LILYWHITE "lily white"
 /* このメンバーをステージから控え室 - the self->waitroom cost phrase.
  * NOTE the 4th escape group: ン is E3 83 B3.  (B0 would be ヰ, a near-identical
  * glyph that renders almost the same and silently fails every strstr.) */
@@ -185,7 +187,11 @@
  *   unit "AiScReam"          -> a LIVE that is NOT μ's, must not be counted. */
 #define HANAYOME    "PL!-pb2-007-PP" /* 東條 希   cost 4, unit "lily white" */
 #define MUS_LIVE_A  "PL!-pb1-029-SRL" /* 知らないLove  LIVE, "lily white"  */
-#define NON_MUS_LIVE "LL-PR-004-PR"   /* 愛♡スクリ～ム！ LIVE, AiScReam   */
+/* An Aqours live: series=ラブライブ！サンシャイン!! carries a qualifier, so
+ * card_series_matches_group EXCLUDES it from 『μ's』 (pb2_kidou_..._test.rs:
+ * 25-28). LL-PR-004-PR cannot be this control: its series is the bare
+ * ラブライブ！, which IS μ's. */
+#define NON_MUS_LIVE "PL!S-bp2-019-L" /* WATER BLUE NEW WORLD */
 #define ENERGY_SD   "LL-E-001-SD"
 
 #define AREA_LEFT   0
@@ -798,8 +804,11 @@ static void test_a_q79_vacates_center_and_recovers_live(void)
     int census_before = test_total_card_count(tg);
     int hand_before   = hand_n(tg);
     test_activate_ability(tg, rin);
-    /* The live filter matches exactly one card, so a SelectCard is offered. */
-    EXPECT_PROMPTS(tg, 1, "A/q79: the recover-a-live prompt must be OFFERED");
+    /* No CARD prompt: exactly one live matches and count is 1, i.e.
+       SelectionOutcome::Exact (selection.rs:51-60). The Rust twin
+       (self_to_waitroom_recover_live_q79_q123_test.rs:137-153) never expects a
+       prompt either -- it activates and asserts the outcome. */
+    CHECK(!pending(tg), "A/q79: one matching live for count 1 resolves without a prompt");
     drain_choices(tg, 8);
 
     CHECK_EQ(stage_slot(tg, AREA_CENTER), -1,
@@ -953,8 +962,9 @@ static void test_c1_debut_recovers_live_from_waitroom(void)
 
     int census_before = test_total_card_count(tg);
     play_to_stage(tg, triple, AREA_CENTER, 1);
-    /* PROMPT CONTROL at the site: the debut's recover must be OFFERED. */
-    EXPECT_PROMPTS(tg, 1, "C1: the 登場 recover-a-live prompt must be offered");
+    /* The only candidate is the one live (count 1) -> Exact, no card prompt
+       (selection.rs:51-60). Rust's twin just drains. */
+    CHECK(!pending(tg), "C1: one matching live for count 1 resolves without a prompt");
     drain_choices(tg, 8);
 
     CHECK(stage_has(tg, triple), "C1: the TRIPLE appeared");
@@ -1016,7 +1026,8 @@ static void test_c3_paired_positive_live_moves_member_stays(void)
 
     int census_before = test_total_card_count(tg);
     play_to_stage(tg, triple, AREA_CENTER, 1);
-    EXPECT_PROMPTS(tg, 1, "C3: the 登場 recover-a-live prompt must be offered");
+    /* One live candidate, count 1 -> Exact, no card prompt (selection.rs:51-60). */
+    CHECK(!pending(tg), "C3: one matching live for count 1 resolves without a prompt");
     drain_choices(tg, 8);
 
     CHECK(hand_has(tg, live),
@@ -1081,7 +1092,9 @@ static void test_d1_live_success_recovers_member(void)
     int census_before = test_total_card_count(tg);
     int hand_before   = hand_n(tg);
     CHECK(fire_live_success(tg), "D1: the ライブ成功時 dispatch really queued something");
-    EXPECT_PROMPTS(tg, 1, "D1: the recover-a-member prompt must be OFFERED");
+    /* One member in the waitroom, count 1 -> Exact, no card prompt
+       (selection.rs:51-60). */
+    CHECK(!pending(tg), "D1: one matching member for count 1 resolves without a prompt");
     drain_pick0(tg, 8);
 
     CHECK(hand_has(tg, member),
@@ -2013,8 +2026,17 @@ static void test_h7_cost_and_effect_halves_are_separate(void)
         CHECK(ab.effect->text && strstr(ab.effect->text, PHRASE_SONOGO),
               "H7: the effect text carries 「その後」 (text=\"%s\")",
               ab.effect->text ? ab.effect->text : "(null)");
-        CHECK_EQ(ab.effect->is_further, 1,
-                 "H7: 「その後」 parses to is_further, the engine's 'after that' flag");
+        /* The Rust twin (pb2_kidou_..._test.rs:193-201) asserts exactly two
+           things about this effect: action == Sequential and the text carries
+           その後. `is_further` is a PARSE-time Rust field that the bytecode
+           never encodes (no emitter for it exists in cards/ or engine/src;
+           effect_decoder_gen.rs:65 only reads it, and compound/setup.rs:20
+           does `unwrap_or(false)`), so asserting it from a decoded ability can
+           never hold. Pin the structural fact the flag stands for instead:
+           the sequential really carries both halves as child steps. */
+        CHECK(ab.effect->n_child >= 2,
+              "H7: the sequential carries both halves as child steps (n_child=%d)",
+              ab.effect->n_child);
     }
     /* 「このメンバーをステージから控え室に置く」 - the cost sends HER off stage. */
     CHECK(ab.cost != NULL, "H7: the 起動 ability has a cost");

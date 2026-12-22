@@ -5,6 +5,9 @@
 
 /* Forward declarations */
 static const CondValue *find_val(const Condition *c, const char *key);
+static int eval_all_members(const struct GameState *g, int actor, const Condition *c,
+                            const char *loc, int infer_from_text,
+                            int empty_group_list_fails, int rust_zones_only);
 static int count_surplus_heart(const struct GameState *g, int actor, const Condition *c, const char *target);
 static int eval_card_blade(const struct GameState *g, int actor, const Condition *c);
 static int count_surplus_heart(const struct GameState *g, int actor, const Condition *c, const char *target);
@@ -13,9 +16,14 @@ static int comparison_target_count(const struct GameState *g, int actor, const C
 static int get_count_for_target(const struct GameState *g, int actor, const Condition *c, const char *target);
 static int get_count_for_condition(const struct GameState *g, int actor, const Condition *c);
 static int card_excluded_by_character(const Card *cc, const char *name);
-static int resolve_moved_cards_source(const GameState *g, int actor, const Condition *c,
+static int resolve_moved_cards_source(const GameState *g, int actor, int host_cid,
+                                      const Condition *c,
                                       int *out_ids, int max, int *out_n);
 static int check_card_property(const struct GameState *g, int actor, const Condition *c, const char *loc);
+static int cond_check_original_blade_filter(const struct GameState *g, const Condition *c, int cid);
+static int cond_card_is_member(const Card *cc);
+static int cond_check_original_heart_filter(const struct GameState *g, const Condition *c, int cid);
+static int cond_heart_type_all_per_card(const struct GameState *g, const Condition *c, int cid);
 static int eval_ability_filter_with_card_check(const struct GameState *g, int actor,
                                               const Condition *c, const char *filter);
 static int check_distinct_names(const struct GameState *g, int actor, const Condition *c, const char *loc);
@@ -24,6 +32,9 @@ static int eval_multi_location(const struct GameState *g, int actor, int host_ci
 /* Defined further down; declared here because eval_location (Rust
    card.rs:evaluate_location_condition) calls it in the middle of its chain. */
 int rb_check_heart_colors(const struct GameState *g, int actor, const Condition *c);
+/* Rust entry.conditional_choice home (rules.c); declared here like the twin
+   above because condition.c reads it from several evaluators. */
+const char *rb_rules_get_conditional_choice(GameState *g);
 /* Cluster D. Defined further down, called by the comparison/location twins
    above: card_total_hearts (card.rs:4453-4461), cond_group_names (the
    `group_names.first()` reader), compare_counts_op (util.rs:2210) and
@@ -37,6 +48,7 @@ static int cond_truthy_field(const Condition *c, const char *key);
 static int cond_no_excess_heart_flag(const struct GameState *g, int pl);
 static int resolve_target_player(int actor, const Condition *c);
 static int cond_card_printed_cost(const struct GameState *g, int cid);
+static int baton_touch_count_for(const struct GameState *g, int pl);
 static int cond_matches_groups_and_type(const struct GameState *g, const Condition *c, int cid);
 static int cond_heart_count_at_or_all(const struct GameState *g, int pl, int col, int idx);
 static int cond_total_effective_cost(const struct GameState *g, const int *ids, int n);
@@ -112,6 +124,13 @@ static int get_i(const Condition *c, const char *key, int *out) {
     const CondValue *v = find_val(c, key);
     if (!v) return 0;
     if (v->tag == RB_TAG_I64) { *out = (int)v->i; return 1; }
+    /* Boolean-tagged fields are read by int consumers too: cond_add_bool
+       stores all_members (and friends) as TRUE/FALSE, and get_i used to reject
+       that tag, so `all_members: true` read as ABSENT and the "every member is
+       of the group" branch never ran (parity_under_member non_liella_stage_
+       member_blocks_wait_energy_placement: a non-Liella member did not block). */
+    if (v->tag == RB_TAG_TRUE)  { *out = 1; return 1; }
+    if (v->tag == RB_TAG_FALSE) { *out = 0; return 1; }
     if (v->tag == RB_TAG_STR && v->s) { *out = atoi(v->s); return 1; }
     return 0;
 }
@@ -199,8 +218,14 @@ static int zone_ids(const struct GameState *g, int pl, const char *loc, int *out
         RB_ZPUSH(P->stage[2]);
     } else if (!strcmp(loc, "hand")) {
         for (int i=0;i<P->hand.n;i++) RB_ZPUSH(P->hand.cards[i]);
+    } else if (!strcmp(loc, "energy_deck")) {
+        /* Rust Zone::from_str("energy_deck") is the ENERGY deck, a different
+           bag from the main deck (Player.energy_deck). Folding it into
+           P->deck made every "the card is in the energy deck" check read the
+           wrong zone (measured: parity_jidou_watch2 A2's energy-return leg). */
+        for (int i=0;i<P->energy_deck.n;i++) RB_ZPUSH(P->energy_deck.cards[i]);
     } else if (!strcmp(loc, "deck") || !strcmp(loc, "deck_top") ||
-               !strcmp(loc, "deck_bottom") || !strcmp(loc, "energy_deck")) {
+               !strcmp(loc, "deck_bottom")) {
         for (int i=0;i<P->deck.n;i++) RB_ZPUSH(P->deck.cards[i]);
     } else if (!strcmp(loc, "discard") || !strcmp(loc, "waitroom")) {
         for (int i=0;i<P->discard.n;i++) RB_ZPUSH(P->discard.cards[i]);
@@ -284,6 +309,17 @@ static int count_distinct_in_zone(const struct GameState *g, int pl, const char 
    heart_source is blade. Counting every printed colour instead let a member's
    heart00 raise a "N kinds" gate the text never asked about, and
    PL!N-bp5-001-AR's heart_source:"blade" was ignored outright. */
+/* Rust predicates.rs:995-1011 card_holds_blade_heart_color grant arm:
+   a member with NO printed blade heart counts as holding Orange while
+   the owner's grant_blade_heart marker is live and its cost is <= 4.
+   A card printing ANY blade heart never picks up the grant. */
+static int blade_grant_orange(const struct GameState *g, int pl, int cid, const Card *cc) {
+    if (!g || pl < 0 || pl > 1) return 0;
+    if (!g->mods.orange_blade_grant[pl]) return 0;
+    if (cc->num_blade > 0) return 0;
+    if (rb_card_is_live(cid) || rb_card_is_energy(cid)) return 0;
+    return cc->cost <= 4;
+}
 static int count_distinct_heart_types_req(const struct GameState *g, int pl, const char *loc,
                                           const Condition *c) {
     if (!loc) return 0;
@@ -291,6 +327,16 @@ static int count_distinct_heart_types_req(const struct GameState *g, int pl, con
     int nreq = cond_heart_colors(c, req, RB_MAX_HEARTS);
     const char *hs = get_str(c, "heart_source");
     int is_blade = (hs && !strcmp(hs, "blade"));
+    /* card_count.rs:105-124: in the REVEALED zone a bare `unit: types` (no
+       heart_colors of its own -- the elliptical tier clauses such as
+       「6種類以上ある場合」) enumerates Heart01..Heart06 plus BAll as BLADE
+       colours. The C counted every base colour instead, so a bare tier clause
+       read 0 types on blade reveals and N cards on base ones. */
+    if (!strcmp(loc, "revealed_cards") && nreq == 0) {
+        for (int k = RB_HEART_RED; k <= RB_HEART_ALL; k++)
+            if (nreq < RB_MAX_HEARTS) req[nreq++] = k;
+        is_blade = 1;
+    }
     int ids[RB_MAX_ZONE];
     int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
     int seen[RB_MAX_HEARTS];
@@ -312,11 +358,39 @@ static int count_distinct_heart_types_req(const struct GameState *g, int pl, con
             }
             if (!seen[col]) { seen[col] = 1; distinct++; }
         }
+        if (is_blade && blade_grant_orange(g, pl, ids[i], &cc)) {
+            int wanted = (nreq == 0);
+            for (int q = 0; q < nreq; q++) if (req[q] == RB_HEART_ORANGE) { wanted = 1; break; }
+            if (wanted && !seen[RB_HEART_ORANGE]) { seen[RB_HEART_ORANGE] = 1; distinct++; }
+        }
         rb_free_card(&cc);
     }
     return distinct;
 }
-static int zone_count_filtered_ex(const struct GameState *g, int pl, const char *loc, const char *card_type, const char *group, int exclude_cid){    if(!card_type && !group && exclude_cid < 0) return count_in_zone(g,pl,loc);
+/* Forward: the per-slot orientation predicate is defined with the state
+   condition far below, but the location count needs it too. */
+static int orientation_matches_state(const struct GameState *g, int pl, int slot, const char *state);
+/* Card-level orientation test: stage cards go through the slot (so the C-only
+   `stage_wait` fallback still applies); any other zone reads the orientation
+   modifier directly, which is exactly Rust's orientation_matches_state on
+   `mods.get_orientation_modifier(id)` (util.rs, called from
+   card_count.rs:309-314 for the revealed pool and :374-385 for the stage). */
+static int orientation_matches_state_card(const struct GameState *g, int pl, int cid, const char *state) {
+    if (!state) return 1;
+    for (int i = 0; i < RB_STAGE_SIZE; i++)
+        if (g->p[pl].stage[i] == cid) return orientation_matches_state(g, pl, i, state);
+    return rb_orientation_matches_state(rb_mods_get_orientation((RbMods*)&g->mods, cid), state);
+}
+static int zone_count_filtered_ex(const struct GameState *g, int pl, const char *loc, const char *card_type, const char *group, int exclude_cid, int has_cost_limit, int cost_limit, const char *cost_op, const char *state, const Condition *cond){
+    int cond_has_chars = 0;
+    int cond_has_names = 0;
+    if (cond) {
+        const CondValue *chv = find_val(cond, "card_names");
+        cond_has_names = chv && chv->tag == RB_TAG_ARRAY && chv->arr_n > 0;
+        chv = find_val(cond, "characters");
+        cond_has_chars = chv && chv->tag == RB_TAG_ARRAY && chv->arr_n > 0;
+    }
+    if(!card_type && !group && exclude_cid < 0 && !has_cost_limit && !state && !cond_has_chars && !cond_has_names) return count_in_zone(g,pl,loc);
     /* filter: live_card vs member_card vs energy_card (+ optional group_names,
        + CardFilter.exclude_self). Mirror card.rs:evaluate_location_condition's
        `count_side` closure  Eit filters util::zone_cards(player, location) for
@@ -342,7 +416,58 @@ static int zone_count_filtered_ex(const struct GameState *g, int pl, const char 
             else if(!strcmp(card_type,"card")) match=1;
         } else match=1; /* group / exclude_self filter only */
         if(match && group && !rb_card_matches_group_str(ids[i], group)) match=0;
-        if(match) filtered++;
+        /* card_count.rs:374-385 (stage pool) and :309-314 (revealed pool):
+           `orientation_matches_state(mods.get_orientation_modifier(id), state)`
+           is part of the counted pool's filter. Without it a condition such as
+           相手のステージのウェイト状態のメンバーが2人以上 counted every opponent
+           member regardless of orientation. */
+        if(match && state && !orientation_matches_state_card(g, pl, ids[i], state)) match=0;
+        /* card_count.rs:58-71 resolve_zone_card_count hands cost_limit /
+           cost_limit_operator to matching_card_ids, so every counted card is
+           cost-filtered (util.rs:1095-1116, cost.or(score)). */
+        if(match && has_cost_limit && !rb_card_matches_cost_limit(ids[i], cost_limit, cost_op)) match=0;
+        /* location.rs:1128-1135 count_side applies the per-card original-value
+           filters (check_original_blade_filter + check_original_heart_filter)
+           after CardFilter::matches_with_mods. They were absent here, so
+           「元々持つハートの数より多いハートを持つメンバー」 counted every
+           member of the group instead of only boosted ones
+           (comparison.rs:1012-1100 is the pair's body). */
+        if(match && cond &&
+           (!cond_check_original_blade_filter(g, cond, ids[i]) ||
+            !cond_check_original_heart_filter(g, cond, ids[i]))) match=0;
+        /* location.rs:1128-1135 count_side: CardFilter::matches_with_mods
+           carries the condition's `characters` list, so a named character is a
+           per-card filter on the counted pool. Without it a result condition
+           like 「これにより『百生吟子』を手札に加えた場合」 matched any card.
+           The list arrives comma-joined (see rb_card_matches_characters). */
+        if(match && cond){
+            const CondValue *chv = find_val(cond, "characters");
+            if(chv && chv->tag == RB_TAG_ARRAY && chv->arr_n > 0){
+                const char *names[16]; int nn = 0;
+                for(uint32_t k = 0; k < chv->arr_n && nn < 16; k++)
+                    if(chv->arr[k].tag == RB_TAG_STR && chv->arr[k].s)
+                        names[nn++] = chv->arr[k].s;
+                if(!rb_card_matches_characters(ids[i], names, nn)) match=0;
+            }
+            /* location.rs CardFilter.name_fragments (util/filter.rs:518-520,
+               built from card_names at :673 and matched by :853-862 --
+               every fragment must be a substring of the card's name).
+               Without it a 「カード名に「X」を含む」 clause counted ANY card
+               of the named type: Dream Believers（105期Ver.） scored +1 off a
+               waitroom live whose name lacks the substring
+               (int_extra/char_extra §E dream_believers_wrong_name). */
+            const CondValue *cnv = find_val(cond, "card_names");
+            if(match && cnv && cnv->tag == RB_TAG_ARRAY && cnv->arr_n > 0){
+                const char *frags[16]; int nf = 0;
+                for(uint32_t k = 0; k < cnv->arr_n && nf < 16; k++)
+                    if(cnv->arr[k].tag == RB_TAG_STR && cnv->arr[k].s)
+                        frags[nf++] = cnv->arr[k].s;
+                if(!rb_card_matches_name_fragments(ids[i], frags, nf)) match=0;
+            }
+        }
+        /* card_count.rs:41-52 — membership is the base filter's, the weight
+           only changes the total (count_as_multiple, PL!-pb2-041-L). */
+        if(match) filtered += (int)rb_mods_count_as_multiple_weight(g, ids[i], -1);
     }
     return filtered;
 }
@@ -354,6 +479,13 @@ static int eval_condition_inner_host(const struct GameState *g, int actor, int h
  * predicate (ability/condition/card.rs:2482). */
 static int cond_truthy_field(const Condition *c, const char *key);
 int rb_check_phase_gate(const struct GameState *g, int actor, const Condition *c, int skip_gate);
+/* ConditionContext::skip_phase_gate (engine/src/ability/condition/mod.rs:75,
+   consulted at :236-239). It is a CONTEXT flag, so it applies to every nested
+   evaluate_condition of one evaluation -- a depth counter reproduces that. The
+   only producers are the constant-ability paths (modifiers.rs:704, :1632,
+   :2645 and ability/util/cost.rs:161), which register regardless of the current
+   phase: "the phase gate only matters at trigger evaluation time". */
+static int rb_cond_skip_phase_gate_depth = 0;
 /* card.rs:409 check_aggregate_total. Declared here because the aggregate
    short-circuit runs at FOUR Rust call sites (condition.rs:518,
    card.rs:804, card.rs:1565, card.rs:2494, state.rs:238) and the definition
@@ -422,11 +554,83 @@ static int eval_check_self(const struct GameState *g, int actor, int host_cid, c
    not have one. Closing the gap means porting `evaluate_condition_list`, which
    is a behaviour change to condition evaluation rather than an
    observation-layer change, and measuring it as one. */
+/* compound.rs:114-163 distinct_character_compound. 「「星空 凛」と「小泉花陽」
+   がいる場合」 names TWO members, so a compound AND of character-scoped
+   location conditions must find a DIFFERENT card for each child: Q314 rules
+   that a DUO card printing both names is treated as EITHER one, never both.
+   Returns -1 when the shape does not qualify (Rust's `None`: every child must
+   be a LocationCondition carrying `characters` and a `location`), else 0/1.
+   The per-child candidate filter mirrors location_character_matches: the
+   child's own zone, card_type, group_names and characters. */
+static int dc_assign(const int match[8][RB_MAX_ZONE], const int nm[8],
+                     int nchild, int child, int *used, int nused)
+{
+    if (child == nchild) return 1;
+    for (int k = 0; k < nm[child]; k++) {
+        int id = match[child][k];
+        int dup = 0;
+        for (int u = 0; u < nused; u++) if (used[u] == id) { dup = 1; break; }
+        if (dup) continue;
+        used[nused] = id;
+        if (dc_assign(match, nm, nchild, child + 1, used, nused + 1)) return 1;
+    }
+    return 0;
+}
+
+static int distinct_character_compound(const struct GameState *g, int actor,
+                                       const Condition *c)
+{
+    const CondValue *v = find_val(c, "conditions");
+    if (!v || v->tag != RB_TAG_ARRAY || v->arr_n == 0 || v->arr_n > 8) return -1;
+    int nchild = (int)v->arr_n;
+    int match[8][RB_MAX_ZONE]; int nm[8];
+    for (int i = 0; i < nchild; i++) {
+        const Condition *ch = v->arr[i].cond;
+        if (!ch || ch->variant != RB_COND_LOCATION) return -1;
+        const CondValue *chars = find_val(ch, "characters");
+        const char *loc = get_str(ch, "location");
+        if (!chars || chars->tag != RB_TAG_ARRAY || chars->arr_n == 0 || !loc)
+            return -1;
+        const char *names[16]; int nn = 0;
+        for (uint32_t k = 0; k < chars->arr_n && nn < 16; k++)
+            if (chars->arr[k].tag == RB_TAG_STR && chars->arr[k].s)
+                names[nn++] = chars->arr[k].s;
+        int pl = target_player_idx(actor, ch);
+        int ids[RB_MAX_ZONE];
+        int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+        const char *ct = get_str(ch, "card_type");
+        const CondValue *gv = find_val(ch, "group_names");
+        const char *grp = NULL;
+        if (gv && gv->tag == RB_TAG_ARRAY && gv->arr_n > 0 &&
+            gv->arr[0].tag == RB_TAG_STR)
+            grp = gv->arr[0].s;
+        nm[i] = 0;
+        for (int k = 0; k < n && nm[i] < RB_MAX_ZONE; k++) {
+            if (ct && *ct && !card_matches_card_type_filter(ids[k], ct)) continue;
+            if (grp && *grp && !rb_card_matches_group_str(ids[k], grp)) continue;
+            if (!rb_card_matches_characters(ids[k], names, nn)) continue;
+            match[i][nm[i]++] = ids[k];
+        }
+    }
+    int used[8]; int nused = 0;
+    return dc_assign(match, nm, nchild, 0, used, nused);
+}
+
 static int eval_compound(const struct GameState *g, int actor, int host_cid, const Condition *c) {
     const char *op = get_str(c, "operator");
     const CondValue *v = find_val(c, "conditions");
     if (!v || v->tag != RB_TAG_ARRAY || !v->arr) return 1;
     int is_or = op && !strcmp(op, "or");
+
+    if (!is_or) {
+        int dc = distinct_character_compound(g, actor, c);
+        if (dc >= 0) {
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[COMPOUND_DISTINCT] nchild=%u verdict=%d\n",
+                        (unsigned)v->arr_n, dc);
+            return dc;
+        }
+    }
 
     /* condition/compound.rs:68 — the PRE-evaluation COMPOUND line, emitted at
        the same point in the same shape: "<n> sub-conditions, operator=<op>",
@@ -443,6 +647,14 @@ static int eval_compound(const struct GameState *g, int actor, int host_cid, con
 
     for (uint32_t i=0;i<v->arr_n;i++) {
         const CondValue *cv = &v->arr[i];
+        if (getenv("RB_MOVE_DEBUG")) {
+            fprintf(stderr, "[COMPOUND_CHILD] i=%u tag=%u cond=%p", i,
+                    (unsigned)cv->tag, (void *)cv->cond);
+            if (cv->cond)
+                for (uint32_t f = 0; f < cv->cond->n_fields; f++)
+                    fprintf(stderr, " %s", cv->cond->fields[f].key);
+            fprintf(stderr, "\n");
+        }
         if (cv->tag != RB_TAG_OBJVAR || !cv->cond) continue;
         /* Rust keeps the same ConditionEvaluator (same activating_card_id) for
            every nested condition  forward the host so check_self / not_moved /
@@ -455,6 +667,117 @@ static int eval_compound(const struct GameState *g, int actor, int host_cid, con
 }
 
 /* ── location / card_count (variant 1) ── */
+/* card_count.rs:626-631 + :1483-1491 / :1524-1541 -- a card_count_condition
+   carrying resource_type hand_count or energy is computed by
+   get_count_for_condition, and for target/scope "both" the count is the SUM
+   over both seats (PL!S-pb2-040-L 「自分と相手の手札の枚数の合計」 /
+   「自分と相手のエネルギーの合計」). The C reached eval_location with the
+   LOCATION variant and had no resource arm at all, so the clause counted a
+   nameless zone (0) and the card could never satisfy either gate. Only the
+   both shape is claimed; single-seat resource counts keep their old path. */
+static int resource_both_hand_or_energy(const struct GameState *g,
+                                        const Condition *c) {
+    (void)g;
+    const char *rt = get_str(c, "resource_type");
+    if (!rt || (strcmp(rt, "hand_count") && strcmp(rt, "energy"))) return 0;
+    const char *tgt = get_str(c, "target");
+    const char *scope = get_str(c, "scope");
+    return (tgt && !strcmp(tgt, "both")) || (scope && !strcmp(scope, "both"));
+}
+/* comparison.rs:719-749 get_card_total_hearts: the printed BASE heart total
+   plus this card's heart modifiers. A base entry of Heart00 or All is the
+   wildcard "HeartTotal::All" (-2 here); an undecodable card is None (-1). */
+static int cond_heart_total(const struct GameState *g, int cid) {
+    Card cc;
+    if (cid < 0 || !rb_decode_card_by_index((uint32_t)cid, &cc)) return -1;
+    int all = 0, base_sum = 0;
+    for (int h = 0; h < cc.num_base && h < cc.n_hearts; h++) {
+        if ((int)cc.heart_color[h] == RB_HEART_ALL ||
+            (int)cc.heart_color[h] == RB_HEART_PINK) all = 1;
+        base_sum += cc.heart_count[h];
+    }
+    rb_free_card(&cc);
+    if (all) return -2;
+    int mod = 0;
+    for (int col = 0; col < 8; col++)
+        mod += rb_modifier_total_entry(&g->mods.heart[cid][col]);
+    return (int)rb_effective_stat((uint8_t)base_sum, (int16_t)mod);
+}
+
+/* comparison.rs:840-886 evaluate_heart_greater_than_all -- the `all=true`
+   heart superlative: the ACTIVATING card must have strictly more hearts than
+   every other eligible stage member on the resolved side(s). `is_both` is
+   resolve_target_for_scope's both (target "both", or target self + scope
+   both; card.rs:82-89). Empty comparison set is vacuously true (:867-869). */
+static int eval_heart_greater_than_all(const struct GameState *g, int actor,
+                                       const Condition *c, int is_both) {
+    int act = g->activating_card;
+    if (act < 0) return 0;                       /* :842-845 */
+    int mine = cond_heart_total(g, act);
+    if (mine == -1) return 0;                    /* :847-850 */
+    int excl = 0; get_bool(c, "exclude_self", &excl);
+    int exclude_id = excl ? act : -1;            /* :852-860 */
+    const char *ct = get_str(c, "card_type");
+    int self_seat = target_player_idx(actor, c);
+    for (int side = 0; side < 2; side++) {
+        if (side == 1 && !is_both) break;
+        int seat = side == 0 ? self_seat : (1 - self_seat);
+        for (int q = 0; q < RB_STAGE_SIZE; q++) {
+            int cid = g->p[seat].stage[q];
+            if (cid == RB_EMPTY_SLOT || cid == exclude_id) continue;
+            if (ct && !card_matches_card_type_filter(cid, ct)) continue;
+            int theirs = cond_heart_total(g, cid);
+            int wins;
+            if (mine == -2 && theirs == -2) wins = 0;
+            else if (mine == -2)            wins = 1;
+            else if (theirs == -2)          wins = 0;
+            else                           wins = mine > theirs;
+            if (!wins) return 0;                /* :871-883 */
+        }
+    }
+    return 1;
+}
+
+/* comparison.rs:803-838 most_hearts_recipients -- SELECTOR form of
+   evaluate_heart_greater_than_all: stage members on BOTH sides that have
+   strictly more hearts than every other member. A tie for the maximum yields
+   nobody. Uses cond_heart_total above so the selector and the conditional form
+   cannot drift (the -2 wildcard is HeartTotal::All, -1 is None). */
+int rb_condition_most_hearts(const struct GameState *g, int *out, int max)
+{
+    if (!g || !out || max <= 0) return 0;
+    int cand[RB_STAGE_SIZE * 2];
+    int n = 0;
+    for (int pl = 0; pl < 2; pl++) {
+        for (int q = 0; q < RB_STAGE_SIZE; q++) {
+            int cid = g->p[pl].stage[q];
+            if (cid == RB_EMPTY_SLOT || cid < 0) continue;
+            /* is_member(): a stage slot can only hold members, but the check is
+               Rust's own filter (comparison.rs:812-818) and costs nothing. */
+            if (rb_card_is_live(cid) || rb_card_is_energy(cid)) continue;
+            cand[n++] = cid;
+        }
+    }
+    int nout = 0;
+    for (int i = 0; i < n; i++) {
+        int mine = cond_heart_total(g, cand[i]);
+        if (mine == -1) continue;                       /* HeartTotal::None */
+        int beats_all = 1;
+        for (int j = 0; j < n && beats_all; j++) {
+            if (j == i) continue;
+            int theirs = cond_heart_total(g, cand[j]);
+            int wins;
+            if (mine == -2 && theirs == -2) wins = 0;
+            else if (mine == -2)            wins = 1;
+            else if (theirs == -2)          wins = 0;
+            else                           wins = mine > theirs;
+            if (!wins) beats_all = 0;
+        }
+        if (beats_all && nout < max) out[nout++] = cand[i];
+    }
+    return nout;
+}
+
 static int eval_location(const struct GameState *g, int actor, int host_cid, const Condition *c) {
     /* Rust evaluates check_self FIRST and short-circuits on it. */
     int cs = eval_check_self(g, actor, host_cid, c);
@@ -468,10 +791,77 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
     if (old_movement || new_movement) {
         int moved_ids[RB_MAX_ZONE];
         int moved_n = 0;
-        resolve_moved_cards_source(g, actor, c, moved_ids, RB_MAX_ZONE, &moved_n);
+        resolve_moved_cards_source(g, actor, host_cid, c, moved_ids, RB_MAX_ZONE, &moved_n);
+        /* card_count.rs:1568-1590 (get_count_for_condition moved arm):
+           count MATCHING moved cards -- card_type (and heart_colors)
+           filter, not the raw moved total. The unfiltered count made
+           kosuzu's "all 3 milled are members" gate pass with a live card
+           among the three (3 moved == count 3). */
+        const char *mct = get_str(c, "card_type");
+        int mhc[RB_MAX_HEARTS]; int nmhc = cond_heart_colors(c, mhc, RB_MAX_HEARTS);
+        const CondValue *mchv = find_val(c, "characters");
+        const char *mnames[16]; int n_mnames = 0;
+        if (mchv && mchv->tag == RB_TAG_ARRAY)
+            for (uint32_t k = 0; k < mchv->arr_n && n_mnames < 16; k++)
+                if (mchv->arr[k].tag == RB_TAG_STR && mchv->arr[k].s)
+                    mnames[n_mnames++] = mchv->arr[k].s;
+        int matched = 0;
+        int matched_ids[RB_MAX_ZONE];
+        int matched_n = 0;
+        for (int i = 0; i < moved_n; i++) {
+            int cid = moved_ids[i];
+            /* The anonymous energy pseudo-card already passed the moved-source
+               filter (movement.rs:549-551); it carries no card to type/heart
+               check, so it counts as one matching moved card. */
+            if (cid < 0) { matched++; continue; }
+            if (mct && *mct && !card_matches_card_type_filter(cid, mct)) continue;
+            if (nmhc > 0) {
+                /* heart filter via per-colour membership on the printed set */
+                Card cc;
+                if (rb_decode_card_by_index((uint32_t)cid, &cc)) {
+                    int hit = 0;
+                    for (int h = 0; h < cc.n_hearts && !hit; h++)
+                        for (int q = 0; q < nmhc; q++)
+                            if ((int)cc.heart_color[h] == mhc[q] && cc.heart_count[h] > 0) { hit = 1; break; }
+                    rb_free_card(&cc);
+                    if (!hit) continue;
+                }
+            }
+            if (n_mnames > 0 && !rb_card_matches_characters(cid, mnames, n_mnames)) continue;
+            matched++;
+            if (matched_n < RB_MAX_ZONE) matched_ids[matched_n++] = cid;
+        }
+        /* movement.rs:250-267 -- unit:"types" counts DISTINCT blade-heart
+           COLOURS among the moved member cards (「…の中に2種類以上のブレード
+           ハートの色がある場合」), never the card count. The card count made
+           three copies of one colour read as 3 types, and a card with no blade
+           heart still contribute one. */
+        const char *munit = get_str(c, "unit");
+        if (munit && !strcmp(munit, "types")) {
+            int seen[RB_MAX_HEARTS] = {0};
+            int distinct = 0;
+            for (int i = 0; i < matched_n; i++) {
+                Card cc;
+                if (!rb_decode_card_by_index((uint32_t)matched_ids[i], &cc)) continue;
+                for (int h = cc.num_base; h < cc.num_base + cc.num_blade && h < cc.n_hearts; h++) {
+                    int col = (int)cc.heart_color[h];
+                    if (col < 0 || col >= RB_MAX_HEARTS) continue;
+                    if (!seen[col]) { seen[col] = 1; distinct++; }
+                }
+                rb_free_card(&cc);
+            }
+            matched = distinct;
+        }
         int threshold = 1;
         get_i(c, "count", &threshold);
-        return eval_operator(moved_n, get_str(c, "operator"), threshold);
+        if (getenv("RB_COND_DEBUG"))
+            fprintf(stderr, "[MOVED_COUNT] moved_n=%d matched=%d ct=%s op=%s thr=%d ids=[%d %d %d %d %d]\n",
+                    moved_n, matched, mct ? mct : "(null)",
+                    get_str(c, "operator") ? get_str(c, "operator") : "(null)", threshold,
+                    moved_n > 0 ? moved_ids[0] : -1, moved_n > 1 ? moved_ids[1] : -1,
+                    moved_n > 2 ? moved_ids[2] : -1, moved_n > 3 ? moved_ids[3] : -1,
+                    moved_n > 4 ? moved_ids[4] : -1);
+        return eval_operator(matched, get_str(c, "operator"), threshold);
     }
     int has_count = 0; int cnt_thr = 1;
     int tmp;
@@ -491,6 +881,31 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
         if (lv && lv->tag == RB_TAG_ARRAY && lv->arr_n>0 && lv->arr[0].tag==RB_TAG_STR) loc = lv->arr[0].s;
     }
     if (!loc) loc = "stage";
+    /* engine/src/ability/condition/location.rs:952-976 -- comparison_type
+       "equality" with BOTH position and position_compare is the CROSS-POSITION
+       comparison: the two named areas' printed costs are compared with the
+       operator, and require_position_cards makes an EMPTY named area fail
+       (:960-966 「右サイドエリアと左サイドエリアにいるメンバーのコストが同じ場合」).
+       The C had no such arm, so the condition fell through to the generic zone
+       count and answered ">= 1 member on stage": PL!S-bp5-002-R＋ triggered for
+       left-empty / right-empty / both-empty / different costs alike. */
+    {
+        const char *eq_ctype = get_str(c, "comparison_type");
+        const char *pos_a = get_str(c, "position");
+        const char *pos_b = get_str(c, "position_compare");
+        if (eq_ctype && !strcmp(eq_ctype, "equality") && pos_a && pos_b) {
+            int pl = resolve_target_player(actor, c);
+            int cid_a = rb_card_at_position(g, pl, pos_a);
+            int cid_b = rb_card_at_position(g, pl, pos_b);
+            if (cond_truthy_field(c, "require_position_cards") &&
+                (cid_a < 0 || cid_b < 0))
+                return 0;
+            int cost_a = cid_a >= 0 ? cond_card_printed_cost(g, cid_a) : 0;
+            int cost_b = cid_b >= 0 ? cond_card_printed_cost(g, cid_b) : 0;
+            const char *eq_op = get_str(c, "operator");
+            return compare_counts_op(eq_op ? eq_op : "=", cost_a, cost_b);
+        }
+    }
     /* ── card.rs:2482-2508 — `activated_this_turn` (per-turn ACTIVATION
      * history, not current state).
      *
@@ -570,6 +985,17 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
             return n >= thr;
         }
     }
+    /* location.rs:769-782 -- the 「〜がすべて『X』」 marker is also emitted on a
+       LOCATION branch (PL!-pb2-037-L's Printemps leg), and Rust honours it here
+       as well as in the Group evaluator. Without this the marker was silently
+       dropped on that variant and 「すべて」 degraded to "at least one", so a
+       reveal of one Printemps plus one BiBi member wrongly qualified.
+       Only the FIELD is honoured (Rust get_all_members), not the 「のみ」 text
+       heuristic the Group caller adds, and only over Rust's four zones. */
+    if (get_str(c, "location")) {
+        int am = eval_all_members(g, actor, c, loc, 0, 0, 1);
+        if (am >= 0) return am;
+    }
     int yell_trigger = 0;
     get_bool(c, "yell_trigger", &yell_trigger);
     int yell_negation = 0;
@@ -614,11 +1040,153 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
     { int ht_neg = 0; get_bool(c, "negation", &ht_neg);
       if (!rb_check_heart_type_all(g, actor, c, ht_neg)) return 0; }
     if (!rb_check_heart_colors(g, actor, c)) return 0;
-    if (get_str(c, "card_property")) return check_card_property(g, actor, c, loc);
+    if (get_str(c, "card_property")) {
+        /* Rust treats card_property as ONE term of CardFilter::matches inside
+           the count (location.rs:1525-1559 filter chain), never as the whole
+           verdict. Returning the predicate here made any count look satisfied
+           whenever ANY card in the zone carried the property: ONE scoring μ's
+           card satisfied 「2枚以上」 (parity_zone_source A; the alternative
+           branch then overwrote the +1 with +2). */
+        const char *prop = get_str(c, "card_property");
+        int pneg = 0; get_bool(c, "negation", &pneg);
+        const char *pct = get_str(c, "card_type");
+        const char *pgrp = get_str(c, "group");
+        const CondValue *pgv = find_val(c, "group_names");
+        if (pgv && pgv->tag == RB_TAG_ARRAY && pgv->arr_n > 0 && pgv->arr[0].tag == RB_TAG_STR)
+            pgrp = pgv->arr[0].s;
+        int pids[RB_MAX_ZONE];
+        int pn = zone_ids(g, target_player_idx(actor, c), loc, pids, RB_MAX_ZONE);
+        int plcl = 0, has_plcl = get_i(c, "cost_limit", &plcl);
+        const char *plcop = get_str(c, "cost_limit_operator");
+        const char *pchars = get_str(c, "characters");
+        int pmatch = 0;
+        /* location.rs:69-76 -- for the revealed pool the stage-wide blade
+           colour override is the fallback for a card without its own. Rust
+           cheer.rs:33-44: first non-empty stage slot that carries one. */
+        int stage_override = -1;
+        if (!strcmp(loc, "revealed_cards")) {
+            const RbPlayer *SP = &g->p[target_player_idx(actor, c)];
+            for (int q = 0; q < RB_STAGE_SIZE; q++) {
+                int scid = SP->stage[q];
+                if (scid == RB_EMPTY_SLOT) continue;
+                int ov = rb_mods_get_blade_type((RbMods *)&g->mods, scid);
+                if (ov >= 0) { stage_override = ov; break; }
+            }
+        }
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[CARD_PROP] loc=%s n=%d ct=%s grp=%s prop=%s neg=%d\n",
+                    loc ? loc : "-", pn, pct ? pct : "-", pgrp ? pgrp : "-",
+                    prop ? prop : "-", pneg);
+        for (int pi = 0; pi < pn; pi++) {
+            int pcid = pids[pi];
+            if (pct && !card_matches_card_type_filter(pcid, pct)) continue;
+            if (pgrp && !rb_card_matches_group_str(pcid, pgrp)) continue;
+            if (has_plcl) {
+                int peff = rb_effective_stat((uint8_t)cond_card_printed_cost(g, pcid),
+                                             (int16_t)rb_mods_get_cost((RbMods *)&g->mods, pcid));
+                if (!compare_counts_op(plcop, peff, plcl)) continue;
+            }
+            if (pchars && *pchars) {
+                const char *pnm[1] = { pchars };
+                if (!rb_card_matches_characters(pcid, pnm, 1)) continue;
+            }
+            /* The same per-candidate conjunction check_card_property applies
+               (card.rs:234-237): original_value/blade_limit, original heart
+               total and heart_type all reject the candidate. */
+            if (!cond_check_original_blade_filter(g, c, pcid) ||
+                !cond_check_original_heart_filter(g, c, pcid) ||
+                !cond_heart_type_all_per_card(g, c, pcid)) continue;
+            Card pcc;
+            const Card *pcard = rb_decode_card_by_index((uint32_t)pcid, &pcc) ? &pcc : NULL;
+            int pok = rb_check_card_property(prop, pneg, pcard);
+            /* location.rs:127-147 -- has_all_blade ALSO requires the effective
+               blade colour not to be a concrete recolour (Q192: ALL heart is
+               not ALL blade). Per-card override first, then the stage-wide one. */
+            if (pok && prop && !strcmp(prop, "has_all_blade") &&
+                !strcmp(loc, "revealed_cards")) {
+                int ov = rb_mods_get_blade_type((RbMods *)&g->mods, pcid);
+                if (ov < 0) ov = stage_override;
+                if (ov >= RB_HEART_RED && ov <= RB_HEART_ORANGE) pok = 0;
+            }
+            if (pcard) rb_free_card(&pcc);
+            if (pok) pmatch++;
+        }
+        if (has_count) {
+            /* The counted form: card_property is ONE filter term, so the count
+               is the number of candidates that pass it (parity_zone_source A).
+               NEGATION is a per-candidate term too (card.rs / location.rs:1525-
+               1559 filter chain: HasBladeHeart + negation accepts a card
+               WITHOUT a blade heart), so it must not fall back to the
+               whole-zone predicate: that answered "no card carries it" and
+               turned ONE no-blade member into a satisfied 「2枚以上」. */
+            const char *pop = get_str(c, "operator");
+            int passed = eval_operator(pmatch, pop, cnt_thr);
+            RbAbDebug pdbg;
+            rb_abdebug_init(&pdbg);
+            rb_abdebug_condition(&pdbg, c, pmatch, cnt_thr, passed);
+            return passed;
+        }
+        /* Existence form (and every negated form) is Rust's whole-zone
+           predicate, check_card_property: SOME card matches a positive clause,
+           NO card matches a negated one, and an empty check set answers true. */
+        return check_card_property(g, actor, c, loc);
+    }
     { int agg_res = rb_check_aggregate_total(g, actor, c);
       if (agg_res >= 0) return agg_res; }
+    /* location.rs:784-810 routes EVERY two-zone `locations` condition through
+       evaluate_multi_location_condition (after the target both/either special
+       cases), not only the distinct ones. The C had the distinct arm only (in
+       the comparison evaluator), so a plain 「ライブカード置き場か成功ライブ
+       カード置き場にあり」 (any_location + self_target) was evaluated against
+       locations[0] alone. */
+    {
+        int any_location_field = 0;
+        get_bool(c, "any_location", &any_location_field);
+        const CondValue *locs = find_val(c, "locations");
+        /* location.rs:784-810 routes EVERY condition naming two or more
+           locations to evaluate_multi_location_condition (after the
+           both/either special cases); the C required `any_location`, so a
+           plain multi-zone distinct-name clause was evaluated against
+           locations[0] alone. */
+        if (locs && locs->tag == RB_TAG_ARRAY && locs->arr_n >= 2)
+            return eval_multi_location(g, actor, host_cid, c);
+        if (any_location_field && locs && locs->tag == RB_TAG_ARRAY && locs->arr_n > 0)
+            return eval_multi_location(g, actor, host_cid, c);
+    }
     int pl = target_player_idx(actor, c);
+    /* card_count.rs:520-543 -- the CROSS-POSITION pair requirement. When
+       `position` AND `position_compare` are both set each named area must hold
+       a member matching the per-card filters (blade_limit, by EQUALITY:
+       `c.blade == lim`, the operator is not read here). Before this arm the C
+       ignored both fields in the count path (they only reached check_self),
+       so 「右サイドエリアと左サイドエリアに、元々持つブレードの数が2つの
+       メンバーがいるかぎり」 counted any 2 stage members: PL!-bp6-009-R's
+       +1 fired with a 3-blade member beside Niko and vanished when the board
+       was exactly right. */
+    {
+        const char *pos_pair = get_str(c, "position");
+        const char *pos_cmp = get_str(c, "position_compare");
+        if (pos_pair && pos_cmp) {
+            int i1 = stage_index_of_position(pos_pair);
+            int i2 = stage_index_of_position(pos_cmp);
+            if (i1 < 0 || i2 < 0) return 0;
+            for (int slot = 0; slot < 2; slot++) {
+                int cid = g->p[pl].stage[slot ? i2 : i1];
+                if (cid == RB_EMPTY_SLOT) return 0;
+                Card cc;
+                if (!rb_decode_card_by_index((uint32_t)cid, &cc)) return 0;
+                int is_member = cond_card_is_member(&cc);
+                int blade = cc.blade;
+                rb_free_card(&cc);
+                if (!is_member) return 0;
+                int lim = 0;
+                if (get_i(c, "blade_limit", &lim) && blade != lim) return 0;
+            }
+            return 1;
+        }
+    }
     const char *ctype = get_str(c, "card_type");
+    const char *state = get_str(c, "state");
     const char *temporal = get_str(c, "temporal");
     if (temporal && !strcmp(temporal, "this_turn") &&
         (!strcmp(loc, "deck") || !strcmp(loc, "main_deck")))
@@ -676,10 +1244,40 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
        or group filter is present — the filter arms above take precedence there
        too, because Rust resolves those through resolve_zone_card_count. */
     const char *unit = get_str(c, "unit");
-    int unit_is_types = (unit && !strcmp(unit, "types")) && !strcmp(loc, "stage");
+    /* card_count.rs:100-176 handles `unit: types` for the revealed pool as
+       well as the stage; the C only did the stage, so Q271's
+       card_count{unit:"types", location:"revealed_cards"} fell through to the
+       plain card count and three blade-only lives read as "3 types". */
+    int unit_is_types = (unit && !strcmp(unit, "types")) &&
+                        (!strcmp(loc, "stage") || !strcmp(loc, "revealed_cards"));
     int actual = 0;
+    /* cost_limit / cost_limit_operator filter every counted card
+       (card_count.rs:58-71 -> matching_card_ids -> util.rs:1095-1116). */
+    int cost_limit = 0;
+    int has_cost_limit = get_i(c, "cost_limit", &cost_limit);
+    const char *cost_op = has_cost_limit ? get_str(c, "cost_limit_operator") : NULL;
+    /* card_count.rs:590-622 member_has_resource_under: count occupied stage
+       slots whose under-cards include the wanted card type. The C had NO
+       handling at all, so the clause fell through to the plain stage count --
+       PL!N-bp5-013-N's 0-energy control arm still granted heart01 because any
+       stage member satisfied "count >= 1". resource_type defaults to
+       energy_card; live_card is the only other arm Rust maps. */
+    int member_has_under = 0; get_bool(c, "member_has_resource_under", &member_has_under);
     int baton_filter = 0; get_bool(c, "baton_touch_trigger", &baton_filter);
-    if (baton_filter && !strcmp(loc, "stage")) {
+    if (member_has_under) {
+        const char *rt = get_str(c, "resource_type");
+        const char *want = (rt && !strcmp(rt, "live_card")) ? "live_card" : "energy_card";
+        int n = 0;
+        for (int i = 0; i < RB_STAGE_SIZE; i++) {
+            if (g->p[pl].stage[i] == RB_EMPTY_SLOT) continue;
+            for (int k = 0; k < g->p[pl].under_cards[i].n; k++)
+                if (card_matches_card_type_filter(g->p[pl].under_cards[i].cards[k], want)) {
+                    n++;
+                    break;
+                }
+        }
+        actual = n;
+    } else if (baton_filter && !strcmp(loc, "stage")) {
         int min_baton = 0;
         get_i(c, "min_baton_touch_count", &min_baton);
         int baton_count = pl ? g->baton_touch_count_p2 : g->baton_touch_count_p1;
@@ -703,22 +1301,245 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
             }
         }
     }
+    else if (resource_both_hand_or_energy(g, c))
+        actual = !strcmp(get_str(c, "resource_type"), "hand_count")
+                     ? g->p[0].hand.n + g->p[1].hand.n
+                     : g->p[0].energy.n + g->p[1].energy.n;
     else if (unit_is_types) actual = count_distinct_heart_types_req(g, pl, loc, c);
-    else if (ctype || group) actual = zone_count_filtered_ex(g, pl, loc, ctype, group, exclude_cid);
+    else if (ctype || group) actual = zone_count_filtered_ex(g, pl, loc, ctype, group, exclude_cid, has_cost_limit, cost_limit, cost_op, state, c);
     else if (distinct) actual = count_distinct_in_zone(g, pl, loc);
-    else if (exclude_cid >= 0) actual = zone_count_filtered_ex(g, pl, loc, NULL, NULL, exclude_cid);
-    else actual = count_in_zone(g, pl, loc);
+    else if (exclude_cid >= 0) actual = zone_count_filtered_ex(g, pl, loc, NULL, NULL, exclude_cid, has_cost_limit, cost_limit, cost_op, state, c);
+    else if (!strcmp(loc ? loc : "", "empty_area")) actual = count_in_zone(g, pl, loc);
+    else if (has_cost_limit) actual = zone_count_filtered_ex(g, pl, loc, NULL, NULL, -1, has_cost_limit, cost_limit, cost_op, state, c);
+    else {
+        /* A characters list or card_names is a per-card filter even with no
+           other term (location.rs:1128-1135, filter.rs:518-520), so it must
+           not fall into the raw count. */
+        const CondValue *chv = find_val(c, "characters");
+        const CondValue *cnm = find_val(c, "card_names");
+        if ((chv && chv->tag == RB_TAG_ARRAY && chv->arr_n > 0) ||
+            (cnm && cnm->tag == RB_TAG_ARRAY && cnm->arr_n > 0)) {
+            actual = zone_count_filtered_ex(g, pl, loc, NULL, NULL, -1, 0, 0, NULL, NULL, c);
+        } else {
+        /* Unfiltered count still honours count_as_multiple weights
+           (card_count.rs:41-52 routes every path through count_zone_filtered). */
+        int wids[RB_MAX_ZONE];
+        int wn = zone_ids(g, pl, loc, wids, RB_MAX_ZONE);
+        if (wn > 0) {
+            actual = 0;
+            for (int wi = 0; wi < wn; wi++)
+                actual += (int)rb_mods_count_as_multiple_weight(g, wids[wi], -1);
+        } else actual = count_in_zone(g, pl, loc);
+        }
+    }
     (void)have_hostc;
+    /* 「自分か相手のステージ」: target="either"/"both" must scan BOTH seats.
+       target_player_idx collapses either to the actor ("both handled by
+       caller"), and no caller handled it, so a cost-13+ member on the
+       OPPONENT stage never satisfied PL!S-PR-029-PR's constant.
+       Rust: either compares the two sides per side (location.rs:1142-1160);
+       both CONCATENATES both seats' zone cards and counts them ONCE
+       (location.rs:1048-1055), which for a per-card filter is the SUM -- the
+       old `min` required EACH side to reach the threshold and made
+       「6 members across both stages」 fail at 3+3. */
+    {
+        const char *tgt = get_str(c, "target");
+        if (tgt && (!strcmp(tgt, "either") || !strcmp(tgt, "both")) &&
+            !resource_both_hand_or_energy(g, c)) {
+            /* location.rs:977-981 -- target both + comparison_type equality
+               compares the two seats' counts with the given operator, instead
+               of counting them as one pool. PL!N-bp5-007: "both success counts
+               are 0" is EQUAL and must pass. */
+            const char *ctcy = get_str(c, "comparison_type");
+            if (!strcmp(tgt, "both") && ctcy && !strcmp(ctcy, "equality"))
+                return eval_operator(get_count_for_target(g, actor, c, "self"),
+                                     get_str(c, "operator"),
+                                     get_count_for_target(g, actor, c, "opponent"));
+            int a0 = zone_count_filtered_ex(g, 0, loc, ctype, group, exclude_cid,
+                                            has_cost_limit, cost_limit, cost_op, state, c);
+            int a1 = zone_count_filtered_ex(g, 1, loc, ctype, group, exclude_cid,
+                                            has_cost_limit, cost_limit, cost_op, state, c);
+            if (!strcmp(tgt, "either")) actual = (a0 > a1) ? a0 : a1;
+            else                        actual = a0 + a1;
+        }
+    }
+
+    /* location.rs:983-1015 -- reference_card equality. The zone count is
+       matched by CARD NAME against the previously selected card, then compared
+       with the condition's count (default 1). The C carried `reference_card`
+       in the decoded tree but had no arm reading it, so
+       「それと同じカード名のカードが自分の成功ライブカード置き場にある場合」
+       degenerated into a plain existence count and passed for ANY live card
+       (parity_characterization_extra §E mifune_different_name: heart04 was
+       granted with a different-name card in the success zone). Rust's
+       `chosen` constituent-name path (Q359) has no C record, so this is the
+       full-name_key fallback arm (location.rs:1002-1006). */
+    {
+        const char *ref  = get_str(c, "reference_card");
+        const char *ctcy = get_str(c, "comparison_type");
+        if (ref && !strcmp(ref, "previous_selected") &&
+            ctcy && !strcmp(ctcy, "equality")) {
+            if (g->n_selected_cards <= 0) return 0;
+            int sel = g->selected_cards[g->n_selected_cards - 1];
+            uint16_t want_name;
+            Card sc;
+            memset(&sc, 0, sizeof sc);
+            if (!rb_decode_card_by_index((uint32_t)sel, &sc)) return 0;
+            want_name = sc.name_idx;
+            rb_free_card(&sc);
+            int ids[RB_MAX_ZONE];
+            int n_ids = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+            int matching = 0;
+            for (int i = 0; i < n_ids; i++) {
+                Card cc;
+                memset(&cc, 0, sizeof cc);
+                if (!rb_decode_card_by_index((uint32_t)ids[i], &cc)) continue;
+                if (cc.name_idx == want_name) matching++;
+                rb_free_card(&cc);
+            }
+            int required = 1;
+            get_i(c, "count", &required);
+            return matching >= required;
+        }
+    }
 
     /* Rust card.rs:782-785 — check_distinct_names runs AFTER the zone filters
        and BEFORE the count comparison, and a failure returns false outright.
        Same raw-location argument as above. */
     if (!check_distinct_names(g, actor, c, get_str(c, "location"))) return 0;
 
+    /* location.rs:934-941 -- all=true with NO operator and NO count on the
+       stage is the heart superlative (「ほかのすべてのメンバーより多くの
+       ハートを持つ」), not a plain existence count. The generic tail answered
+       "some other member exists", which made the PL!N-bp5-002-R constant fire
+       iff anyone else was staged (and never when alone). */
+    {
+        const char *raw_loc = get_str(c, "location");
+        if (cond_truthy_field(c, "all") && !get_str(c, "operator") && !has_count &&
+            raw_loc && !strcmp(raw_loc, "stage")) {
+            const char *tt = get_str(c, "target");
+            const char *sc = get_str(c, "scope");
+            int is_both = (tt && !strcmp(tt, "both")) ||
+                          ((!tt || !strcmp(tt, "self")) && sc && !strcmp(sc, "both"));
+            return eval_heart_greater_than_all(g, actor, c, is_both);
+        }
+    }
+
+    /* location.rs:1164-1200 -- for the revealed pool, the named heart colours
+       must be COLLECTIVELY present across the cards that pass the filter
+       (card_type + group_names + characters), not merely "some revealed card
+       exists". The C had only the stage form of this predicate
+       (rb_check_heart_colors, which returns true for any non-stage location),
+       so VIVID WORLD's 「エールにより公開された自分の『虹ヶ咲』のメンバー
+       カードが持つハートの中に heart01..heart06 がある場合」 scored off a
+       subset missing heart06, and off a non-虹ヶ咲 card supplying it. */
+    if (!strcmp(loc, "revealed_cards") && !has_count &&
+        !(unit && !strcmp(unit, "types")) &&
+        !(get_str(c, "heart_source") && !strcmp(get_str(c, "heart_source"), "blade"))) {
+        int hc[RB_MAX_HEARTS];
+        int nhc = cond_heart_colors(c, hc, RB_MAX_HEARTS);
+        int has00 = 0;
+        for (int k = 0; k < nhc; k++) if (hc[k] == RB_HEART_PINK) has00 = 1;
+        if (nhc > 0 && !has00) {
+            int rids[RB_MAX_ZONE];
+            int rn = zone_ids(g, pl, loc, rids, RB_MAX_ZONE);
+            const CondValue *rchv = find_val(c, "characters");
+            const char *rnames[16]; int rn_names = 0;
+            if (rchv && rchv->tag == RB_TAG_ARRAY)
+                for (uint32_t k = 0; k < rchv->arr_n && rn_names < 16; k++)
+                    if (rchv->arr[k].tag == RB_TAG_STR && rchv->arr[k].s)
+                        rnames[rn_names++] = rchv->arr[k].s;
+            for (int k = 0; k < nhc; k++) {
+                int found = 0;
+                for (int i = 0; i < rn && !found; i++) {
+                    int cid = rids[i];
+                    if (cid < 0) continue;
+                    if (ctype && !card_matches_card_type_filter(cid, ctype)) continue;
+                    if (group && !rb_card_matches_group_str(cid, group)) continue;
+                    if (rn_names > 0 && !rb_card_matches_characters(cid, rnames, rn_names)) continue;
+                    Card cc;
+                    if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+                    if (card_base_has_colour(&cc, hc[k])) found = 1;
+                    rb_free_card(&cc);
+                }
+                if (!found) return 0;
+            }
+        }
+    }
+
     /* 'all' flag means require all slots filled etc. For now treat as count check */
     if (has_count) {
+        /* location.rs:1098-1106 / predicates.rs:167-174 member_count_operator:
+           when original_value=true WITHOUT a blade_limit, the condition
+           operator belongs to the PER-CARD heart comparison applied by
+           cond_check_original_heart_filter; the outer member-count clause is a
+           plain existence/count threshold -> ">=". Reusing ">" for the outer
+           count demanded N+1 boosted members instead of N. */
         const char *op = get_str(c, "operator");
-        int passed = eval_operator(actual, op, cnt_thr);
+        if (cond_truthy_field(c, "original_value") && !find_val(c, "blade_limit"))
+            op = ">=";
+        else if (!op)
+            op = (cnt_thr == 0) ? "==" : ">=";
+        if (getenv("RB_MOVE_DEBUG") && resource_both_hand_or_energy(g, c))
+            fprintf(stderr, "[RES_BOTH] actual=%d op='%s' thr=%d\n",
+                    actual, op ? op : "(null)", cnt_thr);
+        /* card_count.rs:751-777 evaluate_card_count_comparison_target: when
+           `comparison_target` names the other seat the threshold is THAT seat's
+           count PLUS `count` -- 「自分のエネルギーが相手より2枚以上多い」 is
+           self >= opp + 2, not self >= 2. The offset applies only when the two
+           seats actually differ (ct=opponent, or ct=self with target=opponent);
+           a same-seat pair like PL!S-PR-040-PR's target=self /
+           comparison_target=self is the plain threshold (:793-798). */
+        const char *cmp_tgt = get_str(c, "comparison_target");
+        const char *cnt_tgt = get_str(c, "target");
+        if (!cnt_tgt) cnt_tgt = "self";
+        int seats_differ = cmp_tgt &&
+            (!strcmp(cmp_tgt, "opponent") ||
+             (!strcmp(cmp_tgt, "self") && !strcmp(cnt_tgt, "opponent")));
+        int rhs = cnt_thr;
+        if (seats_differ)
+            rhs = comparison_target_count(g, actor, c, ctype) + cnt_thr;
+        int passed = eval_operator(actual, op, rhs);
+        /* card_count.rs:663-712 -- `same_name: true` requires, ON TOP of the
+           count threshold, that at least two counted cards share a constituent
+           name. The C had no same_name arm at all, so エターナライズ's 虹ヶ咲
+           pair with two DIFFERENT names still got the heart00 -3 reduction
+           (int_extra B_t4/B_t7). */
+        if (passed && cond_truthy_field(c, "same_name")) {
+            int base_pl = target_player_idx(actor, c);
+            const char *tgt2 = get_str(c, "target");
+            int scan_both = tgt2 && !strcmp(tgt2, "both");
+            const char *st = get_str(c, "state");
+            char seen[18][192]; int nseen = 0; int dup = 0;
+            for (int s = 0; s < RB_STAGE_SIZE * 2 && !dup; s++) {
+                int sl = s % RB_STAGE_SIZE;
+                int sp = (s < RB_STAGE_SIZE) ? base_pl : (1 - base_pl);
+                if (s >= RB_STAGE_SIZE && !scan_both) break;
+                int cid = g->p[sp].stage[sl];
+                if (cid == RB_EMPTY_SLOT) continue;
+                if (st && *st && !rb_orientation_matches_state(
+                        rb_mods_get_orientation((RbMods *)&g->mods, cid), st))
+                    continue;
+                char names[192];
+                int ncnt = rb_card_get_card_names(cid, names, sizeof names);
+                const char *nm = names;
+                for (int k = 0; k < ncnt; k++) {
+                    for (int q = 0; q < nseen; q++)
+                        if (!strcmp(seen[q], nm)) { dup = 1; break; }
+                    if (dup) break;
+                    if (nseen < 18) snprintf(seen[nseen++], sizeof seen[0], "%s", nm);
+                    nm += strlen(nm) + 1;
+                }
+            }
+            if (!dup) passed = 0;
+        }
+        if (cond_truthy_field(c, "original_value") && getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[ORIG_LOC] host=%d actual=%d op='%s' thr=%d passed=%d ct='%s' loc='%s' stage=[%d %d %d]\n",
+                    host_cid, actual, op ? op : ">=", cnt_thr, passed,
+                    ctype ? ctype : "-", loc ? loc : "-",
+                    g->p[target_player_idx(actor, c)].stage[0],
+                    g->p[target_player_idx(actor, c)].stage[1],
+                    g->p[target_player_idx(actor, c)].stage[2]);
         /* condition/card.rs:2594-2595 — `dbg.condition(condition, actual, count,
            passed)`, at the single convergence point of Rust's
            evaluate_card_count_condition. This function IS that twin (it also
@@ -792,8 +1613,14 @@ static int eval_original_score(const struct GameState *g, int actor, const Condi
     int only_live    = loc && (!strcmp(loc, "live_card_zone") || !strcmp(loc, "live"));
     const char *op = get_str(c, "operator");
     for (int zone = 0; zone < 2; zone++) {
-        if (zone == 0 && only_live) continue;
-        if (zone == 1 && only_success) continue;
+        /* comparison.rs:208-226 builds the zone list FROM the location: a
+           LiveCardZone condition scans the live zone ONLY and a SuccessLiveZone
+           one scans the success zone only. The guards were inverted (they
+           skipped the zone the location named and scanned the other), so a
+           live-zone score comparison always read an empty success zone and
+           answered false. */
+        if (zone == 0 && only_success) continue;
+        if (zone == 1 && only_live) continue;
         const RbBag *b = (zone == 0) ? &P->live : &P->success;
         for (int i = 0; i < b->n; i++) {
             Card cc; int original = 0;
@@ -802,6 +1629,10 @@ static int eval_original_score(const struct GameState *g, int actor, const Condi
             rb_free_card(&cc);
             int cur = rb_effective_stat((uint8_t)original,
                                         (int16_t)rb_mods_get_score((RbMods *)&g->mods, b->cards[i]));
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[ORIG_SCORE] cid=%d printed=%d cur=%d op='%s' pass=%d zone=%d\n",
+                        b->cards[i], original, cur, op ? op : "(null)",
+                        compare_counts_op(op, cur, original), zone);
             if (compare_counts_op(op, cur, original)) return 1;
         }
     }
@@ -822,17 +1653,33 @@ static int eval_front_comparison(const struct GameState *g, int actor, const Con
     int idx = -1;
     for (int i = 0; i < RB_STAGE_SIZE; i++) if (me->stage[i] == act) { idx = i; break; }
     if (idx < 0) return 0;
-    /* util::pos_to_area(idx).front_area().to_index(): left<->left, centre<->centre,
-       right<->right. STAGE_SIZE is 3, so the front area is the mirrored slot. */
-    int front = (idx == 1) ? 1 : (idx == 0 ? 0 : 2);
+    /* util::pos_to_area(idx).front_area().to_index(): Rule 4.5.7
+       (core/zones.rs:224-232) -- left faces the opponent's RIGHT, center faces
+       center, right faces the opponent's LEFT. STAGE_SIZE is 3, so the front
+       area is the MIRRORED slot (2 - idx). The old line mapped left->left and
+       right->right, i.e. it read the opponent's SAME slot. */
+    int front = (RB_STAGE_SIZE - 1) - idx;
     int front_id = g->p[actor ^ 1].stage[front];
     if (front_id == RB_EMPTY_SLOT) return 0;
     Card cc;
     int master_cost = 0, front_cost = 0;
-    if (rb_decode_card_by_index((uint32_t)act, &cc)) { master_cost = cc.cost; rb_free_card(&cc); }
-    if (rb_decode_card_by_index((uint32_t)front_id, &cc)) { front_cost = cc.cost; rb_free_card(&cc); }
+    char act_no[64] = "-", front_no[64] = "-";
+    if (rb_decode_card_by_index((uint32_t)act, &cc)) {
+        master_cost = cc.cost;
+        snprintf(act_no, sizeof act_no, "%s", rb_card_string(cc.card_no_idx));
+        rb_free_card(&cc);
+    }
+    if (rb_decode_card_by_index((uint32_t)front_id, &cc)) {
+        front_cost = cc.cost;
+        snprintf(front_no, sizeof front_no, "%s", rb_card_string(cc.card_no_idx));
+        rb_free_card(&cc);
+    }
     master_cost = rb_effective_stat((uint8_t)master_cost, (int16_t)rb_mods_get_cost((RbMods *)&g->mods, act));
     front_cost  = rb_effective_stat((uint8_t)front_cost,  (int16_t)rb_mods_get_cost((RbMods *)&g->mods, front_id));
+    if (getenv("RB_COND_DEBUG"))
+        fprintf(stderr, "[FRONT_CMP] act=%d(%s) idx=%d front=%d front_id=%d(%s) master_cost=%d front_cost=%d op=%s\n",
+                act, act_no, idx, front, front_id, front_no, master_cost, front_cost,
+                get_str(c, "operator") ? get_str(c, "operator") : "(null)");
     return compare_counts_op(get_str(c, "operator"), front_cost, master_cost);
 }
 /* evaluate_position_cost (comparison.rs:228-256), the arm the C had only half of.
@@ -898,9 +1745,24 @@ static int eval_cost_total(const struct GameState *g, int actor, const Condition
     int sum = 0;
     if ((src && (!strcmp(src, "preceding_moved") || !strcmp(src, "previous_moved_cards"))) || !loc) {
         /* comparison.rs:349-353 — `self.moved_cards`, read through this file's
-           own reader for that key (resolve_moved_cards_source, condition.c:3290). */
+           own reader for that key (resolve_moved_cards_source, condition.c:3290).
+           The C carries that list in TWO fields: `those_cards` is the batch the
+           immediately preceding move action left (execute_move_cards assigns it
+           in cost.c), while `recently_moved` is the broader movement record that
+           the queue drain RESETS at the start of every entry pass
+           (ability_queue.c:1567). Reading recently_moved alone lost the cost's
+           batch on the re-entry after an optional-cost answer, so
+           「コストの合計が8」 saw 0 paid cards (parity_sequential D1). Rust's
+           selection.moved_cards survives that round-trip; those_cards is its C
+           twin, so prefer it and keep recently_moved as the fallback. */
         int moved[RB_MAX_ZONE]; int n = 0;
-        for (int i = 0; i < g->n_recently_moved && i < RB_MAX_ZONE; i++) moved[n++] = g->recently_moved[i];
+        if (g->n_those_cards > 0) {
+            for (int i = 0; i < g->n_those_cards && i < RB_MAX_ZONE; i++)
+                moved[n++] = g->those_cards[i];
+        } else {
+            for (int i = 0; i < g->n_recently_moved && i < RB_MAX_ZONE; i++)
+                moved[n++] = g->recently_moved[i];
+        }
         int keep[RB_MAX_ZONE]; int nk = 0;
         for (int i = 0; i < n; i++)
             if (cond_matches_groups_and_type(g, c, moved[i])) keep[nk++] = moved[i];
@@ -1077,6 +1939,14 @@ static int comparison_target_count(const struct GameState *g, int actor,
         int lim = 0;
         if (get_i(c, "cost_limit", &lim)) return lim;
         if (get_i(c, "count", &count)) return count;
+        /* comparison.rs:512-518 -- `cost_limit.or(count).or(entry_choice)`:
+           the last term is the entry's conditional_choice, i.e. the number the
+           player just chose at a select_number prompt. */
+        {
+            extern const char *rb_rules_get_conditional_choice(GameState *g);
+            const char *cc = rb_rules_get_conditional_choice((struct GameState *)g);
+            if (cc && *cc) return atoi(cc);
+        }
         return 0;
     }
     if (ctype && !strcmp(ctype, "score")) return get_i(c, "count", &count) ? count : 0;
@@ -1121,6 +1991,48 @@ static int eval_comparison_inner(const struct GameState *g, int actor, int host_
     /* :86-89 position == "front". 2 nodes (844-845 ab#1). */
     if (position && !strcmp(position, "front"))
         return eval_front_comparison(g, actor, c);
+    /* card_count.rs:1542-1577 -- 「それらがすべて同じユニット名を持つカードの
+       場合」 (PL!S-pb2-020-N): the compared quantity is the number of DISTINCT
+       unit names among the PRECEDING step's moved cards; a unitless card counts
+       as its own name, so any unitless card breaks the all-same verdict. It is
+       compared against `count` (1) with `=`. The C had no same_unit_name arm at
+       all, so the condition always fell through to a numeric path over an empty
+       selection and the heart choice never appeared. `those_cards` is the batch
+       the immediately preceding move left; `recently_moved` is the fallback
+       (same preference as eval_cost_total above, parity_sequential D1). */
+    if (cond_truthy_field(c, "same_unit_name")) {
+        const char *msrc = get_str(c, "source");
+        if (msrc && (!strcmp(msrc, "preceding_moved") ||
+                     !strcmp(msrc, "previous_moved_cards"))) {
+            int moved[RB_MAX_ZONE];
+            int n = 0;
+            if (g->n_those_cards > 0) {
+                for (int i = 0; i < g->n_those_cards && i < RB_MAX_ZONE; i++)
+                    moved[n++] = g->those_cards[i];
+            } else {
+                for (int i = 0; i < g->n_recently_moved && i < RB_MAX_ZONE; i++)
+                    moved[n++] = g->recently_moved[i];
+            }
+            const char *units[RB_MAX_ZONE];
+            int n_units = 0;
+            int unitless = 0;
+            for (int i = 0; i < n; i++) {
+                if (moved[i] == RB_EMPTY_SLOT) continue;
+                const char *u = rb_card_unit_name(moved[i]);
+                if (!u || !*u) { unitless++; continue; }
+                int dup = 0;
+                for (int j = 0; j < n_units; j++)
+                    if (!strcmp(units[j], u)) { dup = 1; break; }
+                if (!dup && n_units < RB_MAX_ZONE) units[n_units++] = u;
+            }
+            int distinct = n_units + unitless;
+            int want = 1;
+            get_i(c, "count", &want);
+            const char *op = get_str(c, "operator");
+            if (!op) op = "=";
+            return eval_operator(distinct, op, want);
+        }
+    }
     /* :90-94 position + comparison_type "cost" -> evaluate_position_cost. The
        opponent branch below IS that evaluator for comparison_target
        "opponent"; Rust also has a plain-count branch (comparison.rs:246-255)
@@ -1147,54 +2059,116 @@ static int eval_comparison_inner(const struct GameState *g, int actor, int host_
     }
     if (ctype && !strcmp(ctype, "cost") && position &&
         comparison_target && !strcmp(comparison_target, "opponent")) {
+        /* comparison.rs:459-491 evaluate_position_cost, ported exactly:
+           the self card must exist; group_names (ANY of the list) and
+           card_type filter the SELF card only; both costs are PRINTED
+           (base) costs -- no modifiers -- and the opponent's is read
+           unconditionally at the same position (0 when absent); the
+           operator defaults to ">=". The old body added cost modifiers
+           through `rb_mods_get_cost((RbMods *)g, ...)` -- `mods` is not at
+           offset 0 of GameState, so that was an out-of-object read -- and it
+           filtered the opponent's card too. */
         int self_player = target_player_idx(actor, c);
         int self_id = rb_card_at_position(g, self_player, position);
-        int opponent_id = rb_card_at_position(g, self_player ^ 1, position);
+        if (self_id == RB_EMPTY_SLOT) return 0;
         const CondValue *groups = find_val(c, "group_names");
-        const char *group = groups && groups->tag == RB_TAG_ARRAY && groups->arr_n > 0 &&
-                            groups->arr[0].tag == RB_TAG_STR ? groups->arr[0].s : NULL;
+        if (groups && groups->tag == RB_TAG_ARRAY && groups->arr_n > 0) {
+            int any = 0;
+            for (uint32_t gi = 0; gi < groups->arr_n; gi++)
+                if (groups->arr[gi].tag == RB_TAG_STR &&
+                    rb_card_matches_group_str(self_id, groups->arr[gi].s)) { any = 1; break; }
+            if (!any) return 0;
+        }
         const char *card_type = get_str(c, "card_type");
+        if (card_type && !card_matches_card_type_filter(self_id, card_type)) return 0;
+        Card cc;
         int self_cost = 0;
+        if (rb_decode_card_by_index((uint32_t)self_id, &cc)) {
+            self_cost = (int)cc.cost;
+            rb_free_card(&cc);
+        }
         int opponent_cost = 0;
-        if (self_id != RB_EMPTY_SLOT && (!group || rb_card_matches_group_str(self_id, group)) &&
-            (!card_type || card_matches_card_type_filter(self_id, card_type))) {
-            Card cc;
-            if (rb_decode_card_by_index((uint32_t)self_id, &cc)) {
-                self_cost = cc.cost + rb_mods_get_cost((RbMods *)g, self_id);
-                rb_free_card(&cc);
-            }
+        int opponent_id = rb_card_at_position(g, self_player ^ 1, position);
+        if (opponent_id != RB_EMPTY_SLOT &&
+            rb_decode_card_by_index((uint32_t)opponent_id, &cc)) {
+            opponent_cost = (int)cc.cost;
+            rb_free_card(&cc);
         }
-        if (opponent_id != RB_EMPTY_SLOT && (!group || rb_card_matches_group_str(opponent_id, group)) &&
-            (!card_type || card_matches_card_type_filter(opponent_id, card_type))) {
-            Card cc;
-            if (rb_decode_card_by_index((uint32_t)opponent_id, &cc)) {
-                opponent_cost = cc.cost + rb_mods_get_cost((RbMods *)g, opponent_id);
-                rb_free_card(&cc);
-            }
-        }
-        return eval_operator(self_cost, get_str(c, "operator"), opponent_cost);
+        const char *op = get_str(c, "operator");
+        return eval_operator(self_cost, op ? op : ">=", opponent_cost);
     }
     /* both_condition: values = required scores that must ALL be present among the
        player's success/live cards. It shares variant 2 with comparison_condition
        but carries NO comparison_type=="score", so route it here. Mirrors
        card.rs:evaluate_both_condition. */
     const CondValue *bvals = find_val(c, "values");
+    /* mod.rs:301-304 is_both_condition: values present AND NO operator. The C
+       guard omitted the operator test, so a cost-total comparison carrying
+       `values` (Chisato PL!SP-bp1-003-P: operator "=", values 10/20/30/40/50,
+       comparison_type cost) was routed here instead of the numeric membership
+       test and could never match. */
     if (bvals && bvals->tag == RB_TAG_ARRAY && bvals->arr_n > 0 &&
-        !(ctype && !strcmp(ctype, "score")))
+        !(ctype && !strcmp(ctype, "score")) && !get_str(c, "operator"))
         return eval_both_condition(g, actor, c);
     /* hanayo: location=success_live_card_zone, card_type=live_card, count=6, operator=>=, comparison_type=score, aggregate=total
        ↁEsum of card scores in zone, not count. Mirrors engine/src/ability/condition/card.rs evaluate_comparison. */
+    /* comparison.rs:302-359 -- the score comparison's LEFT operand is
+       get_count_for_condition (my total) and the RIGHT is
+       comparison_target_count (the named seat's total). The location branch
+       below only covers a NAMED location; with none (「ライブの合計スコアが
+       相手より高い場合」, the shape with no dispatch arm of its own) the C
+       skipped both and answered from a count of 0. */
+    if (!loc && agg && !strcmp(agg, "total") && ctype && !strcmp(ctype, "score")) {
+        const char *tgt = get_str(c, "target");
+        int left = get_count_for_target(g, actor, c, tgt ? tgt : "self");
+        int right = comparison_target_count(g, actor, c, ctype);
+        const char *op = get_str(c, "operator");
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[CMP_TOTAL] left=%d op=%s right=%d\n",
+                    left, op ? op : ">=", right);
+        return eval_operator(left, op ? op : ">=", right);
+    }
     if (loc && agg && !strcmp(agg,"total") && ctype && !strcmp(ctype,"score")) {
         int pl = target_player_idx(actor, c);
         const RbPlayer *P=&g->p[pl];
         const char *ct = get_str(c,"card_type");
+        /* card_count.rs:1449-1478: a score-total comparison whose target
+           resolves to "both" aggregates BOTH seats, because
+           resolve_condition_player("both") deliberately collapses to self and
+           the opponent's lives would otherwise be silently dropped from the
+           sum. Only the literal-threshold shape does this -- when
+           comparison_target is set, the right side already supplies the
+           opponent's total and the left must stay mine alone
+           (PL!S-pb1-022-L 「スコアが相手と等しい場合」). */
+        const char *ctgt = get_str(c,"target");
+        const char *cscope = get_str(c,"scope");
+        const char *ctgt_eff = ctgt ? ctgt : "self";
+        /* card.rs:82-89 resolve_target_for_scope: "both" only when the target
+           IS "both", or it defaults to self AND the scope is "both". */
+        int both = !get_str(c,"comparison_target") &&
+                   (!strcmp(ctgt_eff,"both") ||
+                    (!strcmp(ctgt_eff,"self") &&
+                     cscope && !strcmp(cscope,"both")));
         int sum=0;
         if(!strcmp(loc,"success")||!strcmp(loc,"success_zone")||!strcmp(loc,"success_live_zone")||!strcmp(loc,"success_live_card_zone")){
-            for(int i=0;i<P->success.n;i++){
-                if(ct && !card_matches_card_type_filter(P->success.cards[i], ct)) continue;
-                Card cc; if(!rb_decode_card_by_index((uint32_t)P->success.cards[i],&cc)) continue;
-                sum += cc.score;
-                rb_free_card(&cc);
+            for(int q=0;q<(both?2:1);q++){
+                const RbPlayer *PQ=&g->p[both ? (pl ^ q) : pl];
+                for(int i=0;i<PQ->success.n;i++){
+                    if(ct && !card_matches_card_type_filter(PQ->success.cards[i], ct)) continue;
+                    Card cc; if(!rb_decode_card_by_index((uint32_t)PQ->success.cards[i],&cc)) continue;
+                    sum += cc.score;
+                    rb_free_card(&cc);
+                }
+                /* card_count.rs:1284-1302 -- ver.1.09 / PL!-bp8-013-N: while
+                   the seat's 常時 reference bonus is active AND its success
+                   zone holds at least one card, the referenced total is +2
+                   (「自分の成功ライブカード置き場にカードがあるかぎり、その
+                   合計の値を＋２する」). It re-prices the REFERENCE only; the
+                   live total is untouched. */
+                if (PQ->success.n > 0)
+                    sum += (PQ == &g->p[0])
+                               ? g->mods.p1_success_zone_score_ref_bonus
+                               : g->mods.p2_success_zone_score_ref_bonus;
             }
         } else if(!strcmp(loc,"hand")){
             for(int i=0;i<P->hand.n;i++){
@@ -1203,12 +2177,39 @@ static int eval_comparison_inner(const struct GameState *g, int actor, int host_
                 sum += cc.score;
                 rb_free_card(&cc);
             }
+        } else if(!strcmp(loc,"live")||!strcmp(loc,"live_card_zone")||
+                  !strcmp(loc,"live_zone")||!strcmp(loc,"stage")){
+            /* count_for_player_target's score arm (card.rs:4410-4436 via
+               comparison.rs): the live zone's scored cards are SUMMED, not
+               counted. Without this a 「ライブカード置き場のスコアの合計が8以上」
+               condition counted 3 cards against a threshold of 8 and could
+               never pass (measured: PL!-PR-020-PR's Honoka threshold). */
+            const RbBag *bag = !strcmp(loc,"stage") ? NULL : &P->live;
+            if (bag) {
+                for(int i=0;i<bag->n;i++){
+                    if(ct && !card_matches_card_type_filter(bag->cards[i], ct)) continue;
+                    Card cc; if(!rb_decode_card_by_index((uint32_t)bag->cards[i],&cc)) continue;
+                    sum += cc.score;
+                    rb_free_card(&cc);
+                }
+            } else {
+                sum = count_in_zone(g,pl,loc);
+            }
         } else {
             /* fallback: count */
             sum = count_in_zone(g,pl,loc);
         }
         int thr=0; get_i(c,"count",&thr);
         const char *op=get_str(c,"operator");
+        /* comparison.rs:355-359: the LEFT operand is this player's total and the
+           RIGHT one comes from comparison_target_count(), not the literal
+           `count`. PL!S-pb1-022-L 「自分と相手のライブの合計スコアが同じ場合」 is
+           exactly this shape: without the arm the right side was the absent
+           count (0) and a tied 2-vs-2 live never activated its restriction.
+           card_count.rs:1457-1478 says the same for the left side: it must stay
+           MINE alone when comparison_target is set. */
+        if (comparison_target)
+            return eval_operator(sum, op, comparison_target_count(g, actor, c, ctype));
         return eval_operator(sum, op, thr);
     }
     const char *resource = get_str(c, "resource_type");
@@ -1259,7 +2260,23 @@ static int eval_comparison_inner(const struct GameState *g, int actor, int host_
        cost_total) - Rust never reaches evaluate_cost_total for those. */
     if (find_val(c, "cost_total") && !has_values)
         return eval_cost_total(g, actor, c);
-    if (loc && !(ctype && !strcmp(ctype, "cost")))
+    /* comparison_target clauses never take the location route: Rust's
+       numeric tail compares get_count_for_condition (self side) against
+       comparison_target_count (the named seat), while eval_location would
+       count the named zone for the condition's own target against the
+       literal `count` field -- Tang's 「相手より(エネルギー)多い」 (7v7)
+       passed as 7 > 1.
+
+       A `resource_type` clause never takes it either: Rust's
+       get_count_for_condition answers resource_type FIRST (card_count.rs:
+       1436-1541) and hand_count/energy are plain zone lengths that IGNORE
+       `location` and `card_type` -- hand_count is `p.hand.len()`. Routing
+       PL!S-bp2-007-R＋'s 「手札が7枚以下の場合」 through eval_location applied
+       the clause's `card_type: live_card` to the HAND and counted 0, so the
+       <= 7 gate was satisfied at any hand size (measured: 8 hand cards still
+       drew). */
+    if (loc && !has_values && !(ctype && !strcmp(ctype, "cost")) && !comparison_target &&
+        !find_val(c, "characters") && !get_str(c, "resource_type"))
         return eval_location(g, actor, host_cid, c);
     /* `comparison_type: "cost"` deliberately does NOT take the eval_location
        route above. Rust's evaluate_comparison_condition has no
@@ -1270,6 +2287,18 @@ static int eval_comparison_inner(const struct GameState *g, int actor, int host_
        count 13 / >=) answered "1 card is not >= 13" and could never pass.
        comparison.rs:47-157 + card.rs:3974-4198. */
     int cnt = get_count_for_condition(g, actor, c);
+    if (getenv("RB_MOVE_DEBUG") && !(ctype && !strcmp(ctype, "cost")))
+        fprintf(stderr, "[CMP_NUM] cnt=%d op=%s thr=%d loc=%s ct=%s agg=%s",
+                cnt, get_str(c, "operator") ? get_str(c, "operator") : ">=",
+                comparison_target_count(g, actor, c, ctype),
+                loc ? loc : "-", ctype ? ctype : "-", agg ? agg : "-");
+    if (getenv("RB_MOVE_DEBUG") && ctype && !strcmp(ctype, "cost"))
+        fprintf(stderr, "[CMP_COST] cnt=%d op=%s thr=%d loc=%s ct=%s answer=%s\n",
+                cnt, get_str(c, "operator") ? get_str(c, "operator") : ">=",
+                comparison_target_count(g, actor, c, ctype),
+                loc ? loc : "-", get_str(c, "card_type") ? get_str(c, "card_type") : "-",
+                rb_rules_get_conditional_choice((GameState *)g)
+                    ? rb_rules_get_conditional_choice((GameState *)g) : "-");
     if (vv && vv->tag == RB_TAG_ARRAY) {
         /* Rust comparison.rs:110-136: `values` is a MEMBERSHIP test, not a
            threshold. For comparison_type "score" it asks whether any live or
@@ -1278,19 +2307,31 @@ static int eval_comparison_inner(const struct GameState *g, int actor, int host_
         if (ctype && !strcmp(ctype, "score")) {
             int pl = target_player_idx(actor, c);
             const RbPlayer *P = &g->p[pl];
-            const RbBag *bags[2]; bags[0] = &P->success; bags[1] = &P->live;
-            for (int z = 0; z < 2; z++)
-                for (int i = 0; i < bags[z]->n; i++) {
-                    Card cc;
-                    if (!rb_decode_card_by_index((uint32_t)bags[z]->cards[i], &cc)) continue;
-                    int s = cc.score;
-                    rb_free_card(&cc);
-                    for (uint32_t k = 0; k < vv->arr_n; k++) {
-                        int want = (vv->arr[k].tag == RB_TAG_I64) ? (int)vv->arr[k].i
-                                 : (vv->arr[k].tag == RB_TAG_STR && vv->arr[k].s) ? atoi(vv->arr[k].s) : -1;
-                        if (want == s) return 1;
-                    }
+            /* comparison.rs:322-333: the pool is the zone the condition NAMES
+               (success_live_card_zone or live_card_zone); an unknown location
+               yields an empty pool (fail closed). The C scanned success AND
+               live, so the live card under test satisfied its own condition
+               (saikou: a score-2 card in the success zone still got +1 because
+               the score-1 live card itself was in the live zone). */
+            const RbBag *bag = NULL;
+            if (loc && (!strcmp(loc, "success_live_card_zone") ||
+                        !strcmp(loc, "success_live_zone")))
+                bag = &P->success;
+            else if (loc && (!strcmp(loc, "live_card_zone") ||
+                             !strcmp(loc, "live_zone")))
+                bag = &P->live;
+            if (!bag) return 0;
+            for (int i = 0; i < bag->n; i++) {
+                Card cc;
+                if (!rb_decode_card_by_index((uint32_t)bag->cards[i], &cc)) continue;
+                int s = cc.score;
+                rb_free_card(&cc);
+                for (uint32_t k = 0; k < vv->arr_n; k++) {
+                    int want = (vv->arr[k].tag == RB_TAG_I64) ? (int)vv->arr[k].i
+                             : (vv->arr[k].tag == RB_TAG_STR && vv->arr[k].s) ? atoi(vv->arr[k].s) : -1;
+                    if (want == s) return 1;
                 }
+            }
             return 0;
         }
         for (uint32_t k = 0; k < vv->arr_n; k++) {
@@ -1298,10 +2339,19 @@ static int eval_comparison_inner(const struct GameState *g, int actor, int host_
                      : (vv->arr[k].tag == RB_TAG_STR && vv->arr[k].s) ? atoi(vv->arr[k].s) : -1;
             if (want == cnt) return 1;
         }
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[CMP_VALUES] cnt=%d n=%u ct=%s loc=%s -> no match\n",
+                    cnt, (unsigned)vv->arr_n, ctype ? ctype : "-", loc ? loc : "-");
         return 0;
     }
     int res = eval_operator(cnt, get_str(c, "operator"),
                             comparison_target_count(g, actor, c, ctype));
+    if (cond_truthy_field(c, "original_value") && getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[ORIG_CMP] cnt=%d op='%s' thr=%d res=%d ct='%s' loc='%s' grp='%s' host=%d\n",
+                cnt, get_str(c, "operator") ? get_str(c, "operator") : ">=",
+                comparison_target_count(g, actor, c, ctype), res,
+                ctype ? ctype : "-", loc ? loc : "-",
+                get_str(c, "group") ? get_str(c, "group") : "-", host_cid);
     /* comparison.rs:143-152 — the revealed_cards post-check. A card_type'd
        comparison over revealed cards that PASSED with a count of zero is
        forced to false while anything is actually revealed: "the revealed set
@@ -1463,8 +2513,15 @@ static int position_event_matches_filters(const struct GameState *g,
                                                     sizeof(RB_POS_NAMES[0])) ||
                 strcmp(RB_POS_NAMES[check_pos], req_pos)) continue;
         }
+        if (getenv("RB_COND_DEBUG"))
+            fprintf(stderr, "[PCE_MATCH] i=%d card=%d new=%d old=%d self_t=%d -> match\n",
+                    i, e->card_id, e->position, e->old_position, self_target);
         return 1;                                                    /* :566 */
     }
+    if (getenv("RB_COND_DEBUG"))
+        fprintf(stderr, "[PCE_MATCH] no match: n=%d self_t=%d req_pos=%s gn=%s act=%d\n",
+                g->n_position_change_events, self_target, req_pos ? req_pos : "-",
+                (gn && gn->tag == RB_TAG_ARRAY) ? "array" : "-", g->activating_card);
     return 0;
 }
 
@@ -1503,10 +2560,16 @@ static int moves_watched_placement(const RbBatchMovement *m,
         dz_ok = (want_zone != RB_ZONEID_UNKNOWN) &&
                 rb_zone_equivalent((RbZoneId)m->dest_zone, want_zone);
     } else {
-        /* A bare 「置き場に置かれた」 watches ONLY energy arrivals. Rust tests the
-           two SPELLINGS "energy" / "energy_zone"; rb_zone_id_from_str maps both
-           onto RB_ZONEID_ENERGY (tests/test_audit_zones.c:314), so one compare. */
-        dz_ok = ((RbZoneId)m->dest_zone == RB_ZONEID_ENERGY);
+        /* A bare 「置き場に置かれた」 watches ONLY energy arrivals. Rust tests
+           the two SPELLINGS "energy" / "energy_zone" as a STRING disjunction
+           (movement.rs:1404-1406):
+               m.dest_zone == "energy" || m.dest_zone == "energy_zone"
+           The C stores dest_zone as an RbZoneId, and RB_ZONEID_ENERGY and
+           RB_ZONEID_ENERGY_ZONE are distinct enum values naming the same
+           physical zone (data.c rb_zone_equivalent declares exactly that pair),
+           so the comparison goes through the equivalence: a raw `==` against
+           either spelling drops events recorded with the other. */
+        dz_ok = rb_zone_equivalent((RbZoneId)m->dest_zone, RB_ZONEID_ENERGY);
     }
     return dz_ok && m->effect_only;
 }
@@ -1521,14 +2584,24 @@ static int moves_dest_ok(const RbBatchMovement *m, const char *want_dest, RbZone
     if (!want_dest[0]) return 1;                  /* state.rs:1012-1014 */
     if (want_zone == RB_ZONEID_UNKNOWN) return 0;
     RbZoneId d = (RbZoneId)m->dest_zone;
-    int in_set = (d == RB_ZONEID_ENERGY || d == RB_ZONEID_UNDER_MEMBER);
+    /* movement.rs:1447-1452 tests the string set
+       energy || energy_zone || under_member, then equality with want_dest. */
+    int in_set = (d == RB_ZONEID_ENERGY ||
+                  rb_zone_equivalent(d, RB_ZONEID_ENERGY_ZONE) ||
+                  d == RB_ZONEID_UNDER_MEMBER);
     return in_set && rb_zone_equivalent(d, want_zone);
 }
 
 static int eval_movement(const struct GameState *g, int actor, int host_cid, const Condition *c) {
-    (void)host_cid;
     const char *mv = get_str(c, "movement");
     if (!mv) mv = get_str(c, "source"); /* some use source */
+    /* Inline (enqueue-time) evaluation has NO queue entry, so g->activating_card
+       is a leftover (measured 0). The host card the caller names IS the card
+       whose ability is being evaluated, which is what Rust's activating_card_id
+       holds during resolution. Rust checks conditions only with the resolver
+       attached, so this restores the same identity without inventing one. */
+    int act_cid = g->activating_card;
+    if (g->queue.n_entries == 0 && host_cid >= 0) act_cid = host_cid;
 
     /* movement=="position_change" — state.rs:869-908. Dispatched FIRST, before
        the baton_touch group gate below, because Rust's `match movement` has
@@ -1538,13 +2611,13 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
     if (mv && !strcmp(mv, "position_change")) {
         int pce_match = position_event_matches_filters(g, c);        /* :870-873 */
         int tm_match = 0;
-        if (!pce_match && g->activating_card >= 0) {                 /* :874-906 */
+        if (!pce_match && act_cid >= 0) {                 /* :874-906 */
             int ec = 0;
             const int *ev = rb_entry_trigger_moved_cards(g, &ec);   /* :881 */
             int in_batch = 0;
             for (int i = 0; i < g->n_turn_area_movements && !in_batch; i++) {
                 const RbBatchMovement *m = &g->turn_area_movements[i];
-                if (m->moved_card_id != g->activating_card) continue;  /* :900 */
+                if (m->moved_card_id != act_cid) continue;  /* :900 */
                 if (!m->effect_only) continue;                       /* :901 */
                 /* in_current_batch: the ACTIVATING card must be in this
                    batch's moved set. The C has one such set, not three, so the
@@ -1603,6 +2676,18 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
         return hit && moved_cards_match_cost_limit(g, c);       /* :1164 */
     }
 
+    /* movement=="live_success" -- movement.rs:1319
+       `"live_success" => self.game_state.live_success_triggered_this_turn`.
+       The C has no global determination flag; live_success[pl] is the per-seat
+       record the determination writes (live.c:822/943/1965) and the same
+       signal RB_COND_OPPONENT_LIVE_SUCCESS reads for the other seat. Without
+       this arm the value fell to the has_any tail below, which asks about
+       recently_moved cards and never about a succeeded live (measured:
+       parity_int_gaps c1's live-success arm failed while the area-move arm of
+       the same OR condition passed). */
+    if (mv && !strcmp(mv, "live_success"))
+        return g->live_success[target_player_idx(actor, c)] ? 1 : 0;
+
     /* movement=="baton_touch" routes to state.rs::evaluate_baton_touch_condition,
        whose group_names gate is the discriminator on PL!SP-bp4-005-R＋ (Ren):
        「『Liella!』のメンバーからバトンタッチして登場しており」. Applied HERE, in
@@ -1610,10 +2695,143 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
        recently-moved behaviour is preserved for every condition that does not
        name a group. */
     const CondValue *bt_groups = cond_group_names(c);
-    if (mv && !strcmp(mv, "baton_touch") && bt_groups) {
-        int check_id = baton_touch_check_card(g, get_str(c, "location"));
-        if (check_id < 0) return 0;               /* state.rs:722 — no such card → fail */
-        if (!cond_group_names_match(check_id, bt_groups)) return 0;  /* state.rs:718 */
+    if (mv && !strcmp(mv, "baton_touch")) {
+        /* movement.rs:706-710 -- `if baton_touch_count == 0 return false`.
+           Without this a plain play with NO baton touch still satisfied Q229
+           (measured I4: the ability drew 3). */
+        if (baton_touch_count_for(g, target_player_idx(actor, c)) == 0) return 0;
+        const Condition *bt_te = get_cond(c, "trigger_event");
+        /* movement.rs:1238-1241 -- `location` is the condition field OR the
+           trigger_event fallback (`.or_else(|| te.location)`). The C read only
+           the top-level field, so PL!-pb2-009-PP (location lives in
+           trigger_event=discard) checked the REPLACED member instead of the
+           arriving one and a cost-9 non-μ's baton touch passed the gate. */
+        const char *bt_loc = get_str(c, "location");
+        if (!bt_loc && bt_te) bt_loc = get_str(bt_te, "location");
+        /* movement.rs:1001-1012 -- discard/waitroom means SELF was replaced, so
+           group/cost describe the ARRIVING member; otherwise they describe the
+           REPLACED one. */
+        int check_id = baton_touch_check_card(g, bt_loc);
+        if (bt_groups) {
+            if (check_id < 0) return 0;               /* state.rs:722 -- no such card → fail */
+            if (!cond_group_names_match(check_id, bt_groups)) {
+                if (getenv("RB_MOVE_DEBUG")) {
+                    fprintf(stderr, "[BT_ARM] group gate FAILED for %d; want '%s' (card unit '%s' group '%s')\n",
+                            check_id, bt_groups, rb_card_unit_name(check_id),
+                            rb_card_group_name(check_id));
+                }
+                return 0;  /* state.rs:718 */
+            }
+        }
+        /* movement.rs:1107-1131 -- cost_limit applies to the SAME card, with
+           the operator defaulting to ">=" and the EFFECTIVE cost compared
+           (Q304/Q319: a 常時 ability may have shifted it). */
+        int bt_cost_limit = 0;
+        if (get_i(c, "cost_limit", &bt_cost_limit)) {
+            if (check_id < 0) return 0;
+            const char *cl_op = get_str(c, "cost_limit_operator");
+            if (!cl_op || !*cl_op) cl_op = ">=";
+            int eff = rb_effective_stat((uint8_t)cond_card_printed_cost(g, check_id),
+                                        (int16_t)rb_mods_get_cost((RbMods *)&g->mods, check_id));
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[BT_ARM] check=%d eff_cost=%d op=%s limit=%d\n",
+                        check_id, eff, cl_op, bt_cost_limit);
+            if (!compare_counts_op(cl_op, eff, bt_cost_limit)) return 0;
+        }
+        /* movement.rs:1132-1146 -- card_property, evaluated on the SAME card
+           with negation as an XOR: `if negation == has_prop return false`.
+           The C had no property gate here at all, so a baton-touch condition
+           naming a property passed on any card. */
+        const char *bt_prop = get_str(c, "card_property");
+        if (bt_prop && check_id >= 0 && !strcmp(bt_prop, "has_blade_heart")) {
+            Card cc;
+            int bt_decoded = rb_decode_card_by_index((uint32_t)check_id, &cc);
+            int bt_has_bh = bt_decoded ? rb_card_has_blade_heart(&cc) : 0;
+            if (bt_decoded) rb_free_card(&cc);
+            int bt_neg = 0; get_bool(c, "negation", &bt_neg);
+            if (bt_neg == bt_has_bh) return 0;
+        }
+        /* movement.rs:1031-1074 -- ability_filter + card_type, applied to the
+           SAME card as group_names (the replaced member when self is arriving).
+           PL!S-bp5-001-R＋ 「能力を持たないメンバーからバトンタッチして登場した
+           場合」 is the shape: without this filter the draw fired on ANY baton
+           touch, including one that replaced an abled member. */
+        {
+            const char *bt_af = get_str(c, "ability_filter");
+            const char *bt_ct = get_str(c, "card_type");
+            if (bt_af || bt_ct) {
+                if (check_id < 0) return 0;          /* movement.rs:1071-1073 */
+                int na = rb_card_num_abilities((uint32_t)check_id);
+                if (bt_af) {
+                    if (!strcmp(bt_af, "no_ability")) {
+                        if (na != 0) return 0;       /* movement.rs:1037-1041 */
+                    } else if (!strcmp(bt_af, "has_ability")) {
+                        if (na == 0) return 0;       /* movement.rs:1042-1045 */
+                    } else {
+                        return 0;                   /* :1046-1051 fail closed */
+                    }
+                }
+                if (bt_ct) {
+                    int ok = 0;
+                    if (!strcmp(bt_ct, "member_card") || !strcmp(bt_ct, "member"))
+                        ok = rb_card_is_member(check_id);
+                    else if (!strcmp(bt_ct, "live_card"))
+                        ok = rb_card_is_live(check_id);
+                    if (!ok) return 0;               /* movement.rs:1054-1070 */
+                }
+            }
+        }
+        /* movement.rs:1075-1088 -- the baton-touch SOURCE character. Field
+           first, trigger_event fallback. Rust tests
+           `card.name_key.contains(source_name)` on the REPLACED member; the C
+           name matcher is the normalized containment of util.rs::card_matches_
+           characters (util.c:762-776), so it is the same question. PL!N-pb1-022-
+           P＋ 「「三船栞子」からバトンタッチして登場した場合」 is the shape: the
+           arm had no source gate, so replacing ANY member fired it. */
+        {
+            const char *bt_source = get_str(c, "baton_touch_source");
+            if (!bt_source && bt_te) bt_source = get_str(bt_te, "source_character");
+            if (bt_source && *bt_source) {
+                if (check_id < 0) return 0;           /* movement.rs:1085-1087 */
+                if (!rb_card_matches_characters(check_id, &bt_source, 1)) return 0;
+            }
+            /* movement.rs:1089-1106 -- 「「X」以外の…からバトンタッチ」: the
+               REPLACED member must NOT be X. */
+            const CondValue *bt_exc = find_val(c, "exclude_characters");
+            if (bt_exc && bt_exc->tag == RB_TAG_ARRAY) {
+                for (uint32_t k = 0; k < bt_exc->arr_n; k++) {
+                    const char *ex = bt_exc->arr[k].tag == RB_TAG_STR ? bt_exc->arr[k].s : NULL;
+                    if (ex && rb_card_matches_characters(check_id, &ex, 1)) return 0;
+                }
+            }
+        }
+        /* movement.rs:1176-1199 (has_cost_comparison): compare the REPLACED
+           member's cost against the ACTIVATING card's PRINTED cost. `relative_to`
+           is not consulted -- Rust always uses the activating card. The old arm
+           ignored this entirely, so an EQUAL-cost baton touch fired Q229
+           (measured I3: got 6 expected 3). */
+        const Condition *bt_cc = bt_te ? get_cond(bt_te, "cost_comparison") : NULL;
+        const char *bt_ctype = get_str(c, "comparison_type");
+        if ((bt_ctype && !strcmp(bt_ctype, "cost")) || bt_cc) {
+            int replaced_cost = g->baton_touch_replaced_member_cost;
+            int act = g->activating_card;
+            if (replaced_cost >= 0 && act >= 0) {
+                int current_cost = cond_card_printed_cost(g, act);
+                const char *bt_op = get_str(c, "operator");
+                if (!bt_op && bt_cc) bt_op = get_str(bt_cc, "operator");
+                if (!compare_counts_op(bt_op, replaced_cost, current_cost)) return 0;
+            }
+        }
+        /* movement.rs:1171 -- the baton_touch arm ends with `true`. The C had no
+           return here, so the verdict fell through to the generic
+           `has_any = n_recently_moved > 0` tail: at ENQUEUE time the batch was
+           non-empty (verdict 1) but at EXECUTION time recently_moved is already
+           cleared (verdict 0), and rb_execute_effect_ex's top-level condition
+           gate then silently skipped the whole sequential (trigger_paths
+           Miyamiya: energy +2 and the draw never ran). Every gate above has
+           already returned 0 on failure, so reaching here means the arm
+           matched. */
+        return 1;
     }
 
     /* movement=="moves" — condition/state.rs:917-1103. The C had NO arm for this
@@ -1633,6 +2851,51 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
         /* Rust `player` is the resolved condition player (state.rs:861-862
            resolve_condition_player(target)), NOT the raw actor. */
         const int pl = target_player_idx(actor, c);
+
+        /* movement.rs:1174-1233 evaluate_revealed_card_moved -- PL!HS-bp8-018-L
+           Holiday∞Holiday is the ONE corpus condition with location
+           "revealed_cards": the subject is a card revealed by THIS player's
+           yell, not the live card carrying the ability, so the generic
+           this_card_moved path below can never match it. Rust takes this
+           dedicated branch FIRST, before reading self_effect_only. */
+        {
+            const char *rloc = get_str(c, "location");
+            if (!rloc && te) rloc = get_str(te, "location");
+            if (rloc && !strcmp(rloc, "revealed_cards")) {
+                if (g->n_revealed == 0) return 0;          /* :1189-1192 */
+                int verdict = 0;
+                for (int src = 0; src < 2 && !verdict; src++) {
+                    const RbBatchMovement *arr =
+                        src == 0 ? g->batch_movements : g->turn_area_movements;
+                    int n = src == 0 ? g->n_batch_movements : g->n_turn_area_movements;
+                    for (int i = 0; i < n && !verdict; i++) {
+                        const RbBatchMovement *m = &arr[i];
+                        if (!m->effect_only) continue;             /* :1204 */
+                        if (m->source_zone == m->dest_zone) continue; /* :1205 */
+                        int is_revealed = 0;
+                        for (int k = 0; k < g->n_revealed; k++)
+                            if (g->revealed_cards[k] == m->moved_card_id) { is_revealed = 1; break; }
+                        if (!is_revealed) continue;                /* :1206 */
+                        if (m->cause_player_id != pl) continue;    /* :1207 */
+                        /* in_current_batch (:1193-1202). */
+                        int in_batch = 0;
+                        for (int k = 0; k < g->n_recently_moved && !in_batch; k++)
+                            if (g->recently_moved[k] == m->moved_card_id) in_batch = 1;
+                        int ec = 0;
+                        const int *ev = rb_entry_trigger_moved_cards(g, &ec);
+                        for (int k = 0; k < ec && !in_batch; k++)
+                            if (ev[k] == m->moved_card_id) in_batch = 1;
+                        if (!in_batch) continue;                   /* :1208 */
+                        verdict = 1;
+                    }
+                }
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[REVEALED_MOVE] pl=%d revealed=%d verdict=%d "
+                            "n_batch=%d n_turn=%d\n", pl, g->n_revealed, verdict,
+                            g->n_batch_movements, g->n_turn_area_movements);
+                return verdict;                                   /* :1222 */
+            }
+        }
 
         /* state.rs:918-923 — condition first, trigger_effect as the fallback.
            -1 is Rust's None; 0/1 are a present true/false. */
@@ -1654,8 +2917,11 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
         /* state.rs:935-961 `this_card_moved`:
              in_pce || (in_tam && in_current_batch) || in_trigger_batch        */
         int this_card_moved = 0;
-        if (g->activating_card >= 0) {
-            const int cid = g->activating_card;
+        /* act_cid, not the raw field: an inline enqueue-time scan has NO queue
+           entry, so g->activating_card is a leftover (measured 0) -- the same
+           convention the position_change arm above uses. */
+        if (act_cid >= 0) {
+            const int cid = act_cid;
             for (int i = 0; i < g->n_position_change_events; i++)   /* :936-940 in_pce */
                 if (g->position_change_events[i].card_id == cid) { this_card_moved = 1; break; }
             if (!this_card_moved) {
@@ -1694,6 +2960,10 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
            「このメンバーがエリアを移動する」 — Rust's explicit `false` arm, so the
            self_effect_only shortcut is gated on this_card_moved, NOT on its own. */
         int area_ok = 0;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[AREA_CHECK] act=%d this_moved=%d n_pce=%d n_tam=%d self_only=%d\n",
+                    act_cid, this_card_moved, g->n_position_change_events,
+                    g->n_turn_area_movements, self_effect_only);
         if (this_card_moved) {
             if (self_effect_only < 0) {
                 area_ok = 1;                       /* is_none_or -> vacuously true */
@@ -1747,7 +3017,18 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
             /* :1058-1059 player_ok — note the `unwrap_or(false)`, so an ABSENT
                self_effect_only is already true here; only a present TRUE one
                constrains the placer. */
-            if (energy_ok && self_effect_only) energy_ok = (energy_player == pl);
+            /* Rust `!self_effect_only.unwrap_or(false)`: an ABSENT flag is
+               false. The C spells absent as -1, which is TRUTHY in C, so the
+               old `if (self_effect_only)` applied the placer filter to every
+               watcher that never asked for it. */
+            if (energy_ok && self_effect_only > 0) energy_ok = (energy_player == pl);
+            /* Permanent diagnostic, same shape as Rust's [ENERGY_PLACED_VERDICT]
+               (ability/condition/movement.rs:1483-1493). */
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[ENERGY_PLACED_VERDICT] dest='%s' n_batch=%d "
+                        "energy_player=%d pl=%d self_only=%d verdict=%d\n",
+                        want_dest, g->n_batch_movements, energy_player, pl,
+                        self_effect_only, energy_ok);
         }
 
         /* state.rs:1085-1089 the disambiguation, then the four-way verdict.
@@ -1768,6 +3049,11 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
            with the reason recorded so the dropped disjunct is not re-added. */
         int has_area_check  = watches_area_move || (energy_placed < 0);
         int has_energy_check = (energy_placed >= 0);
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[MOVES_INPUT] mv=%s act=%d energy_placed=%d self_only=%d "
+                    "watches_area=%d area_ok=%d n_batch=%d n_recent=%d\n",
+                    mv, act_cid, energy_placed, self_effect_only, watches_area_move,
+                    area_ok, g->n_batch_movements, g->n_recently_moved);
         if (!has_area_check && !has_energy_check)      return 1;   /* :1094-1095 */
         if (has_area_check && has_energy_check)        return (area_ok || energy_ok); /* :1096 */
         if (has_area_check)                            return area_ok;             /* :1098 */
@@ -1802,6 +3088,53 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
     return has_any ? 1 : 0;
 }
 
+/* ── stage_members_share_heart_colour (Rust variant 20) ── */
+/* condition.rs:790-861 evaluate_stage_members_share_heart_colour -- collect
+   the STAGE members matching `target` and `group_names`, require `count` of
+   them (「3人以上おり、かつ」 rides on the same set), then intersect their
+   PRINTED base-heart colour sets; an empty stage or an empty intersection
+   fails. Base hearts, not current: the clause is about the members
+   themselves, and modifiers belong to the effects this gate checks. */
+static int eval_stage_members_share_heart_colour(const GameState *g, int actor,
+                                                 const Condition *c) {
+    int pl = target_player_idx(actor, c);
+    const RbPlayer *P = &g->p[pl];
+    const CondValue *gv = find_val(c, "group_names");
+    int ids[RB_STAGE_SIZE]; int n = 0;
+    for (int i = 0; i < RB_STAGE_SIZE; i++) {
+        int cid = P->stage[i];
+        if (cid == RB_EMPTY_SLOT) continue;
+        Card cc;
+        if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+        int is_member = cond_card_is_member(&cc);
+        rb_free_card(&cc);
+        if (!is_member) continue;
+        if (gv && gv->tag == RB_TAG_ARRAY && gv->arr_n > 0) {
+            int hit = 0;
+            for (uint32_t k = 0; k < gv->arr_n && !hit; k++)
+                if (gv->arr[k].tag == RB_TAG_STR && gv->arr[k].s &&
+                    rb_card_matches_group_str(cid, gv->arr[k].s)) hit = 1;
+            if (!hit) continue;
+        }
+        ids[n++] = cid;
+    }
+    if (n == 0) return 0;
+    int need = 0;
+    if (get_i(c, "count", &need) && n < need) return 0;
+    unsigned shared = 0xFFu;   /* colours 0..7 */
+    for (int i = 0; i < n; i++) {
+        Card cc;
+        if (!rb_decode_card_by_index((uint32_t)ids[i], &cc)) return 0;
+        unsigned mask = 0;
+        for (int col = 0; col < 8; col++)
+            if (card_base_has_colour(&cc, col)) mask |= 1u << col;
+        rb_free_card(&cc);
+        shared &= mask;
+        if (!shared) return 0;
+    }
+    return shared != 0;
+}
+
 /* ── group (variant 4) ── */
 /* card.rs:4333 get_group_card_count. Defined at the bottom of this file with
    the rest of the card.rs count twins; declared here because
@@ -1810,35 +3143,94 @@ static int get_group_card_count(const struct GameState *g, int actor, const Cond
 static int count_group_cards_in_cards(const int *cards, int n, const char *group_name,
                                       const char *ct, const CondValue *exc);
 static int eval_group_multi(const GameState *g, int actor, const Condition *c);
+
+/* location.rs:1437-1547 evaluate_all_members_condition -- 「〜がすべて『X』」 is
+   emitted on whichever variant matches where the text looks, so the marker is
+   NOT a property of either variant: PL!-pb2-037-L's three-way
+   「すべて『Printemps』か、すべて『lily white』か、すべて『BiBi』」 lands two
+   branches on Group and one on Location. Handling it in only one of them made
+   the same 「すべて」 mean two different things inside a single `or`.
+   Returns -1 when the marker is absent, so the caller falls through to its
+   ordinary path; otherwise 0/1.
+   `infer_from_text` is the Group caller's extra: it also treats 「のみの場合」
+   text as the marker (Rust only reads the field).
+   `empty_group_list_fails` preserves the Group caller's historical answer for
+   a marker with no group list; the Location caller follows Rust, where an
+   empty group list makes matches() true for every card.
+   `rust_zones_only` restricts the zone set to Rust's four enumerated zones
+   (Stage / LiveCardZone / SuccessLiveZone / RevealedCards); any other zone
+   falls through, as Rust's `_ => return None` does. */
+static int eval_all_members(const GameState *g, int actor, const Condition *c,
+                            const char *loc, int infer_from_text,
+                            int empty_group_list_fails, int rust_zones_only)
+{
+    int all_members_val = 0;
+    int all_members = get_i(c, "all_members", &all_members_val) ? all_members_val : 0;
+    const char *condition_text = get_str(c, "text");
+    if (!all_members && infer_from_text && condition_text &&
+        strstr(condition_text, "のみの場合"))
+        all_members = 1;
+    if (!all_members) return -1;
+    if (rust_zones_only &&
+        (!loc || (strcmp(loc, "stage") && strcmp(loc, "live_card_zone") &&
+                  strcmp(loc, "success_live_card_zone") &&
+                  strcmp(loc, "revealed_cards"))))
+        return -1;
+    const CondValue *gv = find_val(c, "group_names");
+    if ((!gv || gv->tag != RB_TAG_ARRAY || gv->arr_n == 0) && empty_group_list_fails) {
+        /* no group list with all_members: ambiguous -> treat as no-match */
+        return 0;
+    }
+    int pl = target_player_idx(actor, c);
+    int ids[RB_MAX_ZONE]; int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+    /* location.rs:1518-1527 -- in the revealed pool `card_type` selects
+       which cards the 「すべて」 is about (a revealed live card must not
+       count against a group every revealed member satisfies). */
+    if (!strcmp(loc, "revealed_cards")) {
+        const char *rct = get_str(c, "card_type");
+        if (rct && *rct) {
+            int w = 0;
+            for (int i = 0; i < n; i++)
+                if (card_matches_card_type_filter(ids[i], rct)) ids[w++] = ids[i];
+            n = w;
+        }
+    }
+    /* location.rs:1474-1481 -- an explicit `count` with no operator is an
+       EQUALITY on the number of cards in the zone: 「2人の…のみ」 means
+       exactly two. Without it one member and three members both passed. */
+    int want_n = 0, has_want = get_i(c, "count", &want_n);
+    if (has_want && !get_str(c, "operator") && n != want_n) {
+        fprintf(stderr, "[ALL_MEMBERS] n=%d != count=%d\n", n, want_n);
+        return 0;
+    }
+    /* VACUOUS TRUTH over an empty pool when no exact count governs
+       (location.rs:1532-1536). */
+    fprintf(stderr, "[ALL_MEMBERS] n=%d groups=%u\n", n,
+            gv && gv->tag == RB_TAG_ARRAY ? (unsigned)gv->arr_n : 0u);
+    for (int i = 0; i < n; i++) {
+        int matched = 0;
+        if (!gv || gv->tag != RB_TAG_ARRAY || gv->arr_n == 0) {
+            matched = 1;   /* location.rs:1453-1455 `groups.is_empty() || …` */
+        } else {
+            for (uint32_t gi = 0; gi < gv->arr_n; gi++) {
+                const char *t = (gv->arr[gi].tag == RB_TAG_STR) ? gv->arr[gi].s : NULL;
+                if (t && rb_card_matches_group_str(ids[i], t)) { matched = 1; break; }
+            }
+        }
+        fprintf(stderr, "[ALL_MEMBERS] cid=%d matched=%d\n", ids[i], matched);
+        if (!matched) return 0;
+    }
+    return 1;
+}
+
 static int eval_group(const struct GameState *g, int actor, int host_cid, const Condition *c) {
     const char *loc = get_str(c, "location");
     if (!loc) loc = "stage";
     int pl = target_player_idx(actor, c);
     /* all_members branch: "…のみがいめE  Eevery card in the zone must belong
        to ONE of the listed groups (e.g. 『Aqours』か『SaintSnow、E. */
-    int all_members_val = 0;
-    int all_members = get_i(c, "all_members", &all_members_val) ? all_members_val : 0;
-    const char *condition_text = get_str(c, "text");
-    if (!all_members && condition_text && strstr(condition_text, "のみの場合"))
-        all_members = 1;
-    if (all_members) {
-        const CondValue *gv = find_val(c, "group_names");
-        if (!gv || gv->tag != RB_TAG_ARRAY || gv->arr_n == 0) {
-            /* no group list with all_members: ambiguous ↁEtreat as no-match */
-            return 0;
-        }
-        int ids[RB_MAX_ZONE]; int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
-        if (n == 0) return 0;
-        for (int i = 0; i < n; i++) {
-            int matched = 0;
-            for (uint32_t gi = 0; gi < gv->arr_n; gi++) {
-                const char *t = (gv->arr[gi].tag == RB_TAG_STR) ? gv->arr[gi].s : NULL;
-                if (t && rb_card_matches_group_str(ids[i], t)) { matched = 1; break; }
-            }
-            if (!matched) return 0;
-        }
-        return 1;
-    }
+    { int am = eval_all_members(g, actor, c, loc, 1, 1, 0);
+      if (am >= 0) return am; }
     /* card.rs:1532-1562 — the `all_areas` arm, which sits BETWEEN all_members
        and the aggregate arm and was missing entirely. It is a per-SLOT
        conjunction over the RAW three-slot stage array, so an EMPTY slot fails
@@ -1924,6 +3316,12 @@ static int eval_group(const struct GameState *g, int actor, int host_cid, const 
                     for (int q = 0; q < npres; q++) if (present[q] == col) { already = 1; break; }
                     if (!already) present[npres++] = col;
                 }
+                if (is_blade && blade_grant_orange(g, pl, ids[i], &cc)) {
+                    int wanted = 0, already = 0;
+                    for (int q = 0; q < nreq; q++) if (req[q] == RB_HEART_ORANGE) { wanted = 1; break; }
+                    for (int q = 0; q < npres; q++) if (present[q] == RB_HEART_ORANGE) { already = 1; break; }
+                    if (wanted && !already && npres < RB_MAX_HEARTS) present[npres++] = RB_HEART_ORANGE;
+                }
                 rb_free_card(&cc);
             }
             return npres >= nreq;
@@ -1995,6 +3393,17 @@ static int eval_group(const struct GameState *g, int actor, int host_cid, const 
         gn && gn->tag == RB_TAG_ARRAY && gn->arr_n > 0) {
         if (g->activating_card < 0) return 0;   /* card.rs:1637 + :1657 */
         int pl_arm = target_player_idx(actor, c);
+        if (getenv("RB_MOVE_DEBUG")) {
+            fprintf(stderr, "[TURN_AREA] act=%d n=%d seat=%d:", g->activating_card,
+                    g->n_turn_area_movements, pl_arm);
+            for (int i = 0; i < g->n_turn_area_movements; i++)
+                fprintf(stderr, " #%d{moved=%d eff=%d cp=%d cc=%d}", i,
+                        g->turn_area_movements[i].moved_card_id,
+                        g->turn_area_movements[i].effect_only,
+                        g->turn_area_movements[i].cause_player_id,
+                        g->turn_area_movements[i].cause_card_id);
+            fprintf(stderr, "\n");
+        }
         for (int i = 0; i < g->n_turn_area_movements; i++) {
             const RbBatchMovement *m = &g->turn_area_movements[i];
             if (m->moved_card_id != g->activating_card) continue;  /* :1643 */
@@ -2106,6 +3515,34 @@ static int card_appeared_this_turn(const GameState *g, int cid) {
         if (g->cards_appeared_this_turn[i] == cid) return 1;
     return 0;
 }
+/* Mirror appearance.rs:81-96 `appeared_in_current_batch`: did `cid` appear in
+   the CURRENT movement batch? An appearance is a discrete event, so the
+   current event is the identity, never "appeared at some point this turn".
+   Sources, in Rust's order:
+     1. the live batch signals: recently_appeared_cards (C g->recently_appeared),
+        moved_cards (C g->those_cards, the scan's published batch) and
+        recently_moved_cards (C g->recently_moved);
+     2. the enqueue-time appearance snapshot (C entry.trigger_appeared_cards,
+        filled by rb_build_ability_queue_entry).
+   The turn-scoped has_card_appeared_this_turn fallback is deliberately NOT
+   here: appearance.rs:76-80 removed it because it let a self-scoped 自動
+   re-fire on a LATER, unrelated appearance in the same turn (きな子 gained
+   ブレード when a DIFFERENT きな子 debuted). */
+static int appeared_in_current_batch(const GameState *g, int cid) {
+    if (cid < 0) return 0;
+    for (int i = 0; i < g->n_recently_appeared; i++)
+        if (g->recently_appeared[i] == cid) return 1;
+    for (int i = 0; i < g->n_those_cards; i++)
+        if (g->those_cards[i] == cid) return 1;
+    for (int i = 0; i < g->n_recently_moved; i++)
+        if (g->recently_moved[i] == cid) return 1;
+    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+        const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
+        for (int i = 0; i < e->n_trigger_appeared_cards; i++)
+            if (e->trigger_appeared_cards[i] == cid) return 1;
+    }
+    return 0;
+}
 static int baton_touch_count_for(const GameState *g, int pl) {
     return pl ? g->baton_touch_count_p2 : g->baton_touch_count_p1;
 }
@@ -2192,11 +3629,10 @@ static int eval_appearance_stage(const struct GameState *g, int actor, int host_
 
     /* Self-trigger guard: no card filters ↁEonly "this member appeared". */
     if (!baton_trigger && !has_card_filters) {
-        if (g->n_cards_appeared_this_turn == 0) return 0;
         if (host_cid < 0) return 0;
         int on_stage = 0;
         for (int i = 0; i < n; i++) if (ids[i] == host_cid) { on_stage = 1; break; }
-        if (!on_stage || !card_appeared_this_turn(g, host_cid)) return 0;
+        if (!on_stage || !appeared_in_current_batch(g, host_cid)) return 0;
     }
 
     /* exclude_self with cost_limit/card_type: require ANOTHER appeared card matches. */
@@ -2301,18 +3737,55 @@ static int eval_appearance_stage(const struct GameState *g, int actor, int host_
        the `position` gate and before the `characters` gate. */
     if (!stage_satisfies_positioned_characters(g, pl, c)) return 0;
 
-    /* appearance_source: 「控え室から登場している場合」. Rust card.rs:2997-3006
-       consults it ONLY in the else arm of `if condition.get_characters().is_some()`,
-       so a condition that already names characters keeps its old meaning and
-       the source is not additionally required. The comparison is against the
-       zone recorded for the ACTIVATING card by rb_record_card_appearance; a card
-       with no recorded source (or no activating card at all) fails, which is
-       what separates a WAITROOM debut from a HAND debut for PL!S-bp6-016-N. */
-    if (!chars) {
+    /* appearance_source: 「控え室から登場している場合」. Rust
+       appearance.rs:578-612 runs this BEFORE both branches and tests EVERY
+       stage card that arrived, not just the activating card: for a watcher
+       (自動 -- 中須かすみ 「自分の控え室からメンバーが登場したとき」) the
+       activating card never moved, so reading its source always failed and
+       the draw never fired. The C kept the old no-characters gate and the
+       host-only read; both are corrected here. */
+    {
         const char *expected = get_str(c, "appearance_source");
         if (expected) {
-            if (host_cid < 0) return 0;
-            if (!rb_appearance_source_matches(g, host_cid, expected)) return 0;
+            int ok = 0;
+            for (int i = 0; i < n && !ok; i++)
+                ok = rb_appearance_source_matches(g, ids[i], expected);
+            if (!ok) return 0;
+        }
+    }
+    /* appearance.rs:631-639 + stage_satisfies_card_property (:379-403): when the
+       stage is occupied and no `characters` filter took the other branch, the
+       condition's card_property is a gate over the cards moved THIS resolution
+       (`self.moved_cards`, the C's resolution_moved accumulator), with the
+       condition's negation XORed onto the verdict:
+           negated != has_prop  => satisfied.
+       The C had no card_property check here at all, so 「これにより登場した
+       メンバーがブレードハートを持つ場合」 (近江彼方 PL!N-bp4-006-R ab#0) was true
+       even when the deployed member had NO blade heart -- measured: the
+       change_state followup waited Kanata for PL!N-bp1-004-R, and Rust
+       deployed_member_blade_heart_wait_test.rs:103-121 expects her ACTIVE.
+       Rust returns TRUE when nothing moved, so the gate is skipped then. */
+    if (!has_chars) {
+        const char *prop = get_str(c, "card_property");
+        if (prop && g->n_resolution_moved > 0) {
+            int neg = 0; get_bool(c, "negation", &neg);
+            int has_prop = 0;
+            for (int i = 0; i < g->n_resolution_moved && !has_prop; i++) {
+                Card cc;
+                if (!rb_decode_card_by_index((uint32_t)g->resolution_moved[i], &cc)) continue;
+                if (!strcmp(prop, "has_blade_heart"))            has_prop = rb_card_has_blade_heart(&cc);
+                else if (!strcmp(prop, "no_blade_heart"))        has_prop = !rb_card_has_blade_heart(&cc);
+                else if (!strcmp(prop, "has_score_icon"))        has_prop = rb_card_has_score_icon(&cc);
+                else if (!strcmp(prop, "has_all_blade"))         has_prop = rb_card_has_all_blade(&cc);
+                else if (!strcmp(prop, "has_draw_icon"))         has_prop = rb_card_has_draw_icon(&cc);
+                /* has_colourless_blade_heart: the C Card API has no helper yet
+                   (rabuka.h:3587-3588 records it as a separate gap). */
+                rb_free_card(&cc);
+            }
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[APPEAR_PROP] prop=%s neg=%d n_moved=%d has=%d\n",
+                        prop, neg, g->n_resolution_moved, has_prop);
+            if (neg == has_prop) return 0;
         }
     }
     return 1;
@@ -2484,12 +3957,21 @@ static int eval_temporal(const struct GameState *g, int actor, int host_cid, con
             if (has_count && (!loc || !strcmp(loc,"stage")) &&
                 (!ctype || !strcmp(ctype,"member_card"))) {
                 const char *group = get_str(c, "group_names");
-                if (group && *group) {
+                const CondValue *gnv = find_val(c, "group_names");
+                int has_group_arr = gnv && gnv->tag == RB_TAG_ARRAY && gnv->arr_n > 0;
+                if ((group && *group) || has_group_arr) {
                     int matching = 0;
                     for (int q=0; q<RB_STAGE_SIZE; q++) {
                         int cid = g->p[who].stage[q];
                         if (cid < 0) continue;
-                        if (!rb_card_matches_group_str(cid, group)) continue;
+                        /* group_names decodes as an ARRAY here (probe of
+                           PL!N-bp1-006-R＋: arr_n=1 ['虹ヶ咲']); get_str
+                           returns NULL for an array, so the old read fell
+                           through to debut_count and the condition was false
+                           even though the member appeared. */
+                        if (group && *group) {
+                            if (!rb_card_matches_group_str(cid, group)) continue;
+                        } else if (!cond_group_names_match(cid, gnv)) continue;
                         if (card_moved_this_turn(g, cid)) matching++;
                     }
                     return matching >= count;
@@ -2609,10 +4091,200 @@ static int eval_state_change(const struct GameState *g, int actor, const Conditi
         if(op && !strcmp(op,">"))  return g->last_wait_to_active_count >  cnt;
         if(op && !strcmp(op,"=") ) return g->last_wait_to_active_count == cnt;
     }
+    /* state.rs:718-772 -- the cause filters apply to the PRIMARY window scan,
+       not only to the turn-scoped fallback: `self_effect_only` rejects a
+       recorded cause player that is not the watcher's own, and
+       `cause_group_names` filters the CAUSE card. The C per-card
+       state_change_from/to mirror carries no cause, so the attributed row
+       [cause_card, target, from, to] is the cause carrier (the same row the
+       fallback below reads). */
+    int p_self_only = 0;
+    {
+        const Condition *te0 = get_cond(c, "trigger_event");
+        if (!get_bool(c, "self_effect_only", &p_self_only) && te0)
+            get_bool(te0, "self_effect_only", &p_self_only);
+    }
+    const CondValue *p_cause_gnv = get_cond(c, "trigger_event")
+                                       ? find_val(get_cond(c, "trigger_event"), "cause_group_names")
+                                       : NULL;
+    if (!p_cause_gnv) p_cause_gnv = find_val(c, "cause_group_names");
+    int p_has_cause_group = p_cause_gnv && p_cause_gnv->tag == RB_TAG_ARRAY &&
+                            p_cause_gnv->arr_n > 0;
     for(int i=0;i<RB_STAGE_SIZE;i++){
         int cid=P->stage[i];
         if(cid==RB_EMPTY_SLOT) continue;
-        if(g->state_change_from[cid]==fi && g->state_change_to[cid]==ti) return 1;
+        if(g->state_change_from[cid]!=fi || g->state_change_to[cid]!=ti) continue;
+        /* The stage holds members only, so a condition that names another
+           card_type can never be satisfied here. Rust's turn-scoped fallback
+           applies exactly this kind filter (state.rs:836-846) and the Q203
+           ruling depends on it: activating ONLY a member must not count as
+           "energy activated" (int_extra B_t11). The C's per-card
+           state_change_from/to arrays are turn-scoped and are NOT the Rust
+           recently_state_changed WINDOW (state.rs:691-703 reads the window,
+           which is cleared after each resolution, queue.rs:150/321), so
+           without the kind filter a long-past member transition satisfied an
+           energy_card clause. */
+        const char *want_kind = get_str(c, "card_type");
+        if (want_kind && *want_kind) {
+            int kind_ok;
+            if (!strcmp(want_kind, "energy_card")) kind_ok = rb_card_is_energy(cid);
+            else if (!strcmp(want_kind, "member_card"))
+                kind_ok = !rb_card_is_live(cid) && !rb_card_is_energy(cid);
+            else if (!strcmp(want_kind, "live_card")) kind_ok = rb_card_is_live(cid);
+            else kind_ok = 1;
+            if (!kind_ok) continue;
+        }
+        /* state.rs:774-787 -- the cost_limit gate applies to EACH transitioned
+           participant before it is accepted. `c.cost.unwrap_or(0)`, the
+           operator defaults to "<=", and compare_counts is the shared table. */
+        int cl = -1;
+        if(get_i(c,"cost_limit",&cl) && cl >= 0){
+            Card cc; int card_cost = 0;
+            if(rb_decode_card_by_index((uint32_t)cid,&cc)){ card_cost=(int)cc.cost; rb_free_card(&cc); }
+            const char *op = get_str(c,"cost_limit_operator");
+            if(!rb_compare_counts(op, card_cost, cl)) continue;
+        }
+        /* state.rs:791-801 -- group_names filters the transitioned card itself. */
+        const char *gn = get_str(c,"group_names");
+        if(gn && *gn && !rb_card_matches_group_str(cid, gn)) continue;
+        if (p_self_only || p_has_cause_group) {
+            int self_pl = g->activating_card >= 0
+                              ? rb_owner_of_card(g, g->activating_card) : actor;
+            char cf = (fi == 1) ? 'w' : 'a';
+            char ct = (ti == 1) ? 'w' : 'a';
+            int cause_ok = 0;
+            for (int r = 0; r < g->n_turn_state_changes && !cause_ok; r++) {
+                if (g->turn_state_changes[r][1] != cid) continue;
+                if (g->turn_state_changes[r][2] != cf ||
+                    g->turn_state_changes[r][3] != ct) continue;
+                int src = g->turn_state_changes[r][0];
+                if (p_self_only && (src < 0 || rb_owner_of_card(g, src) != self_pl))
+                    continue;
+                if (p_has_cause_group) {
+                    int src_ok = 0;
+                    for (uint32_t k = 0; k < p_cause_gnv->arr_n && !src_ok; k++)
+                        if (p_cause_gnv->arr[k].tag == RB_TAG_STR && p_cause_gnv->arr[k].s &&
+                            src >= 0 &&
+                            rb_card_matches_group_str(src, p_cause_gnv->arr[k].s))
+                            src_ok = 1;
+                    if (!src_ok) continue;
+                }
+                cause_ok = 1;
+            }
+            if (!cause_ok) continue;
+        }
+        return 1;
+    }
+    /* state.rs:831-886 -- the attributed fallback over the turn-scoped window
+       (the C fold of Rust `turn_state_changes`, each row
+       [cause_card, target_card, from, to]). Rust runs it for
+       `temporal: this_turn`, and the same scan is the only faithful way to
+       honour the cause-scoped fields 「自分のカードの効果によって」
+       (self_effect_only, :722/:746-754) and 「自分の『X』のカードの効果によって」
+       (cause_group_names, :727/:755-771) -- the per-card stage scan above has no
+       cause at all. PL!-pb2-015-P＋ is exactly that shape: a BiBi-caused wait of
+       an opponent member must open her choice, a non-BiBi cause must not. */
+    {
+        const Condition *te = get_cond(c, "trigger_event");
+        const char *temporal = get_str(c, "temporal");
+        int self_only = 0;
+        if (!get_bool(c, "self_effect_only", &self_only) && te)
+            get_bool(te, "self_effect_only", &self_only);
+        /* cause_group_names is the CAUSE filter and lives on trigger_event;
+           group_names is the TRANSITIONED card's filter (state.rs:727 vs :791).
+           The old code read group_names as if it were the cause's, and that
+           legacy reading is preserved verbatim for temporal-only cards below. */
+        const CondValue *cause_gnv = te ? find_val(te, "cause_group_names") : NULL;
+        if (!cause_gnv) cause_gnv = find_val(c, "cause_group_names");
+        int has_cause_group = cause_gnv && cause_gnv->tag == RB_TAG_ARRAY &&
+                              cause_gnv->arr_n > 0;
+        int cause_scoped = self_only || has_cause_group;
+        if ((temporal && !strcmp(temporal, "this_turn")) || cause_scoped) {
+            const char *want_kind = get_str(c, "card_type");
+            const CondValue *gnv = find_val(c, "group_names");
+            int groups_nonempty = gnv && gnv->tag == RB_TAG_ARRAY && gnv->arr_n > 0;
+            int self_pl = g->activating_card >= 0 ? rb_owner_of_card(g, g->activating_card)
+                                                  : actor;
+            char cf = (fi == 1) ? 'w' : 'a';
+            char ct = (ti == 1) ? 'w' : 'a';
+            for (int i = 0; i < g->n_turn_state_changes; i++) {
+                int src = g->turn_state_changes[i][0];
+                int cid = g->turn_state_changes[i][1];
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[STATE_CHANGE_COND] row=%d src=%d cid=%d %c->%c want='%s' self_only=%d\n",
+                            i, src, cid, g->turn_state_changes[i][2], g->turn_state_changes[i][3],
+                            want_kind ? want_kind : "-", self_only);
+                if (g->turn_state_changes[i][2] != cf ||
+                    g->turn_state_changes[i][3] != ct) continue;
+                int owned = 0;
+                for (int q = 0; q < RB_STAGE_SIZE; q++) if (P->stage[q] == cid) owned = 1;
+                for (int q = 0; q < P->energy.n; q++) if (P->energy.cards[q] == cid) owned = 1;
+                for (int q = 0; q < P->hand.n; q++) if (P->hand.cards[q] == cid) owned = 1;
+                if (!owned) continue;
+                if (want_kind && *want_kind) {
+                    int kind_ok;
+                    if (!strcmp(want_kind, "energy_card")) kind_ok = rb_card_is_energy(cid);
+                    else if (!strcmp(want_kind, "member_card"))
+                        kind_ok = !rb_card_is_live(cid) && !rb_card_is_energy(cid);
+                    else if (!strcmp(want_kind, "live_card")) kind_ok = rb_card_is_live(cid);
+                    else kind_ok = 1;
+                    if (!kind_ok) continue;
+                }
+                /* state.rs:746-754 -- the cause must be the watcher's own card.
+                   An unknown owner ("") does NOT satisfy the requirement. */
+                if (cause_scoped) {
+                    if (self_only && (src < 0 || rb_owner_of_card(g, src) != self_pl))
+                        continue;
+                    /* state.rs:774-787 -- cost_limit applies to EACH transitioned
+                       participant before it is accepted (the window scan's own
+                       gate; the temporal-only legacy path below stays as it was). */
+                    int cl = -1;
+                    if (get_i(c, "cost_limit", &cl) && cl >= 0) {
+                        Card cc; int card_cost = 0;
+                        if (rb_decode_card_by_index((uint32_t)cid, &cc)) {
+                            card_cost = (int)cc.cost;
+                            rb_free_card(&cc);
+                        }
+                        const char *cl_op = get_str(c, "cost_limit_operator");
+                        if (!rb_compare_counts(cl_op, card_cost, cl)) continue;
+                    }
+                    if (groups_nonempty) {
+                        int tgt_ok = 0;
+                        for (uint32_t k = 0; k < gnv->arr_n && !tgt_ok; k++)
+                            if (gnv->arr[k].tag == RB_TAG_STR && gnv->arr[k].s &&
+                                rb_card_matches_group_str(cid, gnv->arr[k].s))
+                                tgt_ok = 1;
+                        if (!tgt_ok) continue;
+                    }
+                    if (has_cause_group) {
+                        int src_ok = 0;
+                        for (uint32_t k = 0; k < cause_gnv->arr_n && !src_ok; k++)
+                            if (cause_gnv->arr[k].tag == RB_TAG_STR && cause_gnv->arr[k].s &&
+                                src >= 0 &&
+                                rb_card_matches_group_str(src, cause_gnv->arr[k].s))
+                                src_ok = 1;
+                        if (!src_ok) continue;
+                    }
+                } else if (groups_nonempty) {
+                    /* The ORIGINAL temporal-only reading, unchanged: the
+                       top-level group_names filters the CAUSE card. */
+                    int src_ok = 0;
+                    for (uint32_t k = 0; k < gnv->arr_n && !src_ok; k++)
+                        if (gnv->arr[k].tag == RB_TAG_STR && gnv->arr[k].s &&
+                            src >= 0 && rb_card_matches_group_str(src, gnv->arr[k].s))
+                            src_ok = 1;
+                    if (!src_ok) continue;
+                }
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[STATE_CHANGE_COND] MATCH src=%d cid=%d %c->%c kind=%s\n",
+                            src, cid, cf, ct, want_kind ? want_kind : "-");
+                return 1;
+            }
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[STATE_CHANGE_COND] no match rows=%d %c->%c kind=%s groups=%d cause_scoped=%d\n",
+                        g->n_turn_state_changes, cf, ct,
+                        want_kind ? want_kind : "-", groups_nonempty, cause_scoped);
+        }
     }
     return 0;
 }
@@ -2632,6 +4304,20 @@ static int eval_state(const struct GameState *g, int actor, int host_cid, const 
     const char *from = get_str(c, "from_state");
     const char *to   = get_str(c, "to_state");
     if (from && to) return eval_state_change(g, actor, c, from, to);
+    /* The corpus carries the from/to pair INSIDE `trigger_event` on some
+       state_change_conditions (PL!-pb1-015-P＋); Rust's parser flattens it into
+       the typed Condition, the C decoder keeps it as a nested Condition
+       (vm.c:1644 cond_add_cond "trigger_event"). Without this read the pair is
+       invisible and the evaluator falls through to an unrelated branch that
+       answered TRUE. */
+    {
+        const Condition *te = get_cond(c, "trigger_event");
+        if (te) {
+            const char *tf = get_str(te, "from_state");
+            const char *tt = get_str(te, "to_state");
+            if (tf && tt) return eval_state_change(g, actor, c, tf, tt);
+        }
+    }
     const char *res = get_str(c, "resource_type");
     const char *es  = get_str(c, "energy_state");
     const char *st  = get_str(c, "state");
@@ -2667,11 +4353,21 @@ static int eval_state(const struct GameState *g, int actor, int host_cid, const 
         const char *text = get_str(c, "text");
         const char *cs   = get_str(c, "check_self");
         int is_self_text = text && strstr(text, "SELF_TEXT") != NULL;
+        /* state.rs:548-552 -- `is_self = self_target || check_self`, and when it
+           is true `has_filter` is FORCED false ("Force self-branch for この
+           メンバー self-state regardless of generic card_type"). The parser's
+           default card_type=member_card must not widen a self-state clause into
+           "ANY waited member on stage" (the two-copy bug). */
+        int self_target = 0; get_bool(c, "self_target", &self_target);
+        int check_self = 0;
+        if (cs) check_self = (!strcmp(cs, "true") || !strcmp(cs, "1"));
+        get_bool(c, "check_self", &check_self);
+        int is_self = self_target || check_self || (is_self_text && !cs);
         const char *ctype = get_str(c, "card_type");
         const char *group = get_str(c, "group_names");
         const CondValue *chars = find_val(c, "characters");
         int has_filter;
-        if (is_self_text && !cs) has_filter = 0;
+        if (is_self) has_filter = 0;
         else has_filter = (group != NULL) || (ctype != NULL) ||
                           (chars && chars->tag == RB_TAG_ARRAY && chars->arr_n > 0);
         if (has_filter) {
@@ -2766,79 +4462,83 @@ static const CondValue *get_arr(const Condition *c, const char *key) {
     if (!v || v->tag != RB_TAG_ARRAY) return NULL;
     return v;
 }
-/* Does any decoded ability of card `cid` have a trigger containing `trig`? */
-static int card_ability_trigger_contains(int cid, const char *trig) {
-    int n = rb_card_num_abilities((uint32_t)cid);
-    for (int i = 0; i < n; i++) {
-        Ability ab; if (!rb_decode_card_ability((uint32_t)cid, i, &ab)) continue;
-        int hit = 0;
-        if (ab.triggers && strstr(ab.triggers, trig)) hit = 1;
-        rb_free_ability(&ab);
-        if (hit) return 1;
-    }
-    return 0;
-}
+/* card.rs:3327-3346 ability_filter_scope, defined below next to its
+   _with_card_check consumer. Declared here because variant 9's dispatch
+   evaluator needs it too. */
+static const int *ability_filter_scope(const struct GameState *g, int pl, const char *loc,
+                                       int *out_n);
+
 /* ── ability_filter (variant 9) ──
-   Mirror engine/src/ability/condition/card.rs:evaluate_ability_filter_condition.
-   Scans the location's cards (stage/hand/discard/live) for has_ability /
-   no_ability, optionally requiring a matching trigger prefix. */
+   Mirror engine/src/ability/condition/ability_filter.rs:66-140
+   (evaluate_ability_filter_condition). The scanned set is ability_filter_scope's
+   FIVE zones, not the shared zone resolver's: a location outside them falls
+   back to the activating card, while a known-but-EMPTY zone stays empty.
+
+   The previous body scanned zone_ids() and, on an empty result, substituted the
+   HOST card for every filter -- so `no_ability_type` on an empty live zone read
+   the host's own (non-live) abilities, found it lacked ライブ開始時/ライブ成功時,
+   and answered TRUE. That is why PL!-bp4-002-R＋ granted heart06x2 with no live
+   card at all (parity_rules ability_filter_case). */
 static int eval_ability_filter(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+    (void)host_cid;
     const char *filter = get_str(c, "ability_filter");
     if (!filter) filter = "no_ability";
     const char *loc = get_str(c, "location");
     if (!loc) loc = "stage";
     int pl = target_player_idx(actor, c);
 
-    /* Rust scans util::zone_cards(player, location)  Ethe shared resolver keeps
-       every zone reachable (the old per-zone if-chain silently dropped
-       deck/success/under_member to the activating-card fallback). */
-    int ids[RB_MAX_ZONE];
-    int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+    int n = 0;
+    const int *ids = ability_filter_scope(g, pl, loc, &n);
+    /* card.rs:83-85 `let Some(card_ids) = ... else { return true }`. */
+    if (!ids && n == 0) return 1;
 
-    /* trigger prefixes */
-    const CondValue *tv = get_arr(c, "ability_filter_triggers");
-
+    /* card.rs:87-103 has_ability. With an activating card, only ITS ability
+       list is asked; otherwise the scanned zone decides, and an empty zone is
+       FALSE (card.rs:94-96). */
     int has_ability = 0;
-    if (n == 0) {
-        /* No cards in the zone: Rust falls back to the ACTIVATING card
-           (card.rs:evaluate_ability_filter_condition). With no activating card
-           either, has_ability stays false (so no_ability answers true). */
-        if (host_cid >= 0) { ids[0] = host_cid; n = 1; }
-    }
-    if (n > 0) {
-        for (int i = 0; i < n; i++) {
-            int cid = ids[i];
-            int na = rb_card_num_abilities((uint32_t)cid);
-            int present = na > 0;
-            if (present && tv) {
-                present = 0;
-                for (uint32_t t = 0; t < tv->arr_n; t++) {
-                    if (tv->arr[t].tag==RB_TAG_STR && tv->arr[t].s &&
-                        card_ability_trigger_contains(cid, tv->arr[t].s)) { present = 1; break; }
-                }
+    if (g->activating_card >= 0) {
+        has_ability = rb_card_num_abilities((uint32_t)g->activating_card) > 0;
+    } else {
+        if (n == 0) return 0;
+        for (int i = 0; i < n; i++)
+            if (ids[i] != RB_EMPTY_SLOT && rb_card_num_abilities((uint32_t)ids[i]) > 0) {
+                has_ability = 1;
+                break;
             }
-            if (present) { has_ability = 1; break; }
-        }
     }
 
     if (!strcmp(filter, "has_ability")) return has_ability;
     if (!strcmp(filter, "no_ability"))  return !has_ability;
     if (!strcmp(filter, "no_ability_type")) {
-        /* Some card lacks EVERY listed trigger type. */
-        if (!tv || tv->arr_n==0) return 0;
+        /* card.rs:108-132: SOME card in the scanned zone lacks every listed
+           trigger type. Uses starts_with per ability (card.rs:127), not a
+           substring over the joined trigger string. */
+        const CondValue *tv = get_arr(c, "ability_filter_triggers");
+        if (!tv || tv->arr_n == 0) return 0;
         if (n == 0) return 0;
         for (int i = 0; i < n; i++) {
             int cid = ids[i];
-            int lacks_all = 1;
-            for (uint32_t t = 0; t < tv->arr_n; t++) {
-                if (tv->arr[t].tag==RB_TAG_STR && tv->arr[t].s &&
-                    card_ability_trigger_contains(cid, tv->arr[t].s)) { lacks_all = 0; break; }
+            if (cid == RB_EMPTY_SLOT) continue;
+            int excluded_match = 0;
+            int na = rb_card_num_abilities((uint32_t)cid);
+            for (int a = 0; a < na && !excluded_match; a++) {
+                Ability ab;
+                if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
+                if (ab.triggers) {
+                    for (uint32_t t = 0; t < tv->arr_n && !excluded_match; t++) {
+                        const char *et = tv->arr[t].tag == RB_TAG_STR ? tv->arr[t].s : NULL;
+                        if (et && *et && !strncmp(ab.triggers, et, strlen(et)))
+                            excluded_match = 1;
+                    }
+                }
+                rb_free_ability(&ab);
             }
-            if (lacks_all) return 1;
+            if (!excluded_match) return 1;
         }
         return 0;
     }
-    return 1;
+    /* card.rs:133-138: unhandled variant fails closed. */
+    return 0;
 }
 
 /* ── any_of (variant 18) ──
@@ -2951,8 +4651,35 @@ static int eval_condition_inner_host(const struct GameState *g, int actor, int h
        names NO count. Rust reuses it for two of its four exemptions, and the C
        had neither. */
     int is_plain_location = (c->variant == RB_COND_LOCATION) && (find_val(c, "count") == NULL);
-    if (c->variant != RB_COND_COMPOUND && !rb_check_phase_gate(g, actor, c, 0))
+    if (c->variant != RB_COND_COMPOUND &&
+        !rb_check_phase_gate(g, actor, c, rb_cond_skip_phase_gate_depth > 0))
         return negation ? 1 : 0;
+    /* engine/src/ability/condition/mod.rs:590-627 -- activation_position gates
+       the ACTIVATING card's own stage slot BEFORE the type dispatch, so it
+       applies to every condition type (a card whose position icon rides on a
+       group_condition used to be ungated). The player is resolved as "self"
+       because the activating card is on the activating player's stage by
+       definition; the value may be a comma list. PL!S-cl1-004-CL is the shape:
+       its [センター] rides inside a card_count_condition. */
+    {
+        const char *act_pos = get_str(c, "activation_position");
+        if (act_pos && host_cid >= 0) {
+            int area = -1;
+            for (int seat = 0; seat < 2 && area < 0; seat++)
+                for (int s = 0; s < RB_STAGE_SIZE; s++)
+                    if (g->p[seat].stage[s] == host_cid) { area = s; break; }
+            int passes = 0;
+            if (area >= 0) {
+                char buf[128];
+                snprintf(buf, sizeof buf, "%s", act_pos);
+                for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+                    int want = stage_index_of_position(tok);
+                    if (want >= 0 && want == area) { passes = 1; break; }
+                }
+            }
+            if (!passes) return negation ? 1 : 0;
+        }
+    }
     /* Mirrors the [cond] log::debug! in condition/card.rs  Egated on the shared
        ability-debug switch so a full suite run is not flooded. */
     if (rb_ability_debug_enabled()) {
@@ -2977,6 +4704,26 @@ static int eval_condition_inner_host(const struct GameState *g, int actor, int h
             !(loc0 && (!strcmp(loc0, "stage") || !strcmp(loc0, "ステージ")))) {
             int agg_res = rb_check_aggregate_total(g, actor, c);
             if (agg_res >= 0) return negation ? !agg_res : agg_res;
+        }
+    }
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[COND_DISPATCH] host=%d variant=%d\n", host_cid, c->variant);
+    /* condition/mod.rs:497-515 -- changed_hearts_from_recolour pre-dispatch:
+       the recolour action's resolution-time snapshot, compared with count/op. */
+    {
+        int chr = 0;
+        if (get_bool(c, "changed_hearts_from_recolour", &chr) && chr) {
+            int changed = (int)g->mods.last_recolour_changed_count;
+            int need = 1; get_i(c, "count", &need);
+            const char *op = get_str(c, "operator");
+            int verdict;
+            if (op && !strcmp(op, ">"))       verdict = changed > need;
+            else if (op && !strcmp(op, "="))  verdict = changed == need;
+            else if (op && !strcmp(op, "<"))  verdict = changed < need;
+            else if (op && !strcmp(op, "<=")) verdict = changed <= need;
+            else                             verdict = changed >= need;
+            if (negation) verdict = !verdict;
+            return verdict;
         }
     }
     switch ((RbConditionVariant)c->variant) {
@@ -3015,7 +4762,29 @@ static int eval_condition_inner_host(const struct GameState *g, int actor, int h
         }
 
         case RB_COND_NO_EXCESS_HEART:     r = eval_no_excess(g, actor, c); break;
-        case RB_COND_ALWAYS_TRUE:         r = 1; break;
+        case RB_COND_ALWAYS_TRUE: {
+            /* condition.rs:510-521 / build_alwaystrue (vm.c:1896): the C
+               folds `otherwise` / `action_success` / `custom` into one
+               variant. An action_success_condition carries `action_reference`
+               (vm.c:1607) and must read the resolver's last action result, not
+               answer true: Rust's ActionSuccess is
+               `last_action_result == Some((action, true))`
+               (ability_ops.rs:641/662/719/766 publish it; compound/
+               conditional_on.rs:50-54 consumes it). Without this the
+               「これにより無効にした場合」 followup ran even when the
+               invalidate found no target (parity_wave1a C3/C4). */
+            const char *aref = get_str(c, "action_reference");
+            if (aref && *aref) {
+                /* The only referenced action in the corpus is
+                   invalidate_ability (2 nodes), which is what this latch
+                   records. */
+                r = (!strcmp(aref, "invalidate_ability") &&
+                     g->queue.last_action_result == 1) ? 1 : 0;
+            } else {
+                r = 1;
+            }
+            break;
+        }
         case RB_COND_ANY_OF:              r = eval_any_of(g, actor, c); break;
 case RB_COND_ALL_REVEALED: {
             /* Mirror condition.rs:653-693 evaluate_all_revealed_match_heart_color.
@@ -3055,17 +4824,17 @@ case RB_COND_ALL_REVEALED: {
             r = (matched >= thr) ? 1 : 0;
             break;
         }
-        /* Condition::Unsupported, Rust variant 20
-           (condition_decoder_gen.rs:1738 -> build_unsupported). It FAILS
-           CLOSED at both ends of the engine: condition.rs:495-497 returns
-           false before any other work, and condition.rs:559 catches it again
-           in the dispatch. The C vocabulary stopped at RB_COND_ALL_REVEALED
-           (19), so an unmapped variant used to land on the terminal
-           `default: r = 1` and leave the bonus permanently on.
-           RB_COND_UNSUPPORTED is spelled out as 20 because include/rabuka.h
-           is owned by another agent; the enumerator should be added there and
-           this line replaced with it. */
-        case 20: r = 0; break;
+        /* Condition::StageMembersShareHeartColour (Rust variant 20,
+           condition_decoder_gen.rs:2093). */
+        case RB_COND_STAGE_MEMBERS_SHARE:
+            r = eval_stage_members_share_heart_colour(g, actor, c);
+            break;
+        /* Condition::Unsupported (Rust variant 21). It FAILS CLOSED at both
+           ends of the engine: condition.rs:495-497 returns false before any
+           other work, and condition.rs:559 catches it again in the dispatch.
+           An unmapped variant must not land on a permissive default and leave
+           a bonus permanently on. */
+        case RB_COND_UNSUPPORTED: r = 0; break;
         /* Any other unmapped variant is an UNKNOWN shape, not a permissive
            one. Rust has no such state: an unrecognised condition_type decodes
            to Unsupported and is false. Returning true here is what made the
@@ -3154,11 +4923,33 @@ static int eval_condition_inner(const struct GameState *g, int actor, const Cond
     return eval_condition_inner_host(g, actor, -1, c);
 }
 
+/* A NORMAL entry point always starts with skip_phase_gate = false: a nested
+   evaluation started by an effect executed from inside a constant scan gets
+   its own ConditionContext in Rust, so it must not inherit the constant
+   path's flag. The recursion INSIDE one evaluation (eval_complex and friends)
+   calls eval_condition_inner_host directly and keeps the flag, exactly as
+   Rust's nested evaluate_condition calls share one ctx. */
 int rb_eval_condition(const struct GameState *g, int actor, const Condition *c) {
-    return eval_condition_inner(g, actor, c);
+    int saved = rb_cond_skip_phase_gate_depth;
+    rb_cond_skip_phase_gate_depth = 0;
+    int r = eval_condition_inner(g, actor, c);
+    rb_cond_skip_phase_gate_depth = saved;
+    return r;
 }
 int rb_eval_condition_for_host(const struct GameState *g, int actor, int host_cid, const Condition *c) {
-    return eval_condition_inner_host(g, actor, host_cid, c);
+    int saved = rb_cond_skip_phase_gate_depth;
+    rb_cond_skip_phase_gate_depth = 0;
+    int r = eval_condition_inner_host(g, actor, host_cid, c);
+    rb_cond_skip_phase_gate_depth = saved;
+    return r;
+}
+/* The same evaluation with ConditionContext::skip_phase_gate = true. Used only
+   by the constant-ability scans (see the depth counter above). */
+int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+    rb_cond_skip_phase_gate_depth++;
+    int r = eval_condition_inner_host(g, actor, host_cid, c);
+    rb_cond_skip_phase_gate_depth--;
+    return r;
 }
 
 /* ── ConditionContext::allows (condition.rs) ──
@@ -3247,11 +5038,15 @@ static int cond_check_original_heart_filter(const struct GameState *g, const Con
     if (!cond_card_is_member(&cc)) { rb_free_card(&cc); return 1; }
     int base = card_total_hearts(&cc);
     rb_free_card(&cc);
-    int cur = base;
-    for (int col = RB_HEART_RED; col <= RB_HEART_ALL; col++) {
-        int mod = rb_mods_get_heart((RbMods *)&g->mods, cid, col);
-        if (mod > 0) cur += mod;
-    }
+    /* comparison.rs:1077-1089: one sum over the STORED entries, then the
+       shared effective-stat clamp. Asking rb_mods_get_heart per colour folds
+       the Heart00 entry into every colour query, so a wildcard buff was added
+       once per query (Rust's own comment: 6 + 1 + 1 = 8 times). Negative
+       entries are part of the sum in Rust (no `> 0` guard). */
+    int mod_total = 0;
+    for (int col = 0; col < 8; col++)
+        mod_total += (int)g->mods.heart[cid][col].set + (int)g->mods.heart[cid][col].add;
+    int cur = rb_effective_stat((uint8_t)base, (int16_t)mod_total);
     return compare_counts_op(op, cur, base);
 }
 /* no_excess_heart_flag (state.rs:15-22). A TWO-VALUE per-turn flag read off the
@@ -3328,6 +5123,31 @@ int rb_check_heart_colors(const struct GameState *g, int actor, const Condition 
     for (int i = 0; i < nc; i++) if (cols[i] == RB_HEART_PINK) return 1;
     int pl = target_player_idx(actor, c);
     const RbPlayer *P = &g->p[pl];
+    /* 「…のうち合計5種類以上ある」: unit=types counts how many DISTINCT heart
+       colours are collectively present and compares to `count`
+       (card_count.rs:441-453 `count_distinct_heart_types` for the stage arm,
+       reached because :546-561 skips check_aggregate_total for stage+types).
+       The old body required EVERY named colour, so LL-bp5-001-L with 5 of 6
+       answered false. Kept only when a count is printed: the 「6種類すべて」
+       shapes carry no count and keep the all-required reading above. */
+    int types_thr = 0;
+    const char *unit = get_str(c, "unit");
+    if (unit && !strcmp(unit, "types") && get_i(c, "count", &types_thr)) {
+        int present = 0;
+        for (int i = 0; i < nc; i++) {
+            int found = 0;
+            for (int q = 0; q < RB_STAGE_SIZE && !found; q++) {
+                int cid = P->stage[q];
+                if (cid < 0) continue;
+                Card cc;
+                if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+                if (card_base_has_colour(&cc, cols[i])) found = 1;
+                rb_free_card(&cc);
+            }
+            if (found) present++;
+        }
+        return rb_compare_counts(get_str(c, "operator"), present, types_thr);
+    }
     for (int i = 0; i < nc; i++) {
         int found = 0;
         for (int q = 0; q < RB_STAGE_SIZE; q++) {
@@ -3407,6 +5227,19 @@ static int check_aggregate_total_at(const struct GameState *g, int actor, const 
                                             + rb_mods_get_heart((RbMods *)&g->mods, cid, cols[i]));
                 rb_free_card(&cc);
             }
+            if (getenv("RB_MOVE_DEBUG")) {
+                for (int q = 0; q < RB_STAGE_SIZE; q++) {
+                    int cid = P->stage[q];
+                    if (cid == RB_EMPTY_SLOT) continue;
+                    Card cc; int ok = rb_decode_card_by_index((uint32_t)cid, &cc);
+                    fprintf(stderr, "[AGG_WHY] q=%d cid=%d no=%s elig=%d dec=%d base=%d mod=%d col=%d ct=%s grp=%s\n",
+                            q, cid, ok ? rb_card_string(cc.card_no_idx) : "?", cond_card_eligible(cid, ct, grp), ok,
+                            ok ? card_base_count_of_colour(&cc, cols[0]) : -1,
+                            rb_mods_get_heart((RbMods *)&g->mods, cid, cols[0]), cols[0],
+                            ct ? ct : "-", grp ? grp : "-");
+                    if (ok) rb_free_card(&cc);
+                }
+            }
         } else if (loc && (!strcmp(loc, "live_card_zone") || !strcmp(loc, "live") ||
                            !strcmp(loc, "success_live_card_zone") || !strcmp(loc, "success_live_zone"))) {
             /* card.rs:507-535: sum NEED hearts over BOTH the live and the
@@ -3439,6 +5272,33 @@ static int check_aggregate_total_at(const struct GameState *g, int actor, const 
         } else {
             return -1;
         }
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[AGG_TOTAL] nc=%d total=%d op=%s thr=%d loc=%s ct=%s grp=%s\n",
+                    nc, total, op ? op : "-", thr, loc ? loc : "-", ct, grp ? grp : "-");
+        return compare_counts_op(op, total, thr);
+    }
+    /* location.rs:493-521 (Rust): location=deck AND a moved batch -> the HEART
+     * TOTAL of the cards just placed by the optional cost, compared with the
+     * condition's operator/count. PL!N-PR-037-PR ab#0 and PL!HS-PR-043-PR:
+     * 「これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上
+     * の場合」. The C carried the stage / live-zone arms of check_aggregate_total
+     * but not this deck arm, so the gate always read false (measured: the Rust
+     * twin promo_pr_abilities_test.rs:220-228 expects 3 blades, C gave 0).
+     * `those_cards` is the C relay for the resolver's selection.moved_cards. */
+    if (loc && (!strcmp(loc, "deck") || !strcmp(loc, "deck_bottom") ||
+                !strcmp(loc, "デッキ")) && g->n_those_cards > 0) {
+        int total = 0;
+        for (int i = 0; i < g->n_those_cards; i++) {
+            int cid = g->those_cards[i];
+            Card cc;
+            if (cid < 0 || !rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+            for (int h = 0; h < cc.num_base && h < cc.n_hearts; h++)
+                total += cc.heart_count[h];
+            rb_free_card(&cc);
+        }
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[HEART_TOTAL_MOVED] n=%d total=%d op=%s thr=%d\n",
+                    g->n_those_cards, total, op ? op : "-", thr);
         return compare_counts_op(op, total, thr);
     }
     /* card.rs:537-546: no heart_colors on the stage + a group list + members
@@ -3579,12 +5439,40 @@ static int check_card_property(const struct GameState *g, int actor, const Condi
     } else {
         n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
     }
-    /* card.rs:134-136 — an EMPTY check set returns TRUE on both trees. `zone_ids`
-       already drops RB_EMPTY_SLOT (condition.c:191), so `n == 0` is exactly
-       Rust's `check_cards.is_empty()` after its `filter(|&&id| id != -1)`. */
-    if (n == 0) return 1;
+    /* location.rs:62-68 -- an EMPTY check set satisfies a NEGATED clause
+       vacuously (「…がない」 is true when there is nothing to find) and can never
+       satisfy a positive one (「…がある」 is false). `zone_ids` already drops
+       RB_EMPTY_SLOT, so `n == 0` is exactly Rust's `check_cards.is_empty()` after
+       its `filter(|&&id| id != -1)`. The old unconditional `return 1` made every
+       positive card_property clause pass on an empty zone (parity_live_total2
+       001: the ドロー clause recovered a card from an EMPTY success zone). */
+    if (n == 0) return neg;
+    /* filter.rs:461-481 -- card_type, group and cost_limit are applied BEFORE
+       check_card_property (:388) in CardFilter::matches_with_mods. This
+       function used to test the property over the WHOLE zone, so a condition
+       carrying cost_limit (e.g. 「コスト15以上」 on the draw of
+       PL!N-bp5-005-R＋) fired for a cost-13 card too. cost_limit reads the
+       EFFECTIVE cost here: condition-context callers pass mods (Q304). */
+    const char *lct = get_str(c, "card_type");
+    const char *lgrp = get_str(c, "group");
+    const CondValue *lgv = find_val(c, "group_names");
+    if (lgv && lgv->tag == RB_TAG_ARRAY && lgv->arr_n > 0 && lgv->arr[0].tag == RB_TAG_STR)
+        lgrp = lgv->arr[0].s;
+    int lcl = 0, has_lcl = get_i(c, "cost_limit", &lcl);
+    const char *lcop = get_str(c, "cost_limit_operator");
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[CHK_PROP] prop=%s loc=%s pl=%d neg=%d n=%d first=%d ct=%s grp=%s cl=%d\n",
+                prop, loc, pl, neg, n, n > 0 ? ids[0] : -1,
+                lct ? lct : "-", lgrp ? lgrp : "-", has_lcl ? lcl : -1);
     for (int i = 0; i < n; i++) {
         Card cc; if (!rb_decode_card_by_index((uint32_t)ids[i], &cc)) continue;
+        if (lct && !card_matches_card_type_filter(ids[i], lct)) { rb_free_card(&cc); continue; }
+        if (lgrp && !rb_card_matches_group_str(ids[i], lgrp)) { rb_free_card(&cc); continue; }
+        if (has_lcl) {
+            int eff = rb_effective_stat((uint8_t)cond_card_printed_cost(g, ids[i]),
+                                        (int16_t)rb_mods_get_cost((RbMods *)&g->mods, ids[i]));
+            if (!compare_counts_op(lcop, eff, lcl)) { rb_free_card(&cc); continue; }
+        }
         /* card.rs:175-181 — a 「エールにより公開された」 blade-heart test uses the
            STRICT predicate (any blade count, not only 1/2), and only in the
            revealed_cards zone; everywhere else it is the ordinary predicate. */
@@ -3608,6 +5496,8 @@ static int check_card_property(const struct GameState *g, int actor, const Condi
                  && cond_check_original_heart_filter(g, c, ids[i])
                  && cond_heart_type_all_per_card(g, c, ids[i]);
         if (has && !other) has = 0;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[CHK_PROP_CARD] id=%d has=%d other=%d\n", ids[i], has, other);
         if (neg) {
             if (has) return 0;
         } else if (has) {
@@ -3810,25 +5700,171 @@ static int eval_multi_location(const struct GameState *g, int actor, int host_ci
     const char *op = get_str(c, "operator");
     int thr = 1; get_i(c, "count", &thr);
     int pl = target_player_idx(actor, c);
+    /* location.rs:1298-1309 -- 「AかB」 disjunction: with self_target and
+       any_location the activating card qualifies from EITHER named zone.
+       Without it the code assumed the 「AをBに」 move shape and checked only
+       locs[1], so PL!-pb2-038-L counted from exactly one of its two zones. */
+    {
+        int self_tgt = 0, any_loc = 0;
+        get_bool(c, "self_target", &self_tgt);
+        get_bool(c, "any_location", &any_loc);
+        if (self_tgt && any_loc && locs->arr_n == 2) {
+            int cid = g->activating_card >= 0 ? g->activating_card : host_cid;
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[MULTI_ANY] cid=%d act=%d host=%d locs=%u\n",
+                        cid, g->activating_card, host_cid, (unsigned)locs->arr_n);
+            for (uint32_t i = 0; i < locs->arr_n; i++) {
+                if (locs->arr[i].tag != RB_TAG_STR || !locs->arr[i].s) continue;
+                int ids[RB_MAX_ZONE];
+                int n = zone_ids(g, pl, locs->arr[i].s, ids, RB_MAX_ZONE);
+                for (int j = 0; j < n; j++)
+                    if (ids[j] == cid) return 1;
+            }
+            return 0;
+        }
+    }
     int combined[RB_MAX_ZONE]; int nc = 0;
     for (uint32_t i = 0; i < locs->arr_n; i++) {
         if (locs->arr[i].tag != RB_TAG_STR || !locs->arr[i].s) continue;
         int ids[RB_MAX_ZONE]; int n = zone_ids(g, pl, locs->arr[i].s, ids, RB_MAX_ZONE);
         for (int j = 0; j < n && nc < RB_MAX_ZONE; j++) combined[nc++] = ids[j];
     }
-    int matching = 0;
+    int matching_ids[RB_MAX_ZONE];
+    int nmatch = 0;
     for (int i = 0; i < nc; i++) {
         int cid = combined[i];
         if (ctype && !card_matches_card_type_filter(cid, ctype)) continue;
         if (group && !rb_card_matches_group_str(cid, group)) continue;
-        matching++;
+        if (nmatch < RB_MAX_ZONE) matching_ids[nmatch++] = cid;
+    }
+    int matching = nmatch;
+    /* location.rs:1330-1389 -- with a distinct marker the combined pool is
+       counted by DISTINCT KEY, not card count. The name-distinct arm is
+       max_distinct_names (util/predicates.rs:1171-1280): each card contributes
+       exactly one of its constituent names, so a duplicate print adds no unit.
+       The C helper is the port's name-unit counter (util.c:2309, the twin used
+       by effects/state.c for the same `distinct: card_name` key). Without this
+       a 5-distinct board plus a duplicate counted 6 and satisfied 「6人以上」
+       (parity_required_hearts c_five_plus_duplicate; Rust twin
+       distinct_stage_waitroom_members_required_hearts_test.rs:43-50 expects
+       no reduction). */
+    if (cond_distinct_is_set(c)) {
+        const CondValue *dv = find_val(c, "distinct");
+        const char *dtype = (dv && dv->tag == RB_TAG_STR && dv->s) ? dv->s : "card_name";
+        if (!strcmp(dtype, "card_name") || !strcmp(dtype, "true"))
+            matching = rb_count_distinct_member_name_units(matching_ids, nmatch);
     }
     return eval_operator(matching, op, thr);
 }
 
+/* Rust GameState::locate_card (core/game_state/abilities/mod.rs:708-748): the
+   first zone that physically holds the id, or -1 for "in no zone". The C had no
+   twin at all; the moved-card destination filter needs exactly this fact for
+   Rust's fixture-world fallback (movement.rs:604-615: an unlocatable id with an
+   empty turn log is seeded, not placed, and passes). */
+static int card_located_any_zone(const struct GameState *g, int cid) {
+    if (!g || cid < 0) return -1;
+    for (int pl = 0; pl < 2; pl++) {
+        const RbPlayer *P = &g->p[pl];
+        for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] == cid) return 1;
+        for (int i = 0; i < P->hand.n; i++) if (P->hand.cards[i] == cid) return 1;
+        for (int i = 0; i < P->discard.n; i++) if (P->discard.cards[i] == cid) return 1;
+        for (int i = 0; i < P->live.n; i++) if (P->live.cards[i] == cid) return 1;
+        for (int i = 0; i < P->success.n; i++) if (P->success.cards[i] == cid) return 1;
+        for (int i = 0; i < P->energy.n; i++) if (P->energy.cards[i] == cid) return 1;
+        for (int i = 0; i < P->deck.n; i++) if (P->deck.cards[i] == cid) return 1;
+        for (int i = 0; i < P->energy_deck.n; i++) if (P->energy_deck.cards[i] == cid) return 1;
+        for (int a = 0; a < RB_STAGE_SIZE; a++)
+            for (int i = 0; i < P->under_cards[a].n; i++)
+                if (P->under_cards[a].cards[i] == cid) return 1;
+    }
+    return 0;
+}
+
+/* Rust movement.rs:604-670 zone_match for one moved card: the TYPED movement
+   fact first (its recorded destination), then the card's current zone, with
+   the Discard arm's fixture-world fallback (an unlocatable id and an empty turn
+   log means seeding, modifiers.rs:2029-2033 / movement.rs:611-614). The C used
+   the physical destination zone ALONE, for the target player only. */
+static int moved_dest_zone_match(const struct GameState *g, int cid,
+                                 RbZoneId destination, int is_new_movement) {
+    if (cid < 0) return is_new_movement;   /* movement.rs:549-551 anonymous energy */
+    /* The TYPED movement fact is consulted only for the preceding-moved shape
+       (Rust movement.rs:596-603: `typed_dest` is Some only when
+       !is_new_movement). A new-format source+destination watcher must find the
+       card in the destination ZONE -- a batch event alone is not enough, which
+       is exactly what parity_rules_conditions2 B5n and live_card_zone_movement
+       assert. */
+    if (!is_new_movement) {
+        for (int j = 0; j < g->n_batch_movements; j++) {
+            const RbBatchMovement *m = &g->batch_movements[j];
+            if (m->moved_card_id == cid &&
+                rb_zone_equivalent((RbZoneId)m->dest_zone, destination))
+                return 1;
+        }
+    }
+    switch (destination) {
+        case RB_ZONEID_DISCARD:
+        case RB_ZONEID_WAITROOM: {
+            for (int pl = 0; pl < 2; pl++)
+                for (int i = 0; i < g->p[pl].discard.n; i++)
+                    if (g->p[pl].discard.cards[i] == cid) return 1;
+            return !is_new_movement && card_located_any_zone(g, cid) == 0 &&
+                   g->n_batch_movements == 0;
+        }
+        case RB_ZONEID_STAGE:
+            for (int pl = 0; pl < 2; pl++)
+                for (int i = 0; i < RB_STAGE_SIZE; i++)
+                    if (g->p[pl].stage[i] == cid) return 1;
+            return 0;
+        case RB_ZONEID_HAND:
+            for (int pl = 0; pl < 2; pl++)
+                for (int i = 0; i < g->p[pl].hand.n; i++)
+                    if (g->p[pl].hand.cards[i] == cid) return 1;
+            return 0;
+        case RB_ZONEID_ENERGY:
+        case RB_ZONEID_ENERGY_ZONE:
+            for (int pl = 0; pl < 2; pl++)
+                for (int i = 0; i < g->p[pl].energy.n; i++)
+                    if (g->p[pl].energy.cards[i] == cid) return 1;
+            return 0;
+        case RB_ZONEID_DECK:
+        case RB_ZONEID_DECK_TOP:
+        case RB_ZONEID_DECK_BOTTOM:
+            for (int pl = 0; pl < 2; pl++)
+                for (int i = 0; i < g->p[pl].deck.n; i++)
+                    if (g->p[pl].deck.cards[i] == cid) return 1;
+            return 0;
+        case RB_ZONEID_LIVE_CARD_ZONE:
+            for (int pl = 0; pl < 2; pl++)
+                for (int i = 0; i < g->p[pl].live.n; i++)
+                    if (g->p[pl].live.cards[i] == cid) return 1;
+            return 0;
+        case RB_ZONEID_SUCCESS_LIVE_ZONE:
+            for (int pl = 0; pl < 2; pl++)
+                for (int i = 0; i < g->p[pl].success.n; i++)
+                    if (g->p[pl].success.cards[i] == cid) return 1;
+            return 0;
+        case RB_ZONEID_ENERGY_DECK:
+            for (int pl = 0; pl < 2; pl++)
+                for (int i = 0; i < g->p[pl].energy_deck.n; i++)
+                    if (g->p[pl].energy_deck.cards[i] == cid) return 1;
+            return 0;
+        case RB_ZONEID_UNDER_MEMBER:
+            for (int pl = 0; pl < 2; pl++)
+                for (int a = 0; a < RB_STAGE_SIZE; a++)
+                    for (int i = 0; i < g->p[pl].under_cards[a].n; i++)
+                        if (g->p[pl].under_cards[a].cards[i] == cid) return 1;
+            return 0;
+        default:
+            return 0;
+    }
+}
+
 /* resolve_moved_cards_source: mirror card.rs:resolve_moved_cards_source.
    Resolves the set of card IDs that satisfy a moved-card condition (preceding_moved or zone transition). */
-static int resolve_moved_cards_source(const struct GameState *g, int actor, const Condition *c,
+static int resolve_moved_cards_source(const struct GameState *g, int actor, int host_cid,
+                                       const Condition *c,
                                        int *out_ids, int max, int *out_n) {
     const char *src = get_str(c, "source");
     const char *dst = get_str(c, "destination");
@@ -3844,18 +5880,52 @@ static int resolve_moved_cards_source(const struct GameState *g, int actor, cons
         n = g->n_those_cards;
         for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->those_cards[i];
     } else if (src && (!strcmp(src, "preceding_moved") || !strcmp(src, "previous_moved_cards"))) {
-        n = g->n_recently_moved;
-        for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->recently_moved[i];
+        /* Prefer the current entry's trigger snapshot (the moved set the
+           entry was queued WITH), exactly as get_group_card_count's moved
+           arm does below: the global recently_moved is cleared by the
+           drain after the causing ability resolves, so a queued watcher
+           evaluating its condition at execution time would read 0. */
+        int ec = 0;
+        const int *ev = rb_entry_trigger_moved_cards(g, &ec);
+        fprintf(stderr, "[PRE_MOVED_SRC] cur=%d ec=%d recently=%d those=%d res=%d\n",
+                g->queue.cur, ec, g->n_recently_moved, g->n_those_cards, g->n_resolution_moved);
+        if (g->n_resolution_moved > 0) {
+            /* movement.rs:149-184 -- the Selection relay comes FIRST: the cards
+               THIS resolution moved. Without it a debut that played its own
+               card counted that placement (q242e read 20 for 19 members). */
+            n = g->n_resolution_moved;
+            for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->resolution_moved[i];
+        } else if (ev && ec > 0) {
+            n = ec;
+            for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = ev[i];
+        } else {
+            n = g->n_recently_moved;
+            for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->recently_moved[i];
+        }
     } else if (dst && *dst) {
+        /* movement.rs:149-184 MovedPoolEvidence order: the selection relay
+           first, then the entry's enqueue snapshot, then the live global
+           batch. The snapshot arm was missing here, so a watcher whose
+           causing ability had already drained read an empty global set
+           (measured: recover_live m, [MOVED_COUNT] moved_n=0). */
         int trigger_ids[RB_MAX_RECENTLY_MOVED];
-        int trigger_n = g->n_recently_moved;
+        int trigger_n = 0;
         if (g->n_those_cards > 0) {
             trigger_n = g->n_those_cards;
             for (int i = 0; i < trigger_n && i < RB_MAX_RECENTLY_MOVED; i++)
                 trigger_ids[i] = g->those_cards[i];
         } else {
-            for (int i = 0; i < trigger_n && i < RB_MAX_RECENTLY_MOVED; i++)
-                trigger_ids[i] = g->recently_moved[i];
+            int ec = 0;
+            const int *ev = rb_entry_trigger_moved_cards(g, &ec);
+            if (ev && ec > 0) {
+                trigger_n = ec;
+                for (int i = 0; i < trigger_n && i < RB_MAX_RECENTLY_MOVED; i++)
+                    trigger_ids[i] = ev[i];
+            } else {
+                trigger_n = g->n_recently_moved;
+                for (int i = 0; i < trigger_n && i < RB_MAX_RECENTLY_MOVED; i++)
+                    trigger_ids[i] = g->recently_moved[i];
+            }
         }
         int target_pl = pl;
         RbZoneId destination = rb_zone_id_from_str(dst);
@@ -3882,6 +5952,31 @@ static int resolve_moved_cards_source(const struct GameState *g, int actor, cons
     } else {
         n = g->n_recently_moved;
         for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->recently_moved[i];
+    }
+    /* movement.rs:416-431 restrict_self_target -- when the clause says
+       「このメンバー」, the moved set is narrowed to the ACTIVATING card: if it
+       is in the set, exactly it; otherwise EMPTY. Applies to every source
+       format. Without it a watcher fired for ANY member moving
+       (parity_jidou test_other_member_stage_to_waitroom_does_not_trigger_self_
+       live_recovery: kasumi recovered a live when another member was baton-
+       touched). Rust's activating_card_id is the resolver's session value; the
+       C's equivalent identity is g->activating_card, else the current queue
+       entry's card, else the host the condition is evaluated for. */
+    {
+        int st = 0;
+        get_bool(c, "self_target", &st);
+        if (st) {
+            int act = g->activating_card;
+            if (act < 0 && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                act = g->queue.entries[g->queue.cur].card_id;
+            if (act < 0) act = host_cid;
+            int w = 0;
+            for (int i = 0; i < n; i++)
+                if (ids[i] == act) ids[w++] = ids[i];
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[RESTRICT_SELF] act=%d moved=%d kept=%d\n", act, n, w);
+            n = w;
+        }
     }
     /* apply filters */
     int filtered = 0;
@@ -3919,6 +6014,17 @@ static int resolve_moved_cards_source(const struct GameState *g, int actor, cons
     int mneg = 0; get_bool(c, "negation", &mneg);
     for (int i = 0; i < n && filtered < max; i++) {
         int cid = ids[i];
+        /* movement.rs:549-551: the anonymous energy pseudo-card passes only a
+           new-format zone change on energy, and skips every id-dependent
+           filter (there is no real card to decode or locate). */
+        if (cid < 0) {
+            const char *rt = get_str(c, "resource_type");
+            int is_new_movement = !(src && (!strcmp(src, "preceding_moved") ||
+                                            !strcmp(src, "previous_moved_cards")));
+            if (is_new_movement && rt && !strcmp(rt, "energy"))
+                out_ids[filtered++] = cid;
+            continue;
+        }
         if (ctype && !card_matches_card_type_filter(cid, ctype)) continue;
         if (group && !rb_card_matches_group_str(cid, group)) continue;
         if (mprop && !strcmp(mprop, "has_blade_heart")) {
@@ -3929,12 +6035,20 @@ static int resolve_moved_cards_source(const struct GameState *g, int actor, cons
             if ((mneg && has_bh) || (!mneg && !has_bh)) continue;
         }
         if (dst && *dst) {
-            int destination_ids[RB_MAX_ZONE];
-            int destination_n = zone_ids(g, pl, dst, destination_ids, RB_MAX_ZONE);
-            int in_destination = 0;
-            for (int i = 0; i < destination_n; i++)
-                if (destination_ids[i] == cid) { in_destination = 1; break; }
-            if (!in_destination) continue;
+            /* Rust movement.rs:596-725 (moved_card_passes): the typed movement
+               fact first, then the card's current zone, then the Discard arm's
+               fixture-world fallback. `is_new_movement` is Rust's
+               !is_moved_source(source) (movement.rs:214). */
+            int is_new_movement = !(src && (!strcmp(src, "preceding_moved") ||
+                                            !strcmp(src, "previous_moved_cards")));
+            int dest_match = moved_dest_zone_match(g, cid, rb_zone_id_from_str(dst),
+                                                   is_new_movement);
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[MOVED_FILT] cid=%d dst=%s new=%d dest_match=%d "
+                        "located=%d n_batch=%d\n", cid, dst, is_new_movement,
+                        dest_match, card_located_any_zone(g, cid), g->n_batch_movements);
+            if (!dest_match)
+                continue;
         }
         out_ids[filtered++] = cid;
     }
@@ -4023,7 +6137,7 @@ static int count_group_cards_in_cards(const int *cards, int n, const char *group
 }
 
 /* ── count_for_player_target: count by comparison type ── */
-static int count_for_player_target(const GameState *g, int actor, int pl, const char *location, const char *comparison_type) {
+static int count_for_player_target(const GameState *g, int actor, int pl, const char *location, const char *comparison_type, const Condition *c) {
     const RbPlayer *P = &g->p[pl];
     if (comparison_type && !strcmp(comparison_type, "score")) {
         int total = 0;
@@ -4068,6 +6182,23 @@ static int count_for_player_target(const GameState *g, int actor, int pl, const 
         return total;
     }
     if (comparison_type && !strcmp(comparison_type, "energy")) return P->energy.n;
+    /* card_count.rs resolve_zone_card_count passes the condition's cost_limit /
+       cost_limit_operator into matching_card_ids (card_count.rs:58-71), so each
+       candidate card is filtered by cost.or(score) before counting
+       (util.rs:1095-1116). The C counted the whole zone, so a score-3 live
+       satisfied 「スコア2以下のライブカードがある場合」 (measured F7). */
+    if (c) {
+        int cl = 0;
+        if (get_i(c, "cost_limit", &cl)) {
+            const char *cop = get_str(c, "cost_limit_operator");
+            int ids[RB_MAX_ZONE];
+            int n = zone_ids(g, pl, location, ids, RB_MAX_ZONE);
+            int cnt = 0;
+            for (int i = 0; i < n; i++)
+                if (rb_card_matches_cost_limit(ids[i], cl, cop)) cnt++;
+            return cnt;
+        }
+    }
     return zone_len_impl(g, pl, location);
 }
 
@@ -4110,7 +6241,7 @@ static int get_count_for_target(const GameState *g, int actor, const Condition *
     if (rt && !strcmp(rt, "energy")) return g->p[pl].energy.n;
     const char *loc = get_str(c, "location");
     const char *ct = get_str(c, "comparison_type");
-    return count_for_player_target(g, actor, pl, loc, ct);
+    return count_for_player_target(g, actor, pl, loc, ct, c);
 }
 
 /* ── get_count_for_condition: main count dispatcher ──
@@ -4160,13 +6291,33 @@ static int get_count_for_condition(const GameState *g, int actor, const Conditio
     const char *ct = get_str(c, "comparison_type");
     const char *rt = get_str(c, "resource_type");
     if (ct && !strcmp(ct, "score")) {
-        /* card.rs:3979-3988 — the moved-source arm is a MINIMUM over the matching
-           moved cards. NOT WIRED: routing these 2 corpus nodes (cards 828-829,
-           PL!S-bp3-008-R) through it flips a live activation in
-           tests/test_parity_recover_live.c, and this file has TWO readers of
-           "the cards just moved" (recently_moved vs the queue entry's
-           moved_cards) with no single one that satisfies both the positive and
-           the negative clause. Left to the owner of the moved-cards reader. */
+        /* card.rs:3979-3988 -> card_count.rs:1352-1389
+           count_for_preceding_moved_score: 「それがスコアN以上の『X』のライブカード
+           の場合」 counts what the PRECEDING step moved/selected, and the count is
+           the MINIMUM score over the matching cards (0 when none matched, so the
+           comparison fails rather than passing empty). This was left unported,
+           so PL!S-bp3-008-R's second half never activated energy
+           (parity_recover_live b: energy stayed at 2). The pool precedence is
+           resolve_moved_cards_source's own (movement.rs:138-184). */
+        const char *msrc = get_str(c, "source");
+        if (msrc && (!strcmp(msrc, "preceding_moved") || !strcmp(msrc, "previous_moved_cards"))) {
+            int moved[RB_MAX_ZONE]; int n_moved_pool = 0;
+            resolve_moved_cards_source(g, actor, -1, c, moved, RB_MAX_ZONE, &n_moved_pool);
+            int matched_min = -1;
+            for (int i = 0; i < n_moved_pool; i++) {
+                int cid = moved[i];
+                if (cid < 0) continue;
+                if (!cond_matches_groups_and_type(g, c, cid)) continue;
+                Card cc;
+                if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+                int sc = (int)cc.score;
+                rb_free_card(&cc);
+                if (matched_min < 0 || sc < matched_min) matched_min = sc;
+            }
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[SCORE_PRE_MOVED] pool_n=%d min=%d\n", n_moved_pool, matched_min);
+            return matched_min < 0 ? 0 : matched_min;
+        }
         return get_count_for_target(g, actor, c, target);
     }
     if (ct && !strcmp(ct, "cost")) {
@@ -4182,6 +6333,20 @@ static int get_count_for_condition(const GameState *g, int actor, const Conditio
                 int cid = g->revealed_cards[i];
                 if (cardtype && *cardtype && !card_matches_card_type_filter(cid, cardtype)) continue;
                 keep[nk++] = cid;
+            }
+            /* card.rs:4002-4014 -- when a preceding move_cards consumed the
+               reveal (小鈴 pattern: branch 1 moves the card out of
+               revealed_cards, branch 4 checks the SAME card's cost), the
+               revealed pool is empty and Rust falls back to `self.moved_cards`
+               (the resolver-owned per-resolution list, C: resolution_moved).
+               Without it the second clause compared 0 against the chosen
+               number and fired for every card. */
+            if (nk == 0 && loc && !strcmp(loc, "revealed_cards")) {
+                for (int i = 0; i < g->n_resolution_moved && nk < RB_MAX_ZONE; i++) {
+                    int cid = g->resolution_moved[i];
+                    if (cardtype && *cardtype && !card_matches_card_type_filter(cid, cardtype)) continue;
+                    keep[nk++] = cid;
+                }
             }
             return cond_total_effective_cost(g, keep, nk);
         }
@@ -4262,7 +6427,37 @@ static int get_count_for_condition(const GameState *g, int actor, const Conditio
     if (loc) {
         int pl = target_player_idx(actor, c);
         if (target && !strcmp(target, "opponent")) pl = actor ^ 1;
-        return zone_len_impl(g, pl, loc);
+        /* card_count.rs:1651-1679 -- a comparison condition that names
+           `characters` against a location counts the MATCHING cards, not the
+           raw zone length, and prefers the cards the preceding effect moved
+           ("これにより「桜内梨子」か「渡辺曜」を手札に加えた場合"). Without
+           this, any non-empty hand satisfied count>=1 and PL!S-bp7-001-R
+           granted +2 blade for a recovered 高坂穂乃果. */
+        const CondValue *chars = find_val(c, "characters");
+        if (chars && chars->tag == RB_TAG_ARRAY && chars->arr_n > 0) {
+            const char *names[16]; int n_names = 0;
+            for (uint32_t k = 0; k < chars->arr_n && n_names < 16; k++)
+                if (chars->arr[k].tag == RB_TAG_STR && chars->arr[k].s)
+                    names[n_names++] = chars->arr[k].s;
+            int ids[RB_MAX_ZONE]; int n = 0;
+            if (g->n_resolution_moved > 0) {
+                for (int i = 0; i < g->n_resolution_moved && i < RB_MAX_ZONE; i++)
+                    ids[n++] = g->resolution_moved[i];
+            } else {
+                n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+            }
+            int matching = 0;
+            for (int i = 0; i < n; i++)
+                if (rb_card_matches_characters(ids[i], names, n_names)) matching++;
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[CHAR_COUNT] loc='%s' nmoved=%d n=%d matching=%d names0='%s'\n",
+                        loc, g->n_resolution_moved, n, matching, n_names ? names[0] : "-");
+            return matching;
+        }
+        /* Through count_for_player_target so the condition's cost_limit is
+           applied (card_count.rs:58-71) -- this branch used to return the raw
+           zone length, which made F7's score-3 live satisfy score<=2. */
+        return count_for_player_target(g, actor, pl, loc, NULL, c);
     }
     /* card.rs:4156-4170 — with no location, a non-empty revealed set is the
        FALLBACK source and its effective costs are the count. 597 corpus nodes
@@ -4429,26 +6624,98 @@ static int card_total_hearts(const Card *cc) {
 static int count_surplus_heart(const struct GameState *g, int actor, const Condition *c, const char *target) {
     int pl = target_player_idx(actor, c);
     if (target && !strcmp(target, "opponent")) pl = actor ^ 1;
+    /* card_count.rs:1788-1834, IN ORDER:
+         1. delta=true reads the count LOST by the preceding action,
+         2. after live clearance the stored snapshot count is preferred over a
+            runtime recalculation (it includes yell ALL hearts filling gaps),
+         3. only then the fallback loop below.
+       The C had only (3), so a surplus-gated ability never fired even when the
+       live-clearance snapshot said the surplus was there
+       (parity_search_reorder rt/surplus1_*: no look prompt at all). */
+    if (cond_truthy_field(c, "delta"))
+        return g->last_surplus_loss_count[pl];
+    /* card_count.rs:1826-1842 -- when the clause names heart_colors (Q174:
+       La Bella Patria's 「heart04が1個以上余っている…」), the count is the
+       PER-COLOUR surplus from the performance snapshot, not the scalar total.
+       ALL hearts are consumed filling deficits and do not contribute to a
+       coloured surplus, so the scalar is a different quantity. */
+    const CondValue *hc = find_val(c, "heart_colors");
+    int n_hc = (hc && hc->tag == RB_TAG_ARRAY) ? (int)hc->arr_n : 0;
+    if (g->live_surplus_ready_this_turn) {
+        if (n_hc > 0) {
+            for (int si = 0; si < g->n_snapshots; si++) {
+                if (g->snapshots[si].player != pl) continue;
+                int total = 0;
+                for (int k = 0; k < n_hc; k++) {
+                    if (hc->arr[k].tag != RB_TAG_STR || !hc->arr[k].s) continue;
+                    int col = rb_parse_heart_color(hc->arr[k].s);
+                    if (col >= 0 && col < 8) total += g->snapshots[si].surplus_per_color[col];
+                }
+                return total;
+            }
+        }
+        int snap = (pl == 0) ? g->self_live_surplus_count
+                             : g->opponent_live_surplus_count;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[SURPLUS] pl=%d snapshot=%d (ready)\n", pl, snap);
+        return snap;
+    }
     const RbPlayer *P = &g->p[pl];
+    /* card_count.rs:1861-1895 -- the fallback supports colour-specific surplus
+       too: per colour, max(0, member base hearts - live/success need hearts). */
+    if (n_hc > 0) {
+        int total = 0;
+        for (int k = 0; k < n_hc; k++) {
+            if (hc->arr[k].tag != RB_TAG_STR || !hc->arr[k].s) continue;
+            int col = rb_parse_heart_color(hc->arr[k].s);
+            int member = 0, needed = 0;
+            for (int i = 0; i < RB_STAGE_SIZE; i++) {
+                int cid = P->stage[i];
+                if (cid == RB_EMPTY_SLOT) continue;
+                Card cc;
+                if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+                for (int h = 0; h < cc.num_base && h < cc.n_hearts; h++)
+                    if ((int)cc.heart_color[h] == col) member += cc.heart_count[h];
+                rb_free_card(&cc);
+            }
+            int zones_n[2] = { P->live.n, P->success.n };
+            const int *zones_c[2] = { P->live.cards, P->success.cards };
+            for (int z = 0; z < 2; z++) {
+                for (int i = 0; i < zones_n[z]; i++) {
+                    Card cc;
+                    if (!rb_decode_card_by_index((uint32_t)zones_c[z][i], &cc)) continue;
+                    int from = cc.num_base + cc.num_blade;
+                    for (int h = from; h < from + cc.num_need && h < cc.n_hearts; h++)
+                        if ((int)cc.heart_color[h] == col) needed += cc.heart_count[h];
+                    rb_free_card(&cc);
+                }
+            }
+            total += (member > needed) ? (member - needed) : 0;
+        }
+        return total;
+    }
     int member = 0, need = 0;
     for (int i = 0; i < RB_STAGE_SIZE; i++) {
         int cid = P->stage[i];
         if (cid == RB_EMPTY_SLOT) continue;
         Card cc; if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
-        for (int h = 0; h < cc.n_hearts; h++) member += cc.heart_count[h];
+        member += card_total_hearts(&cc);
         rb_free_card(&cc);
     }
     for (int i = 0; i < P->live.n; i++) {
         Card cc; if (!rb_decode_card_by_index((uint32_t)P->live.cards[i], &cc)) continue;
-        for (int h = 0; h < cc.n_hearts; h++) need += cc.heart_count[h];
+        need += card_total_hearts(&cc);
         rb_free_card(&cc);
     }
     for (int i = 0; i < P->success.n; i++) {
         Card cc; if (!rb_decode_card_by_index((uint32_t)P->success.cards[i], &cc)) continue;
-        for (int h = 0; h < cc.n_hearts; h++) need += cc.heart_count[h];
+        need += card_total_hearts(&cc);
         rb_free_card(&cc);
     }
     int diff = member - need;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[SURPLUS] pl=%d member=%d need=%d diff=%d\n",
+                pl, member, need, diff);
     return diff < 0 ? 0 : diff;
 }
 

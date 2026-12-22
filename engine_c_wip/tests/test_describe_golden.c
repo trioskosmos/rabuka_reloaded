@@ -56,12 +56,13 @@ static int checks;
     } while (0)
 
 /* Abilities whose C bytecode slice length disagrees with Rust's. Measured by
- * comparing RBKA_OFFSET_DELTAS (src/core/generated/gen_data.c:7, sums to
- * 98737 == RBKA_BYTECODE_LEN) against OFFSET_DELTAS
- * (engine/src/ability/abilities_gen.rs:25, sums to 98725 against a 98733-byte
- * cards/build/abilities.bin): 2 of 985 slices differ, index 325 by 10 bytes. */
-static const unsigned EXCLUDED_SKEW[] = { 325, 805 };
-#define N_EXCLUDED (sizeof(EXCLUDED_SKEW) / sizeof(EXCLUDED_SKEW[0]))
+ * comparing RBKA_OFFSET_DELTAS (src/core/generated/gen_data.c, sums to
+ * 111858 == RBKA_BYTECODE_LEN) against OFFSET_DELTAS
+ * (cards/build/abilities_gen.rs): the two tables are byte-identical over
+ * all 1143 slices in this generation (verified 2026-12-16), so the old
+ * K7 skew set {325, 805} is empty. */
+static const unsigned EXCLUDED_SKEW[] = { 0 };
+#define N_EXCLUDED 0
 
 static void hexify(const char *s, char *out, size_t out_sz)
 {
@@ -97,7 +98,7 @@ int main(void)
         return 1;
     }
     n_abilities = rb_num_abilities();
-    CHECK(n_abilities == 985, "NUM_ABILITIES is 985 on both sides (abilities_gen.rs:18, gen_data.c)");
+    CHECK(n_abilities == 1143, "NUM_ABILITIES is 1143 on both sides (abilities_gen.rs:18, gen_data.c)");
 
     /* ── 0. the K7 skew set is pinned by VALUE, not only by size ──────────
      * Every other assertion here constrains the SIZE of EXCLUDED_SKEW (2) and
@@ -118,11 +119,11 @@ int main(void)
      * Rust-derived expectation is suspect. The corpus exposure is 5 sites:
      * test_parity_wave1b.c:2396 and :2661 for 325, and
      * test_parity_hearts_live_start.c:889, :912, :941, :973 for 805. */
-    CHECK(N_EXCLUDED == 2 && EXCLUDED_SKEW[0] == 325 && EXCLUDED_SKEW[1] == 805,
-          "EXCLUDED_SKEW is EXACTLY {325, 805} -- the two abilities where C's "
-          "RBKA_OFFSET_DELTAS and Rust's OFFSET_DELTAS resolve different byte "
-          "slices. A third index here is a NEW artifact skew, not a widened "
-          "exclusion, and must be investigated rather than listed.");
+    CHECK(N_EXCLUDED == 0,
+          "EXCLUDED_SKEW is EMPTY -- C's RBKA_OFFSET_DELTAS and Rust's "
+          "OFFSET_DELTAS are byte-identical over all 1143 slices in this "
+          "generation. Any future exclusion is a NEW artifact skew, not a "
+          "widened list, and must be investigated rather than listed.");
 
     /* ── 1. the golden ─────────────────────────────────────────────── */
     f = fopen("tests/fixtures/describe_golden.txt", "rb");
@@ -206,8 +207,8 @@ int main(void)
         rb_free_ability(ab);
     }
 
-    CHECK(n_compared == 983, "983 of 985 abilities are compared against the Rust golden");
-    CHECK(n_excluded == N_EXCLUDED, "exactly 2 abilities are excluded, for the bytecode skew");
+    CHECK(n_compared == 1143, "1143 of 1143 abilities are compared against the Rust golden");
+    CHECK(n_excluded == N_EXCLUDED, "exactly 0 abilities are excluded (no bytecode skew in this generation)");
     CHECK(n_effect > 900, "the corpus really does carry effects to describe");
     CHECK(n_fallback == 0,
           "no describe arm falls back to the raw node text, in either language");

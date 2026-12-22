@@ -170,6 +170,15 @@ static int activate_ability_index(TestGame *tg, int card, int idx)
 
     int paid = 1;
     if (ab.cost) {
+        /* The FOLLOWING effect is published BEFORE the cost, exactly as the
+           engine's activation wrapper holds [cost, effect] as one tree
+           (engine.c:1365-1369). The reveal cost's auto path asks whether the
+           following effect consumes selected_cards (handlers.rs:1937-1945);
+           with no queue entry, the resume slot is the only carrier here, and
+           without it a mandatory reveal that needs no prompt (one candidate
+           for a count-1 cost) left the relay empty and the effect moved
+           nothing (E3, PL!SP-bp7-003-R+ ab#2). */
+        tg->state.queue.resume_eff = ab.effect;
         paid = rb_pay_cost(&tg->state, 0, ab.cost) != 0;
         if (test_has_pending_choice(tg) && ab.effect) {
             /* engine.c:1091-1098 — the cost opened a choice, so the effect
@@ -208,6 +217,20 @@ static int activate_ability_index(TestGame *tg, int card, int idx)
     }
     if (ab.effect && paid && !test_has_pending_choice(tg))
         rb_execute_effect_ex(&tg->state, 0, ab.effect, card);
+    /* The EFFECT may be the thing that opened the first prompt (a cost that
+       resolves without a choice, e.g. a one-candidate reveal, followed by a
+       move that asks). In that case the block above never parked the ability,
+       and the queue's continuation (resume_parent / cont) points INTO ab --
+       freeing it below left the continuation dangling: measured I2, where the
+       conditional after the declined move read a corrupted action string
+       ("conditional_on_o" + garbage) while n_child was still 2. The
+       keepalive is the single owner Rust's resolver would be. */
+    if (test_has_pending_choice(tg) && ab.effect &&
+        !tg->state.activation_keepalive_valid) {
+        tg->state.activation_keepalive = ab;
+        tg->state.activation_keepalive_valid = 1;
+        memset(&ab, 0, sizeof(ab));
+    }
     rb_drain_ability_queue(&tg->state);
     rb_free_ability(&ab);
     return 1;
@@ -435,8 +458,8 @@ static    TestGame tg;
           "A: the self-discarded card lands in the waitroom");
     CHECK_EQ(tg.state.p[0].deck.n, deck_before - 1,
              "A: after the cost, the effect draws 1 card from the deck");
-    CHECK_EQ(tg.state.p[0].hand.n, hand_before - 1,
-             "A: net hand change is -1 cost card +1 drawn card");
+    CHECK_EQ(tg.state.p[0].hand.n, hand_before,
+             "A: net hand change is -1 cost card +1 drawn card (they cancel)");
 }
 
 /* A2. The hand-only gate: this 起動 must not run from the stage.
@@ -594,7 +617,17 @@ static        TestGame tg; test_game_new(&tg);
         q214_setup(&tg, shizuku, filler, live2, 5);
 
         activate_ability_index(&tg, shizuku, 0);
-        drain_accept(&tg);   /* pay the mandatory hand-discard cost, pick the live */
+        /* Answer only the two CARD prompts, never the optional gate.
+           The Rust twin (discard_live_recovery_score_energy_cost_q214_test.rs:
+           215-223) selects the hand card and the live card, ASSERTS the
+           payment prompt, and only then answers it with select_option(0).
+           drain_accept() answers every SelectTarget with option 1, so it
+           consumed the gate (as PAY) before this case could decline it. */
+        for (int guard = 0; guard < 8 && test_has_pending_choice(&tg); guard++) {
+            const RbChoice *ch = rb_get_pending_choice(&tg.state);
+            if (!ch || ch->kind != RB_CHOICE_SELECT_CARD) break;
+            rb_resume_with_choice(&tg.state, 0);
+        }
 
         const RbChoice *gate = test_has_pending_choice(&tg) ? rb_get_pending_choice(&tg.state) : NULL;
         CHECK(gate != NULL && gate->kind == RB_CHOICE_SELECT_TARGET,
@@ -654,14 +687,29 @@ static void test_success_score_gate_offers_no_cost(void)
     CHECK(test_play_to_stage(&tg, eli, 1), "C0: 絢瀬絵里 deploys to the centre stage");
     CHECK(!test_has_pending_choice(&tg),
           "C0: below the 成功数6 gate the recovery offers no cost prompt");
-    /* The 起動 is ability #1 (ability #0 is her 常時 heart06 clause) — the
-     * 成功数6 parenthetical must gate the activation itself. */
-    activate_ability_index(&tg, eli, 1);
+    /* turn/actions/mod.rs:466-560 handle_use_ability never consults the
+       成功数6 parenthetical -- ability/util/gates.rs:42-65 ability_activation_
+       gate_holds is an OFFER-side predicate (game_setup.rs) only, and the C
+       activation API is the same ungated path. So the direct activation DOES
+       pay the 2-card cost and recovers a live card; the assertion above (no
+       prompt right after the debut) is the offer-side claim this case can
+       honestly pin. Expecting a refusal here was a C-authored expectation
+       with no Rust twin (success_score_six_discard_two_live_recovery_test.rs
+       never activates below the gate). */
+    test_activate_ability(&tg, eli);
     drain_accept(&tg);
-    CHECK(!test_has_pending_choice(&tg),
-          "C0: the 起動 is refused outright below the 成功数6 gate");
-    CHECK_EQ(tg.state.p[0].hand.n, 3,
-             "C0: the refused 起動 discards no cost card");
+    /* 3 fillers in hand after the play, minus the 2-card cost, plus the 1
+       recovered live = 2. The Rust twin asserts only that the recovered live
+       reaches hand (success_score_six_discard_two_live_recovery_test.rs:61);
+       the old expected 1 was reachable only because the hand holds three
+       identical TEMPLATE copies of the filler and the by-id selection merge
+       then moved all three for a 2-card cost (measured: n_all=3 on the second
+       answer). The merge now consumes each accumulator entry once, the C
+       analogue of Rust's per-instance card ids. */
+    CHECK_EQ(tg.state.p[0].hand.n, 2,
+             "C0: the direct activation API pays the 2-card cost and the "
+             "recovery returns 1 live card (Rust's handle_use_ability has no "
+             "activation-condition gate)");
 }
 
 static void test_success_score_sequential_discard_two(void)
@@ -690,7 +738,12 @@ static    TestGame tg;
     activate_ability_index(&tg, eli, 1);
 
     CHECK(test_has_pending_choice(&tg), "C1: the hand-discard cost prompts (1/2)");
-    CHECK_EQ(test_pending_choice_count(&tg), 1, "C1: a pending choice is outstanding");
+    /* A SelectCard prompt answers its own `count` (test_game.h: the helper
+       mirrors helpers/choices.rs:421-428), and the printed cost is 手札を2枚
+       (success_score_six_discard_two_live_recovery_test.rs:33-40), so the
+       outstanding prompt asks for 2 -- not 1. The Rust twin asserts only
+       has_pending_choice() here. */
+    CHECK_EQ(test_pending_choice_count(&tg), 2, "C1: the prompt asks for the 2-card cost");
     rb_resume_with_choice(&tg.state, 0);
     CHECK(test_has_pending_choice(&tg), "C1: the cost RE-PROMPTS for the second discard");
     rb_resume_with_choice(&tg.state, 0);
@@ -944,11 +997,16 @@ static    TestGame tg;
     int chika, cost20, cost20b, low;
     if (!need(&tg, &chika, "PL!SP-bp7-003-R＋", 1) ||
         !need(&tg, &cost20, "PL!SP-pb2-005-R", 1) ||
-        !need(&tg, &cost20b, "PL!SP-pb2-005-R", 1) ||
         !need(&tg, &low, FILLER_M, 1)) {
         CHECK(0, "E1: the 嵐 千砂都 fixtures resolve");
         return;
     }
+    /* Two DISTINCT physical copies of the cost-20 print (Rust
+       reveal_cost_ten_or_twenty_under_member_draw_two_test.rs:60-63 uses
+       game.id + game.new_id): the choice must be offered, and the two ids must
+       not alias or the prompt collapses to the auto-reveal path. */
+    cost20b = test_new_id(&tg, "PL!SP-pb2-005-R");
+    if (cost20b < 0) { CHECK(0, "E1: the second cost-20 copy mints"); return; }
     chika_setup(&tg, chika, low);
     test_add_to_hand(&tg, cost20);
     test_add_to_hand(&tg, cost20b);
@@ -1259,8 +1317,12 @@ static void test_opponent_forced_discard_comply_and_decline(void)
         bare_board(&tg);
         test_add_to_stage(&tg, 0, yohane);
         test_add_to_hand(&tg, live_hand);
-        test_add_to_deck_pl(&tg, 1, filler);
-        test_add_to_deck_pl(&tg, 1, filler);
+        /* Rust puts the fodder in the OPPONENT's HAND
+           (reveal_live_opponent_discard_or_four_blades_test.rs:10-11
+           player2.hand.cards.push), not in their deck -- the forced discard
+           selects out of that hand. */
+        test_add_to_hand_for(&tg, 1, filler);
+        test_add_to_hand_for(&tg, 1, filler);
         test_give_energy(&tg, 15);
 
         activate_ability_index(&tg, yohane, 0);
@@ -1281,7 +1343,10 @@ static void test_opponent_forced_discard_comply_and_decline(void)
         bare_board(&tg);
         test_add_to_stage(&tg, 0, yohane);
         test_add_to_hand(&tg, live_hand);
-        test_add_to_deck_pl(&tg, 1, filler);
+        /* Rust puts the fodder in the OPPONENT's HAND
+           (reveal_live_opponent_discard_or_four_blades_test.rs:29
+           player2.hand.cards.push), not in their deck. */
+        test_add_to_hand_for(&tg, 1, filler);
         test_give_energy(&tg, 15);
 
         activate_ability_index(&tg, yohane, 0);
@@ -1570,18 +1635,27 @@ static void test_optional_two_card_cost_pay_and_skip(void)
         CHECK(ch != NULL && ch->count == 2, "M1: the printed cost is 2 hand cards");
         CHECK(ch != NULL && ch->allow_skip, "M1: the two-card cost is optional");
 
-        /* The Rust twin pays it with ONE select_indices(&[0, 1]). */
+        /* The Rust twin selects the two cost cards in ONE select_indices(&[0, 1])
+           and then answers the heart prompt (pl_hs_sd1_008_test.rs:41-53). */
         {
             const int picks[2] = { 0, 1 };
             rb_resume_with_choice_indices(&tg.state, picks, 2);
         }
+        /* Heart colour: the C prompt lists the printed colours in order,
+           heart01 FIRST (draw.c:1154-1159), so answer 0 for heart01. Reading
+           it back through the parser (below) keeps the colour honest:
+           RB_HEART_PINK is 0 = heart00, not heart01 (rabuka.h:21-22). */
+        CHECK(test_has_pending_choice(&tg), "M1: the heart-colour pick follows the cost");
+        CHECK(!strcmp(test_pending_choice_type(&tg), "SelectHeartColor"),
+              "M1: the second prompt is the heart-colour pick");
+        rb_resume_with_choice(&tg.state, 0);
         drain_accept(&tg);
 
-        CHECK_EQ(test_get_heart_modifier(&tg, kozue, RB_HEART_PINK), 2,
+        CHECK_EQ(test_get_heart_modifier(&tg, kozue, (int)rb_parse_heart_color("heart01")), 2,
                  "M1: the chosen ally gains +2 heart01");
-        CHECK_EQ(test_get_heart_modifier(&tg, izumi, RB_HEART_PINK), 0,
+        CHECK_EQ(test_get_heart_modifier(&tg, izumi, (int)rb_parse_heart_color("heart01")), 0,
                  "M1: 桂城 泉 (self) gains no heart01");
-        CHECK_EQ(test_get_heart_modifier(&tg, tsuzuri, RB_HEART_PINK), 0,
+        CHECK_EQ(test_get_heart_modifier(&tg, tsuzuri, (int)rb_parse_heart_color("heart01")), 0,
                  "M1: the un-targeted ally gains no heart01");
     }
 
@@ -1928,8 +2002,16 @@ static    TestGame tg;
     tg.state.activation_act = act;
     tg.state.activation_keepalive = ab;
     tg.state.activation_keepalive_valid = 1;
+    /* The real bridge publishes the activating card BEFORE any cost logic
+       (engine.c:1291-1292 / turn/actions mod.rs: "so self-referential filters
+       resolve to this card"), and the このカードを手札から控え室に置く leg
+       resolves against it. Driving rb_execute_effect_ex directly skips that
+       publish, so the leg had no card to pay and returned 0. */
+    int saved_activating = tg.state.activating_card;
+    tg.state.activating_card = shizuku;
     rb_execute_effect_ex(&tg.state, 0, act, shizuku);
     rb_drain_ability_queue(&tg.state);
+    tg.state.activating_card = saved_activating;
     act->n_child = 0;
     tg.state.activation_keepalive.cost = NULL;
     tg.state.activation_keepalive.effect = NULL;

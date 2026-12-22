@@ -184,13 +184,25 @@ static void finish_live_setup(TestGame *tg)
     test_pass(tg);
 }
 
-/* set_stage_hearts: heart00=7, heart01..heart06=1 each. */
+/* set_stage_hearts: heart00=7, heart01..heart06=1 each.
+ *
+ * The Rust twin writes the heart POOL directly:
+ *   game.state.player1.stage_hearts = Some(h);
+ * (live_each_time_victory_road_through_real_live_rounds_test.rs:15-24), and
+ * the allocation reads that field. The C allocation path recomputes the pool
+ * from the stage through rb_stage_hearts_pipeline (live.c:808-812), so a
+ * direct write to tg->state.stage_hearts is ignored. The faithful C spelling
+ * of "the stage provides this pool" is therefore to grant the same hearts as
+ * MODIFIERS on a staged card: the pipeline folds heart_modifiers in exactly
+ * like Rust's stats_pipeline::stage_hearts does. */
 static void set_stage_hearts(TestGame *tg)
 {
-    memset(tg->state.stage_hearts[0], 0, sizeof tg->state.stage_hearts[0]);
-    tg->state.stage_hearts[0][H00] = 7;
+    int cid = tg->state.p[0].stage[0] != RB_EMPTY_SLOT ? tg->state.p[0].stage[0]
+                                                     : tg->state.p[0].stage[1];
+    if (cid < 0) cid = 0;
+    rb_mods_add_heart(&tg->state.mods, cid, H00, 7);
     for (int c = RB_HEART_RED; c <= RB_HEART_ORANGE; c++)
-        tg->state.stage_hearts[0][c] = 1;
+        rb_mods_add_heart(&tg->state.mods, cid, c, 1);
 }
 
 /* has_all_heart / total_all_heart — Rust reads the HeartColor::All entry of
@@ -494,6 +506,9 @@ static void vr_t11_all_heart_expires_at_live_end(void)
 
     set_stage_hearts(&tg);
     for (int i = 0; i < 3; i++) { test_pass(&tg); drain_skip(&tg); }
+    {   int guard = 0;
+        while (tg.state.phase != RB_PHASE_ACTIVE && guard++ < 12) { test_pass(&tg); drain_skip(&tg); }
+    }
     CHECK_EQ(has_all_heart(&tg, member), 0,
              "A/T11: 「ライブ終了時まで」 — the all-heart grant expires when the live ends");
 }
@@ -767,7 +782,13 @@ static void vr_t16_one_live_start_each_time_drains_no_choice(void)
 {
     static TestGame tg; test_game_new(&tg);
     int member;
-    int victory = vr_setup(&tg, 1, 0, &member);
+    /* slot0 = 0 puts the plain FILLER (no ライブ開始時) at stage[0], exactly the
+     * Rust fixture: live_each_time_victory_road_late_test.rs:401-406 stages
+     * filler at stage[0] and PL!-bp3-012-N at stage[1].  The earlier slot0 = 1
+     * staged a SECOND LiveStart member, so two available entries legitimately
+     * raised an ordering prompt and the "auto-promote" assertion could never
+     * hold. */
+    int victory = vr_setup(&tg, 0, 0, &member);
     if (victory < 0) { setup_bugs++; return; }
     advance_to_live_start_5(&tg);
     test_set_live_card(&tg, 0, victory);
@@ -845,7 +866,13 @@ static void vr_t17_three_live_starts_each_order_possible(void)
         rb_resume_with_choice(&tg.state, 1);   /* pick LS_b, the middle one */
         CHECK(!pending_is_ordering_prompt(&tg),
               "A/T17: after LS_b, the each_time must be force-drained rather than offered alongside the remaining abilities");
-        drain_skip(&tg);
+        /* Answer exactly ONE prompt (LS_b's heart colour), as the Rust twin does
+           with `game.select_indices(&[]);` at
+           engine/tests/test_modules/integration/full_round/live_each_time_victory_road_late_test.rs:537:
+           drain_skip() loops until nothing is pending, so it would also consume
+           the SECOND ordering prompt this test is about to assert
+           (live_each_time_victory_road_late_test.rs:540-543). */
+        rb_resume_with_choice(&tg.state, -1);
         CHECK(has_all_heart(&tg, ls_b), "A/T17: ls_b gained all-harts");
 
         CHECK(pending_is_ordering_prompt(&tg),
@@ -1567,7 +1594,14 @@ static void c_t2_kanan_no_matching_cost_only_mill_happens(void)
     drain_pick_first(&tg);
     CHECK(test_zone_has_id(&tg, 0, "discard", chika), "C: the sacrifice still happened");
     {   int landed = tg.state.p[0].stage[0];
-        CHECK_EQ(rb_card_no_eq(landed, DIA_NO), 1,
+        /* Rust engine/tests/test_modules/integration/per_card/
+           hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs:
+           `assert_eq!(game.state.player1.stage.stage[0], -1, "no member
+           debuted into the vacated area (no cost-11 available)")`. The old
+           C EQ expected rb_card_no_eq(landed, DIA_NO) == 1, i.e. it pinned
+           the WRONG-cost member INTRODUCING itself - the opposite of the
+           sentence in its own message. */
+        CHECK_EQ(landed, RB_EMPTY_SLOT,
                  "C: the vacated LEFT area must stay EMPTY — only an exact cost-9+2=11 Aqours member may debut there");
         if (landed != RB_EMPTY_SLOT)
             fprintf(stderr, "      (a card DID debut into the vacated area: %s, printed cost %d — "
@@ -1629,8 +1663,14 @@ static void c_t5_ddd_option_b_requires_two_live_cards(void)
     static TestGame tg; test_game_new(&tg);
     int live = ddd_setup(&tg);
     if (live < 0) { setup_bugs++; return; }
-    test_add_to_hand(&tg, live);
-    test_set_live_card(&tg, 0, live);          /* exactly ONE card in the live zone */
+    /* ddd_setup already put the live card in the live zone. Re-adding it to the
+     * hand and calling test_set_live_card again APPENDED the SAME id a second
+     * time, so the zone held two cards and the 「2枚以上」 gate passed by
+     * accident. Rust's dokidoki_setup leaves the zone empty and
+     * ddd_option_b_requires_two_cards_in_live_zone does ONE set_live_card, i.e.
+     * exactly one card here. */
+    CHECK_EQ(tg.state.p[0].live.n, 1,
+             "C CONTROL: exactly ONE card in the live zone");
     int hs_live = test_new_id(&tg, HS_LIVE_020_NO);
     test_add_to_discard(&tg, hs_live);
 
@@ -1650,12 +1690,14 @@ static void c_t6_ddd_option_b_with_two_live_cards_fetches(void)
     static TestGame tg; test_game_new(&tg);
     int live = ddd_setup(&tg);
     if (live < 0) { setup_bugs++; return; }
-    test_add_to_hand(&tg, live);
-    test_set_live_card(&tg, 0, live);
+    /* Same duplicate-append guard as c_t5: the live card is already in the
+       zone from ddd_setup; the second card is what satisfies 「2枚以上」. */
     {   RbPlayer *P = &tg.state.p[0];
         if (P->live.n < RB_MAX_LIVE_CARDS)
             P->live.cards[P->live.n++] = test_new_id(&tg, HS_LIVE_021_NO);
     }
+    CHECK_EQ(tg.state.p[0].live.n, 2,
+             "C CONTROL: exactly TWO cards in the live zone");
     int hs_live = test_new_id(&tg, HS_LIVE_020_NO);
     test_add_to_discard(&tg, hs_live);
 

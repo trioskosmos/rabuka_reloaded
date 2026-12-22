@@ -121,6 +121,8 @@ void test_add_to_energy_deck(TestGame *tg, int pl, int card_id);
 void test_set_energy_active(TestGame *tg, int pl, int n);
 void test_add_to_revealed(TestGame *tg, int card_id);
 void test_give_energy(TestGame *tg, int count);
+/* Distinct id per copy, matching Rust's give_energy_for (see test_game.c). */
+void test_give_energy_distinct(TestGame *tg, int pl, int count);
 int  test_play_to_stage(TestGame *tg, int card_id, int area);
 /* Mirror Rust TestGame::play_to_stage_baton (helpers/mod.rs:404): play into an
    area that MAY be occupied — the opt-in twin of test_play_to_stage, which

@@ -68,7 +68,13 @@ static int drain_prompts(TestGame *tg) {
 }
 
 static void setup_bellas(TestGame *tg, int keep_second) {
-    int bella = test_id(tg, "PL!N-bp3-027-L");
+    /* DISTINCT copies: Rust does `game.new_id(...)` twice and asserts h0 != h1
+       (surplus_heart_test.rs:98). test_id() returns the SHARED TEMPLATE index,
+       so two calls gave ONE id, and the batch-key dedupe then suppressed the
+       second Bella live's trigger -- only one energy was ever placed and the
+       "2" in the zone was the natural turn-2 energy-phase draw. */
+    int bella1 = test_new_id(tg, "PL!N-bp3-027-L");
+    int bella2 = keep_second ? test_new_id(tg, "PL!N-bp3-027-L") : -1;
     int emma = test_id(tg, "PL!N-pb1-008-R");
     int ayumu = test_id(tg, "PL!N-PR-003-PR");
     int hasu = test_id(tg, "PL!HS-pb1-023-N");
@@ -84,8 +90,8 @@ static void setup_bellas(TestGame *tg, int keep_second) {
     tg->state.p[0].stage[0] = emma;
     tg->state.p[0].stage[1] = ayumu;
     tg->state.p[0].stage[2] = hasu;
-    test_add_to_hand(tg, bella);
-    if (keep_second) test_add_to_hand(tg, bella);
+    test_add_to_hand(tg, bella1);
+    if (keep_second && bella2 >= 0) test_add_to_hand(tg, bella2);
 }
 
 static int set_live_card(TestGame *tg, int card_id) {
@@ -99,15 +105,18 @@ static int set_live_card(TestGame *tg, int card_id) {
 }
 
 static int drive_past_placement(TestGame *tg, int want) {
+    /* The Rust driver (surplus_heart_test.rs:64-84) returns as soon as the
+       energy zone holds `want` cards: the placement lands while the phase is
+       still Live. This port additionally required phase == ACTIVE && turn > 1,
+       so it drove into the NEXT round, whose natural Active phase refreshes
+       waited energy -- exactly the pollution the Rust file's header warns
+       about (active_count read 2 instead of 0). */
     for (int i = 0; i < 14; i++) {
         if (!test_has_pending_choice(tg)) {
             test_pass(tg);
-            if (!drain_prompts(tg)) return 0;
-            if (tg->state.p[0].energy.n >= want &&
-                tg->state.phase == RB_PHASE_ACTIVE && tg->state.turn > 1) return 1;
-        } else if (!drain_prompts(tg)) {
-            return 0;
         }
+        if (!drain_prompts(tg)) return 0;
+        if (tg->state.p[0].energy.n >= want) return 1;
     }
     return 0;
 }
@@ -122,6 +131,7 @@ static    TestGame tg;
     int h0 = tg.state.p[0].hand.cards[0];
     int h1 = tg.state.p[0].hand.cards[1];
     CHECK(tg.state.p[0].hand.n >= 2, "two Bella copies are in hand");
+    CHECK(h0 != h1, "two distinct Bella copies in hand");
     CHECK(rb_card_no_eq(h0, "PL!N-bp3-027-L") &&
           rb_card_no_eq(h1, "PL!N-bp3-027-L"), "both hand entries are Bella");
     CHECK(set_live_card(&tg, h0), "first Bella enters the live set");

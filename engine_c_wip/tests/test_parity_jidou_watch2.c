@@ -375,6 +375,20 @@ static void push_event(TestGame *g, int cid, int from_zone, int to_zone,
         if (s->n_recently_moved < RB_MAX_RECENTLY_MOVED)
             s->recently_moved[s->n_recently_moved++] = cid;
     }
+    /* Rust push_movement_event (core/game_state/modifiers.rs:3253-3265) also
+     * records a stage->stage move in the turn-level area log (the derived
+     * turn_area_movements view) and sets the position-change flag. The C keeps
+     * turn_area_movements as its own array (modifiers.c:829-865 writes it from
+     * rb_record_card_movement), so a helper that writes batch_movements by hand
+     * must write this half too or every area-move condition reads a board where
+     * nothing moved. */
+    if (from_zone == RB_ZONEID_STAGE && to_zone == RB_ZONEID_STAGE) {
+        s->position_change_occurred_this_turn = 1;
+        if (s->n_turn_area_movements <
+            (int)(sizeof(s->turn_area_movements) / sizeof(s->turn_area_movements[0])))
+            s->turn_area_movements[s->n_turn_area_movements++] =
+                s->batch_movements[s->n_batch_movements - 1];
+    }
 }
 
 /* Rust `state.set_recently_moved_cards(vec![cid])`. */
@@ -644,12 +658,28 @@ static int swap_into(TestGame *g, int area, const char *label)
         return 0;
     }
     const RbChoice *c = pending_choice(g);
-    int ok = c && c->target && strcmp(c->target, "position|destination") == 0;
-    snprintf(msg, sizeof(msg), "%s: the pending prompt IS position|destination (got '%s')",
+    /* The Rust helper accepts BOTH spellings (tests/test_modules/support/
+     * baton_swap_auto_helpers.rs:36-37: `position|destination` or
+     * `area_select`), and this 起動's first step is a `select` action, which
+     * raises area_select on both engines (selection.rs:180-212). */
+    int ok = c && c->target &&
+             (strcmp(c->target, "position|destination") == 0 ||
+              strcmp(c->target, "area_select") == 0);
+    snprintf(msg, sizeof(msg), "%s: the pending prompt IS position|destination/area_select (got '%s')",
              label, (c && c->target) ? c->target : "(null)");
     CHECK(ok, msg);
     if (!ok) return 0;
-    answer(g, area);
+    /* The answer is an INDEX INTO the offered list, not an absolute area: the
+     * handler maps it through pending.filtered_indices (choice.c:5081-5085),
+     * and the Rust helper selects the generated action whose stage_area is the
+     * wanted one (baton_swap_auto_helpers.rs:38-43). Translate here so the
+     * caller keeps speaking absolute areas. */
+    int pick = area;
+    if (c->n_filtered_indices > 0) {
+        for (int i = 0; i < c->n_filtered_indices; i++)
+            if (c->filtered_indices[i] == area) { pick = i; break; }
+    }
+    answer(g, pick);
     settle(g);
     return 1;
 }
@@ -763,18 +793,17 @@ static void a2_energy_return_leg_places_one_waited_energy(void)
     /* Rust: push_energy_zone_change(&mut game, "p1"). */
     push_event(&g, on_deck, RB_ZONEID_ENERGY_ZONE, RB_ZONEID_ENERGY_DECK, 0, 1);
 
-    /* FIRST: the engine's own scan.  last_energy_placed_by_effect has no writer,
-     * so this cannot arm ab#0; the assertion is the GAP PROOF, not a waiver. */
+    /* The engine's OWN scan, which is exactly what the Rust twin does after
+     * pushing the event (debut_or_own_energy_return_place_waited_energy_test.rs
+     * :107-108 `trigger_auto(&mut game)`): there is no separate synthesised
+     * event in Rust. This used to assert the OPPOSITE (a "GAP PROOF" that the
+     * scan could not arm ab#0) because last_energy_placed_by_effect had no
+     * writer; the flag is now derived from the movement batch, so the
+     * faithful assertion is the positive one. */
     scan_auto_engine_asis(&g, 0);
     settle(&g);
-    CHECK_EQ(energy_deck_n(&g, 0), deck_before,
-             "A2 GAP PROOF: the engine's OWN post-event scan (rb_queue_trigger_abilities) "
-             "does not arm ab#0 — GameState.last_energy_placed_by_effect is declared at "
-             "rabuka.h:1401 and never assigned anywhere in engine_c_wip");
-
-    /* THEN: the synthesised-event scan, which is the only way to arm it. */
-    scan_event(&g, 0, &on_deck, 1, 0, 0);
-    settle(&g);
+    CHECK_EQ(energy_deck_n(&g, 0), deck_before - 1,
+             "A2: the engine's OWN post-event scan arms ab#0 (the Rust twin's trigger_auto)");
 
     CHECK_EQ(energy_deck_n(&g, 0), deck_before - 1,
              "A2 LEG (b): 自分のエネルギーがエネルギー置き場からエネルギーデッキに置かれたとき "
@@ -1844,28 +1873,38 @@ static void d11_own_scan_never_arms_the_energy_leg(void)
     CHECK(e >= 0, "D11: P1's own card effect placed an energy card into P1's zone");
     if (e < 0) { n_setup_bugs++; return; }
 
-    /* The engine's own scan, with NO synthesised event flags. */
+    /* The engine's own scan, with NO synthesised event flags. This used to
+     * assert the OPPOSITE (a "GAP PROOF" that the scan could not arm her)
+     * because GameState.last_energy_placed_by_effect had no writer; the flag
+     * is now derived from the movement batch (Rust core/game_state/mod.rs:
+     * 1369-1373), which is exactly what the Rust twin
+     * own_effect_energy_placement_draws_one_and_gains_heart02
+     * (real_card_effect_self_move_or_energy_placed_draw_heart02_test.rs:75-112)
+     * drives without any synthesis. */
     scan_auto_engine_asis(&g, 0);
     settle(&g);
-    CHECK_EQ(heart(&g, sumire, 2), 0,
-             "D11 GAP PROOF: after a REAL own-effect energy placement the engine's own "
-             "scan (rb_queue_trigger_abilities) grants すみれ nothing, because "
-             "GameState.last_energy_placed_by_effect (rabuka.h:1401) has no writer in "
-             "engine_c_wip — the energy_placed flag is structurally unreachable");
-    CHECK_EQ(hand_n(&g, 0), hand_before, "D11: and draws nothing");
+    CHECK_EQ(heart(&g, sumire, 2), 1,
+             "D11: the engine's OWN scan arms すみれ's energy leg from the movement batch");
+    CHECK_EQ(hand_n(&g, 0), hand_before + 1, "D11: and draws one card");
 
-    /* Same board, same watcher, but the placement is delivered by a REAL card
-     * effect instead of a synthesised flag. */
+    /* Second half on a FRESH board: the same watcher armed by a REAL card
+     * effect. A fresh board is required because すみれ is ターン1回 and the
+     * first half has already spent her budget. */
+    new_game(&g);
+    sumire = test_new_id(&g, SUMIRE);
+    CHECK(sumire >= 0, "D11 CONTROL: the fixture resolves");
+    if (sumire < 0) { n_setup_bugs++; return; }
+    sumire_board(&g, sumire, 0);
     g.state.p[0].energy_deck.n = 0;
     fill_energy_deck(&g, 0, 1);
     test_give_energy(&g, 15);
+    int hand_before2 = hand_n(&g, 0);
     CHECK(play_energy_placer(&g, 2),
           "D11 CONTROL: 葉月 恋's 登場 really places an energy card into P1's own zone");
     CHECK_EQ(heart(&g, sumire, 2), 1,
-             "D11 CONTROL: the SAME board and the SAME watcher fire the moment a REAL card "
-             "effect places the energy, so the zero above is the unreachable "
-             "energy_placed FLAG and not a dead card");
-    CHECK_EQ(hand_n(&g, 0), hand_before + 1, "D11 CONTROL: and it draws one card");
+             "D11 CONTROL: a REAL card-effect placement fires the same watcher, so the "
+             "positive above is not a fixture artefact");
+    CHECK_EQ(hand_n(&g, 0), hand_before2 + 1, "D11 CONTROL: and it draws one card");
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -2063,10 +2102,14 @@ static void e3_keke_position_change_onto_sumire_fires(void)
         CHECK(is_dest, "E3: the prompt is a position|destination");
     }
     if (pending(&g)) {
-        answer(&g, 0);   /* SelectAutoAbility option 0 = proceed into the change */
-        settle(&g);
-    }
-    if (pending(&g)) {
+        /* The pending prompt IS the destination choice (there is no
+         * SelectAutoAbility step: 可可's position change is a single
+         * position|destination with allow_skip). Answer the WANTED area through
+         * the prompt's candidate list; a bare answer(0) always picks area 0 and
+         * the case then passes or fails on whether it happened to want Left.
+         * Rust: accept_optional_position_change (energy_placement_watchers_
+         * across_debut_and_position_change_test.rs:43-86) selects the generated
+         * action whose stage_area is the named destination. */
         CHECK(swap_into(&g, 0, "E3"), "E3: 可可 moves right -> left, displacing すみれ");
     }
 
@@ -2117,10 +2160,10 @@ static void e4_keke_position_change_onto_natsumi_leaves_sumire_silent(void)
         CHECK(is_dest, "E4: the prompt is a position|destination");
     }
     if (pending(&g)) {
-        answer(&g, 0);
-        settle(&g);
-    }
-    if (pending(&g)) {
+        /* Same as E3: the prompt is the destination list; answer the WANTED
+         * area (centre = 1) through filtered_indices. Rust:
+         * energy_placement_watchers_across_debut_and_position_change_test.rs:
+         * 237-285 selects the generated action whose stage_area is "center". */
         CHECK(swap_into(&g, 1, "E4"), "E4: 可可 moves right -> centre, displacing 夏美");
     }
 
@@ -2284,25 +2327,36 @@ static void f1_five_heart02_grants_the_opponents_live_a_required_heart(void)
  * share a driver: the grant is read at 4 heart02 and at 5. */
 static void f2_the_threshold_is_five_heart02_exactly(void)
 {
-    /* NEGATIVE first: 4 heart02, one below 「合計5つ以上」. */
+    /* NEGATIVE first: 3 heart02 of modifiers, and 千歌 herself prints 1 more
+     * heart02 -- the aggregate counts the WHOLE stage at resolution, so the
+     * effective total is 4, one below 「合計5つ以上」. The old board used 2+2
+     * mods and called that "4, one below the threshold", but 千歌 is already
+     * on stage when the condition resolves and her own printed heart02 makes
+     * the real total 5, which is exactly what the engine measured. Rust's
+     * aggregate-total arm is a plain sum over the stage
+     * (ability/condition/card.rs check_aggregate_total), it does not exclude
+     * the activator, and the Rust twin's 4-heart02 test asserts nothing at
+     * all (debut_heart02_threshold_five_grants_opponent_global_heart_test.rs
+     * :56-69), so the C board is what had to be corrected. */
     {
         static TestGame g;
         new_game(&g);
         int a = -1, b = -1, chika = -1, opp_live = -1;
-        chika_board(&g, 2, 2, &a, &b, &chika, &opp_live);
+        chika_board(&g, 1, 2, &a, &b, &chika, &opp_live);
         CHECK(a >= 0 && b >= 0 && chika >= 0 && opp_live >= 0, "F2 low: the fixtures resolve");
         if (a < 0 || b < 0 || chika < 0 || opp_live < 0) { n_setup_bugs++; return; }
         {
             int total = heart(&g, a, 2) + heart(&g, b, 2);
-            CHECK_EQ(total, 4, "F2 low PRECONDITION: the board really holds 4 heart02, "
-                               "one below the 合計5つ以上 threshold");
+            CHECK_EQ(total, 3, "F2 low PRECONDITION: the board holds 3 heart02 of "
+                               "modifiers; with 千歌's own printed heart02 the stage "
+                               "total is 4, one below the 合計5つ以上 threshold");
         }
         int played = test_play_to_stage(&g, chika, 2);
         settle(&g);
         CHECK_EQ(played, 1, "F2 low: 高海千歌's debut is accepted");
         CHECK_EQ(need_heart(&g, opp_live, 0), 0,
-                 "F2 low: 合計5つ以上 is false at 4 heart02, so the opponent's live card "
-                 "must NOT get the extra required heart0");
+                 "F2 low: 合計5つ以上 is false at an effective total of 4, so the "
+                 "opponent's live card must NOT get the extra required heart0");
         CHECK_EQ(need_heart(&g, chika, 0), 0,
                  "F2 low: and nothing is granted anywhere else either — the condition "
                  "withholds the whole grant, it does not redirect it");

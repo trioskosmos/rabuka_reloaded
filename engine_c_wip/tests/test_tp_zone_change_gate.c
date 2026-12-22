@@ -245,14 +245,16 @@ static void reina_fires_after_non_blade_member_left_live_zone(void)
     drain_choices(&game);
 
     CHECK_EQ(test_hand_len(&game), hand_before + 1, "draw 1 from the LiveStart ability");
-    /* Rust HeartColor::Heart03/05/06 are the 0-based indices 2/4/5; the C
-     * harness maps index 5 to RB_HEART_ORANGE internally (see
-     * test_get_heart_modifier in src/test_game.c). */
-    CHECK_EQ(test_get_heart_modifier(&game, reina, 2), 1,
+    /* HeartColor ordinals are 0-based INCLUDING Heart00 (core/card/data.rs:63-73),
+       so heart03/05/06 are indices 3/5/6, and test_get_heart_modifier is a raw
+       passthrough (no remap). This block used to read 2/4/5 -- one colour low --
+       so the "heart06" assertion was really reading heart05 and heart03/05 read
+       heart02/04. */
+    CHECK_EQ(test_get_heart_modifier(&game, reina, 3), 1,
              "heart03 granted until live end");
-    CHECK_EQ(test_get_heart_modifier(&game, reina, 4), 1,
-             "heart05 granted until live end");
     CHECK_EQ(test_get_heart_modifier(&game, reina, 5), 1,
+             "heart05 granted until live end");
+    CHECK_EQ(test_get_heart_modifier(&game, reina, 6), 1,
              "heart06 granted until live end");
 }
 

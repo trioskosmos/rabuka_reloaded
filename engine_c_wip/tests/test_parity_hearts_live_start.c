@@ -1200,8 +1200,15 @@ static void b_himeno_bp5_006_same_group_pair(void)
           "1 蓮ノ空 + 1 Printemps = no matching pair -> auto-skip" },
         { { "PL!HS-bp6-011-R", "PL!N-sd1-010-SD", 0 }, 2, 0, 0,
           "only 1 same-group card in hand -> need 2 -> auto-skip" },
-        { { "PL!-bp5-111-R", "PL!-bp5-111-R", 0 }, 2, 0, 0,
-          "two no-group cards share no group name -> auto-skip" },
+        /* Rust himeno_bp5_no_group_cards_auto_skip (live_start_same_group_pair_
+         * cost_heart01_test.rs:209-219) uses PL!S-sd1-001-SD + PL!N-sd1-001-SD
+         * plus the μ's live, i.e. THREE different groups. The old fixture was
+         * two copies of PL!-bp5-111-R "because the corpus stored that card
+         * with no series"; every card now carries its series, so two copies
+         * share a group and the cost IS payable (the Rust comment at :215-217
+         * says exactly that). */
+        { { "PL!S-sd1-001-SD", "PL!N-sd1-001-SD", 0 }, 2, 0, 0,
+          "three different groups (Aqours, 虹ヶ咲, μ's live) -> auto-skip" },
         { { "PL!HS-bp6-011-R", "PL!HS-bp1-012-PR", 0 }, 2, 1, 2,
           "cross-unit same-group pair (みらくらぱーく! + スリーズブーケ)" },
     };
@@ -1461,18 +1468,22 @@ static void b_himeno_bp5_006_hand_pair_filter(void)
     int cost_is_hand = c0 && c0->kind == RB_CHOICE_SELECT_CARD && c0->zone[0] &&
                        !strcmp(c0->zone, "hand");
     CHECK(cost_is_hand, "the cost prompt should appear as a hand SelectCard");
-    if (cost_is_hand) rb_resume_with_choice(&tg.state, 0);
-    /* Rust: the second prompt is the SECOND hand pick of the same-group pair.
-     * Asserting the pair filter on whatever prompt is actually on screen keeps
-     * the claim meaningful whether the engine is one step ahead or behind. */
-    const RbChoice *ch = rb_get_pending_choice(&tg.state);
-    CHECK(ch && ch->kind == RB_CHOICE_SELECT_CARD,
-          "the same-group pair cost is a card selection prompt");
-    CHECK(ch && ch->n_filtered_indices == 2 && ch->filtered_indices[0] == 0 &&
-              ch->filtered_indices[1] == 1,
+    /* Rust asserts the PAIR filter on the FIRST prompt
+     * (live_start_same_group_pair_cost_heart01_test.rs,
+     * himeno_bp5_three_cards_two_share_group: `assert_eq!(fi.as_slice(),
+     * &[0usize, 1])`). The C used to read the RE-prompt instead, which carries
+     * the positions still legal for the leftover pick -- a different list. */
+    CHECK(c0 && c0->n_filtered_indices == 2 && c0->filtered_indices[0] == 0 &&
+              c0->filtered_indices[1] == 1,
           "only the 蓮ノ空 pair (indices 0,1) is selectable, not the lone Printemps card");
-    rb_resume_with_choice(&tg.state, 0);
-    CHECK(test_has_pending_choice(&tg), "second selection prompt should appear");
+    if (cost_is_hand) rb_resume_with_choice(&tg.state, 0);
+    /* After the first pick the cost is committed: the re-prompt asks for the
+     * leftover card, is count 1 and is NOT skippable (Rule 9.4.2.3, the Rust
+     * test's own comment). */
+    const RbChoice *ch = rb_get_pending_choice(&tg.state);
+    CHECK(ch && ch->kind == RB_CHOICE_SELECT_CARD && ch->count == 1 &&
+              !ch->allow_skip,
+          "second selection prompt should appear (count 1, not skippable)");
     rb_resume_with_choice(&tg.state, 0);
     CHECK(discard_has(&tg, same1) && discard_has(&tg, same2),
           "both same-group cards go to the waitroom");
@@ -1490,8 +1501,11 @@ static void b_himeno_bp5_006_cost_auto_skips(void)
     struct { const char *hand[3]; int n; const char *msg; } cases[] = {
         { { "PL!HS-bp6-011-R", "PL!N-sd1-010-SD", 0 }, 2,
           "1 蓮ノ空 + 1 Printemps = no matching pair -> no cost prompt" },
-        { { "PL!-bp5-111-R", "PL!-bp5-111-R", 0 }, 2,
-          "only no-group cards in hand -> no cost prompt" },
+        /* Same fixture correction as himeno_pair above: Rust's
+         * himeno_bp5_no_group_cards_auto_skip (live_start_same_group_pair_cost_
+         * heart01_test.rs:209-219) uses two cards of DIFFERENT groups. */
+        { { "PL!S-sd1-001-SD", "PL!N-sd1-001-SD", 0 }, 2,
+          "three different groups in hand -> no cost prompt" },
     };
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         static TestGame tg;
@@ -1935,6 +1949,16 @@ static void b_hs_bp5_021_l_convert_selected_member(void)
      * candidate. The claim is therefore "the member that was converted is the
      * first filtered index of the stage prompt", which pins the mapping
      * instead of only pinning that somebody was converted. */
+    /* Rust `drain_all` answers the SelectAutoAbility ordering prompt FIRST
+     * (drain_choices_taking(&["SelectAutoAbility", "SelectCard",
+     * "SelectTarget"])), and only then is the stage SelectCard on screen. The C
+     * read the very first prompt, which is the auto-ability one, so the stage
+     * claim was asserted against the wrong choice. */
+    if (test_has_pending_choice(&tg2)) {
+        const RbChoice *ca = rb_get_pending_choice(&tg2.state);
+        if (ca && ca->kind == RB_CHOICE_SELECT_AUTO_ABILITY)
+            rb_resume_with_choice(&tg2.state, 0);
+    }
     const RbChoice *cs = rb_get_pending_choice(&tg2.state);
     int stage_prompt = cs && cs->kind == RB_CHOICE_SELECT_CARD && cs->zone[0] &&
                        !strcmp(cs->zone, "stage");

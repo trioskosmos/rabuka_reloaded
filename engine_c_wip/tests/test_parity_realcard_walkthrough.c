@@ -425,6 +425,7 @@ static void umi_t3_reveal_with_choice_when_more_cards_than_count(void)
     CHECK_EQ(c->blind, 1, "U3: the second re-prompt preserves blind");
 
     pick(&tg, 2);
+    fprintf(stderr, "[U3_AFTER_PICKS]\n");
 
     CHECK_EQ(tg.state.p[0].hand.n, 1,
              "U3: P1 draws 1 — none of the 3 selected cards was a live card");

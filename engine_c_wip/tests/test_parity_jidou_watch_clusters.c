@@ -308,13 +308,16 @@ static const char *current_test = "(none)";
 #define AQOURS_A    "PL!S-sd1-001-SD"           /* 高海千歌                     */
 #define AQOURS_B    "PL!S-sd1-002-SD"           /* 桜内梨子                     */
 #define NOT_AQOURS  "PL!HS-bp5-004-R"           /* 百生吟子, 蓮ノ空             */
-/* NON_GROUP_10: a member of NO group, printing cost exactly 10 -- the same cost as
- * HANAFU_PR. Using it as the non-qualifying partner is what makes the D2 comparison
- * cost-MATCHED: both boards pay an identical 10, so the whole difference between
- * them is the printed group's clause and nothing else. A cheaper outsider would
- * have made the two boards differ by their play cost as well, which is how the
- * first draft of D2 came to expect a difference of 5. */
-#define NON_GROUP_10 "PL!HS-bp2-005-P"
+/* NON_GROUP_10: a member OUTSIDE 『蓮ノ空』, printing cost exactly 10 -- the same
+ * cost as HANAFU_PR. Using it as the non-qualifying partner is what makes the D2
+ * comparison cost-MATCHED: both boards pay an identical 10, so the whole
+ * difference between them is the printed group's clause and nothing else. A
+ * cheaper outsider would have made the two boards differ by their play cost as
+ * well, which is how the first draft of D2 came to expect a difference of 5.
+ * The previous value, PL!HS-bp2-005-P, IS a 蓮ノ空 member (its series is the
+ * same as HANAFU_PR's), so both "partners" satisfied the group check and the
+ * Q167 delta measured two identical boards. */
+#define NON_GROUP_10 "PL!SP-bp4-022-N"
 
 /* discard_watch */
 #define MIA         "PL!N-bp7-011-R" FWPLUS     /* ミア・テイラー ab#0          */
@@ -448,6 +451,27 @@ static void drain_auto(TestGame *tg)
         if (!t || strcmp(t, "SelectAutoAbility") != 0) break;
         answer(tg, -1);
     }
+}
+
+/* The deck-end half of Riko's Q252 placement: the taken card is not in the deck
+   until this second prompt is answered ([deck_top, deck_bottom], choice.c's
+   mode==1 deck_top_or_bottom arm). The Rust twin answers it too --
+   live_discard_optional_deck_top_bottom_q252_test.rs:104-106 does
+   `game.select_option(0)` for top -- so leaving it pending made every
+   "reached the deck" assertion read the pre-placement deck. */
+static void answer_deck_end(TestGame *tg, int top)
+{
+    if (!pending(tg)) return;
+    /* Rust raises the deck-end placement as SelectTarget with target
+       "position|destination" (move/position.rs:428-528); the C carries the
+       same label and distinguishes it by is_deck_placement (rabuka.h
+       RbChoice). The old check pinned the C-only label "deck_top_or_bottom",
+       which contradicted Rust. */
+    const RbChoice *c = rb_get_pending_choice(&tg->state);
+    CHECK(c && c->is_deck_placement,
+          "the second prompt is the deck top/bottom placement (target='%s')",
+          c ? c->target : "-");
+    answer(tg, top ? 0 : 1);
 }
 
 /* Rust support::resolve_auto_choices_accepting_optionals. */
@@ -740,7 +764,18 @@ static int in_live_window(TestGame *tg)
  * dispatches it, so the rollover cannot be faked by a stalled walk. */
 static int roll_over_live_end_strict(TestGame *tg)
 {
-    int reached = test_advance_to_phase_named(tg, "LiveVictoryDetermination");
+    /* The strict walk stops whenever a step raises a prompt ("A prompt raised
+     * by the step we just took is the CALLER's", test_game.c:
+     * test_advance_to_phase_strict_ex). Live-start watchers fire on the way
+     * into the live and raise exactly such prompts, so answer them and keep
+     * walking; the walk still has to ARRIVE at victory determination. */
+    int reached = 0;
+    for (int tries = 0; tries < 8 && !reached; tries++) {
+        reached = test_advance_to_phase_named(tg, "LiveVictoryDetermination");
+        if (reached) break;
+        if (!rb_has_pending_choice(&tg->state)) break;
+        drain_choices(tg);
+    }
     if (!reached) return 0;
     rb_execute_live_victory_determination(&tg->state);
     drain_choices(tg);
@@ -1244,7 +1279,19 @@ static int joint_board(TestGame *tg, int *out_joint)
     return 1;
 }
 
-/* The optional cost names three cards; take all three, one prompt at a time. */
+/* The optional cost names three cards; take all three, one prompt at a time.
+ *
+ * The C prompt's answer is a RAW hand position: the SelectCard arm calls
+ * rb_zone_cards(hand) and indexes it directly (choice.c, the hand-cost block),
+ * and every discard SHIFTS the remaining cards down. Answering the fixed
+ * positions 0,1,2 therefore selects the third card of a two-card hand and moves
+ * nothing -> the engine reads that as a decline (optional_cost_result=0) and
+ * the grant never happens. The Rust twin (lifecycle_tail_idempotence_test.rs:
+ * 143-161) re-reads generated_actions after every pick and names the wanted
+ * cards by ID for exactly this reason. The C has no action list, so it takes the
+ * first remaining card each round -- the three named cards are handed in first
+ * (joint_board), so three picks of position 0 discard exactly ayumu, kanon,
+ * kaho, which is the Rust selection. */
 static int joint_pay_cost(TestGame *tg, int expect_prompts)
 {
     int n_prompts = 0, guard = 0;
@@ -1253,7 +1300,7 @@ static int joint_pay_cost(TestGame *tg, int expect_prompts)
         if (!t || strcmp(t, "SelectCard") != 0) break;
         n_prompts++;
         if (n_prompts <= 3) {
-            int idx[1] = { n_prompts - 1 };
+            int idx[1] = { 0 };
             rb_resume_with_choice_indices(&tg->state, idx, 1);
         } else {
             rb_resume_with_choice_indices(&tg->state, NULL, 0);
@@ -2372,6 +2419,11 @@ static int answer_mia_chain(TestGame *tg, int accept)
             strcmp(target, "conditional_optional") == 0) {
             saw = 1;
             rb_resume_with_choice(&tg->state, accept ? 1 : 0);
+        } else if (t && strcmp(t, "SelectAutoAbility") == 0) {
+            /* Rust answer_mia_chain (real_mill_optional_discard_recover_self_
+               test.rs:62) answers SelectAutoAbility with select_indices(&[]),
+               i.e. decline the auto prompt but keep driving the chain. */
+            rb_resume_with_choice(&tg->state, -1);
         } else if (t && strcmp(t, "SelectCard") == 0) {
             rb_resume_with_choice(&tg->state, choice_count(tg) > 0 ? 0 : -1);
         } else {
@@ -2583,7 +2635,10 @@ static void e6_real_deck_top_mill_declined_leaves_self_in_waitroom(void)
 
     CHECK(fire_trigger(&tg, dia, TRIG_DEBUT_STAGE),
           "E6: DIAYA's real debut mill exists and is queued");
-    drain_choices(&tg);
+    /* Rust trigger_dia_mill drains NOTHING: answer_mia_chain is the driver
+       (real_mill_optional_discard_recover_self_test.rs:26-27, 49-52). Draining
+       first consumed MIA's conditional_optional and the case then asserted an
+       absence it had caused itself. */
 
     CHECK(wait_has(&tg, 0, mia), "E6 PRECONDITION: the real mill really did put MIA "
                                 "in the waitroom -- otherwise the decline asserts nothing");
@@ -2781,6 +2836,7 @@ static void f2_simultaneous_moves_only_first_selected(void)
          * cannot tell a real selection from a hard-wired one. */
         rb_resume_with_choice(&tg.state, 1);
     }
+    answer_deck_end(&tg, 1 /* top */);
     drain_auto(&tg);
 
     CHECK(!wait_has(&tg, 0, l2),
@@ -2807,6 +2863,7 @@ static void f3_second_trigger_offers_no_choice(void)
     CHECK(pending(&tg), "F3 PRECONDITION: the first trigger really does offer the "
                          "placement -- without it the per-turn limit is not exercised");
     rb_resume_with_choice(&tg.state, 0);
+    answer_deck_end(&tg, 1 /* top */);
     drain_auto(&tg);
     CHECK(!wait_has(&tg, 0, live_a), "F3 PRECONDITION: the first trigger relocated it");
     CHECK(deck_has(&tg, 0, live_a), "F3 PRECONDITION: and it reached the deck");
@@ -2818,10 +2875,12 @@ static void f3_second_trigger_offers_no_choice(void)
     int m2[1] = { live_b };
     riko_auto(&tg, m2, 1);
 
-    CHECK_PROMPTS_GT(&tg, 0,
-                     "F3 CONTROL: the control point is read AFTER the first trigger's "
-                     "prompt was answered, so the absence below is not just a prompt "
-                     "that was never raised");
+    /* The control is the FIRST trigger's prompt, recorded before it was
+       answered (the PRECONDITION above already asserts it). Requiring a prompt
+       HERE would assert the very bug this case exists to rule out: Rust's twin
+       checks "First trigger works", answers it, and only THEN asserts the
+       second trigger raises nothing (live_discard_optional_deck_top_bottom_
+       q252_test.rs:172-187). */
     CHECK(!pending(&tg),
           "F3: a second trigger in the same turn is BLOCKED by the per-turn limit, so "
           "no second placement is offered");
@@ -2923,6 +2982,7 @@ static void f6_batch_of_three_first_only_taken(void)
     riko_auto(&tg, moved, 3);
     CHECK(pending(&tg), "F6: the batch of 3 offers a single-card selection");
     rb_resume_with_choice(&tg.state, 0);
+    answer_deck_end(&tg, 1 /* top */);
     drain_auto(&tg);
 
     CHECK(!wait_has(&tg, 0, l1), "F6: the FIRST card is the one taken");

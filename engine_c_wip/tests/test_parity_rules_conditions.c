@@ -1188,7 +1188,11 @@ static void d2_invalid_resolution_card_returns_to_its_owner(void)
     tg.state.active = 0;    /* the live is still P1's; the resolution is P2's */
     fill_decks(&tg, member, 30);
 
-    rb_resolution_add(&tg.state, member);
+    /* Rust pushes it for OWNER 1 (live_card_zone_movement_test.rs:93
+       add_card_for_owner(card, 1)); the plain form stamps UNKNOWN, which the
+       drain unwraps to g->active (= P1 here), so the old fixture could only
+       ever measure the fallback. */
+    rb_resolution_add_for_owner(&tg.state, member, 1);
     CHECK_EQ(rb_resolution_len(&tg.state), 1, "D2 CONTROL: the card is in the resolution zone");
 
     rb_check_timing(&tg.state);

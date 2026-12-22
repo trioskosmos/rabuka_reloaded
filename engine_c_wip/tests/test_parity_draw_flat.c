@@ -297,7 +297,13 @@ static int df_count_use_offers(TestGame *tg, int cid)
     RbGeneratedActionList list = rb_generate_action_candidates(&tg->state);
     int n = 0;
     for (int i = 0; i < list.count; i++) {
-        if (list.actions[i].action_type == RB_ACTION_ACTIVATE_ABILITY &&
+        /* The C main-phase generator emits the ability offers in the SETUP
+           action vocabulary: RB_SETUP_ACT_USE_ABILITY (src/turn/phase.c:2360-
+           2383 -> rb_setup_for_each_ability_candidate), the C twin of Rust's
+           generate_main_phase_actions pushing one Action per offered ability
+           (game_setup.rs:2078-2348). RB_ACTION_ACTIVATE_ABILITY is the EFFECT
+           action enum (rabuka.h:645) and never appears in this list. */
+        if (list.actions[i].action_type == RB_SETUP_ACT_USE_ABILITY &&
             list.actions[i].has_parameters &&
             list.actions[i].parameters.card_id == cid)
             n++;
@@ -306,12 +312,15 @@ static int df_count_use_offers(TestGame *tg, int cid)
     return n;
 }
 
-/* Has the per-turn ("turn 1 kai") budget already been spent on this card? */
+/* Has the per-turn ("turn 1 kai") budget already been spent on this card?
+ * Rust keeps it in `turn_limited_abilities_used[(card, ability, turn)]`
+ * (abilities/trigger.rs:132-138 ability_uses_used; :203-218 the single
+ * writer record_ability_use). `turn1_abilities_played` is a DISPLAY-only
+ * vec that Rust only ever clears (core/game_state/tracking.rs:7) - nothing
+ * pushes to it in either engine - so reading it proves nothing. */
 static int df_turn1_used(TestGame *tg, int cid)
 {
-    for (int i = 0; i < tg->state.n_turn1_abilities_played; i++)
-        if (tg->state.turn1_abilities_played[i] == cid) return 1;
-    return 0;
+    return rb_ability_uses_used(&tg->state, cid, 0) > 0;
 }
 
 /* ???????????????????????????????????????????????????????????????????????????
@@ -1186,8 +1195,14 @@ static void test_position_gated_draw(void)
 {
     /* Coco: left draws, centre and right do not */
     {
+        /* PL!SP-bp1-002-R+ 唐可可 (cards.json: debut, optional 2E -> draw 2 only
+           from the LEFT side). The Rust twin only asserts the draw happened
+           (position_ability_test.rs coco_left_side_draws: hand_after >
+           hand_before - 1), but the printed ability is exact: play -1, draw +2
+           => net +1. Option 1 PAYS the 2E (probe: energy 10 -> 4), so the old
+           expected 0 contradicted the card itself. */
         struct { int area; int net; const char *msg; } C[] = {
-            { 0,  0, "Coco on Left: should draw (play -1, draw +2 => +1 net of -1)" },
+            { 0,  1, "Coco on Left: should draw (play -1, draw +2 => +1 net of -1)" },
             { 1, -1, "Coco on Center: should NOT draw" },
             { 2, -1, "Coco on Right: should NOT draw" },
         };
@@ -1961,8 +1976,11 @@ static void test_chain_natsumi_activation_draw_then_discard(void)
     CHECK(natsumi >= 0 && held >= 0 && drawn >= 0, "PL!SP-bp1-009-R chain fixtures resolve");
     if (natsumi < 0 || held < 0 || drawn < 0) return;
     CHECK(held != drawn, "the held and drawn cards are two distinct instances");
-    dc_fill_decks(&game, test_id(&game, "PL!-sd1-010-SD"), 30);
-    test_add_to_deck(&game, drawn);   /* Rust push() = bottom of the deck */
+    /* The Rust twin (activation_draw_then_discard_test.rs) gives the deck
+       ONE card - the `drawn` instance - so the 1-card draw is guaranteed to
+       take it. Filling 30 fillers first puts `drawn` at the BOTTOM
+       (test_add_to_deck appends), where a 1-card draw can never reach it. */
+    test_add_to_deck(&game, drawn);
     game.state.p[0].stage[0] = natsumi;
     test_add_to_hand(&game, held);
     test_give_energy(&game, 1);
@@ -2107,7 +2125,9 @@ static void test_chain_s_pb1_024_l_draw_two_discard_two(void)
         int kept = df_new_id(&game, "PL!-sd1-010-SD");
         int d1 = df_new_id(&game, "PL!-sd1-010-SD");
         int d2 = df_new_id(&game, "PL!-sd1-010-SD");
-        CHECK(live >= 0 && kept >= 0 && d1 >= 0 && d2 < 0, "PL!S-pb1-024-L keep fixtures resolve");
+        /* d2 is a freshly minted id like d1: `d2 < 0` is a typo that made the
+           fixture check itself fail (the Rust twin pushes both d1 and d2). */
+        CHECK(live >= 0 && kept >= 0 && d1 >= 0 && d2 >= 0, "PL!S-pb1-024-L keep fixtures resolve");
         if (live < 0 || kept < 0 || d1 < 0 || d2 < 0) return;
         test_add_to_live(&game, live);
         test_add_to_hand(&game, kept);
@@ -2146,6 +2166,14 @@ static void test_chain_setsuna_opponent_success_extra_draw(void)
         dc_fill_decks(&game, filler, 30);
         test_add_to_hand(&game, setsuna);
         test_add_to_hand(&game, df_new_id(&game, "PL!-sd1-010-SD"));
+        /* Rust stages the SEAT-based flags
+           (opponent_success_pl_n_sd2_007_p_test.rs:20-21
+           `p2_live_success_this_turn = true; p2_live_success_no_excess = true`).
+           The C twin of p2_live_success_this_turn is live_success[1] (written
+           by the live flow at src/turn/live.c:822); opponent_live_success_
+           this_turn is the attacker-RELATIVE flag and is not what the
+           opponent_live_success condition reads (condition.c:4242-4256). */
+        game.state.live_success[1] = 1;
         game.state.opponent_live_success_this_turn = 1;
         game.state.p2_live_success_no_excess = 1;
         int deck_before = df_deck(&game);
@@ -2273,7 +2301,10 @@ static void test_chain_named_baton_source_draw_then_discard(void)
     dc_run_baton_draw_flow(&g1, "PL!N-pb1-019-R", "PL!N-PR-009-PR");  /* ????? */
     static TestGame g2;
     test_game_new(&g2);
-    dc_run_baton_draw_flow(&g2, "PL!N-pb1-020-R", "PL!N-bp1-020-PRproteinbar"); /* ??????? */
+    /* Rust: named_baton_source_draw_then_discard_test.rs uses the real print
+       "PL!N-bp1-020-PR" (エマ); the junk suffix made the fixture resolve to a
+       non-existent card number. */
+    dc_run_baton_draw_flow(&g2, "PL!N-pb1-020-R", "PL!N-bp1-020-PR"); /* ??????? */
 
     {
         static TestGame game;
@@ -2511,6 +2542,12 @@ static void test_chain_optional_wait_gates_draw_discard(void)
         game.state.p[0].stage[0] = niji;
         test_add_to_hand(&game, keep);
         int hand_before = df_hand(&game);
+        /* The Rust twin adds the sacrifice BEFORE the second trigger
+           (optional_wait_draw_discard_pl_n_bp4_023_n_test.rs:72-73
+           `let sacrifice = game.new_id(FILLER); game.add_to_hand(sacrifice);`).
+           Without it the hand holds only `keep`, dc_hand_index falls back to 0
+           and the discard step takes the card the case asserts is kept. */
+        test_add_to_hand(&game, sacrifice);
 
         CHECK(df_fire_debut(&game, mia), "PL!N-bp4-023-N second firing: trigger found");
         CHECK(test_has_pending_choice(&game), "cost offer expected");
@@ -3277,8 +3314,12 @@ static void dc_setup_rurino_bp1(TestGame *game, int *deck_before, int *hand_befo
     test_add_to_hand(game, filler);
     for (int i = 0; i < 10; i++) test_add_to_deck(game, filler);
     *deck_before = df_deck(game);
-    *hand_before = df_hand(game);
     test_play_to_stage(game, rurino, 1);
+    /* After the play, exactly as the Rust twin's setup_rurino_bp1 returns
+       `(deck_before, 3)` (card_ability_test.rs:532-535) -- 3 is the hand size
+       once Rurino has left it. Capturing before the play counted her too and
+       made every "hand is back to N" assertion off by one. */
+    *hand_before = df_hand(game);
 }
 
 static void test_chain_rurino_bp1_draw_count_equals_discards(void)

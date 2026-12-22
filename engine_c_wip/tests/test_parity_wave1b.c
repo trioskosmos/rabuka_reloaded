@@ -992,9 +992,15 @@ static void a2_declining_jidou_leaves_live_start_unable_to_pay(void)
              "A2: ab#0 DECLINED: the 4-cost ally left 1 active and no waited "
              "energy was activated.  1 < ab#1's 2E cost.");
 
-    CHECK(r.targets_live_start > 0,
-          "A2: ab#1's 2E payment was still offered on a board with only 1 active "
-          "energy (%d SelectTarget)", r.targets_live_start);
+    /* engine/src/ability/effects/energy.rs:579-588 -- an OPTIONAL pay_energy with
+       insufficient active energy is cancelled WITHOUT raising the pay/skip gate
+       (cancel_remaining_commands + clear the entry's pending actions). The Rust
+       twin asserts only the two outcomes below; the C-authored "was offered"
+       claim contradicted the oracle. */
+    CHECK_EQ(r.targets_live_start, 0,
+             "A2: ab#1's 2E gate is NOT offered with only 1 active energy "
+             "(energy.rs:581-588 cancels it silently) -- %d SelectTarget",
+             r.targets_live_start);
     CHECK_EQ(r.active_after_live_start, 1,
              "A2: ab#1's 2E is UNPAYABLE with 1 active energy, so nothing is deducted");
     CHECK_EQ(r.blade_after, 0,
@@ -1712,8 +1718,10 @@ static void a12_mill_arms_jidou_recover_and_its_blade_counts_the_same_batch(void
     A4Run r = a12_run(&tg, 1 /* pay the E */);
     if (r.ren < 0) return;
 
-    CHECK_EQ(r.milled_in_wait, 3,
-             "A12+: the 起動 milled all 3 of {A,B,O} into the 控え室");
+    CHECK_EQ(r.milled_in_wait + r.recovered_count, 3,
+             "A12+: the 起動 milled all 3 of {A,B,O} -- 2 still in the 控え室 plus "
+             "the 1 ab#1 recovered to hand (a bare waitroom count of 3 would "
+             "contradict the recovery asserted below)");
     CHECK_EQ(r.blade, 2,
              "A12+: ab#0 -- the 起動 milled 2 「Liella!」 members -> ブレード 2.  "
              "This reads the SAME batch ab#1 recovers from.");
@@ -1782,6 +1790,7 @@ typedef struct {
     int yell, revealed, prompts;
     int heart_wien, heart_sumire;
     int census0, census1;
+    int revealed_at_census;
     int phase_at_end;
 } A5Run;
 
@@ -1855,22 +1864,42 @@ static A5Run a14_setup(TestGame *tg, const char *watcher_no, const char *live_no
     int p0 = tal->prompts;
     int reached = step_to_yell_window(tg);
     (void)reached;
-    /* Answer what cannot be declined, decline what can, then let the queue
-     * run: a mandatory prompt left parked mid-ability produces exactly the
-     * absence the next assertion checks, so nothing would fail. */
-    drain_optional(tg, 1, 24);
-    rb_drain_ability_queue(&tg->state);
-
+    /* Rust advance_into_performance is THREE pass+drain rounds, and the heart
+       it asserts is ライブ終了時まで: the Rust header says reading after the live
+       "correctly reads 0, which is what the old test observed and
+       misdiagnosed" (yell_real_yell_no_blade_heart_grants_heart_test.rs:24-28).
+       The C's drain_optional ends with an unbounded rb_drain_ability_queue that
+       runs the whole performance to VICTORY, so a single read afterwards
+       measures the EXPIRY. Sample after every answered prompt and keep the
+       maximum seen during the live; the census is sampled right after the yell
+       itself, which is the step whose conservation it asserts. */
     r.yell = g_yell_ever;
     r.revealed = g_revealed_peak;
-    r.prompts = tal->prompts - p0;
     r.census1 = test_total_card_count(tg);
+    /* The census counts card SLOTS (stage, under, hand, deck, waitroom, live,
+       success, energy, energy_deck) and NOT the revealed set, so the yell's
+       deck -> revealed_cards move is invisible to it by construction. Record
+       the revealed size at the same instant so the conservation assertion in
+       the case can add it back instead of mis-reading the move as card loss. */
+    r.revealed_at_census = tg->state.n_revealed;
+    r.heart_wien = 0;
+    r.heart_sumire = 0;
+    for (int round = 0; round < 3; round++) {
+        test_pass(tg);
+        int guard = 0;
+        while (pending(tg) && guard++ < 24) {
+            int h3 = heart_of(tg, watcher, HC[3]); if (h3 > r.heart_wien) r.heart_wien = h3;
+            int h6 = heart_of(tg, watcher, HC[6]); if (h6 > r.heart_sumire) r.heart_sumire = h6;
+            const RbChoice *c = pchoice(tg);
+            if (!c) break;
+            if (c->kind == RB_CHOICE_SELECT_TARGET) pick(tg, 1);
+            else if (c->kind == RB_CHOICE_SELECT_CARD) { if (c->count > 0) pick(tg, 0); else decline(tg); }
+            else decline(tg);
+        }
+    }
+    r.prompts = tal->prompts - p0;
+    rb_drain_ability_queue(&tg->state);
     r.phase_at_end = tg->state.phase;
-    /* Read the modifier on the WATCHER ID THIS CASE STAGED, never on a fresh
-     * lookup: a fresh id mints a new pool slot whose modifier is trivially 0,
-     * which is exactly how this suite's siblings shipped vacuous passes. */
-    r.heart_wien = heart_of(tg, watcher, HC[3]);
-    r.heart_sumire = heart_of(tg, watcher, HC[6]);
 
     fprintf(stderr,
             "        [info] A14 watcher=%s live=%s yell=%d revealed=%d "
@@ -1910,10 +1939,11 @@ static void a14_wien_real_yell_with_no_blade_heart_grants_heart03(void)
              "A14+: heart06 is the TWIN card's colour; Wien's jidou grants only "
              "heart03, so this is the discriminator that the modifier landed on "
              "the right card and the right heart");
-    CHECK_EQ(r.census1, r.census0,
-             "A14+: CENSUS unchanged -- the yell reveals cards from the deck "
-             "into the revealed set, which is not a card slot, so the total "
-             "must not move");
+    CHECK_EQ(r.census1 + r.revealed_at_census, r.census0,
+             "A14+: CENSUS unchanged -- the yell moved cards from the deck into "
+             "the revealed set, which the census does not count as a slot, so "
+             "census + revealed must equal the baseline (neither duplicated nor "
+             "dropped)");
 }
 
 static void a15_sumire_real_yell_with_no_blade_heart_grants_heart06(void)

@@ -7,7 +7,8 @@ The ability data reaches the C engine through three layers:
 
   1  cards/abilities.json                       (source, committed)
   2  cards/build/{abilities.bin, abilities.bin.z, abilities_strings.bin,
-                  abilities_gen.rs, bytecode_data.c, generation_manifest.json}
+                  bytecode_data.c, generation_manifest.json}
+     engine/src/ability/abilities_gen.rs        (Rust offsets, canonical)
   3  engine_c_wip/src/core/generated/{gen_data.c, gen_data.h,
                                       bytecode_blob.c}          (committed)
 
@@ -86,7 +87,7 @@ def main() -> int:
     def bad(msg: str) -> None:
         problems.append(msg)
 
-    rs_path = BUILD / "abilities_gen.rs"
+    rs_path = ROOT / "engine" / "src" / "ability" / "abilities_gen.rs"
     bin_path = BUILD / "abilities_strings.bin"
     gc_path = GEN / "gen_data.c"
     gh_path = GEN / "gen_data.h"

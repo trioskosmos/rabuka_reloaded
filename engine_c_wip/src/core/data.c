@@ -316,9 +316,17 @@ int rb_create_card_copy(int template_id)
     return copy_id;
 }
 static uint32_t rb_card_template_id(uint32_t i) {
-    if (i < g_num_cards) return i;
+    /* Follow the copy chain to the printed template. A copy of a copy used to
+       stop after ONE hop, so the id still named a copy: rb_card_record then
+       missed the template while type predicates (which only need a record)
+       could still answer. Measured: parity_deploy_recover's budget filter got
+       [BUDGET_CARD] cid=3032 dec=1 is_member=1. Bounded so a corrupt cycle
+       cannot spin. */
     if (i >= RB_MAX_CARD_IDS) return i;
-    return g_card_alias_plus_one[i] ? g_card_alias_plus_one[i] - 1 : i;
+    int guard = 0;
+    while (i >= g_num_cards && g_card_alias_plus_one[i] && guard++ < 16)
+        i = g_card_alias_plus_one[i] - 1;
+    return i;
 }
 const unsigned char *rb_card_record(uint32_t i) {
     i = rb_card_template_id(i);
@@ -329,6 +337,18 @@ uint32_t rb_card_record_len(uint32_t i) {
     i = rb_card_template_id(i);
     if (i >= g_num_cards) return 0;
     return g_card_off[i + 1] - g_card_off[i];
+}
+/* Tolerant COST read: same record and same byte as rb_decode_card_by_index's
+   `out->cost = (r[18] & 8) ? r[19] : 0`, but WITHOUT the heart-layout validation
+   that can reject a copy whose alias-resolved record length disagrees with its
+   heart counts (measured: [BUDGET_CARD] cid=3024 dec=1 len=29 num_cards=3006).
+   Cost lives at a fixed offset, so the check is not needed to read it.
+   Returns 0 for a card with no cost, matching Rust's `and_then(|c| c.cost)`
+   contribution to a sum. */
+int rb_card_cost_by_id(uint32_t i) {
+    const unsigned char *r = rb_card_record(i);
+    if (!r) return 0;
+    return (r[18] & 8) ? (int)r[19] : 0;
 }
 /* Card NAME string index (record offset 2, card_binary.rs:120). The name is
  * misleading -- the card_no index lives at offset 0 and is read directly by
@@ -1099,31 +1119,34 @@ static const struct {
    Every wire string Rust's `ZoneId::from_str` accepts that is NOT itself the
    canonical `as_str()` of the variant it decodes to.
 
-   These MUST be consulted before rb_zone_names, because `energy_zone` is
-   simultaneously
-     * the canonical as_str() of ZoneId::EnergyZone, and
-     * an alias arm of ZoneId::Energy ("energy" | "energy_zone"),
-   and Rust's match resolves the alias: `"energy" | "energy_zone" => ZoneId::Energy`
-   (types.rs:765). A single table walked in declaration order would hand
-   `energy_zone` to whichever row came first; keeping the five alias rows in
-   their own table makes the precedence a property of the data instead of a
-   property of the order two `if`s happen to be written in.
+   These MUST be consulted before rb_zone_names: a wire string that is BOTH an
+   alias and some variant's canonical as_str() has to resolve the way Rust's
+   match does.
 
-   The five rows below are the complete alias set — one per `"a" | "b"` arm in
+   CORRECTED 2026-12-20: the `energy_zone -> Energy` row was STALE. Current
+   Rust (core/types.rs:868-869) has TWO arms --
+       "energy" => Some(ZoneId::Energy),
+       "energy_zone" => Some(ZoneId::EnergyZone),
+   with a comment saying the round trip must hold.  The row was written when
+   from_str still had `"energy" | "energy_zone" => Energy`; keeping it made
+   rb_zone_id_from_str disagree with rb_ability_zone_from_str on the very
+   string, which is what parity_enums' corpus cross-check measures.  The two
+   variants are the same PHYSICAL zone, which rb_zone_equivalent already
+   declares for call sites that accept either.
+
+   The four rows below are the complete alias set -- one per `"a" | "b"` arm in
    Rust's from_str:
      "stage" | "ステージ"              -> Stage
-     "energy" | "energy_zone"           -> Energy
      "success_live_zone" | "success_live_card_zone" -> SuccessLiveZone
      "under_member" | "under"           -> UnderMember
      "resolution" | "resolution_zone"   -> Resolution
-   A sixth alias arm would be a silent mis-decode here exactly as it would be
+   A further alias arm would be a silent mis-decode here exactly as it would be
    in Rust: the string would fall through to the `_ => Unknown` arm. */
 static const struct {
     const char *alias;
     RbZoneId    id;
 } rb_zone_id_aliases[] = {
     { "ステージ",                RB_ZONEID_STAGE },
-    { "energy_zone",             RB_ZONEID_ENERGY },
     { "success_live_card_zone",  RB_ZONEID_SUCCESS_LIVE_ZONE },
     { "under",                   RB_ZONEID_UNDER_MEMBER },
     { "resolution_zone",         RB_ZONEID_RESOLUTION }

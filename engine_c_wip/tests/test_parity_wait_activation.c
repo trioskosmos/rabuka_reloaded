@@ -411,8 +411,12 @@ static    TestGame tg;
     int rc = test_activate_ability(&tg, kanata);
     drain_first(&tg, 8);
     CHECK(rc != 0, "the re-activated 彼方 can still activate her 起動 this turn");
-    CHECK_EQ(tg.state.p[0].deck.n, deck_before - 2,
-             "her 起動 (2E draw-2) actually resolved, so the offer was live");
+    /* 2E draws exactly ONE card: PL!N-bp1-006-R＋ ab#1 is 「カードを1枚引く」,
+     * asserted as `before_deck - 1` in the Rust twin
+     * (nijigasaki_bp1_006_promoted_pay_two_draw_one_test.rs:37-41). The old
+     * expectation of 2 was the test's own miscount, not the card's text. */
+    CHECK_EQ(tg.state.p[0].deck.n, deck_before - 1,
+             "her 起動 (2E draw-1) actually resolved, so the offer was live");
 }
 
 /* wondermates_group_filter_negatives_test.rs — the three group-filter negatives
@@ -568,13 +572,17 @@ static    TestGame tg;
     test_game_new(&tg);
     int kotori  = test_id(&tg, "PL!-pb1-003-R");
     int kotori2 = test_new_id(&tg, "PL!-pb1-003-R");
-    int filler  = test_id(&tg, "PL!-sd1-010-SD");
     if (kotori < 0 || kotori2 < 0) { CHECK(0, "PL!-pb1-003-R copies resolve"); return; }
     CHECK(kotori != kotori2, "two separate physical instances of the same print");
     CHECK(rb_card_no_eq(kotori, "PL!-pb1-003-R") && rb_card_no_eq(kotori2, "PL!-pb1-003-R"),
           "both instances share one card_no");
 
-    set_p1_stage3(&tg, kotori, kotori2, filler);
+    /* The Rust twin stages EXACTLY the two physical instances -- kotori2 on
+     * the LeftSide, the played kotori in Center -- with no third member
+     * (self_wait_printemps_energy_pl_pb1_003_r_test.rs:97-120). A filler on
+     * stage would be a third Printemps member (the same file's :87 notes
+     * PL!-sd1-010-SD IS Printemps-unit), making the expected count 3. */
+    set_p1_stage3(&tg, kotori2, kotori, RB_EMPTY_SLOT);
     test_give_energy(&tg, 5);
     test_set_energy_active(&tg, 0, 2);
 
@@ -1323,7 +1331,12 @@ static    TestGame tg;
     CHECK(pending(&tg), "prompt 1 of 2: the optional cost is offered first");
     const RbChoice *c = pending_choice(&tg);
     CHECK(c && c->kind == RB_CHOICE_SELECT_TARGET, "prompt 1 is a SelectTarget");
-    CHECK(c && !strncmp(c->target, "pay_optional_cost", 18),
+    /* Prefix test on strlen("pay_optional_cost") (17), NOT 18: the literal is
+     * 17 chars, so an 18-byte strncmp compares its NUL against the C target's
+     * ':' and can never match. Rust's full gate target is
+     * "pay_optional_cost:skip_optional_cost" (ability/types.rs:30); the C
+     * spells the same gate "...:skip" (cost.c emit_pay_skip_gate). */
+    CHECK(c && !strncmp(c->target, "pay_optional_cost", strlen("pay_optional_cost")),
           "prompt 1 is the pay-or-skip cost gate");
     CHECK(c && c->allow_skip, "the optional cost must allow skipping");
     answer(&tg, 1); /* pay */
@@ -1478,7 +1491,8 @@ static    TestGame tg;
     int hand_before = tg.state.p[0].hand.n;
 
     const RbChoice *c = pending_choice(&tg);
-    CHECK(c && !strncmp(c->target, "pay_optional_cost", 18),
+    /* Same 17-vs-18 prefix correction as the prompt-1 assertion above. */
+    CHECK(c && !strncmp(c->target, "pay_optional_cost", strlen("pay_optional_cost")),
           "the pay-or-skip gate comes first");
     answer(&tg, 0); /* skip the cost */
     drain_first(&tg, 12);
@@ -1590,10 +1604,15 @@ static void test_maki_debut_pay_cost_waits_exactly_one_opponent(void)
     CHECK_EQ(card_cost(p2_a), 2, "setup: opponent member A really costs 2");
     CHECK_EQ(card_cost(p2_b), 4, "setup: opponent member B really costs 4");
     set_p2_stage3(&tg, p2_a, p2_b, RB_EMPTY_SLOT);
+    /* Rust pushes maki into hand and gives the energy BEFORE the play
+       (maki_optional_self_wait_cost_opponent_own_wait_test.rs:37-42); the C
+       omitted the hand push (test_play_to_stage resolves the card FROM hand)
+       and handed the energy out after the play had already failed. */
+    test_add_to_hand(&tg, maki);
+    test_give_energy(&tg, 11);
     test_add_to_hand(&tg, filler);
 
     CHECK(test_play_to_stage(&tg, maki, 1), "真姫 is played to centre");
-    test_give_energy(&tg, 11);
     drain_card_then_option(&tg, 20);
 
     CHECK_ORI(orientation_of(&tg, maki), ORI_WAIT, "真姫 should be in wait state (cost paid)");
@@ -1611,6 +1630,7 @@ static void test_maki_debut_skip_cost_no_effect(void)
     if (maki < 0 || p2m < 0) { CHECK(0, "PL!-pb1-015-R skip-cost fixtures resolve"); return; }
     set_p2_stage3(&tg, p2m, RB_EMPTY_SLOT, RB_EMPTY_SLOT);
     test_give_energy(&tg, 11);
+    test_add_to_hand(&tg, maki);   /* Rust :90 pushes maki into hand first */
     test_add_to_hand(&tg, filler);
 
     CHECK(test_play_to_stage(&tg, maki, 1), "真姫 is played to centre");
@@ -1642,6 +1662,7 @@ static    TestGame tg;
     CHECK_EQ(card_cost(p2m), 4, "setup: the waited opponent member really costs 4 (<=4)");
     set_p2_stage3(&tg, p2m, RB_EMPTY_SLOT, RB_EMPTY_SLOT);
     test_give_energy(&tg, 11);
+    test_add_to_hand(&tg, maki);   /* Rust :148 pushes maki into hand first */
     test_add_to_hand(&tg, filler);
     RbPlayer *P = &tg.state.p[0];
     if (P->deck.n < RB_MAX_DECK) P->deck.cards[P->deck.n++] = extra;
@@ -1666,6 +1687,7 @@ static    TestGame tg;
     CHECK_EQ(card_cost(p2h), 13, "setup: the opponent's member really costs 13 (>4)");
     set_p2_stage3(&tg, p2h, RB_EMPTY_SLOT, RB_EMPTY_SLOT);
     test_give_energy(&tg, 11);
+    test_add_to_hand(&tg, maki);   /* Rust :192 pushes maki into hand first */
     test_add_to_hand(&tg, filler);
 
     CHECK(test_play_to_stage(&tg, maki, 1), "真姫 is played to centre");
@@ -1694,7 +1716,11 @@ static    TestGame tg;
     if (nozomi < 0 || t1 < 0 || t2 < 0) { CHECK(0, "PL!-PR-007-PR fixtures resolve"); return; }
     check_identity(&tg, nozomi, "PL!-PR-007-PR", "the 東條希 debut print");
 
-    set_p2_stage3(&tg, RB_EMPTY_SLOT, t1, t2); /* Center = t1, LeftSide = t2 */
+    /* Rust twin (optional_self_wait_target_pl_pr_007_pr_test.rs:11-18) sets
+     * Center=target1 and LeftSide=target2. set_p2_stage3 takes the three SLOTS
+     * (0=left, 1=center, 2=right), so the old (EMPTY, t1, t2) put t2 on the
+     * RIGHT and the index-1 answer picked it instead of Center. */
+    set_p2_stage3(&tg, t2, t1, RB_EMPTY_SLOT); /* LeftSide = t2, Center = t1 */
     test_add_to_hand(&tg, nozomi);
     test_give_energy(&tg, 10);
 
@@ -1727,19 +1753,35 @@ static    TestGame tg;
     if (honoka < 0 || t1 < 0 || t2 < 0) { CHECK(0, "PL!-bp6-010-N fixtures resolve"); return; }
     check_identity(&tg, honoka, "PL!-bp6-010-N", "the 高坂穂乃果 起動 print");
 
-    set_p2_stage3(&tg, RB_EMPTY_SLOT, t1, t2); /* Center = t1, LeftSide = t2 */
+    /* Rust twin (self_discard_target_wait_pl_bp6_010_n_test.rs:26-45):
+     * Center=target1, LeftSide=target2, then select index 1 -> target1 waited,
+     * target2 untouched. set_p2_stage3 takes SLOTS (0=left, 1=center, 2=right);
+     * the old (EMPTY, t1, t2) put t2 on the RIGHT. */
+    set_p2_stage3(&tg, t2, t1, RB_EMPTY_SLOT); /* LeftSide = t2, Center = t1 */
     test_add_to_hand(&tg, honoka);
     test_give_energy(&tg, 10);
 
     CHECK(test_play_to_stage(&tg, honoka, 2), "穂乃果 is played to RightSide");
     CHECK(test_activate_ability(&tg, honoka) != 0, "the 起動 is activated");
-    drain_card_then_option(&tg, 20);
 
-    CHECK_ORI(orientation_of(&tg, honoka), ORI_WAIT,
-              "the self_cost discard leaves 穂乃果 in wait, not in the waitroom");
+    /* The cost is move_cards stage->discard (cards.json ab#0 cost text
+     * 「このメンバーをステージから控え室に置く」): Rust asserts the member LEFT
+     * the stage into the WAITROOM before the target prompt
+     * (self_discard_target_wait_pl_bp6_010_n_test.rs:34-41). The old C
+     * assertion pinned the opposite ("leaves 穂乃果 in wait, not in the
+     * waitroom"), which the Rust twin disproves. */
+    CHECK(tg.state.p[0].stage[2] == RB_EMPTY_SLOT,
+          "Honoka leaves the stage for the discard cost");
+    CHECK(waitroom_has(&tg, honoka), "Honoka is in the waitroom");
+    CHECK(pending(&tg), "the change_state target selection is prompted");
+
+    answer(&tg, 1);
+    drain_skip(&tg, 8);
+
     CHECK_EQ(tg.state.p[1].stage[1], t1, "the target should remain on stage at Center");
-    CHECK(orientation_of(&tg, t1) == ORI_WAIT || orientation_of(&tg, t2) == ORI_WAIT,
-          "exactly one of the two opponent members is waited");
+    CHECK_ORI(orientation_of(&tg, t1), ORI_WAIT, "Target should be in wait state");
+    CHECK_ORI(orientation_of(&tg, t2), ORI_NONE,
+              "Unselected target should have no orientation modifier");
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -1855,7 +1897,15 @@ static    TestGame tg;
     CHECK(pending(&tg), "the opponent must choose which member to wait with 2+ eligible");
 
     const RbChoice *c = pending_choice(&tg);
-    CHECK(c && !strcmp(c->target_player_id, "p2"),
+    /* The Rust twin asserts the ROUTED SEAT: entry.choice_player_id ==
+     * Some("p2") (debut_opponent_chooses_active_member_wait_q189_test.rs:84-91,
+     * "Wait-member choice should be routed to opponent"). The C's inline debut
+     * path owns no queue entry (queue n=0), so there is no entry to stamp --
+     * the seat rides the choice's own target_player_id ("opponent", written by
+     * state.c when the prompt is raised). Resolve it to a seat instead of
+     * matching the raw string: that is the same claim the Rust assertion makes. */
+    CHECK(c && c->target_player_id[0] &&
+          rb_resolve_target_player(&tg.state, c->target_player_id) == 1,
           "the wait-member choice must be routed to the opponent (p2)");
     CHECK(c && c->n_filtered_indices == 2,
           "both opponent stage members are offered to the chooser");

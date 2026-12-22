@@ -517,10 +517,14 @@ static void a1_fixture_cost_and_group(void)
     bare_board(&tg);
 
     struct { const char *no; int cost; const char *group; } want[4] = {
-        { HIGH_COST_MUS_NO, 22, "mu's"    },
-        { LOW_COST_MUS_NO,   9, "mu's"    },
+        /* The expected names are the SAME bytes the engine returns: "μ's" is
+           U+03BC GREEK SMALL LETTER MU (card.c:371 and KNOWN_GROUPS both spell
+           it that way). This array used to hold an ASCII "mu's", so the three
+           μ's comparisons could never pass. */
+        { HIGH_COST_MUS_NO, 22, "μ's"    },
+        { LOW_COST_MUS_NO,   9, "μ's"    },
         { HIGH_NON_MUS_NO,  22, "Liella!" },
-        { NICO_NO,           9, "mu's"    },
+        { NICO_NO,           9, "μ's"    },
     };
     for (int i = 0; i < 4; i++) {
         int id = mid(&tg, want[i].no);

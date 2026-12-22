@@ -806,7 +806,7 @@ static void A_activation_paid_under_energy_recovers_niji_live(void)
     set_stage(&tg, 0, RB_EMPTY_SLOT, mia, RB_EMPTY_SLOT);
     test_add_to_discard(&tg, niji_live);
     test_add_to_hand(&tg, filler);
-    test_give_energy(&tg, 3);
+    test_give_energy_distinct(&tg, 0, 3);
     int energy = tg.state.p[0].energy.cards[0];
 
     test_activate_ability(&tg, mia);
@@ -2070,12 +2070,32 @@ static void C_multiple_candidates_selects_one(void)
 
     test_activate_ability(&tg, karin);
     CHECK(um_prompt(&tg), "PROMPT CONTROL: the cost offers the energy select");
-    um_pay_energy_cost_n(&tg, 1, 20);
+    /* Rust twin (energy_under_original_blade_limit_opponent_wait_test.rs:
+       288-298): activate -> select_energy_from_zone(1) -> assert SelectCard.
+       um_pay_energy_cost_n drains EVERY prompt, so it also ate the stage
+       selection this test is about; answer only the cost prompt here. */
+    {
+        int guard = 0;
+        while (um_prompt(&tg) && guard++ < 20) {
+            const RbChoice *c = rb_get_pending_choice(&tg.state);
+            if (c && c->kind == RB_CHOICE_SELECT_AUTO_ABILITY) {
+                rb_resume_with_choice(&tg.state, UM_ACCEPT);
+                rb_process_pending_auto_abilities(&tg.state);
+                continue;
+            }
+            int idx[1] = { 0 };
+            rb_resume_with_choice_indices(&tg.state, idx, 1);
+            break;   /* stop: the stage selection must stay pending */
+        }
+    }
     /* After the cost the two eligible opponents must produce a selection. */
     CHECK(um_prompt(&tg),
           "PROMPT CONTROL: two eligible opponents require a selection prompt");
     CHECK_EQ(um_prompt_count(&tg), 1, "exactly one member should be selected");
-    um_pay_energy_cost_n(&tg, 1, 20);
+    {
+        int idx[1] = { 0 };
+        rb_resume_with_choice_indices(&tg.state, idx, 1);
+    }
 
     int eri_wait = opp_waited(&tg, eri);
     int sumire_wait = opp_waited(&tg, sumire);
@@ -2447,19 +2467,29 @@ static OppEnergyDeltas opponent_energy_deltas(int set_live)
     bare_board(&tg);
 
     int filler = mid(&tg, FILLER_NO);
-    int energy = cid(&tg, ENERGY_NO);
-    if (energy < 0) return out;
+    if (cid(&tg, ENERGY_NO) < 0) return out;
     seed_deck(&tg, filler, 10);
-    /* The opponent's energy deck is what the printed effect draws from, so it
-     * starts with exactly one and the zone starts empty. */
+    /* The opponent's energy deck is what the printed effect draws from. Seed
+     * THREE distinct cards (Rust twin): with exactly one, the effect empties
+     * the deck and the opponent's Active-phase refill then places one fewer,
+     * so the live and control runs would end with the SAME zone size and the
+     * comparison could not tell "nothing happened" from "it happened and was
+     * masked". The zone starts empty. */
     tg.state.p[1].energy_deck.n = 0;
     tg.state.p[1].energy.n = 0;
     tg.state.p[1].energy_active = 0;
-    test_add_to_energy_deck(&tg, 1, energy);
+    for (int i = 0; i < 3; i++)
+        test_add_to_energy_deck(&tg, 1, test_new_id(&tg, ENERGY_NO));
 
-    int member = mid(&tg, "PL!S-sd1-001-SD");
-    if (!ident(member, "PL!S-sd1-001-SD")) return out;
-    set_stage(&tg, 0, RB_EMPTY_SLOT, member, RB_EMPTY_SLOT);
+    /* ABILITYLESS CatChu! members giving heart02 x6 (Rust twin). The live
+     * needs heart02 x4 + any-heart x2 (元気全開's printed need_heart); two
+     * Aqours heart02 members would hit exactly 6 Aqours heart02 and trip the
+     * live's own ライブ開始時 invalidation, so CatChu! is staged instead. */
+    int member_a = mid(&tg, "PL!SP-sd2-018-SD2");
+    int member_b = mid(&tg, "PL!SP-pb1-012-N");
+    if (!ident(member_a, "PL!SP-sd2-018-SD2")) return out;
+    if (!ident(member_b, "PL!SP-pb1-012-N")) return out;
+    set_stage(&tg, 0, member_a, member_b, RB_EMPTY_SLOT);
     int live = mid(&tg, GENKI_NO);
     if (!ident(live, GENKI_NO)) return out;
     test_add_to_hand(&tg, live);
@@ -2506,27 +2536,21 @@ static void H_live_success_places_one_waited_energy_for_opponent(void)
     /* Precondition, so a failure below is unambiguous. */
     CHECK(with_live.live_succeeded,
           "precondition: 元気全開 must reach the success live-card zone, or the "
-          "ライブ成功時 that places the energy never runs. HARNESS LIMITATION "
-          "in the C port: the performance allocates 3 heart04 where the live "
-          "needs 4 (see [LIVE_ALLOCATION_CARD] on stderr), so the live FAILS and "
-          "the window is never entered -- see genki_live_success_effect_fired_"
-          "directly_places_waited_energy, which pins the effect itself");
-
-    /* KNOWN GAP -- kept strict and red. NOTE: on a board where the live fails,
-     * these two hold for the trivial reason that the ability never ran, so they
-     * are recorded as EXPECTED_GAP rather than as evidence, and the
-     * precondition above is the claim that is actually being reported. */
-    CHECK(!with_live.orientation_is_wait,
-          "EXPECTED_GAP (also Rust's own documented gap): 相手は、エネルギーデッキから"
-          "エネルギーカードを1枚ウェイト状態で置く does not resolve during a real live "
-          "for this card (live zone-delta %d, deck-delta %d)",
+          "ライブ成功時 that places the energy never runs (live zone-delta %d, "
+          "deck-delta %d)",
           with_live.zone_delta, with_live.deck_delta);
-    CHECK(with_live.zone_delta == control.zone_delta &&
-              with_live.deck_delta == control.deck_delta,
-          "EXPECTED_GAP: consequently the opponent's energy zone and deck end up "
-          "exactly as they do with no live at all (live %d/%d, control %d/%d)",
-          with_live.zone_delta, with_live.deck_delta,
-          control.zone_delta, control.deck_delta);
+
+    /* 相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で置く.
+     * Rust twin asserts the live run ends exactly one zone card and one deck
+     * card ahead of the no-live control, with the placed card waited. */
+    CHECK_EQ(with_live.zone_delta, control.zone_delta + 1,
+             "the live run must end with exactly one more energy in the "
+             "opponent's zone than the no-live control");
+    CHECK_EQ(with_live.deck_delta, control.deck_delta + 1,
+             "and it comes from the opponent's energy deck, so the deck is one "
+             "card shorter too");
+    CHECK(with_live.orientation_is_wait,
+          "ウェイト状態で置く: the placed card is waited, not active");
 }
 
 /* H2 :: genki_live_success_effect_fired_directly_places_waited_energy
@@ -2918,10 +2942,13 @@ static void L_margarete_waits_self_and_places_waited_energy(void)
     int zone_before = zone_n(&tg);
     int active_before = energy_active(&tg);
 
-    test_activate_ability(&tg, me);
-    /* PROMPT CONTROL: the {E} cost must actually be charged, or the placement
-     * would follow from a no-op. */
-    CHECK(um_prompt(&tg), "PROMPT CONTROL: the 起動 {E} cost is charged");
+    int act_ret = test_activate_ability(&tg, me);
+    /* Rust twin (self_wait_places_waited_energy_margarete_bp4_010_r_test.rs:
+       35-51) calls activate_ability and asserts directly -- no choice is
+       answered, so a mandatory {E} cost is AUTO-PAID and a prompt here would be
+       the divergence. */
+    CHECK_EQ(act_ret, 1, "PROMPT CONTROL: the activation is accepted");
+    CHECK(!um_prompt(&tg), "the mandatory {E} cost is auto-paid: no prompt");
     um_drain_pick0(&tg, 16);
 
     CHECK(is_waited(&tg, me), "the activation cost waits this member");
@@ -2951,8 +2978,11 @@ static void L_margarete_empty_energy_deck_still_waits_self(void)
     int zone_before = zone_n(&tg);
     CHECK_EQ(edeck_n(&tg), 0, "setup: the energy deck is empty");
 
-    test_activate_ability(&tg, me);
-    CHECK(um_prompt(&tg), "PROMPT CONTROL: the 起動 {E} cost is still charged");
+    int act_ret2 = test_activate_ability(&tg, me);
+    /* Same oracle rule as L1: activate_ability resolves the mandatory {E}
+       cost with no choice, so no prompt is expected. */
+    CHECK_EQ(act_ret2, 1, "PROMPT CONTROL: the activation is accepted");
+    CHECK(!um_prompt(&tg), "the mandatory {E} cost is auto-paid: no prompt");
     um_drain_pick0(&tg, 16);
     CHECK(is_waited(&tg, me), "the wait IS the cost and applies regardless");
     CHECK_EQ(zone_n(&tg), zone_before, "an empty energy deck places nothing");

@@ -7,6 +7,14 @@
    surfaced in rabuka.h; declared locally so this translation unit links. */
 int rb_check_effect_position(const char *effect_pos, int card_position);
 
+/* src/ability/condition.c: the host evaluation with
+   ConditionContext::skip_phase_gate = true. Constant-ability registration uses
+   it (engine/src/core/game_state/modifiers.rs:701-704: "Constant abilities
+   register regardless of the current phase"). Not surfaced in rabuka.h yet, so
+   declared here with the same precedent as the functions below. */
+int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor,
+                                          int host_cid, const Condition *c);
+
 /* src/core/modifiers.c:715 rb_recalculate_constant_cost_modifiers — the
    faithful port of Rust's
    recalculate_constant_cost_modifiers_with_ids (modifiers.rs:1439-1654). Also
@@ -129,6 +137,50 @@ static int rb_push_owned_entry(GameState *g, int pl, int card_id, int ability_id
     if (idx < 0) return 0;
     rb_queue_set_entry_trigger(g, idx, trigger, moved, n_moved);
     return 1;
+}
+
+/* Enqueue the REMAINING 登場/バトンタッチ abilities of a card whose earlier
+   debut ability was resolved INLINE (engine.c rb_play_member_ex's debut loop)
+   and left a prompt open.
+
+   WHY THIS EXISTS. Rust never resolves a debut ability inline: every one is
+   its own queue entry (turn/trigger_scan.rs trigger_debut_abilities ->
+   trigger_auto_ability -> resolve_ability), so an answer that resumes a
+   prompt simply returns to the queue and the NEXT ability starts afterwards.
+   The C inline loop iterates the card's abilities in one pass and gates each
+   effect on `!rb_has_pending_choice(g)`; when ab#0 opened a prompt, ab#1 was
+   skipped for good. MEASURED on parity_condition_and_effect
+   (test_kanan_option1_blocks_opponent_wait): 果南 PL!S-bp7-003-R＋ ab#0's
+   look prompt swallowed ab#1's choose-1, so the wait-immunity was never
+   established and the opponent's wait landed.
+
+   The entries are pushed with the same owner stamp and movement snapshot
+   rb_trigger_debut uses (trigger_scan.rs:148 clones the batch into every
+   debut entry), and only for abilities the inline loop still owes:
+   trigger matches 登場 (or バトンタッチ on a baton play), not invalidated,
+   use limit not reached. Returns the number enqueued. */
+int rb_queue_debut_remaining(GameState *g, int pl, int card_id, int first_idx,
+                             int is_baton)
+{
+    if (!g || pl < 0 || pl > 1 || card_id < 0) return 0;
+    const int *moved = g->recently_moved;
+    int n_moved = g->n_recently_moved;
+    int n = rb_card_num_abilities((uint32_t)card_id);
+    int queued = 0;
+    for (int i = first_idx; i < n; i++) {
+        Ability ab;
+        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
+        const char *trig = NULL;
+        if (ab.triggers && rb_trigger_is(ab.triggers, "登場")) trig = "登場";
+        else if (is_baton && ab.triggers && rb_trigger_is(ab.triggers, RB_TSTR_BATON_TOUCH))
+            trig = RB_TSTR_BATON_TOUCH;
+        if (trig && !rb_ability_is_invalidated(g, card_id, trig) &&
+            !rb_use_limit_reached(&g->queue, card_id, i,
+                                  ab.use_limit < 0 ? 99 : ab.use_limit, g->turn))
+            queued += rb_push_owned_entry(g, pl, card_id, i, trig, moved, n_moved);
+        rb_free_ability(&ab);
+    }
+    return queued;
 }
 
 /* NOTHING IS RECORDED HERE, and that is now faithful.
@@ -333,8 +385,18 @@ int rb_trigger_live_start(GameState *g, int pl) {
        Placement: before the suppression test, because both are side-effect-free
        early returns and Rust's order between them is unobservable. It is NOT
        placed after the empty-live-zone guard, which is Rust's own last gate. */
-    if (rb_rules_cannot_live_player(g, pl)) return 0;
-    if (rb_is_trigger_suppressed(g, pl, "live_start")) return 0;
+    if (rb_rules_cannot_live_player(g, pl)) {
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[LIVE_START_GATE] pl=%d blocked=cannot_live phase=%d live_n=%d\n",
+                    pl, g->phase, g->p[pl].live.n);
+        return 0;
+    }
+    if (rb_is_trigger_suppressed(g, pl, "live_start")) {
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[LIVE_START_GATE] pl=%d blocked=suppressed phase=%d live_n=%d\n",
+                    pl, g->phase, g->p[pl].live.n);
+        return 0;
+    }
     /* Rust trigger_scan.rs:202-212 --
          let player = ...;
          if game_state.current_phase == Phase::FirstAttackerPerformance
@@ -661,7 +723,15 @@ int rb_should_trigger_live_success(const GameState *g, int pl) {
      * (abilities.rs:3031-3032). */
     int stage_hearts[8];
     int have_recorded = 0;
-    for (int s = g->n_snapshots - 1; s >= 0; s--) {
+    /* Rust :3034 `player.stage_hearts.clone()` -- the value recorded by
+       rb_rebuild_stage_hearts_with_yell at victory determination, including
+       yell blade hearts. This is the direct twin; the snapshot scan below is
+       the older stand-in kept as a fallback. */
+    if (g->stage_hearts_valid[pl]) {
+        memcpy(stage_hearts, g->stage_hearts[pl], sizeof(stage_hearts));
+        have_recorded = 1;
+    }
+    for (int s = g->n_snapshots - 1; !have_recorded && s >= 0; s--) {
         if (g->snapshots[s].player != pl) continue;
         memcpy(stage_hearts, g->snapshots[s].total_hearts, sizeof(stage_hearts));
         have_recorded = 1;
@@ -799,6 +869,10 @@ int rb_trigger_live_success(GameState *g, int pl) {
 
     if (!rb_should_trigger_live_success(g, pl)) return 0;
     if (rb_is_trigger_suppressed(g, pl, "live_success")) return 0;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[LS_SCAN] pl=%d stage=%d,%d,%d live_n=%d\n", pl,
+                g->p[pl].stage[0], g->p[pl].stage[1], g->p[pl].stage[2],
+                g->p[pl].live.n);
 
     const RbPlayer *P = &g->p[pl];
     RbTriggerSeen seen[RB_TRIGGER_SEEN_MAX];
@@ -839,9 +913,18 @@ int rb_trigger_live_success(GameState *g, int pl) {
             /* gained abilities on the same card (Rust: the gained_card_abilities
                loop nested inside the card loop, :462-514). */
             int ng = rb_card_num_gained_abilities(g, cid);
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[LS_CARD] zone=%d cid=%d ng=%d\n", zone, cid, ng);
             for (int gi = 0; gi < ng; gi++) {
                 const Ability *gab = rb_card_gained_ability(g, cid, gi);
                 if (!gab) continue;
+                if (getenv("RB_MOVE_DEBUG")) {
+                    const char *apos = effect_activation_position_any(gab->effect);
+                    fprintf(stderr, "[LS_GAINED] gi=%d trig=%s apos=%s area=%d pos_ok=%d ls=%d\n",
+                            gi, gab->triggers ? gab->triggers : "-", apos ? apos : "-", area,
+                            (area < 0 || rb_check_effect_position(apos, area)) ? 1 : 0,
+                            rb_ability_has_trigger(gab, RB_TK_LIVE_SUCCESS) ? 1 : 0);
+                }
                 if (area >= 0 &&
                     !rb_check_effect_position(effect_activation_position_any(gab->effect), area))
                     continue;
@@ -859,6 +942,8 @@ int rb_trigger_live_success(GameState *g, int pl) {
 
     /* trigger_auto_ability(..., AbilityTrigger::LiveSuccess, pl, ...) */
     int queued = 0;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[LS_PENDING] n=%d\n", n_pending);
     for (int i = 0; i < n_pending; i++) {
         int cid = pending[i].card_id;
         int idx = pending[i].ability_idx;
@@ -1048,15 +1133,42 @@ static int ceff_per_unit(const AbilityEffect *e) {
 static int constant_gain_per_unit_units(const GameState *g, int pl, int host_cid,
                                         const AbilityEffect *e) {
     int units_pl = pl;
-    const char *tgt = cextra(e, "target");
+    /* `target` is a TYPED field on the effect (vm.c:739-747), so an extras-only
+       read is permanently NULL and 「相手のステージにいる…につき」 counted the
+       host's own side. modifiers.rs:1038-1059 takes effect.target_any(). */
+    const char *tgt = e->target ? e->target : cextra(e, "target");
     if (tgt && !strcmp(tgt, "opponent")) units_pl = 1 - pl;
     return rb_constant_per_unit_units(e, g, units_pl, host_cid);
 }
 
+/* How many members a 常時 gain_ability may register its gained ability on:
+   the target seat's stage filtered by card_type / group_names, capped by the
+   printed count. Rust registers the gained ability per resolved target
+   (ability_ops.rs:822-931 execute_gain_ability); the C folds that sum where it
+   accumulates the constant total, so it needs the same target set. */
+static int constant_gain_targets(const GameState *g, int pl, const AbilityEffect *e)
+{
+    const char *grp = cextra(e, "group_names");
+    int seat = pl;
+    if (e->target && !strcmp(e->target, "opponent")) seat = pl ^ 1;
+    int n = 0;
+    for (int s = 0; s < RB_STAGE_SIZE; s++) {
+        int cid = g->p[seat].stage[s];
+        if (cid == RB_EMPTY_SLOT) continue;
+        if (e->card_type_field[0] && !rb_card_matches_type(cid, e->card_type_field)) continue;
+        if (grp && *grp && !rb_card_matches_group_str(cid, grp)) continue;
+        n++;
+    }
+    int cap = e->count > 0 ? e->count : 1;
+    return n > cap ? cap : n;
+}
+
 static void apply_constant_effect(GameState *g, int pl, int host_cid,
                                   AbilityEffect *e, RbTempEffect *acc,
-                                  int16_t *total_p1, int16_t *total_p2) {
-    if (!e || !e->action) return;
+                                  int16_t *total_p1, int16_t *total_p2) {    if (!e || !e->action) return;
+    extern void rb_rules_record_constant_wait_immune(GameState *g,
+                                                     const AbilityEffect *e,
+                                                     int host_cid);
     /* acc != NULL means "record the deltas into this temporary effect" (the
        Duration::LiveEnd branch of modifiers.rs:recalculate_constants). The
        recorded duration comes from the effect's own `duration` field so
@@ -1157,16 +1269,62 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                somehow reached this path credit `pl` unconditionally, diverging
                from the belongs_to_p1 routing above. */
             if (card_on_stage(g, pl, host_cid)) {
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[CONST_MS_TOTAL] pl=%d host=%d cnt=%d\n", pl, host_cid, cnt);
                 if (pl == 0 && total_p1) *total_p1 = (int16_t)(*total_p1 + cnt);
                 if (pl == 1 && total_p2) *total_p2 = (int16_t)(*total_p2 + cnt);
+            }
+        } else if (ms_target && !strcmp(ms_target, "success_zone_score_ref")) {
+            /* modifiers.rs:1304-1316 -- ver.1.09 / PL!-bp8-013-N. The +2 is NOT
+               a live-score source: it re-prices what other effects read when
+               they aggregate the success-zone live score total
+               (card_count.rs:1284-1302 reads it back per seat). The old else
+               arm added it as a plain score modifier on the member itself,
+               which no reference ever reads. */
+            if (card_on_stage(g, pl, host_cid)) {
+                if (pl == 0)
+                    g->mods.p1_success_zone_score_ref_bonus =
+                        (int16_t)(g->mods.p1_success_zone_score_ref_bonus + cnt);
+                else
+                    g->mods.p2_success_zone_score_ref_bonus =
+                        (int16_t)(g->mods.p2_success_zone_score_ref_bonus + cnt);
             }
         } else {
             rb_mods_add_score(&g->mods, tgt_cid, cnt);
             if(!acc) g->mods.constant_score[tgt_cid]+=cnt;
             if(acc) acc->score+=cnt;
         }
+    } else if (!strcmp(e->action,"set_blade_count")) {
+        /* modifiers.rs:1237-1266 accumulate_set_blade_count_constant: a
+           常時 「…ブレードの数はNつになる」 is stored as the ADDITIVE DELTA
+           (N - printed blade), not as an absolute set and not as N:
+               let value = effect.value_any().unwrap_or(count);
+               let printed = card_database.get_card(card_id).map(|c| c.blade);
+               let delta = value.saturating_sub(printed);
+               *acc.exp_blade.entry(card_id).or_insert(0) += delta;
+           With N added instead (the old shared gain_blade arm below),
+           PL!HS-PR-044-PR read printed 1 + 3 = 4 ... measured 3 here because
+           the arm also ignored the printed base entirely. Either way the
+           total never equalled the printed N. The `constant_blade` ledger
+           keeps the same delta so the withdrawal on かぎり lapse reverses
+           exactly what was applied. */
+        int cnt=e->count>=0?e->count:1;
+        for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"value") && e->extra_v[i]) cnt=atoi(e->extra_v[i]);
+        int printed = 0;
+        Card sc;
+        if (tgt_cid >= 0 && rb_decode_card_by_index((uint32_t)tgt_cid, &sc)) {
+            printed = (int)sc.blade;
+            rb_free_card(&sc);
+        }
+        int delta = cnt - printed;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[CONST_SET_BLADE] cid=%d printed=%d set_to=%d delta=%d\n",
+                    tgt_cid, printed, cnt, delta);
+        rb_mods_add_blade(&g->mods, tgt_cid, delta);
+        if(!acc) g->mods.constant_blade[tgt_cid]+=(int16_t)delta;
+        if(acc) acc->blade+=(int16_t)delta;
     } else if (!strcmp(e->action,"gain_blade") || !strcmp(e->action,"add_blade") ||
-               !strcmp(e->action,"gain_blade_heart") || !strcmp(e->action,"set_blade_count") ||
+               !strcmp(e->action,"gain_blade_heart") ||
                !strcmp(e->action,"modify_blade")) {
         int cnt=e->count>=0?e->count:1;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"sign") && e->extra_v[i] && !strcmp(e->extra_v[i],"negative")) cnt = -cnt;
@@ -1191,15 +1349,27 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 const char *ric = cextra(e, "resource_icon_count");
                 if (ric) cnt = atoi(ric);
             }
-            if (per_unit) {
-                const char *mx = cextra(e, "max");
-                int is_max = mx && !strcmp(mx, "true");
-                int base = is_max ? 1 : cnt;
-                if (base < 0) base = 0;
-                cnt = constant_gain_per_unit_units(g, pl, host_cid, e) * base;
+            /* modifiers.rs:1760-1761 -- dynamic_count WINS over per_unit and
+               over the printed count (the heart arm below already did this).
+               Without it 「その差に等しい数のブレードを得る」 granted the
+               placeholder count 1 (parity_blades_live_start ruby). */
+            {
+                const char *dtype = cextra(e, "type");
+                const char *dref = cextra(e, "reference");
+                int has_dynamic = (dtype && !strcmp(dtype, "dynamic_count")) ||
+                                  (dref && *dref);
+                if (has_dynamic) cnt = rb_effect_count(g, pl, host_cid, e, 0);
+                else if (per_unit) {
+                    const char *mx = cextra(e, "max");
+                    int is_max = mx && !strcmp(mx, "true");
+                    int base = is_max ? 1 : cnt;
+                    if (base < 0) base = 0;
+                    cnt = constant_gain_per_unit_units(g, pl, host_cid, e) * base;
+                }
             }
             if (sign_neg) cnt = -cnt;
-            if (pos && !strcmp(pos,"front")) {
+            int is_front = pos && !strcmp(pos,"front");
+            if (is_front) {
                 int source_idx = 0;
                 for (int q = 0; q < RB_STAGE_SIZE; q++)
                     if (g->p[pl].stage[q] == host_cid) { source_idx = q; break; }
@@ -1220,15 +1390,74 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 rb_free_card(&target_card);
                 if (!allowed) return;
             }
+            /* modifiers.rs:1803-1843 `all_any()`: grant to EVERY matching stage
+               member of the ability card's side, with the full CardFilter and the
+               optional requires_under_card narrowing. The C ignored `all`
+               entirely and always granted to tgt_cid -- the HOST -- so
+               渡辺曜's 「『Aqours』のメンバーはブレードを得る」 gave HER the
+               blade and the filtered host nothing (parity_blade_under B1).
+               modifiers.rs:1922-1949 (heart arm) splits target "both": the
+               group filter qualifies the OWNER's half, the opponent's half is
+               every member. The blade arm reads the same typed target. */
+            {
+                const char *a = cextra(e, "all");
+                int is_all = a && (!strcmp(a, "true") || !strcmp(a, "1"));
+                if (is_all && !is_front) {
+                    const char *u = cextra(e, "requires_under_card");
+                    int need_under = u && (!strcmp(u, "true") || !strcmp(u, "1"));
+                    RbCardFilter f;
+                    rb_effect_filter_subset(e, &f);
+                    int seats[2];
+                    int n_seats = 0;
+                    if (e->target && !strcmp(e->target, "both")) {
+                        seats[0] = pl; seats[1] = 1 - pl; n_seats = 2;
+                    } else {
+                        seats[0] = tgt_pl; n_seats = 1;
+                    }
+                    for (int si = 0; si < n_seats; si++) {
+                        int seat = seats[si];
+                        /* the opponent's half under `both` is unfiltered */
+                        int filter_half = !(n_seats == 2 && si == 1);
+                        for (int q = 0; q < RB_STAGE_SIZE; q++) {
+                            int mid = g->p[seat].stage[q];
+                            if (mid == RB_EMPTY_SLOT) continue;
+                            if (filter_half && f.has_filter) {
+                                int tmp = RB_EMPTY_SLOT;
+                                if (rb_matching_ids(&f, &mid, 1, &tmp, 1) != 1) continue;
+                            }
+                            if (need_under) {
+                                int has = 0;
+                                for (int k = 0; k < g->p[seat].under_cards[q].n; k++)
+                                    if (rb_card_is_member(g->p[seat].under_cards[q].cards[k])) { has = 1; break; }
+                                if (!has) continue;
+                            }
+                            rb_mods_add_blade(&g->mods, mid, cnt);
+                            if(!acc) g->mods.constant_blade[mid]+=cnt;
+                            if(acc) acc->blade+=cnt;
+                        }
+                    }
+                    return;
+                }
+            }
             rb_mods_add_blade(&g->mods, tgt_cid, cnt);
             if(!acc) g->mods.constant_blade[tgt_cid]+=cnt;
             if(acc) acc->blade+=cnt;
         } else if (res && (!strcmp(res,"heart")||!strcmp(res,"ハート"))) {
-            /* modifiers.rs:875-916: per_unit yields the RAW unit tally (no
-               printed-count multiplier -- unlike the blade arm), the plain
-               branch is `count`. */
-            int cnt = per_unit ? constant_gain_per_unit_units(g, pl, host_cid, e)
-                               : (e->count>=0?e->count:1);
+            /* modifiers.rs:875-916 / :1885-1908: dynamic_count FIRST, then
+               per-unit (raw unit tally, no printed multiplier), then count. */
+            int cnt;
+            {
+                const char *dtype = cextra(e, "type");
+                const char *dref = cextra(e, "reference");
+                int has_dynamic = (dtype && !strcmp(dtype, "dynamic_count")) ||
+                                  (dref && *dref);
+                if (has_dynamic)
+                    cnt = rb_effect_count(g, pl, host_cid, e, 0);
+                else if (per_unit)
+                    cnt = constant_gain_per_unit_units(g, pl, host_cid, e);
+                else
+                    cnt = (e->count>=0?e->count:1);
+            }
             if (sign_neg) cnt = -cnt;
             /* Colour buckets -- engine/src/core/game_state/modifiers.rs:991-1023:
 
@@ -1256,20 +1485,61 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                the `heart_type: "all"` arm: of the 34 constant heart gains in
                the corpus, the only one without `heart_colors` is exactly that
                one. */
-            if (rb_is_all_heart_type(e)) {
-                rb_mods_add_heart(&g->mods, tgt_cid, RB_HEART_PINK, cnt);
-                if(!acc) g->mods.constant_heart[tgt_cid][RB_HEART_PINK]+=cnt;
-                if(acc) acc->heart[RB_HEART_PINK]+=cnt;
-            } else {
-                const char *hcl = rb_effect_heart_colors_any(e);
-                int cols[16];
-                int ncols = const_heart_color_list(hcl, cols, 16);
-                int per_entry = (ncols > 0) ? (cnt / ncols) : 0;
-                for (int ci = 0; ci < ncols; ci++) {
-                    int col = cols[ci];
-                    rb_mods_add_heart(&g->mods, tgt_cid, col, per_entry);
-                    if(!acc) g->mods.constant_heart[tgt_cid][col]+=(int16_t)per_entry;
-                    if(acc) acc->heart[col]+=(int16_t)per_entry;
+            /* Recipients -- modifiers.rs:1909-1974. The blade arm above has
+               always expanded `all`; the heart arm wrote only the source card,
+               so PL!N-bp8-005-P ab#1's 「自分のステージにいるすべての『虹ヶ咲』
+               のメンバーと相手のステージにいるすべてのメンバー」 granted the
+               heart to the source alone. Under target "both" the group filter
+               qualifies the OWNER's half and the opponent's half is every
+               member (:1922-1949). */
+            int recipients[RB_STAGE_SIZE];
+            int n_rec = 0;
+            {
+                const char *a = cextra(e, "all");
+                int is_all = a && (!strcmp(a, "true") || !strcmp(a, "1"));
+                if (is_all) {
+                    RbCardFilter f;
+                    rb_effect_filter_subset(e, &f);
+                    int seats[2];
+                    int n_seats = 0;
+                    if (e->target && !strcmp(e->target, "both")) {
+                        seats[0] = pl; seats[1] = 1 - pl; n_seats = 2;
+                    } else {
+                        seats[0] = tgt_pl; n_seats = 1;
+                    }
+                    for (int si = 0; si < n_seats; si++) {
+                        int filter_half = !(n_seats == 2 && si == 1);
+                        for (int q = 0; q < RB_STAGE_SIZE && n_rec < RB_STAGE_SIZE; q++) {
+                            int mid = g->p[seats[si]].stage[q];
+                            if (mid == RB_EMPTY_SLOT) continue;
+                            if (filter_half && f.has_filter) {
+                                int tmp = RB_EMPTY_SLOT;
+                                if (rb_matching_ids(&f, &mid, 1, &tmp, 1) != 1) continue;
+                            }
+                            recipients[n_rec++] = mid;
+                        }
+                    }
+                } else {
+                    recipients[n_rec++] = tgt_cid;
+                }
+            }
+            for (int ri = 0; ri < n_rec; ri++) {
+                int rc = recipients[ri];
+                if (rb_is_all_heart_type(e)) {
+                    rb_mods_add_heart(&g->mods, rc, RB_HEART_PINK, cnt);
+                    if(!acc) g->mods.constant_heart[rc][RB_HEART_PINK]+=cnt;
+                    if(acc) acc->heart[RB_HEART_PINK]+=cnt;
+                } else {
+                    const char *hcl = rb_effect_heart_colors_any(e);
+                    int cols[16];
+                    int ncols = const_heart_color_list(hcl, cols, 16);
+                    int per_entry = (ncols > 0) ? (cnt / ncols) : 0;
+                    for (int ci = 0; ci < ncols; ci++) {
+                        int col = cols[ci];
+                        rb_mods_add_heart(&g->mods, rc, col, per_entry);
+                        if(!acc) g->mods.constant_heart[rc][col]+=(int16_t)per_entry;
+                        if(acc) acc->heart[col]+=(int16_t)per_entry;
+                    }
                 }
             }
         }
@@ -1493,8 +1763,32 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             for (int i = 0; i < inner->n_extra; i++) {
                 if (inner->extra_k[i] && !strcmp(inner->extra_k[i], "value")) cnt = atoi(inner->extra_v[i]);
             }
+            /* Rust sums one ModifyScore(live_total) per gained instance. */
+            int n_targets = constant_gain_targets(g, pl, e);
+            cnt *= n_targets;
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[CONST_GAIN_TOTAL] pl=%d host=%d cnt=%d n_targets=%d\n",
+                        pl, host_cid, cnt, n_targets);
             if (pl == 0 && total_p1) *total_p1 = (int16_t)(*total_p1 + cnt);
             if (pl == 1 && total_p2) *total_p2 = (int16_t)(*total_p2 + cnt);
+        } else if (ag && strstr(ag, "合計スコア") && card_on_stage(g, pl, host_cid)) {
+            /* modifiers.rs:1471-1489, the legacy TEXT fallback: when the wire
+               carries no structured gained_effect the "+N"/"＋N" in the gained
+               text is parsed and added. Hanamaru PL!S-bp6-007-R is exactly that
+               shape in this corpus, and the per-target fold above applies. */
+            int cnt = 0;
+            const char *plus = strchr(ag, '+');
+            if (!plus) plus = strstr(ag, "\xEF\xBC\x8B");
+            if (plus) cnt = atoi(plus + ((unsigned char)plus[0] == 0xEF ? 3 : 1));
+            if (cnt > 0) {
+                int n_targets = constant_gain_targets(g, pl, e);
+                cnt *= n_targets;
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[CONST_GAIN_TOTAL_TXT] pl=%d host=%d cnt=%d n_targets=%d\n",
+                            pl, host_cid, cnt, n_targets);
+                if (pl == 0 && total_p1) *total_p1 = (int16_t)(*total_p1 + cnt);
+                if (pl == 1 && total_p2) *total_p2 = (int16_t)(*total_p2 + cnt);
+            }
         } else if (ag && strstr(ag, "ハート")) {
             rb_mods_add_heart(&g->mods, tgt_cid, 7, 1);
             if(!acc) g->mods.constant_heart[tgt_cid][7]+=1;
@@ -1554,7 +1848,19 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
     } else if (!strcmp(e->action,"rotation")) {
         rb_effect_rotation(g, pl, e);
     } else if (!strcmp(e->action,"restriction")) {
-        int resolved=0; rb_execute_misc_effect(g, pl, &g->p[pl], e, &resolved);
+        /* modifiers.rs:2100-2153 -- the 常時 「…は相手の効果によってはウェイト
+           しない」 accumulates into constant_wait_immune_members, rebuilt each
+           pass. It must NOT go through the triggered restriction handler
+           (h_restriction -> wait_immune_members): that list is turn-scoped and
+           would outlive the 常時's 「…がいるかぎり」 gate. Every other
+           restriction type keeps the shared handler. */
+        const char *rtype = cextra(e, "restriction_type");
+        if (rtype && !strcmp(rtype, "cannot_wait_by_effect")) {
+            rb_rules_record_constant_wait_immune(g, e, host_cid);
+        } else {
+            int resolved = 0;
+            rb_execute_misc_effect(g, pl, &g->p[pl], e, &resolved);
+        }
     } else if (!strcmp(e->action,"energy_placement")) {
         rb_effect_energy_placement(g, pl, e);
     } else if (!strcmp(e->action,"energy_state_change")) {
@@ -1573,8 +1879,48 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
     for(int i=0;i<e->n_child;i++) {
         AbilityEffect *ch = e->child[i];
         if (ch && (ch->has_condition || ch->condition) &&
-            !rb_eval_condition_for_host(g, pl, host_cid, ch->condition)) continue;
-        apply_constant_effect(g, pl, host_cid, ch, acc, total_p1, total_p2);
+            !rb_eval_condition_for_host_skip_phase(g, pl, host_cid, ch->condition)) continue;
+        /* modifiers.rs:202-253 collect_constant_sequential_leaves /
+           constant_sequential_units: a per-unit clause declared on a SEQUENTIAL
+           WRAPPER scales the gain_resource leaves under it.
+           PL!-bp8-009-P is the motivating card -- the parse is
+           sequential[modify_cost(per_unit), sequential[gain blade, gain heart](per_unit)]
+           and the leaves carry no per_unit of their own, so reading only the
+           leaf dropped the whole aura to its base 1/1. Rust walks to the leaves
+           and inherits the NEAREST wrapper's clause; the recursion here does the
+           same by handing each child a shallow copy stamped with the wrapper's
+           per-unit fields when it has none of its own. Extras are borrowed
+           pointers valid for the duration of this call. */
+        AbilityEffect inherited;
+        AbilityEffect *use = ch;
+        if (ch && e->action && !strcmp(e->action, "sequential") &&
+            ceff_per_unit(e) && !ceff_per_unit(ch)) {
+            inherited = *ch;
+            inherited.per_unit = e->per_unit;
+            if (e->per_unit_count > 0) inherited.per_unit_count = e->per_unit_count;
+            static const char *const per_keys[] = {
+                "per_unit", "per_unit_type", "location",
+                "per_unit_aggregate", "per_unit_location", "per_unit_source",
+            };
+            for (int k = 0; k < (int)(sizeof per_keys / sizeof per_keys[0]); k++) {
+                int have = 0;
+                for (int x = 0; x < inherited.n_extra; x++)
+                    if (inherited.extra_k[x] && !strcmp(inherited.extra_k[x], per_keys[k])) { have = 1; break; }
+                const char *v = cextra(e, per_keys[k]);
+                if (!have && v && inherited.n_extra < RB_MAX_EXTRA) {
+                    inherited.extra_k[inherited.n_extra] = (char *)per_keys[k];
+                    inherited.extra_v[inherited.n_extra] = (char *)v;
+                    inherited.n_extra++;
+                }
+            }
+            if (!ceff_per_unit(&inherited) && inherited.n_extra < RB_MAX_EXTRA) {
+                inherited.extra_k[inherited.n_extra] = (char *)"per_unit";
+                inherited.extra_v[inherited.n_extra] = (char *)"true";
+                inherited.n_extra++;
+            }
+            use = &inherited;
+        }
+        apply_constant_effect(g, pl, host_cid, use, acc, total_p1, total_p2);
     }
 }
 
@@ -1610,15 +1956,35 @@ static void remove_prohibition_text(GameState *g, const char *text) {
     g->n_prohibition_effects = w;
 }
 
+/* GameState::clear_live_scoped_state (engine/src/core/game_state/abilities/
+   effects.rs:62-83): drop everything that only means something while a live is
+   running. Rust clears it UNCONDITIONALLY when leaving the live (phases.rs:769)
+   because effects like modify_yell_count write directly to these lists without
+   registering a TemporaryEffect, and it also clears it from
+   clear_finished_live_state (:88-96) when a live-scoped effect expired.
+   The heart-colour multiplier map is the one that made a chosen-colour
+   override survive its live (parity_restriction cc/kasumi_override...). */
+void rb_clear_live_scoped_state(GameState *g) {
+    if (!g) return;
+    for (int i = 0; i < RB_MAX_CARD_IDS; i++) {
+        g->mods.heart_multiplier[i] = -1;
+        g->mods.heart_multiplier_amt[i] = 2;
+    }
+    g->cheer_check_base = -1;
+    g->n_yell_count_modifiers = 0;
+}
+
 void rb_check_expired_effects(GameState *g, int which) {
     int w = g->n_temp_effects;
     int j = 0;
     int gained_changed = 0;
+    int expired_live_scoped = 0;
     for(int i=0;i<w;i++){
         RbTempEffect *te=&g->temp_effects[i];
         int expire = (which==0) || (which==1 && te->dur==RB_TEMP_LIVE_END) ||
                      (which==2 && te->dur==RB_TEMP_TURN_END);
         if(expire){
+            if (te->dur == RB_TEMP_LIVE_END) expired_live_scoped = 1;
             if (te->gained_index >= 0) {
                 int removed_index = te->gained_index;
                 if (rb_remove_gained_ability(g, te->gained_card_id, removed_index)) {
@@ -1644,6 +2010,12 @@ void rb_check_expired_effects(GameState *g, int which) {
                 g->mods.cost[te->card_id].set = (int16_t)te->previous_value;
             else if (te->revert_kind == RB_REVERT_TEXT)
                 remove_prohibition_text(g, te->revert_text);
+            else if (te->revert_kind == RB_REVERT_ORANGE_GRANT) {
+                /* Rust's revert_expired_effect "grant_blade_heart" arm
+                   (blade.rs:174-186): expiry owns clearing the marker. */
+                if (te->previous_value >= 0 && te->previous_value < 2)
+                    g->mods.orange_blade_grant[te->previous_value] = 0;
+            }
             rb_mods_add_blade(&g->mods, te->card_id, -te->blade);
             rb_mods_add_score(&g->mods, te->card_id, -te->score);
             rb_mods_add_cost(&g->mods, te->card_id, -te->cost);
@@ -1669,6 +2041,10 @@ void rb_check_expired_effects(GameState *g, int which) {
         if (!expire) g->ability_invalidations[invalidation_write++] = *entry;
     }
     g->n_ability_invalidations = invalidation_write;
+    /* effects.rs:88-96 clear_finished_live_state: only when a live-scoped effect
+       is what expired (a ThisTurn expiry between turns must NOT wipe the
+       multiplier mid-live). */
+    if (expired_live_scoped) rb_clear_live_scoped_state(g);
     if (gained_changed) rb_recalc_constants(g);
 }
 
@@ -1681,6 +2057,19 @@ void rb_recalc_constants(GameState *g) {
     g->n_delayed_gained_effects = 0;
     int16_t total_p1 = 0;
     int16_t total_p2 = 0;
+    /* modifiers.rs:1304-1316 stages the success-zone score REFERENCE bonus per
+       pass; the C has no ConstantAccum, so the two committed fields are the
+       accumulator and are withdrawn here, exactly like the constant_* ledgers
+       below. */
+    g->mods.p1_success_zone_score_ref_bonus = 0;
+    g->mods.p2_success_zone_score_ref_bonus = 0;
+    /* modifiers.rs:2342 -- the 常時 wait-immune list is rebuilt from scratch on
+       every constant pass, so the 常時 half lapses the moment its source or its
+       「…がいるかぎり」 partner leaves. */
+    {
+        extern void rb_rules_constant_wait_immune_clear(GameState *g);
+        rb_rules_constant_wait_immune_clear(g);
+    }
     for (int i = 0; i < RB_MAX_CARD_IDS; i++) {
         if (g->mods.constant_blade[i]) { rb_mods_add_blade(&g->mods, i, -g->mods.constant_blade[i]); g->mods.constant_blade[i]=0; }
         if (g->mods.constant_score[i]) { rb_mods_add_score(&g->mods, i, -g->mods.constant_score[i]); g->mods.constant_score[i]=0; }
@@ -1748,11 +2137,14 @@ void rb_recalc_constants(GameState *g) {
                     AbilityEffect *e = ab.effect;
                     int cond_ok = effect_position_matches(g, pl, cid, e) &&
                                   (!e->has_condition || !e->condition ||
-                                   rb_eval_condition_for_host(g, pl, cid, e->condition));
+                                   rb_eval_condition_for_host_skip_phase(g, pl, cid, e->condition));
                     if (rb_ability_debug_enabled()) {
                         fprintf(stderr, "[recalc] cid=%d pl=%d cond_ok=%d act=%s\n",
                                 cid, pl, cond_ok, e->action ? e->action : "-");
                     }
+                    if (getenv("RB_MOVE_DEBUG") && e->has_condition)
+                        fprintf(stderr, "[CONST_COND] pl=%d host=%d action=%s ok=%d\n",
+                                pl, cid, e->action ? e->action : "-", cond_ok);
                     /* Faithful port of modifiers.rs:681-689 --
                          if pos_ok {
                              let cond_met = effect.condition.as_ref()
@@ -1778,10 +2170,17 @@ void rb_recalc_constants(GameState *g) {
                 for (int gi = 0; gi < ng; gi++) {
                     const Ability *gab = rb_card_gained_ability(g, cid, gi);
                     if (!gab || !gab->effect || !rb_ability_has_trigger(gab, RB_TK_CONSTANT) ||
-                        rb_ability_is_invalidated(g, cid, "常時")) continue;
+                        rb_ability_is_invalidated(g, cid, "常時")) {
+                        if (getenv("RB_MOVE_DEBUG"))
+                            fprintf(stderr, "[CONST_GAINED_SKIP] cid=%d gi=%d has=%d trig=%d inv=%d\n",
+                                    cid, gi, gab && gab->effect ? 1 : 0,
+                                    gab ? rb_ability_has_trigger(gab, RB_TK_CONSTANT) : -1,
+                                    rb_ability_is_invalidated(g, cid, "常時"));
+                        continue;
+                    }
                     int cond_ok = effect_position_matches(g, pl, cid, gab->effect) &&
                                   (!gab->effect->has_condition || !gab->effect->condition ||
-                                   rb_eval_condition_for_host(g, pl, cid, gab->effect->condition));
+                                   rb_eval_condition_for_host_skip_phase(g, pl, cid, gab->effect->condition));
                     /* Same gate as the printed-ability branch above
                        (modifiers.rs:681-689): failure applies NOTHING. */
                     if (cond_ok) {
@@ -1891,6 +2290,8 @@ void rb_recalc_constants(GameState *g) {
 
     g->mods.p1_constant_total_score_bonus = total_p1;
     g->mods.p2_constant_total_score_bonus = total_p2;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[CONST_COMMIT] g=%p p1=%d p2=%d\n", (void *)g, total_p1, total_p2);
 
     /* engine/src/core/game_state/modifiers.rs:1396-1400 -- the second of the
        two constant scans, and the LAST statement before refresh_yell_sources:
@@ -1986,7 +2387,13 @@ static const char *effect_activation_position_any(const AbilityEffect *e) {
    GameState's method, which handles the scan + enqueue. */
 int rb_trigger_auto_abilities_for_player(GameState *g, int pl) {
     if (!g) return 0;
-    return rb_trigger_auto_abilities_for_player_with_event(g, pl, NULL, 0, 0, 0);
+    /* trigger.rs:457-460 -- `let moved = self.recently_moved_cards().unwrap_or_
+       default();` then dispatch with THAT batch. The C passed NULL/0, so every
+       entry enqueued by the generic scan lost its trigger_moved_cards snapshot
+       and a 「それらのカード」 / those_cards continuation had no pool
+       (trigger_paths Riko: [SNAP_STAMP] n=0 while the condition saw [1848]). */
+    int n = g->n_recently_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : g->n_recently_moved;
+    return rb_trigger_auto_abilities_for_player_with_event(g, pl, g->recently_moved, n, 0, 0);
 }
 
 /* Map a raw trigger text to its canonical English key.

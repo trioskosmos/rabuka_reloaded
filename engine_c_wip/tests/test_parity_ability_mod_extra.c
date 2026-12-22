@@ -121,6 +121,25 @@ static void decline_choices(TestGame *tg)
     }
 }
 
+/* Rust's SelectCard answers are MANDATORY picks, not declines: the Rust twins
+ * call `game.select_indices(&[...])` and only then `drain_choices`
+ * (discard_low_cost_group_member_trigger_debut_q108_q240_test.rs:132-138,
+ * reveal_hand_cost_total_grants_score_resolution_test.rs:88-93). Declining a
+ * required cost leaves it unpaid while the ':' effect still runs, so a test
+ * driving this prompt with decline_choices asserts the wrong board. */
+static void select_then_drain(TestGame *tg, const int *indices, int n)
+{
+    if (test_has_pending_choice(tg)) test_select_indices(tg, indices, n);
+    decline_choices(tg);
+}
+/* The one-card hand cost prompt: Rust picks hand index 0
+ * (discard_low_cost..._q108_q240_test.rs:132 `select_indices(&[0])`). */
+static void pay_single_cost(TestGame *tg)
+{
+    int zero = 0;
+    select_then_drain(tg, &zero, 1);
+}
+
 /* fire_trigger(game, cid, trig) -- helpers/mod.rs:114 fire_trigger. Rust resolves
  * ONE ability of ONE card (`resolved_abilities().find(triggers == Some(trig))`)
  * and calls trigger_auto_ability with an explicit card id. The old C spelling,
@@ -227,9 +246,14 @@ static void test_chisato_bp5_cross_card_reduction_8_works(void)
           "setup: the target has no 登場 ability, so a refused play cannot be a debut side effect");
     tg.state.p[0].stage[0] = chisato;
     test_recalc(&tg);
-    CHECK_EQ(test_get_cost_modifier(&tg, liella), -2,
-             "while Chisato is on stage the 常時 must lower the hand cost-10 Liella! member's "
-             "play cost by 2 (expected -2, got 0 means the reduction is not implemented)");
+    /* Rust has no get_cost_modifier assertion here: the 常時 constant is keyed
+       on its OWNER (modifiers.rs:2777-2786 `expected.entry(cid)`), so the -2
+       sits on Chisato herself, and the target is priced at payment by
+       util::compute_play_cost -> calculate_play_cost_reduction
+       (util/cost.rs:334-368). Assert that effective price instead. */
+    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, liella, 0), 8,
+             "while Chisato is on stage the 常時 must price the cost-10 "
+             "Liella! member at 8 (10 - 2)");
     test_add_to_hand(&tg, liella);
     test_add_to_hand(&tg, filler);
     test_give_energy(&tg, 8);
@@ -619,7 +643,7 @@ static void test_kinako_waitroom_sumire_debut_center_gate_fails(void)
     int blade_before = test_get_blade_modifier(&tg, kinako);
 
     CHECK(test_activate_ability(&tg, kinako), "Kinako's activation ability activates");
-    decline_choices(&tg);
+    pay_single_cost(&tg);
 
     CHECK(test_zone_has_id(&tg, 0, "discard", sumire), "Q240: Sumire is discarded as the cost");
     CHECK_EQ(test_get_blade_modifier(&tg, kinako), blade_before,
@@ -655,7 +679,7 @@ static void test_kinako_waitroom_debut_gate_all_rarities(void)
         int blade_before = test_get_blade_modifier(&tg, kinako);
         snprintf(msg, sizeof msg, "%s: the activation ability activates", card_no);
         CHECK(test_activate_ability(&tg, kinako), msg);
-        decline_choices(&tg);
+        pay_single_cost(&tg);
 
         snprintf(msg, sizeof msg, "%s: Q240 Sumire is discarded as the cost", card_no);
         CHECK(test_zone_has_id(&tg, 0, "discard", sumire), msg);
@@ -680,7 +704,7 @@ static void test_kinako_non_center_cost_card_reaches_waitroom(void)
     CHECK(card_prints_trigger(wakana, RB_TSTR_DEBUT), "setup: the control card really prints a debut ability");
 
     CHECK(test_activate_ability(&tg, kinako), "Kinako's activation ability activates");
-    decline_choices(&tg);
+    pay_single_cost(&tg);
 
     CHECK(test_zone_has_id(&tg, 0, "discard", wakana),
           "Q240 control: the non-centre-gated cost card is discarded as the cost");
@@ -721,7 +745,19 @@ static void test_hanamaru_q_energy_cost_distinct_aqours_identities(void)
     test_recalc(&tg);
 
     CHECK(fire_trigger(&tg, hanamaru, RB_TSTR_LIVE_START), "the live-start ability is queued and runs");
-    decline_choices(&tg);
+    /* Rust energy_cost_aqours_score_pl_s_bp6_007_r_test.rs:42-51 answers every
+     * prompt instead of declining: SelectTarget takes option 0 and SelectCard
+     * picks [0,1] (the two 『Aqours』 members). A declined required pick is
+     * re-raised forever, which is what left the score bonus at 0. */
+    {
+        int picks[2] = {0, 1};
+        int guard = 0;
+        while (test_has_pending_choice(&tg) && guard++ < 8) {
+            const char *t = test_pending_choice_type(&tg);
+            if (t && strcmp(t, "SelectCard") == 0) test_select_indices(&tg, picks, 2);
+            else rb_resume_with_choice(&tg.state, 0);
+        }
+    }
 
     CHECK(tg.state.p[0].energy_active <= 2, "sanity: the energy zone is never over-activated");
     CHECK_EQ(tg.state.p[0].hand.n, hand_before, "the energy payment leaves the hand alone");
@@ -754,10 +790,15 @@ static void test_chisato_turn1_blocks_second_activation(void)
     test_add_to_hand(&tg, cost2);
     test_give_energy(&tg, 20);
 
-    /* First activation: 4 + 4 + 2 = 10, which IS on the printed ladder. */
+    /* First activation: 4 + 4 + 2 = 10, which IS on the printed ladder.
+       Rust reveal_hand_cost_total_grants_score_resolution_test.rs:88-93
+       reveals `pick` cards (`select_indices(&(0..pick))`) before draining. */
     CHECK(test_activate_ability(&tg, chisato), "the first activation is accepted");
     CHECK(test_has_pending_choice(&tg), "the reveal prompt opens");
-    test_select_indices(&tg, NULL, 0);
+    {
+        int picks[3] = {0, 1, 2};
+        test_select_indices(&tg, picks, 3);
+    }
     decline_choices(&tg);
     CHECK_EQ(tg.state.mods.p1_constant_total_score_bonus, 1, "the first activation granted the +1");
 

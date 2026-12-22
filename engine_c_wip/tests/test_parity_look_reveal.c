@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-/* ���� per-test verdict layer (see test_parity_integration.c for the rationale):
+/* ���� per-test verdict layer (see test_parity_integration.c for the rationale):
  * a FLAT suite's FAIL lines name an assertion, never a test, so this suite
  * reported no per-test verdict and its FAIL lines were unattributable. This
  * adds exactly one `FAILED: <test body>` per failing test body, in the shape
@@ -128,7 +128,7 @@ static void test_look_at_counts_and_zones(void)
        carried.looked_at_origin and returns Ok(()). It opens NO Choice: the only
        prompt it can raise is maybe_offer_look_cost_gate (look.rs:995-1013), an
        OptionalCost skip gate, and only when the effect carries `optional`
-       (MEASURED 0 of the 200 look_at nodes in this corpus). ���� informs
+       (MEASURED 0 of the 200 look_at nodes in this corpus). ���� informs
        (rule 5.7), so the prompt belongs to whatever CONSUMES the pool. */
     CHECK(!rb_has_pending_choice(&tg.state),
           "look_at opens no choice of its own (look.rs:1055-1096)");
@@ -920,8 +920,13 @@ static    TestGame tg;
     select.count = 1;
     strcpy(select.card_type_field, "live_card");
     AbilityEffect followup = {0};
-    followup.action = "modify_score";
-    followup.count = 5;
+    /* The followup must be observable. It used to be modify_score count=5 with
+       `CHECK_EQ(p[0].score, 5)`, but Rust's execute_modify_score only writes
+       card-scoped / live_total score modifiers -- it NEVER touches
+       player.score (score.rs:305-494), so that assertion pinned the old C
+       implementation, not the oracle. A draw is a direct, faithful observable. */
+    followup.action = "draw_card";
+    followup.count = 1;
     AbilityEffect parent = {0};
     parent.action = "look_and_select";
     parent.look_action = &look;
@@ -930,8 +935,12 @@ static    TestGame tg;
     rb_execute_effect_ex(&tg.state, 0, &parent, -1);
     CHECK(!rb_has_pending_choice(&tg.state), "the unmatched path offers no prompt");
     CHECK_EQ(tg.state.p[0].discard.n, 2, "the whole looked-at pool is discarded");
-    CHECK_EQ(tg.state.p[0].deck.n, 1, "the deck below the looked-at set is untouched");
-    CHECK_EQ(tg.state.p[0].score, 5, "the followup action still runs on the unmatched path");
+    CHECK_EQ(tg.state.p[0].hand.n, 1,
+             "the followup action still runs on the unmatched path");
+    CHECK_EQ(tg.state.p[0].hand.n > 0 ? tg.state.p[0].hand.cards[0] : -1, d,
+             "the followup drew the one deck card the look did not touch");
+    CHECK_EQ(tg.state.p[0].deck.n, 0,
+             "the look left exactly one card below the pool, and the followup drew it");
 }
 
 /* look.rs:176-203  Ea look_action that is not look_at runs as a nested effect. */
@@ -1009,7 +1018,7 @@ static void test_look_and_select_remainder_routes(void)
 }
 
 /* ══════════════════════════════════════════════════════════════════════╁E   8. Real decoded ability: 国木田花丸 PL!S-bp5-007-R
-   ライブ�E功時�E��E刁E�EチE��キの上かめE枚を見る。その中から、E   ハ�Eトがハ�EチE4のメンバ�Eカードを1枚選び、手札に�?え、E   残りを控え室に置く、E   ══════════════════════════════════════════════════════════════════════╁E*/
+   ライブ�E功時�E��E刁E�EチE��キの上かめE枚を見る。その中から、E   ハ�Eトがハ�EチE4のメンバ�Eカードを1枚選び、手札に�?え、E   残りを控え室に置く、E   ══════════════════════════════════════════════════════════════════════╁E*/
 static void test_real_decoded_hanamaru_ability(void)
 {
     int id = rb_find_card_by_no("PL!S-bp5-007-R");
@@ -1099,6 +1108,14 @@ static    TestGame tg;
     test_add_to_deck(&tg, c);
     test_add_to_deck(&tg, d);
     rb_execute_effect_ex(&tg.state, 0, ability.effect, d);
+    /* The print offers or_card_types [live_card, member_card] FIRST
+       (look.rs::handle_or_card_types runs before the looked-at filter). This
+       test used to assert the pick prompt directly because the C never raised
+       the gate; answer it as member_card and then the no-match claim is a real
+       one. */
+    if (rb_has_pending_choice(&tg.state) &&
+        !strcmp(test_pending_choice_type(&tg), "SelectTarget"))
+        rb_resume_with_choice(&tg.state, 1);
     CHECK(!rb_has_pending_choice(&tg.state),
           "an all-heart04-less deck yields no pick prompt");
     CHECK_EQ(tg.state.p[0].discard.n, 4, "all four looked cards go to the waitroom");

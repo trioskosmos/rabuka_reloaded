@@ -7,8 +7,15 @@ CFLAGS  ?= -std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated
 # rendering those bytes through code page 437/1252 as mojibake, which is what
 # made the C logs unreadable. Undefine it and you get the old console
 # behaviour back; no gate, no assertion and no other target is touched.
-# sizeof(GameState) is 1091816 bytes -- MEASURED 2026-10-05 with
-# sizeof() in a throwaway TU against the current header, not estimated.
+# sizeof(GameState) is 1109904 bytes -- MEASURED 2026-12-22 with
+# sizeof() in a throwaway TU against the current header, not estimated
+# (was 1109336 when this note was written; later appends are itemised in
+# tests/test_harness_self.c's pin history).
+# (was 1109208; +128 for RbQueueEntry.conditional_choice_effect, a pointer on
+# the 16 embedded queue entries: Rust's entry.conditional_choice Effect variant,
+# position.rs:234-236, read back at :700-719).
+# (The `deferred_gate_consumed` int added to RbQueueEntry on 2026-12-21 fit
+# an existing padding hole, so the size did NOT move -- re-measured, not assumed.)
 #
 # HISTORY, because this number has been wrong repeatedly and a wrong number here
 # is how a 1.7 MB frame ships: it read "~780 KB" until 2026-10-03 (wrong by
@@ -29,7 +36,10 @@ CFLAGS  ?= -std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated
 # (`auto_option_queue_index[16]` + `n_auto_options`, 68 B), and RbChoice is
 # embedded in GameState SEVENTEEN times: once as `queue.pending` and once per
 # `RB_QUEUE_DEPTH`(16) queue entry's `pending_choice`. 17 * 68 = 1156 B, plus
-# 132 B of re-packing and trailing alignment. `AutoAbilityOption` itself
+# 132 B of re-packing and trailing alignment. Then 1094224 -- UP 2400 B --
+# because the appearance-source tables grew from 32 entries to RB_MAX_ZONE
+# (100) so a 100-card batch is recorded instead of silently dropped; the pin
+# in tests/test_harness_self.c A4 moved in the same change. `AutoAbilityOption` itself
 # (252 B) is deliberately NOT embedded in RbChoice -- a full copy at
 # RB_MAX_AUTO_ABILITY_OPTIONS would have cost 17 * ~3.4 KB -- so see the comment
 # on those two fields in include/rabuka.h.
@@ -74,10 +84,10 @@ LDFLAGS ?= -Wl,--stack,33554432
 # own UI in platforms/*/src). Do not remove it from SRC/OBJ_LIB on the grounds
 # that nothing calls it: a file no compiler sees is not a port, it is a guess.
 # Exercised by tests/test_choice_renderer.c.
-SRC     := src/ability/enums.c src/ability/types.c src/ability/vm.c src/ability/condition.c src/ability/choice.c src/ability/ability_queue.c src/ability/dynamic_count.c src/ability/util.c src/ability/cost.c src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c src/ability/effects/ability_effects.c src/ability/effects/custom.c src/ability/effects/move.c src/ability/effects/move_missing.c src/ability/effects/rules.c src/ability/effects/look.c src/ability/effects/state.c src/ability/effects/ability.c src/ability/effects/misc.c src/ability/effects/draw.c src/ability/effects/score.c src/ability/log.c src/ability/debug.c src/ability/abilities_gen.c src/ability/describe.c src/ability/choice_renderer.c src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c src/core/card.c src/core/data.c src/core/alloc.c src/core/game_state_core.c src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/tracking.c src/core/zones.c src/bytecode_data.c src/core/generated/bytecode_blob.c src/core/generated/gen_data.c src/core/gen_data_rom.c src/turn/phase.c src/turn/live.c src/turn/triggers.c src/engine.c src/test_game.c src/web_server.c src/main.c
+SRC     := src/ability/enums.c src/ability/types.c src/ability/vm.c src/ability/condition.c src/ability/choice.c src/ability/ability_queue.c src/ability/dynamic_count.c src/ability/util.c src/ability/cost.c src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c src/ability/effects/ability_effects.c src/ability/effects/custom.c src/ability/effects/move.c src/ability/effects/move_missing.c src/ability/effects/rules.c src/ability/effects/look.c src/ability/effects/state.c src/ability/effects/ability.c src/ability/effects/misc.c src/ability/effects/draw.c src/ability/effects/score.c src/ability/log.c src/ability/debug.c src/ability/abilities_gen.c src/ability/describe.c src/ability/choice_renderer.c src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c src/game/match_runner.c src/core/card.c src/core/data.c src/core/alloc.c src/core/game_state_core.c src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/tracking.c src/core/zones.c src/bytecode_data.c src/core/generated/bytecode_blob.c src/core/generated/gen_data.c src/core/gen_data_rom.c src/turn/phase.c src/turn/live.c src/turn/triggers.c src/engine.c src/test_game.c src/web_server.c src/main.c
 OBJ     := $(SRC:.c=.o)
 # library objects (everything except main, so tests can supply their own main)
-OBJ_LIB := src/ability/enums.o src/ability/types.o src/ability/vm.o src/ability/condition.o src/ability/choice.o src/ability/ability_queue.o src/ability/dynamic_count.o src/ability/util.o src/ability/cost.o src/ability/compound.o src/ability/resolver.o src/ability/effects/executor.o src/ability/effects/ability_effects.o src/ability/effects/custom.o src/ability/effects/move.o src/ability/effects/move_missing.o src/ability/effects/rules.o src/ability/effects/look.o src/ability/effects/state.o src/ability/effects/ability.o src/ability/effects/misc.o src/ability/effects/draw.o src/ability/effects/score.o src/ability/log.o src/ability/debug.o src/ability/abilities_gen.o src/ability/describe.o src/ability/choice_renderer.o src/game/deck_parser.o src/game/deck_builder.o src/game/game_setup.o src/core/card.o src/core/data.o src/core/alloc.o src/core/game_state_core.o src/core/modifiers.o src/core/stats_pipeline.o src/core/game_state_abilities.o src/core/tracking.o src/core/zones.o src/bytecode_data.o src/core/generated/bytecode_blob.o src/core/generated/gen_data.o src/core/gen_data_rom.o src/turn/phase.o src/turn/live.o src/turn/triggers.o src/engine.o src/test_game.o src/web_server.o
+OBJ_LIB := src/ability/enums.o src/ability/types.o src/ability/vm.o src/ability/condition.o src/ability/choice.o src/ability/ability_queue.o src/ability/dynamic_count.o src/ability/util.o src/ability/cost.o src/ability/compound.o src/ability/resolver.o src/ability/effects/executor.o src/ability/effects/ability_effects.o src/ability/effects/custom.o src/ability/effects/move.o src/ability/effects/move_missing.o src/ability/effects/rules.o src/ability/effects/look.o src/ability/effects/state.o src/ability/effects/ability.o src/ability/effects/misc.o src/ability/effects/draw.o src/ability/effects/score.o src/ability/log.o src/ability/debug.o src/ability/abilities_gen.o src/ability/describe.o src/ability/choice_renderer.o src/game/deck_parser.o src/game/deck_builder.o src/game/game_setup.o src/game/match_runner.o src/core/card.o src/core/data.o src/core/alloc.o src/core/game_state_core.o src/core/modifiers.o src/core/stats_pipeline.o src/core/game_state_abilities.o src/core/tracking.o src/core/zones.o src/bytecode_data.o src/core/generated/bytecode_blob.o src/core/generated/gen_data.o src/core/gen_data_rom.o src/turn/phase.o src/turn/live.o src/turn/triggers.o src/engine.o src/test_game.o src/web_server.o
 TARGET  := rb_engine
 WEB_TARGET := rb_web_server
 GENERATED := tests/test_ported_generated.c
@@ -197,10 +207,10 @@ STRINGS_BIN    ?= ../cards/build/abilities_strings.bin
 #
 # `make data` VERIFIES before it copies. It used to `cp -f` whatever was in
 # cards/build; see the data rule below for why that byte-spliced the table.
-CARDS_BYTES    := 727877
-CARDS_SHA256   := 79f247e562d46dc8
-STRINGS_BYTES  := 857466
-STRINGS_SHA256 := a76cb3f867db6468
+CARDS_BYTES    := 728998
+CARDS_SHA256   := e5d94744f08a3173
+STRINGS_BYTES  := 857966
+STRINGS_SHA256 := f7ed6eddd7497f50
 
 GUARD          := tools/guard_data_blob.sh
 
@@ -483,6 +493,23 @@ check-suite-names:
 	 if [ $$bad -ne 0 ]; then echo "check-suite-names: FAILED"; exit 1; fi; \
 	 echo "check-suite-names: PASSED -- every name resolves, is a recorded gap, or is recorded absent"
 
+# ── CORPUS DRIFT RATCHET ─────────────────────────────────────────────────
+# tools/corpus_drift_check.py: the Rust corpus is edited constantly, so C
+# citations and card coverage rot with ZERO C changes (judge J3 measured 188
+# uncommitted Rust test changes in one day). This gate fails when the number of
+# referenced Rust test files DROPS or dangling citations / uncovered
+# ability cards RISE, against the checked-in COVERAGE_BASELINE.json.
+#   make check-corpus-drift              # local (this machine): PY="py -3"
+#   make corpus-baseline                 # re-record after an accepted change
+# Deliberately NOT wired into run-all-tests: agents add test files mid-wave and
+# "C files naming no Rust path" is reported, never gated.
+PY ?= python3
+.PHONY: check-corpus-drift corpus-baseline
+check-corpus-drift:
+	$(PY) tools/corpus_drift_check.py
+corpus-baseline:
+	$(PY) tools/corpus_drift_check.py --record
+
 # ── THE VERDICT LAYER ─────────────────────────────────────────────────────
 # tools/verdict_runner.c runs ONE suite, tees both streams, rewrites every
 # result prefix to the canonical `FAIL: `, and prints exactly one verdict line.
@@ -587,7 +614,7 @@ run-all-tests: check-suite-names $(OBJ_LIB) data $(VERDICT)
 	  rm -f $(TARGET)_t_$$stem; \
 	  $(CC) $(CFLAGS) $(LDFLAGS) -o $(TARGET)_t_$$stem $(OBJ_LIB) $$f 2>tests/$$stem.log \
 	    || { echo "BUILD RED: $$stem"; fail=1; continue; }; \
-	  ./$(VERDICT) ./$(TARGET)_t_$$stem $$stem >tests/$$stem.log 2>&1; \
+	  ./$(VERDICT) ./$(TARGET)_t_$$stem $$stem 2>&1 | head -c 67108864 > tests/$$stem.log; \
 	  rc=$$?; \
 	  if grep -q '^PASSED' tests/$$stem.log; then \
 	    passed=$$((passed+1)); \
@@ -609,7 +636,7 @@ suite-count:
 $(TARGET): $(OBJ)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ)
 
-src/%.o: src/%.c $(wildcard include/*.h)
+src/%.o: src/%.c $(wildcard include/*.h) src/core/generated/gen_data.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 test: $(TARGET)_generated $(TARGET)_replay $(TARGET)_live_allocator $(TARGET)_look_select $(TARGET)_deck_builder $(TARGET)_deck_parser $(TARGET)_decode_fallback $(TARGET)_state_effects $(TARGET)_ability_effects

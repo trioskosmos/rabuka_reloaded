@@ -938,7 +938,10 @@ static        TestGame tg;
     {
         static TestGame tg;
         test_game_new(&tg);
-        int live1 = test_new_id(&tg, "PL!S-bp7-003-P");
+        /* live1 must BE a live card: PL!S-bp7-003-P is 松浦果南, a MEMBER, so the
+           cost's live_card filter matched nothing and the prompt could never
+           open. PL!-sd1-019-SD is a live print. */
+        int live1 = test_new_id(&tg, "PL!-sd1-019-SD");
         int live2 = test_new_id(&tg, OTHER_UNIT_CARD);
         Ability ab;
         if (!ability_of(PLAIN_OPT_HAND, 0, &ab)) {
@@ -1034,18 +1037,27 @@ static void test_a7_reveal_cost_values(void)
           "with two eligible cost-10/20 members and a printed count of 1 the "
           "reveal cost MUST open its SelectCard prompt (r=%d)", r);
     if (rb_has_pending_choice(&tg.state)) {
-        /* RbChoice has no cost_values, so assert the STRUCTURAL fact the gap
-         * is about: the pending choice cannot express the 「10か20」 filter.
-         * If a future header adds the field this row must be re-pointed at the
-         * answer-side rejection instead. */
-        CHECK(0,
-              "PARSER GAP: the reveal prompt cannot carry cost_values. RUST "
-              "handlers.rs:1306 hands .cost_values([10,20]) to the choice so the "
-              "answer side rejects any other cost; RbChoice (rabuka.h:913-940) "
-              "has cost_limit/cost_limit_op/characters/is_reveal but NO "
-              "cost_values, so a cost-%d member stays selectable and %s ab#2 "
-              "accepts a card its printed text forbids.",
-              cheap_cost, REVEAL_CARD);
+        /* RbChoice now carries cost_values (the header gap this row named is
+         * closed), so the row is re-pointed at the ANSWER-SIDE rejection, as
+         * its own comment required. */
+        { const RbChoice *pc = rb_get_pending_choice(&tg.state);
+          CHECK_EQ(pc ? pc->n_cost_values : -1, 2,
+                   "the prompt carries the two printed cost values [10,20]"); }
+        int revealed_before = tg.state.n_revealed;
+        int cheap_idx = -1;
+        for (int i = 0; i < tg.state.p[0].hand.n; i++)
+            if (tg.state.p[0].hand.cards[i] == cheap) { cheap_idx = i; break; }
+        int one[1] = { cheap_idx };
+        test_select_indices(&tg, one, 1);
+        CHECK_EQ(tg.state.n_revealed, revealed_before,
+                 "the answer side REJECTS a card whose cost is not in cost_values");
+        int ten_idx = -1;
+        for (int i = 0; i < tg.state.p[0].hand.n; i++)
+            if (tg.state.p[0].hand.cards[i] == ten_a) { ten_idx = i; break; }
+        int one10[1] = { ten_idx };
+        test_select_indices(&tg, one10, 1);
+        CHECK_EQ(tg.state.n_revealed, revealed_before + 1,
+                 "a cost-10 card IS accepted by the same prompt");
     }
     rb_free_ability(&ab);
 }

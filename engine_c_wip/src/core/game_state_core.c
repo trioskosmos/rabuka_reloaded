@@ -32,8 +32,8 @@
    when the field exists and is simply not wired sends the next reader looking for a
    declaration instead of at the call site, which is where the work is.
 
-   ⛔ rule_log IS WIRED (2026-10-03). `GameState.rule_log[500][256]` +
-   `rule_log_len[]` + `n_rule_log` landed in include/rabuka.h, and the four
+   ⛔ rule_log IS WIRED (2026-10-03). `GameState.rule_log` (heap since the
+   2026-12-23 RAM audit) + `n_rule_log` live in include/rabuka.h, and the four
    logging entry points below now append to it through gsc_rule_log_push().
    They used to route into rb_log_push_verdict(text,"rule_log",1), which is the
    CONDITION-VERDICT ring (ability/log.c, 32 slots, drop-newest): the two logs
@@ -84,7 +84,7 @@ rb_find_card_stage_position  (ability/resolver.c)
 #include <string.h>
 #include <stdio.h>
 #include <stdarg.h>
-
+#include <stdlib.h>
 /* ── CROSS-FILE REQUEST: new public types/functions this file needs ────────
 
    RbGscZoneSnapshot  (below) is the C form of Rust's
@@ -278,7 +278,20 @@ int rb_gsc_can_player_act(const GameState *g, int player_id) {
                        ch->kind == RB_CHOICE_SELECT_POSITION ||
                        ch->kind == RB_CHOICE_SELECT_HEART_COLOR) {
                 const char *cpid = ch->target_player_id[0] ? ch->target_player_id : NULL;
-                if (cpid) return gsc_id_is(player_id, cpid);
+                /* Only an ABSOLUTE seat identifies a player here.
+                   Rust choice.rs:74-76: "`self` / `opponent` are relative and
+                   resolve against the owning entry, so they identify nobody".
+                   Returning false for both seats on "self" (as the old
+                   unconditional return did) hid the prompt from EVERYONE:
+                   rb_match_decision_seat answered -1 while a SelectCard was
+                   pending, and a real match stalled on the waiting-room pick
+                   of an inline activation. Falling through lets the phase arm
+                   name the seat exactly as Rust's dummy-entry arm does
+                   (choice.rs:99: the owner of a choice raised outside the
+                   queue is the active player). */
+                if (cpid && (!strcmp(cpid, "p1") || !strcmp(cpid, "p2") ||
+                             !strcmp(cpid, "player1") || !strcmp(cpid, "player2")))
+                    return gsc_id_is(player_id, cpid);
             }
         }
     }
@@ -289,11 +302,23 @@ int rb_gsc_can_player_act(const GameState *g, int player_id) {
         return player_id == 0 ? g->player1_rps_choice < 0
                               : g->player2_rps_choice < 0;
     case RB_PHASE_OPENING:
-        /* Rust: ChooseFirstAttacker — winner_idx == Some(1 | 2), i.e. only the
-         * RPS winner may pick the first attacker. C collapses this phase into
-         * RB_PHASE_RPS (g->rps_winner: -1 none, 0 p1, 1 p2, 2 tie), so the
-         * same test is expressed against rps_winner. */
-        return g->rps_winner == player_id;
+        /* Rust: ChooseFirstAttacker (core/game_state/mod.rs:763-766)
+         *
+         *     let winner_idx = self.rps_winner;
+         *     winner_idx == Some(if player_id == 0 { 1 } else { 2 })
+         *
+         * i.e. rps_winner is 1-BASED: 1 = P1 won, 2 = P2 won. C stores the
+         * same 1-based value (src/turn/phase.c:1100-1111 rb_resolve_rps_if_both_
+         * chosen sets winner = 1 for P1, 2 for P2), so the test is
+         * `rps_winner == player_id + 1`.
+         *
+         * The old line was `g->rps_winner == player_id` (with a comment
+         * claiming rps_winner was 0-based, "0 p1, 1 p2"), which named the
+         * WRONG seat: after a P1 RPS win (rps_winner = 1) it said seat 1 may
+         * act, and after a P2 win (2) it said nobody may. Fixed against the
+         * Rust line above; no in-tree caller depended on the wrong answer
+         * (the only callers are tests, none of which covers this phase). */
+        return g->rps_winner == player_id + 1;
     case RB_PHASE_MULLIGAN_FIRST:
     case RB_PHASE_LIVE_SET:
     case RB_PHASE_PERFORMANCE:
@@ -457,11 +482,13 @@ int rb_gsc_seat_score_bonus(const GameState *g, int seat) {
 /* ── clear_effect_tracking ──────────────────────────────────────────────────
    Rust: mod.rs:978-984. Must run whenever an ability completes (success or
    failure) and when a post-choice state machine exits.
-   mods.last_cost_energy_count has no C field (see report). */
+   The last-cost batch is Rust's clear_last_cost_tracking
+   (game_modifiers.rs:912-917): discards, moved ids AND the energy count. */
 void rb_gsc_clear_effect_tracking(GameState *g) {
     if (!g) return;
     g->n_batch_movements = 0;
     g->mods.last_cost_discard_count = 0;
+    g->mods.last_cost_energy_count = 0;
     g->mods.n_last_cost_moved_card_ids = 0;
     g->mods.n_last_under_move_host_ids = 0;
 }
@@ -505,8 +532,64 @@ void rb_gsc_set_recently_moved_cards(GameState *g, const int *cards, int n) {
     g->n_recently_moved = n;
 }
 
+/* ── set_orientation ───────────────────────────────────────────────────────
+   Rust: core/game_state/state_changes.rs:113-149.
+
+       pub fn set_orientation(&mut self, card_id: i16, to: &str) {
+           let from = RecordedState::parse(
+               self.mods.get_orientation_modifier(card_id).unwrap_or("active"));
+           let to = RecordedState::parse(to);
+           self.mods.add_orientation_modifier(card_id, to.as_str());
+           if from == to { return; }
+           self.record_state_change(card_id, from, to);
+       }
+
+   record_state_change (:160-202) pushes the transition into BOTH logs --
+   recently_state_changed (the watcher window) and turn_state_changes (the
+   turn-scoped log 「このターン…」 reads) -- and emits OrientationChanged.
+   The module invariant (state_changes.rs:24-27) is that EVERY orientation
+   write goes through this function. The C had no such entry point: each
+   effect site hand-rolled its own record (effects/state.c:621-742) and the
+   COST sites wrote rb_mods_set_orientation directly with no record at all,
+   so a self-wait paid as an activation cost was invisible to both logs.
+   MEASURED: parity_wait_activation's bookkeeping case, one 起動 with a
+   self-wait cost + a friend activation, recorded only the friend flip
+   (n_turn_state_changes 0 -> 1 where Rust records 2).
+
+   `to` outside active/wait ("rest") is recorded but not stored: Rust's
+   add_orientation_modifier rejects it the same way (modifiers.rs), while the
+   transition still lands in the logs. */
+void rb_set_orientation(GameState *g, int card_id, const char *to) {
+    if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS || !to) return;
+    const char *cur = rb_mods_get_orientation(&g->mods, card_id);
+    const char *from = cur ? cur : "active";
+    rb_mods_set_orientation(&g->mods, card_id, to);
+    if (!strcmp(from, to)) return;
+    int from_wait = !strcmp(from, "wait");
+    int to_wait = !strcmp(to, "wait");
+    g->state_change_from[card_id] = (int8_t)from_wait;
+    g->state_change_to[card_id]   = (int8_t)to_wait;
+    /* The C-only per-slot mirror several readers still consult; same sync as
+       effects/state.c:640-643. */
+    for (int s = 0; s < RB_STAGE_SIZE; s++) {
+        if (g->p[0].stage[s] == card_id) g->p[0].stage_wait[s] = to_wait;
+        if (g->p[1].stage[s] == card_id) g->p[1].stage_wait[s] = to_wait;
+    }
+    if (g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED)
+        g->recently_state_changed[g->n_recently_state_changed++] = card_id;
+    if (g->n_turn_state_changes < 64) {
+        int row = g->n_turn_state_changes++;
+        g->turn_state_changes[row][0] = g->activating_card >= 0 ? g->activating_card : -1;
+        g->turn_state_changes[row][1] = card_id;
+        g->turn_state_changes[row][2] = from[0];
+        g->turn_state_changes[row][3] = to[0];
+    }
+}
+
 int rb_gsc_last_energy_placed_by_effect(const GameState *g) {
-    return g ? (g->last_energy_placed_by_effect ? 1 : 0) : 0;
+    /* Rust mod.rs:1369-1373 derives this from the movement batch; the C field
+       rabuka.h:1896 was never assigned. Derive it here the same way. */
+    return rb_batch_has_effect_energy_placement(g);
 }
 int rb_gsc_last_energy_placed_by_player(const GameState *g) {
     return g ? g->last_energy_placed_by_player : -1;
@@ -529,7 +612,10 @@ int rb_gsc_current_ability_source_card_id(const GameState *g) {
    (rb_clear_revealed_cards, core/modifiers.c:591). */
 void rb_gsc_push_revealed_card(GameState *g, int card_id) {
     if (!g) return;
-    if (g->n_revealed < RB_MAX_REVEALED_CARDS) g->revealed_cards[g->n_revealed++] = card_id;
+    /* Raw push (Rust callers pass an explicit RevealType; this helper has no
+       kind parameter). UNTRACKED falls back to yell_occurred in
+       rb_revealed_kind_at, matching Rust's synthetic-fixture fallback. */
+    rb_revealed_push(g, card_id, RB_REVEAL_UNTRACKED);
 }
 
 /* ── player_prefix / player_prefix_id ───────────────────────────────────────
@@ -744,16 +830,15 @@ int rb_gsc_choice_option_count(const RbChoice *ch) {
    include/rabuka.h:1786-1796 and the file banner above FORBID that routing,
    because the two logs then evict each other's entries: a rule-log line pushed
    past 32 total lines starts overwriting condition verdicts, and a condition
-   verdict pushed past 32 loses the rule-log history. `GameState.rule_log[500]`
-   / `rule_log_len[]` / `n_rule_log` now exist, so the ring is out of the path.
+   verdict pushed past 32 loses the rule-log history. `GameState.rule_log`
+   (heap) / `n_rule_log` now exist, so the ring is out of the path.
 
    gsc_rule_log_push is the faithful port of `push_rule_log_to`:
        log.push(text); truncate_rule_log(log);        // mod.rs:1584-1587
        if log.len() > LOG_BOUND_RULE { log.drain(0..log.len() - LOG_BOUND_RULE); }
    i.e. the NEWEST RB_GSC_RULE_LOG_MAX lines are kept and the oldest are dropped
-   off the front. A C `Vec` has no drain, so the drain is the memmove below and
-   the parallel `rule_log_len[]` array is shifted with it — otherwise entry i and
-   its length would describe different lines. Rust's Vec is unbounded, so a line
+   off the front. A C `Vec` has no drain, so the drain is the memmove below.
+   Rust's Vec is unbounded, so a line
    LONGER than RB_GSC_RULE_LOG_LINE_MAX is truncated here; the corpus's longest
    formatted rule-log line is far shorter, and dropping the tail of one line is
    the only bounded-array behaviour available.
@@ -776,11 +861,18 @@ static void gsc_rule_log_push(const GameState *g, const char *text) {
        be noisier than one documented cast here. `rule_log` is append-only
        display state — no reader in engine/src touches anything else on `g`. */
     GameState *m = (GameState *)g;
+    /* The text buffer is heap and allocated on FIRST PUSH (2026-12-23 RAM
+     * audit; see the field comment in include/rabuka.h). The lengths stay
+     * inline, so this is the only allocation. Failure only disables the
+     * diagnostic log -- it must never fail the match that is being logged. */
+    if (!m->rule_log) {
+        m->rule_log = (char (*)[RB_GSC_RULE_LOG_LINE_MAX])rb_malloc(
+            (size_t)RB_GSC_RULE_LOG_MAX * RB_GSC_RULE_LOG_LINE_MAX);
+        if (!m->rule_log) return;
+    }
     if (m->n_rule_log >= RB_GSC_RULE_LOG_MAX) {
         memmove(m->rule_log[0], m->rule_log[1],
                 (size_t)(RB_GSC_RULE_LOG_MAX - 1) * sizeof(m->rule_log[0]));
-        memmove(m->rule_log_len, m->rule_log_len + 1,
-                (size_t)(RB_GSC_RULE_LOG_MAX - 1) * sizeof(m->rule_log_len[0]));
         m->n_rule_log = RB_GSC_RULE_LOG_MAX - 1;
     }
     size_t len = strlen(text);
@@ -788,7 +880,6 @@ static void gsc_rule_log_push(const GameState *g, const char *text) {
         len = (size_t)RB_GSC_RULE_LOG_LINE_MAX - 1;
     memcpy(m->rule_log[m->n_rule_log], text, len);
     m->rule_log[m->n_rule_log][len] = '\0';
-    m->rule_log_len[m->n_rule_log] = (uint16_t)len;
     m->n_rule_log++;
 }
 

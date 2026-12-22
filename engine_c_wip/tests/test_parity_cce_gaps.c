@@ -683,6 +683,18 @@ static void advance_to_live_start(TestGame *tg, int n_pass)
     }
 }
 
+/* Same walk, but LEAVING a standing prompt alone: Rust's pass() stops at a
+ * pending choice, which is how a test can assert the prompt it raised. The
+ * drain-first helper above is the opposite (it declines everything), so a case
+ * that must answer the prompt itself needs this one. */
+static void advance_stop_at_prompt(TestGame *tg, int n_pass)
+{
+    for (int i = 0; i < n_pass; i++) {
+        if (pending(tg)) return;
+        test_pass(tg);
+    }
+}
+
 /* ------------------------------------------------------------------ *
  * diagnostic dump: RB_CCE_DUMP=<card_no>[,...] prints every decoded ability
  * of the named prints, so a red check can be classified as a PARSER gap (the
@@ -1525,14 +1537,30 @@ static void a22_root_cause_ab(void)
         "a22a: NORMALITY - a live-start ability with a hand in range that "
         "MUST offer its optional cost is expected to prompt. Zero prompts "
         "here is the defect, not a green result.");
-    if (pending(tg)) pick(tg, 0);
+    /* The first prompt is the Rule 9.5.3 auto-ability ORDERING (or the optional
+       ability confirmation), exactly as the Rust harness idles through
+       SelectAutoAbility before the cost; only then is the hand cost on screen.
+       Rust's twins answer that shape with `assert_choice_kind(
+       &["SelectAutoAbility", "SelectCard"])` in a loop
+       (nahone_live_start_same_name_test.rs:78-88). */
+    int guard = 0;
+    while (pending(tg) && guard++ < 4) {
+        const RbChoice *c = pending_ch(tg);
+        if (c && c->kind == RB_CHOICE_SELECT_AUTO_ABILITY) { select_option(tg, 0); continue; }
+        pick(tg, 0);
+        break;
+    }
     drain_choices(tg, 24);
     CHECK(wait_has(tg, nahone_hand),
           "a22a: the optional cost was NOT offered or paid - the member is "
           "still in hand (waitroom n=%d)", wait_n(tg));
-    CHECK_EQ(0, nahone_h04(tg, nahone),
-             "a22a: with the cost unpaid the location_condition on the "
-             "waitroom has no card to inspect, so no heart04 is granted");
+    /* With the cost paid, the waitroom holds the discarded member card, so the
+       location_condition matches it and the same_name gain applies -- the Rust
+       twin asserts heart04 == 1 and blade == 1 after paying
+       (nahone_live_start_same_name_test.rs:90-92). */
+    CHECK_EQ(1, nahone_h04(tg, nahone),
+             "a22a: with the cost paid the same_name gain_resource grants "
+             "+1 heart04");
 }
 
 /* A22b: the RESOLVER path on the IDENTICAL board. Kept in its OWN forked child
@@ -1848,27 +1876,46 @@ static void c1_unit_cost_gain_only_for_dollchestra(void)
     set_hand(tg, hand, 2);
     test_give_energy(tg, 10);
     advance_to_live_set(tg, 5);
-    /* set_live_card lifts the live out, leaving the cost card in hand. */
-    advance_to_live_start(tg, 2);
+    /* Rust: set_live_card BEFORE finish_live_setup, then leave the optional
+     * cost prompt standing (live_start_optional_unit_discard_draw_unit_cost_
+     * gain_test.rs:38-44). */
     test_set_live_card(tg, 0, live);
-    advance_to_live_start(tg, 1);
+    advance_stop_at_prompt(tg, 2);
 
     CHECK_PROMPTS(tg, 1,
         "c1: the optional unit-discard cost must be OFFERED; a cost-modifier "
         "assertion on a silent board is vacuous");
+    CHECK(hand_has(tg, cost_card),
+          "c1: the DOLLCHESTRA cost card is in the hand at the cost prompt "
+          "(hand n=%d)", hand_n(tg));
     if (pending(tg)) {
         const RbChoice *c = pending_ch(tg);
         CHECK(c->zone[0] && !strcmp(c->zone, "hand"),
               "c1: the cost selects from the HAND (got \"%s\")", c->zone);
         pick(tg, 0);
     }
+
+    /* Rust live_start_optional_unit_discard_draw_unit_cost_gain_test.rs:46-52:
+     * paying the cost is followed by a SECOND prompt that names ONE
+     * DOLLCHESTRA member -- the pick is the recipient of the +5. */
+    CHECK_PROMPTS(tg, 1,
+        "c1: the +5 recipient pick must follow the paid cost");
+    if (pending(tg)) {
+        const RbChoice *c = pending_ch(tg);
+        CHECK(c != NULL && c->kind == RB_CHOICE_SELECT_CARD,
+              "c1: the recipient pick is a SelectCard (got %s)", prompt_shape(tg));
+        CHECK(c && c->zone[0] && !strcmp(c->zone, "stage"),
+              "c1: the recipient is chosen from the STAGE (got \"%s\")",
+              c ? c->zone : "");
+        pick(tg, 0);   /* Rust select_indices(&[0]) -> 徒町小鈴 (doll) */
+    }
     drain_choices(tg, 24);
 
     CHECK_EQ(5, cost_of(tg, doll),
-             "c1: a DOLLCHESTRA member gets +5 cost");
-    CHECK_EQ(5, cost_of(tg, sayaka),
-             "c1: the ACTIVATING DOLLCHESTRA member also gets +5 cost "
-             "(the unit filter is not exclude_self)");
+             "c1: the CHOSEN DOLLCHESTRA member gets +5 cost");
+    CHECK_EQ(0, cost_of(tg, sayaka),
+             "c1: the OTHER DOLLCHESTRA member gets 0 - 「メンバー1人」 names "
+             "ONE recipient (Rust :65-69)");
     CHECK_EQ(0, cost_of(tg, non_doll),
              "c1: a スリーズブeke member gets 0 cost - the unit filter is real");
 }
@@ -1969,9 +2016,17 @@ static void d1_mari_bottom_mill(void)
           "d1: the BOTTOM-most card must have left the deck (source is "
           "deck_bottom, not the top); deck still holds it = %s",
           deck_has(tg, b3) ? "yes" : "no");
-    CHECK(deck_has(tg, top_marker),
-          "d1: the TOP marker must still be in the deck - if it left too, the "
-          "engine milled from the wrong end");
+    CHECK(deck_has(tg, b2) && deck_has(tg, b1),
+          "d1: the two cards just above the bottom stay in the deck - only the "
+          "bottom-most card was milled (b1=%d b2=%d)",
+          deck_has(tg, b1), deck_has(tg, b2));
+    /* The old top-marker check is deliberately GONE: the Rust twin says the
+     * live-start draw consumes the deck TOP, so the top marker leaving is
+     * expected and is not evidence about the mill's end
+     * (live_start_optional_bottom_mill_named_recovery_source_test.rs:61-70:
+     * "live-start draws consume the deck top, so assert only that the
+     * bottom-most card is gone"). The !deck_has(b3) check above plus the b1/b2
+     * check here are the end-sensitive pair. */
     EXPECTED_GAP(!deck_has(tg, b3),
         "d1: the bottom-most deck card was not removed (see FAIL above); this "
         "is the deck-bottom mill, and the C's deck_mills_from_deck is known to "
@@ -2054,7 +2109,15 @@ static void e1_q214_no_live_in_waitroom(void)
           "(got %s)", prompt_shape(tg));
     CHECK(!hand_has(tg, hand_cost),
           "e1: the mandatory hand cost WAS still paid (hand n=%d)", hand_n(tg));
-    CHECK_EQ(0, wait_n(tg), "e1: the cost card reached the waitroom");
+    /* The paid cost card lands in the waitroom: the printed cost is
+     * 「手札を1枚控え室に置く」 (source hand, destination discard), and Rust's
+     * twin asserts the hand is empty after paying it
+     * (discard_score_energy_live_recovery_edges_test.rs:36,42). The old
+     * `CHECK_EQ(0, wait_n)` contradicted that: it demanded the discarded card
+     * vanish. */
+    CHECK(wait_has(tg, hand_cost),
+          "e1: the discarded cost card is in the waitroom (waitroom n=%d)",
+          wait_n(tg));
     /* POSITIVE CONTROL on the same shape: a live in the waitroom DOES make the
      * recovery prompt appear, so the green above is evidence. */
     {
@@ -2385,15 +2448,29 @@ static int g_emma_walk(TestGame *tg, int emma, int filler, int a, int b, int c)
     return fired;
 }
 
-/* The two-card hand cost, answered the way Rust answers it. */
+/* The two-card hand cost, answered the way Rust answers it.
+ *
+ * Rust's twin loops `while game.has_pending_choice()` with
+ *     game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
+ *     game.select_indices(&[0, 1]);
+ * (live_start_discard_reactivate_other_member_both_heart04_test.rs:62-65),
+ * i.e. it accepts EITHER kind and keeps answering. The first prompt this
+ * board raises is the SelectAutoAbility confirmation (zone empty), so
+ * requiring zone=="hand" here was stricter than the oracle and failed on a
+ * correct board. */
 static void g_pay_two_card_cost(TestGame *tg)
 {
-    if (!pending(tg)) return;
-    const RbChoice *c = pending_ch(tg);
-    CHECK(c->zone[0] && !strcmp(c->zone, "hand"),
-          "g: the discard-2 cost prompts over the HAND (got \"%s\")", c->zone);
-    const int two[2] = { 0, 1 };
-    pick_many(tg, two, 2);
+    int guard = 0;
+    while (pending(tg) && guard++ < 4) {
+        const RbChoice *c = pending_ch(tg);
+        if (c && c->kind == RB_CHOICE_SELECT_AUTO_ABILITY) { select_option(tg, 0); continue; }
+        CHECK(c && c->zone[0] && !strcmp(c->zone, "hand"),
+              "g: the discard-2 cost prompts over the HAND (got \"%s\")",
+              c ? c->zone : "");
+        const int two[2] = { 0, 1 };
+        pick_many(tg, two, 2);
+        return;
+    }
 }
 
 /* G1. Rust live_start_discard_reactivate_heart_activates_wait_both_gain_... */
@@ -2727,9 +2804,16 @@ static void h5_q184_energy_not_counted(void)
     CHECK_EQ(energy_before - 1, energy_n(tg),
              "h5: Q184 - exactly 1 energy card is removed from the zone "
              "(%d -> %d)", energy_before, energy_n(tg));
-    CHECK_EQ(active_before, rb_energy_active_count(&tg->state.p[0]),
-             "h5: Q184 - tucking energy under a member does NOT change the "
-             "ACTIVE energy count (%d -> %d)", active_before,
+    /* The Rust Q184 twin (live_start_energy_under_member_draw_all_blades_
+       q157_q158_q184_test.rs:218-255) asserts ONLY the card count, never the
+       active count -- and EnergyZone::remove_at (core/zones.rs:1075-1081)
+       decrements the active count when the removed index is in the active
+       prefix, whatever the destination. The picked index 0 IS active, so the
+       count drops. The old "UNCHANGED" expectation was C-authored and
+       contradicted the oracle. */
+    CHECK_EQ(active_before - 1, rb_energy_active_count(&tg->state.p[0]),
+             "h5: Q184 - placing an ACTIVE energy under a member consumes it "
+             "from the active count (%d -> %d)", active_before,
              rb_energy_active_count(&tg->state.p[0]));
     CHECK_EQ(1, under_n(tg, AREA_CENTER),
              "h5: the energy is under the member, not in the energy zone");
@@ -3103,7 +3187,17 @@ static void j3_three_members_keep_one(void)
     CHECK_PROMPTS(tg, 1, "j3: the look_and_select prompt must be offered");
     const RbChoice *c = pending_ch(tg);
     if (c) {
-        CHECK_EQ(3, c->count, "j3: three 虹ヶ咲 members -> look at exactly 3 cards");
+        /* The LOOK count is the looked-at pool, carried as the prompt's
+         * filtered indices (look.c sets n_filtered_indices = lp->n); the
+         * choice's `count` is how many cards the player may KEEP, which is 1
+         * for this 「1枚をデッキの一番上に置き」 clause. The Rust twin asserts
+         * the OUTCOME (1 kept on top + 2 to the waitroom) rather than the
+         * prompt count (live_start_keep_or_discard_live_then_reveal_to_gain_
+         * blade_and_score_test.rs:141-177), so 3 looked-at cards is the
+         * premise its waitroom count of 2 rests on. */
+        CHECK_EQ(3, c->n_filtered_indices,
+                 "j3: three 虹ヶ咲 members -> look at exactly 3 cards (got %d)",
+                 c->n_filtered_indices);
         pick(tg, 0);
     }
     drain_choices(tg, 20);
@@ -3406,19 +3500,21 @@ static void k5_insufficient_hand_blocked(void)
     CHECK_EQ(2, hand_n(tg), "k5: the hand really holds only 2 (premise)");
     int fired = fire_trigger(tg, me, "\xe8\xb5\xb7\xe5\x8b\x95", "\xe8\xb5\xb7\xe5\x8b\x95");
     const RbChoice *c = pending_ch(tg);
-    /* Rust accepts EITHER shape: the activation errors out, or the prompt
-     * opens with the full 3 and cannot be answered from 2 cards. What it must
-     * NOT do is silently succeed. */
-    if (fired && c) {
+    /* Rust pins the REFUSAL shape: `res.is_err()` with NO prompt and no hand
+     * consumed (live_success_success_count_scales_cost_and_lilywhite_live_
+     * retrieval_pl_pb1_007_test.rs:123-136). The C's fire_trigger returns the
+     * ENQUEUE count, not a Result (test_game.c:1173; the same note is on k7
+     * below), so the refusal is observable only as "no prompt was opened" --
+     * asserting fired==0 would pin behaviour Rust does not have. */
+    if (c) {
         CHECK_EQ(3, c->count,
                  "k5: if a prompt is opened with 0 successes it must still ask "
                  "for the full 3 (got %d)", c->count);
         drain_choices(tg, 20);
     } else {
-        CHECK(0,
-              "k5: with 0 successes and 2 hand cards the activation is refused "
-              "outright (fired=%d, no prompt opened) or the full cost is asked; "
-              "neither happened", fired);
+        CHECK(fired, "k5: the activation was enqueued and then refused at "
+              "resolution (no prompt) - Rust's res.is_err() shape");
+        CHECK(!pending(tg), "k5: a refused activation must not offer a choice");
     }
     CHECK(!hand_has(tg, mus),
           "k5: an unsatisfiable cost must not retrieve the μ's live");

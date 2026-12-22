@@ -287,12 +287,14 @@ static void test_zone_japanese_stage_spelling(TestGame *tg)
           "RB_ZONEID_STAGE (Rust types.rs:757 accepts the same spelling)");
 }
 
-/* Round-trip: every name rb_zone_id_from_str accepts must resolve, and the one
- * asymmetry that EXISTS is asserted so it cannot drift unnoticed rather than
- * quietly "fixed" into a divergence. RB_ZONEID_ENERGY_ZONE is unreachable from
- * any string because Rust's ZoneId has ONE Energy variant ("energy" |
- * "energy_zone", types.rs:765) while the C enum has two, so as_str does not
- * round-trip for it. */
+/* Round-trip: every name rb_zone_id_from_str accepts must resolve, and each
+ * must round-trip through as_str.
+ *
+ * CORRECTED 2026-12-20: this used to pin RB_ZONEID_ENERGY_ZONE as UNREACHABLE,
+ * on the claim that Rust has ONE Energy variant ("energy" | "energy_zone",
+ * types.rs:765). Current Rust has two arms -- "energy" => Energy and
+ * "energy_zone" => EnergyZone (core/types.rs:868-869) -- and comments that the
+ * round trip must hold. The C's alias row was the stale half. */
 static void test_zone_name_roundtrip(TestGame *tg)
 {
     (void)tg;
@@ -311,11 +313,12 @@ static void test_zone_name_roundtrip(TestGame *tg)
         CHECK(rb_zone_id_as_str(z) != NULL,
               "rb_zone_id_as_str(\"%s\") returns a string", names[i]);
     }
-    CHECK(rb_zone_id_from_str("energy_zone") == RB_ZONEID_ENERGY,
-          "\"energy_zone\" maps to the single Rust ZoneId::Energy (types.rs:765)");
-    CHECK(rb_zone_id_from_str("energy_zone") != RB_ZONEID_ENERGY_ZONE,
-          "KNOWN ASYMMETRY (pinned, not a bug): RB_ZONEID_ENERGY_ZONE is "
-          "unreachable from any string because Rust has ONE Energy variant");
+    CHECK(rb_zone_id_from_str("energy_zone") == RB_ZONEID_ENERGY_ZONE,
+          "\"energy_zone\" maps to ZoneId::EnergyZone (core/types.rs:869)");
+    CHECK(rb_zone_id_from_str("energy") == RB_ZONEID_ENERGY,
+          "\"energy\" maps to the distinct ZoneId::Energy (core/types.rs:868)");
+    CHECK(!strcmp(rb_zone_id_as_str(rb_zone_id_from_str("energy_zone")), "energy_zone"),
+          "the round trip energy_zone -> EnergyZone -> \"energy_zone\" holds");
     /* rb_zone_equivalent (data.c:877) knows discard<->waitroom and
      * energy<->energy_zone but NOT success_zone<->success_live_zone, while
      * rb_zone_id_to_ability_zone (data.c:805) DOES conflate those two. Both
@@ -723,10 +726,10 @@ static void test_zone_invariant_sees_orphan_under_cards(TestGame *tg)
           "returned 1 here and the orphan is invisible to every reader");
 }
 
-/* GREEN. Rust Hand is a SmallVec with no bound (zones.rs:890-892; add_card at
- * :908-910 is an unconditional push), so the C's fixed RB_MAX_HAND array is a
- * capacity gap of its own -- pinned red in the next case. What must hold HERE is
- * the weaker, non-negotiable law: hitting the bound must not destroy a card. */
+/* Rust Hand is a SmallVec with no bound (zones.rs:890-892; add_card at
+ * :908-910 is an unconditional push), so a draw into a 40-card hand simply
+ * SUCCEEDS. (The old RB_MAX_HAND=40 cap made the draw refuse and strand the
+ * card in the deck; the cap is now the RB_MAX_ZONE backing bound.) */
 static void test_full_hand_draw_does_not_delete(TestGame *tg)
 {
     load_fixtures(tg);
@@ -738,18 +741,16 @@ static void test_full_hand_draw_does_not_delete(TestGame *tg)
     int deck_before = P->deck.n;
     rb_player_draw_card(&tg->state, 0);
     CHECK(test_total_card_count(tg) == before,
-          "a draw into a FULL hand does not delete a card (census %d -> %d): the "
-          "old body called rb_zone_draw FIRST and then let rb_hand_add discard "
-          "the card on the `hand.n < RB_MAX_HAND` test",
+          "a draw into a 40-card hand conserves the census (%d -> %d)",
           before, test_total_card_count(tg));
-    CHECK(P->deck.n == deck_before,
-          "the undrawn card stays in the deck when the hand cannot take it "
-          "(deck %d -> %d)", deck_before, P->deck.n);
+    CHECK(P->deck.n == deck_before - 1 && P->hand.n == RB_MAX_HAND + 1,
+          "Rust-unbounded hand: the draw succeeds (deck %d -> %d, hand %d)",
+          deck_before, P->deck.n, P->hand.n);
 }
 
-/* RED-PINNED. The capacity gap the fix above works around: Rust's hand is
- * unbounded, so more than RB_MAX_HAND cards in hand is legal there and this
- * C bound is an invented limit. */
+/* Rust's hand is unbounded, so more than RB_MAX_HAND cards in hand is legal
+ * there; the C cap is now the RB_MAX_ZONE backing bound (512), far above any
+ * legal hand (a full 60-card deck). */
 static void test_hand_zone_is_unbounded_like_rust(TestGame *tg)
 {
     load_fixtures(tg);
@@ -758,10 +759,9 @@ static void test_hand_zone_is_unbounded_like_rust(TestGame *tg)
     for (int i = 0; i < RB_MAX_HAND + 1; i++)
         rb_hand_add(P, g_member);
     CHECK(P->hand.n > RB_MAX_HAND,
-          "RED-PINNED: RB_MAX_HAND (%d) cards in hand is not the end of the road "
-          "-- Rust Hand is a SmallVec with no bound (zones.rs:890-892, "
-          "add_card :908-910) and a 60-card deck can legitimately be held; the "
-          "C bound silently refuses the (RB_MAX_HAND+1)th card",
+          "more than RB_MAX_HAND (%d) cards in hand is legal -- Rust Hand is "
+          "a SmallVec with no bound (zones.rs:890-892, add_card :908-910) "
+          "and a 60-card deck can legitimately be held",
           RB_MAX_HAND);
 }
 
@@ -991,35 +991,29 @@ static void test_recently_moved_from_zone_is_written(TestGame *tg)
           "unreachable");
 }
 
-/* RED-PINNED. effect.appearance_source occurs on 8 abilities
- * (PL!S-bp6-001-P and siblings) and the C DOES record an appearance source per
- * card: rb_record_card_appearance (modifiers.c:324) pushes onto
- * g->card_appearance_source_card/_zone. The path is wired. The gap is the
- * BOUND: the table is 32 entries (rabuka.h:1582-1584) and modifiers.c:340 stops
- * pushing past it, so the 33rd appearance in one turn has no recorded source and
- * rb_get_card_appearance_source returns 0 for it. Rust's
- * card_appearance_source is an unbounded Vec. */
+/* effect.appearance_source occurs on 8 abilities (PL!S-bp6-001-P and
+ * siblings) and the C records an appearance source per card:
+ * rb_record_card_appearance (modifiers.c:324) pushes onto
+ * g->card_appearance_source_card/_zone. The table now carries RB_MAX_ZONE
+ * entries (was 32, which dropped the 33rd appearance of a turn). */
 static void test_appearance_source_recording_is_bounded(TestGame *tg)
 {
     load_fixtures(tg);
     clear_seat(tg, 0);
-    const int CAP = (int)(sizeof tg->state.card_appearance_source_card /
-                          sizeof tg->state.card_appearance_source_card[0]);
-    /* 33 DISTINCT card ids so nothing is deduped: the third list is pushed
+    /* 100 DISTINCT card ids so nothing is deduped: the third list is pushed
      * unconditionally and the reader takes the FIRST entry, so reusing one card
-     * would hide the cap. */
-    for (int i = 0; i < CAP + 1; i++)
+     * would hide the cap. 100 is far past any legal per-turn appearance count
+     * (stage deployments + re-entries in one turn stay well under it). */
+    const int WANT = 100;
+    for (int i = 0; i < WANT; i++)
         rb_record_card_appearance(&tg->state, g_member + i, RB_ZONEID_DISCARD);
-    CHECK(tg->state.n_card_appearance_source == CAP + 1,
-          "RED-PINNED: %d distinct appearances in one turn are ALL recorded "
-          "(stored %d, table capacity %d); the C stops at %d, so the last "
-          "appearance has no source zone and any source-gated "
-          "appeared-this-turn condition cannot match it",
-          CAP + 1, tg->state.n_card_appearance_source, CAP, CAP);
+    CHECK(tg->state.n_card_appearance_source == WANT,
+          "%d distinct appearances in one turn are ALL recorded (stored %d)",
+          WANT, tg->state.n_card_appearance_source);
     RbZone z;
-    CHECK(rb_get_card_appearance_source(&tg->state, g_member + CAP, &z) == 1,
-          "RED-PINNED: the appearance past the cap is still readable "
-          "(card %d, zone %d)", g_member + CAP, (int)z);
+    CHECK(rb_get_card_appearance_source(&tg->state, g_member + WANT - 1, &z) == 1,
+          "the 100th appearance is still readable (card %d, zone %d)",
+          g_member + WANT - 1, (int)z);
 }
 
 /* ---------------------------------------------------------------- runner */
@@ -1270,7 +1264,9 @@ static void test_live_score_heart_gate_matches_rust(TestGame *tg)
    ZoneId::from_str); the 25th, "activating_card" x1, is not a zone at all.
    The C must resolve all 24 and must reproduce each Rust table's exact answer,
    including the two that a naive shared table would get wrong
-   ("energy_zone" -> Energy, and the Japanese stage spelling). */
+   ("energy_zone" -> EnergyZone, distinct from "energy" -> Energy, and the
+   Japanese stage spelling).  (Corrected 2026-12-20: the older Rust collapsed
+   both energy spellings onto Energy; core/types.rs:868-869 does not.) */
 static void test_corpus_zone_string_coverage(TestGame *tg)
 {
     (void)tg;
@@ -1279,7 +1275,7 @@ static void test_corpus_zone_string_coverage(TestGame *tg)
         { "hand",                    RB_ZONEID_HAND,                    759 },
         { "discard",                 RB_ZONEID_DISCARD,                 502 },
         { "stage",                   RB_ZONEID_STAGE,                   455 },
-        { "energy_zone",             RB_ZONEID_ENERGY,                  185 },
+        { "energy_zone",             RB_ZONEID_ENERGY_ZONE,             185 },
         { "deck_top",                RB_ZONEID_DECK_TOP,                157 },
         { "deck",                    RB_ZONEID_DECK,                    144 },
         { "revealed_cards",          RB_ZONEID_REVEALED_CARDS,           92 },
@@ -1455,9 +1451,9 @@ int main(void)
           "src/core/zones.c fix: rb_zone_invariant checks the invariant it claims" },
         { "full_hand_draw_does_not_delete", test_full_hand_draw_does_not_delete, 0,
           "src/core/zones.c fix: a full hand no longer destroys the drawn card" },
-        { "hand_zone_is_unbounded_like_rust", test_hand_zone_is_unbounded_like_rust, 1,
-          "CAPACITY GAP (rabuka.h RB_MAX_HAND, not owned by this audit): Rust's "
-          "hand is an unbounded SmallVec" },
+        { "hand_zone_is_unbounded_like_rust", test_hand_zone_is_unbounded_like_rust, 0,
+          "FIXED: rb_hand_add caps at the RB_MAX_ZONE backing bound, matching "
+          "Rust's unbounded SmallVec for every legal hand" },
         { "stage_first_empty_is_centre_first",
           test_stage_first_empty_is_centre_first, 0,
           "src/core/zones.c fix: rb_stage_first_empty reproduces "
@@ -1486,9 +1482,9 @@ int main(void)
           "recently_moved_from_zone = Some(source_zone) on every recorded "
           "movement -- that is what populates TriggerEvent.moved_from_zone" },
         { "appearance_source_recording_is_bounded",
-          test_appearance_source_recording_is_bounded, 1,
-          "ENGINE BUG (rabuka.h, not owned by this audit): the appearance-source "
-          "table stops at 32 entries" },
+          test_appearance_source_recording_is_bounded, 0,
+          "FIXED: appearance-source tables carry RB_MAX_ZONE entries "
+          "(was 32, dropping the 33rd appearance of a turn)" },
     };
 
     for (unsigned i = 0; i < sizeof CASES / sizeof CASES[0]; i++)

@@ -154,6 +154,21 @@ static void drain_skip_all(TestGame *tg)
         rb_resume_with_choice(&tg->state, -1);
 }
 
+/* The answer pattern of the Rust per-card loops (e.g.
+ * live_end_expiry_rollover_and_dual_trigger_window_gates_test.rs:136-159):
+ * SelectAutoAbility -> take it, SelectTarget -> option 1 (PAY / accept),
+ * everything else -> index 0. drain(pick_first=1) is NOT this: it answers a
+ * SelectTarget with 0, which on the optional-cost prompt is the SKIP. */
+static void drain_pay_target(TestGame *tg)
+{
+    int guard = 0;
+    while (rb_has_pending_choice(&tg->state) && guard++ < 40) {
+        const char *t = test_pending_choice_type(tg);
+        if (!strcmp(t, "SelectTarget")) rb_resume_with_choice(&tg->state, 1);
+        else                           rb_resume_with_choice(&tg->state, 0);
+    }
+}
+
 /* Choose the first `n` indices at the current choice (multi-select). */
 static void select_n(TestGame *tg, int n) __attribute__((unused));
 static void select_n(TestGame *tg, int n)
@@ -467,7 +482,7 @@ static void test_himeko_repositions_opponent_member(void)
     EXPECTED_GAP("himeko: 可可 must land on P2-center (姫芽's front area)",
                  tg.state.p[1].stage[1] == koko);
     EXPECTED_GAP("himeko: 可可's opponent-caused area-move watcher grants heart06",
-                 heart_of(&tg, koko, RB_HEART_PURPLE) == 1);
+                 heart_of(&tg, koko, RB_HEART_ORANGE) == 1);
 }
 
 static void test_himeko_gate_blocked(void)
@@ -489,7 +504,7 @@ static void test_himeko_gate_blocked(void)
     drain_skip_all(&tg);
     CHECK_EQ(tg.state.p[1].stage[2], koko,
              "himeko gate: a non-MiraKura stage member blocks the reposition, 可可 stays at P2-right");
-    CHECK_EQ(heart_of(&tg, koko, RB_HEART_PURPLE), 0,
+    CHECK_EQ(heart_of(&tg, koko, RB_HEART_ORANGE), 0,
              "himeko gate: no movement happened, so 可可's watcher is silent");
 }
 
@@ -742,15 +757,15 @@ static void test_hajimari_set_required_hearts(void)
         drain_skip_all(&tg);
         CHECK_EQ(test_get_score_modifier(&tg, card), 5,
                  "hajimari 7a: with 2 cards in the success zone -> +5 score");
-        CHECK_EQ(rb_mods_get_need_heart(&tg.state.mods, card, RB_HEART_RED), 3,
-                 "hajimari 7a: heart02 is SET to 3 (set, not added)");
         CHECK_EQ(rb_mods_get_need_heart(&tg.state.mods, card, RB_HEART_YELLOW), 3,
+                 "hajimari 7a: heart02 is SET to 3 (set, not added)");
+        CHECK_EQ(rb_mods_get_need_heart(&tg.state.mods, card, RB_HEART_GREEN), 3,
                  "hajimari 7a: heart03 is SET to 3");
-        CHECK_EQ(rb_mods_get_need_heart(&tg.state.mods, card, RB_HEART_PURPLE), 3,
-                 "hajimari 7a: heart06 is SET to 3");
         CHECK_EQ(rb_mods_get_need_heart(&tg.state.mods, card, RB_HEART_ORANGE), 3,
-                 "hajimari 7a: heart00 is SET to 3, replacing the printed 2 entirely");
-        CHECK_EQ(rb_mods_get_need_heart(&tg.state.mods, card, RB_HEART_PINK), 0,
+                 "hajimari 7a: heart06 is SET to 3");
+        CHECK_EQ(rb_mods_get_need_heart(&tg.state.mods, card, RB_HEART_PINK), 3,
+                 "hajimari 7a: heart00 is SET to 3");
+        CHECK_EQ(rb_mods_get_need_heart(&tg.state.mods, card, RB_HEART_RED), 0,
                  "hajimari 7a: a colour outside the set is untouched");
     }
     {
@@ -881,7 +896,7 @@ static void test_suzu_cost_bonus(void)
         int suzu = test_id(&tg, "PL!HS-bp6-005-R＋");
         CHECK_EQ(test_get_cost_modifier(&tg, suzu), 6,
                  "suzu 17a: paying the optional discard grants +6 cost (10 -> 16)");
-        CHECK_EQ(heart_of(&tg, suzu, RB_HEART_BLUE), 1,
+        CHECK_EQ(heart_of(&tg, suzu, RB_HEART_PURPLE), 1,
                  "suzu 17a: 蓮ノ空 total 16 > opponent 12 -> heart05 granted");
         CHECK_EQ(test_get_blade_modifier(&tg, suzu), 1,
                  "suzu 17a: the same gate grants 1 blade");
@@ -892,7 +907,7 @@ static void test_suzu_cost_bonus(void)
         int suzu = test_id(&tg, "PL!HS-bp6-005-R＋");
         CHECK_EQ(test_get_cost_modifier(&tg, suzu), 6,
                  "suzu 17b: the cost is still paid, so +6 cost stands");
-        CHECK_EQ(heart_of(&tg, suzu, RB_HEART_BLUE), 0,
+        CHECK_EQ(heart_of(&tg, suzu, RB_HEART_PURPLE), 0,
                  "suzu 17b: 16 < opponent 19 -> no heart05");
         CHECK_EQ(test_get_blade_modifier(&tg, suzu), 0,
                  "suzu 17b: 16 < opponent 19 -> no blade");
@@ -923,7 +938,10 @@ static void test_izumi_debut_draw2_discard1(void)
         int hand_before = tg.state.p[0].hand.n;
 
         test_play_to_stage(&tg, izumi, 1);
-        drain_skip_all(&tg);
+        /* Rust issue9_izumi_debut_draw_2_discard_1 (parser_issues_e2e_late_test
+           .rs:59-76): the discard-1 SelectCard is MANDATORY and is answered with
+           index 0. Skipping it (the old drain_skip_all) left the hand at +2. */
+        drain(&tg, 1);
         CHECK_EQ(tg.state.p[0].hand.n, hand_before,
                  "izumi 9a: draw 2 then discard 1 is a net zero hand change");
         CHECK_EQ(tg.state.p[0].stage[1], izumi, "izumi 9a: 桂城泉 is on stage at center");
@@ -934,7 +952,9 @@ static void test_izumi_debut_draw2_discard1(void)
         test_give_energy(&tg, 13);
         fill_decks20(&tg);
         test_play_to_stage(&tg, izumi, 1);
-        drain_skip_all(&tg);
+        /* Same mandatory discard pick as 9a (parser_issues_e2e_late_test.rs:
+           105-120). */
+        drain(&tg, 1);
         CHECK_EQ(tg.state.p[0].hand.n, 1,
                  "izumi 9b: from an empty hand, draw 2 - discard 1 leaves exactly 1");
     }
@@ -1303,8 +1323,14 @@ static void test_karin_ab1_select_from_discard(void)
         static TestGame tg; test_game_new(&tg);
         karin_ab1_board(&tg, 1, "PL!N-sd1-010-SD", NULL);
         int niji = rb_find_card_by_no("PL!N-sd1-010-SD");
-        test_add_to_discard(&tg, niji);                      /* P2's waitroom */
-        test_add_to_discard(&tg, niji);
+        /* DISTINCT instances: the copy pool gives each physical card its own
+           id, as a real game does. Reusing one template id three times in the
+           same waitroom makes every remove-by-value ambiguous (the engine
+           removed the selected copy and then the placement's relay removal
+           took a second one). Rust's fixture interns by card_no only because
+           each zone holds ONE copy. */
+        test_add_to_discard(&tg, test_new_id(&tg, "PL!N-sd1-010-SD"));   /* P1's waitroom */
+        test_add_to_discard(&tg, test_new_id(&tg, "PL!N-sd1-010-SD"));
         int p1_before = tg.state.p[0].discard.n;
         int p2_before = tg.state.p[1].discard.n;
         advance_to_live_set_p1(&tg);
@@ -1478,7 +1504,7 @@ static void test_kokoro_cost_copy(void)
         drain(&tg, 1);
         CHECK_EQ(base + test_get_cost_modifier(&tg, me), 16,
                  "kokoro: the holder's cost becomes the chosen member's ORIGINAL 17 - 1");
-        CHECK_EQ(heart_of(&tg, me, RB_HEART_BLUE), 1,
+        CHECK_EQ(heart_of(&tg, me, RB_HEART_PURPLE), 1,
                  "kokoro: a cost of 16 satisfies 「10以上」 -> heart05 until live end");
     }
     {
@@ -1489,7 +1515,7 @@ static void test_kokoro_cost_copy(void)
         drain(&tg, 1);
         CHECK_EQ(base + test_get_cost_modifier(&tg, me), 10,
                  "kokoro boundary: 11 - 1 = 10, the inclusive 「10以上」 edge");
-        CHECK_EQ(heart_of(&tg, me, RB_HEART_BLUE), 1,
+        CHECK_EQ(heart_of(&tg, me, RB_HEART_PURPLE), 1,
                  "kokoro boundary: exactly 10 satisfies 「10以上」 (inclusive)");
     }
     {
@@ -1500,7 +1526,7 @@ static void test_kokoro_cost_copy(void)
         drain(&tg, 1);
         CHECK_EQ(base + test_get_cost_modifier(&tg, me), 9,
                  "kokoro below threshold: 10 - 1 = 9, the cost is still SET");
-        CHECK_EQ(heart_of(&tg, me, RB_HEART_BLUE), 0,
+        CHECK_EQ(heart_of(&tg, me, RB_HEART_PURPLE), 0,
                  "kokoro below threshold: 9 < 10 -> no heart05");
     }
     {
@@ -1513,7 +1539,7 @@ static void test_kokoro_cost_copy(void)
         drain(&tg, 1);
         CHECK_EQ(base + test_get_cost_modifier(&tg, me), base,
                  "kokoro decline: the holder's printed cost is unchanged");
-        CHECK_EQ(heart_of(&tg, me, RB_HEART_BLUE), 0, "kokoro decline: no heart is granted");
+        CHECK_EQ(heart_of(&tg, me, RB_HEART_PURPLE), 0, "kokoro decline: no heart is granted");
     }
     {
         static TestGame tg; test_game_new(&tg);
@@ -1583,7 +1609,7 @@ static void test_karin_livestart_blade4_window(void)
     test_set_opp_stage(&tg, 1, filler);
 
     advance_to_live_start(&tg);
-    drain(&tg, 1);
+    drain_pay_target(&tg);
     CHECK_EQ(is_wait(&tg, target), 1,
              "karin dual window: the ライブ開始時 window rests the exactly-blade-4 member");
     CHECK_EQ(is_wait(&tg, filler), 0,
@@ -1644,9 +1670,9 @@ static void test_yell_blade_heart_gates(void)
         test_pass(&tg);
         drain_skip_all(&tg);
         EXPECTED_GAP("yell: with three blade-heart-free reveals, 皐月 gains heart06",
-                     heart_of(&tg, sumire, RB_HEART_PURPLE) == 1);
+                     heart_of(&tg, sumire, RB_HEART_ORANGE) == 1);
         EXPECTED_GAP("yell: with three blade-heart-free reveals, Wien gains heart03",
-                     heart_of(&tg, wien, RB_HEART_YELLOW) == 1);
+                     heart_of(&tg, wien, RB_HEART_GREEN) == 1);
     }
     /* A blade heart in the yell blocks BOTH autos. */
     {
@@ -1660,9 +1686,9 @@ static void test_yell_blade_heart_gates(void)
         test_pass(&tg);
         test_pass(&tg);
         drain_skip_all(&tg);
-        CHECK_EQ(heart_of(&tg, sumire, RB_HEART_PURPLE), 0,
+        CHECK_EQ(heart_of(&tg, sumire, RB_HEART_ORANGE), 0,
                  "yell: a blade heart in the reveal blocks 皐月's gain");
-        CHECK_EQ(heart_of(&tg, wien, RB_HEART_YELLOW), 0,
+        CHECK_EQ(heart_of(&tg, wien, RB_HEART_GREEN), 0,
                  "yell: a blade heart in the reveal blocks Wien's gain");
     }
     /* ALL blade counts as a blade heart (Q112). */
@@ -1677,9 +1703,9 @@ static void test_yell_blade_heart_gates(void)
         test_pass(&tg);
         test_pass(&tg);
         drain_skip_all(&tg);
-        CHECK_EQ(heart_of(&tg, sumire, RB_HEART_PURPLE), 0,
+        CHECK_EQ(heart_of(&tg, sumire, RB_HEART_ORANGE), 0,
                  "yell: an ALL blade reveal also blocks 皐月 (Q112)");
-        CHECK_EQ(heart_of(&tg, wien, RB_HEART_YELLOW), 0,
+        CHECK_EQ(heart_of(&tg, wien, RB_HEART_GREEN), 0,
                  "yell: an ALL blade reveal also blocks Wien (Q112)");
     }
 }
@@ -1787,33 +1813,58 @@ static void test_live_start_choice_routing_both_seats(void)
     if (shizuku < 0) return;
     static TestGame tg;
     test_game_new(&tg);
-    int p1[3], p2[3];
-    for (int i = 0; i < 3; i++) { p1[i] = test_id(&tg, "PL!N-bp3-015-N");
-                                  tg.state.p[0].stage[i] = p1[i]; }
-    for (int i = 0; i < 3; i++) { p2[i] = test_id(&tg, "PL!N-bp3-015-N");
-                                  tg.state.p[1].stage[i] = p2[i]; }
+    /* Three DISTINCT instances per seat (choice_player_id_routing_test.rs:
+       191-207): the same instance id in three slots is not a legal board and
+       dedupes to a single queued entry. */
+    for (int i = 0; i < 3; i++) tg.state.p[0].stage[i] = test_new_id(&tg, "PL!N-bp3-015-N");
+    for (int i = 0; i < 3; i++) tg.state.p[1].stage[i] = test_new_id(&tg, "PL!N-bp3-015-N");
     fill_decks(&tg, filler, 30);
 
-    /* Advance into the ライブ開始時 window BY NAME rather than a blind pass count. */
+    /* Into the ライブ開始時 window BY NAME, stopping at the first prompt --
+       Rust reaches FirstAttackerPerformance with a prompt still pending
+       (choice_player_id_routing_test.rs:209-217). The old loop drained after
+       every pass, so it consumed the very prompts it then asserted. */
     int guard = 0;
-    while (tg.state.phase != RB_PHASE_PERFORMANCE && guard++ < 16) {
+    while (tg.state.phase != RB_PHASE_PERFORMANCE &&
+           !rb_has_pending_choice(&tg.state) && guard++ < 16)
         test_pass(&tg);
-        drain(&tg, 1);
-    }
-    CHECK_EQ(tg.state.phase, RB_PHASE_PERFORMANCE,
-             "routing: the ライブ開始時 window is reached by name");
-    CHECK_EQ(rb_has_pending_choice(&tg.state), 1,
-             "routing: LiveStart with 3 abilities per side leaves a pending choice");
+    CHECK(rb_has_pending_choice(&tg.state),
+          "routing: LiveStart abilities must have produced a prompt");
 
-    /* Drain both seats' LiveStart choices. */
-    int heart_prompts = 0;
+    /* Bounded, explicit arms, each prompt's TYPE asserted before it is
+       answered (choice_player_id_routing_test.rs:235-287). */
+    int answered = 0, saw_chooser = 0, saw_heart = 0, seats = 0;
     guard = 0;
-    while (rb_has_pending_choice(&tg.state) && guard++ < 40) {
-        if (!strcmp(test_pending_choice_type(&tg), "SelectHeartColor")) heart_prompts++;
+    while (rb_has_pending_choice(&tg.state) && guard++ < 12) {
+        const char *ty = test_pending_choice_type(&tg);
+        CHECK(ty && (!strcmp(ty, "SelectAutoAbility") ||
+                     !strcmp(ty, "SelectHeartColor")),
+              "routing: しずく's LiveStart raises only the seat chooser and its heart choice");
+        if (ty && !strcmp(ty, "SelectAutoAbility")) saw_chooser = 1;
+        else                                       saw_heart = 1;
+        /* Rust reads get_pending_choice_player_id: the chooser's own
+           Choice::SelectAutoAbility{player_id} (choice.rs:40-49) or the entry
+           stamp. The C carries that player_id on the pending label
+           (rb_emit_auto_ability_choice stamps ch.target_player_id); fall back
+           to the entry stamp. */
+        const RbChoice *pc = rb_get_pending_choice(&tg.state);
+        int seat = -1;
+        if (pc && !strcmp(pc->target_player_id, "p1")) seat = 0;
+        else if (pc && !strcmp(pc->target_player_id, "p2")) seat = 1;
+        if (seat < 0) seat = test_queue_entry_choice_seat(&tg, tg.state.queue.cur);
+        CHECK(seat == 0 || seat == 1,
+              "routing: every prompt carries a stamp naming a real seat");
+        seats |= (seat == 0) ? 1 : (seat == 1) ? 2 : 0;
+        answered++;
         rb_resume_with_choice(&tg.state, 0);
     }
-    CHECK(heart_prompts >= 3,
-          "routing: P1's three ライブ開始時 abilities each raise their own heart-colour prompt");
+    CHECK(answered > 0,
+          "routing: the staged ライブ開始時 abilities actually prompted");
+    CHECK(saw_chooser,
+          "routing: three distinct queued entries per seat raise the SelectAutoAbility chooser");
+    CHECK(saw_heart,
+          "routing: the chosen entry surfaces しずく's own SelectHeartColor");
+    CHECK_EQ(seats, 3, "routing: BOTH seats' prompts were seen");
 }
 
 /* ===================================================================== */

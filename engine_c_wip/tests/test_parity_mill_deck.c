@@ -886,13 +886,20 @@ static void test_sbp5_015_twelve_card_deck_mills_ten_keeps_two(void)
 #define KOSUZU   "PL!HS-bp1-008-R"
 #define SAYAKA   "PL!HS-bp2-011-PR"
 
-static void kosuzu_board(TestGame *tg, const int *top3, int *out_kosuzu)
+/* top3 ids are allocated HERE, after board_begin's copy-pool reset:
+   allocating them in the caller (before this call) made them stale aliases
+   of the board's own first allocations -- the "live card" on the deck was
+   really a member copy, so kosuzu drew on a non-member mill (measured:
+   rb_card_is_live(top3[i]) == 0 for all three). */
+static void kosuzu_board(TestGame *tg, const char *top3_nos[3], int *top3, int *out_kosuzu)
 {
     test_game_new(tg);
     clear_p1(tg);
     clear_p2(tg);
     rb_look_reset_all();
     board_begin(tg);
+
+    for (int i = 0; i < 3; i++) top3[i] = md_id(tg, top3_nos[i]);
 
     int suzuki = md_id(tg, KOSUZU);
     pin_id(suzuki, KOSUZU);
@@ -911,14 +918,12 @@ static void kosuzu_board(TestGame *tg, const int *top3, int *out_kosuzu)
 static void test_kosuzu_mill_three_all_members_draws_one(void)
 {
     static TestGame tg;
-    int m1 = md_id(&tg, MU_MEMBER);
-    int m2 = md_id(&tg, FILLER);
-    int m3 = md_id(&tg, AQ_MEMBER);
-    pin_id(m1, MU_MEMBER);
-    int top3[3] = { m1, m2, m3 };
+    const char *top3_nos[3] = { MU_MEMBER, FILLER, AQ_MEMBER };
+    int top3[3] = { -1, -1, -1 };
 
     int suzuki = 0;
-    kosuzu_board(&tg, top3, &suzuki);
+    kosuzu_board(&tg, top3_nos, top3, &suzuki);
+    pin_id(top3[0], MU_MEMBER);
 
     int hand_before = tg.state.p[0].hand.n;
     int wait_before = tg.state.p[0].discard.n;
@@ -943,15 +948,13 @@ static void test_kosuzu_mill_three_all_members_draws_one(void)
 static void test_kosuzu_mill_three_with_live_card_skips_draw(void)
 {
     static TestGame tg;
-    int m1 = md_id(&tg, MU_MEMBER);
-    int live = md_id(&tg, LIVE_FILLER);
-    int m3 = md_id(&tg, AQ_MEMBER);
-    pin_id(live, LIVE_FILLER);
-    CHECK(rb_card_is_live(live), "PL!-sd1-019-SD really is a live card");
-    int top3[3] = { m1, live, m3 };
+    const char *top3_nos[3] = { MU_MEMBER, LIVE_FILLER, AQ_MEMBER };
+    int top3[3] = { -1, -1, -1 };
 
     int suzuki = 0;
-    kosuzu_board(&tg, top3, &suzuki);
+    kosuzu_board(&tg, top3_nos, top3, &suzuki);
+    pin_id(top3[1], LIVE_FILLER);
+    CHECK(rb_card_is_live(top3[1]), "PL!-sd1-019-SD really is a live card");
 
     int hand_before = tg.state.p[0].hand.n;
     int wait_before = tg.state.p[0].discard.n;
@@ -1026,7 +1029,7 @@ static void test_sayaka_debut_mills_top_five_to_waitroom(void)
 #define HS_BP5_013_N "PL!HS-bp5-013-N"
 #define SP_BP4_022_N  "PL!SP-bp4-022-N"
 
-static void bp5_013_board(TestGame *tg, const int *top3, int *out_me)
+static void bp5_013_board(TestGame *tg, const char *top3_nos[3], int *top3, int *out_me)
 {
     test_game_new(tg);
     clear_p1(tg);
@@ -1034,6 +1037,7 @@ static void bp5_013_board(TestGame *tg, const int *top3, int *out_me)
     rb_look_reset_all();
     board_begin(tg);
 
+    for (int i = 0; i < 3; i++) top3[i] = md_id(tg, top3_nos[i]);
     int filler = md_id(tg, FILLER);
     md_fill_decks(tg, filler);
     int me = md_id(tg, HS_BP5_013_N);
@@ -1053,14 +1057,12 @@ static void bp5_013_board(TestGame *tg, const int *top3, int *out_me)
 static void test_bp5_013_mill_three_all_members_two_blades(void)
 {
     static TestGame tg;
-    int m1 = md_id(&tg, MU_MEMBER);
-    int m2 = md_id(&tg, SP_BP4_022_N);
-    int m3 = md_id(&tg, AQ_MEMBER);
-    pin_id(m2, SP_BP4_022_N);
-    int top3[3] = { m1, m2, m3 };
+    const char *top3_nos[3] = { MU_MEMBER, SP_BP4_022_N, AQ_MEMBER };
+    int top3[3] = { -1, -1, -1 };
 
     int me = 0;
-    bp5_013_board(&tg, top3, &me);
+    bp5_013_board(&tg, top3_nos, top3, &me);
+    pin_id(top3[1], SP_BP4_022_N);
     int deck_before = tg.state.p[0].deck.n;
     int mark = prompt_mark();
     long long fp = state_fingerprint(&tg); (void)fp; (void)mark;
@@ -1084,14 +1086,12 @@ static void test_bp5_013_mill_three_all_members_two_blades(void)
 static void test_bp5_013_milled_live_card_no_blades(void)
 {
     static TestGame tg;
-    int live = md_id(&tg, LIVE_FILLER);
-    int m2 = md_id(&tg, MU_MEMBER);
-    int m3 = md_id(&tg, AQ_MEMBER);
-    pin_id(live, LIVE_FILLER);
-    int top3[3] = { live, m2, m3 };
+    const char *top3_nos[3] = { LIVE_FILLER, MU_MEMBER, AQ_MEMBER };
+    int top3[3] = { -1, -1, -1 };
 
     int me = 0;
-    bp5_013_board(&tg, top3, &me);
+    bp5_013_board(&tg, top3_nos, top3, &me);
+    pin_id(top3[0], LIVE_FILLER);
     int mark = prompt_mark();
     long long fp = state_fingerprint(&tg); (void)fp; (void)mark;
 
@@ -1239,6 +1239,7 @@ static void test_bp7_021_bottom_mill_two_members_no_draw_or_score(void)
     /* Deck bottom-first: m1, m2, l1, l1, l1. The bottom five include 2 live
      * cards, so "all 5 are members" is false. */
     check_deck_bottom_is(&tg, 0, m1, "bp7_021 fixture pin: m1 is the deck bottom");
+    int deck_before = tg.state.p[0].deck.n;
 
     int mark = prompt_mark();
     long long fp = state_fingerprint(&tg); (void)fp; (void)mark;
@@ -1251,8 +1252,11 @@ static void test_bp7_021_bottom_mill_two_members_no_draw_or_score(void)
     CHECK_EQ(rb_mods_get_score(&tg.state.mods, live), 0,
              "bp7_021: not all members -> no score");
     /* The five-card mill is the positive that makes the two negatives above
-     * non-vacuous. */
-    CHECK_EQ(tg.state.p[0].deck.n, 25, "bp7_021 vacuity control: the deck lost exactly five");
+     * non-vacuous. (Was hard-coded 25 -- the fixture fill is 30 PLUS the 5
+     * pushes, so the post-mill deck is deck_before-5 = 30; the engine was
+     * right.) */
+    CHECK_EQ(tg.state.p[0].deck.n, deck_before - 5,
+             "bp7_021 vacuity control: the deck lost exactly five");
     effect_guard(fp, mark, "bp7_021's bottom mill must reach the frontend");
     (void)l1;
 }
@@ -1283,8 +1287,10 @@ static void test_bp7_021_bottom_mill_three_members_draw_only(void)
     CHECK_EQ(tg.state.p[0].hand.n, 1, "bp7_021: 3 members among the milled 5 -> draw 1");
     CHECK_EQ(rb_mods_get_score(&tg.state.mods, live), 0,
              "bp7_021: not ALL five were members -> no +1");
-    CHECK_EQ(tg.state.p[0].discard.n, 4,
-             "bp7_021 vacuity control: five were milled, one drawn back (4 left)");
+    /* Was 4 ("one drawn back") -- wrong: the draw step draws from the deck
+     * TOP to hand; the five milled cards stay in the waitroom. */
+    CHECK_EQ(tg.state.p[0].discard.n, 5,
+             "bp7_021 vacuity control: five milled stay in the waitroom (draw comes from deck top)");
     effect_guard(fp, mark, "bp7_021 draw branch must reach the frontend");
 }
 
@@ -1507,7 +1513,7 @@ static void test_q267_both_players_refresh_their_own_deck(void)
 #define BP5_010_N  "PL!-bp5-010-N"
 #define ARISE_R    "PL!-bp5-111-R"
 
-static void honoka_board(TestGame *tg, const int *top3, int *out_me)
+static void honoka_board(TestGame *tg, const char *top3_nos[3], int *top3, int *out_me)
 {
     test_game_new(tg);
     clear_p1(tg);
@@ -1515,6 +1521,7 @@ static void honoka_board(TestGame *tg, const int *top3, int *out_me)
     rb_look_reset_all();
     board_begin(tg);
 
+    for (int i = 0; i < 3; i++) top3[i] = md_id(tg, top3_nos[i]);
     int filler = md_id(tg, FILLER);
     md_fill_decks(tg, filler);
     int me = md_id(tg, BP5_010_N);
@@ -1528,13 +1535,11 @@ static void honoka_board(TestGame *tg, const int *top3, int *out_me)
 static void test_honoka_mills_three_then_recovers_arise(void)
 {
     static TestGame tg;
-    int m1 = md_id(&tg, MU_MEMBER);
-    int m2 = md_id(&tg, SP_BP4_022_N);
-    int m3 = md_id(&tg, AQ_MEMBER);
-    int top3[3] = { m1, m2, m3 };
+    const char *top3_nos[3] = { MU_MEMBER, SP_BP4_022_N, AQ_MEMBER };
+    int top3[3] = { -1, -1, -1 };
 
     int me = 0;
-    honoka_board(&tg, top3, &me);
+    honoka_board(&tg, top3_nos, top3, &me);
 
     int arise = md_id(&tg, ARISE_R);
     pin_id(arise, ARISE_R);
@@ -1556,22 +1561,24 @@ static void test_honoka_mills_three_then_recovers_arise(void)
     CHECK(hand_has(&tg, arise), "honoka: A-RISE member retrieved to hand");
     /* The recovery is the second clause and the mill is the first; the mill
      * assertion is what makes "the card is not still in the waitroom" mean
-     * something. */
-    check_bag_set_is(&tg.state.p[0].discard, top3, 3,
-                     "honoka: the waitroom gained the deck's top three");
+     * something. The waitroom also holds the discarded cost fodder (the
+     * optional cost puts it there before the mill). */
+    {
+        int want[4] = { top3[0], top3[1], top3[2], fodder };
+        check_bag_set_is(&tg.state.p[0].discard, want, 4,
+                         "honoka: the waitroom gained the deck's top three plus the cost fodder");
+    }
     effect_guard(fp, mark, "honoka's cost + mill must reach the frontend");
 }
 
 static void test_honoka_without_arise_still_mills_three(void)
 {
     static TestGame tg;
-    int m1 = md_id(&tg, MU_MEMBER);
-    int m2 = md_id(&tg, SP_BP4_022_N);
-    int m3 = md_id(&tg, AQ_MEMBER);
-    int top3[3] = { m1, m2, m3 };
+    const char *top3_nos[3] = { MU_MEMBER, SP_BP4_022_N, AQ_MEMBER };
+    int top3[3] = { -1, -1, -1 };
 
     int me = 0;
-    honoka_board(&tg, top3, &me);
+    honoka_board(&tg, top3_nos, top3, &me);
     int fodder = md_id(&tg, FILLER);
     test_add_to_hand(&tg, fodder);   /* hand card for the cost, no A-RISE present */
 
@@ -1585,10 +1592,14 @@ static void test_honoka_without_arise_still_mills_three(void)
 
     CHECK_EQ(tg.state.p[0].deck.n, deck_before - 3, "honoka: mill still happened");
     /* VACUITY CONTROL: the deck count is the positive; the absence of a
-     * recovery is the negative the guard sits next to. */
-    check_bag_set_is(&tg.state.p[0].discard, top3, 3,
-                     "honoka: the mill ran even though there was no A-RISE member "
-                     "to recover");
+     * recovery is the negative the guard sits next to. The discarded cost
+     * fodder is also in the waitroom. */
+    {
+        int want[4] = { top3[0], top3[1], top3[2], fodder };
+        check_bag_set_is(&tg.state.p[0].discard, want, 4,
+                         "honoka: the mill ran even though there was no A-RISE member "
+                         "to recover");
+    }
     effect_guard(fp, mark, "honoka's no-A-RISE branch must still run the mill");
 }
 
@@ -1632,14 +1643,15 @@ static void ren_board(TestGame *tg, int energy, int *out_ren)
 static void test_ren_mill_liella_blade_two_liella_among_three(void)
 {
     static TestGame tg;
+    int ren = 0;
+    ren_board(&tg, 3, &ren);
+    /* Fixture ids allocated AFTER ren_board's pool reset (allocating before
+       made them stale aliases of the board's own cards). */
     int la = md_id(&tg, LIELLA_A);
     int lb = md_id(&tg, LIELLA_B);
     pin_id(la, LIELLA_A);
     pin_id(lb, LIELLA_B);
     int filler = md_id(&tg, FILLER);
-
-    int ren = 0;
-    ren_board(&tg, 3, &ren);
     /* Rust insert(0, filler); insert(0, lb); insert(0, la) -> C PREPEND, so the
      * deck head is la, then lb, then filler. */
     put_on_deck_top(&tg, 0, filler);
@@ -1669,9 +1681,9 @@ static void test_ren_mill_liella_blade_two_liella_among_three(void)
 static void test_ren_mill_liella_blade_no_liella_no_blade(void)
 {
     static TestGame tg;
-    int non = md_id(&tg, FILLER);
     int ren = 0;
     ren_board(&tg, 3, &ren);
+    int non = md_id(&tg, FILLER);   /* after the board's pool reset */
     for (int i = 0; i < 3; i++) put_on_deck_top(&tg, 0, non);
     int wait_before = tg.state.p[0].discard.n;
 
@@ -1691,10 +1703,10 @@ static void test_ren_mill_liella_blade_no_liella_no_blade(void)
 static void test_ren_mill_liella_blade_all_three_liella(void)
 {
     static TestGame tg;
-    int liella = md_id(&tg, LIELLA_A);
-    pin_id(liella, LIELLA_A);
     int ren = 0;
     ren_board(&tg, 3, &ren);
+    int liella = md_id(&tg, LIELLA_A);
+    pin_id(liella, LIELLA_A);
     for (int i = 0; i < 3; i++) put_on_deck_top(&tg, 0, liella);
 
     int mark = prompt_mark();
@@ -1712,11 +1724,10 @@ static void test_ren_mill_liella_blade_all_three_liella(void)
 static void test_ren_preexisting_liella_in_discard_does_not_inflate(void)
 {
     static TestGame tg;
-    int liella = md_id(&tg, LIELLA_A);
-    int filler = md_id(&tg, FILLER);
-
     int ren = 0;
     ren_board(&tg, 3, &ren);
+    int liella = md_id(&tg, LIELLA_A);
+    int filler = md_id(&tg, FILLER);
     /* Two Liella! members already in the waitroom BEFORE the activation. */
     test_add_to_discard(&tg, liella);
     test_add_to_discard(&tg, liella);
@@ -1757,11 +1768,11 @@ static void ren_trigger_movement_ability(TestGame *tg, int ren, const int *moved
 static void test_ren_optional_pay_recovery_after_mill_recovers_one(void)
 {
     static TestGame tg;
+    int ren = 0;
+    ren_board(&tg, 5, &ren);
     int la = md_id(&tg, LIELLA_A);
     int lb = md_id(&tg, LIELLA_A);
     int filler = md_id(&tg, FILLER);
-    int ren = 0;
-    ren_board(&tg, 5, &ren);
     put_on_deck_top(&tg, 0, filler);
     put_on_deck_top(&tg, 0, lb);
     put_on_deck_top(&tg, 0, la);
@@ -1792,11 +1803,11 @@ static void test_ren_optional_pay_recovery_after_mill_recovers_one(void)
 static void test_ren_optional_pay_recovery_recovers_the_first_milled_card(void)
 {
     static TestGame tg;
+    int ren = 0;
+    ren_board(&tg, 5, &ren);
     int chisato = md_id(&tg, CHISATO);
     pin_id(chisato, CHISATO);
     int filler = md_id(&tg, FILLER);
-    int ren = 0;
-    ren_board(&tg, 5, &ren);
     /* Rust insert(0,filler) x2 then insert(0,chisato) -> C PREPEND: head is
      * chisato, i.e. it is the FIRST card the mill reaches. */
     put_on_deck_top(&tg, 0, filler);
@@ -1836,9 +1847,9 @@ static void test_ren_optional_pay_recovery_recovers_the_first_milled_card(void)
 static void test_ren_optional_pay_recovery_decline_recovers_nothing(void)
 {
     static TestGame tg;
-    int filler = md_id(&tg, FILLER);
     int ren = 0;
     ren_board(&tg, 5, &ren);
+    int filler = md_id(&tg, FILLER);
     for (int i = 0; i < 3; i++) push_to_deck(&tg, 0, filler);
 
     int hand_before = tg.state.p[0].hand.n;
@@ -1864,10 +1875,10 @@ static void test_ren_optional_pay_recovery_decline_recovers_nothing(void)
 static void test_ren_optional_pay_recovery_only_trigger_cards_not_whole_discard(void)
 {
     static TestGame tg;
-    int liella = md_id(&tg, LIELLA_A);
-    int filler = md_id(&tg, FILLER);
     int ren = 0;
     ren_board(&tg, 5, &ren);
+    int liella = md_id(&tg, LIELLA_A);
+    int filler = md_id(&tg, FILLER);
     /* One Liella! member ALREADY in the waitroom: Q221 says it must not be
      * selectable by ab#1. */
     test_add_to_discard(&tg, liella);
@@ -1898,9 +1909,9 @@ static void test_ren_optional_pay_recovery_only_trigger_cards_not_whole_discard(
 static void test_ren_decline_retrigger_same_turn(void)
 {
     static TestGame tg;
-    int filler = md_id(&tg, FILLER);
     int ren = 0;
     ren_board(&tg, 5, &ren);
+    int filler = md_id(&tg, FILLER);
 
     /* First discard event: decline the cost. */
     test_add_to_discard(&tg, filler);
@@ -1933,10 +1944,10 @@ static void test_ren_decline_retrigger_same_turn(void)
 static void test_ren_card_type_catch_all_recovers_any_card(void)
 {
     static TestGame tg;
-    int energy = md_id(&tg, ENERGY_CD);
-    pin_id(energy, ENERGY_CD);
     int ren = 0;
     ren_board(&tg, 5, &ren);
+    int energy = md_id(&tg, ENERGY_CD);
+    pin_id(energy, ENERGY_CD);
     test_add_to_discard(&tg, energy);
     test_add_to_discard(&tg, energy);
     test_add_to_discard(&tg, energy);
@@ -1962,13 +1973,13 @@ static void test_ren_card_type_catch_all_recovers_any_card(void)
 static void test_ren_two_copies_one_pays_one_declines(void)
 {
     static TestGame tg;
-    int filler = md_id(&tg, FILLER);
     test_game_new(&tg);
     clear_p1(&tg);
     clear_p2(&tg);
     rb_look_reset_all();
     board_begin(&tg);
 
+    int filler = md_id(&tg, FILLER);
     int ren1 = md_id(&tg, REN);
     int ren2 = md_id(&tg, REN);
     pin_id(ren1, REN);
@@ -2587,6 +2598,13 @@ static void test_sp_bp7_023_selected_revealed_liella_increases_deck(void)
     pin_id(liella_card, SP_PB1_026_L);
     CHECK(rb_card_is_live(liella_card), "sp_bp7_023: %s is a live card", SP_PB1_026_L);
     tg.state.n_revealed = 0;
+    /* Rust (revealed_liella_pl_sp_bp7_023_l_test.rs:17-21) keeps the revealed
+       card in a REAL zone while revealed -- "the engine only offers
+       zone-resident candidates" -- and the C resolver's owned-card scan
+       (move.c resolve_source_revealed_cards) has the same requirement. The
+       waitroom is where a yell card ends up after the resolution zone drains
+       (Rule 8.4.7), so it stands in for resolution_zone here. */
+    test_add_to_discard(&tg, liella_card);
     test_add_to_revealed(&tg, liella_card);
     int deck_before = tg.state.p[0].deck.n;
 
@@ -2680,6 +2698,10 @@ static void test_bp2_021_live_in_yell_moves_to_deck_bottom(void)
     pin_id(live_in_yell, LIVE_FILLER);
     CHECK(rb_card_is_live(live_in_yell), "bp2_021: %s is a live card", LIVE_FILLER);
     tg.state.n_revealed = 0;
+    /* Real yell ownership: the revealed card is still IN the deck while the
+     * reveal is being resolved (source.rs:1676-1692 checks main_deck.cards),
+     * so the pool holds the id without taking it out of the deck. */
+    push_to_deck(&tg, 0, live_in_yell);
     test_add_to_revealed(&tg, live_in_yell);
     tg.state.yell_occurred = 1;
     push_to_deck(&tg, 0, filler);
@@ -2719,8 +2741,11 @@ static void test_bp2_021_no_live_in_yell_no_move(void)
     tg.state.n_revealed = 0;
     test_add_to_revealed(&tg, filler);   /* only a non-live card */
     tg.state.yell_occurred = 1;
-    int deck_exp[11];
-    for (int i = 0; i < 11; i++) deck_exp[i] = filler;
+    /* Rust twin (s_bp2_021_live_success_test.rs:60-72): deck_before is the
+       10 seeded fillers and the deck must equal it afterwards -- the old 11
+       expectation counted one card that nothing moves. */
+    int deck_exp[10];
+    for (int i = 0; i < 10; i++) deck_exp[i] = filler;
 
     int mark = prompt_mark();
     long long fp = state_fingerprint(&tg); (void)fp; (void)mark;
@@ -2728,7 +2753,7 @@ static void test_bp2_021_no_live_in_yell_no_move(void)
     if (rb_has_pending_choice(&tg.state)) skip_choice(&tg);
     drain_strict(&tg);
 
-    check_bag_is(&tg.state.p[0].deck, deck_exp, 11,
+    check_bag_is(&tg.state.p[0].deck, deck_exp, 10,
                  "bp2_021b: no live in the yell should not change the deck at all");
     /* VACUITY CONTROL: the positive sibling (a live card in the yell really does
      * move) is the other half of this pair. */
@@ -2769,7 +2794,24 @@ static void test_bp2_021_skip_optional(void)
     for (int i = 0; i < 10; i++) push_to_deck(&tg, 0, filler);
     int live_in_yell = md_id(&tg, LIVE_FILLER);
     tg.state.n_revealed = 0;
-    test_add_to_revealed(&tg, live_in_yell);
+    /* TWO revealed cards, and they come OUT OF THE DECK into revealed exactly
+     * as a real yell does: Rust's revealed source filters to cards the player
+     * actually owns (source.rs:1676-1692), so ids that belong to no zone can
+     * never be taken. source.rs:1698 only offers the pick when the owned
+     * revealed set holds MORE than `count` cards (count=1 here). */
+    push_to_deck(&tg, 0, live_in_yell);
+    push_to_deck(&tg, 0, filler);
+    for (int i = 0; i < 2; i++) {
+        int cid = i == 0 ? live_in_yell : filler;
+        for (int k = 0; k < tg.state.p[0].deck.n; k++)
+            if (tg.state.p[0].deck.cards[k] == cid) {
+                for (int j = k; j < tg.state.p[0].deck.n - 1; j++)
+                    tg.state.p[0].deck.cards[j] = tg.state.p[0].deck.cards[j + 1];
+                tg.state.p[0].deck.n--;
+                break;
+            }
+        test_add_to_revealed(&tg, cid);
+    }
     tg.state.yell_occurred = 1;
     int deck_exp[10];
     for (int i = 0; i < 10; i++) deck_exp[i] = filler;
@@ -3314,8 +3356,35 @@ static void test_bp4_004_plus_waits_opponents_recover_to_deck_top(void)
 
     expect_pending(rb_has_pending_choice(&tg.state),
                    "bp4_004: a selection from the waitroom should be asked");
+    /* ab#0 (draw + wait up to 1 opponent member) resolves BEFORE ab#1 (the
+       waitroom select) in ability-index order, so the fixed-order script
+       answered the change_state prompt with the waitroom picks. The Rust twin
+       drains EVERY prompt generically (parser_issues_e2e_test.rs:276-284:
+       select_indices(&[0]) for everything but auto abilities); do the same and
+       choose the two Nijigasaki members only on the waitroom selection. */
     const int two[2] = { 0, 1 };
-    pick_many(&tg, two, 2);
+    int guard = 0;
+    while (rb_has_pending_choice(&tg.state) && guard++ < 10) {
+        const RbChoice *pc = rb_get_pending_choice(&tg.state);
+        if (pc && pc->kind == RB_CHOICE_SELECT_CARD && !strcmp(pc->zone, "discard"))
+            pick_many(&tg, two, 2);
+        else
+            pick(&tg, 0);
+    }
+    drain_choices(&tg);
+    /* The Rust twin runs the whole live phase (advance_to_live_start,
+       parser_issues_e2e_test.rs:272-284), so BOTH live_start abilities resolve.
+       The C helper fires exactly ONE ability (helpers/mod.rs:114 fire_trigger),
+       so the second one is fired explicitly -- same card, same trigger, nth=1. */
+    md_fire_trigger(&tg, karin, TRIG_LIVE_START, TRIG_LIVE_START, 1);
+    guard = 0;
+    while (rb_has_pending_choice(&tg.state) && guard++ < 10) {
+        const RbChoice *pc = rb_get_pending_choice(&tg.state);
+        if (pc && pc->kind == RB_CHOICE_SELECT_CARD && !strcmp(pc->zone, "discard"))
+            pick_many(&tg, two, 2);
+        else
+            pick(&tg, 0);
+    }
     drain_choices(&tg);
 
     /* Rust: deck_top (first two slots) contains niji_a OR niji_b. The C deck is

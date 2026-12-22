@@ -8,9 +8,18 @@ This avoids sizeof() on unsized extern chunk arrays.
 import re, pathlib
 
 GEN_DIR = pathlib.Path(__file__).resolve().parents[1] / "src" / "core" / "generated"
-BUILD_SRC = pathlib.Path(__file__).resolve().parents[2] / "cards" / "build" / "bytecode_data.c"
+# compile_abilities.py's CANONICAL chunk output is platforms/snes/bytecode_data.c
+# (the cards/build/ duplicate was removed). The old order preferred cards/build
+# and then fell back to the local src/ copy -- both stale -- so a regen silently
+# used a previous generation's bytecode (measured 2026-12-18: blob 98559 bytes
+# vs sum(OFFSET_DELTAS) 111863). Prefer the canonical file; keep the others as
+# fallbacks for snapshots that predate it.
+REPO = pathlib.Path(__file__).resolve().parents[2]
+PLATFORM_SRC = REPO / "platforms" / "snes" / "bytecode_data.c"
+BUILD_SRC = REPO / "cards" / "build" / "bytecode_data.c"
 LOCAL_SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "bytecode_data.c"
-SRC = BUILD_SRC if BUILD_SRC.exists() else LOCAL_SRC
+SRC = PLATFORM_SRC if PLATFORM_SRC.exists() else (
+    BUILD_SRC if BUILD_SRC.exists() else LOCAL_SRC)
 OUT = GEN_DIR / "bytecode_blob.c"
 
 text = SRC.read_text(encoding="utf-8", errors="replace")

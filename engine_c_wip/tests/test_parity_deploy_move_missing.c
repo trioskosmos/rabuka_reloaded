@@ -190,7 +190,7 @@ static    TestGame g;
 
     CHECK_EQ(test_has_pending_choice(&g), 0, "no empty-slot prompt when the stage is full (rs:1979-1981)");
     CHECK_EQ(g.state.p[0].hand.n, hand_before,
-             "「メンポ�E㝮㝝E��㝝E��リア㝫〝Etakes nothing when no slot is empty (rs:1976-1982)");
+             "「メンポ�E㝮㝝E��㝝E��リア㝫〝Etakes nothing when no slot is empty (rs:1976-1982)");
     CHECK_EQ(g.state.p[0].discard.n, 0, "a no-op empty_area move does not leak the card to the waitroom");
 }
 
@@ -343,7 +343,17 @@ static void test_move_hand_to_discard(void) {
     move_effect(&e, "hand", "discard", 1);
     rb_execute_effect_ex(&g.state, 0, &e, -1);
 
-    CHECK_EQ(test_has_pending_choice(&g), 0, "a mandatory 1-of-2 hand take does not prompt");
+    /* Rust resolves 2 candidates for count 1 as SelectionOutcome::Prompt and
+       raises the card selection (selection.rs:196-208) -- the same idiom
+       tests/test_move_cards.c::test_mandatory_selection_takes_count pins. The
+       old "does not prompt" expectation was C-authored, and it also left the
+       move un-answered, so the follow-up assertions could not hold. */
+    CHECK_EQ(test_has_pending_choice(&g), 1,
+             "a mandatory 1-of-2 hand take prompts (selection.rs:196-208)");
+    {
+        int one[1] = { 0 };
+        test_select_indices(&g, one, 1);
+    }
     CHECK_EQ(test_zone_has_id(&g, 0, "discard", a), 1, "exactly one hand card reached the waitroom");
     CHECK_EQ(test_hand_has(&g, b), 1, "the untouched hand card stays in hand");
 }
@@ -363,7 +373,7 @@ static void test_move_discard_to_hand(void) {
     rb_execute_effect_ex(&g.state, 0, &e, -1);
 
     CHECK_EQ(test_has_pending_choice(&g), 0, "an all-of-waitroom take needs no selection prompt");
-    CHECK_EQ(test_zone_has_id(&g, 0, "hand", a), 1, "discard �� hand recovers the card (util.rs:2112-2114)");
+    CHECK_EQ(test_zone_has_id(&g, 0, "hand", a), 1, "discard �� hand recovers the card (util.rs:2112-2114)");
     CHECK_EQ(test_zone_has_id(&g, 0, "hand", b), 1, "every matching waitroom card is recovered");
     CHECK_EQ(g.state.p[0].discard.n, 0, "the cards leave the waitroom");
 }

@@ -426,6 +426,22 @@ static void drain_pick0(TestGame *tg, int guard_max)
     int guard = 0;
     while (pending(tg) && guard++ < guard_max) pick(tg, 0);
 }
+
+/* Answer HAND-discard prompts only, then stop. Rust's window helper answers
+   EVERY prompt with [0] (including the opponent's mandatory branch-1 discard),
+   but the cases that assert an ABSENT prompt must not blindly answer the very
+   prompt whose absence they check. */
+static int answer_hand_discards(TestGame *tg, int guard_max)
+{
+    int answered = 0, guard = 0;
+    while (pending(tg) && guard++ < guard_max) {
+        const RbChoice *c = rb_get_pending_choice(&tg->state);
+        if (!c || strcmp(c->zone, "hand")) break;
+        pick(tg, 0);
+        answered++;
+    }
+    return answered;
+}
 static int play_to_stage(TestGame *tg, int cid, int area)
 {
     int r = test_play_to_stage(tg, cid, area);
@@ -496,11 +512,15 @@ static int advance_to_live_success(TestGame *tg)
         if (tg->state.turn != round_at_entry) return 0;
         test_pass(tg);
         if (pending(tg)) return 1;
-        /* The determination that produced this round's ライブ成功時 dispatch has
-         * run and the phase machine is parked in VICTORY (or DONE). Everything the
-         * callers assert is this round's, so stop HERE. */
-        if (tg->state.phase == RB_PHASE_VICTORY ||
-            tg->state.phase == RB_PHASE_DONE) return 1;
+        /* Rust runs the victory determination as its OWN phase
+         * (engine/src/turn/phases.rs:718-726), so reaching VICTORY only arms it:
+         * one more pass executes it and raises this round's ライブ成功時
+         * dispatch. The callers assert something this round's, so stop there. */
+        if (tg->state.phase == RB_PHASE_VICTORY) {
+            test_pass(tg);
+            return 1;
+        }
+        if (tg->state.phase == RB_PHASE_DONE) return 1;
         if (tg->state.turn != round_at_entry) return 0;
         drain_choices(tg, 4);
     }
@@ -673,17 +693,26 @@ static void test_a2_sunny_no_members_is_a_noop(void)
     CHECK_EQ(s.score, 0, "a2: 「このカードのスコアを＋１する」 needs 3+ differently-named members");
 }
 
-/* A3. sunny_branch1_one_member_draws_for_p1 -- one member must make p1 gain one
- * more card inside the window than the control live does. PAIRED POSITIVE
- * CONTROL: the same window with a live that has no ライブ開始時. */
+/* A3. sunny_branch1_one_member_draws_for_p1 -- one member makes tier 1 fire
+ * for BOTH players: draw 1 then discard 1. The net HAND delta therefore equals
+ * the control live's window draw, while each player's WAITROOM gains exactly
+ * the discarded card. The four assertions are the Rust twin's
+ * (live_start_member_count_branches_draw_discard_heart_and_score_test.rs:
+ * 139-169), which explicitly retracts the old "p1 hand > control" form: that
+ * only held while the discard leg wrongly applied to the opponent alone. */
 static void test_a3_sunny_one_member_beats_control(void)
 {
     WindowDeltas s, c;
     if (!live_window_deltas(&tg_d, SUNNY, FILLER, &s)) return;
     if (!live_window_deltas(&tg_e, CTRL,  FILLER, &c)) return;
-    CHECK(s.p1h > c.p1h,
-          "a3: 「自分のステージにメンバーが1人以上いる場合 … カードを1枚引く」 -- "
-          "p1 gains more than the control live (sunny %d vs control %d)", s.p1h, c.p1h);
+    CHECK_EQ(s.p1h, c.p1h,
+             "a3 P1 net hand: window draw + branch draw - branch discard == control");
+    CHECK_EQ(s.p1w, c.p1w + 1,
+             "a3 P1 waitroom gains exactly the branch-1 discarded card vs control");
+    CHECK_EQ(s.p2h, c.p2h,
+             "a3 P2 net hand: branch draw - branch discard == control");
+    CHECK_EQ(s.p2w, c.p2w + 1,
+             "a3 P2 waitroom gains exactly the branch-1 discarded card vs control");
 }
 
 /* Shared board for the 3-member branches. */
@@ -819,9 +848,10 @@ static void test_a7_sunny_heart_target_is_owner_mu_s_only(void)
     CHECK_PROMPTS(1, "a7: the hand-discard prompt must be answered first");
     CHECK_EQ_STR(pending_type(tg), "SelectCard", "a7: it is a SelectCard, as the Rust twin asserts");
     pick(tg, 0);
-    CHECK_PROMPTS(2, "a7: after the discard, the tier-2 heart target must ALSO be offered");
+    int more = answer_hand_discards(tg, 4);
+    CHECK(more >= 1, "a7: the opponent's branch-1 discard prompt was offered too");
     CHECK(!pending(tg),
-          "a7: only two prompts total (Rust asserts no prompt survives the second)");
+          "a7: one mu's candidate is applied without a target prompt -- nothing survives");
     drain_pick0(tg, 8);
 
     CHECK_EQ(heart_of(tg, p1_mus, idx03), 1, "a7: the owner's mu's member gained heart03");
@@ -865,7 +895,7 @@ static void test_a8_sunny_two_non_mus_no_heart(void)
         CHECK_EQ(c->count, 1, "a8: exactly one card is discarded");
     }
     pick(tg, 0);
-
+    answer_hand_discards(tg, 4);
     CHECK(!pending(tg),
           "a8: no heart target choice appears when no mu's member exists (got %s)", pending_type(tg));
     drain_pick0(tg, 8);
@@ -900,6 +930,7 @@ static void test_a9_sunny_one_member_skips_tier2(void)
                    "a9: the tier-1 hand-discard SelectCard is offered (got %s)", pending_type(tg));
     CHECK_PROMPTS(1, "a9: the hand-discard prompt must be answered before the negative claim");
     pick(tg, 0);
+    answer_hand_discards(tg, 4);
     CHECK(!pending(tg), "a9: tier 2 does not trigger with only 1 member (got %s)", pending_type(tg));
     drain_pick0(tg, 8);
     CHECK_EQ(heart_of(tg, rin, idx03), 0, "a9: no heart03 is granted with only 1 member");
@@ -976,6 +1007,16 @@ static void test_a11_sunny_joint_card_is_a_mu_s_heart_target(void)
                    "a11 step2: the tier-1 hand-discard SelectCard is offered (got %s)",
                    pending_type(tg));
     CHECK_PROMPTS(2, "a11: at least the tier-1 discard and the tier-2 target must both be offered");
+    if (pending_is_card(tg)) pick(tg, 0);
+
+    /* 2b. The opponent's discard. The move is target="both", so BOTH seats are
+       asked; the Rust twin asserts this prompt explicitly
+       (live_start_member_count_branches_late_test.rs:375-385). The C script
+       used to jump straight to branch 2, so the opponent prompt was what the
+       stage assertion below actually saw. */
+    PROMPT_PRESENT(tg, pending_is_card(tg),
+                   "a11 step2b: the opponent hand-discard SelectCard is offered (got %s)",
+                   pending_type(tg));
     if (pending_is_card(tg)) pick(tg, 0);
 
     PROMPT_PRESENT(tg, pending_is_card(tg),
@@ -1811,6 +1852,13 @@ static void test_e3_bouken_no_draw_on_failed_live(void)
     tg->state.live_success[0] = 0;
     for (int i = 0; i < 8; i++) tg->state.stage_hearts[0][i] = 0;
     for (int i = 0; i < 8; i++) tg->state.stage_hearts[1][i] = 0;
+    tg->state.stage_hearts_valid[0] = 1;   /* Rust: player.stage_hearts = Some(..) */
+    /* The gate's primary source is the recorded performance total
+       (rb_should_trigger_live_success reads snapshots[].total_hearts, the value
+       `passed` was decided against), so zero that twin too -- that is what
+       Rust's `player.stage_hearts = Some([0; 8])` represents. */
+    for (int s = 0; s < tg->state.n_snapshots; s++)
+        for (int i = 0; i < 8; i++) tg->state.snapshots[s].total_hearts[i] = 0;
     CHECK(!rb_should_trigger_live_success(&tg->state, 0),
           "e3 PRECONDITION: with no hearts the ライブ成功時 window must be SHUT, "
           "which is what this test's negative rests on");

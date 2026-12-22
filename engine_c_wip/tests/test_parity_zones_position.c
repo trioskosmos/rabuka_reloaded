@@ -630,6 +630,9 @@ static void test_live_start_two_subunit_members_reform(void)
     test_add_to_live(&tg, live);
 
     rb_trigger_live_start(&tg.state, 0);
+    /* The trigger only QUEUES; the scan is what turns a queued entry into a
+       prompt (same two-step every Rust phase drive performs). */
+    rb_process_pending_auto_abilities(&tg.state);
     CHECK(rb_has_pending_choice(&tg.state),
           "two subunit members unlock the live-start formation choice");
     const RbChoice *ch = rb_get_pending_choice(&tg.state);
@@ -736,7 +739,11 @@ static void test_himeno_front_area_shapes(void)
     test_add_to_hand(&tg, himeno);
     test_give_energy(&tg, 9);
     test_play_to_stage(&tg, himeno, AREA_RIGHT);
-    answer(&tg, 0, 6);
+    /* Rust himeno_debut_opponent_member_moved_to_own_front_area_test.rs:
+       99-124 answers option 1 (the Center member): the offered list is the
+       opponent's occupied areas [left, center], and option 0 (left) already IS
+       the front of right. */
+    answer(&tg, 1, 6);
     CHECK_EQ(tg.state.p[1].stage[AREA_LEFT], opp_center,
              "front of right is the mirrored LeftSide (Rule 4.5.7)");
 }
@@ -870,8 +877,12 @@ static void test_tomari_activation_returns_energy(void)
              "one energy is returned to the energy deck");
     CHECK_EQ(tg.state.p[0].energy.n, zone_before - 1,
              "the energy zone loses the energy that paid the cost");
-    CHECK(tg.state.p[0].stage[AREA_LEFT] != tomari &&
-              tg.state.p[0].stage[AREA_CENTER] != tomari,
+    /* energy_return_cost_position_change_test.rs:35-39 asserts only that the
+       member left the CENTER. The answer (option 0 = "left", source is Center)
+       lands her on the LeftSide, so that is pinned too. */
+    CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], tomari,
+             "the member moved to the chosen LeftSide");
+    CHECK(tg.state.p[0].stage[AREA_CENTER] != tomari,
           "the member no longer sits in the center after the position change");
 }
 
@@ -964,8 +975,20 @@ static void test_seira_position_change_swaps_and_records(void)
     test_activate_ability(&tg, seira_a);
     CHECK(rb_has_pending_choice(&tg.state),
           "activating the position_change ability offers a destination choice");
-    /* Source is center, so the options are [left, right]; pick right. */
-    rb_resume_with_choice(&tg.state, 1);
+    /* The engine consumes an INDEX into the offered list (Rust ctx.mfi,
+       turn/actions/mod.rs:1380-1391); Seira's filter offers only areas with an
+       Aqours/SaintSnow member and excludes herself, so pick Right by name. */
+    {
+        const RbChoice *ch = rb_get_pending_choice(&tg.state);
+        int pick = 0;
+        if (ch && ch->n_filtered_indices > 0) {
+            pick = -1;
+            for (int k = 0; k < ch->n_filtered_indices; k++)
+                if (ch->filtered_indices[k] == AREA_RIGHT) { pick = k; break; }
+            if (pick < 0) pick = 0;
+        }
+        rb_resume_with_choice(&tg.state, pick);
+    }
     drain_all(&tg, 6);
 
     CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], seira_b,
@@ -1227,26 +1250,31 @@ static void test_position_destination_answer_uses_the_entry_route(void)
               "the route's tail names a real source position, so it is not discarded");
     }
 
-    /* Now answer. Source is center, so the OFFERED destinations are [left, right]
-     * and option 0 is "left". (Option 1 would additionally depend on the separate,
-     * still-open defect that choice_area_index_from_answer reads the answer as an
-     * ABSOLUTE area rather than an index into the offered list -- that is
-     * test_seira_position_change_swaps_and_records's failure and predates this
-     * change; asserting through it would conflate the two.)
-     *
-     * If the route were discarded, explicit_source_pos would be NULL and the
-     * answer would fall to the fallback needing the activating member -- and
-     * `resume_eff` is NULL here and s_activating_card is already cleared, so
-     * NOTHING moves. That is the defect this test exists to catch. */
-    rb_resume_with_choice(&tg.state, 0);
+    /* Now answer. The answer is an INDEX into the offered list (Rust ctx.mfi,
+     * turn/actions/mod.rs:1380-1391), and the offered list is
+     * compute_valid_position_destinations: Seira's group filter keeps only
+     * areas holding an Aqours/SaintSnow member and exclude_self drops her own
+     * Center, so on this board only RightSide is offered (position.rs:718-827).
+     * Pick it by NAME through the list rather than assuming a raw slot. */
+    {
+        const RbChoice *ch = rb_get_pending_choice(&tg.state);
+        int pick = 0;
+        if (ch && ch->n_filtered_indices > 0) {
+            pick = -1;
+            for (int k = 0; k < ch->n_filtered_indices; k++)
+                if (ch->filtered_indices[k] == AREA_RIGHT) { pick = k; break; }
+            if (pick < 0) pick = 0;
+        }
+        rb_resume_with_choice(&tg.state, pick);
+    }
     drain_all(&tg, 6);
-    CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], src,
+    CHECK_EQ(tg.state.p[0].stage[AREA_RIGHT], src,
              "the member the stamped tail named lands on the chosen destination "
              "(choice.rs:3147-3148 feeds explicit_source_pos from the route)");
-    CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], filler,
+    CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], other,
              "a position change SWAPS, so the member that occupied the chosen "
              "destination takes the vacated source position");
-    CHECK_EQ(tg.state.p[0].stage[AREA_RIGHT], other,
+    CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], filler,
              "the member that was never involved is not disturbed");
 }
 

@@ -392,7 +392,10 @@ static    TestGame tg;
     CHECK_EQ(par_entry_count(g), 1,
              "trigger_auto_ability enqueues a gained jidou ability by its index key");
     if (par_entry_count(g) == 1)
-        CHECK(g->queue.entries[0].ability_idx >= 0x8000,
+        /* The base is 10_000 (types.rs:424, rabuka.h:3539). The old 0x8000 was
+           a C-only private constant that no longer exists (rabuka.h:3533
+           tombstone). */
+        CHECK(g->queue.entries[0].ability_idx >= RB_GAINED_ABILITY_INDEX_BASE,
               "gained entries use the GAINED_ABILITY_INDEX_BASE index space");
 
     /* An out-of-range gained index must not enqueue. */
@@ -844,8 +847,13 @@ static    TestGame tg;
     CHECK_EQ(rb_ability_has_remaining_uses(g, aoi, idx), 0,
              "ability_has_remaining_uses goes false once the limit is spent");
 
-    /* abilities.rs:848 -- a second TAS in the same turn must not re-queue it. */
-    int aoi_instance = test_id(&tg, AOI);
+    /* abilities.rs:848 -- a second TAS in the same turn must not re-queue it.
+     * The id must be a DISTINCT copy: test_id() aliases the shared template, so
+     * recording on it would land on the SAME use-map key as the template record
+     * above (reading 2, not 1) and the check below could never distinguish the
+     * instance from the template. test_new_id is the identity-tracked spelling
+     * (test_game.h). */
+    int aoi_instance = test_new_id(&tg, AOI);
     test_add_to_stage(&tg, 1, aoi_instance);
     rb_queue_reset(g);
     rb_record_ability_use(g, aoi_instance, idx);

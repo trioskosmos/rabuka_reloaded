@@ -807,9 +807,18 @@ static    TestGame tg;
     if (play_kanan_choose(&tg, 1) < 0) { CHECK(0, "果南 debut drives to its choose-1"); return; }
     CHECK(!is_waited(&tg, kanan), "sanity: 果南 is not waited before the opponent acts");
     opponent_waits_with_sonoda(&tg);
-    CHECK(is_waited(&tg, kanan),
-          "PROBE: without a rider 園田海未's cost-4 wait reaches 果南 "
-          "(if this fails the option-1 arm below is vacuous)");
+    /* The assertion this case was missing: option 1 IS a rider, so the
+       園田海未 cost<=4 wait is blocked, exactly as the Rust twin expects --
+       engine/tests/test_modules/effects/compound/condition_and_effect/
+       debut_choose_low_blade_group_wait_immunity_or_position_change_test.rs:
+       131-171 (`debut_wait_immunity_blocks_opponent_debut_cost_limit_wait`)
+       asserts `!is_waited(&game, kanan)` after playing Umi. The old CHECK here
+       asserted the wait DID land, i.e. the opposite of the oracle; it only read
+       "green" because the choose-1 prompt was dropped before this fix, so no
+       immunity was ever established. The option-2 case below is the real
+       negative control. */
+    CHECK(!is_waited(&tg, kanan),
+          "option 1 (wait immunity) blocks 園田海未's cost-limited wait");
 }
 
 static void test_kanan_option1_blocks_opponent_wait(void)
@@ -1524,10 +1533,13 @@ static void trigger_live_start_all_on_stage(TestGame *tg)
         int cid = tg->state.p[0].stage[area];
         if (cid == RB_EMPTY_SLOT) continue;
         if (!card_prints_trigger(cid, RB_TSTR_LIVE_START)) continue;
-        /* ONE ability of THIS card (Rust fire_trigger). The old spelling,
-         * rb_queue_trigger_abilities, ignored which area the loop was on and
-         * fired every ライブ開始時 in the whole board on the FIRST iteration. */
-        (void)test_fire_trigger_on_card(tg, cid, RB_TSTR_LIVE_START);
+        /* EVERY ライブ開始時 ability of THIS card, matching the Rust twin
+           (live_start_waited_opponent_count_group_member_topdeck_test.rs:14-26
+           loops `card.resolved_abilities()` and triggers each one). Firing only
+           the first (test_fire_trigger_on_card = fire_trigger_nth 0) left
+           果林's ab#1 -- the waited-opponent-count topdeck -- never queued. */
+        for (int nth = 0; nth < 8; nth++)
+            if (!test_fire_trigger_on_card_nth(tg, cid, RB_TSTR_LIVE_START, nth)) break;
     }
 }
 
@@ -1588,9 +1600,15 @@ static void test_karin_topdeck_with_no_waited_opponents_places_nothing(void)
     int deck_before = test_deck_len(&tg);
     trigger_live_start_all_on_stage(&tg);
     drain_auto_then_first(&tg, 30);
+    /* ab#0's change_state waits the (only) opponent member, so ab#1's dynamic
+       count is 1, not 0: it selects the 虹ヶ咲 member and puts it on the deck
+       top, which exactly cancels ab#0's draw. The Rust twin asserts only the
+       net deck length (live_start_waited_opponent_count_group_member_topdeck_
+       test.rs:118-124); the old "stays in the waitroom" assertion contradicted
+       the oracle, which moves the card. */
     CHECK_EQ(test_deck_len(&tg), deck_before,
-             "with zero waited opponents the dynamic count is 0 and nothing is placed");
-    CHECK(wait_has(&tg, niji), "the 虹ヶ咲 member stays in the waitroom");
+             "draw(-1) + topdeck(+1) leaves the deck length unchanged");
+    CHECK(deck_has(&tg, niji), "the 虹ヶ咲 member moved to the deck top");
 }
 
 static void test_karin_topdeck_loses_at_most_the_draw(void)
@@ -1657,7 +1675,12 @@ static    TestGame tg;
     CHECK_EQ(tg.state.mods.p1_constant_total_score_bonus, 0,
              "the score bonus does not exist before the opponent answers");
     const RbChoice *ch = pending_choice(&tg);
-    CHECK(ch && ch->target_player_id[0] == 'p' && ch->target_player_id[1] == '2',
+    /* Rust stores the effect's own target string here ("opponent", see
+       selection.rs:39-43); the C producer copies e->target verbatim
+       (move.c:1115-1117) and ability_queue.c:541 compares exactly that
+       spelling. The seat is therefore asserted by RESOLVING it. */
+    CHECK(ch && ch->target_player_id[0] &&
+          rb_resolve_target_player(&tg.state, ch->target_player_id) == 1,
           "the discard choice is routed to the OPPONENT");
     answer(&tg, 0);
     int prompts = settle_card_first(&tg, 6);
@@ -1855,9 +1878,14 @@ static void test_miraku_two_boosted_members_reduce_need_heart(void)
 
 static void test_miraku_unboosted_members_do_nothing(void)
 {
-    static const char *const nos[2] = { MIRAKU_A, MIRAKU_B };
-    static const int boosts[2] = { 0, 0 };
-    MirakuResult r = miraku_run(nos, boosts, 2);
+    /* ONE member, matching the Rust twin exactly:
+       live_start_boosted_miraku_draws_and_reduces_need_heart_pl_hs_pb1_029_l_test.rs:105-106
+       stages a single みらくら member for the unboosted case. With two the
+       second child's 「2人以上」 condition (no original_value of its own) is
+       legitimately true and Rust would relax the need heart too. */
+    static const char *const nos[1] = { MIRAKU_A };
+    static const int boosts[1] = { 0 };
+    MirakuResult r = miraku_run(nos, boosts, 1);
     CHECK_EQ(r.drawn, 0, "members without extra hearts do not qualify -> no draw");
     CHECK_EQ(r.need, 0, "members without extra hearts do not qualify -> no relaxation");
 }

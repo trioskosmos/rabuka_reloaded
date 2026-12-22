@@ -96,8 +96,30 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
                 rb_free_card(&c);
             }
         }
+    } else if (!strcmp(reference_text, "selected_member_max_heart")) {
+        /* dynamic_count.rs:59-96 -- 「そのメンバーが持つハートの中で、最も数が
+           多い色1つの数」: the largest count among the REAL colours
+           (heart01-06) of the selected stage member's printed base hearts.
+           Colourless (heart00) and the wildcard/blade/draw/score icons are
+           not colours and never win the max. */
+        int cid = (n_selected > 0) ? selected[0] : -1;
+        count = 0;
+        Card cc;
+        if (cid >= 0 && rb_decode_card_by_index((uint32_t)cid, &cc)) {
+            for (int h = 0; h < cc.num_base && h < cc.n_hearts; h++) {
+                int col = (int)cc.heart_color[h];
+                if (col < RB_HEART_RED || col > RB_HEART_ORANGE) continue;
+                if ((int)cc.heart_count[h] > count) count = (int)cc.heart_count[h];
+            }
+            rb_free_card(&cc);
+        }
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[DYN_SEL_MAX] selected=%d max=%d\n", cid, count);
     } else if (!strcmp(reference_text, "previous_moved_cards") ||
                !strcmp(reference_text, "previous_move")) {
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[DYN_PREV] n_moved=%d recently=%d last_discard=%d\n",
+                    n_moved, g->n_recently_moved, g->mods.last_cost_discard_count);
         if (n_moved > 0)
             count = n_moved;
         else if (g->n_recently_moved > 0)
@@ -130,6 +152,21 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         const RbPlayer *P = &g->p[self_pl];
         int n = P->energy.n - threshold;
         count = n < 0 ? 0 : n;
+    } else if (!strcmp(reference_text, "hand_size_below_base")) {
+        /* Mirror engine/src/ability/dynamic_count.rs:325-343: the parser
+         * canonicalises 「10から自分の手札の枚数を引いた数」 to this token with
+         * base_reference="10". SATURATING, because a hand of 10+ is legal and
+         * must look at nothing rather than underflow. */
+        int base = 0;
+        if (base_reference) {
+            char *end = NULL;
+            long v = strtol(base_reference, &end, 10);
+            if (end != base_reference && *end == '\0' && v >= 0 && v <= 255)
+                base = (int)v;
+        }
+        int self_pl = rb_dc_self_player(g);
+        int n = base - g->p[self_pl].hand.n;
+        count = n < 0 ? 0 : n;
     } else if (!strcmp(reference_text, "success_pile_count_difference")) {
         int own_pl   = rb_dc_owner_from_card(g, host_cid, owner_on_p1);
         int other_pl = 1 - own_pl;
@@ -138,6 +175,8 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         int diff = other->success.n - own->success.n;
         count = diff < 0 ? 0 : diff;
     } else if (!strcmp(reference_text, "these_waitroom_placed_count")) {
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[DYN_WR] recently_moved=%d n_moved=%d\n", g->n_recently_moved, n_moved);
         if (g->n_recently_moved > 0)
             count = g->n_recently_moved;
         else
@@ -184,6 +223,11 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
             const char *om = rb_mods_get_orientation((RbMods *)&g->mods, P->stage[i]);
             if (P->stage_wait[i] || (om && !strcmp(om, "wait"))) count++;
         }
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[DYN_OPP_WAIT] self=%d opp=%d stage=[%d %d %d] swait=[%d %d %d] count=%d active=%d\n",
+                    self_pl, opp_pl, P->stage[0], P->stage[1], P->stage[2],
+                    P->stage_wait[0], P->stage_wait[1], P->stage_wait[2],
+                    count, g->active);
     } else if (!strcmp(reference_text, "waitroom_count_below_base")) {
         int threshold = 0;
         if (base_reference) {
@@ -408,7 +452,15 @@ static int dc_distinct_heart_colors(const GameState *g, int pl,
    is exactly `util.rs:2809-2814 distinct_should_dedupe`'s input set. */
 static int dc_apply_distinct(int *ids, int n)
 {
-    char seen[RB_MAX_ZONE][96];
+    /* 48 KB scratch, HEAP and allocated once (2026-12-23 RAM audit): as a
+       local it was inlined into dc_per_unit_units, whose measured frame was
+       57 376 B -- bigger than the Dreamcast's whole 32 KiB KOS main-thread
+       stack. Single-threaded, no self re-entry. */
+    static char (*seen)[96];
+    if (!seen) {
+        seen = (char (*)[96])rb_malloc(sizeof(char[96]) * RB_MAX_ZONE);
+        if (!seen) return n;   /* OOM: keep every id rather than drop them */
+    }
     int nseen = 0, kept = 0;
     for (int i = 0; i < n; i++) {
         char key[96];
@@ -530,14 +582,11 @@ static int dc_per_unit_units(const struct GameState *g, int pl, int host_cid,
        `GameModifiers::last_cost_energy_count`, i.e. the energy the current cost
        step paid. All three Rust sites read that ONE field, and every caller then
        computes `matching_count / per_unit_count` and multiplies (score.rs:241,
-       score.rs:423, resource.rs:624), so a missing field multiplies out to 0 and
-       the effect is nullified — which is what returning 0 here reproduces. The
-       previous fall-through reported 1 and applied the effect once.
-       That field has no home in RbMods yet and rabuka.h:1279 forbids adding it
-       unconfirmed, so util.c's RB_LAST_COST_ENERGY accessor — the one
-       rb_resolve_per_unit_count uses for the same clause — yields 0 here too. */
-    if (put && !strcmp(put, "\xE3\x81\xA4")) return 0;   /* つ */
-    if (loc && !strcmp(loc, "\xE3\x81\xA4")) return 0;   /* つ */
+       score.rs:423, resource.rs:624). RbMods now carries the field
+       (rabuka.h; game_modifiers.rs:352), filled by the energy cost payment
+       (payment.rs:402). */
+    if (put && !strcmp(put, "\xE3\x81\xA4")) return g->mods.last_cost_energy_count;   /* つ */
+    if (loc && !strcmp(loc, "\xE3\x81\xA4")) return g->mods.last_cost_energy_count;   /* つ */
 
     /* util.rs:2560-2575 / deck.rs:258-269 — for per_unit_type == "discard" the
        unit count is the cards MOVED BY THE CURRENT COST/EFFECT BATCH, put
@@ -568,6 +617,22 @@ static int dc_per_unit_units(const struct GameState *g, int pl, int host_cid,
                 ids[kept++] = ids[i];
             }
             n = kept;
+        }
+        /* per_unit.rs:561-574 -- `exclude_self` drops the ACTIVATING card from
+           the grouped-stage tally (Q362: 「ほかの『Guilty Kiss』のメンバー1人に
+           つき」 must not count the activator herself; counting her made the
+           look 2 + 2 per other member and made it fire with none). */
+        {
+            const char *xs = dc_extra(e, "exclude_self");
+            if (xs && (!strcmp(xs, "true") || !strcmp(xs, "1")) &&
+                g->activating_card >= 0) {
+                int kept = 0;
+                for (int i = 0; i < n; i++) {
+                    if (ids[i] == g->activating_card) continue;
+                    ids[kept++] = ids[i];
+                }
+                n = kept;
+            }
         }
     } else if (!strcmp(zone, "under_member")) {
         /* util.rs:2759-2779 `under_member_cards` — ONE member's under-cards
@@ -605,6 +670,20 @@ static int dc_per_unit_units(const struct GameState *g, int pl, int host_cid,
    otherwise pull the DynamicCount parameters the decoder stored as extra_kv
    and feed them to rb_resolve_dynamic_count. Falls back to 1 when no dynamic
    parameters are present (preserves prior default). */
+/* Does this effect carry a DynamicCount at all? Rust can ask
+   `effect.dynamic_count_any().is_some()`; in the C the parameters are extra_kv
+   pairs, so the question is whether any of the three identifying keys is
+   present. Used where the static count and a dynamic count are mutually
+   exclusive and the caller must NOT apply the dynamic resolver to a plain
+   effect (move_cards: a negative count is the C encoding of `all`, and
+   resolving it through rb_effect_count would turn an all-move into count 1). */
+int rb_effect_has_dynamic_count(const AbilityEffect *e)
+{
+    if (!e) return 0;
+    return dc_extra(e, "reference") || dc_extra(e, "base_reference") ||
+           dc_extra(e, "count_type");
+}
+
 int rb_effect_count(const struct GameState *g, int actor, int host_cid, const AbilityEffect *e,
                      int last_draw_count)
 {
@@ -627,14 +706,18 @@ int rb_effect_count(const struct GameState *g, int actor, int host_cid, const Ab
            cards/abilities.json carry `moved` or `selected`, so the dc_extra()
            reads this used to make were always 0 and `selected_card_score`
            (dynamic_count.rs:28-38) could never see a card. The C keeps both
-           transients on the GameState — `recently_moved` is what the move choke
-           point writes (rabuka.h:1417) and `selected_cards` is what a
+           transients on the GameState — `resolution_moved` is the C carrier of
+           Rust's Selection.moved_cards (written by the same move choke points,
+           rabuka.h:1417, and already preferred by condition.c:4436-4441 for
+           exactly this reason) and `selected_cards` is what a
            select_cards / select / look_and_select choice fills (rabuka.h:1429,
            read the same way by effects/misc.c:614). The constant path
            (game_state/modifiers.rs:803-809) passes empty slices, which is what
-           an all-zero n_* gives here. */
-        const int *moved_c = g ? g->recently_moved : NULL;
-        int n_moved_c = g ? g->n_recently_moved : 0;
+           an all-zero n_* gives here. Reading the GLOBAL recently_moved batch
+           instead made a debut's own placement count as "cards the previous
+           step moved": PL!HS-pb1-003-R's placeholder drew 2 instead of 1. */
+        const int *moved_c = g ? g->resolution_moved : NULL;
+        int n_moved_c = g ? g->n_resolution_moved : 0;
         const int *sel_c = g ? g->selected_cards : NULL;
         int n_sel_c = g ? g->n_selected_cards : 0;
         if (n_moved_c > RB_MAX_RECENTLY_MOVED) n_moved_c = RB_MAX_RECENTLY_MOVED;

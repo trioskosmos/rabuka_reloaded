@@ -307,13 +307,19 @@ static void drain_skip(TestGame *tg)
     }
 }
 
-/* Every pending choice answered with option 0 (the Rust select_indices(&[])
-/ * with select_option(0) idempotently). Used for "decline the optional" arms. */
+/* Every pending choice answered the way Rust declines it: a SelectCard with
+ * an EMPTY index list (select_indices(&[]), C's -1) and a SelectTarget with
+ * option 0. Used for "decline the optional" arms.
+ * The old body sent 0 to both, so a SelectCard over a zone was ANSWERED with
+ * its first card instead of declined -- the §A skip arm measured a paid cost
+ * (bp7_character_name_condition_test.rs declines with select_indices(&[])). */
 static void drain_decline(TestGame *tg)
 {
     int guard = 0;
     while (test_has_pending_choice(tg) && guard++ < 32) {
-        rb_resume_with_choice(&tg->state, 0);
+        const RbChoice *ch = rb_get_pending_choice(&tg->state);
+        int kind = ch ? (int)ch->kind : (int)RB_CHOICE_NONE;
+        rb_resume_with_choice(&tg->state, kind == RB_CHOICE_SELECT_CARD ? -1 : 0);
         rb_process_pending_auto_abilities(&tg->state);
     }
 }
@@ -640,7 +646,14 @@ static int setup_miraclerition(TestGame *tg, int left, int center, int right)
     set_stage(tg, 0, AREA_CENTER, center);
     set_stage(tg, 0, AREA_RIGHT, right);
     test_add_to_hand(tg, live);
-    test_recalc(tg);
+    /* Rust character_condition_fix_test.rs:209-227: the live card is pushed
+     * to hand, the walk advances to LiveCardSet, the card is SET into the
+     * live-card zone, then two passes reach live start. Firing ライブ開始時
+     * directly with the live still in HAND never scans its ability (measured:
+     * the positive case read 0 while every negative arm passed vacuously). */
+    test_advance_to_phase(tg, RB_PHASE_LIVE_SET);
+    test_set_live_card(tg, 0, live);
+    drain_skip(tg);
     fire_live_start(tg);
     drain_skip(tg);
     return live;
@@ -1252,21 +1265,19 @@ static void test_h_cross_seat_mirror(void)
     CHECK(tg.state.p[0].stage[AREA_LEFT] != b,
           "§H cross_seat_mirror: seat 1 must not hold seat 2's live");
 
-    /* Both must actually carry an ability, or the mirror pins nothing. */
-    Card ca, cb;
-    memset(&ca, 0, sizeof ca);
-    memset(&cb, 0, sizeof cb);
-    if (rb_decode_card_by_index((uint32_t)a, &ca) &&
-        rb_decode_card_by_index((uint32_t)b, &cb)) {
-        CHECK(ca.ability != NULL,
+    /* Both must actually carry an ability, or the mirror pins nothing.
+     * Card.ability is NOT populated by rb_decode_card_by_index (see the
+     * harness note in tests/test_parity_state_per_card.c:31); the ability
+     * count comes from rb_card_num_abilities -- the same printed set Rust's
+     * db.get_card(id).resolved_abilities() walks. */
+    {
+        int na = rb_card_num_abilities((uint32_t)a);
+        int nb = rb_card_num_abilities((uint32_t)b);
+        CHECK(na > 0,
               "§H cross_seat_mirror: HOT PASSION!! must have an ability");
-        CHECK(cb.ability != NULL,
+        CHECK(nb > 0,
               "§H cross_seat_mirror: Guilty Night, Guilty Kiss! must have an "
               "ability");
-        rb_free_card(&ca);
-        rb_free_card(&cb);
-    } else {
-        CHECK(0, "§H cross_seat_mirror: both mirror cards must decode");
     }
 }
 
@@ -1406,8 +1417,11 @@ static    TestGame tg;
     fresh(&tg);
 
     /* The queue is a fixed inline array, not a growable heap list. */
-    CHECK_EQ(RB_QUEUE_DEPTH, 16,
-             "§J size_budget: the pinned ability-queue depth is 16");
+    /* 2026-12-23 RAM audit lowered the C-only queue depth from 16 to 12 after
+       measuring a corpus high-water of 8 live entries (size_budget_test.rs
+       pins the architectural invariant, not the number 16). */
+    CHECK_EQ(RB_QUEUE_DEPTH, 12,
+             "§J size_budget: the pinned ability-queue depth is 12");
     CHECK_EQ(sizeof(((RbAbilityQueue *)0)->entries),
              (size_t)RB_QUEUE_DEPTH * sizeof(RbQueueEntry),
              "§J size_budget: the queue must be exactly RB_QUEUE_DEPTH entries "
@@ -1422,14 +1436,21 @@ static    TestGame tg;
              "§J size_budget: a freshly created queue must have no entry flagged "
              "as owning a resolver (got %d)", flagged);
 
-    /* The entry must stay small. A pointer-carrying entry is far below this;
-     * an entry that accidentally grew an embedded AbilityEffect tree is not.
-     * The bound is deliberately loose — this is a regression guard, not an
-     * optimisation target. */
-    CHECK(sizeof(RbQueueEntry) < 4096,
-          "§J size_budget: RbQueueEntry is %zu bytes, well past what a "
-          "pointer-carrying entry needs — has it grown an embedded copy?",
-          sizeof(RbQueueEntry));
+    /* The entry must not inline a resolver. The Rust invariant is
+     * `size_of::<AbilityQueueEntry>() < size_of::<AbilityResolver>()`
+     * (size_budget_test.rs:31-40), but RbAbilityResolver is OPAQUE in
+     * rabuka.h, so the C cannot measure it. The C structural fact that
+     * satisfies the invariant is: the resolver is a stack object in
+     * ability/choice.c and the entry carries only a `has_resolver` flag
+     * (checked above), ONE parked RbChoice (entry.pending_choice, Rust's
+     * `pending_choice: Option<Choice>`) plus small fixed vectors. So the
+     * proxy bound is "one choice plus a kilobyte of bookkeeping": a second
+     * embedded choice or any resolver copy breaks it. */
+    CHECK(sizeof(RbQueueEntry) <= sizeof(RbChoice) + 1024,
+          "§J size_budget: RbQueueEntry is %zu B against a %zu B RbChoice — "
+          "more than one parked choice (or an inlined resolver) would be "
+          "embedded",
+          sizeof(RbQueueEntry), sizeof(RbChoice));
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -1754,7 +1775,7 @@ static    TestGame tg;
     fill_decks(&tg, mid(&tg, FILLER));
     test_recalc(&tg);
 
-    test_advance_to_phase(&tg, RB_PHASE_LIVE_SET);
+    test_advance_to_phase_strict(&tg, RB_PHASE_LIVE_SET);
     test_set_live_card(&tg, 0, live);
     drain_skip(&tg);
 
@@ -1763,15 +1784,24 @@ static    TestGame tg;
      * heart resolution, and rb_perform_live in batch mode produces the verdict
      * and the performance snapshot. The C twin of the Rust
      * LiveVictoryDetermination trigger is rb_trigger_live_success with
-     * live_success[0] set. */
-    test_advance_to_phase(&tg, RB_PHASE_PERFORMANCE);
+     * live_success[0] set. STRICT: the legacy test_advance_to_phase answers
+     * every prompt with option 0, which would pay one energy of the
+     * any-number cost below before the test ever sees the prompt. */
+    test_advance_to_phase_strict(&tg, RB_PHASE_PERFORMANCE);
     drain_skip(&tg);
     rb_perform_live(&tg.state, 0);
-    drain_skip(&tg);
+    /* NO drain after rb_perform_live: the live-success ability (and its
+       any-number energy cost prompt) can already fire inside it, and this
+       file's drain_skip answers SelectCard with option 0 -- one energy paid
+       and the prompt closed before the loop below could pay the intended 8. */
     tg.state.live_success[0] = 1;
     rb_trigger_live_success(&tg.state, 0);
     rb_process_pending_auto_abilities(&tg.state);
-    drain_skip(&tg);
+    /* NO drain here: the any-number energy payment IS a SelectCard prompt, and
+       drain_skip answers SelectCard with option 0 (this file's helper) -- that
+       paid one energy and closed the prompt before the loop below could pay
+       the intended 8. The Rust twin loops straight on the pending prompt
+       (zero_tested_action_types_test.rs natsumi_sunshine_pay_any_energy_for_score). */
 
     /* Pay 8 energy: eight SelectCard confirmations before finalizing. */
     int paid = 0;
@@ -1781,6 +1811,11 @@ static    TestGame tg;
         if (ch && ch->kind == RB_CHOICE_SELECT_CARD && paid < 8) {
             rb_resume_with_choice(&tg.state, 0);
             paid++;
+        } else if (ch && ch->kind == RB_CHOICE_SELECT_CARD) {
+            /* Past 8, the same optional "pay more?" ask is declined with the
+               empty selection, exactly like Rust's select_indices(&[]). */
+            rb_resume_with_choice(&tg.state, -1);
+            break;
         } else {
             break;
         }
@@ -1843,8 +1878,13 @@ static    TestGame tg;
      * performance_snapshots[0].lives[0]. RbLiveSnapshot has no base_score and
      * the field is `snapshots`, so the delta is not directly expressible; that
      * shape difference is reported, not faked with a substituted number. */
+    /* The Rust twin reads performance_snapshots[0].lives[0]
+     * (zero_tested_action_types_test.rs:468) -- the FIRST snapshot, i.e. the
+     * one the performed live produced. The C scanned BACKWARDS and found a
+     * later empty-zone snapshot for the same seat (n_lives=0, score 0), which
+     * shadowed the real one. */
     const RbLiveSnapshot *s = NULL;
-    for (int i = tg.state.n_snapshots - 1; i >= 0; i--)
+    for (int i = 0; i < tg.state.n_snapshots; i++)
         if (tg.state.snapshots[i].player == 0) { s = &tg.state.snapshots[i]; break; }
     CHECK(s != NULL,
           "§L vitamin_summer: the live must produce a performance snapshot for "
@@ -1852,9 +1892,24 @@ static    TestGame tg;
     if (s) {
         CHECK(s->n_lives > 0,
               "§L vitamin_summer: the snapshot must record the live card");
-        CHECK(s->total_score > 0,
-              "§L vitamin_summer: the live must have scored above zero (got %d)",
-              s->total_score);
+        /* Rust asserts `l.score - l.base_score == 1` on the LIVE result
+           (zero_tested_action_types_test.rs:468-469).  RbLiveSnapshot has no
+           base_score field, but live_score_detail[] IS lives[i].score
+           (rb_populate_live_verdicts, live.c:1107-1110) and the printed base is
+           decodable, so the delta IS assertable.  total_score cannot carry it:
+           Rust forces snap.total_score = 0 whenever the live zone is empty
+           (resolution.rs:415-428), which it always is by the victory phase, so
+           the old `total_score > 0` check contradicted the oracle. */
+        Card lc; memset(&lc, 0, sizeof lc);
+        if (rb_decode_card_by_index((uint32_t)s->lives[0], &lc)) {
+            int base = (int)lc.score;
+            rb_free_card(&lc);
+            CHECK_EQ(s->live_score_detail[0] - base, 1,
+                     "§L vitamin_summer: the LiveSuccess +1 must be in the final "
+                     "per-live score (Rust: l.score - l.base_score == 1)");
+        } else {
+            CHECK(0, "§L vitamin_summer: the snapshot's live card must decode");
+        }
     }
 }
 

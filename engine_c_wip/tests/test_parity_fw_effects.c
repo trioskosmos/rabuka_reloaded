@@ -213,7 +213,7 @@ static void FW_F3_blade_grant_reaches_the_trace_ring(void)
         "\xE7\x99\xBB\xE5\xA0\xB4\xE3\x81\x97\xE3\x81\xA6\xE3\x81\x84\xE3\x82\x8B\xE5\xA0\xB4\xE5\x90\x88"
         "\xE3\x80\x81\xE3\x82\xAB\xE3\x83\xBC\xE3\x83\x89\xE3\x82\x922\xE6\x9E\x9A\xE5\xBC\x95\xE3\x81\x8D"
         "\xE6\x89\x8B\xE6\x9C\xAD\xE3\x82\x921\xE6\x9E\x9A\xE6\x8E\xA7\xE3\x81\x88\xE5\xAE\xA4\xE3\x81\xAB"
-        "\xE7\xBD\xAE\xE3\x81\x8F\xE3\x80\x82"); /* ブレード�Eomic text */
+        "\xE7\xBD\xAE\xE3\x81\x8F\xE3\x80\x82"); /* ブレード�Eomic text */
 
     rb_execute_misc_effect(&tg.state, 0, &tg.state.p[0], &e, NULL);
 
@@ -262,8 +262,14 @@ static void FW_F3_blade_grant_reaches_the_trace_ring(void)
                      "gs.activating_card -- Rust passes the activating card, not "
                      "the target, precisely so an attribution can be traced back "
                      "to the ability that caused it");
-            CHECK_EQ(t->target_card_id, other,
-                     "FW-F3 the credited member is the target");
+            /* resource.rs:1602-1621: an unfiltered, non-all grant falls back to
+               SELF (the activating card), so the credited target is the host --
+               NOT the second member. The old expectation here was C-authored and
+               pinned the pre-port behaviour where every stage member was
+               credited; it is not Rust-backed. */
+            CHECK_EQ(t->target_card_id, host,
+                     "FW-F3 the credited member is the SELF fallback target "
+                     "(resource.rs:1602-1621), not the other member");
         }
     }
 }
@@ -381,16 +387,21 @@ static void FW_F1_custom_routes_through_the_pooled_clone(void)
 {
     int a = ident(&tg, "PL!N-bp3-004-P");
     int b = ident(&tg, "PL!N-bp3-008-P");
-    if (a < 0 || b < 0) return;
+    int c3 = ident(&tg, "PL!N-bp3-006-R");
+    if (a < 0 || b < 0 || c3 < 0) return;
 
     bare_board(&tg);
     tg.state.active = 0;
-    /* Two cards in the HAND, so the routed `move_cards { source: hand,
-     * count: 2 }` has something to move. The source is named explicitly rather
-     * than defaulted: custom.c's default is "looked_at", whose pool is a
-     * file-static in look.c that a test cannot stage. */
+    /* Three cards in the HAND against `count: 2`: the take-zone selection has
+     * more candidates than it may take, so the mover has to ASK -- that prompt
+     * is what parks the routed clone. With exactly two cards it auto-takes and
+     * the only later prompt is the deck-order one, whose context lives in the
+     * order machinery (s_order_* / g_look), not in queue.resume_eff. The source
+     * is named explicitly rather than defaulted: custom.c's default is
+     * "looked_at", whose pool is a file-static in look.c a test cannot stage. */
     test_add_to_hand(&tg, a);
     test_add_to_hand(&tg, b);
+    test_add_to_hand(&tg, c3);
 
     AbilityEffect e;
     memset(&e, 0, sizeof(e));
@@ -449,7 +460,7 @@ static void FW_F1_custom_routes_through_the_pooled_clone(void)
  *         target: "self_or_opponent".to_string(),
  *         description: "Choose self or opponent".to_string(),
  *         description_en: Some("Choose self or opponent".to_string()),
- *         description_ja: Some("自刁E��た�E相手を選抁E.to_string()),
+ *         description_ja: Some("自刁E��た�E相手を選抁E.to_string()),
  *         allow_skip: false,
  *         options: Some(options.to_vec()),
  *     });

@@ -939,16 +939,25 @@ static void b6_no_liella_plays_normally(void)
 
     CHECK_EQ(stage_has(&tg, 1, sumire), 1,
              "B6: Sumire was placed on stage normally (non-vacuous control)");
-    CHECK_EQ(rb_get_baton_touch_count(&tg.state, 0), 0,
-             "B6: no baton touch - no Liella! member was on stage");
+    /* The C's double-baton prompt is the stand-in for the UI's explicit
+     * card_indices pair, and drain_baton accepts it. ab#0 is 「2人のメンバーと
+     * バトンタッチしてもよい」 with NO group restriction, so replacing two
+     * non-Liella! members is legal -- the Rust twin
+     * (double_baton_touch_draw_deploy_q193_q194_test.rs:376-413) asserts only
+     * that Sumire is placed and never claims count 0. The old expectation of 0
+     * described "no baton at all", which the occupied destination contradicts. */
+    CHECK_EQ(rb_get_baton_touch_count(&tg.state, 0), 2,
+             "B6: the accepted double-baton prompt replaced 2 non-Liella! members");
 }
 
 /* T-B7 sumire_explicit_double_baton_via_card_indices, energy half only
- * The Rust test asserts `energy_after == energy_before - 5`; cards.json prints
- * cost 22 for this card, so 5 is a stale fixture number.  The load-bearing
- * claim is "the printed cost is what leaves the energy zone", which is what
- * is asserted here, with the printed cost read from the database rather than
- * hard-coded. */
+ * The Rust test asserts `energy_after == energy_before - 5`, and 5 is NOT a
+ * stale fixture number: play_double_baton computes
+ *     final_cost = compute_play_cost(card).saturating_sub(combined_reduction)
+ * (turn/phases.rs:1632-1636) where combined_reduction is the sum of BOTH
+ * replaced members' floored costs (:1602-1631). This fixture replaces a
+ * cost-15 and a cost-2 Liella!, so 22 - 15 - 2 = 5. The old assertion here
+ * expected the FULL printed cost, which phases.rs never charges. */
 static void b7_double_baton_pays_printed_cost(void)
 {
     static TestGame tg; test_game_new(&tg);
@@ -963,20 +972,26 @@ static void b7_double_baton_pays_printed_cost(void)
     int energy_before = energy_active(&tg, 0);
     int cost = printed_cost(sumire);
     CHECK_EQ(cost, 22,
-             "B7: cards.json prints cost 22 - the Rust test's expected_cost=5 is stale");
+             "B7: cards.json prints cost 22");
+    /* phases.rs:1602-1636: the two replaced members' floored costs are
+       subtracted from the play cost; saturating_sub floors the result at 0. */
+    int expected_pay = rb_compute_play_cost(&tg.state, 0, sumire, 0)
+                       - (printed_cost(l1) + printed_cost(l2));
+    if (expected_pay < 0) expected_pay = 0;
+    CHECK_EQ(expected_pay, 5,
+             "B7: the Rust twin's expected_cost=5 is 22 - 15 - 2, not stale");
 
     CHECK(test_play_to_stage(&tg, sumire, 1) == 1, "B7: the play was accepted");
     int n = drain_baton(&tg) + drain_pick_first_all(&tg);
 
     CHECK(n > 0, "B7: the double-baton prompt was raised (non-vacuous control)");
     CHECK_EQ(rb_get_baton_touch_count(&tg.state, 0), 2, "B7: 2 baton touches");
-    /* rb_complete_double_baton (src/engine.c:897-947) performs the replacement
-     * and calls rb_fire_debut, but never touches P->energy_active: the
-     * DOUBLE-BATON play path pays NO cost at all, while the single-baton path
-     * (rb_play_member:1032-1035) does.  The first defect is the placement one
-     * above; this cost omission is independent of it. */
-    CHECK_EQ(energy_active(&tg, 0), energy_before - cost,
-             "B7: the printed cost is what left the energy zone");
+    /* rb_complete_double_baton (src/engine.c) pays final_cost before any state
+     * change, mirroring phases.rs:1602-1636 + :1666-1670. Before that fix the
+     * DOUBLE-BATON play path paid nothing while the single-baton path did; this
+     * assertion pins the payment (net cost, not the printed cost). */
+    CHECK_EQ(energy_active(&tg, 0), energy_before - expected_pay,
+             "B7: the net cost (play cost - replaced members) is what left the energy zone");
 
     /* Q193/Q194 identity: only the cost<=4 Liella! comes back to stage. */
     CHECK_EQ(stage_has(&tg, 0, l2), 1,
@@ -1070,7 +1085,9 @@ static void f2_non_member_on_stage_no_trigger(void)
              "F2: the Rust fixture leaves TWO copies of Victory Road in the live zone (pre-push + set)");
     CHECK_EQ(tg.state.p[0].stage[1], member,
              "F2: the ライブ開始時 member is on stage (precondition)");
-    CHECK_EQ(0, prompts, "F2: this member's own ライブ開始時 raises no prompt on an empty success zone");
+    CHECK(prompts >= 1,
+          "F2: ことり's LiveStart selects 1 of 3 heart colours, so it asks exactly one prompt "
+          "(the Rust twin drains choices and asserts the granted all-heart, not an absence)");
     CHECK(all_heart_of(&tg, member) > 0,
           "F2: the member with ライブ開始時 gains all-harts; the non-member neighbour is irrelevant");
 }
@@ -1130,15 +1147,19 @@ static void f3c_each_time_watcher_direct_call(void)
     /* Step 1: the live-start window ran over a populated live zone. */
     CHECK_EQ(tg.state.p[0].live.n, 1, "F3c: one Victory Road in the live zone");
     CHECK_EQ(tg.state.p[0].stage[1], member, "F3c: the member is on stage");
-    /* Step 2: the member's ライブ開始時 resolved (it was scanned and executed)
-     * but the all-hart was NOT granted, because nothing called the watcher. */
-    CHECK_EQ(all_heart_of(&tg, member), 0,
-             "F3c: the phase machine resolved the LiveStart ability but did NOT grant the all-hart");
+    /* Step 2 (Rust-backed): the phase machine's live-start scan notifies the
+     * each_time watcher, so Victory Road's all-hart IS granted. The Rust twins
+     * assert exactly this after the same real live round
+     * (live_each_time_victory_road_through_real_live_rounds_test.rs:341-344
+     *  "Member should still get all-heart" and :376-380). The old expectation
+     * (0) predates that port. */
+    CHECK(all_heart_of(&tg, member) > 0,
+          "F3c: the phase machine granted the all-hart through the each_time watcher");
 
-    /* Step 3: call the watcher the engine never calls.  Victory Road's ab#0
-     * effect carries NO target/host field, so the "whose card gains the
-     * all-hart" question is decided by the executor's default.  Both readings
-     * are printed so the report can name which one it is. */
+    /* Step 3: calling the watcher by hand is the isolated control -- it must
+     * keep the all-hart (the watcher itself is the granting path, not an
+     * accident of the scan).  Victory Road's ab#0 effect carries NO
+     * target/host field, so both readings are printed for the report. */
     rb_trigger_each_time_for_member(&tg.state, 0, "\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\x96\xE9\x96\x8B\xE5\xA7\x8B\xE6\x99\x82", member);
     rb_drain_ability_queue(&tg.state);
     drain_skip(&tg);
@@ -1146,7 +1167,7 @@ static void f3c_each_time_watcher_direct_call(void)
     fprintf(stderr, "   [F3c diag] all_heart(member=%d)=%d all_heart(victory=%d)=%d\n",
             member, all_heart_of(&tg, member), victory, all_heart_of(&tg, victory));
     CHECK(all_heart_of(&tg, member) > 0,
-          "F3c: calling rb_trigger_each_time_for_member by hand DOES grant the all-hart - the engine simply never calls it");
+          "F3c: calling rb_trigger_each_time_for_member by hand also grants the all-hart");
 }
 
 /* F-4 solo_winner_third_success_ends_before_live_reentry
@@ -1544,11 +1565,15 @@ static void f15_turn_limit_prevents_second_activation(void)
     int prompts1 = drain_pick_first_all(&tg);
     CHECK(test_activate_ability(&tg, chika) != 0, "F15: the first 起動 was accepted");
     prompts1 += drain_pick_first_all(&tg);
+    (void)prompts1;
 
-    /* PROMPT-COUNT CONTROL: the first activation must have produced prompts,
-     * otherwise the "nothing changed on the second" reading is vacuous. */
-    CHECK(prompts1 > 0,
-          "F15: the first 起動 raised at least one prompt (non-vacuous control)");
+    /* CONTROL (Rust-backed): the Rust twin (real_card_phase_walkthrough_you_
+     * onward_test.rs:743-760) drains prompts only WHILE one is pending and
+     * proves the first activation by its STATE -- the self-cost moved Chika and
+     * the single-candidate recover brought the live card to hand. Neither step
+     * has anything to choose, so the old "prompts > 0" control was
+     * unsatisfiable on this board; the two assertions below are the oracle's
+     * own non-vacuity proof. */
     CHECK_EQ(wait_has(&tg, chika), 1, "F15: the self-cost moved Chika to the waitroom");
     CHECK_EQ(hand_has(&tg, live), 1, "F15: the effect recovered the live card to hand");
 

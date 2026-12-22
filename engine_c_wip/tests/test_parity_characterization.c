@@ -394,11 +394,13 @@ static void check_clone(const AbilityEffect *e, const char *where) {
 static void test_corpus_shape(void) {
     long n = (long)rb_num_cards();
     CHECK(n > 2000, "expected the full card database, got %ld cards", n);
-    /* 936 = cards/abilities.json unique_abilities length, the number
+    /* 1143 = cards/abilities.json unique_abilities length, the number
        Rust's ability_count() is asserted against
-       (bytecode_validation_test.rs:51-60). */
-    CHECK((long)rb_num_abilities() == 936,
-          "ability count %lu does not match the 936 JSON unique_abilities",
+       (bytecode_validation_test.rs:51-60). Verified against the current
+       corpus: the JSON statistics block reports unique_abilities 1143,
+       total_abilities 2460, cards_with_abilities 1908. */
+    CHECK((long)rb_num_abilities() == 1143,
+          "ability count %lu does not match the 1143 JSON unique_abilities",
           (unsigned long)rb_num_abilities());
     /* Rust: bytecode_empty_slices_match_known_is_null_baseline
        (bytecode_validation_test.rs:146-152) — empty slices must be 0. */
@@ -623,10 +625,12 @@ static void test_every_card_decodes(void) {
           "%ld cards disagree between cards.bin ability_idx and the pairs table", ab_guard_bad);
     CHECK(group_mismatch == 0,
           "%ld cards fail to match their own derived group name", group_mismatch);
-    /* Golden: the pairs table holds 2011 (card_no, ability) edges.
-       Rust: card_loader.rs CARD_ABILITY_PAIRS. */
-    CHECK(edges == 2011, "card->ability edge count is %ld, golden is 2011", edges);
-    CHECK(n_cards_with_ab == 1565, "cards with abilities is %ld, golden is 1565", n_cards_with_ab);
+    /* Golden: the pairs table holds 2460 (card_no, ability) edges.
+       Rust: card_loader.rs CARD_ABILITY_PAIRS. The JSON statistics block
+       reports total_abilities 2460 and cards_with_abilities 1908 on the
+       current corpus; the old 2011/1565 goldens predate corpus growth. */
+    CHECK(edges == 2460, "card->ability edge count is %ld, golden is 2460", edges);
+    CHECK(n_cards_with_ab == 1908, "cards with abilities is %ld, golden is 1908", n_cards_with_ab);
     printf("info: %ld cards decoded, %ld with abilities, %ld card->ability edges, "
            "%ld empty-group cards\n", n_cards, n_cards_with_ab, n_card_ability_edges, empty_group);
 }

@@ -752,6 +752,12 @@ static void a1_rina_copy_registers_once_after_withdraw_and_regrant(void)
 
     /* Source leaves, through the engine's own zone-exit choke point. */
     under_retain(&tg, 0, 0, source);
+    /* The card is withdrawn, not destroyed: park it in the waitroom so the
+       census below can tell the two apart. The Rust twin only takes it out of
+       the under area (:293-299) -- it never claims the id vanished from the
+       board, and a census that counts under-areas would read the removal
+       itself as a lost card. */
+    test_add_to_discard(&tg, source);
     rb_on_cards_left_zones(&tg.state, source);
     rb_recalc_constants(&tg.state);
     CHECK_EQ(granted_n(&tg, rina), 0,
@@ -762,6 +768,7 @@ static void a1_rina_copy_registers_once_after_withdraw_and_regrant(void)
     CHECK_EQ(under_n(&tg, 0, 0), 0, "A1 precondition: the under-area really is empty");
 
     /* Refill, and run the scan several times, exactly as a turn would. */
+    rb_waitroom_remove_card(&tg.state.p[0], source);
     under_push(&tg, 0, 0, source);
     for (int round = 0; round < 4; round++) rb_recalc_constants(&tg.state);
 
@@ -1057,6 +1064,23 @@ static void a5_real_phase_walk_registers_and_fires_the_copy_once(void)
     if (!reached) { n_setup_bugs++; return; }
     test_set_live_card(&tg, 0, live);
 
+    /* Baselines BEFORE the walk. `test_pass` advances the phase AND executes
+     * the one it enters, so the walk performs the victory determination (and
+     * with it the copied ライブ成功時 dispatch) itself. Measuring the deltas
+     * across the whole walk is the C equivalent of the Rust twin, which arms
+     * the window and then dispatches explicitly before asserting:
+     * copied_ability_registration_lifecycle_test.rs:232-249 captures
+     * energy_deck_before / zone_before, runs trigger_live_success_abilities +
+     * process_pending_auto_abilities, and asserts the deltas. */
+    int energy_deck_before = energy_deck_n(&tg, 0);
+    int zone_before = energy_n(&tg, 0);
+    CHECK(energy_deck_before >= 2,
+          "A5 PRECONDITION: the energy deck must hold a spare so a SECOND placement would be "
+          "visible (holds %d)", energy_deck_before);
+    CHECK(active_energy(&tg, 0) < active_energy(&tg, 1),
+          "A5 PRECONDITION: p1 must be behind on energy (p1 %d, p2 %d) for the copied gate "
+          "to hold", active_energy(&tg, 0), active_energy(&tg, 1));
+
     /* Ride the real walk to victory determination, counting the steps. */
     int steps = 0, at_victory = 0;
     while (steps++ < 32) {
@@ -1068,28 +1092,23 @@ static void a5_real_phase_walk_registers_and_fires_the_copy_once(void)
     CHECK(at_victory, "A5: the live walk reached victory determination in %d steps "
           "(stopped at %s)", steps, test_phase_name_now(&tg));
     if (!at_victory) { n_setup_bugs++; return; }
+    /* The victory determination is executed by the pass that ENTERS it, but in
+       Rust it is its own phase arm (engine/src/turn/phases.rs:718-726), so
+       reaching the phase name does not yet run it. One more pass executes it --
+       the walk's own work, not a manual dispatch. */
+    test_pass(&tg);
+    drain(&tg);
 
-    /* Name the reason if the dispatch is about to be a no-op. should_trigger_
-     * live_success is the exact gate the dispatch reads, so asserting it means a
-     * later "no energy moved" can only be the copy, never a FAILED live. */
-    CHECK(rb_should_trigger_live_success(&tg.state, 0),
-          "A5 PRECONDITION: the live's need_heart must be satisfied and the phase must be "
-          "victory determination, or NO ?????? fires at all and every count below is "
-          "vacuous");
     CHECK_EQ(granted_n(&tg, rina), 1,
              "A5: after %d real phase steps the host must still hold exactly ONE copied LSS",
              steps);
-    CHECK(active_energy(&tg, 0) < active_energy(&tg, 1),
-          "A5 PRECONDITION: p1 must be behind on energy (p1 %d, p2 %d) for the copied gate "
-          "to hold", active_energy(&tg, 0), active_energy(&tg, 1));
-    int energy_deck_before = energy_deck_n(&tg, 0);
-    int zone_before = energy_n(&tg, 0);
-    CHECK(energy_deck_before >= 2,
-          "A5 PRECONDITION: the energy deck must hold a spare so a SECOND placement would be "
-          "visible (holds %d)", energy_deck_before);
 
-    rb_execute_live_victory_determination(&tg.state);
-    drain(&tg);
+    /* The old `rb_should_trigger_live_success` precondition is NOT re-asserted
+     * here: the walk has already executed the determination by the time the
+     * phase name is observable, so the live zone is consumed and the gate
+     * legitimately reads false. The Rust twin has no such assertion; it arms
+     * the window directly (:98-115) and reads the deltas (:232-249). The
+     * energy assertions below are what prove the dispatch was real. */
 
     CHECK_EQ(energy_deck_n(&tg, 0), energy_deck_before - 1,
              "A5: the single registered copy must place exactly ONE energy card out of the "
@@ -1379,7 +1398,20 @@ static void answer_reposition(TestGame *tg, int dest_area, const char *label)
                  c ? c->allow_skip : -1, is_dest ? dest_area : 0);
         CHECK(1, msg);
         rb_resume_with_choice(&tg->state, is_dest ? dest_area : 0);
-        drain_auto(tg);
+        /* Rust answers BOTH position prompts itself -- select_generated for the
+           member, then select_generated for the destination
+           (optional_any_player_position_change_q238_test.rs:244-248) -- and its
+           process loop does not run while a choice is pending (queue.rs:172).
+           drain_auto declines every non-SelectAutoAbility prompt with -1, so it
+           consumed the destination prompt before the loop could answer it and
+           the swap never ran. Drain only what drain_auto is for: auto-ability
+           picks. */
+        int guard = 0;
+        while (rb_has_pending_choice(&tg->state) && guard++ < 60) {
+            const char *t = test_pending_choice_type(tg);
+            if (!t || strcmp(t, "SelectAutoAbility") != 0) break;
+            rb_resume_with_choice(&tg->state, 0);
+        }
     }
 }
 

@@ -216,8 +216,10 @@ static    TestGame game;
         rb_process_pending_auto_abilities(&game.state);
     }
 
-    int a = test_get_heart_modifier(&game, member_a, RB_HEART_PURPLE);
-    int b = test_get_heart_modifier(&game, member_b, RB_HEART_PURPLE);
+    /* heart06 is RB_HEART_ORANGE (util.c:3466); PURPLE is heart05, a leftover
+       from test_get_heart_modifier's removed remap. */
+    int a = test_get_heart_modifier(&game, member_a, RB_HEART_ORANGE);
+    int b = test_get_heart_modifier(&game, member_b, RB_HEART_ORANGE);
     CHECK_EQ(a + b, 4, "generated target selection grants total +4");
     CHECK(a == 4 || b == 4, "generated target selection grants one full +4");
 }

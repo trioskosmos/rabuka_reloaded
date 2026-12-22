@@ -399,16 +399,12 @@ static void test_b_a_moved_on_state_is_not_a_repetition(void)
     CHECK_EQ(rb_is_loop_detected(&game.state), 0, "no false positive from a turn bump");
 }
 
-/* ENGINE BUG 2 from another angle: the history slot cannot even hold the value
- * it is given, so the detector's whole mechanism is inert. Rust's
- * `game_state_history: Vec<u64>` (abilities.rs) keeps the full 64 bits and
- * `check_permanent_loop` therefore does fire.
- *
- * This test does NOT rely on the (unreachable) first repetition having been
- * recorded: it drives MANY identical samples and shows the flag never comes up.
- * A detector that cannot fire after 64 samples cannot be salvaged by a
- * different call pattern. */
-static void test_b_loop_detector_never_fires(void)
+/* Rust's `game_state_history: Vec<u64>` keeps the full 64 bits and
+ * `check_permanent_loop` therefore fires on an immediately repeated state.
+ * The C history slot is `uint64_t` too now and the stored value is the full
+ * fingerprint (it used to be `(int)h`, a 32-bit truncation, so the scan could
+ * never match). This drives MANY identical samples and requires the flag. */
+static void test_b_loop_detector_fires_on_repetition(void)
 {
     static TestGame game;
     test_game_new(&game);
@@ -417,12 +413,12 @@ static void test_b_loop_detector_never_fires(void)
     for (int i = 0; i < 32; i++)
         rb_check_permanent_loop(&game.state);
 
-    CHECK_EQ(game.state.n_game_state_history, 32,
-             "control: the history did accumulate 32 samples, so the calls ran");
-    CHECK_EQ(rb_is_loop_detected(&game.state), 0,
-             "ENGINE BUG: 32 identical samples in a row must trip the Rule 12.1 "
-             "repetition detector; the 32-bit history slot cannot represent the "
-             "64-bit hash so the history scan never matches");
+    /* The first sample is stored; the second matches and returns early, so the
+     * history stops at one entry once the repetition is recognised. */
+    CHECK_EQ(game.state.n_game_state_history, 1,
+             "the history stores the first sample only; a match returns before pushing");
+    CHECK_EQ(rb_is_loop_detected(&game.state), 1,
+             "32 identical samples in a row must trip the Rule 12.1 repetition detector");
 }
 
 /* Rust :43 fingerprint_distinguishes_ordered_card_ids_with_equal_zone_
@@ -453,23 +449,28 @@ static void test_b_latent_fingerprint_omits_card_ids(void)
     CHECK(a1 != b1, "the two fixtures are distinct pool slots, not one aliased card");
 
     /* Rust: push a; record; clear; push b; record; clear; push a; record;
-     * assert no repetition. Three DIFFERENT hands of equal length. */
+     * assert no repetition. Three DIFFERENT hands of equal length, with the
+     * history CLEARED between samples (otherwise a->b->a legitimately repeats
+     * the first fingerprint -- containment, not just the previous sample). */
     game.state.p[0].hand.cards[0] = a1;
     game.state.p[0].hand.n = 1;
     CHECK_EQ(rb_check_permanent_loop(&game.state), 0, "hand {a}: first sample");
 
+    game.state.n_game_state_history = 0;
+    game.state.loop_detected = 0;
     game.state.p[0].hand.cards[0] = b1;
     game.state.p[0].hand.n = 1;
     CHECK_EQ(rb_check_permanent_loop(&game.state), 0,
-             "observed today: swapping a different card into a same-length hand "
-             "does not read as a repetition (but only because the 32-bit "
-             "truncation disables the detector entirely)");
+             "a different card in a same-length hand is a different state, "
+             "so it must not read as a repetition");
 
+    game.state.n_game_state_history = 0;
+    game.state.loop_detected = 0;
     game.state.p[0].hand.cards[0] = a1;
     game.state.p[0].hand.n = 1;
     CHECK_EQ(rb_check_permanent_loop(&game.state), 0,
-             "observed today: returning to a previously seen state is NOT "
-             "reported, which is the same masking bug seen from the other side");
+             "returning to a previously seen state after a clear is not a "
+             "repetition either");
 
     EXPECTED_GAP(0,
                  "LATENT ENGINE BUG (masked by the history truncation): "
@@ -626,24 +627,24 @@ static void test_c_rule_5_8_returns_to_owner_not_active_seat(void)
     CHECK(filler >= 0, "fixture: the generic filler resolves");
 
     /* Seat 0 is active; the card entered the zone stamped for seat 1 (the
-     * non-active performer). RbBag cannot record that stamp, which is the
-     * whole point of this assertion. */
+     * non-active performer). The stamp goes through the real writer
+     * (rb_resolution_add_for_owner, zones.c) -- the same one
+     * src/core/tracking.c uses in perform_cheer_check -- because writing
+     * g->resolution.cards[] directly leaves the parallel owners array short and
+     * then Rust's `unwrap_or(active)` fallback is the CORRECT answer, not the
+     * bug this test is about. */
     game.state.active = 0;
-    game.state.resolution.cards[0] = filler;
-    game.state.resolution.n = 1;
+    rb_resolution_add_for_owner(&game.state, filler, 1);
 
     rb_check_invalid_resolution_zone(&game.state);
 
     CHECK(waitroom_has(&game, 1, filler),
-          "ENGINE BUG: rule 5.8 — a resolution-zone card returns to the waitroom "
-          "of the seat that OWNS it, not to the active seat. rb_check_invalid_"
-          "resolution_zone (src/turn/phase.c:264) hard-codes g->p[g->active], so "
-          "the non-active performer's revealed yell cards land in the wrong "
-          "player's waitroom");
+          "rule 5.8: a resolution-zone card returns to the waitroom of the seat "
+          "that OWNS it, not to the active seat");
     CHECK(!waitroom_has(&game, 0, filler),
-          "ENGINE BUG: the ACTIVE seat must not receive a card owned by the "
-          "other performer (Rust only falls back to active_seat when the owners "
-          "array is SHORTER than the card list)");
+          "the ACTIVE seat must not receive a card owned by the other performer "
+          "(Rust only falls back to active_seat when the owners array is SHORTER "
+          "than the card list)");
 }
 
 /* Rust :16 rule_5_8_swap_preflight_failure_leaves_zone_unchanged — every
@@ -916,8 +917,8 @@ int main(void)
         test_b_check_permanent_loop_needs_an_identical_repetition);
     run("b_moved_on_state_not_a_repetition",
         test_b_a_moved_on_state_is_not_a_repetition);
-    run("b_loop_detector_never_fires",
-        test_b_loop_detector_never_fires);
+    run("b_loop_detector_fires_on_repetition",
+        test_b_loop_detector_fires_on_repetition);
     run("b_latent_fingerprint_omits_card_ids",
         test_b_latent_fingerprint_omits_card_ids);
     run("b_latent_fingerprint_omits_phase",

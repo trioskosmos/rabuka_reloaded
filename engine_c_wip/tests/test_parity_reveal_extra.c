@@ -327,8 +327,8 @@ static int is_wait(TestGame *tg, int cid)
 
 /* ══════════════════════════════════════════════════════════════════╁E   1. debut_group_look_three_reveal_test.rs
       PL!N-sd2-009-SD2 (東条 币E cost 11)
-      登場 自刁E�EチE��キの上からカードを3枚見る。その中から『虹ヶ咲』�Eカードを
-      1枚�E開して手札に�?えてもよぁE��残りを控え室に置く、E   ══════════════════════════════════════════════════════════════════╁E*/
+      登場 自刁E�EチE��キの上からカードを3枚見る。その中から『虹ヶ咲』�Eカードを
+      1枚�E開して手札に�?えてもよぁE��残りを控え室に置く、E   ══════════════════════════════════════════════════════════════════╁E*/
 
 /* Rust debut_group_look(target): deck = [a, b, c, d], p2 deck = 1 filler. */
 static TestGame debut_group_look(const char *target_no, int *out4)
@@ -432,7 +432,7 @@ static void test_debut_look_three_no_group_card_no_prompt(void)
 }
 
 /* ══════════════════════════════════════════════════════════════════╁E   2. debut_look_liella_cost4_hand_or_debut_test.rs
-      PL!SP-pb2-001-R (澁谷か�EめE cost 15) - OPTIONAL cost, look 5,
+      PL!SP-pb2-001-R (澁谷か�EめE cost 15) - OPTIONAL cost, look 5,
       cost<=4 Liella! MEMBER, max 1, then debut-to-stage OR add-to-hand.
       NOTE the identity trap: PL!SP-pb2-001-R is this print; the
       PL!SP-bp2-001-R family is a different card and is not staged here.
@@ -454,7 +454,11 @@ static int setup_kanon(TestGame *tg, const int *top, int n_top, int *out_kanon, 
     RbPlayer *P = &tg->state.p[0];
     P->deck.n = 0;
     for (int i = 0; i < 10; i++) P->deck.cards[P->deck.n++] = filler;
-    for (int i = n_top - 1; i >= 0; i--) P->deck.cards[P->deck.n++] = top[i];
+    /* Rust setup_kanon inserts top_cards onto the TOP: for &cid in top_cards
+       .iter().rev() { main_deck.cards.insert(0, cid) }. The C deck is
+       TOP-INDEX-0, so appending put them at the BOTTOM and the look 5 saw only
+       fillers (measured: [LOOK_POOL] all PL!-sd1-010-SD, n_filtered=0). */
+    for (int i = n_top - 1; i >= 0; i--) test_insert_deck_top(tg, 0, top[i]);
     test_add_to_hand(tg, kanon);
     test_add_to_hand(tg, filler);
     test_add_to_hand(tg, filler);
@@ -652,7 +656,7 @@ static void test_kanon_stage_full_falls_back_to_hand(void)
 
 /* ══════════════════════════════════════════════════════════════════╁E   3. empty_hand_skips_optional_discard_look_test.rs
       PL!-bp3-007-R (のぞみ, cost 9)
-      ライブ開始時 手札めE枚控え室に置ぁE��もよぁE��デチE��上かめE枚見る、E      そ�E中から1枚を手札に�?え、E枚をチE��キの上に置き、E枚を控え室に置く、E   ══════════════════════════════════════════════════════════════════╁E*/
+      ライブ開始時 手札めE枚控え室に置ぁE��もよぁE��デチE��上かめE枚見る、E      そ�E中から1枚を手札に�?え、E枚をチE��キの上に置き、E枚を控え室に置く、E   ══════════════════════════════════════════════════════════════════╁E*/
 
 static void test_nozomi_empty_hand_skips_discard_cost_and_look(void)
 {
@@ -685,7 +689,7 @@ static    TestGame tg;
 
 /* ══════════════════════════════════════════════════════════════════╁E   4. live_success_reveal_top_member_without_blade_heart_total_score_test.rs
       PL!-bp6-007-R+ (cost 11)
-      ライブ�E功時 自刁E�EチE��キの一番上�Eカードを公開し、手札に�?える、E      それがブレードハートを持たなぁE��ンバ�Eカード�E場合、合計スコアを＋１、E   ══════════════════════════════════════════════════════════════════╁E*/
+      ライブ�E功時 自刁E�EチE��キの一番上�Eカードを公開し、手札に�?える、E      それがブレードハートを持たなぁE��ンバ�Eカード�E場合、合計スコアを＋１、E   ══════════════════════════════════════════════════════════════════╁E*/
 
 static void test_live_success_reveals_member_without_blade_heart_scores(void)
 {
@@ -736,8 +740,11 @@ static    TestGame tg;
     CHECK_EQ(tg.state.p[0].deck.n > 0 ? tg.state.p[0].deck.cards[0] : -1, filler,
              "bp6-007-R+: the deck top is the filler again after the reveal");
     const RbLiveSnapshot *snap = NULL;
+    /* Rust: performance_snapshots.iter().find(|s| s.player_id == "p1") -- the
+       FIRST p1 snapshot, not the last snapshot of the window (the p2 one is
+       pushed after it and is empty on a p1-only live). */
     for (int i = 0; i < tg.state.n_snapshots; i++)
-        if (tg.state.snapshots[i].turn >= 0) snap = &tg.state.snapshots[i];
+        if (tg.state.snapshots[i].player == 0) { snap = &tg.state.snapshots[i]; break; }
     CHECK(snap != NULL, "bp6-007-R+: a p1 performance snapshot exists");
     if (snap) {
         CHECK(snap->success, "bp6-007-R+: the p1 live succeeded");
@@ -780,7 +787,7 @@ static void test_live_success_blade_heart_member_scores_nothing(void)
     CHECK(hand_has(&tg, revealed), "bp6-007-R+: a blade-heart member is still revealed to hand");
     const RbLiveSnapshot *snap = NULL;
     for (int i = 0; i < tg.state.n_snapshots; i++)
-        if (tg.state.snapshots[i].turn >= 0) snap = &tg.state.snapshots[i];
+        if (tg.state.snapshots[i].player == 0) { snap = &tg.state.snapshots[i]; break; }
     CHECK(snap != NULL, "bp6-007-R+: a p1 performance snapshot exists");
     if (snap)
         CHECK_EQ(snap->total_score, 2,
@@ -820,7 +827,7 @@ static void test_live_success_live_card_scores_nothing(void)
     CHECK(hand_has(&tg, revealed), "bp6-007-R+: a live card is still revealed to hand");
     const RbLiveSnapshot *snap = NULL;
     for (int i = 0; i < tg.state.n_snapshots; i++)
-        if (tg.state.snapshots[i].turn >= 0) snap = &tg.state.snapshots[i];
+        if (tg.state.snapshots[i].player == 0) { snap = &tg.state.snapshots[i]; break; }
     CHECK(snap != NULL, "bp6-007-R+: a p1 performance snapshot exists");
     if (snap)
         CHECK_EQ(snap->total_score, 2,
@@ -878,10 +885,13 @@ static    TestGame tg;
       UPSTREAM CARD_NO TYPO, documented rather than silently inherited:
       the Rust file asks for "PL!N-bp1-005-PRproteinbar", which does NOT exist
       in cards/cards.json (only PL!N-bp1-005-R / -P exist; the proteinbar cost-11
-      虹ヶ咲 member is PL!N-sd1-005-PRproteinbar, which is also what
+      虹ヶ咲 member is PL!N-sd1-005-PR, which is also what
       tests/test_parity_recover_to_hand.c already stages). The port uses the
       sd1 print so the branch is exercised against a real 虹ヶ咲 cost>=9 member;
-      the identity is pinned below.
+      the identity is pinned below. NOTE: no card in cards.json carries a
+      "proteinbar" suffix at all (checked over every key), so the suffix is a
+      stale nickname, not a print: PL!N-sd1-005-PR is the card the Rust twin
+      means (cost 11, メンバー, 虹ヶ咲).
    ══════════════════════════════════════════════════════════════════╁E*/
 
 typedef struct {
@@ -1035,7 +1045,7 @@ static void cost9_declined_cost_branch(const char *me_no)
 static void test_cost9_look_five_matrix(void)
 {
     COST9_ALL("PL!S-bp5-006-R", "PL!S-pb1-005-PR", 15);          /* Aqours */
-    COST9_ALL("PL!N-bp5-009-R", "PL!N-sd1-005-PRproteinbar", 11);/* 虹ヶ咲 */
+    COST9_ALL("PL!N-bp5-009-R", "PL!N-sd1-005-PR", 11);         /* 虹ヶ咲 */
     COST9_ALL("PL!SP-bp5-008-R", "PL!SP-bp1-013-PR", 9);         /* Liella! */
 }
 
@@ -1051,7 +1061,7 @@ static void test_cost9_look_five_matrix(void)
    ══════════════════════════════════════════════════════════════════╁E*/
 
 /* PL!-sd1-001-SD: base_heart {heart01:1, heart03:2, heart06:1} - no heart04
-   at all, so it genuinely fails �u�n�[�g��heart04��2�ȏ㎝�����o�[�J�[�h�v.
+   at all, so it genuinely fails �u�n�[�g��heart04��2�ȏ㎝�����o�[�J�[�h�v.
    The Rust twin uses PL!N-sd1-010-SD here, but cards.json gives that card
    base_heart {heart01:1, heart03:1, heart04:2} - it carries heart04 TWICE and
    therefore IS selectable. See the section header above. */
@@ -1129,7 +1139,7 @@ static void test_dia014_look_four_takes_live_requiring_heart02(void)
 
 /* ══════════════════════════════════════════════════════════════════╁E   7. optional_hand_discard_cost_look_three_take_one_test.rs
       PL!-sd1-011-SD (絢瀬絵釁E cost 4)
-      登場 手札めE枚控え室に置ぁE��もよぁE��E枚見る -> 1枚を手札に�?え、E      残りを控え室に置く、E   ══════════════════════════════════════════════════════════════════╁E*/
+      登場 手札めE枚控え室に置ぁE��もよぁE��E枚見る -> 1枚を手札に�?え、E      残りを控え室に置く、E   ══════════════════════════════════════════════════════════════════╁E*/
 
 static void test_eli_cost_look_three_takes_one_to_hand(void)
 {
@@ -1227,9 +1237,9 @@ static void test_eli_declined_cost_skips_look_entirely(void)
 }
 
 /* ══════════════════════════════════════════════════════════════════╁E   8. optional_live_discard_look_five_take_one_test.rs
-      PL!SP-bp7-018-N (梁E��极E綴, cost 4)
-      登場 手札のライブカードを1枚控え室に置ぁE��もよぁE��E枚見る ->
-      1枚を手札に�?え、残りを控え室に置く、E   ══════════════════════════════════════════════════════════════════╁E*/
+      PL!SP-bp7-018-N (梁E��极E綴, cost 4)
+      登場 手札のライブカードを1枚控え室に置ぁE��もよぁE��E枚見る ->
+      1枚を手札に�?え、残りを控え室に置く、E   ══════════════════════════════════════════════════════════════════╁E*/
 
 static void test_mei_paid_live_discard_looks_five_and_takes_one(void)
 {
@@ -1298,7 +1308,7 @@ typedef struct {
     int         me_cost;
     const char *target_no;
     int         target_cost;   /* -1 = don't assert */
-    int         look_allow_skip; /* the looked_at pick: 1 for �u?�Ă��悢�v, 0 for mandatory */
+    int         look_allow_skip; /* the looked_at pick: 1 for �u?�Ă��悢�v, 0 for mandatory */
     const char *what;
 } PaidLookCase;
 
@@ -1336,29 +1346,29 @@ static void paid_discard_filtered_look(const PaidLookCase *c)
 
 static void test_paid_discard_filtered_looks(void)
 {
-    /* PL!N-bp3-012-R 登場 ...4枚見る...『虹ヶ咲』�Eカードを1枚�E閁E*/
+    /* PL!N-bp3-012-R 登場 ...4枚見る...『虹ヶ咲』�Eカードを1枚�E閁E*/
     { PaidLookCase c = { "PL!N-bp3-012-R", 4, "PL!N-bp3-004-R", 13, 1,
                          "niji bp3-012: look 4, take a 虹ヶ咲 card" };
       paid_discard_filtered_look(&c); }
-    /* PL!HS-bp1-011-PR 登場 ...5枚見る...ライブカードを1枚�E閁E*/
+    /* PL!HS-bp1-011-PR 登場 ...5枚見る...ライブカードを1枚�E閁E*/
     { PaidLookCase c = { "PL!HS-bp1-011-PR", 9, "PL!HS-sd1-020-SD", -1, 1,
                          "hasunosora bp1-011: look 5, take a live card" };
       paid_discard_filtered_look(&c); }
-    /* PL!SP-pb1-015-N 登場 ...5枚見る...『CatChu!』�Eカードを1枚�E閁E*/
+    /* PL!SP-pb1-015-N 登場 ...5枚見る...『CatChu!』�Eカードを1枚�E閁E*/
     { PaidLookCase c = { "PL!SP-pb1-015-N", 4, "PL!SP-bp1-004-PR", 15, 1,
                          "catchu pb1-015: look 5, take a CatChu! card" };
       paid_discard_filtered_look(&c); }
-    /* PL!SP-pb1-016-N 登場 ...5枚見る...『KALEIDOSCORE』�Eカードを1枚�E閁E*/
+    /* PL!SP-pb1-016-N 登場 ...5枚見る...『KALEIDOSCORE』�Eカードを1枚�E閁E*/
     { PaidLookCase c = { "PL!SP-pb1-016-N", 4, "PL!SP-bp1-013-PR", 9, 1,
                          "kaleidoscore pb1-016: look 5, take a KALEIDOSCORE card" };
       paid_discard_filtered_look(&c); }
-    /* PL!N-sd2-012-SD2 登場 ...3枚見る...『虹ヶ咲』�Eカードを1枚�E閁E*/
+    /* PL!N-sd2-012-SD2 登場 ...3枚見る...『虹ヶ咲』�Eカードを1枚�E閁E*/
     { PaidLookCase c = { "PL!N-sd2-012-SD2", 4, "PL!N-bp3-004-R", 13, 1,
                          "niji sd2-012: look 3, take a 虹ヶ咲 card" };
       paid_discard_filtered_look(&c); }
-    /* PL!N-pb1-028-N 登場 ...2枚見る...1枚を手札に�?ぁE(no group filter) */
-    /* PL!N-pb1-028-N �o�� ...2������...1������D�ɉ���. The printed text carries
-       no �u�Ă��悢�v on the look, so the looked_at pick is MANDATORY; only the
+    /* PL!N-pb1-028-N 登場 ...2枚見る...1枚を手札に�?ぁE(no group filter) */
+    /* PL!N-pb1-028-N �o�� ...2������...1������D�ɉ���. The printed text carries
+       no �u�Ă��悢�v on the look, so the looked_at pick is MANDATORY; only the
        discard cost is optional. Rust pins allow_skip=false at
        paid_discard_look_two_reveal_one_to_hand_test.rs:47. */
     { PaidLookCase c = { "PL!N-pb1-028-N", 4, FILLER_MUS, 4, 0,
@@ -1368,7 +1378,7 @@ static void test_paid_discard_filtered_looks(void)
 
 /* ══════════════════════════════════════════════════════════════════╁E   12. sequential_cost_look_five_take_cost9_member_test.rs
        PL!-bp5-002-R (絢瀬絵釁E cost 4) - SEQUENTIAL cost
-       こ�Eメンバ�Eをウェイトにし、手札めE枚控え室に置ぁE��もよぁE��E       5枚見る -> コスチE以上�E『μ's』�Eメンバ�Eカードを1枚�E開して手札に、E   ══════════════════════════════════════════════════════════════════╁E*/
+       こ�Eメンバ�Eをウェイトにし、手札めE枚控え室に置ぁE��もよぁE��E       5枚見る -> コスチE以上�E『μ's』�Eメンバ�Eカードを1枚�E開して手札に、E   ══════════════════════════════════════════════════════════════════╁E*/
 
 static void test_eli_bp5_sequential_wait_then_discard(void)
 {
@@ -1614,8 +1624,8 @@ static    TestGame tg;
 }
 
 /* ══════════════════════════════════════════════════════════════════╁E   14. waitroom_debut_look_three_take_one_test.rs
-       PL!S-bp6-016-N (�E��E本 4)
-       登場 控え室から登場してぁE��場合、デチE��上かめE枚を見る、E       そ�E中から1枚を手札に�?え、残りを控え室に置く、E       The whole card is gated on the appearance SOURCE ZONE.
+       PL!S-bp6-016-N (�E��E本 4)
+       登場 控え室から登場してぁE��場合、デチE��上かめE枚を見る、E       そ�E中から1枚を手札に�?え、残りを控え室に置く、E       The whole card is gated on the appearance SOURCE ZONE.
    ══════════════════════════════════════════════════════════════════╁E*/
 
 static void test_sbp6_016_waitroom_debut_looks_three_takes_one(void)
@@ -1707,7 +1717,7 @@ static    TestGame tg;
     tg.state.p[0].stage[0] = me;
     int total_before = test_total_card_count(&tg);
     rb_record_card_appearance(&tg.state, me, 3 /* waitroom */);
-    CHECK(fire_trigger(&tg, me, RB_TSTR_DEBUT), "bp6-016: the �o�� trigger fires");
+    CHECK(fire_trigger(&tg, me, RB_TSTR_DEBUT), "bp6-016: the �o�� trigger fires");
     CHECK(rb_has_pending_choice(&tg.state), "bp6-016: only two cards available, still prompted");
     pick(&tg, 0);
     int got_one = hand_has(&tg, b) || hand_has(&tg, c);

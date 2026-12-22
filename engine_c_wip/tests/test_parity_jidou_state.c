@@ -40,9 +40,10 @@
  *     `state.recently_moved[] / n_recently_moved`.
  *   - Rust `game.state.recently_state_changed.push((card, from, to, cause))`
  *     -> C `state.recently_state_changed[]` (card ids) PLUS the per-card
- *     `state_change_from[card] / state_change_to[card]` pair, which is what
- *     condition.c:eval_state_change actually reads. The C struct has NO cause
- *     column at all — see the B_opponent_* tests.
+ *     `state_change_from[card] / state_change_to[card]` pair and the attributed
+ *     `turn_state_changes` row `[cause_card, card, from, to]`, which is what
+ *     condition.c:eval_state_change reads (the cause player is the cause card's
+ *     owner, Rust state_changes.rs:160-202).
  *   - `test_get_heart_modifier` REMAPS a requested colour of 5 onto
  *     RB_HEART_ORANGE (heart05).
  *   - `rb_record_card_movement`'s SIXTH parameter is the Rust `effect_only`
@@ -232,7 +233,34 @@ static void drain_all_with(TestGame *tg, int idx)
     }
     pump_queue(tg);
 }
-static void drain_accept_optionals(TestGame *tg) { drain_all_with(tg, 0); }
+/* Rust resolve_auto_choices_accepting_optionals (tests/test_modules/support/
+ * baton_swap_auto_helpers.rs:29-34) answers a conditional_optional SelectTarget
+ * with option 1 (ACCEPT) and every other prompt with index 0. The C helper used
+ * to pass 0 everywhere, which for this gate means DECLINE
+ * (handle_conditional_optional: `chose_yes = selected == "1" || "yes"`,
+ * choice/position.rs:702) -- so every "accept" case below was really a
+ * decline, and its assertions about the paid cost could never hold. */
+static void drain_accept_optionals(TestGame *tg)
+{
+    int guard = 0;
+    while (guard++ < 400) {
+        if (!rb_has_pending_choice(&tg->state)) {
+            int before = tg->state.queue.n_entries;
+            pump_queue(tg);
+            if (!rb_has_pending_choice(&tg->state) &&
+                tg->state.queue.n_entries == before) break;
+            continue;
+        }
+        const RbChoice *c = rb_get_pending_choice(&tg->state);
+        if (!c) break;
+        int pick = 0;
+        if (c->kind == RB_CHOICE_SELECT_TARGET &&
+            c->target[0] && !strcmp(c->target, "conditional_optional"))
+            pick = 1;                       /* baton_swap_auto_helpers.rs:33 */
+        answer(tg, (c->kind == RB_CHOICE_SELECT_AUTO_ABILITY) ? -1 : pick);
+    }
+    pump_queue(tg);
+}
 static void drain_decline(TestGame *tg)          { drain_all_with(tg, -1); }
 
 /* Rust TurnEngine::trigger_auto_abilities_for_player + process_pending.
@@ -629,8 +657,11 @@ static void test_own_effect_wait_of_cheap_opponent_after_debut_draws_one_q177(vo
     CHECK(pending(&game), "ab#0's optional 「『BiBi』のメンバー1人をウェイトにしてもよい」 cost must be offered");
     CHECK(pending(&game) && strcmp(pending_kind(&game), "SelectTarget") == 0,
           "expected a SelectTarget optional-cost gate");
-    answer_first(&game);
-    /* Opponent picks the member to wait. */
+    /* Option 1 is PAY -- the gate's option order is [skip, pay]
+       (own_effect_wait_cheap_opponent_draw_one_q177_test.rs:57
+       `game.select_option(1)`; the decline case at :124-130 documents index 0
+       as Skip). answer_first answered 0 and skipped the cost. */
+    answer(&game, 1);
     CHECK(pending(&game), "the opponent should be asked which member to wait");
     if (pending(&game)) {
         int cur = game.state.queue.cur;
@@ -701,7 +732,7 @@ static void test_actual_cost_nine_wait_does_not_trigger_maki_draw(void)
     test_play_to_stage(&game, maki, 1);
     CHECK(pending(&game) && strcmp(pending_kind(&game), "SelectTarget") == 0,
           "expected a SelectTarget optional-cost gate");
-    answer_first(&game);                     /* option index 1 == Pay */
+    answer(&game, 1);                        /* option index 1 == Pay */
     drain_accept_optionals(&game);
 
     CHECK(is_waited(&game, expensive), "the cost-9 opponent member really was waited");
@@ -759,7 +790,11 @@ static void test_own_effect_wait_of_cheap_opponent_draws(void)
 
     CHECK(!is_waited(&game, cheap), "precondition: the opponent member starts active");
 
-    /* An OWN-card-effect wait of a cost<=4 opponent member. */
+    /* An OWN-card-effect wait of a cost<=4 opponent member.
+       Rust records the cause player in the transition tuple
+       (state_changes.rs:160-202 derives it from the activating card's owner);
+       the C row carries the cause CARD, so name the activating card here. */
+    game.state.activating_card = maki;
     record_state_change(&game, cheap, 0, 1);
     rb_mods_set_orientation(&game.state.mods, cheap, "wait");
     scan_autos_both(&game);
@@ -787,12 +822,13 @@ static void test_opponent_effect_wait_of_cheap_member_does_not_draw(void)
     fill_decks(&game, 10);
 
     /* The OPPONENT waits their own member: the same recorded transition, but
-       the causer is p2. Rust pushes the cause player as the 4th tuple element;
-       the C GameState has no cause column for a state change at all
-       (recently_state_changed is a bare i16 list and eval_state_change keys
-       only off state_change_from/state_change_to). Both seats are scanned, as
-       Rust's scan_autos_both does, so 真姫's ab#1 is genuinely reachable here —
-       B_own_effect_wait_of_cheap_opponent_draws is the matched positive. */
+       the causer is p2. Rust pushes the cause player as the 4th tuple element
+       (cheap_opponent_wait_draw_cause_player_decides,
+       own_effect_wait_cheap_opponent_draw_one_q177_test.rs:359-404); the C row
+       carries the cause CARD, so the p2-owned member is the cause. Both seats
+       are scanned, as Rust's scan_autos_both does, so 真姫's ab#1 is genuinely
+       reachable here -- B_own_effect_cheap_wait_draws is the matched positive. */
+    game.state.activating_card = cheap;
     record_state_change(&game, cheap, 0, 1);
     rb_mods_set_orientation(&game.state.mods, cheap, "wait");
     scan_autos_both(&game);
@@ -865,24 +901,23 @@ static void test_own_effect_wait_chain_through_a_real_swap(void)
     int hand_before = game.state.p[0].hand.n;
 
     /* 若菜四季's 起動 swaps the two members: pick the CENTER area for the
-       moving card, then the RIGHT slot for the other one (Rust picks the
-       "center" generated action, which is the same final layout). */
+       moving card, then the 3-bullet 鬼塚冬毬 自動 that the swap triggers.
+       Rust (cheap_opponent_wait_draw_own_effect_wait_draws,
+       own_effect_wait_cheap_opponent_draw_one_q177_test.rs:290-301) takes
+       bullet index 1 -- the 『相手のステージにいる…メンバーをウェイトにする』
+       one. The C prompt carries the same three options in the same order and
+       rb_resume_with_choice(1) selects the same bullet by INDEX (a 2 here
+       selected the draw bullet, measured). Only the per-option TEXT payload is
+       missing from the C prompt, which no index-based answer needs. */
     test_activate_ability(&game, shiki);
     drain_auto(&game);
     CHECK(pending(&game), "the swap's area choice is offered");
     if (pending(&game)) answer(&game, 1);       /* Center */
     drain_auto(&game);
-    CHECK(pending(&game), "the swap's position choice is offered");
-    if (pending(&game)) answer(&game, 2);       /* RightSide */
+    CHECK(pending(&game), "the swap triggers 鬼塚冬毬 ab#0's 3-bullet choice");
+    if (pending(&game)) answer(&game, 1);       /* wait the cheap opponent member */
     drain_accept_optionals(&game);
 
-    /* 鬼塚冬毬's 自動 offers three bullets; the Rust test picks index 1
-       (the opponent-wait bullet). The C 自動-ability prompt is a single
-       SelectAutoAbility, so the option list is not reachable. */
-    EXPECTED_HARNESS_GAP(0,
-        "鬼塚冬毬 ab#0's 3-option 「以下から1つを選ぶ」 list is not selectable in C: the "
-        "C shim raises one SelectAutoAbility prompt with no per-option payload, so the "
-        "『相手のステージにいる…メンバーをウェイトにする』 bullet cannot be chosen");
     CHECK_EQ(game.state.p[0].stage[1], shiki,
              "the swap really moved 若菜四季 to Center and 鬼塚冬毬 to Right");
     DIAG("opponent wait orientation after the swap = '%s', hand = %d (was %d)",
@@ -909,15 +944,18 @@ static void test_own_effect_wait_chain_through_a_real_swap(void)
  * answering everything else with index 0. Matches on the RbChoice KIND, not on
  * test_pending_choice_type's string, because the prompt this ability raises is
  * not always labelled "SelectCard" by the shim. */
-static int drain_counting_card_choices(TestGame *tg, int *extra_selects)
+static int drain_counting_card_choices(TestGame *tg, int card_pick)
 {
     int placements = 0;
     int guard = 0;
     while (pending(tg) && guard++ < 24) {
         const RbChoice *c = rb_get_pending_choice(&tg->state);
-        if (c && c->kind == RB_CHOICE_SELECT_CARD) placements++;
-        else if (extra_selects) (*extra_selects)++;
-        answer_first(tg);
+        if (c && c->kind == RB_CHOICE_SELECT_CARD) {
+            placements++;
+            answer(tg, card_pick);
+        } else {
+            answer_first(tg);
+        }
     }
     drain_accept_optionals(tg);
     return placements;
@@ -1013,7 +1051,7 @@ static void test_dive_only_moved_copy_triggers_static_copy_does_not(void)
     set_recently_moved_n(&game, only, 1);
     tas_full(&game, 0);
 
-    int placements = drain_counting_card_choices(&game, NULL);
+    int placements = drain_counting_card_choices(&game, 1);   /* hand filter is [static, moved] */
 
     CHECK_EQ(placements, 1,
              "only the MOVED DIVE! may trigger ab#0's placement prompt; the static copy must not");
@@ -1049,7 +1087,7 @@ static void test_dive_two_static_one_moved_only_one_trigger(void)
     set_recently_moved_n(&game, only, 1);
     tas_full(&game, 0);
 
-    int placements = drain_counting_card_choices(&game, NULL);
+    int placements = drain_counting_card_choices(&game, 2);   /* hand filter is [a, b, moved] */
 
     CHECK_EQ(placements, 1,
              "2 static DIVE! in hand + 1 moved: ab#0 must fire exactly once");
@@ -1083,7 +1121,7 @@ static void test_dive_two_copies_real_movement_event_only_moved_places(void)
     set_recently_moved(&game, dive_moved);
     tas_full(&game, 0);
 
-    int placements = drain_counting_card_choices(&game, NULL);
+    int placements = drain_counting_card_choices(&game, 0);   /* hand filter is [moved, static] */
 
     CHECK_EQ(placements, 1, "exactly one placement selection (the moved copy)");
     CHECK(live_has(&game, 0, dive_moved) != live_has(&game, 0, dive_static),
@@ -1314,6 +1352,14 @@ static void test_dive_skip_placement_then_new_retrieval_still_triggers(void)
     test_add_to_hand(&game, dive_b);
     set_recently_moved(&game, dive_b);
     tas_full(&game, 0);
+    /* The C scan leaves the Rule 9.5.3 ordering prompt (SelectAutoAbility)
+       standing when ab#0 and ab#1 both match; Rust's
+       process_pending_auto_abilities resolves the ordering inside the call and
+       the test then answers the placement prompt directly
+       (dive_ab0_phase_gate_and_multi_copy_live_zone_limit_edges_test.rs:556-565).
+       Decline the ordering prompt exactly as every other case in this file does
+       (drain_auto), so the SelectCard below is the placement prompt. */
+    drain_auto(&game);
     CHECK(pending(&game), "ab#0 is not permanently blocked: it fires for the new retrieval");
     {
         const RbChoice *c = rb_get_pending_choice(&game.state);

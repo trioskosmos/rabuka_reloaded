@@ -630,7 +630,11 @@ static int to_live_start(TestGame *tg)
  * control rather than two unrelated boards. */
 static int tokimeki_live_start_board(TestGame *tg, int m_a, int m_b, int *tokimeki_out)
 {
-    fresh(tg);
+    /* fresh() is the CALLER's first step, before it mints any card: fresh()
+       resets the process-global copy pool (test_parity_per_card3.c:276-280),
+       so an id minted before it is invalidated and the next mid() hands the
+       SAME id to a different print -- measured here as chika == tokimeki ==
+       3006, which made the stage hold the live card. */
     clear_p1(tg);
     clear_p2(tg);
 
@@ -663,6 +667,7 @@ static int tokimeki_live_start_board(TestGame *tg, int m_a, int m_b, int *tokime
 static void test_a1_tokimeki_missing_hearts_no_score(void)
 {
     TestGame *tg = &a_tg;
+    fresh(tg);
     int chika = mid(tg, CHIKA_SD), riko = mid(tg, RIKO_SD);
     if (chika < 0 || riko < 0) return;
     if (!pin_id(chika, CHIKA_SD) || !pin_id(riko, RIKO_SD)) return;
@@ -693,11 +698,15 @@ static void test_a1_tokimeki_missing_hearts_no_score(void)
 
     int tokimeki = -1;
     if (!tokimeki_live_start_board(tg, chika, riko, &tokimeki)) return;
+    fprintf(stderr, "[PROBE after board] chika=%d riko=%d tokimeki=%d stage=%d,%d,%d hand_n=%d live_n=%d\n", chika, riko, tokimeki, tg->state.p[0].stage[0], tg->state.p[0].stage[1], tg->state.p[0].stage[2], tg->state.p[0].hand.n, tg->state.p[0].live.n);
     if (!to_live_set(tg)) return;
+    fprintf(stderr, "[PROBE after live_set] stage=%d,%d,%d hand_n=%d live_n=%d\n", tg->state.p[0].stage[0], tg->state.p[0].stage[1], tg->state.p[0].stage[2], tg->state.p[0].hand.n, tg->state.p[0].live.n);
     test_set_live_card(tg, 0, tokimeki);
+    fprintf(stderr, "[PROBE after set_live] stage=%d,%d,%d hand_n=%d live_n=%d live0=%d\n", tg->state.p[0].stage[0], tg->state.p[0].stage[1], tg->state.p[0].stage[2], tg->state.p[0].hand.n, tg->state.p[0].live.n, tg->state.p[0].live.cards[0]);
     /* Rust asserts there is no prompt at live start; nothing to answer. */
     CHECK(!pending(tg), "a1: no prompt is offered when the live card is set");
     if (!to_live_start(tg)) return;
+    fprintf(stderr, "[PROBE after live_start] stage=%d,%d,%d hand_n=%d live_n=%d\n", tg->state.p[0].stage[0], tg->state.p[0].stage[1], tg->state.p[0].stage[2], tg->state.p[0].hand.n, tg->state.p[0].live.n);
 
     /* PREMISE, and the cross-zone evidence for the duplicate enqueue below:
      * the live card must be in the LIVE zone and NOT on the stage, so the
@@ -752,6 +761,7 @@ static void test_a1_tokimeki_missing_hearts_no_score(void)
 static void test_a2_tokimeki_all6_colors_score_plus1(void)
 {
     TestGame *tg = &b_tg;
+    fresh(tg);
     int chika = mid(tg, CHIKA_SD), honoka = mid(tg, HONOKA_SD);
     if (chika < 0 || honoka < 0) return;
     if (!pin_id(chika, CHIKA_SD) || !pin_id(honoka, HONOKA_SD)) return;
@@ -796,6 +806,7 @@ static void test_a2_tokimeki_all6_colors_score_plus1(void)
 static void test_a3_tokimeki_modifier_separate_from_base(void)
 {
     TestGame *tg = &c_tg;
+    fresh(tg);
     int chika = mid(tg, CHIKA_SD), honoka = mid(tg, HONOKA_SD);
     if (chika < 0 || honoka < 0) return;
     if (!pin_id(chika, CHIKA_SD) || !pin_id(honoka, HONOKA_SD)) return;
@@ -943,7 +954,12 @@ static int shizuku_setup(TestGame *tg, const char *card_no, int p2_live, int *sh
         set_stage(tg, 1, AREA_LEFT, pm1);
         set_stage(tg, 1, AREA_CENTER, pm2);
         set_stage(tg, 1, AREA_RIGHT, pm3);
-        test_add_to_hand_for(tg, 1, p2card);
+        /* The Rust twin sets BOTH live cards through the real flow
+           (run_live_flow_both -> game.set_live_card(p2_live_card)), so by the
+           time the aggregate comparison runs P2's live card is in P2's LIVE
+           zone. The C helper only put it in P2's HAND and the simplified flow
+           never sets it, so the tie board compared 1 vs 0 and the draw fired. */
+        test_set_live_card_for(tg, 1, p2card);
     } else {
         tg->state.p[1].hand.n = 0;   /* P2 cannot set a live card -> P1 auto-wins */
     }
@@ -977,28 +993,39 @@ static int p1_live_in_hand(TestGame *tg)
  * The translation below therefore measures what the Rust test MEANT -- the hand
  * delta across the live-success WINDOW alone -- which is the STRICTER claim, and
  * is paired with b2's zero so a permanently-on comparison is still caught. */
-static int hand_delta_across_live_success(TestGame *tg, int live)
+/* Set the live card and walk to the live-start window (the Draw phase has
+ * already run by then). Split out so b1 can evaluate the card's own gate with
+ * the live card really in the live zone, then measure only the resolution. */
+static void live_window_prepare(TestGame *tg, int live)
 {
     test_set_live_card(tg, 0, live);
     drain_skip(tg, 16);
     to_live_start(tg);
-    rb_perform_live(&tg->state, 0);
-    drain_skip(tg, 16);
+}
 
-    /* The measurement point. Everything above is the Draw phase and the live
-     * itself; nothing below it is a setup pass. */
+/* Measure the live + live-success resolution only. The old code measured AFTER
+ * rb_perform_live and then re-triggered live-success by hand, so the window it
+ * printed was the duplicate (blocked by use_limit) and always 0. stderr on
+ * purpose: stdout is block-buffered under the runner, so its prints cannot be
+ * ordered against engine debug. */
+static int live_window_delta(TestGame *tg)
+{
     int before = tg->state.p[0].hand.n;
     int deck_before = tg->state.p[0].deck.n;
-    printf("  [hand window] before hand=%d deck=%d live=%d success=%d\n",
+    fprintf(stderr, "  [hand window] before hand=%d deck=%d live=%d success=%d\n",
            before, deck_before, tg->state.p[0].live.n, tg->state.p[0].success.n);
-    tg->state.live_success[0] = 1;
-    rb_trigger_live_success(&tg->state, 0);
-    rb_process_pending_auto_abilities(&tg->state);
+    rb_perform_live(&tg->state, 0);
     drain_skip(tg, 24);
-    printf("  [hand window] after  hand=%d deck=%d live=%d success=%d\n",
+    fprintf(stderr, "  [hand window] after  hand=%d deck=%d live=%d success=%d\n",
            tg->state.p[0].hand.n, tg->state.p[0].deck.n,
            tg->state.p[0].live.n, tg->state.p[0].success.n);
     return tg->state.p[0].hand.n - before;
+}
+
+static int hand_delta_across_live_success(TestGame *tg, int live)
+{
+    live_window_prepare(tg, live);
+    return live_window_delta(tg);
 }
 
 /* Rust shizuku_higher_score_draws_card, measured across the live-success
@@ -1011,6 +1038,9 @@ static void test_b1_shizuku_higher_score_draws(void)
     if (!shizuku_setup(tg, SHIZUKU_R, 0, &shizuku)) return;
     int live = p1_live_in_hand(tg);
     if (live < 0) { EXPECTED_GAP(0, "b1: P1 has no live card in hand"); return; }
+    /* Walk to the live-start window FIRST: the card's own gate is about the
+     * LIVE ZONE total, so it can only be TRUE once the live card is there. */
+    live_window_prepare(tg, live);
 
     /* The card's own gate, evaluated in isolation on this board. P1's live zone
      * holds one score-1 card and P2's is EMPTY, so the honest answer for
@@ -1036,7 +1066,7 @@ static void test_b1_shizuku_higher_score_draws(void)
     }
     rb_free_ability(&ab);
 
-    int delta = hand_delta_across_live_success(tg, live);
+    int delta = live_window_delta(tg);
     CHECK_EQ(delta, 1,
              "Higher live score -> the live-success window itself draws 1 card "
              "(the hand is measured at the window, not before the Draw phase)");
@@ -1113,10 +1143,13 @@ static void test_b4_shizuku_p_rarity_same_as_r(void)
  *     (B) temporal_condition(this_turn, opponent_live_success{no_excess_heart})
  *   The effect is modify_score(+2, self_target).
  * ------------------------------------------------------------------ */
+/* fresh() is the CALLER's first step (before it mints the stage member): it
+ * resets the process-global copy pool, so an id minted before it is invalidated
+ * and the next mid() hands the SAME id to a different print (measured here as
+ * stage member == the Strawberry Trapper live card). */
 static int strawberry_setup(TestGame *tg, int stage_member, int with_heart_mod,
                             int p2_success, int no_excess, int *straw_out)
 {
-    fresh(tg);
     clear_p1(tg);
     clear_p2(tg);
 
@@ -1155,8 +1188,22 @@ static int strawberry_setup(TestGame *tg, int stage_member, int with_heart_mod,
     return 1;
 }
 
-static void strawberry_fire(TestGame *tg, int straw)
+/* The two opponent-success flags are re-applied HERE, not only in the setup:
+ * the live flow itself recomputes the per-seat success flags (the C twin of
+ * live/resolution.rs:812-819), so a value staged before to_live_start is
+ * overwritten. The Rust twin stages them after advance_to_live_start and before
+ * the victory passes (strawberry_trapper_live_success_compound_score_test.rs
+ * strawberry_q132_first_attacker_evaluated: p2_live_success_this_turn = true;
+ * p2_live_success_no_excess = true). */
+static void strawberry_fire(TestGame *tg, int straw, int p2_success, int no_excess)
 {
+    /* Staged BEFORE rb_perform_live: the performance's own live-success
+       trigger (live.c:917-925) runs inside it, and nothing rewrites these flags
+       until the post-ability compute_surplus_and_flags (live.c:2509). The Rust
+       twin stages them after advance_to_live_start and before the victory
+       passes, which is the same window. */
+    tg->state.live_success[1] = p2_success ? 1 : 0;
+    tg->state.p2_live_success_no_excess = no_excess;
     rb_perform_live(&tg->state, 0);
     drain_skip(tg, 16);
     /* Q36: live success resolves during the victory determination, and the
@@ -1176,6 +1223,7 @@ static void strawberry_fire(TestGame *tg, int straw)
 static void test_c1_strawberry_q36_timing(void)
 {
     TestGame *tg = &a_tg;
+    fresh(tg);
     int chika = mid(tg, CHIKA_SD);
     if (chika < 0) return;
     int straw = -1;
@@ -1203,6 +1251,7 @@ static void test_c1_strawberry_q36_timing(void)
 static void test_c2_strawberry_both_conditions_plus2(void)
 {
     TestGame *tg = &b_tg;
+    fresh(tg);
     int chika = mid(tg, CHIKA_SD);
     if (chika < 0) return;
     int straw = -1;
@@ -1211,7 +1260,7 @@ static void test_c2_strawberry_both_conditions_plus2(void)
     if (!to_live_set(tg)) return;
     test_set_live_card(tg, 0, straw);
     if (!to_live_start(tg)) return;
-    strawberry_fire(tg, straw);
+    strawberry_fire(tg, straw, 1, 1);
 
     CHECK_EQ(score_mod(tg, straw), 0,
              "q132: the live-success score bonus is cleared after the live");
@@ -1225,6 +1274,7 @@ static void test_c2_strawberry_both_conditions_plus2(void)
 static void test_c3_strawberry_excess_heart_blocks(void)
 {
     TestGame *tg = &c_tg;
+    fresh(tg);
     int chika = mid(tg, CHIKA_SD);
     if (chika < 0) return;
     int straw = -1;
@@ -1233,7 +1283,7 @@ static void test_c3_strawberry_excess_heart_blocks(void)
     if (!to_live_set(tg)) return;
     test_set_live_card(tg, 0, straw);
     if (!to_live_start(tg)) return;
-    strawberry_fire(tg, straw);
+    strawberry_fire(tg, straw, 1, 0);
 
     /* The Rust test only asserts when the live actually succeeded, so the
      * translation asserts the same thing AND records which branch ran. */
@@ -1261,6 +1311,7 @@ static void test_c3_strawberry_excess_heart_blocks(void)
 static void test_c4_strawberry_wrong_group_blocks(void)
 {
     TestGame *tg = &d_tg;
+    fresh(tg);
     int other = mid(tg, HONOKA_SD);
     if (other < 0) return;
     if (!pin_id(other, HONOKA_SD)) return;
@@ -1274,7 +1325,7 @@ static void test_c4_strawberry_wrong_group_blocks(void)
     if (!to_live_set(tg)) return;
     test_set_live_card(tg, 0, straw);
     if (!to_live_start(tg)) return;
-    strawberry_fire(tg, straw);
+    strawberry_fire(tg, straw, 1, 1);
 
     if (tg->state.p[0].success.n > 0) {
         int target = tg->state.p[0].success.cards[0];
@@ -1294,6 +1345,7 @@ static void test_c4_strawberry_wrong_group_blocks(void)
 static void test_c5_strawberry_opponent_did_not_win(void)
 {
     TestGame *tg = &e_tg;
+    fresh(tg);
     int chika = mid(tg, CHIKA_SD);
     if (chika < 0) return;
     int straw = -1;
@@ -1302,7 +1354,7 @@ static void test_c5_strawberry_opponent_did_not_win(void)
     if (!to_live_set(tg)) return;
     test_set_live_card(tg, 0, straw);
     if (!to_live_start(tg)) return;
-    strawberry_fire(tg, straw);
+    strawberry_fire(tg, straw, 0, 0);
 
     int target = -1;
     if (tg->state.p[0].success.n > 0) target = tg->state.p[0].success.cards[0];
@@ -1515,7 +1567,11 @@ static int honoka_board(TestGame *tg, int n_startdash, int *honoka_out)
     return 1;
 }
 
-static void honoka_fire(TestGame *tg, int honoka)
+/* Returns the number of gained abilities so each caller can assert its OWN
+ * polarity: the positive board requires one, the paired negative (e2) requires
+ * none. The old shared CHECK(n_gained > 0) made e2 unpassable by construction --
+ * it asserted the very gain e2 exists to rule out. */
+static int honoka_fire(TestGame *tg, int honoka)
 {
     tg->state.activating_card = honoka;
     rb_trigger_live_start(&tg->state, 0);
@@ -1532,9 +1588,7 @@ static void honoka_fire(TestGame *tg, int honoka)
     int n_gained = rb_card_num_gained_abilities(&tg->state, honoka);
     printf("  [honoka] gained abilities on the card = %d, live-total bonus = %d\n",
            n_gained, live_total_bonus(tg, 0));
-    CHECK(n_gained > 0,
-          "honoka: the gained ability must be registered on the card (0 means "
-          "the CONDITION never passed, so the aggregate comparison is at fault)");
+    return n_gained;
 }
 
 /* Rust pl_pr_020_pr_live_total_eight_grants_constant_score_ability:
@@ -1565,7 +1619,9 @@ static void test_e1_honoka_live_total_eight_grants(void)
     }
     rb_free_ability(&ab);
 
-    honoka_fire(tg, honoka);
+    CHECK(honoka_fire(tg, honoka) > 0,
+          "honoka: the gained ability must be registered on the card (0 means "
+          "the CONDITION never passed, so the aggregate comparison is at fault)");
     CHECK_EQ(live_total_bonus(tg, 0), 1,
              "live total >= 8 -> gained the constant live-total +1");
 }
@@ -1591,7 +1647,8 @@ static void test_e2_honoka_live_total_seven_does_not_grant(void)
                  "card's own condition must evaluate FALSE");
     rb_free_ability(&ab);
 
-    honoka_fire(tg, honoka);
+    CHECK_EQ(honoka_fire(tg, honoka), 0,
+             "honoka: live total 7 < 8 -> NO gained ability may be registered");
     CHECK_EQ(live_total_bonus(tg, 0), 0,
              "live total 7 < 8 -> the constant must NOT be granted");
 }

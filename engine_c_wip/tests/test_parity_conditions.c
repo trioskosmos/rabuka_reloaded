@@ -185,6 +185,12 @@ static    TestGame game;
     cap_live_set_p2 = set_live_card(&game, p2_card);
     printf("DIAG2 p2 set: p_left=%d p2_left=%d\n", test_get_blade_modifier(&game, p_left), test_get_blade_modifier(&game, p2_left));
     test_pass(&game);
+    /* The LiveStart abilities now tie (Rule 9.5.3 ordering prompt is live), so
+       the blade grant is answered by the player, not synchronous: drain the
+       ordering prompts BEFORE capturing the granted blades. Otherwise the
+       capture sees 0 and the later capture sees the grant that should have
+       expired. */
+    drain_auto_choices(&game);
     /* THE LOAD-BEARING OBSERVATION.  This is the point at which the live slot
      * holds a member and both seats' left-side members have been through a
      * successful live, so the blades the `gain_resource` ability granted are
@@ -203,6 +209,10 @@ static    TestGame game;
     drain_auto_choices(&game);
     test_pass(&game);
     drain_auto_choices(&game);
+    /* Extra bounded passes: the live-end expiry runs at the live-phase end
+       (triggers.c:1637-1718), which the extra Rule 9.5.3 ordering prompt can
+       push one step past the fixed pass count this script used. */
+    for (int i = 0; i < 3; i++) { test_pass(&game); drain_auto_choices(&game); }
     cap_blade_final_p_left  = test_get_blade_modifier(&game, p_left);
     cap_blade_final_p2_left = test_get_blade_modifier(&game, p2_left);
     printf("DIAG2 final: p_left=%d p2_left=%d  (before %d %d)\n", cap_blade_final_p_left, cap_blade_final_p2_left, b1, b2);

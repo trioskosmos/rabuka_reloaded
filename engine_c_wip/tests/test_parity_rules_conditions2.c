@@ -205,7 +205,10 @@
                    "\x26\xe6\xbe\x81\xe8\xb0\xb7\xe3\x81\x8b\xe3\x81\xae\xe3\x82\x93" \
                    "\x26\xe6\x97\xa5\xe9\x87\x8e\xe4\xb8\x8b\xe8\x8a\xb1\xe5\xb8\x86"
 /* himena  PL!HS-bp6-006-R+ : U+5B89 U+990A U+5BFA ' ' U+59EB U+82BD */
-#define N_HIMENA  "\xe5\xae\x89\xe9\xa4\x8a\xe5\xaf\xba\x20\xe5\xa7\xab\xe8\x8a\xbd"
+/* cards.json prints 安養寺姫芽 with NO space; name_contains is a raw strstr.
+   Rust compares name_key (whitespace-stripped), so the spaced spelling passed
+   there but can never match here. */
+#define N_HIMENA  "\xe5\xae\x89\xe9\xa4\x8a\xe5\xaf\xba\xe5\xa7\xab\xe8\x8a\xbd"
 /* rurino  PL!HS-PR-018-PR  : U+5927 U+6CA2 U+7460 U+7483 U+4B43 */
 #define N_RURINO  "\xe5\xa4\xa7\xe6\xb2\xa2\xe7\x91\xa0\xe7\x92\x83\xe4\xb9\x83"
 /* kotori  PL!-pb1-021-PR   : U+5357 ' ' U+3053 U+3068 U+308A */

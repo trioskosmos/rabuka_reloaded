@@ -77,8 +77,11 @@ static    TestGame tg;
     test_add_to_live(&tg, stellar);
     setup_live_phase_with_hearts(&tg);
     process_abilities(&tg);
-    int a_heart06 = test_get_heart_modifier(&tg, member_a, 5);
-    int b_heart06 = test_get_heart_modifier(&tg, member_b, 5);
+    /* heart06 is RB_HEART_ORANGE (rb_parse_heart_color: util.c:3466). The old
+       literal 5 was heart05, left over from test_get_heart_modifier's removed
+       `if (color == 5) color = RB_HEART_ORANGE;` remap (test_game.c:760-770). */
+    int a_heart06 = test_get_heart_modifier(&tg, member_a, RB_HEART_ORANGE);
+    int b_heart06 = test_get_heart_modifier(&tg, member_b, RB_HEART_ORANGE);
     CHECK_EQ(a_heart06 + b_heart06, 4,
              "Total +4 heart06 across both members");
     CHECK(a_heart06 == 4 || b_heart06 == 4,
@@ -108,9 +111,9 @@ static    TestGame tg;
     test_select_indices(&tg, pick, 1);
     rb_process_pending_auto_abilities(&tg.state);
 
-    CHECK_EQ(test_get_heart_modifier(&tg, target_a, RB_HEART_PURPLE), 0,
+    CHECK_EQ(test_get_heart_modifier(&tg, target_a, RB_HEART_ORANGE), 0,
              "unpicked repeated instance gets no heart06");
-    CHECK_EQ(test_get_heart_modifier(&tg, target_b, RB_HEART_PURPLE), 4,
+    CHECK_EQ(test_get_heart_modifier(&tg, target_b, RB_HEART_ORANGE), 4,
              "picked repeated instance gets the full +4 heart06");
 }
 

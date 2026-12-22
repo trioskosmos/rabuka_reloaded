@@ -108,8 +108,8 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
      * process died. The decoder (vm.c:746-766) always NUL-terminates both
      * arrays and effect_new() calloc's them, so the whole array is a valid C
      * string. Never reintroduce the `[0]` here. */
-    fprintf(stderr, "[DBG_GAIN] actor=%d host=%d act=%s ag=%s gat=%s ge=%s ge_act=%s ge_tgt=%s ge_cnt=%d src=%s ct=%s gn=%s self_tgt=%s nsel=%d cond=%d\n",
-            actor, host_cid, effect->action?effect->action:"-",
+    fprintf(stderr, "[DBG_GAIN] actor=%d host=%d act_card=%d act=%s ag=%s gat=%s ge=%s ge_act=%s ge_tgt=%s ge_cnt=%d src=%s ct=%s gn=%s self_tgt=%s nsel=%d cond=%d\n",
+            actor, host_cid, g->activating_card, effect->action?effect->action:"-",
             effect_extra(effect,"ability_gain")?:"-",
             effect_extra(effect,"ability_gain_trigger")?:"-",
             effect->gained_effect?"yes":"no",
@@ -193,7 +193,16 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
 
     int targets[RB_MAX_RECENTLY_MOVED];
     int target_count = 0;
-    if (g->n_selected_cards > 0) {
+    const char *picker = effect_extra(effect, "picker");
+    if (picker && !strcmp(picker, "most_hearts") && g->n_selected_cards == 0) {
+        /* ability_ops.rs:120-143 -- recipients are selected by a PROPERTY over
+           both stages (strict maximum, a tie yields none), not by a zone or a
+           count. The generic arms below bound the gain to the activating LIVE
+           card, which is exactly the measured wrong answer (the gained 常時
+           landed on the live twice and on no member). */
+        target_count = rb_condition_most_hearts(g, targets, RB_MAX_RECENTLY_MOVED);
+        if (target_count < 0) target_count = 0;
+    } else if (g->n_selected_cards > 0) {
         for (int i = 0; i < g->n_selected_cards && target_count < RB_MAX_RECENTLY_MOVED; i++)
             targets[target_count++] = g->selected_cards[i];
     } else if (effect_extra(effect, "anaphora") &&
@@ -302,12 +311,12 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
     /* See the [DBG_GAIN] note above: the arrays are printed WHOLE, never as
      * `[0]`. Printing `[0]` handed printf an int and it dereferenced the byte
      * as a pointer ('m' -> address 0x6d -> access violation). */
-    fprintf(stderr, "[DBG_INVAL] actor=%d act=%d tt=%s dur=%s tgt=%s ct=%s gn=%s self=%s\n",
+    fprintf(stderr, "[DBG_INVAL] actor=%d act=%d tt=%s dur=%s tgt=%s ct=%s gn=%s self=%s n_sel=%d\n",
             actor, g->activating_card, effect_extra(effect,"target_trigger")?:"-",
             effect_extra(effect,"duration")?:"-", effect->target?effect->target:"-",
             effect->card_type_field,
             effect_extra(effect,"group_names")?:"-",
-            effect->self_target_field);
+            effect->self_target_field, g->n_selected_cards);
     const char *trigger = effect_extra(effect, "target_trigger");
     if (!trigger || !*trigger) return 0;
     /* Rust (ability_effects.rs:242-251) runs the duration code through
@@ -326,7 +335,10 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
 
     if (effect_is_self_target(effect)) {
         int card_id = g->activating_card;
-        return rb_try_add_ability_invalidation(g, card_id, trigger, duration);
+        int ok = rb_try_add_ability_invalidation(g, card_id, trigger, duration);
+        /* ability_ops.rs:662 last_action_result = Some((action, succeeded)) */
+        g->queue.last_action_result = ok ? 1 : 2;
+        return ok;
     }
 
     int candidates[RB_STAGE_SIZE];
@@ -340,18 +352,22 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
            util.rs:2011 matching_ids -> CardFilter::check_group (util.rs:1484),
            which accepts the first entry OR any of the whole list. */
         if (group && !ae_group_matches_csv_any(card_id, group)) continue;
-        if (!rb_card_has_ability_trigger_for(g, card_id, trigger)) continue;
-        if (rb_ability_is_invalidated(g, card_id, trigger)) continue;
+        /* ability_ops.rs:691-706 -- the prompt is over EVERY matching member
+           (printed targeting is ANY member, Q316); having the trigger and not
+           already being invalidated only gates the RESULT. The old scan put
+           those two tests in the candidate filter, so a plain-member stage
+           offered no prompt at all and the conditional heart ran anyway. */
         candidates[count] = card_id;
         positions[count] = i;
         count++;
     }
-    if (count == 0) return 0;
-
+    if (count == 0) { g->queue.last_action_result = 2; return 0; }
     int selected = -1;
     if (g->n_selected_cards > 0) {
         selected = g->selected_cards[0];
-    } else if (count > 1) {
+    } else {
+        /* ability_ops.rs:723-757 -- ALWAYS prompt when a matching member
+           exists (one candidate included). */
         int pick = effect->count > 0 ? effect->count : 1;
         if (pick > count) pick = count;
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "stage",
@@ -384,16 +400,21 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
         g->queue.resume_actor = actor;
         g->queue.resume_host = g->activating_card;
         return 1;
-    } else {
-        selected = candidates[0];
     }
 
     int success = 0;
+    /* ability_ops.rs:759-766 -- succeeded = valid.contains(pick) &&
+       try_add_ability_invalidation(..), where valid = matching members that
+       HAVE the trigger and are not already invalidated (Q316: picking an
+       already-invalidated member is allowed, it just invalidates nothing). */
     for (int i = 0; i < count; i++) {
-        if (candidates[i] == selected)
-            success = rb_try_add_ability_invalidation(g, selected, trigger, duration);
+        if (candidates[i] != selected) continue;
+        if (!rb_card_has_ability_trigger_for(g, selected, trigger)) continue;
+        if (rb_ability_is_invalidated(g, selected, trigger)) continue;
+        success = rb_try_add_ability_invalidation(g, selected, trigger, duration);
     }
     g->n_selected_cards = 0;
+    g->queue.last_action_result = success ? 1 : 2;
     return success;
 }
 

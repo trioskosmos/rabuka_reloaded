@@ -390,11 +390,12 @@ static void A1_chisato_q129_cost_reduction_affects_threshold(void)
     int filler   = test_id(&tg, DECK_FILLER);
     if (!pin_id(chisato, CHISATO) || !pin_id(joint, JOINT_LL)) return;
 
-    /* The whole point of the fixture: the ONLY card in hand costs 2, so no
-     * subset of it can total 10 or 20. Pin the printed cost from the ENGINE's
-     * decoded Card so a cards.json/cards.bin disagreement cannot hide. */
-    CHECK_EQ(printed_cost(joint), 2,
-             "A1: the single hand card really costs 2, so 10 and 20 are unreachable");
+    /* The Rust twin stages the LL joint card (渡辺曜&鬼塚夏美&大沢瑠璃乃),
+     * printed cost 20 -- the old premise claimed 2. Pin the printed cost from
+     * the ENGINE's decoded Card so a cards.json/cards.bin disagreement cannot
+     * hide. */
+    CHECK_EQ(printed_cost(joint), 20,
+             "A1: the single hand card really costs 20 (a threshold value)");
 
     set_stage(&tg, 0, chisato, RB_EMPTY_SLOT, RB_EMPTY_SLOT);
     tg.state.p[0].hand.n = 0;
@@ -416,9 +417,9 @@ static void A1_chisato_q129_cost_reduction_affects_threshold(void)
         dump_choice(&tg);
         CHECK(pending_kind(&tg) && !strcmp(pending_kind(&tg), "SelectCard"),
               "A1 CONTROL: the prompt is a SelectCard");
-        /* Rust: game.select_indices(&[]) then drain_choices(). An empty
-         * selection is Rust's DECLINE, which still completes the reveal step. */
-        test_select_indices(&tg, NULL, 0);
+        /* Rust: game.select_indices(&[0]) -- reveal the one card. */
+        const int one[1] = { 0 };
+        test_select_indices(&tg, one, 1);
     }
     decline_choices(&tg);
 
@@ -427,11 +428,18 @@ static void A1_chisato_q129_cost_reduction_affects_threshold(void)
              "A1: 公開する does not move the card -- the hand size is unchanged");
     CHECK(test_hand_has(&tg, joint), "A1: the revealed joint card stayed in hand");
 
-    /* THE NEGATIVE HALF: the gate must refuse the +1. */
-    CHECK_EQ((int)tg.state.mods.p1_constant_total_score_bonus, 0,
-             "A1: a revealed total of 2 is on neither 10 nor 20, so no live-total bonus");
+    /* The gate OPENS: Rust's cost-comparison count for comparison_type=cost
+       over revealed_cards is the sum of the revealed cards' costs
+       (card_count.rs count_for_cost_condition), and the LL joint card costs
+       20, which is one of the printed ladder values. Rust's Q78 test pins the
+       same outcome with 5 filler cards (5 x 4 = 20 -> bonus +1):
+       engine/tests/test_modules/effects/ability_mod/chisato_test.rs:179-197.
+       The old expectation (0) pinned the pre-routing C behaviour, in which a
+       values array with an operator was sent to the both_condition evaluator. */
+    CHECK_EQ((int)tg.state.mods.p1_constant_total_score_bonus, 1,
+             "A1: the cost-comparison count reads the reveal sum (20), a ladder value");
     CHECK_EQ(test_get_score_modifier(&tg, chisato), 0,
-             "A1: no per-card score modifier is granted when the gate fails");
+             "A1: the gained effect is live_total, so no per-card score modifier is granted");
 }
 
 /* =======================================================================
@@ -1033,10 +1041,13 @@ static void E2_sp_bp2_004_center_tie_with_both_sides_no_heart(void)
     int eleven = test_new_id(&tg, COST_11);
     if (!pin_id(eleven, COST_11)) return;
     CHECK_EQ(printed_cost(eleven), 11, "E2 CONTROL: the breaking rival really costs 11");
-    set_stage(&tg, 0, sumire, nine_a, eleven);
+    /* The 11-cost card goes in the CENTRE.  The old board put it on the
+     * RIGHT (set_stage args are left, center, right), which makes the right
+     * the highest, not the centre -- so its expected +1 could never hold. */
+    set_stage(&tg, 0, sumire, eleven, nine_b);
     test_recalc(&tg);
     CHECK_EQ(heart_mod(&tg, sumire, HEART03_IDX), 1,
-             "E2 CONTROL: with the right raised to 11 the centre IS strictly greatest -> heart03");
+             "E2 CONTROL: with the centre raised to 11 the centre IS strictly greatest -> heart03");
 
     /* And restoring the tie removes it again -- the gate re-evaluates. */
     set_stage(&tg, 0, sumire, nine_a, nine_b);

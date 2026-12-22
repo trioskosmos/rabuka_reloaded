@@ -1532,8 +1532,14 @@ static void d_baton_touch_uses_modified_cost(void)
              "11 - 7 = 4 is affordable with 5");
     CHECK_EQ(active(&tg, 0), 1,
              "paid 4 (11 - 7 with the modifier), not 7 (11 - 4, base only)");
-    CHECK_EQ(cost_mod(&tg, hana), 3,
-             "the on-stage +3 was live at the moment the arriving cost was priced");
+    /* After the baton touch 小泉花陽 has LEFT the stage, so her on-stage +3 is
+       cleared (the Rust twin success_zone_score_six_stage_cost_three_bonus_
+       test.rs:125-151 pins exactly that: modifier 0 once the card is off stage
+       and constants are recalculated). The earlier assertion on cost_mod 3
+       already proves the +3 was live while she was staged, and the energy
+       remainder above proves it was priced into the baton cost. */
+    CHECK_EQ(cost_mod(&tg, hana), 0,
+             "the on-stage +3 is cleared once the baton touch replaced her");
 }
 
 static void d_baton_touch_base_cost_when_below_threshold(void)
@@ -1564,10 +1570,11 @@ static void d_baton_touch_base_cost_when_below_threshold(void)
  *    常時: 自分の成功ライブカード置き場にあるカード1枚につき、ステージにいる
  *    このメンバーのコストが+1される。
  *
- *    NOTE: test_parity_cost_compound.c section J already proves
- *    rb_compute_play_cost() prices this +1 per success card. What is NOT
- *    covered anywhere is the ENERGY ACTUALLY PAID, which is what this case
- *    asserts, so it is ported rather than declared a duplicate.
+ *    Q155 settles it: the +1 is a property of the member while she is ON
+ *    STAGE, so a deploy pays the exact base and an in-hand copy carries no
+ *    modifier (success_zone_stage_cost_deploy_energy_test.rs:8-15, :36-41).
+ *    The energy actually charged is asserted here; the staged-copy +1 is the
+ *    same file's second test (baton credit), covered by the cost_mod suite.
  * ====================================================================== */
 
 static void e_success_zone_deploy_spends_base_plus_one(void)
@@ -1594,16 +1601,19 @@ static void e_success_zone_deploy_spends_base_plus_one(void)
     test_give_energy(&tg, base + 6);
 
     CHECK_EQ(active(&tg, 0), 10, "setup: 10 active energy, base 4");
-    /* Price control: the engine CAN price the +1 ... */
-    CHECK_EQ(c_price(&tg, hana), base + 1,
-             "CONTROL: the success-zone card prices in exactly +1 (base 4 -> 5)");
+    /* Q155 (success_zone_stage_cost_deploy_energy_test.rs:36-41): an IN-HAND
+       copy carries NO +1 -- the text reads 「ステージにいるこのメンバー」, so the
+       increase is a property of the staged member, not of the card in hand. */
+    CHECK_EQ(c_price(&tg, hana), base,
+             "CONTROL: the in-hand success-zone card prices at the base 4 (Q155)");
     /* ... and this is the claim the Rust test makes about the energy. */
     CHECK_EQ(test_try_play_to_stage(&tg, hana, 1), 1, "played to the centre");
     int paid = 10 - active(&tg, 0);
-    CHECK_EQ(paid, base + 1,
-             "the ENERGY ACTUALLY CHARGED must be base + 1 = 5, not the base 4");
-    CHECK_EQ(active(&tg, 0), 5,
-             "exactly base + 1 = 5 energy consumed out of base + 6 = 10");
+    CHECK_EQ(paid, base,
+             "the ENERGY ACTUALLY CHARGED is the base 4 -- Q155: the "
+             "success-zone increase never applies to the deploy cost");
+    CHECK_EQ(active(&tg, 0), 6,
+             "exactly base = 4 energy consumed out of base + 6 = 10");
 }
 
 /* ======================================================================

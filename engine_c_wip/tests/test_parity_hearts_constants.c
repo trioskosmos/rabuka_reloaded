@@ -141,8 +141,11 @@ static void test_ten_energy_constant_heart06(void)
     test_recalc(&tg);
     CHECK_EQ(heart(&tg, member, H06), 2, "12 energy >= 10 -> +2 heart06");
 
-    /* Rust's trailing negative step: spend 5 and the as_long_as gain must go. */
-    test_spend_energy(&tg, 5);
+    /* Rust's trailing negative step (ten_energy_constant_heart06_test.rs:22-41):
+       the print counts ENERGY CARDS, so the fixture must TRUNCATE the zone as
+       well as lower the active count -- changing only the active markers leaves
+       12 cards and correctly keeps the grant. */
+    set_energy(&tg, 0, 7, 7);
     test_recalc(&tg);
     CHECK_EQ(heart(&tg, member, H06), 0,
              "spending back below the 10-energy threshold removes the heart06 gain");
@@ -1199,10 +1202,18 @@ static        TestGame tg; test_game_new(&tg);
                 if (ab.effect && ab.effect->action &&
                     !strcmp(ab.effect->action, "gain_resource")) {
                     const char *c = NULL;
-                    for (int k = 0; k < ab.effect->n_extra; k++)
-                        if (ab.effect->extra_k[k] && ab.effect->extra_v[k] &&
-                            !strcmp(ab.effect->extra_k[k], "heart_color")) c = ab.effect->extra_v[k];
-                    if (c && !strcmp(c, "all")) found = 1;
+                    const char *ht = NULL;
+                    for (int k = 0; k < ab.effect->n_extra; k++) {
+                        if (!ab.effect->extra_k[k] || !ab.effect->extra_v[k]) continue;
+                        if (!strcmp(ab.effect->extra_k[k], "heart_color")) c = ab.effect->extra_v[k];
+                        if (!strcmp(ab.effect->extra_k[k], "heart_type"))  ht = ab.effect->extra_v[k];
+                    }
+                    /* The wire carries the type as `heart_type: all`; the
+                       singular heart_color mirror exists only for one-element
+                       heart_COLORS lists. The behaviour is asserted by the
+                       live-phase cases above (Rust: six_heart_types_constant_
+                       all_heart_matrix_test.rs). */
+                    if ((c && !strcmp(c, "all")) || (ht && !strcmp(ht, "all"))) found = 1;
                 }
                 rb_free_ability(&ab);
             }

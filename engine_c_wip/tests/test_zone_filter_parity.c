@@ -47,8 +47,12 @@ static void zone_round_trip(void)
 
 static void zone_aliases(void)
 {
-    CHECK_EQ(rb_zone_id_from_str("energy"), RB_ZONEID_ENERGY, "energy alias resolves");
-    CHECK_EQ(rb_zone_id_from_str("energy_zone"), RB_ZONEID_ENERGY, "energy_zone alias resolves");
+    CHECK_EQ(rb_zone_id_from_str("energy"), RB_ZONEID_ENERGY, "energy resolves");
+    /* core/types.rs:868-869 -- two spellings, two variants; they are the same
+       PHYSICAL zone, which rb_zone_equivalent declares below. The old pin
+       expected the pre-2026 collapse into ENERGY. */
+    CHECK_EQ(rb_zone_id_from_str("energy_zone"), RB_ZONEID_ENERGY_ZONE,
+             "energy_zone resolves to its own variant");
     CHECK_EQ(rb_zone_id_from_str("discard"), RB_ZONEID_DISCARD, "discard resolves");
     CHECK_EQ(rb_zone_id_from_str("waitroom"), RB_ZONEID_WAITROOM, "waitroom resolves");
     CHECK(rb_zone_equivalent(rb_zone_id_from_str("discard"), rb_zone_id_from_str("waitroom")),

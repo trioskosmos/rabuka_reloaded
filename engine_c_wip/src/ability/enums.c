@@ -89,6 +89,8 @@ int rb_action_type_from_str(const char *s) {
      * diffable against enums.rs line for line. */
     if (!strcmp(s, "replacement_appear_wait")) return RB_ACTION_REPLACEMENT_APPEAR_WAIT;
     if (!strcmp(s, "count_as_multiple")) return RB_ACTION_COUNT_AS_MULTIPLE;
+    if (!strcmp(s, "grant_blade_heart")) return RB_ACTION_GRANT_BLADE_HEART;
+    if (!strcmp(s, "transform_heart_colors")) return RB_ACTION_TRANSFORM_HEART_COLORS;
     if (!strcmp(s, "suppress_ability_trigger")) return RB_ACTION_SUPPRESS_ABILITY_TRIGGER;
     if (!strcmp(s, "activate_ability")) return RB_ACTION_ACTIVATE_ABILITY;
     if (!strcmp(s, "modify_cost")) return RB_ACTION_MODIFY_COST;
@@ -162,6 +164,8 @@ const char *rb_action_type_to_str(int at) {
         case RB_ACTION_INVALIDATE_ABILITY:          return "invalidate_ability";
         case RB_ACTION_REPLACEMENT_APPEAR_WAIT:      return "replacement_appear_wait";
         case RB_ACTION_COUNT_AS_MULTIPLE:            return "count_as_multiple";
+        case RB_ACTION_GRANT_BLADE_HEART:            return "grant_blade_heart";
+        case RB_ACTION_TRANSFORM_HEART_COLORS:       return "transform_heart_colors";
         case RB_ACTION_SUPPRESS_ABILITY_TRIGGER:    return "suppress_ability_trigger";
         case RB_ACTION_ACTIVATE_ABILITY:            return "activate_ability";
         case RB_ACTION_MODIFY_COST:                 return "modify_cost";
@@ -238,6 +242,8 @@ const char *rb_action_type_label(int at) {
         case RB_ACTION_INVALIDATE_ABILITY:              return "Invalidate Ability";
         case RB_ACTION_REPLACEMENT_APPEAR_WAIT:        return "Replacement: Appear Wait";
         case RB_ACTION_COUNT_AS_MULTIPLE:              return "Count As Multiple";
+        case RB_ACTION_GRANT_BLADE_HEART:              return "Grant Blade Heart";
+        case RB_ACTION_TRANSFORM_HEART_COLORS:         return "Transform Heart Colors";
         case RB_ACTION_SUPPRESS_ABILITY_TRIGGER:        return "Suppress Ability Trigger";
         case RB_ACTION_ACTIVATE_ABILITY:                return "Activate Ability";
         case RB_ACTION_MODIFY_SCORE:                    return "Modify Score";
@@ -464,7 +470,13 @@ int rb_ability_zone_from_str(const char *s) {
     if (!strcmp(s, "right") || !strcmp(s, "right_side")) return RB_ABILITY_ZONE_STAGE_RIGHT;
     if (!strcmp(s, "discard")) return RB_ABILITY_ZONE_DISCARD;
     if (!strcmp(s, "waitroom")) return RB_ABILITY_ZONE_WAITROOM;
-    if (!strcmp(s, "energy") || !strcmp(s, "energy_zone")) return RB_ABILITY_ZONE_ENERGY;
+    /* core/types.rs:907 -- ZoneId::EnergyZone's as_str is "energy_zone", a
+       DIFFERENT variant from ZoneId::Energy ("energy"). Collapsing the two made
+       describe render 「エネルギー」 where Rust renders 「エネルギーゾーン」
+       (11 abilities in the 2026-12-20 dump: 17, 96, 118, 164, 182, 187, 199,
+       247, 270, 465, 473, 514). */
+    if (!strcmp(s, "energy")) return RB_ABILITY_ZONE_ENERGY;
+    if (!strcmp(s, "energy_zone")) return RB_ABILITY_ZONE_ENERGY_ZONE;
     if (!strcmp(s, "deck")) return RB_ABILITY_ZONE_DECK;
     if (!strcmp(s, "deck_top")) return RB_ABILITY_ZONE_DECK_TOP;
     if (!strcmp(s, "deck_bottom")) return RB_ABILITY_ZONE_DECK_BOTTOM;

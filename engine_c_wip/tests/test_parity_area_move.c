@@ -307,9 +307,12 @@ static int drain_with(TestGame *tg, int idx, int max_rounds)
     return prompts;
 }
 
-/* Drain, answering SelectTarget(area) prompts with the raw area index and
- * everything else with 0. The area index is what rb_resume_position_change
- * consumes, so this is the faithful answer shape for the C engine. */
+/* Drain, answering SelectTarget(area) prompts with the wanted AREA and
+ * everything else with 0. The engine consumes an INDEX into the prompt's
+ * offered candidate list -- Rust's build_choice_result maps the answer through
+ * `options` (turn/actions/mod.rs:1380-1391 lookup_option_target) and the
+ * handler then reads the option TEXT (choice/position.rs:29-37) -- so the
+ * wanted area is translated to its index in that list here. */
 static int drain_areas(TestGame *tg, int area, int max_rounds)
 {
     int prompts = 0;
@@ -319,7 +322,31 @@ static int drain_areas(TestGame *tg, int area, int max_rounds)
         const RbChoice *ch = rb_get_pending_choice(&tg->state);
         int is_area = ch && ch->kind == RB_CHOICE_SELECT_TARGET &&
                       strstr(ch->target, "position") != NULL;
-        rb_resume_with_choice(&tg->state, is_area ? area : 0);
+        int answer = area;
+        if (is_area && ch->n_filtered_indices > 0) {
+            answer = -1;
+            for (int k = 0; k < ch->n_filtered_indices; k++)
+                if (ch->filtered_indices[k] == area) { answer = k; break; }
+            /* Not offered: Rust falls back to the raw index as the answer text
+             * (turn/actions/mod.rs:1432-1436), so keep the raw slot. */
+            if (answer < 0) answer = area;
+        }
+        rb_resume_with_choice(&tg->state, is_area ? answer : 0);
+    }
+    return prompts;
+}
+
+/* Answer the next prompts with the given OPTION INDICES in order -- the exact
+ * answer shape Rust's select_option/select_generated produce -- then 0 for
+ * anything left. Used where the Rust twin answers a specific sequence. */
+static int drain_indices(TestGame *tg, const int *idxs, int n, int max_rounds)
+{
+    int prompts = 0, k = 0;
+    for (int guard = 0; guard < max_rounds; guard++) {
+        if (!rb_has_pending_choice(&tg->state)) break;
+        prompts++;
+        int a = (k < n) ? idxs[k++] : 0;
+        rb_resume_with_choice(&tg->state, a);
     }
     return prompts;
 }
@@ -356,8 +383,10 @@ static void fire_live_success(TestGame *tg, int pl)
 }
 
 /* Answer prompts until a position destination prompt is on screen (or the
- * bound is hit). Returns the number of prompts consumed, which is the
- * non-vacuity control for everything downstream. */
+ * bound is hit). Returns the number of prompts involved, INCLUDING the
+ * position prompt itself -- a position prompt that is already on screen when
+ * the window opens is the normal case for a live-start ability whose first
+ * action is the position change, so it must count as reached, not as zero. */
 static int reach_position_prompt(TestGame *tg, int max_rounds)
 {
     int seen = 0;
@@ -365,7 +394,7 @@ static int reach_position_prompt(TestGame *tg, int max_rounds)
         if (!rb_has_pending_choice(&tg->state)) break;
         const RbChoice *ch = rb_get_pending_choice(&tg->state);
         if (ch && ch->kind == RB_CHOICE_SELECT_TARGET &&
-            strstr(ch->target, "position")) break;
+            strstr(ch->target, "position")) { seen++; break; }
         seen++;
         rb_resume_with_choice(&tg->state, 0);
     }
@@ -668,17 +697,23 @@ static void A_formation_change_still_offers_all_positions(void)
     CHECK(!rb_has_pending_choice(&tg.state),
           "the formation change resolves with no prompt parked");
     /* PAIRED POSITIVE on the same board shape: a DIFFERENT chosen area must
-     * move the member. Without this, "the formation change resolves" and "the
-     * formation change did nothing" are indistinguishable. */
+     * move a member. Rust answers the first prompt with select_option(1) and
+     * asserts the following prompt count / claimed-zone reduction
+     * (position_change_multi_test.rs:42-57); the plan's first entry is the
+     * LeftSide member, so option 1 moves IT to Center. */
     static TestGame tp;
     int chii2, a2, b2;
     setup_three_members(&tp, &chii2, &a2, &b2);
     if (chii2 < 0) return;
     test_play_to_stage(&tp, chii2, AREA_RIGHT);
-    drain_areas(&tp, AREA_LEFT, 16);
-    CHECK_EQ(tp.state.p[0].stage[AREA_LEFT], chii2,
-             "PAIRED POSITIVE: the same board with a different chosen area DOES "
-             "move the debuting member there");
+    {
+        const int seq[1] = { 1 };
+        drain_indices(&tp, seq, 1, 16);
+    }
+    CHECK_EQ(tp.state.p[0].stage[AREA_CENTER], a2,
+             "PAIRED POSITIVE: the first plan entry (LeftSide member) moved to the Center it chose");
+    CHECK(moved_this_turn(&tp, a2),
+          "PAIRED POSITIVE: and the batch recorded the move");
 }
 
 /* Rust: optional_pc_excludes_self_but_can_skip.
@@ -703,18 +738,22 @@ static void A_optional_pc_excludes_self_but_can_skip(void)
     fire_live_start(&tg, 0);
 
     int prompts = drain_with(&tg, -1, 24);   /* decline every prompt */
-    CHECK(prompts > 0, "A9: the ライブ開始時 window produced at least one prompt");
+    /* Rust's twin (position_change_non_optional_test.rs:591-661) expects ZERO
+       offered destinations here: compute_valid_position_destinations returns
+       an EMPTY list when no other group member is on stage, and
+       position.rs:267-272 returns Ok(()) WITHOUT raising a choice. So "at
+       least one prompt" is the opposite of the oracle -- the old CHECK demanded
+       a prompt the GAP text below already said cannot exist. */
+    CHECK_EQ(prompts, 0, "A9: zero legal destinations raises no prompt");
     CHECK(!rb_has_pending_choice(&tg.state),
           "A9: the optional position change completes with no prompt parked");
     CHECK_EQ(tg.state.p[0].stage[AREA_RIGHT], himeno,
              "安養寺姫芽 stays at RightSide when no group destination exists");
     CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], filler,
              "the non-group filler is not disturbed");
-    EXPECTED_GAP("Rust asserts allow_skip is true on the position prompt and that "
-                 "zero positions are offered. allow_skip is on the flat RbChoice "
-                 "(ch->allow_skip) and IS readable, but with zero legal "
-                 "destinations the engine never raises the prompt at all, so the "
-                 "assertion has no prompt to attach to.");
+    EXPECTED_GAP("allow_skip=true on the position prompt has no prompt to attach to "
+                 "when zero positions are legal; Rust asserts the empty option list "
+                 "only when a choice was found (position.rs:267-272).");
 }
 
 /* ── ########################################################################
@@ -733,7 +772,16 @@ static int ruby_debut_pick(TestGame *tg, int ruby, int play_area, int pick_area)
     while (rb_has_pending_choice(&tg->state) && guard++ < 24) {
         const RbChoice *ch = rb_get_pending_choice(&tg->state);
         int idx = pick_area;
-        if (ch && ch->kind != RB_CHOICE_SELECT_TARGET) idx = 0;
+        if (ch && ch->kind == RB_CHOICE_SELECT_TARGET) {
+            /* The answer indexes the offered list (Rust ctx.mfi, see
+               drain_areas); translate the wanted area. */
+            if (ch->n_filtered_indices > 0) {
+                int mapped = -1;
+                for (int k = 0; k < ch->n_filtered_indices; k++)
+                    if (ch->filtered_indices[k] == pick_area) { mapped = k; break; }
+                if (mapped >= 0) idx = mapped;
+            }
+        } else idx = 0;
         rb_resume_with_choice(&tg->state, idx);
     }
     return guard;
@@ -1027,13 +1075,17 @@ static void C_position_change_three_members_all_move(void)
               "C1: every area still holds a member after the formation change");
     }
     /* The load-bearing assertion. Rust drives three choices and checks the whole
-     * stage is rearranged; the C engine collapses the batch, so the claim is
-     * reduced to "the member that was chosen actually ended up in the chosen
-     * area". Without this, a board where NOTHING moves satisfies every other
-     * assertion in this test. */
-    CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], chii,
-             "C1: the debuting member really reached the chosen Center "
-             "(a no-op engine would leave it at RightSide)");
+     * stage is rearranged (position_change_multi_test.rs:59-63: no slot empty);
+     * the plan outcome for this drain sequence is deterministic and pins that
+     * the batch really permuted: entry 1 (a, Left) chose Center, entry 2 (b,
+     * Center) chose Right, entry 3 (chii, Right) collided and fell back to the
+     * first free slot, Left (position.rs:867-915, passes 1/2/3). */
+    CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], a,
+             "C1: the first plan entry reached Center");
+    CHECK_EQ(tg.state.p[0].stage[AREA_RIGHT], b,
+             "C1: the second plan entry reached RightSide");
+    CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], chii,
+             "C1: the colliding last entry fell back to LeftSide");
 }
 
 /* Rust: position_change_no_other_members.
@@ -1074,12 +1126,16 @@ static void C_position_change_with_swap(void)
     int prompts = drain_areas(&tg, AREA_RIGHT, 24);
     CHECK(prompts > 0, "C3: the formation change produced a prompt");
     CHECK(!rb_has_pending_choice(&tg.state), "C3: the change resolves");
-    CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], chii,
-             "C3: the debuting member occupies the chosen Center");
+    /* Rust's twin asserts only that no slot is empty after the three picks
+     * (position_change_multi_test.rs:307-311); the exact plan outcome for this
+     * drain sequence is [chii, b, a] -- a->Right, b collides and keeps Center,
+     * chii collides and falls back to Left (position.rs:867-915). */
+    CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], b,
+             "C3: the second plan entry kept the Center it could not leave twice");
     CHECK_EQ(tg.state.p[0].stage[AREA_RIGHT], a,
-             "C3: the displaced LeftSide member took the vacated RightSide");
-    CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], b,
-             "C3: the former Center member is still on the LeftSide");
+             "C3: the first plan entry took RightSide");
+    CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], chii,
+             "C3: the colliding last entry fell back to LeftSide");
 }
 
 /* Rust: position_change_tracks_card_movement. */
@@ -1175,8 +1231,14 @@ static void C_position_change_filters_by_group_names(void)
     drain_areas(&tg, AREA_CENTER, 16);
     CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], himeno,
              "姫芽 moved into the みらくらぱーく！ member's area (Center)");
-    CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], member_same,
-             "the group member was displaced to LeftSide");
+    /* Rule 11.10 / position.rs:1050-1057: the change is a SWAP, so the group
+       member takes the area 姫芽 vacated (RightSide), not LeftSide. Rust's twin
+       (position_change_multi_test.rs:426-437) asserts only the offered set; the
+       post-state follows the swap. */
+    CHECK_EQ(tg.state.p[0].stage[AREA_RIGHT], member_same,
+             "the group member was displaced to 姫芽's vacated RightSide");
+    CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], member_other,
+             "the non-group LeftSide member is untouched");
 }
 
 /* ── ########################################################################
@@ -1191,25 +1253,33 @@ static void D_all_three_move_counts(void)
     setup_three_members(&tg, &chii, &a, &b);
     if (chii < 0) return;
     CHECK_EQ(test_play_to_stage(&tg, chii, AREA_RIGHT), 1, "慈 debuts to RightSide");
-    int before = 0;
-    for (int i = 0; i < RB_MAX_CARD_IDS; i++) before += tg.state.moved_this_turn[i];
-    drain_areas(&tg, AREA_CENTER, 24);
-    int after = 0;
-    for (int i = 0; i < RB_MAX_CARD_IDS; i++) after += tg.state.moved_this_turn[i];
+    int before = tg.state.n_position_change_events;
+    /* Rust formation_change_test.rs:43-47 answers option 1, then 2, then 0. */
+    {
+        const int seq[3] = { 1, 2, 0 };
+        drain_indices(&tg, seq, 3, 24);
+    }
+    int after = tg.state.n_position_change_events;
+    /* Rust counts `cards_moved_this_turn` as a Vec (one push per move, a card
+       can appear twice); the C stores a per-card bitmask, so the faithful
+       count of MOVES is the position-change event list, one entry per moved
+       member (position.rs:938-947). */
     CHECK_EQ(after - before, 3,
              "three swaps record one movement each (Rust: 3)");
     CHECK(!rb_has_pending_choice(&tg.state), "D1: the formation change resolves");
 }
 
 /* Rust: stay_in_place_no_new_move.
- * Answering each member with the area it already occupies records NO movement.
- * Rust pins 2 (not 0) with a comment naming the select_indices path as the
- * culprit; the honest C claim is the rule itself: staying put is not a move.
+ * Rust answers option 0, then 1, then [2] (formation_change_test.rs:66-76) and
+ * pins exactly ONE new recorded movement: the first two answers land on the
+ * members' own areas (no move), the third goes through the raw-index fallback
+ * and records one. The C used to answer the raw area for every prompt, which is
+ * a DIFFERENT answer sequence.
  *
  * This test would pass VACUOUSLY on a board where the formation change does
  * nothing at all, which is exactly the failure mode being hunted. So it carries
  * a paired positive on the same board shape: a second game where the members
- * are chosen to move, which must record a movement. If the positive is also 0,
+ * are chosen to move, which must record movements. If the positive is also 0,
  * the negative below is meaningless and says so. */
 static void D_stay_in_place_no_new_move(void)
 {
@@ -1218,43 +1288,53 @@ static void D_stay_in_place_no_new_move(void)
     setup_three_members(&tg, &chii, &a, &b);
     if (chii < 0) return;
     CHECK_EQ(test_play_to_stage(&tg, chii, AREA_RIGHT), 1, "慈 debuts to RightSide");
-    int prompts = drain_areas(&tg, AREA_LEFT, 24);
-    CHECK(prompts > 0, "D2: the formation change produced a prompt");
-    /* rb_resume_position_change returns early when src == dst, so choosing each
-     * member's own area must leave the board exactly as it was. */
+    int before = tg.state.n_position_change_events;
+    /* Rust's exact answer sequence: 0, 1, [2]. */
+    {
+        const int seq[3] = { 0, 1, 2 };
+        int prompts = drain_indices(&tg, seq, 3, 24);
+        CHECK(prompts > 0, "D2: the formation change produced a prompt");
+    }
+    int after = tg.state.n_position_change_events;
+    /* One event per real move (position.rs:938-947); the third answer collides
+       and is placed by the last-resort pass, which records nothing. */
+    CHECK_EQ(after - before, 1,
+             "D2: exactly one new movement is recorded (Rust pins 1: the third "
+             "answer takes the raw-index fallback)");
+    /* Plan outcome for 0,1,2: a stays Left; b is assigned Right; chii collides
+     * with Right and falls back to Center (position.rs:867-915). */
     CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], a,
              "D2: the LeftSide member did not move");
-    CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], b,
-             "D2: the Center member did not move");
-    CHECK_EQ(tg.state.p[0].stage[AREA_RIGHT], chii,
-             "D2: the RightSide member did not move");
+    CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], chii,
+             "D2: the colliding third entry fell back to Center");
+    CHECK_EQ(tg.state.p[0].stage[AREA_RIGHT], b,
+             "D2: the second entry took RightSide");
     CHECK(!moved_this_turn(&tg, a), "D2: staying in place records no movement (a)");
-    CHECK(!moved_this_turn(&tg, b), "D2: staying in place records no movement (b)");
-    CHECK(!moved_this_turn(&tg, chii),
-          "D2: staying in place records no movement (chii)");
+    CHECK(moved_this_turn(&tg, b), "D2: the member that really moved is recorded (b)");
+    /* chii was already recorded as moved by her own debut placement, so no
+       per-card negative is meaningful for her here; the event delta above is
+       the faithful count. */
 
-    /* PAIRED POSITIVE, same board shape, members chosen to move. This is what
-     * makes the three negatives above non-vacuous. */
+    /* PAIRED POSITIVE, same board shape, members chosen to move
+     * (formation_change_test.rs:43-47: 1, 2, 0 -- a bijection, three moves). */
     static TestGame tp;
     int chii2, a2, b2;
     setup_three_members(&tp, &chii2, &a2, &b2);
     if (chii2 < 0) return;
     test_play_to_stage(&tp, chii2, AREA_RIGHT);
-    drain_areas(&tp, AREA_RIGHT, 24);
+    {
+        const int seq[3] = { 1, 2, 0 };
+        drain_indices(&tp, seq, 3, 24);
+    }
     int any_moved = 0;
     for (int i = 0; i < RB_STAGE_SIZE; i++) {
         int cid = tp.state.p[0].stage[i];
         if (cid >= 0 && moved_this_turn(&tp, cid)) any_moved++;
     }
-    CHECK_EQ(any_moved, 1,
-             "D2 PAIRED POSITIVE: on the SAME board shape, choosing a DIFFERENT "
-             "area records exactly one movement -- without this the three "
-             "negatives above would pass on an engine that never moves anything");
-
-    EXPECTED_GAP("Rust pins 2 rather than 0 for this path, explicitly as a "
-                 "\"the day that is fixed, this test is the thing that says so\" "
-                 "marker. The C assertion states the RULE (0 moves when everyone "
-                 "stays), which is the faithful claim.");
+    CHECK_EQ(any_moved, 3,
+             "D2 PAIRED POSITIVE: on the SAME board shape, a bijective answer "
+             "sequence records three movements -- without this the negatives "
+             "above would pass on an engine that never moves anything");
 }
 
 /* Rust: one_moves_two_stay. */
@@ -1343,10 +1423,14 @@ static void E_group_gated_debut_non_group_member_no_formation(void)
     test_play_to_stage(&tg, kanan, AREA_RIGHT);
 
     int prompts = drain_with(&tg, -1, 24);
-    /* CONTROL: the 登場 window was entered at all, so a 0 blade is attributable
-     * to the GROUP GATE and not to a board on which nothing ever prompted. */
-    CHECK(prompts > 0,
-          "E2 CONTROL: the 登場 window was entered (at least one prompt appeared)");
+    /* CONTROL: the 登場 window is genuinely SHUT for this board. Rust's twin
+     * (group_only_debut_formation_move_subunit_gain_blades_test.rs:149-180)
+     * drains whatever appears and asserts only that no blade is granted: with a
+     * non-Aqours/SaintSnow member on stage the group condition is false, so the
+     * formation effect never fires. The old "at least one prompt" control
+     * demanded the opposite of the oracle. */
+    CHECK_EQ(prompts, 0,
+             "E2 CONTROL: a non-group member gates the effect off (no prompt)");
     /* GROUP-GATE CONTROL: the outsider really is a non-Aqours/SaintSnow print,
      * so the gate has something to reject. */
     Card oc;
@@ -1492,8 +1576,10 @@ static void F_step5_each_time_area_move(void)
      * reason to fire and the draw count below proves nothing. */
     CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], mover,
              "PRECONDITION: the mover swapped into Center, displacing 夏美");
-    CHECK_EQ(stage_of(&tg, 0, natsumi), AREA_RIGHT,
-             "PRECONDITION: 夏美 was displaced to RightSide");
+    CHECK_EQ(stage_of(&tg, 0, natsumi), AREA_LEFT,
+             "PRECONDITION: 夏美 was displaced to the vacated LeftSide (a position "
+             "change SWAPS: core/zones.rs position_change; Rust's step5 twin asserts "
+             "only the draw, area_move_triggered_auto_ability_stress_test.rs:249-269)");
     CHECK_EQ(tg.state.p[0].hand.n - hand_before, 1,
              "鬼塚夏美's each_time:area_move draws 1 when she is swapped "
              "(got %d)", tg.state.p[0].hand.n - hand_before);
@@ -1544,7 +1630,11 @@ static int himeno_constant_heart(TestGame *tg, int opp_cost_mod, int own_cost_mo
                                  int opp_area)
 {
     int himeno = card(tg, HIMENO14);
-    int opp = mid(tg, opp_cost_mod != 0 || own_cost_mod != 0 ? GROUP_SD15 : FILLER);
+    /* himeno_debut_opponent_member_moved_to_own_front_area_test.rs:154-159
+       stages PL!HS-sd1-006-SD (cost 15) in the front area for the BASE case;
+       the old helper substituted a 4-cost filler whenever no cost modifier was
+       passed, so the base comparison could never be true. */
+    int opp = mid(tg, GROUP_SD15);
     if (himeno < 0 || opp < 0) return -1;
     tg->state.p[0].stage[AREA_CENTER] = himeno;
     if (opp_area >= 0) tg->state.p[1].stage[opp_area] = opp;
@@ -1567,16 +1657,16 @@ static void G_himeno_front_constant_evaluates(void)
     if (got < 0) { CHECK(0, "G1: 姫芽's constant fixture resolves"); return; }
 
     /* POSITIVE CONTROL, so the 0 below is attributable to the CONDITION and not
-     * to a recalc that never ran or to the modifier plumbing being dead: seed
-     * heart01 by hand, recalc, and require it to SURVIVE. If the seeded value is
-     * also cleared, then every "no heart" result in this section would be
-     * vacuous and the whole premise of the test would be broken. */
+     * to a recalc that never ran or to the modifier plumbing being dead: seed a
+     * DIFFERENT heart colour (heart03 -> slot 3) by hand, recalc, and require it
+     * to SURVIVE. A different colour is used because ab#1 grants heart01 itself
+     * -- seeding heart01 would be indistinguishable from the constant. */
     rb_mods_add_heart((RbMods *)&tg.state.mods,
-                      tg.state.p[0].stage[AREA_CENTER], H01, 1);
+                      tg.state.p[0].stage[AREA_CENTER], 3, 1);
     test_recalc(&tg);
     int himeno_id = tg.state.p[0].stage[AREA_CENTER];
-    CHECK_EQ(rb_mods_get_heart((RbMods *)&tg.state.mods, himeno_id, H01), 1,
-             "G1 CONTROL: a hand-seeded heart01 survives test_recalc, so the "
+    CHECK_EQ(rb_mods_get_heart((RbMods *)&tg.state.mods, himeno_id, 3), 1,
+             "G1 CONTROL: a hand-seeded heart03 survives test_recalc, so the "
              "zero below is the CONSTANT's own verdict and not a dead pipeline");
 
     /* ROOT-CAUSE PROBE, reported rather than hidden: the condition the engine
@@ -1766,9 +1856,14 @@ static void H_wien_both_centers_occupied_both_choose(void)
     int seat = tg.state.queue.pending.actor;
     fprintf(stdout, "      [H2] first choice seat=%d target=\"%s\"\n",
             seat, tg.state.queue.pending.target);
-    /* Answer index 0 = the LeftSide area for the opponent, then again for self. */
-    int prompts = drain_areas(&tg, AREA_LEFT, 24);
-    CHECK(prompts > 0, "H2: at least one destination choice was answered");
+    /* Answer index 0 = the LeftSide area for the opponent, then 1 = RightSide
+     * for self: Rust wien_bp5_test.rs:101/132 does exactly that (the self list
+     * is [left,right] because the source is Center). */
+    {
+        const int seq[2] = { 0, 1 };
+        int prompts = drain_indices(&tg, seq, 2, 24);
+        CHECK(prompts > 0, "H2: at least one destination choice was answered");
+    }
     CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], wien,
              "wien stays at LeftSide throughout the rotation");
     CHECK_EQ(tg.state.p[1].stage[AREA_LEFT], p2_center,

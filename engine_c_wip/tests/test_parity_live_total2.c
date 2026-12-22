@@ -446,9 +446,10 @@ static int advance_to(TestGame *tg, int target)
     size_t tn = 0;
     for (int i = 0; i < 16; i++) {
         if (test_advance_to_phase_strict(tg, target)) return 1;
-        tn += (size_t)snprintf(trace + tn, sizeof trace - tn, "%s%s(p=%d)",
+        tn += (size_t)snprintf(trace + tn, sizeof trace - tn, "%s%s(p=%d:%s)",
                                i ? ">" : "", test_phase_name_now(tg),
-                               test_has_pending_choice(tg));
+                               test_has_pending_choice(tg),
+                               test_has_pending_choice(tg) ? test_pending_choice_type(tg) : "-");
         if (!test_has_pending_choice(tg)) {
             fprintf(stderr, "DBG advance_to: gave up with no prompt standing; trace %s\n",
                     trace);

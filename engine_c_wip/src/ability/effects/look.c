@@ -17,6 +17,11 @@ typedef struct {
     int from_deck;
     int owner;
     char origin[32];
+    /* Cards already taken from THIS look window across answers. Rust keeps
+       the same running count in AbilityResolver.carried.looked_at_taken
+       (move/handlers.rs:971) and uses it -- not the last answer's length --
+       for the max-select and re-prompt arithmetic (:1086-1168). */
+    int taken;
 } LookPool;
 
 static LookPool g_look[2];
@@ -26,6 +31,7 @@ static void look_pool_reset(LookPool *pool, int owner, const char *origin)
     pool->n = 0;
     pool->from_deck = 0;
     pool->owner = owner;
+    pool->taken = 0;
     snprintf(pool->origin, sizeof(pool->origin), "%s",
              origin && *origin ? origin : "deck_top");
 }
@@ -44,10 +50,50 @@ void rb_look_clear(int pl)
     look_pool_reset(&g_look[pl], pl, "deck_top");
 }
 
+/* or_card_types gate state (look.rs::handle_or_card_types). File scope because
+   the gate is EMITTED by draw.c's select executor and ANSWERED in choice.c;
+   reset per LOOK so a previous ability's answer cannot disable the next gate. */
+static int  g_look_or_gate_issued;      /* 1 between the gate and its answer */
+static char g_look_or_answer[32];       /* resolved type, e.g. "member_card"  */
+
+/* Provenance for the LookAndSelect `reveal=true` answer (rb_look_resume_indices
+ * pushes the picked id into revealed_cards so a following cost_from_revealed
+ * step can read it, while the card itself sits physically in hand). Rust tracks
+ * this with revealed_card_meta's RevealType; the C has no meta array, so this
+ * ledger carries just enough to let a later source="revealed_cards" move
+ * remove the stale hand copy instead of duplicating it (soak seed 1353449473
+ * decks=1/1 first=0 step=222 card 3088 in p2.hand AND p2.discard[8]).
+ * Consumed once per taken id; cleared with the look subsystem on game reset. */
+static int g_look_reveal_ids[RB_MAX_ZONE];
+static int g_n_look_reveal_ids;
+
+void rb_look_note_reveal_taken(int cid)
+{
+    if (cid < 0 || g_n_look_reveal_ids >= RB_MAX_ZONE) return;
+    for (int i = 0; i < g_n_look_reveal_ids; i++)
+        if (g_look_reveal_ids[i] == cid) return;
+    g_look_reveal_ids[g_n_look_reveal_ids++] = cid;
+}
+
+int rb_look_consume_reveal_taken(int cid)
+{
+    for (int i = 0; i < g_n_look_reveal_ids; i++) {
+        if (g_look_reveal_ids[i] != cid) continue;
+        for (int j = i; j + 1 < g_n_look_reveal_ids; j++)
+            g_look_reveal_ids[j] = g_look_reveal_ids[j + 1];
+        g_n_look_reveal_ids--;
+        return 1;
+    }
+    return 0;
+}
+
 void rb_look_reset_all(void)
 {
     rb_look_clear(0);
     rb_look_clear(1);
+    g_look_or_gate_issued = 0;
+    g_look_or_answer[0] = 0;
+    g_n_look_reveal_ids = 0;
 }
 
 int rb_look_from_deck(int pl)
@@ -248,8 +294,15 @@ static void look_push_select_log(const GameState *g, int count)
    keeps the issued-gate marker and the resolved answer in this file; the answer
    itself arrives as `queue.choice_result`, which choice.c sets from the picked
    index before dispatching (choice.c:3992). */
-static int  g_look_or_gate_issued;      /* 1 between the gate and its answer */
-static char g_look_or_answer[32];       /* resolved type, e.g. "member_card"  */
+/* look.rs::handle_or_card_types answer path: record the chosen type. */
+void rb_look_record_or_answer(const char *t) {
+    if (!t || !*t) return;
+    snprintf(g_look_or_answer, sizeof g_look_or_answer, "%s", t);
+    g_look_or_gate_issued = 0;
+}
+const char *rb_look_or_answer(void) {
+    return g_look_or_answer[0] ? g_look_or_answer : NULL;
+}
 
 /* Split the comma-separated `or_card_types` extra (defined after
    look_split_list). */
@@ -285,6 +338,32 @@ static int look_select_matches(GameState *g, const AbilityEffect *select, int ci
    tests/test_alias_ownership.c, so the attempt is not repeated from scratch. */
 static AbilityEffect *g_look_pending_select;
 static AbilityEffect *g_look_reprompt_followup;
+/* select_action facts CAPTURED when the looked-at prompt is offered.
+
+   The parked select node is an ALIAS into a tree the answer path may outlive
+   (see the ownership note above), so re-reading its extras at answer time is
+   not reliable: measured on PL!S-pb1-008-P＋ the key "discard_remaining" read
+   back as "discard_remainin\xd0" on the all-but-one-declined answer, and the
+   unkept remainder went back to the deck instead of the waitroom (rust twin
+   engine/tests/test_modules/effects/choice/target_player/
+   chosen_player_look_two_reorder_discard_test.rs expects the waitroom to keep
+   it). Rust's handle_select_cards_looked_at reads `select_action` from the
+   resolver's OWNED executing context for the whole resolution
+   (handlers.rs:817-835), so the C captures the same two values at OFFER time,
+   while the node is still intact. Tri-state -1 = absent, matching Rust's
+   Option<bool>. */
+static int g_look_select_discard[2] = { -1, -1 };
+static char g_look_select_remainder[2][32];
+static void look_capture_select_facts(int owner, const AbilityEffect *sel)
+{
+    if (owner < 0 || owner >= 2) return;
+    const char *dr = look_extra(sel, "discard_remaining");
+    g_look_select_discard[owner] =
+        dr ? (!strcmp(dr, "true") || !strcmp(dr, "1")) : -1;
+    const char *rd = look_extra(sel, "remainder_destination");
+    snprintf(g_look_select_remainder[owner],
+             sizeof g_look_select_remainder[owner], "%s", rd ? rd : "");
+}
 /* Set only by the looked-at SELECT offers. rb_effect_select / _select_cards
    also drive rb_look_resume_indices (with a hand pool), and must not be able to
    inherit a looked-at select's re-prompt state. */
@@ -438,9 +517,7 @@ static int look_reveal_candidate_ok(const AbilityEffect *effect, int cid, const 
 static void look_record_revealed(GameState *g, const int *cards, int n)
 {
     if (!g) return;
-    for (int i = 0; i < n; i++)
-        if (g->n_revealed < RB_MAX_REVEALED_CARDS)
-            g->revealed_cards[g->n_revealed++] = cards[i];
+    for (int i = 0; i < n; i++) rb_revealed_push(g, cards[i], RB_REVEAL_ABILITY);
 }
 
 static int look_at_fetch(GameState *g, int actor, AbilityEffect *effect)
@@ -518,6 +595,68 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
     const char *ctype=NULL;
     for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"card_type")) ctype=e->extra_v[i];
     int cnt=e->count>=0?e->count:1;
+    /* Rust execute_select (look.rs:761-798) with source="revealed_cards":
+       the candidate pool is gs.revealed_cards, narrowed by the effect's
+       filter, and the prompt keeps zone "revealed_cards". Its answer runs
+       handle_revealed_cards_selection (select_card.rs:877-959), which
+       physically transfers the pick (move_from_revealed -> take from any
+       zone + destination) and REMOVES it from revealed_cards. The C fell
+       through to the looked_at pool the preceding deck reveal had filled
+       (g_look), so the answer ran the looked_at finalize instead: it put the
+       card into hand without purging revealed_cards, and the ability's own
+       following move_cards source=revealed_cards all=true then took the same
+       card again and placed it in discard (soak seed 1353449473 decks=1/0
+       first=0 step=626, card 3011 in p1.hand and p1.discard[12]). */
+    if (e->source && !strcmp(e->source, "revealed_cards")) {
+        int matching[RB_MAX_ZONE];
+        int n_matching = 0;
+        for (int i = 0; i < g->n_revealed && n_matching < RB_MAX_ZONE; i++)
+            if (look_select_matches(g, e, g->revealed_cards[i]))
+                matching[n_matching++] = i;
+        if (n_matching == 0) return;
+        int any_number = look_bool(e, "any_number");
+        if (any_number) cnt = n_matching;
+        else if (cnt > n_matching) cnt = n_matching;
+        if (cnt <= 0) return;
+        rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "revealed_cards", ctype, cnt,
+                       (e->is_optional || look_bool(e, "max")) ? 1 : 0, NULL);
+        rb_queue_pause_for_choice(g, &g->queue.pending);
+        g->queue.pending.n_filtered_indices = n_matching;
+        for (int i = 0; i < n_matching; i++)
+            g->queue.pending.filtered_indices[i] = matching[i];
+        g->queue.pending.filter_group[0] = 0;
+        g->queue.pending.filter_heart = -1;
+        const char *grp = look_extra(e, "group_names");
+        if (grp) snprintf(g->queue.pending.filter_group,
+                          sizeof(g->queue.pending.filter_group), "%s", grp);
+        strncpy(g->queue.resume_filter_group, g->queue.pending.filter_group,
+                sizeof(g->queue.resume_filter_group) - 1);
+        g->queue.resume_filter_heart = g->queue.pending.filter_heart;
+        { extern int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
+          rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2"); }
+        /* mode 0: the generic SelectCard dispatch in rb_resume_with_choice_indices_impl
+           reaches rb_resolver_handle_select_card's zone=="revealed_cards" arm
+           (choice.c:2899), which calls handle_revealed_cards_selection. Mode 2
+           is the looked_at finalize and would route the answer through
+           rb_look_resume_indices instead (no physical move, no revealed_cards
+           removal). */
+        g->queue.resume_mode = 0; g->queue.resume_eff = e; g->queue.resume_is_select = 1;
+        /* The answer handler reads the destination from resume_eff first and
+           resume_move_destination second (choice.c:3787-3797); resume_eff is
+           already cleared by the time it runs, so park the select action's
+           destination (JSON "hand") in the persistent slot. Without it the
+           handler fell back to "waitroom" (parity_cost_and_effect O2: the
+           recovered μ's card never reached the hand). */
+        if (e->destination && e->destination[0])
+            strncpy(g->queue.resume_move_destination, e->destination,
+                    sizeof(g->queue.resume_move_destination) - 1);
+        else
+            g->queue.resume_move_destination[0] = '\0';
+        g_look_pool_select_offered = 0;
+        g->queue.resume_actor = actor;
+        g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
+        return;
+    }
     /* Heart-color selection (C-port prompt shape: "pick a heart colour", not a
        card pick). Rust's execute_select_cards has no such branch, so the
        looked_at matching / clamping below deliberately does not apply here. */
@@ -562,6 +701,12 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         strncpy(g->queue.resume_filter_group, g->queue.pending.filter_group,
                 sizeof(g->queue.resume_filter_group)-1);
         g->queue.resume_filter_heart = g->queue.pending.filter_heart;
+        /* Rust's execute_effect always runs attached to a queue entry
+           (queue.rs:311-409); the skip-chain test reaches this park with
+           n_entries == 0, and then the resumed entry cannot be marked
+           effect_started (choice/mod.rs:133-136). */
+        { extern int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
+          rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2"); }
         g->queue.resume_mode = 2; g->queue.resume_eff = e; g->queue.resume_is_select = 1;
         look_park_select(e);
         g_look_pool_select_offered = 0;
@@ -651,7 +796,16 @@ static void look_remove_origin_card(RbPlayer *player, const char *origin, int ci
 {
     if (!player || !origin) return;
     RbBag *bag = NULL;
-    if (!strcmp(origin, "hand")) bag = &player->hand;
+    /* A deck reveal (rb_effect_reveal) PEEKS the top N deck cards into the
+       looked pool WITHOUT draining the deck (pool->from_deck == 0). When a
+       look_resume_indices take or remainder flush pulls one of those cards
+       out, its deck copy must be removed or it is duplicated (measured:
+       seed 1353449473 decks=1/1 first=1 step=819, card 3096 in p2.hand and
+       p2.deck[0]). look_at_fetch pools set from_deck=1 and already drained
+       the deck, so they skip origin removal entirely. */
+    if (!strcmp(origin, "deck") || !strcmp(origin, "deck_top") ||
+        !strcmp(origin, "deck_bottom")) bag = &player->deck;
+    else if (!strcmp(origin, "hand")) bag = &player->hand;
     else if (!strcmp(origin, "discard") || !strcmp(origin, "waitroom")) bag = &player->discard;
     else if (!strcmp(origin, "live_card_zone") || !strcmp(origin, "live")) bag = &player->live;
     else if (!strcmp(origin, "success_live_zone") || !strcmp(origin, "success")) bag = &player->success;
@@ -674,6 +828,13 @@ static void look_remove_origin_card(RbPlayer *player, const char *origin, int ci
 
 static void look_append_cards(RbBag *bag, const int *cards, int n)
 {
+    if (getenv("RB_TRACE_CARD")) {
+        int want = atoi(getenv("RB_TRACE_CARD"));
+        for (int i = 0; i < n; i++)
+            if (cards[i] == want)
+                fprintf(stderr, "[TRACE_CARD] look_append cid=%d bag_n=%d\n",
+                        cards[i], bag ? bag->n : -1);
+    }
     if (!bag) return;
     for (int i = 0; i < n && bag->n < RB_MAX_ZONE; i++) bag->cards[bag->n++] = cards[i];
 }
@@ -739,6 +900,9 @@ static void look_emit_pool_choice(GameState *g, int owner, const AbilityEffect *
                                   const int *filtered, int n_filtered,
                                   int offer, int allow_skip)
 {
+    /* NO re-capture here: a re-prompt of the SAME select action must not
+       overwrite the facts captured at the initial offer with a later read of
+       the (possibly stale) parked node. */
     const char *card_type = look_filter_card_type(sel);
     rb_emit_choice(g, owner, RB_CHOICE_SELECT_CARD, "looked_at", card_type,
                    offer, allow_skip, NULL);
@@ -784,6 +948,18 @@ static void look_emit_pool_choice(GameState *g, int owner, const AbilityEffect *
    per_group_count allows, the WHOLE answer is rejected and the pool is
    untouched. The C port had no per_group_count at all, so a same-series pair
    both reached the hand. */
+/* move/mod.rs:3070-3090: an over-pick answer is rejected AS A WHOLE, the pool is
+   untouched, and the Rust caller of resume_with_choice sees Err (the ability
+   terminates). rb_look_resume_indices is a void entry point, so the rejection is
+   reported to the resume dispatcher through this one-shot flag. */
+static int g_look_answer_rejected;
+int rb_look_take_answer_rejected(void)
+{
+    int r = g_look_answer_rejected;
+    g_look_answer_rejected = 0;
+    return r;
+}
+
 static int look_per_group_ok(const int *selected, int n_selected, int max_per_group)
 {
     if (max_per_group <= 0 || n_selected <= 1) return 1;
@@ -810,11 +986,161 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                             int discard_remaining, int is_select)
 {
     if (!g || owner < 0 || owner >= 2) return;
+    /* The select-action facts captured at OFFER time (see
+       g_look_select_discard). Only for a looked-at pool offer -- a plain
+       select over a hand/stage zone must not inherit them. */
+    if (g_look_pool_select_offered) {
+        if (discard_remaining < 0) discard_remaining = g_look_select_discard[owner];
+        if ((!remainder_destination || !*remainder_destination) &&
+            g_look_select_remainder[owner][0])
+            remainder_destination = g_look_select_remainder[owner];
+    }
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[LOOK_FACTS] owner=%d offered=%d dr=%d rem='%s' n_idx=%d\n",
+                owner, g_look_pool_select_offered, discard_remaining,
+                remainder_destination ? remainder_destination : "-", n_indices);
+
     LookPool *pool = &g_look[owner];
     RbPlayer *player = &g->p[owner];
+    if (pool->n == 0 && is_select) {
+        /* No look pool: a PLAIN select over a real zone. Rust's
+           handle_select_card appends the picked ids to selection.cards
+           (choice/select_card.rs), and the next sequential step reads them as
+           selected_cards / those_cards. The C answered nothing here, so the
+           tail moved an EMPTY selection: measured Q118 H1 (opponent's pick
+           never reached the final move) and bp4_004 (the two picked
+           Nijigasaki members never reached the deck top). */
+        int ids[RB_MAX_ZONE];
+        /* Same seat the producer scanned: the prompt's target_player_id when it
+           names one (stamped by rb_effect_select_effect), else the owner. */
+        int seat = owner;
+        if (g->queue.pending.target_player_id[0]) {
+            int t = rb_resolve_target_player(g, g->queue.pending.target_player_id);
+            if (t >= 0) seat = t;
+        }
+        int zn = rb_zone_cards(g, seat, g->queue.pending.zone, ids, RB_MAX_ZONE);
+        fprintf(stderr, "[PLAIN_SEL] zone='%s' zn=%d n_idx=%d sel_before=%d ct='%s' allow_skip=%d\n",
+                g->queue.pending.zone, zn, n_indices, g->n_selected_cards,
+                g->queue.pending.card_type, g->queue.pending.allow_skip);
+        for (int i = 0; i < n_indices; i++) {
+            int index = indices ? indices[i] : -1;
+            if (index < 0 || index >= zn) continue;
+            int cid = ids[index];
+            /* The prompt's own filter applies to the answer (Rust
+               handle_select_card checks it): without this the waitroom card
+               discarded by the COST was recorded as a live-card pick
+               (measured Q214: the recovery leg then ran its pay gate on a
+               non-live selection). */
+            if (g->queue.pending.card_type[0] &&
+                !rb_card_matches_type(cid, g->queue.pending.card_type)) continue;
+            if (g->queue.pending.filter_group[0] &&
+                !rb_card_matches_group_str(cid, g->queue.pending.filter_group)) continue;
+            /* select_card.rs:146-147 (and :477, :555, :890): Rust NEVER
+               records a duplicate --
+                   if !self.selection.cards.contains(&cid) { push(cid); }
+               Appending the opponent's pick of an already-selected card made
+               [a,b,b], which the move's dedupe then folded back to [a,b]. */
+            int dup = 0;
+            for (int k = 0; k < g->n_selected_cards; k++)
+                if (g->selected_cards[k] == cid) { dup = 1; break; }
+            if (!dup && g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
+                g->selected_cards[g->n_selected_cards++] = cid;
+        }
+        /* select_card.rs:1211-1215: a pick shorter than the prompt's count is
+           re-offered for the remainder while candidates are left
+           (`can_reprompt && max_count > taken && remaining > 0`). Without this
+           the tail ran with a HALF selection: 果林's 「ウェイト状態の相手の数まで」
+           select asked for 2, the answer gave 1, and the deck-top move placed
+           one card where Rust places two. */
+        int want = g->queue.pending.count;
+        /* select_card.rs:1213-1215 keys the re-offer on `taken`, the TOTAL
+           selection accumulated across answers (selection.cards.len()), not on
+           this answer's picks: answering the last 2 of 3 when 1 was already
+           taken must NOT re-prompt.
+
+           AND it only re-offers when THIS answer picked something:
+           stage_discard.rs's `may_reprompt` is
+           `ctx.count > 0 && !mapped_indices.is_empty() && selected_so_far < ctx.count`.
+           An EMPTY answer to a skippable prompt is the player finishing, so it
+           must finalize with what it has. Without that half, 百生吟子's
+           「…置いてもよい」 decline re-raised the same selection, and the SECOND
+           answer's tail then ran because the そうした場合 gate had already been
+           consumed by the first (measured D_ginko_decline: the opponent's
+           member was rested after a decline). */
+        if (want > 0 && g->n_selected_cards < want && n_indices > 0) {
+            int rem[RB_MAX_ZONE]; int n_rem = 0;
+            for (int i = 0; i < zn && n_rem < RB_MAX_ZONE; i++) {
+                int cid = ids[i];
+                if (g->queue.pending.card_type[0] &&
+                    !rb_card_matches_type(cid, g->queue.pending.card_type)) continue;
+                if (g->queue.pending.filter_group[0] &&
+                    !rb_card_matches_group_str(cid, g->queue.pending.filter_group)) continue;
+                int dup = 0;
+                for (int k = 0; k < g->n_selected_cards; k++)
+                    if (g->selected_cards[k] == cid) { dup = 1; break; }
+                if (!dup) rem[n_rem++] = i;
+            }
+            if (n_rem > 0) {
+                RbChoice saved = g->queue.pending;
+                rb_emit_choice(g, owner, RB_CHOICE_SELECT_CARD, saved.zone,
+                               saved.card_type[0] ? saved.card_type : NULL,
+                               want - g->n_selected_cards, saved.allow_skip, NULL);
+                RbChoice *np = &g->queue.pending;
+                snprintf(np->description, sizeof np->description, "%s", saved.description);
+                if (saved.filter_group[0])
+                    strncpy(np->filter_group, saved.filter_group, sizeof np->filter_group - 1);
+                np->cost_limit    = saved.cost_limit;
+                np->cost_total    = saved.cost_total;
+                if (saved.cost_limit_op[0])
+                    strncpy(np->cost_limit_op, saved.cost_limit_op, sizeof np->cost_limit_op - 1);
+                if (saved.cost_total_op[0])
+                    strncpy(np->cost_total_op, saved.cost_total_op, sizeof np->cost_total_op - 1);
+                if (saved.target_player_id[0])
+                    strncpy(np->target_player_id, saved.target_player_id,
+                            sizeof np->target_player_id - 1);
+                if (saved.target[0])
+                    strncpy(np->target, saved.target, sizeof np->target - 1);
+                rb_choice_set_route(np, RB_ROUTE_SELECT_CARDS);
+                np->n_filtered_indices = n_rem;
+                for (int i = 0; i < n_rem; i++) np->filtered_indices[i] = rem[i];
+                return;
+            }
+        }
+        return;
+    }
     int selected_flags[MAX_LOOKED] = {0};
     int selected[MAX_LOOKED];
     int n_selected = 0;
+    /* A PLAIN `select` (not `look_and_select`) only RECORDS the pick: Rust's
+       handle_select_card appends the chosen ids to selection.cards, and the
+       destination/remainder placement below is the look_and_select Finalize.
+       The C ran the finalize for both whenever a pool existed, so the four
+       revealed cards were placed once here (selected -> destination, remainder
+       -> discard) and AGAIN by the ability's own move-all over revealed_cards
+       (parity_per_card e_kibiriver_multi_kasumi_select_one: waitroom 7 vs 4;
+       the pool and revealed_cards are parallel copies of the same cards).
+       The select effect is identified through the resume effect: the draw.c
+       producer parks it as resume_eff but does NOT set g_look_pending_select
+       (that pointer is only for the look/look_and_select producers). */
+    const AbilityEffect *plain_sel = g_look_pending_select
+                                         ? g_look_pending_select
+                                         : g->queue.resume_eff;
+    (void)plain_sel;
+    int prompt_is_look_pool = !strcmp(g->queue.pending.zone, "looked_at");
+    if (is_select && !prompt_is_look_pool) {
+        for (int i = 0; i < n_indices; i++) {
+            int index = indices ? indices[i] : -1;
+            if (index < 0 || index >= pool->n) continue;
+            int cid = pool->cards[index];
+            if (!look_card_allowed(g, cid)) continue;
+            if (g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
+                g->selected_cards[g->n_selected_cards++] = cid;
+        }
+        pool->n = 0;
+        look_clear_select();
+        g_look_pool_select_offered = 0;
+        return;
+    }
     for (int i = 0; i < n_indices; i++) {
         int index = indices ? indices[i] : -1;
         if (index < 0 || index >= pool->n || selected_flags[index]) continue;
@@ -825,8 +1151,34 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
     }
     if (is_select && g_look_pool_select_offered && g_look_pending_select) {
         const char *mpg_text = look_extra(g_look_pending_select, "per_group_count");
-        if (mpg_text && *mpg_text && !look_per_group_ok(selected, n_selected, atoi(mpg_text)))
-            n_selected = 0;   /* the whole answer is rejected; the pool survives */
+        if (mpg_text && *mpg_text && !look_per_group_ok(selected, n_selected, atoi(mpg_text))) {
+            /* The whole answer is rejected and NOTHING moves: the pool and every
+               card stay where the look put them, and the ability terminates
+               (Rust's Err unwinds the resolution). The old code only zeroed
+               n_selected and kept going, which dropped the rejected cards out
+               of the pool (they were flagged selected) without placing them. */
+            fprintf(stderr, "[LOOK_PER_GROUP_REJECT] mpg=%s n=%d\n", mpg_text, n_selected);
+            g_look_answer_rejected = 1;
+            look_clear_select();
+            g_look_pool_select_offered = 0;
+            return;
+        }
+    }
+    /* choice/select_card.rs:1177-1183 -- a looked-at select whose select action
+       carries `reveal` first REVEALS the picked cards:
+           if select_action_entry.reveal_any().unwrap_or(false) {
+               self.reveal_selected_looked_at(gs, &valid);
+           }
+       and reveal_selected_looked_at (choice/mod.rs:307-325) pushes each into
+       gs.revealed_cards. Without it the followup's `cost_from_revealed`
+       (change_state.rs:505-512 reads gs.revealed_cards.first()) saw an EMPTY
+       pool and applied no cost bound: LL-bp4-001-R＋ waited every opponent
+       member instead of only those at or below the chosen card's cost. */
+    if (is_select && g->queue.pending.is_reveal) {
+        for (int i = 0; i < n_selected; i++) {
+            rb_revealed_push(g, selected[i], RB_REVEAL_ABILITY);
+            rb_look_note_reveal_taken(selected[i]);
+        }
     }
     int remainder[MAX_LOOKED];
     int n_remainder = 0;
@@ -936,9 +1288,37 @@ look_clear_select();
         look_append_cards(&player->discard, selected, n_selected);
     } else if (!strcmp(destination_zone, "stage")) {
         look_place_stage(player, selected, n_selected);
+    } else if (!strcmp(destination_zone, "under_member")) {
+        /* Rust puts a revealed pick UNDER the host member (the select action's
+           destination under_member; the host is the activating card carried by
+           resume_host). The C had no arm, so LL-bp8-001-R＋'s
+           「メンバーカードを1枚公開し、このメンバーの下に置いてもよい」 put the
+           card into the HAND instead of under the joint card. */
+        int host2 = g->queue.resume_host;
+        int slot = -1;
+        for (int s = 0; s < RB_STAGE_SIZE; s++)
+            if (player->stage[s] == host2) { slot = s; break; }
+        if (slot >= 0) {
+            for (int i = 0; i < n_selected; i++)
+                rb_stage_place_under_card(player, slot, selected[i]);
+        } else {
+            look_append_cards(&player->hand, selected, n_selected);
+        }
     } else {
         look_append_cards(&player->hand, selected, n_selected);
     }
+    /* Do NOT purge revealed_cards here. Rust's handle_select_cards_looked_at
+       (move/handlers.rs:1048-1056) takes the picked cards from looked_at_cards
+       and places them with place_card_in_zone_checked (NOT the batch move_cards
+       or atomic_take_for_transfer), which deliberately leaves revealed_cards
+       intact so a following cost_from_revealed step
+       (change_state.rs:505-512) still reads gs.revealed_cards.first(). Purging
+       here regressed tp_joint_card_live_start's
+       test_bp4_debut_wait_opponent_members_after_selection (all opponent
+       members waited instead of only cost<=2). The stale-snapshot purge that
+       fixes revealed-source duplication belongs on physical-transfer
+       primitives (Rust's purge_revealed_snapshot, abilities/mod.rs:763), not
+       on the looked-at selection finalize. */
 const char *remainder_zone = remainder_destination && *remainder_destination
                                      ? remainder_destination
                                      : (discard_remaining != 0 ? "discard" : "deck_top");
@@ -948,22 +1328,43 @@ const char *remainder_zone = remainder_destination && *remainder_destination
        already at their destination; only the unchosen looked-at cards survive and
        the next prompt offers min(max - taken, remaining). Without this the
        ability ended after a single pick, so 「最大3枚」 could never take 3. */
+    /* move/handlers.rs:971 `cumulative_taken = carried.looked_at_taken` -- the
+       running total across answers of this look window, NOT this answer's
+       picks. Using n_selected here re-offered a prompt after the 3rd pick of a
+       「3枚まで」 (parity_look_and_filter d_you_select_3). */
+    /* move/handlers.rs:970-971 -- looked_at_taken is INCREMENTED by this
+       answer's picks BEFORE the re-prompt arithmetic reads it, so the running
+       total includes them. The old code used this answer's n_selected alone
+       and re-offered after the last allowed pick (parity_look_and_filter
+       d_you_select_3, i_honoka_score_2). */
+    int cumulative = pool->taken + n_selected;
     if (is_select && n_selected > 0 && n_remainder > 0 &&
-        look_select_wants_more(g, sel, n_selected, n_remainder)) {
-        pool->n = 0;
-        for (int i = 0; i < n_remainder; i++) look_append(pool, remainder[i]);
+        look_select_wants_more(g, sel, cumulative, n_remainder)) {
+        /* handlers.rs:1113-1127 gates the re-prompt on the ELIGIBLE
+           remainder (remaining_indices), not on every leftover card: a
+           zero-option prompt is worse than none (the remainder is then
+           stranded instead of milled). The old code re-offered whenever any
+           remainder existed, so after taking the only eligible card it asked
+           again and the next blind pick took a filtered-out one
+           (parity_look_and_filter a_kanata_takes_eligible). */
         int filtered[MAX_LOOKED];
         int n_filtered = 0;
-        for (int i = 0; i < pool->n; i++)
-            if (look_select_matches(g, sel, pool->cards[i])) filtered[n_filtered++] = i;
-        int available = pool->n;
-        int offer = look_select_max_count(sel, n_selected, n_remainder) - n_selected;
-        if (offer > available) offer = available;
-        if (offer <= 0) { pool->n = 0; return; }
-        look_emit_pool_choice(g, owner, sel, filtered, n_filtered, offer, 1);
-        g->queue.resume_after_look = g_look_reprompt_followup;
-        return;
+        for (int i = 0; i < n_remainder; i++)
+            if (look_select_matches(g, sel, remainder[i])) filtered[n_filtered++] = i;
+        /* handlers.rs:1167-1168 remaining_selections =
+           (max_select - cumulative_taken).min(remaining_indices.len()) */
+        int offer = look_select_max_count(sel, cumulative, n_remainder) - cumulative;
+        if (offer > n_filtered) offer = n_filtered;
+        if (n_filtered > 0 && offer > 0) {
+            pool->taken = cumulative;
+            pool->n = 0;
+            for (int i = 0; i < n_remainder; i++) look_append(pool, remainder[i]);
+            look_emit_pool_choice(g, owner, sel, filtered, n_filtered, offer, 1);
+            g->queue.resume_after_look = g_look_reprompt_followup;
+            return;
+        }
     }
+    if (is_select) pool->taken = cumulative;
     if (!strcmp(remainder_zone, "looked_at")) {
         pool->n = 0;
         for (int i = 0; i < n_remainder; i++) look_append(pool, remainder[i]);
@@ -999,8 +1400,7 @@ pool->n = 0;
 }
 
 void rb_look_resume(GameState *g, int actor, int selected_idx, const char *destination, int is_select)
-{
-    int owner = g && g->queue.resume_look_owner >= 0 && g->queue.resume_look_owner < 2
+{    int owner = g && g->queue.resume_look_owner >= 0 && g->queue.resume_look_owner < 2
                     ? g->queue.resume_look_owner
                     : (actor >= 0 && actor < 2 ? actor : 0);
     int discard_remaining = -1;
@@ -1013,6 +1413,36 @@ void rb_look_resume(GameState *g, int actor, int selected_idx, const char *desti
     int index = selected_idx;
     rb_look_resume_indices(g, owner, &index, selected_idx < 0 ? 0 : 1,
                            destination, remainder, discard_remaining, is_select);
+}
+
+/* The MOVER's own take prompt (produced by move.c's rb_move_prompt_card_
+   selection over revealed_cards). Rust's handle_select_card only STORES the
+   picks; the mover then takes exactly those from the pool and places them. The
+   generic look finalize is wrong for it on a DECK-origin pool:
+   look_remove_origin_card is skipped when pool->from_deck, so the taken card
+   stayed in revealed_cards AND was copied to the destination, while the
+   untouched remainder was flushed to the waitroom (parity_score_per_card2 Q253
+   case 2: Kanan moved the only revealed live and GALAXY still counted it, +1
+   instead of +0). Called from choice.c's mode-2 dispatch when the saved effect
+   is a move_cards; indices are already mapped to pool positions. */
+void rb_look_resume_move_answer(GameState *g, int owner, const int *indices, int n_indices)
+{
+    if (!g || owner < 0 || owner > 1) return;
+    LookPool *pool = &g_look[owner];
+    const char *dst = g->queue.resume_move_destination[0]
+                          ? g->queue.resume_move_destination : "waitroom";
+    for (int i = 0; i < n_indices; i++) {
+        int index = indices ? indices[i] : -1;
+        if (index < 0 || index >= pool->n) continue;
+        int cid = pool->cards[index];
+        rb_revealed_remove(g, cid);
+        rb_place_card_in_zone(g, owner, cid, dst, -1);
+        if (g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
+            g->selected_cards[g->n_selected_cards++] = cid;
+    }
+    pool->n = 0;
+    look_clear_select();
+    g_look_pool_select_offered = 0;
 }
 
 /* Reveal cards from the target's deck top into the looked_at pool until
@@ -1099,6 +1529,11 @@ void rb_effect_reveal_until_target(GameState *g, int actor, AbilityEffect *e)
     /* Same defect as rb_effect_reveal_until_chosen_card above: `card_type` lives
        in the struct field, never in the extras table. */
     const char *card_type = look_filter_card_type(e);
+    if (!card_type && g_look_or_answer[0]) card_type = g_look_or_answer;
+    fprintf(stderr, "[REVEAL_UNTIL] own_type='%s' answer='%s' effective='%s'\n",
+            look_filter_card_type(e) ? look_filter_card_type(e) : "-",
+            g_look_or_answer[0] ? g_look_or_answer : "-",
+            card_type ? card_type : "-");
     const char *cost_limit = look_extra(e, "cost_limit");
     const char *cost_operator = look_extra(e, "cost_limit_operator");
     g_reveal_ctype = card_type ? card_type : "live_card";
@@ -1145,12 +1580,18 @@ void rb_effect_reveal_per_group(GameState *g, int actor, AbilityEffect *e) {
 /* -- execute_reveal -- */
 void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     int who = look_target_player(g, actor, e);
+    fprintf(stderr, "[REVEAL] src=%s count=%d multi=%d ct='%s' answer='%s' actor=%d who=%d\n",
+            (e->source && *e->source) ? e->source : "hand",
+            e->count, look_bool(e, "multiple_targets"),
+            e->card_type_field[0] ? e->card_type_field : "-",
+            g_look_or_answer[0] ? g_look_or_answer : "-", actor, who);
     int count = rb_effect_count(g, who, -1, e, g->last_draw_count);
     if (count < 0) count = 0;
     RbPlayer *player = &g->p[who];
     const char *source = e->source && *e->source ? e->source : "hand";
     const char *card_type = e->card_type_field[0] ? e->card_type_field
                                                   : look_extra(e, "card_type");
+    if (!card_type && g_look_or_answer[0]) card_type = g_look_or_answer;
     int any_number = look_bool(e, "any_number");
     int is_max = look_bool(e, "max");
     int blind = look_bool(e, "blind");
@@ -1159,8 +1600,22 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     if (!strcmp(source, "hand")) available = player->hand.n;
     else if (!strcmp(source, "looked_at")) available = g_look[who].n;
     else if (!strcmp(source, "deck") || !strcmp(source, "deck_top")) available = player->deck.n;
+    /* cost/handlers.rs:1988-2010 pay_cost_reveal: a reveal COST with no
+       explicit count is "any number" and ALWAYS opens the SelectCard
+       (has_explicit_count is false, so the auto-reveal branch is skipped even
+       when the hand holds exactly one card). The C decoded the absent count as
+       -1 and rb_effect_count answers 1, so count < available was false for a
+       one-card hand and the reveal ran silently (parity_abilitymod_conditional
+       A1: no prompt from the one-card hand, then the cost total read 0). The
+       same inline-activation detection as move.c's hand-cost prompt is used
+       because a plain reveal cost is run as an ordinary effect. */
+    extern int rb_in_cost_payment(void);
+    int in_cost = rb_in_cost_payment() ||
+                  (g->activation_act && g->activation_act->n_child >= 2 &&
+                   g->activation_act->child[0] == e);
+    int any_cost_reveal = in_cost && e->count < 0;
     if ((!strcmp(source, "hand") || !strcmp(source, "looked_at")) && available > 0 &&
-        (is_max || is_optional || count == 0 || count < available)) {
+        (is_max || is_optional || count == 0 || count < available || any_cost_reveal)) {
         /* look.rs::offer_reveal_choice (look.rs:222-277) */
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, source, card_type,
                        any_number ? available : count,
@@ -1171,6 +1626,32 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
         g->queue.pending.blind = blind;
         snprintf(g->queue.pending.target_player_id,
                  sizeof(g->queue.pending.target_player_id), "p%d", who + 1);
+        /* Rust routes the ANSWER seat on Choice.picker FIRST
+           (core/game_state/abilities/mod.rs:369-390): "opponent" -> the other
+           seat, otherwise the entry owner. The pause above stamped from the
+           ZONE owner (target_player_id), which is inverted for both reveal
+           shapes -- Q176 reveals YOUR hand and the OPPONENT picks, PR-014
+           reveals the OPPONENT's and YOU pick -- so re-stamp here, the same
+           pattern misc.c's choice_maker uses. */
+        {
+            const char *picker = look_extra(e, "picker");
+            if (picker && *picker) {
+                /* `actor` is the ability owner, so the picker's SEAT is decided
+                   the way mod.rs:378-383 decides it: opponent -> the other seat,
+                   anything else -> the owner. Stored as a seat token because the
+                   C getter (rb_get_pending_choice_player_id) reads seat ids. */
+                int seat = !strcmp(picker, "opponent") ? (actor ^ 1) : actor;
+                snprintf(g->queue.pending.picker, sizeof(g->queue.pending.picker),
+                         "p%d", seat + 1);
+                if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                    snprintf(g->queue.entries[g->queue.cur].choice_player_id,
+                             sizeof(g->queue.entries[g->queue.cur].choice_player_id),
+                             "p%d", seat + 1);
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[PICKER] actor=%d picker=%s seat=p%d cur=%d n=%d\n",
+                            actor, picker, seat + 1, g->queue.cur, g->queue.n_entries);
+            }
+        }
         const char *cost_limit = look_extra(e, "cost_limit");
         if (cost_limit) {
             g->queue.pending.cost_limit = atoi(cost_limit);
@@ -1201,15 +1682,93 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     }
     int card_ids[RB_MAX_ZONE];
     int n_cards = 0;
+    int reveal_multi = look_bool(e, "multiple_targets");
     if (!strcmp(source, "hand")) {
         for (int i = 0; i < player->hand.n && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = player->hand.cards[i];
     } else if (!strcmp(source, "deck") || !strcmp(source, "deck_top")) {
         /* Peek only — the cards stay on the deck for the conditional
-           move_cards to consume (look.rs:356-362). */
-        int take = count < player->deck.n ? count : player->deck.n;
-        for (int i = 0; i < take && n_cards < RB_MAX_ZONE; i++)
-            card_ids[n_cards++] = player->deck.cards[i];
+           move_cards to consume (look.rs:356-362).
+           multiple_targets: look.rs reveals ONE card at a time until the
+           chosen type/cost filter matches; the matched card leads the pool so
+           the following move_cards(looked_at -> hand, count 1) takes it and
+           looked_at_remaining -> discard takes the rest. The C had no loop at
+           all, so PL!-pb1-001-R never stopped and the target never reached
+           hand (the deck was drained into the pool). */
+        int multi = reveal_multi;
+        if (multi) {
+            int cl = -1;
+            const char *clop = NULL;
+            const char *clstr = look_extra(e, "cost_limit");
+            if (clstr) { cl = atoi(clstr); clop = look_extra(e, "cost_limit_operator"); }
+            int scanned[RB_MAX_ZONE]; int ns = 0;
+            int match = -1;
+            for (int i = 0; i < player->deck.n && ns < RB_MAX_ZONE; i++) {
+                int cid = player->deck.cards[i];
+                scanned[ns++] = cid;
+                int ok = (!card_type || card_matches_card_type_filter(cid, card_type));
+                fprintf(stderr, "[REVEAL_SCAN] i=%d cid=%d type='%s' ok=%d cl=%d clop='%s'\n",
+                        i, cid, card_type ? card_type : "-", ok, cl, clop ? clop : "-");
+                /* look.rs:1653-1656 -- cost_limit only applies when the
+                   selected card_type is member_card (ability text: "live_card
+                   or member_card with cost >= 10"). Applying it to the live
+                   branch rejected PL!-sd1-019-SD (cost 0) on a live search. */
+                if (ok && cl >= 0 && card_type && !strcmp(card_type, "member_card")) {
+                    Card c;
+                    if (rb_decode_card_by_index((uint32_t)cid, &c)) {
+                        ok = (clop && !strcmp(clop, "<=")) ? (c.cost <= cl) : (c.cost >= cl);
+                        fprintf(stderr, "[REVEAL_COST] cid=%d cost=%d cl=%d clop='%s' ok=%d\n",
+                                cid, c.cost, cl, clop ? clop : "-", ok);
+                        rb_free_card(&c);
+                    } else ok = 0;
+                }
+                if (ok) { match = cid; break; }
+            }
+            /* Only the MATCHED card enters the looked pool. The skipped
+               reveals are set aside in revealed_cards, never handed to the
+               following looked_at_remaining -> discard step: Rust q166
+               (reveal_from_deck_until_chosen_type_found_test.rs:204-219) says
+               "Revealed cards are in gs.revealed_cards, not moved to discard".
+               Recorded one by one so the final record of `card_ids` below does
+               not duplicate the match. */
+            n_cards = 0;
+            if (match >= 0) {
+                /* A match was found: the match enters the pool FIRST and the
+                   skipped reveals follow it, so the remainder step still
+                   drains them (live_skips_members asserts that). */
+                card_ids[n_cards++] = match;
+                for (int i = 0; i < ns; i++)
+                    if (scanned[i] != match && n_cards < RB_MAX_ZONE)
+                        card_ids[n_cards++] = scanned[i];
+            } else {
+                /* No match at all (deck exhausted): set every revealed card
+                   aside in revealed_cards instead of handing it to the
+                   following looked_at_remaining -> discard step. Rust q166
+                   (reveal_from_deck_until_chosen_type_found_test.rs:204-219):
+                   "Revealed cards are in gs.revealed_cards, not moved to
+                   discard". Recorded one by one so the final record of
+                   `card_ids` below does not duplicate the match. */
+                for (int i = 0; i < ns; i++)
+                    look_record_revealed(g, &scanned[i], 1);
+            }
+            /* The looked pool OWNS the cards it holds (rb_look_resume_indices
+               only removes origin cards when !pool->from_deck), so a deck
+               reveal must TAKE them out of the deck -- peeking left copies
+               behind and every deck-count assertion stayed at the old size. */
+            for (int i = 0; i < player->deck.n - ns; i++)
+                player->deck.cards[i] = player->deck.cards[i + ns];
+            player->deck.n -= ns;
+        } else {
+            /* look.rs:449-456 -- the PLAIN reveal is PEEK ONLY: "don't drain
+               from deck here. The card stays in the deck until the conditional
+               move_cards consumes it." Only the multiple_targets reveal-until
+               above drains (its looked_at pool owns the cards). Draining here
+               regressed parity_executor_dispatch's "reveal does not drain the
+               deck (got 1 expected 3)". */
+            int take = count < player->deck.n ? count : player->deck.n;
+            for (int i = 0; i < take && n_cards < RB_MAX_ZONE; i++)
+                card_ids[n_cards++] = player->deck.cards[i];
+        }
     } else if (!strcmp(source, "looked_at")) {
         /* look.rs:364-370 — the looked_at arm runs the type/heart filter. */
         LookPool *pool = &g_look[who];
@@ -1220,6 +1779,29 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     /* look.rs:375-379 — `blind` only decorates the prompt; the revealed pool
        is recorded either way. */
     look_record_revealed(g, card_ids, n_cards);
+    /* Only the multiple_targets reveal-until (look.rs execute_reveal_until_*)
+       OWNS the revealed cards in gs.looked_at_cards, so only that shape fills
+       the C looked pool. A PLAIN deck_top reveal is a PEEK (Rust
+       look.rs:449-456): the cards stay in the deck and live only in
+       gs.revealed_cards, which is what a following source="revealed_cards"
+       select/move reads. Filling g_look for every deck reveal was the lazy
+       shortcut that misrouted select_cards source=revealed_cards through the
+       looked_at finalize (soak seed 1353449473 decks=1/0 first=0 step=626,
+       card 3011 duplicated into hand+deck). The pool is still marked
+       from_deck=0/origin="deck_top" because the reveal-until drained those
+       cards out of the deck itself. */
+    if (reveal_multi && (!strcmp(source, "deck") || !strcmp(source, "deck_top"))) {
+        LookPool *lp = &g_look[who];
+        lp->n = 0;
+        lp->from_deck = 0;
+        lp->owner = who;
+        snprintf(lp->origin, sizeof lp->origin, "deck_top");
+        for (int i = 0; i < n_cards && lp->n < MAX_LOOKED; i++)
+            look_append(lp, card_ids[i]);
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[POOL_APPEND] who=%d n_cards=%d lp_n=%d\n",
+                    who, n_cards, lp->n);
+    }
 }
 
 /* -- execute_select -- */
@@ -1227,9 +1809,35 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
     int who = actor;
     if (e->target && !strcmp(e->target, "opponent")) who = actor ^ 1;
     RbPlayer *P = &g->p[who];
+    /* look.rs::handle_or_card_types -- the "choose live_card or member_card"
+       gate of PL!-pb1-001-R. The C fields (g_look_or_gate_issued /
+       g_look_or_answer) were declared but never written or read, so the type
+       choice was never offered and the reveal always hunted "live_card". */
+    if (!g_look_or_answer[0]) {
+        const char *types[8]; char tbuf[128];
+        int nt = look_or_card_types(e, types, 8, tbuf, sizeof tbuf);
+        fprintf(stderr, "[OR_GATE] action=%s nt=%d raw='%s'\n",
+                e->action ? e->action : "-", nt,
+                look_extra(e, "or_card_types") ? look_extra(e, "or_card_types") : "-");
+        if (nt > 0) {
+            RbChoice ch; memset(&ch, 0, sizeof(ch));
+            ch.kind = RB_CHOICE_SELECT_TARGET;
+            snprintf(ch.target, sizeof(ch.target), "or_card_types");
+            ch.count = 1;
+            for (int i = 0; i < nt && i < 8; i++)
+                snprintf(ch.heart_options[i], 24, "%s", types[i]);
+            ch.n_heart_options = nt;
+            snprintf(ch.description, sizeof(ch.description), "Choose a card type");
+            rb_queue_pause_for_choice(g, &ch);
+            g->queue.resume_eff = e;
+            g_look_or_gate_issued = 1;
+            return;
+        }
+    }
     const char *source = e->source ? e->source : "hand";
     const char *card_type = e->card_type_field[0] ? e->card_type_field
                                                   : look_extra(e, "card_type");
+    if (!card_type && g_look_or_answer[0]) card_type = g_look_or_answer;
     int count = e->count >= 0 ? e->count : 1;
     int is_optional = e->is_optional ? 1 : 0;
     int card_ids[RB_MAX_ZONE];
@@ -1264,6 +1872,8 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
         if (look_reveal_candidate_ok(e, card_ids[i], card_type))
             filtered[n_filtered++] = card_ids[i];
     LookPool *lp = &g_look[who];
+    fprintf(stderr, "[SELECT_POOL] source='%s' who=%d lp_n_before=%d n_cards=%d n_filtered=%d\n",
+            source, who, lp->n, n_cards, n_filtered);
     lp->n = 0; lp->from_deck = 0; lp->owner = who;
     for (int i = 0; i < n_filtered && lp->n < MAX_LOOKED; i++)
         lp->cards[lp->n++] = filtered[i];
@@ -1626,7 +2236,12 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
     int one[1];
     int hit[1];
     one[0] = cid;
-    return rb_matching_indices_filter(&f, one, 1, hit, 1) == 1;
+    int ok = rb_matching_indices_filter(&f, one, 1, hit, 1) == 1;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[LOOK_FILTER] cid=%d ok=%d ct='%s' cost=%d/%d blade=%d/%d grp=%d chars=%d\n",
+                cid, ok, f.card_type, f.has_cost_limit, f.cost_limit,
+                f.has_blade_limit, f.blade_limit, f.has_group, f.has_characters);
+    return ok;
 }
 
 static int look_select_matches(GameState *g, const AbilityEffect *select, int cid)
@@ -1639,6 +2254,15 @@ static int look_select_matches(GameState *g, const AbilityEffect *select, int ci
     }
     return look_filter_matches(g, select, cid);
 }
+
+/* The parent look_and_select effect of an open or_card_types gate, so the
+   answer can re-enter the select half without repeating the look. */
+static AbilityEffect *g_look_or_parent;
+/* Set while the gate answer re-enters rb_effect_look_and_select: the look half
+   must not run again (the pool is already filled and must not be reset). */
+static int g_look_or_resume;
+
+void rb_look_resume_or_gate(GameState *g, int actor);
 
 static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *parent)
 {
@@ -1661,7 +2285,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     AbilityEffect *select_action = e->select_action;
     if (!select_action && e->n_child > 1) select_action = e->child[1];
     int who = look_target_player(g, actor, look_action ? look_action : e);
-    if (look_action) {
+    if (!g_look_or_resume && look_action) {
         if (look_action->action && !strcmp(look_action->action, "look_at")) {
             look_at_fetch(g, actor, look_action);
             who = look_target_player(g, actor, look_action);
@@ -1674,12 +2298,56 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
         }
     }
     if (!select_action) return;
+    /* look.rs::handle_or_card_types -- 「live_card or member_card」 is asked
+       BEFORE the looked-at filter runs, and the answer decides the type. The
+       gate lived only in rb_effect_select, which this path never reaches, so
+       PL!S-pb1-015-N never offered it and then filtered nothing. */
+    if (!g_look_or_answer[0]) {
+        const char *types[8]; char tbuf[128];
+        int nt = look_or_card_types(select_action, types, 8, tbuf, sizeof tbuf);
+        if (nt > 0) {
+            RbChoice ch; memset(&ch, 0, sizeof(ch));
+            ch.kind = RB_CHOICE_SELECT_TARGET;
+            snprintf(ch.target, sizeof(ch.target), "or_card_types");
+            ch.count = 1;
+            for (int i = 0; i < nt && i < 8; i++)
+                snprintf(ch.heart_options[i], sizeof(ch.heart_options[i]), "%s", types[i]);
+            ch.n_heart_options = nt;
+            snprintf(ch.description, sizeof(ch.description), "Choose a card type");
+            rb_queue_pause_for_choice(g, &ch);
+            g_look_or_parent = e;
+            g->queue.resume_eff = e;
+            return;
+        }
+    }
+    /* The answer decides the type filter; apply it to a shallow copy so the
+       decoded tree stays untouched (look.rs::handle_or_card_types). */
+    AbilityEffect sel_override;
+    if (g_look_or_answer[0]) {
+        sel_override = *select_action;
+        snprintf(sel_override.card_type_field, sizeof sel_override.card_type_field,
+                 "%s", g_look_or_answer);
+        select_action = &sel_override;
+    }
     LookPool *pool = &g_look[who];
     int filtered[MAX_LOOKED];
     int n_filtered = 0;
     for (int i = 0; i < pool->n; i++)
         if (look_select_matches(g, select_action, pool->cards[i]))
             filtered[n_filtered++] = i;
+    if (getenv("RB_MOVE_DEBUG")) {
+        fprintf(stderr, "[LOOK_SELECT] host=%d who=%d pool_n=%d n_filtered=%d opt=%d count=%d\n",
+                g->activating_card, who, pool->n, n_filtered,
+                select_action->is_optional, select_action->count);
+        for (int i = 0; i < pool->n; i++) {
+            Card cc; const char *no = "?";
+            if (rb_decode_card_by_index((uint32_t)pool->cards[i], &cc)) {
+                no = rb_card_string(cc.card_no_idx); rb_free_card(&cc);
+            }
+            fprintf(stderr, "  [LOOK_POOL] i=%d cid=%d no=%s match=%d\n", i, pool->cards[i], no,
+                    look_select_matches(g, select_action, pool->cards[i]));
+        }
+    }
     if (n_filtered == 0) {
         look_discard_unmatched(g, who, e);
         return;
@@ -1690,6 +2358,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     int is_optional = select_action->is_optional;
     int max_select = any_number ? n_filtered : (count < n_filtered ? count : n_filtered);
     const char *card_type = look_filter_card_type(select_action);
+    look_capture_select_facts(who, select_action);
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "looked_at", card_type,
                    max_select, is_optional || is_max || any_number, NULL);
     g->queue.pending.n_filtered_indices = n_filtered;
@@ -1738,4 +2407,20 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     g_look_pool_select_offered = 1;
     g->queue.resume_actor = actor;
     g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : -1;
+}
+
+/* Answer path for the or_card_types gate: re-enter the select half of the
+   parent look_and_select with the chosen type (look.rs::handle_or_card_types
+   sets the answer and resumes the same effect). The look half is skipped by
+   g_look_or_resume so the already-filled pool is not reset. The parent comes
+   from g_look_or_parent, not queue.resume_eff: the generic answer path clears
+   resume_eff before the SelectTarget dispatch. */
+void rb_look_resume_or_gate(GameState *g, int actor)
+{
+    AbilityEffect *parent = g_look_or_parent;
+    if (!g || !parent) return;
+    g_look_or_resume = 1;
+    rb_effect_look_and_select(g, actor, parent);
+    g_look_or_resume = 0;
+    g_look_or_parent = NULL;
 }

@@ -143,7 +143,9 @@ static void test_decoded_score_shape(void)
           "LOVER operation extra decodes as add");
     CHECK(eff_extra(e, "per_unit") && !strcmp(eff_extra(e, "per_unit"), "true"),
           "LOVER per_unit extra decodes as true");
-    CHECK(eff_extra(e, "per_unit_type") && !strcmp(eff_extra(e, "per_unit_type"), "人"),
+    /* The canonical corpus spells it "member" (cards/abilities.json unique
+       ability 1121); "人" was the legacy spelling. */
+    CHECK(eff_extra(e, "per_unit_type") && !strcmp(eff_extra(e, "per_unit_type"), "member"),
           "LOVER per_unit_type decodes as the member counter");
     CHECK(eff_extra(e, "group_names") && !strcmp(eff_extra(e, "group_names"), "Liella!"),
           "LOVER group_names decodes as Liella!");
@@ -632,7 +634,10 @@ static void test_live_total_bonus(void)
                  "live_total resolves against the acting player (P2), not always P1");
         CHECK_EQ(live_total_bonus(&tg, 0), 0, "P2's live_total bonus does not leak into P1");
     }
-    {   /* set on live_total also ACCUMULATES (score.rs:142-146) */
+    {   /* set on live_total is REFUSED and applies NOTHING (score.rs:274-287:
+           "... is not implemented and would silently behave as 'add' ...");
+           the old expectation of accumulation was the silent behaviour the
+           Rust comment warns about. */
 static        TestGame tg; test_game_new(&tg); bare_board(&tg);
         test_add_to_live(&tg, test_id(&tg, "PL!-sd1-020-SD"));
         rb_execute_modify_score(&tg.state, 0, e);
@@ -641,8 +646,8 @@ static        TestGame tg; test_game_new(&tg); bare_board(&tg);
         synth_set(&s, 0, "operation", "set");
         synth_set(&s, 1, "value", "4");
         rb_execute_modify_score(&tg.state, 0, &s.e);
-        CHECK_EQ(live_total_bonus(&tg, 0), 5,
-                 "live_total operation=set adds 4 onto the existing +1 (score.rs:142-146)");
+        CHECK_EQ(live_total_bonus(&tg, 0), 1,
+                 "live_total operation=set is refused, the +1 is unchanged (score.rs:274-287)");
     }
     {   /* a live_total add never writes a per-card score modifier */
         static TestGame tg; test_game_new(&tg); bare_board(&tg);
@@ -928,7 +933,9 @@ static void test_conditional_activation(void)
     if (!e) { CHECK(0, "PL!SP-bp4-024-L ab#0 decodes"); return; }
     CHECK(e->has_condition && e->condition != NULL,
           "ノンフィクション's score effect carries a decoded condition");
-    CHECK(eff_extra(e, "position") && !strcmp(eff_extra(e, "position"), "center"),
+    /* `position` belongs to the nested CONDITION, not the effect's extras. */
+    CHECK(rb_cond_get_str(e->condition, "position") &&
+              !strcmp(rb_cond_get_str(e->condition, "position"), "center"),
           "ノンフィクション's condition is position=center");
 
     {   /* P1 cost 11 > P2 cost 4 -> the condition holds */

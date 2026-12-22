@@ -107,7 +107,11 @@ static int gaps;
 #define CHISATO_D    "PL!SP-pb2-025-N"   /* 嵐 千砂都 登場 optional position change */
 #define CHISATO_L    "PL!SP-pb1-014-N"   /* 嵐 千砂都 (a genuinely different Liella! member) */
 #define NATSUKA      "PL!SP-bp2-020-N"   /* 鬼塚夏美 自動 yell w/o blade heart -> heart02 */
-#define NO_BLADE_HEART "PL!S-sd1-003-SD"  /* a yell card that DOES carry a blade heart */
+/* The Rust fixture's constant: support/baton_swap_auto_helpers.rs:13
+ * `pub const NO_BLADE_HEART: &str = "PL!SP-bp1-021-N"`. The previous value
+ * (PL!S-sd1-003-SD) DOES carry a blade heart, so the "grants" case was asserting
+ * against a card that violates the printed negation. */
+#define NO_BLADE_HEART "PL!SP-bp1-021-N"
 #define SHIKI        "PL!SP-bp2-008-R"   /* 若菜四季 起動 swaps two members, no energy moved */
 #define TUTOR        "PL!N-bp3-007-R"    /* 近江彼方 起動 parks a zone energy under the debut member */
 #define SETSUNA      "PL!N-PR-009-PR"    /* the card the tutor's 起動 debuts */
@@ -776,6 +780,11 @@ static void rurino_scan(TestGame *tg, const int *moved, int n, int expect_heart)
     tg->state.p[0].hand.n = 0;
     tg->state.n_recently_moved = 0;
     for (int i = 0; i < n; i++) tg->state.recently_moved[i] = moved[i];
+    /* The COUNT is part of the fixture: Rust's set_recently_moved_cards
+       (engine/src/core/game_state/mod.rs:1332-1360) takes the whole vector,
+       and the preceding_moved resolver reads the batch length. Leaving it at 0
+       made the scan read an empty batch (measured [PRE_MOVED_SRC] recently=0). */
+    tg->state.n_recently_moved = n;
 
     tas_full(tg, 0);
     drain_auto(tg);

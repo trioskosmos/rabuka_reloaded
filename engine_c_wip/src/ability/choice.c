@@ -3,14 +3,23 @@
 #include <string.h>
 
 extern int rb_complete_double_baton(GameState *g, int selected_pair);
+/* core/zones.c:305 (not in rabuka.h; state.c declares it locally the same way).
+   The Rule 4.5.5.3 crossed under-card take + per-area wait swap has ONE
+   implementation and the position-change answer paths must use it, exactly as
+   Rust's Stage::position_change (core/zones.rs:368-415) is used everywhere. */
+int rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area);
+/* ability_queue.c: the same route stamp on a NAMED entry (the prompt's owner). */
+extern void rb_queue_set_choice_route_raw_for(GameState *g, int entry_idx, const char *raw);
+/* ability_queue.c: run a NAMED entry's parked tail (the prompt owner's). */
+extern int  rb_queue_resume_pending_actions_for(GameState *g, int entry_idx);
 #include <stdio.h>
 #include <stdlib.h>
-
 /* Owned pending-action plumbing (ability_queue.c:525 / :555). They are
    deliberately absent from rabuka.h, so the consumer spells them out here. */
 extern int  rb_queue_take_pending_actions_owned(GameState *g, AbilityEffect **out, int max_out);
 extern void rb_queue_repark_pending_actions(GameState *g, AbilityEffect *const *actions,
                                              int count, int from);
+extern int  rb_queue_drop_pending_action_like(GameState *g, const AbilityEffect *like);
 /* Defined in src/core/game_state_abilities.c (engine/src/core/game_state/
  * abilities.rs:2900-2916): the queue entry's player_id, with
  * owner_of_card(activating_card) as the fallback. */
@@ -29,7 +38,8 @@ void rb_move_handle_select_cards_looked_at(GameState *g, int actor, const int *i
    the top of the translation unit, because rb_resolver_handle_select_card
    calls it far above the body of this file. */
 void rb_move_handle_energy_zone_selection(GameState *g, int actor, const int *indices,
-    int n_indices, int count, const char *destination, int (*validate_card)(int));
+    int n_indices, int count, const char *destination, int multiple_targets,
+    const int *under_hosts, int (*validate_card)(int));
 /* move.c:294/:310 — the Rule 4.5.5 under-member landing (placement.rs:208-219
    + util.rs:2341-2358) that rb_place_card_in_zone (util.c) is missing. */
 int rb_move_under_member_pos(GameState *g, int pl);
@@ -73,6 +83,12 @@ typedef struct RbAbilityResolver {
     int pending_reprompt_choice[16];
     int spawn_target;
     int spawn_target_set;
+    /* Every index of the current answer (Rust's SelectionContext.indices is the
+       WHOLE Vec; the C dispatcher also keeps a single first-index string for the
+       legacy arms). A multi-card reveal answer needs all of them
+       (choice.rs:1520-1531 reads ctx.indices), not just indices[0]. */
+    int answer_indices[RB_MAX_CC_CARDS];
+    int n_answer_indices;
 } RbAbilityResolver;
 typedef RbAbilityResolver RbResolver;
 typedef RbAbilityResolver AbilityResolver;
@@ -110,14 +126,17 @@ int rb_compound_route_conditional_branch(const AbilityEffect *effect)
     return -1;
 }
 
-static const char *choice_effect_extra(const AbilityEffect *effect, const char *key)
-{
+static const char *choice_effect_extra(const AbilityEffect *effect, const char *key){
     if (!effect) return NULL;
     for (int i = 0; i < effect->n_extra; i++)
         if (effect->extra_k[i] && strcmp(effect->extra_k[i], key) == 0)
             return effect->extra_v[i];
     return NULL;
 }
+
+/* Defined at choice.c:5390; used by the energy cost re-prompt (choice.c:2800)
+   to read the cost's `max` cap. */
+static const char *choice_eff_extra(const AbilityEffect *e, const char *k);
 
 int rb_effect_answers_any(const AbilityEffect *effect)
 {
@@ -430,6 +449,8 @@ int rb_selection_context_mfi_count(const RbSelectionContext *ctx, const int *ind
 
 /* forward decls for new handlers */
 void rb_resolver_handle_energy_zone_selection(GameState *g, int actor, const int *indices, int n_indices, const char *destination);
+void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameState *g,
+                                                 const RbSelectionContext *ctx, const char *selected);
 /* The ONE MoveCardsPosition twin — move.c's, not a second copy here.
    result_handlers.rs:233-238 dispatches
    `(Choice::SelectPosition{..}, PositionSelected{..}) => handle_select_position`,
@@ -517,6 +538,20 @@ void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameS
                                              cost_limit_op ? cost_limit_op : "<=",
                                              cost_total, cost_total_op, group,
                                              characters, n_characters, target_player_id);
+    /* The prompted move completes here, after compound.c's step loop already
+       returned; refresh its carried 「last move moved」 verdict so the gated
+       consequence after the move (compound.rs:405-423) still runs. */
+    {
+        extern void rb_compound_note_last_move_moved(int moved_any);
+        rb_compound_note_last_move_moved(g->n_recently_moved > 0 ||
+                                         self->n_moved_cards > 0);
+    }
+    /* handlers.rs:485 -- the order prompt is a SUB-CHOICE: `sub_choice_created`
+       makes finalize_choice preserve it instead of clearing the pending choice
+       (a plain drain wiped the "order" prompt in parity_realcard_walkthrough D2).
+       "order" is the prompt's own target, so this is exact. */
+    if (g->queue.has_pending && !strcmp(g->queue.pending.target, "order"))
+        self->sub_choice_created = 1;
 }
 
 /* mirror choice.rs:handle_select_cards_looked_at — delegate to the move-side
@@ -615,6 +650,38 @@ int rb_resolver_resume_execution_with_ctx(RbAbilityResolver *self, void *ctx) {
 /* Continuation enum mirrors Rust Continuation (choice.rs:22) */
 typedef enum { RB_CONT_IMMEDIATE=0, RB_CONT_DEFERRED_SELECT_CARD=1, RB_CONT_DEFERRED_OTHER=2 } RbContinuation;
 
+/* choice/mod.rs:161-171 -- the repeat feeder. ONE action per prompt: pop the
+   next repeat action into the entry's pending list and raise the Repeat?
+   prompt; a Stop (optional_cost_result == Some(false)) clears the list instead.
+   The list itself is queue-owned (ability_queue.c rb_queue_*_repeat_actions).
+   Non-static: compound.c calls it right after extending the list. */
+extern void rb_queue_clear_repeat_actions(GameState *g);
+extern void rb_queue_adopt_pending_action(GameState *g, AbilityEffect *next);
+int rb_queue_feed_repeat(GameState *g, int actor) {
+    if (!g) return 0;
+    fprintf(stderr, "[REPEAT_FEED] pending_choice=%d list=%d cur=%d n=%d\n",
+            rb_has_pending_choice(g), g->queue.pending_repeat_actions_n,
+            g->queue.cur, g->queue.n_entries);
+    if (rb_has_pending_choice(g)) return 0;
+    int cur = g->queue.cur;
+    if (cur >= 0 && cur < g->queue.n_entries &&
+        g->queue.entries[cur].optional_cost_result == 0) {
+        rb_queue_clear_repeat_actions(g);
+        return 0;
+    }
+    if (g->queue.pending_repeat_actions_n == 0) return 0;
+    AbilityEffect *next = g->queue.pending_repeat_actions[0];
+    for (int i = 1; i < g->queue.pending_repeat_actions_n; i++)
+        g->queue.pending_repeat_actions[i - 1] = g->queue.pending_repeat_actions[i];
+    g->queue.pending_repeat_actions[--g->queue.pending_repeat_actions_n] = NULL;
+    rb_queue_adopt_pending_action(g, next);
+    if (actor < 0 || actor > 1) actor = g->active;
+    rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, 1, 1,
+                   "pay_optional_cost:skip_optional_cost");
+    rb_choice_set_description(&g->queue.pending, "Repeat?");
+    return 1;
+}
+
 /* Faithful port of choice.rs:75 resume_pending_actions.
    Mirrors Rust exactly: take_pending_actions → loop with spawn_context.target,
    discriminant strip, merge remaining, cancel_remaining_commands check,
@@ -666,21 +733,39 @@ int rb_resolver_resume_pending_actions(RbAbilityResolver *self) {
        rb_queue_resume_pending_actions is therefore NOT called from this site; it
        is not left orphaned — ability_queue.c owns the queue-side re-park and it
        is the right tool only for a batch that genuinely has not been run. */
-    int n_pending = rb_queue_take_pending_actions(gs);
-    int discriminant_of_current = -1;
-    for (int idx = 0; idx < n_pending; idx++) {
-        (void)discriminant_of_current; /* discriminant strip would happen here per choice.rs:94-102 */
-        rb_drain_ability_queue(gs);
-        if (self->has_pending_choice || rb_has_pending_choice(gs)) {
-            if (gs->queue.cur >= 0 && gs->queue.cur < gs->queue.n_entries) {
-                gs->queue.entries[gs->queue.cur].effect_started = 1;
-            }
-            return 0;
+    if (getenv("RB_TRACE_PENDING")) {
+        int cur3 = gs->queue.cur;
+        RbQueueEntry *en3 = (cur3 >= 0 && cur3 < gs->queue.n_entries)
+                                ? &gs->queue.entries[cur3] : NULL;
+        fprintf(stderr, "[PENDING_TAKE] n=%d:", en3 ? en3->pending_actions_n : -1);
+        if (en3) for (int i = 0; i < en3->pending_actions_n; i++) {
+            AbilityEffect *p = en3->pending_actions[i];
+            fprintf(stderr, " [%d]%s(t=%s,c=%d,ran=%d)", i,
+                    p && p->action ? p->action : "-",
+                    p && p->target ? p->target : "-", p ? p->count : 0,
+                    en3->pending_actions_ran[i]);
         }
-        if (self->pending_deferred_costs[0] == -2) {
-            self->pending_deferred_costs[0] = 0;
-            return 0;
+        fprintf(stderr, "\n");
+    }
+    /* Flag-aware batch execution: rb_queue_resume_pending_actions runs only the
+       actions the tree has NOT already executed (pending_actions_ran == 0) and
+       stops at the first new choice, leaving the remainder parked -- Rust's
+       requeue_remaining_after_choice shape (choice.rs:87-105). The former body
+       took and FREED the whole batch, so a deferred arm (the both-target
+       split's opponent leg) could never run. The park sites that the
+       single-slot continuation walk owns are marked ran=1 (engine.c,
+       compound.c save_remaining), so this does not double-execute them. */
+    int n_pending = rb_queue_resume_pending_actions(gs);
+    if (self->has_pending_choice || rb_has_pending_choice(gs)) {
+        if (gs->queue.cur >= 0 && gs->queue.cur < gs->queue.n_entries) {
+            gs->queue.entries[gs->queue.cur].effect_started = 1;
         }
+        return 0;
+    }
+    if (n_pending > 0) rb_drain_ability_queue(gs);
+    if (self->pending_deferred_costs[0] == -2) {
+        self->pending_deferred_costs[0] = 0;
+        return 0;
     }
     /* All pending consumed without new choice — check Stop for repeat prompt (choice.rs:116-127) */
     int was_stopped = 0;
@@ -703,6 +788,11 @@ int rb_resolver_resume_pending_actions(RbAbilityResolver *self) {
         strncpy(rc.description, "Repeat?", sizeof(rc.description)-1);
         gs->queue.pending = rc; gs->queue.has_pending = 1;
     }
+    /* choice/mod.rs:161-171 -- the repeat feeder. The old body above parked a
+       COUNT with no effect pointers behind it and used the target "repeat",
+       which has no answer arm; the real list is pending_repeat_actions. */
+    if (!rb_has_pending_choice(gs) && !self->has_pending_choice)
+        rb_queue_feed_repeat(gs, gs->queue.actor);
     if (self->has_pending_reprompt_choice && !rb_has_pending_choice(gs) && !self->has_pending_choice) {
         self->has_pending_reprompt_choice = 0;
     }
@@ -730,6 +820,19 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
     int should_preserve = is_initial_looked_at && has_pending_sequential;
     int sub_choice = self->sub_choice_created;
     self->sub_choice_created = 0;
+    /* A NEW prompt raised by the sub-effect this answer ran: the answer's OWN
+       prompt was cleared before dispatch, so anything standing here now belongs
+       to the next step and must not be wiped. Scoped to the measured shape --
+       PL!S-pb2-006-PP's deck_top_or_bottom placement (move.c:2800-2822), which
+       the opponent-hand pick starts once per taken card. A blanket "keep any
+       pending prompt" here re-ran the answered ability on PL!N-bp5-011-AR, so
+       the guard names the one prompt it is proven for. Rust keeps it: the mover
+       returns Ok(Choice) and the resolver awaits the answer. */
+    if (!should_preserve && !sub_choice && rb_has_pending_choice(gs) &&
+        gs->queue.pending.is_deck_placement) {
+        self->has_pending_choice = 1;
+        return 0;
+    }
     /* pay_deferred_costs now that player confirmed (choice.rs:176) */
     rb_pay_deferred_costs(gs, gs->queue.actor >= 0 ? gs->queue.actor : 0, NULL);
     if (!should_preserve && !sub_choice) {
@@ -785,7 +888,7 @@ void rb_resolver_reveal_selected_looked_at(GameState *g, const int *indices, int
             if (idx < n) cid = pool[idx];
         }
         if (cid < 0) continue;
-        if (g->n_revealed < RB_MAX_REVEALED_CARDS) g->revealed_cards[g->n_revealed++] = cid;
+        rb_revealed_push(g, cid, RB_REVEAL_ABILITY);
         /* In Rust push_revealed_card also records source, owner, cause "ability" — mirrored via g->revealed_cards */
         (void)source; (void)looked_owner;
     }
@@ -830,7 +933,9 @@ void rb_resolver_reveal_selected_looked_at(GameState *g, const int *indices, int
 /* `self.selection.area` (choice.rs:3214 / position.rs:448-450). */
 static char s_selection_area[16];
 static int  s_has_selection_area;
-
+/* The one continuation step allowed to consume the area above, when the answer
+   site already applied it (see choice_store_area_select). */
+static const AbilityEffect *s_selection_area_step;
 static void choice_set_selection_area(const char *area)
 {
     if (!area) return;
@@ -839,8 +944,10 @@ static void choice_set_selection_area(const char *area)
     s_has_selection_area = 1;
 }
 /* position.rs:450 — consuming the area clears it, so a later position change
-   does not reuse a stale answer. Returns 1 when an area was pending. */
-static int choice_take_selection_area(char *out, size_t outsz)
+   does not reuse a stale answer. Returns 1 when an area was pending.
+   Public: h_execute_position_change (misc.c) is the frame that mirrors
+   position.rs:446-452, taking the area inside the step itself. */
+int rb_selection_area_take(char *out, size_t outsz)
 {
     if (!s_has_selection_area) return 0;
     if (out && outsz) {
@@ -849,7 +956,16 @@ static int choice_take_selection_area(char *out, size_t outsz)
     }
     s_selection_area[0] = '\0';
     s_has_selection_area = 0;
+    s_selection_area_step = NULL;
     return 1;
+}
+
+/* The step the stored area belongs to (choice_store_area_select). Only that
+   exact continuation node may consume it: the answer site already applied the
+   swap, so a DIFFERENT later position_change must run its own move normally. */
+const AbilityEffect *rb_selection_area_step(void)
+{
+    return s_selection_area_step;
 }
 
 /* The answer to a position prompt is an area INDEX in the C (see
@@ -940,16 +1056,11 @@ static const AbilityEffect *choice_next_position_change(const AbilityEffect *con
     return NULL;
 }
 
-/* result_handlers.rs:89-113 `handle_area_select`, plus the consumption half of
-   position.rs:447-454. The answer is stored on the resolver AND on the
-   file-static that outlives the frame; then, if the continuation really does
-   still owe a destination-less `position_change`, that step is resolved HERE
-   with the stored area, which is what Rust does inside the step itself. The C
-   cannot defer it into the step because the step's executor lives in misc.c and
-   has no access to `selection.area`; resolving it at the only frame that
-   survives the prompt is the faithful relocation, and the step's own later run
-   becomes the no-op Rust's `source == target -> NOOP` already is
-   (position.rs:983-985). */
+/* result_handlers.rs:89-113 `handle_area_select`: the answer is stored on the
+   resolver AND on the file-static that outlives the frame. The consuming half
+   of position.rs:447-454 lives in the step itself now -- h_execute_position_
+   change (misc.c) takes this area as its destination, exactly where Rust's
+   execute_this_member does. */
 static void choice_store_area_select(RbAbilityResolver *self, GameState *g,
                                      const char *sel)
 {
@@ -973,14 +1084,25 @@ static void choice_store_area_select(RbAbilityResolver *self, GameState *g,
         self->selected_area = (!strcmp(area, "center") ? 1 : (!strcmp(area, "right") ? 2 : 0));
     }
     choice_set_selection_area(area);
-
-    const AbilityEffect *cont = g->queue.resume_parent;
-    int from = g->queue.resume_child + 1;
-    if (!choice_next_position_change(cont, from)) return;
-    char taken[16];
-    if (!choice_take_selection_area(taken, sizeof(taken))) return;
+    /* result_handlers.rs:124-126 stores the area and resumes. Rust's
+       consuming half is position.rs:446-452 INSIDE the next destination-less
+       position_change, but the C's continuation often starts PAST the step that
+       raised this prompt, so the answer site is the only frame that can still
+       apply it (measured: parity_required_hearts i_position_change_swap lost
+       the swap when this apply was removed). Apply here, and if a later step
+       really does own the area, re-arm it for THAT step alone
+       (s_selection_area_step) so the move cannot run twice
+       (measured B_real_swap: 2<->1 then 1<->2 undid the swap). */
     choice_apply_position_destination(g, pl, activating,
-                                      choice_area_index_from_answer(taken));
+                                      choice_area_index_from_answer(area));
+    const AbilityEffect *owner = choice_next_position_change(g->queue.resume_parent,
+                                                            g->queue.resume_child + 1);
+    if (owner) {
+        choice_set_selection_area(area);
+        s_selection_area_step = owner;
+    } else {
+        rb_selection_area_take(NULL, 0);
+    }
 }
 
 /* --- provide_choice_result (choice.rs:267) : dispatch pending choice --- */
@@ -1014,6 +1136,11 @@ int rb_resolver_provide_choice_result(GameState *g, int selected_idx) {
         return 1;
     }
     if (kind == RB_CHOICE_SELECT_TARGET && was_skip) {
+        /* choice.rs:81-83 -- the interrupted step is marked started; the entry
+           survives until the resolver completes it (parity_queue_resume
+           test_skip_chain_does_not_grow_the_queue asserts both). */
+        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+            g->queue.entries[g->queue.cur].effect_started = 1;
         rb_queue_take_pending_actions(g);
         rb_resolver_clear_choice_state(&self);
         rb_resolver_resume_execution(&self);
@@ -1042,6 +1169,9 @@ int rb_resolver_provide_choice_result(GameState *g, int selected_idx) {
     }
     if (kind == RB_CHOICE_SELECT_HEART_COLOR && !was_skip) {
         const char *cols[1]={selstr};
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[HEART_ANS] selstr='%s' n_opts=%d\n",
+                    selstr ? selstr : "(null)", g->queue.pending.n_heart_options);
         rb_resolver_handle_heart_selection(&self, g, 1, cols, 1);
         return 1;
     }
@@ -1076,6 +1206,9 @@ int rb_resolver_provide_choice_result(GameState *g, int selected_idx) {
     instead: placement.rs:208-219 for the host area and util.rs:2341-2358 for
     the place itself. */
 static int rb_choice_send_to_dst(GameState *g, int pl, int cid, const char *dst) {
+    if (getenv("RB_TRACE_CARD") && atoi(getenv("RB_TRACE_CARD")) == cid)
+        fprintf(stderr, "[TRACE_CARD] choice_send cid=%d pl=%d dst='%s'\n",
+                cid, pl, dst ? dst : "-");
     /* Returns a verdict because every caller has already lifted the card out of
      * its source, so "not placed" is not neutral — it is the card deleted. Rust's
      * `place_card_in_zone` (util.rs:2337) returns true for every destination it
@@ -1087,7 +1220,14 @@ static int rb_choice_send_to_dst(GameState *g, int pl, int cid, const char *dst)
     }
     if (!strcmp(dst, "under_member"))
         return rb_move_place_card_under_member(g, pl, cid, rb_move_under_member_pos(g, pl)) ? 1 : 0;
-    return rb_place_card_in_zone(g, pl, cid, dst, -1);
+    /* util.rs:2396-2437 -- the SameArea and UnderMember arms read
+       vacated_stage_area. The answer path has no position argument, so hand it
+       the game state's recorded area instead of -1 (parity_wave1c B1: the card
+       went to the first empty slot -- the centre -- instead of the vacated
+       LeftSide). */
+    int vac = (!strcmp(dst, "same_area") || !strcmp(dst, "under_member"))
+                  ? g->baton_last_vacated_area[pl] : -1;
+    return rb_place_card_in_zone(g, pl, cid, dst, vac);
 }
 
 void rb_resolver_build_reprompt(RbAbilityResolver *self, GameState *g) {
@@ -1157,19 +1297,24 @@ static int choice_cost_flag(const AbilityEffect *e, const char *key, int dflt)
    every path this fallback is consulted from, so the C's is_activation
    exclusion (cost.c:601) cannot apply. Sequential costs carry the hand leg as
    a child, so the search recurses exactly like Rust's own cost tree walk. */
-static int choice_cost_opens_hand_prompt(const AbilityEffect *c, const RbChoice *ch, int depth)
+static const AbilityEffect *choice_cost_hand_prompt_node(const AbilityEffect *c,
+                                                         const RbChoice *ch,
+                                                         int depth)
 {
-    if (!c || !ch || depth > 8) return 0;
-    for (int i = 0; i < c->n_child; i++)
-        if (choice_cost_opens_hand_prompt(c->child[i], ch, depth + 1)) return 1;
-    if (!c->source || strcmp(c->source, "hand") != 0) return 0;
-    if (choice_cost_flag(c, "same_unit_name", 0)) return 0;
-    if (choice_cost_flag(c, "all", 0)) return 0;
+    if (!c || !ch || depth > 8) return NULL;
+    for (int i = 0; i < c->n_child; i++) {
+        const AbilityEffect *m =
+            choice_cost_hand_prompt_node(c->child[i], ch, depth + 1);
+        if (m) return m;
+    }
+    if (!c->source || strcmp(c->source, "hand") != 0) return NULL;
+    if (choice_cost_flag(c, "same_unit_name", 0)) return NULL;
+    if (choice_cost_flag(c, "all", 0)) return NULL;
     int any_number = choice_cost_flag(c, "any_number", 0);
     int count = c->count > 0 ? c->count : 1;
     int skippable = (c->is_optional || any_number) ? 1 : 0;
     /* the prompt the cost opens for its first answer */
-    if (ch->count == (any_number ? 0 : count) && ch->allow_skip == skippable) return 1;
+    if (ch->count == (any_number ? 0 : count) && ch->allow_skip == skippable) return c;
     /* the fixed-count re-prompt for the cards still owed (choice.rs:738-777
        reprompt_hand_cost, Rule 9.4.2.3: "no bail-out once committed", so it is
        never skippable whatever the cost's own optional-ness). It carries the
@@ -1178,8 +1323,13 @@ static int choice_cost_opens_hand_prompt(const AbilityEffect *c, const RbChoice 
     if (!any_number && ch->allow_skip == 0 &&
         ch->count > 0 && ch->count <= count &&
         strstr(ch->description, CHOICE_COST_REPROMPT_TAG))
-    return 1;
-    return 0;
+    return c;
+    return NULL;
+}
+
+static int choice_cost_opens_hand_prompt(const AbilityEffect *c, const RbChoice *ch, int depth)
+{
+    return choice_cost_hand_prompt_node(c, ch, depth) != NULL;
 }
 
 /* ── The pay/skip gate is answered by OPTION INDEX, not by skipping ─────────
@@ -1315,6 +1465,67 @@ static int choice_debut_cost_action(GameState *g, const RbChoice *ch, char *out_
     return 0;
 }
 
+/* The hand-cost DESTINATION, read from the cost node itself.
+   Rust: payment.rs:24-33 discard_hand_cost_selection --
+       let dest_zone = ZoneId::from_str(destination.unwrap_or("discard"))...
+   The C hardcoded "waitroom" at both hand-cost answer sites, so
+   PL!S-cl1-006-CL's 「手札を1枚デッキの一番下に置いてもよい」 still removed the
+   card from the hand but paid it into the 控え室 instead of the deck bottom.
+   Resolved from the same two places the cost ACTION lookup covers: the queued
+   entry's own cost, then the inline 登場 resolution's reconstructed ability
+   (choice_debut_cost_action). Default 控え室 == C "waitroom". */
+static void choice_hand_cost_destination(GameState *g, const RbChoice *ch,
+                                         char *out, int outlen)
+{
+    if (!out || outlen <= 0) return;
+    out[0] = '\0';
+    if (!g || !ch) goto dflt;
+    {
+        int cur = g->queue.cur;
+        if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
+            RbQueueEntry *e = &g->queue.entries[cur];
+            if (e->card_id >= 0) {
+                Ability ab;
+                if (rb_decode_card_ability((uint32_t)e->card_id, e->ability_idx, &ab)) {
+                    const AbilityEffect *m = choice_cost_hand_prompt_node(ab.cost, ch, 0);
+                    if (m) {
+                        const char *d = (m->destination && m->destination[0])
+                                            ? m->destination : "waitroom";
+                        strncpy(out, d, (size_t)outlen - 1);
+                        out[outlen - 1] = '\0';
+                    }
+                    rb_free_ability(&ab);
+                }
+            }
+        }
+    }
+    if (!out[0] && g->queue.resume_host >= 0) {
+        int host = g->queue.resume_host;
+        int n = rb_card_num_abilities((uint32_t)host);
+        for (int i = 0; i < n && !out[0]; i++) {
+            Ability ab;
+            if (!rb_decode_card_ability((uint32_t)host, i, &ab)) continue;
+            int is_debut = ab.triggers && (strstr(ab.triggers, "登場") ||
+                                           strstr(ab.triggers, "バトンタッチ"));
+            if (is_debut && ab.cost) {
+                const AbilityEffect *m = choice_cost_hand_prompt_node(ab.cost, ch, 0);
+                if (m) {
+                    const char *d = (m->destination && m->destination[0])
+                                        ? m->destination : "waitroom";
+                    strncpy(out, d, (size_t)outlen - 1);
+                    out[outlen - 1] = '\0';
+                }
+            }
+            rb_free_ability(&ab);
+        }
+    }
+dflt:
+    if (!out[0]) {
+        strncpy(out, "waitroom", (size_t)outlen - 1);
+        out[outlen - 1] = '\0';
+    }
+}
+
 /* Mirror Rust GameState::entry_cost() — the cost AbilityEffect of the ability
     currently being resolved (queue.entries[cur]). Copies the cost action into
     out_act (e.g. "discard"/"reveal"/"pay_energy") and returns 1 if a cost exists.
@@ -1387,6 +1598,10 @@ static void choice_build_reprompt(GameState *g, int actor, const char *zone, int
     strncpy(ch.zone, zone ? zone : "hand", sizeof(ch.zone)-1);
     ch.count = remaining > 0 ? remaining : 0;
     ch.allow_skip = allow_skip;
+    /* The any_number cost cap is prompt-carried (RbChoice.max_count): a
+       re-prompt must keep it or the next answer loses the cap and re-asks
+       forever (payment.rs:311-316). */
+    ch.max_count = g->queue.pending.max_count;
     strncpy(ch.description, en ? en : "", sizeof(ch.description)-1);
     ch.route = RB_ROUTE_SELECT_CARDS;
     /* Rust build_reprompt (choice.rs:1168-1190) passes the caller's `fi` — the
@@ -1414,6 +1629,48 @@ static int map_choice_index(const RbChoice *choice, int index)
     if (choice->n_filtered_indices > 0 && index < choice->n_filtered_indices)
         return choice->filtered_indices[index];
     return index;
+}
+
+/* stage_discard.rs:121-159 -- the any_number re-prompt after an under-member
+   pick. Once `idx` has been moved out of the under bag, the still-eligible
+   remaining under indices are offered again ("Select more energy cards (or
+   skip to finish)"), so an any-number prompt can move ALL of them. Without
+   this a count==0 prompt moved exactly one card per answer and the rest were
+   stranded (parity_under_member awakening_move_all_energy: 1 of 2 moved).
+   Returns 1 when a re-prompt was issued (caller returns early, like Rust's
+   Ok(true)); 0 when the selection is finished. */
+static int under_member_reprompt(GameState *g, int actor)
+{
+    int gate = (g && g->queue.pending.count == 0 && g->queue.pending.allow_skip);
+    if (!gate) {
+        if (g) fprintf(stderr, "[UNDER_REPROMPT] declined count=%d allow_skip=%d\n",
+                      g->queue.pending.count, g->queue.pending.allow_skip);
+        return 0;
+    }
+    char ctype[sizeof(g->queue.pending.card_type)];
+    strncpy(ctype, g->queue.pending.card_type, sizeof(ctype) - 1);
+    ctype[sizeof(ctype) - 1] = '\0';
+    char tgt[sizeof(g->queue.pending.target_player_id)];
+    strncpy(tgt, g->queue.pending.target_player_id, sizeof(tgt) - 1);
+    tgt[sizeof(tgt) - 1] = '\0';
+    int remaining[RB_MAX_ZONE];
+    int nr = 0, gi = 0;
+    for (int i = 0; i < RB_STAGE_SIZE; i++)
+        for (int j = 0; j < g->p[actor].under_cards[i].n; j++, gi++)
+            if ((!ctype[0] || card_matches_card_type_filter(g->p[actor].under_cards[i].cards[j], ctype))
+                && nr < RB_MAX_ZONE)
+                remaining[nr++] = gi;
+    if (nr == 0) return 0;
+    choice_build_reprompt(g, actor, "under_member", 0,
+                          "Select more energy cards (or skip to finish)",
+                          "エネルギーカードをさらに選択（スキップで終了）", 1,
+                          remaining, nr);
+    /* Rust's re-prompt hard-codes card_type energy_card and carries tgt. */
+    strncpy(g->queue.pending.card_type, "energy_card", sizeof(g->queue.pending.card_type) - 1);
+    if (tgt[0])
+        strncpy(g->queue.pending.target_player_id, tgt,
+                sizeof(g->queue.pending.target_player_id) - 1);
+    return 1;
 }
 
 /* ── choice_is_reveal_prompt — the reveal arm's gate (choice.rs:981) ────────
@@ -1458,7 +1715,13 @@ static int choice_reveal_is_legacy_text(const RbChoice *ch)
     if (!ch) return 0;
     const char *zone = ch->zone[0] ? ch->zone : "hand";
     const char *target = ch->target[0] ? ch->target : NULL;
-    return (target && strstr(target, "reveal")) || (zone && strstr(zone, "reveal"));
+    /* "revealed_cards" is NOT a reveal prompt: it is the normal SelectCard over
+       the yell pool, answered by handle_select_card (Rust's reveal handler is
+       gated to zone Hand). Treating it as one re-pushed the picked card into
+       revealed_cards and never removed it (parity_score_per_card2 Q253 case 2:
+       Kanan took the only revealed live, GALAXY still counted it). */
+    return (target && strstr(target, "reveal")) ||
+           (zone && strstr(zone, "reveal") && strcmp(zone, "revealed_cards") != 0);
 }
 
 /* ── SelectCard answered with MORE THAN ONE index ───────────────────────────
@@ -1502,13 +1765,24 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
     if (!effect_started && has_cost && !strcmp(cost_act, "reveal")) return 0;
 
     int ids[RB_MAX_ZONE];
-    int n_ids = rb_zone_cards(g, actor, "hand", ids, RB_MAX_ZONE);
+    /* The hand the prompt is ABOUT. `saved_pending.target` names it ("opponent"
+     * for PL!S-pb2-006-PP's 「相手は手札を2枚…」), and reading the ACTOR's hand
+     * made every pick on an opponent's hand unmappable: n_picked stayed 0 and
+     * the answer died as "required hand selection was empty". */
+    int pick_pl = actor;
+    if (ch->target[0] && !strcmp(ch->target, "opponent")) pick_pl = actor ^ 1;
+    int n_ids = rb_zone_cards(g, pick_pl, "hand", ids, RB_MAX_ZONE);
     /* ctx.mfi already applied by the caller; drop out-of-range and duplicate
        positions the way Rust's `.get(idx)` / `moved_cards.push` pair does. */
     int picked[RB_MAX_ZONE];
     int n_picked = 0;
     for (int i = 0; i < n_indices; i++) {
-        int idx = indices[i];
+        /* The answer is a position in the OFFERED set. Rust resolves it with
+           ctx.mfi before paying (payment.rs:172 -> choice/mod.rs:62-66:
+           `filtered_indices.get(i)`), and the cost producer now ships that
+           table (cost.c, pending->filtered_indices). Without the map a
+           「手札の『μ's』のカードを1枚」 cost accepted any raw hand position. */
+        int idx = map_choice_index(ch, indices[i]);
         if (idx < 0 || idx >= n_ids) continue;
         int dup = 0;
         for (int j = 0; j < n_picked; j++) if (picked[j] == idx) { dup = 1; break; }
@@ -1519,21 +1793,41 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
     /* ── hand COST payment (choice.rs:683-743) ── */
     if (!effect_started && has_cost) {
         if (n_picked > 0 && cur >= 0) g->queue.entries[cur].optional_cost_result = 1;
+        /* payment.rs:24-33 -- the destination is the COST NODE's, defaulting
+           to the 控え室 ("waitroom" in C's zone spelling). */
+        char cost_dst[32];
+        choice_hand_cost_destination(g, ch, cost_dst, sizeof cost_dst);
+        /* choice.rs:603-611 discard_hand_cost_selection lifts the cards out of
+           the hand with util::move_cards(Hand -> destination); rb_choice_send_to_dst
+           only pushes the destination copy. Remove ALL picks ONCE, highest index
+           first so the remaining positions stay valid. The old loop ran
+           `for k = n_picked-1 down to i` INSIDE the per-i loop, so a 2-card cost
+           removed 3 cards (k=1,0 then k=1 again). */
+        for (int k = n_picked - 1; k >= 0; k--)
+            if (picked[k] >= 0 && picked[k] < g->p[actor].hand.n)
+                rb_hand_remove_card(&g->p[actor], picked[k]);
         for (int i = 0; i < n_picked; i++) {
             int cid = ids[picked[i]];
-            /* choice.rs:603-611 discard_hand_cost_selection lifts the card out of
-               the hand with util::move_cards(Hand -> Discard); rb_choice_send_to_dst
-               only pushes the waitroom copy. Highest index first so the remaining
-               positions stay valid. */
-            for (int k = n_picked - 1; k >= i; k--)
-                if (picked[k] >= 0 && picked[k] < g->p[actor].hand.n)
-                    rb_hand_remove_card(&g->p[actor], picked[k]);
-            rb_choice_send_to_dst(g, actor, cid, "waitroom");
+            rb_choice_send_to_dst(g, actor, cid, cost_dst);
             /* moved_cards only — see the single-index arm's note on why a cost
                pick never belongs in selected_cards. */
             if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
-            if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++] = cid;
+            /* Rust records every cost move: record_card_movement sets
+               cards_moved_this_turn (movement views read it) and the resolver's
+               Selection.moved_cards. The C wrote the resolver-local list only,
+               so a card paid as a cost was invisible to moved_this_turn and to
+               the "cost already partly paid" verdict (payment.rs:189-198). */
+            if (cid >= 0 && cid < RB_MAX_CARD_IDS) g->moved_this_turn[cid] = 1;
+            if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
+                g->resolution_moved[g->n_resolution_moved++] = cid;
         }
+        /* payment.rs:193/:361 `set_recently_moved_batch(
+           self.selection.moved_cards.clone(), Some("hand"))` - the cost's
+           moves REPLACE the batch (the played card's hand->stage move must not
+           count toward a following per-unit "discard" clause). */
+        g->n_recently_moved = 0;
+        for (int i = 0; i < self->n_moved_cards && i < RB_MAX_RECENTLY_MOVED; i++)
+            g->recently_moved[g->n_recently_moved++] = self->moved_cards[i];
         g->mods.last_cost_discard_count = self->n_moved_cards;
         for (int i = 0; i < self->n_moved_cards && i < RB_MAX_RECENTLY_MOVED; i++)
             g->mods.last_cost_moved_card_ids[i] = self->moved_cards[i];
@@ -1732,6 +2026,20 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         return 1;
     }
 
+    if (!strcmp(zone, "revealed_cards")) {
+        /* select_card.rs:877-959 handle_revealed_cards_selection moves EVERY
+           mapped index (`ctx.mfi(&ctx.indices)`); the single-index fallback
+           only ever applied one. `sel` is already mfi-mapped by the caller. */
+        RbSelectionContext ctx2;
+        memset(&ctx2, 0, sizeof ctx2);
+        ctx2.n = n_sel;
+        for (int i = 0; i < n_sel && i < RB_MAX_ZONE; i++) ctx2.indices[i] = sel[i];
+        ctx2.count = ch->count;
+        ctx2.allow_skip = ch->allow_skip;
+        rb_resolver_handle_revealed_cards_selection(self, g, &ctx2, NULL);
+        return 1;
+    }
+
     if (!strcmp(zone, "energy")) {
         /* choice.rs:1073-1085 — the ENERGY COST arm. `destination` ==
            "under_member" is excluded upstream (that is a placement, not a
@@ -1818,7 +2126,8 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
                 if (sel[i] >= 0 && sel[i] < en) batch[nb++] = eids[sel[i]];
             if (nb == 0) { rb_resolver_handle_selection_epilogue(self, g); return 1; }
             rb_move_handle_energy_zone_selection(g, actor, sel, n_sel, count,
-                                                "under_member", NULL);
+                                                "under_member", ch->multiple_targets,
+                                                ch->under_hosts, NULL);
             for (int i = 0; i < nb; i++)
                 if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED)
                     self->moved_cards[self->n_moved_cards++] = batch[i];
@@ -1881,14 +2190,32 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             for (int j = 0; j < g->p[actor].under_cards[i].n; j++)
                 flat[n++] = g->p[actor].under_cards[i].cards[j];
-        for (int i = 0; i < n_sel; i++) {
-            int idx = sel[i];
-            if (idx < 0 || idx >= n) continue;
-            int cid = flat[idx];
-            rb_choice_send_to_dst(g, actor, cid, "energy");
-            if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED)
-                self->moved_cards[self->n_moved_cards++] = cid;
+        {
+            /* Same destination/removal fix as the single-index arm above. */
+            const char *dst = rb_entry_destination(g);
+            if (!dst || !*dst)
+                dst = g->queue.resume_move_destination[0]
+                          ? g->queue.resume_move_destination : "energy_deck";
+            const char *tgt = g->queue.pending.target_player_id[0]
+                          ? g->queue.pending.target_player_id : "self";
+            int picked[RB_MAX_ZONE];
+            int np = 0;
+            for (int i = 0; i < n_sel; i++) {
+                int idx = sel[i];
+                if (idx < 0 || idx >= n) continue;
+                picked[np++] = idx;
+            }
+            int pick_cid[RB_MAX_ZONE];
+            for (int i = 0; i < np; i++) pick_cid[i] = flat[picked[i]];
+            int nm = np > 0 ? rb_move_from_under_member(g, actor, picked, np, NULL, dst, tgt) : 0;
+            for (int i = 0; i < nm && i < np; i++) {
+                if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED)
+                    self->moved_cards[self->n_moved_cards++] = pick_cid[i];
+                if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
+                    g->recently_moved[g->n_recently_moved++] = pick_cid[i];
+            }
         }
+        if (n_sel > 0 && under_member_reprompt(g, actor)) return 1;
         rb_resolver_handle_selection_epilogue(self, g);
         return 1;
     }
@@ -1963,23 +2290,29 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
                 self->selected_cards[self->n_selected_cards++] = cards[i];
             stage_publish_selected(g, cards[i]);
         }
-        if (!strcmp(ch->target, "change_state")) {
-            /* choice.rs:2148-2162 ChangeStateWait: before the effect has started
-               the prompt IS the state change, so every chosen member is put to
-               wait and last_cost_waited_members carries the set (the C's reader
-               of it is state.c:135-141). After the effect has started Rust leaves
-               it to the re-driven ChangeState, which in this port is state.c's
-               "Honour prior selected_cards relay" (state.c:233-263). */
-            int cur = g->queue.cur;
-            int effect_started = (cur >= 0 && cur < g->queue.n_entries)
-                                 ? g->queue.entries[cur].effect_started : 0;
-            if (!effect_started) {
-                for (int i = 0; i < n_cards; i++) {
-                    rb_mods_set_orientation(&g->mods, cards[i], "wait");
-                    if (g->n_last_cost_waited_members < RB_STAGE_SIZE)
-                        g->last_cost_waited_members[g->n_last_cost_waited_members++] =
-                            (int16_t)cards[i];
-                }
+        /* choice.rs:2148-2162 ChangeStateWait: the dispatch is on the prompt's
+           DECLARED INTENT, not on a target string. Before the effect has
+           started the prompt IS the state change, so every chosen member is put
+           to wait and last_cost_waited_members carries the set (the C's reader
+           of it is state.c:135-141). After the effect has started Rust leaves
+           it to the re-driven ChangeState, which in this port is state.c's
+           "Honour prior selected_cards relay" (state.c:233-263).
+
+           This block used to be nested in `if (!strcmp(ch->target,
+           "change_state"))`, but cost.c's pay_cost_change_state producer
+           (handlers.rs:965-966) leaves pending.target EMPTY -- measured
+           [STAGE_SELECT_MULTI] ... target=(none) -- so the intent was never
+           consumed here and the members the player had picked to wait were
+           dropped: PL!S-pb2-042-L paid its wait-2 cost (score leg applied) and
+           waited nobody. Rust takes the intent at :2174, BEFORE any zone arm,
+           so the take happens here unconditionally. */
+        int cost_intent = rb_cost_take_stage_select_intent();
+        if (cost_intent && n_cards > 0) {
+            for (int i = 0; i < n_cards; i++) {
+                rb_mods_set_orientation(&g->mods, cards[i], "wait");
+                if (g->n_last_cost_waited_members < RB_STAGE_SIZE)
+                    g->last_cost_waited_members[g->n_last_cost_waited_members++] =
+                        (int16_t)cards[i];
             }
         }
         fprintf(stderr, "[STAGE_SELECT_MULTI] n=%d cards=%d target=%s\n", n_sel, n_cards,
@@ -2116,13 +2449,39 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         return 1;
     }
 
-    if (is_reveal_text || is_cost_reveal) {
+    /* A hand prompt carrying cost_values IS a reveal-cost answer even when no
+       entry cost is reachable (the inline activation path), which is what
+       `is_cost_reveal` requires (handlers.rs:1289-1314). */
+    int is_cost_values_prompt = (!was_skip && !strcmp(zone, "hand") &&
+                                 g->queue.pending.n_cost_values > 0);
+    if (is_reveal_text || is_cost_reveal || is_cost_values_prompt) {
         if (!was_skip) {
             int ids[RB_MAX_ZONE];
             int n = rb_zone_cards(g, actor, zone, ids, RB_MAX_ZONE);
             if (idx >= 0 && idx < n) {
                 int cid = ids[idx];
-                if (g->n_revealed < RB_MAX_REVEALED_CARDS) g->revealed_cards[g->n_revealed++] = cid;
+                /* handlers.rs:1289-1314 hands cost_values to the choice, and
+                   the answer side rejects any card outside it. The prompt
+                   fields survive rb_clear_pending_choice (it only clears the
+                   has_pending flag for a non-conditional prompt), so re-offer
+                   the SAME choice instead of revealing. */
+                if (g->queue.pending.n_cost_values > 0) {
+                    Card cc; int face = -1;
+                    if (rb_decode_card_by_index((uint32_t)cid, &cc)) {
+                        face = cc.cost ? (int)cc.cost : rb_card_get_score(&cc);
+                        rb_free_card(&cc);
+                    }
+                    int ok = 0;
+                    for (int v = 0; v < g->queue.pending.n_cost_values; v++)
+                        if (face == g->queue.pending.cost_values[v]) { ok = 1; break; }
+                    if (!ok) {
+                        fprintf(stderr, "[COST_VALUES_REJECT] cid=%d face=%d\n", cid, face);
+                        g->queue.has_pending = 1;
+                        g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+                        return 1;
+                    }
+                }
+                rb_revealed_push(g, cid, RB_REVEAL_COST);
                 if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
                 if (g->queue.resume_eff) rb_set_chosen_target(g->queue.resume_eff, target ? target : "reveal");
             }
@@ -2152,18 +2511,27 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         /* allow_skip indicates any_number (count==0) in Rust */
         int is_any_number = (cost_count == 0 && allow_skip);
         int moved_before = self->n_moved_cards;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[HCOST] count=%d allow=%d any=%d moved=%d idx=%d skip=%d cur=%d\n",
+                    cost_count, allow_skip, is_any_number, self->n_moved_cards, idx,
+                    was_skip, g->queue.cur);
         if (!was_skip) {
             int ids[RB_MAX_ZONE];
             int n = rb_zone_cards(g, actor, "hand", ids, RB_MAX_ZONE);
             if (idx >= 0 && idx < n) {
                 int cid = ids[idx];
                 /* choice.rs:603-611 discard_hand_cost_selection moves the card
-                   with util::move_cards(player, ids, Hand, Discard, ..), which
+                   with util::move_cards(player, ids, Hand, destination, ..), which
                    is what lifts it OUT of the hand. rb_choice_send_to_dst only
-                   pushes the waitroom copy, so without this the paid cost card
-                   was simultaneously in hand and in the waitroom. */
+                   pushes the destination copy, so without this the paid cost card
+                   was simultaneously in hand and in the waitroom.
+                   payment.rs:24-33: the destination is the cost node's
+                   (PL!S-cl1-006-CL bottoms the deck), defaulting to the 控え室. */
+                char cost_dst[32];
+                choice_hand_cost_destination(g, &g->queue.pending, cost_dst,
+                                             sizeof cost_dst);
                 rb_hand_remove_card(&g->p[actor], idx);
-                rb_choice_send_to_dst(g, actor, cid, "waitroom");
+                rb_choice_send_to_dst(g, actor, cid, cost_dst);
                 /* choice.rs:502,522,720: handle_hand_cost_payment records the pick
                    in `moved_cards` and then set_recently_moved_batch(.., "hand")
                    — never in `ctx.selected_cards`, which Rust only fills for an
@@ -2174,12 +2542,27 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                    selection and auto-applied instead of prompting. */
                 if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
                 if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++] = cid;
+                /* Rust records every cost move (record_card_movement):
+                   cards_moved_this_turn and Selection.moved_cards. */
+                if (cid >= 0 && cid < RB_MAX_CARD_IDS) g->moved_this_turn[cid] = 1;
+                if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
+                    g->resolution_moved[g->n_resolution_moved++] = cid;
                 /* also push movement event for tracking (choice.rs:522 push_movement_event) */
             }
             if (cur >= 0) g->queue.entries[cur].optional_cost_result = 1;
             g->mods.last_cost_discard_count = self->n_moved_cards;
             g->mods.n_last_cost_moved_card_ids = self->n_moved_cards;
             for (int i = 0; i < self->n_moved_cards && i < RB_MAX_RECENTLY_MOVED; i++) g->mods.last_cost_moved_card_ids[i] = self->moved_cards[i];
+            /* A hand-cost discard is a real movement event: Rust's
+               set_recently_moved_batch (payment.rs:193/361) feeds the
+               post-loop TAS scan, which is how a hand->discard watcher
+               (PL!HS-pb1-003-R ab#1) sees a cost discard at all. cost.c:956-969
+               already does exactly this for the cost move_cards path; the
+               choice hand-cost path recorded recently_moved but never scanned,
+               so the watcher's only scan was the one BEFORE the discard and it
+               read an empty batch. */
+            if (self->n_moved_cards > moved_before)
+                rb_trigger_auto_abilities_for_movement(g, actor);
         } else {
             if (cur >= 0) g->queue.entries[cur].optional_cost_result = 0;
         }
@@ -2303,11 +2686,32 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 return rb_resolver_clear_choice_state_and_resume(self);
             }
             if (hand_n > 0) {
-                char en[64]; char ja[64];
-                snprintf(en,sizeof(en),"Select more card(s) from hand for cost (or skip to finish)");
-                snprintf(ja,sizeof(ja),"コストとして手札からさらに選択（スキップで終了）");
-                choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, NULL, 0);
-                return 0;
+                /* payment.rs:311-316: the any_number re-prompt is capped by the
+                   cost's printed count --
+                       let cost_max_cap = gs.entry_cost().and_then(|c| c.count)...
+                       if count == 0 && allow_skip &&
+                          self.selection.moved_cards.len() < cost_max_cap
+                   The C re-asked for as long as the hand was non-empty, so
+                   「手札を3枚まで控え室に置いてもよい」 asked a 4th time after 3
+                   picks and the resolution stayed parked forever
+                   (parity_draw_flat rurino_bp1_limited_to_3_with_more_in_hand:
+                   Rust asserts no 4th prompt, and the draw runs only once the
+                   cost finalises). `moved_cards` is resolution-wide; its C
+                   carrier is g->resolution_moved (see dynamic_count.c:679-680).
+                   The cap itself is prompt-carried (RbChoice.max_count) because
+                   the inline path has no queue entry to read the cost from. */
+                int cost_max_cap = g->queue.pending.max_count > 0
+                                       ? g->queue.pending.max_count : 0x7fffffff;
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[HCOST_CAP] moved=%d cap=%d hand=%d\n",
+                            g->n_resolution_moved, cost_max_cap, hand_n);
+                if (g->n_resolution_moved < cost_max_cap) {
+                    char en[64]; char ja[64];
+                    snprintf(en,sizeof(en),"Select more card(s) from hand for cost (or skip to finish)");
+                    snprintf(ja,sizeof(ja),"コストとして手札からさらに選択（スキップで終了）");
+                    choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, NULL, 0);
+                    return 0;
+                }
             }
             /* hand empty -> finalize */
             g->mods.last_cost_discard_count = self->n_moved_cards;
@@ -2366,8 +2770,26 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         return rb_resolver_clear_choice_state_and_resume(self);
     }
 
-    /* Energy zone cost handling (choice.rs:746-800): pay_energy with reprompt */
-    if (!strcmp(zone,"energy") && !effect_started &&
+    /* Energy zone cost handling (choice.rs:746-800): pay_energy with reprompt.
+       GATED on a cost actually being paid: the same zone string is used by
+       ordinary move effects (energy_zone -> energy_deck), and without the gate
+       they were misrouted as a cost payment -- paying ACTIVE energy and
+       re-prompting until the zone drained (parity_bp7 wien: zone 3->3, edeck
+       0->0). */
+    extern int rb_in_cost_payment(void);
+    /* Rust's energy cost arm (choice/select_card.rs:95-107) is gated on
+       `!effect_started && zone == Energy && destination != under_member`; it
+       does NOT require a "currently inside pay_cost" flag. The C added
+       rb_in_cost_payment() because s_cost_depth is already unwound when the
+       prompt is ANSWERED (rb_pay_cost returned as soon as it parked), which made
+       the any-number 「Eを好きな数だけ支払ってもよい」 re-prompt unreachable on
+       the live answer path: one energy was paid and the prompt closed
+       (measured: characterization_extra natsumi_sunshine, 1 of 8).
+       Keep the guard for ordinary energy moves, but also accept the prompt the
+       cost itself parked (route RB_ROUTE_OPTIONAL_COST, cost.c:2133-2160). */
+    int energy_cost_prompt = rb_in_cost_payment() ||
+        g->queue.pending.route == RB_ROUTE_OPTIONAL_COST;
+    if (!strcmp(zone,"energy") && !effect_started && energy_cost_prompt &&
         !(target && !strcmp(target, "energy_state_change"))) {
         const char *dest = g->queue.pending.target[0] ? g->queue.pending.target : NULL;
         if (!dest || strcmp(dest,"under_member")!=0) {
@@ -2375,12 +2797,32 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 int pay = 1;
                 g->p[actor].energy_active -= pay; if (g->p[actor].energy_active<0) g->p[actor].energy_active=0;
                 g->mods.last_cost_discard_count += pay; /* reuse for energy tracking parity */
+                /* payment.rs:402 gs.mods.add_last_cost_energy(count_paid) --
+                   the つ / paid_energy per-unit clauses read THIS counter
+                   (score.rs:225-227, resource.rs:1251). */
+                g->mods.last_cost_energy_count += pay;
                 if (cur>=0) { g->queue.entries[cur].cost_paid=1; g->queue.entries[cur].optional_cost_result=1; }
             }
             int energy_left = g->p[actor].energy_active;
-            if (!was_skip && energy_left>0) {
+            /* payment.rs:383-394: an 「EをNつまで」 cap bounds the TOTAL across
+               re-prompts (printed energy_count - already paid). No cap when the
+               cost does not carry `max`. */
+            extern int rb_cost_energy_count_any(const AbilityEffect *e);
+            const AbilityEffect *ecap = rb_entry_cost(g);
+            int cap_left = 0x7fffffff;
+            const char *maxv = ecap ? choice_eff_extra(ecap, "max") : NULL;
+            if (maxv && (!strcmp(maxv, "true") || !strcmp(maxv, "1")))
+                cap_left = rb_cost_energy_count_any(ecap) - g->mods.last_cost_energy_count;
+            if (!was_skip && energy_left>0 && cap_left>0) {
                 char en[80]; snprintf(en,sizeof(en),"Select energy card to pay (active: %d). Skip when done",energy_left);
                 choice_build_reprompt(g, actor, "energy", 0, en, en, 1, NULL,0);
+                /* Keep the COST route on the re-prompt: payment.rs re-enters
+                   handle_energy_cost_payment for every further payment while
+                   entry_cost() is still set, and the C's guard recognises that
+                   context by this route (the generic reprompt stamps
+                   RB_ROUTE_SELECT_CARDS, which made the second answer fall out
+                   of the arm: 2 of 8 paid). */
+                g->queue.pending.route = RB_ROUTE_OPTIONAL_COST;
                 return 0;
             }
             rb_resolver_clear_choice_state(self);
@@ -2390,7 +2832,11 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     }
     /* under_member via stage selection (choice.rs:812-862): MoveCardsPosition context */
     if (!strcmp(zone,"stage") && g->queue.pending.target[0] && strstr(g->queue.pending.target,"under_member")) {
-        if (g->queue.resume_eff && g->queue.resume_host >=0) {
+        /* resume_host is the card to place and the whole context this arm
+           reads; the old resume_eff test was a liveness gate that the host
+           prompt does not set (it parks only the card), so every answer was
+           discarded. */
+        if (g->queue.resume_host >=0) {
             int chosen = idx;
             if (chosen>=0 && chosen<3 && g->p[actor].stage[chosen]!=-1) {
                 int cid = g->queue.resume_host;
@@ -2539,8 +2985,22 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             int en = rb_zone_cards(g, actor, "energy", eids, RB_MAX_ZONE);
             if (idx >= en) { rb_resolver_handle_selection_epilogue(self, g); return 0; }
             int eidx[1] = { idx };
+            /* resolver.rs:1317 publishes `gs.activating_card = activating_card`
+               for the WHOLE resolution, so by answer time Rust still holds the
+               ability's card. The C restores activating_card when the
+               activation frame unwinds, and a nested auto scan may leave a
+               DIFFERENT card there; the parked prompt's host is the surviving
+               identity (same rule as pos_swap_with_cause below). Measured:
+               place_energy_under_member read act=3006 (the watcher) instead of
+               the tutor 3007, so it resolved the host slot from the watcher's
+               stage position instead of the moved member's. */
+            int saved_act_under = g->activating_card;
+            if (g->queue.resume_host >= 0) g->activating_card = g->queue.resume_host;
             rb_move_handle_energy_zone_selection(g, actor, eidx, 1, pending_count,
-                                                "under_member", NULL);
+                                                "under_member",
+                                                g->queue.pending.multiple_targets,
+                                                g->queue.pending.under_hosts, NULL);
+            g->activating_card = saved_act_under;
             /* move/mod.rs:3358 — self.selection.moved_cards = cids. */
             if (idx < en && self->n_moved_cards < RB_MAX_RECENTLY_MOVED)
                 self->moved_cards[self->n_moved_cards++] = eids[idx];
@@ -2553,7 +3013,20 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         }
         if (!was_skip) {
             int ids[RB_MAX_ZONE]; int n=rb_zone_cards(g, actor,"energy",ids,RB_MAX_ZONE);
-            if(idx>=0 && idx<n){ int cid=ids[idx]; rb_choice_send_to_dst(g,actor,cid,"waitroom"); if(self->n_moved_cards<RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++]=cid; }
+            if(idx>=0 && idx<n){
+                int cid=ids[idx];
+                /* choice.rs:1116-1123 hands the Choice's own destination to
+                   handle_energy_zone_selection. The C had the waitroom
+                   hardcoded here, so a move effect whose destination is the
+                   ENERGY DECK (parity_bp7 wien) parked its card in the
+                   waitroom instead. resume_move_destination is the C slot the
+                   move prompt parks that destination in. */
+                const char *dst = g->queue.resume_move_destination[0]
+                                      ? g->queue.resume_move_destination : "waitroom";
+                rb_move_handle_energy_zone_selection(g, actor, &idx, 1, pending_count,
+                                                     dst, 0, NULL, NULL);
+                if(self->n_moved_cards<RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++]=cid;
+            }
         }
         rb_resolver_handle_selection_epilogue(self,g); return 0;
     }
@@ -2599,7 +3072,37 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         if (g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
         if (!was_skip) {
             int ids[RB_MAX_ZONE]; int n=0; for(int i=0;i<3;i++) for(int j=0;j<g->p[actor].under_cards[i].n;j++) ids[n++]=g->p[actor].under_cards[i].cards[j];
-            if(idx>=0 && idx<n){ int cid=ids[idx]; rb_choice_send_to_dst(g,actor,cid,"energy"); if(self->n_moved_cards<RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++]=cid; }
+            if(idx>=0 && idx<n){
+                /* stage_discard.rs:92-161 handle_under_member_zone +
+                   transport.rs:370-447: the card is REMOVED from the under
+                   stack and placed at the PROMPT's destination (default
+                   energy_deck) -- the old arm sent it to the energy ZONE and
+                   left the original under-card in place, so it was duplicated
+                   (parity_under_member awakening_*: under_n stayed 2 and the
+                   energy never reached the energy deck). The moved batch is
+                   also recorded for the following per-unit gain. */
+                int cid = ids[idx];
+                const char *dst = rb_entry_destination(g);
+                if (!dst || !*dst)
+                    dst = g->queue.resume_move_destination[0]
+                              ? g->queue.resume_move_destination : "energy_deck";
+                const char *tgt = g->queue.pending.target_player_id[0]
+                              ? g->queue.pending.target_player_id : "self";
+                /* rb_move_from_under_member takes INDICES into the flattened
+                   under bag (move.c:2541-2557 resolves idx against the bags),
+                   NOT card ids. Passing the id made every idx out of range and
+                   the helper returned -1 (transport.rs:161-163). */
+                int pick_idx[1] = { idx };
+                int nm = rb_move_from_under_member(g, actor, pick_idx, 1, NULL, dst, tgt);
+                fprintf(stderr, "[UNDER_ANSWER] idx=%d cid=%d dst=%s tgt=%s nm=%d under0=%d under1=%d under2=%d\n",
+                        idx, cid, dst, tgt, nm, g->p[actor].under_cards[0].n,
+                        g->p[actor].under_cards[1].n, g->p[actor].under_cards[2].n);
+                if (nm > 0) {
+                    if(self->n_moved_cards<RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++]=cid;
+                    if(g->n_recently_moved<RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++]=cid;
+                }
+            }
+            if (under_member_reprompt(g, actor)) return 0;
         }
         rb_resolver_handle_selection_epilogue(self,g); return 0;
     }
@@ -2756,11 +3259,31 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
        cross-round accumulator is the published `g->selected_cards`, which
        publish_selected_cards fills from the resolver before each re-prompt. A
        stale id is harmless: Rust's merge loop only looks up ids still in hand. */
-    int is_any_number = (pending_count==0 && allow_skip);
+    /* select_card.rs:527 `!hand_idx.is_empty() && ctx.count == 0 && ctx.allow_skip`
+       -- the RAW prompt count, not the floored pending_count above (that
+       `> 0 ? count : 1` shape is exactly what the COST arm stopped using at
+       :2484). With the floored value this arm was DEAD, so an any_number effect
+       selection finalized after ONE pick: parity_draw_flat
+       mirakura_discard_then_draws_count_plus_one expects Rust's re-ask after the
+       discard (card_ability_test.rs:399-419). */
+    int is_any_number = (g->queue.pending.count == 0 && allow_skip);
     if (is_skip && !allow_skip && pending_count>0) return -1;
 
     int ids[RB_MAX_ZONE];
-    int n = rb_zone_cards(g, actor_pending, "hand", ids, RB_MAX_ZONE);
+    /* The hand belongs to the prompt's TARGET seat, not to whoever answers:
+       select_card.rs:534/:560/:597/:611 resolve every hand read through
+       ctx.target_player_id (selection.rs:39-43 fills it from the effect's
+       action_by), and the C producer stamps that same string on the pending
+       choice (move.c:1115-1117). Reading `actor_pending` made an
+       opponent-performed discard scan the ACTIVATOR's empty hand
+       (PL!S-pb1-002-R accept: [HAND_ARM] n=0, nothing discarded, the
+       conditional then took the negation branch). */
+    int hand_seat = actor_pending;
+    if (g->queue.pending.target_player_id[0]) {
+        int t = rb_resolve_target_player(g, g->queue.pending.target_player_id);
+        if (t >= 0) hand_seat = t;
+    }
+    int n = rb_zone_cards(g, hand_seat, "hand", ids, RB_MAX_ZONE);
     int mapped = sel_idx;   /* ctx.mfi already applied by the caller */
     int picked_here = (mapped >= 0 && mapped < n) ? 1 : 0;
 
@@ -2818,7 +3341,14 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
         if (!already && self->n_selected_cards < RB_MAX_RECENTLY_MOVED)
             self->selected_cards[self->n_selected_cards++] = moved_here;
         publish_selected_cards(self);
-        if (g->p[actor_pending].hand.n > 0) {
+        /* select_card.rs:527 re-prompts after ANY non-empty pick -- the guard
+           is `!hand_idx.is_empty() && ctx.count == 0 && ctx.allow_skip`, NOT
+           "the hand still has cards": with an empty hand the re-prompt is
+           offered with fi=None and the next answer is the skip that finishes.
+           The C's hand-empty shortcut dropped that final prompt
+           (parity_draw_flat mirakura_discard_then_draws_count_plus_one asserts
+           the re-ask, card_ability_test.rs:399-419). */
+        {
             /* choice.rs:1396-1426 build_reprompt(.., count=0, allow_skip=true,
                fi = the hand positions still passing the prompt's filter). */
             int out[RB_MAX_ZONE], out_n = 0;
@@ -2829,8 +3359,8 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
                     if (self->selected_cards[j] == ids[i]) { dup = 1; break; }
                 if (dup) continue;
                 int in_hand = 0;
-                for (int k = 0; k < g->p[actor_pending].hand.n; k++)
-                    if (g->p[actor_pending].hand.cards[k] == ids[i]) { in_hand = 1; break; }
+                for (int k = 0; k < g->p[hand_seat].hand.n; k++)
+                    if (g->p[hand_seat].hand.cards[k] == ids[i]) { in_hand = 1; break; }
                 if (in_hand && out_n < RB_MAX_ZONE) out[out_n++] = i;
             }
             char en[96]; char ja[96];
@@ -2851,15 +3381,42 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
         int all_idxs[RB_MAX_ZONE];
         int n_all = 0;
         if (picked_here) all_idxs[n_all++] = mapped;
+        /* select_card.rs:589-605 -- Rust merges the accumulator into this
+           answer's picks by POSITION:
+               for (hidx, cid) in hand_cards.iter().enumerate() {
+                   if self.selection.cards.contains(cid) && !all_hand_idxs.contains(&hidx) {
+                       all_hand_idxs.push(hidx);
+                   }
+               }
+           Rust's card ids are PER-INSTANCE, so one accumulator entry can only
+           ever match its own hand position. C ids are TEMPLATE ids: four filler
+           copies in hand share one id, so a by-id match pulled EVERY copy in
+           (measured parity_draw_flat Chisato: a 1-card pick answered a
+           discard-2 prompt with n_all=4 and the hand went 4 -> 0). Consume each
+           accumulator entry at most once -- the C analogue of per-instance
+           identity. A position already in all_idxs (the pick itself) consumes
+           nothing, so the entry moves to the next copy instead. */
+        int acc_used[RB_MAX_RECENTLY_MOVED];
+        int n_acc_used = 0;
         for (int h = 0; h < n && n_all < RB_MAX_ZONE; h++) {
-            int in_acc = 0;
-            for (int i = 0; i < g->n_selected_cards; i++)
-                if (g->selected_cards[i] == ids[h]) { in_acc = 1; break; }
-            if (!in_acc) continue;
+            int acc_pos = -1;
+            for (int i = 0; i < g->n_selected_cards; i++) {
+                if (g->selected_cards[i] != ids[h]) continue;
+                int used = 0;
+                for (int k = 0; k < n_acc_used; k++)
+                    if (acc_used[k] == i) { used = 1; break; }
+                if (!used) { acc_pos = i; break; }
+            }
+            if (acc_pos < 0) continue;
             int dup = 0;
             for (int i = 0; i < n_all; i++) if (all_idxs[i] == h) { dup = 1; break; }
-            if (!dup) all_idxs[n_all++] = h;
+            if (dup) continue;
+            all_idxs[n_all++] = h;
+            acc_used[n_acc_used++] = acc_pos;
         }
+        fprintf(stderr, "[HAND_ARM] mapped=%d picked_here=%d skip=%d pending_count=%d raw_count=%d n=%d n_all=%d acc=%d zone='%s'\n",
+                mapped, picked_here, is_skip, pending_count, g->queue.pending.count, n, n_all,
+                g->n_selected_cards, g->queue.pending.zone);
         if (n_all > 0) {
             /* choice.rs:1475-1482 `selected_hand_ids` is snapshotted BEFORE the
                move, so the keep_selected assignment below names the cards this
@@ -2868,6 +3425,19 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             for (int i = 0; i < n_all; i++) selected_hand_ids[i] = ids[all_idxs[i]];
             const char *chars[16];
             int n_chars = choice_characters_arg(&g->queue.pending, chars, 16);
+            /* payment.rs:193/:361 `set_recently_moved_batch(
+               self.selection.moved_cards.clone(), Some("hand"))`: a HAND COST's
+               moved cards REPLACE the batch, so a following per-unit count sees
+               exactly what the cost moved -- not the played card's hand->stage
+               move plus the cost picks. The C appended, so 大沢瑠璃乃's
+               「その枚数に1を足した枚数」 drew one extra (parity_sequential
+               p_discard_two_draw_three). Only cost prompts replace; an EFFECT
+               selection keeps the append. */
+            {
+                char ca[48];
+                if (rb_queue_cost_action_for_choice(g, &g->queue.pending, ca, sizeof(ca), NULL))
+                    g->n_recently_moved = 0;
+            }
             rb_resolver_execute_selected_cards_from_zone(self, g, "hand", all_idxs, n_all,
                 g->queue.pending.card_type[0] ? g->queue.pending.card_type : NULL,
                 choice_prompt_cost_limit(&g->queue.pending),
@@ -2899,14 +3469,23 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
 
     if (allow_skip) {
         int cur = g->queue.cur;
+        /* choice.rs:1486-1525 keep_selected ... plus the optional latch:
+           Rust writes `entry.optional_cost_result` on the entry that owns the
+           prompt. The inline path has no entry, so the same latch goes on the
+           queue-level fallback (RbAbilityQueue.last_optional_cost_result,
+           consumed by compound.c:847-850) exactly like the pay/skip arms in
+           choice.c/cost.c. Without it a following conditional_on_optional read
+           "unset" and took the negation branch even when the card was moved. */
+        int has_move = (self->n_moved_cards>0 || !is_skip);
         if (cur>=0 && cur < g->queue.n_entries) {
-            int has_move = (self->n_moved_cards>0 || !is_skip);
             g->queue.entries[cur].optional_cost_result = has_move ? 1 : 0;
             if (is_skip && pending_count>0 && self->n_moved_cards==0 && strcmp(cur_zone,"")!=0) {
                 /* opponent action exception: don't clear if target opponent */
                 int is_opp = (g->queue.pending.target[0] && strstr(g->queue.pending.target,"opponent"));
                 if (!is_opp) rb_queue_take_pending_actions(g);
             }
+        } else {
+            g->queue.last_optional_cost_result = has_move ? 1 : 2;
         }
     }
     return rb_resolver_handle_selection_epilogue(self, g), 0;
@@ -2964,6 +3543,8 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     int effect_started = (cur >= 0 && cur < RB_QUEUE_DEPTH)
                             ? g->queue.entries[cur].effect_started : 0;
     int raw = selected ? atoi(selected) : -1;      /* ctx.indices[0], unmapped */
+    const int *ans = self->n_answer_indices > 0 ? self->answer_indices : NULL;
+    int n_ans = self->n_answer_indices;
     int count = g->queue.pending.count;
     int allow_skip = g->queue.pending.allow_skip;
     int blind = g->queue.pending.blind;
@@ -2985,8 +3566,20 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     int hand_pos[RB_MAX_ZONE]; int n_hand = 0;
     memset(hand_pos, 0, sizeof(hand_pos));
     if (count == 0 && g->queue.pending.n_filtered_indices > 0) {
-        if (raw >= 0 && raw < g->queue.pending.n_filtered_indices)
+        if (ans) {
+            /* Every index of the answer, each mapped through the prompt's
+               filtered list -- Rust reads the whole ctx.indices here. */
+            for (int i = 0; i < n_ans; i++) {
+                int a = ans[i];
+                if (a >= 0 && a < g->queue.pending.n_filtered_indices && n_hand < RB_MAX_ZONE)
+                    hand_pos[n_hand++] = g->queue.pending.filtered_indices[a];
+            }
+        } else if (raw >= 0 && raw < g->queue.pending.n_filtered_indices) {
             hand_pos[n_hand++] = g->queue.pending.filtered_indices[raw];
+        }
+    } else if (ans) {
+        for (int i = 0; i < n_ans; i++)
+            if (ans[i] >= 0 && n_hand < RB_MAX_ZONE) hand_pos[n_hand++] = ans[i];
     } else if (raw >= 0) {
         hand_pos[n_hand++] = raw;
     }
@@ -3047,8 +3640,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     }
     /* choice.rs:1602-1604 — push_revealed_card for every revealed id. */
     for (int i = 0; i < n_revealed; i++)
-        if (g->n_revealed < RB_MAX_REVEALED_CARDS)
-            g->revealed_cards[g->n_revealed++] = revealed[i];
+        rb_revealed_push(g, revealed[i], RB_REVEAL_COST);
     /* choice.rs:1605-1612 — an empty skippable reveal closes the cost. */
     if (n_revealed == 0 && allow_skip && !effect_started) {
         if (cur >= 0 && cur < g->queue.n_entries) {
@@ -3064,6 +3656,20 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
        selected_cards only when the effect actually reads that zone. */
     const AbilityEffect *selected_effect = g->queue.resume_eff;
     if (!selected_effect) selected_effect = rb_entry_effect(g);
+    if (!selected_effect && g->queue.resume_parent) {
+        /* The inline activation path has no entry, and resume_eff is cleared by
+           the resume before dispatch (choice.c, the clear block near the top of
+           rb_resume_with_choice_indices_internal). The parked continuation still
+           names the sibling that will consume the reveal, so resolve it there. */
+        int next = g->queue.resume_child + 1;
+        if (next >= 0 && next < g->queue.resume_parent->n_child)
+            selected_effect = g->queue.resume_parent->child[next];
+    }
+    fprintf(stderr, "[REVEAL_PUB] eff=%p action=%s src=%s uses=%d n_revealed=%d\n",
+            (void *)selected_effect,
+            (selected_effect && selected_effect->action) ? selected_effect->action : "-",
+            (selected_effect && selected_effect->source) ? selected_effect->source : "-",
+            choice_effect_uses_selected_cards(selected_effect), n_revealed);
     if (choice_effect_uses_selected_cards(selected_effect)) {
         self->n_selected_cards = 0;
         for (int i = 0; i < n_revealed; i++)
@@ -3110,37 +3716,148 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     rb_resolver_clear_choice_state_and_resume(self);
 }
 
+/* Physical-source removal for revealed_cards picks lives in util.c
+   (rb_remove_card_from_physical_zones), the single port of Rust
+   transport.rs:186-265 remove_one_from_physical_zones. */
+
 /* ── handle_revealed_cards_selection (choice.rs:1542) — faithful: move from revealed_cards to dst, select_action accumulation, discard_remaining ── */
 void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameState *g,
                                                   const RbSelectionContext *ctx, const char *selected) {
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
     int actor = g->queue.actor;
-    int idx = selected ? atoi(selected) : -1;
-    const char *dst = g->queue.pending.target[0] ? g->queue.pending.target : "waitroom";
+    /* select_card.rs:884 `ctx.mfi(&ctx.indices)` -- EVERY picked index is
+       mapped through the pending choice's filtered list. This handler used to
+       read only the FIRST index of a multi-card answer (`selected` is one
+       number), so a "select up to N" reply moved exactly one card: the
+       daisuki once-per-turn board discarded 1 of its 2 revealed cards and the
+       re-yell consumed 3 deck cards instead of the pinned 5
+       (blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs:142-149). */
+    int mapped[RB_MAX_ZONE];
+    int n_mapped = 0;
+    if (ctx && ctx->n > 0) {
+        /* Already map_choice_index-mapped by the multi-index caller
+           (choice_handle_multi_indices), which is the C spelling of Rust's
+           ctx.mfi(&ctx.indices) at select_card.rs:884. */
+        for (int i = 0; i < ctx->n && n_mapped < RB_MAX_ZONE; i++)
+            if (ctx->indices[i] >= 0) mapped[n_mapped++] = ctx->indices[i];
+    } else {
+        int idx0 = selected ? atoi(selected) : -1;
+        if (idx0 >= 0) idx0 = map_choice_index(&g->queue.pending, idx0);
+        if (idx0 >= 0) mapped[n_mapped++] = idx0;
+    }
+    int idx = n_mapped > 0 ? mapped[0] : -1;
+    /* The prompt offers the FILTERED list (rb_move_prompt_fill_filtered),
+       while this handler indexes g->revealed_cards RAW -- map the answer
+       through the pending choice's filtered indices first, exactly as the
+       other answer arms do (choice.rs mapped_indices). */
+    const char *dst = NULL;
+    /* The destination chain: the parked effect's own destination first, then
+       the mover's surviving resume slot, and only then the prompt's target --
+       which is a PLAYER name ("self"), not a zone, so using it as a fallback
+       sent cards to a bogus zone (measured: card 3006 placed with dst='self'
+       landed in BOTH hand and waitroom). Rust reads the effect/entry
+       destination, never the player field. */
     if (g->queue.resume_eff && g->queue.resume_eff->destination) dst = g->queue.resume_eff->destination;
-    if (idx >= 0 && idx < g->n_revealed) {
-        int cid = g->revealed_cards[idx];
-        for (int i = idx; i < g->n_revealed - 1; i++) g->revealed_cards[i] = g->revealed_cards[i + 1];
-        g->n_revealed--;
-        rb_choice_send_to_dst(g, actor, cid, dst);
-        if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
-        if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
-        /* discard_remaining: remaining revealed -> waitroom */
-        int is_select_action = (g->queue.pending.card_type[0] != '\0');
-        if (!is_select_action) {
+    else if (g->queue.resume_move_destination[0]) dst = g->queue.resume_move_destination;
+    else if (g->queue.pending.target[0]) dst = g->queue.pending.target;
+    if (!dst) dst = "waitroom";
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[REVEAL_SEL] idx=%d n_revealed=%d dst=%s select_action=%d\n",
+                idx, g->n_revealed, dst, g->queue.pending.card_type[0] != '\0');
+    /* select_card.rs:907-946 -- discard the remaining revealed cards only
+       when the EFFECT says discard_remaining (move/selection.rs:46 parks it
+       on the Choice; the C reads it off the still-parked resume effect). The
+       old code used "card_type present" as the proxy, so a filtered move
+       whose card_type was empty discarded the non-matching cards the effect
+       wanted to keep (Q251 mixed pool: the [Score] live left the pool). */
+    const char *dr_text = g->queue.resume_eff
+                              ? choice_effect_extra(g->queue.resume_eff, "discard_remaining")
+                              : NULL;
+    int discard_remaining = dr_text
+                                ? (!strcmp(dr_text, "true") || !strcmp(dr_text, "1"))
+                                : 0;
+    if (n_mapped > 0) {
+        /* transport.rs:305-331 -- take the picks out of revealed_cards in
+           DESCENDING index order, keeping each card's reveal kind (Yell vs
+           Ability/Cost) beside it; then transport.rs:332-337 removes ALL
+           picked cards from their physical zones BEFORE placing any
+           (transport.rs:338-360). The old single-phase take+place let a
+           second copy of the same id take the first copy back out of the
+           waitroom, losing one card of a duplicate-id pick. */
+        for (int k = 0; k < n_mapped; k++)
+            for (int j = k + 1; j < n_mapped; j++)
+                if (mapped[j] > mapped[k]) { int t = mapped[k]; mapped[k] = mapped[j]; mapped[j] = t; }
+        int moved_ids[RB_MAX_ZONE];
+        unsigned char moved_yell[RB_MAX_ZONE];
+        int n_moved = 0;
+        for (int k = 0; k < n_mapped; k++) {
+            int pos = mapped[k];
+            if (pos < 0 || pos >= g->n_revealed) continue;
+            int cid = g->revealed_cards[pos];
+            moved_yell[n_moved] = (unsigned char)rb_revealed_is_yell_at(g, pos);
+            rb_revealed_remove_at(g, pos);
+            moved_ids[n_moved++] = cid;
+        }
+        for (int k = 0; k < n_moved; k++)
+            rb_remove_card_from_physical_zones(g, moved_ids[k], !moved_yell[k]);
+        for (int k = 0; k < n_moved; k++) {
+            int cid = moved_ids[k];
+            rb_choice_send_to_dst(g, actor, cid, dst);
+            if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
+            if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
+            /* select_card.rs:895-897 -- `self.selection.moved_cards.extend(moved)`.
+               The C Selection relay is g->resolution_moved (read first by
+               resolve_moved_cards_source, condition.c), so a following
+               conditional_on_result 「1枚以上控え室に置かれた場合」 sees the cards
+               this answer moved. Without it moved_n read 0 and DIA's re-yell
+               followup never ran (parity_yell order_filler_deck_dia_first). */
+            if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
+                g->resolution_moved[g->n_resolution_moved++] = cid;
+            /* select_card.rs:897 `self.selection.moved_cards.extend(moved)`:
+               the C relay of selection.moved_cards is g->recently_moved. Without
+               it selection_targets_still_valid (resource.rs:1731-1758) still
+               considered the revealed pick a valid blade recipient and the
+               following gain_resource handed the blade to the card in hand
+               instead of the activating member (parity_cost_and_effect O2:
+               maki's ブレード×3 went to the recovered card, got 0 on maki). */
+            if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
+                g->recently_moved[g->n_recently_moved++] = cid;
+        }
+        if (discard_remaining) {
             /* if destination is discard_remaining, move rest */
             for (int i=g->n_revealed-1;i>=0;i--) {
                 int rcid=g->revealed_cards[i];
                 rb_choice_send_to_dst(g, actor, rcid, "waitroom");
             }
-            g->n_revealed=0;
+            rb_clear_revealed_cards(g);
         }
     } else if (idx < 0) {
         /* skip: if allow_skip and discard_remaining, clear revealed */
-        if (g->queue.pending.allow_skip) g->n_revealed=0;
+        if (g->queue.pending.allow_skip) rb_clear_revealed_cards(g);
+    }
+    /* select_card.rs:947-957 --
+          // When user skips an optional revealed_cards selection, clear any
+          // pending sequential actions (e.g. re_yell should not fire after skip).
+          let is_opponent_action = ctx.target_player_id.as_deref() == Some("opponent");
+          if ctx.indices.is_empty() && ctx.allow_skip && ctx.count > 0
+              && !is_opponent_action && moved.is_empty()
+          { gs.ability_queue.take_pending_actions(); }
+       Without it the parked sequential tail [re_yell, perform_yell] ran after a
+       DECLINED optional discard (parity_jidou_move_yell
+       daisuki_skip_discard_no_re_yell: got 1 expected 0). */
+    if (n_mapped == 0 && ctx && ctx->allow_skip && ctx->count > 0 &&
+        strcmp(ctx->target_player_id, "opponent") != 0) {
+        rb_queue_take_pending_actions(g);
     }
     (void)ctx;
-    rb_resolver_clear_choice_state_and_resume(self);
+    /* The answer must resume the parked batch, not just drain the queue: the
+       conditional_on_result that raised this reveal parked its `finish`
+       continuation in entry.pending_actions (compound.c, Rust
+       conditional_on.rs:39-45), and only rb_resolver_resume_pending_actions
+       consumes it. With a plain drain the followup (Umi's draw-if-no-live) was
+       dropped. */
+    rb_resolver_clear_choice_state(self);
+    rb_resolver_resume_pending_actions(self);
 }
 
 /* ── handle_success_live_zone_selection (choice.rs:1603) — faithful: move from success zone with validation ── */
@@ -3153,8 +3870,20 @@ void rb_resolver_handle_success_live_zone_selection(RbAbilityResolver *self, Gam
     int n = rb_zone_cards(g, pl, "success", ids, RB_MAX_ZONE);
     if (idx >= 0 && idx < n) {
         int cid = ids[idx];
-        const char *dst = (g->queue.resume_eff && g->queue.resume_eff->destination)
-                              ? g->queue.resume_eff->destination : "waitroom";
+        /* The producing effect's own destination first (Rust parks it ON the
+           Choice, selection.rs:45); the C slot is resume_move_destination,
+           which rb_move_prompt_carry_resume_context writes for every move
+           prompt. resume_eff is already cleared when the answer arrives, so the
+           old body silently fell back to the waitroom and a success-zone
+           selection destined for the hand parked the card in the waitroom
+           (parity_zone_source F). */
+        const char *dst = NULL;
+        if (g->queue.resume_eff && g->queue.resume_eff->destination)
+            dst = g->queue.resume_eff->destination;
+        else if (g->queue.resume_move_destination[0])
+            dst = g->queue.resume_move_destination;
+        else
+            dst = "waitroom";
         rb_move_card(g, pl, cid, "success", dst, -1);
         if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
     }
@@ -3173,7 +3902,7 @@ void rb_resolver_handle_entry_cost_reveal(RbAbilityResolver *self, GameState *g,
     int n = rb_zone_cards(g, actor, "hand", ids, RB_MAX_ZONE);
     if (idx >=0 && idx < n) {
         int cid = ids[idx];
-        if (g->n_revealed < RB_MAX_REVEALED_CARDS) g->revealed_cards[g->n_revealed++] = cid;
+        rb_revealed_push(g, cid, RB_REVEAL_COST);
         if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
         /* cost reveal also counts toward cost tracking */
         if (cur>=0) g->queue.entries[cur].optional_cost_result=1;
@@ -3226,7 +3955,7 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
                 ch.count=rem; ch.allow_skip=0; g->queue.pending=ch; g->queue.has_pending=1; return;
             }
             /* move looked_at cards to revealed for later handling */
-            for (int i=0;i<self->n_selected_cards;i++) if (g->n_revealed < RB_MAX_REVEALED_CARDS) g->revealed_cards[g->n_revealed++]=self->selected_cards[i];
+            for (int i=0;i<self->n_selected_cards;i++) rb_revealed_push(g, self->selected_cards[i], RB_REVEAL_ABILITY);
         } else {
             /* move directly to discard/energy etc. */
             const char *dst = g->queue.pending.target[0] ? g->queue.pending.target : "waitroom";
@@ -3235,7 +3964,7 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
         }
     } else if (idx < 0 && g->queue.pending.allow_skip) {
         /* skip for any_number: finalize */
-        if (self->n_selected_cards>0) for(int i=0;i<self->n_selected_cards;i++) if(g->n_revealed<RB_MAX_REVEALED_CARDS) g->revealed_cards[g->n_revealed++]=self->selected_cards[i];
+        if (self->n_selected_cards>0) for(int i=0;i<self->n_selected_cards;i++) rb_revealed_push(g, self->selected_cards[i], RB_REVEAL_ABILITY);
     }
     rb_resolver_clear_choice_state_and_resume(self);
 }
@@ -3285,6 +4014,8 @@ static int stage_choice_accepts(const GameState *g, int cid) {
    so the resolver's own selected_cards dies with the frame; GameState.selected_cards is
    the pool the deferred target-selection effect reads back (choice.c:2574). */
 static int stage_publish_selected(GameState *g, int cid) {
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[SEL_PUB] cid=%d n_before=%d\n", cid, g->n_selected_cards);
     for (int i = 0; i < g->n_selected_cards; i++)
         if (g->selected_cards[i] == cid) return 0;
     if (g->n_selected_cards >= RB_MAX_RECENTLY_MOVED) return 0;
@@ -3355,8 +4086,80 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
     int pl = rb_resolve_target_player(g, g->queue.pending.target_player_id[0] ?
                                       g->queue.pending.target_player_id : "self");
     if (pl < 0 || pl > 1) pl = g->queue.actor;
-    int is_select = (g->queue.pending.card_type[0] != '\0'); /* proxy for is_select_action */
+    /* choice.rs:2011 `if ctx.is_select_action {` -- a property of the CHOICE,
+       set by the emitter (.is_select_action(true)), never derived from the
+       filter fields. The C's proxy was "the prompt carries a card_type", which
+       is true of an ordinary MOVE prompt too (stage discard carries
+       member_card), so the sacrifice in PL!S-bp3-006-R+'s effect recorded the
+       pick and returned WITHOUT moving anyone (parity_cost_and_effect N1).
+       A move prompt is recognisable by its own resume context: the producer
+       rb_move_prompt_card_selection always writes queue.resume_move_destination
+       (move.c:688-720), and no select prompt does. Intents and saved
+       target-selection effects are the other select carriers.
+       NOTE: the pending target cannot be used -- a move prompt copies the
+       effect's target ("self"/"opponent") onto it too (move.c:1135-1137). */
+    int from_move_prompt = g->queue.resume_move_destination[0] != '\0';
+    /* `resume_move_destination` is a STICKY queue slot (move.c:743-747 says so
+       outright): an answer that consumed it does not clear it, so the NEXT
+       prompt inherits it. Measured on F_q106: kanon's discard-to-hand answer
+       left 'hand' behind, and the second kanon's target-selection prompt was
+       then read as a plain move prompt -- the pick was dropped and the parked
+       invalidate effect re-ran with n_sel=0 for ever. The move producer also
+       stamps RB_ROUTE_SELECT_CARDS on the choice it raises
+       (move.c:1199), and a target-selection prompt carries route NONE
+       (measured [RESUME_ANY] route=0), so the route is the per-choice half of
+       the test that the sticky slot cannot provide. Rust needs neither: the
+       flag is a field of the Choice itself (types.rs:122). */
+    int is_plain_move_prompt = from_move_prompt && !stage_intent &&
+                               g->queue.target_selection_eff == NULL &&
+                               g->queue.pending.route == RB_ROUTE_SELECT_CARDS;
+    int is_select = (g->queue.pending.card_type[0] != '\0') &&
+                    !is_plain_move_prompt; /* proxy for is_select_action */
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[STAGE_ANS] intent=%d tse=%p mv_dst='%s' eff=%s ct='%s' is_select=%d target='%s'\n",
+                stage_intent, (void *)g->queue.target_selection_eff,
+                g->queue.resume_move_destination,
+                (g->queue.resume_eff && g->queue.resume_eff->action)
+                    ? g->queue.resume_eff->action : "-",
+                g->queue.pending.card_type, is_select, g->queue.pending.target);
     int idx = selected ? atoi(selected) : -1;
+    if (stage_intent == 2) {
+        /* stage_discard.rs:388-436 -- StageSelectIntent::PlaceEnergyDeckUnder.
+           The producer (effects/misc.c h_place_energy_under_member, Rust
+           energy.rs:442-466) parked the effect and asked WHICH member. Place
+           `count` energy from the deck under that member, record the movement
+           events (Rust :417-431) and finish. */
+        const AbilityEffect *eff = g->queue.resume_eff
+                                       ? g->queue.resume_eff : rb_entry_effect(g);
+        if (eff && idx >= 0) {
+            stage_build_filtered_slots(g, pl);
+            int slot = map_choice_index(&g->queue.pending, idx);
+            if (slot >= 0 && slot < RB_STAGE_SIZE) {
+                int want = eff->count > 0 ? eff->count : 1;
+                int placed[RB_MAX_ZONE]; int np = 0;
+                for (int k = 0; k < want && np < RB_MAX_ZONE; k++) {
+                    if (g->p[pl].energy_deck.n == 0) break;
+                    /* Bag::draw is index 0 (core/zones.rs:1196-1206). */
+                    int eid = g->p[pl].energy_deck.cards[0];
+                    for (int j = 0; j < g->p[pl].energy_deck.n - 1; j++)
+                        g->p[pl].energy_deck.cards[j] = g->p[pl].energy_deck.cards[j + 1];
+                    g->p[pl].energy_deck.n--;
+                    rb_stage_place_under_card(&g->p[pl], slot, eid);
+                    placed[np++] = eid;
+                }
+                for (int k = 0; k < np; k++)
+                    rb_record_card_movement(g, placed[k], RB_ZONEID_ENERGY_DECK,
+                                            RB_ZONEID_UNDER_MEMBER, pl, 0);
+                if (np > 0) {
+                    for (int k = 0; k < np && self->n_moved_cards < RB_MAX_RECENTLY_MOVED; k++)
+                        self->moved_cards[self->n_moved_cards++] = placed[k];
+                    rb_recalc_constants(g);
+                }
+            }
+        }
+        rb_resolver_clear_choice_state_and_resume(self);
+        return;
+    }
     if (stage_intent) {
         /* the ChangeStateWait card set, collected first so the wait is applied
          * to exactly the validated cards and not to the raw answer */
@@ -3395,14 +4198,50 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
          * spelling of "return Ok(())" is the same
          * clear_choice_state_and_resume every other arm below uses. No card is
          * moved to `dst`: on this intent the prompt IS the state change. */
+        /* Inline activation remainder: the C inline debut path parks the
+           ability's EFFECT in queue.deferred (engine.c:1027-1034) because it
+           has no queue entry to re-drive; after the cost's target prompt is
+           answered that effect is the remaining resolution and must run here. */
+        if (!rb_has_pending_choice(g) && g->queue.deferred) {
+            AbilityEffect *d = g->queue.deferred;
+            g->queue.deferred = NULL;
+            int host2 = g->queue.resume_host;
+            /* Rust publishes `gs.activating_card` for the WHOLE resolution
+               (resolver.rs:1317); the C restores it when the activation frame
+               unwinds, so a deferred effect answering a cost prompt read the
+               stale 0. The baton-touch arm's cost comparison reads it
+               (condition.c:2816) and its guard is `act >= 0`, so 0 passed as a
+               REAL card id: PL!HS-bp2-009-P compared the replaced member's cost
+               against card 0 and the gate failed. Restore the host for the run
+               and put it back afterwards -- the same rule as the continuation
+               walk (choice.c:6485-6492). */
+            int saved_act = g->activating_card;
+            if (host2 >= 0) g->activating_card = host2;
+            if (d->action && (!strcmp(d->action, "pay_energy") ||
+                              !strcmp(d->action, "pay_cost") ||
+                              !strcmp(d->action, "activation_cost") ||
+                              !strcmp(d->action, "pay_any_cost")))
+                rb_pay_cost(g, pl, d);
+            else
+                rb_execute_effect_ex(g, pl, d, host2);
+            g->activating_card = saved_act;
+        }
         rb_resolver_clear_choice_state_and_resume(self);
         return;
     }
     if (is_select) {
         stage_build_filtered_slots(g, pl);
         if (idx < 0) {
-            /* Rust choice.rs:2018-2020 — an empty answer takes the pending commands and
-               clears the selection pool (skip of an optional target choice). */
+            /* Rust choice.rs:2018-2020 / stage_discard.rs:213-254 — an empty answer
+               takes the pending commands and clears the selection pool (skip of an
+               optional target choice). Taking the parked batch is what stops the
+               effect from being re-applied with an empty selection. */
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[STAGE_SKIP] target='%s' deferred=%p pend_n=%d n_sel=%d\n",
+                        g->queue.pending.target, (void *)g->queue.deferred,
+                        (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                            ? g->queue.entries[g->queue.cur].pending_actions_n : -1,
+                        self->n_selected_cards);
             self->n_selected_cards = 0;
         } else {
             /* ctx.mfi(&ctx.indices): the answer indexes filtered_indices, which hold
@@ -3434,6 +4273,14 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                               ? g->queue.resume_eff->destination : "waitroom";
         rb_move_card(g, pl, cid, "stage", dst, idx);
         if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
+        /* stage_discard.rs:503 -- gs.set_recently_moved_batch(valid_ids,
+           Some("stage")). The following step's cost_reference:
+           previous_moved_card prices against THIS batch, so without it the
+           hand cost card from the previous cost step was the "previous moved"
+           and 4+2=6 rejected the real cost-11 summon
+           (parity_cost_and_effect N1). */
+        g->n_recently_moved = 0;
+        g->recently_moved[g->n_recently_moved++] = cid;
     }
     rb_resolver_clear_choice_state_and_resume(self);
 }
@@ -3670,7 +4517,60 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                                     const char *target)
 {
     rb_waitroom_remove_card(&g->p[seat], cid);
-    if (!rb_choice_send_to_dst(g, seat, cid, dst)) {
+    /* Rust: execute_selected_cards_from_zone dispatches a Stage / EmptyArea /
+       SameArea destination through execute_stage_placement_choices
+       (handlers.rs:554-565), which calls place_card_with_stage_choice -- so a
+       multi-slot stage raises a SelectPosition and the card is placed by the
+       ANSWER (placement.rs:417-478). The C shortcut rb_choice_send_to_dst ->
+       rb_place_card_in_zone placed straight into the first empty slot and never
+       asked (full_round2 N3/N8/N9). */
+    int is_stage_dst = dst && (!strcmp(dst, "stage") ||
+                               !strcmp(dst, "empty_area") ||
+                               !strcmp(dst, "same_area"));
+    /* A budgeted cost selection (cost_total set) keeps the direct placement:
+       its answer path owns the budget re-prompt (choice_filter_discard_by_budget),
+       and parking a SelectPosition in front of it loses the running budget
+       (deploy_multi D19 / deploy_recover: the re-prompt came back with the
+       ORIGINAL 4 instead of the remaining 2). The unbudgeted deploy has no such
+       continuation, and there the position choice is Rust's. */
+    int budgeted = (g->queue.pending.cost_total > 0 ||
+                    g->queue.pending.cost_total_op[0]);
+    /* move/handlers.rs:614-631: a deck_top_or_bottom destination does NOT
+       place the card -- it parks it in the taken state and raises the
+       top-or-bottom choice, marking the resolver's sub-choice so the answer
+       tail keeps the prompt. The generic send below fell into
+       place_card_in_zone's catch-all (util.rs:2548-2555), which puts the card
+       in HAND, and then finalize_choice cleared the never-answered prompt:
+       measured F2/F6, deck 20 expected 21, the card in neither waitroom nor
+       deck. */
+    if (dst && !strcmp(dst, "deck_top_or_bottom")) {
+        extern void rb_move_prompt_deck_top_or_bottom(GameState *g, int actor, int card_id,
+                const char *target, const char *source_zone, int allow_skip);
+        rb_move_prompt_deck_top_or_bottom(g, seat, cid, NULL, "discard", 0);
+        if (self) self->sub_choice_created = 1;
+        return 1;
+    }
+    if (is_stage_dst && !budgeted) {
+        extern int rb_move_place_card_with_stage_choice(GameState *g, int actor,
+                int host_cid, const char *player_target, int card_id,
+                const char *destination, int vacated_area, int is_max, int count,
+                const char *state_change, int deck_position,
+                const char *source_zone, int allow_occupied_stage, int under_self);
+        int vac = g->baton_last_vacated_area[seat];
+        int r = rb_move_place_card_with_stage_choice(
+                    g, seat, -1, target, cid, dst, vac, 0, 1,
+                    state_change, -1, "discard", 0, 0);
+        if (r == 1) {              /* prompt parked; the answer places the card */
+            if (self) self->sub_choice_created = 1;
+            return 1;
+        }
+        if (r != 0) {              /* rejected: never leave the card in no zone */
+            rb_waitroom_add(&g->p[seat], cid);
+            fprintf(stderr, "[DISCARD_PLACE_FAILED] cid=%d seat=%d dst='%s' — returned to the waitroom\n",
+                    cid, seat, dst ? dst : "-");
+            return 0;
+        }
+    } else if (!rb_choice_send_to_dst(g, seat, cid, dst)) {
         rb_waitroom_add(&g->p[seat], cid);
         fprintf(stderr, "[DISCARD_PLACE_FAILED] cid=%d seat=%d dst='%s' — returned to the waitroom\n",
                 cid, seat, dst ? dst : "-");
@@ -3698,7 +4598,20 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
         if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
         if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
     }
+    /* Also publish into the ENTRY-owned Selection: the resolver copy above dies
+       with this answer, while Rust's resolver (and its selection.cards) lives on
+       the queue entry across the prompt round trip. The re-prompt's budget
+       filter reads this list (stage_discard.rs:520-531). */
+    {
+        int seen = 0;
+        for (int i = 0; i < g->n_selected_cards; i++)
+            if (g->selected_cards[i] == cid) { seen = 1; break; }
+        if (!seen && g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
+            g->selected_cards[g->n_selected_cards++] = cid;
+    }
     if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++] = cid;
+    /* Rust Selection.moved_cards, appended by atomic_take_for_transfer. */
+    if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED) g->resolution_moved[g->n_resolution_moved++] = cid;
     return 1;
 }
 
@@ -3753,14 +4666,16 @@ static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g
                                            int *out, int max_out, int *out_remaining)
 {
     int spent = 0;
-    if (self) {
-        for (int i = 0; i < self->n_selected_cards; i++) {
-            Card c;
-            if (rb_decode_card_by_index((uint32_t)self->selected_cards[i], &c) == 0) {
-                spent += c.cost;
-                rb_free_card(&c);
-            }
-        }
+    /* The cards already paid for this cost live in the ENTRY's selection
+       (g->selected_cards, resolver-owned), not in this answer's ephemeral
+       resolver copy: self->selected_cards is empty on the second prompt, so the
+       re-prompt used to keep the ORIGINAL budget (4) instead of the remaining 2
+       (Rust optional_energy_deploy_two_total_cost_four_test.rs:164-190). The
+       cost is read tolerantly because the full decode can reject a copy id
+       whose alias-resolved record fails the heart-length check. */
+    {
+        for (int i = 0; i < g->n_selected_cards; i++)
+            spent += rb_card_cost_by_id((uint32_t)g->selected_cards[i]);
     }
     /* `cost_total > 0 || cost_total_op[0]` is the C's spelling of Rust's
      * `Some(tb)`: rb_emit_choice zeroes the field and the producer only writes
@@ -3779,9 +4694,10 @@ static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g
     int out_n = 0;
     for (int i = 0; i < n && out_n < max_out; i++) {
         if (use_budget) {
-            Card c;
-            if (rb_decode_card_by_index((uint32_t)ids[i], &c) != 0) continue;
-            int cost = c.cost; rb_free_card(&c);
+            /* Tolerant cost read, same reason as the spent loop above: the
+               full decode can reject a copy id, and a rejected candidate was
+               silently dropped from the re-prompt list. */
+            int cost = rb_card_cost_by_id((uint32_t)ids[i]);
             if (cost > remaining) continue;
         }
         out[out_n++] = i;
@@ -3888,7 +4804,22 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
         if (!is_skip)
             for (int a = 0; a < n_sel; a++)
                 if (sel[a] >= 0 && sel[a] < n) { any_in_range = 1; break; }
-        if (!any_in_range && !allow_skip) {
+        /* …but only when there IS something legal to pick. The re-offer's own
+           purpose is "so the player can pick a legal target"; over a pool where
+           no card can ever be picked it re-raises the identical prompt and the
+           answerer (AI or player) can only answer empty again -- an infinite
+           loop with no state change. MEASURED: match_runner's AI-vs-AI match
+           spun on `[DISCARD_RESULT] selected=skip n=0 count=1 ... nf=0` until
+           the step cap, so rb_match_run_ai never reported a terminal result.
+           Rust cannot spin here only because its AI never answers this shape
+           empty; the handler's literal re-offer is the same loop. Falling
+           through runs the normal complete/empty-pick epilogue
+           (choice.rs:2581-2611), which is what an unsatisfiable pick resolves
+           to. */
+        int pickable = 0;
+        for (int i = 0; i < n && !pickable; i++)
+            pickable = choice_discard_pick_legal(&ctx, ids[i]);
+        if (!any_in_range && !allow_skip && pickable) {
             char en[64];
             snprintf(en, sizeof(en), "Select %d card(s) from the waiting room", pending_count);
             choice_build_discard_reprompt(g, &ctx, seat, pending_count, en, 0,
@@ -3944,6 +4875,7 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
                          * and leaves the pending actions alone. */
                         choice_build_discard_reprompt(g, &ctx, seat, remaining, en,
                                                       allow_skip, out, out_n);
+                        if (rem >= 0) g->queue.pending.cost_total = rem;
                         self->has_pending_reprompt_choice = 1;
                     }
                 }
@@ -3958,6 +4890,7 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
                 snprintf(en, sizeof(en), "Select %d more card(s) from discard%s",
                          remaining, allow_skip ? " (or skip to finish)" : "");
                 choice_build_discard_reprompt(g, &ctx, seat, remaining, en, allow_skip, out, out_n);
+                if (rem >= 0) g->queue.pending.cost_total = rem;
             }
             return;
         }
@@ -3970,7 +4903,14 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
                         "state_change=%s seat=%d\n",
                         picked[a], mapped, n, done, dst ? dst : "-", sc ? sc : "-", seat);
             }
-            if (self->sub_choice_created) self->sub_choice_created = 0;
+            /* Do NOT clear the flag: finalize_choice reads it to decide whether
+               the prompt this answer just raised survives (choice/mod.rs:240-249
+               `sub_choice` ? `self.awaiting.choice` is kept). Clearing it here
+               made every sub-choice raised by this handler look like a stale
+               prompt and finalize_choice wiped it (measured F2/F6: the
+               deck_top_or_bottom choice vanished unanswered and the taken card
+               was placed nowhere). */
+            if (self->sub_choice_created) return;
         }
         rb_resolver_handle_selection_epilogue(self, g);
     }
@@ -4077,26 +5017,49 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
             g->queue.choice_options_n = 0;
         }
         if (!selected) return;
-        int actor = g->queue.actor;
-        if (selected->target && !strcmp(selected->target, "self")) actor = g->active;
-        else if (selected->target && !strcmp(selected->target, "opponent")) actor = g->active^1;
+        /* The branch belongs to the ABILITY, so 「自分」/「相手」 are relative to
+           the ability's owner -- the entry's player_id -- not to whoever
+           happens to be active. Keying off g->active made Emma's debut
+           (played by p1, choice_maker=opponent) grant its opponent-target
+           blades to p1: [GAIN_WHO] actor=1 target=opponent who=0. */
+        int base_seat = g->active;
+        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+            const char *pid = g->queue.entries[g->queue.cur].player_id;
+            if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
+                base_seat = pid[1] - '1';
+        }
+        /* The executor seat is the ABILITY OWNER. The branch's own `target`
+           field is then resolved INSIDE the effect (self/opponent relative to
+           that owner). The old code pre-flipped the seat on the branch target
+           and the effect flipped it again: Emma's opponent-target branch ran
+           as p2 and granted to p1. */
+        int actor = base_seat;
+        (void)selected->target;
         int host = g->queue.resume_host;
         g->queue.resume_move_destination[0] = '\0';
         g->queue.resume_move_state[0] = '\0';
         g->queue.resume_eff = NULL;
-        int discard_move = selected->action && !strcmp(selected->action, "move_cards") &&
-            selected->source && (!strcmp(selected->source, "discard") || !strcmp(selected->source, "waitroom"));
-        if (discard_move) {
-            const char *card_type = selected->card_type_field;
-            rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "discard", card_type,
-                           selected->count >= 0 ? selected->count : 1, 0, NULL);
-            rb_queue_pause_for_choice(g, &g->queue.pending);
-            g->queue.actor = actor;
-            rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
-            g->queue.resume_mode = 0;
-        } else {
-            rb_execute_effect_ex(g, actor, selected, host);
-        }
+        /* Run the branch through the normal effect executor, INCLUDING a
+           discard/waitroom move_cards branch. The old shortcut hand-built a
+           bare SelectCard (zone, card_type, count) and dropped the branch's
+           own group_names / cost_limit / heart_colors AND its candidate list,
+           so the answer mapped to the raw waitroom index and every member
+           passed the filter. The move executor raises the same prompt with the
+           full filter and filtered_indices, and it is Rust's path.
+           MEASURED 2026-12-21: parity_target_player 25 -> 21 once the
+           SelectPosition answer kept its resume_host (engine.c / choice.c
+           guards). */
+        /* resolver.rs:1317 publishes `gs.activating_card = activating_card`
+           for the WHOLE resolution. The C answer frame restores it on entry, so
+           a branch effect that runs here would otherwise execute with a stale
+           value (measured: 鬼塚冬毬's wait bullet recorded cause card 0, and
+           真姫 ab#1's own-effect gate then rejected the wait it should accept).
+           Scope the publish to the branch execution, same rule as
+           pos_swap_with_cause below. */
+        int saved_act_branch = g->activating_card;
+        if (host >= 0) g->activating_card = host;
+        rb_execute_effect_ex(g, actor, selected, host);
+        g->activating_card = saved_act_branch;
         if (rb_has_pending_choice(g)) {
             if (selected->destination)
                 strncpy(g->queue.resume_move_destination, selected->destination,
@@ -4106,7 +5069,12 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
                     strncpy(g->queue.resume_move_state, selected->extra_v[i],
                             sizeof(g->queue.resume_move_state) - 1);
             }
-            g->queue.resume_host = host;
+            /* Only when the prompt's own producer has not parked one: the
+               executed option may have raised a prompt that already set its
+               host (h6: the SelectPosition producer set 3008, this line
+               rewrote it to the choice's -1). */
+            if (g->queue.resume_host < 0)
+                g->queue.resume_host = host;
         }
         rb_effect_free(selected);
         if (!rb_has_pending_choice(g) && reprompt) {
@@ -4203,7 +5171,13 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
            entry, which is the only way that stamp can be absent. */
         char route_buf[80];
         const char *route = "position_change:self";
-        int cur = g->queue.cur;
+        /* The prompt belongs to the entry that raised it (choice_entry, set at
+           pause -- queue.rs's "the prompt belongs to THIS entry"), and `cur` can
+           have advanced past it while the prompt is still open (measured: the
+           formation prompt owns entry 0 while the watchers it enqueued make
+           cur=1). Read the owner first. */
+        int cur = g->queue.choice_entry;
+        if (cur < 0 || cur >= g->queue.n_entries) cur = g->queue.cur;
         if (cur >= 0 && cur < g->queue.n_entries) {
             const RbQueueEntry *en = &g->queue.entries[cur];
             if (en->has_choice_route_raw && en->choice_route_raw[0]) {
@@ -4212,6 +5186,19 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
             }
         }
         rb_resolver_handle_position_change_choice(self, g, route, sel);
+        return;
+    }
+    /* apply_replacement (choice/target.rs:288-326 handle_apply_replacement).
+       The prompt offers the pair [Apply replacement, Don't apply]; the C
+       answer arrives as the option INDEX, so index 0 is Apply (Rust reads the
+       first option's card_id "1"). On accept the alternate body runs and the
+       original event is SUPPRESSED (replacement_original_suppressed); on
+       decline the original effect executes. */
+    if (rb_select_target_kind_from_str(tgt) == RB_STK_APPLY_REPLACEMENT) {
+        int accepted = (atoi(sel) == 0);
+        int answerer = g->queue.actor >= 0 ? g->queue.actor : g->active;
+        rb_resolver_clear_choice_state(self);
+        rb_rules_apply_pending_replacement(g, accepted, answerer);
         return;
     }
     /* area_select (result_handlers.rs:89-113). This arm was ABSENT here — the
@@ -4249,13 +5236,44 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         const char *chosen = "self";
         if (!strcmp(sel, "opponent") || !strcmp(sel, "opponent") || !strcmp(sel, "相手")) chosen="opponent";
         else if (!strcmp(sel, "self") || !strcmp(sel, "自分")) chosen="self";
+        /* The resume path hands this arm the raw option INDEX as selstr
+           (choice.c:1000 snprintf "%d"), never the option string, so the
+           two string arms above were unreachable from rb_resume_with_choice
+           and every answer collapsed to "self". Rust's SelectTarget carries
+           options [自分, 相手] by default (selection.rs:211-234) and all 6
+           corpus choose_target_player nodes carry exactly that order, so
+           index 1 is opponent. */
+        else if (!strcmp(sel, "1")) chosen = "opponent";
+        else if (!strcmp(sel, "0")) chosen = "self";
         self->spawn_target = (!strcmp(chosen,"opponent"))?1:0;
         self->spawn_target_set = 1;
         if (g->queue.resume_eff) rb_set_chosen_target(g->queue.resume_eff, chosen);
         /* push inner effect as pending (Rust effect_steps[0]) */
         if (g->queue.resume_eff && g->queue.resume_eff->n_child>0) {
-            rb_queue_set_pending_actions(g, 1);
-            rb_resolver_resume_pending_actions(self);
+            if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+                rb_queue_set_pending_actions(g, 1);
+                /* NOT rb_resolver_resume_pending_actions: that wrapper takes and
+                   FREES the batch without executing it (choice.c:635-668 -- the
+                   entry path has already run batches parked by ITSELF). This
+                   batch is different: it is the freshly parked effect_steps
+                   clone, which no entry path has executed, so discarding it
+                   loses the step outright (PL!N-bp3-010-P never recycled).
+                   Execute via the queue path, which pops each clone as it runs
+                   it, so nothing remains for a later drain to double-run. */
+                rb_queue_resume_pending_actions(g);
+            } else {
+                /* INLINE activation: no queue entry exists, so
+                   rb_queue_set_pending_actions/resume have nothing to own the
+                   batch and the step is lost (parity_target_player a: after
+                   the self_or_opponent gate the live never left the waitroom
+                   and no draw happened). Run the parked child directly.
+                   `resume_eff` is the choose_target_player node; child[0] is
+                   the sequential Rust names effect_steps[0]. */
+                int seat = self->actor >= 0 ? self->actor : g->queue.actor;
+                if (seat < 0) seat = 0;
+                rb_execute_effect_ex(g, seat, g->queue.resume_eff->child[0],
+                                     g->queue.resume_host);
+            }
             return;
         }
         rb_resolver_clear_choice_state(self);
@@ -4263,6 +5281,17 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
     }
     if (strstr(tgt, "position_change")) {
         rb_resolver_handle_position_change_choice(self, g, tgt, sel);
+        return;
+    }
+    if (!strcmp(tgt, "or_card_types")) {
+        /* look.rs::handle_or_card_types -- the answer was recorded by the
+           caller (choice.c:7314-7320); re-enter the parent look_and_select's
+           select half with it. The generic default below only clears, so the
+           select never ran again and the chosen type was dropped. */
+        extern void rb_look_resume_or_gate(GameState *g, int actor);
+        int who = g->queue.actor >= 0 ? g->queue.actor : g->active;
+        rb_resolver_clear_choice_state(self);
+        rb_look_resume_or_gate(g, who);
         return;
     }
     /* default: record chosen target then clear */
@@ -4394,6 +5423,9 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
         s_order_cards[s_order_n++] = pool[i];
     rb_look_clear(pl);
     RbPlayer *P = &g->p[pl];                       /* choice.rs:3041-3044 */
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[ORDER_ANS] pl=%d idx=%ld pool_n=%d s_order_n=%d deck_n=%d\n",
+                pl, idx, n, s_order_n, P->deck.n);
     for (int i = s_order_n - 1; i >= 0; i--) {
         if (P->deck.n >= RB_MAX_ZONE) break;
         for (int k = P->deck.n; k >= 1; k--) P->deck.cards[k] = P->deck.cards[k - 1];
@@ -4404,6 +5436,22 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
     s_order_player = -1;
     s_order_actor = -1;
     return 0;
+}
+
+/* Record a stage swap from an ANSWER with the resolution's card identity.
+   Rust publishes `gs.activating_card = activating_card` for the WHOLE
+   resolution (resolver.rs:1317) and record_stage_position_swap stamps
+   cause_card_id from it (modifiers.rs:3020-3042). The C restores
+   activating_card when the activation frame unwinds and its memset default is
+   0 (a legal id), so at answer time the parked prompt's host is the surviving
+   identity: the Liella!-effect movement condition reads cause_card_id's group
+   and could never match with a cause of card 0. */
+static void pos_swap_with_cause(GameState *g, int a, int src_idx, int b, int dst_idx) {
+    int saved = g->activating_card;
+    if (g->queue.resume_host >= 0 && saved <= 0)
+        g->activating_card = g->queue.resume_host;
+    rb_record_stage_position_swap(g, a, src_idx, b, dst_idx);
+    g->activating_card = saved;
 }
 
 void rb_resolver_handle_order_selection(GameState *g, const char *selected) {
@@ -4418,13 +5466,63 @@ void rb_resolver_handle_order_selection(GameState *g, const char *selected) {
 }
 
 /* ── handle_position_change_choice (choice.rs:2652) — faithful: skip, ChoiceRoute::Raw parsing, formation plan, position_change execution ── */
+
+/* The C's extra_kv accessor for the fields this handler reads (Rust's
+   AbilityEffect::position_any / exclude_position_any are getters over the same
+   kv list). */
+static const char *choice_eff_extra(const AbilityEffect *e, const char *k)
+{
+    if (!e || !k) return NULL;
+    for (int i = 0; i < e->n_extra; i++)
+        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return e->extra_v[i];
+    return NULL;
+}
+
+/* The flag encoding of an extra (misc.c extra_true: "true" or "1"). */
+static int choice_extra_true(const AbilityEffect *e, const char *k)
+{
+    const char *v = choice_eff_extra(e, k);
+    return v && (!strcmp(v, "true") || !strcmp(v, "1"));
+}
+
+/* The formation plan spans several prompts. The C's RbAbilityResolver is a
+   stack local built per ANSWER (rb_resume_with_choice_indices_internal), so the
+   plan cannot live on `self`; file-static storage is the same idiom choice.c
+   already uses for s_order_cards / g_look. Mirrors
+   AbilityResolver.carried.formation_plan (choice/position.rs:157-247,
+   position.rs:833-955). Indexed by stage SLOT: slot identity is what a
+   formation change permutes, so two slots holding one id stay distinct. */
+static RbFormationSlot s_pos_plan[RB_STAGE_SIZE];
+static int s_pos_plan_n;
+static void pos_formation_reset(void) { s_pos_plan_n = 0; }
+
+/* Stamp a position route on the entry that OWNS the open prompt. `cur` can
+   have advanced past it (the watchers a formation enqueues), and the answer
+   path reads the owner's route (choice.c, the position arm). */
+static void pos_set_route(GameState *g, const char *raw)
+{
+    rb_queue_set_choice_route_raw_for(g, g ? g->queue.choice_entry : -1, raw);
+}
+
+/* choice/position.rs:29-37 maps the answer to a canonical area name. */
+static const char *pos_area_name(int idx)
+{
+    switch (idx) {
+    case 0: return "left";
+    case 1: return "center";
+    case 2: return "right";
+    default: return NULL;
+    }
+}
+
 int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState *g,
                                                const char *choice_card_no, const char *selected) {
     if (!self || !g) return -1;
     const char *sel = selected ? selected : "";
-    /* "skip" selection: clear formation plan and pending actions */
+    /* "skip" selection: clear formation plan and pending actions
+       (choice/position.rs:17-26). */
     if (!strcmp(sel, "skip")) {
-        self->n_formation_plan = 0;
+        pos_formation_reset();
         rb_queue_set_pending_actions(g, 0);
         rb_resolver_clear_choice_state_and_resume(self);
         return 0;
@@ -4432,9 +5530,28 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
     /* Parse choice_card_no for position_change: prefix */
     const char *raw_ccn = choice_card_no ? choice_card_no : "";
     const char *pc_prefix = strstr(raw_ccn, "position_change:");
+    if (getenv("RB_POS_DEBUG"))
+        fprintf(stderr, "[POS_HANDLER] raw='%s' sel='%s' prefix=%s\n",
+                raw_ccn, sel, pc_prefix ? "yes" : "no");
     const char *target_str = "self";
     const char *explicit_source_pos = NULL;
+    const char *route_fixed = NULL;
     int was_select = 0;
+    /* The answer is an INDEX into the prompt's ordered candidate list; resolve
+       it to the real stage area first (the area_select convention, Rust's
+       ctx.mfi). The list rides RbChoice.filtered_indices because the flat
+       RbChoice has no options vector. */
+    int sel_area = -1;
+    if (sel[0] >= '0' && sel[0] <= '9') {
+        int pick = atoi(sel);
+        sel_area = pick;
+        const RbChoice *pend = &g->queue.pending;
+        if (pend->n_filtered_indices > 0) {
+            if (pick >= 0 && pick < pend->n_filtered_indices)
+                sel_area = pend->filtered_indices[pick];
+        }
+    }
+    int sel_seat = (sel_area >= RB_STAGE_SIZE) ? 1 : 0;
     if (pc_prefix) {
         const char *after = pc_prefix + strlen("position_change:");
         if (!strncmp(after, "opponent:front", 15)) {
@@ -4447,33 +5564,27 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                 if (P->stage[i] >= 0) occupied[n_occupied++] = i;
             int pick = atoi(sel);
             int src_idx = pick >= 0 && pick < n_occupied ? occupied[pick] : -1;
-            int dst_idx = -1;
+            /* choice/position.rs:41-46: the picked member is the SOURCE and the
+               destination is the "front" area -- the MIRROR of the activating
+               member's area on the opponent's stage (Rule 4.5.7,
+               position.rs:997-1014 + zones.rs front_area: left<->right,
+               center stays). The old code used the host's own area as the
+               destination, so the opponent member moved to the wrong side. */
+            int host_area = -1;
             int host = g->queue.resume_host;
             for (int i = 0; i < RB_STAGE_SIZE; i++)
-                if (host >= 0 && g->p[actor].stage[i] == host) dst_idx = i;
-            if (dst_idx < 0) dst_idx = 1;
+                if (host >= 0 && g->p[actor].stage[i] == host) host_area = i;
+            int dst_idx = (host_area >= 0) ? (RB_STAGE_SIZE - 1 - host_area) : 1;
             if (src_idx >= 0 && src_idx != dst_idx && P->stage[src_idx] >= 0) {
                 int moved = P->stage[src_idx];
                 int displaced = P->stage[dst_idx];
-                int moved_wait = P->stage_wait[src_idx];
-                int displaced_wait = P->stage_wait[dst_idx];
-                P->stage[src_idx] = displaced;
-                P->stage_wait[src_idx] = displaced_wait;
-                P->stage[dst_idx] = moved;
-                P->stage_wait[dst_idx] = moved_wait;
-                /* Redundant since commit 219d1522 moved the area-move arm into the
-                   choke point, but harmless: both this line and modifiers.c:418
-                   store 1, and nothing reads the flag between them. */
-                g->position_change_occurred_this_turn = 1;
-                /* A position change is a genuine stage->stage (area) move, so the two
-                   zones are spelled out: RB_ZONEID_STAGE == 0, and the choke point
-                   does all three jobs of Rust's push_movement_event in one call —
-                   event log, turn-level position flag, opponent-cause watcher arming
-                   (modifiers.rs:1526-1552; the hook is src/core/modifiers.c:417-420).
-                   A hand-call to rb_fire_opponent_cause_watchers_for_move used to
-                   follow this line and double-fired every opponent-caused watcher. */
-                rb_record_card_movement(g, moved, RB_ZONEID_STAGE, RB_ZONEID_STAGE, actor, 1);
-                rb_recalc_constants(g);
+                if (rb_stage_position_change_with_bags(P, src_idx, dst_idx) >= 0) {
+                    g->position_change_occurred_this_turn = 1;
+                    /* choice/position.rs:288-343 records the swap evidence. */
+                    pos_swap_with_cause(g, moved, src_idx, displaced, dst_idx);
+                    rb_recalc_constants(g);
+                    rb_trigger_auto_abilities_for_movement_current(g);
+                }
             }
             rb_resolver_clear_choice_state_and_resume(self);
             return 0;
@@ -4488,18 +5599,22 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
             target_buf[tlen] = '\0';
             target_str = rb_strdup2(target_buf);
             const char *rest = first_colon + 1;
-            if (!strcmp(rest, "select")) {
+            if (!strncmp(rest, "select", 6) &&
+                (rest[6] == '\0' || rest[6] == ':')) {
                 was_select = 1;
-                /* Check if selected encodes player:position */
-                const char *sel_colon = strchr(sel, ':');
-                if (sel_colon) {
-                    char player_buf[32];
-                    int plen = (int)(sel_colon - sel);
-                    if (plen >= sizeof(player_buf)) plen = sizeof(player_buf) - 1;
-                    strncpy(player_buf, sel, plen);
-                    player_buf[plen] = '\0';
-                    target_str = rb_strdup2(player_buf);
-                    explicit_source_pos = sel_colon + 1;
+                /* misc.c carries a FIXED destination on the tail
+                   ("select:{dest}") because the C's answer-time entry is a
+                   placeholder with no effect to read (choice/position.rs:93-96
+                   reads modified.position_any() from gs.entry_effect()). */
+                if (rest[6] == ':') route_fixed = rest + 7;
+                /* The answer is an index into valid_sources; sel_area already
+                   carries the raw slot (area + 3*side for the seat-agnostic
+                   form, misc.c). choice/position.rs:61-66 splits the same two
+                   pieces out of the "player:position" option string. */
+                if (sel_area >= 0) {
+                    const char *nm = pos_area_name(sel_area % RB_STAGE_SIZE);
+                    explicit_source_pos = nm ? nm : sel;
+                    if (sel_seat) target_str = "opponent";
                 } else {
                     explicit_source_pos = sel;
                 }
@@ -4511,140 +5626,205 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         }
     }
     /* If this was a select choice, the user chose the source member.
-       Now either use a fixed destination or ask for destination. */
+       Now either use a fixed destination or ask for destination
+       (choice/position.rs:81-153). */
     if (was_select) {
-        /* Check for fixed destination in the effect */
-        const char *fixed_dest = NULL;
-        if (g->queue.resume_eff && g->queue.resume_eff->destination && *g->queue.resume_eff->destination)
-            fixed_dest = g->queue.resume_eff->destination;
-        if (fixed_dest) {
-            /* Execute position change directly with fixed destination */
-            int actor = g->queue.actor;
-            int pl = rb_resolve_target_player(g, target_str);
-            if (pl < 0) pl = actor;
-            RbPlayer *P = &g->p[pl];
-            const char *src_pos = explicit_source_pos ? explicit_source_pos : sel;
-            int src_idx = rb_stage_position_index(src_pos);
-            int dst_idx = rb_stage_position_index(fixed_dest);
-            if (src_idx >= 0 && dst_idx >= 0 && src_idx < RB_STAGE_SIZE && dst_idx < RB_STAGE_SIZE
-                && P->stage[src_idx] >= 0) {
-                int a = P->stage[src_idx], b = P->stage[dst_idx];
-                P->stage[src_idx] = b; P->stage_wait[src_idx] = P->stage_wait[dst_idx];
-                P->stage[dst_idx] = a; P->stage_wait[dst_idx] = P->stage_wait[src_idx];
-                g->position_change_occurred_this_turn = 1;
-                /* Two members swapped places on the stage. This is the C's fold of
-                   Rust `record_stage_position_swap` (game_state/modifiers.rs:1799-1857),
-                   so it is now CALLED rather than re-implemented: the twin writes
-                   both position_change_events (modifiers.rs:1817-1838) AND both
-                   turn_area_movements events with `effect_only: true`
-                   (modifiers.rs:1845 / :1853) and `cause_player_id` = the queue's
-                   current entry seat (modifiers.rs:1812-1816).
-
-                   The two `rb_record_card_movement(..., 0, 0)` calls this replaces
-                   were wrong on THREE counts against that Rust: `effect_only` was
-                   0 where Rust passes the literal `true`; `cause_player_id` was
-                   hard-coded to seat 0 instead of the mover seat; and
-                   `position_change_events` was left EMPTY, which is why
-                   `movement:"position_change"` (26 corpus nodes on 26 pairs,
-                   measured with tools/census_fx.c) could never be satisfied by a
-                   real swap. `effect_only` had NO reader anywhere in src/ before
-                   this wave, so nothing could observe the wrong value; the reader
-                   now exists in src/ability/condition.c (Rust
-                   ability/condition/state.rs:869-908 + :524-568, ported as
-                   position_event_matches_filters) and does.
-
-                   `moved_card_id` and order are unchanged: the twin pushes the
-                   source then the target, exactly as the two calls did, and each
-                   still lands in batch_movements / turn_area_movements once. */
-                rb_record_stage_position_swap(g, a, src_idx, b, dst_idx);
-                rb_trigger_auto_abilities_for_movement_current(g);
-            }
-            rb_resolver_clear_choice_state_and_resume(self);
-            return 0;
-        } else {
-        const char *all_positions[] = {"left", "center", "right"};
-        char valid_destinations[3][32];
-        int n_valid = 0;
+        pos_formation_reset();   /* a new prompt chain starts here */
+        int actor = g->queue.actor;
+        /* The effect the prompt belongs to: Rust reads gs.entry_effect()
+           (choice/position.rs:27), NOT the parked resume_eff, which is
+           already cleared by answer time. */
+        const AbilityEffect *entry_eff = rb_entry_effect(g);
+        const char *fixed_dest = choice_eff_extra(entry_eff, "position");
+        if (!fixed_dest) fixed_dest = route_fixed;   /* misc.c route tail */
+        if (getenv("RB_POS_DEBUG"))
+            fprintf(stderr, "[WAS_SEL] entry_eff=%p action=%s fixed=%s sel_area=%d sel=%s cur=%d n=%d cid=%d aidx=%d act=%d\n",
+                    (void *)entry_eff,
+                    (entry_eff && entry_eff->action) ? entry_eff->action : "-",
+                    fixed_dest ? fixed_dest : "-", sel_area, sel,
+                    g->queue.cur, g->queue.n_entries,
+                    (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].card_id : -99,
+                    (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].ability_idx : -99,
+                    g->activating_card);
         const char *src_pos_name = explicit_source_pos ? explicit_source_pos : sel;
-        for (int i = 0; i < 3; i++) {
-            if (strcmp(src_pos_name, all_positions[i]) != 0) {
-                strncpy(valid_destinations[n_valid], all_positions[i], sizeof(valid_destinations[0]) - 1);
-                valid_destinations[n_valid][sizeof(valid_destinations[0]) - 1] = '\0';
-                n_valid++;
+        char route_buf2[80];
+        snprintf(route_buf2, sizeof route_buf2, "position_change:%s:%s",
+                 target_str, src_pos_name);
+        /* choice/position.rs:100-105 / :125-130: the entry route names the
+           chosen SOURCE before either branch runs, so a destination answer can
+           resolve it back. */
+        pos_set_route(g, route_buf2);
+        if (fixed_dest) {
+            /* choice/position.rs:97-112: the destination is FIXED, so there is
+               no second prompt -- move the picked member there. */
+            int pl = (target_str && !strcmp(target_str, "self") && actor >= 0 && actor <= 1)
+                   ? actor : rb_resolve_target_player(g, target_str);
+            if (pl < 0 || pl > 1) pl = actor;
+            if (pl >= 0 && pl <= 1) {
+                int src_idx = rb_stage_position_index(src_pos_name);
+                int dst_idx = rb_stage_position_index(fixed_dest);
+                if (src_idx >= 0 && dst_idx >= 0 && src_idx != dst_idx &&
+                    g->p[pl].stage[src_idx] >= 0) {
+                    int a = g->p[pl].stage[src_idx];
+                    int b = g->p[pl].stage[dst_idx];
+                    if (rb_stage_position_change_with_bags(&g->p[pl], src_idx, dst_idx) >= 0) {
+                        g->position_change_occurred_this_turn = 1;
+                        /* apply_selected_position_change (choice/position.rs:288-343)
+                           records the same swap evidence as the executor paths. */
+                        pos_swap_with_cause(g, a, src_idx, b, dst_idx);
+                        rb_recalc_constants(g);
+                        rb_trigger_auto_abilities_for_movement_current(g);
+                    }
+                }
             }
-        }
-        if (n_valid == 0) {
             rb_resolver_clear_choice_state_and_resume(self);
             return 0;
         }
-        /* Create pending choice for destination */
+        /* choice/position.rs:113-152: ask WHERE to move the chosen member.
+           Options are every position except the source, in stage order; the
+           answer is an index into that list, carried in filtered_indices. */
+        int src_raw = rb_stage_position_index(src_pos_name);
+        int cands[RB_STAGE_SIZE];
+        int n_cands = 0;
+        for (int i = 0; i < RB_STAGE_SIZE; i++)
+            if (i != src_raw) cands[n_cands++] = i;
+        if (n_cands == 0) {
+            rb_resolver_clear_choice_state_and_resume(self);
+            return 0;
+        }
         RbChoice ch;
         memset(&ch, 0, sizeof(ch));
         ch.kind = RB_CHOICE_SELECT_TARGET;
-        ch.count = 1;
+        ch.count = n_cands;
         ch.allow_skip = 0;
         snprintf(ch.description, sizeof(ch.description),
                  "Choose destination for position change (currently at %s)", src_pos_name);
         ch.route = RB_ROUTE_SELECT_TARGET;
-        /* Store options in target field as "position|destination" */
         strncpy(ch.target, "position|destination", sizeof(ch.target) - 1);
+        for (int i = 0; i < n_cands; i++) ch.filtered_indices[i] = cands[i];
+        ch.n_filtered_indices = n_cands;
         g->queue.pending = ch;
         g->queue.has_pending = 1;
-        g->queue.actor = g->queue.actor;
         return 0;
-        }
     }
-    /* Formation plan: accumulate assignments and either prompt next
-       member or finalize batch swap. */
-    if (self->n_formation_plan > 0) {
-        /* Find the target card ID from formation plan */
-        int target_card_id = -1;
-        if (strncmp(raw_ccn, "position_change:self:", 21) == 0) {
-            const char *id_str = raw_ccn + 21;
-            target_card_id = atoi(id_str);
-        }
-        int entry_idx = -1;
-        if (target_card_id >= 0) {
-            for (int i = 0; i < self->n_formation_plan; i++) {
-                if (self->formation_plan[i] == target_card_id) {
-                    entry_idx = i;
-                    break;
-                }
+    /* Formation plan (choice/position.rs:155-247): one destination per stage
+       member, each area claimable once, all swaps applied as one batch at the
+       end. The plan lives in the file-static s_pos_plan (RbAbilityResolver is
+       per-answer in the C). Seeded from the stage on the first answer; the
+       producer has already checked it is non-empty. */
+    {
+        const AbilityEffect *entry_eff = rb_entry_effect(g);
+        int is_formation = entry_eff && choice_extra_true(entry_eff, "multiple_targets");
+        int tail_id = -1;
+        int tail_numeric = 0;
+        if (pc_prefix) {
+            const char *after = pc_prefix + strlen("position_change:");
+            const char *c2 = strchr(after, ':');
+            if (c2 && c2[1]) {
+                char *end = NULL;
+                long v = strtol(c2 + 1, &end, 10);
+                if (end && *end == '\0' && v >= 0) { tail_id = (int)v; tail_numeric = 1; }
             }
         }
-        if (entry_idx >= 0) {
-            /* Store destination in formation plan */
-            /* formation_plan stores (member_id, dest) pairs — simplified to dest array */
-            /* For now just record and continue */
-        }
-        /* Check if all members assigned */
-        int all_assigned = 1; /* simplified: assume all assigned if we reach here */
-        if (all_assigned) {
-            /* Execute batch swap */
-            rb_resolver_clear_choice_state_and_resume(self);
-            return 0;
-        }
-        /* Find next member to assign */
-        int next_cid = -1;
-        if (target_card_id >= 0) {
-            for (int i = 0; i < self->n_formation_plan; i++) {
-                if (self->formation_plan[i] == 0) { /* unassigned slot */
-                    next_cid = self->formation_plan[i];
-                    break;
+        /* The C entry is a placeholder (card_id -1) for inline activations, so
+           rb_entry_effect() can be NULL where Rust's gs.entry_effect() is always
+           Some. A pure-numeric tail is exactly Rust's formation route
+           "position_change:self:{card_id}" (position.rs:378-383); member
+           identifiers are card NUMBERS (non-numeric), so the test is exact. */
+        if ((is_formation || tail_numeric) && tail_id >= 0) {
+            int pl = (target_str && !strcmp(target_str, "self") &&
+                      g->queue.actor >= 0 && g->queue.actor <= 1)
+                   ? g->queue.actor : rb_resolve_target_player(g, target_str);
+            if (pl < 0 || pl > 1) pl = g->queue.actor;
+            if (pl < 0 || pl > 1) pl = 0;
+            /* The effect handle is gone at answer time, so the group filter
+               rides the prompt itself (position_destination_prompt copies
+               group_names into filter_group). Rebuild the minimal effect the
+               destination computation reads. */
+            AbilityEffect eff_tmp;
+            memset(&eff_tmp, 0, sizeof eff_tmp);
+            if (g->queue.pending.filter_group[0]) {
+                eff_tmp.extra_k[0] = "group_names";
+                eff_tmp.extra_v[0] = g->queue.pending.filter_group;
+                eff_tmp.n_extra = 1;
+            }
+            const AbilityEffect *plan_eff = entry_eff ? entry_eff : &eff_tmp;
+            if (s_pos_plan_n == 0) {
+                /* position.rs:336-357: one entry per stage SLOT. */
+                for (int i = 0; i < RB_STAGE_SIZE; i++) {
+                    s_pos_plan[i].member_id = g->p[pl].stage[i];
+                    s_pos_plan[i].dest_area = -1;
+                    s_pos_plan[i].from_area = i;
+                }
+                s_pos_plan_n = RB_STAGE_SIZE;
+            }
+            /* choice/position.rs:171-182: first EMPTY entry whose member id
+               matches (slot-identity round trip), then the id-only fallback for
+               a re-prompt of an assigned slot. */
+            int idx = -1;
+            for (int i = 0; i < s_pos_plan_n; i++)
+                if (s_pos_plan[i].member_id == tail_id && s_pos_plan[i].dest_area < 0) { idx = i; break; }
+            if (idx < 0)
+                for (int i = 0; i < s_pos_plan_n; i++)
+                    if (s_pos_plan[i].member_id == tail_id) { idx = i; break; }
+            if (idx >= 0 && sel_area >= 0 && sel_area < RB_STAGE_SIZE)
+                s_pos_plan[idx].dest_area = sel_area;
+            if (getenv("RB_POS_DEBUG"))
+                fprintf(stderr, "[FORM_PLAN] tail=%d idx=%d dest=%d plan=[%d:%d %d:%d %d:%d]\n",
+                        tail_id, idx, sel_area,
+                        s_pos_plan[0].member_id, s_pos_plan[0].dest_area,
+                        s_pos_plan[1].member_id, s_pos_plan[1].dest_area,
+                        s_pos_plan[2].member_id, s_pos_plan[2].dest_area);
+
+            int next = -1;   /* choice/position.rs:185-189 */
+            for (int i = 0; i < s_pos_plan_n; i++)
+                if (s_pos_plan[i].member_id >= 0 && s_pos_plan[i].dest_area < 0) { next = i; break; }
+            if (next >= 0) {
+                int areas[RB_STAGE_SIZE];
+                int na = rb_misc_position_destinations(g, pl, plan_eff, g->activating_card,
+                                                       s_pos_plan, s_pos_plan_n,
+                                                       areas, RB_STAGE_SIZE);
+                if (na > 0) {   /* choice/position.rs:206-238 */
+                    char raw2[80];
+                    snprintf(raw2, sizeof raw2, "position_change:%s:%d",
+                             target_str, s_pos_plan[next].member_id);
+                    pos_set_route(g, raw2);
+                    RbChoice ch;
+                    memset(&ch, 0, sizeof(ch));
+                    ch.kind = RB_CHOICE_SELECT_TARGET;
+                    ch.count = na;
+                    ch.allow_skip = plan_eff->is_optional ? 1 : 0;
+                    /* Keep the group filter on the chain: the effect handle is
+                       gone by the next answer, so the prompt is the carrier. */
+                    strncpy(ch.filter_group, g->queue.pending.filter_group,
+                            sizeof(ch.filter_group) - 1);
+                    snprintf(ch.description, sizeof(ch.description),
+                             "Choose destination for member (currently at %s)",
+                             next == 0 ? "Left" : (next == 1 ? "Center" : "Right"));
+                    ch.route = RB_ROUTE_SELECT_TARGET;
+                    strncpy(ch.target, "position|destination", sizeof(ch.target) - 1);
+                    for (int i = 0; i < na; i++) ch.filtered_indices[i] = areas[i];
+                    ch.n_filtered_indices = na;
+                    g->queue.pending = ch;
+                    g->queue.has_pending = 1;
+                    return 0;
                 }
             }
-        }
-        if (next_cid >= 0) {
-            /* Create pending choice for next member's destination */
-            RbChoice ch;
-            memset(&ch, 0, sizeof(ch));
-            ch.kind = RB_CHOICE_SELECT_TARGET;
-            ch.count = 1;
-            ch.allow_skip = 0;
-            ch.route = RB_ROUTE_SELECT_TARGET;
-            strncpy(ch.target, "position|destination", sizeof(ch.target) - 1);
-            g->queue.pending = ch;
-            g->queue.has_pending = 1;
+            /* All assigned, or no legal destination left for the next member:
+               apply the batch (choice/position.rs:208-212 / :239-245). */
+            rb_misc_finalize_formation_change(g, pl, s_pos_plan, s_pos_plan_n);
+            pos_formation_reset();
+            rb_trigger_auto_abilities_for_movement_current(g);
+            /* The primary's pause parked the conditional's `finish` (the
+               result-condition + followup) as an owned pending action
+               (compound.c, mirroring compound/pause.rs). Clear the answered
+               prompt and run that batch ON THE ENTRY THAT OWNS IT: clear_
+               choice_state_and_resume only drains the queue, so the finish was
+               dropped and the blade clause never evaluated. */
+            int owner = g->queue.choice_entry;
+            rb_resolver_clear_choice_state(self);
+            rb_queue_resume_pending_actions_for(g, owner);
+            rb_drain_ability_queue(g);
             return 0;
         }
     }
@@ -4667,37 +5847,45 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
            ? actor
            : rb_resolve_target_player(g, target_str);
     if (pl < 0 || pl > 1) pl = actor;
-    int dst_idx = choice_area_index_from_answer(sel);
+    /* The answer is an index into the prompt's ordered candidate list when one
+       was published (the area_select convention, Rust's ctx.mfi); sel_area
+       already resolved it at the top. */
+    int dst_idx = (sel_area >= 0 && sel_area < RB_STAGE_SIZE)
+                ? sel_area : choice_area_index_from_answer(sel);
     if (dst_idx < 0 || dst_idx >= RB_STAGE_SIZE) {
         rb_resolver_clear_choice_state_and_resume(self);
         return 0;
     }
+    if (getenv("RB_POS_DEBUG"))
+        fprintf(stderr, "[POS_TAIL] pl=%d explicit=%s dst=%d sel_area=%d filt_n=%d\n",
+                pl, explicit_source_pos ? explicit_source_pos : "-", dst_idx, sel_area,
+                g->queue.pending.n_filtered_indices);
     if (explicit_source_pos) {
         RbPlayer *P = &g->p[pl];
         int src_idx = rb_stage_position_index(explicit_source_pos);
-        if (src_idx >= 0 && src_idx < RB_STAGE_SIZE && P->stage[src_idx] >= 0) {
+        if (src_idx >= 0 && src_idx < RB_STAGE_SIZE && src_idx != dst_idx &&
+            P->stage[src_idx] >= 0) {
                 int a = P->stage[src_idx], b = P->stage[dst_idx];
-                P->stage[src_idx] = b; P->stage_wait[src_idx] = P->stage_wait[dst_idx];
-                P->stage[dst_idx] = a; P->stage_wait[dst_idx] = P->stage_wait[src_idx];
-                g->position_change_occurred_this_turn = 1;
-                /* Same twin as the fixed-destination arm above: Rust
-                   record_stage_position_swap (modifiers.rs:1799-1857). See that
-                   comment for the three counts the two `..., 0, 0)` calls this
-                   replaces got wrong (`effect_only`, `cause_player_id`, and the
-                   unfilled position_change_events). */
-                rb_record_stage_position_swap(g, a, src_idx, b, dst_idx);
-                rb_trigger_auto_abilities_for_movement_current(g);
-            }
+                if (rb_stage_position_change_with_bags(P, src_idx, dst_idx) >= 0) {
+                    g->position_change_occurred_this_turn = 1;
+                    /* Same twin as the fixed-destination arm above: Rust
+                       record_stage_position_swap (modifiers.rs:2996-3054). */
+                    pos_swap_with_cause(g, a, src_idx, b, dst_idx);
+                    rb_recalc_constants(g);
+                    rb_trigger_auto_abilities_for_movement_current(g);
+                }
+        }
     } else {
         /* position.rs:1090-1092 — the flag and the two follow-ups are set by
            rb_resume_position_change itself (state.c:1489-1503). */
         char pending_area[16];
-        int had_area = choice_take_selection_area(pending_area, sizeof(pending_area));
+        int had_area = rb_selection_area_take(pending_area, sizeof(pending_area));
         (void)had_area;
         choice_apply_position_destination(g, pl, g->queue.resume_host, dst_idx);
     }
     /* choice.rs:3214 — the stored area is spent. */
-    choice_take_selection_area(NULL, 0);
+    rb_selection_area_take(NULL, 0);
+    pos_formation_reset();   /* a non-formation answer ends any stale chain */
     rb_resolver_clear_choice_state_and_resume(self);
     return 0;
 }
@@ -4800,40 +5988,141 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
     rb_drain_ability_queue(g);
 }
 
-/* ── handle_conditional_optional (choice.rs:3187) — faithful: conditional gate with optional pay ── */
+/* ── handle_conditional_optional (choice.rs:3187 / position.rs:657-780) ──
+   The gate's ANSWER path. The old body only stamped optional_cost_result and
+   drained, so the branch the player chose never ran: the prompt appeared, the
+   answer was recorded, and the conditional action was dropped. MEASURED on
+   parity_mill_deck's ren ab#1 (PL!SP-bp5-005-R＋): "1 card recovered to hand
+   after paying the optional cost (got 0 expected 1)".
+
+   Rust does four things after the answer, in this order (position.rs:697-778):
+     1. clear_choice_state (drops the prompt and conditional_choice),
+     2. re-stamp choice_card_no = OptionalCost and optional_cost_result,
+     3. when answered YES: pay the optional cost (optional forced false),
+        then record the ability use for the ability ACTUALLY resolving,
+     4. route the branch and set it as the pending action, then resume.
+   The branch is available again through rb_entry_effect(): the entry is still
+   current and the decode is kept alive in the entry keepalive slots. */
+extern const AbilityEffect *rb_route_conditional_branch(const AbilityEffect *effect,
+                                                        int chose_yes, int is_negation);
 void rb_resolver_handle_conditional_optional(GameState *g, const char *selected) {
     if (!g) return;
-    int pay = (selected && atoi(selected) != 0) ? 1 : 0;
+    int chose_yes = (selected && (!strcmp(selected, "1") || !strcmp(selected, "yes")
+                                 || atoi(selected) != 0)) ? 1 : 0;
     int cur = g->queue.cur;
-    if (cur >=0 && cur < g->queue.n_entries) {
-        g->queue.entries[cur].optional_cost_result = pay ? 1 : 0;
-        g->queue.entries[cur].cost_paid = 1;
-    }
-    if (pay) {
-        /* pay cost then continue sequential */
-        RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g;
+    /* 1. Rust clear_choice_state: prompt + conditional_choice, then (2) stamps. */
+    {
+        RbAbilityResolver tmp; memset(&tmp, 0, sizeof(tmp)); tmp.gs = g;
         rb_resolver_clear_choice_state(&tmp);
-        /* continue with remaining pending actions */
-        rb_drain_ability_queue(g);
-    } else {
-        /* skip: drop pending actions (Rust take_pending_actions) */
-        g->queue.has_pending=0;
-        RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g;
-        rb_resolver_clear_choice_state(&tmp);
-        rb_drain_ability_queue(g);
     }
+    if (cur < 0 || cur >= g->queue.n_entries) {
+        rb_drain_ability_queue(g);
+        return;
+    }
+    g->queue.entries[cur].choice_card_no = RB_ROUTE_OPTIONAL_COST;
+    g->queue.entries[cur].optional_cost_result = chose_yes ? 1 : 0;
+    g->queue.entries[cur].cost_paid = 1;
+    int cid = g->queue.entries[cur].card_id;
+    int aidx = g->queue.entries[cur].ability_idx;
+    int actor = g->queue.actor;
+    /* Prefer cond_choice (the sub-effect with optional_action/conditional_action)
+       over entry_eff (which may return a parent sequential effect lacking these
+       fields) -- position.rs:700-719, `cond_choice.or(entry_eff)`. The Effect
+       variant is parked on the entry by the emitter (compound.c COND_OPT_EMIT). */
+    const AbilityEffect *effect = NULL;
+    if (cur >= 0 && cur < g->queue.n_entries)
+        effect = g->queue.entries[cur].conditional_choice_effect;
+    if (!effect) effect = rb_entry_effect(g);
+    if (effect && effect->action && !strcmp(effect->action, "conditional_on_optional")) {
+        int is_neg = effect->conditional_negation;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[COND_OPT_ANS] cur=%d chose_yes=%d eff=%p act=%s cond_act=%p opt_act=%p\n",
+                    cur, chose_yes, (const void *)effect,
+                    (effect && effect->action) ? effect->action : "-",
+                    effect ? (const void *)effect->conditional_action : NULL,
+                    effect ? (const void *)effect->optional_action : NULL);
+        /* 2. Optional cost bookkeeping. Rust pays ONLY a PayEnergy optional
+           inline (position.rs:730-741: it clones the payment and clears its
+           optional flag); any other optional action is executed by the routed
+           branch itself, which the parser builds as the full accepted path.
+           Running the optional tree here for EVERY kind made each optional
+           move happen twice. */
+        if (chose_yes && !is_neg && effect->optional_action &&
+            effect->optional_action->action &&
+            !strcmp(effect->optional_action->action, "pay_energy"))
+            rb_execute_effect_ex(g, actor, (AbilityEffect *)effect->optional_action, cid);
+        if (chose_yes && cid >= 0) {
+            rb_record_ability_use(g, cid, aidx);
+            if (cur < g->queue.n_entries) g->queue.entries[cur].use_limit_recorded = 1;
+        }
+        /* position.rs:766-775 -- arm the Q118 all-or-nothing gate: inside an
+           accepted (non-negated) optional placement, the trailing
+           「そうしたとき」 consequence only fires if EVERY optional move
+           actually moved a card. A move that finds nothing clears it
+           (move/mod.rs:719-733) and the draw gate (gates.rs:206-222,
+           draw.c draw_blocked_by_incomplete_placement) stops the draw. */
+        if (chose_yes && !is_neg && cur < g->queue.n_entries)
+            g->queue.entries[cur].optional_moves_all_moved = 1;
+        /* 3. Route the chosen branch (position.rs:758-778). NO progress test:
+           Rust always parks the branch as the entry's pending action and
+           resumes; the C runs it inline when no prompt is open and parks it
+           otherwise. A "did the optional cost change anything" gate is NOT in
+           Rust and suppressed the whole branch for every non-energy optional
+           cost (measured: parity_bp7 back to 29 lines). */
+        const AbilityEffect *cmd = rb_route_conditional_branch(effect, chose_yes, is_neg);
+        if (cmd && chose_yes && rb_has_pending_choice(g)) {
+            extern void rb_queue_extend_pending_actions(GameState *g,
+                                                       AbilityEffect *const *actions,
+                                                       int count);
+            AbilityEffect *rest[1];
+            rest[0] = (AbilityEffect *)cmd;
+            rb_queue_extend_pending_actions(g, rest, 1);
+        } else if (cmd) {
+            rb_execute_effect_ex(g, actor, (AbilityEffect *)cmd, cid);
+        }
+        /* The routed branch IS the entry's remaining work: Rust's
+           classify_resume arms are terminal (Reprocess/FinishPaid, never a
+           second top-level pass -- turn/actions/choice_resume.rs:60-91). The
+           tail drain re-enters the entry unless effect_started is stamped, and
+           the branch then runs TWICE. */
+        if (!rb_has_pending_choice(g) && g->queue.cur >= 0 &&
+            g->queue.cur < g->queue.n_entries)
+            g->queue.entries[g->queue.cur].effect_started = 1;
+    }
+    if (!g->queue.has_pending) rb_drain_ability_queue(g);
 }
 
 /* ── handle_heart_color_selection (choice.rs:3278) — faithful: select heart color from palette, record in queue.selected_heart_color ── */
 void rb_resolver_handle_heart_color_selection(RbAbilityResolver *self, GameState *g, const char *selected) {
+    extern void rb_rules_set_conditional_choice(GameState *g, const char *value);
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
     int idx = selected ? atoi(selected) : -1;
     if (idx >=0 && g->queue.pending.n_heart_options > 0) {
         if (idx >=0 && idx < g->queue.pending.n_heart_options) {
             const char *col = g->queue.pending.heart_options[idx];
             g->queue.selected_heart_color = (int)rb_parse_heart_color(col);
-            /* also store in resolver selected_cards as color index for gain_resource */
-            if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = g->queue.selected_heart_color;
+            /* target.rs:579-581 -- the answer is also recorded as the entry's
+               conditional_choice, which the following gain_resource reads as
+               `single_fixed_heart` (resource.rs:797-805) BEFORE the effect's
+               own heart_colors list. */
+            rb_rules_set_conditional_choice(g, col);
+            /* target.rs:566-581 handle_heart_selection: the chosen colour is
+               applied as a HEART OVERRIDE on the activating card
+               (set_heart_override(card, color, count.max(1), live_end)). The
+               colour INDEX used to be pushed into selected_cards -- a list of
+               CARD IDS -- and the index leaked into cid resolution (measured
+               B2: [SET_HEART_APPLIED] applied cid=1 col=1 instead of Kasumi). */
+            {
+                /* activating_card is unreliable on a continuation (documented
+                   across this port); the parked host is the same card. */
+                int ovr_cid = g->activating_card >= 0 ? g->activating_card
+                                                      : g->queue.resume_host;
+                if (ovr_cid >= 0)
+                    rb_mods_set_heart_override(&g->mods, ovr_cid,
+                                               g->queue.selected_heart_color,
+                                               g->queue.pending.count > 0
+                                                   ? g->queue.pending.count : 1);
+            }
         }
         /* if count >1 and more picks needed, re-prompt */
         int total = g->queue.pending.count;
@@ -4855,6 +6144,21 @@ void rb_resolver_handle_heart_color_selection(RbAbilityResolver *self, GameState
 void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, const char *selected) {
     if (!self || !g) { rb_resolver_clear_choice_state_and_resume(self); return; }
     int pick = selected ? atoi(selected) : 0;
+    /* A choice_condition COST: pay the selected branch (Rust
+       choice/target.rs:498-557 pays options[idx] with pay_cost and keeps any
+       sub-choice). The cost was parked by pay_cost_inner because the inline
+       activation path has no queue entry. */
+    {
+        extern int rb_cost_parked_choice_available(void);
+        extern int rb_cost_pay_parked_choice(GameState *g, int idx);
+        if (rb_cost_parked_choice_available()) {
+            rb_cost_pay_parked_choice(g, pick);
+            /* target.rs:534-545: a sub-choice the paid branch created is
+               PRESERVED, never cleared. */
+            if (!rb_has_pending_choice(g)) rb_resolver_clear_choice_state(self);
+            return;
+        }
+    }
     self->conditional_choice = (pick != 0) ? 1 : 0;
     /* Rust re-evaluates the condition that guarded this choice */
     int cur = g->queue.cur;
@@ -4981,16 +6285,36 @@ int rb_get_pending_choice_player_id(const GameState *g) {
     if (g->queue.state == RB_QUEUE_IDLE) return -1;                       // queue.rs:240
     if (g->queue.state == RB_QUEUE_AWAITING_CHOICE && g->queue.auto_ability)
         return -1;                                                        // queue.rs:240
-    if (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) return -1; // no entry
-    const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
-    const char *pid = e->choice_player_id;
-    if (!pid[0]) return -1;                                               // Rust: None
-    if (!strcmp(pid, "p1") || !strcmp(pid, "player1")) return 0;          // mod.rs:506-511
-    if (!strcmp(pid, "p2") || !strcmp(pid, "player2")) return 1;
-    return -1;
+    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+        const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
+        const char *pid = e->choice_player_id;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[PEND_SEAT] state=%d cur=%d n=%d pid='%s' picker='%s'\n",
+                    (int)g->queue.state, g->queue.cur, g->queue.n_entries, pid,
+                    g->queue.pending.picker);
+        if (pid[0]) {
+            if (!strcmp(pid, "p1") || !strcmp(pid, "player1")) return 0;  // mod.rs:506-511
+            if (!strcmp(pid, "p2") || !strcmp(pid, "player2")) return 1;
+            return -1;
+        }
+    }
+    /* No current entry (or no stamp on it). mod.rs:378-383 reads Choice.picker
+       FIRST: the C carries the resolved picker SEAT on pending.picker when the
+       prompt was raised with no live entry to stamp (the inline activation and
+       live-phase replacement paths). */
+    {
+        const char *pk = g->queue.pending.picker;
+        if (pk[0] == 'p' && (pk[1] == '1' || pk[1] == '2')) return pk[1] - '1';
+    }
+    return -1;                                                            // Rust: None
 }
 void rb_clear_pending_choice(GameState *g) {
     if (!g) return;
+    if (getenv("RB_MOVE_DEBUG") && g->queue.has_pending)
+        fprintf(stderr, "[CLEAR_PENDING] kind=%d target=%s zone=%s\n",
+                g->queue.pending.kind, g->queue.pending.target, g->queue.pending.zone);
+    if (g->queue.has_pending && g->queue.pending.target[0] &&
+        !strcmp(g->queue.pending.target, "conditional_optional"))
     memset(&g->queue.pending, 0, sizeof(g->queue.pending));
     g->queue.has_pending = 0;
     g->queue.deferred = NULL;
@@ -5024,6 +6348,14 @@ void rb_clear_pending_choice(GameState *g) {
     if (g->queue.state == RB_QUEUE_AWAITING_CHOICE &&
         (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries))
         g->queue.state = RB_QUEUE_IDLE;
+    /* Drop the closed prompt's seat stamp. Rust gives every step its own
+       ENTRY, so pause_for_choice's `choice_player_id.is_some()` early-out
+       (queue.rs:329) never sees a stale stamp. The C hosts a whole ability on
+       one entry, so without this reset a later prompt on the same entry (Q118:
+       the activator picks 2, then the OPPONENT picks 1) inherits the first
+       prompt's seat and any_choice_seat can never read p2. */
+    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+        g->queue.entries[g->queue.cur].choice_player_id[0] = '\0';
 }
 void rb_resolver_continue_siblings(GameState *g, int actor, int host,
                                    const AbilityEffect *cont, int cont_from);
@@ -5040,13 +6372,30 @@ void rb_resolver_continue_siblings(GameState *g, int actor, int host,
    effect are one wrapped tree still has to reach its effect. */
 static void choice_run_skipped_continuation(GameState *g, AbilityEffect *def, int is_cost,
                                             int actor, int host,
-                                            const AbilityEffect *cont, int cont_from)
+                                            const AbilityEffect *cont, int cont_from,
+                                            int run_def)
 {
     if (!g) return;
-    if (def && !is_cost && !rb_has_pending_choice(g))
+    /* `run_def` is the effect-re-apply decision, NOT the continuation's:
+       `def` is the ability's parked effect and is only carried forward after a
+       COST prompt (see the SelectCard skip arm). The sibling walk below is
+       Rust's resume of the parent effect's children and always runs. */
+    if (run_def && def && !is_cost && !rb_has_pending_choice(g))
         rb_execute_effect_ex(g, actor, def, host);
     if (!rb_has_pending_choice(g))
         rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
+}
+
+void rb_resolver_continue_siblings_cf(GameState *g, int actor, int host,
+                                      const AbilityEffect *cont, int cont_from,
+                                      int initial_condition_failed);
+/* Ownership ledger (core/alloc.c): lets the fallback walk name a node that was
+   already released instead of dereferencing recycled bytes. */
+extern const void *rb_ledger_freed_site(const AbilityEffect *e, int *out_n_child);
+extern const void *rb_ledger_freed_owner(const AbilityEffect *e);
+void rb_resolver_continue_siblings(GameState *g, int actor, int host,
+                                   const AbilityEffect *cont, int cont_from) {
+    rb_resolver_continue_siblings_cf(g, actor, host, cont, cont_from, -1);
 }
 
 /* Continue any remaining sibling effects of the parent ability after a choice
@@ -5069,15 +6418,85 @@ static void choice_run_skipped_continuation(GameState *g, AbilityEffect *def, in
        clone of the tail, so walking `cont` is the only handle on the remaining
        siblings. Guarded by the has_pending test above, so the two never run
        over the same nodes. */
-void rb_resolver_continue_siblings(GameState *g, int actor, int host,
-                                          const AbilityEffect *cont, int cont_from) {
+void rb_resolver_continue_siblings_cf(GameState *g, int actor, int host,
+                                      const AbilityEffect *cont, int cont_from,
+                                      int initial_condition_failed) {
     if (rb_queue_has_pending_actions(g)) {
         AbilityEffect *owned[RB_ENTRY_PENDING_CAP];
         int n = rb_queue_take_pending_actions_owned(g, owned, RB_ENTRY_PENDING_CAP);
+        /* resolver.rs:1317 publishes `gs.activating_card = activating_card` for
+           the WHOLE resolution and only clears it when the resolution ends. The
+           C restores it when the activation frame unwinds, so a resumed owned
+           batch used to run with a STALE value: measured in parity_zone_source
+           B_mixed_pick_live, [DBG_GAIN] act_card=0 in the resumed instance while
+           every inline instance read 398 -- so the gained 常時 registered on
+           card 0 and the stage constant scan never counted it (p1=0). The
+           fallback walk below already publishes per child (:5690-5692); the
+           owned batch needs the same publication around the whole run. */
+        int saved_act = g->activating_card;
+        /* Do NOT clobber a preserved activating card with the prompt host.
+           The host can be a card the LAST prompt was about (the deploy-position
+           prompt's resume_host is the member being placed, 3007), while
+           activating_card is the resolution's own card (近江彼方, 3006) and is
+           what change_state's self-target reads (change_state.rs:294-295). The
+           condition of the same owned step still evaluates against `host`
+           below, which is correct: a moved-card condition is about the moved
+           card (movement.rs:549-551). MEASURED: with the host clobbering it,
+           the blade-heart condition's change_state waited the deployed member;
+           Rust deployed_member_blade_heart_wait_test.rs:38-53 waits KANATA. */
+        if (host >= 0 && saved_act <= 0) g->activating_card = host;
+        /* The compound `conditional` gate, carried across the batch exactly like
+           compound.c's synchronous loop carries it: once a step of a conditional
+           sequential produced NO move and NO selection, later steps without a
+           condition of their own do not run (Rust sequential.rs). `initial` is
+           the verdict of the prompt just ANSWERED (the caller knows whether its
+           answer yielded anything). Without this a resumed batch ran the
+           optional pay_energy after a FAILED select (measured:
+           parity_choice_routing t_q214_empty_waitroom). */
+        int conditional = cont && cont->conditional_flag;
+        int condition_failed = initial_condition_failed;
         for (int i = 0; i < n; i++) {
             if (!owned[i]) continue;
+            /* choice/mod.rs:142-143 -- `if self.in_flight.cancel_remaining_commands
+               { self.in_flight.cancel_remaining_commands = false; return Ok(()); }`
+               is checked after EVERY executed pending command. Its only writers are
+               the insufficient-optional-energy arms (effects/energy.rs:583 and
+               cost/handlers.rs:2207), whose whole point is that the rest of the
+               sequence does NOT run. Without this test the owned tail ran anyway
+               (measured: PL!N-bp5-003-R recovered the live card after declining or
+               failing to afford the score payment). */
+            if (g->queue.cancel_remaining_commands) {
+                g->queue.cancel_remaining_commands = 0;
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[CANCEL_CONSUME] cont_sib action=%s\n",
+                            owned[i]->action ? owned[i]->action : "-");
+                for (int k = i; k < n; k++) rb_effect_free(owned[k]);
+                return;
+            }
+            int has_cond = owned[i]->has_condition;
+            if (conditional && condition_failed == 1 && !has_cond) {
+                rb_effect_free(owned[i]);
+                continue;
+            }
+            int moved_before = g->n_recently_moved;
+            int sel_before = g->n_selected_cards;
+            int is_draw_step = owned[i]->action &&
+                (!strcmp(owned[i]->action,"draw_card") || !strcmp(owned[i]->action,"draw") ||
+                 !strcmp(owned[i]->action,"draw_until_count"));
+            fprintf(stderr, "[OWNED] i=%d action='%s' condflag=%d cf=%d\n", i,
+                    owned[i]->action ? owned[i]->action : "-", conditional, condition_failed);
             rb_execute_effect_ex(g, actor, owned[i], host);
             rb_effect_free(owned[i]);        /* ownership came to us; we release it */
+            if (conditional && !has_cond && condition_failed == -1 &&
+                !rb_has_pending_choice(g)) {
+                int moved = g->n_recently_moved - moved_before;
+                int sel = g->n_selected_cards - sel_before;
+                int drew = is_draw_step && g->last_draw_count > 0;
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[OWNED_COND] moved=%d sel=%d drew=%d last=%d is_draw=%d\n",
+                            moved, sel, drew, g->last_draw_count, is_draw_step);
+                condition_failed = (moved == 0 && sel == 0 && !drew) ? 1 : 0;
+            }
             if (rb_has_pending_choice(g)) {
                 /* choice.rs:114-119: park the rest back and stamp effect_started
                    (choice.rs:81-83 writes the same flag on the same event).
@@ -5089,14 +6508,57 @@ void rb_resolver_continue_siblings(GameState *g, int actor, int host,
                 for (int k = i + 1; k < n; k++) rb_effect_free(owned[k]);
                 if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                     g->queue.entries[g->queue.cur].effect_started = 1;
+                /* The owned batch WAS the remaining siblings (save_remaining
+                   appended every stalled frame's tail). Walking the
+                   single-slot continuation after the answer would run them a
+                   SECOND time: measured in parity_realcard_walkthrough D2,
+                   where move_cards re-opened its hand selection after the
+                   multi-index handler had already applied the picks. */
+                g->queue.resume_parent = NULL;
+                g->activating_card = saved_act;
                 return;
             }
         }
+        rb_queue_feed_repeat(g, actor);
+        g->activating_card = saved_act;
         return;                              /* tail consumed; do NOT fall through */
     }
+    fprintf(stderr, "[CONT_SIB] cont=%p from=%d n_child=%d host=%d act=%d condflag=%d keep_eff=%p keep_valid=%d\n",
+            (void *)cont, cont_from, cont ? cont->n_child : -1, host, g->activating_card,
+            cont ? cont->conditional_flag : -1,
+            (void *)g->activation_keepalive.effect, g->activation_keepalive_valid);
     if (!cont) return;
+    /* Name a released continuation before walking it. A freed parent keeps its
+       bytes until something recycles them, so the walk otherwise executed
+       whatever the heap left behind (measured: parity_draw_flat, n_child read as
+       2213168 after the 32nd child). The ledger records top-level frees with the
+       freer's return address; an implausible n_child is corrupt even when the
+       ring has wrapped. */
+    {
+        int freed_n = -1;
+        const void *freed_at = rb_ledger_freed_site(cont, &freed_n);
+        const void *freed_owner = rb_ledger_freed_owner(cont);
+        int implausible = cont->n_child < 0 || cont->n_child > RB_MAX_CHILD;
+        if (freed_at || implausible) {
+            fprintf(stderr, "[CONT_UAF] cont=%p n_child=%d freed_at=%p freed_n_child=%d owner=%p is_keepalive=%d from=%d\n",
+                    (void *)cont, cont->n_child, freed_at, freed_n, freed_owner,
+                    freed_owner == (const void *)&g->activation_keepalive, cont_from);
+            if (freed_at || implausible) return;
+        }
+    }
+    /* Rust publishes `gs.activating_card = activating_card` for the WHOLE
+       resolution (resolver.rs:1317) and only clears it when resolution ends.
+       The C restores it when the activation frame unwinds (engine.c:1271,
+       game_state_abilities.c:3092), so by the time this continuation runs the
+       card identity is gone and every self-referencing step reads -1: measured
+       kasumi Q63 as `[MCARD] source='discard' dest='stage' ... n=0` -- the
+       self_target filter (move.c:1483-1484) had no activating card to match.
+       Restore it for the walk and put it back afterwards. */
+    int saved_act = g->activating_card;
     for (int j = cont_from; j < cont->n_child; j++) {
         if (rb_has_pending_choice(g)) break;
+        fprintf(stderr, "[CONT_SIB] run j=%d action='%s'\n", j,
+                cont->child[j] && cont->child[j]->action ? cont->child[j]->action : "-");
         /* Park the continuation ON the step about to run, exactly as
            engine.c:281-287 parks it when a step stalls. Without this the
            fallback walk restarts at the same `cont_from` after every answer,
@@ -5104,7 +6566,27 @@ void rb_resolver_continue_siblings(GameState *g, int actor, int host,
            the parked tail from the front (compound/pause.rs:120-129
            `save_remaining_actions`), so an answered step is never re-run. */
         g->queue.resume_child = j;
+        g->activating_card = host;
         rb_execute_effect_ex(g, actor, cont->child[j], host);
+        g->activating_card = saved_act;
+    }
+    /* The walk is COMPLETE when every remaining child ran without opening a new
+       prompt. Rust's pending_actions is an owned list consumed from the front
+       (compound/pause.rs:116 save_remaining_actions, then
+       choice/mod.rs:125-126 resume_pending_actions -> queue.rs:920
+       take_pending_actions, which EMPTIES it): once the last child is done the
+       list is empty and the entry cannot reach the old continuation again. The
+       C's single slot is a raw pointer kept alive by activation_keepalive,
+       which the answer tail frees (choice.c:7423-7430) -- leaving
+       resume_parent dangling for the NEXT prompt's answer, which then read
+       cont->action on freed memory (parity_yell
+       order_mixed_deck_daisuki_first_then_dia: SIGSEGV in
+       choice_deferred_conditional_gate). Clearing on completion models the
+       empty list; a walk interrupted by a prompt keeps the pointer (resume_child
+       is the cursor). */
+    if (!rb_has_pending_choice(g)) {
+        g->queue.resume_parent = NULL;
+        g->queue.resume_child = -1;
     }
 }
 
@@ -5173,14 +6655,37 @@ static int choice_is_committed_cost_reprompt(const RbChoice *ch)
    `n_indices > 0` test above already reads. `ch->allow_skip` is what keeps a
    MANDATORY empty SelectCard out, matching the `decline` rule derived at
    :5061-5062. See the note on the call site for the measurement. */
-static int choice_deferred_conditional_gate(const RbChoice *ch,
-                                            const AbilityEffect *cont, int n_indices)
+/* Is the deferred そうした場合 gate ARMED for this answer, ignoring the answer
+   itself? This is Rust's `in_flight.deferred_conditional_gate == true`. */
+static int choice_deferred_gate_armed(const RbChoice *ch, const AbilityEffect *cont)
 {
-    if (!ch || n_indices > 0) return 0;         /* choice.rs:315 — only an EMPTY answer */
+    if (!ch) return 0;
     if (!ch->allow_skip) return 0;              /* the arm is raised by an optional step */
     if (!cont || !cont->action) return 0;
     if (strcmp(cont->action, "sequential") != 0) return 0;
     return cont->conditional_flag ? 1 : 0;
+}
+
+/* Consume the deferred gate exactly as Rust does (choice/mod.rs:375-389):
+   `if in_flight.deferred_conditional_gate { in_flight.deferred_conditional_gate
+   = false; if indices.is_empty() { pending_actions.clear() } }`. The FIRST
+   answer disarms the arm whatever it was; only an EMPTY answer on that first
+   consumption drops the remaining actions. Returns 1 when the tail must be
+   dropped. */
+static int choice_deferred_conditional_gate(GameState *g, const RbChoice *ch,
+                                            const AbilityEffect *cont, int n_indices)
+{
+    if (!choice_deferred_gate_armed(ch, cont)) return 0;
+    int cur = g ? g->queue.cur : -1;
+    RbQueueEntry *e = (g && cur >= 0 && cur < g->queue.n_entries)
+                          ? &g->queue.entries[cur] : NULL;
+    if (e) {
+        /* Already disarmed by an earlier answer of this resolution (the
+           any-number re-prompt case): a later empty answer must not drop. */
+        if (e->deferred_gate_consumed) return 0;
+        e->deferred_gate_consumed = 1;
+    }
+    return n_indices == 0;                     /* choice.rs:315 — only an EMPTY answer */
 }
 
 static int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
@@ -5195,19 +6700,51 @@ static int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
            run before its cost resolves, so a skip that clears both is a cost
            refusal, and a skip taken after effect_started belongs to the effect. */
         if (e->card_id >= 0 && e->effect_started) return 0;
+        /* Already paid into THIS energy any-number cost: the re-prompt stamps
+           optional_cost_result = Some(true) on every payment (choice.c energy
+           arm; payment.rs:403-405). An empty answer after that is the "done"
+           answer, not a refusal -- Rust routes it to handle_any_number_skip,
+           which only clears and resumes and never rewrites the verdict
+           (result_handlers.rs:68-73). Overwriting it with Some(false) here ran
+           the post-cost skip gate and dropped the ability's own effect
+           (measured: natsumi_sunshine paid 8 of 8 and its modify_score never
+           executed). Restricted to the ENERGY re-prompt: a hand-discard cost
+           that was partially paid still refuses the rest on a skip
+           (payment.rs:189-198 handles that case through n_resolution_moved). */
+        if (e->optional_cost_result == 1 && ch && !strcmp(ch->zone, "energy"))
+            return 0;
     }
     char act[48]; act[0] = '\0';
     if (!rb_queue_cost_action_for_choice(g, ch, act, sizeof(act), NULL)) return 0;
+    /* payment.rs:189-198 -- an EMPTY answer to a cost re-ask AFTER cards were
+       already moved for this cost is not a refusal: Rust marks the cost paid and
+       records optional_cost_result = Some(true), so the effect still runs.
+       Y3: discard one named copy, decline the rest, blade is granted. */
+    if (g->n_resolution_moved > 0) {
+        if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
+            RbQueueEntry *e = &g->queue.entries[cur];
+            e->cost_paid = 1;
+            e->optional_cost_result = 1;
+        }
+        g->queue.last_optional_cost_result = 1;   /* paid */
+        return 0;
+    }
     if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
         RbQueueEntry *e = &g->queue.entries[cur];
-        if (e->card_id >= 0) {
-            /* choice.rs:728-733: handle_hand_cost_payment records the refusal on
-               the entry as cost_paid = true / optional_cost_result = false. */
-            e->cost_paid = 1;
-            e->optional_cost_result = 0;
-            e->effect_started = 1;   /* gates.rs:210 — the gate's stop marker */
-        }
+        /* choice.rs:728-733: handle_hand_cost_payment records the refusal on
+           the entry as cost_paid = true / optional_cost_result = false.
+           NOT gated on card_id: an INLINE resolution (the 登場/起動 wrapper
+           runs the cost with no entry card) still has an entry, and a
+           conditional_on_optional step reads this latch back to pick its
+           branch. Measured: Yoshiko PL!S-pb1-006-R's opponent discard skipped
+           with the latch unwritten, so 「そうしなかった場合…ブレードを4つ得る」
+           never ran (parity_target_player e2/e3/e5). */
+        e->cost_paid = 1;
+        e->optional_cost_result = 0;
+        e->effect_started = 1;   /* gates.rs:210 -- the gate's stop marker */
     }
+    /* Inline-path fallback latch (see RbAbilityQueue.last_optional_cost_result). */
+    g->queue.last_optional_cost_result = 2;   /* declined */
     return 1;
 }
 
@@ -5217,11 +6754,41 @@ static int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
    `(Choice::SelectPosition{..}, PositionSelected{..})`), so this ONE handler
    serves both C routes that can carry a SelectPosition: the mode==1 producer
    park (move.c:1813) and the generic kind switch. */
-static const char *choice_stage_position_name(int answer_idx)
+static const char *choice_stage_position_name(const RbChoice *saved, int answer_idx)
 {
-    /* mod.rs:2386-2392 maps the answer INDEX straight through
-       ["left","center","right"] — NOT through the offered `position` list — and
-       `unwrap_or("center")` covers both a skip and an out-of-range answer. */
+    /* turn/actions/mod.rs:1453-1470: the INDICES answer channel (the one the C
+       answer path uses) is an ORDINAL into the offered position CSV, which this
+       producer parks in pending.target ("center,right_side" when the left slot
+       is occupied), then normalized to the canonical area names. Only the
+       card_id channel (mod.rs:1471-1483) uses the GLOBAL [left,center,right]
+       slots. The old body always used the global mapping, so answer 0 on a
+       "center,right_side" offer placed the member LEFT -- on top of the
+       occupant (measured S: 矢澤にこ was evicted from the left area). */
+    static char out[32];
+    if (answer_idx < 0) return "center";
+    const char *offered = saved && saved->target[0] ? saved->target : NULL;
+    if (offered) {
+        int k = 0;
+        const char *p = offered;
+        while (p && *p) {
+            const char *comma = strchr(p, ',');
+            int len = comma ? (int)(comma - p) : (int)strlen(p);
+            while (len > 0 && (*p == ' ' || *p == '\t')) { p++; len--; }
+            while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t')) len--;
+            if (k == answer_idx) {
+                if (len > (int)sizeof(out) - 1) len = (int)sizeof(out) - 1;
+                memcpy(out, p, (size_t)len);
+                out[len] = '\0';
+                if (!strcmp(out, "left_side")) strcpy(out, "left");
+                else if (!strcmp(out, "right_side")) strcpy(out, "right");
+                return out;
+            }
+            k++;
+            if (!comma) break;
+            p = comma + 1;
+        }
+        return "center";
+    }
     if (answer_idx == 0) return "left";
     if (answer_idx == 1) return "center";
     if (answer_idx == 2) return "right";
@@ -5239,7 +6806,7 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
     const char *target = (saved && saved->target_player_id[0]) ? saved->target_player_id : "self";
     const char *src_zone = g->queue.resume_draw_source[0] ? g->queue.resume_draw_source : "stage";
     const char *state_change = g->queue.resume_move_state[0] ? g->queue.resume_move_state : NULL;
-    rb_move_handle_select_position(g, actor, choice_stage_position_name(answer_idx),
+    rb_move_handle_select_position(g, actor, choice_stage_position_name(saved, answer_idx),
                                    host, target, src_zone, state_change);
     /* handle_select_position returns into provide_choice_result, which then
        runs resume_pending_actions (choice.rs:108-126) — Rust's ONE consumer of
@@ -5250,10 +6817,58 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
         rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
 }
 
-static int rb_resume_with_choice_indices_internal(GameState *g, const int *selected_indices,
-                                                   int n_indices) {
-    if (!g || !g->queue.has_pending) return 0;
+/* The mover-answer continuation lives in look.c (it owns the looked-at pool
+   state); declared here the way this tree declares cross-TU helpers. */
+extern void rb_look_resume_move_answer(GameState *g, int owner, const int *indices, int n_indices);
+/* The fully-drained trigger-batch tail (game_state_abilities.c). Not in
+   include/rabuka.h; declared here the same way. */
+extern void rb_batch_end_cleanup(GameState *g);
+
+/* Retire the single-slot continuation when it points INTO a keepalive tree that
+ * is about to be released. The slot is a raw AbilityEffect* (Rust's counterpart
+ * is an owned Arc in the resolver's in-flight state), so releasing the tree
+ * without retiring the slot leaves a dangling pointer that a later answer reads
+ * (choice_deferred_gate_armed reads cont->action). See the note at the call
+ * site in the resume tail, and rb_effect_tree_contains (core/alloc.c) for the
+ * containment walk that mirrors the tree's own free list.
+ *
+ * Declared locally in engine.c, which has the second release site (the inline
+ * activation teardown), the way this tree declares cross-TU helpers. */
+void rb_retire_dangling_continuation(GameState *g)
+{
+    if (!g) return;
+    extern int rb_effect_tree_contains(const AbilityEffect *root, const AbilityEffect *node);
+    const AbilityEffect *cont = g->queue.resume_parent;
+    if (!cont) return;
+    if (rb_effect_tree_contains(g->activation_keepalive.cost, cont) ||
+        rb_effect_tree_contains(g->activation_keepalive.effect, cont) ||
+        rb_effect_tree_contains(g->activation_act, cont) ||
+        rb_effect_tree_contains(g->cont_keepalive.cost, cont) ||
+        rb_effect_tree_contains(g->cont_keepalive.effect, cont)) {
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[CONT_RETIRE] cont=%p child=%d keep_eff=%p keepv=%d\n",
+                    (void *)cont, g->queue.resume_child,
+                    (void *)g->activation_keepalive.effect,
+                    g->activation_keepalive_valid);
+        g->queue.resume_parent = NULL;
+        g->queue.resume_child = -1;
+    }
+}
+
+static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_indices,
+                                                   int n_indices) {    if (!g || !g->queue.has_pending) return 0;
     int selected_idx = n_indices > 0 && selected_indices ? selected_indices[0] : -1;
+    /* Rust can never hold current_index past the last entry while a choice is
+       open: the prompt belongs to an entry that is not completed yet. The C can
+       (measured h5, parity_target_player: cur=1 n=1 at answer time, so
+       rb_entry_cost() was NULL and the accepted 2E gate charged nothing).
+       Re-seat the index on the last entry before the answer is dispatched --
+       the same entry the prompt was raised from. */
+    if (g->queue.n_entries > 0 && g->queue.cur >= g->queue.n_entries) {
+        fprintf(stderr, "[RESUME_CUR_CLAMP] cur=%d n=%d -> %d\n",
+                g->queue.cur, g->queue.n_entries, g->queue.n_entries - 1);
+        g->queue.cur = g->queue.n_entries - 1;
+    }
     fprintf(stderr, "[RESUME_ANY] kind=%d zone=%s target=%s route=%d mode=%d idx=%d\n",
             g->queue.pending.kind, g->queue.pending.zone, g->queue.pending.target, g->queue.pending.route, g->queue.resume_mode, selected_idx);
     int actor = g->queue.actor;
@@ -5265,8 +6880,8 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
     /* Capture the deferred effect BEFORE clearing the queue (clearing nulls it). */
     AbilityEffect *def = g->queue.deferred;
     AbilityEffect *target_selection_eff = g->queue.target_selection_eff;
-    fprintf(stderr, "[RESUME_CAPTURE] def=%p target=%p eff=%p cur=%d n=%d state=%d pending=%d\n",
-            (void *)def, (void *)target_selection_eff, (void *)eff,
+    fprintf(stderr, "[RESUME_CAPTURE] def=%p target=%p eff=%p host=%d rmode=%d cur=%d n=%d state=%d pending=%d\n",
+            (void *)def, (void *)target_selection_eff, (void *)eff, host, mode,
             g->queue.cur, g->queue.n_entries, g->queue.state, g->queue.has_pending);
     const AbilityEffect *cont = g->queue.resume_parent;
     int cont_from = g->queue.resume_child + 1;
@@ -5295,14 +6910,32 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
        dispatch_choice_result are the ones `CardSelected([])` must NOT reach. */
     int decline = was_skip &&
                   !(kind == RB_CHOICE_SELECT_CARD && !saved_pending.allow_skip);
+    /* Inline-path fallback latch for a following conditional_on_optional: a
+       DECLINED optional SelectCard is the "did not happen" answer (0 on the
+       entry). Set before the continuation runs so the conditional reads it. */
+    if (decline && kind == RB_CHOICE_SELECT_CARD && saved_pending.allow_skip)
+        g->queue.last_optional_cost_result = 2;
     RbAbilityResolver self; memset(&self, 0, sizeof(self));
     self.gs = g; self.actor = actor; self.host_cid = host;
+    {
+        int n_ans = (selected_indices && n_indices > 0) ? n_indices : 0;
+        if (n_ans > RB_MAX_CC_CARDS) n_ans = RB_MAX_CC_CARDS;
+        for (int i = 0; i < n_ans; i++) self.answer_indices[i] = selected_indices[i];
+        self.n_answer_indices = n_ans;
+    }
     if (g->queue.pending.route == RB_ROUTE_CONDITIONAL_CHOICE) {
         self.pending_choice = g->queue.pending;
         self.has_pending_choice = 1;
         char choice_sel[32];
         choice_sel[0] = '\0';
+        /* result_handlers.rs:68-101 -- dispatch_choice_result routes a SKIPPED
+           answer to handle_any_number_skip / handle_general_skip, NEVER to
+           handle_select_target. The empty string used to reach it and atoi("")
+           is 0, so declining an optional choice executed its FIRST option
+           (Kanon's followup debuted the card the test had skipped). "-1" is the
+           existing no-option sentinel of that handler (:4757). */
         if (!was_skip) snprintf(choice_sel, sizeof(choice_sel), "%d", selected_idx);
+        else snprintf(choice_sel, sizeof(choice_sel), "-1");
         rb_resolver_handle_select_target(&self, g, g->queue.pending.target[0] ?
                                         g->queue.pending.target : "choice", choice_sel);
         if (rb_has_pending_choice(g)) {
@@ -5312,6 +6945,23 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
             g->queue.resume_eff = NULL;
             g->queue.state = RB_QUEUE_IDLE;
             rb_drain_ability_queue(g);
+            /* Rust completes the answered entry as the resolution finishes
+               (queue.rs:812-830 `complete_current`), exactly like the tail at
+               choice.c:6809-6835 below. This early route used to return with the
+               entry started-but-uncompleted, so `cur` stayed on it and the NEXT
+               ability's `ability_master_id()` resolved to THIS entry's player:
+               measured on the wait-immunity tests, Katsuraki's target="both"
+               split re-ran its self arm as the entry's p2 owner, so the
+               opponent's wait was filtered as "own member" and the protected
+               member was waited. */
+            if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+                RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
+                if (ce->effect_started && !ce->completed &&
+                    !rb_queue_has_pending_actions(g)) {
+                    rb_queue_complete_current(g);
+                    rb_drain_ability_queue(g);
+                }
+            }
         }
         return 1;
     }
@@ -5319,9 +6969,14 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
     /* Heart-color choice (draw.rs::execute_select_heart_color): map the picked
         option index back to a color so the following gain_resource consumes it. */
     if (g->queue.pending.kind == RB_CHOICE_SELECT_HEART_COLOR && !was_skip) {
-        if (selected_idx >= 0 && selected_idx < g->queue.pending.n_heart_options)
+        extern void rb_rules_set_conditional_choice(GameState *g, const char *value);
+        if (selected_idx >= 0 && selected_idx < g->queue.pending.n_heart_options) {
             g->queue.selected_heart_color =
                 (int)rb_parse_heart_color(g->queue.pending.heart_options[selected_idx]);
+            /* target.rs:579-581: the answer is the entry's conditional_choice,
+               which a following gain reads as single_fixed_heart first. */
+            rb_rules_set_conditional_choice(g, g->queue.pending.heart_options[selected_idx]);
+        }
     }
     if (mode == 6) {
         rb_move_handle_select_cards_looked_at(g, actor,
@@ -5329,6 +6984,9 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
         if (rb_has_pending_choice(g)) return 1;
     }
     rb_clear_pending_choice(g);
+    if (getenv("RB_POS_DEBUG"))
+        fprintf(stderr, "[POST_CLEAR] kind=%d mode=%d sel=%d route=%d\n",
+                kind, mode, selected_idx, saved_pending.route);
     g->queue.resume_mode = 0;
     g->queue.resume_eff = NULL;
     g->queue.auto_ability = 0;
@@ -5357,6 +7015,17 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
         const char *pid = g->queue.entries[g->queue.cur].player_id;
         if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
             entry_actor = pid[1] - '1';
+    } else {
+        /* INLINE activation: no queue entry exists (measured: pid='?' n=0) and
+           g->activating_card has already been restored to -1 by the time the
+           continuation runs (measured: activating=-1). `host` is the card the
+           prompt parked for (resume_host), so its OWNER is the seat the ability
+           resolves for -- `actor` is only the seat that had to ANSWER, which
+           for a target=opponent effect is the opponent, and the continuation
+           re-entered change_state scanning the wrong stage (the chosen member
+           was never waited). */
+        int owner = host >= 0 ? rb_owner_of_card(g, host) : -1;
+        if (owner >= 0 && owner <= 1) entry_actor = owner;
     }
     /* 「そうした場合」 gate: an EMPTY answer to a parent-conditional sequential's
        optional step drops the parked tail (choice.rs:307-321). Doing it here,
@@ -5411,7 +7080,7 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
        mandatory SelectCard answered empty is therefore still excluded, which is
        the `decline` rule the same note derives at :5061-5062. Nothing else
        changes: no test is weakened and no other dispatch arm is touched. */
-    if (choice_deferred_conditional_gate(&saved_pending, cont, n_indices)) {
+    if (choice_deferred_conditional_gate(g, &saved_pending, cont, n_indices)) {
         rb_queue_take_pending_actions(g);
         cont = NULL;
     }
@@ -5459,12 +7128,45 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
         }
         int look_owner = g->queue.resume_look_owner;
         if (look_owner < 0 || look_owner > 1) look_owner = actor;
-        rb_look_resume_indices(g, look_owner, mapped, n_mapped,
-                               dest, remainder, discard_remaining, is_select);
+        int sel_before_arm = g->n_selected_cards;
+        /* The MOVER's take prompt has its own continuation shape: record the
+           picks, take exactly those out of the pool and place them. The generic
+           look finalize below is the look_and_select one (see
+           rb_look_resume_move_answer). `eff` was captured before the pending
+           choice was cleared, so its action is still readable here. */
+        extern int rb_look_take_answer_rejected(void);
+        if (eff && eff->action && !strcmp(eff->action, "move_cards"))
+            rb_look_resume_move_answer(g, look_owner, mapped, n_mapped);
+        else
+            rb_look_resume_indices(g, look_owner, mapped, n_mapped,
+                                   dest, remainder, discard_remaining, is_select);
+        if (rb_look_take_answer_rejected()) {
+            /* move/mod.rs:3070-3090 -- the per-group over-pick is an Err out of
+               resume_with_choice: the ability terminates and no continuation
+               runs. Report it with the C's negative return. */
+            g->queue.resume_mode = 0;
+            g->queue.resume_eff = NULL;
+            g->queue.state = RB_QUEUE_IDLE;
+            return -1;
+        }
         AbilityEffect *after_look = g->queue.resume_after_look;
         g->queue.resume_after_look = NULL;
         if (after_look && !rb_has_pending_choice(g))
             rb_execute_effect_ex(g, actor, after_look, host);
+        /* ONE consumer for the parked tail (choice/mod.rs:125-179): this arm
+           ends the answer, so a batch parked by the next sequential step has no
+           runner without this. Guarded to the OWNED batch only (the `cont`
+           fallback double-ran in T1). When the answered select yielded
+           NOTHING, a conditional sequential's later steps must not run --
+           pass that verdict in. */
+        if (!rb_has_pending_choice(g) && rb_queue_has_pending_actions(g))
+            /* entry_actor (the ABILITY owner), not the answering seat: the
+               parked tail belongs to the ability. With the opponent seated for
+               Q118's second pick, `actor` is p2 and the following move
+               took/placed for p2 (H1 "reaches the ACTIVATOR's hand" failed). */
+            rb_resolver_continue_siblings_cf(g, entry_actor, host, cont, cont_from,
+                (cont && cont->conditional_flag && g->n_selected_cards == sel_before_arm)
+                    ? 1 : -1);
     } else if (mode == 1) {
         /* mode==1 is the C's standing slot for "a position answer", and it is
            shared by two DIFFERENT Rust contexts: Rule 4.5.5's stage swap
@@ -5476,7 +7178,66 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
            been taken out of its source zone and was never placed anywhere.
            Rust's key is the Choice kind (result_handlers.rs:233-238), so the
            kind decides here too. */
-        if (kind == RB_CHOICE_SELECT_POSITION) {
+        if (saved_pending.is_deck_placement) {
+            /* position.rs:428-528 -- a multi-card top/bottom placement is ONE
+               prompt carrying the whole batch; every card goes to the SAME end
+               and the named order reads in order at BOTH ends (deck_top inserts
+               in reverse, deck_bottom appends forward). The batch rides the
+               prompt's filtered_indices (move.c fills it), because the C Choice
+               has no list field of its own. The cards are still in their source
+               zone -- position.rs:469-527 removes each one as it places it. */
+            int seat = (replacement_actor >= 0) ? replacement_actor : actor;
+            if (seat < 0 || seat > 1) seat = 0;
+            const char *src = g->queue.resume_draw_source[0]
+                                  ? g->queue.resume_draw_source : "hand";
+            int batch[RB_MAX_ZONE]; int nb = 0;
+            for (int i = 0; i < saved_pending.n_filtered_indices && nb < RB_MAX_ZONE; i++)
+                batch[nb++] = saved_pending.filtered_indices[i];
+            if (nb == 0 && host >= 0) batch[nb++] = host;
+            RbPlayer *PP = &g->p[seat];
+            RbBag *deck = &PP->deck;
+            if (!was_skip) {
+                int bottom = (selected_idx != 0);
+                for (int k = 0; k < nb && deck->n < RB_MAX_ZONE; k++) {
+                    int cid = bottom ? batch[k] : batch[nb - 1 - k];
+                    if (cid < 0) continue;
+                    if (!strcmp(src, "hand")) {
+                        for (int h = 0; h < PP->hand.n; h++)
+                            if (PP->hand.cards[h] == cid) {
+                                rb_hand_remove_card(PP, h); break;
+                            }
+                    } else if (!strcmp(src, "discard") || !strcmp(src, "waitroom")) {
+                        int w = 0;
+                        for (int h = 0; h < PP->discard.n; h++)
+                            if (PP->discard.cards[h] != cid)
+                                PP->discard.cards[w++] = PP->discard.cards[h];
+                        PP->discard.n = w;
+                    }
+                    if (bottom) {
+                        deck->cards[deck->n++] = cid;
+                    } else {
+                        for (int q = deck->n; q > 0; q--)
+                            deck->cards[q] = deck->cards[q - 1];
+                        deck->cards[0] = cid;
+                        deck->n++;
+                    }
+                }
+            }
+            /* position.rs:408-423 + :552-559: an OPTIONAL effect's use_limit is
+               spent when the placement answer arrives ("skip" spends nothing).
+               The gate is not re-derived: a key for a limit-less printed ability
+               is never consulted (same argument as the answer tail's record,
+               choice.c:7542-7550), and the entry flag makes the two records
+               mutually exclusive. Without it 「ターン1回」 stayed re-activatable
+               after a prompted placement (measured F3). */
+            if (!was_skip && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+                RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
+                if (ce->card_id >= 0 && ce->ability_idx >= 0 && !ce->use_limit_recorded) {
+                    rb_record_ability_use(g, ce->card_id, ce->ability_idx);
+                    ce->use_limit_recorded = 1;
+                }
+            }
+        } else if (kind == RB_CHOICE_SELECT_POSITION) {
             if (!was_skip)
                 choice_apply_move_cards_position(g, actor, host, &saved_pending,
                                                  selected_idx, cont, cont_from);
@@ -5509,6 +7270,14 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
             AbilityEffect eff_copy = *eff;
             eff_copy.is_optional = 0;
             rb_effect_draw_card(g, actor, &eff_copy, host);
+            /* The pause parked the optional draw itself (optional stripped) as
+               a remaining action, and Rust's answer handler only records the
+               verdict -- the resumed pending list is what draws. Drop the
+               matching parked clone so the continuation cannot draw a SECOND
+               time (measured: parity_realcard_walkthrough D2, deck -2 / hand
+               +2 for one paid draw). A ran-flag mark does not work here: the
+               owned-batch consumer resets the flags as it takes the batch. */
+            rb_queue_drop_pending_action_like(g, &eff_copy);
         } else if (paid) {
             int n = 0;
             int t = g->queue.resume_draw_target;
@@ -5549,20 +7318,37 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
            siblings now guards. A decline is the exception: the tail is dropped,
            not replayed. */
         if (!declined) rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
-    } else if (mode == 5) {         /* C6 keep-shuffle-under re-entry */
+    } else if (mode == 5 && g->keep_shuffle_under_phase > 0) { /* C6 keep-shuffle-under re-entry */
+        /* The phase test is what makes this arm the C6 one: `resume_mode` is a
+           queue field that is NOT reset when a new prompt is raised, so a stale
+           5 from an earlier keep-shuffle prompt used to steal the answer to a
+           later pay_optional_cost SelectTarget (measured:
+           return_energy_deficit_score_pl_s_bp7_023_l: the accepted cost was
+           routed here, the energy never left the zone and the
+           conditional_alternative never ran). draw.c sets the phase before the
+           C6 prompt can be answered. */
         /* `eff` (g->queue.resume_eff) is NOT passed on: the node that raised the
            prompt is decoded on the trigger handler's stack and is dead here, so
            forwarding it dereferences freed stack. Phases 1/2 read their keep-N
            count from g->keep_shuffle_under_count instead (draw.c). */
         if (!was_skip) {
-            /* capture the chosen card id (index into the answerer's hand) so the
-                re-entered keep-shuffle phase can tell kept from moved. */
+            /* capture the chosen card ids (indices into the answerer's hand) so
+               the re-entered keep-shuffle phase can tell kept from moved. ALL
+               mapped indices, not just the first: Rust records every index of
+               the answer into keep_shuffle_selected (select_card.rs:338-343),
+               and a single-index capture kept 1 card where the answer named 3
+               (measured J1/J4). */
             int pl = g->queue.actor;
             RbPlayer *P = &g->p[pl];
-            if (selected_idx >= 0 && selected_idx < P->hand.n) {
-                if (g->n_selected_cards < RB_MAX_RECENTLY_MOVED) {
-                    g->selected_cards[g->n_selected_cards++] = P->hand.cards[selected_idx];
-                }
+            for (int i = 0; i < n_indices; i++) {
+                int mi = map_choice_index(&saved_pending, selected_indices[i]);
+                if (mi < 0 || mi >= P->hand.n) continue;
+                int cid = P->hand.cards[mi];
+                int dup = 0;
+                for (int k = 0; k < g->n_selected_cards; k++)
+                    if (g->selected_cards[k] == cid) { dup = 1; break; }
+                if (!dup && g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
+                    g->selected_cards[g->n_selected_cards++] = cid;
             }
             rb_effect_both_hand_keep_shuffle_under(g, pl, NULL, host);
         }
@@ -5626,17 +7412,56 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
                continuation must not be carried forward: this is the C
                counterpart of the engine.c fix that latched the skip. */
             int stop = choice_declined_cost_stop(g, &saved_pending);
-            rb_queue_take_pending_actions(g);
+            /* Was the answered prompt a COST prompt? Only then is `def` the
+               ability's not-yet-started effect that must be carried forward.
+               A skip of an effect-phase prompt is Rust's handle_general_skip:
+               take_pending_actions -> clear -> resume (result_handlers.rs:93-101),
+               and the effect (which parked itself as a pending action, e.g.
+               ability_ops.rs:755 set_pending_actions(vec![effect])) is DROPPED,
+               never re-applied. Re-applying it re-ran the effect with an empty
+               selection and answered its own re-prompt with option 0
+               (measured: F_skip invalidated the target it had declined). */
+            char cost_act[48];
+            int cost_prompt = rb_queue_cost_action_for_choice(
+                g, &saved_pending, cost_act, sizeof cost_act, NULL);
+            if (getenv("RB_MOVE_DEBUG")) {
+                int ci = g->queue.cur;
+                fprintf(stderr, "[COST_SKIP] def=%p action=%s stop=%d cost_prompt=%d cur=%d cid=%d eff_started=%d opt_res=%d pend_act=%d\n",
+                        (void *)def, (def && def->action) ? def->action : "-", stop,
+                        cost_prompt, ci,
+                        (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].card_id : -99,
+                        (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].effect_started : -99,
+                        (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].optional_cost_result : -99,
+                        rb_queue_has_pending_actions(g));
+            }
+            int took = rb_queue_take_pending_actions(g);
             rb_resolver_clear_choice_state(&self);
-            if (!stop)
-                choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from);
+            /* Rust handle_general_skip (result_handlers.rs:79-87) is
+               take_pending_actions -> clear_choice_state -> resume_execution,
+               and the resume now has an EMPTY pending list, so the OWNED tail
+               is gone. The C `cont` is a second view of that same tail; walking
+               it after the take re-ran re_yell/perform_yell on a declined
+               optional discard (daisuki_skip_discard_no_re_yell: got 1
+               expected 0). Keep the walk only when there was no owned batch --
+               the inline entrance path has no entry to own one
+               (compound.c save_remaining), so there `cont` is the only handle
+               on the remainder. `run_def` stays m48's rule: re-apply `def` only
+               for a cost prompt (or a moved resolution), never for an
+               effect-phase skip (result_handlers.rs:93-101 drops it). */
+            if (!stop && took == 0)
+                choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from,
+                                                cost_prompt || g->n_resolution_moved > 0);
             rb_resolver_resume_execution(&self);
             goto choice_resume_tail;
         }
         if (decline && kind == RB_CHOICE_SELECT_CARD) {
             /* handle_any_number_skip (result_handlers.rs:67-72) */
-            if (!choice_declined_cost_stop(g, &saved_pending))
-                choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from);
+            int stop_dbg = choice_declined_cost_stop(g, &saved_pending);
+            fprintf(stderr, "[ANY_SKIP] def=%p is_cost=%d cont=%p cont_from=%d stop=%d pend_act=%d\n",
+                    (void *)def, is_cost, (void *)cont, cont_from, stop_dbg,
+                    rb_queue_has_pending_actions(g));
+            if (!stop_dbg)
+                choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from, 1);
             rb_resolver_clear_choice_state_and_resume(&self);
             goto choice_resume_tail;
         }
@@ -5689,7 +7514,18 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
         if (rb_select_target_kind_from_str(saved_pending.target)
                 == RB_STK_PAY_COST_ALL_DISCARD) {
             rb_handle_pay_cost_all_discard(g, actor, selected);
-            rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
+            /* handlers.rs:2601-2631 -- after the cost is settled Rust runs the
+               entry's effect (accepted, not started), else resumes the parked
+               actions. The C entry-less path (inline activation, measured
+               [DEBUT_COST_PENDING] cur=0 n=0) has neither an entry for
+               rb_handle_pay_cost_all_discard to run from nor a parked tail in
+               `cont`, so the gated draw was silently dropped: it must run the
+               deferred effect directly, exactly like the mode-0 resume. */
+            int accepted2 = selected && strcmp(selected, "skip_optional_cost") && strcmp(selected, "0");
+            if (cont) rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
+            else if (accepted2 && def && !rb_has_pending_choice(g) &&
+                     !rb_queue_has_pending_actions(g))
+                rb_execute_effect_ex(g, actor, def, host);
             return 1;
         }
         switch (kind) {
@@ -5767,6 +7603,12 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
                 if (rc < 0 && rb_has_pending_choice(g))
                     rb_clear_pending_choice(g);
             }
+            if (getenv("RB_DRAIN_TRACE") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                fprintf(stderr, "[ANSWER_OPTRES] after_select cur=%d optres=%d cost_paid=%d eff_started=%d pending=%d\n",
+                        g->queue.cur, g->queue.entries[g->queue.cur].optional_cost_result,
+                        g->queue.entries[g->queue.cur].cost_paid,
+                        g->queue.entries[g->queue.cur].effect_started,
+                        rb_has_pending_choice(g));
             if (rb_has_pending_choice(g) && def) g->queue.deferred = def;
             if (!was_skip && target_selection_eff && !rb_has_pending_choice(g)) {
                 /* Rust misc.rs:1412-1413: the effect parked for a target-selection prompt
@@ -5775,16 +7617,47 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
                    rather than re-deriving targets from the stage. Only clear it when this
                    answer actually produced a new selection; otherwise the saved effect
                    still carries its own target_count limit and must keep it. */
+                fprintf(stderr, "[TSAVE_RUN] sel_before=%d now=%d eff_action='%s' host=%d\n",
+                        sel_before, g->n_selected_cards,
+                        target_selection_eff->action ? target_selection_eff->action : "-", host);
                 if (g->n_selected_cards > sel_before)
                     stage_saved_effect_clear_target_count(target_selection_eff);
-                rb_execute_effect_ex(g, actor, target_selection_eff, host);
+                /* entry_actor, not the answering seat: the saved effect belongs
+                   to the ABILITY, so its target resolution keys on the ability
+                   owner. With an opponent-answered prompt (Q118 step 2) the
+                   answer's seat is the opponent, and running the saved effect
+                   as them moved the wrong side's card (parity_sequential H:
+                   "at least one live card left the waitroom" failed and the H5
+                   census grew by 2). Rust's spawn_context is the effect's own
+                   target, not the answerer. */
+                rb_execute_effect_ex(g, entry_actor, target_selection_eff, host);
                 rb_effect_free(target_selection_eff);
                 g->queue.target_selection_eff = NULL;
-                g->n_selected_cards = 0;
+                /* NOT cleared: Rust's Selection.cards is owned by the
+                   RESOLUTION and survives the saved effect's re-run
+                   (ability/choice/mod.rs resume_pending_actions; the pool is
+                   reset when the next entry starts, queue.rs). Clearing it here
+                   made the very next sequential sub-action blind to the pick:
+                   parity_cce_gaps a8's heart step re-prompted (and then fell
+                   through to the opponent's same-name copy because the
+                   rejected pick left no selection). */
+            } else if (was_skip && target_selection_eff) {
+                /* A skip DROPS the parked action in Rust: handle_general_skip
+                   takes and drops the entry's pending actions
+                   (result_handlers.rs:93-101), so the saved effect must not
+                   survive to a later answer -- it is a raw deep clone the
+                   answer arm owns. */
+                rb_effect_free(target_selection_eff);
+                g->queue.target_selection_eff = NULL;
             }
             if (!was_skip && def && !rev && !cost_hand && !rb_has_pending_choice(g)) {
-                fprintf(stderr, "[RESUME_EXEC] def=%p action=%s is_cost=%d host=%d\n",
-                        (void *)def, def->action ? def->action : "-", is_cost, host);
+                fprintf(stderr, "[RESUME_EXEC] def=%p action=%s is_cost=%d host=%d entry_actor=%d activating=%d pid='%s' cpid='%s'\n",
+                        (void *)def, def->action ? def->action : "-", is_cost, host, entry_actor,
+                        g->activating_card,
+                        (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                            ? g->queue.entries[g->queue.cur].player_id : "?",
+                        (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                            ? g->queue.entries[g->queue.cur].choice_player_id : "?");
                 if (is_cost) rb_pay_cost(g, entry_actor, def);
                 else         rb_execute_effect_ex(g, entry_actor, def, host);
             }
@@ -5837,13 +7710,59 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
                    exists", turn/actions/mod.rs:1552-1557). The old
                    unconditional truncation destroyed the queue in that case too,
                    with the open prompt still riding on it. */
-                rb_queue_complete_current(g);
+                if (rb_queue_has_pending_actions(g)) {
+                    /* Rust's resume_pending_actions runs the parked list in
+                       ORDER: the saved primary first (just above), then the
+                       tail -- here the conditional's `finish` clone
+                       (conditional_on.rs:39-45). Completing the entry at this
+                       point ORPHANED that tail: MEASURED on Burn!! (PL!N-bp7-
+                       029-L), the under-cards moved at TSAVE_RUN and the
+                       score condition had already been dropped, so it read
+                       moved_n=0 and never scored (Rust
+                       live_success_under_member_count_score_test.rs:70-90
+                       expects +1). */
+                    rb_queue_resume_pending_actions(g);
+                } else {
+                    rb_queue_complete_current(g);
+                }
             }
-            if (!rb_has_pending_choice(g))
+            /* Rust handle_general_skip (result_handlers.rs:93-101) TAKEs and
+               DROPS the parked pending actions on a skippable SelectCard
+               answered with nothing: `gs.ability_queue.take_pending_actions();`
+               then clear_choice_state + resume_execution (a no-op for every
+               context but LookAndSelect). The C instead ran the batch through
+               the continuation, executing the ability's remaining steps AFTER
+               the player declined (parity_jidou leaves_stage declined position
+               change: a sequential ran on the skip and re-opened a choice). A
+               mandatory SelectCard answered empty is CardSelected([]), not
+               Skip (see the `decline` note above), so allow_skip is the test. */
+            if (was_skip && saved_pending.allow_skip) {
+                /* Rust handle_general_skip (result_handlers.rs:93-101) TAKEs and
+                   DROPS the parked pending actions on a skippable SelectCard
+                   answered with nothing, then resume_execution runs with an
+                   EMPTY continuation. The C has a second route for the same
+                   tail -- the `cont` sibling walk below -- so taking the batch
+                   is not enough: the walk re-ran re_yell/perform_yell after the
+                   declined optional discard (parity_jidou_move_yell
+                   daisuki_skip_discard_no_re_yell: got 1 expected 0). Retire
+                   cont only when something was actually taken, so a take on an
+                   empty batch cannot change a caller that needs the fallback. */
+                if (rb_queue_take_pending_actions(g) > 0)
+                    cont = NULL;
+            }
+            if (!rb_has_pending_choice(g)) {
+                if (getenv("RB_TRACE_PENDING"))
+                    fprintf(stderr, "[CONT_SIB] cont=%p cont_from=%d rev=%d def=%p action='%s'\n",
+                            (void *)cont, cont_from, rev, (void *)def,
+                            def && def->action ? def->action : "-");
                 rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
+            }
             break;
         }
         case RB_CHOICE_SELECT_TARGET:
+            if (getenv("RB_POS_DEBUG"))
+                fprintf(stderr, "[SEL_TGT_CASE] target='%s' skip=%d sel='%s'\n",
+                        saved_pending.target, was_skip, selected ? selected : "-");
             /* record the chosen target via the handler, then run the deferred
                 effect that consumes it (C models target selection via deferral). */
             /* 「自分または相手」 needs the continuation that was parked with the
@@ -5862,14 +7781,132 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
                structural there (executor.c:52) or the engine never walks its
                effect_steps, and no prompt of this shape is raised at all. */
             {
+                /* or_card_types gate: record the chosen TYPE before the
+                   continuation runs, so the reveal/select that follow read it
+                   (look.rs::handle_or_card_types). */
+                if (!was_skip && saved_pending.target[0] &&
+                    !strcmp(saved_pending.target, "or_card_types") &&
+                    selected_idx >= 0 && selected_idx < saved_pending.n_heart_options)
+                    rb_look_record_or_answer(saved_pending.heart_options[selected_idx]);
                 int restore = (eff != NULL && saved_pending.target[0] &&
                                (!strcmp(saved_pending.target, "self_or_opponent") ||
                                 !strcmp(saved_pending.target, "selfOrOpponent")));
                 if (restore) g->queue.resume_eff = eff;
-                rb_resolver_handle_select_target(&self, g, saved_pending.target[0] ? saved_pending.target : NULL, selected);
-                if (restore) g->queue.resume_eff = NULL;
+                /* A change_state optional gate (state.c; Rust change_state.rs:
+                   583 emit_pay_skip_gate with ChoiceRoute::ChangeState): option
+                   0 is the REFUSAL, option 1 accepts. Rust re-runs the saved
+                   change_state effect with optional_cost_result recorded, and a
+                   refusal is stopped by optional_cost_skip_gate
+                   (gates.rs:195-213), which drops the parked tail. The C parked
+                   no effect (def == NULL) and walked the conditional tail
+                   either way: a decline still moved the live card (and the
+                   「そうした場合」 consequence ran), while an accept never
+                   activated the member. */
+                if (saved_pending.target[0] &&
+                    !strcmp(saved_pending.target, "change_state_optional")) {
+                    int pay_gate = !was_skip && selected_idx != 0;
+                    int cur0 = g->queue.cur;
+                    if (cur0 >= 0 && cur0 < RB_QUEUE_DEPTH)
+                        g->queue.entries[cur0].optional_cost_result = pay_gate ? 1 : 0;
+                    /* No entry on the inline path: the queue latch is its
+                       carrier, consumed by the gate in state.c. */
+                    g->queue.last_optional_cost_result = pay_gate ? 1 : 2;
+                    if (!pay_gate) {
+                        /* optional_cost_skip_gate: the resolution stops here. */
+                        rb_queue_take_pending_actions(g);
+                        g->queue.last_optional_cost_result = 0;  /* consumed: do not leak into a later gate */
+                        g->queue.resume_parent = NULL;
+                        g->queue.resume_child = -1;
+                        rb_resolver_clear_choice_state_and_resume(&self);
+                        goto choice_resume_tail;
+                    }
+                    /* Accepted: run the change_state step that raised the gate
+                       again -- it reads optional_cost_result and now takes the
+                       effect branch instead of re-raising the gate. */
+                    {
+                        int step = -1;
+                        if (cont)
+                            for (int j = cont_from - 1; j >= 0 && j < cont->n_child; j--)
+                                if (cont->child[j] && cont->child[j]->action &&
+                                    !strcmp(cont->child[j]->action, "change_state")) {
+                                    step = j; break;
+                                }
+                        if (step >= 0)
+                            rb_execute_effect_ex(g, entry_actor, cont->child[step], host);
+                    }
+                    if (!rb_has_pending_choice(g))
+                        rb_resolver_continue_siblings(g, entry_actor, host, cont, cont_from);
+                    break;
+                }
+                /* Rust dispatches (SelectTarget, Skip) to handle_general_skip
+                   -- result_handlers.rs:205-227 -- and NEVER to handle_select_
+                   target. An empty SelectTarget answer IS a Skip
+                   (turn/actions/mod.rs:1157-1214), so calling the handler here
+                   re-raised the position prompt the player had just declined
+                   (parity_jidou leaves_stage declined position change:
+                   [RESUME_ANY] kind=2 target=position|destination idx=-1, then
+                   a NEW pending choice).
+                   Scoped to the POSITION prompt: a blanket guard regressed
+                   parity_under_member's optional-payment gate, whose decline
+                   arm lives in rb_resolver_handle_select_target (the skip of
+                   an optional COST is not Rust's handle_general_skip shape --
+                   it goes through the pay/skip handlers). */
+                int is_position_prompt = saved_pending.target[0] &&
+                    (!strcmp(saved_pending.target, "position|destination") ||
+                     !strcmp(saved_pending.target, "position"));
+                if (!was_skip || !is_position_prompt) {
+                    /* The position handler maps the answer through the prompt's
+                       ordered candidate list (filtered_indices), which the
+                       generic resume cleared above; hand the saved prompt back
+                       for the duration of the dispatch. Rust still has the
+                       choice in hand when its handler runs (choice.rs:306-323). */
+                    if (is_position_prompt && !was_skip) {
+                        g->queue.pending = saved_pending;
+                        g->queue.has_pending = 1;
+                    }
+                    rb_resolver_handle_select_target(&self, g, saved_pending.target[0] ? saved_pending.target : NULL, selected);
+                }
+                /* Take back ONLY the pointer this block re-parked: the
+                   continuation above can raise a NEW prompt that owns its own
+                   resume_eff (measured: Kasumi live-start look-then-discard set
+                   eff in the move step, this line nulled it, and the looked_at
+                   answer then ran with eff=NULL -- the card went to hand
+                   instead of the waitroom). A new context must survive. */
+                if (restore && g->queue.resume_eff == eff) g->queue.resume_eff = NULL;
             }
-            if (!was_skip && def && !rb_has_pending_choice(g)) {
+            /* Inline activation: the pay/skip answer above can raise the COST's
+               own target prompt (a wait-cost member selection). The deferred
+               effect parked with the gate must survive that second round trip;
+               the stage-intent arm (rb_resolver_handle_stage_selection) runs it
+               once the cost is settled. Without this re-park the effect was
+               dropped: parity_state_per_card D (鬼塚夏美) never waited the
+               opponent. Rust keeps it in the resolver across the prompt
+               (resolver.rs:1615-1617 returns with awaiting.choice set). */
+            if (rb_has_pending_choice(g) && def) g->queue.deferred = def;
+            /* gates.rs:195-213 `optional_cost_skip_gate` is a POST_COST gate:
+               when the optional cost was DECLINED the resolution stops before
+               the ability's effect. The pay/skip prompt's own option order is
+               [skip, pay] (cost/handlers.rs handle_optional_cost_payment reads
+               the answer as a boolean), so index 0 (or a real Skip) is the
+               refusal. Without this test the parked effect ran anyway --
+               measured on D12: the 2E gate was answered 0 and 宮下愛's deploy
+               effect still executed, taking a hand member to stage. */
+            int pay_skip_prompt = saved_pending.target[0] &&
+                (strstr(saved_pending.target, "pay_optional") ||
+                 strstr(saved_pending.target, "skip_optional"));
+            int gate_declined = pay_skip_prompt && (was_skip || selected_idx == 0);
+            if (!was_skip && !gate_declined && def && !rb_has_pending_choice(g)) {
+                /* Rust publishes `gs.activating_card` for the WHOLE resolution
+                   (resolver.rs:1317); the C restores it when the activation
+                   frame unwinds, so this deferred run read the stale 0. The
+                   baton-touch arm's cost comparison reads it
+                   (condition.c:2816) and its guard is `act >= 0`, so 0 passed
+                   as a REAL id: PL!HS-bp2-009-P compared the replaced member's
+                   cost against card 0 and the gate failed. Restore the host for
+                   the run, put it back afterwards (same rule as the
+                   continuation walk, choice.c:6485-6492). */
+                int saved_act = g->activating_card;
+                if (host >= 0) g->activating_card = host;
                 if (def->action && (!strcmp(def->action, "pay_energy") ||
                                     !strcmp(def->action, "pay_cost") ||
                                     !strcmp(def->action, "activation_cost") ||
@@ -5877,9 +7914,22 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
                     rb_pay_cost(g, actor, def);
                 else
                     rb_execute_effect_ex(g, actor, def, host);
+                g->activating_card = saved_act;
             }
+            /* Same general-skip discard as the SelectCard arm above (kept to
+               the skippable shape: an optional COST's skip is handled by the
+               pay/skip arms and must not discard its parked work). */
+            if (was_skip && saved_pending.allow_skip)
+                rb_queue_take_pending_actions(g);
             if (!rb_has_pending_choice(g))
-                rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
+                /* Rust executes resumed effects in the RESOLVER's context, i.e.
+                   the ability OWNER (entry player), not the seat that had to
+                   answer the prompt. `actor` here is g->queue.actor, which
+                   rb_queue_pause_for_choice stamps from g->active -- the turn
+                   player. A P2-owned ability answered on P1's turn therefore ran
+                   its tail as P1 (measured M1: a P2-owned 吟子's change_state
+                   scanned P2's own stage instead of P1's). */
+                rb_resolver_continue_siblings(g, entry_actor, host, cont, cont_from);
             break;
         case RB_CHOICE_SELECT_HEART_COLOR:
             /* record the picked heart color via the handler, then run the deferred
@@ -5923,19 +7973,49 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
         }
     }
 choice_resume_tail:
+    /* Inline-activation remainder (see the cursor note in engine.c's park
+       block): when the activation wrapper lost the single resume slot to a
+       deeper frame, the children after the stalled one -- the effect half of
+       [cost, effect] -- are still owed. The cursor is armed only by the
+       wrapper's own stall, so this is inert for every other answer, and it
+       only runs when no deeper continuation left a prompt open. */
+    if (!rb_has_pending_choice(g) && g->activation_act &&
+        g->activation_next_child >= 0 &&
+        g->activation_next_child < g->activation_act->n_child) {
+        AbilityEffect *act = g->activation_act;
+        fprintf(stderr, "[ACT_TAIL] act=%p next=%d n_child=%d\n",
+                (void *)act, g->activation_next_child, act->n_child);
+        int owner = g->activating_card >= 0
+                        ? rb_owner_of_card(g, g->activating_card) : g->active;
+        if (owner < 0 || owner > 1) owner = g->active;
+        int host = g->activating_card;
+        for (int j = g->activation_next_child; j < act->n_child; j++) {
+            g->activation_next_child = j + 1;
+            rb_execute_effect_ex(g, owner, act->child[j], host);
+            if (rb_has_pending_choice(g)) break;
+        }
+    }
     /* continue resolving any queued trigger/auto abilities. The mode switch above
         set state = RB_QUEUE_RESOLVING, which makes rb_drain_ability_queue a no-op
         (re-entrancy guard). Normalize the state so this top-level drain actually
         runs: if a choice is still pending we must yield to the host; otherwise we
         drop back to IDLE and drain the queued auto/trigger abilities now
         (mirrors Rust provide_choice_result → resume_execution → drain). */
-    fprintf(stderr, "[CHOICE_RESUME_END] pending=%d state=%d options=%d reprompt=%d\n",
+    fprintf(stderr, "[CHOICE_RESUME_END] pending=%d state=%d options=%d reprompt=%d pend_act=%d rp=%p\n",
             rb_has_pending_choice(g), g->queue.state, g->queue.choice_options_n,
-            g->queue.choice_reprompt_pending);
+            g->queue.choice_reprompt_pending, rb_queue_has_pending_actions(g),
+            (void *)g->queue.resume_parent);
     if (rb_has_pending_choice(g)) {
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
     } else {
         g->queue.state = RB_QUEUE_IDLE;
+        /* The resolution is complete and the keepalive trees below are about to
+         * be released. A continuation parked INTO one of them (queue.resume_parent
+         * is a raw pointer -- Rust's is an owned Arc) must be retired FIRST, or
+         * the next prompt's answer reads cont->action on freed memory. Only a
+         * continuation that really lives inside a tree being freed is cleared,
+         * so a slot owned by anything else keeps its meaning. */
+        rb_retire_dangling_continuation(g);
         if (g->activation_keepalive_valid) {
             fprintf(stderr, "MARK:free_keepalive pending=%d\n", g->queue.has_pending);
             fflush(stderr);
@@ -5944,9 +8024,277 @@ choice_resume_tail:
             free(g->activation_act);
             g->activation_act = NULL;
         }
-        rb_drain_ability_queue(g);
+        /* The post-cost effect arm's decode (cost.c, cont_keepalive note in
+           rabuka.h): no choice remains, so every continuation into it has been
+           consumed. Released here for the same reason as the activation pair. */
+        if (g->cont_keepalive_valid) {
+            rb_free_ability(&g->cont_keepalive);
+            g->cont_keepalive_valid = 0;
+        }
+        /* abilities.rs:2293-2316: the each_time arm of finish_paid_ability is
+           scoped to a LiveStart/LiveSuccess resolution, and Rust settles it on
+           the answered entry BEFORE the process loop advances. For those the
+           tail below must run first (measured: victory road T2, two
+           ライブ開始時 members -- only the second one armed the each_time).
+           Every other trigger keeps the historical drain-first order: draining
+           first is what lets a 自動 watcher's own re-trigger settle within the
+           same answer (measured: parity_jidou_life B1 re-offered a third
+           position prompt otherwise). */
+        int tail_first = 0;
+        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+            RbQueueEntry *e0 = &g->queue.entries[g->queue.cur];
+            tail_first = e0->effect_started &&
+                (rb_trigger_is(e0->trigger, RB_TSTR_LIVE_START) ||
+                 rb_trigger_is(e0->trigger, RB_TSTR_LIVE_SUCCESS));
+        }
+        /* Rust turn/actions/mod.rs:1630-1663 (resume_auto_ability_choice):
+           the cutoff is the queue length BEFORE the answered entry resolves.
+           Entries queued past it (each_time watchers fired by this very
+           resolution) are drained depth-first and never join the ordering
+           prompt's option pool; only then does the process loop re-enter.
+           Without the cutoff the tail's plain drain resolved the remaining
+           stale ライブ開始時 entries itself, so no second ordering prompt
+           could ever appear (measured: A_T17 choice 2). */
+        int resume_cutoff = g->queue.n_entries;
+        if (!tail_first) {
+            rb_drain_ability_queue(g);
+            /* The drain may have started the NEXT entry and parked a prompt
+               from its cost (e.g. LL-bp2-001-R+'s optional any-number hand
+               cost). Rust's process loop yields to the host at that point and
+               keeps the queue intact; falling through to RESUME_COMPLETE and
+               rb_batch_end_cleanup -> rb_queue_clear_completed compacted the
+               entries under the open prompt, so the answer resumed the wrong
+               entry and re-prompted forever (measured: seed 1353449473
+               decks=0/3 first=0, Performance step cap, host 3080 loop). */
+            if (rb_has_pending_choice(g)) {
+                g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+                return 1;
+            }
+            resume_cutoff = g->queue.n_entries;
+        }
+        /* The answered resolution is finished: Rust's complete_current() marks
+           the entry done (queue.rs:437-451) after the resolver finishes. The C
+           left it started-but-uncompleted, so it stayed AVAILABLE and the next
+           trigger saw a phantom tie -> a Rule 9.5.3 ordering prompt where none
+           belongs (measured: parity_target_player c4 and parity_conditions go
+           red only when the ordering prompt is enabled).
+
+           ORDER MATTERS: this tail is Rust's finish_paid_ability
+           (turn/actions/mod.rs:1962-2030), which triggers each_time and
+           completes the entry it just resolved BEFORE the process loop moves
+           on to the next one. The C used to drain FIRST and re-read
+           g->queue.cur afterwards; when that drain started the NEXT entry (cur
+           moved on), the answered entry was never triggered, its use was never
+           recorded and it was never completed. Measured: victory road T2, two
+           ライブ開始時 members -- only the second one armed the each_time. */
+        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+            RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
+            if (getenv("RB_MOVE_TRACE"))
+                fprintf(stderr, "[RESUME_COMPLETE] cur=%d n=%d cid=%d ab=%d started=%d completed=%d pend_act=%d opt=%d trig='%s'\n",
+                        g->queue.cur, g->queue.n_entries, ce->card_id, ce->ability_idx,
+                        ce->effect_started, ce->completed, rb_queue_has_pending_actions(g),
+                        ce->optional_cost_result, ce->trigger);
+            if (ce->effect_started && !ce->completed &&
+                !rb_queue_has_pending_actions(g)) {
+                /* abilities.rs:2293-2316 -- after a LiveStart/LiveSuccess
+                   resolution, notify the each_time watchers on the resolving
+                   member (skipped when the optional cost was declined). The
+                   arm in rb_process_current_ability only runs on a resolution's
+                   FIRST pass, so a prompted one never armed them. */
+                if (ce->optional_cost_result != 0 && ce->card_id >= 0) {
+                    const char *watch = NULL;
+                    if (rb_trigger_is(ce->trigger, RB_TSTR_LIVE_START)) watch = RB_TSTR_LIVE_START;
+                    else if (rb_trigger_is(ce->trigger, RB_TSTR_LIVE_SUCCESS)) watch = RB_TSTR_LIVE_SUCCESS;
+                    if (watch) {
+                        int seat = (ce->player_id[1] == '2') ? 1 : 0;
+                        rb_trigger_each_time_for_member(g, seat, watch, ce->card_id);
+                    }
+                }
+                /* The use is spent at RESOLUTION, and this tail IS the
+                   resolution's completion. When the cost or the effect opened a
+                   prompt, the drain's Early/Final records were both skipped
+                   (each requires no open choice) and the resumed entry is
+                   `effect_started`, which the drain's scan skips -- so the use
+                   was never spent and 「ターン1回」 stayed re-activatable.
+                   Rust records on the choice resume paths (choice.rs:3479 /
+                   :3663). A DECLINED optional cost spends nothing:
+                   optional_cost_skip_gate stops before the final record
+                   (gates.rs:195-213), which is why the same
+                   optional_cost_result != 0 test guards the each_time arm just
+                   above.
+
+                   The record is made WITHOUT decoding the ability: a use-map
+                   entry for a printed ability that has no limit is never
+                   consulted (the key is the printed (card, index) pair), and a
+                   decode here allocates a whole effect tree in the middle of a
+                   parked continuation -- measured on parity_search_reorder
+                   rt/kasumi_q63_no_cost_paid, where that allocation recycled a
+                   block the continuation still referenced and turned a latent
+                   dangling read into SIGSEGV. Gained indices are left to the
+                   drain's own records. */
+                if (ce->optional_cost_result != 0 && ce->card_id >= 0 &&
+                    ce->ability_idx >= 0 &&
+                    ce->ability_idx < RB_GAINED_ABILITY_INDEX_BASE &&
+                    !ce->use_limit_recorded) {
+                    rb_record_ability_use(g, ce->card_id, ce->ability_idx);
+                }
+                rb_queue_complete_current(g);
+            }
+        }
+        /* One drain, AFTER the answered entry is retired when the tail ran
+           first: Rust's process loop only continues once complete_current has
+           advanced (queue.rs:437-451, turn/actions/mod.rs:2026-2030). The
+           watcher entries the arm above enqueued resolve here too (measured R9
+           without any drain: two 1383 entries enqueued, no QUEUE_EXEC).
+
+           DEPTH-FIRST, THEN RE-ENTER (Rust queue.rs:167-200 and
+           turn/actions/mod.rs:1658-1663): entries queued past `resume_cutoff`
+           are resolved here so they never join the ordering prompt's pool,
+           and the stale entries before the cutoff are handed back to
+           rb_process_pending_auto_abilities, which raises the next
+           SelectAutoAbility when 2+ remain (A/T17 choice 2). The old plain
+           rb_drain_ability_queue resolved the stale ライブ開始時 entries
+           itself, so the ordering prompt could never be reached.
+
+           Scoped to the LiveStart/LiveSuccess tail (`tail_first`): that is the
+           batch whose each_time watchers Rust drains past a cutoff. For every
+           other answer the historical pre-completion drain above is kept
+           verbatim, so no unrelated prompt stream changes. */
+        extern void rb_selection_enter(GameState *g, int idx);
+        if (tail_first && !rb_has_pending_choice(g)) {
+            int pid_seat = -1;
+            if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+                const char *pid = g->queue.entries[g->queue.cur].player_id;
+                if (pid && pid[0]) pid_seat = (pid[1] == '2') ? 1 : 0;
+            }
+            int dguard = 0;
+            int outer_sel = g->queue.sel_owner;
+            while (!rb_has_pending_choice(g) && dguard++ < 50) {
+                int new_idx = -1;
+                for (int i = resume_cutoff; i < g->queue.n_entries; i++) {
+                    if (!rb_queue_is_entry_available(g, i)) continue;
+                    if (pid_seat >= 0) {
+                        const char *owner = rb_queue_entry_player_id(g, i);
+                        if (owner && ((owner[1] == '2' ? 1 : 0) != pid_seat)) continue;
+                    }
+                    new_idx = i;
+                    break;
+                }
+                if (new_idx < 0) break;
+                g->queue.cur = new_idx;
+                g->queue.state = RB_QUEUE_IDLE;
+                /* The same per-entry Selection context the drain establishes
+                   (ability_queue.c:1968 fresh-entry reset, :2126 owner swap).
+                   Without it the previous entry's picked cards leaked into this
+                   one's move (measured: karin ab#1 moved n=2 with first=567 --
+                   the ab#0 change_state target -- instead of the one selected
+                   Nijigasaki card). */
+                {
+                    RbQueueEntry *ne = &g->queue.entries[new_idx];
+                    if (!ne->cost_paid && !ne->effect_started) {
+                        g->n_selected_cards = 0;
+                        g->n_resolution_moved = 0;
+                    }
+                }
+                rb_selection_enter(g, new_idx);
+                rb_process_current_ability(g);
+                if (!g->queue.has_pending && new_idx < g->queue.n_entries)
+                    g->queue.entries[new_idx].completed = 1;
+            }
+            rb_selection_enter(g, outer_sel);
+            if (!rb_has_pending_choice(g))
+                rb_process_pending_auto_abilities(g);
+        }
+        /* Rust's answer-completion path retires the one-batch state after the
+           queue drains (queue.rs:241-250; reached via the completion arms of
+           turn/actions/mod.rs, e.g. complete_skipped_ability :1856-1866).
+           Re-entering rb_process_pending_auto_abilities here would also run
+           the post-loop TAS scan over the still-set movement batch, which
+           measured as a regression (parity_look_reveal's second max prompt was
+           consumed). The cleanup alone is what the next event needs: measured
+           on parity_mill_deck's Q233 re-trigger, where the stale re-scan guard
+           and batch key vetoed the second discard event.
+
+           The re-entry above runs only when its own depth-first drain found no
+           open prompt, and the batch cleanup below still runs last, so the
+           one-batch state is retired exactly as before.
+
+           A prompt opened by that tail (measured: seed 1353449473 decks=3/1
+           first=0, the optional hand cost of 3018 opened while the tail_first
+           loop resolved the next LiveStart entry) must yield to the host
+           BEFORE the cleanup: clear_completed compacts the queue, which
+           renumbers the entry the prompt belongs to (cur 2 -> 1, n 5 -> 3)
+           and the answer then resumes the wrong entry forever. */
+        if (rb_has_pending_choice(g)) {
+            g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+            return 1;
+        }
+        rb_batch_end_cleanup(g);
     }
     return 1;
+}
+
+extern void rb_selection_enter(GameState *g, int idx);
+
+static int rb_resume_with_choice_indices_internal(GameState *g, const int *selected_indices,
+                                                   int n_indices)
+{
+    int saved = g ? g->queue.sel_owner : -1;
+    int saved_activating = g ? g->activating_card : -1;
+    if (g && getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[ANSWER_OUTER] saved_act=%d kind=%d target=%s host=%d\n",
+                saved_activating, g->queue.pending.kind, g->queue.pending.target,
+                g->queue.resume_host);
+    if (g) {
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[ANSWER_ENTRY_SEL] choice_entry=%d sel_owner=%d n_sel=%d cur=%d\n",
+                    g->queue.choice_entry, g->queue.sel_owner, g->n_selected_cards, g->queue.cur);
+        rb_selection_enter(g, g->queue.choice_entry);
+        /* resolver.rs:1317 -- `gs.activating_card = activating_card` is published
+           for the WHOLE resolution and survives the prompt round trip (the
+           resolver outlives the choice). The C answer is a fresh frame with the
+           field already restored to its outer value (-1), so a per-unit score
+           grant at the tail read act=-1 and found no recipient
+           (PL!N-sd2-027-P waited three members, computed units=3, applied to
+           nobody). Re-publish the answered entry's card for the duration of the
+           answer; restore afterwards so nothing leaks into the next action. */
+        int owner_idx = g->queue.cur;
+        /* The answered entry is the prompt's own entry (Rust's
+           WaitingForChoice entry_index), not the drain's scan position. */
+        if (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
+            owner_idx = g->queue.choice_entry;
+        if (owner_idx >= 0 && owner_idx < g->queue.n_entries) {
+            int cid = g->queue.entries[owner_idx].card_id;
+            /* The minted DUMMY entry (ability_queue.c queue_mint_dummy_entry)
+               carries card_id -1, so the answer had no identity at all even
+               though the parked prompt's host does: resume_host is the card
+               the resolution ran for (resolver.rs:1317's activating_card, kept
+               for the whole resolution). Same fallback and same reasoning as
+               pos_swap_with_cause (choice.c:5249-5255). Measured Q203
+               (PL!N-pb1-037-L): the energy activation recorded source 0, so
+               the 『虹ヶ咲』 source filter could never match.
+
+               ORDER: a preserved activating_card beats resume_host. Rust owns
+               activating_card for the WHOLE resolution (resolver.rs:1161) and
+               the position prompt only borrows resume_host for the card being
+               PLACED, so resume_host is the deployed member while the
+               resolution still belongs to its activator. MEASURED (I):
+               saved_act=3006, host=3007 at the position answer; taking host
+               made the change_state tail wait the deployed member instead of
+               近江彼方 (Rust deployed_member_blade_heart_wait_test.rs:38-53).
+               activating_card is only -1 when nothing preserved it. */
+            if (cid < 0 && g->activating_card > 0) cid = g->activating_card;
+            if (cid < 0 && g->queue.resume_host >= 0) cid = g->queue.resume_host;
+            if (cid >= 0) g->activating_card = cid;
+        }
+    }
+    int r = rb_resume_with_choice_indices_impl(g, selected_indices, n_indices);
+    if (g && !rb_has_pending_choice(g)) rb_selection_enter(g, saved);
+    /* Keep activating_card while a NEW prompt is open: the resolution it names
+       is still paused, not finished (resolver.rs:1161/finish_ability_resolution
+       is the only clear). */
+    if (g && !rb_has_pending_choice(g)) g->activating_card = saved_activating;
+    return r;
 }
 
 int rb_resume_with_choice(GameState *g, int selected_idx)
@@ -5967,11 +8315,30 @@ int rb_resume_with_choice_indices(GameState *g, const int *indices, int n_indice
 void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
                     const char *zone, const char *card_type,
                     int count, int allow_skip, const char *target) {
+    /* Close a STALE awaiting stamp first. rb_clear_pending_choice keeps
+       RB_QUEUE_AWAITING_CHOICE when an entry is still current (the entry outlives
+       the prompt), and rb_queue_pause_for_choice's first line bails on that
+       state -- so the NEXT prompt on the same entry was never stamped (its
+       choice_player_id stayed from the previous prompt, or empty). Rust cannot
+       hold the combination: its state IS the choice, and resume_with_choice
+       closes it before the next pause. A genuinely pending choice keeps
+       has_pending == 1 and is left alone. */
+    if (g->queue.state == RB_QUEUE_AWAITING_CHOICE && !g->queue.has_pending)
+        g->queue.state = RB_QUEUE_IDLE;
     memset(&g->queue.pending, 0, sizeof(g->queue.pending));
     g->queue.pending.kind = kind;
     if (zone) strncpy(g->queue.pending.zone, zone, sizeof(g->queue.pending.zone)-1);
     if (card_type) strncpy(g->queue.pending.card_type, card_type, sizeof(g->queue.pending.card_type)-1);
-    g->queue.pending.count = count > 0 ? count : 1;
+    /* Rust's Choice::SelectCard carries the EXACT count: 0 WITH allow_skip is
+       the any_number shape (select_card.rs:527 `ctx.count == 0 && ctx.allow_skip`),
+       not "one". Flooring to 1 made every `is_any_number` arm in the answer path
+       DEAD -- the hand-cost arm documents the same floor at :2464-2477.
+       A non-skippable 0 keeps 0 too: Rust never floors it, and an empty answer to
+       it is a legal empty selection, not a skip (handle_select_card takes []).
+       The old `allow_skip ? 0 : 1` floor made the jimoai "draw 0 then discard the
+       same count" discard prompt ask for ONE card, so a discard happened after
+       a zero draw (parity_jidou_move_yell jimoai_draw_0_no_discard). */
+    g->queue.pending.count = count > 0 ? count : 0;
     g->queue.pending.allow_skip = allow_skip;
     if (target) strncpy(g->queue.pending.target, target, sizeof(g->queue.pending.target)-1);
     g->queue.has_pending = 1;
@@ -6181,6 +8548,22 @@ void rb_resolver_handle_number_selection(GameState *g, int selected)
     int actor = g->queue.resume_actor >= 0 ? g->queue.resume_actor : g->queue.actor;
     int host = g->queue.resume_host;
     g->queue.choice_result = selected;
+    /* The prompt's options are 1..=max_cost then 67 (draw.rs
+       execute_select_number: index i < max_cost names i+1), and Rust stores the
+       chosen STRING as the entry's conditional_choice (compound.rs:989-1016
+       handle_choice_string_store). The conditions that follow read it back
+       through comparison_entry_choice (comparison.rs:527-535), e.g. 小鈴's
+       「コストが選んだ数以上/以下」. */
+    {
+        extern void rb_rules_set_conditional_choice(GameState *g, const char *value);
+        int max_cost = g->queue.pending.count;
+        if (selected >= 0) {
+            int chosen_number = (selected >= max_cost) ? 67 : selected + 1;
+            char num[8];
+            snprintf(num, sizeof num, "%d", chosen_number);
+            rb_rules_set_conditional_choice(g, num);
+        }
+    }
     rb_clear_pending_choice(g);
     g->queue.resume_mode = 0;
     g->queue.state = RB_QUEUE_RESOLVING;
@@ -6198,17 +8581,65 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
     if (!g) return;
     g->queue.choice_result = selected;
     int cur = g->queue.cur;
-    if (selected >= 0 && cur >= 0 && cur < g->queue.n_entries) {
-        int target = cur + selected;
-        if (target >= g->queue.n_entries) target = selected;
-        if (target >= 0 && target < g->queue.n_entries && target != cur) {
-            RbQueueEntry tmp = g->queue.entries[cur];
-            g->queue.entries[cur] = g->queue.entries[target];
-            g->queue.entries[target] = tmp;
+    /* The option list is NOT aligned with queue indices: rb_emit_auto_
+       ability_choice records each option's real queue index in
+       auto_option_queue_index, and cur is forced to 0 for the park. The old
+       cur+selected arithmetic therefore re-resolved entry 0 forever while the
+       listed entries never retired (measured: condition_evaluation spinning
+       for hours; LINK's +6 applied 200 times).
+       CAP: the chosen option must be an entry that still has work. A skip
+       answer (selected < 0) or an option whose entry already completed falls
+       through to the first non-completed option, so every round retires at
+       least one entry and the prompt cannot repeat forever. */
+    int n_opt = g->queue.pending.n_auto_options;
+    int target = -1;
+    if (selected >= 0 && selected < n_opt)
+        target = g->queue.pending.auto_option_queue_index[selected];
+    if (target < 0 || target >= g->queue.n_entries || g->queue.entries[target].completed) {
+        target = -1;
+        for (int oi = 0; oi < n_opt; oi++) {
+            int qi = g->queue.pending.auto_option_queue_index[oi];
+            if (qi >= 0 && qi < g->queue.n_entries && !g->queue.entries[qi].completed) {
+                target = qi;
+                break;
+            }
         }
+    }
+    if (target < 0) {
+        /* every offered entry is already done: close the ordering prompt */
+        rb_clear_pending_choice(g);
+        g->queue.auto_ability = 0;
+        g->queue.state = RB_QUEUE_IDLE;
+        rb_queue_clear_completed(g);
+        return;
+    }
+    if (target != cur) {
+        RbQueueEntry tmp = g->queue.entries[cur];
+        g->queue.entries[cur] = g->queue.entries[target];
+        g->queue.entries[target] = tmp;
     }
     g->queue.auto_ability = 0;
     rb_clear_pending_choice(g);
+    /* actions/mod.rs:1235-1245 -- after promoting the chosen entry Rust runs
+       `start_next()` then `process_current_ability()`, i.e. it RESOLVES the
+       promoted entry before returning to the scan. The C only swapped the
+       entries and re-entered the scan, which rediscovered the same 2-of-N tie
+       and re-prompted forever -- the documented reason the Rule 9.5.3 producer
+       in game_state_abilities.c is still disabled. Resolve first, then
+       re-enter. */
+    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+        int idx = g->queue.cur;
+        g->queue.state = RB_QUEUE_RESOLVING;
+        rb_process_current_ability(g);
+        /* complete_current(): the scan loop in rb_process_player_abilities
+           marks each resolved entry completed itself (game_state_abilities.c
+           :3913). Without the same mark here the next scan re-finds the
+           promoted entry, re-emits the ordering prompt and the drain loops
+           forever -- the measured ~9.7 h hang that kept Rule 9.5.3.2 off. */
+        if (!g->queue.has_pending && idx >= 0 && idx < g->queue.n_entries)
+            g->queue.entries[idx].completed = 1;
+    }
+    if (g->queue.has_pending) return;   /* the promoted entry opened a prompt */
     g->queue.state = RB_QUEUE_IDLE;
     rb_process_pending_auto_abilities(g);
     if (!rb_has_pending_choice(g)) rb_drain_ability_queue(g);

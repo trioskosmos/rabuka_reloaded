@@ -77,12 +77,13 @@ typedef enum {
     RB_COND_ALWAYS_TRUE,    /* otherwise / action_success / custom */
     RB_COND_ANY_OF,         /* any_of_condition */
     RB_COND_ALL_REVEALED,   /* all_revealed_match_heart_color */
-    /* Rust's 20th variant. `Condition::Unsupported` (core/card.rs:506-508) makes the
-     * condition FAIL - it is not a neutral no-op. The C enum previously stopped at 19,
-     * so variant 20 had no name and condition.c had to pin it with a local enumerator;
-     * that also meant `gcc -Wswitch` warned on the real value. Appended last so every
-     * existing discriminant is unchanged. */
-    RB_COND_UNSUPPORTED = 20
+    /* Rust's 20th variant is StageMembersShareHeartColour
+     * (condition_decoder_gen.rs:2093 -> build_stagemembersshareheartcolour),
+     * NOT Unsupported. */
+    RB_COND_STAGE_MEMBERS_SHARE, /* stage_members_share_heart_colour */
+    /* Rust's 21st variant. `Condition::Unsupported` makes the condition FAIL -
+     * it is not a neutral no-op (condition_decoder_gen.rs:2094). */
+    RB_COND_UNSUPPORTED
 } RbConditionVariant;
 
 /* ── Ability effect tree (decoded from bytecode) ── */
@@ -193,6 +194,11 @@ static inline int16_t rb_saturate_i16(int v) {
 struct GameState;
 int  rb_eval_condition(const struct GameState *g, int actor, const Condition *c);
 int  rb_eval_condition_for_host(const struct GameState *g, int actor, int host_cid, const Condition *c);
+/* comparison.rs:803-838 -- the most_hearts picker's recipient list (the
+   superlative 「ほかのすべてのメンバーより多くのハートを持つメンバー」, used by
+   PL!N-bp8-031-L Eutopia). Fills up to `max` card ids and returns the count;
+   a tie for the maximum yields none. */
+int  rb_condition_most_hearts(const struct GameState *g, int *out, int max);
 
 /* ── Modifiers (engine/src/core/game_modifiers.rs) ── */
 typedef struct { int16_t set; int16_t add; } RbModifierEntry;
@@ -275,6 +281,13 @@ int16_t         success_zone_score_bonuses[RB_MAX_CARD_IDS];
        live score (rb_live_calculate_score / allocate_and_verdict). */
     int16_t         p1_constant_total_score_bonus;
     int16_t         p2_constant_total_score_bonus;
+    /* ver.1.09 / PL!-bp8-013-N: per-player 「成功ライブカード置き場にある
+      ライブカードのスコアの合計を参照するとき…その合計の値を＋２する」 reference
+       bonus (Rust game_modifiers.rs p1/p2_success_zone_score_ref_bonus, staged
+      by modifiers.rs:1304-1316 and consumed by card_count.rs:1284-1302). NOT
+       part of the live total: it only re-prices what other effects read. */
+    int16_t         p1_success_zone_score_ref_bonus;
+    int16_t         p2_success_zone_score_ref_bonus;
     int16_t         heart_copy[RB_MAX_CARD_IDS];   /* target→source */
     int8_t          heart_multiplier[RB_MAX_CARD_IDS]; /* -1 none, else colour 0..7 */
     int8_t          heart_multiplier_amt[RB_MAX_CARD_IDS]; /* multiplier applied to that colour (default 2) */
@@ -282,6 +295,10 @@ int16_t         success_zone_score_bonuses[RB_MAX_CARD_IDS];
     int8_t          heart_color_override[RB_MAX_CARD_IDS]; /* -1 none (specify_heart_color); else all base hearts counted as this colour */
     uint8_t         heart_override_count[RB_MAX_CARD_IDS];
     int             last_cost_discard_count;       /* cards discarded as part of the last cost payment */
+    int             last_cost_energy_count;        /* energy paid by the last cost payment (Rust
+                                                      game_modifiers.rs:352 last_cost_energy_count,
+                                                      accumulated by add_last_cost_energy :907-910 and
+                                                      cleared by clear_last_cost_tracking :912-917) */
     int             last_cost_moved_card_ids[8]; /* ids moved for the last cost (mirrors Rust mods.last_cost_moved_card_ids) */
     int             n_last_cost_moved_card_ids;
     /* last_under_move_host_ids — mirrors game_modifiers.rs last_under_move_host_ids
@@ -299,6 +316,17 @@ int16_t         success_zone_score_bonuses[RB_MAX_CARD_IDS];
      * batch_triggered_keys is a different, weaker scope. */
     uint64_t opp_cause_fired_keys[16];
     int n_opp_cause_fired_keys;
+    /* mods.orange_blade_grant[seat] (game_modifiers.rs) — set by
+     * grant_blade_heart (effects/blade.rs:167), cleared by the
+     * "grant_blade_heart" expiry arm of revert_expired_effect. Qualifies
+     * yell-revealed members lazily at read sites; expiry owns the revert. */
+    uint8_t         orange_blade_grant[2];
+    /* mods.last_recolour_changed_count / last_recolour_target_card
+     * (game_modifiers.rs) — written by transform_heart_colors
+     * (effects/heart.rs:379-380); read by the 「これにより5つ以上…」
+     * follow-up condition. Target is -1 until a recolour moves a heart. */
+    int             last_recolour_changed_count;
+    int             last_recolour_target_card;
 
 } RbMods;
 
@@ -370,6 +398,11 @@ typedef struct {
     uint16_t unit_idx, img_idx, product_idx, rare_idx, ability_idx;
     uint8_t  type_flags;
     uint8_t  cost, blade, score, num_base, num_blade, num_need;
+    /* Presence bits from the record. Rust Card holds cost/score as
+       Option<u8>; the C stores them as plain values, so without these a
+       card with NO cost is indistinguishable from one whose cost is 0
+       (rb_card_matches_cost_limit branches on c.cost.or(c.score)). */
+    uint8_t  has_cost, has_score;
     int      has_special;
     uint8_t  special_color, special_count;
     uint8_t  heart_color[RB_MAX_HEARTS];
@@ -475,6 +508,7 @@ int rb_card_database_create_copy(int template_id);
 uint16_t rb_card_ability_idx(uint32_t i);   /* 0xFFFF if none  Efirst ability only (legacy) */
 const unsigned char *rb_card_record(uint32_t i);
 uint32_t rb_card_record_len(uint32_t i);
+int rb_card_cost_by_id(uint32_t i);
 const unsigned char *rb_bc_slice(uint32_t idx, uint32_t *out_len);
 const char *rb_card_string(uint16_t idx);
 int rb_find_card_by_no(const char *card_no); /* linear scan cards.bin card_no strings, -1 if not found */
@@ -677,7 +711,14 @@ typedef enum {
     /* engine/src/ability/enums.rs:340 — a counting WEIGHT consumed by
      * GameState::weighted_zone_count (core/game_state/modifiers.rs:259, via
      * condition/card.rs:2124), not a dispatch arm: dispatch.rs:129 is `=> Ok(())`. */
-    RB_ACTION_COUNT_AS_MULTIPLE
+    RB_ACTION_COUNT_AS_MULTIPLE,
+    /* engine/src/ability/enums.rs:189 — a CONTINUOUS grant recorded as the
+     * owner marker mods.orange_blade_grant[seat] (ability/effects/blade.rs:148);
+     * qualifying revealed cards are decided lazily at each read site. */
+    RB_ACTION_GRANT_BLADE_HEART,
+    /* engine/src/ability/enums.rs:194 — recolour a member's hearts from the
+     * listed source colours into heart_color (ability/effects/heart.rs:320). */
+    RB_ACTION_TRANSFORM_HEART_COLORS
 } RbActionType;
 
 typedef enum {
@@ -908,10 +949,20 @@ typedef enum {
    with no card id (the `Option` is None), so `has_card_id` carries the
    discriminant and `card_id` is meaningless when `has_card_id` is 0.
 
-   The capacity is RB_QUEUE_DEPTH (16) because the list can never be longer than
-   the queue it is built from; that is why the emitter can bound it without a
-   dynamic allocation and why the answer path can index it directly. */
-#define RB_MAX_AUTO_ABILITY_OPTIONS 16
+   The capacity is RB_MAX_AUTO_ABILITY_OPTIONS, exactly RB_QUEUE_DEPTH because
+   the list can never be longer than the queue it is built from (rule_9_5_3
+   pins their equality); that is why the emitter can bound it without a dynamic
+   allocation and why the answer path can index it directly. */
+#ifndef RB_QUEUE_DEPTH
+/* Capacity of the entry stack. Rust's AbilityQueue is a Vec (unbounded); this
+   is a C-only bound. MEASURED 2026-12-23 across the full suite (high-water
+   probe at every n_entries increment): max 8 live entries, in
+   condition_evaluation; the full-match runner peaked at 4. 16 was 2x the
+   measured maximum; 12 keeps 50% headroom and costs 4 x sizeof(RbQueueEntry)
+   less per GameState. */
+#define RB_QUEUE_DEPTH 12
+#endif
+#define RB_MAX_AUTO_ABILITY_OPTIONS RB_QUEUE_DEPTH
 #define RB_AUTO_ABILITY_NAME_SZ     48
 #define RB_AUTO_ABILITY_TEXT_SZ     192
 typedef struct {
@@ -1018,7 +1069,11 @@ typedef struct {
     char description_ja[512];
     RbChoiceRoute route;
     char filter_group[32];
-    int  filtered_indices[RB_MAX_ZONE];
+    /* Candidate SLOT indices, each < RB_MAX_ZONE (512), so int16 is exact.
+       Was `int` (2026-12-23 RAM audit): 2 048 B -> 1 024 B per RbChoice, and
+       RbChoice is embedded 17 times in GameState (queue.pending plus one
+       pending_choice per queue entry). */
+    int16_t filtered_indices[RB_MAX_ZONE];
     int  n_filtered_indices;
     int  filter_heart;
     char heart_options[8][24];
@@ -1052,12 +1107,59 @@ typedef struct {
        `n_auto_options == 0` for the OTHER producer of
        RB_CHOICE_SELECT_AUTO_ABILITY (the Rule 8.4.7 live-success list), which
        does not use this field. */
-    int  auto_option_queue_index[RB_MAX_AUTO_ABILITY_OPTIONS];
+    int16_t auto_option_queue_index[RB_MAX_AUTO_ABILITY_OPTIONS];
     int  n_auto_options;
+    /* Rust Choice::SelectCard carries `cost_values: Option<Vec<u8>>`
+       (cost/handlers.rs:1306 `.cost_values(cost.cost_values_any().cloned())`):
+       the printed 「コスト10か20」 filter the ANSWER side enforces. The C had
+       no member, so a reveal cost accepted any hand card. */
+    int16_t cost_values[16];
+    int  n_cost_values;
+    /* Rust Choice::SelectCard carries `picker: Option<String>` and the queue's
+       seat routing reads it FIRST (core/game_state/abilities/mod.rs:369-390):
+       picker "opponent" answers at the other seat, "self" at the entry owner,
+       and only without a picker does the target-based `targets_opponent`
+       heuristic apply. The C routed purely on the ZONE OWNER
+       (target_player_id), which is inverted for both reveal shapes: Q176
+       reveals YOUR hand and the OPPONENT picks, PR-014 reveals the OPPONENT's
+       hand and YOU pick. APPENDED. */
+    char picker[32];
+    /* The effect's `multiple_targets` flag, carried to the ANSWER: the energy
+     * -> under_member placement distributes one card per host when set
+     * (move/handlers.rs:1368-1385 reads the entry effect, which is gone by
+     * answer time). Appended; 0 elsewhere. */
+    int  multiple_targets;
+    /* The host plan of a multiple_targets energy placement, resolved at
+     * PROMPT time (when the effect and activating card are still in scope):
+     * this member first, then one other stage member matching the printed
+     * group filter. -1 = no host (surplus returns to the energy deck). */
+    int  under_hosts[RB_STAGE_SIZE];
+    int  n_under_hosts;
+    /* Any-number cap carried to the ANSWER. Rust re-asks an any_number hand
+       COST only while `selection.moved_cards.len() < cost_max_cap`, where
+       cost_max_cap is read from the current queue entry's cost
+       (choice/payment.rs:311-316). The C inline-activation path has no queue
+       entry (measured: n=0 at the prompt), so the cost is unreachable when the
+       answer runs; the producer copies its count here and the re-prompt reads
+       it. 0 = no cap (memset-safe: a zero cap is meaningless, the prompt would
+       not be raised). APPENDED. */
+    int  max_count;
+    /* APPENDED. This SelectTarget is MoveCardsPosition's deck top/bottom
+       placement: Rust raises it as `Choice::SelectTarget { target:
+       "position|destination", options: [deck_top, deck_bottom] }`
+       (move/position.rs:428-528), so `target` carries Rust's label and THIS
+       flag is what routes the answer to the deck-placement arm
+       (choice.c rb_resume_with_choice_indices_impl mode==1). Before it, the C
+       used the literal target "deck_top_or_bottom" as both the label and the
+       routing key, which contradicted Rust's label. */
+    int  is_deck_placement;
 } RbChoice;
 
 /* ── Queue entry (mirrors engine/src/ability/ability_queue.rs::AbilityQueueEntry) ── */
 #define RB_ENTRY_PENDING_CAP 8
+/* Capacity of RbQueueEntry.sel_cards (the per-entry Selection.cards). Matches
+   RB_MAX_RECENTLY_MOVED's value; defined here because the entry precedes it. */
+#define RB_ENTRY_SEL_CAP 64
 typedef struct {
     int card_id;
     int ability_idx;
@@ -1082,13 +1184,32 @@ typedef struct {
         deep-cloned AbilityEffect trees parked across a pause, executed by
         rb_queue_resume_pending_actions, freed on entry clear. */
     AbilityEffect *pending_actions[RB_ENTRY_PENDING_CAP];
+    /* Per-slot run state, PARALLEL to pending_actions: 0 = parked and NOT yet
+       executed, 1 = the tree path already executed this logical action (Rust
+       needs no such flag because it has ONE executor; in the C the sequential
+       walk can run an effect while its parked clone still exists). Maintained
+       at every site that mutates pending_actions/n. */
+    unsigned char pending_actions_ran[RB_ENTRY_PENDING_CAP];
     int  has_pending_choice;
     RbChoice pending_choice;   /* per-entry parked choice (Rust entry.pending_choice) */
     char spawn_target[64];     /* resolver spawn_context.target for this entry */
     int  has_resolver;         /* persistent resolver is attached to this entry */
     int  triggering_member_id;
     int  use_limit_recorded;
-    int  optional_moves_all_moved; /* -1=None, 0=false, 1=true (mirrors Rust Option<bool>) */
+    int  optional_moves_all_moved; /* 0=None(unset), 1=Some(true), 2=Some(false)
+                                      -- mirrors Rust Option<bool> while keeping
+                                      memset's 0 as the DEFAULT "unset";
+                                      see draw.c draw_blocked_by_incomplete_placement */
+    /* The C's carrier for `in_flight.deferred_conditional_gate`'s DISARM.
+       Rust consumes the そうした場合 gate on the FIRST answer of the armed
+       step, whatever that answer was (choice/mod.rs:380-388 sets the flag
+       false before testing `indices.is_empty()`), so a later empty answer to
+       the same step's any-number re-prompt must NOT drop the tail. The C
+       re-derives the arm from the prompt + parked parent on every answer
+       (RbAbilityResolver is memset per entry point), so without this persisted
+       bit the re-prompt's skip looked like a first-answer decline and dropped
+       the reward (parity_under_member awakening_move_1_of_2). */
+    int  deferred_gate_consumed;
     char trigger[32];
     int  trigger_moved_cards[16];
     int  n_trigger_moved_cards;
@@ -1098,6 +1219,33 @@ typedef struct {
     int  n_cond_cache;
     char player_id[16];
     char choice_player_id[16];
+    /* Resolver-owned Selection, part 1: the per-entry `selection.cards`
+       (all_selected). The C kept ONE global pool on GameState, so a
+       continuation running after a nested drain wrote its pick into the next
+       entry's pool (parity_sequential T1: change_state's 572 was moved to the
+       deck by ab#1). Loaded/stored by rb_selection_enter. APPENDED. */
+    int  sel_cards[RB_ENTRY_SEL_CAP];
+    int  n_sel_cards;
+    /* Rust `AbilityQueueEntry.conditional_choice: Option<ConditionalChoice>`'s
+       EFFECT variant (position.rs:234-236 parks the conditional_on_optional
+       tree on the entry before the pay/skip gate; the answer reads it back at
+       :700-719 as `cond_choice.or(entry_eff)`). The C's string latch
+       (RbRulesState.conditional_choice) can only carry the Str variant, and
+       rb_entry_effect() cannot answer on the inline path -- there is no entry
+       at all, and the minted dummy entry has card_id -1 -- so the gate was
+       answered and its branch dropped (parity_bp7
+       kanon_select_three_any_order_and_draws_nothing). Owned deep clone,
+       freed by entry_clear_pending_actions. APPENDED. */
+    AbilityEffect *conditional_choice_effect;
+    /* Rust Impl-at-queue.rs:143 `trigger_appeared_cards: SmallVec<[i16; 4]>` --
+       the APPEARANCE twin of trigger_moved_cards above, snapshotted at enqueue
+       time (trigger.rs:287 `trigger_appeared_cards: self.recently_appeared_cards
+       .clone()`). The effect-time condition re-check can run after the live
+       appearance batch was consumed, so a self-referential 「このメンバーが登場」
+       condition needs this snapshot to still see its own event (appearance.rs:
+       81-96 `appeared_in_current_batch`). APPENDED. */
+    int  trigger_appeared_cards[16];
+    int  n_trigger_appeared_cards;
 } RbQueueEntry;
 
 /* ── TriggerEvent (engine/src/ability/types.rs::TriggerEvent) ────────── */
@@ -1249,7 +1397,6 @@ typedef struct RbChoiceBuilder {
     RbFullChoice ch;
 } RbChoiceBuilder;
 
-#define RB_QUEUE_DEPTH 16
 #define RB_USE_TRACK  256
 
 typedef struct {
@@ -1326,8 +1473,14 @@ typedef struct {
        executes and frees them. */
     AbilityEffect *pending_repeat_actions[RB_ENTRY_PENDING_CAP];
     int pending_repeat_actions_n;
-    int has_pending_reprompt_choice;
-    RbChoice pending_reprompt_choice;
+    /* TOMBSTONE 2026-12-23 (RAM audit): `has_pending_reprompt_choice` and
+       `RbChoice pending_reprompt_choice` are DELETED (3 644 B). The only code
+       that ever named them was rb_queue_init's explicit zeroing
+       (ability_queue.c), immediately followed by `memset(q, 0, sizeof(*q))` --
+       so they had 0 writers and 0 readers by construction. The reprompt state
+       that IS live is RbSelectionContext's own
+       `has_pending_reprompt_choice` / `pending_reprompt_choice[16]`
+       (src/ability/choice.c), a different struct. */
     AbilityEffect *choice_options[RB_ENTRY_PENDING_CAP];
     int choice_options_n;
     int choice_reprompt_pending;
@@ -1336,10 +1489,44 @@ typedef struct {
     /* Rust resolver.cancel_remaining_commands: set when a failed deferred cost
        must discard the parked batch. */
     int cancel_remaining_commands;
+    /* Rust resolver.carried.last_action_result: the (action, succeeded) pair a
+       leaf effect publishes for the following `action_success_condition`
+       (「これにより無効にした場合」). Encoded 0 = unset, 1 = the referenced
+       action succeeded, 2 = it failed. Only invalidate_ability carries such a
+       condition in the corpus (2 nodes), so a single tri-state is enough.
+       Placed here -- in what is otherwise alignment padding before the pointer
+       array below -- so this APPEND does not move the pinned sizeof(GameState)
+       that harness_self A4 guards. */
+    int last_action_result;
     /* deferred sub-costs of a sequential cost (cost.rs pay_deferred_costs):
        owned deep clones parked until the player confirms the choice gate. */
     AbilityEffect *pending_deferred_costs[RB_MAX_CHILD];
     int n_pending_deferred_costs;
+    /* 1 when the move_cards step behind the open selection asked for
+       placement_order=any_order (「好きな順番で」). Captured when the prompt is
+       raised (rb_move_prompt_carry_resume_context), because the step's own
+       effect tree may be freed before the answer arrives. APPENDED. */
+    int resume_move_order_any;
+    /* 1 when the move_cards step behind the open selection carried
+       allow_occupied_stage (「既にメンバーがいるエリアにも登場できる」).
+       Same reason and same capture point as resume_move_order_any above
+       (rb_move_prompt_carry_resume_context): the answer path re-enters the
+       placement with no handle on the effect tree, and without this the
+       occupied stage slot was never offered
+       (parity_deploy_move_missing test_deploy_replaces_occupant). APPENDED. */
+    int resume_move_allow_occupied;
+    /* Fallback for Rust's per-entry `optional_cost_result` when the resolution
+       has NO queue entry (the inline activation path). 0 = unset, 1 = paid,
+       2 = declined (memset leaves 0, so the sentinel must not be 0). Written by
+       the pay/skip answer arms and read once by conditional_on_optional, which
+       otherwise sees result = None and emits a prompt instead of the branch
+       (parity_target_player e2/e3/e5). APPENDED. */
+    int last_optional_cost_result;
+    /* Resolver-owned Selection, part 2: which entry's selection is currently
+       loaded into g->selected_cards, and which entry owns the open prompt.
+       APPENDED. */
+    int sel_owner;      /* entry index, or -1 */
+    int choice_entry;   /* entry that raised the pending choice, or -1 */
 } RbAbilityQueue;
 
 /* rb_queue_push_with_trigger and rb_queue_save_pending_actions: DECLARATIONS
@@ -1518,6 +1705,7 @@ typedef struct {
 #define RB_REVERT_HEART_COPY      4
 #define RB_REVERT_COST_SET        5
 #define RB_REVERT_TEXT            6
+#define RB_REVERT_ORANGE_GRANT    7
 #define RB_MAX_DELAYED_GAINED 16
 typedef struct {
     int card_id;
@@ -1557,8 +1745,25 @@ typedef struct {
 } RbAbilityInvalidation;
 
 #define RB_MAX_SNAPSHOTS 64
-#define RB_MAX_RECENTLY_MOVED 8
+/* Rust keeps the moved batch in a Vec with no small cap; the 20-card
+   threshold conditions (card_count_condition over preceding_moved, e.g.
+   PL!HS-pb1-012) can never be satisfied at 8. Raised after measuring
+   parity_mill_deck 44 -> 26 in an isolated copy. */
+#define RB_MAX_RECENTLY_MOVED 64
 #define RB_MAX_REVEALED_CARDS RB_MAX_ZONE
+/* Revealed-card provenance, mirroring Rust RevealedCardMeta.reveal_type
+   (core/types.rs:143). Two bits per card, index-aligned with
+   revealed_cards[]; every logic consumer of the meta only distinguishes
+   Yell|ReYell from the rest (transport.rs:315-319, event_bus.rs:99-104,
+   modifiers.rs:3600-3606). UNTRACKED (0) is also the "no meta" value that
+   falls back to yell_occurred, matching Rust's synthetic-fixture fallback. */
+#define RB_REVEAL_KIND_BYTES ((RB_MAX_REVEALED_CARDS + 3) / 4)
+enum {
+    RB_REVEAL_UNTRACKED = 0,
+    RB_REVEAL_ABILITY   = 1,
+    RB_REVEAL_COST      = 2,
+    RB_REVEAL_YELL      = 3
+};
 /* Slots in the per-GameState keep-alive ring that backs rb_entry_cost() /
    rb_entry_effect() / rb_entry_destination() (see the entry-accessor block at
    the bottom of this header). 4 decoded abilities is enough for the deepest
@@ -1589,16 +1794,27 @@ typedef struct {
     int old_position;
 } RbPositionChangeEvent;
 
-/* Rust GameState.rule_log capacity: LOG_BOUND_RULE = 500 (mod.rs:1602-1606),
- * newest-kept. Defined HERE, before GameState, because GameState's rule_log
- * member is sized by them - a #define after the struct is a compile error. */
+/* Rust GameState.rule_log capacity: LOG_BOUND_RULE = 500 desktop, 60 under
+ * compact_state (mod.rs:1602-1606), newest-kept. Overridable per platform:
+ * the buffer is diagnostic-only and heap-allocated on first push, and a
+ * console that displays five 48-column rows does not need desktop's bound.
+ * Defined HERE, before GameState, because the pointer member's element type
+ * is RB_GSC_RULE_LOG_LINE_MAX - a #define after the struct is a compile error. */
+#ifndef RB_GSC_RULE_LOG_MAX
 #define RB_GSC_RULE_LOG_MAX 500
+#endif
 /* A Vec<String> needs the strings, not just a count. */
+#ifndef RB_GSC_RULE_LOG_LINE_MAX
 #define RB_GSC_RULE_LOG_LINE_MAX 256
+#endif
 
 typedef struct GameState {
      RbPlayer p[2];
      int      stage_hearts[2][8];
+     /* Option<[u8;8]> validity for stage_hearts (Rust: player.stage_hearts). Set
+        where rb_rebuild_stage_hearts_with_yell records the performance total, so
+        a recorded-but-empty total is distinguishable from "never recorded". */
+     int      stage_hearts_valid[2];
      RbMods   mods;
 
     RbAbilityQueue queue;
@@ -1652,7 +1868,10 @@ typedef struct GameState {
      * remove_cost_modifier_set calls that undo a temporary effect, and they are
      * the correct wiring targets for the nine rb_mods_* setters/clearers that
      * still have 0 C callers. */
-    int  cards_activated_this_turn[RB_MAX_CARD_IDS];
+    /* Rust type is Vec<i16> (see the comment above); every stored value is a
+       card id (0..RB_MAX_CARD_IDS-1), so int16 is exact. Was `int`
+       (2026-12-23 RAM audit). */
+    int16_t cards_activated_this_turn[RB_MAX_CARD_IDS];
     int  n_cards_activated_this_turn;
     /* cheer_revealed_cards / _mut (mod.rs:931, :1037) are SmallVec<[i16;8]>;
      * produced at phases.rs:405, consumed at move/mod.rs:1583.
@@ -1746,7 +1965,11 @@ typedef struct GameState {
      int      live_batch_mode;
      int      live_victory_pending;
      int      live_victory_stage;
-     int      live_pre_score[2][RB_MAX_CARD_IDS];
+     /* Per-card pre-trigger score snapshot. Rust stores it as
+        `HashMap<i16, i16>` (pre_score_flat, turn/live/resolution.rs:973-978:
+        card id -> ModifierEntry::total() as i16), so int16 is the oracle's own
+        width, not a guess. Was `int` (2026-12-23 RAM audit): 32 768 -> 16 384 B. */
+     int16_t  live_pre_score[2][RB_MAX_CARD_IDS];
      int      live_pre_valid[2];
 
     int      p1_live_won;       /* Rule 8.4.13: P1 won the live (placed to success) this turn */
@@ -1779,6 +2002,7 @@ typedef struct GameState {
     int      last_wait_to_active_count; /* count of wait→active flips this turn */
     int      revealed_cards[RB_MAX_REVEALED_CARDS]; /* cards revealed by yell/re_yell */
      int      n_revealed;
+     unsigned char revealed_kind[RB_REVEAL_KIND_BYTES]; /* RB_REVEAL_* per card, lockstep */
      int      yell_occurred;
      int      performance_resume_pending;
      int      performance_resume_player;
@@ -1833,9 +2057,9 @@ typedef struct GameState {
     int      player_cannot_activate[2];      /* restriction: that player may not activate abilities */
     int      cannot_active_cards[RB_MAX_ZONE]; /* restriction: per-card cannot-activate (delayed/next-turn) */
     int      n_cannot_active_cards;
-    char     prohibition[64][48];            /* restriction: "type:destination" prohibition notes */
+    char     prohibition[64][96];            /* restriction: "type:destination" prohibition notes */
     int      n_prohibition;
-    char     prohibition_effects[64][48];    /* dynamic prohibition effects (e.g. cannot_place) */
+    char     prohibition_effects[64][96];    /* dynamic prohibition effects (e.g. cannot_place) */
     int      n_prohibition_effects;
     RbReplacementEffect replacement_effects[32]; /* mirrors Rust replacement_effects */
     int      n_replacement_effects;
@@ -1921,7 +2145,12 @@ typedef struct GameState {
     int      batch_triggered_keys[64]; int n_batch_triggered_keys;
     /* ── temporal-condition tracking (mirrors GameState.has_card_moved_this_turn /
         debut_count_this_turn; position_change_occurred_this_turn already declared above) ── */
-    int      moved_this_turn[RB_MAX_CARD_IDS]; /* per-card: moved during current turn */
+    /* bool per card, not a count: every writer stores 1 (modifiers.c:823,
+       move.c:3496/3886/3956, choice.c:1821/2548, engine.c:1151) and every reader
+       tests != 0 (condition.c:154, rules.c:397, score.c:835, misc.c:582). Rust's
+       cards_moved_this_turn is a Vec<i16> membership set, so one byte is already
+       more than the value needs. Was `int` (2026-12-23 RAM audit). */
+    uint8_t  moved_this_turn[RB_MAX_CARD_IDS]; /* per-card: moved during current turn */
     /* TOMBSTONE 2026-10-04 (field census): `energy_placed_this_turn[2]` is DELETED
    (0 writers, 0 readers) and has NO Rust member at all -- zero occurrences of
    the identifier anywhere in engine/src or engine/tests. The per-player energy
@@ -2045,8 +2274,8 @@ typedef struct GameState {
         pre-existing offsets and orderings bit-identical. The zero state is
         "no appearance source recorded", which is also what rb_game_init's
         memset(g, 0, sizeof(*g)) produces. */
-    int      card_appearance_source_card[32];   /* card_no index per entry */
-    uint8_t  card_appearance_source_zone[32];   /* RbZone the card debuted from */
+    int      card_appearance_source_card[RB_MAX_ZONE];   /* card_no index per entry */
+    uint8_t  card_appearance_source_zone[RB_MAX_ZONE];   /* RbZone the card debuted from */
     int      n_card_appearance_source;
 
     /* Rust GameState.rule_log: Vec<String> (core/game_state/mod.rs:605),
@@ -2056,9 +2285,19 @@ typedef struct GameState {
      * each other's entries and keeps nine rb_gsc_* functions unroutable.
      * RB_GSC_RULE_LOG_MAX alone is not enough: it is a count, and a Vec<String>
      * needs the strings. APPENDED, never inserted - see the note above on why
-     * field order is load-bearing. */
-    char     rule_log[RB_GSC_RULE_LOG_MAX][RB_GSC_RULE_LOG_LINE_MAX];
-    uint16_t rule_log_len[RB_GSC_RULE_LOG_MAX];
+     * field order is load-bearing.
+     *
+     * HEAP, ALLOCATED ON FIRST PUSH (2026-12-23 RAM audit). It used to be the
+     * inline array `char rule_log[RB_GSC_RULE_LOG_MAX][RB_GSC_RULE_LOG_LINE_MAX]`
+     * = 128 000 B of every GameState (and 128 000 B of the Dreamcast's .bss)
+     * for a buffer that gsc_rule_log_push fills ONLY while
+     * rb_ability_debug_enabled() is on - false in every default build.
+     * `rule_log_len[]` (1 000 B) was deleted in the same audit: it was written
+     * and shifted in parallel with the strings but had ZERO readers -- the
+     * entries are NUL-terminated, so strlen is always available. The block is
+     * process-lifetime, the same ownership model the keep-alive ring below
+     * documents (there is no GameState destructor). */
+    char   (*rule_log)[RB_GSC_RULE_LOG_LINE_MAX];
     int      n_rule_log;
 
     /* Rust LiveCardZone.face_up. Rust evicts a wrongly-set member AFTER the live
@@ -2097,6 +2336,52 @@ typedef struct GameState {
    `sizeof(GameState)` and nothing else -- no later field shifts. The pin in
    tests/test_harness_self.c section A4 and the Makefile:3 figure moved in the
    same change (measured, not estimated). */
+    /* Inline-activation continuation cursor (engine.c park block): the next
+       child index of `activation_act` that still has to run after an answered
+       prompt, or -1 when the wrapper has no pending remainder. The inline path
+       creates no queue entry, so the entry's owned pending-action list has no
+       owner there; this cursor is the wrapper's own remainder across the
+       prompt (the tree survives in activation_keepalive). */
+    int      activation_next_child;
+    /* Per-resolution Selection.moved_cards accumulator. Rust gives every
+       ability resolution a fresh Selection (resolver.rs:235) and appends every
+       card the resolution moves (move placement, discard-selection transfer);
+       moved-count conditions read that list FIRST (movement.rs:149-184), then
+       the entry's trigger snapshot, then the global batch. The C had no such
+       list, so a debut that played its own card first counted that placement:
+       measured on parity_mill_deck q242e, where 9+10 restored members read as
+       20 because the activating card was still in the global recently_moved.
+       APPENDED, never inserted (see the field-order note above). */
+    int      resolution_moved[RB_MAX_RECENTLY_MOVED];
+    int      n_resolution_moved;
+    /* ── continuation keepalive for a decoded ability whose tree a parked
+       continuation points into ──
+       handle_optional_cost_payment_body (cost.c:2748) finishes a cost answer by
+       executing the entry's EFFECT out of a locally decoded Ability
+       (rb_entry_ability_copy). That effect can stall on a prompt, and the
+       sequential walk parks raw pointers into this local tree
+       (queue.resume_parent, compound.c:634). Rust never has this problem: the
+       resolver's effect nodes are Arc/owned and the pending actions are owned
+       clones, so the tree lives for the whole resolution. The C's equivalent
+       owner is the activation_keepalive; when that single slot is already held by
+       another activation tree, this second slot keeps the local decode alive
+       until the prompt closes (the choice tail releases it when no choice
+       remains). If BOTH slots are taken the tree is deliberately leaked rather
+       than freed under the continuation -- the same bounded-leak shape
+       ability_queue.c:2135 documents. APPENDED, never inserted: see the
+       field-order note above. */
+    Ability  cont_keepalive;
+    int      cont_keepalive_valid;
+    /* Rust `deck_emptied_by_effect: Option<String>` (core/game_state/mod.rs:397):
+       set by a deck-source move whose destination is the waitroom/discard and
+       whose last draw emptied the main deck (move/source.rs:800-817). The next
+       auto-ability scan for that seat refreshes the deck BEFORE resolving the
+       abilities it just queued (abilities/event_bus.rs:854-870), so a card the
+       mill put in the waitroom is shuffled back and can no longer be recovered
+       from it (Q277). Encoded 0 = None, 1 = p1, 2 = p2: the field is zero-
+       initialised (memset) and Rust's None must not read as "seat p1".
+       APPENDED, never inserted. */
+    int      deck_emptied_by_effect;
 } GameState;
 
 /* ── Tracking (engine/src/core/game_state/tracking.rs) ── */
@@ -2145,6 +2430,10 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                             const char *destination, const char *remainder_destination,
                             int discard_remaining, int is_select);
 void rb_look_reset_all(void);
+/* or_card_types gate answer (look.rs::handle_or_card_types), recorded by the
+   SelectTarget answer path. */
+void rb_look_record_or_answer(const char *t);
+const char *rb_look_or_answer(void);
 int rb_look_remove(int pl, int cid);
 void rb_look_add(int pl, int cid);
 void rb_look_clear(int pl);
@@ -2524,7 +2813,7 @@ int  rb_blade_color_to_heart(int bc);
 /* Mirror live.rs::TurnEngine::score_delta_since: total of (current - prev) score
     modifiers across the given zone cards (cid-indexed parallel arrays of size
     RB_MAX_CARD_IDS; missing entries default to 0, mirroring HashMap get-or-default). */
-int  rb_score_delta_since(const int *current, const int *prev, const int *zone_cards, int n);
+int  rb_score_delta_since(const int *current, const int16_t *prev, const int *zone_cards, int n);
 /* Mirror live.rs::TurnEngine::compute_pregame_scores: compute each player's live
     score from current stage hearts + granted hearts, folding in p1/p2 extra deltas
     (e.g. LiveSuccess-triggered score grants). Uses the shared allocation/verdict path. */
@@ -2616,13 +2905,23 @@ void rb_effect_specify_heart_color(GameState *g, int actor, AbilityEffect *e, in
 void rb_effect_set_cost_to_use(GameState *g, int actor, AbilityEffect *e, int host_cid);
 void rb_effect_all_blade_timing(GameState *g, int actor, AbilityEffect *e, int host_cid);
 void rb_effect_activation_cost(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_grant_blade_heart(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e, int host_cid);
 /* rb_effect_modify_hearts: declaration DELETED 2026-10-04 (body gone since
    2026-10-02). See the block note above rb_suppress_ability_trigger. */
 void rb_effect_energy_placement(GameState *g, int actor, AbilityEffect *e);
 void rb_effect_energy_state_change(GameState *g, int actor, AbilityEffect *e);
+/* Same as rb_effect_energy_state_change with the RESOLVED count supplied by the
+   caller (change_state.rs:516-517 feeds the per-unit count into
+   execute_energy_state_change, energy.rs:81 `count`). The 3-arg form keeps
+   reading effect.count for the callers that have no per-unit step. */
+void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect *e, int count);
 void rb_util_push_temporary_effect(GameState *g, const char *effect_type,
                                    const char *duration, const char *target_player_id,
                                    const char *description);
+int rb_push_temporary_effect(GameState *g, int card_id, int dur, int blade,
+                             int score, int cost, const int *heart,
+                             const int *need_heart);
 int  rb_execute_modify_score(GameState *g, int actor, AbilityEffect *e);
 int  rb_execute_modify_required_hearts(GameState *g, int actor, AbilityEffect *e);
 void rb_execute_modify_required_hearts_standard(GameState *g, int actor,
@@ -2737,6 +3036,7 @@ int  rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid
    params stored as extra_kv and call rb_resolve_dynamic_count. */
 int rb_effect_count(const GameState *g, int actor, int host_cid, const AbilityEffect *e,
                      int last_draw_count);
+int rb_effect_has_dynamic_count(const AbilityEffect *e);
 
 /* ── Shared card/zone/comparison helpers (engine/src/ability/util.rs) ── */
 int  rb_compare_counts(const char *operator, int actual, int expected);
@@ -2785,6 +3085,22 @@ int  rb_card_at_position(const struct GameState *g, int pl, const char *pos);
 int  rb_pos_to_area(const char *pos);
 int  rb_zone_cards(const struct GameState *g, int pl, const char *zone,
                    int *out_ids, int max);
+/* Rust transport.rs:186-265 remove_one_from_physical_zones / locate_card:
+   canonical physical-zone queries shared by every transfer primitive. */
+int  rb_card_in_any_physical_zone(const struct GameState *g, int card_id);
+int  rb_remove_card_from_physical_zones(GameState *g, int card_id,
+                                        int include_deck_and_hand);
+/* Canonical revealed-pool mutations (Rust push_revealed_card / remove_revealed_at
+   / remove_revealed_card / remove_revealed_card_all / clear_revealed_cards).
+   Every push, splice and clear must go through these so revealed_cards[] and
+   revealed_kind[] stay index-aligned. */
+void rb_revealed_push(GameState *g, int card_id, int kind);
+int  rb_revealed_kind_at(const GameState *g, int idx);
+int  rb_revealed_is_yell_at(const GameState *g, int idx);
+int  rb_revealed_remove_at(GameState *g, int idx);
+void rb_revealed_remove(GameState *g, int card_id);
+void rb_revealed_remove_all(GameState *g, int card_id);
+void rb_clear_revealed_cards(GameState *g);
 int  rb_get_selection_indices(const int *cards, int n, const char *card_type,
                               const char *group, int self_target_only,
                               int activating_card, int *out_idxs, int max);
@@ -2888,6 +3204,7 @@ typedef struct {
 } RbCardFilter;
 
 int rb_effect_filter_subset(const AbilityEffect *e, RbCardFilter *out);
+int rb_effect_filter_from_effect(const AbilityEffect *e, RbCardFilter *out);
 /* rb_condition_filter_subset's declaration is GONE (checklist G3): the
    definition and this line were removed together. It had zero callers and Rust
    has no Condition-side CardFilter builder. */
@@ -3017,6 +3334,10 @@ void rb_resolution_add_for_owner(GameState *g, int card_id, int owner);
 int  rb_resolution_clear(GameState *g, int *out, int max);
 int  rb_resolution_len(const GameState *g);
 void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zone, int causer, int target);
+/* Rust GameState::last_energy_placed_by_effect() (core/game_state/mod.rs:1369):
+   derived from the movement batch, never latched. Defined in modifiers.c;
+   called from game_state_core.c and game_state_abilities.c. */
+int  rb_batch_has_effect_energy_placement(const GameState *g);
 
 /* ── card appearance source (engine/src/core/game_state/modifiers.rs:1377-1404) ──
    `source` is an RbZone value (RB_ZONE_DISCARD for a 控え室/WAITROOM debut,
@@ -3051,6 +3372,16 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice);
 
 /* ── Ability cost payment (engine/src/ability/cost.rs) ── */
 int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost);
+/* Pay `ab->cost` after the per-unit modify_cost fold (resolver.rs:1090-1112
+   pay_ability_cost -> adjusted_cost_after_modify). The inline activation path
+   (engine.c) used the raw cost, so 「成功ライブカード1枚につき…コストを1減らす」
+   never reduced anything there. Same fold as pca_resolve_entry. */
+int rb_pay_cost_adjusted(GameState *g, int actor, Ability *ab);
+/* Whether the ability's effect tree carries a modify_cost node. */
+int rb_effect_has_modify_cost(const AbilityEffect *effect);
+/* Pay `cost` after folding the per-unit modify_cost found in `effect_tree`. */
+int rb_pay_cost_with_modify(GameState *g, int actor, const AbilityEffect *cost,
+                            const AbilityEffect *effect_tree);
 int rb_validate_cost(const GameState *g, int actor, const AbilityEffect *cost);
 int rb_pay_deferred_costs(GameState *g, int actor, const AbilityEffect *cost);
 /* rb_invalidate_ability, rb_activate_ability_effect, rb_effect_modify_hearts:
@@ -3083,7 +3414,17 @@ int rb_pay_deferred_costs(GameState *g, int actor, const AbilityEffect *cost);
    intent this port can express today; a producer for a second intent needs a
    second value here. */
 int rb_cost_take_stage_select_intent(void);
+/* Producer-side writer for the same slot (Rust sets
+   `awaiting.stage_select_intent` at the prompt site). Values:
+     1 = ChangeStateWait (cost.c's change_state producers),
+     2 = PlaceEnergyDeckUnder (effects/misc.c h_place_energy_under_member,
+         Rust energy.rs:462-463). */
+void rb_cost_set_stage_select_intent(int v);
 int rb_handle_optional_cost_payment(GameState *g, int actor, const AbilityEffect *cost, int pay);
+/* Writer for the C's latch twin of Rust `awaiting.energy_payment`
+   (effects/energy.rs:589, settled at cost/handlers.rs:2193-2215).
+   Defined in cost.c, called from misc.c. */
+void rb_cost_set_pending_energy_payment(int count);
 int rb_handle_pay_cost_all_discard(GameState *g, int actor, const char *selected);
 int rb_compute_play_cost(const GameState *g, int actor, int card_id, int set_override);
 /* NOT deleted, unlike its three former neighbours above: MEASURED 3 live callers,
@@ -3352,6 +3693,13 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
 void rb_add_replacement_effect(GameState *g, int card_id, int player_id, const char *original_event, const AbilityEffect *replacement_effects, int n_replacement, int is_choice_based);
 void rb_reset_replacement_effect_flags(GameState *g);
 void rb_mark_replacement_effect_applied(GameState *g, int card_id);
+/* rules.c: the body table behind RbReplacementEffect.body_index and the two
+   halves of replacement.rs (run before dispatch, register on effect_type). */
+int rb_rules_park_replacement_body(GameState *g, const AbilityEffect *body);
+int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffect *e);
+int rb_rules_register_replacement_effect(GameState *g, const AbilityEffect *e);
+int rb_rules_take_pending_replacement(GameState *g, AbilityEffect **out_source);
+int rb_rules_apply_pending_replacement(GameState *g, int accept, int actor);
 
 /* ── Turn/live state reset ── */
 void rb_set_opponent_live_success(GameState *g, int no_excess_heart);
@@ -3394,7 +3742,7 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
 /* Formation-change plan entry — mirrors AbilityResolver.formation_plan
    ((member_id, destination) pairs collected while the player assigns areas).
    dest_area < 0 means "not assigned yet". */
-typedef struct { int member_id; int dest_area; } RbFormationSlot;
+typedef struct { int member_id; int dest_area; int from_area; } RbFormationSlot;
 /* Mirror misc.rs::compute_valid_position_destinations — writes the valid stage
    area indices (0 left / 1 center / 2 right) into out_areas; returns the count. */
 int rb_misc_position_destinations(const GameState *g, int actor, const AbilityEffect *e,
@@ -3409,6 +3757,10 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
    ("same_area" = no-op, "front" = mirrored area per Rule 4.5.7). */
 int rb_position_change_with_destination(GameState *g, int actor, const AbilityEffect *e,
                                          const char *destination, int host_cid);
+/* selection.area (Rust ability/choice/position.rs:445-452): the area a prior
+   area_select answer stored, taken (and cleared) by the position_change step
+   that consumes it. Returns 1 when an area was pending. */
+int rb_choice_take_selection_area(char *out, size_t outsz);
 
 /* ── types.rs: ArcStr serialize/deserialize ──
      Mirrors ArcStr serde impl (C strings are already owned heap values). */
@@ -3444,6 +3796,12 @@ const char *rb_zone_id_as_str(RbZoneId z);
 /* ── types.rs: ZoneId::from_str ──
      Parse a wire string (incl. "ステージ" alias) into a ZoneId. */
 RbZoneId rb_zone_id_from_str(const char *s);
+
+/* ── modifiers.rs: record_card_appearance source conversion ──
+     RbZoneId -> the movement-side RbZone used by rb_record_card_appearance,
+     the inverse of the table rb_get_card_appearance_source is read through.
+     Returns -1 for a zone RbZone cannot name (Rust's empty source string). */
+int rb_zone_id_to_movement_zone(RbZoneId zid);
 
 /* ── types.rs: ZoneId::from_ability_zone / to_ability_zone ──
      Convert between ability::enums::Zone and core::types::ZoneId.
@@ -4013,6 +4371,10 @@ int  rb_gsc_current_ability_source_card_id(const GameState *g);
 int  rb_gsc_mulligan_owner_index(const GameState *g);
 int  rb_gsc_recently_moved_cards(const GameState *g, int *out, int max);
 void rb_gsc_set_recently_moved_cards(GameState *g, const int *cards, int n);
+/* The sanctioned orientation WRITE: modifier + the two state-change logs.
+   Mirrors GameState::set_orientation (core/game_state/state_changes.rs:113-149);
+   use it instead of rb_mods_set_orientation anywhere Rust would record. */
+void rb_set_orientation(GameState *g, int card_id, const char *to);
 void rb_gsc_push_revealed_card(GameState *g, int card_id);
 const char *rb_gsc_player_prefix_id(const GameState *g);
 

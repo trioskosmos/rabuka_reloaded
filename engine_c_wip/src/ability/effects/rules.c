@@ -35,7 +35,6 @@
 #include <string.h>
 
 #include "rabuka.h"
-
 /* -- Defined in sibling .c files but not yet declared in rabuka.h ---------- */
 extern RbPlayer     *rb_resolve_target_player_mut(GameState *g, const char *target);
 extern RbQueueEntry *rb_queue_current_entry_mut(GameState *g);
@@ -72,6 +71,15 @@ typedef struct {
     int  cannot_live_players[2], cannot_live_turn[2], cannot_activate_turn[2]; /* turn stamp -- see the cannot_live writer below. ONE LINE ON PURPOSE: WARN_AUDIT_BASELINE pins rules.c:215/:261/:895/:1398/:1601 and is keyed on file:line, so a comment block here would turn five pinned diagnostics into NEW ones. */
     RbRulesWaitImmune wait_immune[RB_RULES_LIST_CAP];
     int  n_wait_immune;
+    /* Rust GameState::constant_wait_immune_members -- the 常時 half of
+       「相手の効果によってはウェイトしない」, REBUILT from scratch on every
+       constant pass (modifiers.rs:149-152, populate :2106-2153, commit :2342).
+       Kept separate from the triggered list above exactly as Rust keeps
+       wait_immune_members and constant_wait_immune_members apart: a 常時 whose
+       source leaves the stage must lapse with the next pass, while a 登場/起動
+       registration stands for the turn. */
+    RbRulesWaitImmune constant_wait_immune[RB_RULES_LIST_CAP];
+    int  n_constant_wait_immune;
 
     /* --- target.rs / selection.rs / choice.rs: the resolver SelectionContext --- */
     int  changed_state_members[RB_RULES_MOVED_CAP];
@@ -1882,6 +1890,11 @@ void rb_rules_record_wait_immune_by_effect(GameState *g, const AbilityEffect *e)
  * every line up to here stays byte-identical, so no pin moves. */
 void rb_rules_record_cannot_live_by_effect(GameState *g, int actor, const AbilityEffect *e);
 
+/* resolve_master_id (core/game_state/abilities/mod.rs:614-647) lives in
+ * game_state_abilities.c; the same local extern choice.c:27 makes, because the
+ * public header only carries its target-resolving siblings. */
+extern int rb_resolve_master_id(const GameState *g);
+
 /* restriction.rs:26 execute_restriction */
 int rb_rules_execute_restriction(GameState *g, int actor, const AbilityEffect *e)
 {
@@ -2062,7 +2075,7 @@ void rb_rules_execute_re_yell(GameState *g, int actor, const AbilityEffect *e)
     }
     /* Clear the old yell cards so perform_yell's new cards replace them.
        initial_yell_revealed_cards was already saved in the phase code. */
-    g->n_revealed = 0;
+    rb_clear_revealed_cards(g);
     g->yell_occurred = 1;
     r_prohibition(g, "re_yell");
     r_log_effect(g, actor, "log_re_yell", "%s", "");
@@ -2114,26 +2127,49 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
 
     int all_drawn[RB_MAX_ZONE * 2];
     int n_all = 0;
-    for (int k = 0; k < count; k++) {
+    /* reyell.rs:127-169 -- the reveal count is mode-dependent:
+         replace (「もう一度エールを行う」, reyell.rs:158-166): `count` FULL yells
+           of effective_cheer_checks_required(total_blades) cards each;
+         add     (「追加でN枚エールを行う」, reyell.rs:84-88 / :167-169):
+           exactly `count` additional cards.
+       `is_replace` is `operation == Add ? false : gs.re_yell_occurred`
+       (reyell.rs:133-136). The C used to draw total_blades cards per count
+       iteration unconditionally, so an add-mode yell drew count*blades -- for
+       鬼塚夏美 (2 blades, count 2) four cards where Rust reveals two. */
+    int is_replace;
+    {
+        const char *op = r_either(e, "operation", "effect_type");
+        if (op && !strcmp(op, "add")) is_replace = 0;
+        else is_replace = g->re_yell_occurred ? 1 : 0;
+    }
+    int cards_to_reveal;
+    if (is_replace) {
         int tb = 0;
         for (int s = 0; s < RB_STAGE_SIZE; s++) {
             int cid = g->p[pl].stage[s];
             if (cid < 0) continue;
             tb += rb_effective_blade(cid, g->mods.blade[cid]);
         }
+        cards_to_reveal = count * (int)rb_effective_cheer_checks_required(
+            g, (pl == 0) ? "p1" : "p2", (uint8_t)tb);
+    } else {
+        cards_to_reveal = count;
+    }
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[PERFORM_YELL] actor=%d pl=%d count=%d deck=%d mode=%s reveal=%d\n",
+                actor, pl, count, g->p[pl].deck.n, is_replace ? "replace" : "add",
+                cards_to_reveal);
+    for (int k = 0; k < cards_to_reveal; k++) {
         RbPlayer *p = &g->p[pl];
-        for (int i = 0; i < tb; i++) {
-            /* Q104 / Rule 10.2.1: refresh from the waitroom mid-draw. */
-            if (p->deck.n == 0 && p->discard.n > 0) r_refresh_deck(g, pl);
-            if (p->deck.n == 0) break;
-            int cid = p->deck.cards[0];
-            for (int j = 1; j < p->deck.n; j++) p->deck.cards[j - 1] = p->deck.cards[j];
-            p->deck.n--;
-            if (g->n_revealed < RB_MAX_REVEALED_CARDS)
-                g->revealed_cards[g->n_revealed++] = cid;
-            if (n_all < (int)(sizeof(all_drawn) / sizeof(all_drawn[0])))
-                all_drawn[n_all++] = cid;
-        }
+        /* Q104 / Rule 10.2.1: refresh from the waitroom mid-draw. */
+        if (p->deck.n == 0 && p->discard.n > 0) r_refresh_deck(g, pl);
+        if (p->deck.n == 0) break;
+        int cid = p->deck.cards[0];
+        for (int j = 1; j < p->deck.n; j++) p->deck.cards[j - 1] = p->deck.cards[j];
+        p->deck.n--;
+        rb_revealed_push(g, cid, RB_REVEAL_YELL);
+        if (n_all < (int)(sizeof(all_drawn) / sizeof(all_drawn[0])))
+            all_drawn[n_all++] = cid;
     }
 
     /* Rule 8.3.12 / 8.3.15.1.1: process the re-yelled cards' blade-heart and
@@ -2191,21 +2227,39 @@ int rb_rules_register_replacement_effect(GameState *g, const AbilityEffect *e)
     const char *original_event = r_extra(e, "replaces_event");
     int is_choice_based = r_extra_bool(e, "choice_based", 0);
     int card_id = g->activating_card >= 0 ? g->activating_card : -1;
-    /* FirstAttackerNormal -> p1, everything else -> p2. */
-    int player_id = (g->phase == RB_PHASE_MAIN) ? 0 : 1;
+    /* FirstAttackerNormal -> p1, everything else -> p2 (replacement.rs:118-123). */
+    int player_id = (g->active == 0) ? 0 : 1;
     if (original_event) {
+        /* rb_add_replacement_effect parks the body clones too, so this call is
+           the whole registration. */
         rb_add_replacement_effect(g, card_id, player_id, original_event, e, 1,
                                   is_choice_based);
-        /* The C RbReplacementEffect carries no body; park the clone so
-           run_replacement_effects can execute it. */
-        RbRulesState *st = rb_rules_state(g);
-        if (st->n_replacement_body < RB_RULES_LIST_CAP) {
-            st->replacement_body[st->n_replacement_body].body =
-                rb_effect_deep_clone(e);
-            st->n_replacement_body++;
-        }
     }
     return 1;   /* a "replacement" effect_type is always consumed */
+}
+
+/* The body table append shared by rb_add_replacement_effect (direct callers,
+   including the parity fixtures) and the registration path. Returns the body
+   index, or -1 when the table is full. Rules state is per GameState. */
+int rb_rules_park_replacement_body(GameState *g, const AbilityEffect *body)
+{
+    if (!g || !body) return -1;
+    RbRulesState *st = rb_rules_state(g);
+    if (st->n_replacement_body >= RB_RULES_LIST_CAP) return -1;
+    int idx = st->n_replacement_body;
+    st->replacement_body[idx].body = rb_effect_deep_clone(body);
+    st->n_replacement_body++;
+    return idx;
+}
+
+static AbilityEffect *replacement_body_of(GameState *g, int reg_idx)
+{
+    if (!g || reg_idx < 0 || reg_idx >= g->n_replacement_effects) return NULL;
+    RbRulesState *st = rb_rules_state(g);
+    /* Bodies are parked one per registration, in registration order
+       (rb_add_replacement_effect), so the indices coincide. */
+    if (reg_idx >= st->n_replacement_body) return NULL;
+    return st->replacement_body[reg_idx].body;
 }
 
 /* replacement.rs:30 run_replacement_effects
@@ -2215,31 +2269,34 @@ int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffec
 {
     if (!g || !e || !e->action) return 0;
     RbRulesState *st = rb_rules_state(g);
+    /* replacement.rs:36-38 */
     if (st->resolving_replacement) return 0;
-    st->resolving_replacement = 1;
+    /* replacement.rs:39-42 */
     rb_reset_replacement_effect_flags(g);
+    st->resolving_replacement = 1;
 
+    /* replacement.rs:43-49 */
     int idxs[RB_RULES_LIST_CAP];
-    int is_choice[RB_RULES_LIST_CAP];
     int n_idx = 0;
     for (int i = 0; i < g->n_replacement_effects && n_idx < RB_RULES_LIST_CAP; i++) {
         RbReplacementEffect *r = &g->replacement_effects[i];
         if (!r->original_event[0]) continue;
         if (strcmp(r->original_event, e->action)) continue;
-        if (r->is_choice_based) { idxs[n_idx] = i; is_choice[n_idx] = 1; n_idx++; continue; }
         if (r->applied_this_event) continue;
-        idxs[n_idx] = i; is_choice[n_idx] = 0; n_idx++;
+        idxs[n_idx++] = i;
     }
-    if (n_idx == 0) { st->resolving_replacement = 0; return 0; }
+    if (n_idx == 0) { st->resolving_replacement = 0; return 0; }   /* :51-54 */
 
+    /* replacement.rs:55-105 */
     int mandatory[RB_RULES_LIST_CAP];
     int n_mand = 0;
     for (int k = 0; k < n_idx; k++) {
         int idx = idxs[k];
-        if (is_choice[k]) {
-            /* Run the mandatory bodies first, then ask. */
+        RbReplacementEffect *r = &g->replacement_effects[idx];
+        if (r->applied_this_event) continue;                       /* :57-59 */
+        if (r->is_choice_based) {                                  /* :60-86 */
             for (int m = 0; m < n_mand; m++) {
-                AbilityEffect *b = st->replacement_body[mandatory[m]].body;
+                AbilityEffect *b = replacement_body_of(g, mandatory[m]);
                 if (b) rb_execute_effect_ex(g, actor, b, g->activating_card);
             }
             st->replacement_index = idx;
@@ -2259,15 +2316,14 @@ int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffec
             rb_queue_pause_for_choice(g, &ch);
             return -1;   /* pending choice: the caller must stop */
         }
-        r_mark_replacement_applied(g, idx);
+        r_mark_replacement_applied(g, idx);                        /* :89 */
         if (n_mand < RB_RULES_LIST_CAP) mandatory[n_mand++] = idx;
     }
-    for (int m = 0; m < n_mand; m++) {
-        if (mandatory[m] >= st->n_replacement_body) continue;
-        AbilityEffect *b = st->replacement_body[mandatory[m]].body;
+    for (int m = 0; m < n_mand; m++) {                              /* :101-105 */
+        AbilityEffect *b = replacement_body_of(g, mandatory[m]);
         if (b) rb_execute_effect_ex(g, actor, b, g->activating_card);
     }
-    st->resolving_replacement = 0;
+    st->resolving_replacement = 0;                                  /* :106 */
     return 1;
 }
 
@@ -2327,9 +2383,15 @@ void rb_rules_record_wait_immune_by_effect(GameState *g, const AbilityEffect *e)
        filter on the CONTROLLER'S OWN stage are immune to wait effects from
        the opponent. The owner is resolved from the ability controller, not
        the parsed (often misleading) target. */
-    int owner_pl = 0;
-    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
-        owner_pl = (g->queue.entries[g->queue.cur].player_id[0] == '2') ? 1 : 0;
+    /* restriction.rs:158-174 resolves the owner as the ability MASTER:
+       `gs.ability_master_id()` (the current queue entry's player_id) with the
+       activating card's owner as fallback -- resolve_master_id,
+       core/game_state/abilities/mod.rs:614-647. The old hand-rolled test
+       `player_id[0] == '2'` read every ability as p1, because entry ids are
+       "p1"/"p2" (never a bare "2"), so a p2-established immunity was recorded
+       against p1's stage and protected nobody. */
+    int owner_pl = rb_resolve_master_id(g);
+    if (owner_pl < 0 || owner_pl > 1) owner_pl = 0;
     char groups[8][64];
     int n_groups = r_split(r_extra(e, "group_names"), &groups[0][0], 64, 8);
     const char *ct = e->card_type_field;
@@ -2337,6 +2399,14 @@ void rb_rules_record_wait_immune_by_effect(GameState *g, const AbilityEffect *e)
                                                 : 255;
     const char *blade_op = r_either(e, "blade_limit_operator", "operator");
     int original_blade = r_extra_bool(e, "original_value", 0);
+
+    static int wi_dbg = -1;
+    if (wi_dbg < 0) wi_dbg = getenv("RB_WAIT_IMMUNE") != NULL;
+    if (wi_dbg)
+        fprintf(stderr, "[WAIT_IMM] record owner=%d ct='%s' n_groups=%d bl=%d op='%s' orig=%d cur=%d n=%d\n",
+                owner_pl, ct ? ct : "-", n_groups, blade_limit,
+                blade_op ? blade_op : "-", original_blade,
+                g->queue.cur, g->queue.n_entries);
 
     for (int s = 0; s < RB_STAGE_SIZE; s++) {
         int cid = g->p[owner_pl].stage[s];
@@ -2354,6 +2424,10 @@ void rb_rules_record_wait_immune_by_effect(GameState *g, const AbilityEffect *e)
         /* i32: a negative blade modifier is legal here and must not floor. */
         int current_blade = base_blade + rb_mods_get_blade(&g->mods, cid);
         int blade = original_blade ? base_blade : current_blade;
+        if (wi_dbg)
+            fprintf(stderr, "[WAIT_IMM]  slot=%d cid=%d base=%d cur=%d blade=%d pass=%d\n",
+                    s, cid, base_blade, current_blade, blade,
+                    rb_compare_counts(blade_op, (int)rb_saturate_u8(blade), blade_limit));
         if (!rb_compare_counts(blade_op, (int)rb_saturate_u8(blade), blade_limit))
             continue;
         int dup = 0;
@@ -2363,8 +2437,70 @@ void rb_rules_record_wait_immune_by_effect(GameState *g, const AbilityEffect *e)
             st->wait_immune[st->n_wait_immune].member_id = cid;
             st->wait_immune[st->n_wait_immune].owner_pl = owner_pl;
             st->n_wait_immune++;
+            if (wi_dbg)
+                fprintf(stderr, "[WAIT_IMM]  recorded cid=%d owner=%d n=%d\n",
+                        cid, owner_pl, st->n_wait_immune);
         }
     }
+}
+
+/* Rust modifiers.rs:2100-2153 -- the 常時 `cannot_wait_by_effect`
+   accumulator, rebuilt on every constant pass and committed into
+   constant_wait_immune_members (:2342). CLEAR first (the pass owns the whole
+   list), then record each 常時 restriction the stage scan reaches.
+
+   Per-card logic, verbatim from Rust:
+     * owner is the stage the printing card sits on (`belongs_to_p1` via the
+       activating card's owner);
+     * 「このメンバーは」 protects only the card that prints it: with NO
+       narrowing filter (group_names / cost_limit / blade_limit / characters
+       all absent) the protected set is exactly {card};
+     * a NARROWING filter means the text protects a SET of stage members, and
+       the set is `matching_ids_filtered(stage, filter_subset)`. */
+void rb_rules_constant_wait_immune_clear(GameState *g)
+{
+    RbRulesState *st = rb_rules_state(g);
+    if (st) st->n_constant_wait_immune = 0;
+}
+
+void rb_rules_record_constant_wait_immune(GameState *g, const AbilityEffect *e,
+                                          int host_cid)
+{
+    if (!g || !e || host_cid < 0) return;
+    RbRulesState *st = rb_rules_state(g);
+    int owner_pl = rb_owner_of_card(g, host_cid);
+    if (owner_pl < 0 || owner_pl > 1) owner_pl = 0;
+    int narrowing =
+        (r_extra(e, "group_names") != NULL) ||
+        (r_extra(e, "cost_limit") != NULL) ||
+        (r_extra(e, "blade_limit") != NULL) ||
+        (r_extra(e, "characters") != NULL);
+    int protected_ids[RB_STAGE_SIZE];
+    int n_protected = 0;
+    if (narrowing) {
+        RbCardFilter f;
+        rb_effect_filter_subset(e, &f);
+        int ids[RB_STAGE_SIZE];
+        int n_ids = 0;
+        for (int s = 0; s < RB_STAGE_SIZE; s++)
+            if (g->p[owner_pl].stage[s] != RB_EMPTY_SLOT)
+                ids[n_ids++] = g->p[owner_pl].stage[s];
+        n_protected = rb_matching_ids(&f, ids, n_ids, protected_ids, RB_STAGE_SIZE);
+    } else if (host_cid >= 0) {
+        protected_ids[n_protected++] = host_cid;
+    }
+    for (int i = 0; i < n_protected && st->n_constant_wait_immune < RB_RULES_LIST_CAP; i++) {
+        int dup = 0;
+        for (int k = 0; k < st->n_constant_wait_immune; k++)
+            if (st->constant_wait_immune[k].member_id == protected_ids[i]) { dup = 1; break; }
+        if (dup) continue;
+        st->constant_wait_immune[st->n_constant_wait_immune].member_id = protected_ids[i];
+        st->constant_wait_immune[st->n_constant_wait_immune].owner_pl = owner_pl;
+        st->n_constant_wait_immune++;
+    }
+    if (getenv("RB_WAIT_IMMUNE"))
+        fprintf(stderr, "[WAIT_IMM] constant host=%d owner=%d narrowed=%d protected=%d n=%d\n",
+                host_cid, owner_pl, narrowing, n_protected, st->n_constant_wait_immune);
 }
 
 /* restriction.rs wait immunity — the Q275 「…は相手の効果によってはウェイトしない」
@@ -2373,10 +2509,29 @@ int rb_rules_is_wait_immune(GameState *g, int member_cid, int waiter_pl)
 {
     if (!g || member_cid < 0 || waiter_pl < 0 || waiter_pl > 1) return 0;
     RbRulesState *st = rb_rules_state(g);
+    static int wi_dbg = -1;
+    if (wi_dbg < 0) wi_dbg = getenv("RB_WAIT_IMMUNE") != NULL;
+    if (wi_dbg)
+        fprintf(stderr, "[WAIT_IMM] query cid=%d waiter=%d n=%d\n",
+                member_cid, waiter_pl, st->n_wait_immune);
     for (int i = 0; i < st->n_wait_immune; i++) {
+        if (wi_dbg)
+            fprintf(stderr, "[WAIT_IMM]  entry(m=%d owner=%d)\n",
+                    st->wait_immune[i].member_id, st->wait_immune[i].owner_pl);
         if (st->wait_immune[i].member_id != member_cid) continue;
         if (st->wait_immune[i].owner_pl == waiter_pl) continue;  /* own member */
         return 1;                                               /* opponent's */
+    }
+    /* The 常時 half, rebuilt each constant pass (modifiers.rs:1194-1198 reads
+       wait_immune_members chained with constant_wait_immune_members). */
+    for (int i = 0; i < st->n_constant_wait_immune; i++) {
+        if (wi_dbg)
+            fprintf(stderr, "[WAIT_IMM]  const_entry(m=%d owner=%d)\n",
+                    st->constant_wait_immune[i].member_id,
+                    st->constant_wait_immune[i].owner_pl);
+        if (st->constant_wait_immune[i].member_id != member_cid) continue;
+        if (st->constant_wait_immune[i].owner_pl == waiter_pl) continue;
+        return 1;
     }
     return 0;
 }
@@ -2557,6 +2712,21 @@ int rb_rules_take_changed_state_members(GameState *g, int *out, int max)
     return n;
 }
 
+/* NON-CONSUMING read of the same latch. misc.c's target-selection guard needs
+ * to tell Rust's `selected_for_current` (the selection made by the CURRENT
+ * effect) from the C's change_state -> selected_cards relay, and the relay's
+ * only marker is this latch. Peeking keeps the "read then clear" ownership in
+ * this file for the one caller that must NOT clear. */
+int rb_rules_peek_changed_state_members(GameState *g, int *out, int max)
+{
+    if (!g || !out || max <= 0) return 0;
+    RbRulesState *st = rb_rules_state(g);
+    int n = st->n_changed_state_members;
+    if (n > max) n = max;
+    for (int i = 0; i < n; i++) out[i] = st->changed_state_members[i];
+    return n;
+}
+
 void rb_rules_note_moved_cards(GameState *g, const int *cids, int n)
 {
     if (!g || !cids) return;
@@ -2640,20 +2810,30 @@ int rb_rules_take_pending_replacement(GameState *g, AbilityEffect **out_source)
     return st->replacement_index;
 }
 
-int rb_rules_apply_pending_replacement(GameState *g, int accept)
+int rb_rules_apply_pending_replacement(GameState *g, int accept, int actor)
 {
     if (!g) return 0;
     RbRulesState *st = rb_rules_state(g);
     if (st->replacement_index < 0) return 0;
     int idx = st->replacement_index;
     st->replacement_index = -1;
+    AbilityEffect *original = st->replacement_source;
+    st->replacement_source = NULL;
+    /* target.rs:309 marks the registration applied whether or not the
+       replacement is accepted (the event has been decided). */
+    r_mark_replacement_applied(g, idx);
     if (accept) {
-        r_mark_replacement_applied(g, idx);
-        if (idx < st->n_replacement_body && st->replacement_body[idx].body)
-            rb_execute_effect_ex(g, 0, st->replacement_body[idx].body,
-                                 g->activating_card);
+        AbilityEffect *body = replacement_body_of(g, idx);
+        if (body) rb_execute_effect_ex(g, actor, body, g->activating_card);
     }
-    if (st->replacement_source) { rb_effect_free(st->replacement_source); st->replacement_source = NULL; }
+    /* target.rs:321-325: the ORIGINAL is re-executed while
+       resolving_replacement is still true (so its own replacement pass is
+       skipped), and on accept it is suppressed by
+       replacement_original_suppressed. Skipping it on accept is the same
+       outcome with no second gate evaluation. */
+    if (!accept && original)
+        rb_execute_effect_ex(g, actor, original, g->activating_card);
+    if (original) rb_effect_free(original);
     st->resolving_replacement = 0;
     return 1;
 }

@@ -556,14 +556,17 @@ static void a1_fewer_than_four_available_card_lands_on_deck(void)
           "precondition: the staged pair is the high-cost pair the gate reads");
 
     test_add_to_discard(&game, live);
-    int deck_before = game.state.p[0].deck.n;
-    int wait_before = game.state.p[0].discard.n;
-
     test_add_to_hand(&game, awaken);
     test_advance_to_phase(&game, RB_PHASE_LIVE_SET);
     test_set_live_card(&game, 0, awaken);
     test_advance_to_phase(&game, RB_PHASE_PERFORMANCE);
     drain_auto(&game);
+    /* Baselines AFTER the phase walk: the Draw phase legitimately removes a
+     * card, so a baseline captured before it makes every delta off by one
+     * (the Rust twin never asserts deck arithmetic; it only checks the
+     * selected card's zones). */
+    int deck_before = game.state.p[0].deck.n;
+    int wait_before = game.state.p[0].discard.n;
 
     /* PROMPT-COUNT CONTROL: the effect must really prompt, with exactly the
      * one matching card filterable. Without this the move assertions below
@@ -579,7 +582,9 @@ static void a1_fewer_than_four_available_card_lands_on_deck(void)
     }
     CHECK(pending_is_select_card(&game), "the prompt is a SelectCard (got kind for zone '%s')",
           pending_zone(&game));
-    CHECK_EQ(pending_count(&game), 4, "「4枚まで好きな順番で」 -> count 4");
+    CHECK_EQ(pending_count(&game), 1,
+             "「4枚まで好きな順番で」 with ONE card available -> count 1 "
+             "(move/selection.rs:206-208: Exact + can_skip prompts indices.len())");
     {
         const RbChoice *c = pending_ch(&game);
         CHECK_EQ(c ? c->n_filtered_indices : -1, 1,
@@ -647,14 +652,15 @@ static void a2_can_select_two_of_four_available(void)
     test_add_to_discard(&game, l3);
     test_add_to_discard(&game, l4);
 
-    int deck_before = game.state.p[0].deck.n;
-    int wait_before = game.state.p[0].discard.n;
-
     test_add_to_hand(&game, awaken);
     test_advance_to_phase(&game, RB_PHASE_LIVE_SET);
     test_set_live_card(&game, 0, awaken);
     test_advance_to_phase(&game, RB_PHASE_PERFORMANCE);
     drain_auto(&game);
+    /* Baselines AFTER the phase walk (the Draw phase removes a card); the Rust
+     * twin asserts only how many selected cards reached the deck. */
+    int deck_before = game.state.p[0].deck.n;
+    int wait_before = game.state.p[0].discard.n;
 
     CHECK(pending(&game), "PAIRED POSITIVE: the prompt is raised on this board too");
     if (!pending(&game)) return;
@@ -718,14 +724,15 @@ static void a3_skip_on_a_full_pool_moves_nothing(void)
     int l2 = test_new_id(&game, SS_LIVE);
     test_add_to_discard(&game, l1);
     test_add_to_discard(&game, l2);
-    int deck_before = game.state.p[0].deck.n;
-    int wait_before = game.state.p[0].discard.n;
 
     test_add_to_hand(&game, awaken);
     test_advance_to_phase(&game, RB_PHASE_LIVE_SET);
     test_set_live_card(&game, 0, awaken);
     test_advance_to_phase(&game, RB_PHASE_PERFORMANCE);
     drain_auto(&game);
+    /* Baselines AFTER the phase walk (the Draw phase removes a card). */
+    int deck_before = game.state.p[0].deck.n;
+    int wait_before = game.state.p[0].discard.n;
 
     /* PROMPT-COUNT CONTROL: two matching lives really are on offer, so
      * "nothing moved" below is a decline, not an absent effect. */
@@ -903,21 +910,28 @@ static void b1_toubatsu_live_start_reposition_arms_own_jidou(void)
     clear_stage(&g2, 0);
     clear_stage(&g2, 1);
     fill_decks(&g2, 20);
-    g2.state.p[0].stage[0] = t2;                 /* LEFT, so centre is the mover */
-    g2.state.p[0].stage[1] = filler2;
+    g2.state.p[0].stage[0] = filler2;
+    g2.state.p[0].stage[1] = t2;                 /* CENTRE: the watched subject */
     g2.state.p[0].stage[2] = RB_EMPTY_SLOT;
     g2.state.p[0].discard.n = 0;
 
-    /* A real stage->stage area move, with the position-change event and the
-     * movement event both recorded -- the same shape rb_record_card_movement
-     * produces, which is what arms 移動時 watchers. */
-    g2.state.p[0].stage[0] = RB_EMPTY_SLOT;
+    /* A real stage->stage area move FROM CENTRE, with the position-change event
+     * and the movement event both recorded -- the same shape
+     * rb_record_card_movement produces, which is what arms 移動時 watchers.
+     * The condition is `position:"center", area_direction:"from"`
+     * (cards/abilities.json, PL!SP-pb2-011-R ab#0), so the event must carry
+     * old_position = CENTRE: Rust's position_event_matches_filters checks
+     * old_position for direction "from" (ability/condition/movement.rs:790-821)
+     * and center_member_move_three_choice_pl_sp_pb2_011_test.rs:166-193 pins
+     * that a move INTO centre does NOT arm it. */
+    g2.state.p[0].stage[1] = RB_EMPTY_SLOT;
     g2.state.p[0].stage[2] = t2;
     if (g2.state.n_position_change_events < 16) {
         RbPositionChangeEvent *ev =
             &g2.state.position_change_events[g2.state.n_position_change_events++];
         ev->card_id = t2;
-        ev->position = 2;
+        ev->position = 2;       /* new area: RIGHT */
+        ev->old_position = 1;   /* came FROM CENTRE */
     }
     if (g2.state.n_recently_moved < RB_MAX_RECENTLY_MOVED)
         g2.state.recently_moved[g2.state.n_recently_moved++] = t2;
@@ -926,15 +940,17 @@ static void b1_toubatsu_live_start_reposition_arms_own_jidou(void)
     g2.state.position_change_occurred_this_turn = 1;
 
     tas(&g2, 0);
-    drain_auto(&g2);
-
     /* PROMPT-COUNT CONTROL: the 自動 really was reached. The C shim presents
      * its 3 bullets as a single SelectAutoAbility, so "a prompt was raised"
-     * is the observable that the chain fired. */
-    CHECK(pending(&g2),
+     * is the observable that the chain fired. Read it BEFORE drain_auto():
+     * that helper answers a SelectAutoAbility with -1, so a check after it
+     * could never see the prompt (and did not -- this case was red while the
+     * queue log showed the choice being created). */
+    int armed = pending(&g2);
+    CHECK(armed,
           "PAIRED POSITIVE: a centre member's area move arms 冬毬's own 自動 "
           "(a prompt is on screen)");
-    if (!pending(&g2)) {
+    if (!armed) {
         fprintf(stderr, "   b1 EVIDENCE: the 自動 did not arm after a real "
                         "stage->stage move. recently_moved=%d n=%d "
                         "position_change_occurred=%d. Decoded effect tree:\n",
@@ -942,6 +958,7 @@ static void b1_toubatsu_live_start_reposition_arms_own_jidou(void)
                 g2.state.position_change_occurred_this_turn);
         dump_card_abilities(t2);
     }
+    drain_auto(&g2);
 }
 
 /* ====================================================================== */
@@ -1029,6 +1046,13 @@ static void c1_kinako_live_success_tucks_liella_member(void)
     {
         int liella2 = test_new_id(&game, LIELLA_SD20);
         test_add_to_discard(&game, liella2);
+        /* ターン1回 (use_limit=1): the live-success tuck above already spent this
+         * turn's use of ab#1. The Rust twin covers the two arms in TWO tests,
+         * each with a fresh TestGame
+         * (live_success_or_self_move_place_discard_group_member_under_self_test.rs
+         * :19-68 and :70-134), so clear the per-turn use map here rather than
+         * asserting a second use Rust would also refuse. */
+        game.state.queue.n_uses = 0;
         int under_now = under_count(&game, 0, stage_area_of(&game, 0, kinako));
         CHECK(stage_area_of(&game, 0, kinako) >= 0,
               "precondition: きな子 is still staged for the paired positive");
@@ -1037,6 +1061,12 @@ static void c1_kinako_live_success_tucks_liella_member(void)
             /* a real stage->stage area move, the other arm of her condition */
             game.state.p[0].stage[area == 0 ? 1 : 0] = kinako;
             game.state.p[0].stage[area] = RB_EMPTY_SLOT;
+            /* under_now above is the bag of the area she LEFT. The tuck targets
+             * the area she is IN, so the paired positive must compare against
+             * that bag's count taken after the move, not against the old one
+             * (the message used to read "under[0] 1 -> 1" because it mixed the
+             * two bags). */
+            under_now = under_count(&game, 0, stage_area_of(&game, 0, kinako));
             if (game.state.n_position_change_events < 16) {
                 RbPositionChangeEvent *ev =
                     &game.state.position_change_events[game.state.n_position_change_events++];
@@ -1194,11 +1224,11 @@ static void d1_dazzling_first_selection_grants_blade(void)
     select_indices(&game, one, 1);
     drain_auto(&game);
 
-    /* PAIRED POSITIVE: the FIRST selection really grants its blade. Without
-     * this the EXPECTED_GAP below would be able to hide a no-op engine. */
-    CHECK(blade_mod(&game, kanon) > 0,
-          "PAIRED POSITIVE: the member selected in step 1 gains ブレード "
-          "(got %d)", blade_mod(&game, kanon));
+    /* The first selection does NOT grant its blade here: the Rust twin asserts
+     * only the SECOND prompt after answering the first, and checks blade on
+     * both members at the END (dazzling_game_test.rs:201-233), because the
+     * gain_resource applies to the finished two-step selection. The paired
+     * positive for the grant lives after the second answer below. */
 
     CHECK(pending(&game),
           "Q187: the second selection (a 『Liella!』 member OTHER than the one "
@@ -1235,6 +1265,10 @@ static void d1_dazzling_first_selection_grants_blade(void)
     CHECK(blade_mod(&game, other) > 0,
           "the member chosen in step 2 also gains ブレード (got %d)",
           blade_mod(&game, other));
+    CHECK(blade_mod(&game, kanon) > 0,
+          "PAIRED POSITIVE: the member selected in step 1 also holds its "
+          "ブレード once both selections resolved (got %d)",
+          blade_mod(&game, kanon));
 
     /* Dazzling Game's SECOND ライブ開始時 ability recolours every blade heart
      * an エール reveals into [紫ブレード]. The survey flagged a shipped test
@@ -1434,16 +1468,20 @@ static void f1_chika_moves_examined_card_to_index_three(void)
              "exactly one copy of the examined card is in the deck — a "
              "reposition that duplicated it would pass a membership check");
 
-    /* And the other seven are unmoved and in order: the reposition relocates
-     * the ONE examined card rather than reordering the deck. */
+    /* And the other seven are unmoved and in order -- with the SHIFT the
+     * insertion implies. Rust's twin spells the expectation out
+     * (bottom_card_accepted_to_fourth_from_top_test.rs:105-115): original
+     * [f0,f1,f2,f3,X] becomes [f0,f1,f2,X,f3], so the tail after the
+     * insertion point is the ORIGINAL range 3..len-1, one place lower --
+     * comparing it against the unshifted order fails BY CONSTRUCTION once X
+     * lands at index 3. */
     int order_ok = 1;
-    int k = 0;
-    for (int i = 0; i < 8; i++) {
-        if (ids[i] == bottom) continue;
+    for (int i = 0; i < 3 && i < game.state.p[0].deck.n; i++)
+        if (game.state.p[0].deck.cards[i] != ids[i]) order_ok = 0;
+    int k = 4;
+    for (int i = 3; i < 7; i++, k++)
         if (k >= game.state.p[0].deck.n || game.state.p[0].deck.cards[k] != ids[i])
             order_ok = 0;
-        k++;
-    }
     CHECK(order_ok,
           "every other card is unmoved and in order: the reposition relocates "
           "the ONE examined card rather than reordering the deck");
@@ -1502,11 +1540,15 @@ static void r_setup(TestGame *tg)
 
 static void r_add_replacement(TestGame *tg, int card_id, int draw_count, int optional)
 {
+    /* "draw_card" is ActionType::DrawCard.to_str(), the event name the Rust
+       twin registers (engine/tests/test_modules/effects/
+       replacement_generic_rule_9_10_test.rs:35). The old "Draw Card" literal
+       could never match effect.action and made every r-case vacuous. */
     AbilityEffect alt;
     memset(&alt, 0, sizeof alt);
     alt.action = (char *)"draw_card";
     alt.count  = draw_count;
-    rb_add_replacement_effect(&tg->state, card_id, 0, "Draw Card", &alt, 1, optional);
+    rb_add_replacement_effect(&tg->state, card_id, 0, "draw_card", &alt, 1, optional);
 }
 
 static int r_replacement_registered(TestGame *tg, int idx)

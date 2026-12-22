@@ -336,6 +336,20 @@ static int scan_energy_placed(TestGame *g, int pl, const int *moved, int n)
     return scan_move(g, pl, moved, n, RB_ZONEID_ENERGY_DECK, RB_ZONEID_ENERGY_ZONE, 0, 1);
 }
 
+/* Trigger-only twin of scan_energy_placed, for the cases that already recorded
+ * the placement through push_energy_placed below. Rust's
+ * trigger_scope_test.rs:24-33 records the MovementEvent ONCE inside
+ * push_energy_placement and then only calls scan_autos_both (:134-135,
+ * :158-159); the C paired push_energy_placed with scan_energy_placed, which
+ * recorded the SAME card a second time with cause = the scanning seat and so
+ * overwrote the opponent cause the scenario was built to test. */
+static int trigger_energy_placed(TestGame *g, int pl, const int *moved, int n)
+{
+    int q = rb_trigger_auto_abilities_for_player_with_event(&g->state, pl, moved, n, 0, 1);
+    rb_process_pending_auto_abilities(&g->state);
+    return q;
+}
+
 /* Rust trigger_scope_test.rs::push_energy_placement -- an energy card lands in
  * `owner`'s zone, caused by `causer_seat`'s card effect. The C engine has no
  * seat-parameterised `test_add_to_discard`, so the P2 waitroom is written here
@@ -707,8 +721,13 @@ static void jidou_paired_with_other_ability_both_fire(void)
     g.state.p[0].stage[0] = card;
 
     int edeck_before = g.state.p[0].energy_deck.n;
-    /* ab#0 via the 登場 branch: hand -> stage appearance. */
+    /* ab#0 via the 登場 branch: hand -> stage appearance. Rust's twin calls
+     * BOTH push_movement_event and record_card_appearance here
+     * (jidou_paired_ability_combination_test.rs:86-87); the C port had only the
+     * movement record, so n_cards_appeared_this_turn stayed 0 and the
+     * appearance condition could never pass. */
     rb_record_card_movement(&g.state, card, RB_ZONEID_HAND, RB_ZONEID_STAGE, 0, 1);
+    rb_record_card_appearance(&g.state, card, RB_ZONE_HAND);
     scan_area_move(&g, 0, &card, 1);
     drain_skip(&g);
     int edeck_after_first = g.state.p[0].energy_deck.n;
@@ -931,7 +950,7 @@ static void s2_bp4_016_energy_placed_by_opponent_fires(void)
      * is not wired to this event at all. */
     CHECK(push_energy_placed(&g, control_energy, 0, 0),
           "CONTROL: P1's OWN card effect places an energy card into P1's zone");
-    scan_energy_placed(&g, 0, &control_energy, 1);
+    trigger_energy_placed(&g, 0, &control_energy, 1);
     drain_skip(&g);
     snprintf(msg, sizeof(msg),
              "CONTROL: an OWN-caused placement on the very same board moves the "
@@ -943,7 +962,7 @@ static void s2_bp4_016_energy_placed_by_opponent_fires(void)
     int before = heart(&g, watcher, 6);
     CHECK(push_energy_placed(&g, opp_energy, 0, 1),
           "P2's card effect placed an energy card into P1's own energy zone");
-    scan_energy_placed(&g, 0, &opp_energy, 1);
+    trigger_energy_placed(&g, 0, &opp_energy, 1);
     drain_skip(&g);
     snprintf(msg, sizeof(msg),
              "parenthetical: an OPPONENT-caused energy placement fires +1 heart06 "
@@ -975,7 +994,7 @@ static void s1_bp7_005_own_placement_control_fires(void)
     /* P1's OWN effect places the energy. */
     CHECK(push_energy_placed(&g, energy, 0, 0),
           "P1's own card effect placed an energy card into P1's energy zone");
-    scan_energy_placed(&g, 0, &energy, 1);
+    trigger_energy_placed(&g, 0, &energy, 1);
     drain_skip(&g);
     snprintf(msg, sizeof(msg),
              "CONTROL: an OWN-effect placement on the very same board DOES change the "
@@ -1010,7 +1029,7 @@ static void s1_bp7_005_opponent_caused_placement_does_not_fire(void)
     /* P2's effect places an energy card into P1's OWN zone. */
     CHECK(push_energy_placed(&g, energy, 0, 1),
           "P2's card effect placed an energy card into P1's own energy zone");
-    scan_energy_placed(&g, 0, &energy, 1);
+    trigger_energy_placed(&g, 0, &energy, 1);
     drain_skip(&g);
 
     snprintf(msg, sizeof(msg),
@@ -1120,7 +1139,14 @@ static void s3_opponent_drag_without_parenthetical_keeps_target_active(void)
     CHECK(test_play_to_stage_for(&g, 1, mover, 1),
           "the opponent debuts the cost-9 mover at Center");
     drain_first(&g);
-    scan_both(&g);
+    /* NO scan_both here. Rust's twin (trigger_scope_test.rs:216-249) never
+     * scans the watcher's owner seat after the opponent-caused drag: the engine
+     * itself only runs the owner-side TAS for own-caused moves, and the
+     * parenthetical hook covers the foreign-cause case for watchers that carry
+     * 「対戦相手のカードの効果でも発動する。」.  SAINT has no parenthetical, so an
+     * extra owner-side scan here would arm an ability the real flow never arms
+     * -- and then the "must NOT rest the target" assertion would fail on a
+     * board the Rust test cannot produce. */
 
     snprintf(msg, sizeof(msg),
              "the opponent's drag pulled the P1 watcher right -> Center "
@@ -1482,6 +1508,11 @@ static void serasu_on_stage_non_edelnote_appears_no_trigger(void)
         test_give_energy(&g, 4);
         g.state.turn++;
         int p2m2 = test_new_id(&g, UMI);
+        /* Isolate the fresh member: the 自動 prompts the chooser WHICH opponent
+         * member to wait, and scan_both answers the first option. With the
+         * earlier member still in stage[0] the answer waited IT, so the control
+         * could not attribute anything to the fresh one. */
+        g.state.p[1].stage[0] = RB_EMPTY_SLOT;
         g.state.p[1].stage[2] = p2m2;
         int placed = test_try_play_to_stage(&g, edel, 2);
         scan_both(&g);

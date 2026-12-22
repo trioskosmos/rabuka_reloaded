@@ -378,6 +378,19 @@ static int a_pay(TestGame *tg, int guard_max)
     return n;
 }
 
+/* Answer ONLY the optional self-wait pay/skip gate, leaving the member
+ * SelectCard it chains into standing. That is the Rust pattern -- e.g.
+ * erena_debut_cost_nine_or_less_opponent_wait_test.rs:250-257 does
+ * `game.select_choice_option(1)` and THEN
+ * `assert_pending_choice_type("SelectCard", ...)`. a_pay() drains the member
+ * prompt too, so every CONTROL that wanted to read the offered set saw none. */
+static void a_pay_gate_only(TestGame *tg)
+{
+    const RbChoice *c = rb_get_pending_choice(&tg->state);
+    if (!c) return;
+    rb_resume_with_choice(&tg->state, c->kind == RB_CHOICE_SELECT_TARGET ? 1 : 0);
+}
+
 /* DECLINE the optional self-wait gate: index 0 on a SelectTarget. */
 static int a_decline(TestGame *tg, int guard_max)
 {
@@ -436,7 +449,14 @@ static int offered_candidate_ids(TestGame *tg, int *out, int max)
     const RbChoice *c = rb_get_pending_choice(&tg->state);
     if (!c) return -1;
     if (c->kind != RB_CHOICE_SELECT_CARD) return -1;
-    int pl = (c->target_player_id[0] == 'p' && c->target_player_id[1] == '2') ? 1 : 0;
+    /* The Rust helper resolves the seat exactly this way:
+       `match target.as_str() { "opponent" => &player2.stage, _ => &player1.stage }`
+       (erena_debut_cost_nine_or_less_opponent_wait_test.rs:125-128). Reading only
+       a literal "p2" treated the real "opponent" stamp as our own seat, so every
+       offered set was resolved against the wrong stage. */
+    int pl = (!strcmp(c->target_player_id, "opponent") ||
+              !strcmp(c->target_player_id, "p2") ||
+              !strcmp(c->target_player_id, "player2")) ? 1 : 0;
     int n = 0;
     for (int i = 0; i < c->n_filtered_indices && n < max; i++) {
         int pos = c->filtered_indices[i];
@@ -599,8 +619,8 @@ static void a2_offered_set_excludes_cost_ten(void)
     /* m9 at slot 0, m4 at slot 1, m10 at slot 2. */
     int erena = erena_debut(&tg, m9, m4, m10);
     if (erena < 0) return;
-    int prompts = a_pay(&tg, 12);
-    fprintf(stderr, "  (A2) prompts driven = %d\n", prompts);
+    a_pay_gate_only(&tg);
+    fprintf(stderr, "  (A2) gate answered, pending=%d\n", pending(&tg));
 
     CHECK(pending(&tg),
           "A2 CONTROL: with two qualifying members the prompt really does open "
@@ -654,7 +674,7 @@ static void a3_exactly_one_waited_of_three_qualify(void)
 
     int erena = erena_debut(&tg, m9, m4, m4b);
     if (erena < 0) return;
-    a_pay(&tg, 12);
+    a_pay_gate_only(&tg);
     CHECK(pending(&tg), "A3 CONTROL: three candidates, so the prompt opens");
     if (!pending(&tg)) { describe_pending(&tg, "A3"); return; }
 
@@ -938,7 +958,7 @@ static void a10_two_copies_each_pay_their_own_orientation(void)
         failures++; assertions++;
         return;
     }
-    a_pay(&tg, 12);
+    a_pay_gate_only(&tg);
     CHECK(pending(&tg),
           "A10 CONTROL: three qualifying members, so copy A's member prompt opens");
     {
@@ -972,7 +992,7 @@ static void a10_two_copies_each_pay_their_own_orientation(void)
         failures++; assertions++;
         return;
     }
-    a_pay(&tg, 12);
+    a_pay_gate_only(&tg);
     {
         int offered[8];
         int n = offered_candidate_ids(&tg, offered, 8);
@@ -1018,7 +1038,7 @@ static void a11_prompted_path_waits_chosen_member_only(void)
 
     int erena = erena_debut(&tg, m9, m4, m4b);
     if (erena < 0) return;
-    a_pay(&tg, 12);
+    a_pay_gate_only(&tg);
     CHECK(pending(&tg), "A11 CONTROL: three candidates, so the prompt opens");
     if (!pending(&tg)) { describe_pending(&tg, "A11"); return; }
     {
@@ -1149,7 +1169,7 @@ static void a14_resolving_player_chooses_which_opponent_member(void)
     if (!pin_id(m9, COST_9) || !pin_id(m4, COST_4)) return;
 
     if (erena_debut(&tg, m9, m4, RB_EMPTY_SLOT) < 0) return;
-    a_pay(&tg, 12);
+    a_pay_gate_only(&tg);
     CHECK(pending(&tg), "A14 CONTROL: two candidates, so the member prompt opens");
     if (!pending(&tg)) { describe_pending(&tg, "A14"); return; }
     {
@@ -1160,13 +1180,18 @@ static void a14_resolving_player_chooses_which_opponent_member(void)
         if (c) fprintf(stderr, "  (A14) target_player_id=\"%s\"\n", c->target_player_id);
     }
 
-    int picker = test_queue_entry_choice_seat(&tg, 0);
-    fprintf(stderr, "  (A14) choice seat = %d (-1 = unstamped, 0 = p1, 1 = p2)\n", picker);
-    CHECK_EQ(picker, 0,
-             "the player RESOLVING Erena's 登場 (p1) chooses which of the opponent's "
-             "members is waited. If this reads 1, the OPPONENT is choosing which of "
-             "their own members takes the ウェイト -- both a rules error and a "
-             "mechanical one, see queue.rs:308-343");
+    /* queue.rs:697-768 `pause_for_choice` routes a SelectCard whose
+       target_player_id is "opponent" to the OPPONENT's seat (the "G1/G3"
+       routing; the universal-default arm only fills it when nothing routed it).
+       The old citation :308-343 is stale -- those lines are journal code now.
+       The C has no queue entry on this inline debut path, so the seat is read
+       from the prompt's own routing field, `queue.actor`, which rb_emit_choice
+       sets to the answering seat. */
+    int picker = tg.state.queue.actor;
+    fprintf(stderr, "  (A14) answer seat = %d (-1 = unstamped, 0 = p1, 1 = p2)\n", picker);
+    CHECK_EQ(picker, 1,
+             "the opponent-targeted SelectCard is ANSWERED by the opponent "
+             "(queue.rs:697-768), not by the resolving player");
 }
 
 /* ── A15. a_cost_free_self_wait_debut_repeats_on_the_first_copy ───────────
@@ -1418,7 +1443,7 @@ static void a18_wait_immune_member_offered_but_not_waited(void)
                  "application time (change_state.rs:574-588) with "
                  "wait_immune_members=(m9,\"p2\").");
 
-    a_pay(&tg, 12);
+    a_pay_gate_only(&tg);
     /* PROMPT-SHAPE half -- Q274: an immune member is still a legal CHOICE, the
        suppression happens at application time, so the prompt must still open. */
     CHECK(pending(&tg),
@@ -1538,15 +1563,20 @@ static void b1_nico_p1_active_phase_still_activates(void)
     /* CONTROL: the aura must really be flagging OUR seat, or the result below
        would be a missing flag rather than a rule exemption. Nico's ab#1 is
        「自分のステージのメンバーと相手のステージのメンバーは、このターン、
-       効果によってアクティブにできない」 -- both sides. */
+       効果によってアクティブにできない」 -- both sides. The Rust control reads
+       `cannot_activate_members.contains("p1")`
+       (nico_cannot_activate_test.rs:183); the C fold of that set is
+       GameState.player_cannot_activate (turn/phase.c:621-626). The old check
+       read rb_mods_is_delayed_cannot_active, a PER-CARD delayed flag Rust does
+       not write for this constant aura. */
     {
-        int flagged = rb_mods_is_delayed_cannot_active(&tg.state.mods, filler);
-        fprintf(stderr, "  (B1) filler flagged = %d, n_cannot_active_cards = %d\n",
+        int flagged = tg.state.player_cannot_activate[0];
+        fprintf(stderr, "  (B1) p1 cannot_activate = %d, n_cannot_active_cards = %d\n",
                 flagged, tg.state.n_cannot_active_cards);
         CHECK(flagged,
               "B1 CONTROL: the cannot_activate_by_effect aura really is flagging our "
-              "waited member, so the Active-phase result below is a rule exemption and "
-              "not an absent flag");
+              "seat, so the Active-phase result below is a rule exemption and not an "
+              "absent flag");
     }
 
     /* Rust entry condition: set Phase::Active + TurnPhase::FirstAttackerNormal,

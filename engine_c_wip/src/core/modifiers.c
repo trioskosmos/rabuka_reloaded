@@ -16,6 +16,14 @@ extern void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_car
  * Rust's counterpart is AbilityQueue::push_constant_context (queue.rs:466). */
 extern void rb_queue_push_constant_context(GameState *g, const char *player_id);
 
+/* src/ability/condition.c: host evaluation with
+   ConditionContext::skip_phase_gate = true, the flag every constant-ability
+   scan sets (engine/src/core/game_state/modifiers.rs:704, :1632, :2645 and
+   ability/util/cost.rs:161). Not surfaced in rabuka.h, so declared locally with
+   the same precedent as the two externs above. */
+int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor,
+                                          int host_cid, const Condition *c);
+
 static int16_t saturate_modifier(int64_t value) {
     if (value > INT16_MAX) return INT16_MAX;
     if (value < INT16_MIN) return INT16_MIN;
@@ -24,14 +32,19 @@ static int16_t saturate_modifier(int64_t value) {
 
 void rb_mods_init(RbMods *m) {
     memset(m, 0, sizeof(*m));
+    m->last_recolour_target_card = -1;
     for(int i=0;i<RB_MAX_CARD_IDS;i++){ m->heart_copy[i]=-1; m->heart_multiplier[i]=-1; m->heart_multiplier_amt[i]=2; m->blade_type[i]=-1; m->heart_color_override[i]=-1; }
     m->n_trace = 0;
     m->p1_constant_total_score_bonus = 0;
     m->p2_constant_total_score_bonus = 0;
+    m->p1_success_zone_score_ref_bonus = 0;
+    m->p2_success_zone_score_ref_bonus = 0;
 }
 
 void rb_mods_clear_card(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
+    if (getenv("RB_YELL_DEBUG") && m->heart[cid][6].add)
+        fprintf(stderr, "[MODS_CLEAR_CARD] cid=%d h6=%d\n", cid, (int)m->heart[cid][6].add);
     memset(&m->blade[cid], 0, sizeof(RbModifierEntry));
     for (int c = 0; c < 8; c++) {
         m->heart[cid][c].set = 0; m->heart[cid][c].add = 0;
@@ -263,6 +276,7 @@ void rb_mods_remove_cost(RbMods *m, int cid, int delta) {
 
 void rb_mods_set_heart_override(RbMods *m, int cid, int color, int count) {
     if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return;
+    fprintf(stderr, "[HOVR_SET] cid=%d color=%d count=%d\n", cid, color, count);
     m->heart_color_override[cid] = (int8_t)color;
     m->heart_override_count[cid] = rb_saturate_u8(count);
 }
@@ -701,8 +715,22 @@ int rb_zone_id_to_movement_zone(RbZoneId zid) {
    turn a wire source string into a zone — which also folds the
    discard/waitroom spellings the Rust wire uses interchangeably. */
 int rb_appearance_source_matches(const GameState *g, int card_id, const char *expected_source) {
-    RbZone z;
     if (!expected_source || !*expected_source) return 0;
+    /* `non_hand` is an INVERSE SPELLING, not a ZoneId
+       (ability/condition/appearance.rs:592-606):
+           has_card_appeared_this_turn(cid) && source != Some("hand")
+       A member played from the hand ALSO appears -- the hand placements
+       record "hand" explicitly -- so it must not satisfy 「手札以外から登場」.
+       This used to fall into rb_zone_matches_source as the pseudo-zone
+       "non_hand", which rb_zone_id_from_str cannot name (UNKNOWN), so the
+       gate only ever matched a card whose source was literally unknown. */
+    if (!strcmp(expected_source, "non_hand")) {
+        if (!rb_has_card_appeared_this_turn((GameState *)g, card_id)) return 0;
+        RbZone z;
+        if (!rb_get_card_appearance_source(g, card_id, &z)) return 1;
+        return z != RB_ZONE_HAND;
+    }
+    RbZone z;
     if (!rb_get_card_appearance_source(g, card_id, &z)) return 0;
     return rb_zone_matches_source(appearance_source_zone_id(z), expected_source);
 }
@@ -763,6 +791,32 @@ void rb_clear_baton_touch_tracking(GameState *g) {
     g->baton_touch_arriving_card_id = -1;
 }
 
+/* -- batch_has_effect_energy_placement --
+   Mirror GameState::last_energy_placed_by_effect (core/game_state/mod.rs:1369-1373):
+
+       self.batch_movements().iter().any(|m|
+           (m.dest_zone == "energy" || m.dest_zone == "energy_zone"
+            || m.dest_zone == "under_member") && m.effect_only)
+
+   The C field `last_energy_placed_by_effect` (rabuka.h:1896) had ZERO
+   writers, so every energy_placed watcher scan read a permanent 0. Rust does
+   not latch a field either: the predicate is DERIVED from the current movement
+   batch every time it is asked. Deriving it here keeps that shape, and it also
+   sees batch entries written directly by tests (parity_jidou_watch2's
+   push_event), which a writer inside rb_record_card_movement could not. */
+int rb_batch_has_effect_energy_placement(const GameState *g) {
+    if (!g) return 0;
+    for (int i = 0; i < g->n_batch_movements; i++) {
+        const RbBatchMovement *m = &g->batch_movements[i];
+        if (!m->effect_only) continue;
+        if (m->dest_zone == RB_ZONEID_ENERGY ||
+            m->dest_zone == RB_ZONEID_ENERGY_ZONE ||
+            m->dest_zone == RB_ZONEID_UNDER_MEMBER)
+            return 1;
+    }
+    return 0;
+}
+
 /* -- record_card_movement -- */
 void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zone, int causer, int target) {
     if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
@@ -797,6 +851,13 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
        observe the old garbage. */
     event.cause_card_id = g->activating_card;
     event.effect_only = target;
+    if (getenv("RB_MOVE_DEBUG") && from_zone == RB_ZONEID_STAGE && to_zone == RB_ZONEID_STAGE) {
+        int cur = rb_queue_current_entry(g);
+        int cur_cid = (cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].card_id : -2;
+        fprintf(stderr, "[MOVE_REC] cid=%d act=%d cur=%d entry_cid=%d eff=%d res_host=%d res_act=%d actor=%d\n",
+                card_id, g->activating_card, cur, cur_cid, target,
+                g->queue.resume_host, g->queue.resume_active, g->queue.actor);
+    }
     if (g->n_batch_movements < (int)(sizeof(g->batch_movements) / sizeof(g->batch_movements[0])))
         g->batch_movements[g->n_batch_movements++] = event;
     if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED) {
@@ -806,6 +867,12 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
                 (RB_MAX_RECENTLY_MOVED - 1) * sizeof(g->recently_moved[0]));
         g->recently_moved[RB_MAX_RECENTLY_MOVED - 1] = card_id;
     }
+    /* Rust Selection.moved_cards (the resolver-owned per-resolution list). It
+       is capped rather than a ring: a resolution's own moves are what a
+       moved-count condition reads, and dropping the OLDEST would lose exactly
+       the first moves of a long batch (q242 restores 20). */
+    if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
+        g->resolution_moved[g->n_resolution_moved++] = card_id;
     /* modifiers.rs:1934-1972 — the stage->stage (area) move arm, which the C
        fold used to drop on the floor, so the turn-level position flag and the
        opponent-cause watcher were only ever set by whichever call site
@@ -1006,8 +1073,71 @@ void rb_clear_card_movement_tracking(GameState *g) {
     g->mods.n_opp_cause_fired_keys = 0;
 }
 
+/* ── revealed-pool provenance (Rust RevealedCardMeta.reveal_type) ───────────
+   revealed_kind[] packs RB_REVEAL_* two bits per slot, index-aligned with
+   revealed_cards[]. Rust keeps a full struct per card; the only field the
+   logic paths read for a revealed_cards entry is reveal_type, and the only
+   distinction they make is Yell|ReYell vs Ability|Cost|Untracked. */
+static unsigned char rb_rk_get(const GameState *g, int idx) {
+    return (unsigned char)((g->revealed_kind[idx >> 2] >> ((idx & 3) * 2)) & 3u);
+}
+static void rb_rk_set(GameState *g, int idx, int kind) {
+    int shift = (idx & 3) * 2;
+    g->revealed_kind[idx >> 2] = (unsigned char)(
+        (g->revealed_kind[idx >> 2] & ~(3u << shift)) |
+        (((unsigned)kind & 3u) << shift));
+}
+
+void rb_revealed_push(GameState *g, int card_id, int kind) {
+    if (!g || g->n_revealed < 0 || g->n_revealed >= RB_MAX_REVEALED_CARDS) return;
+    rb_rk_set(g, g->n_revealed, kind);
+    g->revealed_cards[g->n_revealed++] = card_id;
+}
+
+int rb_revealed_kind_at(const GameState *g, int idx) {
+    if (!g || idx < 0 || idx >= g->n_revealed) return RB_REVEAL_UNTRACKED;
+    unsigned char k = rb_rk_get(g, idx);
+    /* Rust move_from_revealed's fallback for entries without meta: synthetic
+       fixtures set yell_occurred instead (transport.rs:320-324). */
+    if (k == RB_REVEAL_UNTRACKED && g->yell_occurred) return RB_REVEAL_YELL;
+    return (int)k;
+}
+
+int rb_revealed_is_yell_at(const GameState *g, int idx) {
+    int k = rb_revealed_kind_at(g, idx);
+    return k == RB_REVEAL_YELL;
+}
+
+int rb_revealed_remove_at(GameState *g, int idx) {
+    if (!g || idx < 0 || idx >= g->n_revealed) return -1;
+    int cid = g->revealed_cards[idx];
+    for (int j = idx; j + 1 < g->n_revealed; j++) {
+        g->revealed_cards[j] = g->revealed_cards[j + 1];
+        rb_rk_set(g, j, rb_rk_get(g, j + 1));
+    }
+    g->n_revealed--;
+    rb_rk_set(g, g->n_revealed, RB_REVEAL_UNTRACKED);
+    return cid;
+}
+
+void rb_revealed_remove(GameState *g, int card_id) {
+    if (!g) return;
+    for (int i = 0; i < g->n_revealed; i++) {
+        if (g->revealed_cards[i] == card_id) { rb_revealed_remove_at(g, i); return; }
+    }
+}
+
+void rb_revealed_remove_all(GameState *g, int card_id) {
+    if (!g) return;
+    int i = 0;
+    while (i < g->n_revealed) {
+        if (g->revealed_cards[i] == card_id) rb_revealed_remove_at(g, i);
+        else i++;
+    }
+}
+
 /* -- remove_revealed_card --
-   Mirrors modifiers.rs:1606-1613 — remove the FIRST matching entry only.
+   Mirrors modifiers.rs:3503-3511 — remove the FIRST matching entry only.
    The previous body stripped every occurrence, so a card id revealed twice
    (two copies of the same template in the yell) lost both entries instead of
    one. */
@@ -1015,9 +1145,28 @@ void rb_remove_revealed_card(GameState *g, int card_id) {
     if (!g) return;
     for (int i = 0; i < g->n_revealed; i++) {
         if (g->revealed_cards[i] != card_id) continue;
-        for (int j = i; j + 1 < g->n_revealed; j++) g->revealed_cards[j] = g->revealed_cards[j + 1];
-        g->n_revealed--;
+        rb_revealed_remove_at(g, i);
         return;
+    }
+}
+
+/* Mirror core/game_state/abilities/mod.rs:763 purge_revealed_snapshot:
+ * `revealed_cards` is a VISIBILITY record, not a second home for the card.
+ * Once a physical transfer (move_cards / atomic_take_for_transfer) re-homes
+ * a card, any snapshot entry for it is stale: a later revealed-source effect
+ * would copy the card a second time (arena_failure_g7 / g24). Rust calls this
+ * at every physical-transfer primitive; the C's generic move_cards placement
+ * in move_missing.c is its twin. Removes ALL occurrences, matching Rust's
+ * remove_revealed_card_all. */
+void rb_purge_revealed_snapshot(GameState *g, int card_id) {
+    if (!g) return;
+    int i = 0;
+    while (i < g->n_revealed) {
+        if (g->revealed_cards[i] == card_id) {
+            rb_revealed_remove_at(g, i);
+        } else {
+            i++;
+        }
     }
 }
 
@@ -1151,15 +1300,50 @@ static void mods_push_movement_event(GameState *g, int moved_card_id,
     if (!g || moved_card_id < 0 || moved_card_id >= RB_MAX_CARD_IDS) return;
     /* Rust's mover_pid is `ability_queue.current_entry().map(|e| e.player_id)`
        (modifiers.rs:1812-1816). rb_record_card_movement's `causer` IS that seat
-       — the C's fold of push_movement_event — so the position change inherits the
-       same seat the two Rust push sites pass as `mover_pid`. */
-    rb_record_card_movement(g, moved_card_id, src_zone, dst_zone,
-                            rb_queue_current_entry(g), effect_only);
+       — the C's fold of push_movement_event. rb_queue_current_entry returns an
+       ENTRY INDEX (ability_queue.c:189-192), not a seat, and -1 when the queue
+       is empty (the area_select answer runs the swap with no entry), which
+       stamped cause_player_id=-1 into turn_area_movements and made the
+       "own effect" area condition read the cause as the other seat. Resolve
+       the entry's player_id to a seat, else fall back to the moved card's
+       owner (the same fact Rust's owner_of_card path uses). */
+    int seat = -1;
+    int cur = rb_queue_current_entry(g);
+    if (cur >= 0 && cur < g->queue.n_entries) {
+        const char *pid = g->queue.entries[cur].player_id;
+        if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
+            seat = pid[1] - '1';
+    }
+    /* No current entry: Rust reads `mover_pid` as the empty string
+       (modifiers.rs:3009-3013) -- the MOVER, never the moved card's owner.
+       `queue.actor` is the C's surviving copy of that seat while a
+       continuation resolves with the entry already taken (the same field
+       choice.c:5244 trusts for the opponent:front swap). The old
+       owner_of_card fallback made an OPPONENT-caused reposition of a p1
+       member read as p1-caused: the foreign-cause hook stayed silent and the
+       owner-side TAS scan armed a watcher Rust's mover-side scan cannot see
+       (parity_trigger_paths S2/S3). Owner stays as the last resort for
+       callers with no ability context at all. */
+    if (seat < 0 && g->queue.actor >= 0 && g->queue.actor <= 1)
+        seat = g->queue.actor;
+    if (seat < 0) seat = rb_owner_of_card(g, moved_card_id);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[POS_EVENT] card=%d src=%d dst=%d seat=%d effect=%d\n",
+                moved_card_id, src_zone, dst_zone, seat, effect_only);
+    rb_record_card_movement(g, moved_card_id, src_zone, dst_zone, seat, effect_only);
 }
 
 void rb_record_stage_position_swap(GameState *g, int source_id, int source_index,
                                    int target_id, int target_index) {
     if (!g) return;
+    /* queue.rs:236-243 -- this_batch_triggered_ability_ids lives for ONE batch.
+       A position swap STARTS a new movement batch, so the keys of whatever ran
+       before it must not veto its watchers: measured on parity_energy_position_
+       delta B2.1, where the deploy of the watcher had recorded its key and the
+       swap scan then read dup=1 with the condition passing. Cleared HERE rather
+       than at scan entry, because the TAS batch-dedupe test (parity_auto_
+       abilities) needs the set to survive repeated scans WITHIN one batch. */
+    g->n_batch_triggered_keys = 0;
     /* Rust does NOT set activating_card here — it READS it (modifiers.rs:1823 /
        :1834 / :1843 / :1851) and takes the mover seat from the queue's current
        entry (modifiers.rs:1812-1816). The caller publishes activating_card, the
@@ -1405,6 +1589,7 @@ static int mods_printed_base_heart_total(int card_id) {
 }
 
 int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, int area_idx) {
+    fprintf(stderr, "[E12] applies? incoming=%d area=%d\n", incoming, area_idx);
     if (!g || incoming < 0 || !mods_card_exists(incoming)) return 0;
     if (!rb_card_is_member(incoming)) return 0;      /* modifiers.rs:364-366 */
     int printed = mods_printed_base_heart_total(incoming);
@@ -1425,9 +1610,15 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
                 const AbilityEffect *e = constant ? ab.effect : NULL;
                 if (!e || !e->action ||
                     strcmp(e->action, "replacement_appear_wait")) {
+                    if (ab.effect && ab.effect->action &&
+                        !strcmp(ab.effect->action, "replacement_appear_wait"))
+                        fprintf(stderr, "[E12] replacer host=%d ab=%d skipped: triggers=[%s] constant=%d\n",
+                                stage_id, ai, ab.triggers ? ab.triggers : "(null)", constant);
                     rb_free_ability(&ab);
                     continue;
                 }
+                fprintf(stderr, "[E12] replacer host=%d ab=%d incoming=%d area=%d printed=%d\n",
+                        stage_id, ai, incoming, area_idx, printed);
                 /* modifiers.rs:409-412 — a waited HOST's rule does not apply. */
                 const char *orient = rb_mods_get_orientation((RbMods *)&g->mods, stage_id);
                 if (orient && !strcmp(orient, "wait")) { rb_free_ability(&ab); continue; }
@@ -1488,6 +1679,7 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
 void rb_clear_revealed_cards(GameState *g) {
     if (!g) return;
     g->n_revealed = 0;
+    memset(g->revealed_kind, 0, sizeof g->revealed_kind);
 }
 
 /* ══════════════════════ constant cost modifiers ══════════════════════
@@ -1584,6 +1776,32 @@ static const char *cost_group_name_first(const char *group_names, char *buf, siz
 }
 
 static int cost_per_unit_count(const GameState *g, int pl, const AbilityEffect *e) {
+    /* modifiers.rs:2694-2705 -- `per_unit_aggregate: "distinct_cost"` routes to
+       hearts.rs:61-87 distinct_cost_units: DISTINCT EFFECTIVE COSTS among the
+       under-member stack, not a card tally. The cost pass's zone table has no
+       host id, so the stack is flattened across the seat exactly as the
+       existing under_member arm below does. */
+    const char *agg = cost_extra(e, "per_unit_aggregate");
+    if (agg && !strcmp(agg, "distinct_cost")) {
+        int under[RB_STAGE_SIZE * 16];
+        int host[RB_STAGE_SIZE * 16];
+        int m = rb_stage_under_cards_with_hosts(&g->p[pl], under, host,
+                                                 RB_STAGE_SIZE * 16);
+        int seen[RB_STAGE_SIZE * 16];
+        int n_seen = 0;
+        for (int i = 0; i < m; i++) {
+            if (!rb_card_is_member(under[i])) continue;
+            Card c;
+            if (!rb_decode_card_by_index((uint32_t)under[i], &c)) continue;
+            int eff = c.cost + rb_mods_get_cost((RbMods *)&g->mods, under[i]);
+            rb_free_card(&c);
+            if (eff < 0) eff = 0;
+            int dup = 0;
+            for (int j = 0; j < n_seen; j++) if (seen[j] == eff) { dup = 1; break; }
+            if (!dup && n_seen < RB_STAGE_SIZE * 16) seen[n_seen++] = eff;
+        }
+        return n_seen;
+    }
     const char *per_unit_loc = cost_extra(e, "per_unit_location");
     const char *loc = cost_extra(e, "location");
     const char *count_zone = (per_unit_loc && *per_unit_loc) ? per_unit_loc
@@ -1632,6 +1850,72 @@ static int cost_is_constant_host(const GameState *g, int cid) {
     return 0;
 }
 
+/* Apply ONE constant-cost leaf (a `modify_cost`) printed on `cid`, owned by
+   seat `pl`. Extracted from the ability loop so a `modify_cost` nested in a
+   Sequential wrapper runs exactly the same rules as a flat one: Rust collects
+   the leaves first (modifiers.rs:2531-2555) and applies each at :2559-2780.
+   `wrapper` is the NEAREST enclosing Sequential; a leaf that carries no
+   per-unit clause of its own inherits that wrapper's (:2657-2664), never an
+   outer one. */
+static void cost_apply_leaf(GameState *g, int pl, int cid,
+                            const AbilityEffect *e, const AbilityEffect *wrapper,
+                            int16_t *expected_add, int16_t *expected_set)
+{
+    if (!e || !e->action || strcmp(e->action, "modify_cost")) return;
+    if (cost_is_ll_bp7_play_cost(e)) return;
+    /* Rust evaluates effect.condition only here — unlike recalculate_constants
+       it does NOT gate on activation_position (modifiers.rs:1187-1190). */
+    int cond_met = !e->has_condition || !e->condition ||
+                   rb_eval_condition_for_host_skip_phase(g, pl, cid, e->condition);
+    if (!cond_met) return;
+
+    int value = cost_extra_int(e, "value", 0);
+    const AbilityEffect *pu = NULL;
+    if (cost_extra_flag(e, "per_unit")) pu = e;
+    else if (wrapper && cost_extra_flag(wrapper, "per_unit")) pu = wrapper;
+    if (pu) {
+        int count = cost_per_unit_count(g, pl, pu);
+        if (cost_extra_flag(pu, "exclude_self") && count > 0) count--;
+        /* modifiers.rs:1569 `effect.per_unit_count_any().unwrap_or(1)`.
+         * `per_unit_count_any()` is `filter_u8_getter!` (card.rs:1800-1805) —
+         * a TYPED FIELD read, and vm.c:1040 fills only that field (never the
+         * extras), so this extra-only read was always 0 and every 「N枚につき」
+         * constant cost ran as 「1枚につき」. */
+        int per_unit_count = pu->per_unit_count > 0 ? pu->per_unit_count : 1;
+        const char *puc = cost_extra(pu, "per_unit_count");
+        if (pu->per_unit_count <= 0 && puc && *puc) per_unit_count = atoi(puc);
+        if (per_unit_count < 1) per_unit_count = 1;
+        value = (count / per_unit_count) * value;
+    }
+    const char *op = cost_extra(e, "operation");
+    if (!op || !*op) op = "add";
+    if (!strcmp(op, "add")) {
+        expected_add[cid] = saturate_modifier((int64_t)expected_add[cid] + value);
+    } else if (!strcmp(op, "subtract")) {
+        expected_add[cid] = saturate_modifier((int64_t)expected_add[cid] - value);
+    } else if (!strcmp(op, "set")) {
+        expected_set[cid] = saturate_modifier(value);
+    }
+}
+
+/* Walk a 常時 effect tree and hand every modify_cost leaf to cost_apply_leaf.
+   Rust's collect_constant_sequential_leaves (modifiers.rs:210-227) records the
+   nearest Sequential wrapper for each leaf; this carries the same wrapper down. */
+static void cost_scan_effect(GameState *g, int pl, int cid,
+                             const AbilityEffect *e, const AbilityEffect *wrapper,
+                             int16_t *expected_add, int16_t *expected_set)
+{
+    if (!e || !e->action) return;
+    if (!strcmp(e->action, "modify_cost")) {
+        cost_apply_leaf(g, pl, cid, e, wrapper, expected_add, expected_set);
+        return;
+    }
+    if (!strcmp(e->action, "sequential")) {
+        for (int i = 0; i < e->n_child; i++)
+            cost_scan_effect(g, pl, cid, e->child[i], e, expected_add, expected_set);
+    }
+}
+
 void rb_recalculate_constant_cost_modifiers(GameState *g) {
     if (!g) return;
 
@@ -1657,45 +1941,9 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
                 Ability ab;
                 memset(&ab, 0, sizeof(ab));
                 if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
-                const AbilityEffect *e = ab.effect;
-                int usable = e && e->action && !strcmp(e->action, "modify_cost") &&
-                             rb_ability_matches_trigger(&ab, "常時") &&
-                             !cost_is_ll_bp7_play_cost(e);
-                if (usable) {
-                    /* Rust evaluates effect.condition only here — unlike
-                       recalculate_constants it does NOT gate on
-                       activation_position (modifiers.rs:1187-1190). */
-                    int cond_met = !e->has_condition || !e->condition ||
-                                   rb_eval_condition_for_host(g, pl, cid, e->condition);
-                    if (cond_met) {
-                        int value = cost_extra_int(e, "value", 0);
-                        if (cost_extra_flag(e, "per_unit")) {
-                            int count = cost_per_unit_count(g, pl, e);
-                            if (cost_extra_flag(e, "exclude_self") && count > 0) count--;
-                            /* modifiers.rs:1569 `effect.per_unit_count_any().unwrap_or(1)`.
-                             * `per_unit_count_any()` is `filter_u8_getter!`
-                             * (card.rs:1800-1805) — a TYPED FIELD read, and
-                             * vm.c:1040 fills only that field (never the
-                             * extras), so this extra-only read was always 0 and
-                             * every 「N枚につき」 constant cost ran as
-                             * 「1枚につき」. */
-                            int per_unit_count = e->per_unit_count > 0 ? e->per_unit_count : 1;
-                            const char *puc = cost_extra(e, "per_unit_count");
-                            if (e->per_unit_count <= 0 && puc && *puc) per_unit_count = atoi(puc);
-                            if (per_unit_count < 1) per_unit_count = 1;
-                            value = (count / per_unit_count) * value;
-                        }
-                        const char *op = cost_extra(e, "operation");
-                        if (!op || !*op) op = "add";
-                        if (!strcmp(op, "add")) {
-                            expected_add[cid] = saturate_modifier((int64_t)expected_add[cid] + value);
-                        } else if (!strcmp(op, "subtract")) {
-                            expected_add[cid] = saturate_modifier((int64_t)expected_add[cid] - value);
-                        } else if (!strcmp(op, "set")) {
-                            expected_set[cid] = saturate_modifier(value);
-                        }
-                    }
-                }
+                if (rb_ability_matches_trigger(&ab, "常時"))
+                    cost_scan_effect(g, pl, cid, ab.effect, NULL,
+                                     expected_add, expected_set);
                 rb_free_ability(&ab);
             }
         }
@@ -2247,7 +2495,11 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
          * NO ability-invalidation check -- Rust has neither in E1. */
         int cond_met = 1;
         if (e->has_condition && e->condition)
-            cond_met = rb_eval_condition_for_host(g, pl, cid, e->condition);
+            cond_met = rb_eval_condition_for_host_skip_phase(g, pl, cid, e->condition);
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[SZ_ENTRY] cid=%d pl=%d ai=%d has_cond=%d cond=%p cond_met=%d action=%s\n",
+                    cid, pl, ent_ai[i], e->has_condition, (void *)e->condition, cond_met,
+                    e->action ? e->action : "-");
 
         /* :2276-2287 -- the non-stackable gate, AFTER the condition and BEFORE
          * the apply. :2276-2279's `if !cond_met { continue }` is folded into
@@ -2340,8 +2592,11 @@ void rb_evaluate_success_zone_constant_abilities(GameState *g) {
  * (rb_gsc_push_performance_snapshot, game_state_abilities.c). */
 void rb_restore_performance_need_heart_modifiers(GameState *g) {
     if (!g) return;
-    /* (cid, color) dedupe across ALL snapshots, Rust's `restored` HashSet. */
-    static uint8_t seen[RB_MAX_CARD_IDS][8];
+    /* (cid, color) dedupe across ALL snapshots, Rust's `restored` HashSet.
+       One BIT per color instead of one byte: the set only ever holds
+       (card id, color 0..7), so 8 bits fit exactly in a byte -- 4096 B instead
+       of 32 768 B, measured on the host. */
+    static uint8_t seen[RB_MAX_CARD_IDS];
     memset(seen, 0, sizeof(seen));
 
     for (int s = 0; s < g->n_snapshots; s++) {
@@ -2353,8 +2608,9 @@ void rb_restore_performance_need_heart_modifiers(GameState *g) {
             int color = snap->performance_need_heart_modifiers[i].color;
             if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
             if (color < 0 || color >= 8) continue;
-            if (seen[cid][color]) continue;
-            seen[cid][color] = 1;
+            uint8_t bit = (uint8_t)(1u << color);
+            if (seen[cid] & bit) continue;
+            seen[cid] |= bit;
             const RbModifierEntry *entry = &snap->performance_need_heart_modifiers[i].entry;
             RbModifierEntry *target = &g->mods.need_heart[cid][color];
             if (entry->set != 0 && target->set == 0) target->set = entry->set;

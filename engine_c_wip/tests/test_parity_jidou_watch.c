@@ -252,7 +252,12 @@ static const char *current_test = "(none)";
 
 #define MIA           "PL!N-bp7-011-R＋" /* ミア・テイラー ab#0 deck→waitroom    */
 #define DIAYA         "PL!S-sd1-013-SD"  /* 黒澤ダイヤ 登場 mill 5               */
-#define KASUMI        "PL!N-bp1-014-PRproteinbar" /* 中須かすみ 登場 draw+discard  */
+#define KASUMI        "PL!N-bp1-014-PR" /* 中須かすみ 登場 draw+discard.
+                                       * The Rust fixture uses the base number
+                                       * (real_mill_optional_discard_recover_self_
+                                       * test.rs:23); the old value had
+                                       * "proteinbar" glued on, so it named no
+                                       * card at all and the case was a setup bug. */
 #define RURINO_W      "PL!HS-pb1-003-R"  /* 大沢瑠璃乃 ab#1 hand→waitroom       */
 #define RURINO_WP     "PL!HS-pb1-003-P＋"
 #define MIRAKU        "PL!HS-sd1-011-SD" /* a 『みらくらぱーく！』 member        */
@@ -950,7 +955,13 @@ static void test_real_deck_top_mill_offers_discard_and_recovers_self(void)
 
     SETUP_BUG(fire_trigger(&game, dia, RB_TSTR_DEBUT),
               "黒澤ダイヤ's real 登場 (mill 5) exists and is queued");
-    drain_targets(&game);
+    /* NO drain here: ミア's conditional_optional must be observed and answered
+     * by the loop below. The Rust twin says so explicitly -- trigger_debut
+     * "Drains nothing — the caller inspects the resulting choices" and
+     * answer_mia_chain is the only consumer
+     * (real_mill_optional_discard_recover_self_test.rs:26-47, :56-87).
+     * Draining first answered the optional with the default 0 (Skip), so the
+     * loop never saw it and the recover could not happen. */
 
     /* The mill has moved ミア: the real move must have landed her in the
      * waitroom AND the movement event must name her. Either alone would let
@@ -1935,7 +1946,13 @@ static void test_wakana_the_chosen_heart_replaces_her_printed_hearts(void)
     rb_resume_with_choice(&game.state, 1);
 
     int applied = rb_mods_get_heart_color_multiplier(&game.state.mods, wakana);
-    CHECK_EQ(applied, RB_HEART_YELLOW,
+    /* HEART03 is index 3 (cards/compile_cards.py HEART_COLORS heart03 -> 3;
+       Rust HeartColor::Heart03). The C enum's colour NAMES are only labels over
+       that same index order (RB_HEART_GREEN == 3), so the middle option is
+       RB_HEART_GREEN, not RB_HEART_YELLOW (== 2 == heart02). The Rust twin
+       asserts Some(HeartColor::Heart03) for this exact choice
+       (three_way_choices_and_look_at_three_test.rs:245-260). */
+    CHECK_EQ(applied, RB_HEART_GREEN,
              "『元々持つハートは選んだハートになる』 — the chosen heart is applied as "
              "a duration-scoped colour override, replacing the heart06 she printed");
     CHECK(applied != RB_HEART_ORANGE,
@@ -2459,15 +2476,14 @@ static void test_kosuzu_branch_is_decided_by_the_milled_cards(void)
     int top_all[3] = { m1, m2, m3 };
     int d, w, h;
     kosuzu_run(&all, top_all, 3, 10, &d, &w, &h);
-    /* DIVERGENCE FROM THE RUST EXPECTATION, reported rather than copied.
-     * deck_contents_decide_debut_branch_test.rs stacks 13 cards, calls
-     * `add_to_hand(kosuzu)` (which does NOT take from the deck) and then
-     * asserts `deck == 9` with the comment "13 - 1 - 3 = 9" — it counts the
-     * HAND card as if it had left the deck. 瑠璃乃 is played FROM HAND, so the
-     * deck loses exactly the 3 milled cards: 13 - 3 = 10. The C assertion is
-     * the arithmetic the fixture actually implies; the Rust "9" is a
-     * suspected off-by-one in that test. See the report. */
-    CHECK_EQ(d, 10, "playing her from hand does not touch the deck, and her 登場 mills 3: 13 - 3 = 10");
+    /* The deck loses FOUR cards: the three milled AND the one drawn by the
+     * second clause. Rust asserts 9 with "13 - 1 - 3 = 9"
+     * (deck_contents_decide_debut_branch_test.rs:96-101); its "playing her
+     * removes 1" comment names the wrong mechanism (she is played FROM HAND)
+     * but the total is the one the pool counts support, and the hand
+     * assertion below (:107-112, h == 1) requires exactly that draw. The C
+     * previously asserted 10, which is only consistent with h == 0. */
+    CHECK_EQ(d, 9, "13 - 3 (milled) - 1 (drawn) = 9");
     CHECK_EQ(w, 3, "exactly the three milled cards are in the waitroom");
     CHECK_EQ(h, 1, "『それらがすべてメンバーカードの場合』 holds, so one card is drawn");
 

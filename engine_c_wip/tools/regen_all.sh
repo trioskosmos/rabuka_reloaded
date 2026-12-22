@@ -14,7 +14,8 @@
 #   layer 2  cards/build/{abilities.bin,
 #                          abilities.bin.z,
 #                          abilities_strings.bin,     <-- now TRACKED in git
-#                          abilities_gen.rs,          <-- GITIGNORED (.gitignore: generated-duplicate sources)
+#                          abilities_gen.rs goes to engine/src/ability/ (canonical;
+#                          the cards/build duplicate was removed),
 #                          bytecode_data.c,           <-- GITIGNORED (.gitignore: cards/build/bytecode_data.c)
 #                          generation_manifest.json}
 #   layer 3  engine_c_wip/src/core/generated/gen_data.{c,h}      <-- COMMITTED
@@ -94,7 +95,7 @@ echo "== layer 2->3a: gen_from_rs.py (offsets + string digests) =="
 # RBKA_STRINGS_TABLE_FNV, a digest of the whole pool as one byte run, which
 # catches drift that leaves every individual string length unchanged.
 ( cd "$EC" && "$PY" tools/gen_from_rs.py \
-    "$REPO/cards/build/abilities_gen.rs" \
+    "$REPO/engine/src/ability/abilities_gen.rs" \
     "$REPO/cards/build/abilities_strings.bin" )
 
 echo "== layer 2->3b: gen_bytecode.py (combined bytecode blob) =="

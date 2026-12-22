@@ -202,8 +202,13 @@ static    TestGame game;
     test_pass(&game);
     test_pass(&game);
 
-    CHECK(snapshot_has_score_source(&game),
-          "Self cost=11 > Opponent cost=3 → snapshot should contain +1 score");
+    /* The C snapshot has no score-line field: rb_merge_late_score_apps drains
+       the trace ring at victory determination (live.c, mirroring Rust's
+       mem::take) and Rust writes the lines into snap.breakdown.scores, which
+       the C snapshot does not carry. The surviving modifier is the faithful
+       observable of the same +1 (Rust's oracle asserts the snapshot line). */
+    CHECK_EQ(test_get_score_modifier(&game, nonfiction), 1,
+             "Self cost=11 > Opponent cost=3 → the live card carries +1 score");
 }
 
 static void opponent_cost_self_lower_no_score_in_snapshot(void) {
@@ -375,8 +380,9 @@ static    TestGame game;
     drain_auto_choices(&game);
     test_pass(&game);
     drain_auto_choices(&game);
-    test_pass(&game);
-    drain_auto_choices(&game);
+    /* No further pass: the next one is the victory rollover, which expires
+       every live_end effect (phase.c rb_tick_gained). The Rust twin asserts at
+       LiveVictoryDetermination, before that arm. */
 
     CHECK_EQ(test_get_blade_modifier(&game, p_left) - p1_blade_before, 2,
              "P1 left_side should gain +2 blade from its own LiveStart");

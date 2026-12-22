@@ -494,7 +494,12 @@ static    TestGame tg;
     reset_board(&tg);
     fill_zone(&tg.state.p[0].deck, filler, 10);
     fill_zone(&tg.state.p[1].deck, filler, 10);
-    tg.state.active = 1;  /* ability master is player2 */
+    /* The ability master is the CURRENT ENTRY's owner (abilities.rs:2900-
+       2904), falling back to activating_card's owner -- it is deliberately NOT
+       the turn player (game_state_abilities.c:1501-1530). Setting `active`
+       never made p2 the master; push a p2 entry instead. */
+    { extern void rb_queue_push_constant_context(GameState *g, const char *player_id);
+      rb_queue_push_constant_context(&tg.state, "p2"); }
     AbilityEffect e;
     make_draw_until_effect(&e, 3, "self", "hand", 1);
 

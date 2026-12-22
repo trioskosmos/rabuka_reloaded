@@ -52,6 +52,9 @@ void rb_move_execute_move_cards_both(GameState *g, int actor, AbilityEffect *e);
  * is reached from choice.c's own SelectTarget dispatcher and needs no decl here. */
 extern int rb_order_prompt_begin(GameState *g, int actor, const int *cards, int n,
                                   int reverse_pool);
+/* core/game_state/abilities/mod.rs:763 purge_revealed_snapshot, defined in
+ * src/core/modifiers.c. */
+extern void rb_purge_revealed_snapshot(GameState *g, int card_id);
 
 static int move_port_remove_any(GameState *g, int pl, int cid) {
     RbPlayer *P = &g->p[pl];
@@ -199,6 +202,10 @@ static int cmf_zone_is_order_eligible_source(const char *source,
 
 int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect *e,
                                    const int *taken, int n_taken) {
+    if (getenv("RB_MOVE_DEBUG") && e)
+        fprintf(stderr, "[ORDER_PROMPT] n_taken=%d dest=%s src=%s po=%s\n", n_taken,
+                e->destination ? e->destination : "-", e->source ? e->source : "-",
+                cmf_extra(e, "placement_order") ? cmf_extra(e, "placement_order") : "-");
     if (!g || !e || !taken) return 0;
     if (n_taken <= 1) return 0;              /* `taken.len() > 1` */
     if (!cmf_zone_is_deck_dest(e->destination)) return 0;
@@ -207,8 +214,26 @@ int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect
     const char *po = cmf_extra(e, "placement_order");
     if (!po || strcmp(po, "any_order") != 0) return 0;
     /* `order_pool.reverse()` for a Hand source (Rust mod.rs:1906-1908). */
-    return rb_order_prompt_begin(g, actor, taken, n_taken,
-                                 !strcmp(source, "hand") ? 1 : 0);
+    if (rb_order_prompt_begin(g, actor, taken, n_taken,
+                             !strcmp(source, "hand") ? 1 : 0)) {
+        /* Rust removes the taken cards from the source BEFORE this prompt:
+           execute_move_cards takes them, then maybe_prompt_deck_order returns
+           Ok(()) and the placement loop never runs (mod.rs:2272 vs :2284).
+           The C raised the prompt before its removal loop, so the ordered
+           cards were put on the deck but stayed in the waitroom (measured
+           gin_ko / bp4_004). RELAY sources only: they are a selection, not a
+           take, so nothing has removed them yet. A hand/discard take is
+           already consumed by its own path -- removing those too emptied the
+           hand in parity_realcard_walkthrough D2 (2 -> 0). */
+        int relay = !strcmp(source, "selected_cards") ||
+                    !strcmp(source, "those_cards") ||
+                    !strcmp(source, "recently_moved") ||
+                    !strcmp(source, "preceding_moved");
+        if (relay)
+            for (int i = 0; i < n_taken; i++) move_port_remove_any(g, actor, taken[i]);
+        return 1;
+    }
+    return 0;
 }
 
 void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e) {
@@ -239,11 +264,33 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
        saturating it to RB_MAX_ZONE here silently turned every `all: true` take
        into an unsatisfiable "take everything" request. */
     int raw_count = e->count;
+    /* A SELF-COST move moves the activating card itself -- exactly one card.
+       An absent count decodes as -1, which the resolver reads as "all", so
+       PL!-bp8-005-P's optional self→deck-bottom move took the whole waitroom
+       (itself AND the live it was about to recover). Rust reads count 0 and a
+       separate is_all flag (move/mod.rs:508-514, :528-531), and self_cost is
+       passed as its own bit (:688), never as "all". */
+    if (raw_count < 0 && extra_true(e, "self_cost") &&
+        !extra_true(e, "all") && !extra_true(e, "multiple_targets"))
+        raw_count = 1;
+    /* move/mod.rs:508-514 -- Rust's count is `effect.count` if present, ELSE
+       `resolve_dynamic_count`, else 0. The C decodes an absent count as -1
+       (which elsewhere encodes `all`), so the dynamic resolver may only replace
+       it when the effect really carries a DynamicCount: a plain all-move must
+       keep its negative count. MEASURED without this: 優木せつ菜 PL!N-PR-032-PR
+       「控え室が8枚未満なら その差の枚数を…」 milled nothing (parity_sequential
+       A1: got 5 expected 8). */
+    if (raw_count < 0 && rb_effect_has_dynamic_count(e))
+        raw_count = rb_effect_count(g, actor, g->activating_card, e, g->last_draw_count);
     int place_count = raw_count < 0 ? RB_MAX_ZONE : raw_count;
 
-    /* Rust move_cards.rs:1861-1865 — a multi-target move to the deck is owned by
-       the dedicated both-targets path. */
-    if (e->target && !strcmp(e->target, "deck") && extra_true(e, "multiple_targets")) {
+    /* Rust move_cards.rs:769-781 -- Both-players moves ("both", or legacy
+       multiple-target "deck") go through the dedicated both path (opponent
+       first, then self). The C only carried the LEGACY term, so a
+       target:"both" move to any other destination silently ran for the actor
+       seat alone (parity_per_card2 a3: P2 drew but never discarded). */
+    if ((e->target && !strcmp(e->target, "both")) ||
+        (e->target && !strcmp(e->target, "deck") && extra_true(e, "multiple_targets"))) {
         rb_move_execute_move_cards_both(g, actor, e);
         return;
     }
@@ -251,6 +298,15 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     int pl = actor;
     if (e->target && !strcmp(e->target, "opponent")) pl = actor ^ 1;
     if (pl < 0 || pl > 1) pl = actor;
+    /* move/mod.rs:534 `let mut vacated_stage_area = gs.last_vacated_stage_area;`
+       -- Rust CAPTURES the value at the top of execute_move_cards and keeps it
+       in a LOCAL for the whole move, then clears the global at :649. The C
+       reset lives in rb_move_resolve_cards_from_source (called below), so the
+       pre-reset value has to be saved here or a baton-touch vacated area is
+       lost before the placement reads it (full_round B1/B7: the deploy from
+       the waitroom prompted for a position although Rust places it straight
+       back into the other baton-passed area). */
+    int vacated_at_entry = g->baton_last_vacated_area[pl];
 
     /* Rust move_cards.rs:1976-1982 — 「メンバーのいないエリアに」 is a no-op when the
        target already has no empty slot; the move must not even take a card. */
@@ -265,6 +321,9 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
 
     int ids[RB_MAX_ZONE];
     int n = rb_move_resolve_cards_from_source(g, actor, e, raw_count, ids, RB_MAX_ZONE);
+    fprintf(stderr, "[MCARD] actor=%d pl=%d source='%s' dest='%s' raw=%d n=%d first=%d target='%s' pending=%d\n",
+            actor, pl, source, destination, raw_count, n, n > 0 ? ids[0] : -1,
+            e->target ? e->target : "-", rb_has_pending_choice(g));
     if (rb_has_pending_choice(g)) return;
 
     /* Rust move_cards.rs:2005-2009 and 2015-2024 — an optional move that found
@@ -272,13 +331,21 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
        placement it also marks the move incomplete so the trailing
        「そうしたとき」 consequence is skipped. */
     if (n <= 0) {
+        /* Inline-path fallback latch: a following conditional_on_optional
+           branches on whether this optional step happened (0 = no, 1 = yes on
+           the entry). With no entry, store it on the queue (2 = declined). */
+        if (e->is_optional) g->queue.last_optional_cost_result = 2;
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
             if (e->is_optional) g->queue.entries[g->queue.cur].optional_cost_result = 0;
-            if (g->queue.entries[g->queue.cur].optional_moves_all_moved >= 0)
-                g->queue.entries[g->queue.cur].optional_moves_all_moved = 0;
+            /* Armed-and-incomplete = 2 (Some(false)); an unarmed entry stays
+               0 (None). See draw.c's encoding note. */
+            if (g->queue.entries[g->queue.cur].optional_moves_all_moved >= 1)
+                g->queue.entries[g->queue.cur].optional_moves_all_moved = 2;
         }
         return;
     }
+    /* The optional step did happen. Same fallback, paid side. */
+    if (e->is_optional) g->queue.last_optional_cost_result = 1;
 
     /* Rust `execute_move_cards` calls maybe_prompt_deck_order HERE — after the
      * optional / all-or-nothing `taken.is_empty()` guards above and BEFORE the
@@ -311,9 +378,38 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     int allow_occupied = extra_true(e, "allow_occupied_stage");
     int under_self = extra_true(e, "under_self");
     int deck_pos = cmf_effect_deck_pos(e);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[DECK_POS] pos=%d dest='%s' src='%s'\n",
+                deck_pos, destination ? destination : "-", source ? source : "-");
     /* Rust move_cards.rs:1892/1960 — the vacated area is read once, before the
        per-card placement loop, and is the same value for every card. */
     int vacated = g->baton_last_vacated_area[pl];
+    if (vacated < 0) vacated = vacated_at_entry;   /* move/mod.rs:534 local */
+    /* move/mod.rs:581-603 -- baton_arrival_area. A baton-DISPLACED member that
+       moves from the waitroom to under_member with self_target lands under the
+       member that arrived by that baton touch, so the arriving card's stage
+       area is the vacated/destination area. Without it the under-member host
+       prompt opened over the whole stage and the answer placed the displaced
+       member under whichever member sat at the picked index
+       (parity_jidou test_baton_displaced_self_placed_under_specific_arriver_slot:
+       kanon went under the LEFT member instead of the centre arriver). */
+    int baton_self_tgt = extra_true(e, "self_target") ||
+                         (e->self_target_field[0] &&
+                          !strcmp(e->self_target_field, "true"));
+    if (vacated < 0 && !strcmp(destination, "under_member") &&
+        !strcmp(source, "discard") && baton_self_tgt && e->condition) {
+        int baton_cond = 0;
+        for (uint32_t ci = 0; ci < e->condition->n_fields; ci++)
+            if (!strcmp(e->condition->fields[ci].key, "baton_touch_trigger") &&
+                e->condition->fields[ci].v.tag == RB_TAG_TRUE) baton_cond = 1;
+        if (baton_cond) {
+            int arriving = g->baton_touch_arriving_card_id;
+            for (int s = 0; arriving >= 0 && s < RB_STAGE_SIZE; s++)
+                if (g->p[pl].stage[s] == arriving) { vacated = s; break; }
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[BATON_UNDER] arriving=%d vacated=%d\n", arriving, vacated);
+        }
+    }
 
     /* Rust move_cards.rs:1762-1784 — a `stage` destination with no free slot and
        no allow_occupied_stage sends the whole take to the waitroom (still counted
@@ -335,12 +431,27 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     int nm = 0;
     for (int i = 0; i < n; i++) {
         int cid = ids[i];
-        if (source_is_relay) move_port_remove_any(g, pl, cid);
+        /* revealed_cards is DRAINED by its resolver (rb_move_resolve_from_
+           revealed_cards removes every taken id before returning them), and
+           move_port_remove_any does not even scan that zone. Calling it here
+           therefore removes a copy from the DESTINATION we just wrote: with
+           four copies of one filler id in the revealed pool, each iteration
+           removed the previous discard entry and re-placed it, so four moved
+           cards netted ONE in the waitroom (parity_per_card
+           e_kibiriver_no_kasumi_in_revealed: [MCARD] n=4, discard.n=1). */
+        if (source_is_relay && strcmp(source, "revealed_cards") != 0)
+            move_port_remove_any(g, pl, cid);
         if (rb_move_maybe_prompt_success_replacement(g, pl, cid, destination, e->target)) return;
         int placed = 0;
         if (!strcmp(destination, "same_area")) {
             placed = move_port_same_area(g, pl, cid, vacated);
-        } else if (!strcmp(destination, "deck") && deck_pos >= 0 && !is_max) {
+        } else if (cmf_zone_is_deck_dest(destination) && deck_pos >= 0 && !is_max) {
+            /* Rust move/mod.rs:418-428 tests `ZoneId::from_str(destination) ==
+               Some(ZoneId::Deck)`, and from_str maps deck_top/deck_bottom to
+               Deck as well. The C compared the raw string to "deck", so
+               PL!S-bp7-010-N's 「上から4番目」 (destination deck_top, position
+               4) skipped this arm and prepended the card to the TOP instead of
+               inserting at index 3. */
             /* Rust move_cards.rs:1795-1805 — an explicit `position` inserts the
                card at that deck index instead of going through the stage-choice
                placement path. */
@@ -353,10 +464,27 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
                 placed = 1;
             }
         } else if (!strcmp(destination, "deck_top_or_bottom")) {
+            fprintf(stderr, "[MOVE_TB] i=%d n=%d cid=%d source='%s' dest='%s' optional=%d target='%s' raw_count=%d\n",
+                    i, n, cid, source ? source : "-", destination,
+                    e->is_optional ? 1 : 0, e->target ? e->target : "-", raw_count);
             rb_move_prompt_deck_top_or_bottom(g, actor, cid, e->target, source, e->is_optional);
             g->queue.resume_eff = e;
             g->queue.resume_actor = actor;
             return;
+        } else if (!strcmp(destination, "energy_zone") &&
+                   !strcmp(source, "under_member")) {
+            /* The under_member resolver ALREADY moved these energy cards into
+               the energy zone (in WAIT state) and returned them:
+               drain_under_cards_to_energy_zone_limit appends to the energy bag,
+               transport.rs:12-66, and the resumed branch returns them,
+               source.rs:1837-1852. Placing them again here would append a
+               SECOND copy of each physical card. Rust's Burn!! expects ONE per
+               moved card: 8 + 2 == 10 and active_count still 8
+               (live_success_under_member_count_score_test.rs:150-170). Skip the
+               re-append and keep the drain's wait orientation
+               (rb_mods_clear_card below would drop it). */
+            moved[nm++] = cid;
+            continue;
         } else {
             int r = rb_move_place_card_with_stage_choice(g, actor, -1, e->target,
                 cid, destination, vacated, is_max, place_count, state, deck_pos, source,
@@ -370,11 +498,26 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
             continue;
         }
         rb_mods_clear_card(&g->mods, cid);
+        /* Rust's move_cards (utility.rs:244) calls purge_revealed_snapshot
+         * after every physical transfer: once this card has been re-homed,
+         * any revealed_cards visibility entry for it is stale and a later
+         * source="revealed_cards" effect would copy it a second time. The
+         * source="revealed_cards" move is itself draining that pool, so no
+         * purge is needed there (and purging mid-batch would drop later
+         * aliased ids). Measured: seed 1353449473 decks=1/1 first=0 step=577,
+         * card 3086 in p2.hand and p2.discard[3]. */
+        if (strcmp(source, "revealed_cards") != 0)
+            rb_purge_revealed_snapshot(g, cid);
         moved[nm++] = cid;
     }
     if (nm > 0)
         rb_move_finalize_card_movement(g, actor, moved, nm, destination, source,
                                        state, e->target);
+    if (nm > 0)
+        /* Movement-triggered 自動 watchers over this batch (ren ab#1).
+           finalize recorded recently_moved above; arm the scan now. The
+           scan existed with zero engine callers before this hook. */
+        rb_trigger_auto_abilities_for_movement(g, actor);
     /* Rust move_cards.rs:2316-2321 — the debut side effects are fired by
        finalize_card_movement itself, and only for Zone::Stage. Firing them here
        as well double-counted every 「登場」 for a `stage` destination. */
@@ -395,10 +538,21 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
             is_all |= !strcmp(e->extra_v[i], "true") || !strcmp(e->extra_v[i], "1");
     for (int i = 0; i < n; i++)
         if (rb_move_looked_at_matches(g, cards[i], e)) matching[nm++] = cards[i];
+    fprintf(stderr, "[LOOKED_MOVE] pool=%d match=%d count=%d all=%d dest='%s' ct='%s' first=%d\n",
+            n, nm, count, is_all, e->destination ? e->destination : "-",
+            e->card_type_field[0] ? e->card_type_field : "-",
+            n > 0 ? cards[0] : -1);
     int take = is_all ? nm : (count < nm ? count : nm);
     if (take > max) take = max;
     if (take <= 0) return 0;
     if (e->is_optional) {
+        /* Rust's execute_effect always runs attached to a queue entry
+           (queue.rs:311-409), so the prompt has one to host it and to carry
+           choice_player_id. The C can reach this park with n_entries == 0
+           (measured parity_queue_resume test_skip_chain_does_not_grow_the_queue:
+           the drained entry reads back NULL). */
+        extern int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
+        rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
         rb_move_prompt_card_selection(g, actor, "looked_at", take, 1, e);
         const char *dest = e->destination ? e->destination : "discard";
         char desc[128];

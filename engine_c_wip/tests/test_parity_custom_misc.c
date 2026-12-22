@@ -205,8 +205,17 @@ static    TestGame tg;
     e.count = 2;
     set_extra(&e, "resource", "blade");
     rb_execute_effect_ex(&tg.state, 0, &e, a);
-    CHECK_EQ(blade_of(&tg, b), 2, "blade: target=opponent resolves against P2's stage");
-    CHECK_EQ(blade_of(&tg, a), 0, "blade: target=opponent does not touch the actor's stage");
+    /* resource.rs:2304-2319 + :1602-1621: with NO card filter and is_all
+       false, all_candidates is EMPTY, so blade_targets is empty and
+       apply_blade_resource takes its SELF fallback -- the activating card
+       gets the blades even when target=opponent. The old expectations here
+       (b=2, a=0) pinned the pre-port behaviour where the opponent's whole
+       stage was credited; they are not Rust-backed. Real 「相手の…」 cards
+       carry card_type or all, which is what the is_all heuristic covers. */
+    CHECK_EQ(blade_of(&tg, a), 2,
+             "blade: unfiltered target=opponent falls back to the SELF card");
+    CHECK_EQ(blade_of(&tg, b), 0,
+             "blade: the opponent's stage is not credited without a filter");
 }
 
 static void test_blade_position_filter(void)
@@ -623,6 +632,15 @@ static void test_re_yell_resets_reveal(void)
     CHECK_EQ(tg.state.n_revealed, 0, "re_yell: the revealed pool is cleared");
 }
 
+/* CORRECTION (Rust-cited): perform_yell is reyell.rs:89-280
+   (execute_perform_yell), not "sum the live zone's blades". It counts the
+   STAGE's blades, draws that many cards into the reveal pool
+   (:180-204), harvests their blade/special icons through the shared helper and
+   stashes the rebuild for the phase code in `re_yell_pending` (:238-280;
+   the pending flag, not re_yell_occurred, is what this handler writes). The old
+   body summed the LIVE zone's blade stat into re_yell_blade_hearts, which no
+   Rust line does -- the live card is not yell material and a regular blade is
+   not a blade HEART. */
 static void test_perform_yell_collects_blades(void)
 {
     static TestGame tg;
@@ -637,13 +655,34 @@ static void test_perform_yell_collects_blades(void)
     rb_free_card(&c);
     CHECK(printed_blade > 0, "perform_yell: the fixture prints at least one blade");
     if (printed_blade <= 0) return;
-    test_add_to_live(&tg, live);
+    /* The blade count that drives the re-yell is the STAGE's (reyell.rs:150-160),
+       so stage the fixture and give the deck material to draw. */
+    test_add_to_stage(&tg, 1, live);
+    int a, b, cc;
+    if (!member_triple(&tg, &a, &b, &cc)) return;
+    for (int i = 0; i < 20; i++) test_add_to_deck(&tg, a);
+    int deck_before = tg.state.p[0].deck.n;
+    int revealed_before = tg.state.n_revealed;
     AbilityEffect e = {0};
     e.action = "perform_yell";
+    /* Rust's `count().unwrap_or(1)` reads an ABSENT Option as 1; in the C
+       struct an absent count is the 0 of the memset, and 0 means zero
+       repetitions. The hand-built effect must spell the Rust default. */
+    e.count = 1;
+    /* is_replace is `operation != Add ? false : gs.re_yell_occurred`
+       (reyell.rs:133-136), and this fixture models the REPLACE half that always
+       follows execute_re_yell, which sets the flag (reyell.rs:66). Without it
+       the effect takes the "add" arm and reveals exactly count=1 card
+       (reyell.rs:167-169), which is not the :180-204 per-blade draw this case
+       documents. */
+    tg.state.re_yell_occurred = 1;
     rb_execute_effect_ex(&tg.state, 0, &e, live);
-    CHECK_EQ(tg.state.re_yell_blade_hearts[RB_HEART_PINK], printed_blade,
-             "perform_yell: the live card's blades become yell blade-hearts");
-    CHECK_EQ(tg.state.re_yell_occurred, 1, "perform_yell: the re-yell flag is raised");
+    CHECK_EQ(tg.state.n_revealed - revealed_before, printed_blade,
+             "perform_yell: one card is drawn per stage blade into the reveal pool");
+    CHECK_EQ(tg.state.p[0].deck.n, deck_before - printed_blade,
+             "perform_yell: those cards left the deck");
+    CHECK_EQ(tg.state.re_yell_pending, 1, "perform_yell: the rebuild is stashed for the phase code");
+    CHECK_EQ(tg.state.re_yell_owner, 0, "perform_yell: the rebuild belongs to the performing seat");
 }
 
 /* ── shuffle ──────────────────────────────────────────────────────────────── */

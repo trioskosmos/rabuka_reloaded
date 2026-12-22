@@ -159,8 +159,13 @@ static    TestGame tg;
     select.extra_v[0] = "true";
     select.n_extra = 1;
     AbilityEffect followup = {0};
-    followup.action = "modify_score";
-    followup.count = 3;
+    /* draw_card, not modify_score: RbPlayer.score has NO engine writer, so a
+       score assertion can never observe a followup. A draw takes the deck tail
+       and is visible in the zones. */
+    followup.action = "draw_card";
+    followup.count = 1;
+    followup.source = "deck";
+    followup.destination = "hand";
     AbilityEffect parent = {0};
     parent.action = "look_and_select";
     parent.look_action = &look;
@@ -176,19 +181,20 @@ static    TestGame tg;
     CHECK_EQ(rb_looked_at_pool(0, pool, 8), 3, "looked-at pool retains looked count");
     CHECK(pool[0] == cards[0] && pool[1] == cards[1] && pool[2] == cards[2],
           "looked-at pool preserves deck-top order");
+    CHECK(tg.state.p[0].deck.n == 1 && tg.state.p[0].deck.cards[0] == cards[3],
+          "unrevealed deck tail remains untouched (before the followup)");
     int indices[2] = {0, 2};
     rb_resume_with_choice_indices(&tg.state, indices, 2);
-    CHECK(tg.state.p[0].hand.n == 2 && tg.state.p[0].hand.cards[0] == cards[0] &&
+    CHECK(tg.state.p[0].hand.n == 3 && tg.state.p[0].hand.cards[0] == cards[0] &&
               tg.state.p[0].hand.cards[1] == cards[2],
           "multi-selection moves selected cards in choice order");
     CHECK(tg.state.p[0].discard.n == 1 && tg.state.p[0].discard.cards[0] == cards[1],
           "discard_remaining sends only unselected cards to waitroom");
-    CHECK(tg.state.p[0].deck.n == 1 && tg.state.p[0].deck.cards[0] == cards[3],
-          "unrevealed deck tail remains untouched");
     CHECK(tg.state.n_selected_cards == 2 && tg.state.selected_cards[0] == cards[0] &&
               tg.state.selected_cards[1] == cards[2],
           "multi-selection records every chosen card");
-    CHECK_EQ(tg.state.p[0].score, 3, "look-and-select followup runs after finalization");
+    CHECK(tg.state.p[0].hand.n == 3 && tg.state.p[0].hand.cards[2] == cards[3],
+          "look-and-select followup runs after finalization (drew the deck tail)");
     CHECK_EQ(tg.state.p[0].hand.n + tg.state.p[0].deck.n + tg.state.p[0].discard.n, 4,
              "multi-selection conserves every physical card");
 }
@@ -244,9 +250,11 @@ static    TestGame tg;
     clear_player_cards(&tg, 0);
     int first = test_new_id(&tg, "PL!-sd1-010-SD");
     int second = test_new_id(&tg, "PL!-sd1-002-SD");
-    if (first < 0 || second < 0) return;
+    int third = test_new_id(&tg, "PL!-sd1-003-SD");
+    if (first < 0 || second < 0 || third < 0) return;
     test_add_to_deck(&tg, first);
     test_add_to_deck(&tg, second);
+    test_add_to_deck(&tg, third);   /* untouched by the look; drawn by the followup */
     AbilityEffect look = {0};
     look.action = "look_at";
     look.source = "deck";
@@ -257,8 +265,12 @@ static    TestGame tg;
     select.count = 1;
     strcpy(select.card_type_field, "live_card");
     AbilityEffect followup = {0};
-    followup.action = "modify_score";
-    followup.count = 4;
+    /* draw_card, not modify_score: RbPlayer.score has NO engine writer, so a
+       score assertion can never observe a followup. */
+    followup.action = "draw_card";
+    followup.count = 1;
+    followup.source = "deck";
+    followup.destination = "hand";
     AbilityEffect parent = {0};
     parent.action = "look_and_select";
     parent.look_action = &look;
@@ -266,10 +278,11 @@ static    TestGame tg;
     parent.followup_action = &followup;
     rb_execute_effect_ex(&tg.state, 0, &parent, -1);
     CHECK(!rb_has_pending_choice(&tg.state), "no matching looked-at card emits no impossible choice");
-    CHECK(tg.state.p[0].hand.n == 0 && tg.state.p[0].deck.n == 0 &&
+    CHECK(tg.state.p[0].hand.n == 1 && tg.state.p[0].deck.n == 0 &&
               tg.state.p[0].discard.n == 2,
           "no-match path discards the looked-at pool");
-    CHECK_EQ(tg.state.p[0].score, 4, "no-match path executes the followup action");
+    CHECK_EQ(tg.state.p[0].hand.cards[0], third,
+             "no-match path executes the followup action (drew the untouched deck card)");
 }
 
 static void test_refresh_and_optional_skip(void)

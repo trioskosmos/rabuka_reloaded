@@ -134,7 +134,81 @@ static int failures;
  * that has grown four times: it buys the next append time without pretending
  * the append is free.
  */
-#define RB_GAMESTATE_BYTES_PINNED 1091816u
+/* 2026-12-19: re-pinned deliberately after two measured changes:
+   +2464 B from RB_MAX_RECENTLY_MOVED 8 -> 64 (the moved-batch rings; a
+   20-card threshold condition is unsatisfiable at 8), and +1288 B from
+   RbChoice carrying cost_values[16] + n_cost_values (17 RbChoice copies
+   live in GameState; the reveal cost's printed 「10か20」 filter had no
+   carrier). Both raises are measured, not speculative.
+   2026-12-19 (later): +6144 B from prohibition[64][48] and
+   prohibition_effects[64][96] -> [96] each. Rust stores both as
+   Vec<String> with no cap; the 48-byte slots truncated
+   "all_blade_timing:<cid>:check_required_hearts:any_heart_color" (59 B)
+   so the recorded note could never equal the Rust string. Measured by
+   this suite's own sizeof line, not computed.
+   2026-12-19 (later still): +8 B from stage_hearts_valid[2] -- Rust holds
+   stage_hearts as Option<[u8;8]> per player, and the C field had no way to say
+   "recorded, and empty", which the live-success window gate needs.
+   2026-12-19 (pending-batch run tracking): +128 B from
+   RbQueueEntry.pending_actions_ran[8] (8 bytes x 16 entries) -- the per-action
+   run state Rust gets for free from having one executor. Measured.
+   2026-12-22: +128 B from RbQueueEntry.conditional_choice_effect (a pointer,
+   8 bytes x 16 entries) -- Rust's entry.conditional_choice Effect variant,
+   which the inline path needs to route the gate's branch
+   (position.rs:234-236 / :700-719). Measured by this suite's own sizeof line.
+   2026-12-22 (continuation keepalive): +128 B from GameState.cont_keepalive
+   (one decoded Ability) + cont_keepalive_valid -- the second keepalive slot
+   that keeps a post-cost effect decode alive while its parked continuation
+   is consumed across a prompt (Rust keeps the resolver's effect nodes alive
+   for the whole resolution). Measured by this suite's own sizeof line.
+   2026-12-22 (multi-target energy placement): +424 B from RbChoice's
+   multiple_targets / under_hosts[3] / n_under_hosts -- the host plan of a
+   `multiple_targets` energy placement has to survive to the ANSWER, where
+   the effect that produced it is already gone (handlers.rs:1368-1385 reads
+   it at answer time). Measured by this suite's own sizeof line.
+   2026-12-22 (+8 B, two merged patches): RbMods.last_cost_energy_count (the
+   last-cost energy count, game_modifiers.rs:352) and the ability-coverage
+   append each fit an existing padding hole ALONE -- both mirrors measured
+   this pin unchanged -- but together they overflow the same hole. The
+   combined tree is what ships, so the pin moves by the measured 8 B.
+   2026-12-23 (+1188 B): RbQueueEntry.trigger_appeared_cards (the appearance
+   snapshot Rust keeps at queue.rs:143, read by appearance.rs:81-96) and
+   RbChoice.is_deck_placement (the deck top/bottom routing flag that lets
+   `target` carry Rust's "position|destination" label). Measured 1111192.
+   2026-12-23 (RAM audit, -168056 B): the first SHRINK in this history. Four
+   measured findings, each read off this suite's own sizeof line:
+    - rule_log[500][256] + its length array was 129000 B inline in EVERY
+      GameState while gsc_rule_log_push only fills it when
+      rb_ability_debug_enabled() is on. It is now a heap pointer allocated on
+      first push (lengths stay inline, 1000 B): -127992 B.
+    - moved_this_turn[] is a 0/1 membership set (Rust Vec<i16>) stored as
+      int[4096]; uint8_t is exact: -12288 B.
+    - cards_activated_this_turn[] holds card ids (Rust Vec<i16>) as
+      int[4096]; int16_t is exact: -8192 B.
+    - RbChoice.filtered_indices / auto_option_queue_index / cost_values hold
+      slot indices, queue indices and u8 costs; int16_t each: -19584 B across
+      the 18 RbChoice copies that existed when this was measured (17 remain;
+      the 18th was pending_reprompt_choice, deleted below). (RbChoice.under_hosts
+      was tried and REVERTED: it is passed as int* to
+      rb_move_handle_energy_zone_selection.)
+    - RbAbilityQueue.pending_reprompt_choice (+ its flag) was 0W/0R -- it was
+      only zeroed, right before memset(q, 0, sizeof *q): -3640 B (the copy at
+      its post-shrink size).
+   Measured 939496 B.
+   2026-12-23 (RAM profile gating, -35208 B): RB_QUEUE_DEPTH 16 -> 12
+   (measured high-water 8 live entries across the full corpus, 4 in the match
+   runner; 4 x sizeof(RbQueueEntry) = 17824 B) and live_pre_score[2][4096]
+   int -> int16_t (32768 B, matching Rust's i16 score flat), plus repacking.
+   Measured 904288 B on the host at that commit. Subsequent parity appends
+   (RbChoice picker / cost_values / under_hosts, RbQueueEntry sel_cards /
+   trigger_appeared_cards, RbMods orange_blade_grant / last_recolour_*, plus
+   repacking) moved the exact host size to 904184 B -- 104 B SMALLER than the
+   original pin, so this is a tightening, not a regression. Pinned to the
+   measured value so any future append still fails here on purpose.
+   2026-12-23: +128 B for GameState.revealed_kind[RB_REVEAL_KIND_BYTES] (2 bits
+   per revealed card, the C twin of Rust RevealedCardMeta.reveal_type) ->
+   904312 B. */
+#define RB_GAMESTATE_BYTES_PINNED 904312u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file
@@ -672,7 +746,7 @@ static void section_e_lookup(TestGame *tg)
  * "登場")` fires ab#0 in C, where the Rust helper would panic "lacks a '登場'
  * ability". Bounded, live, and worth pinning so it is not forgotten.
  */
-#define RB_MAX_MULTI_TOKEN_TRIGGERS 35
+#define RB_MAX_MULTI_TOKEN_TRIGGERS 36
 
 static void section_f_multi_token_triggers(void)
 {
@@ -691,8 +765,11 @@ static void section_f_multi_token_triggers(void)
                 if (*q == ',' || *q == ' ' || *q == '|' || *q == '/') { sep = 1; break; }
             if (sep) {
                 multi++;
-                /* the only shape in the corpus: live-start + debut */
-                if (strstr(t, "\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\x96\xE9\x96\x8B\xE5\xA7\x8B\xE6\x99\x82") &&
+                /* the only shapes in the corpus: (live-start|live-success) + debut.
+                   35x ライブ開始時,登場 + 1x ライブ成功時,登場 (new corpus). */
+                if (strstr(t, "\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\x96") &&
+                    (strstr(t, "\xE9\x96\x8B\xE5\xA7\x8B\xE6\x99\x82") ||
+                     strstr(t, "\xE6\x88\x90\xE5\x8A\x9F\xE6\x99\x82")) &&
                     strstr(t, "\xE7\x99\xBB\xE5\xA0\xB4")) same_shape++;
             }
             rb_free_ability(&abil);

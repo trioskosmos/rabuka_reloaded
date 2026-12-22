@@ -346,11 +346,18 @@ static void d4_position_front(Fixtures *f) {
     c.fields[5] = (CondField){"position", cstr((char *)"front")};
     c.n_fields = 6;
     g->state.p[0].stage[0] = f->member_cost7;
-    g->state.p[1].stage[0] = f->member_cost7;
+    /* Rule 4.5.7 (core/zones.rs:224-232): the front of LEFT is the opponent's
+       RIGHT (slot 2). The old fixture put the opponent card in slot 0 -- the
+       SAME slot -- so it pinned the non-mirrored mapping this C used to have.
+       comparison.rs:635-665 reads front_area().to_index(). */
+    g->state.p[1].stage[0] = f->member_cost7;   /* same slot: NOT the front */
     g->state.activating_card = f->member_cost7;
+    CHECK_EQ(rb_eval_condition(&g->state, 0, &c), 0,
+             "D4 front: the member's OWN slot is not its front (Rule 4.5.7)");
+    g->state.p[1].stage[2] = f->member_cost7;
     CHECK_EQ(rb_eval_condition(&g->state, 0, &c), 1,
              "D4 front: equal costs satisfy 「正面のコストが this 以上」 (comparison.rs:406-433)");
-    g->state.p[1].stage[0] = f->member_cost20;
+    g->state.p[1].stage[2] = f->member_cost20;
     CHECK_EQ(rb_eval_condition(&g->state, 0, &c), 1,
              "D4 front: a dearer opponent front card satisfies the >= comparison");
     Condition gt = c;
@@ -360,7 +367,7 @@ static void d4_position_front(Fixtures *f) {
              "D4 front: the >= shape is unaffected by the operator spelling");
     CHECK_EQ(rb_eval_condition(&g->state, 0, &gt), 1,
              "D4 front: a strictly dearer opponent front card satisfies '>'");
-    g->state.p[1].stage[0] = f->member_cost9;
+    g->state.p[1].stage[2] = f->member_cost9;
     g->state.activating_card = f->member_cost20;
     CHECK_EQ(rb_eval_condition(&g->state, 0, &gt), 0,
              "D4 front: a cheaper opponent front card fails '>' (comparison.rs:432)");

@@ -12,7 +12,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-
 /* ── forward decls ── */
 void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *e);
 void rb_effect_reveal_until_target(GameState *g, int actor, AbilityEffect *e);
@@ -312,6 +311,13 @@ static void apply_heart_to_card(GameState *g, int card_id,
                                 const char *ability_text){
     grant_heart_distribution(g, ability_text, card_id, colors, counts, n,
                              is_negative);
+    if (getenv("RB_YELL_DEBUG")) {
+        fprintf(stderr, "[HEART_POST] cid=%d dur=%d h6=%d h3=%d n=%d colors=",
+                card_id, dur, rb_mods_get_heart(&g->mods, card_id, 6),
+                rb_mods_get_heart(&g->mods, card_id, 3), n);
+        for (int i = 0; i < n; i++) fprintf(stderr, "%d:%d ", colors[i], counts[i]);
+        fprintf(stderr, "\n");
+    }
     if(dur == RB_TEMP_PERM || card_id < 0) return;
     int heart[8]; memset(heart,0,sizeof heart);
     for(int i=0;i<n;i++){
@@ -391,6 +397,26 @@ static int is_selected_card(const GameState *g, int cid){
     return 0;
 }
 
+/* query.rs:73-91: with `distinct` set, excluding a card also excludes every
+   candidate that shares its NAME (「名前の異なる」), not just its id. Keyed on
+   the same normalized name the Rust exclude_names set uses. */
+static int misc_name_is_selected(const GameState *g, int cid){
+    char nm[128];
+    Card c;
+    if (!rb_decode_card_by_index((uint32_t)cid, &c)) return 0;
+    rb_card_normalize_name(c.name ? c.name : "", nm, sizeof nm);
+    rb_free_card(&c);
+    for (int i = 0; i < g->n_selected_cards; i++) {
+        char other[128];
+        Card o;
+        if (!rb_decode_card_by_index((uint32_t)g->selected_cards[i], &o)) continue;
+        rb_card_normalize_name(o.name ? o.name : "", other, sizeof other);
+        rb_free_card(&o);
+        if (!strcmp(nm, other)) return 1;
+    }
+    return 0;
+}
+
 #define RB_MISC_MAX_TARGETS (RB_STAGE_SIZE + RB_MAX_RECENTLY_MOVED)
 
 /* util::matching_ids_filtered over the target's stage. */
@@ -405,13 +431,67 @@ static int collect_stage_candidates(const GameState *g, int who,
     const char *pos    = eff_extra(e,"position");
     const char *timing = eff_extra(e,"timing_condition");
     int pos_idx = pos ? rb_stage_position_index(pos) : -1;
+    /* same_name (target.rs:54-74 same_name_targets): keep only stage members
+       whose NAME matches a card moved as cost. No moved card -> empty. */
+    int same_name = extra_true(e, "same_name");
+    const char *ref_names[RB_MAX_RECENTLY_MOVED]; int n_ref = 0;
+    if (same_name) {
+        const int *moved_src = g->recently_moved;
+        int n_moved_src = g->n_recently_moved;
+        if (n_moved_src <= 0 && g->mods.n_last_cost_moved_card_ids > 0) {
+            moved_src = g->mods.last_cost_moved_card_ids;
+            n_moved_src = g->mods.n_last_cost_moved_card_ids;
+        }
+        for (int i = 0; i < n_moved_src && n_ref < RB_MAX_RECENTLY_MOVED; i++) {
+            Card rc;
+            if (rb_decode_card_by_index((uint32_t)moved_src[i], &rc)) {
+                const char *nm = rc.name_idx ? rb_card_string(rc.name_idx) : NULL;
+                if (nm && *nm) ref_names[n_ref++] = nm;
+                rb_free_card(&rc);
+            }
+        }
+    }
+    if (same_name)
+        fprintf(stderr, "[SAME_NAME] n_ref=%d rec_moved=%d last_cost_moved=%d\n",
+                n_ref, g->n_recently_moved, g->mods.n_last_cost_moved_card_ids);
+    /* same_name steps run back-to-back (blade then heart over the same
+       candidates); the blade step's picked target lands in selected_cards,
+       and excluding it here would empty the heart step's candidate set
+       (Rust filters heart candidates by same_name independently,
+       resource.rs:2033). */
+    if (same_name) exclude_selected = 0;
     int n=0;
+    /* modifiers.rs:1814-1833 requires_under_card: keep only members that have
+       a MEMBER card underneath. There is no C field for it -- the decoder keeps
+       the wire key as a generic extra -- so it is read here, on the same slot
+       loop. */
+    const char *req_under = eff_extra(e, "requires_under_card");
+    int need_under = req_under && (!strcmp(req_under, "true") || !strcmp(req_under, "1"));
+    const char *cp_prop = eff_extra(e, "card_property");
+    const char *neg_prop = eff_extra(e, "negation");
+    int negate_prop = neg_prop && !strcmp(neg_prop, "true");
     for(int q=0;q<RB_STAGE_SIZE && n<max;q++){
         int cid=P->stage[q];
         if(cid==RB_EMPTY_SLOT) continue;
         if(exclude_self_id>=0 && cid==exclude_self_id) continue;
+        if(need_under){
+            int has=0;
+            for(int k=0;k<P->under_cards[q].n;k++)
+                if(rb_card_is_member(P->under_cards[q].cards[k])){ has=1; break; }
+            if(!has) continue;
+        }
         if(pos_idx>=0 && pos_idx!=q) continue;
         if(ctype && !rb_card_matches_type(cid,ctype)) continue;
+        if(same_name){
+            Card cc; int hit = 0;
+            if (rb_decode_card_by_index((uint32_t)cid, &cc)) {
+                const char *nm = cc.name_idx ? rb_card_string(cc.name_idx) : NULL;
+                if (nm) for (int r = 0; r < n_ref; r++)
+                    if (!strcmp(nm, ref_names[r])) { hit = 1; break; }
+                rb_free_card(&cc);
+            }
+            if (!hit) continue;
+        }
         /* target.rs:243 `let mut prelim_filter = effect.filter_subset();` ->
            util.rs:2022 matching_ids_filtered -> CardFilter::matches ->
            check_group (util.rs:1484-1499), which accepts `group` (the first
@@ -435,6 +515,61 @@ static int collect_stage_candidates(const GameState *g, int who,
            (util.c is not this change's to edit), keeping the whole-CSV compare
            preserves the rejection these suites pin. */
         if(group && !rb_card_matches_group_str(cid,group)) continue;
+        /* target.rs:243 prelim_filter = effect.filter_subset() -> CardFilter::
+           matches applies cost_limit / cost_limit_operator. Without it a
+           「コスト10以上の『蓮ノ空』のメンバー」 prompt offered every group
+           member (parity_blades_live_start cl1_010: a cost-5 member selected). */
+        {
+            int cl_limit = -1;
+            const char *cl_op = NULL;
+            for (int i = 0; i < e->n_extra; i++) {
+                if (!e->extra_k[i]) continue;
+                if (!strcmp(e->extra_k[i], "cost_limit")) cl_limit = atoi(e->extra_v[i]);
+                if (!strcmp(e->extra_k[i], "cost_limit_operator")) cl_op = e->extra_v[i];
+            }
+            if (cl_limit >= 0 && !rb_card_matches_cost_limit(cid, cl_limit, cl_op)) continue;
+        }
+        /* CardFilter::matches also applies the NEGATED filters (util/filter.rs):
+           exclude_group_names / exclude_characters drop a candidate that
+           matches the named set. Without this the you 4a gain
+           (「『Aqours』以外のメンバー1人に…」) treated the Aqours members as
+           eligible targets. */
+        {
+            const char *excl_group = eff_extra(e,"exclude_group_names");
+            if(excl_group && *excl_group && rb_card_matches_group_str(cid,excl_group)) continue;
+            const char *excl_chars = eff_extra(e,"exclude_characters");
+            if(excl_chars && *excl_chars){
+                const char *names[1]={excl_chars};
+                if(rb_card_matches_characters(cid,names,1)) continue;
+            }
+        }
+        if(cp_prop && *cp_prop){
+            Card c;
+            const Card *card = rb_decode_card_by_index((uint32_t)cid,&c) ? &c : NULL;
+            int passes = rb_check_card_property(cp_prop, negate_prop, card);
+            if(card) rb_free_card(&c);
+            if(!passes) continue;
+        }
+        /* target.rs:354-363 -> util::filter_current_blade (filter.rs:810-832):
+           the CURRENT blade (printed + modifiers) must satisfy blade_limit.
+           This collector never applied it, so a 「ブレード3以下のメンバー」 gain
+           landed on a 3-blade and a 2-blade member alike (parity_hearts_live_
+           start Fire Bird). */
+        {
+            int bl_limit = -1;
+            const char *bl_op = NULL;
+            for (int i = 0; i < e->n_extra; i++) {
+                if (!e->extra_k[i]) continue;
+                if (!strcmp(e->extra_k[i], "blade_limit")) bl_limit = atoi(e->extra_v[i]);
+                if (!strcmp(e->extra_k[i], "blade_limit_operator")) bl_op = e->extra_v[i];
+            }
+            if (bl_limit >= 0) {
+                Card bc; int blade = 0;
+                if (rb_decode_card_by_index((uint32_t)cid, &bc)) { blade = bc.blade; rb_free_card(&bc); }
+                blade += rb_mods_get_blade((RbMods *)&g->mods, cid);
+                if (!rb_compare_counts(bl_op, blade, bl_limit)) continue;
+            }
+        }
         if(chars){
             const char *names[1]={chars};
             if(!rb_card_matches_characters(cid,names,1)) continue;
@@ -446,7 +581,12 @@ static int collect_stage_candidates(const GameState *g, int who,
                 if(cid>=RB_MAX_CARD_IDS || !g->moved_this_turn[cid]) continue;
             }
         }
-        if(exclude_selected && is_selected_card(g,cid)) continue;
+        if(exclude_selected){
+            if(is_selected_card(g,cid)) continue;
+            /* vm.c:1187-1195: distinct="card_name" sets distinct_flag; the
+               saved step must drop same-NAMED cards too (M3/M4). */
+            if(e->distinct_flag && misc_name_is_selected(g,cid)) continue;
+        }
         out[n++]=cid;
     }
     return n;
@@ -460,19 +600,144 @@ static int calculate_gain_multiplier(const GameState *g, int who,
     if(!per_unit) return base_count;
     const char *loc  = eff_extra(e,"location");
     const char *zone = loc ? loc : per_unit_type;
+    /* per_unit.rs:621-637 PerUnitOverride::PreviousMovedCards -- the cards the
+       preceding action moved are the unit pool, NOT a zone tally. With a
+       recipient POSITION named, `card_type` describes the recipient and is
+       cleared for the count (the group stays). Without this override
+       PL!S-cl1-013-CL counted its host's under-cards, PL!S-cl1-010-CL counted
+       the host's under-cards, and both granted nothing. */
+    if(eff_extra(e,"per_unit_source") &&
+       !strcmp(eff_extra(e,"per_unit_source"),"previous_moved_cards")){
+        RbCardFilter pf;
+        rb_effect_filter_subset(e, &pf);
+        if(eff_extra(e,"position")) pf.card_type[0] = 0;
+        int n = rb_count_matching_filter(&pf, g->resolution_moved, g->n_resolution_moved);
+        int puc = e->per_unit_count > 0 ? e->per_unit_count : extra_int(e,"per_unit_count",1);
+        if(puc <= 0) puc = 1;
+        int units = n / puc;
+        int cap = e->repeat_limit > 0 ? e->repeat_limit : extra_int(e,"repeat_limit",0);
+        if(cap > 0 && units > cap) units = cap;
+        int base = extra_int(e,"resource_icon_count", e->count>0 ? e->count : 1);
+        if(base < 0) base = 1;
+        if(getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[GAIN_PREVMOVED] moved=%d matched=%d units=%d base=%d\n",
+                    g->n_resolution_moved, n, units, base);
+        return units * base;
+    }
+    /* per_unit.rs:845-858 `per_unit_zone`: "card" and "hand" are the HAND zone
+       (a 「手札2枚につき」 per-unit clause decodes per_unit_type="card"). The C
+       passed "card" straight to rb_count_in_zone, which knows no such bag, so
+       the multiplier was always 0 (parity_blades_live_start hand-pair cases). */
+    if(zone && (!strcmp(zone,"card") || !strcmp(zone,"hand"))) zone = "hand";
     int matching=0;
+    int helper_units = -1;   /* >= 0: matching already went through the divisor */
     if(zone && !strcmp(zone,"つ")) matching = g->p[who].energy_active;
+    else if(zone && strcmp(zone,"under_member") && strcmp(zone,"discard") &&
+            strcmp(zone,"waitroom") && strcmp(zone,"waitroom_card") &&
+            strcmp(zone,"energy_deck")){
+        /* The generic zone tally is rust resolve_per_unit_count with the FULL
+           CardFilter (util.rs:2592-2656 + count_filtered :2753-2773), already
+           ported as rb_constant_per_unit_units (hearts.rs:52-114). The old raw
+           rb_count_in_zone ignored every filter term, so a per-unit clause with
+           cost_limit / card_type / group counted unrelated cards
+           (parity_blades_live_start cl1_010 cost threshold, triple discard).
+           The helper applies per_unit_count and the `max` cap itself, hence
+           helper_units below skips the divisor. */
+        helper_units = rb_constant_per_unit_units(e, g, who, s_activating_card);
+    }
     else if(zone) matching = rb_count_in_zone(g, who, zone);
+    /* under_member is not a plain zone count. per_unit.rs:906-963:
+       under_member_cards(player, host) scopes to the HOST's under-cards, then
+       count_filtered applies the effect's CardFilter (card_type / group /
+       card_property) and apply_distinct_filter dedupes by name. The old
+       rb_count_in_zone path counted every under-card raw, so 桜坂しずく's
+       「名前の異なるメンバーカード1枚につき」 counted duplicates (got 3
+       expected 2) and ignored the member_card filter. */
+    if(zone && !strcmp(zone,"under_member")){
+        /* per_unit.rs:912-925 scopes to the HOST's under-cards when the caller
+           knows which member's ability this is. s_activating_card is that host
+           on the misc execution path (misc.c:2835); g->activating_card is the
+           queue-path fallback. Reading only the latter left both Sayaka /
+           Shizuku instances counting all six under-cards (got 6 expected 3). */
+        int host = s_activating_card;
+        if(host < 0) host = g->activating_card;
+        int pool[RB_MAX_ZONE]; int np = 0;
+        if(host >= 0){
+            for(int sl=0; sl<RB_STAGE_SIZE; sl++)
+                if(g->p[who].stage[sl]==host){
+                    for(int k=0;k<g->p[who].under_cards[sl].n && np<RB_MAX_ZONE;k++)
+                        pool[np++]=g->p[who].under_cards[sl].cards[k];
+                    break;
+                }
+        } else {
+            for(int sl=0; sl<RB_STAGE_SIZE; sl++)
+                for(int k=0;k<g->p[who].under_cards[sl].n && np<RB_MAX_ZONE;k++)
+                    pool[np++]=g->p[who].under_cards[sl].cards[k];
+        }
+        const char *uct = e->card_type_field[0] ? e->card_type_field : NULL;
+        const char *ugr = eff_extra(e,"group_names");
+        const char *ucp = eff_extra(e,"card_property");
+        const char *uneg = eff_extra(e,"negation");
+        int kept[RB_MAX_ZONE]; int nk = 0;
+        for(int i=0;i<np;i++){
+            int cid = pool[i];
+            if(uct && *uct && !card_matches_card_type_filter(cid, uct)) continue;
+            if(ugr && !misc_group_name_any(cid, ugr)) continue;
+            if(ucp && *ucp){
+                Card c;
+                const Card *card = rb_decode_card_by_index((uint32_t)cid,&c) ? &c : NULL;
+                int passes = rb_check_card_property(ucp, uneg && !strcmp(uneg,"true"), card);
+                if(card) rb_free_card(&c);
+                if(!passes) continue;
+            }
+            kept[nk++] = cid;
+        }
+        const char *ds = eff_extra(e,"distinct");
+        RbDistinctType dt = RB_DISTINCT_NONE;
+        if(ds){
+            if(!strcmp(ds,"card_name")) dt = RB_DISTINCT_CARDNAME;
+            else if(!strcmp(ds,"true")) dt = RB_DISTINCT_TRUE;
+            else if(!strcmp(ds,"distinct")) dt = RB_DISTINCT_DISTINCT;
+        }
+        fprintf(stderr, "[UNDER_MEMBER_COUNT] host=%d pool=%d kept=%d distinct=%s\n",
+                host, np, nk, ds ? ds : "-");
+        if(dt == RB_DISTINCT_CARDNAME){
+            /* query.rs:184-185: for DistinctType::CardName the per-unit count
+               is the JOINT-AWARE unit count (Q278/Q279), not a plain name
+               dedupe -- a joint card adds a unit only when it introduces a
+               name no single card already has. */
+            matching = rb_count_distinct_member_name_units(kept, nk);
+        } else if(rb_distinct_should_dedupe(dt)){
+            int deduped[RB_MAX_ZONE];
+            nk = rb_apply_distinct_filter(kept, nk, dt, deduped, RB_MAX_ZONE);
+            matching = nk;
+        } else {
+            matching = nk;
+        }
+    }
     if(per_unit_type &&
        (!strcmp(per_unit_type,"discard") || !strcmp(per_unit_type,"waitroom") ||
         !strcmp(per_unit_type,"waitroom_card"))){
-        matching = g->n_recently_moved > 0 ? g->n_recently_moved : g->mods.last_cost_discard_count;
+        if(g->n_recently_moved > 0){
+            /* Rust resolve_per_unit_matching_count applies the effect's WHOLE
+               CardFilter (group_names + card_type + card_property + negation)
+               to the moved set (per_unit.rs:960-962 count_filtered); the C
+               copied only group/type, so a `card_property: has_blade_heart`
+               negation counted every replaced member (full_round A1/A2).
+               rb_effect_filter_subset is CardFilter::from_effect and
+               rb_count_matching_filter is its matcher. */
+            RbCardFilter pf;
+            rb_effect_filter_subset(e, &pf);
+            matching = rb_count_matching_filter(&pf, g->recently_moved, g->n_recently_moved);
+        } else {
+            matching = g->mods.last_cost_discard_count;
+        }
     } else if(per_unit_type && !strcmp(per_unit_type,"energy_deck")){
         matching = g->n_recently_moved;
     }
     int per_unit_count = e->per_unit_count > 0 ? e->per_unit_count : extra_int(e,"per_unit_count",1);
     if(per_unit_count <= 0) per_unit_count = 1;
-    int units = matching / per_unit_count;
+    int units = (helper_units >= 0) ? helper_units : matching / per_unit_count;
     int is_max = extra_true(e,"max");
     if(is_max && e->count>0 && units > e->count) units = e->count;
     int cap = e->repeat_limit > 0 ? e->repeat_limit : extra_int(e,"repeat_limit",0);
@@ -482,6 +747,11 @@ static int calculate_gain_multiplier(const GameState *g, int who,
     if(per_unit_base < 0) per_unit_base = 1;
     return units * per_unit_base;
 }
+
+/* Rust's entry.conditional_choice (Option<ConditionalChoice>) home (rules.c).
+   Declared before resolve_gain_resource_targets, which reads it. */
+extern const char *rb_rules_get_conditional_choice(GameState *g);
+extern void rb_rules_set_conditional_choice(GameState *g, const char *value);
 
 /* Target sets for gain_resource. */
 typedef struct {
@@ -493,6 +763,29 @@ typedef struct {
     int  final_count;
 } GainTargets;
 
+/* Local Condition field readers (condition.c's find_val/get_bool/get_cond are
+   static to that TU; rabuka.h exports only rb_cond_get_str). */
+static int misc_cond_bool(const Condition *c, const char *key, int def) {
+    if (!c) return def;
+    for (uint32_t i = 0; i < c->n_fields; i++) {
+        if (!c->fields[i].key || strcmp(c->fields[i].key, key)) continue;
+        const CondValue *v = &c->fields[i].v;
+        if (v->tag == RB_TAG_TRUE)  return 1;
+        if (v->tag == RB_TAG_FALSE) return 0;
+        if (v->tag == RB_TAG_STR && v->s) return !strcmp(v->s, "true");
+        return def;
+    }
+    return def;
+}
+static const Condition *misc_cond_obj(const Condition *c, const char *key) {
+    if (!c) return NULL;
+    for (uint32_t i = 0; i < c->n_fields; i++)
+        if (c->fields[i].key && !strcmp(c->fields[i].key, key) &&
+            c->fields[i].v.tag == RB_TAG_OBJVAR)
+            return c->fields[i].v.cond;
+    return NULL;
+}
+
 /* Resolve which stage members receive the resource. */
 static void resolve_gain_resource_targets(GameState *g, int who,
         const AbilityEffect *e, int kind, int count,
@@ -502,6 +795,43 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     memset(out,0,sizeof *out);
     out->heart_color = -1;
     out->final_count = calculate_gain_multiplier(g,who,e,per_unit,count,per_unit_type);
+    /* resource.rs:1660-1699 resolve_special_targets: a BATON-TOUCH condition
+       resolves its recipient set from the baton event, not from a stage
+       filter. `baton_touch_trigger` -> every member that arrived by baton
+       this turn; a movement:baton_touch condition on the REPLACED member
+       (location discard/waitroom) -> the arriving member only
+       (「そのバトンタッチで登場したメンバー」). The C had no such arm, so a
+       member_card filter collected the whole stage and the printed count
+       spread the blades over bystanders too (PL!-PR-025-PR: +2 on a
+       bystander). Blade only: the heart color resolution below must still
+       run for a heart grant. */
+    if (kind == RB_RES_BLADE && e->condition) {
+        const char *mv = rb_cond_get_str(e->condition, "movement");
+        if (mv && !strcmp(mv, "baton_touch")) {
+            int only[RB_MISC_MAX_TARGETS]; int n_only = 0;
+            if (misc_cond_bool(e->condition, "baton_touch_trigger", 0)) {
+                for (int i = 0; i < g->n_baton_touch_arriving_card_ids &&
+                                n_only < RB_MISC_MAX_TARGETS; i++)
+                    only[n_only++] = g->baton_touch_arriving_card_ids[i];
+            } else {
+                const char *loc = rb_cond_get_str(e->condition, "location");
+                if (!loc) {
+                    const Condition *te = misc_cond_obj(e->condition, "trigger_event");
+                    loc = rb_cond_get_str(te, "location");
+                }
+                int self_replaced = loc && (!strcmp(loc, "discard") ||
+                                            !strcmp(loc, "waitroom"));
+                if (self_replaced && g->baton_touch_arriving_card_id >= 0)
+                    only[n_only++] = g->baton_touch_arriving_card_id;
+            }
+            if (n_only > 0) {
+                for (int i = 0; i < n_only; i++) out->blade[out->n_blade++] = only[i];
+                return;
+            }
+        }
+    }
+    if (per_unit || extra_true(e, "same_name"))
+        fprintf(stderr, "[GAIN_TGT] kind=%d final=%d per_unit=%d same_name=%d\n", kind, out->final_count, per_unit, extra_true(e,"same_name"));
 
     int tc       = extra_int(e,"target_count",-1);
     int distinct = e->distinct_flag || extra_true(e,"distinct");
@@ -509,10 +839,49 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     int from_sel = extra_true(e,"target_from_selection");
     int multi    = extra_true(e,"multiple_targets");
     int nsel     = g->n_selected_cards;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[GAIN_SEL] kind=%d tc=%d distinct=%d from_sel=%d multi=%d nsel=%d act=%d host=%d\n",
+                kind, tc, distinct, from_sel, multi, nsel, activating, g->activating_card);
+
+    /* resource.rs:1731-1758 selection_targets_still_valid -- a raw selection is
+       a valid RECIPIENT set only while each selected card still sits in a
+       grantable zone (stage / live / success) or was never moved. The replay
+       selected a card out of the revealed pool and put it into HAND, which is
+       not grantable, so a bare blade step must NOT hand the blade to it -- Rust
+       falls through to the self fallback and grants the activating member
+       (parity_cost_and_effect O2: maki's ブレード×3 went to the recovered card). */
+    int sel_valid = (nsel > 0);
+    for (int i = 0; i < nsel && sel_valid; i++) {
+        int cid = g->selected_cards[i];
+        int still = 0;
+        for (int q = 0; q < RB_STAGE_SIZE; q++)
+            if (g->p[who].stage[q] == cid) { still = 1; break; }
+        if (!still) for (int q = 0; q < g->p[who].live.n; q++)
+            if (g->p[who].live.cards[q] == cid) { still = 1; break; }
+        if (!still) for (int q = 0; q < g->p[who].success.n; q++)
+            if (g->p[who].success.cards[q] == cid) { still = 1; break; }
+        if (still) continue;
+        int moved = 0;
+        for (int q = 0; q < g->n_recently_moved; q++)
+            if (g->recently_moved[q] == cid) { moved = 1; break; }
+        if (moved) sel_valid = 0;
+    }
 
     int cand[RB_MISC_MAX_TARGETS];
-    int nc = collect_stage_candidates(g,who,e,exclude_self_id,
-                                      has_sel && nsel>0, cand, RB_MISC_MAX_TARGETS);
+    /* resource.rs:2304-2319 -- all_candidates is collected ONLY when the effect
+       carries a blade filter (card_type / group / characters) or is_all;
+       otherwise it is EMPTY (Rust's `else { SmallVec::new() }`), which is what
+       lets the SELF fallback below be reachable at all. */
+    const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
+    const char *group = eff_extra(e,"group_names");
+    const char *chars = eff_extra(e,"characters");
+    int has_blade_filter = (ctype && *ctype) || (group && *group) || (chars && *chars) ||
+                           extra_true(e,"filter_targets_by_heart_colors");
+    int nc = 0;
+    if (has_blade_filter || is_all)
+        nc = collect_stage_candidates(g,who,e,exclude_self_id,
+                                      (has_sel && nsel>0) && !extra_true(e,"same_name"),
+                                      cand, RB_MISC_MAX_TARGETS);
 
     /* blade targets */
     if(from_sel){
@@ -525,11 +894,38 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         else
             for(int i=0;i<nc && out->n_blade<tc;i++)
                 out->blade[out->n_blade++]=cand[i];
-    } else if(nsel>0 && !distinct){
+    } else if(nsel>0 && !distinct && sel_valid){
         for(int i=0;i<nsel && out->n_blade<RB_MISC_MAX_TARGETS;i++)
             out->blade[out->n_blade++]=g->selected_cards[i];
+    } else if(nc==0 && tc<0 && !is_all && exclude_self_id<0){
+        /* resource.rs:1602-1621 -- blade_targets EMPTY, no target_count and not
+           exclude_self: the SELF fallback, i.e. this member only. Deliberately
+           NOT gated on the filter being absent: Rust reaches this arm whenever
+           the candidate list came out empty, including a filter that matched
+           nothing. The self id follows the same two-carrier convention as the
+           under_member block below: s_activating_card on the misc execution
+           path, g->activating_card on the queue path. */
+        int self_id = activating >= 0 ? activating : g->activating_card;
+        /* During queue resolution activating_card IS the current entry's card
+           (rb_process_current_ability publishes it), so the entry is the last
+           faithful carrier when both fields are unset -- measured on
+           parity_rules_conditions A3_rainbow, where the live-window grant saw
+           activating=-1 and activating_card unset. */
+        if(self_id < 0 && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+            self_id = g->queue.entries[g->queue.cur].card_id;
+        if(self_id>=0) out->blade[out->n_blade++]=self_id;
     } else {
-        for(int i=0;i<nc && out->n_blade<RB_MISC_MAX_TARGETS;i++)
+        /* resource.rs:1627-1636 -- the final else: `let targets = if is_all {
+           blade_targets.iter().copied().collect() } else {
+           blade_targets.iter().take(final_count as usize)... }`. The C had NO
+           clamp, so a per-unit grant with several filter-matched candidates
+           applied its full value to EVERY candidate (parity_blade_under EXTRA:
+           activating=3006 spread +1 to both しずく instances, lim=2 with
+           final=1). */
+        int lim = is_all ? RB_MISC_MAX_TARGETS : out->final_count;
+        if (lim < 0) lim = 0;
+        if (lim > RB_MISC_MAX_TARGETS) lim = RB_MISC_MAX_TARGETS;
+        for(int i=0;i<nc && out->n_blade<lim;i++)
             out->blade[out->n_blade++]=cand[i];
     }
 
@@ -550,7 +946,17 @@ static void resolve_gain_resource_targets(GameState *g, int who,
        default (misc.rs:927 parses HEART_ALL_KEY = "heart00" = index 0). */
     {
         const char *hc = eff_extra(e,"heart_color");
-        if(hc){
+        /* Rust resolve_single_fixed_heart (resource.rs:787-845) checks the
+           answered colour FIRST (entry.conditional_choice), then heart_color,
+           then heart_colors.first(). The C kept the answer in
+           queue.selected_heart_color but never preferred it, so a 3-colour
+           choice was always overridden by the list's first entry. The answer
+           is recorded through RbRulesState's conditional_choice latch
+           (rb_rules_set_conditional_choice), the C home for that field. */
+        const char *answered = rb_rules_get_conditional_choice(g);
+        if(answered && *answered){
+            out->heart_color = (int)rb_parse_heart_color(answered);
+        } else if(hc){
             out->heart_color = (int)rb_parse_heart_color(hc);
         } else {
             int first[8];
@@ -561,27 +967,67 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         }
     }
 
-    /* heart targets */
-    const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
-    const char *group = eff_extra(e,"group_names");
-    const char *chars = eff_extra(e,"characters");
+    if (extra_true(e, "same_name"))
+        fprintf(stderr, "[GAIN_TGT2] kind=%d nc=%d n_blade=%d nsel=%d has_sel=%d blade0=%d\n",
+                kind, nc, out->n_blade, nsel, has_sel, out->n_blade > 0 ? out->blade[0] : -1);
+    /* heart targets -- ctype/group/chars are declared above the blade block
+       (they decide all_candidates there too, resource.rs:2304-2319). */
     if(kind==RB_RES_HEART && per_unit && per_unit_type &&
        !strcmp(per_unit_type,"energy_deck") &&
        g->mods.n_last_under_move_host_ids > 0){
         for(int i=0;i<g->mods.n_last_under_move_host_ids && out->n_heart<RB_MISC_MAX_TARGETS;i++)
             out->heart[out->n_heart++]=g->mods.last_under_move_host_ids[i];
+    } else if(kind==RB_RES_HEART && per_unit && per_unit_type &&
+              !strcmp(per_unit_type,"under_member") &&
+              !(eff_extra(e,"per_unit_source") &&
+                !strcmp(eff_extra(e,"per_unit_source"),"previous_moved_cards")) &&
+              activating>=0){
+        /* MEASURED against the Rust oracle (effects_tests
+           two_live_start_sayaka_instances_count_only_their_own_under_cards,
+           RUST_LOG=debug): the heart gain's only apply log is absent, so Rust
+           takes apply_heart_resource's SELF branch and grants to the
+           activating card alone -- each sayaka ends with heart05=3, not 6.
+           The C resolved the recipient from the candidate stage set
+           (card_type=member_card matches BOTH sayakas), so every instance
+           accumulated the other's grant. The counted set here is the host's
+           own under-cards (per_unit.rs under_member), so the host is the
+           recipient. */
+        out->heart[out->n_heart++]=activating;
     } else if(from_sel){
         for(int i=0;i<nsel && out->n_heart<RB_MISC_MAX_TARGETS;i++)
             out->heart[out->n_heart++]=g->selected_cards[i];
-    } else if(nsel>0 && !distinct && !has_sel){
+    } else if(nsel>0 && !distinct && sel_valid && !per_unit){
+        /* The preceding step's pick IS the heart target -- Rust's heart branch
+           (resource.rs:2011-2024) takes `selected_for_current` whenever the
+           selection is non-empty and still a valid recipient set
+           (selection_targets_still_valid, resource.rs:1731-1756), not only for
+           the same_name shape. The C used to require membership of `cand` --
+           the BLADE-filter match set -- which is EMPTY for a heart action with
+           no card_type/group/characters filter, so a member selected by the
+           preceding step never received its heart (parity_cce_gaps g1/g2/g5),
+           and a plain target_count heart re-derived candidates while
+           EXCLUDING the picked member (parity_jidou 村野さやか ab#0).
+           `per_unit` stands in for Rust's selection_is_count_source.
+           `multi` adds the activating member only in Rust's use_raw arm
+           (resource.rs:1997-2008), i.e. when no selection filter is set. */
         for(int i=0;i<nsel && out->n_heart<RB_MISC_MAX_TARGETS;i++)
             out->heart[out->n_heart++]=g->selected_cards[i];
-        if(multi && activating>=0 && !is_selected_card(g,activating) &&
+        if(multi && !has_sel && activating>=0 && !is_selected_card(g,activating) &&
            out->n_heart < RB_MISC_MAX_TARGETS)
             out->heart[out->n_heart++]=activating;
     } else if(kind==RB_RES_HEART){
         if(!ctype && !group && !chars && tc<0 && !distinct && !is_all){
-            if(activating>=0) out->heart[out->n_heart++]=activating;
+            /* The same SELF fallback chain as the blade leg above
+               (resource.rs:1602-1621 applies to heart_targets too): the
+               activating card, else the published g->activating_card, else
+               the current entry's card. Requiring `activating >= 0` alone
+               dropped the heart half of a paired blade+heart grant whose
+               activation ran through the queue (parity_wave1b A1: BLADE_APPLY
+               t0=3006 while HEART_APPLY had n_targets=0). */
+            int self_id = activating >= 0 ? activating : g->activating_card;
+            if(self_id < 0 && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                self_id = g->queue.entries[g->queue.cur].card_id;
+            if(self_id >= 0) out->heart[out->n_heart++]=self_id;
         } else {
             int lim = (tc>=0 && !is_self_target && tc<RB_MISC_MAX_TARGETS) ? tc : RB_MISC_MAX_TARGETS;
             for(int i=0;i<nc && out->n_heart<lim;i++)
@@ -607,6 +1053,10 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     }
 }
 
+/* Non-consuming read of the changed_state latch (defined in rules.c; the
+   consuming twin is declared further down). */
+int rb_rules_peek_changed_state_members(GameState *g, int *out, int max);
+
 /* Create a target-selection choice when target_count > matching candidates.
    Returns 1 when a choice was created (caller must stop processing). */
 static int try_create_target_selection_choice(GameState *g, int actor,
@@ -614,16 +1064,95 @@ static int try_create_target_selection_choice(GameState *g, int actor,
         int is_self_target, int per_unit, int exclude_self_id){
     int tc = extra_int(e,"target_count",-1);
     int distinct = e->distinct_flag || extra_true(e,"distinct");
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[TGT_GUARD] tc=%d self=%d pu=%d kind=%d nsel=%d dist=%d tse=%p\n",
+                tc, is_self_target, per_unit, kind, g->n_selected_cards, distinct,
+                (void *)g->queue.target_selection_eff);
     if(tc<0 || is_self_target || per_unit || kind==RB_RES_OTHER) return 0;
     if(g->queue.target_selection_eff) return 0;
-    if(!(g->n_selected_cards==0 || distinct)) return 0;
+    /* Rust's guard is `selected_for_current.is_empty() || distinct`
+       (target.rs:309-315): the selection made by the CURRENT effect, not the
+       whole selection. The C relay that change_state writes into selected_cards
+       (state.c, for target_from_selection consumers) is not the current
+       effect's selection, and it made this guard refuse to prompt -- the
+       activating member was then used as the only target. The latch that
+       records those change_state members identifies the relay exactly. */
+    int nsel_eff = g->n_selected_cards;
+    if (nsel_eff > 0) {
+        int changed[64];
+        int nch = rb_rules_peek_changed_state_members(g, changed, 64);
+        if (nch > 0) {
+            int all_relay = 1;
+            for (int i = 0; i < g->n_selected_cards; i++) {
+                int hit = 0;
+                for (int k = 0; k < nch; k++)
+                    if (changed[k] == g->selected_cards[i]) { hit = 1; break; }
+                if (!hit) { all_relay = 0; break; }
+            }
+            if (all_relay) nsel_eff = 0;
+        }
+    }
+    if(!(nsel_eff==0 || distinct)) return 0;
     int cand[RB_MISC_MAX_TARGETS];
     int nc = collect_stage_candidates(g,who,e,exclude_self_id,
-                                      g->n_selected_cards>0,
+                                      nsel_eff>0 && !extra_true(e,"same_name"),
                                       cand, RB_MISC_MAX_TARGETS);
+    /* The prompt's pool is the same CardFilter the effect resolves against, so
+       the heart-colour narrowing must apply HERE too (target.rs candidate
+       collection). Without it Izumi's 「heart06 を持つメンバー1人」 offered
+       members with no heart06 at all, and the answer could then only fall back
+       to the activator. */
+    if(extra_true(e,"filter_targets_by_heart_colors")){
+        const char *hc = eff_extra(e,"heart_color");
+        if(hc){
+            const char *cols[1]={hc};
+            int keep=0;
+            for(int i=0;i<nc;i++){
+                int ok = extra_true(e,"require_all_heart_colors")
+                       ? rb_card_matches_all_heart_colors(cand[i],cols,1)
+                       : rb_card_matches_heart_colors(cand[i],cols,1);
+                if(ok) cand[keep++]=cand[i];
+            }
+            nc=keep;
+        }
+    }
+    /* target.rs:378-392 -- group_reference "same_group_name" narrows the
+       target candidates to members sharing the group of the first card the
+       cost discarded (`selection.moved_cards.first()`). The group is the
+       DERIVED one (rb_card_group_name, card_binary.rs:153-174): cards.bin
+       stores an empty group field for every record, so reading the stored
+       index would filter against "". */
+    {
+        const char *gref = eff_extra(e, "group_reference");
+        if(gref && !strcmp(gref, "same_group_name") && g->n_recently_moved > 0){
+            const char *ref_group = rb_card_group_name(g->recently_moved[0]);
+            if(ref_group && *ref_group){
+                int keep = 0;
+                for(int i = 0; i < nc; i++)
+                    if(rb_card_matches_group_str(cand[i], ref_group))
+                        cand[keep++] = cand[i];
+                nc = keep;
+            }
+        }
+    }
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[TGT_SEL] tc=%d nc=%d group='%s' ct='%s' who=%d act=%d cand0=%d\n",
+                tc, nc, eff_extra(e,"group_names") ? eff_extra(e,"group_names") : "-",
+                e->card_type_field[0] ? e->card_type_field : "-", who,
+                s_activating_card, nc > 0 ? cand[0] : -1);
     if(nc <= tc) return 0;
     const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "stage", ctype, tc, 0, NULL);
+    /* Rust's SelectCard carries filtered_indices (the candidate stage
+       slots); without them the prompt listed no candidates at all. */
+    {
+        const RbPlayer *P = &g->p[who];
+        for (int i = 0; i < nc; i++)
+            for (int q = 0; q < RB_STAGE_SIZE; q++)
+                if (P->stage[q] == cand[i] &&
+                    g->queue.pending.n_filtered_indices < RB_STAGE_SIZE)
+                    g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = q;
+    }
     rb_queue_pause_for_choice(g, &g->queue.pending);
     /* target.rs:364 `.group(effect.group_name().map(|s| s.to_string()))` — ONE
        name, `group_names.first()`. The candidate scan just above is the
@@ -677,6 +1206,9 @@ static void apply_blade_resource(GameState *g, const AbilityEffect *e, int kind,
     int lim = n_targets;
     if(!(g->n_selected_cards>0 && !e->source) && !is_all && final_count<n_targets)
         lim = final_count;
+    fprintf(stderr, "[BLADE_APPLY] activating=%d n_targets=%d final=%d lim=%d t0=%d t1=%d is_all=%d\n",
+            activating, n_targets, final_count, lim,
+            n_targets>0?targets[0]:-1, n_targets>1?targets[1]:-1, is_all);
     for(int i=0;i<lim;i++){
         grant_blade(g,targets[i],blades_to_add,e->text);
         push_temporary_effect(g,targets[i],dur,blades_to_add,NULL);
@@ -692,14 +1224,20 @@ static void apply_heart_resource(GameState *g, const AbilityEffect *e, int kind,
     if(kind != RB_RES_HEART) return;
     const char *pos = eff_extra(e,"position");
     int tc = extra_int(e,"target_count",-1);
+    fprintf(stderr, "[HEART_APPLY] n_targets=%d final=%d tc=%d t0=%d t1=%d is_self=%d is_all=%d n_dist=%d\n",
+            n_targets, final_count, tc, n_targets>0?targets[0]:-1, n_targets>1?targets[1]:-1,
+            is_self_target, is_all, n_dist);
     if(n_targets==0){
         if(pos){
             int idx=rb_stage_position_index(pos);
             int cid=(idx>=0)?g->p[who].stage[idx]:RB_EMPTY_SLOT;
             if(cid!=RB_EMPTY_SLOT)
                 apply_heart_to_card(g,cid,colors,counts,n_dist,is_negative,dur,e->text);
-        } else if(tc<0 && (!eff_extra(e,"exclude_self") ||
-                           (e->target && !strcmp(e->target,"self")))){
+        } else if(tc<0 && !extra_true(e,"exclude_self")){
+            /* resource.rs:1602-1621 -- the self fallback is `blade_targets
+               empty && target_count none && !exclude_self`. An effect that
+               excludes its own activator never falls back to it, whatever its
+               `target` names. */
             apply_heart_to_card(g,activating,colors,counts,n_dist,is_negative,dur,e->text);
         }
         return;
@@ -825,13 +1363,31 @@ static int h_gain_heart_all_type(GameState *g, int actor, const AbilityEffect *e
     RbPlayer *P=&g->p[who];
     const char *pos = eff_extra(e,"position");
     int card_id=-1;
+    /* A resolution WATCHER (each_time) grants to the member whose ability just
+       resolved, not to the first card on that player's stage. Rust carries it
+       as the trigger's member id; the C enqueue stores it in
+       triggering_member_id. Measured R9: Victory Road's all-heart went to the
+       stage-0 filler because the arm below takes the first non-empty slot. */
+    int watch_member = -1;
+    {
+        const char *ttype = eff_extra(e,"trigger_type");
+        if(ttype && !strcmp(ttype,"each_time") &&
+           g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+            watch_member = g->queue.entries[g->queue.cur].triggering_member_id;
+    }
     if(pos){
         int idx=rb_stage_position_index(pos);
         if(idx>=0 && P->stage[idx]!=RB_EMPTY_SLOT) card_id=P->stage[idx];
+    } else if(watch_member >= 0){
+        card_id = watch_member;
     } else if(e->target && *e->target){
         for(int q=0;q<RB_STAGE_SIZE;q++)
             if(P->stage[q]!=RB_EMPTY_SLOT){ card_id=P->stage[q]; break; }
     }
+    if(getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[ALL_HEART] cur=%d n=%d watch_member=%d card_id=%d act=%d pos=%s\n",
+                g->queue.cur, g->queue.n_entries, watch_member, card_id,
+                s_activating_card, pos ? pos : "-");
     if(card_id<0) card_id=s_activating_card;
     if(card_id<0) return 1;
     int amount = e->count>0 ? e->count : 1;
@@ -905,6 +1461,9 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
 
     int kind = resource_kind(res);
     int who  = misc_target_player(actor,e);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[GAIN_WHO] actor=%d target=%s who=%d res=%s count=%d\n",
+                actor, e->target ? e->target : "-", who, res ? res : "-", e->count);
     RbPlayer *P=&g->p[who];
 
     /* ResourceKind::Other — Rust misc.rs:25-40 classifies every resource that
@@ -1001,6 +1560,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
             apply_heart_to_card(g,activating,colors,counts,n_dist,is_negative,dur,e->text);
         }
         g->queue.selected_heart_color=-1;
+        rb_rules_set_conditional_choice(g, NULL);
         rule_log_activated(g,activating,"[[log_gain_resource]]");
         return 1;
     }
@@ -1009,13 +1569,12 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     if(extra_true(e,"group_reference")){
         const char *gref=eff_extra(e,"group_reference");
         if(gref && !strcmp(gref,"same_group_name") && g->n_recently_moved>0){
+            /* The DERIVED group (rb_card_group_name, card_binary.rs:153-174):
+               cards.bin leaves the stored group field empty, so reading
+               rc.group_idx here yielded "" and this filter never narrowed. */
             char ref_group[64]; ref_group[0]=0;
-            Card rc;
-            if(rb_decode_card_by_index((uint32_t)g->recently_moved[0],&rc)){
-                const char *gs=rc.group_idx ? rb_card_string(rc.group_idx) : NULL;
-                if(gs) strncpy(ref_group,gs,sizeof ref_group-1);
-                rb_free_card(&rc);
-            }
+            const char *gs = rb_card_group_name(g->recently_moved[0]);
+            if(gs && *gs) strncpy(ref_group,gs,sizeof ref_group-1);
             if(ref_group[0]){
                 int keep=0;
                 for(int i=0;i<t.n_heart;i++)
@@ -1026,6 +1585,11 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
         }
     }
 
+    if (extra_true(e, "same_name"))
+        fprintf(stderr, "[GAIN_APPLY] kind=%d n_blade=%d blade0=%d n_heart=%d heart0=%d sel0=%d nsel=%d\n",
+                kind, t.n_blade, t.n_blade > 0 ? t.blade[0] : -1,
+                t.n_heart, t.n_heart > 0 ? t.heart[0] : -1,
+                g->n_selected_cards > 0 ? g->selected_cards[0] : -1, g->n_selected_cards);
     apply_blade_resource(g,e,kind,who,t.blade,t.n_blade,activating,is_all,dur,
                           final_count,blades_to_add);
 
@@ -1033,6 +1597,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
                          is_all,dur,is_negative,colors,counts,n_dist,final_count);
 
     g->queue.selected_heart_color=-1;
+    rb_rules_set_conditional_choice(g, NULL);
     if(dur==RB_TEMP_PERM) rb_recalc_constants(g);
     rule_log_activated(g,activating,"[[log_gain_resource]]");
     return 1;
@@ -1040,19 +1605,53 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
 
 /* ─────────────────────── h_pay_energy ───────────────────────────────────────── */
 static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
-    int count = e->count;
-    const char *dyn = eff_extra(e,"dynamic_count");
-    if(dyn) count = rb_effect_count(g,actor,s_activating_card,e,g->last_draw_count);
-    if(count<=0) count = e->count>0 ? e->count : 1;
-    int ec = extra_int(e,"energy_count",-1);
-    if(ec>=0) count=ec;
+    /* energy.rs:572-578 -- the count: a DynamicCount WINS; otherwise the
+       printed energy_count, then count (`count_or(0)`, never floored to 1).
+       The old body keyed the dynamic branch on an extra literally named
+       "dynamic_count" (the decoder never emits it -- it stores reference /
+       count_type), then OVERRODE whatever it had with energy_count. Measured:
+       PL!N-bp5-003-R's pay_energy is reference=selected_card_score with
+       energy_count=1, so a score-2 live was charged 1, and a score-0 live was
+       charged 1 as well (the `: 1` floor) instead of 0. */
+    int count;
+    if (rb_effect_has_dynamic_count(e)) {
+        count = rb_effect_count(g, actor, s_activating_card, e, g->last_draw_count);
+    } else {
+        int ec = extra_int(e, "energy_count", -1);
+        count = (ec >= 0) ? ec : (e->count > 0 ? e->count : 0);
+    }
+    /* resolver.rs:1693-1708 + card/effect.rs:751-758 -- a pay_energy step
+       carrying cost_reduction_per_group is charged
+       `printed - per_group x distinct stage groups`. Rust materialises this in
+       adjusted_cost_after_modify BEFORE execute_pay_energy ever reads
+       energy_count, so the amount that reaches the gate is already reduced.
+       The C's inline activation path runs the cost child through this handler
+       with the RAW count, so the fold has to happen here too or a 2-group
+       activation is offered at 2E and charged the printed 4E
+       (parity_cost_discount g_reduction_charges_effective_cost). */
+    if (e->cost_reduction_per_group > 0) {
+        int groups = rb_distinct_stage_groups(g, actor);
+        count = rb_effective_activation_cost_for(g, actor, e, groups);
+    }
 
     if(extra_true(e,"optional") || e->is_optional){
         RbPlayer *P=&g->p[actor];
+        if (getenv("RB_COST_DEBUG"))
+            fprintf(stderr, "[PAY_ENERGY_OPT] count=%d active=%d selected=%d\n",
+                    count, rb_energy_active_count(P), g->n_selected_cards);
         if(rb_energy_active_count(P) < count){
-            /* Insufficient energy: skip payment, cancel remaining */
+            /* energy.rs:581-587 -- insufficient energy: cancel the remaining
+               commands and clear the parked batch, so neither a gate nor the
+               rest of the sequence runs (the old body returned 1 and the owned
+               tail -- the gated move -- still executed). */
+            g->queue.cancel_remaining_commands = 1;
+            rb_queue_take_pending_actions(g);
             return 1;
         }
+        /* energy.rs:589 -- remember the amount; it is settled on the ANSWER
+           (handlers.rs:2193-2215 settle_optional_energy_prepayment), because
+           the gate's pay arm finds no entry cost for an effect-level step. */
+        rb_cost_set_pending_energy_payment(count);
         rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,count,1,"pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_OPTIONAL_COST);
@@ -1072,10 +1671,24 @@ static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
 }
 
 /* ─────────────────────── h_discard_until_count ──────────────────────────────── */
+static int both_master(const GameState *g, int actor); /* defined below */
 static int h_discard_until_count(GameState *g, int actor, const AbilityEffect *e){
     int target = extra_int(e,"target_count", e->count>=0 ? e->count : 0);
     const char *tgt = e->target ? e->target : "self";
-    int who = (!strcmp(tgt,"opponent")) ? actor^1 : actor;
+    /* Rule 9.8 / Q158: handle_both_targets splits `both` into target
+       self/opponent BEFORE dispatch, so each arm must resolve its seat from the
+       ability MASTER exactly as Rust's try_resolve_target_player_mut
+       (core/game_state/abilities/mod.rs:680-694 via resolve_target_seat
+       :658-675) does. The answering `actor` is the choice maker the queue
+       parks, not the master. The old `who = actor` read the self arm's seat for
+       the opponent arm too: PL!HS-bp8-003-P's 登場 discarded four cards from
+       its controller's hand (two prompts, both over p1) and left the opponent's
+       eight untouched. */
+    int master = both_master(g, actor);
+    int who;
+    if (!strcmp(tgt,"opponent")) who = master ^ 1;
+    else if (!strcmp(tgt,"self")) who = master;
+    else who = actor;
     RbPlayer *P=&g->p[who];
     int cur = P->hand.n;
     if(cur <= target) return 1;
@@ -1106,6 +1719,10 @@ static int h_discard_until_count(GameState *g, int actor, const AbilityEffect *e
  * field. Keeping it a two-call read-then-clear (rather than exposing the struct)
  * is what preserves the Rust consume-once semantics. */
 int rb_rules_take_changed_state_members(GameState *g, int *out, int max);
+/* Non-consuming read of the same latch, for the target-selection guard below:
+   it must distinguish the current effect's own selection from the
+   change_state -> selected_cards relay without clearing the latch. */
+int rb_rules_peek_changed_state_members(GameState *g, int *out, int max);
 /* O3 -- the wait_immune arm, the same two-file split as the pair above. Rust has
  * ONE restriction handler (engine/src/ability/effects/restriction.rs:26
  * `execute_restriction`) which records both `wait_immune_members` and
@@ -1157,6 +1774,13 @@ void rb_rules_record_cannot_live_by_effect(GameState *g, int actor, const Abilit
 static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
     const char *rtype = eff_extra(e,"restriction_type");
     const char *rdest = eff_extra(e,"restricted_destination");
+    if (getenv("RB_WAIT_IMMUNE"))
+        fprintf(stderr, "[RESTRICT] h_restriction actor=%d rtype='%s' rdest='%s' target='%s' gn='%s' bl='%s' op='%s'\n",
+                actor, rtype ? rtype : "-", rdest ? rdest : "-",
+                e->target ? e->target : "-",
+                eff_extra(e,"group_names") ? eff_extra(e,"group_names") : "-",
+                eff_extra(e,"blade_limit") ? eff_extra(e,"blade_limit") : "-",
+                eff_extra(e,"blade_limit_operator") ? eff_extra(e,"blade_limit_operator") : "-");
     /* The old `if(!rtype) rtype = eff_extra(e,"type")` fallback is DEAD twice
        over: `type` is never written to the extras table (vm.c:724-740 consumes
        the wire key "type" into the e->action STRUCT FIELD and `continue`s, so
@@ -1165,7 +1789,20 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
     if(!rdest && e->destination) rdest = e->destination;
     int delayed = extra_true(e,"delayed");
 
-    push_prohibition(g, rtype?rtype:"unknown", rdest?rdest:"");
+    /* restriction.rs:46-54: `format!("restriction:{}:{}", restriction_type
+       .unwrap_or("unknown"), restricted_destination.unwrap_or(""))` pushed into
+       `prohibition_effects`. The C pushed the bare "type:dest" pair, so the
+       prefix-matching reader (rb_can_place_card_in_zone -> prohibition_blocks_zone
+       in src/core/game_state_abilities.c:552-558, mirroring abilities/mod.rs:1099)
+       never saw a Mebius restriction and both live cards were placed. */
+    {
+        char rprefix[64];
+        snprintf(rprefix, sizeof rprefix, "restriction:%s", rtype?rtype:"unknown");
+        push_prohibition(g, rprefix, rdest?rdest:"");
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[H_RESTRICTION] g=%p rtype=%s rdest=%s np=%d delayed=%d\n",
+                    (void *)g, rtype?rtype:"-", rdest?rdest:"-", g->n_prohibition, delayed);
+    }
 
     if(s_activating_card>=0)
         rule_log_activated(g,s_activating_card,"[[log_restriction]]");
@@ -1256,16 +1893,27 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
 
 /* ─────────────────────── h_re_yell ──────────────────────────────────────────── */
 static int h_re_yell(GameState *g, int actor, const AbilityEffect *e){
-    int lose_blade_hearts = extra_true(e,"lose_blade_hearts");
-    if(lose_blade_hearts){
-        RbPlayer *P=&g->p[actor];
-        for(int i=0;i<RB_STAGE_SIZE;i++){
-            int cid=P->stage[i];
-            if(cid!=RB_EMPTY_SLOT) rb_mods_clear_card(&g->mods,cid);
-        }
+    /* reyell.rs:23-70 execute_re_yell. `lose_blade_hearts` is READ and only
+       LOGGED there (:27, :35-38): the note at :39-44 says the clause
+       「そのエールで得たブレードハートを失い」 refers ONLY to the blade hearts the
+       discarded yell produced, and that "blade/heart/orientation/recolor buffs on
+       stage members MUST remain intact for the re-yell and live success check".
+       The C cleared the WHOLE modifier set of every stage member, which wiped the
+       〜ライブ終了時まで heart a yell watcher had just granted: MEASURED
+       o_sumire_yell_heart06, h6 1 -> 0 inside the same live (MODS_CLEAR_CARD
+       cid=3006 right after HEART_POST h6=1). What Rust clears is the OLD YELL:
+       the revealed pool and the performer's cheer buffer. */
+    (void)e;
+    rb_clear_revealed_cards(g);
+    {
+        int *cbuf = (actor == 1) ? g->player2_cheer_revealed_cards
+                                : g->player1_cheer_revealed_cards;
+        int *ncbuf = (actor == 1) ? &g->n_player2_cheer_revealed_cards
+                                 : &g->n_player1_cheer_revealed_cards;
+        (void)cbuf;
+        *ncbuf = 0;
     }
     g->re_yell_occurred = 1;
-    g->n_revealed = 0;
     push_prohibition(g,"re_yell","");
     if(s_activating_card>=0)
         rule_log_activated(g,s_activating_card,"[[log_re_yell]]");
@@ -1274,17 +1922,16 @@ static int h_re_yell(GameState *g, int actor, const AbilityEffect *e){
 
 /* ─────────────────────── h_perform_yell ─────────────────────────────────────── */
 static int h_perform_yell(GameState *g, int actor, const AbilityEffect *e){
-    (void)e;
-    RbPlayer *P=&g->p[actor];
-    for(int i=0;i<P->live.n;i++){
-        Card c;
-        if(rb_decode_card_by_index((uint32_t)P->live.cards[i],&c)){
-            int blade=(int)c.blade + rb_mods_get_blade(&g->mods,P->live.cards[i]);
-            if(blade>0) g->re_yell_blade_hearts[RB_HEART_PINK] += blade;
-            rb_free_card(&c);
-        }
-    }
-    g->re_yell_occurred = 1;
+    /* reyell.rs:69 execute_perform_yell is FULLY implemented in
+       src/ability/effects/rules.c (rb_rules_execute_perform_yell): it draws the
+       re-yell cards, records them in the reveal pool, harvests their
+       blade/special icons through the shared helper and executes their draw
+       icons. The misc table's copy only summed the LIVE zone's blades into
+       re_yell_blade_hearts, so a re-yelled Solitude Rain never drew and a
+       re-yelled ALL-blade never landed in the wildcard slot. Delegate to the
+       faithful twin instead of keeping a second, partial implementation. */
+    extern void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect *e);
+    rb_rules_execute_perform_yell(g, actor, e);
     return 1;
 }
 
@@ -1333,7 +1980,7 @@ static int h_reveal(GameState *g, int actor, const AbilityEffect *e){
     if(!src_bag) return 1;
     for(int i=0;i<n && src_bag->n>0 && g->n_revealed<RB_MAX_REVEALED_CARDS;i++){
         int cid=src_bag->cards[--src_bag->n];
-        g->revealed_cards[g->n_revealed++]=cid;
+        rb_revealed_push(g, cid, RB_REVEAL_ABILITY);
     }
     return 1;
 }
@@ -1399,6 +2046,9 @@ static int h_choose_required_hearts(GameState *g, int actor, const AbilityEffect
        LookAndSelect, so for ChooseTargetPlayer the ROOT is dispatched first and
        its steps run ONCE afterwards via the continuation the choice parks.
        Walking e->child here would run the six corpus instances' steps twice.
+       FIXED (2026-12-16): the handler now parks the clone as resume_eff and
+       the self_or_opponent answer arm executes the parked steps (choice.c);
+       tests/test_parity_choose_target_player.c pins both seats.
 
    NOT LANDED, because it needs a field this test does not own: Rust publishes
    `options: effect.choice_options_any()`, carried by 10 of the corpus's
@@ -1406,6 +2056,13 @@ static int h_choose_required_hearts(GameState *g, int actor, const AbilityEffect
    array. See the checklist report for the exact BLOCKED-ON declaration. */
 static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *e){
     if(g->queue.resume_active) return 1;
+    /* selection.rs:211 `self.owner.executing = Some(effect.clone())` -- the
+       parked clone is what resume_pending_actions runs the effect_steps
+       from, with the chosen target propagated by rb_set_chosen_target.
+       Without it the steps (PL!N-bp3-010-P's discard->deck_bottom move)
+       were unreachable: resume found no continuation effect. */
+    g->queue.deferred = rb_effect_deep_clone(e);
+    g->queue.resume_eff = g->queue.deferred;
     rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,
                    0,"self_or_opponent");   /* selection.rs:226 `allow_skip: false` */
     rb_choice_set_bilingual_descriptions(&g->queue.pending,
@@ -1493,10 +2150,72 @@ static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
 }
 
 /* ─────────────────────── h_place_energy_under_member ────────────────────────── */
+/* Shared energy_deck -> under_member placement (Rust energy.rs:406-478):
+   eligible = stage members matching group_names; if more than one, ask WHICH
+   member (SelectCard) and park the effect with
+   StageSelectIntent::PlaceEnergyDeckUnder (:442-466), answered in choice.c;
+   otherwise place `count` cards from the TOP of the energy deck under the
+   single eligible member (:467-477, Bag::draw is index 0). */
+static int place_energy_deck_under_member(GameState *g, int who,
+                                         const AbilityEffect *e, int count)
+{
+    RbPlayer *P = &g->p[who];
+    /* Resolve the count through the shared dynamic-count reader: the effect
+       carries its dynamic fields as extras (type/count_type/reference/...),
+       NOT a literal "dynamic_count" key, so the old `if(eff_extra(e,
+       "dynamic_count"))` gate never fired and 「under_count + 1」 placed 1.
+       rb_effect_count is Rust's dynamic_count_any-or-count fallback
+       (dynamic_count.rs resolve_dynamic_count). */
+    count = rb_effect_count(g, who, s_activating_card, e, 0);
+    const char *grp = eff_extra(e, "group_names");
+    int eligible[RB_STAGE_SIZE]; int ne = 0;
+    for (int i = 0; i < RB_STAGE_SIZE; i++)
+        if (P->stage[i] != RB_EMPTY_SLOT) {
+            if (grp && !rb_card_matches_group_str(P->stage[i], grp)) continue;
+            eligible[ne++] = i;
+        }
+    if (ne == 0) return 1;
+    if (ne > 1) {
+        rb_emit_choice(g, who, RB_CHOICE_SELECT_CARD, "stage", "member_card",
+                       1, 0, NULL);
+        if (grp && *grp)
+            strncpy(g->queue.pending.filter_group, grp,
+                    sizeof(g->queue.pending.filter_group) - 1);
+        snprintf(g->queue.pending.target_player_id,
+                 sizeof(g->queue.pending.target_player_id), "%s",
+                 e->target ? e->target : "self");
+        rb_choice_set_description(&g->queue.pending,
+                                  "Select a member to place energy underneath");
+        rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
+        g->queue.resume_eff = (AbilityEffect *)e;
+        rb_cost_set_stage_select_intent(2);
+        return 1;
+    }
+    int idx = eligible[0];
+    for (int i = 0; i < count; i++) {
+        if (P->energy_deck.n == 0) break;
+        int cid = P->energy_deck.cards[0];
+        for (int j = 0; j < P->energy_deck.n - 1; j++)
+            P->energy_deck.cards[j] = P->energy_deck.cards[j + 1];
+        P->energy_deck.n--;
+        rb_stage_place_under_card(P, idx, cid);
+    }
+    rb_recalc_constants(g);
+    return 1;
+}
+
 static int h_place_energy_under_member(GameState *g, int actor, const AbilityEffect *e){
+    if (getenv("RB_STATE_DEBUG"))
+        fprintf(stderr, "[PLACE_UNDER] h_place src='%s' dst='%s' target='%s' count=%d\n",
+                e->source ? e->source : "-", e->destination ? e->destination : "-",
+                e->target ? e->target : "-", e->count);
     int count = e->count>0 ? e->count : 1;
-    const char *dyn = eff_extra(e,"dynamic_count");
-    if(dyn) count = rb_effect_count(g,actor,s_activating_card,e,0);
+    /* rb_effect_count is the shared dynamic-count reader (Rust
+       dynamic_count_any().map(resolve).unwrap_or(count)): the dynamic fields
+       live as extras without a literal "dynamic_count" key, so the old
+       `if(dyn)` gate silently skipped the resolution. */
+    count = rb_effect_count(g, actor, s_activating_card, e, 0);
+    if (count < 0) count = 1;
     int any_number = extra_true(e,"any_number");
     const char *source = e->source;
     const char *dest   = e->destination;
@@ -1504,17 +2223,24 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
     if(e->target && !strcmp(e->target,"opponent")) who = actor^1;
     RbPlayer *P=&g->p[who];
 
-    /* wants_wait_energy_to_zone: source under_member + destination energy */
+    /* wants_wait_energy_to_zone: source under_member + destination energy.
+       ZoneId equivalence: "energy" and "energy_zone" are the same zone
+       (energy.rs:340-344 uses `z.equivalent(&ZoneId::Energy)`). */
+    int dest_is_energy = dest && (!strcmp(dest,"energy") || !strcmp(dest,"energy_zone"));
     int wants_wait_to_zone = source && !strcmp(source,"under_member")
-                           && dest && !strcmp(dest,"energy");
+                           && dest_is_energy;
     int canonical_to_zone = source && !strcmp(source,"energy_deck")
-                          && dest && !strcmp(dest,"energy")
+                          && dest_is_energy
                           && eff_extra(e,"state_change")
                           && !strcmp(eff_extra(e,"state_change"),"wait");
     if(wants_wait_to_zone || canonical_to_zone){
         for(int i=0;i<count;i++){
             if(P->energy_deck.n==0) break;
-            int cid=P->energy_deck.cards[--P->energy_deck.n];
+            /* Bag::draw is index 0 (core/zones.rs:1196-1206). */
+            int cid=P->energy_deck.cards[0];
+            for(int j=0;j<P->energy_deck.n-1;j++)
+                P->energy_deck.cards[j]=P->energy_deck.cards[j+1];
+            P->energy_deck.n--;
             if(P->energy.n<RB_MAX_ZONE) P->energy.cards[P->energy.n++]=cid;
         }
         return 1;
@@ -1538,24 +2264,16 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
             rb_emit_choice(g,who,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,1,"pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
             rb_choice_set_route(&g->queue.pending, RB_ROUTE_OPTIONAL_COST);
+            /* Stamp the route on the ENTRY too (Rust's pause_for_choice stores
+               choice.route on entry.choice_card_no, queue.rs:303-404; the C's
+               emit_pay_skip_gate does the same at cost.c:698-703). Without it
+               the accept arm's cost_entry_route_is_optional() test is false and
+               an accepted optional placement executed NOTHING. */
+            if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                g->queue.entries[g->queue.cur].choice_card_no = RB_ROUTE_OPTIONAL_COST;
             return 1;
         }
-        const char *grp = eff_extra(e,"group_names");
-        int idx=-1;
-        for(int i=0;i<RB_STAGE_SIZE;i++)
-            if(P->stage[i]!=RB_EMPTY_SLOT){
-                if(grp && !rb_card_matches_group_str(P->stage[i],grp)) continue;
-                if(s_activating_card>=0 && P->stage[i]==s_activating_card){idx=i;break;}
-                if(idx<0) idx=i;
-            }
-        if(idx<0) idx=1;
-        for(int i=0;i<count;i++){
-            if(P->energy_deck.n==0) break;
-            int cid=P->energy_deck.cards[--P->energy_deck.n];
-            rb_stage_place_under_card(P, idx, cid);
-        }
-        rb_recalc_constants(g);
-        return 1;
+        return place_energy_deck_under_member(g, who, e, count);
     }
     /* under_member (general) */
     if(source && !strcmp(source,"under_member")){
@@ -1563,6 +2281,12 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
         rb_emit_choice(g,who,RB_CHOICE_SELECT_CARD,"under_member",
                        e->card_type_field[0] ? e->card_type_field : NULL,need,
                        e->is_optional?1:0,"under_member");
+        /* rb_emit_choice floors count to 1 (choice.c:6120), but Rust keeps 0
+           for an any_number Choice -- and stage_discard.rs:126 keys the
+           any-number re-prompt on ctx.count == 0. Without this the awakening
+           prompt moved exactly one card and stranded the rest
+           (parity_under_member awakening_move_all_energy). */
+        g->queue.pending.count = need;
     rb_queue_pause_for_choice(g, &g->queue.pending);
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
         return 1;
@@ -1570,14 +2294,63 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
     /* energy_zone → under_member (default) */
     if(P->energy.n==0) return 1;
     {
-        int area=1;
-        if(dest && *dest) area=rb_pos_to_area(dest);
-        if(area<0||area>=RB_STAGE_SIZE) area=1;
-        if(P->stage[area]==RB_EMPTY_SLOT) return 0;
+        /* energy.rs:520-565 -- Rust raises this SelectCard whenever the energy
+           zone is non-empty; it does NOT require a member in a particular
+           area first. The area is resolved when the ANSWER is applied
+           (place_energy_under_member_selected, handlers.rs:1360-1431: the
+           activating card's slot, else the moved card's slot, else
+           centre/left/right), and an energy that finds no host returns to the
+           energy deck (Rule 10.5.4). The C pre-check on stage[area] (area was
+           always Centre when the effect names no destination) suppressed the
+           prompt whenever the member had just debuted into the VACATED area
+           -- parity_cce_gaps i1/i2/i4. */
         rb_emit_choice(g,who,RB_CHOICE_SELECT_CARD,"energy","energy_card",
                        count,e->is_optional?1:0,"under_member");
+        /* Carry multiple_targets to the answer: the distribution rule
+           (handlers.rs:1368-1385) reads the effect, which the resolver has
+           already released by then. */
+        g->queue.pending.multiple_targets = extra_true(e, "multiple_targets") ? 1 : 0;
+        if (g->queue.pending.multiple_targets) {
+            /* handlers.rs:1468-1497: this member first, then one other stage
+               member matching the printed group. Resolved HERE because the
+               effect and host are both still in scope; the answer path only
+               carries the plan. */
+            int this_idx = -1;
+            int act = s_activating_card >= 0 ? s_activating_card : g->activating_card;
+            for (int i = 0; i < RB_STAGE_SIZE; i++)
+                if (P->stage[i] == act) { this_idx = i; break; }
+            int other = -1;
+            const char *grp = eff_extra(e, "group_names");
+            for (int i = 0; i < RB_STAGE_SIZE; i++) {
+                if (i == this_idx || P->stage[i] == RB_EMPTY_SLOT) continue;
+                if (!grp || !*grp || rb_card_matches_group_str(P->stage[i], grp)) {
+                    other = i; break;
+                }
+            }
+            g->queue.pending.under_hosts[0] = this_idx;
+            g->queue.pending.under_hosts[1] = other;
+            g->queue.pending.n_under_hosts = 2;
+        }
     rb_queue_pause_for_choice(g, &g->queue.pending);
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
+        /* energy.rs:535-561 (Rust): BOTH energy states are selectable here, so
+           the menu spells the pile out -- the description used to be empty
+           (measured A1: description=""). */
+        {
+            int active_n = P->energy_active;
+            if (active_n > P->energy.n) active_n = P->energy.n;
+            int waited_n = P->energy.n - active_n;
+            char desc_en[192], desc_ja[192];
+            snprintf(desc_en, sizeof desc_en,
+                     "Choose %d energy card(s) to place under member (active: %d, waited: %d)",
+                     count, active_n, waited_n);
+            snprintf(desc_ja, sizeof desc_ja,
+                     "このメンバーの下に置くエネルギーカードを%d枚選択（アクティブ：%d、ウェイト：%d）",
+                     count, active_n, waited_n);
+            rb_choice_set_description(&g->queue.pending, desc_en);
+            strncpy(g->queue.pending.description_ja, desc_ja,
+                    sizeof(g->queue.pending.description_ja) - 1);
+        }
         return 1;
     }
 }
@@ -1647,10 +2420,28 @@ static int position_destination_prompt(GameState *g, int actor, const AbilityEff
     rb_queue_set_choice_route_raw(g, raw);
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, 1,
                    e->is_optional ? 1 : 0, "position|destination");
+    /* The ordered candidate list Rust's SelectCard carries (filtered_indices =
+       the destination stage slots; Rust's generated actions omit the member's
+       own area, so exclude it when the route tail names it). The answer is an
+       INDEX INTO THIS LIST -- the area_select convention in choice.c -- and the
+       answer handler maps it back (choice.c, rb_resolver_handle_position_change_
+       choice). Without it a caller can only use the raw slot number. */
+    g->queue.pending.n_filtered_indices = 0;
+    {
+        int src = (route_tail && *route_tail) ? rb_stage_position_index(route_tail) : -1;
+        for (int i = 0; i < RB_STAGE_SIZE && g->queue.pending.n_filtered_indices < RB_MAX_ZONE; i++) {
+            if (i == src) continue;
+            g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = i;
+        }
+    }
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_TARGET);
     return 1;
 }
+
+/* Declared by choice.c (the resolver-owned selection.area). */
+int rb_selection_area_take(char *out, size_t outsz);
+const AbilityEffect *rb_selection_area_step(void);
 
 static int h_execute_position_change(GameState *g, int actor, const AbilityEffect *e){
     int target_is_both = e->target && !strcmp(e->target,"both");
@@ -1684,11 +2475,23 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         rule_log_activated(g,s_activating_card,"[[log_position_change]]");
 
     /* each_time watcher — position.rs:151-154 stamps the triggering member's own
-       area as the tail. */
+       area as the tail. The member to move is Rust's
+       `ability_queue.current_entry().triggering_member_id`
+       (position.rs:126-130, execute_each_time_watcher), NOT the activating
+       watcher: the watcher is usually a LIVE card (Dancing stars) that is not on
+       stage at all, so looking it up in the stage found nothing and the prompt
+       was never raised. resume_host/activating_card stay as the fallback for
+       entries that carry no triggering member (the pre-existing behaviour). */
     if(trigger_type && !strcmp(trigger_type,"each_time")){
-        int tm = g->queue.resume_host>=0 ? g->queue.resume_host : s_activating_card;
+        int tm = -1;
+        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+            tm = g->queue.entries[g->queue.cur].triggering_member_id;
+        if (tm < 0) tm = g->queue.resume_host>=0 ? g->queue.resume_host : s_activating_card;
         int cur=-1;
         for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==tm){cur=i;break;}
+        if(getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[POS_EACH_TIME] target=%s tm=%d cur=%d act=%d resume_host=%d\n",
+                    target, tm, cur, s_activating_card, g->queue.resume_host);
         if(cur>=0)
             return position_destination_prompt(g, actor, e, target,
                                                cur==0 ? "left" : (cur==1 ? "center" : "right"));
@@ -1715,6 +2518,19 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
            Collapsing the C onto the entry's route is a choice.c change, reported
            as a cross-file request rather than made here. */
         if(!strcmp(dest,"front") && !strcmp(target,"opponent")){
+            /* position.rs:270-272 -- the source list is built FIRST and an
+               empty one returns Ok(()) with NO choice. The front source list is
+               the target stage's occupied areas, so an empty opponent stage
+               must ask nothing. Rust twin:
+               effects/position/area_move/himeno_debut_opponent_member_moved_to_
+               own_front_area_test.rs:127-147 `himeno_front_no_opponent_skill_
+               fails` asserts !has_pending_choice. The C raised the prompt
+               unconditionally (same defect the `select` arm below fixes at
+               :2486). */
+            int any_occupied = 0;
+            for (int i = 0; i < RB_STAGE_SIZE; i++)
+                if (g->p[tgt_player].stage[i] != RB_EMPTY_SLOT) { any_occupied = 1; break; }
+            if (!any_occupied) return 1;
             rb_queue_set_choice_route_raw(g, "position_change:opponent:front");
             rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,
                            e->is_optional?1:0,"position_change:opponent:front");
@@ -1744,6 +2560,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
      * host is NOT the right reference and is not used here at all. */
     if(target_member && !strcmp(target_member,"select")){
         char valid[8][24];
+        int enc[8];
         int nv = 0;
         int has_explicit_target = (e->target && *e->target);
         const char *gn_csv = eff_extra(e,"group_names");
@@ -1768,11 +2585,41 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
                 const char *pos = i == 0 ? "left" : (i == 1 ? "center" : "right");
                 if (has_explicit_target) snprintf(valid[nv], sizeof valid[nv], "%s", pos);
                 else                    snprintf(valid[nv], sizeof valid[nv], "%s:%s", pkey, pos);
+                /* Rust's option strings carry the seat ("opponent:center",
+                   position.rs:260-262) and the answer handler splits it back
+                   out (choice/position.rs:61-66: modified.target = player
+                   prefix, explicit_source_pos = position). The flat C choice
+                   has no option strings, so the seat rides the index:
+                   area + RB_STAGE_SIZE*seat, the convention
+                   rb_resolver_handle_position_change_choice already decodes
+                   (choice.c: "sel_seat = sel_area >= RB_STAGE_SIZE"). Without
+                   it the seat was lost and the swap ran on the resolver's own
+                   stage. */
+                enc[nv] = has_explicit_target ? i
+                        : i + ((pkey && !strcmp(pkey, "opponent")) ? RB_STAGE_SIZE : 0);
                 nv++;
             }
         }
         if (nv == 0) return 1;      /* position.rs:270-272 */
-        return position_destination_prompt(g, actor, e, target, "select");
+        /* The member prompt's route carries the FIXED destination on its tail
+           ("select:{dest}") because the answer-time entry is a placeholder
+           with no effect to read: Rust's fixed-destination arm reads
+           modified.position_any() (choice/position.rs:93-96), which the C
+           handler cannot do. Only `position` is that fixed destination --
+           source_position is a SOURCE for Rust even on a select answer. */
+        const char *fixed = eff_extra(e, "position");
+        char tail[32];
+        if (fixed && *fixed) snprintf(tail, sizeof tail, "select:%s", fixed);
+        else                 snprintf(tail, sizeof tail, "select");
+        int r = position_destination_prompt(g, actor, e, target, tail);
+        /* The generic emitter fills the list with every area except the route
+           tail; the Rust list is exactly valid_sources (position.rs:222-266),
+           so replace it (and the count) with the encoded one. */
+        g->queue.pending.n_filtered_indices = 0;
+        for (int v = 0; v < nv; v++)
+            g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = enc[v];
+        g->queue.pending.count = nv;
+        return r;
     }
     /* both target — position.rs:291-317. Rust RECURSES with a cloned effect whose
        target is "opponent", and only recurses again for "self" if that first
@@ -1861,10 +2708,29 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
                 np++;
             }
         int areas[RB_STAGE_SIZE];
-        if (rb_misc_position_destinations(g, tgt_player, e, s_activating_card,
-                                          plan, np, areas, RB_STAGE_SIZE) == 0)
+        int na = rb_misc_position_destinations(g, tgt_player, e, s_activating_card,
+                                               plan, np, areas, RB_STAGE_SIZE);
+        if (na == 0)
             return 1;                              /* position.rs:371-374 */
-        return position_destination_prompt(g, actor, e, target, "this_member");
+        /* The route names the FIRST plan member by card id, which is what the
+           answer handler parses back to a plan slot: Rust writes
+           "position_change:self:{first_card_id}" at position.rs:378-383 and
+           every later prompt repeats it for the next member
+           (choice/position.rs:214-219). A literal "this_member" tail never
+           resolved (rb_stage_position_index returns -1 for it), so the answer
+           fell through to the single-member swap and the plan was never fed. */
+        char tail[24];
+        snprintf(tail, sizeof tail, "%d", plan[0].member_id);
+        int r = position_destination_prompt(g, actor, e, target, tail);
+        /* The default emitter drops the source area; Rust's formation list is
+           exactly compute_valid_position_destinations (position.rs:372-373),
+           which KEEPS it when multiple_targets is set (:779-787). Replace the
+           list and the count with the computed one. */
+        g->queue.pending.n_filtered_indices = 0;
+        for (int v = 0; v < na; v++)
+            g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = areas[v];
+        g->queue.pending.count = na;
+        return r;
     }
     /* source-position branch — position.rs:427-431 */
     if(pos_param && *pos_param){
@@ -1884,6 +2750,16 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
     }
     /* generic this_member move of activating card */
     {
+        /* position.rs:445-452: a stored area_select answer is the DESTINATION
+           of the next destination-less position_change, consumed exactly once
+           (`selection.area.take()`). The C applies the swap at the answer site
+           (the only frame that survives the prompt) and re-arms the area for
+           THIS step (rb_selection_area_step); consuming it here just retires
+           the stale answer so the step does not move the member a second time. */
+        char stored_area[16];
+        if (rb_selection_area_step() == e &&
+            rb_selection_area_take(stored_area, sizeof stored_area))
+            return 1;
         /* position.rs:468-471 — same empty-list early return, ahead of the
            activating card's position lookup. */
         int areas[RB_STAGE_SIZE];
@@ -1992,9 +2868,28 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
     /* If already resolving (resume path), skip re-emit */
     if(g->queue.resume_active) return 1;
 
+    /* Rust's execute_effect always runs attached to a queue entry
+       (queue.rs:311-409), so pause_for_choice always has one to stamp. The C
+       can reach h_choice with n_entries == 0 (measured d: Emma's debut played
+       from hand), leaving choice_player_id unstamped and the choice hosted by
+       no entry. Mint only when nothing is pending (a pending answer belongs to
+       the existing entry and cur must not move). */
+    if(!g->queue.has_pending &&
+       (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries))
+        rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
+
     const char *choice_maker = eff_extra(e,"choice_maker");
-    int who = g->active;
-    if(choice_maker && !strcmp(choice_maker,"opponent")) who = g->active^1;
+    /* The choice maker is relative to the ABILITY's owner (the entry's
+       player_id), not to the active seat: Emma's debut is played by p1 on a p1
+       turn and still asks the OPPONENT of p1. */
+    int base_seat = g->active;
+    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+        const char *pid = g->queue.entries[g->queue.cur].player_id;
+        if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
+            base_seat = pid[1] - '1';
+    }
+    int who = base_seat;
+    if(choice_maker && !strcmp(choice_maker,"opponent")) who = base_seat^1;
 
     if(g->queue.has_pending) return 1;
 
@@ -2023,6 +2918,30 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
        define their own groups). */
     const char *group_names = eff_extra(e,"group_names");
     const char *alternative_count_type = eff_extra(e,"alternative_count_type");
+    /* choice.rs:102-144 -- the parent's group_names is a SELECTION filter only
+       when it is not a condition threshold (no alternative_count_type, no
+       alternative_condition), no option carries its own groups, and the text
+       is not the につき per-card shape. Kanon PL!SP-pb2-001-R's followup
+       hand->stage move lost 『Liella!』 without this and prompted over every
+       member in hand instead of taking the revealed one. */
+    int options_have_own_groups = 0;
+    for (int i = 0; i < e->n_options; i++)
+        if (e->options[i] && eff_extra(e->options[i], "group_names"))
+            { options_have_own_groups = 1; break; }
+    int propagate_group = group_names && *group_names &&
+        !alternative_count_type && !e->alternative_condition &&
+        !options_have_own_groups &&
+        !(e->text && strstr(e->text, "\xE3\x81\xAB\xE3\x81\xA4\xE3\x81\x8D" /* につき */));
+    if (propagate_group) {
+        for (int i = 0; i < g->queue.choice_options_n; i++) {
+            AbilityEffect *opt = g->queue.choice_options[i];
+            if (!opt || eff_extra(opt, "group_names")) continue;
+            if (opt->n_extra >= RB_MAX_EXTRA) continue;
+            opt->extra_k[opt->n_extra] = rb_strdup2("group_names");
+            opt->extra_v[opt->n_extra] = rb_strdup2(group_names);
+            opt->n_extra++;
+        }
+    }
     g->queue.choice_reprompt_pending = e->alternative_condition &&
         alternative_count_type && !strcmp(alternative_count_type,"any_number") &&
         rb_eval_condition_for_host(g, actor, g->queue.resume_host, e->alternative_condition);
@@ -2259,11 +3178,24 @@ int rb_misc_position_destinations(const GameState *g, int actor,
 }
 
 /* ─────────────────────── finalize_formation_change ──────────────────────────── */
+/* Faithful port of Rust finalize_formation_change (effects/position.rs:833-955).
+   The previous body was a swap-shaped algorithm that broke on the shapes the
+   Rust one is written for: pass 1 overwrote an earlier entry's destination
+   (last writer wins), so a colliding entry DELETED the member already placed
+   there, and it recorded no PositionChangeEvent at all (the D cluster counts
+   them). Rust's three passes are:
+     1. every entry to its destination -- an UNASSIGNED entry's destination is
+        its original slot (`_ => from_idx` at :871-876), first writer wins
+        because a taken slot is `continue`d;
+     2. an entry that could not take its destination falls back to its original
+        slot when that is free;
+     3. last resort: first free slot (dropping it would delete a card).
+   Events are recorded for pass-1 moves only, AFTER the stage is written
+   (:933-949). */
 int rb_misc_finalize_formation_change(GameState *g, int actor,
                                       const RbFormationSlot *plan, int n_plan){
     if(n_plan==0) return 0;
     RbPlayer *P=&g->p[actor];
-    int old_stage[RB_STAGE_SIZE];
     RbBag   old_under[RB_STAGE_SIZE];
     /* deployed_this_turn is per CARD in Rust (core/player.rs:200) and per AREA in
        the C (rabuka.h:1747); a formation change moves cards between areas, so
@@ -2271,7 +3203,6 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
        See stage_swap's comment. */
     int     old_arrived[RB_STAGE_SIZE];
     for(int q=0;q<RB_STAGE_SIZE;q++){
-        old_stage[q]=P->stage[q];
         old_under[q]=P->under_cards[q];
         old_arrived[q]=g->stage_arrived[actor][q];
     }
@@ -2283,53 +3214,50 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
         new_under[q].n=0;
         new_arrived[q]=0;
     }
-    int moved=0;
-    /* Phase 1: planned cards to dest */
+    int placed[RB_STAGE_SIZE]; for(int i=0;i<RB_STAGE_SIZE;i++) placed[i]=0;
+    int ev_cid[RB_STAGE_SIZE], ev_from[RB_STAGE_SIZE], ev_to[RB_STAGE_SIZE];
+    int n_events=0;
+    /* Pass 1: position.rs:867-886. */
     for(int i=0;i<n_plan;i++){
-        int mid=plan[i].member_id, dst=plan[i].dest_area;
-        if(mid<0||dst<0||dst>=RB_STAGE_SIZE) continue;
-        int from=-1;
-        for(int q=0;q<RB_STAGE_SIZE;q++) if(old_stage[q]==mid){from=q;break;}
-        if(from<0) continue;
-        if(from==dst) continue;
+        int mid=plan[i].member_id;
+        if(mid<0){ placed[i]=1; continue; }      /* empty slot: nothing to place */
+        int from=plan[i].from_area;
+        if(from<0||from>=RB_STAGE_SIZE){ placed[i]=1; continue; }
+        int dst=plan[i].dest_area;
+        if(dst<0||dst>=RB_STAGE_SIZE) dst=from;  /* :871-876 _ => from_idx */
+        if(new_stage[dst]!=RB_EMPTY_SLOT) continue;  /* :877-879 collision */
         new_stage[dst]=mid;
         new_under[dst]=old_under[from];
         new_arrived[dst]=old_arrived[from];
-        moved++;
-        record_movement(g,mid);
-    }
-    /* Phase 2: evicted / stay-in-place */
-    for(int i=0;i<n_plan;i++){
-        int mid=plan[i].member_id, dst=plan[i].dest_area;
-        if(mid<0||dst<0||dst>=RB_STAGE_SIZE) continue;
-        int from=-1;
-        for(int q=0;q<RB_STAGE_SIZE;q++) if(old_stage[q]==mid){from=q;break;}
-        if(from<0) continue;
-        if(new_stage[from]!=RB_EMPTY_SLOT) continue;
-        if(from==dst){
-            new_stage[from]=mid; new_under[from]=old_under[from]; new_arrived[from]=old_arrived[from];
-        } else {
-            int evicted=old_stage[dst];
-            int evicted_is_planned=0;
-            for(int j=0;j<n_plan;j++) if(plan[j].member_id==evicted){evicted_is_planned=1;break;}
-            if(evicted!=RB_EMPTY_SLOT && evicted!=mid && !evicted_is_planned
-               && new_stage[from]==RB_EMPTY_SLOT){
-                new_stage[from]=evicted;
-                new_under[from]=old_under[dst];
-                new_arrived[from]=old_arrived[dst];
-                record_movement(g,evicted);
-                moved++;
-            }
+        placed[i]=1;
+        if(from!=dst && n_events<RB_STAGE_SIZE){
+            ev_cid[n_events]=mid; ev_from[n_events]=from; ev_to[n_events]=dst; n_events++;
         }
     }
-    /* Phase 3: unplanned keep */
-    for(int q=0;q<RB_STAGE_SIZE;q++){
-        int cid=old_stage[q];
-        if(cid==RB_EMPTY_SLOT) continue;
-        int is_planned=0;
-        for(int i=0;i<n_plan;i++) if(plan[i].member_id==cid){is_planned=1;break;}
-        if(!is_planned && new_stage[q]==RB_EMPTY_SLOT){
-            new_stage[q]=cid; new_under[q]=old_under[q]; new_arrived[q]=old_arrived[q];
+    /* Pass 2: position.rs:888-902. */
+    for(int i=0;i<n_plan;i++){
+        if(placed[i]) continue;
+        int mid=plan[i].member_id;
+        if(mid<0){ placed[i]=1; continue; }
+        int from=plan[i].from_area;
+        if(from>=0 && from<RB_STAGE_SIZE && new_stage[from]==RB_EMPTY_SLOT){
+            new_stage[from]=mid;
+            new_under[from]=old_under[from];
+            new_arrived[from]=old_arrived[from];
+            placed[i]=1;
+        }
+    }
+    /* Pass 3: position.rs:904-915. */
+    for(int i=0;i<n_plan;i++){
+        if(placed[i]) continue;
+        int mid=plan[i].member_id;
+        if(mid<0){ placed[i]=1; continue; }
+        int free_slot=-1;
+        for(int q=0;q<RB_STAGE_SIZE;q++) if(new_stage[q]==RB_EMPTY_SLOT){ free_slot=q; break; }
+        if(free_slot>=0){
+            new_stage[free_slot]=mid;
+            new_under[free_slot].n=0;
+            placed[i]=1;
         }
     }
     for(int q=0;q<RB_STAGE_SIZE;q++){
@@ -2337,9 +3265,30 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
         P->under_cards[q]=new_under[q];
         g->stage_arrived[actor][q]=new_arrived[q];
     }
+    /* position.rs:937-949: one PositionChangeEvent + one push_movement_event per
+       pass-1 move, after the stage is final. The mover seat is the current
+       entry's player_id (modifiers.rs:1812-1816); queue.actor is the surviving
+       copy when the entry is already gone (mods_push_movement_event's rule). */
+    int seat=-1;
+    int cur=rb_queue_current_entry(g);
+    if(cur>=0 && cur<g->queue.n_entries){
+        const char *pid=g->queue.entries[cur].player_id;
+        if(pid && pid[0]=='p' && (pid[1]=='1'||pid[1]=='2')) seat=pid[1]-'1';
+    }
+    if(seat<0 && g->queue.actor>=0 && g->queue.actor<=1) seat=g->queue.actor;
+    int cap=(int)(sizeof(g->position_change_events)/sizeof(g->position_change_events[0]));
+    for(int i=0;i<n_events;i++){
+        if(g->n_position_change_events<cap){
+            RbPositionChangeEvent *ev=&g->position_change_events[g->n_position_change_events++];
+            ev->card_id=ev_cid[i];
+            ev->position=ev_to[i];
+            ev->old_position=ev_from[i];
+        }
+        rb_record_card_movement(g, ev_cid[i], RB_ZONEID_STAGE, RB_ZONEID_STAGE, seat, 1);
+    }
     g->position_change_occurred_this_turn=1;
     rb_recalc_constants(g);
-    return moved;
+    return n_events;
 }
 
 /* ─────────────────────── rb_position_change_with_destination ────────────────── */
@@ -2390,9 +3339,17 @@ int rb_position_change_with_destination(GameState *g, int actor,
         if(src<0||src>=RB_STAGE_SIZE) return 0;
         if(P->stage[src]==RB_EMPTY_SLOT) return 1;
         if(src==dst) return 1;
+        int a=P->stage[src], b=P->stage[dst];
         stage_swap(g,tgt,src,dst);
         g->position_change_occurred_this_turn=1;
+        /* position.rs:1052-1058: record_stage_position_swap then
+           trigger_auto_abilities_for_movement_current. stage_swap only fills
+           recently_moved, so every area-move watcher (which reads the
+           PositionChangeEvents / turn_area_movements that the record builds)
+           stayed silent on this arm. */
+        rb_record_stage_position_swap(g, a, src, b, dst);
         rb_recalc_constants(g);
+        rb_trigger_auto_abilities_for_movement_current(g);
         return 1;
     }
     const char *target_member = eff_extra(e,"target_member");
@@ -2411,9 +3368,13 @@ int rb_position_change_with_destination(GameState *g, int actor,
         }
         if(cur<0) return 1;
         if(cur==dst) return 1;
+        int a=P->stage[cur], b=P->stage[dst];
         stage_swap(g,tgt,cur,dst);
         g->position_change_occurred_this_turn=1;
+        /* position.rs:1091-1097 -- same record + movement scan as the arm above. */
+        rb_record_stage_position_swap(g, a, cur, b, dst);
         rb_recalc_constants(g);
+        rb_trigger_auto_abilities_for_movement_current(g);
         return 1;
     }
     /* this_member branch — position.rs:1074-1117.
@@ -2444,9 +3405,14 @@ int rb_position_change_with_destination(GameState *g, int actor,
     }
     if(src<0) return 0;
     if(src==dst) return 1;
+    int a=P->stage[src], b=P->stage[dst];
     stage_swap(g,tgt,src,dst);
     g->position_change_occurred_this_turn=1;
+    /* position.rs:1132-1137 records the swap; :1148-1150 triggers the
+       movement scan and recalculates. */
+    rb_record_stage_position_swap(g, a, src, b, dst);
     rb_recalc_constants(g);
+    rb_trigger_auto_abilities_for_movement_current(g);
     return 1;
 }
 
@@ -2595,6 +3561,11 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
     if(e->action && !strcmp(e->action,"position_change")) return 0;
     if(is_multi_target_move_cards_to_deck(e) ||
        is_multi_target_move_cards_to_deck(e->primary_effect)) return 0;
+    /* target.rs:98-100 -- `picker: most_hearts` (PL!N-bp8-031-L Eutopia) names
+       ONE search space spanning the two stages, not two independent effects.
+       The picker walks both stages itself; splitting would register the gained
+       常時 twice (live total +2 instead of the printed +1). */
+    if(eff_extra(e, "picker") && !strcmp(eff_extra(e, "picker"), "most_hearts")) return 0;
 
     AbilityEffect for_self     = both_variant(e, "self");
     AbilityEffect for_opponent = both_variant(e, "opponent");
@@ -2670,37 +3641,50 @@ int rb_execute_misc_effect_ex(GameState *g, int actor, const RbPlayer *self,
 int rb_effect_place_energy_under_member_non_optional(GameState *g, int actor,
                                                       const AbilityEffect *e){
     if(!g||!e) return 0;
+    if (getenv("RB_STATE_DEBUG"))
+        fprintf(stderr, "[PLACE_UNDER] non_optional src='%s' dst='%s' target='%s' count=%d\n",
+                e->source ? e->source : "-", e->destination ? e->destination : "-",
+                e->target ? e->target : "-", e->count);
     RbPlayer *P=&g->p[actor];
     int area=1;
     const char *dest=e->destination && *e->destination ? e->destination : e->target;
     if(dest && *dest) area=rb_pos_to_area(dest);
     if(area<0||area>=RB_STAGE_SIZE) area=1;
-    if(P->stage[area]<0) return 0;
     const char *source=e->source;
     int n=e->count>0 ? e->count : 1;
-    if(source && !strcmp(source,"energy_deck")){
+    /* Rust energy.rs:345-358 handles the wait-energy-to-zone shapes BEFORE any
+       under-member placement; the old order tested energy_deck first, so a
+       (source=energy_deck, destination=energy) wait placement was routed to the
+       under-member branch instead. */
+    int wants_wait_to_zone = source && !strcmp(source,"under_member")
+                           && e->destination
+                           && (!strcmp(e->destination,"energy_zone") || !strcmp(e->destination,"energy"));
+    int canonical_to_zone = source && !strcmp(source,"energy_deck")
+                          && e->destination
+                          && (!strcmp(e->destination,"energy_zone") || !strcmp(e->destination,"energy"))
+                          && eff_extra(e,"state_change")
+                          && !strcmp(eff_extra(e,"state_change"),"wait");
+    if(wants_wait_to_zone || canonical_to_zone){
         int moved=0;
         while(moved<n && P->energy_deck.n>0){
-            int cid=P->energy_deck.cards[--P->energy_deck.n];
-            if(P->under_cards[area].n<RB_MAX_ZONE)
-                P->under_cards[area].cards[P->under_cards[area].n++]=cid;
+            /* Bag::draw is index 0 (core/zones.rs:1196-1206). */
+            int cid=P->energy_deck.cards[0];
+            for(int j=0;j<P->energy_deck.n-1;j++)
+                P->energy_deck.cards[j]=P->energy_deck.cards[j+1];
+            P->energy_deck.n--;
+            if(P->energy.n<RB_MAX_ZONE)
+                P->energy.cards[P->energy.n++]=cid;   /* appended past the active prefix = WAIT */
             moved++;
         }
-        rb_recalc_constants(g);
         return 1;
     }
-    if(source && (!strcmp(source,"under_member")||!strcmp(source,"energy_deck"))
-       && e->destination && !strcmp(e->destination,"energy_zone")){
-        int moved=0;
-        while(moved<n && P->energy_deck.n>0){
-            int cid=P->energy_deck.cards[--P->energy_deck.n];
-            if(P->energy.n<RB_MAX_ZONE)
-                P->energy.cards[P->energy.n++]=cid;
-            moved++;
-        }
-        return 1;
+    if(source && !strcmp(source,"energy_deck")){
+        /* Rust energy.rs:406-478: single eligible member auto-takes, several
+           ask WHICH member (StageSelectIntent::PlaceEnergyDeckUnder). */
+        return place_energy_deck_under_member(g, actor, e, n);
     }
     int moved=0;
+    if(P->stage[area]<0) return 0;
     while(moved<n && P->energy.n>0){
         int cid=P->energy.cards[--P->energy.n];
         if(P->under_cards[area].n<RB_MAX_ZONE)

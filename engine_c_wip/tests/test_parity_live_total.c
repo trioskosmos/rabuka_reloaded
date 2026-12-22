@@ -737,7 +737,12 @@ static int shiki_fixture(TestGame *tg, int n_under, int *out_kanon)
     tg->state.p[0].stage[0] = kanon;
     tg->state.p[0].stage[1] = shiki;
     test_add_to_live(tg, live);
-    for (int i = 0; i < n_under; i++) test_place_under(tg, 0, 1, under_card);
+    /* The counted zone is the REVEAL buffer (「エールにより公開された自分の
+     * カードの中にある…」), not the under-member stacks: the Rust twin reveals
+     * the cards (live_success_per_revealed_card_live_total_score_cap_test.rs
+     * `reveal()`), and its header records that the old under-member reading was
+     * a parser defect. test_add_to_revealed is the C's reveal. */
+    for (int i = 0; i < n_under; i++) test_add_to_revealed(tg, under_card);
     tg->state.stage_hearts[0][RB_HEART_ALL] = 20;
     fill_decks(tg, filler, 10);
     *out_kanon = kanon;
@@ -752,8 +757,8 @@ static void shiki_per_unit_score_capped_at_2(void)
     int shiki = shiki_fixture(&tg, 6, &kanon);
     assert_identity(shiki, "PL!SP-pb2-008-R", "PL!SP-pb2-008-R fixture");
     assert_identity(kanon, "PL!SP-sd1-001-SD", "PL!SP-sd1-001-SD fixture");
-    CHECK_EQ(tg.state.p[0].under_cards[1].n, 6,
-             "control: six Liella! under-member cards really are under Shiki");
+    CHECK_EQ(tg.state.n_revealed, 6,
+             "control: six qualifying Liella! member cards really are revealed");
 
     /* precondition: the ライブ成功時 window must be OPEN, or the dispatch below
        is a silent no-op and the cap assertion proves nothing. */
@@ -776,8 +781,8 @@ static void shiki_per_unit_score_no_cap_needed(void)
     test_game_new(&tg);
     int kanon = 0;
     int shiki = shiki_fixture(&tg, 2, &kanon);
-    CHECK_EQ(tg.state.p[0].under_cards[1].n, 2,
-             "control: two matching under-member cards");
+    CHECK_EQ(tg.state.n_revealed, 2,
+             "control: two matching member cards are revealed");
     open_live_success_window(&tg, 0, test_id(&tg, "PL!-sd1-020-SD"));
     CHECK(rb_should_trigger_live_success(&tg.state, 0),
           "precondition: the ライブ成功時 window is open");
@@ -793,8 +798,8 @@ static void shiki_per_unit_score_zero_matching(void)
     test_game_new(&tg);
     int kanon = 0;
     int shiki = shiki_fixture(&tg, 0, &kanon);
-    CHECK_EQ(tg.state.p[0].under_cards[1].n, 0,
-             "control: no matching under-member cards are staged");
+    CHECK_EQ(tg.state.n_revealed, 0,
+             "control: no matching member cards are revealed");
     open_live_success_window(&tg, 0, test_id(&tg, "PL!-sd1-020-SD"));
     CHECK(rb_should_trigger_live_success(&tg.state, 0),
           "precondition: the ライブ成功時 window is open");
@@ -987,9 +992,12 @@ static void chisato_previous_turn_move_no_bonus(void)
     accept_swap_to(&tg, "left");
     drain_skip(&tg);
 
-    /* Rust: turn_area_movements.clear(); turn_number += 1. C folds
-       turn_area_movements into batch_movements, cleared per turn. */
+    /* Rust: turn_area_movements.clear(); turn_number += 1
+       (live_success_self_effect_move_live_total_score_test.rs:210). The C
+       keeps turn_area_movements as its OWN array (the head condition reads it),
+       so clearing only batch_movements left the previous turn's entry matching. */
     tg.state.n_batch_movements = 0;
+    tg.state.n_turn_area_movements = 0;
     tg.state.turn++;
     CHECK(tg.state.turn > 1, "control: the turn really was advanced");
 
@@ -1392,19 +1400,23 @@ static void wait_member_total_score_expires_without_setting_live(void)
  * ======================================================================= */
 
 /* Rust handle_optional_cost(&[i...]): feed indices to the SelectCard prompts,
-   then skip whatever is left, then drain. */
+   then skip whatever is left, then drain.
+ *
+ * The indices go in ONE answer, exactly as Rust's
+ * `game.select_indices(&[0,1,2])` does: the C engine accepts the whole
+ * multi-index answer (choice_handle_multi_indices -> the hand arm), and
+ * feeding them one prompt at a time made each later index address the
+ * RE-PROMPT's shifted list. K1 lost a card that way (3 picks -> 2 discarded). */
 static void handle_optional_cost(TestGame *tg, const int *indices, int n)
 {
-    int remaining = n;
+    int fed = 0;
     int guard = 0;
     while (test_has_pending_choice(tg) && guard++ < 50) {
         const char *ct = test_pending_choice_type(tg);
         if (!ct || strcmp(ct, "SelectCard") != 0) break;
-        if (remaining > 0) {
-            int pick[1] = { indices[0] };
-            test_select_indices(tg, pick, 1);
-            remaining--;
-            indices++;
+        if (!fed && n > 0) {
+            test_select_indices(tg, indices, n);
+            fed = 1;
         } else {
             test_select_indices(tg, NULL, 0);
         }

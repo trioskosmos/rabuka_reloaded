@@ -11,6 +11,10 @@ extern uint16_t *g_offset_deltas;
 void rb_free_condition(Condition *c);
 void rb_free_ability(Ability *a);
 int rb_zone_from_source_str(const char *s);
+/* Ownership ledger (core/alloc.c): records effect allocations/frees so a
+   dangling continuation can be named. See the note there. */
+extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
+extern void rb_ledger_effect_alloc(const AbilityEffect *e);
 
 static char *rb_strdup(const char *s) {
     if (!s) return NULL;
@@ -437,11 +441,12 @@ static Condition *read_condition(Rdr *r) {
 /* ── effect tree ── */
 static AbilityEffect *effect_new(void) {
     AbilityEffect *e = calloc(1, sizeof(AbilityEffect));
-    if (e) e->count = -1;
+    if (e) { e->count = -1; rb_ledger_effect_alloc(e); }
     return e;
 }
 static void effect_free(AbilityEffect *e) {
     if (!e) return;
+    rb_ledger_effect_freed(e, __builtin_return_address(0));
     free(e->text); free(e->action); free(e->source);
     free(e->destination); free(e->target);
     rb_free_condition(e->condition);
@@ -599,6 +604,38 @@ static int effect_decode_placement_order(AbilityEffect *e, Rdr *r, uint8_t tag)
     uint32_t idx;
     if (!rd_idx(r, &idx)) return 0;
     effect_set_extra(e, "placement_order", rb_get_string(idx));
+    return 1;
+}
+
+/* vm.rs:912-942 read_position_value -- `position` is a PositionInfo: TAG_STR
+ * keeps the flat spelling ("center"), and the OBJECT shape carries
+ * { position, target }. The scalar tail in decode_effect_body only keeps
+ * STR/I64/TRUE/FALSE/ARRAY and skips every object, so a nested PositionInfo was
+ * dropped entirely: PL!S-bp7-010-N 「それをデッキの上から4番目に置いてもよい」
+ * decoded with no `position` at all, cmf_effect_deck_pos returned -1 and the
+ * card landed on TOP of the deck instead of index 3 (parity_int_gaps f1; Rust
+ * twin bottom_card_accepted_to_fourth_from_top_test.rs:52-121 asserts
+ * deck.get(3)). The inner `target` is stored under its own `position_target`
+ * name so it cannot shadow the effect's real `target` field. */
+static int effect_decode_position_object(AbilityEffect *e, Rdr *r, uint8_t tag)
+{
+    if (tag == RB_TAG_OBJVAR) { uint8_t vb; if (!rd_u8(r, &vb)) return 0; }
+    uint32_t count;
+    if (!rd_len(r, &count)) return 0;
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t kidx; uint8_t vtag;
+        if (!rd_idx(r, &kidx) || !rd_u8(r, &vtag)) return 0;
+        const char *k = rb_get_string(kidx);
+        if (k && !strcmp(k, "position") && vtag == RB_TAG_STR) {
+            uint32_t sidx; if (!rd_idx(r, &sidx)) return 0;
+            effect_set_extra(e, "position", rb_get_string(sidx));
+        } else if (k && !strcmp(k, "target") && vtag == RB_TAG_STR) {
+            uint32_t sidx; if (!rd_idx(r, &sidx)) return 0;
+            effect_set_extra(e, "position_target", rb_get_string(sidx));
+        } else if (!skip_value(r, vtag)) {
+            return 0;
+        }
+    }
     return 1;
 }
 
@@ -853,7 +890,13 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
            extras-table readers see the same truth. */
         if (key && (!strcmp(key, "optional") || !strcmp(key, "non_stackable") ||
                     !strcmp(key, "conditional") || !strcmp(key, "conditional_negation") ||
-                    !strcmp(key, "is_further") || !strcmp(key, "max"))) {
+                    !strcmp(key, "is_further") || !strcmp(key, "max") ||
+                    /* effect_decoder_gen.rs:89 -- the per-unit activation
+                       history marker on a gain_resource effect
+                       (PL!-pb2-010-P＋). Without the pair retained, the
+                       per-unit tally cannot tell the history arm apart from a
+                       plain stage count (per_unit.rs:468-493). */
+                    !strcmp(key, "activated_this_turn"))) {
             const char *sv = NULL;
             char nbuf[24];
             int b = 0;
@@ -1198,6 +1241,14 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             continue;
         }
         /* scalar extras (stringify) — also handle heart_colors array */
+        if (key && !strcmp(key, "position") &&
+            (tag == RB_TAG_OBJECT || tag == RB_TAG_OBJVAR)) {
+            if (!effect_decode_position_object(e, r, tag)) goto fail;
+            probe_keep();
+            continue;
+        }
+        if (key && !strcmp(key, "replacement"))
+            fprintf(stderr, "[VM_DECODE] replacement key tag=%u n_extra=%d\n", tag, e->n_extra);
         if (tag == RB_TAG_STR) {
             uint32_t idx; if (rd_idx(r, &idx)) { effect_set_extra(e, key, rb_get_string(idx)); probe_keep(); } else probe_drop(key, tag);
         } else if (tag == RB_TAG_I64) {
@@ -1368,10 +1419,18 @@ int rb_get_ability(uint32_t idx, Ability *out) {
 }
 
 void rb_free_ability(Ability *a) {
-    if (!a) return;
+    extern const void *rb_ledger_site_override;
+    extern const void *rb_ledger_owner_override;
+    const void *saved_site = rb_ledger_site_override;
+    const void *saved_owner = rb_ledger_owner_override;
+    rb_ledger_site_override = __builtin_return_address(0);
+    rb_ledger_owner_override = a;
+    if (!a) { rb_ledger_site_override = saved_site; rb_ledger_owner_override = saved_owner; return; }
     free(a->full_text); free(a->triggerless_text); free(a->triggers);
     effect_free(a->cost); effect_free(a->effect);
     memset(a, 0, sizeof(*a));
+    rb_ledger_site_override = saved_site;
+    rb_ledger_owner_override = saved_owner;
 }
 
 /* ── Condition decoder helpers (ported from condition_decoder_gen.rs) ── */
@@ -2744,18 +2803,28 @@ static int decode_condition_field(Rdr *r, const char *key, ConditionLocals *l) {
 /* ── decode_condition_direct: direct decoder for TAG_OBJECT_VARIANT conditions ──
    Mirrors Rust decode_condition_direct. Reads variant byte, then all fields into
    ConditionLocals, then dispatches to the appropriate build_* function. */
-/* build_unsupported: variant 20 — Condition::Unsupported.
-   Rust condition_decoder_gen.rs:1738 maps variant 20 to build_unsupported, and
-   the evaluator scores it FALSE at condition.rs:495-497 and again at :559.
-   The C vocabulary in include/rabuka.h stops at RB_COND_ALL_REVEALED (19), so
-   the value is spelled out as 20 here and matched literally in the condition.c
-   dispatch; rabuka.h's owner should add `RB_COND_UNSUPPORTED` and both sites
-   should switch to it. Carries no field beyond ConditionCommon — card.rs's
-   `Unsupported { common }` is exactly that. */
+/* build_stagemembersshareheartcolour: variant 20 --
+   stage_members_share_heart_colour (condition_decoder_gen.rs:1899-1905, mapped
+   at :2093 -> build_stagemembersshareheartcolour). Carries no variant-specific
+   field: target / group_names / count all ride ConditionCommon, which
+   cond_copy_common writes. The evaluator is
+   condition.c:eval_stage_members_share_heart_colour. */
+Condition *build_stagemembersshareheartcolour(const ConditionLocals *l) {
+    Condition *c = calloc(1, sizeof(Condition));
+    if (!c) return NULL;
+    c->variant = RB_COND_STAGE_MEMBERS_SHARE;
+    cond_copy_common(c, l);
+    return c;
+}
+
+/* build_unsupported: variant 21 -- Condition::Unsupported
+   (condition_decoder_gen.rs:2094). The evaluator scores it FALSE
+   (condition.rs:495-497 and again at :559). Carries no field beyond
+   ConditionCommon -- card.rs's `Unsupported { common }` is exactly that. */
 Condition *build_unsupported(const ConditionLocals *l) {
     Condition *c = calloc(1, sizeof(Condition));
     if (!c) return NULL;
-    c->variant = 20;
+    c->variant = RB_COND_UNSUPPORTED;
     cond_copy_common(c, l);
     return c;
 }
@@ -2791,20 +2860,12 @@ Condition *decode_condition_direct(Rdr *r, uint8_t variant) {
         case 17: return build_alwaystrue(&l);
         case 18: return build_anyof(&l);
         case 19: return build_allrevealedmatchheartcolor(&l);
-        /* Variant 20 is Condition::Unsupported in Rust
-           (condition_decoder_gen.rs:1738 -> build_unsupported) and evaluates to
-           FALSE (condition.rs:482-484, 546). It used to be deliberately NOT
-           decoded here, because the C evaluator's terminal `default: r = 1`
-           (condition.c, the evaluate_condition dispatch) would score it TRUE,
-           which is worse than the condition being absent. Both halves are now
-           in place:
-             - vm.c:     case 20: return build_unsupported(&l);   (above)
-             - condition.c: `case 20: r = 0; break;` plus `default: r = 0;`
-           in the variant switch, so an unmapped shape fails closed instead of
-           leaving a bonus permanently on.
-           STILL OUTSTANDING: include/rabuka.h needs an `RB_COND_UNSUPPORTED`
-           enumerator so 20 can be named rather than spelled out. */
-        case 20: return build_unsupported(&l);
+        /* condition_decoder_gen.rs:2093-2094 -- variant 20 is
+           StageMembersShareHeartColour, variant 21 is Unsupported. The C used
+           to decode 20 as Unsupported because its enum stopped at 19; the enum
+           now names both. */
+        case 20: return build_stagemembersshareheartcolour(&l);
+        case 21: return build_unsupported(&l);
         default: {
             char value[16];
             snprintf(value, sizeof(value), "%u", variant);

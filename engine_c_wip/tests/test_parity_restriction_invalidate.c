@@ -27,12 +27,12 @@
  *
  * The `『μ's』` filter is the other axis, and it is the one most easily lost:
  * `rb_card_matches_group_str` resolves a group name against the card's UNIT
- * first, then against the SERIES-derived name. `LL-PR-004-PR` (AiScReam) has
- * `unit = "AiScReam"` and NO series, so it cannot match μ's through either arm
- * -- which is what makes it the real non-μ's control. (`PL!-sd1-019-SD` does
- * NOT: it has `unit = None` but `series = ラブライブ！`, so
- * `rb_card_series_to_group` makes it a μ's card. That mistake is recorded in
- * the Rust header and is why the fixture below is AiScReam.)
+ * first, then against the SERIES-derived name. The control must be a card whose
+ * series line carries a QUALIFIER (サンシャイン!! / 虹ヶ咲 / スーパースター /
+ * 蓮ノ空): a bare `ラブライブ！` series counts as μ's in BOTH engines, which is
+ * why `LL-PR-004-PR` (AiScReam) is NOT a valid control -- the Rust header
+ * records that exact mistake. `PL!S-bp2-019-L` (Aqours) is the control the Rust
+ * test uses.
  *
  * THE DELTA: what this file adds over the rest of the C corpus
  * -----------------------------------------------------------
@@ -149,10 +149,15 @@
                                          *   unit  lily white                      */
 #define MUS_B       "PL!-bp4-025-SRL"   /* 微熱からMystery         SRL  score 5
                                          *   unit  lily white                      */
-#define NON_MUS     "LL-PR-004-PR"       /* 愛♡スクリ～ム！  AiScReam  PR  score 3
-                                         *   unit  AiScReam, series  None -- so it
-                                         *   matches μ's through NEITHER the unit
-                                         *   nor the series arm                     */
+#define NON_MUS     "PL!S-bp2-019-L"     /* WATER BLUE NEW WORLD  L
+                                         *   unit/系列 Aqours -- series is
+                                         *   ラブライブ！サンシャイン!!, which
+                                         *   carries a QUALIFIER, so the μ's
+                                         *   series arm rejects it. (LL-PR-004-PR
+                                         *   does NOT: its series is the bare
+                                         *   ラブライブ！, which the oracle counts
+                                         *   as μ's -- the Rust header records
+                                         *   that exact mistake.)              */
 #define FILLER      "PL!-sd1-010-SD"     /* 高坂 穂乃果  SD cost 4  Printemps     */
 
 /* 「μ's」 = U+03BC GREEK SMALL LETTER MU + ASCII apostrophe + s.  The C engine
@@ -639,8 +644,9 @@ static int pin_039_shape(void)
     CHECK(rb_card_matches_group_str(b, GRP_MUS),
           "premise: %s is a μ's card", MUS_B);
     CHECK(!rb_card_matches_group_str(nm, GRP_MUS),
-          "premise: %s is NOT a μ's card (unit \"AiScReam\", no series) -- it is "
-          "the only real non-μ's control in the corpus", NON_MUS);
+          "premise: %s is NOT a μ's card (Aqours live, series ラブライブ！"
+          "サンシャイン!!) -- the only control shape the oracle accepts is a "
+          "series line with a qualifier", NON_MUS);
 
     rb_free_ability(&ab);
     return 1;
@@ -824,9 +830,9 @@ static void t3_a_mixed_zone_counts_only_the_mus_cards(void)
 
     CHECK_EQ(got, BASE_BLADE,
              "only the μ's card counts toward 『μ's』のカードが2枚以上 -- one μ's "
-             "plus one AiScReam is still only one");
+             "plus one Aqours live is still only one");
     CHECK_EQ(n_mods, 0,
-             "MECHANISM: the AiScReam was filtered out, so nothing reached the "
+             "MECHANISM: the Aqours live was filtered out, so nothing reached the "
              "yell ledger");
 }
 

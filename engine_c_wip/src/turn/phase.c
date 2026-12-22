@@ -238,16 +238,36 @@ static void activate_wait_members(GameState *g, int pl) {
         P->stage_wait[q]=0;
         rb_mods_set_orientation(&g->mods, P->stage[q], "active");
     }
-    rb_mods_tick_delayed_for(&g->mods, owned, n_owned);
+    /* phases.rs:494-498 counts flagged energy BEFORE :535 ticks the lock;
+       ticking first consumed the one-phase lock before it could block the
+       activation (parity_under_member WWD: placed energy became active). */
     int excluded_energy = 0;
-    for (int i = 0; i < P->energy.n; i++)
+    /* phases.rs:488-498 -- only cards in the WAITED region (index >= active)
+       are counted: an already-active restricted energy must not be
+       deactivated by the Active phase. */
+    int active_now = P->energy_active;
+    if (active_now < 0) active_now = 0;
+    if (active_now > P->energy.n) active_now = P->energy.n;
+    for (int i = active_now; i < P->energy.n; i++)
         if (rb_mods_is_delayed_cannot_active(&g->mods, P->energy.cards[i])) excluded_energy++;
+    rb_mods_tick_delayed_for(&g->mods, owned, n_owned);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[ACT_MUT] phase_active_energy %d->%d (n=%d excluded=%d)\n",
+                P->energy_active, P->energy.n - excluded_energy, P->energy.n, excluded_energy);
     P->energy_active = P->energy.n - excluded_energy;
     if(P->energy_active < 0) P->energy_active = 0;
 }
 
 void rb_advance_phase(GameState *g) {
-    if(g->winner!=-1) return;
+    /* NO game-over early return: Rust's TurnEngine::advance_phase has none
+       (phases.rs:408-424) -- `game_ended` only makes check_timing return after
+       the victory check, and the phase arms still run (the Active arm still
+       steps to Energy). The DRIVER decides when to stop (main.c loops on
+       winner < 0). The old freeze made a test walk that staged 3 success live
+       cards unable to reach its target phase (parity_live_total2 041: stuck at
+       Energy with winner=0). The VICTORY arm below still parks the machine on
+       RB_PHASE_DONE once a winner exists, and DONE matches no arm, so nothing
+       advances past the end of a decided game. */
     if(rb_has_pending_choice(g)) return;
     /* ── Pre-game ceremony ────────────────────────────────────────────────────
        Rust's TurnEngine::advance_phase has NO arm for RockPaperScissors,
@@ -394,7 +414,14 @@ if(g->phase==RB_PHASE_ACTIVE){
            the second attacker, proceed to LiveSet. Mirrors
            engine/src/turn/phases.rs: TurnPhase::FirstAttackerNormal → SecondAttackerNormal → Live.
            No static: use g->active vs g->first_attacker as the turn discriminator
-           (static would leak across games and break determinism). */
+           (static would leak across games and break determinism).
+           Rust clears the momentary Main-phase revealed pool on BOTH of these
+           transitions (turn/phases.rs:582 and :593). Leaving stale yell ids in
+           g->revealed_cards lets a following move_cards(source="revealed_cards")
+           drain them a second time and duplicate the card (measured: seed
+           1353449473 decks=1/1 first=1 step=324, card 3025 twice in p1.discard). */
+        extern void rb_clear_revealed_cards(GameState *g);
+        rb_clear_revealed_cards(g);
         if(g->active==g->first_attacker){
             g->active=g->second_attacker;
             g->phase=RB_PHASE_ACTIVE;
@@ -1845,6 +1872,10 @@ void rb_3ds_tdbg(const char *msg) {
    g->second_attacker`. */
 void rb_execute_performance_phase(GameState *g, int is_first) {
     if (!g) return;
+    if (getenv("RB_LIVE_TRACE"))
+        fprintf(stderr, "[PERF_ENTER] is_first=%d phase=%d first_attacker=%d second_attacker=%d active=%d stage=%d p1_won=%d p2_won=%d\n",
+                is_first, g->phase, g->first_attacker, g->second_attacker, g->active,
+                g->live_victory_stage, g->p1_live_won, g->p2_live_won);
 
     /* E4's PRODUCER SIDE, capture call. phases.rs:320-333 is the FIRST thing
      * execute_performance_phase does -- before player_id (:334), before performer
@@ -1940,9 +1971,20 @@ void rb_execute_performance_phase(GameState *g, int is_first) {
     } else {
         g->active = g->first_attacker;
         g->live_batch_mode = 0;
-        rb_execute_live_victory_determination(g);
-        g->live_victory_pending = rb_has_pending_choice(g);
-        fprintf(stderr, "[LIVE_VICTORY_PHASE] initial pending=%d\n", g->live_victory_pending);
+        /* phases.rs:655-661 only SETS LiveVictoryDetermination and returns:
+           execute_live_victory_determination runs on the NEXT pass, in the
+           Phase::LiveVictoryDetermination arm (phases.rs:718-726), and the turn
+           rollover + live-end expiry happen in that same pass after it
+           completes. Running the LVD fused here put the whole ライブ成功時
+           window (member LiveSuccess draws, each_time draws) one pass EARLY:
+           measured on A_T12/A_T13/A_T18, whose Rust twins see the window only
+           after this pass. The VICTORY branch below already runs (and
+           resumes) the LVD whenever live_victory_pending is set, so arming it
+           here is the faithful deferral; the total passes to Active are
+           unchanged. */
+        g->live_victory_pending = 1;
+        if (getenv("RB_LIVE_TRACE"))
+            fprintf(stderr, "[LIVE_VICTORY_PHASE] armed pending=1\n");
         g->phase = RB_PHASE_VICTORY;
     }
 }
@@ -2077,7 +2119,13 @@ static int rb_ability_offer_sink(void *ctx, int card_id, int ability_index,
     RbAbilityOfferSink *sink = (RbAbilityOfferSink *)ctx;
     RbGeneratedAction action;
     memset(&action, 0, sizeof(action));
-    action.action_type = RB_ACTION_ACTIVATE_ABILITY;
+    /* Rust has ONE ActionType and the main-phase activation row is
+       ActionType::UseAbility (game_setup.rs:2078 scan; consumed by
+       actions/mod.rs:278). The C splits that into two enums: the SETUP one is
+       the row's twin and the one rb_setup_execute_action can execute
+       (RB_SETUP_ACT_USE_ABILITY), while RB_ACTION_ACTIVATE_ABILITY is an
+       ABILITY's own action spelling and is not a main-phase action. */
+    action.action_type = RB_SETUP_ACT_USE_ABILITY;
     action.has_parameters = 1;
     action.parameters.card_id = card_id;
     /* available_areas stays NULL / 0: a UseAbility row is not a stage play, and
@@ -2149,6 +2197,41 @@ RbGeneratedActionList rb_generate_action_candidates(const GameState *state) {
     RbGeneratedActionList result = { NULL, 0 };
     if (!state) return result;
 
+    /* ── Pending choice rows (game_setup.rs:911-913) ──────────────────────────
+       Rust checks the pending choice FIRST and returns ONLY its rows:
+           if let Some(choice) = game_state.get_pending_choice() {
+               return generate_pending_choice_actions(game_state, choice);
+           }
+       The C kept offering the main-phase list while a prompt was open. This
+       ports the SelectTarget-with-options arm (game_setup.rs:1532-1541:
+       ChoiceCondition / SelfOrOpponent -> one ChoiceOption row per option,
+       plus a ChoiceSkip row when the prompt allows a skip). Other choice kinds
+       still fall through to the phase list -- a documented gap, not a claim. */
+    if (state->queue.has_pending) {
+        const RbChoice *ch = &state->queue.pending;
+        if (ch->kind == RB_CHOICE_SELECT_TARGET && ch->n_heart_options > 0) {
+            int cap = ch->n_heart_options + (ch->allow_skip ? 1 : 0);
+            RbGeneratedAction *rows =
+                (RbGeneratedAction *)rb_malloc((size_t)cap * sizeof(*rows));
+            if (!rows) return result;
+            int n = 0;
+            for (int i = 0; i < ch->n_heart_options; i++) {
+                memset(&rows[n], 0, sizeof(rows[n]));
+                rows[n].action_type = RB_SETUP_ACT_CHOICE_OPTION;
+                rows[n].has_parameters = 1;
+                rows[n].parameters.card_id = i;
+                n++;
+            }
+            if (ch->allow_skip) {
+                memset(&rows[n], 0, sizeof(rows[n]));
+                rows[n].action_type = RB_SETUP_ACT_CHOICE_SKIP;
+                n++;
+            }
+            result.actions = rows;
+            result.count = n;
+            return result;
+        }
+    }
     /* ── Which phases generate rows at all — game_setup.rs:641-659 ────────────
        Rust's generate_possible_actions matches on current_phase and only five
        groups build a non-empty list:

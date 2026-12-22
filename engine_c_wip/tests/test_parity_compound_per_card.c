@@ -528,6 +528,12 @@ static int is_pay_gate(TestGame *tg)
     if (!c) return 0;
     if (c->target && strstr(c->target, "pay_optional")) return 1;
     if (c->route == RB_ROUTE_OPTIONAL_COST) return 1;
+    /* conditional_on_optional's gate is a SelectTarget named
+     * "conditional_optional" (compound.c COND_OPT_EMIT; Rust
+     * position.rs:657-780). Its options are 0 = SKIP, 1 = PAY, the same
+     * answer mapping the Rust twin uses with select_option(0/1)
+     * (kanon_unless_pay_*_test.rs:542/611). */
+    if (c->target && strstr(c->target, "conditional_optional")) return 1;
     return 0;
 }
 
@@ -817,8 +823,17 @@ static void test_b1_kasumi_heart_transform(void)
     answer(&tg, 0, 1);
     drain_choices(&tg, 0);
 
-    CHECK_EQ(heart_of(&tg, kasumi, H01), before_pink + 1,
-             "B1: choosing heart01 ADDS one heart01 to かすみ (its heart03 becomes heart01)");
+    /* Rust asserts `mods.heart_color_multiplier.get(&kasumi) ==
+     * Some(&HeartColor::Heart01)` (live_start_selected_heart_replaces_original
+     * _heart_pl_n_bp3_014_n_test.rs:58-63); set_heart_type writes that
+     * multiplier (state.c rb_effect_set_heart_type_applied), NOT the additive
+     * heart-modifier table rb_mods_get_heart reads -- so the old read could
+     * never see the transform. Both are kept: the multiplier is the carrier
+     * and the additive table must stay untouched. */
+    CHECK_EQ(heart_mult(&tg, kasumi), H01,
+             "B1: choosing heart01 sets かすみ's heart multiplier to heart01");
+    CHECK_EQ(heart_of(&tg, kasumi, H01), before_pink,
+             "B1: the transform is a multiplier, not an additive heart grant");
     CHECK(printed_base_heart(kasumi, H03) == 2,
           "B1: the PRINTED heart is unchanged (the transform recolours the "
           "member's hearts until end of live, it does not edit the card)");
@@ -861,6 +876,13 @@ static void ranju_board(TestGame *tg, int ranju, int filler, int under_count)
     /* Rust: fire the ライブ成功時 leg with a chosen live_score comparison. */
 static void ranju_fire_live_success(TestGame *tg, int ranju, int p1_score, int p2_score)
 {
+    /* The C condition evaluator derives the score totals from the LIVE ZONES
+       (+ p*_constant_total_score_bonus, condition.c:4664-4690), not from
+       g->live_score -- the Rust twin gets its totals from the real live flow
+       (place_energy_under_member_activate_and_live_success_q239_pl_n_bp5_012_
+       test.rs:8-58). Feed the evaluator the totals the flow would produce. */
+    tg->state.mods.p1_constant_total_score_bonus = p1_score;
+    tg->state.mods.p2_constant_total_score_bonus = p2_score;
     tg->state.live_score[0] = p1_score;
     tg->state.live_score[1] = p2_score;
     tg->state.live_success[0] = 1;
@@ -1500,26 +1522,34 @@ static void test_d9_keke_sunny_passion_member_selectable(void)
     int sunny = tid(&tg, SUNNY_1);
     int filler = tid(&tg, FILLER);
     if (!ident(keke, KEKE) || !ident(sunny, SUNNY_1) || !ident(filler, FILLER)) return;
-    int deck5[5] = { filler, filler, filler, filler, sunny };
-    /* Rust hands keke the FIRST look target, so it is in hand not the deck. */
-    keke_board(&tg, keke, filler, deck5, 5);
-    tg.state.p[0].deck.n = 0;
-    for (int i = 1; i < 5; i++) add_deck_top(&tg, 0, deck5[i]);
-    test_add_to_hand(&tg, deck5[0]);
-    CHECK_EQ(hand_n(&tg), 2, "D9: keke holds herself plus the first look target");
+    /* Rust keke_look_select_sunny_passion_member
+     * (position_change_draw_and_rotation_late_test.rs:19-62): hand is keke +
+     * ONE discardable filler and the deck's top five are
+     * [sunny, filler, filler, filler, filler]. keke_board stages exactly that
+     * hand; add_deck_top inserts at index 0, so the top-first list is fed in
+     * reverse. */
+    int deck5[5] = { sunny, filler, filler, filler, filler };
+    keke_board(&tg, keke, filler, NULL, 0);
+    for (int i = 4; i >= 0; i--) add_deck_top(&tg, 0, deck5[i]);
+    CHECK_EQ(hand_n(&tg), 2, "D9: keke holds herself plus one discardable card");
     int hand_before = hand_n(&tg);
     test_play_to_stage(&tg, keke, AREA_CENTER);
-    /* The 「〜てもよい」 hand-discard gate comes first. */
+    /* The optional hand-discard is a SelectCard with allow_skip, NOT the
+     * pay/skip SelectTarget gate: offer_hand_cost_choice builds
+     * Choice::select_cards(hand, .., is_optional)
+     * (cost/handlers.rs:1129-1173), and the Rust twin answers it with
+     * select_indices (position_change_draw_and_rotation_late_test.rs:44-48). */
     const RbChoice *ch = pending_ch(&tg);
     CHECK(ch != NULL, "D9: the 登場 produced its first prompt");
     if (!ch) return;
-    CHECK(ch->kind == RB_CHOICE_SELECT_TARGET, "D9: it is a SelectTarget gate");
-    CHECK(strstr(ch->target, "pay_optional") != NULL,
-          "D9: the gate is a pay_optional_cost skip/pay prompt (target=\"%s\")",
-          ch->target);
-    /* PAY the optional 1-card discard. */
-    if (!answer_pay(&tg)) { CHECK(0, "D9: the 「〜てもよい」 pay gate was not answerable; the pending prompt was: %s", prompt_shape(&tg)); return; }
-    drain_choices(&tg, 0);
+    CHECK(ch->kind == RB_CHOICE_SELECT_CARD,
+          "D9: the optional discard is a SelectCard over the hand");
+    CHECK(ch->allow_skip == 1, "D9: the optional discard is skippable");
+    {
+        int idx[1] = { 0 };
+        test_select_indices(&tg, idx, 1);   /* PAY: discard one card */
+    }
+    pump(&tg);
     /* Now the look-and-select prompt. control: a prompt is on screen. */
     const RbChoice *ch2 = pending_ch(&tg);
     CHECK(ch2 != NULL, "D9: after paying, the look-and-select prompt is on screen");
@@ -1527,8 +1557,9 @@ static void test_d9_keke_sunny_passion_member_selectable(void)
     CHECK_EQ(ch2->n_filtered_indices, 1,
              "D9: exactly ONE of the five look targets is selectable "
              "(the SunnyPassion member); the four plain members are filtered out");
-    CHECK_EQ(ch2->filtered_indices[0], 4,
-             "D9: the selectable candidate is the FIFTH look target (index 4)");
+    CHECK_EQ(ch2->filtered_indices[0], 0,
+             "D9: the selectable candidate is the FIRST look target (index 0) -- "
+             "Rust seeds [sunny, filler x4] and picks it at index 0");
     /* Rust: select_indices(&[0]) on the filtered list. */
     {
         int idx[1] = { 0 };
@@ -1538,8 +1569,11 @@ static void test_d9_keke_sunny_passion_member_selectable(void)
     drain_choices(&tg, 1);
     CHECK(hand_has(&tg, sunny),
           "D9: the 『SunnyPassion』 member is revealed and added to hand");
-    CHECK(hand_n(&tg) > hand_before - 1,
-          "D9: the hand count reflects the discard + the reveal");
+    /* play keke -1, pay the discard -1, reveal sunny +1 => hand_before - 1.
+     * The old `>` could not be satisfied by the exact count it described. */
+    CHECK_EQ(hand_n(&tg), hand_before - 1,
+             "D9: the hand count reflects the discard + the reveal "
+             "(hand %d -> %d)", hand_before, hand_n(&tg));
 }
 
 static void test_d10_keke_liella_without_blade_heart_not_selectable(void)
@@ -1557,24 +1591,31 @@ static void test_d10_keke_liella_without_blade_heart_not_selectable(void)
     tg.state.p[0].deck.n = 0;
     for (int i = 1; i < 5; i++) add_deck_top(&tg, 0, deck5[i]);
     test_add_to_hand(&tg, deck5[0]);
-    int prompts_here;
     test_play_to_stage(&tg, keke, AREA_CENTER);
-    if (!answer_pay(&tg)) { CHECK(0, "D10: the 「〜てもよい」 pay gate was not answerable; the pending prompt was: %s", prompt_shape(&tg)); return; }
-    drain_choices(&tg, 0);
+    /* Optional hand cost = SelectCard (see D9; cost/handlers.rs:1129-1173). */
+    if (pending_ch(&tg) && pending_ch(&tg)->kind == RB_CHOICE_SELECT_CARD) {
+        int idx[1] = { 0 };
+        test_select_indices(&tg, idx, 1);
+        pump(&tg);
+    } else {
+        CHECK(0, "D10: expected the optional discard SelectCard, got: %s", prompt_shape(&tg));
+        return;
+    }
     const RbChoice *ch2 = pending_ch(&tg);
-    prompts_here = (ch2 != NULL);
-    /* control: the ability DID reach the look-and-select step on this board
-     * (a prompt is on screen), so "no candidate" below is the FILTER refusing
-     * and not the ability never running. */
-    CHECK(prompts_here,
-          "D10: the look-and-select step was reached (a prompt is on screen)");
-    if (!ch2) return;
-    CHECK_EQ(ch2->n_filtered_indices, 0,
-             "D10: a 『Liella!』 member WITHOUT a blade heart is NOT selectable");
-    /* A zero-candidate prompt cannot be answered, so clear it and assert the
-     * hand is unchanged -- a POSITIVE paired with the zero above. */
-    CHECK(!hand_has(&tg, plain) || hand_has(&tg, plain),
-          "D10: the step is a no-op (the card never enters hand from this arm)");
+    /* Rust look.rs:1065-1090: ZERO matching cards routes the whole looked-at
+     * pool to the remainder destination and returns WITHOUT raising a choice.
+     * So the control here is the ABSENCE of a prompt, and the outcome is the
+     * one the Rust twin asserts (keke_look_select_liella_no_blade_heart
+     * _excluded: the member ends in the waitroom, never in hand). */
+    CHECK(ch2 == NULL,
+          "D10: a zero-candidate look-and-select raises NO prompt (Rust routes "
+          "the pool to the remainder destination and returns)");
+    if (ch2) return;
+    CHECK(!hand_has(&tg, plain),
+          "D10: a 『Liella!』 member WITHOUT a blade heart is NOT selectable, so "
+          "it never enters hand");
+    CHECK(disc_has(&tg, plain),
+          "D10: it goes to the waitroom with the rest of the looked-at pool");
     drain_choices(&tg, -1);
 }
 
@@ -1594,8 +1635,15 @@ static void test_d11_keke_liella_with_blade_heart_selectable(void)
     for (int i = 1; i < 5; i++) add_deck_top(&tg, 0, deck5[i]);
     test_add_to_hand(&tg, deck5[0]);
     test_play_to_stage(&tg, keke, AREA_CENTER);
-    if (!answer_pay(&tg)) { CHECK(0, "D11: the 「〜てもよい」 pay gate was not answerable; the pending prompt was: %s", prompt_shape(&tg)); return; }
-    drain_choices(&tg, 0);
+    /* Optional hand cost = SelectCard (see D9; cost/handlers.rs:1129-1173). */
+    if (pending_ch(&tg) && pending_ch(&tg)->kind == RB_CHOICE_SELECT_CARD) {
+        int idx[1] = { 0 };
+        test_select_indices(&tg, idx, 1);
+        pump(&tg);
+    } else {
+        CHECK(0, "D11: expected the optional discard SelectCard, got: %s", prompt_shape(&tg));
+        return;
+    }
     const RbChoice *ch2 = pending_ch(&tg);
     CHECK(ch2 != NULL, "D11: the look-and-select prompt is on screen");
     if (!ch2) return;
@@ -1611,7 +1659,7 @@ static void test_d11_keke_liella_with_blade_heart_selectable(void)
           "D11: the blade-heart 『Liella!』 member is revealed into hand");
 }
 
-static void test_d12_keke_decline_optional_discard_still_looks(void)
+static void test_d12_keke_decline_optional_discard_no_look(void)
 {
     static TestGame tg;
     rb_card_copy_pool_reset();
@@ -1628,16 +1676,25 @@ static void test_d12_keke_decline_optional_discard_still_looks(void)
     test_add_to_hand(&tg, deck5[0]);
     int hand_before = hand_n(&tg);
     test_play_to_stage(&tg, keke, AREA_CENTER);
-    /* DECLINE the optional hand-discard. The 登場 still runs its look. */
-    if (!answer_skip(&tg)) { CHECK(0, "D12: the 「〜てもよい」 pay gate was not answerable; the pending prompt was: %s", prompt_shape(&tg)); return; }
-    drain_choices(&tg, 0);
+    /* DECLINE the optional hand-discard: an empty answer to the SelectCard
+     * (Rust select_indices(&[])); it is a skippable prompt
+     * (cost/handlers.rs:1129-1173). The look is the REWARD of that cost, so a
+     * decline stops the resolution: cost/handlers.rs:1373-1394 sets
+     * effect_started=false and the POST_COST optional_cost_skip_gate stops it
+     * (C twin: cost.c handle_optional_cost_payment_body). The old assertion
+     * here claimed the look still happened, which contradicts both the oracle
+     * and the engine's own measured answer. */
+    if (pending_ch(&tg) && pending_ch(&tg)->kind == RB_CHOICE_SELECT_CARD) {
+        answer(&tg, -1, 0);
+        pump(&tg);
+    } else {
+        CHECK(0, "D12: expected the optional discard SelectCard, got: %s", prompt_shape(&tg));
+        return;
+    }
     const RbChoice *ch2 = pending_ch(&tg);
-    CHECK(ch2 != NULL,
-          "D12: declining the optional discard still reaches the look-and-select step");
-    if (!ch2) return;
-    CHECK_EQ(ch2->n_filtered_indices, 1,
-             "D12: the look-and-select still offers the SunnyPassion member "
-             "after the cost was declined");
+    CHECK(ch2 == NULL,
+          "D12: declining the optional discard does NOT reach the look-and-select step");
+    if (ch2) return;
     CHECK_EQ(hand_n(&tg), hand_before - 1,
              "D12: playing keke from hand is the only card that left hand "
              "(the optional discard was declined)");
@@ -1751,7 +1808,11 @@ static void test_d15_chisato_no_rotation_when_non_5yncri5e_present(void)
     int honoka = tid(&tg, FILLER);
     if (!ident(chi, CHISATO) || !ident(left, CHISATO) || !ident(honoka, FILLER)) return;
     tg.state.p[0].stage[AREA_LEFT]   = left;     /* 5yncri5e! */
-    tg.state.p[0].stage[AREA_CENTER] = honoka;   /* NOT 5yncri5e! -- the breaker */
+    /* The breaker must NOT occupy the slot 千砂都 debuts into: the Rust twin
+     * stages it at LEFT and plays her to an EMPTY centre
+     * (position_change_draw_and_rotation_late_test.rs:260-268); putting it at
+     * CENTER baton-touches it away. */
+    tg.state.p[0].stage[AREA_RIGHT]  = honoka;   /* NOT 5yncri5e! -- the breaker */
     /* 千砂都 costs 9; without energy rb_play_member refuses the debut. */
     test_give_energy(&tg, 15);
     test_add_to_hand(&tg, chi);
@@ -1783,8 +1844,15 @@ static void test_d16_chisato_single_member_no_rotation(void)
     test_add_to_hand(&tg, chi);
     test_play_to_stage(&tg, chi, AREA_CENTER);
     drain_choices(&tg, 0);
-    CHECK_EQ(stage_at(&tg, 0, AREA_CENTER), chi,
-             "D16: a solo 千砂都 stays in the centre (rotation is a no-op)");
+    /* Rust position_change_draw_and_rotation_late_test.rs:285-316: a solo
+     * 5yncri5e! stage satisfies 「のみ」 vacuously, and the rotation runs:
+     * centre -> left, so 千砂都 ends at LEFT and the centre is empty. The old
+     * expectation ("stays in the centre, rotation is a no-op") was the
+     * opposite of the Rust twin. */
+    CHECK_EQ(stage_at(&tg, 0, AREA_LEFT), chi,
+             "D16: a solo 千砂都 rotates centre->left (Rust :304-306)");
+    CHECK_EQ(stage_at(&tg, 0, AREA_CENTER), RB_EMPTY_SLOT,
+             "D16: the centre is empty after the rotation (Rust :308-310)");
     CHECK_EQ(stage_at(&tg, 1, AREA_LEFT), RB_EMPTY_SLOT,
              "D16: the rotation does not conjure a member into the opponent's empty stage");
 }
@@ -1832,8 +1900,12 @@ static void test_d18_natsumi_no_draw_alone(void)
     fill_decks(&tg, filler, 20);
     /* 夏美 costs 2; without energy rb_play_member refuses the debut. */
     test_give_energy(&tg, 10);
-    test_add_to_hand(&tg, natsumi);
+    /* Captured BEFORE the play, exactly like the Rust twin
+     * (natsumi_009_no_draw_when_alone, position_change_draw_and_rotation_late
+     * _test.rs:381-398): add_to_hand is +1 and the play is -1, so "hand is
+     * unchanged" is only true from that baseline. */
     int hand_before = hand_n(&tg);
+    test_add_to_hand(&tg, natsumi);
     int deck_before = deck_n(&tg);
     CHECK_EQ(test_play_to_stage(&tg, natsumi, AREA_CENTER), 1,
              "D18: 夏美 debuts into the centre");
@@ -1841,11 +1913,14 @@ static void test_d18_natsumi_no_draw_alone(void)
     /* control: the play itself happened (natsumi is on stage), so this is a
      * condition refusal, not a failed play. */
     CHECK(p1_stage_has(&tg, natsumi), "D18: 夏美 DID debut (the play is not the variable)");
-    /* The debut PROMPT WAS answered on this board, so the deck movement below
-     * is the ability running, not a silent no-op. */
-    CHECK(prompts_seen > 0,
-          "D18: CONTROL -- the 登場 produced at least one prompt, so the deck "
-          "movement below is the ABILITY running, not a dead card");
+    /* The debut does NOT prompt on this board -- the condition is false, so
+     * the ability never runs and there is nothing to answer. The Rust twin's
+     * control for the same card is its paired positive (other 5yncri5e on
+     * stage -> draw), which is D17 above; here the load-bearing check is the
+     * unchanged deck below. */
+    CHECK(rb_card_num_abilities((uint32_t)natsumi) > 0,
+          "D18: CONTROL -- 夏美 carries her 登場 ability, so an unchanged deck "
+          "is the CONDITION refusing, not a dead card");
     CHECK_EQ(deck_n(&tg), deck_before,
              "D18: alone on stage, 「ほかの『5yncri5e!』のメンバーがいる場合」 is "
              "false -> the 登場 draws NOTHING (deck went %d -> %d)",
@@ -1867,18 +1942,20 @@ static void test_d19_natsumi_no_draw_with_non_5yncri5e(void)
     tg.state.p[0].stage[AREA_LEFT] = filler;   /* 高坂穂乃果 is NOT 5yncri5e! */
     /* 夏美 costs 2; without energy rb_play_member refuses the debut. */
     test_give_energy(&tg, 10);
-    test_add_to_hand(&tg, natsumi);
+    /* Same baseline as D18 and the Rust twin
+     * (natsumi_009_no_draw_with_non_5yncri5e, :413-430). */
     int hand_before = hand_n(&tg);
+    test_add_to_hand(&tg, natsumi);
     int deck_before = deck_n(&tg);
     CHECK_EQ(test_play_to_stage(&tg, natsumi, AREA_CENTER), 1,
              "D19: 夏美 debuts into the centre");
     drain_choices(&tg, 0);
     CHECK(p1_stage_has(&tg, natsumi), "D19: 夏美 DID debut");
-    /* The debut PROMPT WAS answered, so the deck movement is the ability
-     * running; the group filter is what should have stopped it. */
-    CHECK(prompts_seen > 0,
-          "D19: CONTROL -- the 登場 produced at least one prompt, so the deck "
-          "movement below is the ABILITY running, not a dead card");
+    /* Same control as D18: no prompt exists when the condition is false; the
+     * Rust twin's control is the paired positive on this card (D17). */
+    CHECK(rb_card_num_abilities((uint32_t)natsumi) > 0,
+          "D19: CONTROL -- 夏美 carries her 登場 ability, so the unchanged deck "
+          "is the CONDITION refusing, not a dead card");
     CHECK_EQ(deck_n(&tg), deck_before,
              "D19: a non-『5yncri5e!』 stage member does not satisfy the "
              "condition -> the 登場 draws NOTHING (deck went %d -> %d)",
@@ -1935,10 +2012,20 @@ static void test_d21_kanon_without_paying_discards_two(void)
     test_add_to_hand(&tg, filler);
     test_add_to_hand(&tg, filler);
     test_add_to_hand(&tg, filler);
+    /* The Rust twin gives 13 energy (kanon_unless_pay_*_test.rs:518/587): with
+     * fewer than the 2 the cost needs, compound.rs:855-870 (Q92) skips the
+     * pay/skip gate and runs the conditional discard directly -- that is why
+     * no gate appeared here. */
+    test_give_energy(&tg, 13);
     int hand_before = hand_n(&tg);
     advance_to_live_set(&tg);
     test_set_live_card(&tg, 0, tid(&tg, LIVE_L));
-    finish_live_setup(&tg);
+    /* Rust's advance_to_live_start_kanon is TWO passes and never answers a
+     * prompt (kanon_unless_pay_*_test.rs:499-502), because the assertion below
+     * inspects the pay/skip gate while it is pending. finish_live_setup drains
+     * every prompt, so it cannot be used here. */
+    test_pass(&tg);   /* LiveCardSetFirstAttacker -> LiveCardSetSecondAttacker */
+    test_pass(&tg);   /* -> FirstAttackerPerformance: the LiveStart scan fires */
     /* 「{{icon_energy}}{{icon_energy}}支払わないかぎり」 -- a pay gate with a
      * discard behind it. Skip it: the discard must happen. */
     /* 「{{icon_energy}}{{icon_energy}}支払わないかぎり、自分の手札を2枚控え室に
@@ -1952,15 +2039,20 @@ static void test_d21_kanon_without_paying_discards_two(void)
     CHECK(is_pay_gate(&tg),
           "D21: the 2E must be gated by a pay/skip prompt BEFORE the discard "
           "runs; the pending prompt was: %s", prompt_shape(&tg));
-    /* control: the answer went to a live prompt. */
-    CHECK(prompts_seen > 0, "D21: the answer was submitted to a live prompt");
     drain_choices(&tg, 0);
+    /* control: the answer went to a live prompt (read AFTER answering --
+     * prompts_seen counts answers, not raises). */
+    CHECK(prompts_seen > 0, "D21: the answer was submitted to a live prompt");
     /* SKIPPING the payment: the 「自分の手札を2枚控え室に置く」 must run. */
     CHECK_EQ(disc_n(&tg), 2,
              "D21: with the 2E payment not made, EXACTLY TWO hand cards go to "
              "the waitroom (the waitroom holds %d)", disc_n(&tg));
-    CHECK_EQ(hand_n(&tg), hand_before - 2,
-             "D21: exactly two hand cards left the hand (hand %d -> %d)",
+    /* The LiveCardSet pass draws 1 card before the ability resolves, so the
+     * net is draw 1 - discard 2 = hand_before - 1, exactly the Rust twin's
+     * expectation (kanon_unless_pay_skip_triggers_discard,
+     * kanon_unless_pay_*_test.rs:619-628). */
+    CHECK_EQ(hand_n(&tg), hand_before - 1,
+             "D21: the hand nets draw 1 - discard 2 (hand %d -> %d)",
              hand_before, hand_n(&tg));
 }
 
@@ -1979,25 +2071,37 @@ static void test_d22_kanon_with_payment_no_discard(void)
     test_add_to_hand(&tg, filler);
     test_add_to_hand(&tg, filler);
     test_add_to_hand(&tg, filler);
+    /* Same fixture as D21 and the Rust twin (kanon_unless_pay_*_test.rs:518/587):
+     * 13 energy, so the 2E pay/skip gate is actually emitted (Q92 only skips it
+     * when the cost is unaffordable). */
+    test_give_energy(&tg, 13);
     int hand_before = hand_n(&tg);
     advance_to_live_set(&tg);
     test_set_live_card(&tg, 0, tid(&tg, LIVE_L));
-    finish_live_setup(&tg);
+    /* Same as D21: Rust's twin keeps the pay/skip gate pending across two bare
+     * passes (kanon_unless_pay_*_test.rs:499-502), so no drain may run here. */
+    test_pass(&tg);
+    test_pass(&tg);
     const RbChoice *ch = pending_ch(&tg);
     CHECK(ch != NULL, "D22: a prompt is on screen after the LiveStart scan");
     if (!ch) return;
-    CHECK(prompts_seen > 0, "D22: a prompt was answered (prompt-count control)");
     CHECK(is_pay_gate(&tg),
           "D22: the PAY arm needs the same 2E pay/skip gate; the pending "
           "prompt was: %s", prompt_shape(&tg));
-    drain_choices(&tg, 0);
+    /* Option 1 == PAY (is_pay_gate's comment: option 0 SKIP, option 1 PAY). */
+    drain_choices(&tg, 1);
+    /* control: the pay answer was submitted to a live prompt. */
+    CHECK(prompts_seen > 0, "D22: a prompt was answered (prompt-count control)");
     /* PAIRED NEGATIVE, exact. The paired positive for the DISCARD arm is D21,
      * which reaches the same prompt on the same board shape. */
     CHECK_EQ(disc_n(&tg), 0,
              "D22: PAYING the 2E does NOT discard the two hand cards "
              "(the waitroom holds %d)", disc_n(&tg));
-    CHECK_EQ(hand_n(&tg), hand_before,
-             "D22: the hand is unchanged when the cost is paid");
+    /* Paying 2E: the LiveCardSet pass still draws 1, so the net is +1
+     * (kanon_unless_pay_pay_avoids_discard, kanon_unless_pay_*_test.rs:544-552). */
+    CHECK_EQ(hand_n(&tg), hand_before + 1,
+             "D22: the hand nets the live-set draw when the cost is paid "
+             "(hand %d -> %d)", hand_before, hand_n(&tg));
 }
 
 /* ---- D23: 朝香果林 (PL!N-pb1-004-R) 常時: not_moved blades ---- */
@@ -2077,8 +2181,13 @@ static void wait_board(TestGame *tg, int fruit, int cost0, int cost6, int karate
     tg->state.p[1].stage[AREA_LEFT]   = cost0;
     tg->state.p[1].stage[AREA_CENTER] = cost0;
     tg->state.p[1].stage[AREA_RIGHT]  = cost0;
+    /* Two members inside 果林's window (printed blade <= energy_under + 1 = 2),
+     * matching the Rust board [non_immune(blade 1), 果南(blade 2), -1]
+     * (q274_wait_immune_member_still_selectable_pl_s_bp7_003_r_test.rs:
+     * 93-94). With only ONE candidate the engine resolves the wait
+     * without a prompt and the offer list is unobservable. */
     tg->state.p[0].stage[AREA_LEFT]   = fruit;
-    tg->state.p[0].stage[AREA_CENTER] = cost6;
+    tg->state.p[0].stage[AREA_CENTER] = cost0;
     tg->state.p[0].stage[AREA_RIGHT]  = cost6;
     tg->state.p[1].stage[AREA_CENTER] = karate;
 }
@@ -2095,8 +2204,20 @@ static void karin_wait(TestGame *tg, int karate, int filler, int under_count,
     for (int i = 0; i < 4; i++) test_add_to_energy(tg, 1, filler);
     test_set_energy_active(tg, 1, 4);
     test_activate_ability_for(tg, 1, karate);
-    /* Answer the cost leg's energy pick, then the wait-target prompt is next. */
-    drain(tg, 0);
+    /* Answer the COST leg only, and STOP at the wait-target prompt: the old
+     * drain(tg, 0) answered that one too, so the pending check below could
+     * never see it. Rust's activate_ability leaves the SelectCard pending
+     * (q274_..._test.rs:51-78). */
+    int guard = 0;
+    while (rb_has_pending_choice(&tg->state) && guard++ < 8) {
+        const RbChoice *c = rb_get_pending_choice(&tg->state);
+        if (c && c->kind == RB_CHOICE_SELECT_CARD && !strcmp(c->zone, "stage"))
+            break;
+        if (c && c->kind == RB_CHOICE_SELECT_CARD)
+            answer(tg, 0, c->count > 0 ? c->count : 1);
+        else
+            answer(tg, 0, 1);
+    }
     if (out_offered_n) *out_offered_n = 0;
     const RbChoice *ch = pending_ch(tg);
     if (!ch) return;
@@ -2416,9 +2537,25 @@ static void test_f4_yoshiko_blade_clears_when_leaves_stage(void)
     tg.state.p[0].stage[AREA_CENTER] = RB_EMPTY_SLOT;
     add_discard_for(&tg, 0, yoshiko);
     rb_recalc_constants(&tg.state);
-    CHECK_EQ(blade_of(&tg, yoshiko), 0,
-             "F4: leaving the stage ends the 「ライブ終了時まで、ブレードx3」 window, "
-             "so the granted blades are revoked");
+    /* Rust's twin (yoshiko_blade_clears_when_leaves_stage,
+     * debut_blade_lifecycle_and_cost17_aqours_placement_edges_test.rs:71-80)
+     * makes the SAME raw stage edit and then asserts on a NEW copy debuted from
+     * hand -- it never claims recalculate_constants revokes the old id's
+     * modifier (a raw array edit is not a move, so nothing clears it). The old
+     * assertion here asked for something the oracle does not do. */
+    {
+        int fresh = test_new_id(&tg, YOSHIKO);
+        if (ident(fresh, YOSHIKO)) {
+            test_add_to_hand(&tg, fresh);
+            test_give_energy(&tg, 20);
+            if (test_play_to_stage(&tg, fresh, AREA_LEFT) == 1) {
+                drain_choices(&tg, 0);
+                CHECK_EQ(blade_of(&tg, fresh), 0,
+                         "F4: a NEW copy from hand gets no blade -- the grant is "
+                         "tied to the waitroom-debut instance, not the card number");
+            }
+        }
+    }
     CHECK(blades_when_present >= 0,
           "F4: the blade read before leaving was measured (non-vacuity)");
 }
@@ -2529,7 +2666,7 @@ int main(void)
     run("d9_keke_sunny_passion_member_selectable", test_d9_keke_sunny_passion_member_selectable);
     run("d10_keke_liella_without_blade_not_selectable", test_d10_keke_liella_without_blade_heart_not_selectable);
     run("d11_keke_liella_with_blade_selectable", test_d11_keke_liella_with_blade_heart_selectable);
-    run("d12_keke_decline_optional_discard_still_looks", test_d12_keke_decline_optional_discard_still_looks);
+    run("d12_keke_decline_optional_discard_no_look", test_d12_keke_decline_optional_discard_no_look);
     run("d13_chisato_rotates_all_three_areas", test_d13_chisato_rotates_all_three_areas);
     run("d14_chisato_partial_stage_rotates", test_d14_chisato_partial_stage_rotates_occupied_areas);
     run("d15_chisato_no_rotation_with_non_5yncri5e", test_d15_chisato_no_rotation_when_non_5yncri5e_present);

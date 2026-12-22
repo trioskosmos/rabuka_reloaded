@@ -1052,6 +1052,13 @@ static void p1_heart_colour_prompt_offers_heart01_to_heart06(void)
     int h1 = card(&tg, FILLER);
     if (h1 < 0) return;
     test_add_to_hand(&tg, h1);
+    /* TWO hand cards: the Rust twin adds two before firing
+       (paid_discard_color_choice_heart_test.rs:34-35). With one, the discard-2
+       cost auto-declined and the colour prompt was the FIRST prompt, which the
+       pick_many below then consumed. */
+    int h2 = card(&tg, FILLER);
+    if (h2 < 0) return;
+    test_add_to_hand(&tg, h2);
 
     if (!fire_live_start(&tg, me)) {
         CHECK(0, "precondition: %s must carry a ライブ開始時 ability", AI_SD2);

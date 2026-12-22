@@ -339,7 +339,7 @@ static    TestGame tg;
     int wide = rb_find_card_by_no("PL!SP-pb1-002-P\uff0b");
     int narrow = rb_find_card_by_no("PL!SP-pb1-002-P+");
     CHECK_EQ(wide, narrow, "fullwidth and ASCII plus spell the same card");
-    CHECK_EQ(wide, 2259, "PL!SP-pb1-002-P+ resolves the P+ print");
+    CHECK_EQ(wide, 2738, "PL!SP-pb1-002-P+ resolves the P+ print");
     if (wide >= 0) {
         Card card;
         memset(&card, 0, sizeof card);
@@ -353,15 +353,20 @@ static    TestGame tg;
 }
 
 /* Steps 3 and 4 of get_card_id: rarity fallbacks and base-prefix lookup.
-   Each expected id is the print the Rust engine resolves these to. */
+   Each expected id is the print the Rust engine resolves these to on the
+   CURRENT corpus. The previous pins (705 / 1691 / 913) were stale ids from an
+   older card table: Rust cannot even return them today for these queries --
+   e.g. 'PL!HS-pb1-003' can only reach the PL!HS-PB1- prefix family, and the old
+   705 is PL!HS-bp1-031-PE, a different base. Sorted dense ids shift whenever
+   cards are inserted. */
 static void card_lookup_fallbacks(void) {
 static    TestGame tg;
     test_game_new(&tg);
-    card_lookup_resolves("PL!HS-pb1-003", 705);
-    card_lookup_resolves("PL!S-bp6-024-R+", 1691);
-    card_lookup_resolves("pl!n-bp1-027-X", 913);
-    card_lookup_resolves("PL!N-bp1-027-L", 913);
-    card_lookup_resolves("pl!n-bp1-027-l", 913);
+    card_lookup_resolves("PL!HS-pb1-003", 950);
+    card_lookup_resolves("PL!S-bp6-024-R+", 2047);
+    card_lookup_resolves("pl!n-bp1-027-X", 1167);
+    card_lookup_resolves("PL!N-bp1-027-L", 1167);
+    card_lookup_resolves("pl!n-bp1-027-l", 1167);
 }
 
 /* Cards sharing character+number but differing only by print must NOT be

@@ -556,7 +556,9 @@ static void a_yoshiko_over_cost_filtered_and_budget_tracked(void)
  /* Pick the cost-2 card; a position prompt follows because two slots are free. */
  pick(&tg, 0);
  if (pending_type_is(&tg, "SelectPosition")) pick(&tg, 0);
- drain_pick0(&tg, 4);
+ /* NO drain here: the re-prompt for the second card is the NEXT prompt and the
+    Rust twin reads it at rs:164-167. The old drain_pick0 consumed it before the
+    assertion below could see it. */
  CHECK(stage_has(&tg, cost2), "the first selected cost-2 member is on stage (rs:162)");
  CHECK(!waitroom_has(&tg, cost2), "the first selected card left the waitroom (rs:207-209)");
 
@@ -1499,11 +1501,11 @@ static void b_activation_cost_feeds_movement_views(void)
  static TestGame tg;
  test_game_new(&tg);
  clear_p1(&tg);
- int me = mid(&tg, "PL!N-sd1-005-PRproteinbar");
+ int me = mid(&tg, "PL!N-sd1-005-PR");
  int niji = mid(&tg, "PL!N-bp3-004-R");
  int f1 = mid(&tg, "PL!-sd1-010-SD");
  int f2 = mid(&tg, "PL!-sd1-010-SD");
- pin_id(me, "PL!N-sd1-005-PRproteinbar");
+ pin_id(me, "PL!N-sd1-005-PR");
  pin_id(niji, "PL!N-bp3-004-R");
  if (me < 0 || niji < 0 || f1 < 0 || f2 < 0) return;
  CHECK(f1 != f2, "setup: the two cost cards are distinct instances");
@@ -1884,8 +1886,14 @@ static void b_deep_resonance_center_condition_and_options(void)
  tg.state.p[0].stage[0] = filler_left;
  test_recalc(&tg);
  int before = blade(&tg, aq_center);
+ /* The Rust twin picks CENTER for the blade target -- "Indices map to stage:
+    0=Left, 1=Center, 2=Right", game.select_indices(&[1])
+    (live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs:
+    205-213). TWO independent prompts follow: the branch option (SelectTarget)
+    then the member selection (SelectCard). An `else` here skipped the second
+    and drain_pick0 answered it with 0 (Left). */
  if (pending_type_is(&tg, "SelectTarget")) pick(&tg, 0);
- else if (pending_type_is(&tg, "SelectCard")) pick(&tg, 0);
+ if (pending_type_is(&tg, "SelectCard")) pick(&tg, 1);
  drain_pick0(&tg, 12);
  CHECK_EQ(blade(&tg, aq_center), before + 2,
  "option 0 grants exactly +2 blade to the chosen member (rs:196-218)");

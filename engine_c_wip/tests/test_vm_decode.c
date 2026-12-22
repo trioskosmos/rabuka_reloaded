@@ -46,7 +46,7 @@ static const char *effect_extra(const AbilityEffect *e, const char *key) {
 }
 
 /* ── 1. activation_condition_parsed is decoded ───────────────────────────
-   cards/abilities.json carries 13 of them. Assert the decoder finds them all,
+   cards/abilities.json carries 17 of them. Assert the decoder finds them all,
    that each marker is well formed, and that none of them lost its effect. */
 static void test_activation_condition_decoded(void) {
     uint32_t total = RBKA_NUM_ABILITIES;
@@ -71,7 +71,7 @@ static void test_activation_condition_decoded(void) {
     }
 
     printf("     activation_condition_parsed abilities: %d/%u\n", with_act, total);
-    CHECK(with_act == 13, "all 13 activation_condition_parsed abilities decode the key");
+    CHECK(with_act == 17, "all 17 activation_condition_parsed abilities decode the key");
     CHECK(malformed == 0, "every activation-condition marker is well formed");
     CHECK(no_effect == 0, "no activation-condition ability lost its effect");
 
@@ -349,8 +349,8 @@ static void test_card_type_vocabulary(void) {
        which Rust defines as EffectCardType::from_str's Other(ArcStr) miss arm
        (ability/enums.rs:735, :744). core/card.c and ability/describe.c both
        route through it. */
-    CHECK(in_vocab == 649,
-          "card_type: 649 effects spell a name CardType::from_card_str accepts");
+    CHECK(in_vocab == 778,
+          "card_type: 778 effects spell a name CardType::from_card_str accepts");
     CHECK(n_bad == 0,
           "card_type: no out-of-vocabulary spelling reaches the field "
           "(Rust: CardType::from_card_str miss arm is None)");

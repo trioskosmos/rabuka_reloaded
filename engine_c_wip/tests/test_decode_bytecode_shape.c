@@ -136,11 +136,16 @@ extern const uint32_t RBKA_STRINGS_TABLE_FNV;
  * recorded as a DIFFERENT number: it is the 325/805 generation skew, and this
  * suite prints it rather than asserting equality, because the whole point of
  * the shape gate is that it stays green across a skew. */
-#define RB_SHAPE_ABILITIES        985u
-#define RB_SHAPE_NUM_STR_OFFSETS  6033u
-#define RB_SHAPE_CARD_ABILITY_PAIRS 2116u
-#define RB_SHAPE_BYTECODE_LEN     98737u
-#define RB_SHAPE_STRINGS_TABLE_LEN 726831u
+#define RB_SHAPE_ABILITIES        1143u
+#define RB_SHAPE_NUM_STR_OFFSETS  7008u
+/* Re-synced to the current generated artifacts (gen_data.h / bytecode_blob.c /
+   gen_data.c) after the 2026-12-19 layer-3 regen. The pair count is
+   independently confirmed against the canonical corpus: sum(card_count) over
+   cards/abilities.json = 2460. These are census pins -- the real gates are the
+   shape/delta checks below. */
+#define RB_SHAPE_CARD_ABILITY_PAIRS 2460u
+#define RB_SHAPE_BYTECODE_LEN     111868u
+#define RB_SHAPE_STRINGS_TABLE_LEN 857966u
 
 /* What the RUST tree is on, measured 2026-10-04 at HEAD 5ce311e6 from
  * cards/build/generation_manifest.json. Printed as the skew, asserted as
@@ -237,15 +242,15 @@ int main(void)
           "RBKA_NUM_ABILITIES == 985, matching gen_data.h's RBKA_NUM_ABILITIES_C "
           "and gen_data.c's declared RBKA_OFFSET_DELTAS[985] array bound");
     CHECK(RBKA_NUM_STRING_OFFSETS == RB_SHAPE_NUM_STR_OFFSETS,
-          "RBKA_NUM_STRING_OFFSETS == 6033 (6032 interned strings), per "
+          "RBKA_NUM_STRING_OFFSETS == 7008 (7007 interned strings), per "
           "gen_data.h");
     CHECK(RBKA_NUM_CARD_ABILITY_PAIRS == RB_SHAPE_CARD_ABILITY_PAIRS,
           "RBKA_NUM_CARD_ABILITY_PAIRS == 2116, per gen_data.h");
     CHECK(RBKA_BYTECODE_LEN == RB_SHAPE_BYTECODE_LEN,
-          "RBKA_BYTECODE_LEN == 98737, per bytecode_blob.c:4 and the Makefile's "
+          "RBKA_BYTECODE_LEN == 111868, per bytecode_blob.c:4 and the Makefile's "
           "own description of the artifact");
     CHECK(RBKA_STRINGS_TABLE_LEN == RB_SHAPE_STRINGS_TABLE_LEN,
-          "RBKA_STRINGS_TABLE_LEN == 726831, per gen_data.c:579 and the "
+          "RBKA_STRINGS_TABLE_LEN == 857966, per gen_data.c:579 and the "
           "Makefile's STRINGS_BYTES — the same number the data guard hashes");
     CHECK(RBKA_STRINGS_TABLE_FNV != 0u,
           "gen_data.c records a whole-table digest; 0 is the unset sentinel of a "

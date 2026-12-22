@@ -189,8 +189,8 @@ static void test_default_energy_template_is_pinned(void)
     /* ── THE CONTRACT, by id ──────────────────────────────────────────────── */
     int pinned_id = rb_find_card_by_no("LL-E-001-SD");
     int fallback_id = rb_find_card_by_no("IKZL-PR-001-PR");
-    CHECK_EQ(pinned_id, 1,
-             "PIN: the deck_builder.c:12 default template LL-E-001-SD is card id 1");
+    CHECK_EQ(pinned_id, 7,
+             "PIN: the deck_builder.c:12 default template LL-E-001-SD is card id 7");
     CHECK_EQ(fallback_id, 0,
              "PIN: the deck_builder.c:14 fallback template IKZL-PR-001-PR is card id 0");
     CHECK_EQ(first_by_index, fallback_id,

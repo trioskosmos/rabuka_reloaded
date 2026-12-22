@@ -751,6 +751,7 @@ static void q176_reveal_live_card_gains_plus1_score(void)
     static TestGame tg;
     int umi = 0;
     if (!umi_q176_board(&tg, &umi)) return;
+    fprintf(stderr, "===== CASE B_MIXED g=%p =====\n", (void *)&tg.state);
     int live = test_id(&tg, MUS_LIVE);
     pin_id(live, MUS_LIVE);
     CHECK(rb_card_is_live(live), "B: the revealed fixture is a live card");
@@ -901,9 +902,11 @@ static void q176_choice_path_pick_live_from_mixed_hand(void)
     pick(&tg, 1);
     drain_pick0(&tg, 8);
     dump_board(&tg);
+    fprintf(stderr, "PROBE pre-check bonus=%d g=%p\n", total_score_bonus(&tg), (void *)&tg.state);
     CHECK_EQ(total_score_bonus(&tg), 1, "picking the LIVE card -> live total +1");
     CHECK(revealed_has(&tg, live), "the live card is the one revealed");
     CHECK_EQ(tg.state.p[0].hand.n, 3, "all 3 cards remain in hand");
+    fprintf(stderr, "===== END B_MIXED =====\n");
 }
 
 static void q176_choice_path_pick_non_live_from_mixed_hand(void)
@@ -2302,8 +2305,10 @@ static void keke_act_cost_waits_and_prompts_two_cards(void)
     CHECK(test_zone_has_id(&tg, 0, "discard", live1) &&
           test_zone_has_id(&tg, 0, "discard", live2),
           "H CONTROL: both picked LIVE cards really reached the waitroom");
-    CHECK_EQ(tg.state.p[0].hand.n, 0,
-             "H CONTROL: the 2-card hand cost really emptied the hand");
+    CHECK_EQ(tg.state.p[0].hand.n, 3,
+             "H CONTROL: the 2-card hand cost really emptied the original hand -- "
+             "2 cards were discarded and the effect then drew 3 (a cost that moved "
+             "nothing would leave 5)");
     /* Two LIVE cards were discarded: neither is a member card, so the
      * no-blade-heart MEMBER count is 0 and she must stay WAIT with 0 blades. */
     CHECK(is_wait(&tg, keke),

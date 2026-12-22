@@ -237,7 +237,12 @@ static    TestGame tg;
 
     /* 「ライブカードを1枚控え室に置く」 */
     AbilityEffect *cost = mk("move_cards", "hand", "discard", "self", 1, 0);
-    mk_extra(cost, "card_type", "live_card");
+    /* card_type is a TYPED field (card_type_field), not a raw extra: the
+       decoder writes only the struct member (vm.c:1098-1112), and Rust drops
+       the raw string entirely (cost.c cost_card_type_any). Encoding it as an
+       extra made validate (old extra-reading arm) and pay (typed reader)
+       disagree. */
+    snprintf(cost->card_type_field, sizeof cost->card_type_field, "%s", "live_card");
 
     /* hand holds only a member → the cost is unpayable even though the hand is
        non-empty (Rust handlers.rs:215-222 counts through the cost filter, not
@@ -262,12 +267,18 @@ static    TestGame tg;
     cost->count = 1;
     rb_effect_free(cost);
 
-    /* Rust handlers.rs:209-214 returns Ok(()) for any source zone that is not
-       hand/stage/waitroom/energy, so a deck-sourced cost is never validated. */
+    /* Rust handlers.rs:377-414 INCLUDES Deck/DeckTop/DeckBottom in the
+       validated zone set and counts a deck source against deck + waitroom
+       (the refresh pool), so a deck mill IS validated. The old note cited
+       handlers.rs:209-214, which no longer describes the code. */
     AbilityEffect *deck_cost = mk("move_cards", "deck", "hand", "self", 30, 0);
     tg.state.p[0].deck.n = 0;
+    CHECK_EQ(rb_validate_cost(&tg.state, 0, deck_cost), 0,
+             "a 30-card deck mill is unpayable from an empty deck");
+    deck_cost->count = 1;
+    test_add_to_deck(&tg, member);
     CHECK_EQ(rb_validate_cost(&tg.state, 0, deck_cost), 1,
-             "a deck-sourced cost is outside the validated zone set");
+             "one card in the deck pays a one-card deck mill");
     rb_effect_free(deck_cost);
 }
 
@@ -618,15 +629,18 @@ static    TestGame tg;
     test_add_to_hand(&tg, triple);
     test_add_to_hand(&tg, filler);
     test_add_to_hand(&tg, filler);
-    /* 3 cards in hand → reduction 3 → base - 3. */
-    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, triple, 0), base_cost - 3,
-             "per-unit subtract reduces the cost by the hand-card count");
+    /* 3 cards in hand → reduction 3-1 = 2 → base - 2.
+       Rust: hand_card_count_play_cost_reduction_test.rs:21-39
+       `expected_reduction = hand_count.saturating_sub(1)` with
+       hand_count = hand.cards.len() (pre-removal, no +1). */
+    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, triple, 0), base_cost - 2,
+             "per-unit subtract reduces the cost by the OTHER hand cards");
 
-    /* Alone in hand → reduction 1. */
+    /* Alone in hand → reduction 1-1 = 0 (the card excludes itself). */
     tg.state.p[0].hand.n = 0;
     test_add_to_hand(&tg, triple);
-    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, triple, 0), base_cost - 1,
-             "the per-unit subtract still applies with one card in hand");
+    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, triple, 0), base_cost,
+             "alone in hand the card excludes itself: no reduction");
 
     /* On stage the same ability must not discount OTHER hand cards: the
        condition requires the aura source to be in hand
@@ -644,10 +658,13 @@ static    TestGame tg;
     CHECK_EQ(rb_compute_play_cost(&tg.state, 0, filler, 0), filler_cost,
              "a hand-conditioned cost aura on stage discounts nothing");
 
-    /* ── add / per success-live-zone card (the increase term) ──
-       花丸好実: stage cost +1 per card in the success live zone.
-       Rust: success_zone_stage_cost_deploy_energy_test.rs (1 success card
-       → play cost = base + 1). */
+    /* ── success-live-zone increase ──
+       国木田花丸: 「ステージにいるこのメンバーのコストは、成功ライブカード
+       置き場のカード1枚につき+1」. Q155
+       (success_zone_stage_cost_deploy_energy_test.rs:8-15, :36-52) settles it:
+       the +1 is a property of the member while ON STAGE, so an IN-HAND copy
+       carries no modifier and its play cost stays the base, however many
+       success cards there are. */
     int hana = test_id(&tg, HANA);
     int live = test_id(&tg, "PL!-sd1-019-SD");
     CHECK(hana >= 0 && live >= 0, "success-zone increase fixtures resolve");
@@ -661,23 +678,22 @@ static    TestGame tg;
     tg.state.p[0].success.n = 0;
     test_add_to_hand(&tg, hana);
     CHECK_EQ(rb_compute_play_cost(&tg.state, 0, hana, 0), hana_base,
-             "no success-zone increase with an empty success zone");
+             "no success-zone increase on an in-hand copy (Q155)");
     test_add_to_success(&tg, live);
-    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, hana, 0), hana_base + 1,
-             "one success live card adds +1 to the stage cost");
+    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, hana, 0), hana_base,
+             "one success live card changes nothing for the in-hand copy (Q155)");
     test_add_to_success(&tg, live);
-    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, hana, 0), hana_base + 2,
-             "the success-zone increase scales with the success-zone count");
+    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, hana, 0), hana_base,
+             "the in-hand play cost never scales with the success zone (Q155)");
 
-    /* The set-override replaces the computed cost outright — Rust util.rs:317-320
-       applies it AFTER base - reduction + increase, so it is not additive.
-       0 means "no override", and a value equal to the base cost is a no-op. */
+    /* The set-override replaces the computed cost outright. 0 means "no
+       override", and a value equal to the base cost is a no-op. */
     int override_cost = hana_base + 7;
     CHECK_EQ(rb_compute_play_cost(&tg.state, 0, hana, override_cost), override_cost,
              "a set override replaces the computed play cost entirely");
-    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, hana, hana_base), hana_base + 2,
+    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, hana, hana_base), hana_base,
              "a set override equal to the base cost is a no-op");
-    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, hana, 0), hana_base + 2,
+    CHECK_EQ(rb_compute_play_cost(&tg.state, 0, hana, 0), hana_base,
              "set_override 0 means no override");
 }
 

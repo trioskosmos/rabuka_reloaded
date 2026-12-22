@@ -500,7 +500,11 @@ static void test_self_stage_to_waitroom_optional_discard_grants_heart05_and_blad
     replace_by_baton(&game, sayaka, arriver, 1);
     drain_accept_optionals(&game);
 
-    CHECK_EQ(test_get_heart_modifier(&game, target, RB_HEART_ORANGE), 1,
+    /* heart05 is colour index 5 (RB_HEART_PURPLE); RB_HEART_ORANGE is heart06
+       (util.c rb_parse_heart_color). Derive the index from the same parser the
+       engine uses so a renumbering cannot silently make this read the wrong
+       colour again. */
+    CHECK_EQ(test_get_heart_modifier(&game, target, (int)rb_parse_heart_color("heart05")), 1,
              "村野さやか ab#0 grants exactly one heart05 to one stage member");
     CHECK_EQ(test_get_blade_modifier(&game, target), 1,
              "村野さやか ab#0 grants exactly one blade to one stage member");

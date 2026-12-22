@@ -35,7 +35,7 @@ import re, sys, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else \
-    ROOT / "cards" / "build" / "abilities_gen.rs"
+    ROOT / "engine" / "src" / "ability" / "abilities_gen.rs"
 STRINGS_BIN = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else \
     ROOT / "cards" / "build" / "abilities_strings.bin"
 GEN_DIR = pathlib.Path(__file__).resolve().parents[1] / "src" / "core" / "generated"

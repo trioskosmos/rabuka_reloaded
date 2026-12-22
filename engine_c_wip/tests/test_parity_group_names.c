@@ -696,34 +696,36 @@ static void t7_whitespace_insensitive_equality(void)
  * mirror's NULL arm is `if (!group_name) return 1;` (util.c:607), which is
  * Rust's `None` arm -- an unconditional pass, and that is asserted.
  *
- * The EMPTY string is a DIFFERENT question, and it is a near-universal match
- * on BOTH sides: Rust's arm is `n.contains(gn)` and `"anything".contains("")`
- * is true, so an empty group string really does select almost the whole
- * corpus. The number is asserted as a floor rather than left implicit, and
- * the assertion that matters is the regression one: it must NOT be ALL of
- * them, because a matcher that returned 1 unconditionally is the exact bug
- * util.c:554-560 documents having already been fixed here once. This is the
- * shape of a permissive matcher, so it is worth pinning even at 99%.
+ * The EMPTY string is a DIFFERENT question, and it is a UNIVERSAL match on
+ * BOTH sides: Rust's name arm is `n.contains(gn)` and `"anything".contains("")`
+ * is true, and the unit arm is `unit == gn` which is true for every card with
+ * no unit. So every card matches an empty group string in Rust, and asserting
+ * "not all of them" would contradict the oracle. (This test previously did,
+ * and failed -- the C matcher was right.) The regression guard for a
+ * permissive matcher is t2, which uses a NON-empty nonsense group: with an
+ * empty needle `strstr(x, "")` being non-NULL is exactly Rust's behaviour, so
+ * the empty string cannot distinguish the old bug from parity.
  * ===================================================================== */
-static void t8_empty_group_name_is_not_a_free_pass(void)
+static void t8_empty_group_name_matches_like_rust(void)
 {
     unsigned n = corpus_cards();
     int all_match = 0;
     for (unsigned i = 0; i < n; i++)
         if (rb_card_matches_group_str((int)i, "")) all_match++;
 
-    if (all_match == (int)n) {
-        P1F("an EMPTY group string matched all %u cards -- the permissive bug "
-            "util.c:554-560 documents is back (strstr(x, \"\") is non-NULL)",
-            n);
-    } else {
-        char d[112];
+    char d[112];
+    if (all_match != (int)n) {
         snprintf(d, sizeof d,
-                 "empty group string matches %d/%u (Rust's `contains(\"\")` arm "
-                 "selects almost everything too, so this is a measured parity "
-                 "point, not a fix -- the assertion is only that it is not ALL)",
+                 "empty group string matched %d/%u -- Rust's `contains(\"\")` "
+                 "arm is true for every card, so this is a MISS, not a fix",
                  all_match, n);
-        note("T8 empty group string is bounded, not universal", d);
+        P1F("%s", d);
+    } else {
+        snprintf(d, sizeof d,
+                 "empty group string matches %d/%u -- universal on both sides "
+                 "(`contains(\"\")`), so it pins parity, not permissiveness",
+                 all_match, n);
+        note("T8 empty group string is universal (Rust parity)", d);
     }
     /* NULL is defined as pass-through (util.c:607 mirrors Rust's None arm) */
     int null_rc = rb_card_matches_group_str(0, NULL);
@@ -759,7 +761,7 @@ int main(void)
     t5_fast_path_premise_over_corpus();
     t6_fullwidth_fold_is_identity();
     t7_whitespace_insensitive_equality();
-    t8_empty_group_name_is_not_a_free_pass();
+    t8_empty_group_name_matches_like_rust();
 
     printf("        group_names parity: %d check(s), %d failure(s)\n",
            g_checks, g_fails);

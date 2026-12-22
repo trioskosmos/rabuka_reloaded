@@ -708,7 +708,12 @@ static void test_queue_helpers(void)
     RbChoice choice;
     memset(&choice, 0, sizeof(choice));
     choice.kind = RB_CHOICE_SELECT_CARD;
+    /* The seat test reads the field Rust's is_opponent_choice binds:
+       SelectCard { target_player_id: Some("opponent") }. Stamping only the
+       ability's routing string `target` is the pre-parity fixture shape and
+       would not route under Rust either. */
     strcpy(choice.target, "target_player_id:opponent");
+    strcpy(choice.target_player_id, "opponent");
     rb_queue_pause_for_choice(&g, &choice);
     CHECK(strcmp(g.queue.entries[0].choice_player_id, "p2") == 0, "opponent spawn routes choice to opponent");
 }

@@ -1142,6 +1142,8 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
                 dbuf_puts(b, "効果によってはアクティブにならない");
             else if (!strcmp(rt, "cannot_live"))
                 dbuf_puts(b, "ライブできない");
+            else if (!strcmp(rt, "cannot_play"))
+                dbuf_puts(b, "プレイできない");
             else if (!strcmp(rt, "cannot_place"))
                 dbuf_puts(b, "成功ライブカード置き場に置くことができない");
             else if (!strcmp(rt, "cannot_wait_by_effect"))
@@ -1159,6 +1161,8 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
                 dbuf_puts(b, "Cannot be activated by card effects");
             else if (!strcmp(rt, "cannot_live"))
                 dbuf_puts(b, "Cannot perform a live");
+            else if (!strcmp(rt, "cannot_play"))
+                dbuf_puts(b, "Cannot be played");
             else if (!strcmp(rt, "cannot_place"))
                 dbuf_puts(b, "Cannot be placed in the success live card zone");
             else if (!strcmp(rt, "cannot_wait_by_effect"))
@@ -1482,6 +1486,56 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     /* ---- specify_heart_color ------------------------------------ */
     if (!strcmp(action, "specify_heart_color")) {
         dbuf_puts(b, ja ? "ハートの色を指定する" : "Choose a heart color");
+        goto done;
+    }
+
+    /* ---- grant_blade_heart ----------------------------------------
+     * describe/effect.rs:400 — Snow halation ab#0's orange grant. Fixed
+     * strings both languages (the grant is evaluated lazily at yell). */
+    if (!strcmp(action, "grant_blade_heart")) {
+        dbuf_puts(b, ja ? "エールによって公開されるコスト4以下のブレードハートを持たないメンバーカードはb_heart08を持つ"
+                        : "Yell-revealed members of cost 4 or less without blade hearts gain the orange blade heart (b_heart08)");
+        goto done;
+    }
+
+    /* ---- transform_heart_colors -----------------------------------
+     * describe/effect.rs:659 — Solitude Rain. Sources joined " + ",
+     * destination heart_color (default heart06). */
+    if (!strcmp(action, "transform_heart_colors")) {
+        const char *hc = d_extra(e, "heart_colors");
+        const char *dest = d_extra(e, "heart_color");
+        if (!dest || !*dest) dest = "heart06";
+        char srcbuf[256];
+        snprintf(srcbuf, sizeof srcbuf, "%s", hc ? hc : "");
+        if (ja) {
+            int first = 1;
+            for (char *tok = strtok(srcbuf, ","); tok; tok = strtok(NULL, ",")) {
+                while ((*tok == ' ' || *tok == '[')) tok++;
+                char *end = tok + strlen(tok);
+                while (end > tok && (end[-1] == ' ' || end[-1] == ']')) *--end = '\0';
+                if (!*tok) continue;
+                if (!first) dbuf_puts(b, " + ");
+                first = 0;
+                dbuf_puts(b, tok);
+            }
+            dbuf_puts(b, "を");
+            dbuf_puts(b, dest);
+            dbuf_puts(b, "に変換する");
+        } else {
+            dbuf_puts(b, "Transform ");
+            int first = 1;
+            for (char *tok = strtok(srcbuf, ","); tok; tok = strtok(NULL, ",")) {
+                while ((*tok == ' ' || *tok == '[')) tok++;
+                char *end = tok + strlen(tok);
+                while (end > tok && (end[-1] == ' ' || end[-1] == ']')) *--end = '\0';
+                if (!*tok) continue;
+                if (!first) dbuf_puts(b, " + ");
+                first = 0;
+                dbuf_puts(b, tok);
+            }
+            dbuf_puts(b, " into ");
+            dbuf_puts(b, dest);
+        }
         goto done;
     }
 

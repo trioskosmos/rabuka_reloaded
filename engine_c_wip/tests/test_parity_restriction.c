@@ -107,7 +107,19 @@
 #define MEBIUS       "PL!S-pb1-022-L"                  /* tie -> cannot place success */
 #define BUTTERFLY    "PL!N-bp1-028-L"                  /* fails on a heart04 stage    */
 #define HEART_PROV   "PL!S-bp2-015-PR"                 /* heart05 provider            */
-#define PROTEINBAR   "PL!N-sd1-016-PRproteinbar"       /* heart05 x2, abilityless     */
+/* CORRECTION (Rust-cited): the corpus once carried text fragments spliced into
+   card numbers ("PL!N-sd1-016-PRproteinbar" and friends); they were duplicates
+   of a legitimate entry's gameplay and have been RENUMBERED or removed
+   (COMPLAINTS C259, restated in the Rust fixture
+   engine/tests/test_modules/effects/gain/hearts/per_card/
+   subunit_stage_count_gated_debut_heart_test.rs:9-16: "Fixtures use the CLEAN
+   card numbers"). The old string no longer exists, and rb_find_card_by_no's
+   any-rarity fallback (core/data.c card_no_resolve_chain step 3c, mirroring
+   CardDatabase::get_card_id engine/src/core/card/data.rs:1330-1357) resolves it
+   to the PR print -- so pin_id against the stale alias could never pass. Pin
+   the real print: PL!N-sd1-016-PR (heart01 1 / heart02 1 / heart05 2,
+   abilityless). */
+#define PROTEINBAR   "PL!N-sd1-016-PR"                 /* heart05 x2, abilityless     */
 #define SD1_002      "PL!-sd1-002-SD"                  /* mu's member, abilityless    */
 #define FILLER       "PL!-sd1-010-SD"                  /* mu's member, no ability     */
 #define FILLER_N     "PL!N-sd1-010-SD"                 /* ditto (paid_energy fixture) */
@@ -1212,55 +1224,51 @@ static void test_live_success_both_sides_draw_discard_advances_turn(void)
        sees the card while the fixture still looks plausible. */
     test_set_live_card_for(&tg, 1, live);
 
-    /* Rust captures the baselines at the TOP of each of its eight passes,
-       i.e. the first time the machine sits in LiveVictoryDetermination,
-       BEFORE anything in that phase has been answered, and breaks as soon
-       as the phase is left. Capturing later (after the LiveSuccess ability
-       has already drawn and discarded) makes the "+1" delta unreachable by
-       construction, so the capture point matters as much as the pass count. */
-    int p1h0 = -1, p2h0 = -1, p1w0 = -1, p2w0 = -1;
-    for (int i = 0; i < 10; i++) {
-        if (p1h0 < 0 && tg.state.phase == RB_PHASE_VICTORY) {
-            p1h0 = tg.state.p[0].hand.n;
-            p2h0 = tg.state.p[1].hand.n;
-            p1w0 = tg.state.p[0].discard.n;
-            p2w0 = tg.state.p[1].discard.n;
-            fprintf(stderr,
-                    "  baselines @ pass %d phase=%d: p1 hand=%d discard=%d | "
-                    "p2 hand=%d discard=%d\n",
-                    i, tg.state.phase, p1h0, p1w0, p2h0, p2w0);
-        }
-        if (p1h0 >= 0 && tg.state.phase != RB_PHASE_VICTORY) break;
+    /* CORRECTION (Rust-cited): Rust captures its baseline at the TOP of the
+       first pass that sits in LiveVictoryDetermination, BEFORE anything in it
+       has been answered or any LiveSuccess effect has fired
+       (live_success_sequential_test.rs:66-91). The Rust twin then asserts the
+       ability's own delta per side: 2 drawn - 1 discarded = net +1 hand
+       (live_success_sequential_test.rs:118-135) and +2 waitroom (ability
+       discard + restricted live card, :136-157). This C test's old baselines
+       were captured after the fused performance+determination step had
+       already drawn for P1, so it could only express "v1 - 1". With the
+       determination running as its own phase the baseline is the Rust one. */
+    int v1h = -1, v2h = -1, v1w = -1, v2w = -1;
+    for (int i = 0; i < 16; i++) {
         if (!rb_has_pending_choice(&tg.state)) test_pass(&tg);
+        if (v1h < 0 && tg.state.phase == RB_PHASE_VICTORY) {
+            v1h = tg.state.p[0].hand.n;
+            v2h = tg.state.p[1].hand.n;
+            v1w = tg.state.p[0].discard.n;
+            v2w = tg.state.p[1].discard.n;
+            fprintf(stderr,
+                    "  victory baselines: p1 hand=%d discard=%d | p2 hand=%d discard=%d\n",
+                    v1h, v1w, v2h, v2w);
+        }
         ls_drain_choices(&tg);
+        if (v1h >= 0 && tg.state.phase == RB_PHASE_ACTIVE) break;
     }
     fprintf(stderr,
             "  final phase=%d: p1 hand=%d discard=%d | p2 hand=%d discard=%d\n",
             tg.state.phase, tg.state.p[0].hand.n, tg.state.p[0].discard.n,
             tg.state.p[1].hand.n, tg.state.p[1].discard.n);
-    for (int i = 0; i < 3; i++) {
-        if (tg.state.phase != RB_PHASE_VICTORY || rb_has_pending_choice(&tg.state)) break;
-        test_pass(&tg);
-        ls_drain_choices(&tg);
-    }
-    if (!rb_has_pending_choice(&tg.state)) test_pass(&tg);
-    ls_drain_choices(&tg);
 
     /* Regression core: no infinite re-queue of P2's LiveSuccess. */
     CHECK(tg.state.phase != RB_PHASE_VICTORY,
           "Should have left LiveVictoryDetermination (phase %d)", tg.state.phase);
 
-    CHECK(p1h0 >= 0, "victory determination reached (baselines captured)");
-    if (p1h0 < 0) return;
+    CHECK(v1h >= 0, "victory determination reached (baselines captured)");
+    if (v1h < 0) return;
 
-    CHECK_EQ(tg.state.p[0].hand.n, p1h0 + 1, "P1: draw 2 - discard 1 = net +1");
-    CHECK_EQ(tg.state.p[1].hand.n, p2h0 + 1, "P2: draw 2 - discard 1 = net +1");
-    CHECK_EQ(tg.state.p[0].discard.n, p1w0 + 2,
+    CHECK_EQ(tg.state.p[0].hand.n, v1h + 1, "P1: draw 2 - discard 1 = net +1 (Rust: live_success_sequential_test.rs:126-130)");
+    CHECK_EQ(tg.state.p[1].hand.n, v2h + 1, "P2: draw 2 - discard 1 = net +1");
+    CHECK_EQ(tg.state.p[0].discard.n, v1w + 2,
              "P1: ability discard + restricted live card");
     CHECK(bag_has(&tg.state.p[0].discard, live) &&
               !bag_has(&tg.state.p[0].success, live),
           "restricted live card must not enter the success zone");
-    CHECK_EQ(tg.state.p[1].discard.n, p2w0 + 2, "P2: ability discard + restricted live card");
+    CHECK_EQ(tg.state.p[1].discard.n, v2w + 2, "P2: ability discard + restricted live card");
 
     /* VACUITY CONTROL: the deltas above are only meaningful if the
        ~~~~~~ step really opened its mandatory discard prompt. */
@@ -1343,8 +1351,16 @@ static void test_mebius_single_copy_blocks_both_when_tied(void)
     /* VACUITY CONTROL: the two negative assertions above would both pass on
        a board where the live never resolved. Pin that the live cards were
        actually set and that the success zone was reachable at all. */
-    CHECK(tg.state.p[0].live.n + bag_has(&tg.state.p[0].success, mebius_p1) > 0,
-          "precondition: P1's live card was set into the live zone");
+    /* CORRECTION: a BLOCKED live card is not in the live zone any more -- rule
+       8.4 cleanup sends it to the waitroom (the Rust twin asserts only that it
+       is not in the success zone, mebius_loop_comprehensive_edge_test.rs:76-78).
+       The old control demanded live-or-success, so it failed precisely when the
+       restriction it polices WORKED. The real control is that the card left the
+       hand and was resolved into one of the three resolution zones. */
+    CHECK(bag_has(&tg.state.p[0].live, mebius_p1) ||
+          bag_has(&tg.state.p[0].success, mebius_p1) ||
+          bag_has(&tg.state.p[0].discard, mebius_p1),
+          "precondition: P1's live card was resolved (live, success or waitroom)");
 }
 
 /* Untied scores: P1 mebius succeeds (2), P2 live fails (0). */
@@ -1789,9 +1805,14 @@ static void test_kasumi_colour_override_does_not_survive_the_live_that_set_it(vo
     CHECK(mult_of(&tg, kasumi) >= 0,
           "precondition: the override is live before the rollover");
 
+    /* Rust drives this loop on `current_turn_phase == TurnPhase::Live`
+       (chosen_colour_is_a_replacement_not_a_grant_test.rs:213), not on the
+       concrete phase: the live's phases include the SECOND-attacker ones that
+       sit ABOVE RbPhase::Victory in this enum (rabuka.h:854-855), so the old
+       phase-range condition stopped after one pass, mid-live, and the
+       rollover expiry this case exists to measure never ran. */
     int guard = 0;
-    while (tg.state.phase >= RB_PHASE_LIVE_SET && tg.state.phase <= RB_PHASE_VICTORY &&
-           guard < 12) {
+    while (rb_gsc_current_turn_phase(&tg.state) == RB_TURNP_LIVE && guard < 12) {
         guard++;
         test_pass(&tg);
         test_drain_auto_choices(&tg);

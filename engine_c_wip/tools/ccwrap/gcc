@@ -1,0 +1,29 @@
+#!/bin/sh
+BASE="/c/devkitPro/msys2/usr/bin/gcc -isystem /c/devkitPro/msys2/usr/lib/gcc/x86_64-pc-cygwin/15.3.0/include -isystem /c/devkitPro/msys2/usr/include -isystem /c/devkitPro/msys2/usr/include/w32api"
+case " $* " in
+  *" -c "*|*" -E "*|*" -S "*|*" -M "*)
+    exec $BASE "$@" ;;
+esac
+CSRC=""; FLAGS=""; OUT=""; NEXT_O=0
+for a in "$@"; do
+  if [ "$NEXT_O" = 1 ]; then OUT="$a"; NEXT_O=0; continue; fi
+  case "$a" in
+    -o) NEXT_O=1; continue ;;
+    *.c) CSRC="$CSRC $a"; continue ;;
+  esac
+  FLAGS="$FLAGS \"$a\""
+done
+if [ -z "$CSRC" ]; then
+  if [ -n "$OUT" ]; then eval "exec $BASE $FLAGS -o \"$OUT\""; else eval "exec $BASE $FLAGS"; fi
+fi
+T="${TMPDIR:-/tmp}"
+TW=$(cygpath -m "$T" 2>/dev/null || echo "$T")
+OBJS=""
+i=0
+for f in $CSRC; do
+  i=$((i+1))
+  o="$TW/.ccwrap_$$_$i.o"
+  eval "$BASE $FLAGS -c -o \"$o\" \"$f\"" || { rm -f $OBJS "$o"; exit 1; }
+  OBJS="$OBJS \"$o\""
+done
+if [ -n "$OUT" ]; then eval "exec $BASE $FLAGS -o \"$OUT\" $OBJS"; else eval "exec $BASE $FLAGS $OBJS"; fi

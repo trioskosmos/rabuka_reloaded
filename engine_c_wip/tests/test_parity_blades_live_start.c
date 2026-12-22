@@ -244,7 +244,15 @@ static void bl_drain_pay_costs(TestGame *tg)
             idx = tg->state.p[0].hand.n - 1;
             if (idx < 0) return;
         } else if (c && c->kind == RB_CHOICE_SELECT_TARGET) {
-            idx = BL_ACCEPT;
+            /* Rust's pay helper answers EVERY SelectTarget with
+             * select_option(1)
+             * (live_start_optional_energy_self_blades_test.rs:83), and on the
+             * pay/skip gate index 0 is the DECLINE:
+             * handle_optional_cost_payment, handlers.rs:2378
+             *   if selected == "skip_optional_cost" || selected == "0" { skip }
+             * Answering 0 here made every "pay" case skip the cost, which is
+             * why the paid half read 0 blades. */
+            idx = 1;
         } else {
             idx = BL_SKIP;
         }
@@ -538,7 +546,11 @@ static void a_member_name_constants_pl_hs_pb1_022(void)
     tg.state.p[0].stage[0] = RB_EMPTY_SLOT;
     test_recalc(&tg);
     CHECK_EQ(blade(&tg, card), 0, "藤島慈 removed -> blade gone");
-    CHECK(heart(&tg, card, 0) >= 2,
+    /* Heart01, not colour 0: HeartColor::Heart01 is slot 1 in the C map
+       (util.c rb_parse_heart_color), and the Rust twin reads
+       HeartColor::Heart01
+       (constant_ability_edge_cases_test.rs member_name_constants_selective_gain). */
+    CHECK(heart_slot(&tg, card, BL_HEART01) >= 2,
           "藤島慈 removed but 大沢 still there -> heart01 x2 remains");
 }
 
@@ -1098,6 +1110,13 @@ static void fire_ruby_live_success(TestGame *tg, int live_card)
     CHECK(rb_should_trigger_live_success(&tg->state, 0),
           "precondition: the ライブ成功時 window must be OPEN");
     rb_trigger_live_success(&tg->state, 0);
+    /* The Rust twin runs the queue after the scan:
+       `TurnEngine::trigger_live_success_abilities(..)` then
+       `game.state.process_pending_auto_abilities("p1")`
+       (success_pile_difference_pl_s_bp6_009_r_plus_test.rs fire_ruby_live_success).
+       Without the process step the queued ability never executes and every
+       positive assertion below reads as a vacuous 0. */
+    rb_process_pending_auto_abilities(&tg->state);
     bl_drain_skip(tg);
 }
 
@@ -2126,6 +2145,15 @@ static void bq195_set_not_add(void)
         CHECK_EQ(printed_blade(liella), cases[i].printed,
                   "setup: the staged Liella! really prints the claimed blade count");
         tg.state.p[0].stage[1] = liella;
+        /* PL!SP-bp1-001-R's constant is 「自分のステージにほかのメンバーがいない
+           場合、自分はライブできない」 -- alone she is a cannot_live player, and
+           this C port deliberately makes live-start abilities unusable then
+           (Q68, cards.json FAQ; pinned by tests/test_parity_q68_cannot_live.c,
+           a documented divergence from Rust). A partner keeps the centre card
+           under test while making the live legal, so the set_blade ability is
+           actually reachable -- the Rust twin stages her alone only because
+           Rust does not honour Q68. */
+        tg.state.p[0].stage[0] = mid(&tg, "PL!-sd1-010-SD");
         int special;
         bq195_setup(&tg, &special, 1);
         if (special < 0) continue;
@@ -2145,6 +2173,9 @@ static void bq195_existing_additive_stacks(void)
     int liella = mid(&tg, "PL!SP-bp1-001-R");
     if (!ident(&tg, liella, "PL!SP-bp1-001-R")) return;
     tg.state.p[0].stage[1] = liella;
+    /* A partner: her constant forbids living while she is alone, and the C
+       honours Q68 (see bq195_set_not_add). */
+    tg.state.p[0].stage[0] = mid(&tg, "PL!-sd1-010-SD");
     int special;
     bq195_setup(&tg, &special, 1);
     if (special < 0) return;
@@ -2196,7 +2227,11 @@ static void b_triple_discard_blade_per_card(void)
     rb_resume_with_choice(&tg.state, 0);
     CHECK(test_has_pending_choice(&tg),
           "the any_number cost re-prompts after the first discard (allow_skip)");
-    rb_resume_with_choice(&tg.state, -1);
+    /* The Rust twin triple_discard_two_cards discards BOTH matching copies
+       (select_indices(&[0, 1]), live_start_blade_per_discard_test.rs:141-142);
+       the C prompt takes one per answer, so answer once more before skipping.
+       One discard is one blade (triple_discard_gives_blade, :96-108). */
+    rb_resume_with_choice(&tg.state, 0);
     bl_drain_skip(&tg);
     CHECK_EQ(blade(&tg, stage), 2, "2 matching cards discarded -> 2 blades");
 }
@@ -2258,7 +2293,8 @@ static void b_mirai_accept_moves_nine_to_deck_bottom(void)
     int guard = 0;
     while (test_has_pending_choice(&tg) && guard++ < 12) {
         const RbChoice *c = rb_get_pending_choice(&tg.state);
-        if (c && c->kind == RB_CHOICE_SELECT_CARD) rb_resume_with_choice(&tg.state, 0);
+        if (c && (c->kind == RB_CHOICE_SELECT_CARD || c->kind == RB_CHOICE_SELECT_TARGET))
+            rb_resume_with_choice(&tg.state, 0);
         else rb_resume_with_choice(&tg.state, -1);
     }
 
@@ -2303,7 +2339,8 @@ static void b_mirai_fewer_than_nine_and_non_liella(void)
     int guard = 0;
     while (test_has_pending_choice(&tg) && guard++ < 12) {
         const RbChoice *c = rb_get_pending_choice(&tg.state);
-        rb_resume_with_choice(&tg.state, (c && c->kind == RB_CHOICE_SELECT_CARD) ? 0 : -1);
+        rb_resume_with_choice(&tg.state, (c && (c->kind == RB_CHOICE_SELECT_CARD ||
+                                                c->kind == RB_CHOICE_SELECT_TARGET)) ? 0 : -1);
     }
     CHECK_EQ(tg.state.p[0].discard.n, discard_before - 5,
              "the available 5 Liella! members are moved");
@@ -2321,7 +2358,8 @@ static void b_mirai_fewer_than_nine_and_non_liella(void)
     guard = 0;
     while (test_has_pending_choice(&tg2) && guard++ < 12) {
         const RbChoice *c = rb_get_pending_choice(&tg2.state);
-        rb_resume_with_choice(&tg2.state, (c && c->kind == RB_CHOICE_SELECT_CARD) ? 0 : -1);
+        rb_resume_with_choice(&tg2.state, (c && (c->kind == RB_CHOICE_SELECT_CARD ||
+                                                 c->kind == RB_CHOICE_SELECT_TARGET)) ? 0 : -1);
     }
     CHECK_EQ(tg2.state.p[0].discard.n, d2 - 9,
              "only the 9 Liella! members move; the 3 non-Liella! cards stay");
@@ -2342,7 +2380,8 @@ static void b_mirai_blade_applies_to_all_stage_members(void)
     int guard = 0;
     while (test_has_pending_choice(&tg) && guard++ < 12) {
         const RbChoice *c = rb_get_pending_choice(&tg.state);
-        rb_resume_with_choice(&tg.state, (c && c->kind == RB_CHOICE_SELECT_CARD) ? 0 : -1);
+        rb_resume_with_choice(&tg.state, (c && (c->kind == RB_CHOICE_SELECT_CARD ||
+                                                c->kind == RB_CHOICE_SELECT_TARGET)) ? 0 : -1);
     }
     CHECK_EQ(blade(&tg, a), 1, "member A gains a blade");
     CHECK_EQ(blade(&tg, b), 1, "member B gains a blade");

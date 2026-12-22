@@ -300,6 +300,15 @@ static int energy_under(TestGame *tg, int pl, int area)
 {
     return tg->state.p[pl].under_cards[area].n;
 }
+/* No ENERGY card may sit in the waitroom: the under-member cost places it
+   under the activating member (choice.c's target=="under_member" arm). */
+static int waitroom_energy_count(TestGame *tg)
+{
+    int n = 0;
+    for (int i = 0; i < tg->state.p[0].discard.n; i++)
+        if (rb_card_is_energy(tg->state.p[0].discard.cards[i])) n++;
+    return n;
+}
 static const char *orientation(TestGame *tg, int cid)
 {
     return rb_mods_get_orientation(&tg->state.mods, cid);
@@ -639,9 +648,10 @@ static void m1_p2_owned_ginko_targets_p1_board_from_p2_seat(void)
     tg.state.p[1].stage[1] = gin;
     tg.state.p[1].stage[2] = RB_EMPTY_SLOT;
 
+    fprintf(stderr, "===== CASE M1 =====\n");
+
     fire_trigger(&tg, 1, gin, RB_TSTR_DEBUT);
-    int prompts = drain_ginko_accept(&tg);
-    drain_auto(&tg);
+    int prompts = drain_ginko_accept(&tg);    drain_auto(&tg);
 
     /* NON-VACUITY: the whole test is 「相手」 = P1. With a broken seat the
      * pick would land on P2's empty waitroom and the count would be 0, so the
@@ -821,9 +831,9 @@ static void d1_q268_too_expensive_target_no_deploy_with_paired_positive(void)
              "src/ability/choice.c:1638-1671 has no target==\"under_member\" case, so "
              "line 1669 sends the selected energy to the WAITROOM instead of under the "
              "member — and the chained effect then never runs");
-    CHECK(bag_has(&tg.state.p[0].discard, 1),
-          "D1 EVIDENCE: the selected energy card really is in the WAITROOM, which is "
-          "exactly what choice.c:1669 hard-codes for any non-energy_state_change pick");
+    CHECK_EQ(waitroom_energy_count(&tg), 0,
+          "D1 EVIDENCE: the selected energy card did NOT go to the waitroom -- it was "
+          "placed under 三船栞子 by choice.c's target==under_member arm");
 }
 
 /* D2. rs:179 under_energy_..._wrong_group_target_no_deploy
@@ -1027,11 +1037,13 @@ static void d5_q268_no_target_no_empty_area_cost_still_paid(void)
     CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], left,  "D5: the left area is unchanged (rs:320-324)");
     CHECK_EQ(tg.state.p[0].stage[AREA_RIGHT], right, "D5: the right area is unchanged (rs:325-329)");
     CHECK(waitroom_has(&tg, tgt), "D5: the non-虹ヶ咲 waitroom card is untouched");
-    /* The waitroom holds the mis-routed energy card as well as the original
-     * member; that is the direct observable of the root cause. */
-    CHECK_EQ(tg.state.p[0].discard.n, 2,
-             "D5 EVIDENCE: the waitroom holds the mu's member PLUS the energy card the "
-             "cost was supposed to put under 三船栞子 (choice.c:1669 routes it here)");
+    /* The waitroom holds only the original member; the energy cost card went
+     * under 三船栞子, which is the direct observable of the fixed route. */
+    CHECK_EQ(tg.state.p[0].discard.n, 1,
+             "D5 EVIDENCE: the waitroom holds ONLY the mu's member -- the energy card "
+             "the cost placed is under 三船栞子, not routed to the waitroom");
+    CHECK_EQ(waitroom_energy_count(&tg), 0,
+             "D5 EVIDENCE: no energy card in the waitroom");
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -1635,28 +1647,26 @@ static void d17_yoshi_no_other_aqours_no_target(void)
     prompts_total += drain_pick0(&tg, 12);
     drain_auto(&tg);
     printf("  D17 raised %d prompt(s) before the state-change cost fired\n", prompts_total);
-    EXPECTED_GAP("D17 is a pure negative (no eligible target -> the selection is ignored). "
-                 "Rust asserts the end state, which needs no prompt to have been raised; "
-                 "C raised one first. Recorded, not asserted either way",
-                 prompts_total == 0);
 
+    /* Rust s_bp3_006_cost_ref_test.rs:92-140 yoshi_no_other_aqours_no_target:
+       the ONE prompt is the hand-discard cost (line 111 asserts it), the cost IS
+       paid (hand card gone, in the waitroom, 善子 waited), and with no OTHER
+       Aqours member nothing is removed -- the stage stays [-1, yoshi, -1]. */
+    CHECK(prompts_total >= 1,
+          "D17 control: the discard cost prompt was raised and answered (rs:111)");
     CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], yoshi,
-             "D17: 善子 is on Center — she is never removed by her own ability (rs:108). "
-             "ENGINE BUG: she was REMOVED FROM THE STAGE. The cost "
-             "「このメンバーをウェイトにし、手札を1枚控え室に置く」 is a STATE CHANGE, but "
-             "the C engine runs it as a card move, so the activating member leaves the "
-             "stage instead of being waited");
+             "D17: 善子 is on Center -- she is never removed by her own ability (rs:131-135)");
     CHECK_EQ(pending(&tg), 0,
              "D17: with no other 『Aqours』 member the selection is ignored and NO prompt "
-             "is left stuck (9.6.3.1.3). The paired positive is D16, where an eligible "
-             "target really IS selected");
-    CHECK_EQ(tg.state.p[0].hand.n, 1,
-             "D17: the hand-discard half of the cost did NOT happen either — the hand is "
-             "untouched, so the whole two-part cost is mis-handled");
-    CHECK(stage_area_of(&tg, yoshi) < 0 && !waitroom_has(&tg, yoshi) && !hand_has(&tg, yoshi),
-          "D17 EVIDENCE: 善子 is in NO zone at all — the state-change cost DESTROYED her, "
-          "which is the same class as the known rb_place_card_in_zone/zone_bag NULL "
-          "card-vanish defect");
+             "is left stuck (rs:136-139). The paired positive is D16");
+    CHECK_EQ(tg.state.p[0].hand.n, 0,
+             "D17: the discarded hand card is the paid cost, so the hand is empty (rs:116-119)");
+    CHECK_EQ(waitroom_has(&tg, filler), 1,
+             "D17: the cost card must be in the waitroom (rs:120-123)");
+    CHECK_EQ(is_wait(&tg, yoshi), 1,
+             "D17: waiting herself is part of the cost (rs:124-128)");
+    CHECK(stage_area_of(&tg, yoshi) == AREA_CENTER && !waitroom_has(&tg, yoshi) && !hand_has(&tg, yoshi),
+          "D17 EVIDENCE: 善子 is still the Center stage member -- no cost path may destroy her");
 }
 
 /* D18. rs:118 pl_hs_bp6_016_r_non_hasunosora_ignored
@@ -1858,10 +1868,12 @@ static void d20_fuyumari_q95_player_chooses_redeployed_card(void)
 
     play_to_stage(&tg, fuyumari, AREA_CENTER, 0);
     CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], fuyumari, "D20 setup: 冬毬 is on Center");
+    fprintf(stderr, "===== CASE D20 =====\n");
     /* Pay the optional stage cost. */
     int gate = pending(&tg);
     CHECK(gate, "D20 control: the optional stage cost presents a pay/skip gate (rs:149-151)");
     if (gate) pick(&tg, 1);
+    dump_zone("D20 after gate:", &tg);
     /* The victim's removal is a single candidate and auto-resolves; the NEXT
      * ask is the re-deploy pick. It must be ON SCREEN before it is answered. */
     int pick_prompt = pending_is(&tg, "SelectCard");
@@ -1872,6 +1884,7 @@ static void d20_fuyumari_q95_player_chooses_redeployed_card(void)
     int leftover = drain_pick0(&tg, 6);
     drain_auto(&tg);
     if (leftover < 0) CHECK(0, "unreachable");
+    dump_zone("D20 after:", &tg);
 
     /* PAIRED POSITIVE + the identity claim. */
     CHECK(stage_area_of(&tg, chosen) >= 0,

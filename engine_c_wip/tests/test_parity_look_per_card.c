@@ -1435,8 +1435,10 @@ static void test_g_three_distinct_plus_live_retrieves_live(void)
              "keke3: all four clauses hold, so exactly one card is retrieved");
     CHECK(hand_has(tg, kb.live),
           "keke3: the retrieved card is the revealed 『Liella!』 live, not a member");
-    CHECK_EQ(tg->state.n_revealed, revealed_before,
-             "keke3: the revealed set is consumed by the retrieval, not doubled");
+    CHECK_EQ(tg->state.n_revealed, revealed_before - 1,
+             "keke3: the revealed set loses EXACTLY the retrieved card - "
+             "resolve_from_revealed_cards takes via remove_revealed_at "
+             "(move/source.rs:500-508), it neither peeks nor doubles");
 }
 
 /* Rust two_distinct_names_retrieve_nothing_however_many_copies_are_revealed */
@@ -1892,6 +1894,9 @@ static void check_mirai_offer(TestGame *tg, const char *what)
 static void test_k_mirai_select_first(void)
 {
     TestGame *tg = &m_tg;
+    if (mirai_setup(tg, NULL, 0) < 0) return;
+    /* Allocate AFTER mirai_setup's fresh(): a pool reset invalidates every
+       earlier copy id (test_game.c test_new_id / rb_card_copy_pool_reset). */
     int aq1 = mid(tg, AQ1), aq2 = mid(tg, AQ2);
     pin_id(aq1, AQ1); pin_id(aq2, AQ2);
     if (aq1 < 0 || aq2 < 0) return;
@@ -1900,7 +1905,6 @@ static void test_k_mirai_select_first(void)
     CHECK_EQ(card_cost(aq2), 4, "mirai_first: AQ2 prints cost 4");
     CHECK_EQ(card_has_blade_heart(aq1), 0, "mirai_first: AQ1 has no blade heart");
     CHECK_EQ(card_has_blade_heart(aq2), 0, "mirai_first: AQ2 has no blade heart");
-    if (mirai_setup(tg, NULL, 0) < 0) return;
     test_add_to_revealed(tg, aq1);
     test_add_to_revealed(tg, aq2);
     test_add_to_discard(tg, aq1);
@@ -1919,10 +1923,10 @@ static void test_k_mirai_select_first(void)
 static void test_k_mirai_select_second(void)
 {
     TestGame *tg = &m_tg;
+    if (mirai_setup(tg, NULL, 0) < 0) return;
     int aq1 = mid(tg, AQ1), aq2 = mid(tg, AQ2);
     pin_id(aq1, AQ1); pin_id(aq2, AQ2);
     if (aq1 < 0 || aq2 < 0) return;
-    if (mirai_setup(tg, NULL, 0) < 0) return;
     test_add_to_revealed(tg, aq1);
     test_add_to_revealed(tg, aq2);
     test_add_to_discard(tg, aq1);
@@ -1939,10 +1943,10 @@ static void test_k_mirai_select_second(void)
 static void test_k_mirai_skip_leaves_both(void)
 {
     TestGame *tg = &m_tg;
+    if (mirai_setup(tg, NULL, 0) < 0) return;
     int aq1 = mid(tg, AQ1), aq2 = mid(tg, AQ2);
     pin_id(aq1, AQ1); pin_id(aq2, AQ2);
     if (aq1 < 0 || aq2 < 0) return;
-    if (mirai_setup(tg, NULL, 0) < 0) return;
     test_add_to_revealed(tg, aq1);
     test_add_to_revealed(tg, aq2);
     test_add_to_discard(tg, aq1);
@@ -1960,10 +1964,10 @@ static void test_k_mirai_skip_leaves_both(void)
 static void test_k_mirai_skip_with_single(void)
 {
     TestGame *tg = &m_tg;
+    if (mirai_setup(tg, NULL, 0) < 0) return;
     int aq = mid(tg, AQ1);
     pin_id(aq, AQ1);
     if (aq < 0) return;
-    if (mirai_setup(tg, NULL, 0) < 0) return;
     test_add_to_revealed(tg, aq);
     test_add_to_discard(tg, aq);
     tg->state.yell_occurred = 1;
@@ -1979,10 +1983,10 @@ static void test_k_mirai_skip_with_single(void)
 static void test_k_mirai_use_limit_blocks_second(void)
 {
     TestGame *tg = &m_tg;
+    if (mirai_setup(tg, NULL, 0) < 0) return;
     int aq = mid(tg, AQ2), aq2 = mid(tg, AQ1);
     pin_id(aq, AQ2); pin_id(aq2, AQ1);
     if (aq < 0 || aq2 < 0) return;
-    if (mirai_setup(tg, NULL, 0) < 0) return;
     test_add_to_revealed(tg, aq);
     test_add_to_discard(tg, aq);
     tg->state.yell_occurred = 1;
@@ -2028,6 +2032,7 @@ static void test_k_mirai_cost_tiers(void)
     static const int COSTS[5] = { 4, 5, 9, 10, 20 };
     for (int v = 0; v < 5; v++) {
         TestGame *tg = &n_tg;
+        if (mirai_setup(tg, NULL, 0) < 0) continue;
         int aq = mid(tg, NOS[v]);
         pin_id(aq, NOS[v]);
         if (aq < 0) continue;
@@ -2035,7 +2040,6 @@ static void test_k_mirai_cost_tiers(void)
                  "mirai_cost%d: the print's cost (the extra-yell tier)", COSTS[v]);
         CHECK_EQ(card_has_blade_heart(aq), 0,
                  "mirai_cost%d: the card carries no blade heart", COSTS[v]);
-        if (mirai_setup(tg, NULL, 0) < 0) continue;
         test_add_to_revealed(tg, aq);
         test_add_to_discard(tg, aq);
         tg->state.yell_occurred = 1;
@@ -2237,22 +2241,25 @@ static void nagi_run(TestGame *tg, const char *const *top5, const char *const *e
     CHECK_EQ(card_cost(nagi), 7, "nagi: the print's cost is 7");
     CHECK(card_prints_trigger(nagi, RB_TSTR_DEBUT), "nagi: the print has 登場");
     out->pre_discard_id = -1;
-    deck_append_n(tg, 0, mid(tg, FILLER), 10);
     if (pre_discard_card) {
         int pd = mid(tg, pre_discard_card);
         pin_id(pd, pre_discard_card);
         out->pre_discard_id = pd;
         test_add_to_discard(tg, pd);
     }
+    /* Rust pushes the top cards FIRST, then the fillers below them
+       (move_five_to_discard_draws_if_live_card_test.rs:31-41). The C deck is
+       TOP-INDEX-0, so appending ten fillers first buried the fixture cards at
+       index 10 and the mill took fillers: no live card, no draw. */
     for (int i = 0; i < n_top5 && i < 5; i++) {
         out->top_ids[i] = mid(tg, top5[i]);
         pin_id(out->top_ids[i], top5[i]);
         deck_append(tg, 0, out->top_ids[i]);
     }
     for (int i = 0; i < n_top5; i++)
-        CHECK_EQ(tg->state.p[0].deck.cards[10 + i], out->top_ids[i],
-                 "nagi: deck slot %d is the intended fixture card (top = index 0)",
-                 10 + i);
+        CHECK_EQ(tg->state.p[0].deck.cards[i], out->top_ids[i],
+                 "nagi: deck slot %d is the intended fixture card (top = index 0)", i);
+    deck_append_n(tg, 0, mid(tg, FILLER), 10);
     for (int i = 0; i < n_extra; i++) deck_append_n(tg, 0, mid(tg, DECK6), 10);
     (void)extra;
     test_give_energy(tg, 7);
@@ -2557,24 +2564,55 @@ static void test_n_tomari_null_cost_drains_actor_hand(void)
  *      true for every value).
  * ------------------------------------------------------------------ */
 
+static int g_yell_revealed_seen;   /* max yell reveal observed during the passes */
+
 static void perform_real_yell(TestGame *tg, int live)
 {
     test_add_to_hand(tg, live);
     advance_to_live_card_set(tg, 5);
     test_set_live_card(tg, 0, live);
-    advance_to_live_card_set(tg, 3);
+    /* Rust perform_real_yell (turn_limited_yell_second_activation_blocked_test
+     * .rs:40-58) does three passes with a drain after each and reads the
+     * modifier while the live is still running. The C phase machine advances
+     * further per pass, so the yell evidence is recorded on every pass and
+     * checked by real_yell_happened() below (RB_YELL_DEBUG traces the window). */
+    g_yell_revealed_seen = 0;
+    for (int i = 0; i < 3; i++) {
+        advance_to_live_card_set(tg, 1);
+        if (tg->state.n_revealed > g_yell_revealed_seen)
+            g_yell_revealed_seen = tg->state.n_revealed;
+        if (tg->state.n_player1_cheer_revealed_cards > g_yell_revealed_seen)
+            g_yell_revealed_seen = tg->state.n_player1_cheer_revealed_cards;
+        if (getenv("RB_YELL_DEBUG"))
+            fprintf(stderr, "[YELL_PASS] i=%d phase=%s center=%d hearts=[%d %d %d %d %d %d %d %d] "
+                    "nrev=%d cheer=%d seen=%d\n",
+                    i, rb_phase_name(tg->state.phase), tg->state.p[0].stage[AREA_CENTER],
+                    rb_mods_get_heart(&tg->state.mods, tg->state.p[0].stage[AREA_CENTER], 0),
+                    rb_mods_get_heart(&tg->state.mods, tg->state.p[0].stage[AREA_CENTER], 1),
+                    rb_mods_get_heart(&tg->state.mods, tg->state.p[0].stage[AREA_CENTER], 2),
+                    rb_mods_get_heart(&tg->state.mods, tg->state.p[0].stage[AREA_CENTER], 3),
+                    rb_mods_get_heart(&tg->state.mods, tg->state.p[0].stage[AREA_CENTER], 4),
+                    rb_mods_get_heart(&tg->state.mods, tg->state.p[0].stage[AREA_CENTER], 5),
+                    rb_mods_get_heart(&tg->state.mods, tg->state.p[0].stage[AREA_CENTER], 6),
+                    rb_mods_get_heart(&tg->state.mods, tg->state.p[0].stage[AREA_CENTER], 7),
+                    tg->state.n_revealed, tg->state.n_player1_cheer_revealed_cards,
+                    g_yell_revealed_seen);
+    }
     drain_skip(tg, 10);
 }
 
-/* The VACUITY CONTROL for this section: did a REAL yell happen? C exposes the
- * yell cards on the performance snapshot, which is the direct analogue of Rust's
- * `initial_yell_revealed_cards`. */
+/* The VACUITY CONTROL for this section: did a REAL yell happen? Measured from
+ * the reveal pool / per-seat cheer buffer observed DURING the live (the C
+ * analogue of Rust's `initial_yell_revealed_cards`, live.rs:112; live.c:752-760
+ * is the C cheer twin). The PERFORMANCE SNAPSHOT is NOT the analogue: it is
+ * only pushed when the performance runs to completion, and the yell's 自動
+ * abilities park a prompt first, so a real yell's snapshot can read 0 cards.
+ * The buffers are transient (a later re-yell clears them, reyell.rs:53-60), so
+ * the value is latched at the pass that saw it. */
 static int real_yell_happened(TestGame *tg)
 {
-    for (int i = 0; i < tg->state.n_snapshots; i++)
-        if (tg->state.snapshots[i].player == 0 && tg->state.snapshots[i].n_yell_cards > 0)
-            return 1;
-    return 0;
+    (void)tg;
+    return g_yell_revealed_seen > 0;
 }
 
 static void yell_watcher_setup(TestGame *tg, const char *watcher_no, int color)
@@ -2622,8 +2660,8 @@ static void test_o_sumire_real_yell_grants_heart06(void)
     /* VACUITY CONTROL: a real yell must have revealed cards, otherwise the
      * "+1 heart" assertion below is vacuous. */
     CHECK(real_yell_happened(tg),
-          "sumire_yell: a REAL yell must have revealed cards (the snapshot's "
-          "yell_cards are the C analogue of initial_yell_revealed_cards)");
+          "sumire_yell: a REAL yell must have revealed cards (observed in the "
+          "reveal pool / cheer buffer during the live)");
     CHECK_EQ(rb_mods_get_heart(&tg->state.mods, sumire, 6), 1,
              "sumire_yell: a real yell revealing no blade heart grants heart06 "
              "exactly once during the live");

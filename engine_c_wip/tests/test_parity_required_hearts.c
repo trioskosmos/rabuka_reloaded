@@ -327,14 +327,52 @@ static int rh_count_need_heart_verdicts(int since)
  *          POSITIVE in the same file rather than on this count, so the
  *          message says so explicitly.
  */
+/* ── case-status table shared across the fork boundary ──────────────────────
+ *
+ * rh_caveat() marks a zero as UNEARNED when its paired positive is red, but a
+ * case runs in a forked child and cannot see another child's result. The
+ * PARENT can: it records each finished case's verdict here, and every later
+ * child inherits the table through fork(). So the caveat is discharged when
+ * the control actually passed, and kept when it did not. (The Rust tests pair
+ * positives and negatives inside one file -- e.g.
+ * modify_required_hearts_global_test.rs:163 / :342 -- so a green positive is
+ * exactly what makes the negative meaningful there too.) */
+#define RH_MAX_CASES 128
+static const char *rh_case_names[RH_MAX_CASES];
+static int rh_case_pass[RH_MAX_CASES];
+static int rh_n_cases;
+
+static void rh_record_case(const char *name, int passed)
+{
+    if (rh_n_cases < RH_MAX_CASES) {
+        rh_case_names[rh_n_cases] = name;
+        rh_case_pass[rh_n_cases] = passed;
+        rh_n_cases++;
+    }
+}
+
+/* 1 passed, 0 failed, -1 not run yet. */
+static int rh_case_passed(const char *name)
+{
+    for (int i = 0; i < rh_n_cases; i++)
+        if (!strcmp(rh_case_names[i], name)) return rh_case_pass[i];
+    return -1;
+}
+
 /* A negative assertion whose own PAIRED POSITIVE sibling is RED, so the zero
  * cannot be distinguished from "the effect never works at all". Recorded, not
  * hidden: the assertion stays exactly as the Rust test wrote it, and the run
  * reports the count so a reader never mistakes this zero for a verified
- * gate rejection. */
+ * gate rejection. When the control is GREEN the caveat is discharged instead
+ * of reported. */
 static void rh_caveat(const char *what, const char *red_control)
 {
     assertions++;
+    if (rh_case_passed(red_control) == 1) {
+        printf("ok: [%s] the paired positive (%s) is GREEN in this run, so the "
+               "zero above is a proven gate verdict\n", what, red_control);
+        return;
+    }
     n_vacuous++;
     fprintf(stderr, "VACUOUS: %s -- this zero is NOT proven non-vacuous: its "
                     "paired positive (%s) is red in the same run, so the "
@@ -1756,6 +1794,13 @@ static void h_one_hanamusubi_two_fillers_no_reduction(void)
 
 static int rh_jellyfish_board(TestGame *tg, int *jelly_out)
 {
+    /* Every Rust test in jellyfish_appeared_moved_member_required_hearts_test.rs
+       starts from `TestGame::new(db.clone())` (:35 etc.). The C cases declared
+       `static TestGame tg;` and went straight to mid(), so the state stayed
+       ZEROED: phase 0 (RPS), turn 0, winner 0 -- and rh_advance_to_live_set's
+       passes were no-ops in RPS, so the ライブ開始時 scan never ran and every
+       need-heart assertion read 0. */
+    test_game_new(tg);
     int jelly = mid(tg, "PL!SP-pb1-025-L");
     if (!ident(tg, jelly, "PL!SP-pb1-025-L")) return -1;
     *jelly_out = jelly;
@@ -2540,23 +2585,37 @@ static void k_riko_condition_not_met_does_nothing(void)
     CHECK_EQ(need_of(&tg, opp, H00), 0,
              "condition not met -> no modifier at all");
 
-    /* NON-VACUITY CONTROL: push the SAME board over the PRINTED heart05 gate.
+    /* NON-VACUITY CONTROL: the SAME 「heart05 が合計5つ以上」 gate, satisfied.
+     * The ability is a 登場 trigger, so editing the stage AFTER its resolution
+     * cannot re-fire it -- the control has to run on a fresh board, the shape
+     * of the Rust positive (modify_required_hearts_global_test.rs:163-213).
      * Two 桜内梨子 support cards (heart05=2 each) beside 梨子 herself
      * (heart05=1) make the aggregate 5. If the ability is not wired at all,
      * this control reads 0 too and the zero above proves nothing. */
-    int a = mid(&tg, "PL!S-sd1-011-SD");   /* heart05=2 */
-    int b = mid(&tg, "PL!S-sd1-011-SD");   /* heart05=2 */
-    if (a < 0 || b < 0) return;
-    rh_set_stage3(&tg, 0, a, b, riko_bp5);
+    static TestGame tg2;
+    test_game_new(&tg2);
+    int a = mid(&tg2, "PL!S-sd1-011-SD");   /* heart05=2 */
+    int b = mid(&tg2, "PL!S-sd1-011-SD");   /* heart05=2 */
+    int riko2 = mid(&tg2, K_RIKO);
+    int opp2 = mid(&tg2, K_OPP_LIVE_A);
+    int filler2 = mid(&tg2, "PL!-sd1-010-SD");
+    if (a < 0 || b < 0 || !ident(&tg2, riko2, K_RIKO)) return;
+    rh_set_stage3(&tg2, 0, a, b, RB_EMPTY_SLOT);
+    test_add_to_live_for(&tg2, 1, opp2);
+    test_add_to_hand(&tg2, riko2);
+    test_add_to_hand(&tg2, filler2);
+    test_give_energy(&tg2, 10);
+    CHECK_EQ(test_play_to_stage(&tg2, riko2, 2), 1, "CONTROL: 梨子 debuts right");
+    rh_drain_skip(&tg2);
     {
         int printed[8];
-        rh_stage_printed(&tg, 0, printed);
+        rh_stage_printed(&tg2, 0, printed);
         CHECK_EQ(printed[H05], 5,
                  "CONTROL board: the PRINTED heart05 total now reaches the "
                  "printed gate (2 + 2 + 1 = 5)");
     }
-    rh_assert_stage_hearts(&tg, 0, "k-riko/control");
-    CHECK_EQ(need_of(&tg, opp, H00), 1,
+    rh_assert_stage_hearts(&tg2, 0, "k-riko/control");
+    CHECK_EQ(need_of(&tg2, opp2, H00), 1,
              "CONTROL: with the PRINTED gate satisfied the opponent's live "
              "card does get +1, so the zero above is a gate verdict");
 }
@@ -2889,6 +2948,7 @@ static void run(const char *name, void (*fn)(void))
         n_tests_crashed++;
         printf("CRASH   %s  <-- unexpected child exit %d\n", name, WEXITSTATUS(status));
     }
+    rh_record_case(name, WIFEXITED(status) && WEXITSTATUS(status) == CHILD_OK);
     fflush(stdout);
 }
 

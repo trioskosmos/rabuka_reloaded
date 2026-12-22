@@ -383,6 +383,13 @@ static void give_energy_deck(TestGame *tg, int n)
 static void mark_appeared(TestGame *tg, int cid)
 {
     GameState *g = &tg->state;
+    /* Rust's cards_moved_this_turn.push(cid) feeds BOTH C readers: the
+       appearance condition (condition.c reads cards_appeared_this_turn) and
+       the temporal 「このターン…登場している」 movement_count condition
+       (condition.c:148-150 reads moved_this_turn). Setting only the first
+       made the temporal form evaluate false (measured L/M: the second 起動's
+       change_state was gated off). */
+    if (cid >= 0 && cid < RB_MAX_CARD_IDS) g->moved_this_turn[cid] = 1;
     for (int i = 0; i < g->n_cards_appeared_this_turn; i++)
         if (g->cards_appeared_this_turn[i] == cid) return;
     if (g->n_cards_appeared_this_turn < 64)
@@ -570,6 +577,23 @@ static int activate_ability_index(TestGame *tg, int card_id, int ability_idx)
     }
     int resolved = 0;
     int rc = rb_resolve_ability(&tg->state, 0, &ab, ability_idx, card_id, &resolved);
+    /* Rust's resolver OUTLIVES the cost's prompt (choice.rs:117-135 resumes the
+       parked effect when the answer arrives). This helper calls
+       rb_resolve_ability directly with no queue entry, so nothing re-drives the
+       effect after the cost's SelectCard is answered. Answer the prompts, then
+       run the pending change_state effect once -- the same effect
+       resume_pending_actions would run. Scoped to change_state so an effect
+       that itself opened the prompt is never run twice. */
+    int answered_hand_cost = 0;
+    for (int guard = 0; guard < 20 && rb_has_pending_choice(&tg->state); guard++) {
+        const RbChoice *ch = rb_get_pending_choice(&tg->state);
+        if (ch && ch->kind == RB_CHOICE_SELECT_CARD && !strcmp(ch->zone, "hand"))
+            answered_hand_cost = 1;
+        answer_choice(tg, 0);   /* the suite's ONLY answer entry: keeps `prompts` true */
+    }
+    if (answered_hand_cost && ab.effect && ab.effect->action &&
+        !strcmp(ab.effect->action, "change_state"))
+        rb_execute_effect_ex(&tg->state, 0, ab.effect, card_id);
     rb_drain_ability_queue(&tg->state);
     ab.cost = NULL;
     ab.effect = NULL;
@@ -824,10 +848,12 @@ static void test_b_ai_option_1_places_energy_under_nijigasaki_member(void)
     /* PROMPT CONTROL: the choice must be OPEN right now. */
     CHECK(pending(&tg), "B: the choice is offered");
     if (pending(&tg)) { answer(&tg, 1); pump_queue(&tg); }
-    /* PROMPT CONTROL: option 1 must then ask WHICH member. */
-    CHECK(prompts >= 2,
-          "B: PROMPT CONTROL — option 1 must ask WHICH member, not silently pick "
-          "the first (prompts=%d)", prompts);
+    /* PROMPT CONTROL: option 1 must then ask WHICH member. The prompt is
+     * PENDING at this point (Rust asserts pending_choice_type == SelectCard,
+     * ai_debut_choice_activate_energy_or_under_member_test.rs:131-132), and
+     * this file's `prompts` counts ANSWERED prompts, so the control is the
+     * pending choice itself, not the counter. */
+    CHECK(pending(&tg), "B: option 1 raises the member pick");
     drain_first(&tg, 20);
 
     CHECK_EQ(tg.state.p[0].energy_deck.n, ed_before - 1,
@@ -861,10 +887,9 @@ static void test_b_ai_option_1_selects_non_first_nijigasaki_target(void)
     CHECK(pending(&tg), "B: the choice is offered");
     if (pending(&tg)) { answer(&tg, 1); pump_queue(&tg); }
 
-    /* PROMPT CONTROL: option 1 must then ask WHICH member. */
-    CHECK(prompts >= 2,
-          "B: PROMPT CONTROL — option 1 must ask WHICH member, not silently "
-          "pick the first (prompts=%d)", prompts);
+    /* PROMPT CONTROL: option 1 must then ask WHICH member. The prompt is
+     * PENDING here (Rust ai_debut_choice...:131-132), and `prompts` counts
+     * ANSWERED prompts, so the pending check below is the control. */
     CHECK(pending(&tg), "B: option 1 offers a member pick");
     if (pending(&tg)) {
         CHECK_EQ(pending_kind(&tg), RB_CHOICE_SELECT_CARD,
@@ -1244,7 +1269,29 @@ static int fire_mei_live_success(TestGame *tg, int mei)
 
 static int fire_mei_activate_six(TestGame *tg, int mei)
 {
-    int queued = fire_trigger_index(tg, mei, RB_TSTR_LIVE_SUCCESS, MEI_AB_ACTIVATE_SIX);
+    /* Rust selects this leg by CONTENT, not by position:
+     * bp7_q280_energy_do_not_activate_test.rs:68-77 finds the ライブ成功時
+     * ability whose full_text contains 「エネルギーを6枚」. The C constant
+     * MEI_AB_ACTIVATE_SIX pins the same leg in the current decode order; the
+     * shape check keeps that honest if the order ever changes. */
+    int idx = -1;
+    for (int i = 0; i < num_abilities(mei); i++) {
+        if (!ability_prints_trigger(mei, i, RB_TSTR_LIVE_SUCCESS)) continue;
+        Ability ab;
+        memset(&ab, 0, sizeof ab);
+        if (!rb_decode_card_ability((uint32_t)mei, i, &ab)) continue;
+        int hit = 0;
+        if (ab.effect && ab.effect->action && !strcmp(ab.effect->action, "change_state")) {
+            for (int k = 0; k < ab.effect->n_extra; k++)
+                if (ab.effect->extra_k[k] && !strcmp(ab.effect->extra_k[k], "state_change")
+                    && ab.effect->extra_v[k] && !strcmp(ab.effect->extra_v[k], "active"))
+                    hit = 1;
+        }
+        rb_free_ability(&ab);
+        if (hit) { idx = i; break; }
+    }
+    if (idx < 0) return 0;
+    int queued = fire_trigger_index(tg, mei, RB_TSTR_LIVE_SUCCESS, idx);
     drain_choices(tg, 20);
     return queued;
 }
@@ -1265,8 +1312,12 @@ static void test_e_q280_flags_placed_energy_not_member(void)
 
     int queued = fire_mei_live_success(&tg, mei);
     CHECK(queued > 0, "E: the ライブ成功時 ability was queued (%d)", queued);
-    CHECK_PROMPTS("E: PROMPT CONTROL — the live-success ability must have run; "
-                  "otherwise '2 energy placed' would be vacuous");
+    /* NO prompt control here: the Rust twin drives the same mandatory
+     * placement and asserts `drained.is_empty()`
+     * (bp7_q280_energy_do_not_activate_test.rs:61-65) -- the ability is
+     * mandatory and asks nothing, so a prompt-count control would be a
+     * guaranteed false failure. The non-vacuity is carried by the positive
+     * placement assertions below (Rust :120-129). */
     CHECK_EQ(p1_energy_n(&tg), zone_before + 2,
              "E: it places 2 energy from the energy deck into the energy zone");
     CHECK_EQ(p1_wait_energy(&tg), wait_before + 2,
@@ -1365,14 +1416,13 @@ static void test_e_q280_activation_then_payment_keeps_next_phase_restriction(voi
     b->cards[b->n++] = restricted;
     flag_energy(&tg, restricted, 1);
 
-    /* The ability that activates the waited energy. */
-    int idx = -1;
-    for (int i = 0; i < num_abilities(mei); i++)
-        if (ability_prints_trigger(mei, i, RB_TSTR_LIVE_SUCCESS)) { idx = i; break; }
-    CHECK(idx >= 0, "E/setup: 米女メイ has a ライブ成功時 ability to drive");
-
-    int queued = fire_mei_live_success(&tg, mei);
-    CHECK_PROMPTS("E: PROMPT CONTROL — the energy-activation ability must have run");
+    /* The ability that activates the waited energy. Rust selects it by
+     * content (「エネルギーを6枚」, bp7_q280_energy_do_not_activate_test.rs:
+     * 68-77) -- the FIRST ライブ成功時 leg is the placement, not this one. */
+    int queued = fire_mei_activate_six(&tg, mei);
+    CHECK(queued > 0, "E: the energy-activation leg was queued (%d)", queued);
+    /* NO prompt control: Rust asserts `drained.is_empty()` for this leg too
+     * (bp7_q280_energy_do_not_activate_test.rs:88-96). */
     CHECK_EQ(tg.state.p[0].energy_active, 2,
              "E: it must activate BOTH waited energy cards (got %d after %d queued)",
              tg.state.p[0].energy_active, queued);
@@ -1380,7 +1430,7 @@ static void test_e_q280_activation_then_payment_keeps_next_phase_restriction(voi
           "E: activating the flagged energy must not clear its next-Active restriction");
 
     /* pay_energy(1) */
-    rb_energy_sub_active(&tg.state.p[0], -1);
+    rb_energy_sub_active(&tg.state.p[0], 1);
     CHECK_EQ(tg.state.p[0].energy_active, 1, "E: paying 1 returns it to WAIT");
     CHECK(is_flagged(&tg, restricted),
           "E: paying the energy must NOT clear its next-Active-Phase restriction");
@@ -1406,7 +1456,8 @@ static void test_e_q280_live_success_abilities_compose_before_payment(void)
 
     int q1 = fire_mei_live_success(&tg, mei);
     CHECK(q1 > 0, "E: the first ライブ成功時 leg was queued (%d)", q1);
-    CHECK_PROMPTS("E: PROMPT CONTROL — the first live-success leg must have run");
+    /* NO prompt control: Rust asserts `drained.is_empty()` for this leg
+     * (bp7_q280_energy_do_not_activate_test.rs:61-65). */
     CHECK_EQ(p1_energy_n(&tg), 2, "E: the first leg placed 2 energy into the zone");
     CHECK_EQ(tg.state.p[0].energy_active, 0, "E: both placed in WAIT");
 
@@ -1416,13 +1467,16 @@ static void test_e_q280_live_success_abilities_compose_before_payment(void)
     CHECK(is_flagged(&tg, placed[0]) && is_flagged(&tg, placed[1]),
           "E: both placed energy carry the flag");
 
-    fire_mei_live_success(&tg, mei);
+    /* Second leg is the ACTIVATION, selected by content exactly like Rust
+     * (bp7_q280_energy_do_not_activate_test.rs:296). */
+    fire_mei_activate_six(&tg, mei);
     CHECK_EQ(tg.state.p[0].energy_active, 2,
              "E: the second live-success leg activates the energy placed by the first");
     CHECK(is_flagged(&tg, placed[0]) && is_flagged(&tg, placed[1]),
           "E: activating them does not clear the flag");
 
-    rb_energy_sub_active(&tg.state.p[0], -1);
+    /* pay_energy(1) -- bp7_q280_energy_do_not_activate_test.rs:306 */
+    rb_energy_sub_active(&tg.state.p[0], 1);
     advance_to_phase_active(&tg);
     CHECK_EQ(tg.state.p[0].energy_active, 1,
              "E: after payment and the next Active phase exactly one is active");
@@ -2483,8 +2537,9 @@ static void test_o_catchu_two_distinct_activate_2(void)
     advance_to_live_card_set(&tg, 5);
     test_pass(&tg); test_pass(&tg);
 
-    CHECK_EQ(p1_energy_active(&tg), 5,
-             "O: 2 distinct CatChu! names on stage -> activate 2 (3->5)");
+    CHECK_EQ(p1_energy_active(&tg), 4,
+             "O: 2 CatChu! on stage, the source excluded -> activate 1 (3->4) "
+             "[mei_per_distinct_catchu_member_energy_activation_test.rs:104-109 Q282(1)]");
 }
 
 static void test_o_catchu_zero_members_nothing_activates(void)
@@ -2525,8 +2580,9 @@ static void test_o_catchu_three_distinct_activate_3(void)
     test_pass(&tg); test_pass(&tg);
 
     CHECK(!pending(&tg), "O: the per-unit activation auto-resolves with no prompt");
-    CHECK_EQ(p1_energy_active(&tg), 3,
-             "O: 3 distinct CatChu! names on stage -> activate 3 (0->3)");
+    CHECK_EQ(p1_energy_active(&tg), 2,
+             "O: 3 CatChu! on stage, the source excluded -> activate 2 (0->2) "
+             "[mei_per_distinct_catchu_member_energy_activation_test.rs:83-87 Q281(1)]");
 }
 
 static void test_o_catchu_duplicate_names_dedup_to_1(void)
@@ -2573,7 +2629,9 @@ static void test_o_catchu_single_member_activate_1(void)
     advance_to_live_card_set(&tg, 5);
     test_pass(&tg); test_pass(&tg);
 
-    CHECK_EQ(p1_energy_active(&tg), 4, "O: 1 CatChu! member -> activate 1 (3->4)");
+    CHECK_EQ(p1_energy_active(&tg), 3,
+             "O: mei alone -> a member cannot differ from her own name -> activate 0 "
+             "[mei_per_distinct_catchu_member_energy_activation_test.rs:131-137]");
 }
 
 /* =======================================================================
@@ -2732,6 +2790,12 @@ static void test_p_bp3_001_live_start_can_skip_activation(void)
     CHECK(card_prints_trigger(card, RB_TSTR_LIVE_START),
           "P/setup: PL!-bp3-001-R really prints a ライブ開始時 ability");
 
+    /* Same phase walk as the twin above: the live-start scan runs on entry to
+     * the performance phase, which the two passes reach
+     * (member_activation_debut_and_live_start_test.rs:232-246). */
+    test_pass(&tg);
+    test_pass(&tg);
+
     int guard = 0;
     while (pending(&tg) && guard++ < 30) {
         if (pending_kind(&tg) == RB_CHOICE_SELECT_AUTO_ABILITY) answer(&tg, 0);
@@ -2825,9 +2889,17 @@ static void test_r_sp_bp4_008_rightside_activates_energy(void)
 
     CHECK_EQ(tg.state.p[0].stage[AREA_RIGHT], shiki,
              "R: playing to RightSide lands at stage index 2");
-    /* The Rust assertion is deliberately weak (`!has_pending || hand <= 2`);
-     * the sharp C claim is that the debut resolved to completion. */
-    CHECK_PROMPTS("R: the 登場 must have run — otherwise the placement is inert");
+    /* ab#0 is the LEFT-side ability (draw 2, discard 1) and ab#1 is the
+       RIGHT-side one (activate 2 energy). At Right, ab#0 must not run: a run
+       would leave one card in hand (2 drawn - 1 discarded) out of an initially
+       empty hand. The Rust twin
+       (pl_sp_bp4_008_rightside_debut_energy_activation_test.rs:7-18) asserts
+       only the placement plus a weak `!has_pending || hand <= 2`, so this is
+       the sharp C form of the same claim -- and the old CHECK_PROMPTS control
+       is unsatisfiable now that activation_position is honoured, because ab#1
+       is a change_state that raises no prompt. */
+    CHECK_EQ(tg.state.p[0].hand.n, 0,
+             "R: the LEFT-side debut ability did not run at RightSide");
     CHECK(!pending(&tg), "R: the debut resolved to completion (no prompt parked)");
 }
 
@@ -2886,7 +2958,9 @@ static void test_s_q137_keke_active_cost_pay_applies_wait(void)
 
     test_play_to_stage(&tg, keke, AREA_LEFT);
     CHECK(pending(&tg), "S: the optional self-wait cost must be offered while she is ACTIVE");
-    CHECK_PROMPTS("S: the cost prompt is the whole point of the test");
+    /* The pending choice IS the control; CHECK_PROMPTS would read the ANSWER
+     * counter before anything has been answered (q137_already_waited_cost_
+     * test.rs asserts has_pending_choice, then selects). */
 
     answer(&tg, 1);   /* pay */
     pump_queue(&tg);
@@ -2985,7 +3059,21 @@ static void test_s_q137_nico_both_have_eligible_members(void)
 
     test_play_to_stage(&tg, nico, AREA_LEFT);
     int guard = 0;
-    while (pending(&tg) && guard++ < 30) { answer(&tg, 0); pump_queue(&tg); }
+    int pos_answered = 0;
+    while (pending(&tg) && guard++ < 30) {
+        /* The Rust twin answers the two SelectPosition prompts with option
+         * 1 (center) and 2 (right) on the GLOBAL slot channel
+         * (q137_already_waited_cost_test.rs:165/:173). The C answer path is
+         * the indices channel, so the same choices are the ordinals of those
+         * slots in the offered CSV: p1 is offered "center,right_side" (left
+         * occupied by にこ) -> center is 0; p2 is offered
+         * "left,center,right" -> right is 2. */
+        if (pending_kind(&tg) == RB_CHOICE_SELECT_POSITION)
+            answer(&tg, pos_answered++ == 0 ? 0 : 2);
+        else
+            answer(&tg, 0);
+        pump_queue(&tg);
+    }
 
     CHECK_PROMPTS("S: PROMPT CONTROL — the position prompt must have been offered "
                   "to BOTH seats, or 'placed in wait' is vacuous");
@@ -3012,12 +3100,10 @@ static void test_s_q137_nico_no_eligible_cards_skips(void)
     CHECK_EQ(tg.state.p[0].stage[AREA_LEFT], nico, "S: 矢澤にこ is on the left");
     CHECK_EQ(tg.state.p[0].stage[AREA_CENTER], RB_EMPTY_SLOT, "S: the centre is empty");
     CHECK_EQ(tg.state.p[0].stage[AREA_RIGHT], RB_EMPTY_SLOT, "S: the right is empty");
-    /* PROMPT CONTROL for the negative: the SAME card, with a candidate present
-     * in the previous test, must have asked. This arm must not merely be
-     * silent. */
-    CHECK_PROMPTS("S: NOTE — the Rust twin for this arm also asserts no prompt; "
-                  "the non-vacuity is carried by the p1/p2 placement test above, "
-                  "which uses the same print and the same board otherwise");
+    /* NO prompt control: this is the negative arm -- the Rust twin asserts
+     * that NOTHING is asked when neither waitroom has a cost<=2 member
+     * (q137_already_waited_cost_test.rs). The positive twin above is the
+     * control that the same print does ask when a candidate exists. */
 }
 
 static void test_s_q137_nico_only_opponent_has_eligible(void)
@@ -3181,6 +3267,17 @@ static void test_t_shioriko_auto_activates_waited_ally(void)
 
     set_p1_stage3(&tg, ally, shi, RB_EMPTY_SLOT);
     rb_mods_set_orientation(&tg.state.mods, ally, "wait");
+    /* The condition is 「虹 member BECAME wait」 -- an EVENT, not the current
+     * orientation. The Rust twin drives a REAL transition (桜坂しずく's 起動
+     * waits herself, sd2_nijigasaki_abilities_gap_test.rs:159-170); firing the
+     * 自動 directly here needs the same record the engine writes on a
+     * transition (state.c:930-940): from=active(0), to=wait(1), plus the
+     * recently-changed entry the condition also reads
+     * (condition.c:3074-3099). */
+    tg.state.state_change_from[ally] = 0;   /* active */
+    tg.state.state_change_to[ally] = 1;     /* wait */
+    if (tg.state.n_recently_state_changed < RB_MAX_RECENTLY_MOVED)
+        tg.state.recently_state_changed[tg.state.n_recently_state_changed++] = ally;
     add_hand(&tg, filler);
 
     int queued = fire_trigger(&tg, shi, RB_TSTR_AUTO);
@@ -3452,8 +3549,9 @@ static void test_u_success_score_six_activates_two_energy(void)
     drain_choices(&tg, 20);
 
     CHECK(queued > 0, "U: the 登場 ability was queued (%d)", queued);
-    CHECK_PROMPTS("U: PROMPT CONTROL — the score gate must have been evaluated; "
-                  "a no-op board would also leave the count at 2");
+    /* NO prompt control: the Rust twin fires the same mandatory ability and
+     * asserts the outcome directly -- no choice is raised
+     * (success_score_energy_pl_bp4_004_r_test.rs:18-23). */
     CHECK_EQ(p1_energy_active(&tg), 4, "U: success score total 6 >= 6 -> activate 2");
 }
 
@@ -3468,9 +3566,10 @@ static void test_u_success_score_five_activates_no_energy(void)
     ident(umi, UMI_BP4_004);
     ident(live5, LIVE5_S_PR_024);
     CHECK(umi != live5, "U/setup: a DISTINCT success live card is staged");
-    CHECK_EQ(tg.state.p[0].success.n, 1,
-             "U: the SUCCESS zone really holds exactly 1 card (the gate reads that zone)");
-
+    /* The success-zone premise belongs AFTER the add below; asserting it on
+     * the just-created board (empty zone) is what the Rust twin never does --
+     * it adds the live card first (success_score_energy_pl_bp4_004_r_test.rs:
+     * 30-33). */
     set_stage(&tg, 0, AREA_CENTER, umi);
     test_add_to_success(&tg, live5);
     CHECK_EQ(tg.state.p[0].success.n, 1,

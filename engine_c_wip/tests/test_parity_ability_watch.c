@@ -535,7 +535,11 @@ static int count_use_offers(TestGame *g, int cid)
     RbGeneratedActionList list = rb_generate_action_candidates(&g->state);
     int n = 0;
     for (int i = 0; i < list.count; i++) {
-        if (list.actions[i].action_type == RB_ACTION_ACTIVATE_ABILITY &&
+        /* The main-phase activation row is RB_SETUP_ACT_USE_ABILITY, the C twin
+           of Rust ActionType::UseAbility (phase.c:2094-2100; game_setup.rs:2078
+           scan, consumed by actions/mod.rs:278). RB_ACTION_ACTIVATE_ABILITY is
+           an ability's own action spelling, not a main-phase action row. */
+        if (list.actions[i].action_type == RB_SETUP_ACT_USE_ABILITY &&
             list.actions[i].has_parameters &&
             list.actions[i].parameters.card_id == cid)
             n++;
@@ -580,7 +584,27 @@ static int choose_destination(TestGame *g, int area, const char *label)
     int ok = c && c->target && strcmp(c->target, "position|destination") == 0;
     CHECK(ok, msg);
     if (!ok) return 0;
-    rb_resume_with_choice(&g->state, area);
+    /* The answer is an OPTION INDEX when the prompt carries an ordered
+       candidate list (position_destination_prompt fills filtered_indices with
+       every stage slot but the source), exactly like Rust's
+       `select_option(idx)` over `valid_destinations`
+       (position.rs:119-155). Map the ABSOLUTE area the caller names onto that
+       list; answering it raw moved the member to the wrong slot whenever the
+       source was not centre (C2: source left, list [center, right], answer 1
+       meant right). */
+    int answer = area;
+    if (c->n_filtered_indices > 0) {
+        int pick = -1;
+        for (int i = 0; i < c->n_filtered_indices; i++)
+            if (c->filtered_indices[i] == area) { pick = i; break; }
+        snprintf(msg, sizeof(msg),
+                 "%s: the requested area %d must be one of the offered destinations",
+                 label, area);
+        CHECK(pick >= 0, msg);
+        if (pick < 0) return 0;
+        answer = pick;
+    }
+    rb_resume_with_choice(&g->state, answer);
     drain_auto(g);
     return 1;
 }
@@ -1298,25 +1322,18 @@ static void q255_live_start_non_mus_resolver_does_not_reposition(void)
     CHECK(fire_trigger(&g, chika, TRIG_LIVE_START), "C3: 千歌's ライブ開始時 resolves");
 
     /* Chika's own LS carries an OPTIONAL ability-level cost (`cost.optional:
-     * true`, `pay_energy` 2) — NOT a `pay_optional_cost:skip` SelectTarget, so
-     * the C auto-skips it and raises NO prompt. That is the correct reading of
-     * the data (verified in cards/abilities.json), so the Rust test's "answer
-     * the optional-cost gate with PAY" has no C counterpart to answer. What
-     * matters for the negative below is only that her ability RESOLVED, which
-     * fire_trigger already asserted; her auto-declined optional cost does not
-     * stop the resolution.
-     *
-     * The vacuity control for this negative is C1, which is the SAME board
-     * except the resolver is a μ's member: C1 asserts the destination prompt
-     * DOES appear there. So a zero here is the group filter. */
-    CHECK_EQ(pending(&g), 0,
-             "C3: her optional cost is auto-declined without a prompt, and the "
-             "resolution is complete — this is the control point for the negatives "
-             "below, which C1 (same board, μ's resolver) makes non-vacuous");
+     * true`, `pay_energy` 2), raised as a `pay_optional_cost:skip` SelectTarget
+     * whose option 0 is SKIP and 1 is PAY. The Rust twin asserts that prompt and
+     * PAYS it (live_start_resolved_own_center_group_reposition_q255_test.rs:
+     * "Chika's optional cost prompt expected" -> `select_option(1)`), precisely
+     * so her ability fully resolves. Declining would make the watcher negative
+     * vacuous: the post-resolution hook is gated on
+     * resolved_optional_cost != Some(false). The old body declined it and
+     * claimed no prompt was raised. */
+    CHECK(test_has_pending_choice(&g), "C3: her optional cost prompt opens");
+    rb_resume_with_choice(&g.state, 1);   /* pay */
     CHECK_EQ(rb_queue_has_pending_actions(&g.state), 0,
-             "C3: and the ability queue is fully drained — her resolution RAN to "
-             "completion rather than parking mid-ability, so the negatives below "
-             "are not licensed by 'she never finished'");
+             "C3: the ability queue is fully drained after paying the cost");
     drain_auto(&g);
 
     CHECK_EQ(pending(&g), 0,

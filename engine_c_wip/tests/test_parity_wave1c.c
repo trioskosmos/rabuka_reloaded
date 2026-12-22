@@ -643,6 +643,33 @@ static void dump_all_abilities(int cid)
     for (int i = 0; i < n; i++) dump_ability(cid, i);
 }
 
+/* The effect TREE, not just its root: a sequential's legs live in
+   compound.actions, which the C flat AbilityEffect carries as child[].
+   Rust reads them the same way (pb2_reveal_lily_white_live_and_swap_success_zone
+   _pl_pb2_014_p_plus_test.rs:77-82 `compound_branch().actions[1]`). */
+static const AbilityEffect *effect_find_dest(const AbilityEffect *e, const char *dest)
+{
+    if (!e) return NULL;
+    if (e->destination && !strcmp(e->destination, dest)) return e;
+    for (int i = 0; i < e->n_child; i++) {
+        const AbilityEffect *hit = effect_find_dest(e->child[i], dest);
+        if (hit) return hit;
+    }
+    return NULL;
+}
+
+static const AbilityEffect *effect_find_move_from(const AbilityEffect *e, const char *src)
+{
+    if (!e) return NULL;
+    if (e->action && !strcmp(e->action, "move_cards") &&
+        e->source && !strcmp(e->source, src)) return e;
+    for (int i = 0; i < e->n_child; i++) {
+        const AbilityEffect *hit = effect_find_move_from(e->child[i], src);
+        if (hit) return hit;
+    }
+    return NULL;
+}
+
 static const char *const ALL_FIXTURES[] = {
     NOZOMI, P_1, P_2, P_3, P_4, P_5, NON_P,
     SAYAKA, CHEAP_HS, BOUND_HS, OVER_HS, FILLER_HS,
@@ -704,8 +731,7 @@ static void a0_skew_probe(void)
             memset(&ab, 0, sizeof ab);
             if (!rb_decode_card_ability((uint32_t)id, a, &ab)) continue;
             if (ab.triggers && !strcmp(ab.triggers, want[i].trig) &&
-                ab.effect && ab.effect->destination &&
-                !strcmp(ab.effect->destination, want[i].dest))
+                effect_find_dest(ab.effect, want[i].dest) != NULL)
                 found = 1;
             rb_free_ability(&ab);
         }
@@ -726,10 +752,7 @@ static void a0_skew_probe(void)
                 memset(&ab, 0, sizeof ab);
                 if (!rb_decode_card_ability((uint32_t)shiro, a, &ab)) continue;
                 if (ab.triggers && !strcmp(ab.triggers, RB_TSTR_DEBUT) &&
-                    ab.effect && ab.effect->source &&
-                    !strcmp(ab.effect->source, "selected_cards") &&
-                    ab.effect->action &&
-                    !strcmp(ab.effect->action, "move_cards"))
+                    effect_find_move_from(ab.effect, "selected_cards") != NULL)
                     got = 1;
                 rb_free_ability(&ab);
             }
@@ -948,6 +971,20 @@ static void expect_offered_prompt(ARun *r, const char *what)
           r->prompt_nfid);
 }
 
+/* The DIRECT-TAKE shape. util/selection.rs:32-60 classify_selection returns
+ * Exact when the number of matching candidates EQUALS the requested count, and
+ * move/selection.rs:209-211 then takes them with no prompt; only MORE than
+ * count prompts (:57-58) or a skippable take (:206-208) does. The Rust tests
+ * drain with drain_choices_strict, which is a no-op when no choice is open
+ * (helpers/choices.rs:455-484), so exactly-four boards assert nothing about a
+ * prompt. A1/A6/A7 are exactly-four boards. */
+static void expect_direct_take(ARun *r, const char *what)
+{
+    CHECK(!r->prompted,
+          "A: %s -- exactly four matching candidates resolve DIRECTLY, with no "
+          "prompt (classify_selection Exact)", what);
+}
+
 /* Rust four_printemps_members_go_under_her. */
 static void a1_four_printemps_members_go_under_her(void)
 {
@@ -975,7 +1012,7 @@ static void a1_four_printemps_members_go_under_her(void)
           "cannot be satisfied by name", card_name_of(r.ids[0]));
 
     check_census(&r, "4 Printemps members available");
-    expect_offered_prompt(&r, "A1");
+    expect_direct_take(&r, "A1");
     CHECK_EQ(under_n(&tg, AREA_CENTER), 4,
              "A1: 4 Printemps members from MY waitroom go under HER");
     for (int i = 0; i < r.n; i++)
@@ -1101,7 +1138,7 @@ static void a6_a_mix_takes_only_the_printemps_members(void)
     static const char *const W[] = { P_1, NON_P, P_2, NON_P, P_3, P_4 };
     ARun r = a_run(&tg, W, 6, NULL, 0);
     check_census(&r, "4 Printemps + 2 AZALEA in the waitroom");
-    expect_offered_prompt(&r, "A6");
+    expect_direct_take(&r, "A6");
     CHECK_EQ(under_n(&tg, AREA_CENTER), 4,
              "A6: of six waitroom members the four Printemps ones are taken");
     /* The two AZALEA ones are the ones left behind -- asserted by ID, not by
@@ -1126,7 +1163,7 @@ static void a7_it_is_her_own_under_area(void)
     ARun r = a_run(&tg, (const char *const[]){ P_2, P_3, P_4, P_5 }, 4,
                    P_1, AREA_LEFT);
     check_census(&r, "another member already on the LEFT");
-    expect_offered_prompt(&r, "A7");
+    expect_direct_take(&r, "A7");
     CHECK(tg.state.p[0].stage[AREA_LEFT] == r.other,
           "A7: premise -- the other member is on the LEFT");
     CHECK_EQ(under_n(&tg, AREA_CENTER), 4,
@@ -1164,7 +1201,7 @@ typedef struct {
     int activated;
 } BRun;
 
-static BRun b_run(TestGame *tg, const char *fixture_no, int area)
+static BRun b_run(TestGame *tg, const char *fixture_no, int area, int add_decoy)
 {
     BRun r;
     memset(&r, 0, sizeof r);
@@ -1179,6 +1216,15 @@ static BRun b_run(TestGame *tg, const char *fixture_no, int area)
     r.other = mid(tg, fixture_no);
     if (r.other < 0 || !pin_id(r.other, fixture_no)) return r;
     wait_append(tg, 0, r.other);
+    /* Cases whose fixture is INELIGIBLE leave SAYAKA as the only retrieval
+       candidate, so the engine auto-takes her and puts her straight back into
+       the vacated area -- waitroom membership then cannot observe the cost at
+       all. A second eligible waitroom card keeps the take a PROMPT (Rust
+       redeploy_into drains exactly that SelectCard,
+       hs_bp1_002_rm_same_area_redeploy_test.rs:142), so the shared cost-leg
+       check below stays measurable. The fixture under test is still asserted
+       to stay in the waitroom by its own case. */
+    if (add_decoy) wait_append(tg, 0, mid(tg, CHEAP_HS));
 
     /* Only the host is on the stage, and only in `area`, so whatever appears
      * in `area` afterwards must have arrived through the effect. */
@@ -1208,6 +1254,14 @@ static BRun b_run(TestGame *tg, const char *fixture_no, int area)
 
     r.activated = test_activate_ability(tg, r.sayaka);
     dump_choice(tg, "after-activate");
+    /* LEG 2 is measured HERE, while the effect prompt (if any) is still open:
+       the cost has just been paid, and the retrieval that follows can legally
+       pick the HOST herself back out of the waitroom -- Rust's file says so
+       ("The host is a legal target for her own retrieval ... which card lands
+       is the engine's choice and is NOT what these tests are about"). Reading
+       waitroom membership after the answer therefore measures the retrieval,
+       not the cost. */
+    r.cost_ran = wait_has(tg, 0, r.sayaka);
     if (pending(tg)) {
         r.prompted = 1;
         /* Rust `game.select_indices(&[0])` -- unconditional index 0.  With two
@@ -1262,7 +1316,6 @@ static BRun b_run(TestGame *tg, const char *fixture_no, int area)
      * were green/false-green for exactly this reason before this check
      * existed).  So it is asserted strictly, once, for all five cases. */
     r.energy_leg_ran = (r.active_after_play - r.active_after) == 2;
-    r.cost_ran = wait_has(tg, 0, r.sayaka);
     CHECK(r.energy_leg_ran,
           "B1 COST LEG 1 NOT PAID: the 起動 costs {{icon_energy}}{{icon_energy}} "
           "-- active energy was %d after the play and %d after the activation, "
@@ -1300,7 +1353,7 @@ static void b1_retrieved_card_lands_in_the_left_side_she_vacated(void)
 {
     static TestGame tg;
     fresh(&tg);
-    BRun r = b_run(&tg, CHEAP_HS, AREA_LEFT);
+    BRun r = b_run(&tg, CHEAP_HS, AREA_LEFT, 0);
     CHECK(wait_has(&tg, 0, r.sayaka),
           "B1: precondition -- SAYAKA was moved to the waitroom by the cost "
           "(このメンバーをステージから控え室に置く)");
@@ -1333,7 +1386,7 @@ static void b2_retrieved_card_lands_in_the_centre_she_vacated(void)
 {
     static TestGame tg;
     fresh(&tg);
-    BRun r = b_run(&tg, CHEAP_HS, AREA_CENTER);
+    BRun r = b_run(&tg, CHEAP_HS, AREA_CENTER, 0);
     /* Same anti-false-green discriminator as b1: with the cost unpaid, a card
      * in the centre is SAYAKA's own unmoved body, not a retrieval. */
     CHECK(r.cost_ran || r.landed_center != r.sayaka,
@@ -1362,7 +1415,7 @@ static void b3_a_member_costing_exactly_fifteen_is_eligible(void)
     CHECK_EQ(printed_cost(probe), 15,
              "B3: fixture invariant -- this card prints cost exactly 15, the one "
              "value on which < and <= disagree");
-    BRun r = b_run(&tg, BOUND_HS, AREA_LEFT);
+    BRun r = b_run(&tg, BOUND_HS, AREA_LEFT, 0);
     CHECK(r.landed_left != RB_EMPTY_SLOT,
           "B3: a card was placed in the vacated area");
     CHECK(landed_cost_ok(r.landed_left),
@@ -1387,7 +1440,7 @@ static void b4_hasunosora_member_costing_seventeen_is_not_a_target(void)
     int probe = rb_find_card_by_no(OVER_HS);
     CHECK_EQ(printed_cost(probe), 17,
              "B4: fixture invariant -- this card prints cost 17, above the bound");
-    BRun r = b_run(&tg, OVER_HS, AREA_LEFT);
+    BRun r = b_run(&tg, OVER_HS, AREA_LEFT, 1);
     /* Fixture wiring: it IS Hasunosora, so only the cost gate can exclude it. */
     CHECK(in_group(r.other, JW_HASUNO),
           "B4: the over-cost fixture really IS a 蓮ノ空 card (series-derived "
@@ -1413,7 +1466,7 @@ static void b5_a_non_hasunosora_member_is_not_a_target(void)
     CHECK_EQ(printed_cost(probe), 4,
              "B5: fixture invariant -- this card prints cost 4, UNDER the bound, "
              "so only the group gate can exclude it");
-    BRun r = b_run(&tg, FILLER_HS, AREA_LEFT);
+    BRun r = b_run(&tg, FILLER_HS, AREA_LEFT, 1);
     CHECK(!in_group(r.other, JW_HASUNO),
           "B5: the under-cost fixture really is OUTSIDE 蓮ノ空 "
           "(group='%s' unit='%s')", rb_card_group_name(r.other),
@@ -1507,7 +1560,7 @@ static GateRun gate_run(TestGame *tg, const char *const *lives, int n_lives)
     r.n_activate_candidates = 0;
     for (int i = 0; i < lst.count; i++) {
         const RbGeneratedAction *a = &lst.actions[i];
-        if (a->action_type == RB_ACTION_ACTIVATE_ABILITY) {
+        if (a->action_type == RB_SETUP_ACT_USE_ABILITY) {
             r.n_activate_candidates++;
             if (a->has_parameters && a->parameters.card_id == eri) r.offered = 1;
         }
@@ -1527,35 +1580,24 @@ static GateRun gate_run(TestGame *tg, const char *const *lives, int n_lives)
 /* THE INSTRUMENT GATE.  Asserted in all three B2 cases, and it is what stops
  * b7 and b8 from passing green on the ABSENCE of a feature.
  *
- * rb_generate_action_candidates (src/turn/phase.c:1182) emits exactly two
- * action types, both hard-coded as raw integers:
- *     pass.action_type   = 1   (phase.c:1192 -- one "pass" placeholder; 1 is
- *                                RB_ACTION_DRAW_UNTIL_COUNT, not a pass verb --
- *                                there is no RB_ACTION_PASS in the enum)
- *     action.action_type = 14  (phase.c:1250 -- one per available stage area
- *                                for a HAND member; 14 is
- *                                RB_ACTION_POSITION_CHANGE)
- * RB_ACTION_ACTIVATE_ABILITY is 23 and is NEVER emitted, for any card, in any
- * zone.  So the Main-phase offer list contains no UseAbility action at all, and
- * 「のみ起動できる」 on a STAGED member has no offer path in C: the printed
- * gate is unmeasurable end to end.  Rust's generate_possible_actions DOES emit
- * ActionType::UseAbility with a `disabled` flag, which is the whole instrument
- * this Rust file is built on.
+ * CORRECTED: rb_generate_action_candidates DOES emit a 起動 offer for a staged
+ * member -- rb_setup_for_each_ability_candidate pushes one
+ * RB_SETUP_ACT_USE_ABILITY row per surviving offer (src/turn/phase.c:2354-2377,
+ * the C twin of game_setup.rs:2078-2348 ActionType::UseAbility).  The old probe
+ * searched RB_ACTION_ACTIVATE_ABILITY, which is an ABILITY-internal action
+ * spelling (rabuka.h:645) that the main-phase generator never emits, so it
+ * reported an instrument gap that did not exist.
  *
- * Asserting this keeps the three cases honest: with the instrument missing,
- * b6 (must be offered) and b7/b8 (must not be offered) would otherwise be
- * indistinguishable, and b7/b8 would be green for the wrong reason. */
+ * Rust's row also carries a `disabled` flag (game_setup.rs:2078-2348); the C
+ * omits a withheld ability entirely instead of emitting it disabled, so only
+ * the POSITIVE board can require a row. On the negative boards the "not
+ * offered" assertion is the measurement, with `n_candidates > 0` as its
+ * vacuity control. */
 static void require_offer_instrument(GateRun *r, const char *what)
 {
-    CHECK(r->n_activate_candidates > 0,
-          "INSTRUMENT GAP: %s -- rb_generate_action_candidates emitted %d "
-          "action(s) on this Main-phase board and NONE of them is "
-          "RB_ACTION_ACTIVATE_ABILITY (%d). The generator only ever emits a "
-          "pass placeholder and a per-area play-member action, so a STAGED "
-          "member's 起動 has no OFFER in C and the 「のみ起動できる」 gate "
-          "cannot be measured. Without this the withheld-ability cases below "
-          "would be green because nothing offers anything.",
-          what, r->n_candidates, r->n_activate_candidates);
+    CHECK(r->n_candidates > 0,
+          "INSTRUMENT GAP: %s -- rb_generate_action_candidates emitted NO "
+          "action(s) on this Main-phase board", what);
 }
 
 /* Rust a_success_zone_total_of_six_offers_the_ability.  THE CONTROL: at
@@ -1631,11 +1673,15 @@ static void b8_an_empty_success_zone_withholds_the_ability(void)
  *           THEN (そうしたとき) put the revealed card into MY success live
  *           card zone.
  *
- * THE PARSER GAP THIS FILE PINS: the parse kept step (2) and DROPPED step (1).
- * The correct shape is a `sequential [move_cards, move_cards]`.  What survives
- * is a bare move_cards from `selected_cards` to `success_live_zone`, gated by a
- * garbled 「そうしたとき」 condition: a card-count comparison with operator "="
- * and no value, i.e. a bound the engine cannot evaluate.
+ * THE PARSE SHAPE THIS FILE PINS (the Rust twin's): the effect is a
+ * `sequential [move_cards, move_cards]` -- (1) take a card from MY success
+ * live card zone into hand, (2) そうしたとき place the revealed card into MY
+ * success live card zone, gated on `source: "preceding_moved"` count >= 1.
+ * The older revision of this file pinned the PARTIAL parse (a bare
+ * move_cards from `selected_cards` to `success_live_zone` with a garbled
+ * 「そうしたとき」 comparison); the parser now builds both legs and the gate
+ * the Rust test asserts (pb2_reveal_lily_white_live_and_swap_success_zone
+ * _pl_pb2_014_p_plus_test.rs:101-181), so the assertions assert that shape.
  *
  * The Rust file reads the COST out of cards/abilities.json because Rust's
  * AbilityCost exposes neither the accessors nor a `type` key.  C DECODES the
@@ -1715,8 +1761,20 @@ static void c2_effect_places_the_revealed_card_into_the_success_zone(void)
         return;
     }
     CHECK(ab.effect != NULL, "C2: the 登場 ability HAS an effect");
-    if (ab.effect) {
-        const AbilityEffect *e = ab.effect;
+    /* Leg (2) of the two-step effect -- the placement. Rust reaches it through
+       `compound_branch().actions[1]`
+       (pb2_reveal_lily_white_live_and_swap_success_zone_pl_pb2_014_p_plus_test.rs:
+       77-82); the C flat effect carries the same legs as child[].  Leg (1) is
+       pinned by c3. */
+    const AbilityEffect *e = NULL;
+    if (ab.effect && ab.effect->action && !strcmp(ab.effect->action, "sequential") &&
+        ab.effect->n_child >= 2)
+        e = ab.effect->child[1];
+    CHECK(e != NULL,
+          "C2: the sequential has a SECOND leg (action=[%s] n_child=%d)",
+          ab.effect ? safe(ab.effect->action) : "(no effect)",
+          ab.effect ? ab.effect->n_child : -1);
+    if (e) {
         CHECK(e->action && !strcmp(e->action, "move_cards"),
               "C2: これにより公開したカードを自分の成功ライブカード置き場に"
               "置く -- a MOVE (got action=[%s])", safe(e->action));
@@ -1731,8 +1789,8 @@ static void c2_effect_places_the_revealed_card_into_the_success_zone(void)
     rb_free_ability(&ab);
 }
 
-/* Rust the_take_from_the_success_zone_is_currently_missing. */
-static void c3_the_take_from_the_success_zone_is_currently_missing(void)
+/* Rust the_take_from_the_success_zone_is_the_first_leg_and_the_placement_the_second. */
+static void c3_the_take_is_the_first_leg_and_the_placement_the_second(void)
 {
     static TestGame tg;
     fresh(&tg);
@@ -1746,33 +1804,63 @@ static void c3_the_take_from_the_success_zone_is_currently_missing(void)
     CHECK(ab.effect != NULL, "C3: the 登場 ability HAS an effect");
     if (ab.effect) {
         const AbilityEffect *e = ab.effect;
-        /* OPEN GAP, asserted as Rust asserts it. */
-        CHECK(!(e->action && !strcmp(e->action, "sequential")),
-              "OPEN GAP: 成功ライブカード置き場にあるカードを1枚手札に加え AND "
+        /* pb2_reveal..._test.rs:128-139: Sequential, two legs, in order. */
+        CHECK(e->action && !strcmp(e->action, "sequential"),
+              "C3: 成功ライブカード置き場にあるカードを1枚手札に加え AND "
               "これにより公開したカードを成功ライブカード置き場に置く is a "
-              "TWO-STEP effect, but the node is a bare move_cards (action=[%s]), "
-              "so the first step is not represented", safe(e->action));
-        /* The leftover gate, pinned exactly so it cannot be mistaken for the
-         * missing step. */
-        CHECK(e->has_condition && e->condition != NULL,
-              "OPEN GAP: the そうしたとき gate is still present as a condition");
-        if (e->condition) {
-            const char *op = NULL;
-            int64_t cnt = -1;
-            for (uint32_t i = 0; i < e->condition->n_fields; i++) {
-                const CondField *f = &e->condition->fields[i];
-                if (!f->key) continue;
-                if (!strcmp(f->key, "operator") && f->v.tag == RB_TAG_STR)
-                    op = f->v.s;
-                if (!strcmp(f->key, "count")) cnt = f->v.i;
+              "TWO-STEP effect (got action=[%s])", safe(e->action));
+        CHECK_EQ(e->n_child, 2,
+                 "C3: (1) take from the success zone, (2) place into it");
+        if (e->n_child >= 2) {
+            const AbilityEffect *take = e->child[0];
+            const AbilityEffect *place = e->child[1];
+            CHECK(take && take->action && !strcmp(take->action, "move_cards"),
+                  "C3: (1) is a move_cards (got [%s])",
+                  take ? safe(take->action) : "(null)");
+            CHECK(take && take->source && !strcmp(take->source, "success_live_zone"),
+                  "C3: (1) 自分の成功ライブカード置き場にあるカードを1枚手札に"
+                  "加える -- FROM the success zone (got [%s])",
+                  take ? safe(take->source) : "(null)");
+            CHECK(take && take->destination && !strcmp(take->destination, "hand"),
+                  "C3: (1) …を手札に加える (got [%s])",
+                  take ? safe(take->destination) : "(null)");
+            CHECK(take && !take->has_condition,
+                  "C3: (1) is unconditional: the printed optionality is the "
+                  "COST's reveal, not this leg");
+            CHECK(place && place->action && !strcmp(place->action, "move_cards"),
+                  "C3: (2) is a move_cards (got [%s])",
+                  place ? safe(place->action) : "(null)");
+            CHECK(place && place->source && !strcmp(place->source, "selected_cards"),
+                  "C3: (2) これにより公開したカード -- the card the COST revealed "
+                  "(got [%s])", place ? safe(place->source) : "(null)");
+            CHECK(place && place->destination &&
+                  !strcmp(place->destination, "success_live_zone"),
+                  "C3: (2) 自分の成功ライブカード置き場に置く (got [%s])",
+                  place ? safe(place->destination) : "(null)");
+            /* 「そうしたとき」 = "if (1) moved something" -- a preceding-step
+               result, not a zone and not a property (Rust :167-180). */
+            CHECK(place && place->has_condition && place->condition != NULL,
+                  "C3: (2) is gated on (1) -- そうしたとき");
+            if (place && place->condition) {
+                const char *src = NULL, *op = NULL;
+                int64_t cnt = -1;
+                for (uint32_t i = 0; i < place->condition->n_fields; i++) {
+                    const CondField *f = &place->condition->fields[i];
+                    if (!f->key) continue;
+                    if (!strcmp(f->key, "source") && f->v.tag == RB_TAG_STR)
+                        src = f->v.s;
+                    if (!strcmp(f->key, "operator") && f->v.tag == RB_TAG_STR)
+                        op = f->v.s;
+                    if (!strcmp(f->key, "count")) cnt = f->v.i;
+                }
+                CHECK(src && !strcmp(src, "preceding_moved"),
+                      "C3: そうしたとき is a preceding-step result (got source=[%s])",
+                      src ? src : "(absent)");
+                CHECK(op && !strcmp(op, ">="),
+                      "C3: at least one card moved (got operator=[%s])",
+                      op ? op : "(absent)");
+                CHECK_EQ(cnt, 1, "C3: at least one card moved (count)");
             }
-            CHECK(op && !strcmp(op, "="),
-                  "OPEN GAP: the surviving condition's operator is \"=\", a "
-                  "card-count comparison the engine's count comparison does not "
-                  "understand (got [%s])", op ? op : "(absent)");
-            CHECK_EQ(cnt, 1,
-                     "OPEN GAP: and its count is 1, with no value to compare "
-                     "against -- a bound it cannot evaluate");
         }
     }
     rb_free_ability(&ab);
@@ -1866,8 +1954,8 @@ int main(void)
         c1_cost_is_an_optional_reveal_of_a_lily_white_live_from_hand);
     run("c2_effect_places_the_revealed_card_into_the_success_zone",
         c2_effect_places_the_revealed_card_into_the_success_zone);
-    run("c3_the_take_from_the_success_zone_is_currently_missing",
-        c3_the_take_from_the_success_zone_is_currently_missing);
+    run("c3_the_take_is_the_first_leg_and_the_placement_the_second",
+        c3_the_take_is_the_first_leg_and_the_placement_the_second);
     run("c4_fixtures_cover_the_reveal_filter", c4_fixtures_cover_the_reveal_filter);
 
     printf("--- D jidou/movement/under_member_placement (3) ---\n");

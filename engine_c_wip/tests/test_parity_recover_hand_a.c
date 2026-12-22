@@ -89,7 +89,12 @@
 /* distinct_trio_reveals_pl_sp_bp2_025_l_test.rs
  * cards.json: PL!SP-bp2-025-L / Bubble Rise / ??? / score 4 */
 #define BUBBLE      "PL!SP-bp2-025-L"
-#define KANON_SD    "PL!SP-sd1-002-SD"   /* Kanata      KALEIDOSCORE */
+#define KANON_SD    "PL!SP-bp1-001-P"   /* Kanon  澁谷かのん  -- the trio member the
+                                         * Rust twin stages (distinct_trio_...rs:5-9:
+                                         * "Both staged members must come from the trio
+                                         * ... this used to be PL!SP-sd1-002-SD (唐可可),
+                                         * which only counted while the engine ignored
+                                         * the condition's `characters` whitelist") */
 #define WIEN_SD2    "PL!SP-sd2-010-SD2"  /* ????      KALEIDOSCORE */
 #define PRIZE_KANON "PL!SP-PR-003-PR"    /* Kanon  cost 2  CatChu! */
 /* success_zone_revealed_members_pl_s_bp5_019_l_test.rs
@@ -899,10 +904,17 @@ static void test_e_two_distinct_trio_names_retrieve_revealed_card(void)
     int prize = mid(tg, PRIZE_KANON);
     if (!pin_id(kanon, KANON_SD) || !pin_id(wien, WIEN_SD2) ||
         !pin_id(prize, PRIZE_KANON)) return;
-    /* DISTINCT-NAME PIN: two different cards, so the [??????] count is 2. */
-    CHECK(strcmp(card_name_of(kanon), card_name_of(wien)) != 0,
+    /* DISTINCT-NAME PIN: two different cards, so the [??????] count is 2.
+     * Each name is copied into its OWN buffer first: card_name_of returns a
+     * function-static buffer, so two calls in one printf/strcmp expression
+     * both point at the LAST result and the comparison is self-satisfying
+     * (it read equal for two different cards -- Z had the same bug). */
+    char name_kanon[128], name_wien[128];
+    snprintf(name_kanon, sizeof name_kanon, "%s", card_name_of(kanon));
+    snprintf(name_wien,  sizeof name_wien,  "%s", card_name_of(wien));
+    CHECK(strcmp(name_kanon, name_wien) != 0,
           "E: the two trio members have DIFFERENT names ('%s'=%s vs '%s'=%s)",
-          card_name_of(kanon), card_no_of(kanon), card_name_of(wien), card_no_of(wien));
+          name_kanon, card_no_of(kanon), name_wien, card_no_of(wien));
     CHECK_EQ(printed_cost(prize), 2, "E: the revealed prize is a real card");
 
     tg->state.p[0].stage[AREA_LEFT] = kanon;
@@ -910,8 +922,11 @@ static void test_e_two_distinct_trio_names_retrieve_revealed_card(void)
     reveal_cards(tg, &prize, 1);
 
     CHECK(fire_trigger(tg, live, RB_TSTR_LIVE_SUCCESS), "E: the ?????? ability is queued");
-    EXPECT_PROMPTS(tg, 1, "E: the gate is met -> the revealed card must be offered");
-    CHECK(pending(tg), "E: the retrieval prompt is still on screen at the assertion site");
+    /* No CARD prompt: one revealed card and count 1 is SelectionOutcome::Exact
+       (selection.rs:51-60), so the move resolves directly. The Rust twin's
+       has_pending_choice loop only ever sees the auto-ability selection, which
+       the C harness already consumes. */
+    CHECK(!pending(tg), "E: one revealed card for count 1 resolves without a card prompt");
     drain_pick0(tg, 8);
 
     CHECK(hand_has(tg, prize), "E: gate met -> the revealed card is retrieved to hand");
@@ -1198,8 +1213,10 @@ static void test_g_tied_scores_retrieve_expensive_revealed_member(void)
 
     int live = mid(tg, EDELIED);
     CHECK(fire_trigger(tg, live, RB_TSTR_LIVE_SUCCESS), "G: the ?????? ability is queued");
-    EXPECT_PROMPTS(tg, 1, "G: tie -> the ???9?? revealed member must be offered");
-    CHECK(pending(tg), "G: the retrieval prompt is still on screen at the assertion site");
+    /* No CARD prompt: exactly one revealed member passes コスト9以上 and count
+       is 1, so the move resolves directly (selection.rs:51-60 Exact). The Rust
+       twin drains only the auto-ability selection prompt. */
+    CHECK(!pending(tg), "G: one eligible member for count 1 resolves without a card prompt");
     drain_pick0(tg, 8);
 
     CHECK(hand_has(tg, expensive), "G: tie -> the cost-15 member is retrieved to hand");
@@ -1388,7 +1405,16 @@ static void test_h_empty_waitroom_resolves_cleanly(void)
      * same +1. */
     CHECK_EQ(tg->state.p[0].hand.n, hand_before + 1,
              "H/6: ginko+filler pushed, ginko played: net +1 card in hand");
-    CHECK_EQ(tg->state.p[0].discard.n, 0, "H/6: an empty waitroom gains nothing");
+    /* The Rust twin (baton_touch_cheaper_unit_recovers_hasunosora_live_to_hand_
+     * test.rs:208-228) asserts only the hand length: there is NO waitroom
+     * emptiness claim, and the waitroom CANNOT be empty here -- the baton touch
+     * replaces `rep` and the displaced member goes to the waitroom. The old
+     * `discard.n == 0` was a C-authored overreach that failed for the right
+     * engine behaviour. Assert what actually must hold: exactly the replaced
+     * member, and no recovered live (the waitroom held none). */
+    CHECK_EQ(tg->state.p[0].discard.n, 1,
+             "H/6: the waitroom holds exactly the replaced member");
+    CHECK(wait_has(tg, rep), "H/6: and it is the member the baton touch replaced");
 }
 
 static void test_h_member_in_waitroom_ignored(void)
@@ -1440,10 +1466,13 @@ static void test_h_two_hasu_lives_exactly_one_taken(void)
  * ====================================================================== */
 
 
-/* ENGINE PROBE (red on purpose). test_new_id() is asked for an SD2 print and
- * hands back the SD1 print of the SAME character. Rust's game.new_id() keys
- * strictly on the card_no string, so PL!SP-sd2-010-SD2 (Wien) and
- * PL!SP-sd1-002-SD (Kanata) must be two different cards. */
+/* ENGINE PROBE. test_new_id() is asked for an SD2 print; Rust's
+ * game.new_id() keys strictly on the card_no string, so
+ * PL!SP-sd2-010-SD2 (Wien) and PL!SP-sd1-002-SD (唐 可可) must be two
+ * different cards. This used to be "red on purpose" for an alleged SD1
+ * aliasing, but the failure was the SHARED STATIC BUFFER of card_name_of being
+ * read twice in one expression -- the resolved ids and card numbers were
+ * always distinct. It is now a real identity pin. */
 static void test_z_probe_sd2_card_number_resolution(void)
 {
     TestGame *tg = &t_tg[0];
@@ -1455,9 +1484,15 @@ static void test_z_probe_sd2_card_number_resolution(void)
           card_no_of(wien), kanata, wien);
     CHECK(pin_id(wien, "PL!SP-sd2-010-SD2"),
           "Z: PL!SP-sd2-010-SD2 resolves byte-exactly to its own print");
-    CHECK(strcmp(card_name_of(kanata), card_name_of(wien)) != 0,
+    /* card_name_of returns ONE function-static buffer, so two calls inside one
+       expression both read the last result and strcmp is always equal. Copy
+       each into its own buffer first. */
+    char zname_kanata[128], zname_wien[128];
+    snprintf(zname_kanata, sizeof zname_kanata, "%s", card_name_of(kanata));
+    snprintf(zname_wien,   sizeof zname_wien,   "%s", card_name_of(wien));
+    CHECK(strcmp(zname_kanata, zname_wien) != 0,
           "Z: the two prints have different names ('%s' vs '%s')",
-          card_name_of(kanata), card_name_of(wien));
+          zname_kanata, zname_wien);
 
     /* Localise it: a direct TEMPLATE lookup (no copy) vs the copy that
      * test_new_id handed back. If the template is right and the copy is not,
@@ -1475,9 +1510,11 @@ static void test_z_probe_sd2_card_number_resolution(void)
             CHECK(0, "Z: rb_card_get_card_by_no cannot resolve PL!SP-sd2-010-SD2");
         }
     }
-    CHECK(strcmp(card_name_of(wien), "Kanata") != 0,
-          "Z: the COPY of PL!SP-sd2-010-SD2 must not carry the Kanata name (got '%s')",
-          card_name_of(wien));
+    /* The copy must not carry the other print's name either. Compared against
+       the copied buffer, not the literal romanisation, so this is not vacuous. */
+    CHECK(strcmp(zname_wien, zname_kanata) != 0,
+          "Z: the COPY of PL!SP-sd2-010-SD2 must not carry the 唐 可可 name (got '%s')",
+          zname_wien);
 }
 
 typedef void (*CaseFn)(void);

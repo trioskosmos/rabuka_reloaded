@@ -25,15 +25,45 @@ int rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area);
 int rb_rules_is_wait_immune(GameState *g, int member_cid, int waiter_pl);
 void rb_rules_note_changed_state_members(GameState *g, const int *cids, int n);
 
-/* The player index of the ability that is currently resolving:
- *   game_state/mod.rs:626 `pub fn ability_master_id(&self) -> Option<String>` ->
- *   `self.ability_queue.current_entry().map(|e| e.player_id.clone())`.
- * Returns -1 when there is no entry in flight, which is what Rust's `None`
- * means; both readers below treat -1 as "no controller". */
+/* The player index of the ability that is currently resolving.
+ *
+ *   core/game_state/abilities/mod.rs `ability_master_id()`:
+ *       self.ability_queue.current_entry().map(|e| e.player_id.as_str())
+ *   core/game_state/abilities/mod.rs `resolve_master_id()` (:630-647):
+ *       ability_master_id().or_else(|| activating_card.and_then(owner_of_card))
+ *
+ * The wait-immunity readers below are Rust's `gs.ability_master_id()` sites
+ * (change_state.rs:339 and :841), so the ENTRY is the first answer here too.
+ * But the C has an INLINE activation path that runs an ability's effect with
+ * no queue entry in flight (engine.c:1422, documented in PORT_STATUS under
+ * "Continuation architecture"); Rust always has the entry published for the
+ * whole resolution. In exactly that case (no current entry at all) fall back
+ * to resolve_master_id's activating-card owner -- resolver.rs publishes
+ * `gs.activating_card` for the WHOLE cost-then-effect resolution
+ * (resolver.rs:1317), so it names the seat Rust's entry would carry. A
+ * current entry with an empty player_id is Rust's placeholder dummy and stays
+ * None (-1), exactly as ability_master_id's empty-string filter specifies.
+ * Returns -1 for "no controller", which is what Rust's `None` means. */
 static int s_ability_controller_pl(const GameState *g) {
     if (!g) return -1;
     int cur = g->queue.cur;
-    if (cur < 0 || cur >= g->queue.n_entries || cur >= RB_QUEUE_DEPTH) return -1;
+    if (getenv("RB_WAIT_IMMUNE"))
+        fprintf(stderr, "[WAIT_IMM] controller cur=%d n=%d pid='%s' entry_card=%d act=%d\n",
+                cur, g->queue.n_entries,
+                (cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].player_id : "-",
+                (cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].card_id : -1,
+                g->activating_card);
+    if (cur < 0 || cur >= g->queue.n_entries || cur >= RB_QUEUE_DEPTH)
+        return rb_owner_of_card(g, g->activating_card);
+    /* A placeholder entry (card_id < 0, minted by rb_queue_ensure_current_entry
+       for a both-split bookkeeping seat) is not a resolved ability master: Rust
+       has no such entry, and trusting its stamped player_id made the wait
+       immunity of PL!HS-bp8-008-P read the WAITER as the protected member's own
+       owner (measured: controller cur=0 n=1 pid='p2' entry_card=-1 during the
+       opponent's wait effect, so the immunity filter skipped). Same fallback as
+       the no-entry case above. */
+    if (g->queue.entries[cur].card_id < 0)
+        return rb_owner_of_card(g, g->activating_card);
     const char *pid = g->queue.entries[cur].player_id;
     if (!pid || !*pid) return -1;
     if (!strcmp(pid, "p1") || !strcmp(pid, "player1")) return 0;
@@ -64,6 +94,26 @@ static int s_state_filter_matches(GameState *g, const AbilityEffect *e, int card
                                   int cost_limit, const char *cost_op,
                                   int blade_limit, const char *blade_op,
                                   int exclude_self_id);
+
+/* Mirror util.rs::eq_ignoring_whitespace (util.rs:696-706) for card NAMES:
+   compare code points while ignoring whitespace. The card corpus spells one
+   unit two ways (`lily white` / `lilywhite`) and a full-width space (U+3000)
+   is whitespace to Rust too, so skip ASCII whitespace bytes and the U+3000
+   UTF-8 sequence. Enough for name equality; allocation free. */
+static int s_name_eq_ignoring_ws(const char *a, const char *b) {
+    if (!a || !b) return a == b;
+    const unsigned char *pa = (const unsigned char *)a;
+    const unsigned char *pb = (const unsigned char *)b;
+    for (;;) {
+        while (*pa == ' ' || *pa == '\t' || *pa == '\n' || *pa == '\r' ||
+               (pa[0] == 0xE3 && pa[1] == 0x80 && pa[2] == 0x80)) pa += (*pa == 0xE3) ? 3 : 1;
+        while (*pb == ' ' || *pb == '\t' || *pb == '\n' || *pb == '\r' ||
+               (pb[0] == 0xE3 && pb[1] == 0x80 && pb[2] == 0x80)) pb += (*pb == 0xE3) ? 3 : 1;
+        if (*pa == 0 || *pb == 0) return *pa == *pb;
+        if (*pa != *pb) return 0;
+        pa++; pb++;
+    }
+}
 
 /* Mirror engine/src/ability/effects/state.rs::AbilityResolver::execute_change_state.
    Changes member card orientation (wait/active) on the stage. */
@@ -107,11 +157,16 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
             cost_limit_op = e->extra_v[i];
 
     /* cost_from_revealed — if set, cost_limit comes from first revealed card */
-    if(s_eff_extra_true(e, "cost_from_revealed") && g->n_revealed > 0){
-        Card c;
-        if(rb_decode_card_by_index((uint32_t)g->revealed_cards[0], &c)){
-            cost_limit = c.cost;
-            rb_free_card(&c);
+    if(s_eff_extra_true(e, "cost_from_revealed")){
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[CS_COST_REVEALED] n_revealed=%d first=%d\n", g->n_revealed,
+                    g->n_revealed > 0 ? g->revealed_cards[0] : -1);
+        if (g->n_revealed > 0) {
+            Card c;
+            if(rb_decode_card_by_index((uint32_t)g->revealed_cards[0], &c)){
+                cost_limit = c.cost;
+                rb_free_card(&c);
+            }
         }
     }
 
@@ -124,8 +179,25 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
         const char *puc = s_eff_extra(e, "per_unit_count");
         if(puc){ int v = atoi(puc); if(v > 0) per_cnt = v; }
         const char *per_src = s_eff_extra(e, "per_unit_source");
+        if (getenv("RB_STATE_DEBUG"))
+            fprintf(stderr, "[PER_UNIT_ENTRY] per_src=%s res_moved=%d recent=%d count=%d\n",
+                    per_src ? per_src : "-", g->n_resolution_moved, g->n_recently_moved, count);
         if(per_src && strstr(per_src, "previous_moved")){
-            count = (g->n_recently_moved / (per_cnt > 0 ? per_cnt : 1)) * (count > 0 ? count : 1);
+            /* change_state.rs:41-45 reads `self.selection.moved_cards.len()`
+               -- the RESOLUTION-scoped list, not the global movement batch
+               (resolution_moved[] is written by both rb_record_card_movement
+               and the move site, so one card can be listed twice; Rust has a
+               single writer and no duplicates). Count DISTINCT cards.
+               Measured parity_mill_deck n_bp7_008: the raw length was 2 for one
+               placed card, so 「1枚につき」 activated 2. */
+            int n_units = 0;
+            for (int i = 0; i < g->n_resolution_moved; i++) {
+                int dup = 0;
+                for (int j = 0; j < i; j++)
+                    if (g->resolution_moved[j] == g->resolution_moved[i]) { dup = 1; break; }
+                if (!dup) n_units++;
+            }
+            count = (n_units / (per_cnt > 0 ? per_cnt : 1)) * (count > 0 ? count : 1);
         } else {
             const char *location = s_eff_extra(e, "location");
             int zone_ids[RB_MAX_ZONE];
@@ -141,11 +213,41 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
                                            cost_limit, cost_limit_op, -1, NULL,
                                            exclude_self_id))
                     filt_ids[fn++] = zone_ids[i];
+            /* change_state.rs:66-69 / util/filter.rs:745-772 resolve_excluded_names:
+               「このメンバーと名前の異なる『X』」 excludes every card sharing the
+               SOURCE card's printed name (the source member included). The C had
+               no resolver for exclude_by_name_source at all, so the source
+               counted itself: 米女メイ alone activated 1 (Rust Q282: 0). */
+            const char *excl_src = s_eff_extra(e, "exclude_by_name_source");
+            if (excl_src && !strcmp(excl_src, "activating_card")) {
+                int src_id = g->activating_card >= 0 ? g->activating_card : host_cid;
+                Card sc;
+                memset(&sc, 0, sizeof sc);
+                if (src_id >= 0 && rb_decode_card_by_index((uint32_t)src_id, &sc) &&
+                    sc.name && sc.name[0]) {
+                    int keep = 0;
+                    for (int i = 0; i < fn; i++) {
+                        Card cc;
+                        memset(&cc, 0, sizeof cc);
+                        if (!rb_decode_card_by_index((uint32_t)filt_ids[i], &cc)) continue;
+                        int same = s_name_eq_ignoring_ws(cc.name, sc.name);
+                        rb_free_card(&cc);
+                        if (!same) filt_ids[keep++] = filt_ids[i];
+                    }
+                    fn = keep;
+                }
+                rb_free_card(&sc);
+            }
             int matched = fn;
             const char *distinct = s_eff_extra(e, "distinct");
             if(distinct && *distinct && strcmp(distinct, "false") && strcmp(distinct, "0")){
                 matched = rb_count_distinct_member_name_units(filt_ids, fn);
             }
+            if (getenv("RB_STATE_DEBUG"))
+                fprintf(stderr, "[PER_UNIT] who=%d location=%s zn=%d fn=%d matched=%d per_cnt=%d count=%d group=%s res_moved=%d recent=%d\n",
+                        who, location ? location : "(stage)", zn, fn, matched, per_cnt, count,
+                        group_filter ? group_filter : "(none)",
+                        g->n_resolution_moved, g->n_recently_moved);
             count = (matched / (per_cnt > 0 ? per_cnt : 1)) * (count > 0 ? count : 1);
         }
         group_filter = NULL;
@@ -224,7 +326,9 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     /* ── Member state change ── */
     int is_member = (card_type_filter && !strcmp(card_type_filter,"member_card")) || self_cost;
     if(!is_member){
-        rb_effect_energy_state_change(g, actor, e);
+        /* `count` already carries the per-unit derivation above
+           (change_state.rs:516-517 -> energy.rs:81). */
+        rb_effect_energy_state_change_count(g, actor, e, count);
         return;
     }
 
@@ -241,10 +345,22 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
         int decided = -1;
         /* state.rs:160-163 — `current_entry().and_then(|e| e.optional_cost_result)`.
            With no entry in flight the answer is None, so the gate is still
-           undecided and must be offered; -1 is this port's "None". */
+           undecided and must be offered; -1 is this port's "None".
+
+           INLINE-PATH FALLBACK: the inline activation wrapper runs with NO queue
+           entry (measured: RESUME_CAPTURE cur=0 n=0 for the change_state gate),
+           so the per-entry latch can never carry the answer there. The answer
+           path stores it on the queue instead (RbAbilityQueue.last_optional_cost_
+           result, 1 paid / 2 declined -- the same fallback compound.c:886-888
+           consumes for conditional_on_optional). Read and CONSUME it here, once,
+           so a stale value cannot decide a later gate. */
         if(g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries &&
            g->queue.cur < RB_QUEUE_DEPTH)
             decided = g->queue.entries[g->queue.cur].optional_cost_result;
+        else if(g->queue.last_optional_cost_result != 0){
+            decided = (g->queue.last_optional_cost_result == 1) ? 1 : 0;
+            g->queue.last_optional_cost_result = 0;
+        }
         if(decided < 0){
             int can_target = 0;
             for(int q=0; q<RB_STAGE_SIZE; q++){
@@ -284,6 +400,11 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
 
     /* Honour prior selected_cards relay */
     if(g->n_selected_cards > 0){
+        if (getenv("RB_TRACE_PENDING")) {
+            fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] prior selected_cards n=%d:", g->n_selected_cards);
+            for(int s=0;s<g->n_selected_cards;s++) fprintf(stderr, " %d", g->selected_cards[s]);
+            fprintf(stderr, " target-stage: %d %d %d\n", P->stage[0], P->stage[1], P->stage[2]);
+        }
         for(int s=0; s<g->n_selected_cards; s++){
             int cid = g->selected_cards[s];
             for(int q=0; q<RB_STAGE_SIZE; q++)
@@ -333,31 +454,47 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
         cands[nc++] = cid;
     }
 candidates_ready:
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[CS_CANDS] act=%d host=%d group='%s' ct='%s' nc=%d [%d,%d,%d]\n",
+                g->activating_card, host_cid, group_filter ? group_filter : "-",
+                card_type_filter ? card_type_filter : "-", nc,
+                nc > 0 ? cands[0] : -1, nc > 1 ? cands[1] : -1, nc > 2 ? cands[2] : -1);
 
-    /* self_cost / self_target restricts to host card */
-    if((self_cost || is_self_target_flag) && g->n_selected_cards == 0 && host_cid >= 0){
+    /* self_cost / self_target restricts to the ACTIVATING card.
+       change_state.rs:294-295 is `if let Some(act_id) = gs.activating_card` --
+       Rust's self is the resolver's card, never the prompt host. host_cid is
+       only the host of the prompt being answered, and the deploy-position
+       prompt overwrites it with the member being PLACED, so 近江彼方's
+       「このメンバーをウェイトに」 waited the deployed member instead of her
+       (MEASURED: DEBUG [EXEC_CHANGE_STATE] applying card_id=3007; Rust
+       deployed_member_blade_heart_wait_test.rs:38-53 asserts KANATA is waited).
+       activating_card survives a parked choice (engine.c's debut loop, the
+       answer wrapper); the host stays as the fallback for the flows that have
+       no preserved value, which is the pre-existing behaviour. */
+    int self_cid = (g->activating_card > 0) ? g->activating_card : host_cid;
+    if((self_cost || is_self_target_flag) && g->n_selected_cards == 0 && self_cid >= 0){
         int found = 0;
-        for(int i=0;i<nc;i++) if(cands[i] == host_cid) found = 1;
+        for(int i=0;i<nc;i++) if(cands[i] == self_cid) found = 1;
         if(found){
             int fnc = 0;
-            for(int i=0;i<nc;i++) if(cands[i] == host_cid) cands[fnc++] = cands[i];
+            for(int i=0;i<nc;i++) if(cands[i] == self_cid) cands[fnc++] = cands[i];
             nc = fnc;
         } else {
             int on_stage = 0;
             for(int q=0; q<RB_STAGE_SIZE; q++)
-                if(P->stage[q] == host_cid) on_stage = 1;
+                if(P->stage[q] == self_cid) on_stage = 1;
             if(!on_stage){
-                fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] self_cost: activating card %d not on stage\n", host_cid);
+                fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] self_cost: activating card %d not on stage\n", self_cid);
                 return;
             }
-            const char *ori = rb_mods_get_orientation((RbMods*)&g->mods, host_cid);
+            const char *ori = rb_mods_get_orientation((RbMods*)&g->mods, self_cid);
             int already = (!strcmp(state_change,"wait") && ori && !strcmp(ori,"wait"))
                        || (!strcmp(state_change,"active") && (!ori || strcmp(ori,"wait")));
             if(already){
-                fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] self_cost: already %s, skipping host_cid=%d\n", state_change, host_cid);
+                fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] self_cost: already %s, skipping host_cid=%d\n", state_change, self_cid);
                 return;
             }
-            if(nc < RB_STAGE_SIZE) cands[nc++] = host_cid;
+            if(nc < RB_STAGE_SIZE) cands[nc++] = self_cid;
         }
     }
 
@@ -398,7 +535,7 @@ candidates_ready:
         /* energy fallback */
         const char *ct2 = card_type_filter ? card_type_filter : s_eff_extra(e, "card_type");
         if(ct2 && !strcmp(ct2, "energy_card"))
-            rb_effect_energy_state_change(g, actor, e);
+            rb_effect_energy_state_change_count(g, actor, e, count);
         /* change_state.rs:488-499. Even with no target the CARD may already have
          * changed state earlier in this resolution — most often an optional
          * self-wait COST paid through handle_optional_cost_payment, which writes
@@ -455,6 +592,22 @@ candidates_ready:
                 }
         strncpy(g->queue.pending.target_player_id, target,
                 sizeof(g->queue.pending.target_player_id) - 1);
+        /* queue.rs:333 `entry.spawn_context.target == "opponent"`: an
+           opponent-targeted wait/activate is ANSWERED by the opponent.
+           rb_emit_choice above ALREADY paused (its internal
+           rb_queue_pause_for_choice), so the target_player_id stamped just
+           above arrived too late for the seat derivation, and the pause below
+           is a no-op. Publish the seat on the entry directly -- the same two
+           fields the pause would have written. (parity_target_player e6:
+           [PAUSE_SEAT] showed choice_tpid='' spawn='' and the prompt was
+           stamped to the activator.) */
+        if (!strcmp(target, "opponent") &&
+            g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+            RbQueueEntry *ent = &g->queue.entries[g->queue.cur];
+            snprintf(ent->spawn_target, sizeof ent->spawn_target, "opponent");
+            snprintf(ent->choice_player_id, sizeof ent->choice_player_id, "%s",
+                     (who == 1) ? "p2" : "p1");
+        }
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
         g->queue.deferred = rb_effect_deep_clone(e);
         g->queue.resume_eff = g->queue.deferred;
@@ -523,6 +676,14 @@ candidates_ready:
             g->state_change_to[cid]   = (int8_t)(will_wait ? 1 : 0);
         }
         rb_mods_set_orientation(&g->mods, cid, state_change);
+        /* Keep the C-only per-slot mirror in step with the ONE Rust source
+           (the orientation modifier): several C readers still read
+           stage_wait[], and a stale mirror made an orientation condition
+           disagree with the modifier (parity_bp7 Eri). */
+        for (int s = 0; s < RB_STAGE_SIZE; s++) {
+            if (g->p[0].stage[s] == cid) g->p[0].stage_wait[s] = will_wait;
+            if (g->p[1].stage[s] == cid) g->p[1].stage_wait[s] = will_wait;
+        }
         fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] after: card_id=%d ori=%s\n", cid, rb_mods_get_orientation((RbMods*)&g->mods, cid) ? rb_mods_get_orientation((RbMods*)&g->mods, cid) : "active");
         /* change_state.rs:653-659
          *     if state_change == "active" && !gs.cards_activated_this_turn.contains(card_id) {
@@ -548,15 +709,15 @@ candidates_ready:
             if(!seen && g->n_cards_activated_this_turn < RB_MAX_CARD_IDS)
                 g->cards_activated_this_turn[g->n_cards_activated_this_turn++] = cid;
         }
-        if(g->n_selected_cards < RB_MAX_RECENTLY_MOVED){
-            int already = 0;
-            for(int s=0;s<g->n_selected_cards;s++)
-                if(g->selected_cards[s] == cid) already = 1;
-            if(!already){
-                fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] pushing card_id=%d to selected_cards (len=%d)\n", cid, g->n_selected_cards);
-                g->selected_cards[g->n_selected_cards++] = cid;
-            }
-        }
+        /* NO push into selected_cards. Rust records the members this step
+           changed in `selection.changed_state_members` (change_state.rs:587-590),
+           which the C keeps in its own latch (rb_rules_note_changed_state_members
+           just below). Mirroring it into `selection.cards` made a later
+           target_count choice believe a selection already existed and refuse to
+           prompt (misc.c try_create_target_selection_choice's
+           `n_selected_cards == 0` guard; parity_jidou hs_cl1 choice among
+           multiple mirakura members: the blade went to the activating card with
+           no prompt). */
     }
 
     if(!strcmp(state_change, "active"))
@@ -621,6 +782,9 @@ candidates_ready:
                 g->turn_state_changes[row][1] = cid;
                 g->turn_state_changes[row][2] = from_str[0];
                 g->turn_state_changes[row][3] = to_str[0];
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[STATE_CHANGE_ROW] row=%d cause_card=%d target=%d %c->%c host_cid=%d\n",
+                            row, g->turn_state_changes[row][0], cid, from_str[0], to_str[0], host_cid);
             }
         }
     }
@@ -647,8 +811,15 @@ candidates_ready:
     rb_trigger_auto_abilities_for_player(g, 0);
     rb_trigger_auto_abilities_for_player(g, 1);
 
-    /* Push changed cards to selected_cards so subsequent sequential actions
-       (e.g. gain_resource with target_from_selection: true) can target them. */
+    /* Push changed cards to selected_cards ONLY when a later step in this
+       subtree actually consumes a selection (target_from_selection).
+       Rust's change_state never writes selection.cards -- it records
+       changed_state_members -- and the unconditional relay made a following
+       target_count gain_resource believe a selection already existed and
+       refuse to prompt (misc.c try_create_target_selection_choice's
+       `n_selected_cards == 0` guard; parity_jidou hs_cl1 choice among multiple
+       mirakura members). The relay exists only for the target_from_selection
+       consumer, so it is scoped to that. */
     for(int i=0;i<nchange;i++){
         int cid = cands[i];
         int already = 0;
@@ -705,6 +876,22 @@ void rb_effect_energy_placement(GameState *g, int actor, AbilityEffect *e){
 /* Mirror engine/src/ability/effects/state.rs::execute_energy_state_change.
    Changes active/wait state of energy zone cards with max/count==0 resolution. */
 void rb_effect_energy_state_change(GameState *g, int actor, AbilityEffect *e){
+    rb_effect_energy_state_change_count(g, actor, e, e ? e->count : 0);
+}
+
+/* Same body with the RESOLVED count supplied by the caller. change_state.rs:
+   516-517 computes a per-unit count and hands it to execute_energy_state_change
+   (energy.rs:81 `count`); the C computed the per-unit count in
+   rb_effect_change_state but then re-entered this function, which re-read the
+   RAW effect.count -- so every 「〜1人につき」 activation activated exactly one. */
+void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect *e, int count_in){
+    if (getenv("RB_STATE_DEBUG")) {
+        int who0 = e ? s_who(e->target, actor) : 0;
+        fprintf(stderr, "[ENERGY_SC] count_in=%d total=%d active=%d ct='%s' target='%s' who=%d\n",
+                count_in, g->p[who0].energy.n, g->p[who0].energy_active,
+                e && e->card_type_field[0] ? e->card_type_field : "-",
+                e && e->target ? e->target : "-", who0);
+    }
     const char *st = s_eff_extra(e, "state_change");
     if(!st) st = s_eff_extra(e, "state");
     if(!st) st = "active";
@@ -728,6 +915,14 @@ void rb_effect_energy_state_change(GameState *g, int actor, AbilityEffect *e){
     s_has_chars(e, &chars);
     int cost_limit = s_eff_extra_int(e, "cost_limit", -1);
     const char *cost_op = s_eff_extra(e, "cost_limit_operator");
+    /* energy.rs:105-115: when the object is an ENERGY CARD the filter keeps
+       only the card type -- group, characters, cost limit and operator are
+       dropped (an energy card has none of them). The C kept them, so
+       米女メイ's CatChu! group filter rejected every energy card and the
+       per-unit activation changed NOTHING (measured O: active stayed 3). */
+    if(ct && !strcmp(ct, "energy_card")){
+        grp = NULL; chars = NULL; cost_limit = -1; cost_op = NULL;
+    }
     int exclude_self = s_eff_extra_true(e, "exclude_self") ? g->activating_card : -1;
 
     int state_idx[RB_MAX_ZONE];
@@ -757,7 +952,7 @@ void rb_effect_energy_state_change(GameState *g, int actor, AbilityEffect *e){
     }
     if(nstate == 0) return;
 
-    int requested = e->count >= 0 ? e->count : 0;
+    int requested = count_in >= 0 ? count_in : 0;
     int eff = max ? (requested > 0 ? requested : 0)
                   : (requested == 0 ? nstate : requested);
     if(max && requested > 0 && eff > requested) eff = requested;
@@ -822,6 +1017,9 @@ void rb_effect_energy_state_change(GameState *g, int actor, AbilityEffect *e){
     P->energy_active = is_active ? active + eff : active - eff;
     if(P->energy_active < 0) P->energy_active = 0;
     if(P->energy_active > total) P->energy_active = total;
+    if (getenv("RB_STATE_DEBUG"))
+        fprintf(stderr, "[ENERGY_SC_APPLY] active %d -> %d eff=%d total=%d\n",
+                active, P->energy_active, eff, total);
     for(int i=0;i<eff;i++) {
         int cid = chosen[i];
         if(cid < 0) continue;
@@ -839,6 +1037,10 @@ void rb_effect_energy_state_change(GameState *g, int actor, AbilityEffect *e){
             g->turn_state_changes[row][1] = cid;
             g->turn_state_changes[row][2] = is_active ? 'w' : 'a';
             g->turn_state_changes[row][3] = is_active ? 'a' : 'w';
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[TSC_PUSH] src_act=%d cid=%d %c->%c (energy)\n",
+                        g->activating_card, cid, g->turn_state_changes[row][2],
+                        g->turn_state_changes[row][3]);
         }
     }
     rb_recalc_constants(g);
@@ -989,13 +1191,24 @@ void rb_effect_set_blade_count(GameState *g, int actor, AbilityEffect *e, int ho
     snprintf(logbuf, sizeof logbuf, "%s %s: [[log_set_blade_count:n=%d]]", pp, act_name, value);
     rb_log_push_verdict(logbuf, "rule_log", 1);
     const char *duration = s_eff_extra(e, "duration");
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[SET_BLADE] value=%d n=%d ids=", value, n);
     for(int i=0;i<n;i++){
+        if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, "%d,", ids[i]);
         int previous = g->mods.blade[ids[i]].set;
         rb_mods_set_blade(&g->mods, ids[i], value);
         if(duration && strcmp(duration, "permanent") != 0)
             s_push_revert(g, ids[i], duration, RB_REVERT_BLADE_SET, previous, 0, NULL);
     }
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, " stage=[%d %d %d] grp=%s chars=%s host=%d\n",
+                P->stage[0], P->stage[1], P->stage[2],
+                grp ? grp : "-", chars ? chars : "-", host_cid);
     rb_recalc_constants(g);
+    if (getenv("RB_MOVE_DEBUG"))
+        for (int i = 0; i < n; i++)
+            fprintf(stderr, "[SET_BLADE_POST] id=%d set=%d add=%d\n", ids[i],
+                    g->mods.blade[ids[i]].set, g->mods.blade[ids[i]].add);
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_set_heart_copy_from_under.
@@ -1159,7 +1372,15 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
                                              e->count >= 0 ? e->count : 1,
                                              s_eff_extra(e, "duration"), host_cid);
         } else {
-            rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "stage", NULL, tc, 0, "heart_type");
+            /* heart.rs:112-121 builds the Choice with
+               `.card_type(effect.card_type_any())` and `.is_select_action(true)`;
+               the C passed NULL, and rb_resolver_handle_stage_selection reads
+               is_select_action off `pending.card_type`, so the answer took the
+               plain "move the stage card to dst" arm instead of recording the
+               pick for the deferred set_heart_type re-run. */
+            rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "stage",
+                           e->card_type_field[0] ? e->card_type_field : NULL,
+                           tc, 0, "heart_type");
             if(grp) strncpy(g->queue.pending.filter_group, grp, sizeof(g->queue.pending.filter_group)-1);
             if(cost_limit >= 0) {
                 g->queue.pending.cost_limit = cost_limit;
@@ -1173,6 +1394,14 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
                         g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = q;
                         break;
                     }
+            if (getenv("RB_MOVE_DEBUG")) {
+                fprintf(stderr, "[HEART_TYPE_OFFER] tc=%d nc=%d cand=", tc, nc2);
+                for (int i = 0; i < nc2; i++) fprintf(stderr, "%d,", cand[i]);
+                fprintf(stderr, " fi=");
+                for (int i = 0; i < g->queue.pending.n_filtered_indices; i++)
+                    fprintf(stderr, "%d,", g->queue.pending.filtered_indices[i]);
+                fprintf(stderr, "\n");
+            }
             g->queue.deferred = rb_effect_deep_clone(e);
             g->queue.resume_eff = g->queue.deferred;
             g->queue.resume_host = host_cid;
@@ -1185,6 +1414,109 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
     rb_effect_set_heart_type_applied(g, actor, ht, e->target,
                                      e->count >= 0 ? e->count : 1,
                                      s_eff_extra(e, "duration"), host_cid);
+}
+
+/* Mirror engine/src/ability/effects/blade.rs::execute_grant_blade_heart
+   (:148-187). A CONTINUOUS grant, not a one-shot write: record the owner
+   marker mods.orange_blade_grant[seat] and register a temporary whose
+   expiry clears it (RB_REVERT_ORANGE_GRANT arm in triggers.c). Which
+   revealed cards qualify is decided lazily at every read site in Rust
+   (process_yell_zone_cards / has_orange_blade_heart); no card list is
+   snapshotted here, exactly as Rust. */
+void rb_effect_grant_blade_heart(GameState *g, int actor, AbilityEffect *e, int host_cid){
+    (void)host_cid;
+    const char *blade_type = s_eff_extra(e, "blade_type");
+    if (!blade_type) blade_type = "";
+    if (strcmp(blade_type, "b_heart08") && strcmp(blade_type, "orange") &&
+        strcmp(blade_type, "heart08")) {
+        fprintf(stderr, "[GRANT_BLADE_HEART] unsupported blade heart '%s' -- only the orange blade heart (b_heart08) has a grant path\n", blade_type);
+        return;
+    }
+    const char *target = (e->target && *e->target) ? e->target : "self";
+    int seat = rb_target_player_index(target, actor == 0 ? "p1" : "p2");
+    if (seat < 0 || seat > 1) seat = actor;
+    g->mods.orange_blade_grant[seat] = 1;
+    const char *duration = s_eff_extra(e, "duration");
+    fprintf(stderr, "[GRANT_BLADE_HEART] owner seat=%d until %s\n", seat, duration ? duration : "(none)");
+    if (duration && strcmp(duration, "permanent")) {
+        if (rb_push_temporary_effect(g, -1, rb_parse_duration(duration), 0, 0, 0, NULL, NULL)) {
+            RbTempEffect *te = &g->temp_effects[g->n_temp_effects - 1];
+            te->revert_kind = RB_REVERT_ORANGE_GRANT;
+            te->previous_value = seat;
+        }
+    }
+}
+
+/* Mirror engine/src/ability/effects/heart.rs::execute_transform_heart_colors
+   (:320-388, the one-shot move): subtract each source colour's current
+   count, add their sum to the destination, and record the moved amount in
+   last_recolour_* for the follow-up condition. The STANDING conversion
+   (heart.rs:389-428, Q353) is not ported: C has no heart_recolour_conversions
+   ledger or constant-pass hook for it yet. */
+void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e, int host_cid){
+    (void)actor;
+    int sources[8]; int n_sources = 0;
+    const char *hc = s_eff_extra(e, "heart_colors");
+    if (hc) {
+        char buf[256];
+        snprintf(buf, sizeof buf, "%s", hc);
+        for (char *tok = strtok(buf, ","); tok && n_sources < 8; tok = strtok(NULL, ",")) {
+            while (*tok == ' ' || *tok == '[') tok++;
+            char *end = tok + strlen(tok);
+            while (end > tok && (end[-1] == ' ' || end[-1] == ']' || end[-1] == '\r' || end[-1] == '\n')) *--end = '\0';
+            RbHeartColor c = rb_parse_heart_color(tok);
+            if ((int)c >= 0) sources[n_sources++] = (int)c;
+        }
+    }
+    int dest = 6; /* heart06 default (heart.rs:333) */
+    const char *d = s_eff_extra(e, "heart_color");
+    if (d && *d) {
+        RbHeartColor c = rb_parse_heart_color(d);
+        if ((int)c >= 0) dest = (int)c;
+    }
+
+    int targets[RB_MAX_RECENTLY_MOVED]; int n_targets = 0;
+    if (g->n_selected_cards > 0) {
+        for (int i = 0; i < g->n_selected_cards && n_targets < RB_MAX_RECENTLY_MOVED; i++)
+            targets[n_targets++] = g->selected_cards[i];
+    } else if (host_cid >= 0) {
+        targets[n_targets++] = host_cid;
+    } else if (g->activating_card >= 0) {
+        targets[n_targets++] = g->activating_card;
+    }
+
+    g->mods.last_recolour_changed_count = 0;
+    g->mods.last_recolour_target_card = -1;
+    for (int ti = 0; ti < n_targets; ti++) {
+        int cid = targets[ti];
+        int hearts[8];
+        rb_member_original_hearts(&g->mods, cid, hearts);
+        /* Rust applies the per-cid heart_modifiers map entries by exact
+           colour (apply_additive_heart_mods over mods.iter()); C's
+           rb_mods_get_heart spreads the heart00 entry into every colour
+           query (get_heart_modifier semantics), so recover the exact
+           per-colour total by subtracting the heart00 contribution. */
+        int h00 = rb_mods_get_heart(&g->mods, cid, 0);
+        for (int c = 0; c < 8; c++) {
+            int exact = rb_mods_get_heart(&g->mods, cid, c);
+            if (c > 0) exact -= h00;
+            hearts[c] += exact;
+        }
+        int moved = 0;
+        for (int si = 0; si < n_sources; si++) {
+            int n = hearts[sources[si]];
+            if (n > 0) {
+                rb_mods_add_heart(&g->mods, cid, sources[si], -n);
+                moved += n;
+            }
+        }
+        if (moved > 0) {
+            rb_mods_add_heart(&g->mods, cid, dest, moved);
+            g->mods.last_recolour_changed_count = moved;
+            g->mods.last_recolour_target_card = cid;
+            fprintf(stderr, "[RECOLOUR] card=%d moved=%d dest=%d\n", cid, moved, dest);
+        }
+    }
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_activation_cost.
@@ -1443,8 +1775,8 @@ void rb_effect_all_blade_timing(GameState *g, int actor, AbilityEffect *e, int h
         }
         if(g->n_prohibition_effects < 64)
             snprintf(g->prohibition_effects[g->n_prohibition_effects++],
-                     sizeof(g->prohibition_effects[0]), "all_blade_timing:%d:%s",
-                     cid, timing);
+                     sizeof(g->prohibition_effects[0]), "all_blade_timing:%d:%s:%s",
+                     cid, timing, treat_as);
     }
     {
         const char *pp = s_player_prefix(g, g->activating_card >= 0 ? g->activating_card : host_cid);
@@ -1533,6 +1865,29 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
         for(int i=0;i<n;i++) if(ids[i] == host_cid) fids[fn++] = ids[i];
         n = fn;
         for(int i=0;i<n;i++) ids[i] = fids[i];
+    }
+
+    /* effects/cost.rs:222-235 -- 「…のメンバー1人のコストを＋Nする」: the pick
+       stored by the preceding `select` decides the recipient. Restrict the
+       delta to the chosen member(s) instead of every matching member on stage.
+       Keyed on the same shape the parser inserts that pick for
+       (_insert_implicit_single_member_cost_pick): add/subtract on your own
+       stage member with a group/character filter, neither self_target nor
+       per_unit -- gated on a populated selection so a bare `add` with a
+       lingering selection is left alone. */
+    if(e->target && !strcmp(e->target,"self") &&
+       !(e->self_target_field[0] && !strcmp(e->self_target_field,"true")) &&
+       strcmp(op, "set_from_reference") &&
+       !per_unit && (grp || chars) && g->n_selected_cards > 0){
+        int keep[RB_MAX_ZONE]; int nk = 0;
+        for(int i=0;i<n;i++){
+            int in_sel = 0;
+            for(int q=0;q<g->n_selected_cards;q++)
+                if(ids[i] == g->selected_cards[q]){ in_sel = 1; break; }
+            if(in_sel && nk < RB_MAX_ZONE) keep[nk++] = ids[i];
+        }
+        n = nk;
+        for(int i=0;i<n;i++) ids[i] = keep[i];
     }
 
     /* set_from_reference: resolve selected/moved card's printed cost ± offset */
@@ -1628,6 +1983,11 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
         else if(!strcmp(e->extra_k[i],"target_member")) target_member = e->extra_v[i];
     }
     if(!dst_pos && e->destination && *e->destination) dst_pos = e->destination;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[POS_CHANGE] who=%d host=%d src_pos=%s dst_pos=%s target_member=%s resume_active=%d target=%s\n",
+                who, host_cid, src_pos ? src_pos : "-", dst_pos ? dst_pos : "-",
+                target_member ? target_member : "-", g->queue.resume_active,
+                e->target ? e->target : "-");
     if(!dst_pos){
         if(g->queue.resume_active) return;
         int nc = RB_STAGE_SIZE;
@@ -1675,8 +2035,11 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
            Stage::position_change, whose unconditional pre-swap crossed take is
            engine/src/core/zones.rs:396-400. */
         if(rb_stage_position_change_with_bags(P, src, dst) < 0) return;
-        rb_record_movement(g, a);
-        if(b >= 0) rb_record_movement(g, b);
+        /* Rust records a stage swap through record_stage_position_swap
+           (modifiers.rs:1799-1857): the two PositionChangeEvents, the movement
+           events and turn_area_movements. rb_record_movement only appended to
+           recently_moved, so every area-move condition read an empty event log. */
+        rb_record_stage_position_swap(g, a, src, b, dst);
         rb_recalc_constants(g);
         rb_trigger_auto_abilities_for_movement_current(g);
         return;
@@ -1690,8 +2053,7 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
         int a = P->stage[cur], b = P->stage[dst];
         /* Rule 4.5.5.3 / Q139: under-cards follow their member. */
         if(rb_stage_position_change_with_bags(P, cur, dst) < 0) return;
-        rb_record_movement(g, a);
-        if(b >= 0) rb_record_movement(g, b);
+        rb_record_stage_position_swap(g, a, cur, b, dst);
         rb_recalc_constants(g);
         rb_trigger_auto_abilities_for_movement_current(g);
         return;
@@ -1730,8 +2092,24 @@ void rb_resume_position_change(GameState *g, int actor, const AbilityEffect *e, 
        has ONE implementation, rb_stage_position_change_with_bags in
        core/zones.c; this route used to carry its own third copy. */
     if(rb_stage_position_change_with_bags(P, src, dst) < 0) return;
-    rb_record_movement(g, a);
-    if(b >= 0) rb_record_movement(g, b);
+    /* modifiers.rs:2996-3053 record_stage_position_swap READS activating_card
+       to stamp cause_card_id (modifiers.rs:1843/1851 via
+       rb_record_card_movement). The C restores the field when the activation
+       frame unwinds, so on this resumed path it can read -1 and the
+       cause-based condition (「自分の『Liella!』のカードの効果によって…」,
+       condition.c's temporal this_turn arm) could never match. The prompt's
+       parked host IS the ability's card. */
+    int saved_activating = g->activating_card;
+    /* Publishing the parked host unconditionally: g->activating_card's unset
+       value is 0 (memset), which is a LEGAL card index, so the old `< 0` guard
+       never fired and cause_card_id stayed 0 -- the Liella!-effect movement
+       condition (condition.c temporal this_turn arm) then compared group of
+       card 0. Rust keeps activating_card = the resolution's owner for the
+       WHOLE resolution (resolver.rs:1317), and this prompt belongs to
+       host_cid's ability. */
+    if (host_cid >= 0) g->activating_card = host_cid;
+    rb_record_stage_position_swap(g, a, src, b, dst);
+    g->activating_card = saved_activating;
     rb_recalc_constants(g);
     rb_trigger_auto_abilities_for_movement_current(g);
 }
@@ -1903,12 +2281,32 @@ static int s_filter_requested(const AbilityEffect *e){
     return 0;
 }
 
+/* Copy a comma/space separated list into `buf`, translating the Japanese
+   comma 、 (U+3001, UTF-8 E3 80 81) to an ASCII ',' first.
+   strtok() treats every BYTE of its delimiter set as a delimiter, so passing
+   "、 " splits any token containing a byte of 、 -- 虹ヶ咲 is E8 99 B9 | E3 83 B6
+   | E5 92 B2, and the ヶ (E3 83 B6) is cut at the E3, leaving no token equal to
+   the group name. Only ASCII separators reach strtok after this. */
+static void s_copy_list_tokens(char *buf, size_t cap, const char *s) {
+    size_t w = 0;
+    for (size_t r = 0; s[r] && w + 1 < cap; ) {
+        if ((unsigned char)s[r] == 0xE3 && (unsigned char)s[r + 1] == 0x80 &&
+            (unsigned char)s[r + 2] == 0x81) {
+            buf[w++] = ',';
+            r += 3;
+        } else {
+            buf[w++] = s[r++];
+        }
+    }
+    buf[w] = 0;
+}
+
 static int s_match_chars(int cid, const char *chars){
     if(!chars) return 1;
-    char buf[256]; strncpy(buf, chars, 255); buf[255] = 0;
-    char *tok = strtok(buf, ",、 ");
+    char buf[256]; s_copy_list_tokens(buf, sizeof buf, chars);
+    char *tok = strtok(buf, ", ");
     const char *arr[8]; int n = 0;
-    while(tok && n < 8){ arr[n++] = tok; tok = strtok(NULL, ",、 "); }
+    while(tok && n < 8){ arr[n++] = tok; tok = strtok(NULL, ", "); }
     if(n == 0) return 1;
     return rb_card_matches_characters(cid, arr, n);
 }
@@ -1917,9 +2315,8 @@ static int s_matches_excluded_tokens(int cid, const AbilityEffect *e, const char
     const char *value = s_eff_extra(e, key);
     if (!value || !*value) return 0;
     char buf[256];
-    strncpy(buf, value, sizeof(buf) - 1);
-    buf[sizeof(buf) - 1] = 0;
-    char *tok = strtok(buf, ",、 ");
+    s_copy_list_tokens(buf, sizeof buf, value);
+    char *tok = strtok(buf, ", ");
     while (tok) {
         if (characters) {
             const char *arr[1] = { tok };
@@ -1927,7 +2324,7 @@ static int s_matches_excluded_tokens(int cid, const AbilityEffect *e, const char
         } else if (rb_card_matches_group_str(cid, tok)) {
             return 1;
         }
-        tok = strtok(NULL, ",、 ");
+        tok = strtok(NULL, ", ");
     }
     return 0;
 }
@@ -1948,11 +2345,19 @@ static int s_pass_filter(int cid, const char *grp, const char *chars){
 
 static int s_blade_color_idx(const char *bt){
     if(!bt) return -1;
+    /* Rust blade.rs:42-52 parses the blade colour into BladeColor; the stored
+       code is the BladeColor ORDINAL (Peach, Red, Yellow, Green, Blue, Purple,
+       All) and rb_blade_color_to_heart maps it to a HeartColor exactly like
+       scoring.rs:99-111. The old table had Blue and Yellow swapped (blue=2,
+       yellow=4), so a blue recolour landed on heart03 and a yellow one on
+       heart05. */
+    if(!strcmp(bt,"peach")||!strcmp(bt,"桃")) return 0;
     if(!strcmp(bt,"red")||!strcmp(bt,"赤ブレード")) return 1;
-    if(!strcmp(bt,"blue")||!strcmp(bt,"青ブレード")) return 2;
+    if(!strcmp(bt,"yellow")||!strcmp(bt,"黄ブレード")) return 2;
     if(!strcmp(bt,"green")||!strcmp(bt,"緑ブレード")) return 3;
-    if(!strcmp(bt,"yellow")||!strcmp(bt,"黄ブレード")) return 4;
+    if(!strcmp(bt,"blue")||!strcmp(bt,"青ブレード")) return 4;
     if(!strcmp(bt,"purple")||!strcmp(bt,"紫ブレード")) return 5;
+    if(!strcmp(bt,"all")) return 6;
     return -1;
 }
 

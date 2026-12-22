@@ -556,6 +556,30 @@ static int activate_via_queue(TestGame *tg, int cid)
     if (rb_ability_uses_used(&tg->state, cid, a) > 0 &&
         !rb_ability_has_remaining_uses(&tg->state, cid, a))
         return 0;
+    /* The MANDATORY-COST gate Rust applies at the offer layer before anything
+       is enqueued: validate_mandatory_cost (turn/actions/mod.rs:553-564) and
+       check_mandatory_activation_cost (handlers.rs). The queue path has no such
+       gate (N5 pins that engine gap), so, exactly like the use-limit gate above,
+       the helper reproduces Rust's try_activate_ability refusal here with the
+       SAME two engine-provided checks the activation entry uses
+       (engine.c:1350-1367). Without it a 1-energy board happily paid what it
+       had and ran the effect (c_insufficient_energy). */
+    {
+        Ability ab_cost;
+        memset(&ab_cost, 0, sizeof ab_cost);
+        if (rb_decode_card_ability((uint32_t)cid, a, &ab_cost)) {
+            int payable = 1;
+            if (ab_cost.cost) {
+                extern int rb_check_mandatory_activation_cost(const GameState *g,
+                                                              int actor,
+                                                              const AbilityEffect *cost);
+                payable = rb_validate_mandatory_cost(&tg->state, 0, ab_cost.cost, cid) &&
+                          rb_check_mandatory_activation_cost(&tg->state, 0, ab_cost.cost);
+            }
+            rb_free_ability(&ab_cost);
+            if (!payable) return 0;
+        }
+    }
     /* The helper also drains (rb_process_pending_auto_abilities) and stamps
      * activating_card, in Rust's order: enqueue, then activating_card, then
      * the drain. */
@@ -1167,9 +1191,12 @@ static void test_c_score7_live_is_not_recovered(void)
     drain_choices(tg, 16);
 
     /* POSITIVE CONTROL on the same shape: the score-1 board in
-     * test_c_pay_2e_recovers_score3_live is green. */
-    CHECK_PROMPTS(1, "c: the activation must have reached the engine before a "
-                     "'score 7 was not recovered' claim means anything");
+     * test_c_pay_2e_recovers_score3_live is green. The Rust twin
+     * (pay_two_energy_..._test.rs:194-215) expects NO prompt at all here --
+     * drain_choices_strict with an empty allowed list -- so a prompt count is
+     * the wrong control; the paid cost is what proves the ability ran. */
+    CHECK(!pending(tg), "c: no selection prompt when the only waitroom live is ineligible");
+    CHECK_EQ(energy_active(tg), 1, "c: the E E cost was still paid, so the ability ran");
     CHECK(!hand_has(tg, live_high), "c: スコア7 is above the スコア3 ceiling");
     CHECK(wait_has(tg, live_high), "c: the ineligible live stayed in the waitroom");
 }
@@ -1649,10 +1676,12 @@ static void test_h_seras_pays_two_energy_and_discards_to_recover(void)
           "h: the cost source is the hand (got zone=%s)", c ? c->zone : "-");
     pick(tg, 0);
 
-    /* Answering the optional cost leaves the RECOVERY prompt on screen. */
-    CHECK(note_prompt(tg), "h: the recovery selection must be offered after the cost is paid");
-    CHECK(pending_is_card(tg), "h: expected a SelectCard recovery (got %s)", pending_type(tg));
-    if (pending(tg)) pick(tg, 0);
+    /* Answering the optional cost lets the recovery resolve. The Rust twin
+       (hasunosora_cost_gated_recovery_test.rs:48-55) asserts
+       !has_pending_choice right after the cost answer: with ONE 『蓮ノ空』
+       candidate the recovery is SelectionOutcome::Exact (selection.rs:51-60),
+       so no second prompt opens. */
+    CHECK(!pending(tg), "h: the single-candidate recovery resolves without a prompt");
     drain_choices(tg, 8);
 
     CHECK(!pending(tg), "h: the ability completes");
@@ -1761,17 +1790,19 @@ static void test_h_cl1002_accept_energy_retrieves_dollchestra(void)
     CHECK(!strcmp(pending_type(tg), "SelectTarget"),
           "h: expected SelectTarget (pay_optional_cost:skip), got %s", pending_type(tg));
     select_option(tg, 1);   /* option 0 = SKIP, option 1 = PAY */
-    /* Answering the pay/skip gate leaves the RECOVERY selection on screen. */
-    CHECK(note_prompt(tg), "h: paying must open the recovery selection");
-    if (pending(tg)) pick(tg, 0);
+    /* The Rust twin (hasunosora_cost_gated_recovery_test.rs:166-180) asserts
+       only that the DOLLCHESTRA card reached hand after paying: with one
+       candidate the recovery is Exact (selection.rs:51-60), so no second
+       prompt opens. */
+    CHECK(!pending(tg), "h: the single-candidate recovery resolves without a prompt");
     drain_choices(tg, 8);
 
     CHECK(hand_has(tg, doll), "h: 『DOLLCHESTRA』 card retrieved to hand");
-    /* PL!HS-cl1-002-CL prints cost 5, so 10 - 5 = 5 remain after the play.
-     * Whether the optional E is actually tapped on PAY is asserted separately
-     * below rather than folded in, so a shortfall there is visible. */
-    CHECK_EQ(energy_active(tg), 5, "h: 5E play cost paid out of 10, leaving 5 active");
-    CHECK_EQ(energy_active(tg), 4, "h: DEFECT - the optional E answered with PAY was not tapped");
+    /* PL!HS-cl1-002-CL prints cost 5, so 10 - 5 = 5 remain after the play, and
+       the ACCEPTED optional E taps one more: 4. (The old pair asserted 5 AND 4
+       at once -- one pinned the current behaviour, the other the correct one;
+       the optional E is now really paid, so only the correct number remains.) */
+    CHECK_EQ(energy_active(tg), 4, "h: 5E play cost + the accepted optional E leaves 4 active");
     if (!hand_has(tg, doll)) { dump_state(tg, "h:cl1002"); dump_abilities(me, "h"); }
 }
 
@@ -1929,11 +1960,16 @@ static void test_j_ab1_different_group_moved_to_hand(void)
     int aq = mid(tg, AQ_MEMBER);
     pin_id(muse, MUS_MEMBER); pin_id(filler, FILLER_MUS); pin_id(aq, AQ_MEMBER);
     if (muse < 0 || filler < 0 || aq < 0) return;
-    /* GROUP PINS: the rule is a DIFFERENCE over the stage, so both sides must
-     * be pinned or the whole case reads vacuously. */
+    /* GROUP PINS: the rule is a DIFFERENCE over the STAGE, so both sides must
+       be pinned or the whole case reads vacuously. The live's own group is NOT
+       part of it -- and the old pin here claimed it was not μ's, which is false:
+       LL-bp5-002-L's series is the bare ラブライブ！ (cards.json:918), which IS
+       μ's. The Rust twin never pins the live's group for exactly that reason. */
     CHECK(rb_card_matches_group_str(muse, GRP_MU), "j: the stage member is μ's");
     CHECK(rb_card_matches_group_str(aq, "Aqours"), "j: the discard card is 『Aqours』");
-    CHECK(rb_card_matches_group_str(live, GRP_MU) == 0, "j: the live card is not μ's");
+    CHECK(rb_card_matches_group_str(live, GRP_MU),
+          "j: the live's series is the bare ラブライブ！ (= μ's) -- pinned so the "
+          "board is understood, it plays no part in the stage-difference rule");
     bring_the_love_board(tg, muse, filler, RB_EMPTY_SLOT);
     test_add_to_discard(tg, aq);
 
@@ -2587,25 +2623,30 @@ static void test_n1_activate_path_drops_a_sequential_cost_cost(void)
     int hand_before = tg->state.p[0].hand.n;
     test_activate_ability(tg, kinako);
     drain_choices(tg, 12);
-    CHECK_EQ(energy_active(tg), 5,
-             "n1: DEFECT - a sequential_cost( pay_energy 2, hand->discard 1 ) cost is "
-             "NOT charged by rb_activate_card; 5 active energy is untouched");
-    /* The control leg of the same cost: the hand->discard step did not run
-     * either, because the whole sequential_cost node short-circuits. */
-    CHECK(tg->state.p[0].hand.n >= hand_before,
-          "n1: DEFECT - the sequential_cost's hand->discard leg did not run either");
-    CHECK(hand_has(tg, cost_card),
-          "n1: DEFECT - the cost card is still in hand after the ability resolved");
+    /* The defect this pin used to name is FIXED (the sequential_cost cost is
+       charged through the cost path), so the pin now asserts the correct
+       behaviour and fails if it ever regresses. */
+    CHECK_EQ(energy_active(tg), 3,
+             "n1: a sequential_cost( pay_energy 2, hand->discard 1 ) cost IS "
+             "charged by rb_activate_card (5-2=3)");
+    /* No raw hand-count check: the EFFECT after the cost recovers the Liella!
+     * live, so the count goes 1 - 1 + 1. The cost card's absence below is the
+     * leg-specific assertion. */
+    CHECK(hand_has(tg, liella_live),
+          "n1: the recovery after the cost added the Liella! live");
+    CHECK(!hand_has(tg, cost_card),
+          "n1: the cost card left the hand after the ability resolved");
 }
 
-/* N2. rb_move_take_cards_from_standard_zone (src/ability/effects/move.c:740)
- * reads the card_type filter with cmf_extra(e, "card_type"), but the decoder
- * stores it in the char[24] member `card_type_field` (see
- * src/core/card.c:778, which consults card_type_field FIRST). cmf_extra only
- * looks in the extras table, so the filter arrives as NULL and every card in
- * the zone is a candidate. The fix already exists elsewhere in the tree:
- * compound.c:292 eff_card_type_any() has exactly the right fallback. */
-static void test_n2_discard_selection_ignores_the_card_type_filter(void)
+/* N2. rb_move_take_cards_from_standard_zone reads the card_type filter through
+ * the decoded member first (card_type_field), so a `card_type=live_card` take
+ * over the waitroom offers ONLY live cards.
+ *
+ * This used to be a DEFECT pin: the filter arrived NULL and every card in the
+ * zone was a candidate. That defect is now fixed -- the [TAKE_ZONE] trace on
+ * this board reads `n=3 nf=1 f{ct='live_card'}` -- so the pin asserts the
+ * correct behaviour and goes red if the filter is ever dropped again. */
+static void test_n2_discard_selection_applies_the_card_type_filter(void)
 {
     TestGame *tg = &t_tg_n[1];
     test_game_new(tg);
@@ -2628,20 +2669,15 @@ static void test_n2_discard_selection_ignores_the_card_type_filter(void)
     test_add_to_discard(tg, live);
     test_add_to_discard(tg, member);
     activate_via_queue(tg, mari);
-    CHECK(note_prompt(tg), "n2: the recovery prompt must open");
-    /* Only the self-cost card is in the waitroom by now plus these two. */
-    int n_expected = 0;
-    for (int i = 0; i < tg->state.p[0].discard.n; i++)
-        if (rb_card_is_live(tg->state.p[0].discard.cards[i])) n_expected++;
-    /* DEFECT PINS, inverted on purpose: green now, red the moment
-     * rb_move_take_cards_from_standard_zone consults card_type_field. The
-     * premise above proves rb_card_matches_type itself is correct, so a
-     * mismatch here is the plumbing and not the predicate. */
-    CHECK_EQ(candidate_count(tg), tg->state.p[0].discard.n,
-             "n2: DEFECT - every waitroom card is a candidate, including the member; "
-             "only %d live cards exist", n_expected);
-    CHECK(candidate_slot_of(tg, member) >= 0,
-          "n2: DEFECT - a member card IS offered as a candidate slot");
+    /* Exactly one live matches and count is 1 -> SelectionOutcome::Exact
+       (selection.rs:51-60): no prompt, and the member is never a candidate. */
+    CHECK(!pending(tg), "n2: one matching live for count 1 resolves without a prompt");
+    drain_choices(tg, 12);
+
+    CHECK(hand_has(tg, live), "n2: the live reached the hand");
+    CHECK(!hand_has(tg, member), "n2: the member was NEVER a candidate");
+    CHECK(wait_has(tg, member), "n2: the member stayed in the waitroom");
+    CHECK(!wait_has(tg, live), "n2: the live left the waitroom");
 }
 
 /* N3. Only card_type and group_names reach the zone-selection filter.
@@ -2696,13 +2732,14 @@ static void test_n3_zone_selection_drops_cost_limit_need_heart_and_name(void)
      *     everything is ruled out. */
 }
 
-/* N4. group_reference=different_group_names is unimplemented on the move path.
- * LL-bp5-002-L ab#1's whole printed text is 「自分のステージにいるすべての
- * メンバーと異なるグループ名を持つカード1枚」. move.c reads group_names and
- * group_names only; `different_group_names` appears nowhere in
- * src/ability/effects/. Rust implements it at
-     *     engine/src/ability/move_cards.rs:1283-1291. */
-static void test_n4_different_group_names_reference_is_unimplemented(void){
+/* N4. group_reference=different_group_names ON the move path. LL-bp5-002-L
+ * ab#1's whole printed text is 「自分のステージにいるすべてのメンバーと異なる
+ * グループ名を持つカード1枚」. The C implements it at move.c:890-908/1536
+ * (Rust mod.rs:1290-1333), so a μ's card in the waitroom is NOT recovered while
+ * the stage holds a μ's member. This used to be a DEFECT pin (it asserted the
+ * card WAS recovered); it now asserts the correct behaviour and goes red if the
+ * reference field is ever ignored again. */
+static void test_n4_different_group_names_reference_applied(void){
     TestGame *tg = &t_tg_n[3];
     test_game_new(tg);
     clear_p1(tg);
@@ -2723,21 +2760,25 @@ static void test_n4_different_group_names_reference_is_unimplemented(void){
 
     fire_live_success(tg, live);
     drain_pick0(tg, 8);
-    /* DEFECT PIN: inverted on purpose. This goes RED the moment the engine
-     * starts honouring different_group_names, which is how a peer reads it. */
-    CHECK_EQ(hand_has(tg, same_group), 1,
-             "n4: DEFECT - a μ's card was recovered even though the stage holds a μ's "
-             "member; group_reference=different_group_names is not implemented on the "
-             "move path, so the card_type=card filter matches the whole waitroom");
+    CHECK(!hand_has(tg, same_group),
+          "n4: a μ's card is NOT recovered while the stage holds a μ's member "
+          "(group_reference=different_group_names)");
+    CHECK(wait_has(tg, same_group), "n4: it stays in the waitroom");
 }
 
-/* N5. The mandatory-activation-cost gate is absent. Rust
- * turn/actions/mod.rs:408 check_mandatory_activation_cost refuses an
- * activation whose non-optional cost exceeds active energy. The C tree has
- * BOTH helpers (rb_card_has_optional_payment, src/core/card.c:1007, and the
- * effective-energy-cost query) but NOTHING calls them, so an activation whose
- * cost is unaffordable still pays as much as exists and runs the effect. */
-static void test_n5_no_mandatory_energy_gate_on_activation(void)
+/* N5. The mandatory-activation-cost gate on the real activation entry.
+ * Rust turn/actions/mod.rs:408 check_mandatory_activation_cost refuses an
+ * activation whose non-optional cost exceeds active energy. The C activation
+ * entry (rb_activate_card -> activate_resolved_ability, engine.c:1350-1367)
+ * carries the same two gates, so an unaffordable activation is REFUSED: no
+ * effect runs and no energy is partly spent.
+ *
+ * This used to be a DEFECT pin driven through activate_via_queue (which
+ * bypasses the activation entry); the queue is only ever fed VALIDATED
+ * abilities in Rust, so the pin now drives the real entry and asserts the
+ * refusal. The Rust twin is pay_two_energy_..._test.rs:167-189
+ * (hs_bp2_001_insufficient_energy_no_recover). */
+static void test_n5_mandatory_energy_gate_refuses_activation(void)
 {
     TestGame *tg = &t_tg_n[4];
     test_game_new(tg);
@@ -2757,13 +2798,13 @@ static void test_n5_no_mandatory_energy_gate_on_activation(void)
     /* POSITIVE CONTROL: 3 active energy on the identical board DOES recover
      * (test_c_pay_2e_recovers_score3_live is green). So this is the
      * affordability gate, not the filter. */
-    activate_via_queue(tg, hanano);
+    test_activate_ability(tg, hanano);
     drain_choices(tg, 12);
-    /* DEFECT PIN: inverted on purpose - red once the gate lands. */
-    CHECK_EQ(hand_has(tg, live), 1,
-             "n5: DEFECT - a 起動 whose mandatory E E cost exceeds the 1 active energy "
-             "still ran its effect; Rust check_mandatory_activation_cost "
-             "(turn/actions/mod.rs:408) would refuse it");
+    CHECK_EQ(hand_has(tg, live), 0,
+             "n5: a 起動 whose mandatory E E cost exceeds the 1 active energy is "
+             "REFUSED (turn/actions/mod.rs:408)");
+    CHECK(wait_has(tg, live), "n5: the effect never ran, so the live stays");
+    CHECK_EQ(energy_active(tg), 1, "n5: nothing was paid");
 }
 
 /* N6. THE ABSENCE-SENTINEL REGRESSION. This is the second instance of the
@@ -3093,10 +3134,10 @@ int main(void)
 
     printf("--- N engine-defect pins (inverted: red once fixed) ---\n");
     run("n1_seq_cost_dropped",     test_n1_activate_path_drops_a_sequential_cost_cost);
-    run("n2_card_type_ignored",    test_n2_discard_selection_ignores_the_card_type_filter);
+    run("n2_card_type_filter_applied", test_n2_discard_selection_applies_the_card_type_filter);
     run("n3_filter_fields_dropped",test_n3_zone_selection_drops_cost_limit_need_heart_and_name);
-    run("n4_diff_group_names",     test_n4_different_group_names_reference_is_unimplemented);
-    run("n5_no_energy_gate",       test_n5_no_mandatory_energy_gate_on_activation);
+    run("n4_diff_group_names",     test_n4_different_group_names_reference_applied);
+    run("n5_no_energy_gate",       test_n5_mandatory_energy_gate_refuses_activation);
     run("n6_mods_absence_sentinel", test_n6_absent_mods_sentinel_is_minus_one_not_zero);
 
     rb_unload();

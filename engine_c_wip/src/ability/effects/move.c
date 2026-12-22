@@ -2,7 +2,13 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+extern void rb_purge_revealed_snapshot(GameState *g, int card_id);
 #include <stdint.h>
+
+/* Not in rabuka.h (same cross-TU pattern as the other helpers this tree
+   declares locally). Re-applies pause_for_choice's seat stamping after a
+   producer copies routing fields onto an already-paused choice. */
+extern void rb_queue_restamp_choice_seat(GameState *g);
 
 /* Forward declarations for functions added during move.rs port */
 void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
@@ -14,6 +20,8 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
                                            int can_skip, int *out_ids, int max);
 int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
                                         int count, int *out_ids, int max);
+int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
+                                      int count, int *out_ids, int max);
 int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_source,
                                 AbilityEffect *e, int use_p2, int count,
                                 int *out_ids, int max);
@@ -48,6 +56,8 @@ void rb_move_handle_select_cards_looked_at(GameState *g, int actor, const int *i
 void rb_move_handle_energy_zone_selection(GameState *g, int actor, const int *indices,
                                            int n_indices, int count,
                                            const char *destination,
+                                           int multiple_targets,
+                                           const int *under_hosts,
                                            int (*validate_card)(int));
 void rb_move_finalize_card_movement(GameState *g, int actor,
                                     const int *moved_cards, int n_moved,
@@ -61,6 +71,7 @@ int rb_move_execute_stage_placement_choices(GameState *g, int actor,
                                             const char *dest,
                                             int vacated_area,
                                             const char *target,
+                                            int allow_occupied_stage,
                                             int *out_ids, int max);
 void rb_move_handle_select_position(GameState *g, int actor, const char *position,
                                      int card_id, const char *target,
@@ -72,6 +83,8 @@ int rb_move_place_card_with_stage_choice(GameState *g, int actor, int host_cid,
                                             int deck_position, const char *source_zone,
                                             int allow_occupied_stage, int under_self);
 void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e);
+int rb_move_resolve_from_selected_cards(GameState *g, int actor, AbilityEffect *e,
+                                        int count, int is_all, int *out_ids, int max);
 /* Defined in src/core/modifiers.c; not declared in rabuka.h. */
 void rb_on_cards_left_zones(GameState *g, int card_id);
 void rb_remove_revealed_card(GameState *g, int card_id);
@@ -80,6 +93,8 @@ void rb_remove_revealed_card(GameState *g, int card_id);
  * that header and accumulates cross-file requests centrally). */
 void rb_remove_revealed_cost_card(GameState *g, int card_id);
 void rb_remove_from_source_hands(GameState *g, const int *card_ids, int n_ids);
+/* LookAndSelect `reveal=true` provenance (src/ability/effects/look.c). */
+int  rb_look_consume_reveal_taken(int cid);
 /* Defined in src/ability/util.c; not declared in rabuka.h. */
 int  rb_dedupe_by_normalized_name(const int *items, int n, int *out, int max);
 /* Defined in src/core/zones.c; not declared in rabuka.h. Mirrors
@@ -441,15 +456,27 @@ static int find_and_remove_card(RbPlayer *P, int cid){
 }
 
 /* ── drain_under_cards_to_energy_zone ── */
-int rb_drain_under_cards_to_energy_zone(GameState *g, const char *target, int stage_idx) {
+/* `limit` = max cards to drain (Rust move_cards.rs:1523-1540 drain_limit:
+ * the printed count caps the drain, `all` drains everything, -1 = everything).
+ * The public rb_drain_under_cards_to_energy_zone keeps its old signature and
+ * means "everything"; resolve_from_under_member passes the effect's own cap so
+ * 「エネルギーカード1枚」 moves exactly one and the surplus stays under the
+ * member (PL!N-bp8-001-P ab#1, Rust source.rs:1831-1838). */
+static int drain_under_cards_to_energy_zone_limit(GameState *g, const char *target,
+                                                  int stage_idx, int limit) {
     if (!g || stage_idx < 0 || stage_idx >= RB_STAGE_SIZE) return 0;
     int pl = 0;
     if (target && *target) { int t = rb_resolve_target_player(g, target); if (t >= 0) pl = t; }
     RbPlayer *P = &g->p[pl];
     int n = P->under_cards[stage_idx].n;
     int moved = 0;
+    int kept = 0;
     for (int i = 0; i < n; i++) {
         int cid = P->under_cards[stage_idx].cards[i];
+        if (limit >= 0 && moved >= limit) {
+            P->under_cards[stage_idx].cards[kept++] = cid;
+            continue;
+        }
         if (rb_card_is_energy(cid)) {
             if (P->energy.n < RB_MAX_ZONE) P->energy.cards[P->energy.n++] = cid;
             rb_mods_set_orientation(&g->mods, cid, "wait");
@@ -458,9 +485,13 @@ int rb_drain_under_cards_to_energy_zone(GameState *g, const char *target, int st
         }
         moved++;
     }
-    P->under_cards[stage_idx].n = 0;
+    P->under_cards[stage_idx].n = kept;
     rb_recalc_constants(g);
     return moved;
+}
+
+int rb_drain_under_cards_to_energy_zone(GameState *g, const char *target, int stage_idx) {
+    return drain_under_cards_to_energy_zone_limit(g, target, stage_idx, -1);
 }
 
 /* ── under_member placement (Rule 4.5.5) ───────────────────────────────
@@ -487,20 +518,42 @@ int rb_move_under_member_pos(GameState *g, int pl) {
     RbPlayer *P = &g->p[pl];
     int act = g->activating_card;
     if (act < 0) act = g->queue.resume_host;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[UNDER_POS] pl=%d act=%d host=%d stage=[%d %d %d]\n",
+                pl, g->activating_card, g->queue.resume_host,
+                P->stage[0], P->stage[1], P->stage[2]);
     /* placement.rs:210-215 — the activating card's own area wins. */
     if (act >= 0)
         for (int i = 0; i < RB_STAGE_SIZE; i++)
-            if (P->stage[i] == act) return i;
+            if (P->stage[i] == act) {
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[UNDER_POS] pl=%d act=%d host=%d area=%d (activating)\n",
+                            pl, g->activating_card, g->queue.resume_host, i);
+                return i;
+            }
     /* placement.rs:216 — else the last recently-moved card still on stage. */
     for (int m = g->n_recently_moved - 1; m >= 0; m--)
         for (int i = 0; i < RB_STAGE_SIZE; i++)
-            if (P->stage[i] == g->recently_moved[m]) return i;
+            if (P->stage[i] == g->recently_moved[m]) {
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[UNDER_POS] pl=%d act=%d host=%d area=%d (recently_moved=%d)\n",
+                            pl, g->activating_card, g->queue.resume_host, i, g->recently_moved[m]);
+                return i;
+            }
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[UNDER_POS] pl=%d act=%d host=%d area=-1 (fallback)\n",
+                pl, g->activating_card, g->queue.resume_host);
     return -1;
 }
 
 int rb_move_place_card_under_member(GameState *g, int pl, int cid, int pos_to_use) {
     if (!g) return 0;
     RbPlayer *P = &g->p[pl];
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[PLACE_UNDER] pl=%d cid=%d pos_to_use=%d stage=[%d %d %d] under=[%d %d %d]\n",
+                pl, cid, pos_to_use,
+                P->stage[0], P->stage[1], P->stage[2],
+                P->under_cards[0].n, P->under_cards[1].n, P->under_cards[2].n);
     int target_idx = -1;
     if (pos_to_use >= 0 && pos_to_use < RB_STAGE_SIZE) target_idx = pos_to_use;
     /* util.rs:2344-2355 — vacated_stage_area, else center, left, right. */
@@ -540,6 +593,9 @@ static void remove_card_from_any_zone(RbPlayer *P, int *last_vacated, int cid) {
         P->live.n--; return;
     }
 }
+
+/* Rust locate_card / remove_one_from_physical_zones live in util.c as
+   rb_card_in_any_physical_zone / rb_remove_card_from_physical_zones. */
 
 /* ── player_mut helper ── */
 static RbPlayer *mc_player_mut(GameState *g, int use_p2) {
@@ -582,6 +638,20 @@ int rb_move_resolve_cost_limit_reference(const GameState *g, const AbilityEffect
 int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
     if (!g || !e || cid < 0) return 0;
     if (e->card_type_field[0] && !rb_card_matches_type(cid, e->card_type_field)) return 0;
+    /* The or_card_types answer is the type filter when the move node carries
+       none (PL!-pb1-001-R): the looked pool holds the match plus every
+       non-matching reveal, and the COUNTED move must take only the match.
+       The remainder move (all=true) deliberately keeps taking everything. */
+    {
+        int is_all_move = e->count < 0;
+        for (int i = 0; i < e->n_extra; i++)
+            if (e->extra_k[i] && !strcmp(e->extra_k[i], "all") && e->extra_v[i] &&
+                (!strcmp(e->extra_v[i], "true") || !strcmp(e->extra_v[i], "1")))
+                is_all_move = 1;
+        const char *or_ans = rb_look_or_answer();
+        if (!is_all_move && !e->card_type_field[0] && or_ans &&
+            !card_matches_card_type_filter(cid, or_ans)) return 0;
+    }
     AbilityEffect filter = *e;
     filter.n_extra = 0;
     for (int i = 0; i < e->n_extra; i++) {
@@ -686,6 +756,31 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
                     sizeof(g->queue.resume_move_destination) - 1);
         else
             g->queue.resume_move_destination[0] = '\0';
+        /* The MoveCardsPosition execution context also carries state_change
+           (placement.rs:141-147), and the answer path re-reads it after the
+           effect tree may be gone: choice_effect_state_change (choice.c) reads
+           resume_move_state first. Park it here while `e` is still alive, or a
+           wait-state appearance prompt loses the wait. */
+        {
+            const char *sc = cmf_extra(e, "state_change");
+            if (sc && sc[0])
+                strncpy(g->queue.resume_move_state, sc,
+                        sizeof(g->queue.resume_move_state) - 1);
+        }
+        /* placement_order=any_order (「好きな順番で」) must survive to the
+           answer: the step's tree may be freed, and the order prompt is raised
+           on the answer path. */
+        {
+            const char *po = cmf_extra(e, "placement_order");
+            g->queue.resume_move_order_any = (po && !strcmp(po, "any_order")) ? 1 : 0;
+        }
+        /* allow_occupied_stage (「既にメンバーがいるエリアにも登場できる」)
+           needs the same carrier: the stage-slot prompt is raised from the
+           ANSWER path (rb_move_execute_selected_cards_from_zone), which has no
+           handle on the effect tree, so the flag has to be captured while the
+           tree is still alive. */
+        g->queue.resume_move_allow_occupied =
+            cmf_extra_true(e, "allow_occupied_stage") ? 1 : 0;
         /* `.cost_limit(filter.cost_limit, effect.cost_limit_operator_any())` and
            `.cost_total(filter.cost_total, effect.cost_total_operator_any())`
            (selection.rs:35-36). */
@@ -797,13 +892,50 @@ static void move_build_standard_zone_filter(GameState *g, const char *zone_name,
             tok = strtok(NULL, ",");
         }
     }
+    /* move/mod.rs:223-255 resolve_name_fragments: `name_constraint: contains_all`
+       from a REVEALED card means the fragments are the revealed cards' NAME
+       PARTS (name_key split on '&'), not a literal string. The static filter
+       builder (card.c:1188) stores the literal "contains_all", which matches
+       nothing; Q236/Q237 (PL!HS-bp5-001-P ab#1) need the real names. */
+    {
+        const char *nc  = e ? cmf_extra(e, "name_constraint") : NULL;
+        const char *ncs = e ? cmf_extra(e, "name_constraint_source") : NULL;
+        if (nc && !strcmp(nc, "contains_all") && ncs && !strcmp(ncs, "revealed_card")) {
+            int nf = 0;
+            for (int pass = 0; pass < 2 && nf < 8; pass++) {
+                const int *src = pass == 0 ? g->revealed_cost_cards : g->revealed_cards;
+                int ns = pass == 0 ? g->n_revealed_cost_cards : g->n_revealed;
+                for (int i = 0; i < ns && nf < 8; i++) {
+                    Card cc;
+                    if (!rb_decode_card_by_index((uint32_t)src[i], &cc)) continue;
+                    char norm[512]; norm[0] = '\0';
+                    if (cc.name) rb_card_normalize_name(cc.name, norm, sizeof norm);
+                    rb_free_card(&cc);
+                    char *p = norm;
+                    while (p && *p && nf < 8) {
+                        char *sep = strchr(p, '&');
+                        if (sep) *sep = '\0';
+                        snprintf(f->name_fragments[nf], sizeof f->name_fragments[nf],
+                                 "%s", p);
+                        nf++;
+                        p = sep ? sep + 1 : NULL;
+                    }
+                }
+            }
+            if (nf > 0) f->n_name_fragments = nf;
+        }
+    }
     { const char *ch = e ? cmf_extra(e, "characters") : NULL;
       if (ch && ch[0]) { strncpy(f->characters, ch, sizeof f->characters - 1); f->has_characters = 1; } }
     if (exch_raw && exch_raw[0]) {
         strncpy(f->exclude_characters, exch_raw, sizeof f->exclude_characters - 1);
         f->has_exclude_characters = 1;
     }
-    if (cp_raw && cp_raw[0]) strncpy(f->ability_filter, cp_raw, sizeof f->ability_filter - 1);
+    /* util.rs:1882 card_property_any() -> CardFilter.card_property. It used to
+       be written into ability_filter, a DIFFERENT filter (an ability-trigger
+       name), so the property was never checked: n_bp7_008's has_blade_heart
+       negation offered all three waitroom members. */
+    if (cp_raw && cp_raw[0]) strncpy(f->card_property, cp_raw, sizeof f->card_property - 1);
     f->negation = e && cmf_extra_true(e, "negation");
     const char *nht = e ? cmf_extra(e, "need_heart_total") : NULL;
     if (nht) { f->has_need_heart_total = 1; f->need_heart_total = atoi(nht); }
@@ -951,7 +1083,7 @@ static void move_build_stage_filter(GameState *g, const AbilityEffect *e, RbCard
     const char *exch = cmf_extra(e, "exclude_characters");
     if (exch && exch[0]) { strncpy(f->exclude_characters, exch, sizeof f->exclude_characters - 1); f->has_exclude_characters = 1; }
     const char *cp = cmf_extra(e, "card_property");
-    if (cp) { strncpy(f->ability_filter, cp, sizeof f->ability_filter - 1); }
+    if (cp) { strncpy(f->card_property, cp, sizeof f->card_property - 1); }
     f->negation = cmf_extra_true(e, "negation");
     if (e && cmf_extra_true(e, "exclude_self")) {
         f->has_exclude_self = 1; f->exclude_self_id = g->activating_card;
@@ -1010,6 +1142,13 @@ static void rb_move_prompt_fill_filtered(GameState *g, int actor, const char *zo
 /* ── prompt_card_selection ── */
 void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
                                     int count, int can_skip, AbilityEffect *e) {
+    /* Rust's ZoneId::from_str maps `energy` and `energy_zone` to the SAME
+       Zone::Energy (enums.rs:98), and every answer dispatch in choice.c keys
+       on the canonical "energy" spelling. The decoder can hand this prompt
+       "energy_zone" (e.g. a cost whose source is the energy zone), and then
+       the answer had no matching arm and the selected cards were dropped.
+       Normalise at the one funnel that raises the prompt. */
+    if (zone && !strcmp(zone, "energy_zone")) zone = "energy";
     const char *zlabel = move_zone_label(zone);
     const char *any_num_str = cmf_extra(e, "any_number");
     int any_number = any_num_str && (!strcmp(any_num_str, "true") || !strcmp(any_num_str, "1"));
@@ -1023,8 +1162,21 @@ void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_choice_set_description(&g->queue.pending, desc);
     const char *group = cmf_extra(e, "group_names");
-    if (group)
-        strncpy(g->queue.pending.filter_group, group, sizeof(g->queue.pending.filter_group) - 1);
+    if (group && *group) {
+        /* filter.rs:650-653 -- CardFilter.group is `group_names.first()`,
+           never the whole CSV. Storing the CSV made the answer-path matcher
+           (choice_discard_pick_legal -> rb_card_matches_group_str, which
+           splits on '&' only) reject every card of a multi-group clause:
+           int_gaps a1's PL!S-bp5-023-L lists ['Aqours','Saint Snow'], the
+           take matched the Aqours live, and the answered pick was thrown
+           away as "fails the prompt's filter". */
+        const char *comma = strchr(group, ',');
+        size_t glen = comma ? (size_t)(comma - group) : strlen(group);
+        if (glen >= sizeof(g->queue.pending.filter_group))
+            glen = sizeof(g->queue.pending.filter_group) - 1;
+        memcpy(g->queue.pending.filter_group, group, glen);
+        g->queue.pending.filter_group[glen] = '\0';
+    }
     /* The `e &&` here is the same NULL contract as cmf_extra's, and this is the
      * SECOND way a NULL effect faulted on this path. `rb_move_take_cards_from_
      * standard_zone` is written to tolerate a NULL effect throughout, and when
@@ -1038,6 +1190,16 @@ void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
     if (e && e->target) {
         strncpy(g->queue.pending.target, e->target, sizeof(g->queue.pending.target) - 1);
         strncpy(g->queue.pending.target_player_id, e->target, sizeof(g->queue.pending.target_player_id) - 1);
+        /* rb_emit_choice paused (and stamped the seat) BEFORE the target was
+           copied onto the choice, so the pause saw no target and defaulted the
+           seat to the ability's master. Rust builds the whole choice first --
+           queue.rs:329's `choice_player_id.is_some()` guard then sees the
+           execute_choice stamp. Re-stamp from the enriched choice: the
+           opponent-arm discard of a target="both" move must be answered by the
+           opponent (real_card_phase_walkthrough_and_ability_suite_test.rs:
+           150-178 asserts p1 then p2). */
+        extern void rb_queue_restamp_choice_seat(GameState *g);
+        rb_queue_restamp_choice_seat(g);
     }
     rb_move_prompt_carry_resume_context(g, actor, zone, e);
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
@@ -1047,9 +1209,14 @@ void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
 /* ── optional_gate_source ── */
 int rb_move_optional_gate_source(const char *zone_str) {
     if (!zone_str) return 0;
+    /* Rust tests `ZoneId::from_str(source)` against Energy/EnergyDeck/Deck*
+       (move/selection.rs:245-250), and enums.rs:98 spells the energy alias
+       `"energy" | "energy_zone" => Energy`. The C compared raw strings and had
+       only "energy", so every cost written as `energy_zone` took the ungated
+       payment path: the player was never offered the 「〜してもよい」 choice. */
     return (!strcmp(zone_str, "deck") || !strcmp(zone_str, "deck_top") ||
             !strcmp(zone_str, "deck_bottom") || !strcmp(zone_str, "energy_deck") ||
-            !strcmp(zone_str, "energy")) ? 1 : 0;
+            !strcmp(zone_str, "energy") || !strcmp(zone_str, "energy_zone")) ? 1 : 0;
 }
 
 /* ── gate_optional_source ── */
@@ -1058,6 +1225,26 @@ int rb_move_gate_optional_source(GameState *g, int actor, const AbilityEffect *e
     if (!g || !e || !zone_str) return 0;
     if (!e->is_optional) return 0;
     if (!rb_move_optional_gate_source(zone_str)) return 0;
+    /* Park the accepted move so the pay/skip answer can run it: Rust parks the
+       remaining actions in the entry's pending_actions and resume_pending_actions
+       re-executes the move, whose gate is then skipped because the entry carries
+       the answer (move/selection.rs:236-240 `decided`). The C's pay/skip handler
+       is rb_handle_optional_cost_payment, and for a gate raised by the EFFECT
+       rb_entry_cost() is NULL (no printed cost), so the only carrier it can read
+       is the parked slot (cost.c:2512-2520) -- the same mechanism the energy arm
+       at move.c:1859-1872 already uses. Without it, answering "pay" left
+       [OPT_PAY] action=(null) and the move never ran (PL!HS-pb1-027-L milled 0
+       where Rust mills 4). */
+    {
+        extern void rb_park_optional_cost(const AbilityEffect *cost);
+        AbilityEffect committed = *e;
+        committed.is_optional = 0;
+        static const char k_false[] = "false";
+        for (int i = 0; i < committed.n_extra; i++)
+            if (committed.extra_k[i] && !strcmp(committed.extra_k[i], "optional"))
+                committed.extra_v[i] = (char *)k_false;
+        rb_park_optional_cost(&committed);
+    }
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, count > 0 ? count : 1, 1, "pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_OPTIONAL_COST);
@@ -1075,6 +1262,24 @@ int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
     int drawn = 0;
     int attempts = 0;
     int remaining = count;
+    /* move/source.rs:766-770: depletion is tracked only when the cards leave to
+       the waitroom/discard, and it arms the post-enqueue refresh (event_bus.rs:
+       854-870) that shuffles the waitroom back BEFORE the queued autos resolve.
+       A COST mill never sets Rust's flag: costs are paid through
+       cost/handlers.rs, while the flag is written only by the EFFECT move
+       resolver (move/source.rs). The C cost path reuses this same function --
+       both through rb_pay_cost and through the inline activation wrapper, which
+       runs a move_cards cost child as an ordinary effect -- so both cost
+       markers are excluded here. Without them a paid cost was shuffled back
+       into the deck by the next auto scan (measured: parity_blades2 /
+       parity_per_card hazuki deck-top-3 cost lost all three cards). */
+    extern int rb_in_cost_payment(void);
+    extern int rb_in_activation_cost(void);
+    extern int rb_effect_exec_depth(void);
+    int track_depletion = rb_effect_exec_depth() > 0 && !rb_in_cost_payment() &&
+        !rb_in_activation_cost() && e && e->destination &&
+        (!strcmp(e->destination, "discard") || !strcmp(e->destination, "waitroom"));
+    int deck_emptied = 0;
     /* The C main deck is TOP-INDEX-0 (it mirrors Rust `main_deck.cards`, where
        `insert(0, x)` is put_on_deck_top), so Rust's `MainDeck::draw()` —
        `self.cards.remove(0)`, zones.rs:811-820 — is a removal from INDEX 0, not
@@ -1109,8 +1314,10 @@ int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
             continue;
         }
         if (drawn < max) out_ids[drawn++] = cid;
+        if (track_depletion && P->deck.n == 0) deck_emptied = 1;
         remaining--;
     }
+    if (deck_emptied) g->deck_emptied_by_effect = use_p2 ? 2 : 1;
     return drawn;
 }
 
@@ -1119,16 +1326,39 @@ int rb_move_resolve_from_deck_bottom(GameState *g, int actor, const AbilityEffec
                                       int count, const char *card_type_filter,
                                       const char *group_name, int *out_ids, int max) {
     if (!g || !out_ids) return 0;
+    /* move/source.rs:826 -- `if self.gate_optional_source(gs, c, ZoneId::DeckBottom)
+       { return Ok(None); }`: the 「〜してもよい」 pay/skip gate comes BEFORE the
+       take, exactly as it does for the deck source (move.c:1216) and the energy
+       deck (move.c:1961). Without it an optional deck-bottom move executed
+       unconditionally and its 「そうした場合」 follow-up always ran
+       (parity_characterization_extra §A mari_skip_optional). */
+    if (rb_move_gate_optional_source(g, actor, e, "deck_bottom", count)) return 0;
     int pl = use_p2 ? 1 : 0;
     RbPlayer *P = &g->p[pl];
     int n = 0;
-    while (n < count && P->deck.n > 0) {
+    /* move/source.rs:852-856: the same depletion tracking as the deck-top path
+       (and the same in-cost exclusion: Rust writes the flag only from the
+       EFFECT move resolver). */
+    extern int rb_in_cost_payment(void);
+    extern int rb_in_activation_cost(void);
+    extern int rb_effect_exec_depth(void);
+    int track_depletion = rb_effect_exec_depth() > 0 && !rb_in_cost_payment() &&
+        !rb_in_activation_cost() && e && e->destination &&
+        (!strcmp(e->destination, "discard") || !strcmp(e->destination, "waitroom"));
+    int deck_emptied = 0;
+    while (n < count) {
+        /* Q267 / Rule 10.2.1 (move/source.rs:867-869): a deck-bottom draw from an
+           EMPTY deck refreshes from the waitroom first, then continues. */
+        if (P->deck.n == 0 && P->discard.n > 0) rb_player_refresh(g, pl);
+        if (P->deck.n == 0) break;
         int card = P->deck.cards[P->deck.n - 1];
         P->deck.n--;
         if (card_type_filter && !rb_card_matches_type(card, card_type_filter)) continue;
         if (group_name && !rb_card_matches_group_str(card, group_name)) continue;
         if (n < max) out_ids[n++] = card;
+        if (track_depletion && P->deck.n == 0) deck_emptied = 1;
     }
+    if (deck_emptied) g->deck_emptied_by_effect = use_p2 ? 2 : 1;
     return n;
 }
 
@@ -1177,6 +1407,9 @@ int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int us
         int act = g->activating_card;
         int idx = -1;
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] == act) { idx = i; break; }
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[SELF_COST] act=%d idx=%d stage=[%d %d %d] dest='%s'\n",
+                    act, idx, P->stage[0], P->stage[1], P->stage[2], destination);
         if (idx < 0) return -1;  /* Err("Activating card not found at stage") */
         g->baton_last_vacated_area[pl] = idx;
         if (strcmp(destination, "same_area") != 0) {
@@ -1295,11 +1528,35 @@ int rb_move_resolve_from_looked_at(GameState *g, int use_p2, int *out_ids, int m
 int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e, int use_p2,
                                        int count, int *out_ids, int max) {
     if (!g || !out_ids) return 0;
-    int pl = use_p2 ? 1 : actor;
-    if (pl < 0 || pl > 1) pl = actor;
+    /* `use_p2` is the ABSOLUTE seat flag (move.c:568). */
+    int pl = use_p2 ? 1 : 0;
     RbPlayer *P = &g->p[pl];
     const char *target = (e && e->target && e->target[0]) ? e->target : "self";
     int is_optional = e && e->is_optional;
+
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[UNDER_SEL] n_sel=%d sel_owner=%d first=%d\n",
+                g->n_selected_cards, g->queue.sel_owner,
+                g->n_selected_cards > 0 ? g->selected_cards[0] : -1);
+    if (g->n_selected_cards > 0) {
+        /* source.rs:1841-1865 -- SECOND call, resumed after the player chose a
+           stage member: the selection names the host, drain it. The C had no
+           such branch, so the answer was ignored and the prompt repeated. */
+        int selected_member = g->selected_cards[0];
+        int idx = -1;
+        for (int i = 0; i < RB_STAGE_SIZE; i++)
+            if (P->stage[i] == selected_member) { idx = i; break; }
+        g->n_selected_cards = 0;
+        if (idx < 0) return 0;
+        int limit = -1;
+        if (e && !cmf_extra_true(e, "all")) {
+            int c = e->count;
+            if (c <= 0) c = 1;
+            limit = c;
+        }
+        return drain_under_cards_to_energy_zone_limit(
+            g, pl == 0 ? "player1" : "player2", idx, limit);
+    }
 
     int candidates[RB_STAGE_SIZE];
     int n_cand = 0;
@@ -1329,9 +1586,34 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
         for (int i = 0; i < n_cand; i++) g->queue.pending.filtered_indices[i] = candidates[i];
         strncpy(g->queue.pending.target_player_id, target,
                 sizeof(g->queue.pending.target_player_id) - 1);
-        g->queue.resume_mode = 1;
+        /* NOT resume_mode = 1. That slot is the POSITION-answer arm
+           (choice.c:7057 reads the answer as a position / deck_top_or_bottom);
+           a plain SelectCard host pick sent there is silently dropped: the
+           answer never reaches the stage handler, so the selection pool stays
+           empty and rb_move_resolve_from_under_member's g->n_selected_cards > 0
+           arm (source.rs:1841-1865) can never run. Measured: PL!N-bp7-029-L
+           Burn!! moved 0 under-cards and never scored. The generic mode-0 arm
+           routes by choice kind to rb_resolver_handle_select_card, which
+           records and publishes the pick -- the same route the sibling
+           under-member host prompt uses (move.c:2710-2716). */
+        g->queue.resume_mode = 0;
         g->queue.resume_actor = actor;
         g->queue.resume_draw_target = pl;
+        /* The pick has to re-enter this function (source.rs:1841-1865, the
+           n_selected_cards branch above). Rust gets that for free: the
+           target-selection producer parks the effect with target_count
+           removed in the entry's pending_actions (target.rs:347-352), and
+           resume_pending_actions re-runs it BEFORE the conditional's finish
+           clone. The C's conditional_on_result parks only its `finish`
+           (primary stripped, compound.c:844-882), so without this the answer
+           re-evaluated the result condition and the under-cards were never
+           drained: MEASURED PL!N-bp7-029-L Burn!! moved 0 under-cards and
+           never scored, while Rust live_success_under_member_count_score_test
+           .rs:70-90 moves them. target_selection_eff is the C's saved-effect
+           slot and its answer arm runs only on a NON-empty answer
+           (choice.c:7515), which is the same shape as a Rust skip dropping
+           the parked action. */
+        g->queue.target_selection_eff = rb_effect_deep_clone(e);
         return 0;
     }
     if (chosen < 0) return 0;
@@ -1341,8 +1623,19 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
     RbBag *under = &P->under_cards[chosen];
     for (int k = 0; k < under->n && n_moved < RB_MAX_ZONE; k++)
         moved[n_moved++] = under->cards[k];
+    /* Rust source.rs:1828-1838 -- 「すべてのエネルギーカード」 drains
+       everything; a fixed count (「エネルギーカード1枚」) caps it. */
+    int limit = -1;
+    if (e && !cmf_extra_true(e, "all")) {
+        /* The printed count (source.rs:1834 `count_or(energy_count_any()
+           .unwrap_or(1))`); the C effect struct carries the decoded count. */
+        int c = e->count;
+        if (c <= 0) c = 1;
+        limit = c;
+    }
     /* Resolve explicitly: "self" maps to player 1 in this port, so name `pl` directly. */
-    if (rb_drain_under_cards_to_energy_zone(g, pl == 0 ? "player1" : "player2", chosen) <= 0)
+    if (drain_under_cards_to_energy_zone_limit(g, pl == 0 ? "player1" : "player2",
+                                               chosen, limit) <= 0)
         return 0;
     int n_out = 0;
     for (int i = 0; i < n_moved && n_out < max; i++) {
@@ -1460,19 +1753,71 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     int cards[RB_MAX_ZONE];
     int n = rb_zone_cards(g, pl, zone_name, cards, RB_MAX_ZONE);
     int filtered[RB_MAX_ZONE];
-    int nf = rb_get_selection_indices_filter(cards, n, &f, cmf_is_self_target(e),
+    /* self_target restricts the candidates to the activating card ONLY when
+       that card is actually in the source zone -- that is the 「このカード」
+       selection the C convention expresses. When it is not (a step that moves
+       OTHER cards but places them under the self member, e.g. O1's
+       those_cards -> under_member with self_target), requiring it empties the
+       list: measured [TAKE_ZONE] zone='discard' n=1 nf=0 self_tgt=1. Rust's
+       matching_card_ids has no self-target filter at all (self_target is a
+       PLACEMENT flag, selection.rs:71). */
+    int self_only = cmf_is_self_target(e);
+    if (self_only) {
+        int act_in_zone = 0;
+        for (int i = 0; i < n; i++)
+            if (cards[i] == g->activating_card) { act_in_zone = 1; break; }
+        if (!act_in_zone) self_only = 0;
+    }
+    int nf = rb_get_selection_indices_filter(cards, n, &f, self_only,
                                               g->activating_card, filtered, RB_MAX_ZONE);
+    int nf_after_filter = nf;
+    int base_ids[RB_MAX_ZONE];
+    for (int i = 0; i < nf; i++) base_ids[i] = cards[filtered[i]];
     if (nsg > 0)
         nf = move_exclude_stage_groups(cards, filtered, nf, stage_groups, nsg);
+    int nf_after_excl = nf;
     /* mod.rs:1266-1268 — the effect's own group_names ride the `groups` list
      * (ANY-match), not `filter.group`. RbCardFilter has no list field, so it is
      * the same post-pass over the candidate list. */
     { const char *gn = e ? cmf_extra(e, "group_names") : NULL;
       if (gn && gn[0]) nf = move_apply_effect_groups(cards, filtered, nf, gn); }
+    if (getenv("RB_MOVE_DEBUG")) {
+        fprintf(stderr, "[TAKE_STAGES] filter=%d excl=%d(%d stage groups) grp=%d gn='%s' "
+                        "base:",
+                nf_after_filter, nf_after_excl, nsg, nf,
+                (e && cmf_extra(e, "group_names")) ? cmf_extra(e, "group_names") : "-");
+        for (int i = 0; i < nf_after_filter; i++) fprintf(stderr, " %d", base_ids[i]);
+        fprintf(stderr, " survivors:");
+        for (int i = 0; i < nf; i++) fprintf(stderr, " %d", cards[filtered[i]]);
+        fprintf(stderr, "\n");
+    }
     int outcome = rb_classify_selection(filtered, nf, count, is_all);
+    extern int rb_in_cost_payment(void);
+    fprintf(stderr, "[TAKE_ZONE] zone='%s' count=%d can_skip=%d is_all=%d n=%d nf=%d outcome=%d act=%d self_tgt=%d in_cost=%d f{ct='%s' grp='%s'(%d) cl=%d/%s(%d) excl=%d(%d) dist=%d any=%d}\n",
+            zone_name, count, can_skip, is_all, n, nf, outcome, g->activating_card,
+            cmf_is_self_target(e), rb_in_cost_payment(),
+            f.card_type, f.group, f.has_group, f.cost_limit, f.cost_op, f.has_cost_limit,
+            f.exclude_self_id, f.has_exclude_self, f.distinct, f.has_filter);
     int prompt_count = 0;
+    /* Rust pays a HAND cost by always opening a SelectCard (cost/handlers.rs
+       :1154-1172), even when every hand card must be discarded -- its twin
+       asserts the prompt at 2-of-2 (discard_two_niji_member_recovery_test.rs
+       :28-36). The shared take would classify that as Exact and discard
+       silently. */
+    extern int rb_in_cost_payment(void);
+    /* The inline activation wrapper runs a PLAIN move_cards cost as an
+       ordinary effect (only sequential_cost goes through rb_pay_cost --
+       engine.c:350-356), so the cost-depth flag misses this shape. The
+       wrapper's child[0] IS the cost, so pointer identity covers it. */
+    int in_activation_cost = (g->activation_act && g->activation_act->n_child >= 2 &&
+                              g->activation_act->child[0] == e);
+    int force_hand_cost_prompt = is_hand && (rb_in_cost_payment() || in_activation_cost);
     switch (outcome) {
     case 1:  /* Exact */
+        if (force_hand_cost_prompt && nf > 0) {
+            prompt_count = nf;
+            break;
+        }
         if (can_skip && !is_all && nf > 0) {
             /* mod.rs:77 — 「〜均可」 with EXACTLY `count` available: the choice
              * is still raised, offering exactly that many. */
@@ -1547,11 +1892,25 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
  * those values are consumed by engine.c itself for the arriving member's area
  * (engine.c:950), never by an ability's placement step.
  */
+int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *e,
+                                         int count, int is_all, int is_max,
+                                         int *out_ids, int max);
+
 int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
                                        int count, int *out_ids, int max) {
     if (!g || !out_ids) return 0;
-    g->baton_last_vacated_area[0] = -1;
-    g->baton_last_vacated_area[1] = -1;
+    /* move/mod.rs:625-650 -- a `same_area` destination CONSUMES the vacated
+       area, and the consuming placement can happen after this frame has
+       suspended on a selection prompt; clearing it here destroyed the value on
+       exactly that path (PL!HS-bp1-002-RM placed in the first free slot -- the
+       centre -- when the waitroom held two candidates and the player was
+       prompted, but correctly when there was one candidate and no prompt).
+       Every other destination keeps the staleness guard. */
+    int consumes_vacated_area = e && e->destination && !strcmp(e->destination, "same_area");
+    if (!consumes_vacated_area) {
+        g->baton_last_vacated_area[0] = -1;
+        g->baton_last_vacated_area[1] = -1;
+    }
     /* move/mod.rs:358-362 — Rust's `resolve_cards_from_source` opens with
      *
      *     let source_str = if source.is_empty() {
@@ -1579,6 +1938,31 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
     const char *source = (e->source && e->source[0]) ? e->source : "discard";
     const char *destination = e->destination ? e->destination : "discard";
 
+    /* move/selection.rs:269-283 gate_optional_source -- the MOVE EXECUTOR's own
+       「〜してもよい」 pay/skip gate for optional sources (energy/energy_deck/
+       deck). rb_move_ask_optional_move_gate is its C twin and had ZERO callers,
+       so an optional effect move from the energy zone executed unconditionally:
+       PL!S-bp7-023-L printed 「エネルギー1枚をエネルギーゾーンからエネルギー
+       デッキに置いてもよい」 and the player was never offered the choice, while
+       the gated alternative score fired either way. The accepted effect is
+       parked where the pay/skip answer looks for it (rb_entry_cost is NULL for
+       an effect-driven gate) so the handler pays it through the cost mover. */
+    if (e->is_optional &&
+        (!strcmp(source, "energy") || !strcmp(source, "energy_zone"))) {
+        extern int rb_move_ask_optional_move_gate(GameState *g, int actor, AbilityEffect *e,
+                                                  const char *source_zone_str,
+                                                  const char *desc_en, const char *desc_ja);
+        extern void rb_park_optional_cost(const AbilityEffect *cost);
+        AbilityEffect committed = *e;
+        committed.is_optional = 0;
+        if (rb_move_ask_optional_move_gate(g, actor, e, "energy",
+                "Move an energy card from the energy zone to the energy deck?",
+                "エネルギー置き場のエネルギーをエネルギーデッキに置きますか？")) {
+            rb_park_optional_cost(&committed);
+            return 0;
+        }
+    }
+
     if (!strcmp(source, "recently_moved")) {
         const char *ctype = cmf_card_type(e);
         const char *gn = cmf_extra(e, "group_names");
@@ -1594,15 +1978,30 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         return n;
     }
     if (!strcmp(source, "revealed_cards")) {
-        int n = 0;
-        for (int i = 0; i < g->n_revealed && n < max; i++) {
-            int cid = g->revealed_cards[i];
-            if (card_matches_filter(cid, e))
-                out_ids[n++] = cid;
-        }
-        return n;
+        /* move/source.rs:224-225 dispatches revealed_cards from
+           resolve_cards_from_source to resolve_from_revealed_cards (the
+           FILTERED resolver), not to resolve_source_revealed_cards. The C had
+           the filtered twin ported below but never called it; this inline arm
+           was a hand-rolled copy of the other Rust function, with no
+           card_type/group/cost/character filter at all. Measured on
+           parity_mill_deck bp2_021b: a revealed non-live filler was taken by a
+           「ライブカードを1枚まで」 move (the Rust test asserts the deck is
+           unchanged). */
+        int is_all = (count < 0) || cmf_extra_true(e, "all");
+        int is_max = cmf_extra_true(e, "max");
+        return rb_move_resolve_from_revealed_cards(g, actor, e, count < 0 ? 0 : count,
+                                                   is_all, is_max, out_ids, max);
     }
     if (!strcmp(source, "under_member")) {
+        /* source.rs:746 dispatches EVERY under_member source to
+           resolve_from_under_member, which owns the optional Skip prompt
+           (「〜してもよい」) and the printed count cap. This inline drain did
+           neither: PL!N-bp8-001-P ab#1 moved the energy unconditionally on a
+           decline and could take more than the printed 「1枚」. The dedicated
+           resolver is the C twin; keep the inline arm for non-energy
+           destinations it does not cover. */
+        if (!strcmp(destination, "energy_zone") || !strcmp(destination, "energy"))
+            return rb_move_resolve_from_under_member(g, actor, e, pl == 1, count, out_ids, max);
         int n = 0;
         int wanted = count < 0 ? RB_MAX_ZONE : count;
         const char *ctype = cmf_card_type(e);
@@ -1622,21 +2021,43 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         return n;
     }
     if (!strcmp(source, "selected_cards")) {
-        int n = 0;
-        for (int i = 0; i < g->n_selected_cards && n < max; i++)
-            out_ids[n++] = g->selected_cards[i];
+        /* source.rs:1543 resolve_from_selected_cards -- dedupe, classify
+           against `count`, Skip/Exact/Prompt. The old inline arm copied the
+           WHOLE relay without removing anything, so the move left every
+           selected card in place while placing copies (parity_sequential H
+           census +2). The dedicated resolver is the Rust twin (defined below). */
+        int is_all = (count < 0) || cmf_extra_true(e, "all");
+        int n = rb_move_resolve_from_selected_cards(g, actor, e,
+                                                   count < 0 ? 0 : count,
+                                                   is_all, out_ids, max);
         return n;
     }
     if (!strcmp(source, "those_cards")) {
-        int n = 0;
-        for (int i = 0; i < g->n_those_cards && n < max; i++)
-            out_ids[n++] = g->those_cards[i];
-        return n;
+        /* move/source.rs:227-250 / :532-693. "Those cards" means the batch that
+           triggered this each_time, FILTERED and COUNT-LIMITED -- when more
+           match than `count` the player chooses, and the prompt is restricted
+           to their positions. The old arm copied every those_cards entry
+           regardless of count, so ren ab#1's 「1枚手札に加える」 recovered all
+           three milled cards (measured: got 3 expected 1).
+           r < 0: no trigger snapshot was recorded -- Rust falls through to the
+           historic discard-pile resolution (source.rs:242-250). */
+        int r = rb_move_resolve_from_those_cards(g, actor, e, count, out_ids, max);
+        if (r >= 0) return r;
+        source = "discard";
     }
     if (!strcmp(source, "preceding_moved")) {
-        int n = 0;
-        for (int i = 0; i < g->n_recently_moved && n < max; i++)
-            out_ids[n++] = g->recently_moved[i];
+        /* source.rs:188-220 -- the candidates are selection.moved_cards (the
+           C fold: recently_moved) FILTERED by THIS effect's own CardFilter
+           (matching_ids_filtered). The filter is what separates "the card I
+           just sacrificed" from "the card I paid with": PL!HS-bp8-008-P
+           discards a hand card as its cost and then returns the 『Edel Note』
+           member it sacrificed; the unfiltered copy deployed the COST card
+           from the discard and left the sacrificed member to the first free
+           slot (measured: stage[0] held the fodder, the partner did not). */
+        RbCardFilter f;
+        rb_effect_filter_subset(e, &f);
+        int n = rb_matching_ids(&f, g->recently_moved, g->n_recently_moved,
+                                out_ids, max);
         return n;
     }
     if (!strcmp(source, "under_member")) {
@@ -1649,13 +2070,46 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         !strcmp(source, "deck_bottom") || !strcmp(source, "energy_deck") ||
         !strcmp(source, "energy") || !strcmp(source, "stage") ||
         !strcmp(source, "live_card_zone")) {
-        return rb_move_resolve_from_zone(g, actor, source, e, pl != actor, count, out_ids, max);
+        /* `use_p2` downstream means the ABSOLUTE seat (mc_player_mut is
+           `use_p2 ? &p[1] : &p[0]`, move.c:568), so pass the resolved seat.
+           It used to pass `pl != actor`, which is relative: for a p2-owned
+           ability (actor=1, target self, pl=1) it passed 0 and the deck take
+           read P1's deck -- measured on parity_reveal_extra's p2 live
+           success: [MCARD] actor=1 pl=1 took p1's template card 557 while
+           p2's own deck top stayed put. */
+        return rb_move_resolve_from_zone(g, actor, source, e, pl, count, out_ids, max);
     }
     /* standard zone */
-    int is_all = count < 0;
-    int can_skip = e->is_optional || (cmf_extra(e, "any_number") &&
-        (!strcmp(cmf_extra(e, "any_number"), "true") || !strcmp(cmf_extra(e, "any_number"), "1")));
-    if (count < 0) count = RB_MAX_ZONE;
+    /* Rust keeps 好きな枚数 as its OWN flag and never folds it into `count` or
+       `is_all`: move/mod.rs:508-514 reads `count` alone (absent -> 0) and :531
+       reads `is_all` from `all` alone (effect.rs:544/574). The C decodes an
+       absent count as -1, which conflated `all: true` with any_number, so an
+       any-number hand select took every candidate with no prompt (measured P). */
+    int any_number = e && cmf_extra_true(e, "any_number");
+    int is_max = e && cmf_extra_true(e, "max");
+    /* move/mod.rs:531 -- `is_all` is the effect's OWN `all` flag
+       (effect.all_any()). The C keeps its absent-count take-all encoding, but it
+       must not DROP an explicit all:true, because selection.rs:39-49 then takes
+       every matching card when there are at most `count` (PL!SP-bp7-028-L
+       「9枚選び」 with 5 in the waitroom took NOTHING: len 5 < count 9 hit the
+       not-all Skip arm). Same union as the selected_cards/those_cards arms. */
+    int is_all = (count < 0 && !any_number) || cmf_extra_true(e, "all");
+    /* source.rs:1203-1210 -- can_skip is zone-dependent: a DISCARD take is
+       skippable when 「N枚まで」 (is_max) or optional, a HAND take when optional
+       or any_number. The old flat `optional || any_number` made a 「4枚まで」
+       waitroom take non-skippable, so with exactly four candidates it took
+       them directly and never offered the (up to 4) selection the Rust twin
+       asserts (parity_wave1c A1/A6/A7). */
+    int can_skip;
+    if (!strcmp(source, "discard") || !strcmp(source, "waitroom"))
+        can_skip = is_max || (e && e->is_optional);
+    else if (!strcmp(source, "hand"))
+        can_skip = (e && e->is_optional) || any_number;
+    else if (!strcmp(source, "success") || !strcmp(source, "success_live_zone"))
+        can_skip = e && e->is_optional;
+    else
+        can_skip = 0;
+    if (count < 0) count = any_number ? 0 : RB_MAX_ZONE;
     return rb_move_take_cards_from_standard_zone(g, actor, source, e, count, is_all, can_skip, out_ids, max);
 }
 
@@ -1664,7 +2118,10 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
                                 AbilityEffect *e, int use_p2, int count,
                                 int *out_ids, int max) {
     if (!g || !out_ids) return 0;
-    int pl = use_p2 ? 1 : actor;
+    /* `use_p2` is the ABSOLUTE seat flag (see mc_player_mut, move.c:568): the
+       relative `use_p2 ? 1 : actor` read a p2-owned ability's self-target as
+       P1's zone when actor was 1. */
+    int pl = use_p2 ? 1 : 0;
     RbPlayer *P = &g->p[pl];
     const char *ctype = cmf_card_type(e);
     const char *gn = cmf_extra(e, "group_names");
@@ -1674,8 +2131,18 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
         return rb_move_resolve_from_deck(g, actor, e, use_p2, count, ctype, gn, out_ids, max);
     if (!strcmp(effective_source, "deck_bottom"))
         return rb_move_resolve_from_deck_bottom(g, actor, e, use_p2, count, ctype, gn, out_ids, max);
-    if (!strcmp(effective_source, "energy_deck"))
+    if (!strcmp(effective_source, "energy_deck")) {
+        /* source.rs:891-905 resolve_from_energy_deck -- the shared optional
+           gate runs for every destination except under_member (that shape owns
+           its own conditional_optional machinery). Without it an optional
+           energy-deck placement executed immediately: HOT PASSION!! placed the
+           energy and drew the opponent a card with no prompt, so decline could
+           not stop either (parity_cost_and_effect G1/G2). */
+        if (strcmp(dst, "under_member") != 0 &&
+            rb_move_gate_optional_source(g, actor, e, "energy_deck", count))
+            return 0;
         return rb_move_resolve_from_energy_deck(g, pl, count, out_ids, max);
+    }
     if (!strcmp(effective_source, "stage"))
         return rb_move_resolve_from_stage(g, actor, e, use_p2, count, out_ids, max);
     if (!strcmp(effective_source, "energy")) {
@@ -1708,6 +2175,15 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
             if (gn && !rb_card_matches_group_str(g->revealed_cards[i], gn)) continue;
             out_ids[n++] = g->revealed_cards[i];
         }
+        /* The take REMOVES the collected ids from the pool: in Rust the
+           revealed cards ARE the collection being moved from, so a later
+           condition over revealed_cards can no longer see them. The C used to
+           leave them in place and clear the pool later (at live end), so a
+           live-success score effect that ran after a move still counted a
+           card the move had taken (parity_score_per_card2 Q253 case 2:
+           Kanan moved the only revealed live, GALAXY still scored +1).
+           Removal is one occurrence per collected id, matching the Vec take. */
+        for (int i = 0; i < n; i++) rb_revealed_remove(g, out_ids[i]);
         return n;
     }
     if (!strcmp(effective_source, "under_member"))
@@ -1734,7 +2210,8 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
     memset(&filter, 0, sizeof(filter));
     const char *cl = cmf_extra(e, "cost_limit");
     if (cl) { filter.has_cost_limit = 1; filter.cost_limit = atoi(cl); }
-    const char *clo = cmf_extra(e, "cost_operator");
+    const char *clo = cmf_extra(e, "cost_limit_operator");
+    if (!clo) clo = cmf_extra(e, "cost_operator");
     if (clo) strncpy(filter.cost_op, clo, sizeof(filter.cost_op) - 1);
     const char *ct = cmf_extra(e, "cost_total");
     if (ct) { filter.has_cost_total = 1; filter.cost_total = atoi(ct); }
@@ -1742,32 +2219,95 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
     if (cto) strncpy(filter.cost_total_op, cto, sizeof(filter.cost_total_op) - 1);
     const char *gn = cmf_extra(e, "group_names");
     if (gn) { filter.has_group = 1; strncpy(filter.group, gn, sizeof(filter.group) - 1); }
+    /* filter_subset() carries these too (util.rs matching terms): without
+       them a select over revealed cards offered every card, so an ability
+       whose ONLY revealed cards are non-matching still opened a prompt --
+       e.g. KIBIRIVER 「中須かすみを…」 with four filler cards revealed
+       (parity_per_card e_kibiriver_no_kasumi_in_revealed). Rust filters the
+       candidate list first and no-ops when nothing matches. */
+    const char *chs = cmf_extra(e, "characters");
+    if (chs) { strncpy(filter.characters, chs, sizeof(filter.characters) - 1); filter.has_characters = 1; }
+    const char *echs = cmf_extra(e, "exclude_characters");
+    if (echs) { strncpy(filter.exclude_characters, echs, sizeof(filter.exclude_characters) - 1); filter.has_exclude_characters = 1; }
+    const char *egn = cmf_extra(e, "exclude_group_names");
+    if (egn) strncpy(filter.exclude_group_names, egn, sizeof(filter.exclude_group_names) - 1);
     const char *ctp = cmf_card_type(e);
     if (ctp) strncpy(filter.card_type, ctp, sizeof(filter.card_type) - 1);
+    /* source.rs:437-482 -- Rust applies the move's `card_property` as its OWN
+       predicate after the CardFilter (`filter.matches`), with `negation` inverting
+       it. This used to be copied into `filter.ability_filter`, a DIFFERENT field
+       (an ability NAME filter): the property was never checked, so every
+       revealed card passed (Q251: a [Score] live and a member WITH a blade
+       heart were both offered for 「ブレードハートを持たない…」). */
     const char *cp = cmf_extra(e, "card_property");
-    if (cp) strncpy(filter.ability_filter, cp, sizeof(filter.ability_filter) - 1);
+    if (cp) strncpy(filter.card_property, cp, sizeof(filter.card_property) - 1);
     const char *neg = cmf_extra(e, "negation");
     filter.negation = neg && !strcmp(neg, "true");
 
-    int matching[RB_MAX_ZONE];
-    int nm = 0;
-    for (int i = 0; i < g->n_revealed && nm < max; i++) {
-        int cid = g->revealed_cards[i];
-        if (!rb_matching_ids(&filter, &cid, 1, &matching[nm], max - nm)) continue;
-        nm++;
+    int matched_idx[RB_MAX_ZONE];
+    int nm = rb_matching_indices_filter(&filter, g->revealed_cards, g->n_revealed,
+                                       matched_idx, RB_MAX_ZONE);
+    /* source.rs:426-428 -- cost_limit_min / cost_limit_max are the range
+       spelling (「コスト4以上9以下」) and RbCardFilter does not carry them.
+       Without this a cost-10 member matched a 4..9 filter and was recovered
+       (parity_look_per_card i_suisui_c10: the revealed pool was emptied). */
+    {
+        const char *clmin = cmf_extra(e, "cost_limit_min");
+        const char *clmax = cmf_extra(e, "cost_limit_max");
+        if (clmin || clmax) {
+            int lo = clmin ? atoi(clmin) : -1;
+            int hi = clmax ? atoi(clmax) : -1;
+            int keep[RB_MAX_ZONE]; int nk = 0;
+            for (int i = 0; i < nm; i++) {
+                Card c;
+                if (!rb_decode_card_by_index((uint32_t)g->revealed_cards[matched_idx[i]], &c)) continue;
+                int cost = (int)c.cost;
+                rb_free_card(&c);
+                if (lo >= 0 && cost < lo) continue;
+                if (hi >= 0 && cost > hi) continue;
+                keep[nk++] = matched_idx[i];
+            }
+            for (int i = 0; i < nk; i++) matched_idx[i] = keep[i];
+            nm = nk;
+        }
     }
+    if (getenv("RB_MOVE_DEBUG")) {
+        fprintf(stderr, "[REV_FILTER] n=%d nm=%d ct='%s' grp='%s' prop='%s' neg=%d cl=%d ct_total=%d\n",
+                g->n_revealed, nm, filter.card_type, filter.group, filter.card_property,
+                filter.negation, filter.has_cost_limit, filter.has_cost_total);
+        for (int i = 0; i < g->n_revealed; i++) {
+            int one[1], got = rb_matching_indices_filter(&filter, &g->revealed_cards[i], 1, one, 1);
+            Card c; const char *no = "?";
+            if (rb_decode_card_by_index((uint32_t)g->revealed_cards[i], &c)) {
+                no = rb_card_string(c.card_no_idx); rb_free_card(&c);
+            }
+            fprintf(stderr, "[REV_CARD] i=%d cid=%d no=%s match=%d\n", i, g->revealed_cards[i], no, got);
+        }
+    }
+    if (nm > max) nm = max;
     if (nm == 0) return 0;
     if (take_count < nm || can_skip) {
         rb_move_prompt_card_selection(g, actor, "revealed_cards", take_count, can_skip, e);
+        /* source.rs:489-497 -- Rust hands the prompt `Some(matching)`, the
+           filtered candidate INDICES, so a display pick maps back to a pool
+           position. Without it the answer is read as a raw revealed index and
+           can land on an ineligible card (or out of range). */
+        if (g->queue.pending.n_filtered_indices == 0) {
+            g->queue.pending.n_filtered_indices = nm;
+            for (int i = 0; i < nm; i++) g->queue.pending.filtered_indices[i] = matched_idx[i];
+        }
         return 0;
     }
     int actual_take = take_count < nm ? take_count : nm;
     int taken[RB_MAX_ZONE];
     int nt = 0;
-    for (int i = actual_take - 1; i >= 0; i--) {
-        int cid = g->revealed_cards[i];
-        for (int j = i; j < g->n_revealed - 1; j++) g->revealed_cards[j] = g->revealed_cards[j + 1];
-        g->n_revealed--;
+    /* source.rs:500-508 -- `matching[..actual_take]` in REVERSE index order, so
+       each removal keeps the earlier indices valid. It used to take
+       revealed_cards[0..actual_take] regardless of what matched. */
+    for (int k = actual_take - 1; k >= 0; k--) {
+        int pos = matched_idx[k];
+        int cid = rb_revealed_remove_at(g, pos);
+        if (cid < 0) continue;
         taken[nt++] = cid;
     }
     /* move/mod.rs:614-633 -- the three post-drain steps. All three were missing,
@@ -1787,74 +2327,158 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
      *      after check_live_success drained the resolution zone (Rule 8.4.7), so
      *      the same duplication exists there. Same player1-else-player2 shape.
      * RbPlayer's `deck` is main_deck and `discard` is the waitroom
-     * (rabuka.h:795-806); Vec::remove(pos) is a shift-down plus a decrement. */
+     * (rabuka.h:795-806); Vec::remove(pos) is a shift-down plus a decrement.
+     * NOTE: do NOT widen step 1 to remove hand copies of PEEKED (non-cost)
+     * revealed cards -- parity_reveal_provenance pins Rust's exact gate here
+     * (modifiers.rs:2146-2147): a peeked card's hand copy survives. */
     rb_remove_from_source_hands(g, taken, nt);
-    for (int pl = 0; pl < 2; pl++) {
-        RbBag *d = &g->p[pl].deck;
-        /* One seat only: Rust's `if let Some(pos) = player1 { .. } else if let
-         * Some(pos) = player2 { .. }`. A `done` flag is needed rather than a
-         * bare `break`, which would only leave the per-id loop. */
-        int done = 0;
-        for (int i = 0; i < nt && !done; i++) {
-            int hit = -1;
-            for (int j = 0; j < d->n; j++) if (d->cards[j] == taken[i]) { hit = j; break; }
-            if (hit < 0) continue;
-            for (int j = hit; j + 1 < d->n; j++) d->cards[j] = d->cards[j + 1];
-            d->n--;
-            done = 1;
+    /* move/mod.rs:510-528 (source.rs:513-528), mirrored exactly: ONE removal
+     * per taken id, p1 first for EVERY id. */
+    for (int i = 0; i < nt; i++) {
+        int id = taken[i];
+        int pos = -1;
+        for (int j = 0; j < g->p[0].deck.n; j++)
+            if (g->p[0].deck.cards[j] == id) { pos = j; break; }
+        if (pos >= 0) {
+            for (int j = pos; j + 1 < g->p[0].deck.n; j++)
+                g->p[0].deck.cards[j] = g->p[0].deck.cards[j + 1];
+            g->p[0].deck.n--;
+            continue;
+        }
+        for (int j = 0; j < g->p[1].deck.n; j++)
+            if (g->p[1].deck.cards[j] == id) { pos = j; break; }
+        if (pos >= 0) {
+            for (int j = pos; j + 1 < g->p[1].deck.n; j++)
+                g->p[1].deck.cards[j] = g->p[1].deck.cards[j + 1];
+            g->p[1].deck.n--;
         }
     }
-    for (int pl = 0; pl < 2; pl++) {
-        RbBag *w = &g->p[pl].discard;
-        int done = 0;
-        for (int i = 0; i < nt && !done; i++) {
-            int hit = -1;
-            for (int j = 0; j < w->n; j++) if (w->cards[j] == taken[i]) { hit = j; break; }
-            if (hit < 0) continue;
-            for (int j = hit; j + 1 < w->n; j++) w->cards[j] = w->cards[j + 1];
-            w->n--;
-            done = 1;
+    /* Same shape for the waitroom sweep (source.rs:520-528). */
+    for (int i = 0; i < nt; i++) {
+        int id = taken[i];
+        int pos = -1;
+        for (int j = 0; j < g->p[0].discard.n; j++)
+            if (g->p[0].discard.cards[j] == id) { pos = j; break; }
+        if (pos >= 0) {
+            for (int j = pos; j + 1 < g->p[0].discard.n; j++)
+                g->p[0].discard.cards[j] = g->p[0].discard.cards[j + 1];
+            g->p[0].discard.n--;
+            continue;
+        }
+        for (int j = 0; j < g->p[1].discard.n; j++)
+            if (g->p[1].discard.cards[j] == id) { pos = j; break; }
+        if (pos >= 0) {
+            for (int j = pos; j + 1 < g->p[1].discard.n; j++)
+                g->p[1].discard.cards[j] = g->p[1].discard.cards[j + 1];
+            g->p[1].discard.n--;
+        }
+    }
+    /* A LookAndSelect `reveal=true` pick (look.c:1128) left its id in
+     * revealed_cards while the card itself sits physically in hand, so the
+     * three sweeps above (cost-reveal hand / deck / waitroom) did not touch
+     * its hand copy. When a later source="revealed_cards" move takes that id,
+     * drop the hand copy here or it duplicates into the destination
+     * (soak seed 1353449473 decks=1/1 first=0 step=222, card 3088 in p2.hand
+     * and p2.discard[8], and first=0 decks=2/1 step=333 card 3108). Scoped to
+     * look-reveal provenance so parity_reveal_provenance's plain PEEK case
+     * (hand copy deliberately survives) is untouched. */
+    for (int i = 0; i < nt; i++) {
+        int id = taken[i];
+        if (!rb_look_consume_reveal_taken(id)) continue;
+        for (int pl = 0; pl < 2; pl++) {
+            RbBag *h = &g->p[pl].hand;
+            int pos = -1;
+            for (int j = 0; j < h->n; j++)
+                if (h->cards[j] == id) { pos = j; break; }
+            if (pos >= 0) {
+                rb_hand_remove_card(&g->p[pl], pos);
+                break;
+            }
         }
     }
     for (int i = 0; i < nt && i < max; i++) out_ids[i] = taken[i];
     return nt;
 }
 
-/* ── resolve_from_those_cards ── */
+/* ── resolve_from_those_cards ──
+   move/source.rs:532-693. Returns -1 when there is NO trigger snapshot (the
+   caller then falls through to the legacy discard-pile resolution, :242-250),
+   otherwise the number of ids taken (0 when a choice was opened). */
 int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
                                       int count, int *out_ids, int max) {
-    if (!g || !out_ids) return 0;
-    int n_trigger = g->n_those_cards;
-    if (n_trigger == 0) n_trigger = g->n_recently_moved;
-    if (n_trigger == 0) return 0;
+    if (!g || !out_ids) return -1;
+    /* Rust: entry.trigger_moved_cards (the authoritative batch captured at
+       enqueue) .or(selection.moved_cards) (what this ability moved so far). */
+    int n_snap = 0;
+    const int *snap = rb_entry_trigger_moved_cards(g, &n_snap);
+    const int *pool = NULL;
+    int n_trigger = 0;
+    if (snap && n_snap > 0) { pool = snap; n_trigger = n_snap; }
+    else if (g->n_those_cards > 0) { pool = g->those_cards; n_trigger = g->n_those_cards; }
+    fprintf(stderr, "[THOSE_SRC] snap_n=%d those_n=%d first=%d cur=%d n_entries=%d\n",
+            n_snap, g->n_those_cards, pool ? pool[0] : -1, g->queue.cur, g->queue.n_entries);
+    if (!pool) return -1;
 
     const char *ctype = cmf_card_type(e);
     const char *gn = cmf_extra(e, "group_names");
     const char *dst = e->destination ? e->destination : "";
+    int optional = e->is_optional;
 
     int all_matching[RB_MAX_ZONE];
     int nm = 0;
-    for (int i = 0; i < n_trigger && nm < max; i++) {
-        int cid = g->those_cards[i];
+    for (int i = 0; i < n_trigger && nm < RB_MAX_ZONE; i++) {
+        int cid = pool[i];
         if (ctype && !rb_card_matches_type(cid, ctype)) continue;
         if (gn && !rb_card_matches_group_str(cid, gn)) continue;
         all_matching[nm++] = cid;
     }
     if (nm == 0) {
+        /* move/mod.rs:719-733 clears the Q118 flag only while it is ARMED
+           (`is_some()`): an entry that was never armed must stay 0 (None), or
+           an unrelated draw would be suppressed by a move with no candidates.
+           Armed-and-incomplete records 2 (Some(false)); see draw.c. */
         int cur = g->queue.cur;
-        if (cur >= 0 && cur < RB_QUEUE_DEPTH) g->queue.entries[cur].optional_moves_all_moved = 0;
+        if (cur >= 0 && cur < RB_QUEUE_DEPTH &&
+            g->queue.entries[cur].optional_moves_all_moved >= 1)
+            g->queue.entries[cur].optional_moves_all_moved = 2;
         return 0;
     }
-    if (nm <= count && strcmp(dst, "deck_top_or_bottom") != 0) {
+    /* Few enough match: take them directly, unless this is a plain-destination
+       OPTIONAL move (「〜してもよい」 must stay declinable) or the Q252
+       deck_top_or_bottom pick. */
+    if (nm <= count && (!strcmp(dst, "deck_top_or_bottom") || !optional)) {
         int found = nm < count ? nm : count;
         for (int i = 0; i < found && i < max; i++) out_ids[i] = all_matching[i];
         return found;
     }
-    if (!strcmp(dst, "deck_top_or_bottom")) {
-        rb_move_prompt_card_selection(g, actor, "discard", 1, 0, e);
-        return 0;
+    /* More matching than count: the player chooses. Rust restricts the prompt
+       to the trigger cards' positions in the waitroom (matching_waitroom_
+       indices), so a pre-existing matching card in the waitroom is never
+       offered (Q221). */
+    RbPlayer *P = &g->p[actor];
+    int filtered[RB_MAX_ZONE], nf = 0;
+    for (int i = 0; i < P->discard.n && nf < RB_MAX_ZONE; i++)
+        for (int k = 0; k < nm; k++)
+            if (P->discard.cards[i] == all_matching[k]) { filtered[nf++] = i; break; }
+    int ask = !strcmp(dst, "deck_top_or_bottom") ? 1 : count;
+    rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "discard", ctype, ask,
+                   !strcmp(dst, "deck_top_or_bottom") ? 0 : optional, NULL);
+    rb_queue_pause_for_choice(g, &g->queue.pending);
+    {
+        char desc[128];
+        if (ctype && gn) snprintf(desc, sizeof desc, "Select %d %s card(s)", ask, gn);
+        else             snprintf(desc, sizeof desc, "Select %d card(s)", ask);
+        rb_choice_set_description(&g->queue.pending, desc);
+        if (gn) {
+            strncpy(g->queue.pending.filter_group, gn,
+                    sizeof(g->queue.pending.filter_group) - 1);
+        }
+        g->queue.pending.n_filtered_indices = nf;
+        for (int i = 0; i < nf; i++)
+            g->queue.pending.filtered_indices[i] = filtered[i];
+        rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
+        rb_move_prompt_carry_resume_context(g, actor, "discard", e);
     }
-    rb_move_prompt_card_selection(g, actor, "discard", count, e->is_optional, e);
     return 0;
 }
 
@@ -1862,15 +2486,50 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
 int rb_move_resolve_from_selected_cards(GameState *g, int actor, AbilityEffect *e,
                                          int count, int is_all, int *out_ids, int max) {
     if (!g || !out_ids) return 0;
+    /* source.rs:1543-1600 -- the first thing Rust does is DEDUPE
+       selection.cards (keep the first occurrence, log SEL_DUP). */
+    {
+        int uniq[RB_MAX_RECENTLY_MOVED]; int nu = 0;
+        for (int i = 0; i < g->n_selected_cards && nu < RB_MAX_RECENTLY_MOVED; i++) {
+            int dup = 0;
+            for (int k = 0; k < nu; k++) if (uniq[k] == g->selected_cards[i]) { dup = 1; break; }
+            if (!dup) uniq[nu++] = g->selected_cards[i];
+        }
+        for (int i = 0; i < nu; i++) g->selected_cards[i] = uniq[i];
+        g->n_selected_cards = nu;
+    }
     int n = g->n_selected_cards;
     if (n == 0) return 0;
+    /* util/selection.rs:33-63 classify_selection(count, Silent):
+         idxs.len() < count -> Skip (take NOTHING)
+         idxs.len() > count -> Prompt (the player chooses)
+         equal              -> Exact
+       The Prompt arm still has no C prompt plumbing; taking `count` from the
+       front is what it does today, so it is reported loudly instead of being
+       silently claimed as faithful. */
+    if (!is_all && n < count) return 0;
+    if (!is_all && n > count)
+        fprintf(stderr, "[SEL_OVER] selected=%d count=%d -- Rust raises a SelectCard here; taking the first %d\n",
+                n, count, count);
     int take = is_all ? n : (count < n ? count : n);
-    for (int i = 0; i < take && i < max; i++) out_ids[i] = g->selected_cards[i];
-    for (int i = 0; i < take; i++) {
+    /* transport.rs:117-165 atomic_take_for_transfer: take from `actor`'s own
+       movable zones; if the card was NOT there and still physically exists in
+       SOME zone (either seat), REFUSE the placement — placing it would copy it
+       (measured: seed 1353449473 decks=0/1 first=1, p1's 3018 change_state
+       selected p2's stage member 3100 into selected_cards and the follow-up
+       selected_cards->hand move put it in p1.hand while it stayed on p2's
+       stage). A card in NO zone (transient look-at buffer) is allowed, as in
+       Rust (locate_card returns None). */
+    int kept = 0;
+    for (int i = 0; i < take && i < max; i++) {
+        int cid = g->selected_cards[i];
         int last_vacated = -1;
-        remove_card_from_any_zone(&g->p[actor], &last_vacated, out_ids[i]);
+        remove_card_from_any_zone(&g->p[actor], &last_vacated, cid);
         if (last_vacated >= 0)
             g->baton_last_vacated_area[actor] = last_vacated;
+        if (last_vacated < 0 && rb_card_in_any_physical_zone(g, cid))
+            continue;   /* still in a zone -> refuse (conservation) */
+        out_ids[kept++] = cid;
         /* move/mod.rs:1535-1536 -- the card left a zone, so its REVEAL
          * provenance must leave too:
          *     gs.remove_revealed_card(card_id);
@@ -1883,10 +2542,11 @@ int rb_move_resolve_from_selected_cards(GameState *g, int actor, AbilityEffect *
          * longer in the zone it was taken from -- and rb_remove_from_source_hands
          * (E6) would then clear a hand slot for a card that is already gone.
          * E5's twin was previously absent from this tree entirely. */
-        rb_remove_revealed_card(g, out_ids[i]);
-        rb_remove_revealed_cost_card(g, out_ids[i]);
+        rb_remove_revealed_card(g, out_ids[kept - 1]);
+        rb_remove_revealed_cost_card(g, out_ids[kept - 1]);
+        rb_purge_revealed_snapshot(g, out_ids[kept - 1]);
     }
-    return take;
+    return kept;
 }
 
 /* ── resolve_source_revealed_cards ── */
@@ -1941,7 +2601,8 @@ int rb_move_resolve_source_revealed_cards(GameState *g, int actor, AbilityEffect
     memset(&filter, 0, sizeof(filter));
     const char *cl = cmf_extra(e, "cost_limit");
     if (cl) { filter.has_cost_limit = 1; filter.cost_limit = atoi(cl); }
-    const char *clo = cmf_extra(e, "cost_operator");
+    const char *clo = cmf_extra(e, "cost_limit_operator");
+    if (!clo) clo = cmf_extra(e, "cost_operator");
     if (clo) strncpy(filter.cost_op, clo, sizeof(filter.cost_op) - 1);
     const char *ct = cmf_extra(e, "cost_total");
     if (ct) { filter.has_cost_total = 1; filter.cost_total = atoi(ct); }
@@ -1976,20 +2637,13 @@ int rb_move_resolve_source_revealed_cards(GameState *g, int actor, AbilityEffect
             for (int j = 0; j < *n_cheer_p; j++)
                 if (cheer_buf[j] != cid) cheer_buf[w++] = cheer_buf[j];
             *n_cheer_p = w;
-            for (int j = 0; j < g->n_revealed; j++)
-                if (g->revealed_cards[j] == cid) {
-                    for (int k = j; k < g->n_revealed - 1; k++)
-                        g->revealed_cards[k] = g->revealed_cards[k + 1];
-                    g->n_revealed--;
-                    break;
-                }
+            rb_revealed_remove(g, cid);
             taken[nt++] = cid;
         }
     } else {
         for (int i = actual_take - 1; i >= 0; i--) {
-            int cid = g->revealed_cards[i];
-            for (int j = i; j < g->n_revealed - 1; j++) g->revealed_cards[j] = g->revealed_cards[j + 1];
-            g->n_revealed--;
+            int cid = rb_revealed_remove_at(g, i);
+            if (cid < 0) continue;
             taken[nt++] = cid;
         }
     }
@@ -2029,6 +2683,11 @@ int rb_move_place_card_with_stage_choice(
             for (int i = 0; i < n_empty; i++) avail[i] = empty_slots[i];
             n_avail = n_empty;
         }
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[STAGE_CHOICE] pl=%d card=%d host=%d allow_occ=%d n_empty=%d "
+                            "n_avail=%d vacated=%d is_max=%d count=%d\n",
+                    pl, card_id, host_cid, allow_occupied_stage, n_empty, n_avail, vacated_area,
+                    is_max, count);
         if (n_avail == 0) return -1;
         if (n_avail > 1) {
             if (vacated_area >= 0 && vacated_area < RB_STAGE_SIZE && P->stage[vacated_area] == RB_EMPTY_SLOT) {
@@ -2080,6 +2739,11 @@ int rb_move_place_card_with_stage_choice(
                         sizeof(g->queue.pending.target_player_id) - 1);
             rb_choice_set_description(&g->queue.pending, desc);
             rb_choice_set_route(&g->queue.pending, RB_ROUTE_NONE);
+            /* The target was copied onto the choice AFTER rb_emit_choice paused,
+               so re-run the seat stamping: Rust decides SelectPosition routing
+               from the MoveCardsPosition execution context (abilities/mod.rs:
+               350-358), and the C reads it back from target_player_id. */
+            rb_queue_restamp_choice_seat(g);
             g->queue.resume_mode = 1;
             g->queue.resume_actor = actor;
             g->queue.resume_host = card_id;
@@ -2115,11 +2779,25 @@ int rb_move_place_card_with_stage_choice(
     rb_queue_pause_for_choice(g, &g->queue.pending);
             rb_choice_set_description(&g->queue.pending, desc);
             rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
-            g->queue.resume_mode = 1;
+            /* NOT resume_mode = 1. That is the POSITION-answer slot (the
+               SelectPosition prompt above): the resume dispatcher's mode==1
+               arm reads the answer as a position name, so a SelectCard host
+               pick sent there never reached rb_resolver_handle_select_card's
+               stage+under_member arm. The generic arm (mode 0) routes by
+               choice kind, which is what Rust's match on the Choice does. */
+            g->queue.resume_mode = 0;
             g->queue.resume_actor = actor;
             g->queue.resume_host = card_id;
+            /* The answer arm (choice.c:2391-2405) identifies this prompt by
+               "under_member" in pending.target and resolves the seat from
+               target_player_id. Parking only the seat in `target` made that arm
+               unreachable, so the picked host was discarded and the waitroom
+               card was never placed (parity_blade_under B8/B9). */
+            strncpy(g->queue.pending.target, "under_member",
+                    sizeof(g->queue.pending.target) - 1);
             if (player_target && *player_target)
-                strncpy(g->queue.pending.target, player_target, sizeof(g->queue.pending.target) - 1);
+                strncpy(g->queue.pending.target_player_id, player_target,
+                        sizeof(g->queue.pending.target_player_id) - 1);
             /* The same field the SelectPosition prompt above uses, and for the
              * same reason (choice.c:4523, `choice_effect_state_change`, reads
              * ONLY resume_move_state). resume_draw_dest is the DRAW destination
@@ -2136,15 +2814,26 @@ int rb_move_place_card_with_stage_choice(
             return 1;
         }
         pos_to_use = -1;
-        if (host_cid >= 0) {
-            for (int i = 0; i < RB_STAGE_SIZE; i++)
-                if (P->stage[i] == host_cid) { pos_to_use = i; break; }
+        /* placement.rs:222-233 -- the host is
+           `session.activating_card_id.or(activating_card)`, then the recently
+           moved cards. The C callers mostly pass host_cid = -1 and the session
+           value is not plumbed, so read the same identity from the two carriers
+           this tree has (the published activating card, then the parked resume
+           host) before falling to the moved set. The old first-non-empty-stage
+           fallback is NOT Rust's and put a debut's under-cards under whichever
+           member sat at the LEFT (parity_wave1c A7). */
+        {
+            int hosts[3];
+            hosts[0] = host_cid;
+            hosts[1] = g->activating_card;
+            hosts[2] = g->queue.resume_host;
+            for (int t = 0; t < 3 && pos_to_use < 0; t++) {
+                if (hosts[t] < 0) continue;
+                for (int i = 0; i < RB_STAGE_SIZE; i++)
+                    if (P->stage[i] == hosts[t]) { pos_to_use = i; break; }
+            }
         }
         if (pos_to_use < 0 && vacated_area >= 0) pos_to_use = vacated_area;
-        if (pos_to_use < 0 && vacated_area < 0) {
-            for (int i = 0; i < RB_STAGE_SIZE; i++)
-                if (P->stage[i] != RB_EMPTY_SLOT) { pos_to_use = i; break; }
-        }
         if (pos_to_use < 0) {
             for (int i = g->n_recently_moved - 1; i >= 0; i--) {
                 for (int j = 0; j < RB_STAGE_SIZE; j++)
@@ -2168,8 +2857,12 @@ int rb_move_place_card_with_stage_choice(
     } else if (!strcmp(destination, "deck_bottom")) {
         if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = card_id;
     } else if (!strcmp(destination, "under_member")) {
-        if (pos_to_use >= 0 && pos_to_use < RB_STAGE_SIZE)
-            rb_stage_place_under_card(P, pos_to_use, card_id);
+        /* util.rs:2341-2358 place_card_in_zone(UnderMember, pos):
+           pos_to_use if Some, else center -> left -> right -> waitroom. The
+           C skipped the fallback when no area was resolved, and the removed
+           first-non-empty shortcut was the only thing that used to supply one
+           (move_cards test_under_member_single_host). */
+        rb_move_place_card_under_member(g, pl, card_id, pos_to_use);
     } else {
         rb_place_card_in_zone(g, pl, card_id, destination, pos_to_use);
     }
@@ -2183,6 +2876,7 @@ int rb_move_execute_stage_placement_choices(GameState *g, int actor,
                                              const char *dest,
                                              int vacated_area,
                                              const char *target,
+                                             int allow_occupied_stage,
                                              int *out_ids, int max) {
     if (!g || !card_ids || n_ids <= 0 || !out_ids) return 0;
     int nm = 0;
@@ -2194,12 +2888,19 @@ int rb_move_execute_stage_placement_choices(GameState *g, int actor,
         int placed = rb_move_place_card_with_stage_choice(g, actor, -1, target,
                                                            card_id, dest, vacated_area,
                                                            0, 1, NULL, -1, src_zone,
-                                                           0, 0);
+                                                           allow_occupied_stage, 0);
         if (placed == 1) {
             out_ids[nm++] = card_id;
         } else if (placed == 0) {
             out_ids[nm++] = card_id;
-            rb_move_fire_debut_side_effects(g, actor, card_id, target ? target : "self", NULL);
+            /* The SOURCE is the move's own origin (move/mod.rs:974-975:
+               `self.in_flight.spawn_context.source`), not "". Passing NULL
+               recorded no appearance source at all, so PL!HS-PR-038-PR's
+               「手札以外から登場したとき」 could never match a deploy out of
+               the waitroom even though the card really arrived from there. */
+            rb_move_fire_debut_side_effects(g, actor, card_id,
+                                            target ? target : "self",
+                                            src_zone);
         }
     }
     return nm;
@@ -2229,18 +2930,41 @@ void rb_move_prompt_deck_top_or_bottom(GameState *g, int actor, int card_id,
                                         const char *target, const char *source_zone,
                                         int allow_skip) {
     if (!g) return;
+    /* Rust raises this as `Choice::SelectTarget { target:
+       "position|destination", options: [deck_top, deck_bottom] }`
+       (move/position.rs:428-528 prompt_deck_order), NOT with a
+       "deck_top_or_bottom" label. The label was also the C's routing key; the
+       key is now the choice's is_deck_placement flag, so `target` can carry
+       Rust's string (parity_jidou_watch riko_q252 asserts it). */
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, 1, allow_skip,
-                   "deck_top_or_bottom");
+                   "position|destination");
+    g->queue.pending.is_deck_placement = 1;
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_TARGET);
-    if (g->queue.cur < RB_QUEUE_DEPTH) {
-        g->queue.entries[g->queue.cur].card_id = card_id;
-    }
+    /* Do NOT overwrite the queue entry's card_id with the card being placed:
+       the entry is the ABILITY (its card + index are the use-limit key,
+       position.rs:412-421 / choice.rs:3479), while the taken card belongs to
+       ExecutionContext::MoveCardsPosition (placement.rs:409-414) and is
+       already carried by resume_host below. The overwrite made the answer
+       tail record 「ターン1回」 under the MOVED card, so the ability stayed
+       re-activatable (measured F3: [USE_REC] cid=<moved live> idx=0). */
     g->queue.resume_mode = 1;
     g->queue.resume_actor = actor;
+    /* The deck this placement edits belongs to the effect's TARGET seat
+       ("opponent" for PL!S-pb2-006-PP's 「相手は手札を2枚…」), not to the
+       ability's owner. mode==1 reads resume_actor as that seat
+       (choice.c:6958). */
+    {
+        int seat = rb_resolve_target_player(g, target && *target ? target : "self");
+        if (seat >= 0 && seat <= 1) g->queue.resume_actor = seat;
+    }
     g->queue.resume_host = card_id;
+    /* The routing key is the is_deck_placement flag set above (read by the
+       mode==1 answer arm); `target` carries Rust's own label. The seat goes to
+       target_player_id, where every other prompt keeps it. */
     if (target && *target)
-        strncpy(g->queue.pending.target, target, sizeof(g->queue.pending.target) - 1);
+        strncpy(g->queue.pending.target_player_id, target,
+                sizeof(g->queue.pending.target_player_id) - 1);
     if (source_zone && *source_zone)
         strncpy(g->queue.resume_draw_source, source_zone, sizeof(g->queue.resume_draw_source) - 1);
 }
@@ -2287,6 +3011,8 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
                 int pl = actor;
                 if (target && *target) { int t = rb_resolve_target_player(g, target); if (t >= 0) pl = t; }
                 int sum = (int)g->p[pl].energy_active + n_moved;
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[ACT_MUT] move_finalize_active %d->%d\n", g->p[pl].energy_active, sum);
                 g->p[pl].energy_active = sum > 32767 ? 32767 : sum;
             }
         }
@@ -2305,9 +3031,27 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
     }
     rb_recalc_constants(g);
     if (move_zone_is(destination, "stage")) {
-        for (int i = 0; i < n_moved; i++)
-            rb_move_fire_debut_side_effects(g, actor, moved_cards[i],
-                                            target ? target : "self", NULL);
+        /* Only a card that ACTUALLY reached a stage slot debuts. A full stage
+           parks the card in the waitroom (util.rs:2363-2367), and Rust's
+           finalize arm fires the debut per PLACED card (mod.rs:2566-2571,
+           Zone::Stage only). Measured: parity_deploy_recover
+           a_yoshiko_full_stage_graceful counted 3 debuts for 1 real placement. */
+        int pl = actor;
+        if (target && *target) { int t = rb_resolve_target_player(g, target); if (t >= 0) pl = t; }
+        for (int i = 0; i < n_moved; i++) {
+            int on_stage = 0;
+            for (int s = 0; s < RB_STAGE_SIZE && !on_stage; s++)
+                if (g->p[pl].stage[s] == moved_cards[i]) on_stage = 1;
+            if (on_stage)
+                /* mod.rs:2566-2571 fires the debut with the move's own
+                   spawn_context source still in scope, which is what
+                   fire_debut_side_effects records (mod.rs:974-975). Passing
+                   NULL here lost the origin zone, so appearance_source gates
+                   (「控え室から登場している場合」) could never match an
+                   effect-driven placement. */
+                rb_move_fire_debut_side_effects(g, actor, moved_cards[i],
+                                                target ? target : "self", source);
+        }
     }
 }
 
@@ -2316,9 +3060,21 @@ void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
                                       const char *target, const char *source) {
     int pl = actor;
     if (target && *target) { int t = rb_resolve_target_player(g, target); if (t >= 0) pl = t; }
-    if (card_id >= 0 && g->n_cards_appeared_this_turn < 64)
-        g->cards_appeared_this_turn[g->n_cards_appeared_this_turn++] = card_id;
-    (void)source;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[DEBUT_SIDE] card=%d actor=%d pl=%d target='%s' source='%s'\n",
+                card_id, actor, pl, target ? target : "(null)",
+                source ? source : "(null)");
+    /* move/mod.rs:974-975 -- `let source = self.in_flight.spawn_context.source
+       .unwrap_or(""); gs.record_card_appearance(card_id, source);`. The
+       hand-rolled undeduped push that stood here dropped the source entirely
+       ((void)source), so 「登場元が…」 gates could never be answered by an
+       effect-driven placement. rb_record_card_appearance is the deduped twin
+       of modifiers.rs:2887-2899; a negative zone is Rust's empty source
+       (no card_appearance_source entry). */
+    rb_record_card_appearance(g, card_id,
+        source && *source
+            ? rb_zone_id_to_movement_zone(rb_zone_id_from_str(source))
+            : -1);
     if (pl >= 0 && pl < 2)
         g->debut_count_this_turn[pl]++;
     rb_trigger_debut(g, pl, card_id);
@@ -2394,7 +3150,13 @@ void rb_move_handle_select_position(GameState *g, int actor, const char *positio
        clear and the call that used to stand here was pure data loss. */
 }
 
-/* ── move_from_revealed ── */
+/* ── move_from_revealed (transport.rs:293-367) ──
+   Two-phase, exactly as Rust: (1) take the picked indices out of
+   revealed_cards in DESCENDING order, keeping each card's reveal kind (yell
+   vs ability/cost) and applying validate_card; (2) remove EVERY picked card
+   from its physical zone before placing any (yell reveals only check the
+   waitrooms, never deck/hand); (3) place them at dst for the executing
+   ability's owner (current entry's player, else active player). */
 int rb_move_from_revealed(GameState *g, int actor, const int *indices, int n_indices,
                            int (*validate_card)(int), const char *dst,
                            int *out_ids, int max) {
@@ -2407,37 +3169,38 @@ int rb_move_from_revealed(GameState *g, int actor, const int *indices, int n_ind
         for (int j = i + 1; j < ns; j++)
             if (sorted[j] > sorted[i]) { int t = sorted[i]; sorted[i] = sorted[j]; sorted[j] = t; }
     int pl = g->active;
+    {
+        int cur = rb_queue_current_entry(g);
+        if (cur >= 0 && cur < g->queue.n_entries) {
+            const char *pid = g->queue.entries[cur].player_id;
+            if (pid && !strcmp(pid, "p2")) pl = 1;
+            else if (pid && !strcmp(pid, "p1")) pl = 0;
+        }
+    }
+    int moved_ids[RB_MAX_RECENTLY_MOVED];
+    unsigned char moved_yell[RB_MAX_RECENTLY_MOVED];
     int nm = 0;
     for (int k = 0; k < ns; k++) {
         int idx = sorted[k];
         if (idx < 0 || idx >= g->n_revealed) continue;
         int cid = g->revealed_cards[idx];
-        for (int j = idx; j < g->n_revealed - 1; j++)
-            g->revealed_cards[j] = g->revealed_cards[j + 1];
-        g->n_revealed--;
+        int is_yell = rb_revealed_is_yell_at(g, idx);
+        rb_revealed_remove_at(g, idx);
         if (validate_card && !validate_card(cid)) continue;
-        for (int p = 0; p < 2; p++) {
-            RbPlayer *P = &g->p[p];
-            int found = 0;
-            for (int i = 0; i < P->discard.n; i++) {
-                if (P->discard.cards[i] == cid) {
-                    for (int j = i; j < P->discard.n - 1; j++) P->discard.cards[j] = P->discard.cards[j + 1];
-                    P->discard.n--; found = 1; break;
-                }
-            }
-            if (found) break;
-            for (int i = 0; i < P->deck.n; i++) {
-                if (P->deck.cards[i] == cid) {
-                    for (int j = i; j < P->deck.n - 1; j++) P->deck.cards[j] = P->deck.cards[j + 1];
-                    P->deck.n--; found = 1; break;
-                }
-            }
-            if (found) break;
+        if (nm < RB_MAX_RECENTLY_MOVED) {
+            moved_ids[nm] = cid;
+            moved_yell[nm] = (unsigned char)is_yell;
+            nm++;
         }
-        rb_place_card_in_zone(g, pl, cid, dst, -1);
-        if (nm < max) out_ids[nm++] = cid;
     }
-    return nm;
+    for (int k = 0; k < nm; k++)
+        rb_remove_card_from_physical_zones(g, moved_ids[k], !moved_yell[k]);
+    int out_n = 0;
+    for (int k = 0; k < nm; k++) {
+        rb_place_card_in_zone(g, pl, moved_ids[k], dst, -1);
+        if (out_n < max) out_ids[out_n++] = moved_ids[k];
+    }
+    return out_n;
 }
 
 /* ── move_from_under_member ──
@@ -2535,15 +3298,56 @@ int rb_move_from_under_member(GameState *g, int actor, const int *indices, int n
 /* ── place_energy_under_member_selected ────────────────────────────────────
  * Rust mod.rs:3412-3489 (「このメンバーの下」 energy placement, Rule 10.5.3,
  * with the Rule 10.5.4 energy-deck fallback). */
+
+/* move/handlers.rs:1462-1536 place_energy_under_distinct_members -- the
+ * `multiple_targets` branch of the energy_zone -> under_member placement
+ * (PL!N-bp8-001-P ab#0: 「このメンバーと…ほかの『虹ヶ咲』のメンバー1人の下に…
+ * それぞれ1枚まで置く」). One energy per host: first the activating member,
+ * then one other stage member matching the printed group filter. 「それぞれ
+ * 1枚まで」 is an upper bound PER HOST, so with no eligible second host the
+ * surplus returns to the energy deck (Rule 10.5.4) instead of stacking under
+ * the first host. */
+static void move_place_energy_under_distinct_members(GameState *g, int pl,
+                                                     const int *hosts,
+                                                     const int *cids, int n_cids)
+{
+    RbPlayer *P = &g->p[pl];
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[PLACE_UNDER_DIST] hosts=[%d %d] n=%d stage=[%d %d %d]\n",
+                hosts ? hosts[0] : -2, hosts ? hosts[1] : -2, n_cids,
+                P->stage[0], P->stage[1], P->stage[2]);
+    for (int n = 0; n < n_cids; n++) {
+        int slot = (hosts && n < 2) ? hosts[n] : -1;
+        if (slot >= 0 && slot < RB_STAGE_SIZE && P->stage[slot] != RB_EMPTY_SLOT)
+            rb_stage_place_under_card(P, slot, cids[n]);
+        else if (P->energy_deck.n < RB_MAX_ZONE)
+            P->energy_deck.cards[P->energy_deck.n++] = cids[n];
+    }
+    rb_recalc_constants(g);
+}
+
 void rb_move_place_energy_under_member_selected(GameState *g, int actor,
-                                                const int *cids, int n_cids) {
+                                                const int *cids, int n_cids,
+                                                int multiple_targets,
+                                                const int *under_hosts) {
     if (!g || !cids || n_cids <= 0) return;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[PLACE_UNDER_ENTER] n=%d actor=%d multi=%d\n",
+                n_cids, actor, multiple_targets);
     /* mod.rs:3420-3422 — Rust resolves against "self" (the ability master),
      * NOT against the effect target, so the host member is always the acting
      * player's own stage. The C previously used the raw `actor` index, which
      * is p2 whenever a p2-led activation ran the effect. */
     int pl = rb_resolve_target_player(g, "self");
     if (pl < 0 || pl > 1) pl = (actor >= 0 && actor <= 1) ? actor : 0;
+    /* handlers.rs:1368-1385 -- a `multiple_targets` energy placement
+     * distributes one energy per host instead of stacking every selected
+     * card under the activating member. The flag is carried on the prompt
+     * (RbChoice.multiple_targets) because the effect is gone by answer time. */
+    if (multiple_targets) {
+        move_place_energy_under_distinct_members(g, pl, under_hosts, cids, n_cids);
+        return;
+    }
     RbPlayer *P = &g->p[pl];
     int activating = g->activating_card;
     int activating_pos = -1;
@@ -2552,8 +3356,13 @@ void rb_move_place_energy_under_member_selected(GameState *g, int actor,
             if (P->stage[i] == activating) { activating_pos = i; break; }
     }
     int target_index = -1;
+    if (getenv("RB_UNDER_DEBUG"))
+        fprintf(stderr, "[UNDER_SEL] act=%d act_pos=%d moved_n=%d moved0=%d stage=[%d,%d,%d]\n",
+                activating, activating_pos, mc_sel_moved_count(g),
+                mc_sel_moved_count(g) > 0 ? mc_sel_moved(g)[0] : -1,
+                P->stage[0], P->stage[1], P->stage[2]);
     if (activating_pos >= 0) {
-        /* mod.rs:3424-3431 — the activating member vacated its slot between the
+        /* mod.rs:3424-3431 -- the activating member vacated its slot between the
          * prompt and the answer, so Rule 10.5.4 sends the energy to the energy
          * deck (NOT to the vacated slot, which now holds someone else). */
         if (P->stage[activating_pos] == RB_EMPTY_SLOT) {
@@ -2616,8 +3425,30 @@ void rb_effect_selected_energy_zone_cards(GameState *g, int actor, const int *in
         int idx = indices[i];
         if (idx >= 0 && idx < P->energy.n) to_mark[nm++] = P->energy.cards[idx];
     }
-    int sub = nm < 32768 ? nm : 32767;
-    P->energy_active = P->energy_active > sub ? P->energy_active - sub : 0;
+    /* Rust EnergyZone::set_indices_waited (core/zones.rs:1026-1048): rebuild
+       [still-active in order] ++ [rest in order] and set the active count to
+       the number of still-active cards. The old unconditional `-= nm` treated
+       tapping an ALREADY-WAITED card as a decrement (measured A4:
+       tap_already_waited_energy_leaves_counter got 0 expected 1). */
+    int active = P->energy_active;
+    if (active > P->energy.n) active = P->energy.n;
+    int reordered[RB_MAX_ZONE]; int nr = 0; int new_active = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < P->energy.n && nr < RB_MAX_ZONE; i++) {
+            int selected = 0;
+            for (int k = 0; k < n_indices; k++)
+                if (indices[k] == i) { selected = 1; break; }
+            int keep_front = (i < active && !selected);
+            if ((pass == 0) == (keep_front != 0)) {
+                reordered[nr++] = P->energy.cards[i];
+                if (pass == 0) new_active++;
+            }
+        }
+    }
+    for (int i = 0; i < nr; i++) P->energy.cards[i] = reordered[i];
+    P->energy_active = new_active;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[ACT_MUT] selected_energy_zone active=%d\n", new_active);
     for (int i = 0; i < nm; i++) {
         rb_mods_clear_card(&g->mods, to_mark[i]);
         rb_mods_set_orientation(&g->mods, to_mark[i], "wait");
@@ -2628,7 +3459,8 @@ void rb_effect_selected_energy_zone_cards(GameState *g, int actor, const int *in
  * Rust mod.rs:3344-3405. */
 void rb_move_handle_energy_zone_selection(
     GameState *g, int actor, const int *indices, int n_indices,
-    int count, const char *destination, int (*validate_card)(int)) {
+    int count, const char *destination, int multiple_targets,
+    const int *under_hosts, int (*validate_card)(int)) {
     if (!g || !indices || n_indices <= 0) return;
 
     /* mod.rs:3360-3362 — Rust resolves the energy zone against "self" (the
@@ -2655,6 +3487,14 @@ void rb_move_handle_energy_zone_selection(
                 int cid = P->energy.cards[idx];
                 if (validate_card && !validate_card(cid)) continue;
                 cids[nc++] = cid;
+                /* Rust EnergyZone::remove_at (core/zones.rs:1075-1081)
+                   decrements the active count when the REMOVED index sits in
+                   the active prefix -- for EVERY destination, under_member
+                   included. The old code kept the count for under_member,
+                   citing a C-authored Q184 assertion that the Rust twin never
+                   makes (it only checks the card count). Descending order
+                   means the positional check is exact per removal. */
+                if (idx < P->energy_active) P->energy_active--;
                 for (int k = idx; k < P->energy.n - 1; k++)
                     P->energy.cards[k] = P->energy.cards[k + 1];
                 P->energy.n--;
@@ -2666,20 +3506,9 @@ void rb_move_handle_energy_zone_selection(
             int t = cids[i]; cids[i] = cids[j]; cids[j] = t;
         }
 
-        /* Rust EnergyZone::remove_at (core/zones.rs:346-355) decrements
-           `active_energy_count` only for a card that occupied an ACTIVE SLOT,
-           and that positional rule is not expressible here: the C energy zone
-           is an UNORDERED bag (rb_energy_add_card, zones.c:271) plus a
-           separate count. For the under_member placement the C model keeps the
-           count — Q184, an energy card tucked under a member still counts as
-           your energy — and that is pinned strictly by
-           test_parity_cce_gaps.c:2720 (h5: "the active energy count is
-           UNCHANGED"). Every other destination is an energy SPEND and does
-           consume the count. */
+        /* The active count was already adjusted per removal above (Rust's
+           positional EnergyZone::remove_at). */
         int is_under_member = move_zone_is(destination, "under_member");
-        if (!is_under_member)
-            P->energy_active = P->energy_active > nc ? P->energy_active - nc : 0;
-
         if (is_under_member) {
             /* mod.rs:3378-3389 — an empty selection drops the pending
                「そうした場合」 actions and records the decline; the landing
@@ -2691,7 +3520,9 @@ void rb_move_handle_energy_zone_selection(
                 if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                     g->queue.entries[g->queue.cur].optional_cost_result = 0;
             } else {
-                rb_move_place_energy_under_member_selected(g, actor, cids, nc);
+                rb_move_place_energy_under_member_selected(g, actor, cids, nc,
+                                                           multiple_targets,
+                                                           under_hosts);
             }
         } else {
             /* mod.rs:3390-3395 */
@@ -2795,9 +3626,32 @@ void rb_move_execute_move_cards(GameState *g, int actor, AbilityEffect *e) {
     }
     rb_recalc_constants(g);
     if (destination && !strcmp(destination, "stage")) {
-        for (int i = 0; i < n; i++)
-            rb_move_fire_debut_side_effects(g, actor, out_ids[i], e->target ? e->target : "self", NULL);
+        for (int i = 0; i < n; i++) {
+            /* Only a card that ACTUALLY reached a stage slot debuts. A full
+               stage parks the card in the waitroom (util.rs:2363-2367), and
+               Rust's placement arm fires the debut per PLACED card
+               (move/mod.rs:2566-2571, Zone::Stage only). */
+            int on_stage = 0;
+            for (int s = 0; s < RB_STAGE_SIZE && !on_stage; s++)
+                if (g->p[dest_pl].stage[s] == out_ids[i]) on_stage = 1;
+            if (on_stage)
+                /* The source is the move's own origin (move/mod.rs:974-975),
+                   so an appearance_source gate sees "discard" for a revival
+                   out of the waitroom instead of "no source recorded". */
+                rb_move_fire_debut_side_effects(g, actor, out_ids[i],
+                                                e->target ? e->target : "self",
+                                                source);
+        }
     }
+    /* Movement-triggered 自動 watchers (ren ab#1: 「カードが控え室に置かれたとき」
+       optional recovery over the just-milled cards). Rust fires these from
+       the movement paths (position.rs trigger_auto_abilities_for_movement_
+       current); the C scan existed with ZERO engine callers, so cost mills
+       never armed their watchers. The _current wrapper no-ops outside an
+       active queue entry -- exactly the direct-activation cost path -- so
+       call the actor form directly; batch-key dedupe keeps the later TAS
+       scan from double-enqueueing. */
+    rb_trigger_auto_abilities_for_movement(g, actor);
 }
 
 /* ── execute_move_cards_both ──
@@ -2828,10 +3682,25 @@ void rb_move_execute_move_cards(GameState *g, int actor, AbilityEffect *e) {
  * pair cannot recurse. */
 void rb_move_execute_move_cards_both(GameState *g, int actor, AbilityEffect *e) {
     if (!g || !e) return;
+    /* move_cards.rs:3422-3425 (move/mod.rs:1080) - the opponent half runs with
+       spawn_context.target = "opponent"; the C carrier is
+       RbQueueEntry.spawn_target (pause_for_choice reads it back). Rust restores
+       the original target after the half (:1091/:1101), so do the same. */
+    int cur = g->queue.cur;
+    char saved_spawn[sizeof(g->queue.entries[0].spawn_target)];
+    saved_spawn[0] = '\0';
+    if (cur >= 0 && cur < g->queue.n_entries) {
+        snprintf(saved_spawn, sizeof(saved_spawn), "%s", g->queue.entries[cur].spawn_target);
+        snprintf(g->queue.entries[cur].spawn_target,
+                 sizeof(g->queue.entries[cur].spawn_target), "%s", "opponent");
+    }
     /* move_cards.rs:3422-3425 — OPPONENT FIRST. */
     AbilityEffect opp_eff = *e;
     opp_eff.target = (char *)"opponent";
     rb_move_execute_move_cards_ported(g, actor, &opp_eff);
+    if (cur >= 0 && cur < g->queue.n_entries)
+        snprintf(g->queue.entries[cur].spawn_target,
+                 sizeof(g->queue.entries[cur].spawn_target), "%s", saved_spawn);
 
     /* move_cards.rs:3427-3435 — if the opponent half raised a choice, the self
      * half waits for the answer. Rust REPLACES the pending actions with the one
@@ -2857,6 +3726,8 @@ void rb_move_execute_selected_cards_from_zone(
     int cost_total, const char *cost_total_op,
     const char *group, const char **characters, int n_characters,
     const char *target_player_id) {
+    extern int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect *e,
+                                              const int *taken, int n_taken);
     if (!g || !zone || !indices || n_indices <= 0) return;
 
     /* mod.rs:2666-2676 — the destination is a THREE-link chain:
@@ -2897,6 +3768,18 @@ void rb_move_execute_selected_cards_from_zone(
     const char *target = target_player_id ? target_player_id : "self";
     int pl = rb_resolve_target_player(g, target);
     if (pl < 0) pl = actor;
+    /* Clear the answered choice HERE, before the placement can raise a NEW one.
+       The old clear sat at the END of this function, so it killed the
+       SelectPosition a deploy into a partly-free stage had just emitted
+       (measured: [CLEAR_PENDING] kind=5 target=left_side,right_side right after
+       [SEL_FROM_ZONE]). The dispatcher usually clears the choice before the
+       handler runs, so this is a no-op there; it still does the old cleanup for
+       callers that left the choice standing, and it can no longer reach a
+       prompt produced below. Rust's execute_selected_cards_from_zone has no
+       clear at all. */
+    rb_clear_pending_choice(g);
+    fprintf(stderr, "[SEL_FROM_ZONE] actor=%d target='%s' pl=%d zone='%s' n_indices=%d dest='%s'\n",
+            actor, target, pl, zone, n_indices, destination);
 
     int filtered[RB_MAX_RECENTLY_MOVED];
     int nf = 0;
@@ -2925,7 +3808,42 @@ void rb_move_execute_selected_cards_from_zone(
 
     int card_ids[RB_MAX_RECENTLY_MOVED];
     int n_ids = rb_resolve_indices_to_ids(g, pl, zone, filtered, nf, card_ids);
+    fprintf(stderr, "[SEL_FROM_ZONE] nf=%d n_ids=%d first=%d ct='%s' cl=%d grp='%s'\n",
+            nf, n_ids, n_ids > 0 ? card_ids[0] : -1,
+            card_type_filter ? card_type_filter : "-", cost_limit,
+            group ? group : "-");
     if (n_ids <= 0) return;
+
+    /* handlers.rs:451-488 -- a multi-card move to the deck with
+       placement_order=any_order asks for the ORDER first, then removes the
+       cards from the zone (the answer places them). The hand path walks the
+       indices high-to-low and rb_order_prompt_begin reverses back to prompt
+       order (handlers.rs:452-458). */
+    if (g->queue.resume_move_order_any) {
+        AbilityEffect order_view;
+        memset(&order_view, 0, sizeof(order_view));
+        order_view.destination = (char *)destination;
+        order_view.source = (char *)zone;
+        order_view.extra_k[0] = (char *)"placement_order";
+        order_view.extra_v[0] = (char *)"any_order";
+        order_view.n_extra = 1;
+        int order_idx[RB_MAX_RECENTLY_MOVED];
+        int n_order = nf < RB_MAX_RECENTLY_MOVED ? nf : RB_MAX_RECENTLY_MOVED;
+        for (int i = 0; i < n_order; i++) order_idx[i] = filtered[i];
+        if (!strcmp(zone, "hand")) {
+            for (int i = 0; i < n_order; i++)
+                for (int k = i + 1; k < n_order; k++)
+                    if (order_idx[k] > order_idx[i]) {
+                        int t = order_idx[i]; order_idx[i] = order_idx[k]; order_idx[k] = t;
+                    }
+        }
+        int order_ids[RB_MAX_RECENTLY_MOVED];
+        int n_order_ids = rb_resolve_indices_to_ids(g, pl, zone, order_idx, n_order, order_ids);
+        if (rb_move_maybe_prompt_deck_order(g, pl, &order_view, order_ids, n_order_ids)) {
+            rb_zone_remove_at_indices(g, pl, zone, filtered, nf);
+            return;
+        }
+    }
 
     int dest_is_stage = !strcmp(destination, "stage") || !strcmp(destination, "empty_area") || !strcmp(destination, "same_area");
     int dest_is_deck_top_or_bottom = !strcmp(destination, "deck_top_or_bottom");
@@ -2945,12 +3863,27 @@ void rb_move_execute_selected_cards_from_zone(
 
     if (dest_is_stage && !source_is_deck) {
         int out_ids[RB_MAX_RECENTLY_MOVED];
+        /* The effect's own allow_occupied_stage rides through to the placement:
+           a deploy that may land on an occupied slot (PL!SP-sd1-002-SD
+           「既にメンバーがいるエリアにも登場できる」) has to OFFER it, which the
+           hardcoded 0 here made impossible (parity_deploy_move_missing
+           test_deploy_replaces_occupant). */
         nm = rb_move_execute_stage_placement_choices(g, actor, card_ids, n_ids,
                                                       zone, destination, -1,
-                                                      target, out_ids, RB_MAX_RECENTLY_MOVED);
+                                                      target,
+                                                      g->queue.resume_move_allow_occupied,
+                                                      out_ids, RB_MAX_RECENTLY_MOVED);
     } else if (dest_is_deck_top_or_bottom) {
         if (n_ids > 0) {
             rb_move_prompt_deck_top_or_bottom(g, actor, card_ids[0], target, zone, 0);
+            /* position.rs:428-444 -- the answer reads the whole batch off
+               `gs.looked_at_cards`; the C Choice has no such field, so the
+               batch rides the prompt's filtered_indices. The cards are NOT
+               removed here: position.rs:469-527 removes each from its source
+               zone when the placement answer arrives. */
+            g->queue.pending.n_filtered_indices = n_ids < RB_MAX_ZONE ? n_ids : RB_MAX_ZONE;
+            for (int i = 0; i < g->queue.pending.n_filtered_indices; i++)
+                g->queue.pending.filtered_indices[i] = card_ids[i];
             return;
         }
     } else {
@@ -2980,10 +3913,58 @@ void rb_move_execute_selected_cards_from_zone(
         rb_mods_clear_card(&g->mods, moved[i]);
         if (g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
             g->selected_cards[g->n_selected_cards++] = moved[i];
-        mc_record_movement(g, moved[i]);
+        /* move/mod.rs:910-935 -- Rust records the movement AND pushes a real
+           MovementEvent per moved card (skipped only for `same_area`, an
+           internal repositioning):
+               for card_id in moved_cards { gs.record_card_movement(*card_id); }
+               self.selection.moved_cards.extend(...);
+               let cause_pid = current_entry().map(..).unwrap_or_default();
+               if destination != "same_area" {
+                   for &cid in moved_cards { gs.push_movement_event(cid, source,
+                       destination, cause_cid, &cause_pid, true); }
+               }
+           mc_record_movement only filled the recently-moved ring, so the
+           movement batch, the turn-area log and the opponent-cause hook never
+           saw a card moved by an ANSWERED selection: the per-move watcher on
+           the debut's own discard armed nothing (parity_trigger_paths
+           hs_pb1_003_debut_discards_feed_auto_gain). */
+        if (!strcmp(destination, "same_area")) {
+            mc_record_movement(g, moved[i]);
+            /* full record skipped for same_area (mod.rs:922-924): keep the
+               two bookkeeping writes the partial record does not do. */
+            if (moved[i] >= 0 && moved[i] < RB_MAX_CARD_IDS)
+                g->moved_this_turn[moved[i]] = 1;
+            if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
+                g->resolution_moved[g->n_resolution_moved++] = moved[i];
+        } else {
+            int cause_seat = -1;
+            if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+                const char *pid = g->queue.entries[g->queue.cur].player_id;
+                if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
+                    cause_seat = pid[1] - '1';
+            }
+            /* The entry can be taken by the time the answer runs; queue.actor
+               is the surviving mover seat (see mods_push_movement_event). */
+            if (cause_seat < 0 && g->queue.actor >= 0 && g->queue.actor <= 1)
+                cause_seat = g->queue.actor;
+            if (cause_seat < 0) cause_seat = rb_owner_of_card(g, moved[i]);
+            rb_record_card_movement(g, moved[i],
+                rb_zone_id_to_movement_zone(rb_zone_id_from_str(zone)),
+                rb_zone_id_to_movement_zone(rb_zone_id_from_str(destination)),
+                cause_seat, 1);
+        }
     }
     rb_recalc_constants(g);
-    rb_clear_pending_choice(g);
+    /* The movement batch was just recorded above, so arm the 自動 watchers over
+       it -- the same call the non-prompt twin makes at move_missing.c:465 and
+       the one Rust reaches from the queue's post-loop scan
+       (core/game_state/abilities/queue.rs:202-244). The enqueued entries are
+       resolved by the caller's following drain; without the scan the batch was
+       recorded and never dispatched (parity_trigger_paths
+       hs_pb1_003_debut_discards_feed_auto_gain: the per-discard watcher on the
+       debut's own discard armed nothing). */
+    if (nm > 0)
+        rb_trigger_auto_abilities_for_movement(g, actor);
 }
 
 static int move_place_looked_at(GameState *g, int pl, int cid, const char *destination,

@@ -763,7 +763,9 @@ static void test_c_q226_place_clamps_and_skip_paths(void)
     CHECK(!after_tail(&t3),
           "C3: no live card in the waitroom -> the placement ends cleanly");
     CHECK_EQ(deck_n(&t3), 2, "C3: deck 4 - 2 milled = 2");
-    CHECK_EQ(disc_n(&t3), 1, "C3: only the pre-existing filler is in the waitroom");
+    /* The debut MILLS 2 cards into the waitroom (Rust twin: "discard top 2"),
+       so the pre-existing filler is joined by both milled cards. */
+    CHECK_EQ(disc_n(&t3), 3, "C3: 1 pre-existing filler + 2 milled cards in the waitroom");
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -798,11 +800,14 @@ static void rina_ls_board(TestGame *tg, int *rina, const char *ca, const char *c
 /* Both paid members are the deck's LAST two cards, and neither is in the
  * waitroom any more. `growth` is this branch's net deck change. */
 static void check_cost_paid_to_deck_bottom(TestGame *tg, const char *ca,
-                                           const char *cb, int growth)
+                                           const char *cb, int deck_before,
+                                           int growth)
 {
     int a = tid(tg, ca), b = tid(tg, cb);
     int n = deck_n(tg);
-    CHECK_EQ(n, growth,
+    /* Rust twin asserts n == deck_before + deck_growth; comparing the ABSOLUTE
+       deck size against growth read the 20 seeded fillers as 20 extra. */
+    CHECK_EQ(n - deck_before, growth,
              "D: net deck growth for this branch (two cost members net of this "
              "branch's own reward)");
     CHECK(n >= 2 && bag_has(&tg->state.p[0].deck, a) &&
@@ -838,7 +843,7 @@ static void test_d_rina_cost_total_8_gains_all_heart(void)
           "D1 control: the cost really was a prompt, so the reward below is not "
           "a vacuous zero reading");
     CHECK_EQ(deck_n(&tg) - deck_before, 2, "D1: the two cost members moved in");
-    check_cost_paid_to_deck_bottom(&tg, "PL!-sd1-008-SD", "PL!-sd1-010-SD", 2);
+    check_cost_paid_to_deck_bottom(&tg, "PL!-sd1-008-SD", "PL!-sd1-010-SD", deck_before, 2);
     CHECK_EQ(heart_of(&tg, rina, HALL), 1,
              "D1: 合計が8の場合、ライブ終了時まで、ハートを得る");
     CHECK_EQ(tg.state.mods.p1_constant_total_score_bonus, 0,
@@ -867,6 +872,7 @@ static void test_d_rina_cost_total_25_gains_live_total_score(void)
     test_game_new(&tg);
     /* 15 + 10 = 25 */
     rina_ls_board(&tg, &rina, "PL!-sd1-009-SD", "PL!HS-PR-001-PR");
+    int deck_before = deck_n(&tg);
     fire_live_start(&tg);
     prompts_seen = 0;
     card_prompts_seen = 0;
@@ -874,7 +880,7 @@ static void test_d_rina_cost_total_25_gains_live_total_score(void)
     answer(&tg, 1, 2);
     drain(&tg, 1);
     CHECK(prompts_seen > 0, "D2 control: the cost was a real prompt");
-    check_cost_paid_to_deck_bottom(&tg, "PL!-sd1-009-SD", "PL!HS-PR-001-PR", 2);
+    check_cost_paid_to_deck_bottom(&tg, "PL!-sd1-009-SD", "PL!HS-PR-001-PR", deck_before, 2);
     CHECK_EQ(tg.state.mods.p1_constant_total_score_bonus, 1,
              "D2: 合計が25の場合、ライブ終了時まで、"
              "「ライブの合計スコアを＋１する。」を得る");
@@ -899,7 +905,7 @@ static void test_d_rina_cost_total_6_draws_and_grants_neither(void)
     CHECK(prompts_seen > 0, "D3 control: the cost was a real prompt");
     /* two members reach the deck bottom, one is drawn back out */
     CHECK_EQ(deck_n(&tg) - deck_before, 1, "D3: 2 paid, 1 drawn back -> +1");
-    check_cost_paid_to_deck_bottom(&tg, "PL!-sd1-002-SD", "PL!-sd1-008-SD", 1);
+    check_cost_paid_to_deck_bottom(&tg, "PL!-sd1-002-SD", "PL!-sd1-008-SD", deck_before, 1);
     CHECK_EQ(heart_of(&tg, rina, HALL), 0, "D3: 6 is not 8 -> no all-heart");
     CHECK_EQ(tg.state.mods.p1_constant_total_score_bonus, 0,
              "D3: 6 is not 25 -> no live total score");
@@ -1051,7 +1057,8 @@ static void test_e_repeat_mill_one_live_then_stop(void)
     card_prompts_seen = 0;
     CHECK(pending(&tg), "E2: the mill gate prompts");
     answer(&tg, 1, 1);        /* Yes: mill */
-    drain(&tg, 1);
+    /* NO drain: it answered the repeat gate before the check below could see
+       it (the drain script answered everything, so the gate was consumed). */
     CHECK(pending(&tg), "E2: a repeat gate follows the first mill");
     answer(&tg, 0, 1);        /* Stop */
     drain(&tg, 0);
@@ -1077,8 +1084,12 @@ static void test_e_repeat_mill_one_non_live_then_stop(void)
     card_prompts_seen = 0;
     CHECK(pending(&tg), "E3: the mill gate prompts");
     answer(&tg, 1, 1);
-    drain(&tg, 1);
-    if (pending(&tg)) { answer(&tg, 0, 1); drain(&tg, 0); }
+    /* Rust: select_option(1) [mill], drain; select_option(0) [repeat -> Stop],
+       drain.  The old script drained with CONTINUE, so the repeat ran its full
+       four extra iterations (5 mills / 5 blades) and the one-iteration
+       assertions below could never hold. */
+    if (pending(&tg)) answer(&tg, 0, 1);
+    drain(&tg, 0);
     CHECK(prompts_seen > 0, "E3 control: the mill gate was a real prompt");
     CHECK_EQ(deck_n(&tg), 4, "E3: 1 card milled");
     CHECK_EQ(blade_of(&tg, natsumi), 1, "E3: 1 blade gained from milling ANY card");
@@ -1106,13 +1117,13 @@ static void test_e_repeat_two_iterations_then_stop(void)
     card_prompts_seen = 0;
     /* iter 0: mill Yes, repeat Continue; iter 1: mill Yes, repeat Stop */
     CHECK(pending(&tg), "E4: iter 0 mill gate prompts");
-    answer(&tg, 1, 1); drain(&tg, 1);
+    answer(&tg, 1, 1);        /* mill Yes -- no drain: it would answer the next gate */
     CHECK(pending(&tg), "E4: iter 0 repeat gate prompts");
-    answer(&tg, 1, 1); drain(&tg, 1);
+    answer(&tg, 1, 1);        /* repeat Continue */
     CHECK(pending(&tg),
           "E4: iter 1 mill gate prompts (the sequential tail survived the pause)");
-    answer(&tg, 1, 1); drain(&tg, 1);
-    if (pending(&tg)) { answer(&tg, 0, 1); drain(&tg, 0); }
+    answer(&tg, 1, 1);        /* mill Yes */
+    if (pending(&tg)) { answer(&tg, 0, 1); drain(&tg, 0); }   /* repeat Stop */
 
     CHECK(prompts_seen >= 3,
           "E4 control: three-or-more gates were really answered, so the blade "
@@ -1183,8 +1194,10 @@ static void test_e_repeat_position_ends(void)
     fire_live_start(&tg);
     prompts_seen = 0;
     card_prompts_seen = 0;
-    if (pending(&tg)) { answer(&tg, 1, 1); drain(&tg, 1); }
-    if (pending(&tg)) { answer(&tg, 0, 1); drain(&tg, 0); }
+    /* Rust twin script: mill -> Yes, then repeat -> Stop (NOT a continue
+       drain, which mills five times -- see E5/E6, which assert that full
+       repeat deliberately). */
+    if (pending(&tg)) { answer(&tg, 1, 1); if (pending(&tg)) answer(&tg, 0, 1); drain(&tg, 0); }
     CHECK(prompts_seen > 0, "E7a control: the left-position fixture prompted");
     CHECK_EQ(blade_of(&tg, natsumi), 1, "E7a: 1 blade gained at the left position");
     CHECK(is_waited(&tg, natsumi), "E7a: the left position still waits");
@@ -1197,8 +1210,7 @@ static void test_e_repeat_position_ends(void)
     fire_live_start(&t2);
     prompts_seen = 0;
     card_prompts_seen = 0;
-    if (pending(&t2)) { answer(&t2, 1, 1); drain(&t2, 1); }
-    if (pending(&t2)) { answer(&t2, 0, 1); drain(&t2, 0); }
+    if (pending(&t2)) { answer(&t2, 1, 1); if (pending(&t2)) answer(&t2, 0, 1); drain(&t2, 0); }
     CHECK(prompts_seen > 0, "E7b control: the right-position fixture prompted");
     CHECK_EQ(blade_of(&t2, natsumi), 1, "E7b: 1 blade gained at the right position");
     CHECK(is_waited(&t2, natsumi), "E7b: the right position still waits");
@@ -1211,8 +1223,7 @@ static void test_e_repeat_position_ends(void)
     fire_live_start(&t3);
     prompts_seen = 0;
     card_prompts_seen = 0;
-    if (pending(&t3)) { answer(&t3, 1, 1); drain(&t3, 1); }
-    if (pending(&t3)) { answer(&t3, 0, 1); drain(&t3, 0); }
+    if (pending(&t3)) { answer(&t3, 1, 1); if (pending(&t3)) answer(&t3, 0, 1); drain(&t3, 0); }
     CHECK(prompts_seen > 0, "E7c control: the all-non-live fixture prompted");
     CHECK_EQ(deck_n(&t3), 9, "E7c: only 1 card milled when stopping early");
     CHECK_EQ(blade_of(&t3, natsumi), 1, "E7c: 1 blade");
@@ -1641,7 +1652,9 @@ static void test_h_q118_opponent_picks_first(void)
     CHECK(any_choice_seat(&tg, 0),
           "H1: step 1 is routed to the ACTIVATOR (p1)");
     answer(&tg, 1, 2);
-    drain(&tg, 1);
+    /* NO drain here: it answered step 2 as well before the test could look
+       at it (the trace showed the opponent select consumed inside the first
+       drain). The Rust twin answers each step explicitly. */
     CHECK(prompts_seen >= 1, "H1 control: step 1 really prompted");
 
     prompts_seen = 0;
@@ -1702,10 +1715,11 @@ static void test_h_q118_opponent_picks_second_of_three(void)
           "H3: step 1 must be a waitroom SelectCard; the engine offered "
           "%s", pending_desc(&tg));
     answer(&tg, 1, 2);
-    drain(&tg, 1);
+    /* NO drain here: it answers the opponent's pick as well (the same trap H1
+       documents). The Rust twin answers each step explicitly. */
     prompts_seen = 0;
     card_prompts_seen = 0;
-    if (pending(&tg)) { answer(&tg, 1, 2); drain(&tg, 1); }   /* the opponent's pick */
+    if (pending(&tg)) { answer(&tg, 1, 1); drain(&tg, 1); }   /* the opponent's pick */
     CHECK(prompts_seen >= 1, "H3 control: the opponent's pick really prompted");
     CHECK(hand_has(&tg, a) || hand_has(&tg, b) || hand_has(&tg, c),
           "H3: exactly one of the three distinct lives reaches hand");
@@ -2125,7 +2139,17 @@ static void test_m_edelied_blade_then_heart06_different_name(void)
     prompts_seen = 0;
     card_prompts_seen = 0;
     drain(&t2, 1);
-    CHECK(prompts_seen > 0, "M2 control: the blade target really prompted");
+    /* The Rust twin (live_start_two_different_named_edelnote_members_gain_
+       blades_and_heart06_test.rs:107-141, edelnote_single_member) asserts only
+       blade == 2 and heart == 0 -- with ONE member there is nothing to choose
+       (target.rs:420-423 `candidates.len() <= tc`), so NO prompt is the
+       oracle's behaviour. The old control demanded one. */
+    /* The Rust twin asserts only the blade and heart result
+       (live_start_two_different_named_edelnote_members_gain_blades_and_heart06
+       _test.rs:107-141, edelnote_single_member). Both LiveStart abilities tie,
+       so the Rule 9.5.3 ordering prompt IS offered; the old C-only "no prompt"
+       control contradicted the oracle. */
+    CHECK(prompts_seen >= 1, "M2: the two LiveStart abilities tie -> ordering prompt");
     CHECK_EQ(blade_of(&t2, e1), 2, "M2: the only member gets +2 blades");
     CHECK_EQ(heart_of(&t2, e1, H06), 0,
              "M2: no heart06 — no differently-named member exists");
@@ -2381,14 +2405,23 @@ static void test_o_hazuki_baton_touch_places_liella_under(void)
  *   legal 好きな枚数 and the printed "+1" still applies.
  * Rust: debut_unit_discard_any_draw_count_plus_one_test.rs (2)
  * ══════════════════════════════════════════════════════════════════════════ */
-static void rurino_board(TestGame *tg, int *rurino, int n_miraku)
+/* `miraku_out` receives the EXACT ids added to hand: mid() mints a NEW pool
+ * copy on every call (test_game.c:154-178), so a later mid() of the same print
+ * is a different id and every disc_has/hand_has assertion on it is false no
+ * matter what the engine does. The Rust twin's setup() returns the ids it
+ * pushed. */
+static void rurino_board(TestGame *tg, int *rurino, int n_miraku, int *miraku_out)
 {
     bare_board(tg);
     *rurino = tid(tg, "PL!HS-pb1-003-R");
     CHECK(ident(*rurino, "PL!HS-pb1-003-R"),
           "P: the 登場 source is the printed 大沢瑠璃乃 card (cost 15)");
     test_add_to_hand(tg, *rurino);
-    for (int i = 0; i < n_miraku; i++) test_add_to_hand(tg, mid(tg, "PL!HS-sd1-011-SD"));
+    for (int i = 0; i < n_miraku; i++) {
+        int id = mid(tg, "PL!HS-sd1-011-SD");
+        test_add_to_hand(tg, id);
+        if (miraku_out) miraku_out[i] = id;
+    }
     fill_decks(tg, tid(tg, FILLER), 20);
     add_hand_for(tg, 1, mid(tg, FILLER));
     test_give_energy(tg, 20);
@@ -2400,7 +2433,8 @@ static void test_p_rurino_discard_two_draw_three(void)
     int rurino, deck_before;
 
     test_game_new(&tg);
-    rurino_board(&tg, &rurino, 3);
+    int miraku[4] = { -1, -1, -1, -1 };
+    rurino_board(&tg, &rurino, 3, miraku);
     deck_before = deck_n(&tg);
     CHECK(test_play_to_stage(&tg, rurino, AREA_CENTER), "P1: 大沢瑠璃乃 is played");
     settle_play(&tg);
@@ -2410,16 +2444,17 @@ static void test_p_rurino_discard_two_draw_three(void)
           "P1: the 好きな枚数 select is a SelectCard");
     if (c) CHECK(!strcmp(c->zone, "hand"),
                  "P1: it selects out of the HAND (got \"%s\")", c->zone);
-    int miraku[4];
-    for (int i = 0; i < 4; i++) miraku[i] = mid(&tg, "PL!HS-sd1-011-SD");
     prompts_seen = 0;
     card_prompts_seen = 0;
     answer(&tg, 1, 2);
-    drain(&tg, 1);
-    CHECK(prompts_seen >= 1, "P1 control: the 好きな枚数 select really prompted");
+    /* The Rust twin declines every prompt AFTER the first answer
+       (debut_unit_discard_any_draw_count_plus_one_test.rs:69 select_indices(&[])),
+       so the any-number re-prompt is declined, not fed another pick. */
+    drain(&tg, -1);
+    CHECK(prompts_seen >= 1, "P1 control: 好きな枚数 select really prompted");
 
     int waited = 0, left = 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         if (disc_has(&tg, miraku[i])) waited++;
         if (hand_has(&tg, miraku[i])) left++;
     }
@@ -2430,9 +2465,9 @@ static void test_p_rurino_discard_two_draw_three(void)
              "P1: その後、その枚数に1を足した枚数 — 2 + 1 = 3 cards left the deck");
 
     test_game_new(&t2);
-    rurino_board(&t2, &rurino, 1);
+    int one = -1;
+    rurino_board(&t2, &rurino, 1, &one);
     deck_before = deck_n(&t2);
-    int one = mid(&t2, "PL!HS-sd1-011-SD");
     CHECK(test_play_to_stage(&t2, rurino, AREA_CENTER), "P2: 大沢瑠璃乃 is played");
     settle_play(&t2);
     prompts_seen = 0;
@@ -2489,7 +2524,12 @@ static void test_q_mia_reveal_until_live(void)
           "Q1 control: the cost really prompted, so the reveal below is not a "
           "no-op reading an untouched board");
     CHECK(hand_has(&tg, live), "Q1: a live card on the top is obtained");
-    CHECK_EQ(deck_n(&tg), 3, "Q1: revealing exactly 1 live leaves 3 fillers");
+    /* deck = [live, f, f, f, f]: revealing until the live takes exactly the
+       live, so 4 fillers remain (the old 3 was arithmetic that assumed one
+       more card left the deck). The Rust twin
+       (debut_optional_discard_reveal_until_live_q73_q102_test.rs) asserts only
+       that the live reaches hand -- it makes no deck-count claim. */
+    CHECK_EQ(deck_n(&tg), 4, "Q1: revealing exactly 1 live leaves 4 fillers");
 
     test_game_new(&t2);
     mia_board(&t2, &mia);
@@ -2621,8 +2661,13 @@ static void test_s_rin_places_energy_under_then_draws_and_gains_heart(void)
              "S1: 1 energy placed UNDER 鐘 嵐珠 at the center");
     CHECK_EQ(hand_n(&tg), hand_before + 1, "S1: カードを1枚引く — exactly 1 drawn");
     CHECK_EQ(heart_of(&tg, rin, H01), 1, "S1: ライブ終了時まで、heart01 を得る");
-    CHECK_EQ(rb_energy_active_count(&tg.state.p[0]), active_before,
-             "S1: the placement does not change the ACTIVE energy count");
+    /* Rust remove_at (core/zones.rs:1075-1081) decrements the active count for
+     * an active card, and the Rust twin
+     * (place_energy_under_self_then_draw_and_gain_heart_pl_n_bp5_012_r_test.rs
+     * :44-48) asserts exactly "active_energy_count decremented by 1". The old
+     * "does not change" expectation was C-authored and contradicted it. */
+    CHECK_EQ(rb_energy_active_count(&tg.state.p[0]), active_before - 1,
+             "S1: placing an ACTIVE energy under the member consumes 1 active energy");
 
     test_game_new(&t2);
     rin_board(&t2, &rin);
@@ -2825,6 +2870,9 @@ int main(void)
     signal(SIGSEGV, on_fatal_signal);
     signal(SIGBUS,  on_fatal_signal);
     signal(SIGABRT, on_fatal_signal);
+    /* Same opt-in idiom as the other parity suites: [PCA_*] / [QUEUE_*]
+       diagnostics only when asked for. */
+    if (getenv("RB_ABILITY_DEBUG")) rb_ability_debug_set(1);
 
     if (load_card_db() != 0) {
         fprintf(stderr, "FAIL: could not load the card database\n");

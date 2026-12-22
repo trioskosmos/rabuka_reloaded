@@ -3,6 +3,118 @@
 #include <string.h>
 #include <stdio.h>
 
+/* ── Freed-effect ownership ledger (diagnostic) ─────────────────────────────
+   A dangling continuation (queue.resume_parent / resume_eff / deferred) is a
+   use-after-free: by the time the sibling walk reads cont->n_child the block may
+   already be recycled, so the crash names neither the free nor the owner. This
+   ring records every AbilityEffect allocation and TOP-LEVEL free with the return
+   address of the code that ordered it, so a checker can ask "was this exact node
+   freed, and by whom" in one lookup.
+
+   ALLOC records are what make the answer trustworthy: heap addresses are
+   recycled constantly, so a free record alone could be a stale match from an
+   earlier life of the same address. The newest record wins, and if it is an
+   ALLOC the pointer is live.
+
+   Cost when unused: one branch per allocated/freed node plus one ring write per
+   node. rb_ledger_freed_site is only called from diagnostics. */
+typedef struct {
+    const AbilityEffect *p;
+    const void          *ra;      /* __builtin_return_address(0) of the freer */
+    const void          *owner;   /* Ability* when rb_free_ability ordered it */
+    int                  n_child; /* the node's shape AT free time */
+    int                  kind;    /* 0 = alloc, 1 = free */
+    unsigned             seq;
+} RbFreedEffectRec;
+#define RB_FREED_EFFECT_RING 65536
+/* LAZILY ALLOCATED (2026-12-23 RAM audit). The ring is diagnostic-only: every
+ * entry is written only when RB_TRACE_UAF is set (rb_ledger_enabled), and the
+ * two readers are rb_ledger_freed_site / rb_ledger_freed_owner. As a static
+ * array it cost 65536 * sizeof(RbFreedEffectRec) of .bss in EVERY build --
+ * measured 1 572 864 B on the Dreamcast ELF (49% of its whole .bss) and
+ * 2 621 440 B on the x86-64 host -- for a feature nothing enables by default.
+ * Allocating on first use keeps the exact same capacity and behaviour when the
+ * diagnostic IS enabled, and costs zero RAM when it is not.
+ *
+ * Ownership follows the same model as the keep-alive rings in GameState
+ * (include/rabuka.h: "There is no GameState destructor in the C port"): the
+ * block lives for the process. It is allocated at most once per process. */
+static RbFreedEffectRec *s_freed_ring;
+static unsigned s_freed_seq;
+
+/* The ring, allocated on first use, or NULL when the diagnostic is off / the
+ * allocation failed. A failed allocation only disables the diagnostic. */
+static RbFreedEffectRec *rb_freed_ring(void) {
+    if (!s_freed_ring)
+        s_freed_ring = (RbFreedEffectRec *)rb_malloc(
+            sizeof(RbFreedEffectRec) * (size_t)RB_FREED_EFFECT_RING);
+    return s_freed_ring;
+}
+
+static int rb_ledger_enabled(void) {
+    static int enabled = -1;
+    if (enabled < 0) enabled = getenv("RB_TRACE_UAF") != NULL;
+    return enabled;
+}
+
+/* When the release is ordered by rb_free_ability, the interesting site is ITS
+   caller (the owner decision), not rb_free_ability itself. The free helper sets
+   this around its effect_free calls and the ledger prefers it. */
+const void *rb_ledger_site_override;
+const void *rb_ledger_owner_override;
+
+static void rb_ledger_record(const AbilityEffect *e, const void *ra, int kind) {
+    if (!rb_ledger_enabled()) return;
+    RbFreedEffectRec *ring = rb_freed_ring();
+    if (!ring) return;   /* diagnostic only: never fail a match for its sake */
+    RbFreedEffectRec *r = &ring[s_freed_seq % RB_FREED_EFFECT_RING];
+    r->p = e;
+    r->ra = rb_ledger_site_override ? rb_ledger_site_override : ra;
+    r->owner = rb_ledger_owner_override;
+    r->n_child = e ? e->n_child : -1;
+    r->kind = kind;
+    r->seq = s_freed_seq;
+    s_freed_seq++;
+}
+
+/* Every AbilityEffect allocation records itself, so a later free record for the
+   same address is only believed when it is the newest event. */
+void rb_ledger_effect_alloc(const AbilityEffect *e) {
+    rb_ledger_record(e, __builtin_return_address(0), 0);
+}
+
+void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra) {
+    rb_ledger_record(e, ra, 1);
+}
+
+/* Newest ledger record of `e`, or NULL. A record with kind == 0 means the
+   address is LIVE now (a lifetime began after any older free). */
+static const RbFreedEffectRec *rb_ledger_find(const AbilityEffect *e) {
+    if (!e || !s_freed_ring) return NULL;
+    unsigned n = s_freed_seq < RB_FREED_EFFECT_RING ? s_freed_seq : RB_FREED_EFFECT_RING;
+    for (unsigned k = 0; k < n; k++) {
+        const RbFreedEffectRec *r = &s_freed_ring[(s_freed_seq - 1 - k) % RB_FREED_EFFECT_RING];
+        if (r->p == e) return r;
+    }
+    return NULL;
+}
+
+/* Most recent free of `e`, or NULL while `e` is live/unknown. `*out_n_child`
+   receives the shape the node had when it was released (-1 otherwise). */
+const void *rb_ledger_freed_site(const AbilityEffect *e, int *out_n_child) {
+    if (out_n_child) *out_n_child = -1;
+    const RbFreedEffectRec *r = rb_ledger_find(e);
+    if (!r || r->kind != 1) return NULL;
+    if (out_n_child) *out_n_child = r->n_child;
+    return r->ra;
+}
+
+/* Owning Ability* of the most recent free of `e`, or NULL. */
+const void *rb_ledger_freed_owner(const AbilityEffect *e) {
+    const RbFreedEffectRec *r = rb_ledger_find(e);
+    return (r && r->kind == 1) ? r->owner : NULL;
+}
+
 #ifdef RB_NO_MALLOC
 /* Bare-metal bump arena: 512 KB static pool, no free(). Swap in per-platform. */
 #define ARENA_SIZE (512u * 1024u)
@@ -64,8 +176,50 @@ typedef struct {
    bodies are kept identical by hand. Adding a heap-owning field to
    AbilityEffect (include/rabuka.h) requires adding it to BOTH, plus
    rb_effect_deep_clone below. */
+/* Is `node` inside the effect tree rooted at `root`?
+ *
+ * WHY: a continuation can be parked as a raw AbilityEffect* (queue.resume_parent)
+ * into a tree that is later released -- the answer tail frees the activation
+ * keepalive (choice.c:8000-8007) and the inline teardown frees it too
+ * (engine.c:1676-1684), and neither retires the slot. The next prompt's answer
+ * then reads cont->action, which is a use-after-free (measured: SIGSEGV inside
+ * strcmp at choice.c:6682). Rust cannot have this: the continuation there is an
+ * owned Arc. Before releasing a tree, the owner of the slot asks THIS function
+ * whether the parked node lives inside it, and clears the slot when it does.
+ *
+ * The walk mirrors rb_effect_free's exact child list below -- if a heap-owning
+ * AbilityEffect field is added there, it must be added here too, or a
+ * continuation into it would be reported as "outside" and left dangling. */
+static int effect_tree_contains_impl(const AbilityEffect *root,
+                                     const AbilityEffect *node, int depth) {
+    if (!root || depth > 64) return 0;
+    if (root == node) return 1;
+    for (int i = 0; i < root->n_child; i++)
+        if (effect_tree_contains_impl(root->child[i], node, depth + 1)) return 1;
+    for (int i = 0; i < root->n_options; i++)
+        if (effect_tree_contains_impl(root->options[i], node, depth + 1)) return 1;
+    return effect_tree_contains_impl(root->primary_effect, node, depth + 1) ||
+           effect_tree_contains_impl(root->alternative_effect, node, depth + 1) ||
+           effect_tree_contains_impl(root->look_action, node, depth + 1) ||
+           effect_tree_contains_impl(root->select_action, node, depth + 1) ||
+           effect_tree_contains_impl(root->followup_action, node, depth + 1) ||
+           effect_tree_contains_impl(root->optional_action, node, depth + 1) ||
+           effect_tree_contains_impl(root->conditional_action, node, depth + 1) ||
+           effect_tree_contains_impl(root->gained_effect, node, depth + 1) ||
+           effect_tree_contains_impl(root->resource_on_select, node, depth + 1) ||
+           effect_tree_contains_impl(root->opponent_action, node, depth + 1);
+}
+
+/* Public entry: NULL node is "not inside" (an empty slot owns nothing). */
+int rb_effect_tree_contains(const AbilityEffect *root, const AbilityEffect *node) {
+    if (!node) return 0;
+    return effect_tree_contains_impl(root, node, 0);
+}
+
+
 void rb_effect_free(AbilityEffect *e) {
     if (!e) return;
+    rb_ledger_effect_freed(e, __builtin_return_address(0));
     rb_free(e->text); rb_free(e->action); rb_free(e->source);
     rb_free(e->destination); rb_free(e->target);
     rb_free_condition(e->condition);
@@ -224,6 +378,7 @@ AbilityEffect *rb_effect_deep_clone(const AbilityEffect *src) {
     if (!src) return NULL;
     AbilityEffect *e = (AbilityEffect *)rb_malloc(sizeof(AbilityEffect));
     if (!e) return NULL;
+    rb_ledger_effect_alloc(e);
     memcpy(e, src, sizeof(*e));
     /* heap-owned strings */
     e->text = rb_strdup_heap(src->text);

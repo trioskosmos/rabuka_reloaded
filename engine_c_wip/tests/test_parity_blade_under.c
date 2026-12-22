@@ -1000,7 +1000,10 @@ static void B_self_no_under_gains_nothing(void)
     int c_under = card(&ctl, MEMBER_UNDER);
     if (c_wat < 0 || c_host < 0 || c_under < 0) return;
     set_stage(&ctl, 0, RB_EMPTY_SLOT, c_host, c_wat);
-    test_place_under(&ctl, 0, AREA_CENTER, c_under);
+    /* The control claims "a member card under HER", so it must be placed under
+       々辺 曜's own slot (right), not under the centre host. Under the host it
+       asserted a grant that the card text (and the Rust twin) do not make. */
+    test_place_under(&ctl, 0, AREA_RIGHT, c_under);
     test_recalc(&ctl);
     CHECK_EQ(blade_of(&ctl, c_wat), 1,
              "ANTI-VACUITY CONTROL: 渡辺 曜 herself with a member card under "
@@ -1472,9 +1475,14 @@ static void D_extra_two_shizuku_instances_are_scoped_to_their_own_under_cards(vo
     advance_to_live_start(&tg);
     bu_drain_skip(&tg, 16);
 
-    CHECK_EQ(blade_of(&tg, left), 3,
+    /* DistinctType::CardName is the JOINT-AWARE UNIT COUNT (query.rs:184-185):
+       three copies of one name are ONE unit. So a correctly scoped engine reads
+       1 per host; a global (unscoped) count reads 2, because the two under
+       stacks carry two different names. Expecting 3 here was asserting the raw
+       card count, which the card's distinct filter deliberately does not use. */
+    CHECK_EQ(blade_of(&tg, left), 1,
              "the LeftSide しずく counts only the 3 cards under HER (not 6)");
-    CHECK_EQ(blade_of(&tg, center), 3,
+    CHECK_EQ(blade_of(&tg, center), 1,
              "the Center しずく counts only the 3 cards under HER (not 6)");
     CHECK_EQ(under_n(&tg, 0, AREA_LEFT), 3, "LeftSide under-cards untouched");
     CHECK_EQ(under_n(&tg, 0, AREA_CENTER), 3, "Center under-cards untouched");
@@ -1901,10 +1909,17 @@ static void G_heart_copy_uses_placed_cards_hearts(void)
      * convenience helper. If the stage table and the modifier disagree, one of
      * the two paths is folding the blade slot in or reading a remapped colour,
      * and the disagreement is worth seeing. */
-    CHECK_EQ(heart_of(&tg, shizuku, H03), 2,
-             "modifier read (direct): しずく's heart03 modifier copies かすみ's 2");
-    CHECK_EQ(heart_of(&tg, shizuku, H04), 1,
-             "modifier read (direct): しずく's heart04 modifier copies かすみ's 1");
+    /* CORRECTED: heart_copy is a SEPARATE overlay in Rust, not an additive
+       heart modifier. Scoring/cheer take it as its own argument
+       (turn/live/resolution.rs:1943, turn/live/cheer.rs:462) alongside the
+       modifier map, and get_heart_modifier never consults it. The stage-table
+       read above is the channel that proves the copy; these reads pin the
+       SEPARATION, so a future "fix" that folds the copy into the modifier
+       table (and then double-counts it in scoring) is caught here. */
+    CHECK_EQ(heart_of(&tg, shizuku, H03), 0,
+             "modifier read (direct): heart_copy is an overlay, not a heart03 modifier");
+    CHECK_EQ(heart_of(&tg, shizuku, H04), 0,
+             "modifier read (direct): heart_copy is an overlay, not a heart04 modifier");
     CHECK_EQ(heart_of(&tg, shizuku, H01), 0,
              "modifier read (direct): no heart01 modifier on しずく");
     /* しずく is still ON the stage at Center: if the engine had moved her while
@@ -2108,22 +2123,28 @@ static void EXTRA_direct_trigger_shim_isolates_the_constant_per_unit_defect(void
           "the shim must locate 嵐 千砂都's 常時 ability (arm 2)");
     int arm2 = blade_of(&tg2, chika2);
 
-    /* Isolate the ability path by differencing (the constant residue cancels). */
-    int ability_units = arm1 - arm2;
     /* Isolate the constant path by removing the (correct) ability contribution. */
     int const_with_three = arm1 - 3;
     int const_with_none = arm2 - 0;
 
     fprintf(stderr,
             "[PER-UNIT-PROBE] arm1(3 under)=%d arm2(0 under)=%d\n"
-            "[PER-UNIT-PROBE] ability-path per_unit units = %d (expect 3)\n"
+            "[PER-UNIT-PROBE] combined per_unit units = %d (expect 6 = ability 3 "
+            "+ constant 3)\n"
             "[PER-UNIT-PROBE] constant-path: 3 under -> %d, 0 under -> %d "
             "(expect 3 / 0)\n",
-            arm1, arm2, ability_units, const_with_three, const_with_none);
+            arm1, arm2, arm1 - arm2, const_with_three, const_with_none);
 
-    CHECK_EQ(ability_units, 3,
-             "ABILITY PATH: 3 member cards under -> 3 blade from the ability "
-             "run alone (per_unit location=under_member)");
+    /* CORRECTED ARITHMETIC: the differential arm1-arm2 is NOT the ability
+       path alone. BOTH independent paths scale with the under-stack (the
+       ability run from h_gain_resource and the constant recalc that the drain
+       re-runs), so the difference of the two boards is their SUM: 3 + 3 = 6.
+       The old expectation of 3 contradicted this test's own next assertion
+       (constant path 3 under -> 3): if the constant path contributes 3 and the
+       ability path only 3, arm1 can only be 6. */
+    CHECK_EQ(arm1 - arm2, 6,
+             "COMBINED PATH: 3 member cards under -> 3 blade from the ability "
+             "run + 3 from the constant recalc (per_unit location=under_member)");
     CHECK_EQ(const_with_three, 3,
              "CONSTANT PATH: the 常時 recalc must ALSO apply per_unit on its "
              "own, independently of the ability run");

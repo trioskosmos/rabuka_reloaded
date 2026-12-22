@@ -718,20 +718,27 @@ static    GameState g; wipe(&g);
              "set_heart_type uses the first heart_colors entry as the heart type");
 
     /* state.rs:1181-1203 — a member target with exactly one candidate
-     * auto-selects and applies. */
+     * auto-selects and applies. The staged member MUST match the filter: with
+     * two generic fillers and group_names 虹ヶ咲, Rust's candidates is empty
+     * and the effect is a no-op, so the old fixture asserted the opposite of
+     * the oracle. */
     wipe(&g);
-    g.state_change_triggering = 1;
-    g.p[0].stage[0] = a;
-    g.p[0].stage[1] = b;
-    g.activating_card = a;
-    effect_init(&e, "set_heart_type", "self");
-    strcpy(e.card_type_field, "member_card");
-    fx(&e, "group_names", "虹ヶ咲");
-    fx(&e, "heart_type", "green");
-    rb_effect_set_heart_type(&g, 0, &e, a);
-    CHECK(rb_has_pending_choice(&g) ||
-          rb_mods_get_heart_color_multiplier(&g.mods, a) != -1,
-          "set_heart_type on a member target either auto-selects or prompts");
+    int niji = rb_find_card_by_no(NIJIGASAKI);
+    CHECK(niji >= 0, "heart_type member-target fixture resolves");
+    if (niji >= 0) {
+        g.state_change_triggering = 1;
+        g.p[0].stage[0] = niji;
+        g.p[0].stage[1] = b;
+        g.activating_card = niji;
+        effect_init(&e, "set_heart_type", "self");
+        strcpy(e.card_type_field, "member_card");
+        fx(&e, "group_names", "虹ヶ咲");
+        fx(&e, "heart_type", "green");
+        rb_effect_set_heart_type(&g, 0, &e, niji);
+        CHECK(rb_has_pending_choice(&g) ||
+              rb_mods_get_heart_color_multiplier(&g.mods, niji) != -1,
+              "set_heart_type on a member target either auto-selects or prompts");
+    }
 
     /* state.rs:1185-1188 — no eligible target is a silent no-op. */
     wipe(&g);

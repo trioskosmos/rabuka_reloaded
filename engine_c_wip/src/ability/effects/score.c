@@ -333,7 +333,14 @@ static int sc_zone_cards(const RbPlayer *P, const char *zone, int *out, int max)
 
 /* util.rs:2398 apply_distinct_filter — duplicate names collapse to one unit. */
 static int sc_apply_distinct(int *ids, int n) {
-    char seen[RB_MAX_ZONE][96];
+    /* 48 KB scratch, HEAP and allocated once (2026-12-23 RAM audit): as a
+       local it made this frame 49 472 B, above the Dreamcast's whole 32 KiB
+       KOS main-thread stack. Single-threaded, no self re-entry. */
+    static char (*seen)[96];
+    if (!seen) {
+        seen = (char (*)[96])rb_malloc(sizeof(char[96]) * RB_MAX_ZONE);
+        if (!seen) return n;   /* OOM: keep every id rather than drop them */
+    }
     int nseen = 0, kept = 0;
     for (int i = 0; i < n; i++) {
         Card c;
@@ -362,8 +369,47 @@ static int sc_apply_distinct(int *ids, int n) {
    exclude_self / distinct / heart_colors / state). */
 static int score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *filter,
                                 const char *zone, const char *heart_colors,
+                                const char *per_unit_heart_colors,
                                 const char *state_filter) {
     const RbPlayer *P = &gs->p[pl];
+
+    /* score.rs:52-100 / :169-173 -- 「余剰ハートの heart02 2つにつき」 counts
+       SURPLUS HEARTS, which are not cards: no zone tally can see them. The
+       per-colour breakdown lives on the performance snapshot written before
+       ライブ成功時 abilities fire -- the same source count_surplus_heart reads
+       (condition.c, Rust card_count.rs:1826-1842). Without a colour filter the
+       engine's own surplus counters are the source of truth (score.rs:95-99).
+       A colour filter with no snapshot is NOT silently widened to all colours;
+       it fails CLOSED at 0 with the same reasoning as score.rs:66-73. */
+    if (zone && !strcmp(zone, "surplus_heart")) {
+        int colors[8];
+        int ncol = sc_parse_colors(per_unit_heart_colors, colors, 8);
+        if (ncol > 0) {
+            if (!gs->live_surplus_ready_this_turn) return 0;
+            for (int si = 0; si < gs->n_snapshots; si++) {
+                if (gs->snapshots[si].player != pl) continue;
+                int total = 0;
+                for (int c = 0; c < ncol; c++)
+                    total += gs->snapshots[si].surplus_per_color[colors[c]];
+                return total;
+            }
+            return 0;
+        }
+        return (pl == 0) ? gs->self_live_surplus_count
+                         : gs->opponent_live_surplus_count;
+    }
+
+    /* score.rs:174-178 -- `paid_energy` is the generic 「Nつにつき」 counter
+       applied to an ENERGY cost: the energy paid in the current cost step
+       (mods.last_cost_energy_count, accumulated by payment.rs:402). Falling
+       into sc_zone_cards' unknown branch returned 1, so 「4つにつき」 always
+       gave 1/4 of a unit. */
+    if (zone && !strcmp(zone, "paid_energy")) {
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[PER_UNIT_paid_energy] last_cost_energy_count=%d\n",
+                    gs->mods.last_cost_energy_count);
+        return gs->mods.last_cost_energy_count;
+    }
 
     /* util.rs:2320-2344 — per_unit_type "heart_colors" counts the DISTINCT
        heart colours carried by stage members that pass the filter. */
@@ -385,13 +431,32 @@ static int score_per_unit_count(const GameState *gs, int pl, const RbCardFilter 
         return r;
     }
 
+    /* score.rs:154-168 -- the UNION of the stage and the reveal buffer
+       (「自分のステージのメンバーとエールにより公開された自分のメンバーカード
+       の中にある、名前の異なる…1人につき」). The filter's `distinct` keeps one
+       unit per NAME across both halves. Without this arm the zone spelling fell
+       into sc_zone_cards' unknown branch (return 1), so the count was always
+       one unit however many members qualified. */
+    if (zone && !strcmp(zone, "stage_and_revealed_cards")) {
+        int pool[RB_MAX_ZONE]; int np = 0;
+        for (int i = 0; i < RB_STAGE_SIZE && np < RB_MAX_ZONE; i++)
+            if (P->stage[i] != RB_EMPTY_SLOT) pool[np++] = P->stage[i];
+        for (int i = 0; i < gs->n_revealed && np < RB_MAX_ZONE; i++)
+            pool[np++] = gs->revealed_cards[i];
+        int keep2[RB_MAX_ZONE]; int nk2 = 0;
+        for (int i = 0; i < np; i++) {
+            if (!sc_matches(filter, pool[i])) continue;
+            if (heart_colors && *heart_colors &&
+                !heart_color_matches(pool[i], heart_colors)) continue;
+            keep2[nk2++] = pool[i];
+        }
+        if (filter->distinct) nk2 = sc_apply_distinct(keep2, nk2);
+        return nk2;
+    }
+
     /* score.rs:225-227 — the つ counter is the energy paid by the current cost
-       step (mods.last_cost_energy_count). That field has no home in RbMods yet
-       and rabuka.h:1279 forbids adding it unconfirmed, so 0 is the value, the
-       same one util.c's RB_LAST_COST_ENERGY accessor yields for the identical
-       clause in rb_resolve_per_unit_count (util.c:2529). Reporting 1 here
-       instead would multiply the effect by one unit that was never paid. */
-    if (zone && !strcmp(zone, "つ")) return 0;
+       step (mods.last_cost_energy_count, game_modifiers.rs:352). */
+    if (zone && !strcmp(zone, "つ")) return gs->mods.last_cost_energy_count;
 
     /* util.rs:2350-2357 — "枚" is under_member only when the filter already
        pins card_type to member_card, otherwise it counts hand cards. */
@@ -399,6 +464,23 @@ static int score_per_unit_count(const GameState *gs, int pl, const RbCardFilter 
     if (zone && !strcmp(zone, "枚"))
         eff_zone = (filter->card_type[0] && !strcmp(filter->card_type, "member_card"))
                  ? "under_member" : "hand";
+
+    /* score.rs:151-153 -- 「エールにより公開された自分のカードの中にある…」
+       counts the REVEAL buffer through the same filter. The C had no arm for
+       it, so the zone fell into sc_zone_cards' unknown branch and the count
+       read as one unit (shiki max_repeats cases measured 0). */
+    if (zone && !strcmp(zone, "revealed_cards")) {
+        int keep[RB_MAX_ZONE]; int nk = 0;
+        for (int i = 0; i < gs->n_revealed && nk < RB_MAX_ZONE; i++) {
+            int cid = gs->revealed_cards[i];
+            if (!sc_matches(filter, cid)) continue;
+            if (heart_colors && *heart_colors &&
+                !heart_color_matches(cid, heart_colors)) continue;
+            keep[nk++] = cid;
+        }
+        if (filter->distinct) nk = sc_apply_distinct(keep, nk);
+        return nk;
+    }
 
     int ids[RB_MAX_ZONE];
     int n = sc_zone_cards(P, eff_zone, ids, RB_MAX_ZONE);
@@ -571,11 +653,20 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
          * and reverted because it turned that suite red (0 -> 1 FAIL lines) for
          * zero reachable card. The peer file has to drop its `set` accumulation
          * expectation BEFORE this branch can be corrected. */
+        /* score.rs:274-287 -- `operation: "set"` on live_total is REFUSED and
+           applies NOTHING ("... is not implemented and would silently behave
+           as 'add'"); the C applied it as a delta. */
+        if (!strcmp(op, "set")) {
+            fprintf(stderr, "[SCORE_SET_REFUSED] live_total set of %d ignored (score.rs:274-287)\n", value);
+            return 0;
+        }
         int effective_value = value;
         if (per_unit) {
             const char *zone = sc_per_unit_zone(e);
             int matching_count = score_per_unit_count(gs, owner, &sf, zone,
-                                                      heart_colors, state_filter);
+                                                      heart_colors,
+                                                      sc_extra(e, "per_unit_heart_colors"),
+                                                      state_filter);
             int units = matching_count / per_unit_count_val;
             if (cap > 0 && units > cap) units = cap;
             effective_value = value * units;
@@ -621,17 +712,32 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
     if (per_unit) {
         const char *zone = sc_per_unit_zone(e);
         int matching_count = score_per_unit_count(gs, owner, &sf, zone,
-                                                  heart_colors, state_filter);
+                                                  heart_colors,
+                                                  sc_extra(e, "per_unit_heart_colors"),
+                                                  state_filter);
         int units = matching_count / per_unit_count_val;
         if (cap > 0 && units > cap) units = cap;
         final_value = value * units;                                /* score.rs:249 */
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[SCORE_PU] zone=%s matching=%d units=%d final=%d\n",
+                    zone ? zone : "-", matching_count, units, final_value);
     }
 
     /* score.rs:254-284 — candidate pool. */
     int cand[RB_MAX_ZONE];
     int ncand = 0;
     const RbPlayer *P = &gs->p[owner];
-    if (tsf.card_type[0] && !strcmp(tsf.card_type, "member_card")) {
+    if (self_target) {
+        /* score.rs:430-432 `if self_target { self.session.activating_card_id
+           .into_iter().collect() }` -- the recipient pool is the activating
+           card ALONE; the count predicate's card_type/group never shapes it.
+           The C let the member_card branch below win, so a self-targeted
+           modify_score whose per-unit predicate names member_card looked for
+           the live recipient among STAGE MEMBERS and applied to nobody
+           (parity_live_total2 039 controls: computed +2, recipients []). */
+        int act0 = sc_host(gs);
+        if (act0 >= 0) cand[ncand++] = act0;
+    } else if (tsf.card_type[0] && !strcmp(tsf.card_type, "member_card")) {
         ncand = sc_zone_cards(P, "stage", cand, RB_MAX_ZONE);
         {
             int w = 0;
@@ -647,16 +753,6 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
             cand[ncand++] = P->success.cards[i];
         for (int i = 0; i < RB_STAGE_SIZE && ncand < RB_MAX_ZONE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) cand[ncand++] = P->stage[i];
-        /* score.rs:275-281 — a self-targeting live-card ability owns its own
-           recipient wherever the card currently lives (e.g. still in hand). */
-        if (self_target) {
-            int act = sc_host(gs);
-            if (act >= 0) {
-                int seen = 0;
-                for (int i = 0; i < ncand; i++) if (cand[i] == act) { seen = 1; break; }
-                if (!seen && ncand < RB_MAX_ZONE) cand[ncand++] = act;
-            }
-        }
         /* score.rs:431-449 -- a card id names ONE physical card, but the chain
            above can see the same id twice: a live being performed is both the
            live card and, once it has succeeded, an entry in the success live
@@ -682,15 +778,27 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
     int act = sc_host(gs);
     for (int i = 0; i < ncand; i++) {
         int cid = cand[i];
-        if (!sc_matches(&tsf, cid)) continue;
+        /* score.rs:473-492 -- the filter check is SKIPPED for a self target:
+           its fields describe the per-unit COUNT predicate, so requiring the
+           recipient (a live) to match `card_type: member_card` rejected the
+           only candidate. The id equality is the whole recipient predicate.
+           The old order ran sc_matches first, which is why the pool held
+           act=536 yet nr stayed 0. */
+        if (!self_target && !sc_matches(&tsf, cid)) continue;
         if (self_target && (act < 0 || cid != act)) continue;
         recv[nr++] = cid;
     }
+    if (getenv("RB_MOVE_DEBUG") && per_unit)
+        fprintf(stderr, "[SCORE_PU_RECV] act=%d self_t=%d ncand=%d nr=%d\n",
+                act, self_target, ncand, nr);
 
     int delta = !strcmp(op, "add")    ?  final_value
               : !strcmp(op, "remove") ? -final_value
               : !strcmp(op, "set")    ?  final_value
               : 0;                                                  /* score.rs:301-306 */
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[SCORE_APPLY] host=%d self_t=%d ncand=%d nr=%d delta=%d op=%s recv0=%d\n",
+                act, self_target, ncand, nr, delta, op, nr > 0 ? recv[0] : -1);
     int has_floor = sc_has_floor(e);
     int is_set = !strcmp(op, "set");
     for (int i = 0; i < nr; i++)
@@ -778,6 +886,8 @@ static int sc_claim_distinct_name(ScPerUnitFilter *f, int cid) {
         rb_card_normalize_name(c.name ? c.name : "", key, sizeof key);
     }
     rb_free_card(&c);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[DISTINCT] cid=%d key='%s' n_seen=%d\n", cid, key, f->n_seen);
     for (int i = 0; i < f->n_seen; i++)
         if (!strcmp(f->seen[i], key)) return 0;
     if (f->n_seen < 64) {
@@ -869,7 +979,28 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
     if (per_unit) {
         int per_unit_base = max_flag ? 1 : value;
         int units;
-        if (n_pu > 0) {
+        const char *pu_source = sc_extra(e, "per_unit_source");
+        if (pu_source && !strcmp(pu_source, "previous_moved_cards")) {
+            /* per_unit.rs:621-637 (PreviousMovedCards) read through
+               required_hearts.rs:76-101: the unit pool is the moved batch, and
+               each unit is worth the PRINTED heart count of the named colours
+               on the moved cards. The old code fell into the stage arm below
+               and counted one unit per stage member, so PL!S-pb2-041-L reduced
+               heart04 by 1 instead of 5 for a heart04-x5 member. */
+            int total = 0;
+            for (int i = 0; i < gs->n_resolution_moved; i++) {
+                int cid = gs->resolution_moved[i];
+                int dup = 0;
+                for (int k = 0; k < i; k++)
+                    if (gs->resolution_moved[k] == cid) { dup = 1; break; }
+                if (dup) continue;   /* one physical card is one unit */
+                if (!sc_puf_accepts(&puf, cid)) continue;
+                for (int j = 0; j < n_pu; j++)
+                    total += sc_card_base_heart_count(cid, pu_colors[j]);
+            }
+            units = total / (per_unit_count > 0 ? per_unit_count : 1);
+            if (repeat_limit > 0 && units > repeat_limit) units = repeat_limit;
+        } else if (n_pu > 0) {
             /* required_hearts.rs:76-101 -- the PRINTED BASE heart icon total of
                the named colours across stage members the filter accepts. */
             int total = 0;
