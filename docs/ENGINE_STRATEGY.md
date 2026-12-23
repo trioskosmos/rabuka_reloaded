@@ -380,11 +380,12 @@ What changed since §4 was written:
   pass). Remaining: 16-bit card ids / zone entries (D), wider profile smoke
   coverage, and further `RbMods` work (`RbMods` is 594 648 B = 69% of
   GameState; five heart-colour tables alone are ~459 KB).
-- **RAM (C) continued.** `sizeof(GameState)` is now **174 216 B** host, down
-  from 1 111 192 B at the start of the audit (**-84%**). The latest steps are
-  `Ability` 120 -> 64 B and capacities sized from measured `[MEM_PEAK]`
+- **RAM (C) continued.** `sizeof(GameState)` is now **165 000 B** host, down
+  from 1 111 192 B at the start of the audit (**-85%**). The latest steps are
+  `Ability` 120 -> 64 B, capacities sized from measured `[MEM_PEAK]`
   high-water marks (`RB_MEM_STATS=1` over the full gate + soak): temp effects
-  32, invalidations 16, gained-ability slots 16 x 4, activated-card list 64.
+  32, invalidations 16, gained-ability slots 16 x 4, activated-card list 64,
+  and one member-contribution seat per snapshot (`RbLiveSnapshot` 688 -> 544).
   Two arrays measured FULL and are deliberately unchanged: `snapshots[64]`
   (Rust's is an unbounded `Vec`, so the C ring already drops history in long
   matches -- a parity risk that needs a storage redesign) and
