@@ -317,7 +317,10 @@ typedef struct {
        enum, and the only accesses are the accessors below, so 4096 B -> 1024 B
        (2026-12-23 RAM audit). */
     uint8_t         orientation[(RB_MAX_CARD_IDS + 3) / 4];
-    uint8_t         delayed_cannot_active[RB_MAX_CARD_IDS]; /* remaining turns */
+    /* 2 bits per card, remaining turns (clamped to 3). Every production caller
+       passes turns=1 and the tick decrements, so 4096 B -> 1024 B (2026-12-23
+       RAM audit). Access through the accessors below. */
+    uint8_t         delayed_cannot_active[(RB_MAX_CARD_IDS + 3) / 4];
     /* constant-derived attribution (cleared on recalc) */
     RbSparseI16     constant_blade;  /* key = card id, default 0 */
     RbSparseI16     constant_score;
@@ -420,6 +423,17 @@ static inline void rb_mods_orientation_set(RbMods *m, int cid, int v) {
     if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS) return;
     unsigned sh = (unsigned)(cid & 3) * 2;
     uint8_t *b = &m->orientation[cid >> 2];
+    *b = (uint8_t)((*b & ~(3u << sh)) | ((unsigned)(v & 3) << sh));
+}
+/* RbMods.delayed_cannot_active, 2 bits per card (remaining turns, max 3). */
+static inline int rb_mods_delayed_get(const RbMods *m, int cid) {
+    if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
+    return (m->delayed_cannot_active[cid >> 2] >> ((cid & 3) * 2)) & 3;
+}
+static inline void rb_mods_delayed_set(RbMods *m, int cid, int v) {
+    if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS) return;
+    unsigned sh = (unsigned)(cid & 3) * 2;
+    uint8_t *b = &m->delayed_cannot_active[cid >> 2];
     *b = (uint8_t)((*b & ~(3u << sh)) | ((unsigned)(v & 3) << sh));
 }
 

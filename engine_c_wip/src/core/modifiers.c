@@ -231,7 +231,7 @@ void rb_mods_clear_card(RbMods *m, int cid) {
     rb_modmap_clear_key(&m->score, cid);
     rb_modmap_clear_key(&m->cost, cid);
     rb_mods_orientation_set(m, cid, 0);
-    m->delayed_cannot_active[cid] = 0;
+    rb_mods_delayed_set(m, cid, 0);
     rb_si16_clear_key(&m->constant_blade, cid);
     rb_si16_clear_key(&m->constant_score, cid);
     rb_si16_clear_key(&m->constant_cost, cid);
@@ -365,23 +365,23 @@ void rb_mods_set_orientation(RbMods *m, int cid, const char *s) {
 /* ── delayed cannot_active ── */
 int rb_mods_is_delayed_cannot_active(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
-    return m->delayed_cannot_active[cid] > 0;
+    return rb_mods_delayed_get(m, cid) > 0;
 }
 void rb_mods_add_delayed_cannot_active(RbMods *m, int cid, uint8_t turns) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    uint8_t cur = m->delayed_cannot_active[cid];
-    if (turns > cur) m->delayed_cannot_active[cid] = turns;
+    if (turns > 3) turns = 3;   /* the field is 2 bits; production passes 1 */
+    int cur = rb_mods_delayed_get(m, cid);
+    if ((int)turns > cur) rb_mods_delayed_set(m, cid, turns);
 }
 void rb_mods_tick_delayed_for(RbMods *m, const int *owned, int n_owned) {
     /* build a quick set of owned ids for this tick */
     for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
-        if (m->delayed_cannot_active[cid] == 0) continue;
+        int v = rb_mods_delayed_get(m, cid);
+        if (v == 0) continue;
         int is_owned = 0;
         for (int i = 0; i < n_owned; i++) if (owned[i] == cid) { is_owned = 1; break; }
         if (!is_owned) continue;
-        uint8_t v = m->delayed_cannot_active[cid];
-        if (v > 0) v--;
-        m->delayed_cannot_active[cid] = v;
+        rb_mods_delayed_set(m, cid, v - 1);
     }
 }
 

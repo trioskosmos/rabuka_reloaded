@@ -282,8 +282,13 @@ static int failures;
    2026-12-23 (RAM audit D/2-bit orientation, -3072 B): RbMods.orientation was
    uint8_t[4096] holding only 0/1/2; it is now 2 bits per card (1024 B) behind
    rb_mods_orientation_get/set (the only access path). RbMods 18304 -> 15232 B;
-   GameState 109640 -> 106568 B. */
-#define RB_GAMESTATE_BYTES_PINNED 106568u
+   GameState 109640 -> 106568 B.
+   2026-12-23 (RAM audit D/2-bit delayed cannot-active, -3072 B):
+   delayed_cannot_active was uint8_t[4096] of remaining turns; every production
+   caller passes 1 and the tick decrements, so it is 2 bits per card (1024 B,
+   clamped at 3) behind accessors. RbMods 15232 -> 12160 B; GameState
+   106568 -> 103496 B. */
+#define RB_GAMESTATE_BYTES_PINNED 103496u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file
