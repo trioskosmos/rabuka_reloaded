@@ -52,10 +52,15 @@ jobs:
         with:
           install: make gcc python
 
-      - name: Diff both engine dumps for each corpus script
+      - name: Diff both engine dumps for each gated corpus script
         shell: msys2 {0}
         run: |
           # The MSYS login shell does not carry cargo on PATH.
           export PATH="$PATH:$(cygpath -u "$USERPROFILE")/.cargo/bin"
-          bash tools/parity/run_parity.sh 01_ceremony_pass
-          bash tools/parity/run_parity.sh 02_two_plays
+          # Gated scripts: each must diff identical. 03_live_turn and
+          # 06_optional_cost are recorded open divergences and stay OUT until
+          # fixed (docs/PARITY_HARNESS_DESIGN.md section 10).
+          bash tools/parity/run_parity.sh 01_ceremony_pass mirror mirror
+          bash tools/parity/run_parity.sh 02_two_plays mirror mirror
+          bash tools/parity/run_parity.sh 04_select_card choice_mirror choice_mirror
+          bash tools/parity/run_parity.sh 05_stage_position choice_mirror choice_mirror

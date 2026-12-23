@@ -254,7 +254,10 @@ be recorded, not shared.
 4. Corpus, one mechanic per script: a full turn through performance and live;
    then one script per choice family (select card, stage position, payment,
    optional cost); then one auto-ability trigger chain. PARTIAL --
-   `03_live_turn` runs a whole live turn; the choice-family scripts are next.
+   `03_live_turn` runs a whole live turn; `04_select_card` and
+   `05_stage_position` are identical on both engines and gated;
+   `06_optional_cost` records an open C divergence (section 10). The payment
+   family and the auto-ability chain are still to write.
 5. Every divergence becomes a test on the wrong side (Rust is the oracle) and
    its script stays in the corpus. IN PROGRESS -- see section 10.
 
@@ -282,11 +285,22 @@ Open (recorded, NOT gated):
 
 4. **Waitroom order after a live.** At `03_live_turn` seq 11 the two engines
    hold the same two cards in `p[0].discard` in opposite order (Rust
-   `[live, member]`, C `[member, live]`). C drains yell-revealed cards to the
-   waitroom in `rb_perform_live` (`live.c:938-942`) before the failed live
-   moves there; Rust's order is the reverse. Order matters because recovery
-   effects pick by index. `03_live_turn` stays out of the CI gate until this
-   is settled.
+   `[live, member]`, C `[member, live]`). PROVEN: Rust moves failed lives to
+   the waitroom in `check_live_success` (`scoring.rs:890-893`) and drains the
+   revealed pool AFTER it (`:907-909`); C drains revealed first
+   (`live.c:938-942`) and moves lives at `:1044-1049`, or in batch mode returns
+   at `:951` before that and lets victory determination move them. Order
+   matters because recovery effects pick by index. `03_live_turn` stays out of
+   the CI gate until this is settled.
+
+5. **An answered optional hand-cost is not paid.** `06_optional_cost`:
+   PL!SP-bp1-005-R's debut opens an optional SelectCard over the hand
+   (C trace: `[PAY_MC] src=hand count=1 hand=6 optional=1`, then
+   `[RESUME_ANY] kind=1 zone=hand ... idx=1`). After the answer, C's hand is
+   still 6 and the deck still 26; Rust's hand is 5 and its deck 21 (the card
+   was discarded and the look-5 ran). Answering 0 and 1 behaves the same in C,
+   so the selection is consumed but the cost move never executes -- the
+   continuation-loss family the port already documents. Open, not gated.
 
 Also measured while growing the corpus (not harness divergences):
 

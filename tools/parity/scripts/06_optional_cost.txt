@@ -1,0 +1,10 @@
+# Choice family: optional cost, then a look/select. PL!SP-bp1-005-R's debut
+# may discard a hand card; answering 0 pays it, the next answer takes the
+# first looked card.
+rps rock scissors
+attacker first
+mulligan skip
+mulligan skip
+play PL!SP-bp1-005-R 1
+answer 0
+answer 0

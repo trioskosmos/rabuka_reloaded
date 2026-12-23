@@ -1,0 +1,8 @@
+# Choice family: SelectPosition. PL!SP-bp4-013-N's debut may position-change
+# this member; the prompt is answered with option index 0.
+rps rock scissors
+attacker first
+mulligan skip
+mulligan skip
+play PL!SP-bp4-013-N 1
+answer 0

@@ -1,0 +1,8 @@
+# Choice family: SelectCard. PL!HS-bp6-020-N's debut draws 1 then discards 1;
+# the discard is an open SelectCard over the hand, answered here by index.
+rps rock scissors
+attacker first
+mulligan skip
+mulligan skip
+play PL!HS-bp6-020-N 1
+answer 0

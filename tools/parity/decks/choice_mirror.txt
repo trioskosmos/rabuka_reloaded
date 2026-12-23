@@ -1,0 +1,12 @@
+# Choice-family mirror deck for the Rust/C parity oracle.
+# Deck file order is the deal order in dump mode (no shuffle), so the first
+# six entries are the opening hand: one card per choice family, then fillers.
+#   PL!HS-bp6-020-N  debut draw 1, discard 1        -> SelectCard
+#   PL!SP-bp4-013-N  debut optional position change -> SelectPosition
+#   PL!SP-bp1-005-R  debut optional hand discard    -> optional cost + look
+3 PL!-sd1-010-SD
+1 PL!HS-bp6-020-N
+1 PL!SP-bp4-013-N
+1 PL!SP-bp1-005-R
+27 PL!-sd1-010-SD
+12 LL-E-001-SD

@@ -1,5 +1,7 @@
 # One full turn through the live: play a member, leave Main, set and confirm a
 # live for BOTH attackers, then let performance / yell / victory settle.
+# OPEN divergence (docs/PARITY_HARNESS_DESIGN.md section 10): the engines agree
+# on every field except the ORDER of p[0].discard after the live. Not gated.
 rps rock scissors
 attacker first
 mulligan skip
@@ -11,7 +13,3 @@ set_live PL!-sd1-019-SD
 confirm_live
 set_live PL!-sd1-019-SD
 confirm_live
-pass
-pass
-pass
-pass
