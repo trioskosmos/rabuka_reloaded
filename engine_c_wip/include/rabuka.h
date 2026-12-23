@@ -314,7 +314,15 @@ typedef struct {
     int16_t amount;
     int8_t  effect_type;   /* RbEffectType */
     int8_t  heart_color;   /* -1 = none */
+    /* Diagnostic attribution only: no engine logic reads this text (the
+       live-scoring tally reads target_card_id / effect_type / amount).
+       -DRB_MODS_TRACE_TEXT=0 compiles it out for a low-RAM profile: the
+       entry drops from 136 B to 8 B and the whole ring from 4 352 B to
+       256 B. The host keeps 128 because two parity tests pin the exact
+       label and its UTF-8 truncation. */
+#if RB_MODS_TRACE_TEXT > 0
     char    ability_text[RB_MODS_TRACE_TEXT];
+#endif
 } RbAbilityTraceEntry;
 
 typedef struct {
@@ -2037,8 +2045,21 @@ typedef struct {
  * console that displays five 48-column rows does not need desktop's bound.
  * Defined HERE, before GameState, because the pointer member's element type
  * is RB_GSC_RULE_LOG_LINE_MAX - a #define after the struct is a compile error.
- * -DRB_COMPACT_STATE selects Rust's compact_state bounds (60 x 128); an
- * explicit -DRB_GSC_RULE_LOG_* still wins. */
+ * -DRB_COMPACT_STATE selects Rust's compact_state bounds (60 x 128);
+ * -DRB_TINY_STATE selects Rust's GBA bound (LOG_BOUND_RULE = 0: no rule log
+ * at all, so gsc_rule_log_push compiles to a no-op). TINY wins over COMPACT
+ * when both are defined, and an explicit -DRB_GSC_RULE_LOG_* still wins over
+ * either. The array is never declared inline (rule_log is a pointer), so the
+ * 0 bound needs no non-standard zero-length array: MAX 0 disables the push
+ * and LINE_MAX stays 1 so the pointer's element type is a legal C type. */
+#ifdef RB_TINY_STATE
+#ifndef RB_GSC_RULE_LOG_MAX
+#define RB_GSC_RULE_LOG_MAX 0
+#endif
+#ifndef RB_GSC_RULE_LOG_LINE_MAX
+#define RB_GSC_RULE_LOG_LINE_MAX 1
+#endif
+#endif
 #ifdef RB_COMPACT_STATE
 #ifndef RB_GSC_RULE_LOG_MAX
 #define RB_GSC_RULE_LOG_MAX 60

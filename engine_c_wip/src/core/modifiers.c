@@ -545,6 +545,7 @@ void rb_mods_trace_push(RbMods *m, int source_card_id, const char *ability_text,
     e->amount = saturate_modifier(amount);
     e->effect_type = (int8_t)effect_type;
     e->heart_color = (int8_t)(heart_color < 0 ? -1 : heart_color);
+#if RB_MODS_TRACE_TEXT > 0
     memset(e->ability_text, 0, RB_MODS_TRACE_TEXT);
     if (ability_text) {
         int n = 0;
@@ -590,6 +591,7 @@ void rb_mods_trace_push(RbMods *m, int source_card_id, const char *ability_text,
         while (n > 0 && ((unsigned char)ability_text[n] & 0xC0) == 0x80) n--;
         e->ability_text[n] = '\0';
     }
+#endif
 }
 
 /* ⛔ WIRE REQUIRED IN src/ability/effects/misc.c — NOT THIS FILE.
