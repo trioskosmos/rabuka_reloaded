@@ -1,0 +1,9 @@
+# Choice family: payment. PL!SP-bp1-012-N's debut may pay 1 energy; answering
+# the gate with option 0, then taking the first looked card.
+rps rock scissors
+attacker first
+mulligan skip
+mulligan skip
+play PL!SP-bp1-012-N 1
+answer 0
+answer 0

@@ -1,0 +1,7 @@
+# Payment-family mirror deck: PL!SP-bp1-012-N cost 4, debut
+# "E 支払ってもよい: ..." -> an optional pay 1 energy gate, then a look.
+# Deck file order is the deal order in dump mode (no shuffle).
+1 PL!SP-bp1-012-N
+5 PL!-sd1-010-SD
+30 PL!-sd1-010-SD
+12 LL-E-001-SD

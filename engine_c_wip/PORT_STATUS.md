@@ -1286,3 +1286,18 @@ they are pre-existing (match_soak is the open seed-pinned stage_wait bug above;
 parity_card_score did not reproduce standalone afterwards -- a flake).
 OPEN: waitroom ORDER after a live differs (Rust [live, member], C
 [member, live]); the live script stays out of CI until it is settled.
+
+## 2026-12-23: optional hand-cost paid by the wrong seat (fixed)
+
+`06_optional_cost` (PL!SP-bp1-005-R debut, optional hand discard -> look):
+the hand-cost answer path in choice.c read `g->queue.actor` directly. On the
+inline debut path there is NO queue entry, so the field was stale from the
+previous prompt publisher (measured actor=1 while host 3011 is owned by seat
+0): the OPPONENT's hand paid the cost and the gated look ran for them. The
+select-card answer path never applied the documented master fallback
+(abilities.rs:2900-2914: prompt entry player_id, else
+owner_of_card(activating_card) -- rb_resolve_master_id). The fallback is now
+applied inside the hand-cost payment, and the field (not just the local) is
+corrected because the deferred effect resolves `target: self` through it.
+Verified: 06_optional_cost is 8 records identical to the Rust dump; the
+choice-family corpus is now gated in CI (04/05/06/07 + 01/02).

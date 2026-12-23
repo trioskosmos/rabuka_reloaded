@@ -2508,6 +2508,19 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
            i.e. the PROMPT count; cost.count is only the same-unit TOTAL
            (choice.rs:820, taken from rb_entry_cost at choice.c:2191 below). */
         int cost_count = g->queue.pending.count;
+        /* The inline debut/activation loop has NO queue entry, so queue.actor
+           is stale -- it still names the last seat that published a prompt
+           (measured: actor=1 while the ability host was 3011, owned by seat 0,
+           so the OPPONENT paid the optional hand cost and ran the gated look).
+           The documented order is the prompt entry's player_id, then
+           owner_of_card(activating_card) (abilities.rs:2900-2914,
+           rb_resolve_master_id). Scoped to the hand-cost payment: the deferred
+           effect that runs afterwards resolves `target: self` through the same
+           queue.actor, so the field (not just the local) is corrected here. */
+        if (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) {
+            int master = rb_resolve_master_id(g);
+            if (master >= 0) { g->queue.actor = master; actor = master; }
+        }
         /* allow_skip indicates any_number (count==0) in Rust */
         int is_any_number = (cost_count == 0 && allow_skip);
         int moved_before = self->n_moved_cards;
@@ -2518,6 +2531,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         if (!was_skip) {
             int ids[RB_MAX_ZONE];
             int n = rb_zone_cards(g, actor, "hand", ids, RB_MAX_ZONE);
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[HCOST_ZONE] actor=%d n=%d idx=%d cur=%d n_entries=%d\n",
+                        actor, n, idx, cur, g->queue.n_entries);
             if (idx >= 0 && idx < n) {
                 int cid = ids[idx];
                 /* choice.rs:603-611 discard_hand_cost_selection moves the card

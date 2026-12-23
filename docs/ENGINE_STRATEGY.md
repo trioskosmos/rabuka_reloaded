@@ -534,12 +534,14 @@ Each item: what, why it is at this position, done-when.
      of `phase`; double live-zone refill draw; allocator skipped the
      total-bucket borrow when the live needs no heart00) and one is open
      (waitroom order after the live, proven against `scoring.rs:890-909`).
-   - Choice families: `04_select_card` and `05_stage_position` are identical
-     on both engines and now GATED in CI (alongside 01/02). `06_optional_cost`
-     found another real C bug -- an answered optional hand-discard cost is
-     never paid, so the gated look never runs (C hand 6 / deck 26 vs Rust 5 /
-     21) -- and is recorded, not gated. Payment and auto-ability-chain scripts
-     are still to write.
+   - Choice families: `04_select_card`, `05_stage_position`,
+     `06_optional_cost` and `07_payment` are identical on both engines and
+     GATED in CI (alongside 01/02). `06_optional_cost` found a real C bug --
+     the hand-cost answer read the stale `queue.actor`, so the OPPONENT paid
+     the optional cost and ran the gated look -- now fixed in `choice.c` by
+     applying the documented `rb_resolve_master_id` fallback (prompt entry,
+     else owner of the activating card) when no queue entry exists. The
+     auto-ability trigger chain script is still to write.
    - Item 1 (land/isolate the tree) is done: `master` is clean at `c0b1d6c4`.
    - Item 2 measured: `parity-tests.yml` triggers only on `main`, but the repo
      branch is `master` -- fixed. The full C gate today is 232 PASSED / 2 RED

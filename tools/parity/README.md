@@ -20,11 +20,10 @@ powershell -File tools/parity/run_parity.ps1 -Script 02_two_plays
 ```
 
 Gated in CI (must diff identical): `01_ceremony_pass`, `02_two_plays`,
-`04_select_card`, `05_stage_position` (the last two on `choice_mirror`).
-Recorded open divergences, not gated: `03_live_turn`
-(`live_mirror`; waitroom order after a live) and `06_optional_cost`
-(`choice_mirror`; an answered optional hand-cost is not paid). See
-`docs/PARITY_HARNESS_DESIGN.md` section 10.
+`04_select_card`, `05_stage_position`, `06_optional_cost` (these three on
+`choice_mirror`) and `07_payment` (`payment_mirror`).
+Recorded open divergence, not gated: `03_live_turn` (`live_mirror`; waitroom
+order after a live). See `docs/PARITY_HARNESS_DESIGN.md` section 10.
 
 Exit code 0 means both dumps are identical (`parity_harness: N records
 identical`); 1 prints the first diverging field; 2 means a malformed dump.
