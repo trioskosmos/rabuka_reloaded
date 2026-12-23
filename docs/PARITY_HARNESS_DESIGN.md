@@ -156,3 +156,37 @@ Decision: both engines start from the **production setup path**:
 The first script corpus should be single-turn fixtures with no choices (pure
 play/pass), then add one choice family at a time. This keeps the first C and
 Rust dump modes small enough to compare by hand while the format settles.
+
+## 7. Determinism decision: the two engines do not share an RNG
+
+Writing the Rust dump bin exposed a second comparability problem. The C uses
+its own `rb_seed`/`rb_rand` stream; Rust uses the `rand` crate. A numeric
+`--seed` therefore does **not** produce the same deal, mulligan or RPS outcome
+in the two engines, so diffing "same seed" dumps would report a divergence on
+every record and prove nothing.
+
+Decision:
+
+- **Deck order is an input, not a shuffle.** Both dump modes take the deck
+  text and keep its order; neither shuffles in dump mode.
+- **The pre-game ceremony is forced, not random.** Both modes set the RPS
+  result, first/second attacker and mulligan decisions from the script (or a
+  fixed default: p1 first attacker, no mulligan), so no RNG is consumed
+  before the first comparable state.
+- **The script addresses the engines' common action list**, not each engine's
+  internal call: an action line names a semantic action (`play <card_no>
+  <area>`, `answer <option>`, `skip`, `pass`, `end_turn`) and each dump mode
+  maps it onto its own API. The dump records the action text that was actually
+  applied, so a mapping difference is visible as an `error` record.
+- Once these hold, later records can introduce RNG-dependent actions, but the
+  RNG stream itself would have to be shared or recorded to stay comparable.
+
+The C dump already emits the action text it applied; the Rust bin must do the
+same and must not shuffle.
+
+**Practical route that avoids a shared RNG entirely**: run the Rust dump first
+with its normal shuffle, read the deck order out of its normalized setup
+record, and feed that exact order to the C dump as explicit deck files (the
+driver can rewrite them between the two runs). The post-setup states are then
+comparable even though the shuffle algorithms differ, and the seed only has to
+be recorded, not shared.
