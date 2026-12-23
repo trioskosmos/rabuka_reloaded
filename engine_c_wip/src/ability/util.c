@@ -1078,9 +1078,12 @@ int rb_card_at_position(const struct GameState *g, int pl, const char *pos) {
     return cid == RB_EMPTY_SLOT ? -1 : cid;
 }
 
-/* Per-card identity override slots (mirrors Rust set_card_identity). */
+/* Per-card identity override slots (mirrors Rust set_card_identity).
+   Allocated ON FIRST USE: an identity override is rare, and the table is
+   32 768 B of .bss on the host (16 384 on 32-bit) if it always exists. Same
+   heap-on-demand shape as the rule log and the freed-effect ring. */
 #define RB_MAX_IDENT 8
-static char *g_ident[RB_MAX_CARD_IDS];
+static char **g_ident;
 /* Count of identities recorded per card. RB_MAX_IDENT is 8, so one byte is
    exact; this was `int` (2026-12-23 RAM audit), 16 384 B -> 4 096 B on the
    host and on the Dreamcast. */
@@ -3754,6 +3757,11 @@ void rb_set_card_identity(int cid, const char *name) {
        never freed, so under -DRB_NO_MALLOC it belongs in the arena like every
        other engine allocation. (It was the only raw malloc left in this file;
        norm_str and rb_prune_dominated already went through rb_malloc/rb_free.) */
+    if (!g_ident) {
+        g_ident = (char **)rb_malloc(sizeof(char *) * RB_MAX_CARD_IDS);
+        if (!g_ident) return;
+        memset(g_ident, 0, sizeof(char *) * RB_MAX_CARD_IDS);
+    }
     if (!g_ident[cid]) g_ident[cid] = (char *)rb_malloc((size_t)RB_MAX_IDENT * 28);
     char *base = g_ident[cid];
     if (!base) return;
@@ -3770,7 +3778,7 @@ int rb_card_matches_identity_str(int card_id, const char *group_name) {
     if (card_id < 0 || card_id >= RB_MAX_CARD_IDS || !group_name) return 0;
     char *gn = norm_str(group_name);
     int match = 0;
-    char *base = g_ident[card_id];
+    char *base = g_ident ? g_ident[card_id] : NULL;
     for (int i = 0; i < g_ident_n[card_id]; i++) {
         char *slot = base ? base + (size_t)i * 28 : NULL;
         char *io = slot ? norm_str(slot) : NULL;
