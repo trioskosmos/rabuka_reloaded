@@ -1428,14 +1428,17 @@ Bisected so far:
   `RbChoice` itself fails.
 - No `sizeof(RbChoice)`-bounded copies and no `RbChoice` arrays exist (the
   per-entry `RbChoice` copy was removed earlier as a RAM tombstone).
-- A SIZE THRESHOLD, not any growth: +4 B PASSES, +32 B FAILS (and +128 B
-  fails). A 4-byte growth can be absorbed by frame/alignment padding, so this
-  is consistent with a stack-layout-sensitive read (uninitialized local) --
-  every `RbChoice` local found in choice.c is memset, so the next search is
-  the rest of src/.
+- A SIZE THRESHOLD, not any growth: +4 B PASSES, +16 B PASSES, +24 B FAILS,
+  +32 B FAILS (and +128 B fails). The boundary is 16..24. No simple
+  RbChoice-alignment story explains it (the old size is 16-aligned, yet +32,
+  also 16-aligned, fails), so this still fits a stack-frame-size-sensitive
+  read.
 
-Next: bisect 8/16 B to bracket the threshold, and search every translation
-unit for an `RbChoice` local or buffer that is not fully initialised;
-instrument `score_mod` around the under-member move in `l_burn_1under_10`.
+Next: bisect 20 B to finish the bracket, and search the `RbChoice ch;`
+locals outside choice.c (rules.c has many) for one that is not fully
+initialised -- or rebuild the failing probe with
+`-ftrivial-auto-var-init=zero` to confirm the uninitialised-read theory in
+one shot. Then instrument `score_mod` around the under-member move in
+`l_burn_1under_10`.
 Until fixed, do NOT re-add the option list: the probe was reverted and the
 tree is green (gate 232/232, pin 48 824 B).
