@@ -1859,7 +1859,8 @@ typedef struct {
 #define RB_REVERT_COST_SET        5
 #define RB_REVERT_TEXT            6
 #define RB_REVERT_ORANGE_GRANT    7
-#define RB_MAX_DELAYED_GAINED 16
+/* Measured peak 1 over the full gate + soak corpus (2026-12-23 [MEM_PEAK]). */
+#define RB_MAX_DELAYED_GAINED 8
 typedef struct {
     int card_id;
     AbilityEffect *effect;
@@ -1906,8 +1907,10 @@ typedef struct {
    HashMap<i16, Vec<Ability>> and is unbounded; the C store is fixed. Measured
    peak over the full gate + soak corpus (2026-12-23): 2 occupied card slots,
    2 abilities in one slot -- so 16 x 4 is 8x/2x headroom. Was 64 x 4. */
+/* Measured peak over the full gate + soak corpus (2026-12-23 [MEM_PEAK]):
+   2 occupied slots, 2 abilities in one slot -- 8 x 4 is 4x/2x headroom. */
 #ifndef RB_GAINED_SLOTS
-#define RB_GAINED_SLOTS 16
+#define RB_GAINED_SLOTS 8
 #endif
 #ifndef RB_GAINED_PER_SLOT
 #define RB_GAINED_PER_SLOT 4
@@ -2260,7 +2263,10 @@ typedef struct GameState {
     int      n_prohibition;
     char     prohibition_effects[64][64];    /* dynamic prohibition effects (e.g. cannot_place) */
     int      n_prohibition_effects;
-    RbReplacementEffect replacement_effects[32]; /* mirrors Rust replacement_effects */
+    /* Measured peak 0 over the full gate + soak corpus (2026-12-23 [MEM_PEAK]),
+       so 16 entries (1 280 B) is ample. Was 32. */
+#define RB_MAX_REPLACEMENT_EFFECTS 16
+    RbReplacementEffect replacement_effects[RB_MAX_REPLACEMENT_EFFECTS]; /* mirrors Rust replacement_effects */
     int      n_replacement_effects;
     /* ── tracking.rs (ported) ── */
     int      turn1_abilities_played[64]; int n_turn1_abilities_played;

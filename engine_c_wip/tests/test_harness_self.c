@@ -297,8 +297,11 @@ static int failures;
    prohibition_effects entries are 64 chars instead of 96 -- the longest live
    string measured over the full corpus is 34, and the longest any test
    constructs is 61. The 64-entry COUNT is unchanged (measured full). 48 was
-   tried and truncated the 61-char test string. GameState 96328 -> 92232 B. */
-#define RB_GAMESTATE_BYTES_PINNED 92232u
+   tried and truncated the 61-char test string. GameState 96328 -> 92232 B.
+   2026-12-23 (RAM audit D/measured caps batch, -3520 B): RB_GAINED_SLOTS
+   16 -> 8 (measured peak 2 slots / 2 per slot), RB_MAX_DELAYED_GAINED 16 -> 8
+   (peak 1), replacement_effects 32 -> 16 (peak 0). GameState 92232 -> 88712 B. */
+#define RB_GAMESTATE_BYTES_PINNED 88712u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

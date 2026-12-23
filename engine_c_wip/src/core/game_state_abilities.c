@@ -1746,7 +1746,7 @@ void rb_add_replacement_effect(GameState *g, int card_id, int player_id,
                                const AbilityEffect *replacement_effects,
                                int n_replacement, int is_choice_based) {
     if (!g || !original_event) return;
-    if (g->n_replacement_effects >= 32) return;
+    if (g->n_replacement_effects >= RB_MAX_REPLACEMENT_EFFECTS) return;
     RbReplacementEffect *re = &g->replacement_effects[g->n_replacement_effects];
     re->card_id = card_id;
     re->player_id = player_id;
