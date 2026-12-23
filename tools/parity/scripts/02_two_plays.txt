@@ -1,0 +1,7 @@
+# Ceremony + two member plays (left and center).
+rps rock scissors
+attacker first
+mulligan skip
+mulligan skip
+play PL!-sd1-010-SD 1
+play PL!-sd1-010-SD 0

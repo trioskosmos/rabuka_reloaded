@@ -1,0 +1,6 @@
+# Forced pre-game ceremony, then a pass at Main.
+rps rock scissors
+attacker first
+mulligan skip
+mulligan skip
+pass

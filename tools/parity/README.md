@@ -1,0 +1,25 @@
+# Parity corpus (ENGINE_STRATEGY §5.2)
+
+Scripts and decks for the Rust/C differential oracle. The contract is
+`docs/PARITY_HARNESS_DESIGN.md`; the differ is `tools/parity_harness.py`.
+
+```
+tools/parity/
+  decks/    deck files (QTY CARD_NO; order is the deal order in dump mode)
+  scripts/  one action per line: rps, attacker, mulligan skip, play, pass,
+            end_turn (# comments)
+  run_parity.ps1   run one script through both engines and diff
+```
+
+Run one script:
+
+```powershell
+powershell -File tools/parity/run_parity.ps1 -Script 02_two_plays
+```
+
+Exit code 0 means both dumps are identical (`parity_harness: N records
+identical`); 1 prints the first diverging field; 2 means a malformed dump.
+
+Adding a case: drop a new script in `scripts/` (and a deck in `decks/` if it
+needs a different one) and run it. Keep the first cases choice-free; choice
+answering has no Rust mapping yet (`answer` is C-only).

@@ -136,7 +136,9 @@ mechanic) must exit 0 against the pinned Rust build.
    `build_two_decks` (no shuffle) + `setup_game`, actions go through
    `generate_possible_actions` / `execute_action`, and every record is a
    SETTLED state (`settle_single_player_state`).
-4. Seed the script corpus from the existing parity suite fixtures, then gate CI.
+4. **Corpus started**: `tools/parity/` holds the first decks/scripts and
+   `run_parity.ps1`, which runs one script through both engines and diffs.
+   Remaining: grow the corpus from the parity fixtures and gate CI.
 
 First cross-engine result (2026-12-23): a 60-member mirror deck with explicit
 energy, script `rps rock scissors` / `attacker first` / `mulligan skip` x2 /

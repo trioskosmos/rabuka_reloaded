@@ -1,0 +1,5 @@
+# Mirror deck for the Rust/C parity oracle: 60 members + explicit energy.
+# The deck file order is the deal order in dump mode (no shuffle), so both
+# engines must be given the SAME file.
+60 PL!-sd1-010-SD
+12 LL-E-001-SD
