@@ -1311,7 +1311,7 @@ RbKeyword rb_keyword_from_str(const char *s) {
 }
 
 static int decode_keywords_value(Rdr *r, uint8_t tag, unsigned char *out,
-                                 int cap, int *count, int *present) {
+                                 int cap, uint8_t *count, uint8_t *present) {
     if (!count) return 0;
     *count = 0;
     if (present) *present = 0;
@@ -1341,7 +1341,7 @@ int rb_decode_keywords(const unsigned char *arr, uint32_t arr_len, RbKeyword *ou
     if (!arr || arr_len == 0 || !out || max <= 0) return 0;
     Rdr r = { arr, arr + arr_len, -1 };
     uint8_t tag;
-    int count, present;
+    uint8_t count, present;
     if (!rd_u8(&r, &tag) ||
         !decode_keywords_value(&r, tag, (unsigned char *)out, max, &count, &present)) {
         return 0;
