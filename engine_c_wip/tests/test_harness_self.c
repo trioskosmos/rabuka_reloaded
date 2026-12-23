@@ -230,8 +230,21 @@ static int failures;
    RbLiveSnapshot fields take Rust's widths (total_hearts u8, live_required/
    filled/score u8, lives/yell_cards int16, ...) with
    RB_MAX_PERF_NEED_HEART_MODS 64 -> 32 (measured need_heart peak <= 12):
-   snapshot 1256 -> 688 B, x64 = -36352 B. GameState 269656 -> 217944 B. */
-#define RB_GAMESTATE_BYTES_PINNED 217944u
+   snapshot 1256 -> 688 B, x64 = -36352 B. GameState 269656 -> 217944 B.
+   2026-12-23 (RAM audit D/Ability, -14672 B): Ability's int flags became
+   int16_t use_limit + uint8_t is_null/has_keywords/n_keywords, and
+   RB_MAX_ABILITY_KEYWORDS 64 -> 16 (RB_KW_COUNT is 10 and
+   decode_keywords_value already bounds writes by cap). Ability 120 -> 64 B;
+   GameState 217944 -> 203272 B.
+   2026-12-23 (RAM audit D/measured peaks, -29056 B): the [MEM_PEAK] audit hook
+   (queue drain) measured over the full gate + soak corpus:
+   temp_effects 14/64, ability_invalidations 1/64, gained slots 2/64 with 2
+   abilities in one slot, cards_activated_this_turn 3/4096. Sized with
+   headroom: RB_MAX_TEMP_EFFECTS 32, RB_MAX_ABILITY_INVALIDATIONS 16,
+   RB_GAINED_SLOTS 16, RB_MAX_ACTIVATED_THIS_TURN 64. GameState 203272 ->
+   174216 B. NOT shrunk, because the measurement says they are full:
+   snapshots 64/64 and prohibition 64/64. */
+#define RB_GAMESTATE_BYTES_PINNED 174216u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

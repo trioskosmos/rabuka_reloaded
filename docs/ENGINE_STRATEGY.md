@@ -380,6 +380,21 @@ What changed since §4 was written:
   pass). Remaining: 16-bit card ids / zone entries (D), wider profile smoke
   coverage, and further `RbMods` work (`RbMods` is 594 648 B = 69% of
   GameState; five heart-colour tables alone are ~459 KB).
-- **Still open from §5:** 5.1 (schema/IR), 5.2 (differential harness), 5.3
-  (Rust workspace split), 5.4 (target matrix decision), 5.6 (worktree per
-  agent — the three parallel agents used isolated `/tmp` copies instead).
+- **RAM (C) continued.** `sizeof(GameState)` is now **174 216 B** host, down
+  from 1 111 192 B at the start of the audit (**-84%**). The latest steps are
+  `Ability` 120 -> 64 B and capacities sized from measured `[MEM_PEAK]`
+  high-water marks (`RB_MEM_STATS=1` over the full gate + soak): temp effects
+  32, invalidations 16, gained-ability slots 16 x 4, activated-card list 64.
+  Two arrays measured FULL and are deliberately unchanged: `snapshots[64]`
+  (Rust's is an unbounded `Vec`, so the C ring already drops history in long
+  matches -- a parity risk that needs a storage redesign) and
+  `prohibition[64]`. See `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md`
+  addendum 4.
+- **Still open from §5, split by engine:**
+  - **Rust:** 5.1 (schema/IR as the source of truth), 5.2 (standing
+    differential harness), 5.3 (split the monocrate into a workspace), 5.4
+    (target matrix decision), 5.7 (mechanize the prose rules).
+  - **C:** snapshot storage redesign, `RbMods` field-level diet, bag /
+    zone-entry capacity measured against `RB_MAX_ZONE`, compact-state profile
+    coverage. The host C gate is 234/234 green after the RAM changes.
+  - **Process:** 5.6 (one worktree per agent) is still not enforced.

@@ -200,8 +200,8 @@ static int constant_pair_matches(const Ability *ab) {
  * 10000 index fell into every `>= GAINED_ABILITY_INDEX_BASE` gained test and
  * was read as gained index 32768 -- past the end of the slot. All three
  * spellings now name rabuka.h's single base. */
-#define RB_GAINED_SLOTS 64
-#define RB_GAINED_PER_SLOT 4
+/* RB_GAINED_SLOTS / RB_GAINED_PER_SLOT are defined in include/rabuka.h: they
+   size GameState arrays, not just this file's bookkeeping. */
 
 static int find_gained_slot(const GameState *g, uint32_t cid) {
     for (int i = 0; i < RB_GAINED_SLOTS; i++)

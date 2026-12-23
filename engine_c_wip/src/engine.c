@@ -47,6 +47,53 @@ size_t rb_lcg_range(RbLcg *rng, size_t n) {
 }
 
 /* ───────────────────────────── bag helpers ───────────────────────────── */
+/* ── RAM capacity peaks (audit facility) ───────────────────────────────────
+   rb_mem_note_peaks is called at choke points (the ability-queue drain loop,
+   see src/ability/ability_queue.c) and records the largest occupancy each
+   fixed-capacity GameState array reached. With RB_MEM_STATS set, one line per
+   process is printed at exit; otherwise the only cost is a few compares.
+   These numbers are what the capacity constants in rabuka.h are sized from:
+   a cap must be a measured peak with headroom, never a guess. */
+typedef struct {
+    int snapshots, temp_effects, prohibition, prohibition_effects;
+    int ability_invalidations, replacement_effects, delayed_gained;
+    int batch_triggered_keys, gained_slots, gained_per, activated;
+} RbMemPeaks;
+static RbMemPeaks s_peaks;
+static void peak(int *slot, int v) { if (v > *slot) *slot = v; }
+
+void rb_mem_note_peaks(const GameState *g) {
+    if (!g) return;
+    peak(&s_peaks.snapshots, g->n_snapshots);
+    peak(&s_peaks.temp_effects, g->n_temp_effects);
+    peak(&s_peaks.prohibition, g->n_prohibition);
+    peak(&s_peaks.prohibition_effects, g->n_prohibition_effects);
+    peak(&s_peaks.ability_invalidations, g->n_ability_invalidations);
+    peak(&s_peaks.replacement_effects, g->n_replacement_effects);
+    peak(&s_peaks.delayed_gained, g->n_delayed_gained_effects);
+    peak(&s_peaks.batch_triggered_keys, g->n_batch_triggered_keys);
+    peak(&s_peaks.activated, g->n_cards_activated_this_turn);
+    int used = 0, per = 0;
+    for (size_t i = 0; i < sizeof(g->gained_card_ids) / sizeof(g->gained_card_ids[0]); i++) {
+        if (g->gained_card_ids[i] == -1) continue;
+        used++;
+        if (g->gained_card_n[i] > per) per = g->gained_card_n[i];
+    }
+    peak(&s_peaks.gained_slots, used);
+    peak(&s_peaks.gained_per, per);
+}
+
+__attribute__((destructor)) static void rb_mem_report(void) {
+    if (!getenv("RB_MEM_STATS")) return;
+    fprintf(stderr, "[MEM_PEAK] snapshots=%d temp_effects=%d prohibition=%d "
+            "prohibition_effects=%d invalidations=%d replacements=%d "
+            "delayed=%d batch_keys=%d gained_slots=%d gained_per=%d activated=%d\n",
+            s_peaks.snapshots, s_peaks.temp_effects, s_peaks.prohibition,
+            s_peaks.prohibition_effects, s_peaks.ability_invalidations,
+            s_peaks.replacement_effects, s_peaks.delayed_gained,
+            s_peaks.batch_triggered_keys, s_peaks.gained_slots,
+            s_peaks.gained_per, s_peaks.activated);
+}
 static void bag_push(RbBag *b, int c) { if (b->n < RB_MAX_ZONE) b->cards[b->n++] = c; }
 static int  bag_remove_at(RbBag *b, int i) {
     if (i < 0 || i >= b->n) return -1;
@@ -2212,7 +2259,7 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
       * game. memset leaves 0, and 0 is a LEGAL card index, so the -1 sentinel
       * has to be written explicitly or every fresh game claims card 0. */
      g->queue.pending_success_replacement_card_id = -1;
-     for (int i = 0; i < 64; i++) g->gained_card_ids[i] = -1;
+     for (int i = 0; i < RB_GAINED_SLOTS; i++) g->gained_card_ids[i] = -1;
     /* game_setup.rs:555-558 — Player::new("p1", …, true) / Player::new("p2",
        …, false), i.e. P1 is the first attacker until RPS elects otherwise.
        Rust's mulligan_owner_index (game_state/mod.rs:790-791) keys off exactly

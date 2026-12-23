@@ -1884,6 +1884,7 @@ int rb_drain_ability_queue(GameState *g) {
     int n_seen = 0;
     int outer_sel = g->queue.sel_owner;
     for (int i = 0; i < g->queue.n_entries; i++) {
+        rb_mem_note_peaks(g); /* RAM audit: occupancy after the previous entry */
         RbQueueEntry *e = &g->queue.entries[i];
         if (rb_ability_debug_enabled() || getenv("RB_DRAIN_TRACE"))
             fprintf(stderr, "[QUEUE_SCAN] idx=%d n=%d cid=%d ab=%d started=%d completed=%d cur=%d\n",

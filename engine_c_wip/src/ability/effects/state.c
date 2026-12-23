@@ -721,7 +721,7 @@ candidates_ready:
             int seen = 0;
             for(int s=0;s<g->n_cards_activated_this_turn;s++)
                 if(g->cards_activated_this_turn[s] == cid){ seen = 1; break; }
-            if(!seen && g->n_cards_activated_this_turn < RB_MAX_CARD_IDS)
+            if(!seen && g->n_cards_activated_this_turn < RB_MAX_ACTIVATED_THIS_TURN)
                 g->cards_activated_this_turn[g->n_cards_activated_this_turn++] = cid;
         }
         /* NO push into selected_cards. Rust records the members this step

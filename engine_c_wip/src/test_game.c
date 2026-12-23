@@ -156,7 +156,7 @@ void test_game_new(TestGame *tg){
      for (int p = 0; p < 2; p++) tg->state.baton_last_vacated_area[p] = -1;
      /* Option<i16> = None. memset leaves 0 and 0 is a legal card index. */
      tg->state.queue.pending_success_replacement_card_id = -1;
-     for (int i = 0; i < 64; i++) tg->state.gained_card_ids[i] = -1;
+     for (int i = 0; i < RB_GAINED_SLOTS; i++) tg->state.gained_card_ids[i] = -1;
 }
 
 

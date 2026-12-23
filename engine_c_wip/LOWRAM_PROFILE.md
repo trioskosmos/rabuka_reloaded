@@ -3,11 +3,16 @@
 Status: plan / census. Nothing here changes the host build. The host profile stays
 byte-for-byte what the parity corpus is certified against.
 
-> **Status 2026-12-23.** Items A (rule-log bound) and B (freed-effect ledger ring)
-> are DONE in the main tree, along with the cheap field shrinkers (F3-F8 in
-> `docs/RAM_AUDIT_2026-12-23.md`). Current measured host footprint:
-> `sizeof(GameState)` = **860 728 B** (pin `tests/test_harness_self.c:211`),
-> `RbMods` 594 648, `RbAbilityQueue` 16 480, `RbQueueEntry` 816, `RbChoice` 3 632.
+> **Status 2026-12-23 (latest).** Items A (rule-log bound), B (freed-effect
+> ledger ring), C (queue copies) and most of D (16-bit ids, sparse modifier
+> tables, measured capacities) are DONE in the main tree, along with the cheap
+> field shrinkers (F3-F8 in `docs/RAM_AUDIT_2026-12-23.md`). Current measured
+> host footprint: `sizeof(GameState)` = **174 216 B** (pin
+> `tests/test_harness_self.c`), `RbMods` 28 160, `RbAbilityQueue` 16 480,
+> `RbQueueEntry` 816, `RbChoice` 3 632, `Ability` 64. Capacity constants are
+> now sized from measured `[MEM_PEAK]` high-water marks (audit addendum 4);
+> `snapshots` and `prohibition` are the two that measured FULL and must not be
+> shrunk without a redesign.
 > Compile-time knobs now exist as well: `-DRB_COMPACT_STATE` selects Rust's
 > compact_state rule-log bound (60 x 128 instead of 500 x 256), and
 > `-DRB_FREED_EFFECT_RING=0` (or a small value like 256) compiles the
@@ -19,9 +24,11 @@ byte-for-byte what the parity corpus is certified against.
 > per-entry `RbChoice pending_choice` copy removed -> -43 584 B, audit addendum
 > 3). The profile knobs are exercised by `tools/profile_smoke.sh` (temp-tree
 > build with `-DRB_COMPACT_STATE -DRB_FREED_EFFECT_RING=0`; harness_self +
-> parity_char2 + parity_small_clusters pass). Remaining: D (16-bit ids and zone
-> entries), E (compact-state field census beyond F14), and wider profile smoke
-> coverage.
+> parity_char2 + parity_small_clusters pass). Remaining: the `snapshots[64]`
+> redesign (measured FULL; Rust is unbounded), `RbMods` field-level work, bag /
+> zone-entry capacity measured against `RB_MAX_ZONE`, E (compact-state field
+> census beyond F14), and wider profile smoke coverage. See audit addendum 4
+> for the current ROI order.
 
 The C port today is a single memory profile: full state, full rule log, full
 ledger. The Rust engine is not - it has feature-gated "compact" profiles for

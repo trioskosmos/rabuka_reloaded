@@ -144,18 +144,21 @@ typedef struct AbilityEffect {
     char  card_type_field[24];         /* member_card / live_card / energy_card */
 } AbilityEffect;
 
-#define RB_MAX_ABILITY_KEYWORDS 64
+/* At most RB_KW_COUNT (10) distinct keyword enum values exist; 16 keeps a
+   little headroom and fits the struct in 64 bytes. Was 64 (2026-12-23 RAM
+   audit). */
+#define RB_MAX_ABILITY_KEYWORDS 16
 
 typedef struct Ability {
     char *full_text;
     char *triggerless_text;
     char *triggers;
-    int   use_limit;    /* -1 = none */
-    int   is_null;
     AbilityEffect *cost;    /* nullable */
     AbilityEffect *effect;  /* nullable */
-    int   has_keywords;
-    int   n_keywords;
+    int16_t use_limit;      /* -1 = none, else 0..255 (Rust Option<u8>) */
+    uint8_t is_null;
+    uint8_t has_keywords;
+    uint8_t n_keywords;
     unsigned char keywords[RB_MAX_ABILITY_KEYWORDS];
 } Ability;
 
@@ -1763,7 +1766,11 @@ typedef struct {
    the duration expires. Mirrors engine/src/core/game_state/mod.rs TemporaryEffect.
    dur: 0 = permanent (no expiry), 1 = live_end/during_live (revert at live
    phase end), 2 = until_end_of_turn/first_turn (revert at turn rollover). */
-#define RB_MAX_TEMP_EFFECTS 64
+/* Measured peak occupancy over the full gate + soak corpus (2026-12-23,
+   [MEM_PEAK] from the queue-drain audit hook): 14. 32 keeps 2x headroom.
+   Rust is a Vec (unbounded); every push site checks the cap, so an overflow
+   drops a temporary effect -- the headroom is deliberate. Was 64. */
+#define RB_MAX_TEMP_EFFECTS 32
 #define RB_TEMP_PERM      0
 #define RB_TEMP_LIVE_END  1
 #define RB_TEMP_TURN_END  2
@@ -1805,13 +1812,28 @@ typedef struct {
     int applied_this_event;
 } RbReplacementEffect;
 
-#define RB_MAX_ABILITY_INVALIDATIONS 64
+/* Measured peak occupancy over the full gate + soak corpus (2026-12-23):
+   1. 16 is 16x headroom over that, and the only push site already refuses
+   at the cap (game_state_abilities.c). Rust is a Vec. Was 64. */
+#define RB_MAX_ABILITY_INVALIDATIONS 16
 typedef struct {
     int card_id;
     char trigger[32];
     char duration[32];
     int created_turn;
 } RbAbilityInvalidation;
+
+/* Gained-ability store capacity (GameState.gained_card_*). Rust keys a
+   HashMap<i16, Vec<Ability>> and is unbounded; the C store is fixed. Measured
+   peak over the full gate + soak corpus (2026-12-23): 2 occupied card slots,
+   2 abilities in one slot -- so 16 x 4 is 8x/2x headroom. Was 64 x 4. */
+#define RB_GAINED_SLOTS 16
+#define RB_GAINED_PER_SLOT 4
+
+/* GameState.cards_activated_this_turn capacity. Rust is a Vec<i16> per-turn
+   membership list; measured peak over the full gate + soak corpus is 3
+   entries, so 64 is >20x headroom. Was RB_MAX_CARD_IDS (4096). */
+#define RB_MAX_ACTIVATED_THIS_TURN 64
 
 #define RB_MAX_SNAPSHOTS 64
 /* Rust keeps the moved batch in a Vec with no small cap; the 20-card
@@ -1950,7 +1972,7 @@ typedef struct GameState {
     /* Rust type is Vec<i16> (see the comment above); every stored value is a
        card id (0..RB_MAX_CARD_IDS-1), so int16 is exact. Was `int`
        (2026-12-23 RAM audit). */
-    int16_t cards_activated_this_turn[RB_MAX_CARD_IDS];
+    int16_t cards_activated_this_turn[RB_MAX_ACTIVATED_THIS_TURN];
     int  n_cards_activated_this_turn;
     /* cheer_revealed_cards / _mut (mod.rs:931, :1037) are SmallVec<[i16;8]>;
      * produced at phases.rs:405, consumed at move/mod.rs:1583.
@@ -2279,9 +2301,9 @@ typedef struct GameState {
         keyed by card_id. Stored as a flat array of (card_id, Ability) pairs with
         a count per card, since C has no HashMap. rb_card_gained_ability and
         rb_card_num_gained_abilities read/write this store. */
-    int      gained_card_ids[64];          /* card_id for each gained-ability slot */
-    Ability  gained_card_abilities[64][4]; /* up to 4 gained abilities per slot */
-    int      gained_card_n[64];            /* count of gained abilities per slot */
+    int      gained_card_ids[RB_GAINED_SLOTS];          /* card_id for each gained-ability slot */
+    Ability  gained_card_abilities[RB_GAINED_SLOTS][RB_GAINED_PER_SLOT]; /* up to 4 gained abilities per slot */
+    int      gained_card_n[RB_GAINED_SLOTS];            /* count of gained abilities per slot */
     /* TOMBSTONE 2026-10-04 (field census): `n_gained_cards` is DELETED (0 writers,
    0 readers) and has no Rust member either -- zero occurrences in engine/src or
    engine/tests. The distinct-card count is implicit in both engines and does not
@@ -2556,6 +2578,13 @@ typedef struct { uint64_t state; } RbLcg;
 RbLcg rb_lcg_new(uint64_t seed);
 uint64_t rb_lcg_next_u64(RbLcg *rng);
 size_t rb_lcg_range(RbLcg *rng, size_t n);
+
+/* ── RAM capacity peaks (audit) ──
+   Records the largest occupancy each fixed-capacity GameState array reached;
+   with RB_MEM_STATS set, one [MEM_PEAK] line per process is printed at exit.
+   Called at choke points (the ability-queue drain loop). The capacity
+   constants in this header are sized from these measured peaks. */
+void rb_mem_note_peaks(const GameState *g);
 
 /* ── Setup ── */
 int  rb_game_init(GameState *g, const uint32_t *deck0, int n0,
