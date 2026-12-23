@@ -126,8 +126,28 @@ mechanic) must exit 0 against the pinned Rust build.
 
 1. **Done**: this contract + `tools/parity_harness.py` (normalizer, recursive
    differ, `--selftest`).
-2. C dump mode: initialize from the two decks, apply the script through the
-   existing `TestGame` helpers, emit the whitelist per action.
+2. C dump mode: initialize from the two decks, apply the script, emit the
+   whitelist per action.
 3. Rust dump mode: the same script through the engine's action API, emit the
    same whitelist.
 4. Seed the script corpus from the existing parity suite fixtures, then gate CI.
+
+## 6. Setup-path decision (2026-12-23)
+
+The dump modes **cannot use the test shims**. Rust's `TestGame` lives under
+`engine/tests/helpers/` and is not reachable from a `src/bin` target, so a Rust
+dump bin cannot reproduce the C `TestGame` setup by calling the same helper --
+and two different setups would make every later diff meaningless.
+
+Decision: both engines start from the **production setup path**:
+
+- seed the RNG from `--seed`;
+- load the two named deck lists and initialise through the normal game setup;
+- any mulligan prompt is answered by the script, like every other choice;
+- the C's auto-skip of open choices must be disabled in dump mode, so every
+  prompt is answered by the script and a missing answer is an `error` record
+  (a divergence), not a silent skip.
+
+The first script corpus should be single-turn fixtures with no choices (pure
+play/pass), then add one choice family at a time. This keeps the first C and
+Rust dump modes small enough to compare by hand while the format settles.
