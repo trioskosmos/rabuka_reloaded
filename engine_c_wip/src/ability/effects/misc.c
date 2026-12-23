@@ -3202,17 +3202,26 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
        the flag has to be permuted with them or the per-area storage diverges.
        See stage_swap's comment. */
     int     old_arrived[RB_STAGE_SIZE];
+    /* stage_wait is the C-only per-AREA mirror of Rust's per-CARD orientation
+       map (game_modifiers.rs:275), so like deployed_this_turn it has to be
+       permuted with the member it belongs to; otherwise a waited member moved
+       by a formation change leaves its wait flag behind on the vacated slot
+       (an empty slot with stage_wait=1). */
+    int     old_wait[RB_STAGE_SIZE];
     for(int q=0;q<RB_STAGE_SIZE;q++){
         old_under[q]=P->under_cards[q];
         old_arrived[q]=g->stage_arrived[actor][q];
+        old_wait[q]=P->stage_wait[q];
     }
     int new_stage[RB_STAGE_SIZE];
     RbBag   new_under[RB_STAGE_SIZE];
     int     new_arrived[RB_STAGE_SIZE];
+    int     new_wait[RB_STAGE_SIZE];
     for(int q=0;q<RB_STAGE_SIZE;q++){
         new_stage[q]=RB_EMPTY_SLOT;
         new_under[q].n=0;
         new_arrived[q]=0;
+        new_wait[q]=0;
     }
     int placed[RB_STAGE_SIZE]; for(int i=0;i<RB_STAGE_SIZE;i++) placed[i]=0;
     int ev_cid[RB_STAGE_SIZE], ev_from[RB_STAGE_SIZE], ev_to[RB_STAGE_SIZE];
@@ -3229,6 +3238,7 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
         new_stage[dst]=mid;
         new_under[dst]=old_under[from];
         new_arrived[dst]=old_arrived[from];
+        new_wait[dst]=old_wait[from];
         placed[i]=1;
         if(from!=dst && n_events<RB_STAGE_SIZE){
             ev_cid[n_events]=mid; ev_from[n_events]=from; ev_to[n_events]=dst; n_events++;
@@ -3244,6 +3254,7 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
             new_stage[from]=mid;
             new_under[from]=old_under[from];
             new_arrived[from]=old_arrived[from];
+            new_wait[from]=old_wait[from];
             placed[i]=1;
         }
     }
@@ -3257,6 +3268,7 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
         if(free_slot>=0){
             new_stage[free_slot]=mid;
             new_under[free_slot].n=0;
+            new_wait[free_slot]=0;
             placed[i]=1;
         }
     }
@@ -3264,6 +3276,7 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
         P->stage[q]=new_stage[q];
         P->under_cards[q]=new_under[q];
         g->stage_arrived[actor][q]=new_arrived[q];
+        P->stage_wait[q]=new_wait[q];
     }
     /* position.rs:937-949: one PositionChangeEvent + one push_movement_event per
        pass-1 move, after the stage is final. The mover seat is the current

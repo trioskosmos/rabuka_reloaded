@@ -1,7 +1,7 @@
-#!/bin/sh
-# run_one_suite.sh -- build + run ONE suite exactly the way `make run-all-tests`
-# does (same cc flags, same rb_verdict, same tests/<stem>.log), for the
-# parallel driver tools/run_all_parallel.sh.
+#!/usr/bin/env bash
+# run_one_suite.sh -- build + run ONE suite the same way `make run-all-tests`
+# does (same verdict tool, same tests/<stem>.log), for the parallel driver
+# tools/run_all_parallel.sh.
 #
 #   usage: tools/run_one_suite.sh tests/test_<stem>.c
 #
@@ -10,17 +10,24 @@
 #   BUILD RED: <stem>
 #   INCONCLUSIVE: <stem> -- NO VERDICT LINE (died on a signal?)
 # and prints nothing on a green suite (the driver counts the rest as passed).
+# With RB_TIMING=1 also prints "TIME <ms> <stem>".
 #
-# STALE OBJECTS: the link uses the prebuilt src/**/*.o. Before linking this
-# script checks `make -q all rb_verdict` and rebuilds when any source/header is
-# newer than its object (a single writer at a time via tools/.build.lock), so
-# editing a .c and re-running one suite no longer links the old object.
-# Set RB_NO_AUTOBUILD=1 to skip that check when the caller already built.
+# FAST PATH (why this is not a `gcc *.o` per suite):
+#   * The engine is linked ONCE as rabuka.dll + librabuka.a in $RB_TEST_CACHE
+#     (the driver builds it). A test binary only links the small import lib,
+#     so it is ~120 KB instead of 1.7 MB and does not need relinking when an
+#     engine .c changes -- only the DLL is rebuilt.
+#   * Linked test binaries are cached at $RB_TEST_CACHE/<stem>.exe and reused
+#     while the test source is older than the binary (bash -nt, no fork).
+#   * The script uses bash builtins instead of Cygwin forks (basename/dirname/
+#     ls/cksum/date): each fork on Windows costs ~0.2-0.5 s and there were
+#     ~12 per suite.
 set -u
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "${0%/*}/.." && pwd)
 cd "$ROOT" || exit 1
 f=$1
-stem=$(basename "$f" .c); stem=${stem#test_}
+stem=${f##*/}; stem=${stem%.c}; stem=${stem#test_}
+T0=${EPOCHREALTIME:-0}
 
 if [ "${RB_NO_AUTOBUILD:-0}" != "1" ]; then
     if ! make -q all rb_verdict >/dev/null 2>&1; then
@@ -36,50 +43,76 @@ if [ "${RB_NO_AUTOBUILD:-0}" != "1" ]; then
     fi
 fi
 
-# The linked test binary lives on the LOCAL temp disk, not in the workspace:
-# the workspace is under OneDrive, and launching a freshly written 4 MB exe
-# from there measured 0.75 s wall (mostly sys) per suite versus 0.07 s from
-# %TEMP% -- plus every binary written into the repo triggers a sync scan.
-# The log still lands at tests/<stem>.log (small text, read by the sweep).
-BIN_DIR=${RB_TEST_TMP:-/tmp/rb_tests}
-mkdir -p "$BIN_DIR"
-# The MSYS2 gcc does not share Git Bash's /tmp mount, so hand it the Windows
-# path (C:/Users/.../Temp/...); a POSIX /tmp/... path fails with "cannot open
-# output file".
-BIN_DIR=$(cygpath -m "$BIN_DIR" 2>/dev/null || echo "$BIN_DIR")
-BIN="$BIN_DIR/rb_engine_t_$stem"
+CACHE_DIR=${RB_TEST_CACHE:-/tmp/rb_test_cache}
+if [ -z "${RB_CACHE_WIN:-}" ]; then
+    mkdir -p "$CACHE_DIR"
+    RB_CACHE_WIN=$(cygpath -m "$CACHE_DIR" 2>/dev/null || echo "$CACHE_DIR")
+fi
+CACHE_WIN=$RB_CACHE_WIN
+BIN="$CACHE_DIR/${stem}.exe"
 
-rm -f "$BIN"
+# Heavy compute suites get -O2; everything else -O1 (test TU parse/codegen
+# dominates a fresh sweep and -O1 compiles ~2x faster than -O2).
+case "$stem" in
+    match_soak|multi_match_soak|harness_self) OPT=-O2 ;;
+    *) OPT=-O1 ;;
+esac
+CFLAGS_T="-std=c11 $OPT -Wall -Iinclude -Isrc -Isrc/core/generated"
+
+run_verdict() {
+    ./rb_verdict "$BIN" "$stem" > "tests/$stem.log" 2>&1
+    if grep -q '^PASSED' "tests/$stem.log"; then
+        :
+    elif grep -q '^FAILED' "tests/$stem.log"; then
+        echo "RED: $stem (tests/$stem.log)"
+    else
+        echo "INCONCLUSIVE: $stem -- NO VERDICT LINE (died on a signal?)"
+    fi
+    if [ -n "${RB_TIMING:-}" ]; then
+        local a=${T0/./} b=${EPOCHREALTIME:-$T0}
+        b=${b/./}
+        echo "TIME $(( (10#$b - 10#$a) / 1000 )) $stem"
+    fi
+}
+
+if [ -f "$BIN" ] && [ ! "$f" -nt "$BIN" ]; then
+    run_verdict
+    exit 0
+fi
+
+# The engine shared image must exist (direct invocation without the driver).
+if [ ! -f "$CACHE_DIR/librabuka.a" ] || [ ! -f "$CACHE_DIR/rabuka.dll" ]; then
+    OBJS=$(ls src/ability/*.o src/ability/effects/*.o src/core/*.o \
+        src/core/generated/*.o src/game/*.o src/turn/*.o src/*.o \
+        2>/dev/null | grep -v 'src/main\.o$')
+    mkdir -p "$CACHE_DIR"
+    cc -shared -o "$CACHE_WIN/rabuka.dll" $OBJS \
+        -Wl,--out-implib,"$CACHE_WIN/librabuka.a" -Wl,--export-all-symbols \
+        >/dev/null 2>&1 || { echo "BUILD RED: $stem"; exit 1; }
+fi
+
+TMPO="$CACHE_WIN/${stem}_$$.o"
+TMPBIN="$CACHE_WIN/${stem}_$$.exe"
+rm -f "$TMPO" "$TMPBIN"
 try=0
 while :; do
-    if cc -std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated \
-            -Wl,--stack,33554432 -o "$BIN" \
-            $(ls src/ability/*.o src/ability/effects/*.o src/core/*.o \
-                 src/core/generated/*.o src/game/*.o src/turn/*.o src/*.o \
-                 2>/dev/null | grep -v 'src/main\.o$') "$f" \
-            > "tests/$stem.log" 2>&1; then
+    if cc $CFLAGS_T -c "$f" -o "$TMPO" > "tests/$stem.log" 2>&1 \
+       && cc -Wl,--stack,33554432 -o "$TMPBIN" "$TMPO" "$CACHE_WIN/librabuka.a" \
+            >> "tests/$stem.log" 2>&1; then
         break
     fi
-    # MSYS2/cygwin toolchain transient resource failures under a worker pool
-    # ("out of memory allocating", "Resource temporarily unavailable",
-    # "can't create .ccwrap_*.o", "CreateFileMapping"): retry, do not report
-    # a false BUILD RED.
+    # MSYS2/cygwin transient resource failures under a worker pool: retry.
     if [ "$try" -lt 2 ] && grep -qE "out of memory|Resource temporarily unavailable|can't create|CreateFileMapping|fatal error - " "tests/$stem.log"; then
         try=$((try + 1))
         sleep 1
         continue
     fi
     echo "BUILD RED: $stem"
-    rm -f "$BIN"
+    rm -f "$TMPO" "$TMPBIN"
     exit 1
 done
-./rb_verdict "$BIN" "$stem" 2>&1 | head -c 67108864 > "tests/$stem.log"
-if grep -q '^PASSED' "tests/$stem.log"; then
-    :
-elif grep -q '^FAILED' "tests/$stem.log"; then
-    echo "RED: $stem (tests/$stem.log)"
-else
-    echo "INCONCLUSIVE: $stem -- NO VERDICT LINE (died on a signal?)"
-fi
-rm -f "$BIN"
+rm -f "$TMPO"
+mv -f "$TMPBIN" "$BIN" 2>/dev/null || BIN="$TMPBIN"
+run_verdict
+[ "$BIN" = "$TMPBIN" ] || rm -f "$TMPBIN"
 exit 0

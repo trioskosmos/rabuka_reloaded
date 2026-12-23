@@ -9,6 +9,15 @@ platforms/*/output/
 # Agent audit/scratch output — NOT tracked. These were 44 markdown reports plus
 # per-run logs; they were drowning the diff and none of it is build input.
 *.md
+# ...except the real project docs, which are hand-maintained references.
+!DESIGN_AUDIT.md
+!LOWRAM_PROFILE.md
+!PORT_STATUS.md
+!TESTING.md
+!docs/
+!docs/*.md
+# Extracted console/KOS reference sources (60 MB of upstream files, research only)
+research/
 *.out
 *.err
 NUL

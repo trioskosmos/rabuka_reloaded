@@ -371,6 +371,7 @@ int rb_draw_cards_for_player(RbPlayer *player, uint8_t count, const char *source
                 if (player->stage[i] != RB_EMPTY_SLOT) {
                     card = player->stage[i];
                     player->stage[i] = RB_EMPTY_SLOT;
+                    player->stage_wait[i] = 0;
                     break;
                 }
             if (card == -1) break;

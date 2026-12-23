@@ -765,6 +765,8 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
     rb_send_to_waitroom(g, actor, old2);
     P->stage[i1] = RB_EMPTY_SLOT;
     P->stage[i2] = RB_EMPTY_SLOT;
+    P->stage_wait[i1] = 0;
+    P->stage_wait[i2] = 0;
     g->stage_arrived[actor][i1] = 0;
     g->stage_arrived[actor][i2] = 0;
     int hand_idx = -1;
@@ -1429,6 +1431,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
         P->under_cards[pair[k]].n = 0;
         rb_send_to_waitroom(g, pl, existing);
         P->stage[pair[k]] = RB_EMPTY_SLOT;
+        P->stage_wait[pair[k]] = 0;
         g->stage_arrived[pl][pair[k]] = 0;
         replaced[n_replaced++] = existing;
     }

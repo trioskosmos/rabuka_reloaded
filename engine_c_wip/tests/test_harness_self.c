@@ -207,8 +207,13 @@ static int failures;
    measured value so any future append still fails here on purpose.
    2026-12-23: +128 B for GameState.revealed_kind[RB_REVEAL_KIND_BYTES] (2 bits
    per revealed card, the C twin of Rust RevealedCardMeta.reveal_type) ->
-   904312 B. */
-#define RB_GAMESTATE_BYTES_PINNED 904312u
+   904312 B.
+   2026-12-23 (RAM audit C, -43584 B): RbQueueEntry.pending_choice was a dead
+   0W/0R copy of RbChoice in every one of the 12 queue entries (the only
+   parked choice is RbAbilityQueue.pending). Removed: 12 x 3632 B ->
+   RbQueueEntry 4448 -> 816 B, RbAbilityQueue 60064 -> 16480 B, GameState
+   904312 -> 860728 B. */
+#define RB_GAMESTATE_BYTES_PINNED 860728u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

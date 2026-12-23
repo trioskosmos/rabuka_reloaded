@@ -1191,7 +1191,13 @@ typedef struct {
        at every site that mutates pending_actions/n. */
     unsigned char pending_actions_ran[RB_ENTRY_PENDING_CAP];
     int  has_pending_choice;
-    RbChoice pending_choice;   /* per-entry parked choice (Rust entry.pending_choice) */
+    /* TOMBSTONE (2026-12-23 RAM audit): `RbChoice pending_choice` (Rust's
+       entry.pending_choice) lived here and was 0W/0R in the C tree — the only
+       parked choice is `RbAbilityQueue.pending` + `has_pending`, and no site
+       ever read or wrote this copy (tree-wide grep for `.pending_choice` /
+       `->pending_choice`). 12 x 3 632 B = 43 584 B removed from GameState.
+       Do NOT re-add a parked RbChoice here without first proving a second
+       concurrent prompt needs it; `RbChoice` itself belongs on the queue. */
     char spawn_target[64];     /* resolver spawn_context.target for this entry */
     int  has_resolver;         /* persistent resolver is attached to this entry */
     int  triggering_member_id;
@@ -1799,7 +1805,17 @@ typedef struct {
  * the buffer is diagnostic-only and heap-allocated on first push, and a
  * console that displays five 48-column rows does not need desktop's bound.
  * Defined HERE, before GameState, because the pointer member's element type
- * is RB_GSC_RULE_LOG_LINE_MAX - a #define after the struct is a compile error. */
+ * is RB_GSC_RULE_LOG_LINE_MAX - a #define after the struct is a compile error.
+ * -DRB_COMPACT_STATE selects Rust's compact_state bounds (60 x 128); an
+ * explicit -DRB_GSC_RULE_LOG_* still wins. */
+#ifdef RB_COMPACT_STATE
+#ifndef RB_GSC_RULE_LOG_MAX
+#define RB_GSC_RULE_LOG_MAX 60
+#endif
+#ifndef RB_GSC_RULE_LOG_LINE_MAX
+#define RB_GSC_RULE_LOG_LINE_MAX 128
+#endif
+#endif
 #ifndef RB_GSC_RULE_LOG_MAX
 #define RB_GSC_RULE_LOG_MAX 500
 #endif

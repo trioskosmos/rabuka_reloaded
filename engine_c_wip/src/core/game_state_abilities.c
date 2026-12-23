@@ -2605,7 +2605,26 @@ static int queue_zone_abilities(GameState *g, int actor, const int *ids, int n,
                    half-complete batch (passes=0, pending=1), the swap then made
                    her execution-time condition true, and the post-swap scan
                    enqueued her again -- draw + heart02 twice. */
-                if (!passes && ab.effect->condition->variant == RB_COND_MOVEMENT) {
+                /* Rust's needs_dispatch_prefilter (event_bus.rs:443-472)
+                   evaluates the condition at scan time for STATE_CHANGED
+                   watchers too, not only AREA_MOVED. When it fails the scan
+                   returns before claim_scan_tail, so the batch key is NOT
+                   claimed and the later state-change scan can still enqueue
+                   the ability. The C skipped only RB_COND_MOVEMENT, so a
+                   state-change watcher (e.g. Maki ab#1, cost<=4 opponent
+                   waited by an own effect) claimed its key on the swap's
+                   movement scan while the transition had not happened yet,
+                   and the real state-change scan then saw dup=1 and dropped
+                   the draw (parity_jidou_state B_real_swap...). */
+                int prefilter = (ab.effect->condition->variant == RB_COND_MOVEMENT ||
+                                 ab.effect->condition->variant == RB_COND_STATE);
+                if (!prefilter &&
+                    ab.effect->condition->variant == RB_COND_LOCATION) {
+                    const char *ploc = rb_cond_get_str(ab.effect->condition, "location");
+                    if (!ploc || strcmp(ploc, "revealed_cards") != 0)
+                        prefilter = 1;
+                }
+                if (!passes && prefilter) {
                     rb_free_ability(&ab);
                     continue;
                 }
@@ -4297,6 +4316,23 @@ int rb_process_player_abilities(GameState *g, int pl) {
         g->queue.cur = (uint8_t)idx;
         g->queue.state = RB_QUEUE_IDLE;
         rb_process_current_ability(g);
+        /* queue.rs:143-156: after EACH resolved ability Rust clears the
+           recently-moved batch (and the appeared batch, keeping only a `-1`
+           marker when something appeared) BEFORE testing has_pending_choice.
+           The C only did this in rb_drain_ability_queue's effect path
+           (ability_queue.c:2172-2179), not on the process_current_ability
+           path, so a resolution that paused on a prompt left the triggering
+           batch in place. The answer then moved cards into that stale batch
+           and the post-move scan re-triggered the already-resolved watcher
+           (parity_jidou_life B1/B3: Rino re-queued herself after the
+           reposition and left a second prompt open). */
+        int had_appearances = g->n_recently_appeared > 0;
+        g->n_recently_moved = 0;
+        g->n_recently_appeared = 0;
+        if (had_appearances) {
+            g->recently_appeared[0] = -1;
+            g->n_recently_appeared = 1;
+        }
         if (g->queue.has_pending) {
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
             break;

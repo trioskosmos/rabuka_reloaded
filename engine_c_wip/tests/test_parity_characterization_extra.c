@@ -1442,14 +1442,14 @@ static    TestGame tg;
      * rabuka.h, so the C cannot measure it. The C structural fact that
      * satisfies the invariant is: the resolver is a stack object in
      * ability/choice.c and the entry carries only a `has_resolver` flag
-     * (checked above), ONE parked RbChoice (entry.pending_choice, Rust's
-     * `pending_choice: Option<Choice>`) plus small fixed vectors. So the
-     * proxy bound is "one choice plus a kilobyte of bookkeeping": a second
-     * embedded choice or any resolver copy breaks it. */
-    CHECK(sizeof(RbQueueEntry) <= sizeof(RbChoice) + 1024,
+     * (checked above), NO parked RbChoice (entry.pending_choice was a dead
+     * 0W/0R copy removed 2026-12-23; the only parked choice is
+     * RbAbilityQueue.pending) plus small fixed vectors. So the proxy bound is
+     * "less than one choice of bookkeeping": a second embedded choice or any
+     * resolver copy breaks it. */
+    CHECK(sizeof(RbQueueEntry) < sizeof(RbChoice),
           "§J size_budget: RbQueueEntry is %zu B against a %zu B RbChoice — "
-          "more than one parked choice (or an inlined resolver) would be "
-          "embedded",
+          "an embedded choice (or an inlined resolver) would be present",
           sizeof(RbQueueEntry), sizeof(RbChoice));
 }
 

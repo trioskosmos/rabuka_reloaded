@@ -67,6 +67,7 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "last_wait_to_active_count", offsetof(GameState, last_wait_to_active_count), sizeof(((GameState *)0)->last_wait_to_active_count));
   printf("%s\t%zu\t%zu\n", "revealed_cards", offsetof(GameState, revealed_cards), sizeof(((GameState *)0)->revealed_cards));
   printf("%s\t%zu\t%zu\n", "n_revealed", offsetof(GameState, n_revealed), sizeof(((GameState *)0)->n_revealed));
+  printf("%s\t%zu\t%zu\n", "revealed_kind", offsetof(GameState, revealed_kind), sizeof(((GameState *)0)->revealed_kind));
   printf("%s\t%zu\t%zu\n", "yell_occurred", offsetof(GameState, yell_occurred), sizeof(((GameState *)0)->yell_occurred));
   printf("%s\t%zu\t%zu\n", "performance_resume_pending", offsetof(GameState, performance_resume_pending), sizeof(((GameState *)0)->performance_resume_pending));
   printf("%s\t%zu\t%zu\n", "performance_resume_player", offsetof(GameState, performance_resume_player), sizeof(((GameState *)0)->performance_resume_player));
@@ -184,7 +185,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "card_appearance_source_card", offsetof(GameState, card_appearance_source_card), sizeof(((GameState *)0)->card_appearance_source_card));
   printf("%s\t%zu\t%zu\n", "card_appearance_source_zone", offsetof(GameState, card_appearance_source_zone), sizeof(((GameState *)0)->card_appearance_source_zone));
   printf("%s\t%zu\t%zu\n", "n_card_appearance_source", offsetof(GameState, n_card_appearance_source), sizeof(((GameState *)0)->n_card_appearance_source));
-  printf("%s\t%zu\t%zu\n", "rule_log_len", offsetof(GameState, rule_log_len), sizeof(((GameState *)0)->rule_log_len));
   printf("%s\t%zu\t%zu\n", "n_rule_log", offsetof(GameState, n_rule_log), sizeof(((GameState *)0)->n_rule_log));
   printf("%s\t%zu\t%zu\n", "live_face_up", offsetof(GameState, live_face_up), sizeof(((GameState *)0)->live_face_up));
   printf("%s\t%zu\t%zu\n", "activation_next_child", offsetof(GameState, activation_next_child), sizeof(((GameState *)0)->activation_next_child));

@@ -2227,19 +2227,62 @@ static void karin_wait(TestGame *tg, int karate, int filler, int under_count,
             out_offered[i] = ch->filtered_indices[i];
 }
 
+/* Rust helpers::p1_establish_wait_immunity: play 松浦果南 on P1's stage and
+ * answer her debut choose-1 with option 1 (the Aqours blade<=3 wait-immunity
+ * rider). Returns her id, or -1 if the play could not be driven. */
+static int establish_kanan_immunity(TestGame *tg, int area)
+{
+    int kanan  = tid(tg, KANAN_IMMUNE);
+    int filler = tid(tg, FILLER);
+    if (kanan < 0 || filler < 0) return -1;
+    for (int i = 0; i < 30; i++) test_add_to_deck(tg, filler);
+    test_add_to_hand(tg, kanan);
+    test_give_energy(tg, 30);
+    if (!test_play_to_stage(tg, kanan, area)) return -1;
+    int guard = 0;
+    while (test_has_pending_choice(tg) && guard++ < 20) {
+        const RbChoice *c = rb_get_pending_choice(&tg->state);
+        if (c && c->kind == RB_CHOICE_SELECT_CARD) {
+            int idx[1] = { 0 };
+            test_select_indices(tg, idx, 1);
+        } else {
+            rb_resume_with_choice(&tg->state, 0);
+        }
+        pump(tg);
+    }
+    return kanan;
+}
+
+/* Same board shape as wait_board, but keeps `kanan_area` holding the 果南
+ * that established the immunity (wait_board would overwrite her slot). */
+static void wait_board_with_kanan(TestGame *tg, int kanan_area, int cost0,
+                                  int cost6, int karate)
+{
+    tg->state.p[0].stage[AREA_LEFT]   = (kanan_area == AREA_LEFT)   ? tg->state.p[0].stage[AREA_LEFT]   : cost0;
+    tg->state.p[0].stage[AREA_CENTER] = (kanan_area == AREA_CENTER) ? tg->state.p[0].stage[AREA_CENTER] : cost0;
+    tg->state.p[0].stage[AREA_RIGHT]  = (kanan_area == AREA_RIGHT)  ? tg->state.p[0].stage[AREA_RIGHT]  : cost6;
+    tg->state.p[1].stage[AREA_LEFT]   = cost0;
+    tg->state.p[1].stage[AREA_CENTER] = karate;
+    tg->state.p[1].stage[AREA_RIGHT]  = cost0;
+}
+
+int rb_rules_is_wait_immune(GameState *g, int member_cid, int waiter_pl);
+
 static void test_e1_immune_member_is_still_offered(void)
 {
     static TestGame tg;
     rb_card_copy_pool_reset();
     test_game_new(&tg);
     bare_board(&tg);
-    int kanan   = tid(&tg, KANAN_IMMUNE);
     int karate  = tid(&tg, KARIN_WAIT);
     int cost0   = tid(&tg, FILLER);
     int cost6   = tid(&tg, "PL!S-bp2-003-R");   /* blade 4, NOT immune-eligible */
-    if (!ident(kanan, KANAN_IMMUNE) || !ident(karate, KARIN_WAIT)) return;
+    if (!ident(karate, KARIN_WAIT)) return;
     if (!ident(cost0, FILLER) || !ident(cost6, "PL!S-bp2-003-R")) return;
-    wait_board(&tg, kanan, cost0, cost6, karate);
+    int kanan = establish_kanan_immunity(&tg, AREA_LEFT);
+    if (kanan < 0) { CHECK(0, "E1: 果南 debut drives to its choose-1"); return; }
+    if (!ident(kanan, KANAN_IMMUNE)) return;
+    wait_board_with_kanan(&tg, AREA_LEFT, cost0, cost6, karate);
     int offered[8];
     int n_offered = 0;
     karin_wait(&tg, karate, cost0, 1, &n_offered, offered, 8);
@@ -2269,13 +2312,15 @@ static void test_e2_selecting_immune_member_does_not_wait(void)
     rb_card_copy_pool_reset();
     test_game_new(&tg);
     bare_board(&tg);
-    int kanan  = tid(&tg, KANAN_IMMUNE);
     int karate = tid(&tg, KARIN_WAIT);
     int cost0  = tid(&tg, FILLER);
     int cost6  = tid(&tg, "PL!S-bp2-003-R");
-    if (!ident(kanan, KANAN_IMMUNE) || !ident(karate, KARIN_WAIT)) return;
+    if (!ident(karate, KARIN_WAIT)) return;
     if (!ident(cost0, FILLER) || !ident(cost6, "PL!S-bp2-003-R")) return;
-    wait_board(&tg, kanan, cost0, cost6, karate);
+    int kanan = establish_kanan_immunity(&tg, AREA_LEFT);
+    if (kanan < 0) { CHECK(0, "E2: 果南 debut drives to its choose-1"); return; }
+    if (!ident(kanan, KANAN_IMMUNE)) return;
+    wait_board_with_kanan(&tg, AREA_LEFT, cost0, cost6, karate);
     int offered[8];
     int n_offered = 0;
     karin_wait(&tg, karate, cost0, 1, &n_offered, offered, 8);
@@ -2335,33 +2380,27 @@ static void test_e4_printed_blade_gate(void)
     rb_card_copy_pool_reset();
     test_game_new(&tg);
     bare_board(&tg);
-    /* 果南 prints blade 4, so she is NOT immune-eligible (the gate is <= 3). */
-    int kanan  = tid(&tg, KANAN_IMMUNE);
-    int karate = tid(&tg, KARIN_WAIT);
-    int cost0  = tid(&tg, FILLER);
-    int cost6  = tid(&tg, "PL!S-bp2-003-R");
-    if (!ident(kanan, KANAN_IMMUNE) || !ident(karate, KARIN_WAIT)) return;
+    /* Rust q274_immunity_uses_printed_blade_not_current_blade: PL!S-bp2-003-R
+     * prints blade 4 (not Aqours-eligible under the blade<=3 rider); a -1
+     * current-blade modifier must NOT make her immune, while 果南 (printed
+     * blade 2) IS immune. */
+    int high_blade = tid(&tg, "PL!S-bp2-003-R");
+    int cost0      = tid(&tg, FILLER);
+    int cost6      = tid(&tg, "PL!S-bp2-003-R");
+    if (!ident(high_blade, "PL!S-bp2-003-R")) return;
     if (!ident(cost0, FILLER) || !ident(cost6, "PL!S-bp2-003-R")) return;
-    wait_board(&tg, kanan, cost0, cost6, karate);
-    int offered[8];
-    int n_offered = 0;
-    karin_wait(&tg, karate, cost0, 1, &n_offered, offered, 8);
-    const RbChoice *ch = pending_ch(&tg);
-    CHECK(ch != NULL, "E4: the wait prompt is on screen");
-    if (!ch) return;
-    /* Reduce her CURRENT blade to 3 with a modifier. The gate reads the
-     * PRINTED blade (4), so she must STILL be immune and not waited. */
-    rb_mods_add_blade(&tg.state.mods, kanan, -1);
-    {
-        int idx[1] = { AREA_LEFT };
-        test_select_indices(&tg, idx, 1);
-    }
-    pump(&tg);
-    drain_choices(&tg, 0);
-    CHECK(prompts_seen > 0, "E4: the answer was submitted to a live prompt");
-    CHECK(not_waited(&tg, kanan),
+    rb_mods_add_blade(&tg.state.mods, high_blade, -1);
+    int kanan = establish_kanan_immunity(&tg, AREA_CENTER);
+    if (kanan < 0) { CHECK(0, "E4: 果南 debut drives to its choose-1"); return; }
+    if (!ident(kanan, KANAN_IMMUNE)) return;
+    /* high_blade sits on P1's stage at AREA_LEFT alongside 果南. */
+    tg.state.p[0].stage[AREA_LEFT] = high_blade;
+    (void)cost0; (void)cost6;
+    CHECK(rb_rules_is_wait_immune(&tg.state, kanan, 1) == 1,
+          "E4: 果南 (printed blade 2) is recorded wait-immune for p1");
+    CHECK(rb_rules_is_wait_immune(&tg.state, high_blade, 1) == 0,
           "E4: the immunity gate reads the PRINTED blade (4), not the CURRENT "
-          "blade, so reducing her current blade to 3 does not make her waitable");
+          "blade, so reducing her current blade to 3 does not make her immune");
 }
 
 /* ===================================================================== */

@@ -771,7 +771,8 @@ typedef struct {
 } SoakRegressionCase;
 
 static const SoakRegressionCase k_regression_cases[] = {
-    /* (empty until the first minimised failure is fixed) */
+    { 3816270608u, 1, 0, 1,
+      "stage_wait follows its member across a formation change (empty slot keeps wait=1)" },
 };
 
 static void test_named_regressions(void) {

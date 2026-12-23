@@ -2025,9 +2025,16 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
            against `count`, Skip/Exact/Prompt. The old inline arm copied the
            WHOLE relay without removing anything, so the move left every
            selected card in place while placing copies (parity_sequential H
-           census +2). The dedicated resolver is the Rust twin (defined below). */
+           census +2). The dedicated resolver is the Rust twin (defined below).
+           transport.rs:117 atomic_take_for_transfer takes from the move's
+           TARGET seat (Rust's MoveRoute.use_p2, derived from effect.target:
+           "opponent" is the seat opposite the activating player, "self" the
+           activating player's own). That is `pl`, not `actor`: a 吟子 owned by
+           P2 selecting from P1's waitroom (target "opponent") must remove the
+           cards from P1's waitroom, and passing `actor` refused every take
+           because the cards were still physically in P1's zone. */
         int is_all = (count < 0) || cmf_extra_true(e, "all");
-        int n = rb_move_resolve_from_selected_cards(g, actor, e,
+        int n = rb_move_resolve_from_selected_cards(g, pl, e,
                                                    count < 0 ? 0 : count,
                                                    is_all, out_ids, max);
         return n;
@@ -2692,6 +2699,7 @@ int rb_move_place_card_with_stage_choice(
         if (n_avail > 1) {
             if (vacated_area >= 0 && vacated_area < RB_STAGE_SIZE && P->stage[vacated_area] == RB_EMPTY_SLOT) {
                 P->stage[vacated_area] = card_id;
+                P->stage_wait[vacated_area] = 0;
                 if (!source_zone || strcmp(source_zone, "stage") != 0) g->stage_arrived[pl][vacated_area] = 1;
                 return 0;
             }
@@ -2756,6 +2764,7 @@ int rb_move_place_card_with_stage_choice(
             int slot = avail[0];
             if (P->stage[slot] != RB_EMPTY_SLOT) rb_waitroom_add(P, P->stage[slot]);
             P->stage[slot] = card_id;
+            P->stage_wait[slot] = 0;
             if (!source_zone || strcmp(source_zone, "stage") != 0) g->stage_arrived[pl][slot] = 1;
             return 0;
         }
@@ -3113,6 +3122,7 @@ void rb_move_handle_select_position(GameState *g, int actor, const char *positio
            stage swap at zones.rs:396-400), so the stack is NOT carried here. */
         if (P->stage[pos_idx] != RB_EMPTY_SLOT) rb_waitroom_add(P, P->stage[pos_idx]);
         P->stage[pos_idx] = card_id;
+        P->stage_wait[pos_idx] = 0;
         if (should_lock) g->stage_arrived[pl][pos_idx] = 1;
         placed = 1;
     }

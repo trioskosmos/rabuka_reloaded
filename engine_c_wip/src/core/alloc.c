@@ -26,7 +26,13 @@ typedef struct {
     int                  kind;    /* 0 = alloc, 1 = free */
     unsigned             seq;
 } RbFreedEffectRec;
+/* Capacity override: -DRB_FREED_EFFECT_RING=0 removes the ledger entirely
+ * (rb_ledger_record is a no-op, no allocation); a small value (256) bounds
+ * it on a console while keeping the last events. Default stays 65536. */
+#ifndef RB_FREED_EFFECT_RING
 #define RB_FREED_EFFECT_RING 65536
+#endif
+#define RB_FREED_RING_SLOTS ((RB_FREED_EFFECT_RING) > 0 ? (RB_FREED_EFFECT_RING) : 1)
 /* LAZILY ALLOCATED (2026-12-23 RAM audit). The ring is diagnostic-only: every
  * entry is written only when RB_TRACE_UAF is set (rb_ledger_enabled), and the
  * two readers are rb_ledger_freed_site / rb_ledger_freed_owner. As a static
@@ -45,10 +51,14 @@ static unsigned s_freed_seq;
 /* The ring, allocated on first use, or NULL when the diagnostic is off / the
  * allocation failed. A failed allocation only disables the diagnostic. */
 static RbFreedEffectRec *rb_freed_ring(void) {
+#if RB_FREED_EFFECT_RING <= 0
+    return NULL;
+#else
     if (!s_freed_ring)
         s_freed_ring = (RbFreedEffectRec *)rb_malloc(
             sizeof(RbFreedEffectRec) * (size_t)RB_FREED_EFFECT_RING);
     return s_freed_ring;
+#endif
 }
 
 static int rb_ledger_enabled(void) {
@@ -67,7 +77,7 @@ static void rb_ledger_record(const AbilityEffect *e, const void *ra, int kind) {
     if (!rb_ledger_enabled()) return;
     RbFreedEffectRec *ring = rb_freed_ring();
     if (!ring) return;   /* diagnostic only: never fail a match for its sake */
-    RbFreedEffectRec *r = &ring[s_freed_seq % RB_FREED_EFFECT_RING];
+    RbFreedEffectRec *r = &ring[s_freed_seq % RB_FREED_RING_SLOTS];
     r->p = e;
     r->ra = rb_ledger_site_override ? rb_ledger_site_override : ra;
     r->owner = rb_ledger_owner_override;
@@ -91,9 +101,9 @@ void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra) {
    address is LIVE now (a lifetime began after any older free). */
 static const RbFreedEffectRec *rb_ledger_find(const AbilityEffect *e) {
     if (!e || !s_freed_ring) return NULL;
-    unsigned n = s_freed_seq < RB_FREED_EFFECT_RING ? s_freed_seq : RB_FREED_EFFECT_RING;
+    unsigned n = s_freed_seq < (unsigned)RB_FREED_RING_SLOTS ? s_freed_seq : (unsigned)RB_FREED_RING_SLOTS;
     for (unsigned k = 0; k < n; k++) {
-        const RbFreedEffectRec *r = &s_freed_ring[(s_freed_seq - 1 - k) % RB_FREED_EFFECT_RING];
+        const RbFreedEffectRec *r = &s_freed_ring[(s_freed_seq - 1 - k) % RB_FREED_RING_SLOTS];
         if (r->p == e) return r;
     }
     return NULL;

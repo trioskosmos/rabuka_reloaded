@@ -614,7 +614,7 @@ run-all-tests: check-suite-names $(OBJ_LIB) data $(VERDICT)
 	  rm -f $(TARGET)_t_$$stem; \
 	  $(CC) $(CFLAGS) $(LDFLAGS) -o $(TARGET)_t_$$stem $(OBJ_LIB) $$f 2>tests/$$stem.log \
 	    || { echo "BUILD RED: $$stem"; fail=1; continue; }; \
-	  ./$(VERDICT) ./$(TARGET)_t_$$stem $$stem 2>&1 | head -c 67108864 > tests/$$stem.log; \
+	  ./$(VERDICT) ./$(TARGET)_t_$$stem $$stem > tests/$$stem.log 2>&1; \
 	  rc=$$?; \
 	  if grep -q '^PASSED' tests/$$stem.log; then \
 	    passed=$$((passed+1)); \

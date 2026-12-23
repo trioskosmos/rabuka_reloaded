@@ -1,0 +1,73 @@
+# Testing: tiers, tooling and what to run when
+
+Written 2026-12-23. The canonical serial gate is still `make run-all-tests`;
+this file describes the fast parallel path and which suites belong in which
+tier.
+
+## Tiers
+
+| Tier | What runs | When | Command |
+|------|-----------|------|---------|
+| 0 inner loop | the 1-5 suites covering the code you touched (+ `harness_self` if you touched `rabuka.h`/struct layout) | after every edit | `bash tools/run_all_parallel.sh --only <substr>` or `sh tools/run_one_suite.sh tests/test_<stem>.c` |
+| 1 gate (default) | all 234 suites **except** the two soak suites and `coverage_gate`, then `coverage_gate` last over the fresh verdicts (232 suites total) | before every commit | `bash tools/run_all_parallel.sh 6` |
+| 2 full | gate + `match_soak` + `multi_match_soak` (all 234) | before merges, or after shared movement/queue/trigger/zone changes | `bash tools/run_all_parallel.sh --all 6` |
+| soak only | `match_soak` + `multi_match_soak` | on demand / nightly; multi-seed runs via `RB_SOAK_SEED` / `RB_SOAK_SEEDS` | `bash tools/run_all_parallel.sh --only-soak 6` |
+
+`--with-soak` runs the gate set plus the two soak suites and `coverage_gate`.
+
+Why the split:
+- `match_soak` / `multi_match_soak` play full AI-vs-AI matches (32+ and 20
+  matches) — 12-18 s each even on a quiet Ryzen 5 5600H, and they are the tail
+  of a parallel sweep. They are not needed for every edit.
+- `coverage_gate` is a meta-test over `verdicts/*.json`: it is only meaningful
+  after a sweep has written fresh verdicts, so the driver runs it last, alone.
+- `ability_coverage_*` (50 suites) are narrow per-card checks; they are cheap
+  and stay in the gate, but a targeted `--only ability_coverage_` run is fine
+  when only card data changed.
+
+## How the parallel driver works
+
+`tools/run_all_parallel.sh` (bash) uses a rolling pool (`wait -n`), default
+6 workers (12 threads on this host; 8+ trips MSYS2 fork/resource limits and
+produces false `exit=127` REDs). It calls `tools/run_one_suite.sh` per suite,
+which:
+
+- links the engine **once** as `$RB_TEST_CACHE/rabuka.dll` + `librabuka.a`
+  (`/tmp/rb_test_cache` by default) and links each test against the small
+  import library (~120 KB exe, not 1.7 MB);
+- caches `<stem>.exe` and rebuilds it only when the test source is newer
+  (bash `-nt`, no fork), so an engine `.c` edit rebuilds only the DLL. A
+  **header** edit invalidates the whole exe cache (`$RB_TEST_CACHE/.flags` is
+  older than any `include/**.h` / `tests/**.h`), because cached exes embed
+  struct offsets from the headers;
+- compiles tests at `-O1` (`-O2` for `match_soak`, `multi_match_soak`,
+  `harness_self`), uses bash builtins instead of Cygwin forks;
+- writes the same `tests/<stem>.log` and `verdicts/<stem>.json` as the serial
+  gate, and prints `TIME <ms> <stem>` when `RB_TIMING=1` (driver sets it and
+  prints the 8 slowest suites).
+
+Cache lives on the local temp disk, never in the OneDrive-synced workspace
+(writing/launching exes there was ~10x slower). `RB_TEST_CACHE` overrides the
+cache dir.
+
+## Reading results
+
+- A suite is green when `tests/<stem>.log` ends with `PASSED: ...`.
+- `RED:` in the sweep output means a real failed assertion; `BUILD RED:` means
+  the test did not compile/link; `INCONCLUSIVE:` means it died without a
+  verdict line.
+- `exit=127, 0 result lines` is a process-spawn failure (usually too many
+  workers), not a test failure; re-run that suite.
+- `coverage_gate` fails if any verdict JSON is `FAILED` with 0 result lines
+  (e.g. a stale `exit=127` verdict from a fork-failed run). Re-run the failed
+  suite, then `coverage_gate`.
+- Known intermittent: `parity_search_reorder` has failed its vacuity control
+  once under parallel load and passes 5/5 standalone — treat a parallel-only
+  failure there as a nondeterminism bug to reproduce, not a test bug.
+
+## Workspace hygiene
+
+The `ccwrap` wrapper writes temp `.o` files to `%TEMP%`, test binaries and the
+shared DLL live in `/tmp/rb_test_cache`, and sweep logs are small. Do not put
+build outputs or probe binaries in the repo root (`engine_c_wip/`); the
+`tests/_parallel_sweep.out` file is removed by the driver on exit.

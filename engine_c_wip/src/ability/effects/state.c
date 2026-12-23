@@ -8,6 +8,9 @@
    hand-declare locally. Declared here because the Rule 4.5.5.3 stage swap is
    shared with zones.c and must have ONE implementation. */
 int rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area);
+/* ability_queue.c owns it; rabuka.h does not export it (compound.c and
+   effects/draw.c hand-declare it the same way). */
+int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
 
 /* ── effects/rules.c owns the restriction side tables. Both symbols are
  *    non-static there but neither is in include/rabuka.h, the same situation as
@@ -572,6 +575,18 @@ candidates_ready:
     }
     if(needs_prompt){
         int pick = count > 0 ? count : 1;
+        /* queue.rs:311-409 pause_for_choice always has an entry to stamp: Rust
+           runs every effect attached to one (the Idle arm mints a dummy). The
+           inline debut path can reach this prompt with no entry (cur=0 n=0),
+           and the seat stamping below is gated on an in-range cur, so the
+           prompt was left unowned and the opponent-routing seat was lost
+           (parity_jidou_state B_debut: wait-member prompt seat = -1 once the
+           state-condition prefilter stopped a spurious standby entry from
+           masking the gap). Mint the entry the way misc.c's
+           position_destination_prompt does. */
+        if (!rb_has_pending_choice(g) &&
+            (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries))
+            rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
         rb_emit_choice(g, who, RB_CHOICE_SELECT_CARD, "stage", NULL,
                        pick > 0 ? pick : 1, max, "change_state");
         strncpy(g->queue.pending.card_type, card_type_filter ? card_type_filter : "member_card",
