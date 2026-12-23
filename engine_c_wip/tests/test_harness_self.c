@@ -287,8 +287,13 @@ static int failures;
    delayed_cannot_active was uint8_t[4096] of remaining turns; every production
    caller passes 1 and the tick decrements, so it is 2 bits per card (1024 B,
    clamped at 3) behind accessors. RbMods 15232 -> 12160 B; GameState
-   106568 -> 103496 B. */
-#define RB_GAMESTATE_BYTES_PINNED 103496u
+   106568 -> 103496 B.
+   2026-12-23 (RAM audit D/1-bit state-change arrays, -7168 B):
+   state_change_from/to were int8_t[4096] each holding only 0/1; each is now
+   1 bit per card (512 B) behind rb_state_change_get_from/to and
+   rb_state_change_set, the only access path (tests updated). GameState
+   103496 -> 96328 B. */
+#define RB_GAMESTATE_BYTES_PINNED 96328u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

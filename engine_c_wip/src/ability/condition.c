@@ -4118,7 +4118,7 @@ static int eval_state_change(const struct GameState *g, int actor, const Conditi
     for(int i=0;i<RB_STAGE_SIZE;i++){
         int cid=P->stage[i];
         if(cid==RB_EMPTY_SLOT) continue;
-        if(g->state_change_from[cid]!=fi || g->state_change_to[cid]!=ti) continue;
+        if(rb_state_change_get_from(g, cid)!=fi || rb_state_change_get_to(g, cid)!=ti) continue;
         /* The stage holds members only, so a condition that names another
            card_type can never be satisfied here. Rust's turn-scoped fallback
            applies exactly this kind filter (state.rs:836-846) and the Q203

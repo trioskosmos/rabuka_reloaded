@@ -348,8 +348,7 @@ static void record_state_change(TestGame *tg, int card, int from_wait, int to_wa
     if (tg->state.n_recently_state_changed < RB_MAX_RECENTLY_MOVED)
         tg->state.recently_state_changed[tg->state.n_recently_state_changed++] = card;
     if (card >= 0 && card < RB_MAX_CARD_IDS) {
-        tg->state.state_change_from[card] = (int8_t)from_wait;
-        tg->state.state_change_to[card]   = (int8_t)to_wait;
+        rb_state_change_set(&tg->state, card, from_wait, to_wait);
     }
     if (tg->state.n_turn_state_changes < 64) {
         int row = tg->state.n_turn_state_changes++;

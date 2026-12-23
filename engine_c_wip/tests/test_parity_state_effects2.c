@@ -297,8 +297,8 @@ static    GameState g; wipe(&g);
              "change_state records every flipped card in recently_state_changed");
     CHECK_EQ(g.n_turn_state_changes, 3,
              "change_state records every flip in turn_state_changes");
-    CHECK_EQ(g.state_change_from[a], 0, "active->wait records state_change_from=0");
-    CHECK_EQ(g.state_change_to[a], 1, "active->wait records state_change_to=1");
+    CHECK_EQ(rb_state_change_get_from(&g, a), 0, "active->wait records state_change_from=0");
+    CHECK_EQ(rb_state_change_get_to(&g, a), 1, "active->wait records state_change_to=1");
 
     /* state.rs:353-357 — a member already in wait is NOT a candidate for wait. */
     wipe(&g);

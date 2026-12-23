@@ -2186,8 +2186,11 @@ typedef struct GameState {
         indices (0=active/none,1=wait) keyed by card id. */
     int      turn_state_changes[64][4]; /* [activating_card, target_card, from_state[0], to_state[0]] */
     int      n_turn_state_changes;
-    int8_t   state_change_from[RB_MAX_CARD_IDS];
-    int8_t   state_change_to[RB_MAX_CARD_IDS];
+    /* 1 bit per card each: the values are only 0 (active/none) or 1 (wait).
+       Was int8_t[RB_MAX_CARD_IDS] each (8192 B); now 512 B each. Access ONLY
+       through rb_state_change_get_from/to and rb_state_change_set below. */
+    uint8_t  state_change_from[RB_MAX_CARD_IDS / 8];
+    uint8_t  state_change_to[RB_MAX_CARD_IDS / 8];
     int      state_change_triggering;
     int      last_wait_to_active_count; /* count of wait→active flips this turn */
     int      revealed_cards[RB_MAX_REVEALED_CARDS]; /* cards revealed by yell/re_yell */
@@ -2573,6 +2576,26 @@ typedef struct GameState {
        APPENDED, never inserted. */
     int      deck_emptied_by_effect;
 } GameState;
+
+/* Packed access to GameState.state_change_from/to (1 bit per card). The
+   dense bytes held only 0/1, so a bit is exact; out-of-range reads are 0 and
+   writes are ignored, like the guarded dense accesses they replace. */
+static inline int rb_state_change_get_from(const GameState *g, int cid) {
+    if (!g || cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
+    return (g->state_change_from[cid >> 3] >> (cid & 7)) & 1;
+}
+static inline int rb_state_change_get_to(const GameState *g, int cid) {
+    if (!g || cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
+    return (g->state_change_to[cid >> 3] >> (cid & 7)) & 1;
+}
+static inline void rb_state_change_set(GameState *g, int cid, int from, int to) {
+    if (!g || cid < 0 || cid >= RB_MAX_CARD_IDS) return;
+    uint8_t bit = (uint8_t)(1u << (cid & 7));
+    if (from) g->state_change_from[cid >> 3] |= bit;
+    else      g->state_change_from[cid >> 3] &= (uint8_t)~bit;
+    if (to)   g->state_change_to[cid >> 3] |= bit;
+    else      g->state_change_to[cid >> 3] &= (uint8_t)~bit;
+}
 
 /* ── Tracking (engine/src/core/game_state/tracking.rs) ── */
 void rb_reset_keyword_tracking(GameState *g);

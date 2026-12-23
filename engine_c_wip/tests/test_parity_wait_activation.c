@@ -2279,7 +2279,7 @@ static    TestGame tg;
     for (int i = 0; i < tg.state.n_recently_state_changed; i++)
         if (tg.state.recently_state_changed[i] == opp) found = 1;
     CHECK(found, "the waited member is recorded in recently_state_changed");
-    CHECK(tg.state.state_change_from[opp] == 0 && tg.state.state_change_to[opp] == 1,
+    CHECK(rb_state_change_get_from(&tg.state, opp) == 0 && rb_state_change_get_to(&tg.state, opp) == 1,
           "active -> wait records state_change_from=0 / state_change_to=1");
     CHECK(tg.state.n_turn_state_changes >= 1,
           "the flip is recorded in turn_state_changes");

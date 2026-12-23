@@ -687,8 +687,7 @@ candidates_ready:
         int was_wait = (old_ori && !strcmp(old_ori, "wait"));
         int will_wait = (!strcmp(state_change, "wait"));
         if(was_wait != will_wait){
-            g->state_change_from[cid] = (int8_t)(was_wait ? 1 : 0);
-            g->state_change_to[cid]   = (int8_t)(will_wait ? 1 : 0);
+            rb_state_change_set(g, cid, was_wait ? 1 : 0, will_wait ? 1 : 0);
         }
         rb_mods_set_orientation(&g->mods, cid, state_change);
         /* Keep the C-only per-slot mirror in step with the ONE Rust source
@@ -1042,8 +1041,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
         for(int s=0;s<g->n_selected_cards;s++)
             if(g->selected_cards[s] != cid) g->selected_cards[w++] = g->selected_cards[s];
         g->n_selected_cards = w;
-        g->state_change_from[cid] = (int8_t)(is_active ? 1 : 0);
-        g->state_change_to[cid] = (int8_t)(is_active ? 0 : 1);
+        rb_state_change_set(g, cid, is_active ? 1 : 0, is_active ? 0 : 1);
         if(g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED)
             g->recently_state_changed[g->n_recently_state_changed++] = cid;
         if(g->n_turn_state_changes < 64) {

@@ -567,8 +567,7 @@ void rb_set_orientation(GameState *g, int card_id, const char *to) {
     if (!strcmp(from, to)) return;
     int from_wait = !strcmp(from, "wait");
     int to_wait = !strcmp(to, "wait");
-    g->state_change_from[card_id] = (int8_t)from_wait;
-    g->state_change_to[card_id]   = (int8_t)to_wait;
+    rb_state_change_set(g, card_id, from_wait, to_wait);
     /* The C-only per-slot mirror several readers still consult; same sync as
        effects/state.c:640-643. */
     for (int s = 0; s < RB_STAGE_SIZE; s++) {

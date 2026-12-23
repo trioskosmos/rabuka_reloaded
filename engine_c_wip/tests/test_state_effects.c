@@ -83,7 +83,7 @@ static    GameState g;
     CHECK(p->energy_active == 0, "energy wait changes only one active card");
     CHECK(orientation_is(&g, energy[0], "wait"),
           "energy wait records card orientation");
-    CHECK(g.state_change_from[energy[0]] == 0 && g.state_change_to[energy[0]] == 1,
+    CHECK(rb_state_change_get_from(&g, energy[0]) == 0 && rb_state_change_get_to(&g, energy[0]) == 1,
           "energy wait records an active-to-wait transition");
     CHECK(g.n_recently_state_changed == 1, "energy wait feeds state-change tracking");
     e.extra_v[0] = (char *)"active";
@@ -91,7 +91,7 @@ static    GameState g;
     CHECK(p->energy_active == 1, "energy activation changes only one waited card");
     CHECK(orientation_is(&g, energy[1], "active"),
           "energy activation records card orientation");
-    CHECK(g.state_change_from[energy[1]] == 1 && g.state_change_to[energy[1]] == 0,
+    CHECK(rb_state_change_get_from(&g, energy[1]) == 1 && rb_state_change_get_to(&g, energy[1]) == 0,
           "energy activation records a wait-to-active transition");
 
     p->energy.n = 0;

@@ -1014,8 +1014,7 @@ static void a_after_auto(TestGame *tg, int waited, int eri)
          * effect writes (condition.c eval_state_change <- state.c:538-539), so
          * a bare orientation write is the NEGATIVE case (Rust :229-260
          * being_in_wait_without_a_transition_does_not_trigger_it). */
-        tg->state.state_change_from[eri] = 0;  /* active */
-        tg->state.state_change_to[eri]   = 1;  /* wait   */
+        rb_state_change_set(&tg->state, eri, 0, 1);  /* active -> wait */
     }
     CHECK(fire_trigger(tg, eri, RB_TSTR_AUTO, RB_TSTR_AUTO),
           "A: the %s card carries a %s ability in the compiled record",
@@ -1101,8 +1100,7 @@ static void a3_does_not_fire_for_another_cards_ability(void)
        record the active->wait transition for the STAGED twin (Rust
        pb2_self_wait_or_cost_paid_..._test.rs:107-114 pushes it into
        turn_state_changes; the C evaluator reads state_change_from/to). */
-    tg.state.state_change_from[other] = 0;
-    tg.state.state_change_to[other]   = 1;
+    rb_state_change_set(&tg.state, other, 0, 1);
     CHECK(fire_trigger(&tg, other, RB_TSTR_AUTO, RB_TSTR_AUTO),
           "A3 CONTROL: the staged instance has a 自動 in the compiled record");
     drain_auto(&tg);

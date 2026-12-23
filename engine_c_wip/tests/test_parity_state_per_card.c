@@ -3274,8 +3274,7 @@ static void test_t_shioriko_auto_activates_waited_ally(void)
      * transition (state.c:930-940): from=active(0), to=wait(1), plus the
      * recently-changed entry the condition also reads
      * (condition.c:3074-3099). */
-    tg.state.state_change_from[ally] = 0;   /* active */
-    tg.state.state_change_to[ally] = 1;     /* wait */
+    rb_state_change_set(&tg.state, ally, 0, 1);   /* active -> wait */
     if (tg.state.n_recently_state_changed < RB_MAX_RECENTLY_MOVED)
         tg.state.recently_state_changed[tg.state.n_recently_state_changed++] = ally;
     add_hand(&tg, filler);
