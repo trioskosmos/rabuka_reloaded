@@ -1443,9 +1443,13 @@ Bisected so far:
   path (alloc.c:93, disabled unless RB_TRACE_UAF), so the culprit is some
   OTHER local whose frame layout changes when RbChoice grows.
 
-Next: localize it by per-file zero-init bisection (rebuild a subset of objects
-with the flag, probe held at +20) starting from the burn path (live.c, score.c,
-misc.c, condition.c, triggers.c, game_state_abilities.c); then pin it with a
-focused regression and redo the option-list port.
+Next: dynamic localization only. Already excluded: the six burn-path sources
+(live, score, misc, condition, triggers, game_state_abilities) and the test
+file itself -- zero-initing each, one at a time on a consistent build, fixed
+nothing; `-fanalyzer` is clean on all six. The ABI-mismatch hypothesis is dead
+(a full consistent rebuild with the probe still fails, full zero-init
+passes). Widen the consistent-build zero-init search over the remaining src
+files, name the culprit, pin it with a focused regression, then redo the
+option-list port.
 Until fixed, do NOT re-add the option list: the probe was reverted and the
 tree is green (gate 232/232, pin 48 824 B).
