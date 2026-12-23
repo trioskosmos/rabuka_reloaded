@@ -4,13 +4,19 @@ Reference implementations downloaded to read and copy ideas from. **Not built,
 not imported, not on any crate's dependency path.** Nothing here compiles into
 `rabuka_engine`; they are read as sources.
 
+Engineering notes that are not vendored code live here too:
+`RAM_REDUCTION_TECHNIQUES.md` (the measured techniques behind the C port's
+1.1 MB -> 76 KB `GameState` audit, plus a general catalog).
+
 | repo | commit | why it is here |
 |---|---|---|
 | `gym-locm/` | `4a0c1c4` (2026-02-05) | The encoding + agents behind **ByteRL**, which won COG2022's double championship (`arXiv:2303.04096`). Source: https://github.com/ronaldosvieira/gym-locm |
 | `SabberStone/` | `1db6e27` (2021-01-15) | Hearthstone simulator; `core-extensions/SabberStoneBasicAI` is a **search-based, no-neural-net** bot of the kind that actually placed in the Hearthstone AI Competitions. Source: https://github.com/HearthSim/SabberStone |
+| `ds_github/` | untracked local checkout (no commit recorded) | Nintendo DS SDK/reference trees (`blocksds-sdk`, `libnds`, `nds-examples`) read while working on the DS port. Not built or imported. |
 
 `.git` was stripped after checkout to keep the footprint down; the commit ids
-above are the ones they were taken at.
+above are the ones they were taken at. `ds_github/` is an untracked working
+copy, so its exact revision is not pinned by this repository.
 
 ## What was actually taken from them
 
