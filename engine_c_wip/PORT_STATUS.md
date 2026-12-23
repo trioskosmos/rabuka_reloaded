@@ -1433,15 +1433,15 @@ Bisected so far:
   16..20. No simple RbChoice-alignment story explains it (the old size is
   16-aligned, yet +32, also 16-aligned, fails), so a stack-frame-size-
   sensitive read is still the leading theory.
-- Audited so far for an uninitialised `RbChoice`: every local in choice.c is
-  memset (or assigned from an initialised value), rules.c's are all memset or
-  filled by r_make_hand_selection_choice (which memsets `out`), and
-  game_state_abilities.c:4790 is the remaining one to check. No culprit yet.
+- Audited for an uninitialised `RbChoice`: COMPLETE and CLEAN -- every local
+  in choice.c is memset (or assigned from an initialised value), rules.c's are
+  all memset or filled by r_make_hand_selection_choice (which memsets `out`),
+  and game_state_abilities.c:4790 is memset too. No uninitialised local.
 
-Next: check game_state_abilities.c:4790, then rebuild the failing +20 B probe
-with `-ftrivial-auto-var-init=zero` (override CFLAGS, and REBUILD clean
-afterwards -- only timestamps are tracked, not flags) to settle the
-uninitialised-read theory; if that is not it, bisect the burn path's frames
-with the probe held at +20.
+Next: the uninitialised-read theory has no supporting evidence left, so the
+next decisive step is a `-ftrivial-auto-var-init=zero` rebuild of the failing
++20 B probe (override CFLAGS, and REBUILD clean afterwards -- only timestamps
+are tracked, not flags) to confirm or kill it; if that is not it, bisect the
+burn path's frames with the probe held at +20.
 Until fixed, do NOT re-add the option list: the probe was reverted and the
 tree is green (gate 232/232, pin 48 824 B).
