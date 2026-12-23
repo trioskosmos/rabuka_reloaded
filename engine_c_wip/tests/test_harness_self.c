@@ -256,8 +256,19 @@ static int failures;
    they shrink together. GameState 165000 -> 145480 B. 128 was TRIED and
    REJECTED: a clean full sweep crashes parity_reveal_extra in the looked_at
    resume path (invalid free), so 256 is the verified floor until that is
-   investigated. */
-#define RB_GAMESTATE_BYTES_PINNED 145480u
+   investigated. The crash is a layout-dependent use-after-free: the stale
+   resume_eff alias leaves extra_k[3] == (char*)-1, and it only surfaces when
+   stderr is a pipe (which changes heap layout). Not a capacity limit.
+   2026-12-23 (RAM audit D/sparse re-size, -6016 B): the two sparse table kinds
+   are 64 slots (2^6) instead of 128 -- measured peak occupancy is 6 RbModMap
+   entries and 12 RbSparseI16 entries (need_heart re-measured at 10), so 64 is
+   >5x headroom at 9%/19% load. RbMods 28160 -> 22656 B; GameState
+   145480 -> 139464 B.
+   2026-12-23 (RAM audit D/trace ring, -4352 B): RB_MODS_TRACE_CAP 64 -> 32 on
+   a measured n_trace peak of 14 over the full gate + soak (the ring drops the
+   oldest entry when full, matching Rust's compact_state behaviour). RbMods
+   22656 -> 18304 B; GameState 139464 -> 135112 B. */
+#define RB_GAMESTATE_BYTES_PINNED 135112u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

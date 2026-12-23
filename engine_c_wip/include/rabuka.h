@@ -239,14 +239,15 @@ static inline int rb_modifier_total(RbModifierEntry e) { return (int)e.set + (in
    Sizing (2026-12-23): measured peak occupancy across the whole gate + soak
    corpus is 6 entries in any RbModMap and 12 in any RbSparseI16 (a board has
    at most 3 stage + 3 live + 3 success cards, plus the odd hand/deck watcher),
-   so 128 slots per table (2^7) is >10x headroom and shrinks RbMods from
-   135936 B to ~19 KB. */
+   so 64 slots per table (2^6) is >5x headroom at a 9%/19% load factor and
+   shrinks RbMods from 135936 B to ~19 KB. (It was 128 slots; a later sweep
+   re-measured need_heart at 10, so 64 stays >5x.) */
 #ifndef RB_MODMAP_BITS
-#define RB_MODMAP_BITS 7
+#define RB_MODMAP_BITS 6
 #endif
 #define RB_MODMAP_CAP (1u << RB_MODMAP_BITS)
 #ifndef RB_SI16_BITS
-#define RB_SI16_BITS 7
+#define RB_SI16_BITS 6
 #endif
 #define RB_SI16_CAP (1u << RB_SI16_BITS)
 #if ((RB_MODMAP_CAP & (RB_MODMAP_CAP - 1)) != 0) || (RB_MODMAP_CAP > 32768)
@@ -279,7 +280,10 @@ static inline RbModifierEntry rb_modmap_val(const RbModMap *m, int key) {
 /* Trace record — mirrors Rust AbilityApplication pushed by the *_with_trace
    modifier helpers (engine/src/core/game_modifiers.rs). Used for snapshot
    attribution; the portable core keeps a bounded ring (no consumer yet). */
-#define RB_MODS_TRACE_CAP 64
+/* Measured peak n_trace over the full gate + soak corpus (2026-12-23):
+   14 entries. 32 keeps >2x headroom; the ring drops the oldest entry when
+   full, matching Rust's compact_state behaviour. Was 64. */
+#define RB_MODS_TRACE_CAP 32
 #define RB_MODS_TRACE_TEXT 128
 typedef enum {
     RB_EFFECT_BLADE_BONUS = 0,
