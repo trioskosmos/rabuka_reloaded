@@ -122,6 +122,9 @@ static    TestGame tg;
     int ruby = test_id(&tg, "PL!S-bp7-009-R");
     int cheap = test_id(&tg, "PL!-sd1-010-SD");
     int pricey = test_id(&tg, "PL!S-bp5-009-R");
+    CHECK(test_assert_card_no(ruby, "PL!S-bp7-009-R") &&
+          test_assert_card_no(pricey, "PL!S-bp5-009-R"),
+          "the confusable prints resolve to the cards the case names");
 
     tg.state.p[0].stage[2] = ruby;
     tg.state.p[1].stage[0] = cheap;

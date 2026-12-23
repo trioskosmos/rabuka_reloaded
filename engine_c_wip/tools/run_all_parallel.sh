@@ -54,6 +54,27 @@ W=${W:-6}
 [ -n "$SUM" ] && : > "$SUM"
 say() { if [ -n "$SUM" ]; then echo "$*" | tee -a "$SUM"; else echo "$*"; fi; }
 
+# Wrong-card identity check (ENGINE_STRATEGY 8.3 item 9): a test file that
+# stages confusable card numbers (bp2 vs pb2 are DIFFERENT cards sharing
+# character + number) without pinning identity can silently test the wrong
+# card. tools/check_wrong_cards.py is the C corpus's own scan (the Rust smell
+# lives in cards/test_inventory.py). Cheap, source-only, so it runs before the
+# sweep; --only / --only-soak are inner-loop modes and skip it.
+case "$MODE" in
+    gate|withsoak|all)
+        if command -v py >/dev/null 2>&1; then PY="py -3";
+        elif command -v python3 >/dev/null 2>&1; then PY="python3";
+        elif command -v python >/dev/null 2>&1; then PY="python";
+        else say "BUILD RED: no python for the wrong-card check"; exit 1; fi
+        if ! $PY tools/check_wrong_cards.py > /tmp/rb_wrong_cards.out 2>&1; then
+            cat /tmp/rb_wrong_cards.out
+            say "WRONG-CARD CHECK FAILED"
+            exit 1
+        fi
+        say "wrong-card check: $(tail -n 1 /tmp/rb_wrong_cards.out)"
+        ;;
+esac
+
 make -j"$W" all rb_verdict >/dev/null || { say "BUILD RED: lib"; exit 1; }
 
 CACHE_DIR=${RB_TEST_CACHE:-/tmp/rb_test_cache}

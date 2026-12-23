@@ -260,6 +260,22 @@ int test_id_exact(TestGame *tg, const char *card_no){
     }
     return -1;
 }
+/* See test_game.h. Decode the staged id back to its number and compare. */
+int test_assert_card_no(int cid, const char *expected){
+    if(cid < 0 || !expected) return 0;
+    Card c;
+    if(!rb_decode_card_by_index((uint32_t)cid, &c)){
+        fprintf(stderr, "WRONG CARD: id %d does not decode, expected %s\n", cid, expected);
+        return 0;
+    }
+    const char *got = rb_card_string(c.card_no_idx);
+    int same = got && strcmp(got, expected)==0;
+    if(!same)
+        fprintf(stderr, "WRONG CARD: id %d is %s, expected %s\n",
+                cid, got && *got ? got : "?", expected);
+    rb_free_card(&c);
+    return same;
+}
 void test_add_to_hand_for(TestGame *tg, int pl, int card_id){
     if(!tg || pl<0 || pl>1) return;
     RbPlayer *P=&tg->state.p[pl];

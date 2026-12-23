@@ -924,7 +924,9 @@ static void test_chisato_rotates_both_stages(void)
     int opp_center = test_new_id(&tg, "PL!-sd1-013-SD");
     int opp_right = test_new_id(&tg, "PL!-sd1-014-SD");
     if (chisato < 0 || syncrie_a < 0 || syncrie_b < 0 ||
-        opp_left < 0 || opp_center < 0 || opp_right < 0) {
+        opp_left < 0 || opp_center < 0 || opp_right < 0 ||
+        !test_assert_card_no(chisato, "PL!SP-pb1-003-R") ||
+        !test_assert_card_no(syncrie_a, "PL!SP-pb1-014-N")) {
         CHECK(0, "chisato rotation fixtures resolve");
         return;
     }
@@ -1019,7 +1021,8 @@ static void test_jidou_fires_after_position_change(void)
     int chisato = test_new_id(&tg, "PL!SP-bp2-003-R");
     int filler = test_new_id(&tg, "PL!-sd1-010-SD");
     int energy = test_id(&tg, "LL-E-001-SD");
-    if (kinako < 0 || chisato < 0 || filler < 0) {
+    if (kinako < 0 || chisato < 0 || filler < 0 ||
+        !test_assert_card_no(chisato, "PL!SP-bp2-003-R")) {
         CHECK(0, "jidou fixtures resolve");
         return;
     }

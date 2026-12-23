@@ -72,12 +72,14 @@ static int build_pinned_deck(uint32_t *out, int max) {
         if (n >= max) return -1;
         int id = rb_find_card_by_no(k_deck_members[i]);
         if (id < 0) { fprintf(stderr, "FAIL: deck member %s not in the database\n", k_deck_members[i]); return -1; }
+        if (!test_assert_card_no(id, k_deck_members[i])) return -1;
         out[n++] = (uint32_t)id;
     }
     for (size_t i = 0; i < sizeof(k_deck_lives) / sizeof(k_deck_lives[0]); i++) {
         if (n >= max) return -1;
         int id = rb_find_card_by_no(k_deck_lives[i]);
         if (id < 0) { fprintf(stderr, "FAIL: deck live %s not in the database\n", k_deck_lives[i]); return -1; }
+        if (!test_assert_card_no(id, k_deck_lives[i])) return -1;
         out[n++] = (uint32_t)id;
     }
     return n;

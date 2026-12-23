@@ -227,7 +227,8 @@ static void reina_fires_after_non_blade_member_left_live_zone(void)
     int reina  = test_id(&game, REINA);
     int hanayo = test_id(&game, NO_BLADE_MEMBER);
     int filler = test_id(&game, FILLER);
-    REQUIRE(reina >= 0 && hanayo >= 0 && filler >= 0, "card ids resolve");
+    REQUIRE(reina >= 0 && hanayo >= 0 && filler >= 0 &&
+            test_assert_card_no(reina, REINA), "card ids resolve");
 
     test_add_to_stage(&game, 1, reina);
     test_add_to_live(&game, hanayo);
@@ -360,7 +361,8 @@ static    TestGame game;
     int ai        = test_id(&game, MIYAMIYA);
     int newcomer  = test_id(&game, NEWCOMER_BLADE_HEART);
     int filler    = test_id(&game, FILLER);
-    REQUIRE(ai >= 0 && newcomer >= 0 && filler >= 0, "card ids resolve");
+    REQUIRE(ai >= 0 && newcomer >= 0 && filler >= 0 &&
+            test_assert_card_no(newcomer, NEWCOMER_BLADE_HEART), "card ids resolve");
 
     int hand_before = miyamiya_setup(&game, ai, newcomer, filler);
     int active_before = game.state.p[0].energy_active;

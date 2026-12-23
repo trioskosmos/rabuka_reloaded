@@ -86,6 +86,12 @@ int  test_id_TEMPLATE_ONLY(TestGame *tg, const char *card_no);
    is under test; test_id stays forgiving because most of the corpus needs it. */
 int  test_id_exact(TestGame *tg, const char *card_no);
 int  test_new_id(TestGame *tg, const char *card_no); /* distinct copy or -1 */
+/* Pin a staged card's identity: decode `cid` back to its card number and
+   report (stderr + 0) when it is not `expected`. Lookups above are forgiving on
+   purpose -- a typo or a transposed confusable number (bp2 vs pb2 are
+   DIFFERENT cards sharing character + number) resolves to another real card,
+   and the test then silently checks the wrong one. */
+int  test_assert_card_no(int cid, const char *expected);
 /* PEEK, not a consume — mirror Rust TestGame::id_ref (helpers/mod.rs:245-253).
    Answers "what would the next id() hand out for this card_no?" WITHOUT
    advancing anything. DIVERGENCE, stated: in the C this returns the shared
