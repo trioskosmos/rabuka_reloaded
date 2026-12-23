@@ -3,7 +3,7 @@
 Status (updated 2026-12-23, later same day): contract, differ, both engine dump
 modes, a 3-script corpus (`tools/parity/scripts/01_ceremony_pass`,
 `02_two_plays`, `03_live_turn`), PowerShell + POSIX runners and a CI workflow
-(`.github/workflows/parity-tests.yml`, still not yet run on Actions) exist.
+(`.github/workflows/parity-tests.yml`, first green Actions run 2026-12-23) exist.
 Whitelist v2 is implemented in BOTH dump modes: per-seat score, per-live
 results (passed / score / required / filled), success-live count, the live
 heart pool and stage hearts/blades after modifiers. `answer <index...>`,

@@ -551,6 +551,11 @@ Each item: what, why it is at this position, done-when.
      checkout (it now falls back to `../cards/build` like every test suite).
      Both fixed; the CI-shaped local simulation (no `src/` blobs, only
      `../cards/build`) runs the dump cleanly.
+   - Item 2 DONE for the run half: Actions run 51339172641 is GREEN (both
+     corpus scripts diff identical on the windows-latest runner). Making it a
+     REQUIRED check is a repo-settings decision that is deliberately not taken
+     silently: master has no branch protection today, and requiring the check
+     would gate/block the direct pushes to master this project actually uses.
 
 4. **Measure the whole device RAM, not just `GameState`.**
    Why: it decides every RAM item below. Add a heap high-water to the

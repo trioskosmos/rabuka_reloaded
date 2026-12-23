@@ -20,4 +20,4 @@
 pub static DECK_INDEX_BLOB: &[u8] = include_bytes!("../baked/deck_indices.bin");
 
 /// Number of decks in [`DECK_INDEX_BLOB`].
-pub const DECK_COUNT: usize = 1267;
+pub const DECK_COUNT: usize = 1468;
