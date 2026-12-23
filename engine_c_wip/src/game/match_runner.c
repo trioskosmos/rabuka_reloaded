@@ -84,6 +84,10 @@ int  rb_setup_mulligan_candidates(const GameState *g, RbSetupHandCandidate *out,
 int  rb_setup_live_card_candidates(const GameState *g, RbSetupHandCandidate *out, int max);
 int  rb_setup_play_candidates(const GameState *g, RbSetupPlayCandidate *out, int max);
 int  rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out, int max);
+/* ability/util.c owns it; rabuka.h does not export it (same pattern as the
+   setup_* helpers above). Resolves a named zone to card ids, used only to put
+   real card numbers in menu labels. */
+int  rb_zone_card_ids(const GameState *g, int pl, const char *zone, int *out_ids, int max);
 
 /* -- Debug channel --
  * Permanent [TAG] diagnostics behind an env var (translation brief rule 6):
@@ -495,8 +499,30 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
             int room = r->max - r->n - reserve;
             if (room < 0) room = 0;
             int shown = n_opts < room ? n_opts : room;
+            /* Name the offered cards: a bare "Card option N" tells a player
+               nothing. filtered_indices is the answer the engine maps, and it
+               is a zone POSITION for most producers (hand/stage selects) but a
+               CARD ID for others (the look pool, discard scans). Resolve it
+               position-first and only read it as an id when the zone could not
+               be resolved at all. */
+            int pl = 0;
+            if (ch->target_player_id[0] == 'p' &&
+                (ch->target_player_id[1] == '1' || ch->target_player_id[1] == '2'))
+                pl = ch->target_player_id[1] - '1';
+            int zone_ids[RB_MAX_ZONE];
+            int n_zone = 0;
+            if (ch->zone[0] && strcmp(ch->zone, "looked_at"))
+                n_zone = rb_zone_card_ids(g, pl, ch->zone, zone_ids, RB_MAX_ZONE);
             for (int i = 0; i < shown; i++) {
-                snprintf(label, sizeof(label), "Card option %d", i);
+                int pos = i < ch->n_filtered_indices ? ch->filtered_indices[i] : -1;
+                int cid = -1;
+                if (pos >= 0) {
+                    if (pos < n_zone)       cid = zone_ids[pos];
+                    else if (n_zone == 0)   cid = pos;   /* already a card id */
+                }
+                char no[48];
+                match_card_label(cid, no, sizeof no);
+                snprintf(label, sizeof(label), "%d: %s", i + 1, no);
                 match_add_answer(r, RB_SETUP_ACT_CHOICE_SELECT, i, NULL, 0, label);
             }
             if (ch->count > 1 && n_opts > 0) {
@@ -516,15 +542,20 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
             int room = r->max - r->n - reserve;
             if (room < 0) room = 0;
             int shown = n_opts < room ? n_opts : room;
+            /* A pay/skip gate is a YES/NO question: "Option 0" + "Skip"
+               hid what the answer means. The gate's own row pays the cost,
+               the skip row declines it (cost.c emit_pay_skip_gate). */
+            int pay_gate = (ch->route == RB_ROUTE_OPTIONAL_COST);
             for (int i = 0; i < shown; i++) {
                 const char *name = NULL;
                 if (i < ch->n_heart_options) name = ch->heart_options[i];
                 else if (i < ch->n_characters) name = ch->characters[i];
-                if (name && name[0]) snprintf(label, sizeof(label), "%d: %s", i, name);
-                else                snprintf(label, sizeof(label), "Option %d", i);
+                if (pay_gate)            snprintf(label, sizeof(label), "Yes (pay)");
+                else if (name && name[0]) snprintf(label, sizeof(label), "%d: %s", i, name);
+                else                     snprintf(label, sizeof(label), "Option %d", i);
                 match_add_answer(r, RB_SETUP_ACT_CHOICE_OPTION, i, NULL, 0, label);
             }
-            if (ch->allow_skip) match_add_skip(r, "Skip");
+            if (ch->allow_skip) match_add_skip(r, pay_gate ? "No (skip)" : "Skip");
             break;
         }
         case RB_CHOICE_SELECT_HEART_COLOR: {
