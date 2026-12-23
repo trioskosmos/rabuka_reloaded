@@ -1,0 +1,133 @@
+# Parity harness design (ENGINE_STRATEGY §5.2)
+
+Status: design + working normalizer/differ, 2026-12-23. The two engine dump
+modes are the remaining implementation step.
+
+Goal: replace the per-bug probes (`patch_tp_fix*.py`, one-off censuses) with a
+standing differential oracle -- the same seed, decks and action script through
+both engines, with normalized state diffed after every action. Every
+divergence becomes a test.
+
+## 1. Why a shared normal form
+
+The Rust engine is the oracle and the C port is the deployment artifact. Raw
+state dumps cannot be compared directly:
+
+- ids can differ by load order -> use `card_no` strings for card identity;
+- hash maps have no iteration order -> sort by key;
+- pointers, capacities and allocator addresses differ -> omit them;
+- the two engines carry different debug/derived fields -> whitelist.
+
+So each engine emits a **canonical JSON object per action**, and the driver
+(`tools/parity_harness.py`) diffs those objects. The driver never interprets
+engine internals: if a field is in the whitelist below, both engines must
+produce it identically.
+
+## 2. Dump file format
+
+JSON Lines, one object per record:
+
+```json
+{"seq": 0,  "kind": "setup",  "action": "setup",              "state": { ... }}
+{"seq": 1,  "kind": "state",  "action": "play PL!N-sd2-009-SD 1", "state": { ... }}
+{"seq": 2,  "kind": "state",  "action": "answer 1",            "state": { ... }}
+```
+
+- `seq`: 0-based, identical in both files.
+- `kind`: `setup` for the initial deal, `state` after each action, `error` when
+  an engine rejects an action (`"action"` carries the reason) -- a rejection
+  itself must match.
+- `action`: the canonical action text that was applied.
+- `state`: the normalized object below.
+
+### State fields (whitelist)
+
+```
+turn                       int
+phase                      string (stable enum name, e.g. "performance")
+active, first_attacker, second_attacker   int seat or -1
+winner                     int (-1 none)
+
+p.<seat>.stage             [{"card": card_no|null, "wait": bool,
+                             "under": [card_no, ...]}]  (RB_STAGE_SIZE slots)
+p.<seat>.hand, deck, discard, energy, energy_deck, live, success
+                           [card_no, ...]  ORDER PRESERVED (deck order matters)
+p.<seat>.hearts            {"heart00": n, ...} only non-zero, sorted
+p.<seat>.score, life       int
+
+mods.orientation           {"card_no": "active"|"wait"} only non-zero, sorted
+mods.blade | heart | need_heart | score | cost
+                           {"card_no[:heartNN]": {"set": n, "add": n}},
+                           only non-zero entries, sorted
+mods.total_score_bonus     [p1, p2]
+
+queue.n_entries            int
+queue.state                string
+queue.pending              null or {"kind": string, "zone": string,
+                             "count": n, "allow_skip": bool,
+                             "options": [string, ...]}
+snapshots                  [{"player": seat, "turn": n, "success": bool,
+                             "total_score": n, "surplus_hearts": n,
+                             "note_icons": n}] in push order
+```
+
+Deliberately **not** dumped: pointers, `cap_*`, allocator sizes, `rule_log`,
+trace rings, timings, file paths, locale-specific description variants.
+
+### Normalization rules
+
+1. Card identity is `card_no`; unknown ids become `"#<id>"` so a mismatch is
+   still visible rather than silently equal.
+2. Maps are emitted with sorted keys; lists keep engine order.
+3. Only documented non-default entries appear in maps (`set == 0 && add == 0`
+   is omitted).
+4. Integers are decimal; booleans are `true`/`false`; no floats.
+5. Missing field vs explicit default: both sides must emit the field with its
+   default so an omission is a diff.
+
+## 3. Action protocol
+
+A script is one action per line, `#` comments:
+
+```
+# start state comes from --seed / --deck1 / --deck2
+play <hand_card_no> <stage_area>       # 0..2
+answer <index>[,<index>...]            # answer the open choice
+skip                                  # decline the open choice
+activate <card_no> <ability_idx>
+pass                                  # no more actions this phase
+end_turn
+```
+
+Both engines must accept exactly the same script: an action accepted by one
+and rejected by the other is reported as an `error` record divergence, which
+is a harness success (it found a difference), not a harness failure.
+
+## 4. CLI contract
+
+```
+# Rust (new bin engine/src/bin/parity_dump.rs)
+cargo run --bin parity_dump -- --seed 11 --deck1 "<name>" --deck2 "<name>" \
+    --script actions.txt --out rust.jsonl
+
+# C (new mode or bin in engine_c_wip)
+rb_engine.exe --parity-dump --seed 11 --deck1 "<name>" --deck2 "<name>" \
+    --script actions.txt --out c.jsonl
+
+# driver
+python tools/parity_harness.py --diff rust.jsonl c.jsonl
+```
+
+The driver exits 0 when the dumps are identical, 1 on a divergence, 2 on a
+malformed dump. CI gate: a fixed script corpus (one file per interesting
+mechanic) must exit 0 against the pinned Rust build.
+
+## 5. Implementation order
+
+1. **Done**: this contract + `tools/parity_harness.py` (normalizer, recursive
+   differ, `--selftest`).
+2. C dump mode: initialize from the two decks, apply the script through the
+   existing `TestGame` helpers, emit the whitelist per action.
+3. Rust dump mode: the same script through the engine's action API, emit the
+   same whitelist.
+4. Seed the script corpus from the existing parity suite fixtures, then gate CI.
