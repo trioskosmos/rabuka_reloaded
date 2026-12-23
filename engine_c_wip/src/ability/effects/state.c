@@ -1524,11 +1524,13 @@ void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e,
             hearts[c] += exact;
         }
         int moved = 0;
+        int moved_by_src[8] = { 0 };
         for (int si = 0; si < n_sources; si++) {
             int n = hearts[sources[si]];
             if (n > 0) {
                 rb_mods_add_heart(&g->mods, cid, sources[si], -n);
                 moved += n;
+                moved_by_src[sources[si]] += n;
             }
         }
         if (moved > 0) {
@@ -1568,6 +1570,27 @@ void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e,
                 }
                 fprintf(stderr, "[Q353] standing recolour card=%d moved=%d dest=%d sources=%d\n",
                         cid, moved, dest, conv->n_src);
+            }
+        }
+        /* The expiry vehicle (heart.rs:435-465): one temporary per target
+           records the one-shot heart items -- the generic expiry subtracts
+           them -- and HEART_RECOLOUR tells the revert arm to unwind the
+           standing shifts and drop the conversion first. Even a moved==0
+           target gets one: its conversion must still be dropped at live
+           end. Only a finite duration is registered (util.rs
+           push_temporary_effect skips None/permanent). */
+        const char *dur_s = s_eff_extra(e, "duration");
+        if (dur_s && strcmp(dur_s, "permanent")) {
+            int items[8];
+            for (int c = 0; c < 8; c++) items[c] = (c == dest) ? moved : 0;
+            for (int si = 0; si < n_sources; si++)
+                if (sources[si] >= 0 && sources[si] < 8)
+                    items[sources[si]] -= moved_by_src[sources[si]];
+            if (rb_push_temporary_effect(g, cid, rb_parse_duration(dur_s),
+                                         0, 0, 0, items, NULL)) {
+                RbTempEffect *te = &g->temp_effects[g->n_temp_effects - 1];
+                te->revert_kind = RB_REVERT_HEART_RECOLOUR;
+                te->previous_value = (int16_t)dest;
             }
         }
     }

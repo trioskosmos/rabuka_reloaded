@@ -2016,6 +2016,29 @@ void rb_check_expired_effects(GameState *g, int which) {
                 if (te->previous_value >= 0 && te->previous_value < 2)
                     g->mods.orange_blade_grant[te->previous_value] = 0;
             }
+            else if (te->revert_kind == RB_REVERT_HEART_RECOLOUR && te->card_id >= 0) {
+                /* Q353 (effects.rs:184-247, the gain_heart revert arm): the
+                   standing shifts written after the snapshot are NOT part of
+                   the temp's items, so give them back first (source +shifted,
+                   dest -shifted), then drop the conversion. The generic heart
+                   subtraction below reverts the one-shot items. */
+                int found = -1;
+                for (int ci = 0; ci < g->mods.n_recolour; ci++)
+                    if (g->mods.recolour[ci].card_id == te->card_id &&
+                        g->mods.recolour[ci].dest == te->previous_value) { found = ci; break; }
+                if (found >= 0) {
+                    RbHeartRecolour *conv = &g->mods.recolour[found];
+                    for (int si = 0; si < conv->n_src; si++) {
+                        int shifted = conv->src[si].shifted;
+                        if (!shifted) continue;
+                        rb_mods_add_heart(&g->mods, conv->card_id, conv->src[si].color, shifted);
+                        rb_mods_add_heart(&g->mods, conv->card_id, conv->dest, -shifted);
+                    }
+                    for (int j = found; j + 1 < g->mods.n_recolour; j++)
+                        g->mods.recolour[j] = g->mods.recolour[j + 1];
+                    g->mods.n_recolour--;
+                }
+            }
             rb_mods_add_blade(&g->mods, te->card_id, -te->blade);
             rb_mods_add_score(&g->mods, te->card_id, -te->score);
             rb_mods_add_cost(&g->mods, te->card_id, -te->cost);

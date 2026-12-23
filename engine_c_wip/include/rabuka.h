@@ -2021,6 +2021,9 @@ typedef struct {
 #define RB_REVERT_COST_SET        5
 #define RB_REVERT_TEXT            6
 #define RB_REVERT_ORANGE_GRANT    7
+/* Q353: unwinds RbMods.recolour shifts and drops the conversion; the generic
+   heart subtraction still reverts the one-shot items recorded on the temp. */
+#define RB_REVERT_HEART_RECOLOUR  8
 /* Measured peak 1 over the full gate + soak corpus (2026-12-23 [MEM_PEAK]). */
 #define RB_MAX_DELAYED_GAINED 8
 typedef struct {

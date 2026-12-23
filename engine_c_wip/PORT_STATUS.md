@@ -289,11 +289,13 @@ In suggested order. Sweep 4's final census will re-rank these.
     (describe_golden info line; effects are 1143/1143).
 12. **Standing conversion** for transform_heart_colors (Q353): port
     `heart_recolour_conversions` ledger + constant-pass application.
-    HALF DONE (2026-12-24): `RbMods.recolour[]`/`n_recolour` is registered by
-    the effect and shifted by `rb_recalc_constants` (later constant increases
-    convert, decreases unshift); pinned in parity_hearts_constants. Remaining:
-    the expiry unwind (live end drops the conversion and restores the shifts)
-    -- Rust's gain_heart revert arm.
+    DONE (2026-12-24): `RbMods.recolour[]`/`n_recolour` is registered by the
+    effect, shifted by `rb_recalc_constants` (later constant increases
+    convert, decreases unshift), and unwound at expiry by
+    `RB_REVERT_HEART_RECOLOUR` (which also lets the one-shot heart items
+    revert for the first time). Pinned in parity_hearts_constants against the
+    Rust oracle's resolution / later-increase / below-snapshot / live-end
+    cases.
 13. **Orange-grant read sites beyond distinct-colour counting**: plain
     per-card blade count (card_count.rs:139-169 shape) in C. FIXED
     (2026-12-24, a9673d96): `count_revealed_blade_holders` counts holders of

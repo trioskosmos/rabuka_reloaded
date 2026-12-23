@@ -989,6 +989,66 @@ static void test_q353_standing_recolour_shifts_later_constant_gain(void)
              "Q353: removing the energy unshifts heart06 back to four");
 }
 
+/* Live-end half: the snapshot AND the shifts unwind together, the ledger
+   empties, and the member's hearts are her own again. Mirrors
+   q353_live_end_unwinds_snapshot_and_shifts (Rust) including the
+   BELOW-snapshot state, whose shift is negative. */
+static void test_q353_live_end_unwinds_snapshot_and_shifts(void)
+{
+    static TestGame tg; test_game_new(&tg);
+    int s = cid(&tg, "PL!N-bp7-007-R＋");
+    int live = cid(&tg, "PL!N-bp8-026-L");
+    int e = cid(&tg, "LL-E-001-SD");
+    stage_center(&tg, s);
+    test_place_under(&tg, 0, 1, e);
+    test_place_under(&tg, 0, 1, e);
+    test_recalc(&tg);
+
+    Ability ab;
+    memset(&ab, 0, sizeof ab);
+    int decoded = 0;
+    for (int ai = 0; ai < rb_card_num_abilities(live); ai++) {
+        if (!rb_decode_card_ability((uint32_t)live, ai, &ab)) continue;
+        if (ab.effect && q353_find_action(ab.effect, "transform_heart_colors")) { decoded = 1; break; }
+        rb_free_ability(&ab);
+        memset(&ab, 0, sizeof ab);
+    }
+    CHECK(decoded, "Q353 expiry: Solitude Rain decodes");
+    if (!decoded) return;
+    tg.state.activating_card = live;
+    rb_execute_effect_ex(&tg.state, 0, ab.effect, live);
+    int guard = 0;
+    while (rb_has_pending_choice(&tg.state) && guard++ < 8) {
+        const RbChoice *ch = rb_get_pending_choice(&tg.state);
+        if (ch && ch->kind == RB_CHOICE_SELECT_CARD) {
+            int pick[1] = { 0 };
+            rb_resume_with_choice_indices(&tg.state, pick, 1);
+        } else {
+            rb_resume_with_choice(&tg.state, 0);
+        }
+    }
+    rb_free_ability(&ab);
+
+    test_place_under(&tg, 0, 1, e);
+    test_recalc(&tg);
+    CHECK_EQ(heart(&tg, s, H06), 5, "Q353 expiry premise: the shift stands");
+    /* Drop BELOW the snapshot level (constant 1 < snapshot 2). */
+    tg.state.p[0].under_cards[1].n--;
+    test_recalc(&tg);
+    tg.state.p[0].under_cards[1].n--;
+    test_recalc(&tg);
+    CHECK_EQ(heart(&tg, s, H06), 3,
+             "Q353 expiry premise: a negative shift stands before expiry");
+    CHECK(tg.state.mods.n_recolour > 0, "Q353 expiry premise: a conversion is registered");
+
+    rb_check_expired_effects(&tg.state, 1);
+
+    CHECK_EQ(tg.state.mods.n_recolour, 0, "Q353: expiry drops the standing conversion");
+    CHECK_EQ(heart(&tg, s, H06), 0, "Q353: no converted hearts survive live end");
+    CHECK_EQ(heart(&tg, s, H02), 1,
+             "Q353: her own constant heart02 (1 energy under her) is restored unconverted");
+}
+
 /* ===================================================================== */
 /* L. PL!-pb1-002-R — heart06 per WAITED opponent member                  */
 /*    per_waited_opponent_member_constant_heart_test.rs                   */
@@ -1509,6 +1569,7 @@ int main(void)
     test_per_other_group_member_constant_heart05();
     test_setsuna_under_member_and_energy_over_six();
     test_q353_standing_recolour_shifts_later_constant_gain();
+    test_q353_live_end_unwinds_snapshot_and_shifts();
     test_per_waited_opponent_member_constant_heart06();
     test_position_color_three_hearts_constant();
     test_side_position_constant_heart02();
