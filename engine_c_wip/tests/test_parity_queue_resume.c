@@ -700,6 +700,50 @@ static void test_select_routes_card_to_hand(void)
     free_optional_look_select(&parent);
 }
 
+/* A change_state stage prompt is a SELECT, not a move, even when an earlier
+ * move prompt left its destination in the sticky resume_move_destination slot.
+ * The answer path used to classify it as a plain move on that leftover, drop
+ * the pick, and re-run the deferred change_state with n_sel=0 -- re-prompting
+ * for ever (measured on the rb_engine auto-match: stall at turn 6). Rust has
+ * no such slot; is_select_action is a field of the Choice itself. */
+static void test_change_state_select_is_not_a_move_prompt(void)
+{
+    static TestGame tg;
+    test_game_new(&tg);
+    clear_zones(&tg.state, 0);
+    int member = test_new_id(&tg, "PL!-sd1-010-SD");
+    if (member < 0) { CHECK(0, "change_state fixture resolves"); return; }
+    /* The real prompt targets the opponent's stage. */
+    tg.state.p[1].stage[0] = member;
+    tg.state.p[1].stage_wait[0] = 0;
+
+    /* Leftover from another card's move prompt: sticky by design. */
+    snprintf(tg.state.queue.resume_move_destination,
+             sizeof tg.state.queue.resume_move_destination, "waitroom");
+
+    AbilityEffect e;
+    memset(&e, 0, sizeof(e));
+    e.action = "change_state";
+    e.target = "opponent";
+    e.count = 1;
+    snprintf(e.card_type_field, sizeof e.card_type_field, "%s", "member_card");
+    e.extra_k[0] = "state_change";
+    e.extra_v[0] = "wait";
+    e.extra_k[1] = "max";
+    e.extra_v[1] = "1";
+    e.n_extra = 2;
+
+    rb_execute_effect_ex(&tg.state, 0, &e, -1);
+    CHECK(rb_has_pending_choice(&tg.state),
+          "waiting an opponent member offers a target choice");
+    rb_resume_with_choice(&tg.state, 0);
+    CHECK_EQ(tg.state.p[1].stage[0], member,
+             "the picked member is not moved to the stale move destination");
+    const char *ori = rb_mods_get_orientation((RbMods *)&tg.state.mods, member);
+    CHECK(ori != NULL && !strcmp(ori, "wait"),
+          "the picked member is put to wait");
+}
+
 static void test_resume_pending_actions_stops_at_new_choice(void)
 {
     static TestGame tg;
@@ -913,6 +957,7 @@ int main(void)
     /* Engine-level suspension / resumption. */
     test_optional_look_select_skip_terminates();
     test_select_routes_card_to_hand();
+    test_change_state_select_is_not_a_move_prompt();
     test_resume_pending_actions_stops_at_new_choice();
     test_skip_every_choice_in_sequential_chain_terminates();
     test_skip_chain_does_not_grow_the_queue();

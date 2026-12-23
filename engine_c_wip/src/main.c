@@ -1,4 +1,5 @@
 #include "rabuka.h"
+#include "match_runner.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,21 +124,36 @@ int main(int argc, char **argv) {
 
     GameState g;
     rb_seed(0xCAFE);
-    rb_game_init(&g, deck0, n0, deck1, n1);
     int result;
     if (argc > 1 && !strcmp(argv[1], "--interactive")) {
+        rb_game_init(&g, deck0, n0, deck1, n1);
         printf("C interactive prototype: incomplete engine, choices and unsupported actions may stop progress.\n");
         result = interactive_match(&g);
     } else {
-        int steps = 0;
-        while (g.winner < 0 && steps < 200) {
-            rb_turn(&g);
-            while (rb_has_pending_choice(&g)) rb_resume_with_choice(&g, -1);
-            steps++;
-            if (steps <= 10 || steps % 20 == 0) rb_print_state(&g);
+        /* Auto mode drives the DECISION layer (match_runner.h), the same
+           policy match_soak exercises. The old loop called rb_turn, which by
+           design only advances phases and passes every Main phase
+           (engine.c:2312-2319), so no member was ever deployed and the game
+           never actually played. rb_match_start runs the full ceremony;
+           rb_match_ai_step answers prompts and executes the Main-phase
+           actions (including PlayMemberToStage). */
+        if (rb_match_start(&g, deck0, n0, deck1, n1) != 0) {
+            fprintf(stderr, "rb_match_start failed\n");
+            rb_unload();
+            return 1;
         }
-        printf("match ended after %d turns, winner=%d\n", steps, g.winner);
-        result = 0;
+        int steps = 0, finished = 0;
+        while (!finished && steps < 20000) {
+            /* Chunked through rb_match_run_ai so its stuck detector bounds a
+               stalled decision loop, while the state still prints as it goes. */
+            int n = rb_match_run_ai(&g, 200, &finished);
+            steps += n;
+            rb_print_state(&g);
+            if (n < 200) break;
+        }
+        printf("match ended after %d AI steps, winner=%d, finished=%d\n",
+               steps, g.winner, finished);
+        result = finished ? 0 : 1;
     }
     rb_unload();
     return result;
