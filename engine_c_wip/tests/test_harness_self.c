@@ -220,8 +220,12 @@ static int failures;
    B; GameState 860728 -> 402016 B.
    2026-12-23 (RAM audit D, -24584 B): RbBag.cards and RbPlayer.stage are
    int16_t card ids (ids are < RB_MAX_CARD_IDS = 4096, Rust uses i16);
-   GameState 402016 -> 377432 B. */
-#define RB_GAMESTATE_BYTES_PINNED 377432u
+   GameState 402016 -> 377432 B.
+   2026-12-23 (RAM audit D/sparse sizing, -107776 B): peak sparse-table
+   occupancy measured over the whole gate+soak corpus is 6 (RbModMap) / 12
+   (RbSparseI16), so the tables are sized 2^7 = 128 slots instead of
+   2^11/2^10. RbMods 135936 -> 28160 B; GameState 377432 -> 269656 B. */
+#define RB_GAMESTATE_BYTES_PINNED 269656u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

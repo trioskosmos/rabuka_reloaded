@@ -221,13 +221,19 @@ static inline int rb_modifier_total(RbModifierEntry e) { return (int)e.set + (in
    Deletion uses backward-shift (no tombstones), so clear_card never
    degrades probe chains over a long match. Capacity is a hard bound:
    overflow aborts loudly in rb_modmap_ref/rb_si16_set rather than
-   silently dropping a modifier. */
+   silently dropping a modifier.
+
+   Sizing (2026-12-23): measured peak occupancy across the whole gate + soak
+   corpus is 6 entries in any RbModMap and 12 in any RbSparseI16 (a board has
+   at most 3 stage + 3 live + 3 success cards, plus the odd hand/deck watcher),
+   so 128 slots per table (2^7) is >10x headroom and shrinks RbMods from
+   135936 B to ~19 KB. */
 #ifndef RB_MODMAP_BITS
-#define RB_MODMAP_BITS 11
+#define RB_MODMAP_BITS 7
 #endif
 #define RB_MODMAP_CAP (1u << RB_MODMAP_BITS)
 #ifndef RB_SI16_BITS
-#define RB_SI16_BITS 10
+#define RB_SI16_BITS 7
 #endif
 #define RB_SI16_CAP (1u << RB_SI16_BITS)
 #if ((RB_MODMAP_CAP & (RB_MODMAP_CAP - 1)) != 0) || (RB_MODMAP_CAP > 32768)
