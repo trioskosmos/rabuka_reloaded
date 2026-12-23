@@ -33,6 +33,25 @@ extern RbQueueEntry *rb_queue_current_entry_mut(GameState *g);
 int         rb_perf_nhm_count(void);
 const RbPerfNeedHeartMod *rb_perf_nhm_at(int i);
 
+/* First-occurrence union of the captured need-heart triples. Rust's restore
+   dedupes with `restored.insert((cid, color))`, so only the FIRST entry per
+   pair is ever applied; storing the union once is exactly equivalent and does
+   not lose history when the snapshot ring wraps. Returns 1 if added. */
+int rb_perf_need_heart_union_add(GameState *g, int card_id, int color,
+                                RbModifierEntry entry) {
+    if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS || color < 0 || color >= 8)
+        return 0;
+    RbPerfNeedHeartUnion *u = &g->perf_need_heart_union;
+    for (int i = 0; i < u->n; i++)
+        if (u->e[i].card_id == card_id && u->e[i].color == color) return 0;
+    if (u->n >= RB_MAX_PERF_NEED_HEART_UNION) return 0;
+    u->e[u->n].card_id = (int16_t)card_id;
+    u->e[u->n].color = (int8_t)color;
+    u->e[u->n].entry = entry;
+    u->n++;
+    return 1;
+}
+
 /* The exported per-card allocation entry points (rb_bt_search, rb_try_phase4,
    rb_try_all_distribution) live at the BOTTOM of this file, next to
    rb_try_surplus_compositions / rb_card_ok_with_wildcard, so that they can
@@ -878,12 +897,12 @@ int rb_perform_live(GameState *g, int pl){
          * Until this, RbLiveSnapshot.performance_need_heart_modifiers[] and its
          * counter (rabuka.h:1375-1376) had 0 writers, which is why
          * rb_restore_performance_need_heart_modifiers was a correctly-shaped no-op. */
-        {
-            int n_nhm = rb_perf_nhm_count();
-            if (n_nhm > RB_MAX_PERF_NEED_HEART_MODS) n_nhm = RB_MAX_PERF_NEED_HEART_MODS;
-            for (int i = 0; i < n_nhm; i++)
-                s->performance_need_heart_modifiers[i] = *rb_perf_nhm_at(i);
-            s->n_performance_need_heart_modifiers = n_nhm;
+        /* Store into the first-occurrence union instead of the snapshot: the
+           restore only ever applies the FIRST entry per (card_id, colour), so
+           the union is exactly the information it replays. */
+        for (int i = 0, n_nhm = rb_perf_nhm_count(); i < n_nhm; i++) {
+            const RbPerfNeedHeartMod *m = rb_perf_nhm_at(i);
+            rb_perf_need_heart_union_add(g, m->card_id, m->color, m->entry);
         }
         for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++) s->live_passed[i]=passed ? live_passed[i] : 0;
         /* phases.rs:583 — enrich_from_applications runs after check_live_success
@@ -1883,22 +1902,27 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
     Signature changed from `const GameState *` to `GameState *`: the port writes
     the snapshot. No prototype existed in any header (the only mentions were in
     comments), so nothing else could break. */
+/* The mirror's storage. Rust keeps member_contributions on each
+   PerformanceSnapshot; nothing in the C reads the historical copies (see the
+   tombstone in rabuka.h), so one latest-per-seat buffer holds the same data
+   the enrich walk produces without 64 copies of it. */
+static RbMemberContribution s_member_contrib_latest[2][RB_STAGE_SIZE];
+static uint8_t s_n_member_contrib_latest[2];
+
 void rb_enrich_from_applications(GameState *g) {
     if (!g) return;
     for (int pl = 0; pl < 2; pl++) {
         int n = s_n_member_contrib[pl];
         if (n < 0) n = 0;
         if (n > RB_STAGE_SIZE) n = RB_STAGE_SIZE;
-        for (int i = 0; i < g->n_snapshots; i++) {
-            RbLiveSnapshot *s = &g->snapshots[i];
-            if (s->player != pl) continue;
-            s->n_member_contributions = (uint8_t)n;
-            for (int m = 0; m < n; m++) s->member_contributions[m] = s_member_contrib[pl][m];
+        s_n_member_contrib_latest[pl] = (uint8_t)n;
+        for (int m = 0; m < n; m++) s_member_contrib_latest[pl][m] = s_member_contrib[pl][m];
+        {
             /* live.rs:783-800 — for each member, ability_per_color[c] is the sum
                of every HeartBonus application's amount for that member's colour,
                then transform_delta[c] = bonus_hearts[c].saturating_sub(that). */
             for (int m = 0; m < n; m++) {
-                RbMemberContribution *mc = &s->member_contributions[m];
+                RbMemberContribution *mc = &s_member_contrib_latest[pl][m];
                 int ability_per_color[8] = {0,0,0,0,0,0,0,0};
                 for (int e = 0; e < g->mods.n_trace; e++) {
                     const RbAbilityTraceEntry *te = &g->mods.trace[e];
@@ -1916,7 +1940,6 @@ void rb_enrich_from_applications(GameState *g) {
                     mc->transform_delta[c] = (uint8_t)d;
                 }
             }
-            break;                                 /* Rust takes one snapshot per seat per turn */
         }
     }
 }

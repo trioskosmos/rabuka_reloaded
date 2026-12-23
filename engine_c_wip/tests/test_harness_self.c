@@ -267,8 +267,19 @@ static int failures;
    2026-12-23 (RAM audit D/trace ring, -4352 B): RB_MODS_TRACE_CAP 64 -> 32 on
    a measured n_trace peak of 14 over the full gate + soak (the ring drops the
    oldest entry when full, matching Rust's compact_state behaviour). RbMods
-   22656 -> 18304 B; GameState 139464 -> 135112 B. */
-#define RB_GAMESTATE_BYTES_PINNED 135112u
+   22656 -> 18304 B; GameState 139464 -> 135112 B.
+   2026-12-23 (RAM audit D/snapshot cold detail, -9984 B):
+   RbLiveSnapshot.member_contributions/n_member_contributions are deleted --
+   the C had no consumer of the historical copies (only live.c's enrich loop
+   wrote them), so the mirror is one latest-per-seat buffer now. GameState
+   135112 -> 125128 B.
+   2026-12-23 (RAM audit D/need-heart union, -15488 B): the per-snapshot
+   performance_need_heart_modifiers[32] is replaced by a first-occurrence
+   union on GameState (RbPerfNeedHeartUnion, 128 entries). The restore already
+   deduped by (card_id, colour) across all snapshots, so this is behaviourally
+   identical, no longer loses entries when the ring wraps, and drops 32 x 64
+   entries down to 128 once. GameState 125128 -> 109640 B. */
+#define RB_GAMESTATE_BYTES_PINNED 109640u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

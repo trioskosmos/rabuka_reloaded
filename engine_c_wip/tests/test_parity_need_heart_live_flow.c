@@ -129,18 +129,13 @@ static int n_entries(const GameState *g) {
     return n;
 }
 
-/* Rust phases.rs:630-632 pushes one snapshot per performance window. This builds
- * one by hand so E4's reader can be tested without running a whole game; the
+/* Rust phases.rs:630-632 pushes one snapshot per performance window. The C
+ * restore reads the first-occurrence union of the captured triples (see the
+ * tombstone in rabuka.h), so this records into that union by hand; the
  * producer itself is what case 1 exercises. */
 static void push_snapshot(GameState *g, int cid, int color, int16_t set, int16_t add) {
-    if (g->n_snapshots >= RB_MAX_SNAPSHOTS) return;
-    RbLiveSnapshot *s = &g->snapshots[g->n_snapshots++];
-    memset(s, 0, sizeof(*s));
-    s->n_performance_need_heart_modifiers = 1;
-    s->performance_need_heart_modifiers[0].card_id = (int16_t)cid;
-    s->performance_need_heart_modifiers[0].color   = (int8_t)color;
-    s->performance_need_heart_modifiers[0].entry.set = set;
-    s->performance_need_heart_modifiers[0].entry.add = add;
+    RbModifierEntry e = { set, add };
+    rb_perf_need_heart_union_add(g, cid, color, e);
 }
 
 /* ── 1 ── E4's PRODUCER: the whole map is captured into the pushed snapshot.
@@ -178,19 +173,18 @@ static void producer_records_the_whole_map_into_the_snapshot(void) {
 
     CHECK(tg.state.n_snapshots >= 1, "the performance window pushed a snapshot");
     if (tg.state.n_snapshots < 1) return;
-    const RbLiveSnapshot *s = &tg.state.snapshots[tg.state.n_snapshots - 1];
+    const RbPerfNeedHeartUnion *u = &tg.state.perf_need_heart_union;
 
-    CHECK_EQ(s->n_performance_need_heart_modifiers, 1,
+    CHECK_EQ(u->n, 1,
              "phases.rs:320-333 -- the capture is WHOLESALE over the map: with one "
              "entry set, exactly one triple is recorded");
 
     int found = -1;
-    for (int i = 0; i < s->n_performance_need_heart_modifiers; i++)
-        if (s->performance_need_heart_modifiers[i].card_id == live &&
-            s->performance_need_heart_modifiers[i].color == NH) found = i;
+    for (int i = 0; i < u->n; i++)
+        if (u->e[i].card_id == live && u->e[i].color == NH) found = i;
     CHECK(found >= 0, "the recorded triple is the (card_id, colour) that was set");
     if (found >= 0)
-        CHECK_EQ(s->performance_need_heart_modifiers[found].entry.add, -2,
+        CHECK_EQ(u->e[found].entry.add, -2,
                  "live.rs:3179 -- the recorded entry is the ENTRY, copied, not a "
                  "pointer and not a delta");
 
@@ -198,8 +192,8 @@ static void producer_records_the_whole_map_into_the_snapshot(void) {
      * "n == 1" above would also be satisfied by a capture that stored every
      * (card_id, colour) pair in the dense C array. */
     int phantom = 0;
-    for (int i = 0; i < s->n_performance_need_heart_modifiers; i++)
-        if (s->performance_need_heart_modifiers[i].color != NH) phantom++;
+    for (int i = 0; i < u->n; i++)
+        if (u->e[i].color != NH) phantom++;
     CHECK_EQ(phantom, 0,
              "NEGATIVE: no colour that was never set was recorded, so the capture "
              "is over the map's entries and not over the C array's dense shape");

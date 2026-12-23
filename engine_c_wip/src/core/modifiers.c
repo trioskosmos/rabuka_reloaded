@@ -2790,36 +2790,32 @@ void rb_evaluate_success_zone_constant_abilities(GameState *g) {
  * cluster blocked for four waves.
  * ⛔ BLOCKED-ON: src/turn/phase.c -- flatten g->mods.need_heart[cid][color] for
  * every non-zero entry into the pending RbLiveSnapshot before it is pushed
- * (rb_gsc_push_performance_snapshot, game_state_abilities.c). */
+ * (rb_gsc_push_performance_snapshot, game_state_abilities.c).
+ *
+ * UPDATE 2026-12-23: the capture now feeds a first-occurrence UNION on
+ * GameState (RbPerfNeedHeartUnion) instead of a per-snapshot array, because
+ * this loop's dedupe means only the first entry per (cid, colour) is ever
+ * applied. The loop below therefore walks the union; behaviour is identical
+ * and it no longer loses entries when the snapshot ring wraps. */
 void rb_restore_performance_need_heart_modifiers(GameState *g) {
     if (!g) return;
-    /* (cid, color) dedupe across ALL snapshots, Rust's `restored` HashSet.
-       One BIT per color instead of one byte: the set only ever holds
-       (card id, color 0..7), so 8 bits fit exactly in a byte -- 4096 B instead
-       of 32 768 B, measured on the host. */
-    static uint8_t seen[RB_MAX_CARD_IDS];
-    memset(seen, 0, sizeof(seen));
-
-    for (int s = 0; s < g->n_snapshots; s++) {
-        const RbLiveSnapshot *snap = &g->snapshots[s];
-        int n = snap->n_performance_need_heart_modifiers;
-        if (n > RB_MAX_PERF_NEED_HEART_MODS) n = RB_MAX_PERF_NEED_HEART_MODS;
-        for (int i = 0; i < n; i++) {
-            int cid   = snap->performance_need_heart_modifiers[i].card_id;
-            int color = snap->performance_need_heart_modifiers[i].color;
-            if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
-            if (color < 0 || color >= 8) continue;
-            uint8_t bit = (uint8_t)(1u << color);
-            if (seen[cid] & bit) continue;
-            seen[cid] |= bit;
-            const RbModifierEntry *entry = &snap->performance_need_heart_modifiers[i].entry;
-            int key = rb_modkey2(cid, color);
-            RbModifierEntry *target = rb_modmap_ref(&g->mods.need_heart, key);
-            if (!target) continue;
-            if (entry->set != 0 && target->set == 0) target->set = entry->set;
-            target->add = saturate_modifier((int64_t)target->add + entry->add);
-            if (target->set == 0 && target->add == 0) rb_modmap_clear_key(&g->mods.need_heart, key);
-        }
+    /* The union is already deduped by (card_id, colour) in first-occurrence
+       order -- the same order Rust's `restored` HashSet produces when it walks
+       performance_snapshots oldest-first. No per-call `seen` set is needed
+       (the old static 4096-byte bitset is gone too). */
+    for (int i = 0; i < g->perf_need_heart_union.n; i++) {
+        const RbPerfNeedHeartMod *m = &g->perf_need_heart_union.e[i];
+        int cid   = m->card_id;
+        int color = m->color;
+        if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
+        if (color < 0 || color >= 8) continue;
+        const RbModifierEntry *entry = &m->entry;
+        int key = rb_modkey2(cid, color);
+        RbModifierEntry *target = rb_modmap_ref(&g->mods.need_heart, key);
+        if (!target) continue;
+        if (entry->set != 0 && target->set == 0) target->set = entry->set;
+        target->add = saturate_modifier((int64_t)target->add + entry->add);
+        if (target->set == 0 && target->add == 0) rb_modmap_clear_key(&g->mods.need_heart, key);
     }
 }
 

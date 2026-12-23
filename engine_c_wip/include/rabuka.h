@@ -1656,6 +1656,22 @@ void rb_choice_set_description(RbChoice *ch, const char *desc);
 typedef struct { int16_t card_id; int8_t color; RbModifierEntry entry; } RbPerfNeedHeartMod;
 #define RB_MAX_PERF_NEED_HEART_MODS 32
 
+/* First-occurrence union of every (card_id, colour) need-heart triple captured
+   at a live window. Rust's restore_performance_need_heart_modifiers dedupes
+   exactly this way over its unbounded performance_snapshots Vec
+   (modifiers.rs:2161-2174, `restored.insert((cid, color))`), so storing the
+   union once is behaviourally the same as replaying all snapshots -- and it
+   does not lose entries when the 64-snapshot ring wraps. It replaces a
+   32-entry array inside EVERY snapshot. 128 entries is far above the measured
+   per-snapshot peak (10-12); the union is measured by [MEM_PEAK]. */
+#define RB_MAX_PERF_NEED_HEART_UNION 128
+typedef struct {
+    RbPerfNeedHeartMod e[RB_MAX_PERF_NEED_HEART_UNION];
+    int n;
+} RbPerfNeedHeartUnion;
+int rb_perf_need_heart_union_add(struct GameState *g, int card_id, int color,
+                                RbModifierEntry entry);
+
 /* MemberContribution (engine/src/core/types.rs:515-531), populated at
  * live.rs:1891-1908. It is the struct that makes rb_effective_blade_parts,
  * rb_member_heart_detail and rb_need_satisfied in core/stats_pipeline.c
@@ -1740,9 +1756,15 @@ typedef struct {
      * C tree - a repo-wide grep finds only the "need_heart_mod" string-table entry
      * and one classification. Nothing writes or reads mods.need_heart yet, so this
      * field is the missing restore SIDE only; the granting side still has to be
-     * ported or restoring is a no-op. */
-    RbPerfNeedHeartMod performance_need_heart_modifiers[RB_MAX_PERF_NEED_HEART_MODS];
-    uint8_t n_performance_need_heart_modifiers;
+     * ported or restoring is a no-op.
+     *
+     * TOMBSTONE 2026-12-23 (RAM audit, snapshot split): the per-snapshot array
+     * and counter are DELETED. The restore dedupes (card_id, colour) across ALL
+     * snapshots, so only the first occurrence per pair is ever applied -- a
+     * single first-occurrence union (RbPerfNeedHeartUnion on GameState,
+     * rb_perf_need_heart_union_add) is behaviourally identical and costs 128
+     * entries once instead of 32 entries x 64 snapshots. It also no longer
+     * loses history when the snapshot ring wraps. */
     /* TOMBSTONE 2026-10-04 (field census): `base_score_total`, `card_bonus_total`
    and `live_spare[RB_MAX_LIVE_CARDS][8]` are DELETED. All three were 0 writers
    and 0 readers, and the note they carried was RIGHT about Rust and was still
@@ -1771,13 +1793,16 @@ typedef struct {
      * enrich_from_applications (live.rs:1329). ADDED 2026-10-02: without this
      * field live.c parked the same data in a file-static, so nothing outside
      * live.c could reach it and rb_enrich_from_applications was empty. */
-    /* One seat, not two: a snapshot belongs to ONE performer (player above),
-       and every writer/reader indexes by that same seat -- live.c's enrich
-       loop skips `s->player != pl` and then touches only [pl]. The old [2]
-       dimension spent 144 B per snapshot (x64) on a slot nothing could reach.
-       Rust has one Vec per PerformanceSnapshot. */
-    RbMemberContribution member_contributions[RB_STAGE_SIZE];
-    uint8_t n_member_contributions;
+    /* TOMBSTONE 2026-12-23 (RAM audit, snapshot split): `member_contributions`
+       and `n_member_contributions` are DELETED from the snapshot ring. Rust
+       keeps them per PerformanceSnapshot, but the C has NO consumer of the
+       historical copies: the only accesses were live.c's enrich loop, which
+       wrote the entry for the snapshot's own seat and then computed
+       transform_delta in place. Nothing read the result (grep over src/ and
+       tests/). The mirror is now one latest-per-seat buffer in live.c, so the
+       144 B per snapshot (x64 = 9216 B) is no longer paid for history nobody
+       reads. If a real consumer appears, give it the per-live buffer, not 64
+       copies. */
 } RbLiveSnapshot;
 
 
@@ -2064,6 +2089,10 @@ typedef struct GameState {
     int n_turn_area_movements;
     RbLiveSnapshot snapshots[RB_MAX_SNAPSHOTS];
     int      n_snapshots;
+    /* First-occurrence (card_id, colour) union of the need-heart entries captured
+       at every live window; the restore replays this instead of each snapshot.
+       See RbPerfNeedHeartUnion. */
+    RbPerfNeedHeartUnion perf_need_heart_union;
     int      recently_moved[RB_MAX_RECENTLY_MOVED];
     int      n_recently_moved;
     int      those_cards[RB_MAX_RECENTLY_MOVED]; /* cards moved by the immediately preceding move_cards action (Rust `those_cards` relay) */

@@ -380,18 +380,22 @@ What changed since §4 was written:
   pass). Remaining: 16-bit card ids / zone entries (D), wider profile smoke
   coverage, and further `RbMods` work (`RbMods` is 594 648 B = 69% of
   GameState; five heart-colour tables alone are ~459 KB).
-- **RAM (C) continued.** `sizeof(GameState)` is now **135 112 B** host, down
-  from 1 111 192 B at the start of the audit (**-88%**). The latest steps are
+- **RAM (C) continued.** `sizeof(GameState)` is now **109 640 B** host, down
+  from 1 111 192 B at the start of the audit (**-90%**). The latest steps are
   `Ability` 120 -> 64 B, capacities sized from measured `[MEM_PEAK]`
   high-water marks (`RB_MEM_STATS=1` over the full gate + soak): temp effects
   32, invalidations 16, gained-ability slots 16 x 4, activated-card list 64,
   one member-contribution seat per snapshot (`RbLiveSnapshot` 688 -> 544), and
   the shared zone bound `RB_MAX_ZONE` 512 -> 256 (largest measured bag: 55,
   deck starts at 60; `RbBag` 1 028 -> 516), the sparse modifier tables at 64
-  slots (peak 6/12) and the modifier trace ring at 32 (peak 14). A further
-  drop to 128 crashes `parity_reveal_extra`'s looked-at resume path; that was
-  traced to a layout-dependent use-after-free (stale `resume_eff` alias), not
-  a capacity limit, and is documented as rejected until fixed.
+  slots (peak 6/12) and the modifier trace ring at 32 (peak 14), plus splitting
+  the cold per-live detail out of the snapshot ring (member-contribution mirror
+  to one per-seat buffer; need-heart entries to a first-occurrence union, since
+  the restore deduped them anyway). `RbLiveSnapshot` 544 -> 130 B. A further
+  `RB_MAX_ZONE` drop to 128 crashes `parity_reveal_extra`'s looked-at resume
+  path; that was traced to a layout-dependent use-after-free (stale
+  `resume_eff` alias), not a capacity limit, and is documented as rejected
+  until fixed.
   Two arrays measured FULL and are deliberately unchanged: `snapshots[64]`
   (Rust's is an unbounded `Vec`, so the C ring already drops history in long
   matches -- a parity risk that needs a storage redesign) and

@@ -58,7 +58,7 @@ typedef struct {
     int snapshots, temp_effects, prohibition, prohibition_effects;
     int ability_invalidations, replacement_effects, delayed_gained;
     int batch_triggered_keys, gained_slots, gained_per, activated, need_heart_map;
-    int mod_trace;
+    int mod_trace, nhm_union;
     /* Per-role RbBag high-water. RB_MAX_ZONE is the shared 512 bound; these
        say what the corpus actually puts in each zone. */
     int bag_hand, bag_deck, bag_under, bag_energy, bag_energy_deck;
@@ -95,6 +95,7 @@ void rb_mem_note_peaks(const GameState *g) {
        sized from these peaks, so keep measuring them. */
     peak(&s_peaks.need_heart_map, g->mods.need_heart.n);
     peak(&s_peaks.mod_trace, g->mods.n_trace);
+    peak(&s_peaks.nhm_union, g->perf_need_heart_union.n);
     for (int pl = 0; pl < 2; pl++) {
         const RbPlayer *P = &g->p[pl];
         peak_bag(&s_peaks.bag_hand, &P->hand);
@@ -123,13 +124,13 @@ __attribute__((destructor)) static void rb_mem_report(void) {
     fprintf(stderr, "[MEM_PEAK] snapshots=%d temp_effects=%d prohibition=%d "
             "prohibition_effects=%d invalidations=%d replacements=%d "
             "delayed=%d batch_keys=%d gained_slots=%d gained_per=%d activated=%d "
-            "need_heart_map=%d mod_trace=%d\n",
+            "need_heart_map=%d mod_trace=%d nhm_union=%d\n",
             s_peaks.snapshots, s_peaks.temp_effects, s_peaks.prohibition,
             s_peaks.prohibition_effects, s_peaks.ability_invalidations,
             s_peaks.replacement_effects, s_peaks.delayed_gained,
             s_peaks.batch_triggered_keys, s_peaks.gained_slots,
             s_peaks.gained_per, s_peaks.activated, s_peaks.need_heart_map,
-            s_peaks.mod_trace);
+            s_peaks.mod_trace, s_peaks.nhm_union);
     fprintf(stderr, "[MEM_PEAK_ZONE] bag_hand=%d bag_deck=%d bag_under=%d "
             "bag_energy=%d bag_energy_deck=%d bag_live=%d bag_success=%d "
             "bag_discard=%d bag_resolution=%d bag_exclusion=%d bag_last_res=%d "
