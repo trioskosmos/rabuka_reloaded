@@ -1,0 +1,59 @@
+# Rust/C differential oracle (ENGINE_STRATEGY 5.2, docs/PARITY_HARNESS_DESIGN.md).
+#
+# Windows runner on purpose: the C build is MinGW/MSYS2 (the Makefile links
+# with `-Wl,--stack`, a Windows linker option) and every C sweep in this repo
+# was verified in that environment. A Linux job would silently change the
+# stack configuration the tests assume.
+name: Parity Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'engine/**'
+      - 'engine_c_wip/**'
+      - 'tools/parity/**'
+      - 'tools/parity_harness.py'
+      - '.github/workflows/parity-tests.yml'
+  pull_request:
+    paths:
+      - 'engine/**'
+      - 'engine_c_wip/**'
+      - 'tools/parity/**'
+      - 'tools/parity_harness.py'
+      - '.github/workflows/parity-tests.yml'
+  workflow_dispatch:
+
+jobs:
+  parity:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+
+      - name: Generate baked cards and deck blobs
+        working-directory: engine
+        run: |
+          python ../cards/compile_cards.py
+          python ../tools/bake_deck_cards.py --engine-only
+
+      - name: Set up MSYS2 (C toolchain)
+        uses: msys2/setup-msys2@v2
+        with:
+          install: make gcc python
+
+      - name: Diff both engine dumps for each corpus script
+        shell: msys2 {0}
+        run: |
+          # The MSYS login shell does not carry cargo on PATH.
+          export PATH="$PATH:$(cygpath -u "$USERPROFILE")/.cargo/bin"
+          bash tools/parity/run_parity.sh 01_ceremony_pass
+          bash tools/parity/run_parity.sh 02_two_plays
