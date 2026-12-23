@@ -67,9 +67,20 @@ cache dir.
 - `coverage_gate` fails if any verdict JSON is `FAILED` with 0 result lines
   (e.g. a stale `exit=127` verdict from a fork-failed run). Re-run the failed
   suite, then `coverage_gate`.
-- Known intermittent: `parity_search_reorder` has failed its vacuity control
-  once under parallel load and passes 5/5 standalone — treat a parallel-only
-  failure there as a nondeterminism bug to reproduce, not a test bug.
+- `parity_search_reorder` intermittent — RETIRED 2026-12-23, reasoning kept: it
+  failed its vacuity control once under parallel load and passed 5/5
+  standalone, then 250 concurrent runs (10 at a time) were clean and it could
+  not be reproduced. The one hard observation was an inconsistency BETWEEN THE
+  EVIDENCE FILES: `tests/parity_search_reorder.log` said PASSED while
+  `verdicts/parity_search_reorder.json` said FAILED. That is reproducible
+  without any suite nondeterminism: the serial `make t` path wrote only the
+  verdict JSON and left `tests/<stem>.log` from an earlier run, so a serial
+  rerun after a sweep could pair a fresh verdict with a stale log (and vice
+  versa). Fixed: `t-run` now writes `tests/<T>.log` from the same run and
+  propagates its exit code, and `tools/run_one_suite.sh` takes a per-suite mkdir
+  lock so two drivers cannot interleave one suite's two files. If a REAL
+  `FAIL:` line ever appears again, treat it as the nondeterminism bug it was
+  filed as.
 
 ## Workspace hygiene
 

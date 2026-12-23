@@ -574,7 +574,7 @@ GATE_DEP ?= data
 .PHONY: t-run
 t-run: $(OBJ_LIB) $(GATE_DEP) $(VERDICT)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $(TARGET)_t_$(T) $(OBJ_LIB) tests/test_$(T).c
-	./$(VERDICT) ./$(TARGET)_t_$(T) $(T)
+	@./$(VERDICT) ./$(TARGET)_t_$(T) $(T) > tests/$(T).log 2>&1; rc=$$?; cat tests/$(T).log; exit $$rc
 
 # MEASUREMENT ESCAPE HATCH:  make t-nogate T=<stem>
 #

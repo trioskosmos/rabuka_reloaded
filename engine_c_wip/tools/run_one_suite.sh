@@ -51,6 +51,22 @@ fi
 CACHE_WIN=$RB_CACHE_WIN
 BIN="$CACHE_DIR/${stem}.exe"
 
+# ONE RUNNER PER SUITE. A suite's evidence is two files written independently
+# (tests/<stem>.log by the verdict tool's own output, verdicts/<stem>.json by the
+# same process), so two drivers running the SAME suite at once can leave a log
+# from one run beside a verdict from the other -- that mismatch was observed
+# once for parity_search_reorder (log PASSED, verdict FAILED) and is the leading
+# explanation for its "intermittent". mkdir is the atomic lock the driver
+# already uses for its build lock.
+SUITE_LOCK="$CACHE_DIR/.lock_$stem"
+n_lock=0
+while ! mkdir "$SUITE_LOCK" 2>/dev/null; do
+    n_lock=$((n_lock + 1))
+    [ "$n_lock" -gt 600 ] && break
+    sleep 1
+done
+trap 'rmdir "$SUITE_LOCK" 2>/dev/null' EXIT
+
 # Heavy compute suites get -O2; everything else -O1 (test TU parse/codegen
 # dominates a fresh sweep and -O1 compiles ~2x faster than -O2).
 case "$stem" in
