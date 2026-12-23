@@ -726,58 +726,41 @@ static void test_a_mei_no_retrieve_when_total_below_11(void)
 
     /* The Rust twin gets the card onto the stage with use_baton_touch =
      * Some(true), which makes the play cost ZERO (rules 9.6.2.3.2), so a total
-     * of 10 survives into the debut condition. There is no C entry point that
-     * passes that flag to test_play_to_stage, and publishing
-     * baton_touch_zero_cost directly is not enough on its own - the play path
-     * still refuses a 10-energy board for a cost-13 card.
-     *
-     * So the condition under test - "total energy < 11" - is established the
-     * direct way: the card is placed on stage (which is the board state the
-     * debut ability reads; a 登場 does not re-check how the card got there)
-     * and the energy zone is left at 10. The rest of the test is unchanged
-     * and the VACUOUS control below still proves the engine was actually
-     * asked. This is the one test in the file that cannot replay the Rust
-     * setup exactly; the deviation is stated here rather than papered over. */
+     * of 10 survives into the debut condition. The C twin of that action is
+     * test_play_to_stage_baton (rb_play_member_ex with the flag), and it now
+     * seats the card on this board -- the old note here claimed no C entry
+     * point existed, which was stale. The energy zone stays at 10, so the
+     * debut condition under test still sees "total energy < 11". */
     fill_decks(tg, filler, 30);
     tg->state.p[0].stage[AREA_CENTER] = victim;
     test_give_energy(tg, 10);   /* total 10 < 11 */
     test_add_to_discard(tg, dead_live);
+    test_add_to_hand(tg, card); /* the play helper reads the card from hand */
 
-    /* Zero-cost replacement, the way the Rust twin gets it. */
-    tg->state.baton_touch_zero_cost = 1;
+    /* Zero-cost replacement, the way the Rust twin gets it:
+       test_play_to_stage_baton is rb_play_member_ex(..., use_baton_touch=1),
+       the C twin of execute_main_phase_action(..., Some(true)). */
     tg->state.baton_touch_replaced_member_id = victim;
     tg->state.baton_touch_replaced_member_cost = printed_cost(victim);
-    test_play_to_stage(tg, card, AREA_CENTER);
+    test_play_to_stage_baton(tg, card, AREA_CENTER);
     int guard = 0;
     while (tg->state.p[0].stage[AREA_CENTER] != card && guard++ < 4) {
         test_answer_play_cost_choice(tg, 0);
-        test_play_to_stage(tg, card, AREA_CENTER);
+        test_play_to_stage_baton(tg, card, AREA_CENTER);
     }
 
     if (tg->state.p[0].stage[AREA_CENTER] != card) {
-        /* The C play path cannot seat a cost-13 card on a 10-energy board even
-         * with the baton-touch zero-cost flag published, so the Rust twin's
-         * `execute_main_phase_action(..., Some(true))` has no C equivalent.
-         * Seat it directly so the debut CONDITION is still exercised - the
-         * assertion under test never involved the play. The failed play is
-         * reported as its own finding below rather than being hidden. */
+        /* A regression: the zero-cost baton touch must seat the card. Still
+           seat it directly so the debut CONDITION gets exercised, but fail. */
         tg->state.p[0].stage[AREA_CENTER] = card;
-        EXPECTED_GAP(0,
-                     "a: CONFIRMED ENGINE GAP - rules 9.6.2.3.2 baton touch (play cost "
-                     "13 - 13 = 0) is not honoured: test_play_to_stage refuses to seat "
-                     "PL!SP-bp1-007-R＋ on a 10-energy board even with "
-                     "GameState.baton_touch_zero_cost published. Rust reaches this via "
-                     "turn::TurnEngine::execute_main_phase_action with use_baton_touch="
-                     "Some(true), which no C test entry point passes.");
+        CHECK(0, "a: the zero-cost baton-touch play seats mei on stage");
     }
     CHECK(stage_has(tg, card), "a: mei should be on stage");
     CHECK_EQ(tg->state.p[0].energy.n, 10,
              "a: PREMISE - the energy zone really holds 10, so the debut condition "
              "sees a total of 10 and the 11-energy gate can fail");
-    EXPECTED_GAP(wait_has(tg, victim),
-                 "a: CONFIRMED ENGINE GAP - the baton-touch victim is not sent to the "
-                 "waitroom either, because the play never happened. Rust asserts "
-                 "waitroom.contains(&victim) explicitly.");
+    CHECK(wait_has(tg, victim),
+          "a: the baton-touch victim is sent to the waitroom");
 
     fire_trigger(tg, card, RB_TSTR_DEBUT);
     drain_choices(tg, 32);
