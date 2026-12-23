@@ -1437,11 +1437,15 @@ Bisected so far:
   in choice.c is memset (or assigned from an initialised value), rules.c's are
   all memset or filled by r_make_hand_selection_choice (which memsets `out`),
   and game_state_abilities.c:4790 is memset too. No uninitialised local.
+- CONFIRMED uninitialised read: rebuilding the failing +20 B probe with
+  `-ftrivial-auto-var-init=zero` makes l_burn_1under_10 PASS. The compiler's
+  only maybe-uninitialized warning in that build is the diagnostic-only ledger
+  path (alloc.c:93, disabled unless RB_TRACE_UAF), so the culprit is some
+  OTHER local whose frame layout changes when RbChoice grows.
 
-Next: the uninitialised-read theory has no supporting evidence left, so the
-next decisive step is a `-ftrivial-auto-var-init=zero` rebuild of the failing
-+20 B probe (override CFLAGS, and REBUILD clean afterwards -- only timestamps
-are tracked, not flags) to confirm or kill it; if that is not it, bisect the
-burn path's frames with the probe held at +20.
+Next: localize it by per-file zero-init bisection (rebuild a subset of objects
+with the flag, probe held at +20) starting from the burn path (live.c, score.c,
+misc.c, condition.c, triggers.c, game_state_abilities.c); then pin it with a
+focused regression and redo the option-list port.
 Until fixed, do NOT re-add the option list: the probe was reverted and the
 tree is green (gate 232/232, pin 48 824 B).
