@@ -2139,7 +2139,7 @@ int rb_entry_destination_copy(const GameState *g, char *buf, size_t buf_len) {
    passed an empty batch" are the same value here; every Rust consumer listed
    above falls through to the live global on the empty case anyway, except
    resource.rs:911, where the difference is a zero-card selection. */
-const int *rb_entry_trigger_moved_cards(const GameState *g, int *out_count) {
+const int16_t *rb_entry_trigger_moved_cards(const GameState *g, int *out_count) {
     if (out_count) *out_count = 0;
     if (!g || g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) return NULL;
     const RbQueueEntry *e = &g->queue.entries[g->queue.cur];

@@ -1347,7 +1347,9 @@ typedef struct {
        the reward (parity_under_member awakening_move_1_of_2). */
     int  deferred_gate_consumed;
     char trigger[32];
-    int  trigger_moved_cards[16];
+    /* Card ids are < RB_MAX_CARD_IDS (4096), so int16_t is exact -- same
+       argument as RbBag. Was int[16]: -32 B per entry, x RB_QUEUE_DEPTH. */
+    int16_t trigger_moved_cards[16];
     int  n_trigger_moved_cards;
 #define RB_COND_CACHE_CAP 8
     int  cond_cache_keys[RB_COND_CACHE_CAP];
@@ -1360,7 +1362,7 @@ typedef struct {
        continuation running after a nested drain wrote its pick into the next
        entry's pool (parity_sequential T1: change_state's 572 was moved to the
        deck by ab#1). Loaded/stored by rb_selection_enter. APPENDED. */
-    int  sel_cards[RB_ENTRY_SEL_CAP];
+    int16_t sel_cards[RB_ENTRY_SEL_CAP]; /* hand/stage slot indices < 512: exact */
     int  n_sel_cards;
     /* Rust `AbilityQueueEntry.conditional_choice: Option<ConditionalChoice>`'s
        EFFECT variant (position.rs:234-236 parks the conditional_on_optional
@@ -1380,7 +1382,7 @@ typedef struct {
        appearance batch was consumed, so a self-referential 「このメンバーが登場」
        condition needs this snapshot to still see its own event (appearance.rs:
        81-96 `appeared_in_current_batch`). APPENDED. */
-    int  trigger_appeared_cards[16];
+    int16_t trigger_appeared_cards[16]; /* ids < 4096: int16_t exact, see above */
     int  n_trigger_appeared_cards;
 } RbQueueEntry;
 
@@ -3963,7 +3965,7 @@ int rb_entry_destination_copy(const GameState *g, char *buf, size_t buf_len);
 int rb_entry_has_pending_choice(const GameState *g);
 const RbChoice *rb_get_pending_choice(const GameState *g);
 int rb_get_pending_choice_player_id(const GameState *g);
-const int *rb_entry_trigger_moved_cards(const GameState *g, int *out_count);
+const int16_t *rb_entry_trigger_moved_cards(const GameState *g, int *out_count);
 int rb_entry_snapshot_last_energy_placed_by_effect(const GameState *g);
 const char *rb_entry_snapshot_last_energy_placed_by_player(const GameState *g);
 int rb_entry_snapshot_last_area_move_card_id(const GameState *g);

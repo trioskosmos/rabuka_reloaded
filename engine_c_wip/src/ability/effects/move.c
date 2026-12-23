@@ -2417,10 +2417,17 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
     /* Rust: entry.trigger_moved_cards (the authoritative batch captured at
        enqueue) .or(selection.moved_cards) (what this ability moved so far). */
     int n_snap = 0;
-    const int *snap = rb_entry_trigger_moved_cards(g, &n_snap);
+    const int16_t *snap = rb_entry_trigger_moved_cards(g, &n_snap);
+    /* The entry stores ids as int16_t; `those_cards` is int[]. One local pool
+       keeps the read loop below type-agnostic (n_snap <= 16 by the accessor). */
+    int snap_ids[16];
     const int *pool = NULL;
     int n_trigger = 0;
-    if (snap && n_snap > 0) { pool = snap; n_trigger = n_snap; }
+    if (snap && n_snap > 0) {
+        int n = n_snap < 16 ? n_snap : 16;
+        for (int i = 0; i < n; i++) snap_ids[i] = snap[i];
+        pool = snap_ids; n_trigger = n;
+    }
     else if (g->n_those_cards > 0) { pool = g->those_cards; n_trigger = g->n_those_cards; }
     fprintf(stderr, "[THOSE_SRC] snap_n=%d those_n=%d first=%d cur=%d n_entries=%d\n",
             n_snap, g->n_those_cards, pool ? pool[0] : -1, g->queue.cur, g->queue.n_entries);

@@ -2618,7 +2618,7 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
         int tm_match = 0;
         if (!pce_match && act_cid >= 0) {                 /* :874-906 */
             int ec = 0;
-            const int *ev = rb_entry_trigger_moved_cards(g, &ec);   /* :881 */
+            const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);   /* :881 */
             int in_batch = 0;
             for (int i = 0; i < g->n_turn_area_movements && !in_batch; i++) {
                 const RbBatchMovement *m = &g->turn_area_movements[i];
@@ -2887,7 +2887,7 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
                         for (int k = 0; k < g->n_recently_moved && !in_batch; k++)
                             if (g->recently_moved[k] == m->moved_card_id) in_batch = 1;
                         int ec = 0;
-                        const int *ev = rb_entry_trigger_moved_cards(g, &ec);
+                        const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
                         for (int k = 0; k < ec && !in_batch; k++)
                             if (ev[k] == m->moved_card_id) in_batch = 1;
                         if (!in_batch) continue;                   /* :1208 */
@@ -2942,7 +2942,7 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
                        entry-trigger / recently_moved pair, so this arm follows that
                        established convention rather than inventing a second one. */
                     int ec = 0;
-                    const int *ev = rb_entry_trigger_moved_cards(g, &ec);
+                    const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
                     for (int q = 0; q < ec; q++)
                         if (ev[q] == cid) { this_card_moved = 1; break; }
                     for (int q = 0; q < g->n_recently_moved && !this_card_moved; q++)
@@ -2955,7 +2955,7 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
                this very trigger. */
             if (!this_card_moved) {
                 int ec = 0;
-                const int *ev = rb_entry_trigger_moved_cards(g, &ec);
+                const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
                 for (int q = 0; q < ec; q++)
                     if (ev[q] == cid) { this_card_moved = 1; break; }
             }
@@ -5893,7 +5893,7 @@ static int resolve_moved_cards_source(const struct GameState *g, int actor, int 
            drain after the causing ability resolves, so a queued watcher
            evaluating its condition at execution time would read 0. */
         int ec = 0;
-        const int *ev = rb_entry_trigger_moved_cards(g, &ec);
+        const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
         fprintf(stderr, "[PRE_MOVED_SRC] cur=%d ec=%d recently=%d those=%d res=%d\n",
                 g->queue.cur, ec, g->n_recently_moved, g->n_those_cards, g->n_resolution_moved);
         if (g->n_resolution_moved > 0) {
@@ -5923,7 +5923,7 @@ static int resolve_moved_cards_source(const struct GameState *g, int actor, int 
                 trigger_ids[i] = g->those_cards[i];
         } else {
             int ec = 0;
-            const int *ev = rb_entry_trigger_moved_cards(g, &ec);
+            const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
             if (ev && ec > 0) {
                 trigger_n = ec;
                 for (int i = 0; i < trigger_n && i < RB_MAX_RECENTLY_MOVED; i++)
@@ -6555,7 +6555,7 @@ static int get_group_card_count(const struct GameState *g, int actor, const Cond
     if (src && (!strcmp(src, "preceding_moved") || !strcmp(src, "previous_moved_cards"))) {
         int16_t moved[RB_MAX_ZONE]; int n = 0;
         int ec = 0;
-        const int *ev = rb_entry_trigger_moved_cards(g, &ec);
+        const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
         if (ev && ec > 0 && g->n_recently_moved == 0) {
             for (int i = 0; i < ec && i < RB_MAX_ZONE; i++) moved[n++] = ev[i];
         } else {

@@ -340,8 +340,12 @@ static int failures;
    2026-12-23 (RAM audit D/moved_this_turn bitset, -3584 B): the per-card
    0/1 membership set was uint8_t[RB_MAX_CARD_IDS] (4096 B); one bit per
    card is exact (512 B), read/written through rb_moved_this_turn_get/_set/
-   _clear_one/_clear. GameState 57208 -> 53624 B. */
-#define RB_GAMESTATE_BYTES_PINNED 53624u
+   _clear_one/_clear. GameState 57208 -> 53624 B.
+   2026-12-23 (RAM audit D/queue entry id arrays, -1152 B): RbQueueEntry's
+   trigger_moved_cards[16], trigger_appeared_cards[16] and sel_cards[16] hold
+   card ids (< RB_MAX_CARD_IDS 4096) and slot indices (< 512), so int16_t is
+   exact, like RbBag. RbQueueEntry 624 -> 528 B; GameState 53624 -> 52472 B. */
+#define RB_GAMESTATE_BYTES_PINNED 52472u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

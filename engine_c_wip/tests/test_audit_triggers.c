@@ -1122,7 +1122,7 @@ static        TestGame tg;
         int queued = rb_trigger_debut(&tg.state, 0, cid);
 
         int n_snap = 0;
-        const int *snap = rb_entry_trigger_moved_cards(&tg.state, &n_snap);
+        const int16_t *snap = rb_entry_trigger_moved_cards(&tg.state, &n_snap);
         CHECK(queued == 1,
               "RUST trigger_scan.rs:148/:156: the debut scan must enqueue "
               "exactly the one printed debut ability (got %d)", queued);
@@ -1153,7 +1153,7 @@ static        TestGame tg;
         rb_trigger_live_start(&tg.state, 0);
 
         int n_snap = 0;
-        const int *snap = rb_entry_trigger_moved_cards(&tg.state, &n_snap);
+        const int16_t *snap = rb_entry_trigger_moved_cards(&tg.state, &n_snap);
         /* Whether this fixture happens to own a ライブ開始時 ability or not,
          * no ライブ開始時 ENTRY may carry a snapshot. */
         CHECK(n_snap == 0 && snap == NULL,
