@@ -91,6 +91,17 @@ its string table also maps `b_all` onto. A card carrying a `b_all` heart
 modifier can therefore appear in different buckets on the two sides; that is a
 real representation difference to fix in C, not a harness detail.
 
+Measured root (2026-12-23): the shared card blob ALREADY distinguishes them --
+Rust's blob decoder maps index 7 to `HeartColor::BAll` and 10 to
+`HeartColor::All` (`engine/src/core/card_binary.rs:380-394`), and
+`cards/compile_cards.py` encodes exactly those indices. The defect is C-side:
+`core/card.c:114` stores the RAW blob index into `Card.heart_color[]`, while
+its consumers mix dialects (e.g. `ability/util.c:339` compares against
+`RB_HEART_ALL` = 7, so `b_all` matches and `all` = 10 does not). The fix is a
+normalization at the decode boundary (`b_all` -> 0, `all` -> 7, matching
+`HeartColor::index()`) plus an audit of every `heart_color[]` reader -- one
+dedicated unit, not a one-line patch.
+
 Deliberately **not** dumped: pointers, `cap_*`, allocator sizes, `rule_log`,
 trace rings, timings, file paths, locale-specific description variants.
 
