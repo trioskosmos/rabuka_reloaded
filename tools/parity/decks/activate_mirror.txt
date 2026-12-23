@@ -1,0 +1,7 @@
+# Activation-ability mirror deck for the `activate` parity action.
+# Deck file order is the deal order in dump mode (no shuffle). The 起動 member
+# is first, so it is in the opening hand:
+#   PL!-PR-012-PR  cost 4, 起動: wait self + discard 1 -> draw 1.
+1 PL!-PR-012-PR
+59 PL!-sd1-010-SD
+12 LL-E-001-SD

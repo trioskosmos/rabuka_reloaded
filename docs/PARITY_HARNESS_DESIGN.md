@@ -136,6 +136,7 @@ rps <p1> <p2>                         # rock|paper|scissors, forced ceremony
 attacker first|second                 # who opens
 mulligan skip                         # the REAL SkipMulligan action
 play <hand_card_no> <stage_area>       # 0..2
+activate <card_no> [<ability_index>]   # use an offered activation ability
 set_live <hand_card_no>               # live-set window: select that live
 confirm_live                          # confirm the current live set
 skip_live                             # skip the current live set
@@ -149,7 +150,10 @@ end_turn
 tokens are indices (`resume_with_choice_indices` in C,
 `TurnEngine::resume_with_choice(indices)` in Rust); for every other prompt the
 first token is the option index (`rb_resume_with_choice` /
-`resume_with_choice(option)`). `activate` is not implemented on either side.
+`resume_with_choice(option)`). `activate` selects from the engine's OWN offer
+list (`rb_setup_ability_candidates` in C, the UseAbility rows of
+`generate_possible_actions` in Rust), so it sends the payload the engine would
+have offered; the optional index disambiguates a card with several abilities.
 
 `mulligan skip` is deliberately the `SkipMulligan` action and NOT
 "confirm with an empty selection": BOTH engines' confirmation shuffles the
@@ -188,7 +192,7 @@ mechanic) must exit 0 against the pinned Rust build.
 2. **Done (v1)**: C dump mode, `engine_c_wip/tools/parity_dump.c`
    (`make parity-dump`). Takes `--deck1/--deck2 FILE` (both engines read the
    same deck text), `--seed`, `--script`, `--out`. Supported actions: `play`,
-   `answer`, `skip`, `pass`, `end_turn`; `activate` is still an `error` record.
+   `activate`, `answer`, `skip`, `pass`, `end_turn` (plus the live-set rows).
 3. **Done (v1)**: Rust dump mode, `engine/src/bin/parity_dump.rs`. Same
    script language and the same v1 whitelist as the C tool; setup is
    `build_two_decks` (no shuffle) + `setup_game`, actions go through

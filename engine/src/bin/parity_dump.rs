@@ -18,6 +18,10 @@
 //!   attacker first|second
 //!   mulligan skip
 //!   play <card_no> <area>  0=left 1=center 2=right
+//!   activate <card_no> [<ability_index>]
+//!                          use an activation ability the engine offers for
+//!                          that card (Main phase); the first offered ability
+//!                          when the index is omitted
 //!   pass
 //!   end_turn
 //!
@@ -383,6 +387,32 @@ fn run_line(gs: &mut GameState, line: &str) -> bool {
                     }
                     None => false,
                 }
+            });
+            match action {
+                Some(a) => apply(gs, &a),
+                None => false,
+            }
+        }
+        Some("activate") if tokens.len() == 2 || tokens.len() == 3 => {
+            let card_no = tokens[1];
+            let want_idx: Option<usize> = if tokens.len() == 3 {
+                match tokens[2].parse() {
+                    Ok(v) => Some(v),
+                    Err(_) => return false,
+                }
+            } else {
+                None
+            };
+            // Same offer list the C tool reads (rb_setup_ability_candidates):
+            // the UseAbility rows the engine itself generated, never a
+            // hand-built action.
+            let actions = game_setup::generate_possible_actions(gs);
+            let action = find(&actions, |a| {
+                a.action_type == ActionType::UseAbility
+                    && action_card_no(gs, a).as_deref() == Some(card_no)
+                    && want_idx.map_or(true, |i| {
+                        a.parameters.as_ref().and_then(|p| p.ability_index) == Some(i)
+                    })
             });
             match action {
                 Some(a) => apply(gs, &a),

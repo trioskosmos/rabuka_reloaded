@@ -18,6 +18,10 @@
  *   attacker first|second
  *   mulligan skip
  *   play <card_no> <area>  0=left 1=center 2=right
+ *   activate <card_no> [<ability_index>]
+ *                          use an activation ability the engine offers for
+ *                          that card (Main phase); the first offered ability
+ *                          when the index is omitted
  *   set_live <card_no>     set a live card from hand in the live-set window
  *   answer <i> [<j> ...]    answer the open choice (card selects take indices;
  *                          other prompts take the first token as the option)
@@ -36,6 +40,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* match_runner.c owns it; rabuka.h does not export it (same pattern as the
+   setup_* helpers). It is the C twin of Rust's generate_possible_actions
+   UseAbility rows, so `activate` picks from the engine's own offer list. */
+int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out, int max);
 
 #define MAX_DECK 256
 #define MAX_TOKENS 8
@@ -343,6 +352,27 @@ static int run_line(GameState *g, char *line) {
         a.has_stage_area_index = 1;
         a.stage_area_index = area;
         return rb_setup_execute_action(g, &a);
+    }
+    if (!strcmp(tok[0], "activate") && (ntok == 2 || ntok == 3)) {
+        /* Pick from the engine's own offer list (rb_setup_ability_candidates,
+         * the C twin of the UseAbility rows generate_possible_actions emits),
+         * so the action payload is the one the engine would have offered. */
+        int want_idx = ntok == 3 ? atoi(tok[2]) : -1;
+        RbSetupAbilityCandidate offers[RB_MAX_HAND * RB_STAGE_SIZE];
+        int n = rb_setup_ability_candidates(g, offers, RB_MAX_HAND * RB_STAGE_SIZE);
+        for (int i = 0; i < n; i++) {
+            char buf[64];
+            if (strcmp(cid_no(offers[i].card_id, buf, sizeof buf), tok[1])) continue;
+            if (want_idx >= 0 && offers[i].ability_index != want_idx) continue;
+            memset(&a, 0, sizeof a);
+            a.type = RB_SETUP_ACT_USE_ABILITY;
+            a.has_card_id = 1;
+            a.card_id = offers[i].card_id;
+            a.has_ability_index = 1;
+            a.ability_index = offers[i].ability_index;
+            return rb_setup_execute_action(g, &a);
+        }
+        return 0;
     }
     if (!strcmp(tok[0], "set_live") && ntok == 2) {
         /* Live set is per attacker window; g->active is not resynced for the

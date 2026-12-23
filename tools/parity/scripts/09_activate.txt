@@ -1,0 +1,10 @@
+# Activation ability: play the 起動 member, then use its ability.
+# The activation's cost (wait self + discard one hand card) and its draw are
+# both driven by the engine; any cost prompt is answered with `answer 0`.
+rps rock scissors
+attacker first
+mulligan skip
+mulligan skip
+play PL!-PR-012-PR 1
+activate PL!-PR-012-PR
+answer 0
