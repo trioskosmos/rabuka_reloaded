@@ -319,8 +319,16 @@ In suggested order. Sweep 4's final census will re-rank these.
 - [ ] `cargo test --tests` fully green from `engine/` (temp CARGO_TARGET_DIR).
 - [ ] Jaguar `.j64` boots in BigPEmu with visible engine text (screenshot),
       built by `platforms/jaguar/c/build_jaguar_win.sh`.
-- [ ] Remove or keep-with-comment the bisect `JAG_*` ifdefs (currently
-      documented, default-off).
+- [x] Remove or keep-with-comment the bisect `JAG_*` ifdefs (currently
+      documented, default-off). DECIDED 2026-12-24: KEEP all ten, with a
+      disposition comment in `boot_native.S` and `jag_native_main.c` --
+      `JAG_EARLY_HANG`, `JAG_EARLY_VIDEO`, `JAG_VIDEO_AFTER_BSS`,
+      `JAG_SKIP_GPU`, `JAG_HANG_AFTER_GPU`, `JAG_HANG_BEFORE_MAIN`,
+      `JAG_NO_IRQ`, `JAG_ASM_MAIN`, `JAG_MINIMAL`, `JAG_MINIMAL2`. They are
+      the only debugging surface for the GPU text item, no hardware exists
+      here to re-derive them, and no m68k toolchain is installed on this host
+      to rebuild them; default-off costs nothing. (`JAG_OUT` in the build
+      scripts is an output-dir env var, not an ifdef.)
 
 ## Notes / hazards
 

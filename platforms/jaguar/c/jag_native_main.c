@@ -10,6 +10,12 @@
  * Display/input: the proven 1-bpp GPU text console from the
  * wasm2c shell (console.c), Jagpad at $F14000/$F14002.
  * ASCII only — the 8x8 font has no Japanese glyphs.
+ *
+ * JAG_MINIMAL / JAG_MINIMAL2 below are boot-path bisect switches, KEPT on
+ * purpose (disposition 2026-12-24): they are the only way to prove _start +
+ * GPU/OP init + console text without the engine loader while the GPU text
+ * presentation is being debugged under BigPEmu. Default-off; the whole set
+ * (with boot_native.S's) goes when that item is resolved.
  */
 #include "rabuka.h"
 #include "romdata.h"

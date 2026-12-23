@@ -3,6 +3,16 @@
  * (draw_test lineage) and the wasm2c shell's boot_jw.S, plus
  * .data copy + .bss clear (the C shell needs them), then
  * jag_native_main().
+ *
+ * BISECT SWITCHES IN THIS FILE, all default-off and deliberately KEPT
+ * (disposition 2026-12-24): JAG_EARLY_HANG, JAG_EARLY_VIDEO,
+ * JAG_VIDEO_AFTER_BSS, JAG_SKIP_GPU, JAG_HANG_AFTER_GPU,
+ * JAG_HANG_BEFORE_MAIN, JAG_NO_IRQ, JAG_ASM_MAIN (plus JAG_MINIMAL /
+ * JAG_MINIMAL2 in jag_native_main.c). They are the only way to localize
+ * the GPU text-presentation hang under BigPEmu -- there is no Jaguar
+ * hardware here and no m68k toolchain on this host to rebuild and
+ * re-derive them. The default build defines none of them, so they cost
+ * nothing; remove the whole set at once when text presentation works.
  */
 
     .set OPL_BASE,    0x00001000
