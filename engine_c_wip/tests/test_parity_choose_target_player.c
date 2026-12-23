@@ -64,7 +64,7 @@ static int load_card_db(void)
 /* ライブ開始時 as UTF-8 bytes (7-bit-clean source). */
 #define TRIG_LIVE_START "\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\x96\xE9\x96\x8B\xE5\xA7\x8B\xE6\x99\x82"
 
-static int bag_contains(const int *cards, int n, int cid)
+static int bag_contains(const int16_t *cards, int n, int cid)
 {
     for (int i = 0; i < n; i++)
         if (cards[i] == cid) return 1;

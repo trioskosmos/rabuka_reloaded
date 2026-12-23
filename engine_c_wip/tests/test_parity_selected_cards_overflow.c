@@ -267,7 +267,7 @@ static int run_reveal(TestGame *tg, int n_hand)
      * these need not be real prints -- they are only stored, revealed and
      * counted here, never resolved against the card DB. */
     for (int i = 0; i < n_hand; i++)
-        tg->state.p[0].hand.cards[i] = 100000 + i;
+        tg->state.p[0].hand.cards[i] = 3000 + i;
     tg->state.p[0].hand.n = n_hand;
 
     /* Install the queue entry rb_entry_effect() decodes from, so the
@@ -323,7 +323,7 @@ static void test_nine_cards_does_not_overflow(void)
      * than disabled the hand-off the rest of the engine depends on. */
     CHECK(tg.state.n_selected_cards > 0,
           "B4: the selected_cards relay is still populated after the clamp");
-    CHECK_EQ(tg.state.selected_cards[0], 100000,
+    CHECK_EQ(tg.state.selected_cards[0], 3000,
              "B5: selected_cards[0] is the first eligible card");
 }
 
@@ -350,7 +350,7 @@ static void test_maximum_width_does_not_corrupt(void)
     int all_from_hand = 1;
     for (int i = 0; i < tg.state.n_selected_cards; i++) {
         int v = tg.state.selected_cards[i];
-        if (v < 100000 || v >= 100000 + RB_MAX_HAND) all_from_hand = 0;
+        if (v < 3000 || v >= 3000 + RB_MAX_HAND) all_from_hand = 0;
     }
     CHECK(all_from_hand,
           "C5: every populated selected_cards slot holds an eligible hand id");
@@ -390,9 +390,9 @@ static void test_narrow_reveal_unchanged(void)
     CHECK(rc == 1, "E1: a mandatory 3-card reveal cost is paid");
     CHECK_EQ(tg.state.n_selected_cards, 3,
              "E2: an under-capacity reveal records ALL 3 cards (no truncation)");
-    CHECK_EQ(tg.state.selected_cards[0], 100000, "E3: slot 0 is the first card");
-    CHECK_EQ(tg.state.selected_cards[1], 100001, "E4: slot 1 is the second card");
-    CHECK_EQ(tg.state.selected_cards[2], 100002, "E5: slot 2 is the third card");
+    CHECK_EQ(tg.state.selected_cards[0], 3000, "E3: slot 0 is the first card");
+    CHECK_EQ(tg.state.selected_cards[1], 3001, "E4: slot 1 is the second card");
+    CHECK_EQ(tg.state.selected_cards[2], 3002, "E5: slot 2 is the third card");
 
     /* Every revealed card still reaches the revealed ledger, which is sized
      * RB_MAX_REVEALED_CARDS == RB_MAX_ZONE (512) and is NOT the field that

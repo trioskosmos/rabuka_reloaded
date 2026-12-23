@@ -410,7 +410,7 @@ static void test_kinako_baton_only_debut_fires_on_a_plain_play(void)
 
 /* The reveal pool is set-based: the order inside the pool has no game
  * semantics, so compare as multisets (the Rust same_set idiom). */
-static int same_set(const int *a, int na, const int *b, int nb)
+static int same_set(const int16_t *a, int na, const int *b, int nb)
 {
     if (na != nb) return 0;
     if (na > 64) return 0;

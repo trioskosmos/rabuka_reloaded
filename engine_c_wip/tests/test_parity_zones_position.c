@@ -56,9 +56,9 @@ int rb_check_effect_position(const char *effect_pos, int card_position);
 int rb_check_trigger_position(const char *triggers, int card_position);
 int rb_member_area_front(int area);
 int rb_member_area_from_index(int idx);
-int rb_stage_get_area(const int stage[RB_STAGE_SIZE], int area);
-void rb_stage_set_area(int stage[RB_STAGE_SIZE], int area, int card_id);
-int rb_stage_position_change(int stage[RB_STAGE_SIZE], int from_area, int to_area);
+int rb_stage_get_area(const int16_t stage[RB_STAGE_SIZE], int area);
+void rb_stage_set_area(int16_t stage[RB_STAGE_SIZE], int area, int card_id);
+int rb_stage_position_change(int16_t stage[RB_STAGE_SIZE], int from_area, int to_area);
 
 #define AREA_LEFT   0
 #define AREA_CENTER 1
@@ -282,7 +282,7 @@ static void test_check_effect_position_comma_list(void)
 
 static void test_stage_area_accessors(void)
 {
-    int stage[RB_STAGE_SIZE] = { 11, RB_EMPTY_SLOT, 13 };
+    int16_t stage[RB_STAGE_SIZE] = { 11, RB_EMPTY_SLOT, 13 };
     CHECK_EQ(rb_stage_get_area(stage, AREA_LEFT), 11,
              "get_area returns the member in LeftSide");
     CHECK_EQ(rb_stage_get_area(stage, AREA_CENTER), RB_EMPTY_SLOT,
@@ -306,7 +306,7 @@ static void test_stage_area_accessors(void)
 
 static void test_stage_position_change(void)
 {
-    int stage[RB_STAGE_SIZE] = { 11, 12, RB_EMPTY_SLOT };
+    int16_t stage[RB_STAGE_SIZE] = { 11, 12, RB_EMPTY_SLOT };
 
     /* Empty destination: a plain move. */
     CHECK_EQ(rb_stage_position_change(stage, AREA_CENTER, AREA_RIGHT), 12,

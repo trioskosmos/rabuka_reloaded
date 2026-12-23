@@ -42,7 +42,7 @@
 
 /* zones.c surface not declared in include/rabuka.h. Declared the same way
  * tests/test_audit_zones.c and the sibling parity suites declare theirs. */
-int rb_stage_position_change(int stage[RB_STAGE_SIZE], int from_area, int to_area);
+int rb_stage_position_change(int16_t stage[RB_STAGE_SIZE], int from_area, int to_area);
 int rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area);
 int rb_card_is_member(int card_id);
 unsigned rb_num_cards(void);
@@ -93,7 +93,7 @@ static int failures = 0;
    sentinel, so a same-area request is asserted as refused-by-return-value. */
 static void case_position_change_refuses_same_area(void)
 {
-    int stage[RB_STAGE_SIZE];
+    int16_t stage[RB_STAGE_SIZE];
     stage[AREA_LEFT]   = 11;
     stage[AREA_CENTER] = 22;
     stage[AREA_RIGHT]  = 33;
@@ -106,7 +106,7 @@ static void case_position_change_refuses_same_area(void)
 /* zones.rs:391-394 -- `if card_id == -1 { return Err("No card in source area") }`. */
 static void case_position_change_refuses_empty_source(void)
 {
-    int stage[RB_STAGE_SIZE];
+    int16_t stage[RB_STAGE_SIZE];
     stage[AREA_LEFT]   = 11;
     stage[AREA_CENTER] = RB_EMPTY_SLOT;
     stage[AREA_RIGHT]  = 33;
@@ -123,7 +123,7 @@ static void case_position_change_refuses_empty_source(void)
    reached when `dest_card_id == -1`. */
 static void case_position_change_moves_into_empty(void)
 {
-    int stage[RB_STAGE_SIZE];
+    int16_t stage[RB_STAGE_SIZE];
     stage[AREA_LEFT]   = 11;
     stage[AREA_CENTER] = RB_EMPTY_SLOT;
     stage[AREA_RIGHT]  = RB_EMPTY_SLOT;
@@ -142,7 +142,7 @@ static void case_position_change_moves_into_empty(void)
    Rule 11.10.2, "If destination has a member, it swaps positions". */
 static void case_position_change_swaps_occupied(void)
 {
-    int stage[RB_STAGE_SIZE];
+    int16_t stage[RB_STAGE_SIZE];
     stage[AREA_LEFT]   = 11;
     stage[AREA_CENTER] = 22;
     stage[AREA_RIGHT]  = RB_EMPTY_SLOT;
@@ -255,7 +255,7 @@ static void case_stage_wait_follows_member(void)
 
 static void case_first_empty_order(void)
 {
-    int s[RB_STAGE_SIZE];
+    int16_t s[RB_STAGE_SIZE];
 
     s[0] = s[1] = s[2] = RB_EMPTY_SLOT;
     CHECK_EQ(rb_stage_first_empty(s), AREA_CENTER,

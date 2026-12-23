@@ -877,9 +877,12 @@ const char *rb_ability_zone_to_str(int z);
 const char *rb_ability_zone_as_str(int z);
 int rb_ability_zone_from_source_str(const char *s);
 
-/* A zone is just a bag of card indices (card_no index into the database). */
+/* A zone is just a bag of card indices (card_no index into the database).
+   Card ids are < RB_MAX_CARD_IDS (4096), so int16_t is exact (Rust uses i16
+   card ids in its hot structures). Halves every bag in RbPlayer/GameState:
+   RbBag 2052 -> 1028 B, 24 bags across the two players + GameState = ~24 KB. */
 typedef struct {
-    int cards[RB_MAX_ZONE];
+    int16_t cards[RB_MAX_ZONE];
     int n;
 } RbBag;
 
@@ -891,7 +894,7 @@ typedef RbBag RbHand;
 typedef struct {
     RbBag     hand;
     RbBag     deck;
-    int       stage[RB_STAGE_SIZE];   /* card_no index or -1 */
+    int16_t   stage[RB_STAGE_SIZE];   /* card_no index or -1 */
     int       stage_wait[RB_STAGE_SIZE]; /* 1 if member is in "wait" state */
     RbBag     under_cards[RB_STAGE_SIZE]; /* cards placed under each stage member */
     RbBag     energy;                 /* energy cards in energy zone */
@@ -1897,7 +1900,7 @@ typedef struct GameState {
     AbilityEffect *activation_act;
     int      live_set_limit_reduction[2];
     int      yell_count_mod[2];   /* per-player modify_yell_count delta (live.c do_yell) */
-    int      activating_card;     /* currently resolving card id (mirrors gs.activating_card) */
+    int16_t  activating_card;     /* currently resolving card id (mirrors gs.activating_card) */
     /* TOMBSTONE 2026-10-04 (field census): `pending_energy_payment` is DELETED.
    It had 0 writers and 0 readers tree-wide. The behaviour it claimed to hold
    is ALREADY LIVE and lives somewhere else: Rust's twin is NOT on GameState at
@@ -2636,7 +2639,7 @@ RbEffectDataSingleCard rb_make_card_effect_data(int card_id, int amount, const c
 int  rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
                                  const char *resource, int count,
                                  const char **heart_colors, int n_colors, int heart_selection);
-void rb_shuffle(int *a, int n);
+void rb_shuffle(int16_t *a, int n);
 int  rb_zone_of_str(const char *s, RbZone *out);    /* map zone wire name */
 int  rb_member_area_to_index(const char *area);
 const char *rb_member_area_to_str(int idx);
@@ -2882,7 +2885,7 @@ int  rb_blade_color_to_heart(int bc);
 /* Mirror live.rs::TurnEngine::score_delta_since: total of (current - prev) score
     modifiers across the given zone cards (cid-indexed parallel arrays of size
     RB_MAX_CARD_IDS; missing entries default to 0, mirroring HashMap get-or-default). */
-int  rb_score_delta_since(const int *current, const int16_t *prev, const int *zone_cards, int n);
+int  rb_score_delta_since(const int *current, const int16_t *prev, const int16_t *zone_cards, int n);
 /* Mirror live.rs::TurnEngine::compute_pregame_scores: compute each player's live
     score from current stage hearts + granted hearts, folding in p1/p2 extra deltas
     (e.g. LiveSuccess-triggered score grants). Uses the shared allocation/verdict path. */
@@ -3179,7 +3182,7 @@ int  rb_resolve_selection(const int *cards, int n, const char *card_type,
                           int self_target_only, int activating_card);
 int  rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,
                                 const int *indices, int n_indices);
-int  rb_stage_first_empty(const int stage[RB_STAGE_SIZE]);
+int  rb_stage_first_empty(const int16_t stage[RB_STAGE_SIZE]);
 
 /* ── MemberArea wire helpers (engine/src/core/zones.rs:MemberArea) ── */
 uint8_t rb_member_area_to_tag(int idx);    /* 0→1,1→2,2→3; 0 if invalid */
@@ -3311,7 +3314,7 @@ int rb_resolve_per_unit_count(const GameState *g, int pl, const char *per_unit_t
                               const char *state_filter, int host_card_id);
 
 /* Stage-first-empty helper (center-priority: 1, 0, 2). */
-int rb_stage_first_empty(const int stage[RB_STAGE_SIZE]);
+int rb_stage_first_empty(const int16_t stage[RB_STAGE_SIZE]);
 
 /* ── Duration / distinct-name helpers (engine/src/ability/util.rs) ── */
 /* Mirror util.rs::DistinctType (CardName/True/Distinct are all "dedupe" variants). */

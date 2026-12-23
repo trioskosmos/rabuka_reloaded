@@ -87,7 +87,7 @@ static void fill_decks(TestGame *game, int filler)
     }
 }
 
-static int stage_contains(const int stage[3], int card_id)
+static int stage_contains(const int16_t stage[3], int card_id)
 {
     return stage[0] == card_id || stage[1] == card_id || stage[2] == card_id;
 }

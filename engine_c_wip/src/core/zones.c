@@ -208,11 +208,11 @@ int rb_check_effect_position(const char *effect_pos, int card_position){
     return 1;
 }
 
-int rb_stage_get_area(const int stage[RB_STAGE_SIZE], int area){
+int rb_stage_get_area(const int16_t stage[RB_STAGE_SIZE], int area){
     if(area<0||area>=RB_STAGE_SIZE) return RB_EMPTY_SLOT;
     return stage[area];
 }
-void rb_stage_set_area(int stage[RB_STAGE_SIZE], int area, int card_id){
+void rb_stage_set_area(int16_t stage[RB_STAGE_SIZE], int area, int card_id){
     if(area<0||area>=RB_STAGE_SIZE) return;
     stage[area]=card_id;
 }
@@ -254,7 +254,7 @@ void rb_stage_set_area(int stage[RB_STAGE_SIZE], int area, int card_id){
    rb_pos_change_for_player branches each performed their own crossed take.
    They now delegate to rb_stage_position_change_with_bags so the Rule 4.5.5.3
    take has ONE implementation instead of three copies. */
-static int rb_stage_position_change_core(int *stage, RbBag *under, int *stage_wait,
+static int rb_stage_position_change_core(int16_t *stage, RbBag *under, int *stage_wait,
                                           int from_area, int to_area){
     if(from_area==to_area) return -1;
     if(from_area<0||from_area>=RB_STAGE_SIZE||to_area<0||to_area>=RB_STAGE_SIZE) return -1;
@@ -293,7 +293,7 @@ static int rb_stage_position_change_core(int *stage, RbBag *under, int *stage_wa
 
 /* Mirror Stage::position_change over a bare stage array (zones.rs:376-394 and
    :402-412). No under-card state is reachable from here, by construction. */
-int rb_stage_position_change(int stage[RB_STAGE_SIZE], int from_area, int to_area){
+int rb_stage_position_change(int16_t stage[RB_STAGE_SIZE], int from_area, int to_area){
     if(!stage) return -1;
     return rb_stage_position_change_core(stage, NULL, NULL, from_area, to_area);
 }
@@ -333,7 +333,7 @@ int rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area){
    hands the displaced pair in -- see tests/test_parity_rules.c, which carries
    the parking list locally and calls this rule. */
 int rb_stage_recycle_displaced_member(GameState *g, int pl, int member_id,
-                                      const int *under_cards, int n_under) {
+                                      const int16_t *under_cards, int n_under) {
     if (!g || pl < 0 || pl > 1 || member_id < 0) return 0;
     RbPlayer *P = &g->p[pl];
     rb_waitroom_add(P, member_id);
@@ -369,7 +369,7 @@ int rb_stage_recycle_displaced_member(GameState *g, int pl, int member_id,
 
    Rust's `Option<usize>` -> `-1` is the `None` case, exactly as the old body's
    fallthrough. */
-int rb_stage_first_empty(const int stage[RB_STAGE_SIZE]){
+int rb_stage_first_empty(const int16_t stage[RB_STAGE_SIZE]){
     if(!stage) return -1;
     if(stage[1]==RB_EMPTY_SLOT) return 1;   /* Centre first (util.rs:2542) */
     if(stage[0]==RB_EMPTY_SLOT) return 0;
@@ -485,7 +485,7 @@ int rb_stage_formation_change(GameState *g, int pl,
     /* position.rs:779-781 -- an empty plan is a successful no-op. */
     if(n<=0) return 0;
     RbPlayer *P = &g->p[pl];
-    int   *stage = P->stage;
+    int16_t *stage = P->stage;
     int   *swait = P->stage_wait;
     RbBag *uc    = P->under_cards;
 

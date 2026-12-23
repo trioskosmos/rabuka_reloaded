@@ -126,7 +126,7 @@ static int gaps;
 /* src/core/zones.c; not surfaced in rabuka.h yet (see its definition for the
    Rust turn/actions/mod.rs:2419-2446 citation). */
 int rb_stage_recycle_displaced_member(GameState *g, int pl, int member_id,
-                                      const int *under_cards, int n_under);
+                                      const int16_t *under_cards, int n_under);
 
 static int load_card_db(void)
 {

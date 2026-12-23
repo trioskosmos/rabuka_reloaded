@@ -508,26 +508,26 @@ static void test_stage_first_empty_is_centre_first(TestGame *tg)
     (void)tg;
     const int E = RB_EMPTY_SLOT;
 
-    int all_empty[RB_STAGE_SIZE];
+    int16_t all_empty[RB_STAGE_SIZE];
     for (int i = 0; i < RB_STAGE_SIZE; i++) all_empty[i] = E;
     CHECK(rb_stage_first_empty(all_empty) == 1,
           "an empty stage answers CENTRE (util.rs:2542 `stage[1] == -1 -> Some(1)`), "
           "not LEFT: the C scanned 0,1,2");
 
-    int left_taken[RB_STAGE_SIZE] = { 11, E, E };
+    int16_t left_taken[RB_STAGE_SIZE] = { 11, E, E };
     CHECK(rb_stage_first_empty(left_taken) == 1,
           "left occupied + centre empty answers CENTRE (util.rs:2542 still first)");
 
-    int centre_taken[RB_STAGE_SIZE] = { E, 22, E };
+    int16_t centre_taken[RB_STAGE_SIZE] = { E, 22, E };
     CHECK(rb_stage_first_empty(centre_taken) == 0,
           "centre occupied + left empty answers LEFT (util.rs:2543), skipping the "
           "empty right: the probe is ORDERED, not a search for any vacancy");
 
-    int only_right[RB_STAGE_SIZE] = { 11, 22, E };
+    int16_t only_right[RB_STAGE_SIZE] = { 11, 22, E };
     CHECK(rb_stage_first_empty(only_right) == 2,
           "left AND centre occupied answers RIGHT (util.rs:2544), the last arm");
 
-    int full[RB_STAGE_SIZE] = { 11, 22, 33 };
+    int16_t full[RB_STAGE_SIZE] = { 11, 22, 33 };
     CHECK(rb_stage_first_empty(full) == -1,
           "a full stage answers -1, which is Rust's `None` (util.rs:2549)");
 

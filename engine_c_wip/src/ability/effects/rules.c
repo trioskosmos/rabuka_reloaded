@@ -1440,7 +1440,7 @@ void rb_rules_move_non_selected_hand_to_deck_bottom(GameState *g, int actor,
     if (!g || !hand_snapshot) return;
     RbRulesState *st = rb_rules_state(g);
     RbPlayer *p = &g->p[r_player(actor, player_target)];
-    int to_move[RB_MAX_ZONE];
+    int16_t to_move[RB_MAX_ZONE];
     int n_move = 0;
     for (int i = 0; i < n_snapshot; i++) {
         int kept = 0;

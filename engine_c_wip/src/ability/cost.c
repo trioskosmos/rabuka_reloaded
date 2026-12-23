@@ -993,7 +993,15 @@ int execute_place_energy_under_member_non_optional(GameState *g, int actor, cons
    `Zone::from_str` resolved them to Zone::Energy on the Rust side while every
    C zone read here fell through to "not a cost zone" and cost 0
    (`matching_count = 0 < count`). */
-static const int *cost_zone_cards(const RbPlayer *P, const char *src, int *n) {
+static int cost_count_matching(const RbCardFilter *f, const int16_t *cards, int n) {
+    int c = 0;
+    for (int i = 0; i < n; i++) {
+        int v = cards[i];
+        if (rb_count_matching_filter(f, &v, 1)) c++;
+    }
+    return c;
+}
+static const int16_t *cost_zone_cards(const RbPlayer *P, const char *src, int *n) {
     *n = 0;
     if (!src || !*src) return NULL;
     if (!strcmp(src, "hand"))          { *n = P->hand.n;          return P->hand.cards; }
@@ -1005,7 +1013,7 @@ static const int *cost_zone_cards(const RbPlayer *P, const char *src, int *n) {
         !strcmp(src, "deck_top") ||
         !strcmp(src, "deck_bottom"))   { *n = P->deck.n;          return P->deck.cards; }
     if (!strcmp(src, "stage")) {
-        static int stage_ids[RB_STAGE_SIZE];
+        static int16_t stage_ids[RB_STAGE_SIZE];
         int k = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) stage_ids[k++] = P->stage[i];
@@ -1032,14 +1040,14 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         int tp = rb_resolve_target_player(g, target);
         int tpl = (tp >= 0) ? tp : actor;
         int n_cards = 0;
-        const int *cards = cost_zone_cards(&g->p[tpl], src, &n_cards);
+        const int16_t *cards = cost_zone_cards(&g->p[tpl], src, &n_cards);
         /* Unknown / unvalidated source zone: Rust returns Ok(()) immediately. */
         if (!cards) return 1;
         /* Filter-aware: 「『Liella!』のカードを1枚」 is unpayable when the hand
            holds cards but none match the cost filter (handlers.rs:215-222). */
         RbCardFilter f;
         rb_effect_filter_subset(cost, &f);
-        int available = rb_count_matching_filter(&f, cards, n_cards);
+        int available = cost_count_matching(&f, cards, n_cards);
         /* handlers.rs:404-414 -- a deck-sourced mill draws on the REFRESH pool:
            when the deck runs out mid-mill the waitroom shuffles back in, so the
            waitroom's matching cards count as available too (idx 176 Hazuki:
@@ -1048,8 +1056,8 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         if (!strcmp(src, "deck") || !strcmp(src, "deck_top") ||
             !strcmp(src, "deck_bottom")) {
             int nw = 0;
-            const int *w = cost_zone_cards(&g->p[tpl], "waitroom", &nw);
-            if (w && nw > 0) available += rb_count_matching_filter(&f, w, nw);
+            const int16_t *w = cost_zone_cards(&g->p[tpl], "waitroom", &nw);
+            if (w && nw > 0) available += cost_count_matching(&f, w, nw);
         }
         if (getenv("RB_MOVE_DEBUG")) {
             fprintf(stderr, "[COST_LEAF] src='%s' count=%d n_cards=%d available=%d chars='%s'",
@@ -1057,7 +1065,7 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
                     eff_extra(cost, "characters") ? eff_extra(cost, "characters") : "-");
             for (int ci = 0; ci < n_cards; ci++)
                 fprintf(stderr, " %d:%d", cards[ci],
-                        rb_count_matching_filter(&f, &cards[ci], 1));
+                        cost_count_matching(&f, &cards[ci], 1));
             fprintf(stderr, "\n");
         }
         /* Rule 9.4.2.3 / Q56: costs must be paid in full. */
@@ -1341,7 +1349,7 @@ static int check_zone_cost_availability(GameState *g, int actor,
     /* handlers.rs:730-734 — a deck_top cost is COUNTED against the deck. */
     const char *zone_name = is_deck_top ? "deck" : source;
     int n_cards = 0;
-    const int *cards = cost_zone_cards(P, zone_name, &n_cards);
+    const int16_t *cards = cost_zone_cards(P, zone_name, &n_cards);
     /* Rust util.rs:2218 — `Some(Zone::Deck) | Some(Zone::DeckTop) |
        Some(Zone::DeckBottom) => &player.main_deck.cards`, so
        handlers.rs:735's `count_in_zone(player, zone_name, ..)` COUNTS THE DECK.
@@ -1365,12 +1373,12 @@ static int check_zone_cost_availability(GameState *g, int actor,
         cards = P->deck.cards;
         n_cards = P->deck.n;
     }
-    int matching = cards ? rb_count_matching_filter(&filter, cards, n_cards) : 0;
+    int matching = cards ? cost_count_matching(&filter, cards, n_cards) : 0;
     if (matching >= count) return 1;
     if (!is_deck_top) return 0;
     n_cards = 0;
     cards = cost_zone_cards(P, "waitroom", &n_cards);
-    int waitroom_matching = cards ? rb_count_matching_filter(&filter, cards, n_cards) : 0;
+    int waitroom_matching = cards ? cost_count_matching(&filter, cards, n_cards) : 0;
     return matching + waitroom_matching >= count;
 }
 

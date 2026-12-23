@@ -55,10 +55,10 @@ static int  bag_remove_at(RbBag *b, int i) {
     b->n--; return c;
 }
 
-void rb_shuffle(int *a, int n) {
+void rb_shuffle(int16_t *a, int n) {
     for (int i = n - 1; i > 0; i--) {
         int j = rng_range(i + 1);
-        int t = a[i]; a[i] = a[j]; a[j] = t;
+        int16_t t = a[i]; a[i] = a[j]; a[j] = t;
     }
 }
 

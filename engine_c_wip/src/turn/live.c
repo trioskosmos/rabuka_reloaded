@@ -1393,7 +1393,7 @@ int rb_blade_color_to_heart(int bc){
 /* Mirror live.rs::TurnEngine::score_delta_since: total (current - prev) across the
     given zone cards. Both arrays are cid-indexed (size RB_MAX_CARD_IDS); a missing
     prev entry defaults to 0, mirroring Rust's HashMap::get().copied().unwrap_or(0). */
-int rb_score_delta_since(const int *current, const int16_t *prev, const int *zone_cards, int n){
+int rb_score_delta_since(const int *current, const int16_t *prev, const int16_t *zone_cards, int n){
     int total = 0;
     for (int i = 0; i < n; i++){
         int cid = zone_cards[i];
@@ -1533,7 +1533,7 @@ static void live_log_performance_summary(GameState *g) {
     zone (any card that cannot be placed is filtered out by the caller). Returns
     1 if a choice was emitted. */
 int rb_try_take_success_zone_choice(GameState *g, int won, int must_skip,
-                                     int cards_count, const int *cards, int player_pl){
+                                     int cards_count, const int16_t *cards, int player_pl){
     if(!won || must_skip || cards_count <= 1) return 0;
     int filtered[RB_MAX_ZONE];
     int n_filtered = 0;

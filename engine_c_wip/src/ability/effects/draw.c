@@ -1099,7 +1099,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
                     }
             }
         }
-        int to_move[RB_MAX_HAND];
+        int16_t to_move[RB_MAX_HAND];
         int nm = 0;
         for (int i = 0; i < ns; i++) {
             int is_kept = 0;
@@ -1168,7 +1168,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
                     }
             }
         }
-        int to_move[RB_MAX_HAND];
+        int16_t to_move[RB_MAX_HAND];
         int nm = 0;
         for (int i = 0; i < ns; i++) {
             int is_kept = 0;

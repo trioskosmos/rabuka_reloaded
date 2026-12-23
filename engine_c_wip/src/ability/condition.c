@@ -1774,10 +1774,13 @@ static int eval_cost_total(const struct GameState *g, int actor, const Condition
         const RbPlayer *P = &g->p[pl];
         int ids[RB_MAX_ZONE]; int n = 0;
         switch (zone_kind(loc)) {
-            case ZK_STAGE:    n = RB_STAGE_SIZE; memcpy(ids, P->stage, sizeof(int) * (size_t)n); break;
-            case ZK_HAND:     n = P->hand.n;      memcpy(ids, P->hand.cards, sizeof(int) * (size_t)n); break;
+            case ZK_STAGE:    n = RB_STAGE_SIZE;
+                              for (int i = 0; i < n; i++) ids[i] = P->stage[i]; break;
+            case ZK_HAND:     n = P->hand.n;
+                              for (int i = 0; i < n; i++) ids[i] = P->hand.cards[i]; break;
             case ZK_DISCARD:
-            case ZK_WAITROOM: n = P->discard.n;   memcpy(ids, P->discard.cards, sizeof(int) * (size_t)n); break;
+            case ZK_WAITROOM: n = P->discard.n;
+                              for (int i = 0; i < n; i++) ids[i] = P->discard.cards[i]; break;
             /* comparison.rs:378-386 — every OTHER named location falls to
                `sum_condition_costs(condition, revealed_cards)`, so a
                revealed_cards clause sums the revealed set rather than 0. */
@@ -3142,7 +3145,7 @@ static int eval_stage_members_share_heart_colour(const GameState *g, int actor,
    the rest of the card.rs count twins; declared here because
    evaluate_group_condition's tail (card.rs:1660) calls it. */
 static int get_group_card_count(const struct GameState *g, int actor, const Condition *c);
-static int count_group_cards_in_cards(const int *cards, int n, const char *group_name,
+static int count_group_cards_in_cards(const int16_t *cards, int n, const char *group_name,
                                       const char *ct, const CondValue *exc);
 static int eval_group_multi(const GameState *g, int actor, const Condition *c);
 
@@ -3483,7 +3486,7 @@ static int eval_group_multi(const GameState *g, int actor, const Condition *c) {
     const CondValue *exc = find_val(c, "exclude_characters");
     const char *loc = get_str(c, "location"); if (!loc) loc = "";
     const RbPlayer *P = &g->p[pl];
-    const int *cards; int n;
+    const int16_t *cards; int n;
     switch (zone_kind(loc)) {
         case ZK_STAGE:        cards = P->stage;         n = RB_STAGE_SIZE; break;
         case ZK_HAND:         cards = P->hand.cards;    n = P->hand.n;      break;
@@ -4467,7 +4470,7 @@ static const CondValue *get_arr(const Condition *c, const char *key) {
 /* card.rs:3327-3346 ability_filter_scope, defined below next to its
    _with_card_check consumer. Declared here because variant 9's dispatch
    evaluator needs it too. */
-static const int *ability_filter_scope(const struct GameState *g, int pl, const char *loc,
+static const int16_t *ability_filter_scope(const struct GameState *g, int pl, const char *loc,
                                        int *out_n);
 
 /* ── ability_filter (variant 9) ──
@@ -4490,7 +4493,7 @@ static int eval_ability_filter(const struct GameState *g, int actor, int host_ci
     int pl = target_player_idx(actor, c);
 
     int n = 0;
-    const int *ids = ability_filter_scope(g, pl, loc, &n);
+    const int16_t *ids = ability_filter_scope(g, pl, loc, &n);
     /* card.rs:83-85 `let Some(card_ids) = ... else { return true }`. */
     if (!ids && n == 0) return 1;
 
@@ -5518,7 +5521,7 @@ static int check_card_property(const struct GameState *g, int actor, const Condi
    so it passes". The C previously resolved the zone through the shared
    zone_ids(), which reaches the deck and the under-member piles, so a filter
    naming those zones inspected cards Rust never looks at. */
-static const int *ability_filter_scope(const struct GameState *g, int pl, const char *loc,
+static const int16_t *ability_filter_scope(const struct GameState *g, int pl, const char *loc,
                                        int *out_n) {
     const RbPlayer *P = &g->p[pl];
     switch (zone_kind(loc)) {
@@ -5554,7 +5557,7 @@ static int eval_ability_filter_with_card_check(const struct GameState *g, int ac
     int pl = target_player_idx(actor, c);
     const char *loc = get_str(c, "location"); if (!loc) loc = "stage";
     int n = 0;
-    const int *ids = ability_filter_scope(g, pl, loc, &n);
+    const int16_t *ids = ability_filter_scope(g, pl, loc, &n);
     if (!ids) return 1;   /* card.rs:3425 `None => return true` */
     const CondValue *etv = find_val(c, "ability_filter_triggers");
     int count_needed = 1; get_i(c, "count", &count_needed);
@@ -6115,7 +6118,7 @@ static int card_excluded_by_character(const Card *cc, const char *name) {
    `get_card_type()` and `exc` is `get_exclude_characters()`. The
    `exclude_characters` arm (card.rs:3736-3750) is the one the earlier
    third-copy twin omitted, and it is a real corpus filter. */
-static int count_group_cards_in_cards(const int *cards, int n, const char *group_name,
+static int count_group_cards_in_cards(const int16_t *cards, int n, const char *group_name,
                                       const char *ct, const CondValue *exc) {
     int count = 0;
     for (int i = 0; i < n; i++) {
@@ -6494,7 +6497,7 @@ static int sum_group_hearts_in_stage(const struct GameState *g, int pl, const ch
    call sites (card.rs:4346 / :4357) differ only in the value: NEED heart count
    for the live-card zone, printed score for the success-live zone. */
 enum { ZV_NEED_HEARTS = 0, ZV_SCORE = 1 };
-static int sum_group_filtered_zone(const int *cards, int n, const char *ct,
+static int sum_group_filtered_zone(const int16_t *cards, int n, const char *ct,
                                    const char *group_name, int value_kind) {
     int total = 0;
     for (int i = 0; i < n; i++) {
@@ -6550,7 +6553,7 @@ static int get_group_card_count(const struct GameState *g, int actor, const Cond
        is written out rather than compared against one literal. */
     const char *src = get_str(c, "source");
     if (src && (!strcmp(src, "preceding_moved") || !strcmp(src, "previous_moved_cards"))) {
-        int moved[RB_MAX_ZONE]; int n = 0;
+        int16_t moved[RB_MAX_ZONE]; int n = 0;
         int ec = 0;
         const int *ev = rb_entry_trigger_moved_cards(g, &ec);
         if (ev && ec > 0 && g->n_recently_moved == 0) {
@@ -6567,11 +6570,13 @@ static int get_group_card_count(const struct GameState *g, int actor, const Cond
     if (locs && locs->tag == RB_TAG_ARRAY && locs->arr_n >= 2) {
         int total = 0;
         int ids[RB_MAX_ZONE];
+        int16_t ids16[RB_MAX_ZONE];
         for (uint32_t i = 0; i < locs->arr_n; i++) {
             const char *l = (locs->arr[i].tag == RB_TAG_STR) ? locs->arr[i].s : NULL;
             if (!l) continue;
             int n = zone_ids(g, pl, l, ids, RB_MAX_ZONE);
-            total += count_group_cards_in_cards(ids, n, group_name, ct, exc);
+            for (int k = 0; k < n; k++) ids16[k] = (int16_t)ids[k];
+            total += count_group_cards_in_cards(ids16, n, group_name, ct, exc);
         }
         return total;
     }
@@ -6683,7 +6688,7 @@ static int count_surplus_heart(const struct GameState *g, int actor, const Condi
                 rb_free_card(&cc);
             }
             int zones_n[2] = { P->live.n, P->success.n };
-            const int *zones_c[2] = { P->live.cards, P->success.cards };
+            const int16_t *zones_c[2] = { P->live.cards, P->success.cards };
             for (int z = 0; z < 2; z++) {
                 for (int i = 0; i < zones_n[z]; i++) {
                     Card cc;

@@ -217,8 +217,11 @@ static int failures;
    [RB_MAX_CARD_IDS] / [RB_MAX_CARD_IDS][8] modifier arrays (Rust keys them in
    HashMaps) are replaced by open-addressed sparse tables (RbModMap for
    {set,add} entries, RbSparseI16 for scalar values). RbMods 594648 -> 135936
-   B; GameState 860728 -> 402016 B. */
-#define RB_GAMESTATE_BYTES_PINNED 402016u
+   B; GameState 860728 -> 402016 B.
+   2026-12-23 (RAM audit D, -24584 B): RbBag.cards and RbPlayer.stage are
+   int16_t card ids (ids are < RB_MAX_CARD_IDS = 4096, Rust uses i16);
+   GameState 402016 -> 377432 B. */
+#define RB_GAMESTATE_BYTES_PINNED 377432u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

@@ -1424,7 +1424,7 @@ int rb_remove_card_from_zone(GameState *g, int pl, int card_id, const char *zone
  * above it is left on rb_stage_first_empty so the earlier full-stage fix keeps
  * the behaviour it was measured against. Divergence reported, not silently
  * reconciled: zones.c is not this file. */
-static int rb_util_stage_first_empty_rust(const int stage[RB_STAGE_SIZE]) {
+static int rb_util_stage_first_empty_rust(const int16_t stage[RB_STAGE_SIZE]) {
     if (stage[1] == RB_EMPTY_SLOT) return 1;
     if (stage[0] == RB_EMPTY_SLOT) return 0;
     if (stage[2] == RB_EMPTY_SLOT) return 2;

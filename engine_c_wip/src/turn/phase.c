@@ -1497,7 +1497,7 @@ int rb_discard_play_time_alt_cost(GameState *g, int pl, int played_card_id) {
 void rb_shuffle_waitroom_members_to_deck_bottom(GameState *g, int pl) {
     if (!g || pl < 0 || pl > 1) return;
     RbPlayer *P = &g->p[pl];
-    int members[RB_MAX_ZONE];
+    int16_t members[RB_MAX_ZONE];
     int n_members = 0;
     int remaining[RB_MAX_ZONE];
     int n_remaining = 0;

@@ -616,7 +616,7 @@ int rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int 
  *     where the Rule 4.5.5.3 crossed take can run.
  * Both are declared here so the distinction stays visible at the call sites.
  */
-int rb_stage_position_change(int stage[RB_STAGE_SIZE], int from_area, int to_area);
+int rb_stage_position_change(int16_t stage[RB_STAGE_SIZE], int from_area, int to_area);
 int rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area);
 
 /* Mirror zone set_area at a fixed index (Rust `stage.stage[i] = id`). */

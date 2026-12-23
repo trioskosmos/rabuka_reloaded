@@ -2425,7 +2425,7 @@ static const Condition *rb_cond_get_obj(const Condition *c, const char *key) {
     return NULL;
 }
 
-static int queue_zone_abilities(GameState *g, int actor, const int *ids, int n,
+static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int n,
                                 const char *trigger, const int *moved_cards, int n_moved,
                                 int position_change, int energy_placed,
                                 int check_discard_guard, int is_stage) {
