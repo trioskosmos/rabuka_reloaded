@@ -291,9 +291,11 @@ In suggested order. Sweep 4's final census will re-rank these.
     `heart_recolour_conversions` ledger + constant-pass application.
 13. **Orange-grant read sites beyond distinct-colour counting**: plain
     per-card blade count (card_count.rs:139-169 shape) in C.
-14. **Main binary**: `rb_engine` auto-match still never deploys members
-    (rb_turn loop passes; interactive mode exists). Same loop drives the
-    Jaguar shell, so fixing main-phase play helps both.
+14. **Main binary**: FIXED (2026-12-24) -- `rb_engine` auto-match now drives
+    the decision layer (`rb_match_start` + `rb_match_run_ai`) instead of the
+    `rb_turn` loop, so members deploy, live successes happen and matches reach
+    a winner (measured: 217 AI steps, winner=1, stage 3/3). `rb_turn` still
+    passes the Main phase by design; the same runner drives the Jaguar shell.
 15. **Jaguar text presentation**: bitmap object not presented by GPU
     program under BigPEmu (black). Needs GPU/OP debugging (object list
     phrases, GPU program start/ack, or BigPEmu GPU quirks) 窶・or accept
