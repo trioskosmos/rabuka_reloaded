@@ -153,15 +153,14 @@ static void rule_log_activated(const GameState *g, int card_id, const char *labe
 
 /* gs.prohibition_effects.push("<a>:<b>"). */
 static void push_prohibition(GameState *g, const char *a, const char *b){
-    if(g->n_prohibition >= 64) return;
-    char *out = g->prohibition[g->n_prohibition];
-    size_t cap = sizeof(g->prohibition[0]) - 1;
+    char out[RB_PROHIBITION_WIDTH];
+    size_t cap = sizeof(out) - 1;
     size_t i = 0;
     for(const char *p=a?a:""; *p && i<cap; ) out[i++] = *p++;
     if(i < cap) out[i++]=':';
     for(const char *p=b?b:""; *p && i<cap; ) out[i++] = *p++;
     out[i]=0;
-    g->n_prohibition++;
+    rb_prohibition_add(g, out);
 }
 
 /* Recently-moved ring. */
@@ -2138,13 +2137,14 @@ static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
         return 1;
     }
     /* Single baton: record "baton_touch_allowed:<count>" */
-    if(g->n_prohibition < 64){
-        char *b = g->prohibition[g->n_prohibition]; int bi=0;
+    {
+        char b[RB_PROHIBITION_WIDTH]; int bi=0;
         const char *s="baton_touch_allowed:";
         for(const char *p=s;*p && bi<46;) b[bi++]=*p++;
         if(count>=10) b[bi++]=(char)('0'+(count/10));
         b[bi++]=(char)('0'+(count%10));
-        b[bi]=0; g->n_prohibition++;
+        b[bi]=0;
+        rb_prohibition_add(g, b);
     }
     return 1;
 }

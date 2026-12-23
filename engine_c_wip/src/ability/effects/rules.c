@@ -265,9 +265,7 @@ static void r_record(GameState *g, const AbilityEffect *e, int effect_type,
 static void r_prohibition(GameState *g, const char *entry)
 {
     if (!g || !entry) return;
-    if (g->n_prohibition >= 64) return;
-    snprintf(g->prohibition[g->n_prohibition], sizeof(g->prohibition[0]), "%s", entry);
-    g->n_prohibition++;
+    rb_prohibition_add(g, entry);
 }
 
 /* Split a comma / ideographic-comma separated list; `stride` is the element size. */

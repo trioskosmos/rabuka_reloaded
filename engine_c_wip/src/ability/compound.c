@@ -1034,15 +1034,15 @@ int rb_compound_handle_choice_string_selection(GameState *g, int actor, const ch
         const char *val = options[idx - 1];
         if(val){
             if(val[0] && !strncmp(val, "heart", 5)) {
-                if(g->n_prohibition < 64)
-                    snprintf(g->prohibition[g->n_prohibition++], 48,
-                             "selected_heart_color:%s", val);
+                char note[RB_PROHIBITION_WIDTH];
+                snprintf(note, sizeof note, "selected_heart_color:%s", val);
+                rb_prohibition_add(g, note);
             } else if(!strcmp(val, "赤") || !strcmp(val, "桃") ||
                       !strcmp(val, "緑") || !strcmp(val, "青") ||
                       !strcmp(val, "黄") || !strcmp(val, "紫")) {
-                if(g->n_prohibition < 64)
-                    snprintf(g->prohibition[g->n_prohibition++], 48,
-                             "selected_heart_color:%s", val);
+                char note[RB_PROHIBITION_WIDTH];
+                snprintf(note, sizeof note, "selected_heart_color:%s", val);
+                rb_prohibition_add(g, note);
             }
         }
     }

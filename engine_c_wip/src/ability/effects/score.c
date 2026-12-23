@@ -1136,17 +1136,17 @@ int rb_execute_modify_limit(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
     const char *operation = sc_extra(e, "operation"); if (!operation) operation = "decrease";
     int count = e->count >= 0 ? e->count : sc_extra_int(e, "count");
-    if (gs->n_prohibition < 64) {
+    {
         /* restriction.rs:253-263 -- only the two known operations register an
            entry. The C pushed an EMPTY prohibition string for anything else,
            so an unknown op left a blank entry in the prohibition list. */
-        char *b = gs->prohibition[gs->n_prohibition];
+        char b[RB_PROHIBITION_WIDTH];
         if (!strcmp(operation, "decrease")) {
-            snprintf(b, 48, "limit_decrease:%d", count);
-            gs->n_prohibition++;
+            snprintf(b, sizeof b, "limit_decrease:%d", count);
+            rb_prohibition_add(gs, b);
         } else if (!strcmp(operation, "increase")) {
-            snprintf(b, 48, "limit_increase:%d", count);
-            gs->n_prohibition++;
+            snprintf(b, sizeof b, "limit_increase:%d", count);
+            rb_prohibition_add(gs, b);
         }
     }
     (void)actor;

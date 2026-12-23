@@ -65,6 +65,7 @@ typedef struct {
     int pend_filtered, pend_characters, pend_heart_options, pend_auto, pend_cost_values;
     int q_uses, q_deferred_costs, q_choice_options, q_repeat_actions;
     int pend_desc_len, pend_desc_en_len, pend_desc_ja_len;
+    int prohibition_distinct, prohibition_effects_distinct;
     /* Per-role RbBag high-water. RB_MAX_ZONE is the shared 512 bound; these
        say what the corpus actually puts in each zone. */
     int bag_hand, bag_deck, bag_under, bag_energy, bag_energy_deck;
@@ -125,6 +126,27 @@ void rb_mem_note_peaks(const GameState *g) {
         peak(&s_peaks.prohibition_len, (int)strlen(g->prohibition[i]));
     for (int i = 0; i < g->n_prohibition_effects && i < 64; i++)
         peak(&s_peaks.prohibition_effects_len, (int)strlen(g->prohibition_effects[i]));
+    /* Distinct entries: exact duplicates are semantically redundant (readers
+       scan for matches), so distinct-vs-total says whether dedupe can shrink
+       the COUNT, which is the dimension measured FULL. O(64^2), only here. */
+    {
+        int distinct = 0;
+        for (int i = 0; i < g->n_prohibition && i < 64; i++) {
+            int dup = 0;
+            for (int j = 0; j < i; j++)
+                if (!strcmp(g->prohibition[i], g->prohibition[j])) { dup = 1; break; }
+            if (!dup) distinct++;
+        }
+        peak(&s_peaks.prohibition_distinct, distinct);
+        distinct = 0;
+        for (int i = 0; i < g->n_prohibition_effects && i < 64; i++) {
+            int dup = 0;
+            for (int j = 0; j < i; j++)
+                if (!strcmp(g->prohibition_effects[i], g->prohibition_effects[j])) { dup = 1; break; }
+            if (!dup) distinct++;
+        }
+        peak(&s_peaks.prohibition_effects_distinct, distinct);
+    }
     for (int pl = 0; pl < 2; pl++) {
         const RbPlayer *P = &g->p[pl];
         peak_bag(&s_peaks.bag_hand, &P->hand);
@@ -154,14 +176,16 @@ __attribute__((destructor)) static void rb_mem_report(void) {
             "prohibition_effects=%d invalidations=%d replacements=%d "
             "delayed=%d batch_keys=%d gained_slots=%d gained_per=%d activated=%d "
             "need_heart_map=%d mod_trace=%d nhm_union=%d "
-            "prohibition_len=%d prohibition_effects_len=%d\n",
+            "prohibition_len=%d prohibition_effects_len=%d "
+            "prohibition_distinct=%d prohibition_effects_distinct=%d\n",
             s_peaks.snapshots, s_peaks.temp_effects, s_peaks.prohibition,
             s_peaks.prohibition_effects, s_peaks.ability_invalidations,
             s_peaks.replacement_effects, s_peaks.delayed_gained,
             s_peaks.batch_triggered_keys, s_peaks.gained_slots,
             s_peaks.gained_per, s_peaks.activated, s_peaks.need_heart_map,
             s_peaks.mod_trace, s_peaks.nhm_union, s_peaks.prohibition_len,
-            s_peaks.prohibition_effects_len);
+            s_peaks.prohibition_effects_len, s_peaks.prohibition_distinct,
+            s_peaks.prohibition_effects_distinct);
     fprintf(stderr, "[MEM_PEAK_ZONE] bag_hand=%d bag_deck=%d bag_under=%d "
             "bag_energy=%d bag_energy_deck=%d bag_live=%d bag_success=%d "
             "bag_discard=%d bag_resolution=%d bag_exclusion=%d bag_last_res=%d "

@@ -1001,6 +1001,32 @@ int rb_gsc_snapshot_reserve(GameState *g, int need) {
     return 1;
 }
 
+/* ── restriction tables ─────────────────────────────────────────────────────
+   Deduped append. The arrays measured FULL (64) with only 3 DISTINCT strings,
+   so the duplicates were pure repetition: readers (rb_is_action_prohibited and
+   the dynamic-effect scans) look for a matching entry, and the same entry twice
+   matches exactly the same queries. Keeping the first occurrence preserves
+   order and every lookup result. */
+static int prohibition_append(char (*tab)[RB_PROHIBITION_WIDTH], int *n, int cap,
+                              const char *entry) {
+    if (!tab || !n || !entry) return 0;
+    for (int i = 0; i < *n; i++)
+        if (!strcmp(tab[i], entry)) return 0;
+    if (*n >= cap) return 0;
+    snprintf(tab[*n], RB_PROHIBITION_WIDTH, "%s", entry);
+    (*n)++;
+    return 1;
+}
+int rb_prohibition_add(GameState *g, const char *entry) {
+    return g ? prohibition_append(g->prohibition, &g->n_prohibition,
+                                  RB_MAX_PROHIBITIONS, entry) : 0;
+}
+int rb_prohibition_effect_add(GameState *g, const char *entry) {
+    return g ? prohibition_append(g->prohibition_effects,
+                                  &g->n_prohibition_effects,
+                                  RB_MAX_PROHIBITIONS, entry) : 0;
+}
+
 /* ── push_performance_snapshot ──────────────────────────────────────────────
    Rust: mod.rs:1615-1617 — unconditional push (no logging gate). */
 void rb_gsc_push_performance_snapshot(GameState *g, const RbLiveSnapshot *snap) {

@@ -330,8 +330,13 @@ static int failures;
    2026-12-23 (RAM audit D/choice description width, -768 B): the three
    RbChoice description buffers are 256 chars, not 512 -- measured longest
    pending descriptions over the full gate + soak are 118 (base), 79 (en),
-   114 (ja). GameState 64120 -> 63352 B. */
-#define RB_GAMESTATE_BYTES_PINNED 63352u
+   114 (ja). GameState 64120 -> 63352 B.
+   2026-12-23 (RAM audit D/prohibition dedupe, -6144 B): the prohibition table
+   measured 64 entries but only 3 DISTINCT strings. Appends now dedupe
+   (rb_prohibition_add / rb_prohibition_effect_add) and both tables are
+   [RB_MAX_PROHIBITIONS][RB_PROHIBITION_WIDTH] = [16][64]. GameState
+   63352 -> 57208 B. */
+#define RB_GAMESTATE_BYTES_PINNED 57208u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

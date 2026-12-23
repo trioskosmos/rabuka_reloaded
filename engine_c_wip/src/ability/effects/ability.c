@@ -604,13 +604,10 @@ void rb_suppress_ability_trigger(GameState *g, int actor, AbilityEffect *e, int 
             trigger=e->extra_v[i];
             break;
         }
-    if (!trigger || !*trigger || g->n_prohibition >= 64) return;
+    if (!trigger || !*trigger) return;
     char entry[48];
     snprintf(entry, sizeof(entry), "suppress:%d:%s", actor, trigger);
-    for (int i = 0; i < g->n_prohibition; i++)
-        if (!strcmp(g->prohibition[i], entry)) return;
-    snprintf(g->prohibition[g->n_prohibition], sizeof(g->prohibition[0]), "%s", entry);
-    g->n_prohibition++;
+    rb_prohibition_add(g, entry);
 }
 
 /* DELETED 2026-10-02 — six zero-caller entry points, one Rust concept each.

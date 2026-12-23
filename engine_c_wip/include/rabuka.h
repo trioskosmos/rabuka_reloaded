@@ -1940,6 +1940,15 @@ typedef struct {
 #define RB_MAX_ACTIVATED_THIS_TURN 64
 #endif
 
+/* Restriction tables (prohibition / prohibition_effects). MEASURED 2026-12-23
+   over the full gate + soak: the array reached 64 entries but only 3 strings
+   were DISTINCT -- exact duplicates are semantically redundant because readers
+   scan for matches. Appends are deduped (rb_prohibition_add /
+   rb_prohibition_effect_add), so 16 is >5x the distinct peak. Width 64: the
+   longest live entry is 34 chars and the longest a test builds is 61. */
+#define RB_MAX_PROHIBITIONS    16
+#define RB_PROHIBITION_WIDTH   64
+
 /* Performance-snapshot history. Rust keeps an unbounded Vec
    (GameState.performance_snapshots). The C used to keep a fixed 64-entry ring
    that silently DROPPED history when full -- measured FULL over the corpus.
@@ -2289,9 +2298,9 @@ typedef struct GameState {
        any_heart_color"), so 64 is the smallest width that keeps it whole. The
        entry COUNT stays 64 -- measured full. 48 was tried and truncated that
        test string. */
-    char     prohibition[64][64];            /* restriction: "type:destination" prohibition notes */
+    char     prohibition[RB_MAX_PROHIBITIONS][RB_PROHIBITION_WIDTH]; /* restriction: "type:destination" notes */
     int      n_prohibition;
-    char     prohibition_effects[64][64];    /* dynamic prohibition effects (e.g. cannot_place) */
+    char     prohibition_effects[RB_MAX_PROHIBITIONS][RB_PROHIBITION_WIDTH]; /* dynamic effects (e.g. cannot_place) */
     int      n_prohibition_effects;
     /* Measured peak 0 over the full gate + soak corpus (2026-12-23 [MEM_PEAK]),
        so 16 entries (1 280 B) is ample. Was 32. */
@@ -2638,6 +2647,12 @@ static inline void rb_state_change_set(GameState *g, int cid, int from, int to) 
     if (to)   g->state_change_to[cid >> 3] |= bit;
     else      g->state_change_to[cid >> 3] &= (uint8_t)~bit;
 }
+
+/* Deduped append to the restriction tables. Exact duplicates are redundant
+   (readers scan for matches), and the corpus measured 64 entries / 3 distinct.
+   Returns 1 if appended, 0 if already present or the table is full. */
+int rb_prohibition_add(GameState *g, const char *entry);
+int rb_prohibition_effect_add(GameState *g, const char *entry);
 
 /* ── Tracking (engine/src/core/game_state/tracking.rs) ── */
 void rb_reset_keyword_tracking(GameState *g);

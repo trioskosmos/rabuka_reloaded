@@ -358,9 +358,11 @@ static void setup_sole_winner_places_nothing(TestGame *tg, int *live_p1)
 
     /* Standing restriction: the live card may not be placed into the success zone,
        so the sole winner's success-zone DELTA stays 0. */
-    snprintf(tg->state.prohibition[tg->state.n_prohibition], 48,
-             "restriction:cannot_place:success_live_zone");
-    tg->state.n_prohibition++;
+    {
+        char note[RB_PROHIBITION_WIDTH];
+        snprintf(note, sizeof note, "restriction:cannot_place:success_live_zone");
+        rb_prohibition_add(&tg->state, note);
+    }
 }
 
 /* Drive one live through to the roll-over. P2 sets nothing and P1 sets one card, so

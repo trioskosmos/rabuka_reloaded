@@ -1546,10 +1546,7 @@ void rb_effect_activation_cost(GameState *g, int actor, AbilityEffect *e, int ho
     note[0] = '\0';
     if(!strcmp(target,"self") || !strcmp(target,"opponent")){
         snprintf(note, sizeof note, "activation_cost_%s_%d", op, value);
-        if(g->n_prohibition_effects < 64){
-            snprintf(g->prohibition_effects[g->n_prohibition_effects], sizeof(g->prohibition_effects[0]), "%s", note);
-            g->n_prohibition_effects++;
-        }
+        rb_prohibition_effect_add(g, note);
         s_push_revert(g, g->activating_card >= 0 ? g->activating_card : host_cid,
                       s_eff_extra(e, "duration"), RB_REVERT_TEXT, 0, 0, note);
     }
@@ -1579,9 +1576,11 @@ void rb_effect_set_card_identity(GameState *g, int actor, AbilityEffect *e, int 
             id = e->extra_v[i];
             break;
         }
-    if(id && *id && g->n_prohibition_effects < 64)
-        snprintf(g->prohibition_effects[g->n_prohibition_effects++],
-                 sizeof(g->prohibition_effects[0]), "card_identity:%s", id);
+    if(id && *id) {
+        char note[RB_PROHIBITION_WIDTH];
+        snprintf(note, sizeof note, "card_identity:%s", id);
+        rb_prohibition_effect_add(g, note);
+    }
     int cid = g->activating_card >= 0 ? g->activating_card : host_cid;
     const char *pp = s_player_prefix(g, cid);
     char act_name[64]; act_name[0] = 0;
@@ -1614,9 +1613,10 @@ void rb_effect_set_card_identity_all_regions(GameState *g, int actor, AbilityEff
            the list delimiters only, never by a space (unit names contain
            spaces: "Aoyama Ichika"). Same token set as score.c:241. */
         char *tok = strtok(buf, ",、[]\"'");
-        while(tok && g->n_prohibition_effects < 64) {
-            snprintf(g->prohibition_effects[g->n_prohibition_effects++],
-                     sizeof(g->prohibition_effects[0]), "card_identity:%d:%s", cid, tok);
+        while(tok) {
+            char note[RB_PROHIBITION_WIDTH];
+            snprintf(note, sizeof note, "card_identity:%d:%s", cid, tok);
+            rb_prohibition_effect_add(g, note);
             tok = strtok(NULL, ",、[]\"'");
         }
     }
@@ -1787,10 +1787,11 @@ void rb_effect_all_blade_timing(GameState *g, int actor, AbilityEffect *e, int h
             snprintf(n->timing, sizeof n->timing, "%s", timing);
             snprintf(n->treat_as, sizeof n->treat_as, "%s", treat_as);
         }
-        if(g->n_prohibition_effects < 64)
-            snprintf(g->prohibition_effects[g->n_prohibition_effects++],
-                     sizeof(g->prohibition_effects[0]), "all_blade_timing:%d:%s:%s",
-                     cid, timing, treat_as);
+        {
+            char note[RB_PROHIBITION_WIDTH];
+            snprintf(note, sizeof note, "all_blade_timing:%d:%s:%s", cid, timing, treat_as);
+            rb_prohibition_effect_add(g, note);
+        }
     }
     {
         const char *pp = s_player_prefix(g, g->activating_card >= 0 ? g->activating_card : host_cid);
