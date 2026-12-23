@@ -377,25 +377,24 @@ What changed since §4 was written:
   `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md` addenda 2-3. Profile knobs are
   exercised end-to-end by `engine_c_wip/tools/profile_smoke.sh` (temp-tree
   compact build; `harness_self`, `parity_char2`, `parity_small_clusters`
-  pass). Remaining: 16-bit card ids / zone entries (D), wider profile smoke
-  coverage, and further `RbMods` work (`RbMods` is 594 648 B = 69% of
-  GameState; five heart-colour tables alone are ~459 KB).
-- **RAM (C) continued.** `sizeof(GameState)` is now **86 408 B** host, down
-  from 1 111 192 B at the start of the audit (**-92.2%**). The latest steps are
+  pass). Remaining C work is tracked in the latest bullet below and in
+  `engine_c_wip/LOWRAM_PROFILE.md`.
+- **RAM (C) continued.** `sizeof(GameState)` is now **76 648 B** host, down
+  from 1 111 192 B at the start of the audit (**-93.1%**). The latest steps are
   `Ability` 120 -> 64 B, capacities sized from measured `[MEM_PEAK]`
   high-water marks (`RB_MEM_STATS=1` over the full gate + soak): temp effects
   32, invalidations 16, gained-ability slots 16 x 4, activated-card list 64,
   one member-contribution seat per snapshot (`RbLiveSnapshot` 688 -> 544), and
-  the shared zone bound `RB_MAX_ZONE` 512 -> 256 (largest measured bag: 55,
-  deck starts at 60; `RbBag` 1 028 -> 516), the sparse modifier tables at 64
+  the shared zone bound `RB_MAX_ZONE` 512 -> 128 (largest measured bag: 55,
+  deck starts at 60; `RbBag` 1 028 -> 260), the sparse modifier tables at 64
   slots (peak 6/12) and the modifier trace ring at 32 (peak 14), plus splitting
   the cold per-live detail out of the snapshot ring (member-contribution mirror
   to one per-seat buffer; need-heart entries to a first-occurrence union, since
-  the restore deduped them anyway). `RbLiveSnapshot` 544 -> 130 B. A further
-  `RB_MAX_ZONE` drop to 128 crashes `parity_reveal_extra`'s looked-at resume
-  path; that was traced to a layout-dependent use-after-free (stale
-  `resume_eff` alias), not a capacity limit, and is documented as rejected
-  until fixed.
+  the restore deduped them anyway). `RbLiveSnapshot` 544 -> 130 B. An earlier
+  `RB_MAX_ZONE=128` crash in `parity_reveal_extra` was a stack escape in
+  `look.c` (`sel_override` parked into `resume_eff`), fixed by making the
+  override persistent; the broader `resume_eff` ownership cleanup is separate
+  work.
   Two arrays measured FULL and are deliberately unchanged: `snapshots[64]`
   (Rust's is an unbounded `Vec`, so the C ring already drops history in long
   matches -- a parity risk that needs a storage redesign) and

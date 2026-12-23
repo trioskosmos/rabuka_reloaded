@@ -304,8 +304,16 @@ static int failures;
    2026-12-23 (RAM audit D/queue sel_cards, -2304 B): RB_ENTRY_SEL_CAP
    64 -> 16 on a measured n_sel_cards peak of 2 over the full gate + soak.
    trigger_appeared_cards (16) measured FULL and is unchanged. GameState
-   88712 -> 86408 B. */
-#define RB_GAMESTATE_BYTES_PINNED 86408u
+   88712 -> 86408 B.
+   2026-12-23 (RAM audit D/zone bound 128, -9760 B): fixed a STACK ESCAPE in
+   look.c -- sel_override was a stack local, and the or_card_types answer path
+   parked select_action (possibly &sel_override) into queue.resume_eff and
+   g_look_pending_select, which are read on a later resume after the frame is
+   gone. That, not capacity, was why RB_MAX_ZONE=128 crashed
+   parity_reveal_extra. With the override persistent,
+   RB_MAX_ZONE 256 -> 128 (>2x the largest measured bag). GameState
+   86408 -> 76648 B. */
+#define RB_GAMESTATE_BYTES_PINNED 76648u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

@@ -176,13 +176,14 @@ char *rb_strdup2(const char *s);
    pools). MEASURED 2026-12-23 over the full gate + soak corpus with the
    [MEM_PEAK_ZONE] hook: largest bag 55 (deck starts at 60, hand/discard 55),
    energy 30, energy deck 15, live/success 3, under-cards 2; resume-yell and
-   appearance-source 17. 256 is >4x the largest measured value. Was 512.
+   appearance-source 17. 128 is >2x the largest measured value. Was 512.
    Every array and its guard use this one constant, so they shrink together;
    a workload that needs more than this truncates at the guard rather than
-   overflowing. 128 was TRIED and REJECTED: a clean full sweep crashes
-   parity_reveal_extra in the looked_at resume path (invalid free), so
-   re-measure AND investigate that before lowering further. */
-#define RB_MAX_ZONE            256
+   overflowing. An earlier attempt at 128 crashed parity_reveal_extra, but that
+   was a STACK ESCAPE in look.c (sel_override parked into resume_eff), fixed
+   2026-12-23 -- not a capacity requirement. Re-measure before lowering
+   further. */
+#define RB_MAX_ZONE            128
 #define RB_MAX_HAND            40
 #define RB_MAX_DECK            60
 #define RB_MAX_HEART_COLORS    11
