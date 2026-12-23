@@ -78,7 +78,10 @@ trace rings, timings, file paths, locale-specific description variants.
 
 1. Card identity is `card_no`; unknown ids become `"#<id>"` so a mismatch is
    still visible rather than silently equal.
-2. Maps are emitted with sorted keys; lists keep engine order.
+2. Maps are emitted with sorted keys; lists keep engine order. Modifier-map
+   keys carry the instance id (`<card_no>#<card id>`, and
+   `<card_no>:heartNN#<card id>` for per-colour maps) because card copies share
+   a `card_no` and a JSON object cannot hold duplicate keys.
 3. Only documented non-default entries appear in maps (`set == 0 && add == 0`
    is omitted).
 4. Integers are decimal; booleans are `true`/`false`; no floats.
@@ -107,11 +110,11 @@ is a harness success (it found a difference), not a harness failure.
 
 ```
 # Rust (new bin engine/src/bin/parity_dump.rs)
-cargo run --bin parity_dump -- --seed 11 --deck1 "<name>" --deck2 "<name>" \
+cargo run --bin parity_dump -- --seed 11 --deck1 deck1.txt --deck2 deck2.txt \
     --script actions.txt --out rust.jsonl
 
-# C (new mode or bin in engine_c_wip)
-rb_engine.exe --parity-dump --seed 11 --deck1 "<name>" --deck2 "<name>" \
+# C (built by `make parity-dump` in engine_c_wip/)
+./rb_engine_parity_dump --seed 11 --deck1 deck1.txt --deck2 deck2.txt \
     --script actions.txt --out c.jsonl
 
 # driver
@@ -126,8 +129,10 @@ mechanic) must exit 0 against the pinned Rust build.
 
 1. **Done**: this contract + `tools/parity_harness.py` (normalizer, recursive
    differ, `--selftest`).
-2. C dump mode: initialize from the two decks, apply the script, emit the
-   whitelist per action.
+2. **Done (v1)**: C dump mode, `engine_c_wip/tools/parity_dump.c`
+   (`make parity-dump`). Takes `--deck1/--deck2 FILE` (both engines read the
+   same deck text), `--seed`, `--script`, `--out`. Supported actions: `play`,
+   `answer`, `skip`, `pass`, `end_turn`; `activate` is still an `error` record.
 3. Rust dump mode: the same script through the engine's action API, emit the
    same whitelist.
 4. Seed the script corpus from the existing parity suite fixtures, then gate CI.

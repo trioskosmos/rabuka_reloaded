@@ -660,6 +660,11 @@ $(TARGET)_generated: $(OBJ_LIB) $(GENERATED)
 $(TARGET)_replay: $(OBJ_LIB) tests/replay.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) tests/replay.c
 
+# Rust/C parity dump (docs/PARITY_HARNESS_DESIGN.md). Emits normalized JSONL.
+parity-dump: $(TARGET)_parity_dump
+$(TARGET)_parity_dump: $(OBJ_LIB) tools/parity_dump.c
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) tools/parity_dump.c
+
 $(TARGET)_p1_helpers: $(OBJ_LIB) $(P1_HELPERS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(P1_HELPERS)
 
