@@ -285,7 +285,9 @@ static inline RbModifierEntry rb_modmap_val(const RbModMap *m, int key) {
 /* Measured peak n_trace over the full gate + soak corpus (2026-12-23):
    14 entries. 32 keeps >2x headroom; the ring drops the oldest entry when
    full, matching Rust's compact_state behaviour. Was 64. */
+#ifndef RB_MODS_TRACE_CAP
 #define RB_MODS_TRACE_CAP 32
+#endif
 /* 128 on the host: parity_fw_effects FW-F3 asserts the trace label is
    effect.text EXACTLY, so a shorter cap truncates a real label and fails by
    design (96 was tried and rejected). A console profile may override it if it

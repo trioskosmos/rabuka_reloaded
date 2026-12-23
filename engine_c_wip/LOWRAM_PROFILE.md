@@ -19,6 +19,11 @@ byte-for-byte what the parity corpus is certified against.
 > compact_state rule-log bound (60 x 128 instead of 500 x 256), and
 > `-DRB_FREED_EFFECT_RING=0` (or a small value like 256) compiles the
 > diagnostic ring out entirely; explicit `-DRB_GSC_RULE_LOG_*` still wins.
+> The modifier trace ring is tunable too: `-DRB_MODS_TRACE_CAP=N` (entry count;
+> measured peak 14, host 32) and `-DRB_MODS_TRACE_TEXT=N` (label width; host
+> 128 because a parity test asserts the exact label -- a console profile that
+> accepts truncated diagnostic labels may lower it). Together they are ~4 KB
+> of `RbMods` at the host values.
 > The host build keeps the defaults, so the parity corpus is unaffected.
 > The numbers in §2 below are the original 2026-12-22 baseline and are kept for
 > the before/after record; see the audit + addenda for the current values.
