@@ -289,8 +289,16 @@ In suggested order. Sweep 4's final census will re-rank these.
     (describe_golden info line; effects are 1143/1143).
 12. **Standing conversion** for transform_heart_colors (Q353): port
     `heart_recolour_conversions` ledger + constant-pass application.
+    BLOCKED-ORDER (2026-12-24): the constant pass in C has no
+    `constant_heart_bonuses` map at all (the Rust ledger snapshots it), so
+    that map comes first; the effect-side one-shot move already exists in
+    state.c.
 13. **Orange-grant read sites beyond distinct-colour counting**: plain
-    per-card blade count (card_count.rs:139-169 shape) in C.
+    per-card blade count (card_count.rs:139-169 shape) in C. FIXED
+    (2026-12-24, a9673d96): `count_revealed_blade_holders` counts holders of
+    the named blade heart (orange via the owner grant flag) with the prompt's
+    own filters; Z5 on PL!-bp8-022-L now proves 4 holders + 1 other among 5
+    reveals does not score.
 14. **Main binary**: FIXED (2026-12-24) -- `rb_engine` auto-match now drives
     the decision layer (`rb_match_start` + `rb_match_run_ai`) instead of the
     `rb_turn` loop, so members deploy, live successes happen and matches reach
@@ -1364,3 +1372,27 @@ parity_card_score (flake).
   132), score per-unit colours are raw (predicates.rs:944-985),
   `selected_heart_color` is raw at every writer, need-heart/mods writers
   narrow with `index()`. Orange no longer folds into the colourless bucket.
+
+## 2026-12-24: parity `activate` action + two engine fixes
+
+- Parity dumps: `activate <card_no> [<ability_index>]` in BOTH dump tools
+  (C picks from `rb_setup_ability_candidates`, Rust from the UseAbility rows
+  of `generate_possible_actions`). New `09_activate` script +
+  `activate_mirror` deck; the dumps diff **8/8 records identical**
+  (eb494446).
+- Found by it: a cost answer continued as the STALE prompt seat, so the draw
+  after a 起動 cost went to the opponent while the activator discarded its
+  cost card (0cae57b8). Fixed at the cost prompt (pin `queue.actor` to the
+  master when no entry exists) and in the answer wrapper (republish
+  `activating_card` from `resume_host` when there is no entry to read it
+  from).
+- Revealed blade-heart counts counted CARDS, not holders (a9673d96):
+  `count_revealed_blade_holders` mirrors card_count.rs:139-169 including the
+  orange grant; Z5 on PL!-bp8-022-L extended and proven red without the arm.
+- Re-verified as already fixed by dc4886a8 (NOT re-done): soak seed
+  3816270608 (the pinned regression passes), parity_card_score (60
+  standalone runs, 0 failures) and the b_all/all dialect.
+  parity_realcard_walkthrough (D2/U3) and parity_sequential (H1) are green.
+- Still open: Q353 (blocked on the missing `constant_heart_bonuses` map),
+  Jaguar GPU text presentation, the resolver-owned continuation context
+  (no failing repro left to drive it), Genesis 64KB representation.
