@@ -227,6 +227,7 @@ static void seed_recorded_surplus(TestGame *g, int scalar,
 {
     g->state.live_surplus_ready_this_turn = 1;
     g->state.self_live_surplus_count = scalar;
+    if (!rb_gsc_snapshot_reserve(&g->state, 1)) return;
     g->state.n_snapshots = 1;
     g->state.snapshots[0].player = 0;
     g->state.snapshots[0].surplus_hearts = scalar;

@@ -481,8 +481,9 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
     int total_pool=0; for(int k=0;k<8;k++) total_pool+=total_hearts[k];
     for(int i=0;i<n;i++) for(int k=0;k<8;k++) total_required_all+=needs[i*8+k];
 
-    /* snapshot detail consumed by rb_populate_live_verdicts / rb_compute_surplus_and_flags */
-    RbLiveSnapshot *sn = (g->n_snapshots < RB_MAX_SNAPSHOTS)
+    /* snapshot detail consumed by rb_populate_live_verdicts / rb_compute_surplus_and_flags.
+       Reserve BEFORE taking the pointer: the history is heap-grown. */
+    RbLiveSnapshot *sn = rb_gsc_snapshot_reserve(g, g->n_snapshots + 1)
         ? (RbLiveSnapshot*)&g->snapshots[g->n_snapshots] : NULL;
 
     for(int li=0; li<P->live.n; li++){
@@ -741,7 +742,7 @@ int rb_perform_live(GameState *g, int pl){
                C returned without pushing one
                (parity_abilitymod_conditional B4: "owner=0 must have a
                performance snapshot"). Mirror the push here. */
-            if (g->n_snapshots < RB_MAX_SNAPSHOTS) {
+            if (rb_gsc_snapshot_reserve(g, g->n_snapshots + 1)) {
                 RbLiveSnapshot *s = &g->snapshots[g->n_snapshots++];
                 memset(s, 0, sizeof *s);
                 s->player = pl;
@@ -848,14 +849,14 @@ int rb_perform_live(GameState *g, int pl){
 
     int passed=0, live_score=0, surplus=-1;
     int live_passed[RB_MAX_LIVE_CARDS]={0};
-    if (g->n_snapshots < RB_MAX_SNAPSHOTS)
+    if (rb_gsc_snapshot_reserve(g, g->n_snapshots + 1))
         memset(&g->snapshots[g->n_snapshots], 0, sizeof(g->snapshots[g->n_snapshots]));
     allocate_and_verdict(g, pl, total_hearts, note_icons,
                          &passed, &live_score, &surplus, live_passed, NULL);
     g->live_success[pl] = passed; /* record this turn's live result for opponent_live_success */
     /* push snapshot for parity diff (trace_game oracle) — surplus feeds
        NoExcessHeart condition (engine/src/turn/live.rs compute_surplus_and_flags) */
-    if(g->n_snapshots < RB_MAX_SNAPSHOTS){
+    if(rb_gsc_snapshot_reserve(g, g->n_snapshots + 1)){
         RbLiveSnapshot *s=&g->snapshots[g->n_snapshots++];
         s->player=pl; s->turn=g->turn; s->n_lives=P->live.n;
         for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++) s->lives[i]=P->live.cards[i];

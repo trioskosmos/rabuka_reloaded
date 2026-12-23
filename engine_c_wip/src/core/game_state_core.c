@@ -978,12 +978,35 @@ void rb_gsc_push_choice_resolved(const GameState *g, const RbChoice *ch,
     gsc_rule_log_push(g, line);
 }
 
+/* ── snapshot history storage ───────────────────────────────────────────────
+   Rust's performance_snapshots is a Vec that grows on demand; this is the
+   same policy in C so history is never dropped (the old fixed ring measured
+   FULL). Capacity doubles from RB_SNAPSHOT_INIT_CAP. RB_SNAPSHOT_CAP_MAX > 0
+   bounds it for a low-RAM profile, where an overflow drops the push exactly
+   like the old ring. The allocation is process-lifetime unless rb_game_init
+   runs again (it frees it). */
+int rb_gsc_snapshot_reserve(GameState *g, int need) {
+    if (!g || need < 0) return 0;
+    if (need <= g->cap_snapshots) return 1;
+    int cap = g->cap_snapshots > 0 ? g->cap_snapshots : RB_SNAPSHOT_INIT_CAP;
+    while (cap < need) cap *= 2;
+#if RB_SNAPSHOT_CAP_MAX > 0
+    if (cap > RB_SNAPSHOT_CAP_MAX) cap = RB_SNAPSHOT_CAP_MAX;
+#endif
+    if (need > cap) return 0;
+    RbLiveSnapshot *grown = realloc(g->snapshots, (size_t)cap * sizeof *grown);
+    if (!grown) return 0;
+    g->snapshots = grown;
+    g->cap_snapshots = cap;
+    return 1;
+}
+
 /* ── push_performance_snapshot ──────────────────────────────────────────────
-   Rust: mod.rs:1615-1617 — unconditional push (no logging gate). The C ring is
-   RB_MAX_SNAPSHOTS; Rust's Vec is unbounded, so a full ring drops the push. */
+   Rust: mod.rs:1615-1617 — unconditional push (no logging gate). */
 void rb_gsc_push_performance_snapshot(GameState *g, const RbLiveSnapshot *snap) {
     if (!g || !snap) return;
-    if (g->n_snapshots < RB_MAX_SNAPSHOTS) g->snapshots[g->n_snapshots++] = *snap;
+    if (!rb_gsc_snapshot_reserve(g, g->n_snapshots + 1)) return;
+    g->snapshots[g->n_snapshots++] = *snap;
 }
 
 /* ── record_ability_application ─────────────────────────────────────────────

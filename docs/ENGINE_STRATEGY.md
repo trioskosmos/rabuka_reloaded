@@ -379,8 +379,8 @@ What changed since §4 was written:
   compact build; `harness_self`, `parity_char2`, `parity_small_clusters`
   pass). Remaining C work is tracked in the latest bullet below and in
   `engine_c_wip/LOWRAM_PROFILE.md`.
-- **RAM (C) continued.** `sizeof(GameState)` is now **72 424 B** host, down
-  from 1 111 192 B at the start of the audit (**-93.5%**). The latest steps are
+- **RAM (C) continued.** `sizeof(GameState)` is now **64 120 B** host, down
+  from 1 111 192 B at the start of the audit (**-94.2%**). The latest steps are
   `Ability` 120 -> 64 B, capacities sized from measured `[MEM_PEAK]`
   high-water marks (`RB_MEM_STATS=1` over the full gate + soak): temp effects
   32, invalidations 16, gained-ability slots 16 x 4, activated-card list 64,
@@ -395,11 +395,10 @@ What changed since §4 was written:
   `look.c` (`sel_override` parked into `resume_eff`), fixed by making the
   override persistent; the broader `resume_eff` ownership cleanup is separate
   work.
-  Two arrays measured FULL and are deliberately unchanged: `snapshots[64]`
-  (Rust's is an unbounded `Vec`, so the C ring already drops history in long
-  matches -- a parity risk that needs a storage redesign) and
-  `prohibition[64]`. See `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md`
-  addendum 4.
+  `snapshots` is no longer a fixed ring: it is a heap-grown vector like
+  Rust's `Vec` (start 16, doubling; `RB_SNAPSHOT_CAP_MAX` bounds it in a
+  profile), so history is not dropped. `prohibition[64]` measured FULL and
+  stays. See `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md` addendum 4.
 - **Still open from §5, split by engine:**
   - **Rust:** 5.1 (schema/IR as the source of truth), 5.2 (standing
     differential harness), 5.3 (split the monocrate into a workspace), 5.4

@@ -321,8 +321,13 @@ static int failures;
    2026-12-23 (RAM audit D/queue use tracking, -2176 B): RB_USE_TRACK
    256 -> 32 (measured n_uses peak 9) and pending_deferred_costs 64 -> 16
    (peak 1, via RB_MAX_DEFERRED_COSTS with its guard). RbAbilityQueue
-   13408 -> 11232 B; GameState 74600 -> 72424 B. */
-#define RB_GAMESTATE_BYTES_PINNED 72424u
+   13408 -> 11232 B; GameState 74600 -> 72424 B.
+   2026-12-23 (RAM audit D/snapshot history as a vector, -8304 B):
+   snapshots[64] became a heap-grown RbLiveSnapshot* (RB_SNAPSHOT_INIT_CAP 16,
+   doubling; RB_SNAPSHOT_CAP_MAX 0 = unbounded like Rust's Vec, a profile can
+   cap it). The ring was measured FULL, so history was being dropped; it no
+   longer is. GameState 72424 -> 64120 B. */
+#define RB_GAMESTATE_BYTES_PINNED 64120u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

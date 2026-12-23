@@ -766,6 +766,7 @@ static void test_deferred_reyell(void)
     g.revealed_cards[0] = 101;
     g.revealed_cards[1] = 102;
     g.n_revealed = 2;
+    if (!rb_gsc_snapshot_reserve(&g, 1)) { CHECK(0, "snapshot history reserve"); return; }
     g.snapshots[0].turn = 3;
     g.snapshots[0].player = 0;
     g.snapshots[0].n_lives = 1;

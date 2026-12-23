@@ -1937,7 +1937,17 @@ typedef struct {
 #define RB_MAX_ACTIVATED_THIS_TURN 64
 #endif
 
-#define RB_MAX_SNAPSHOTS 64
+/* Performance-snapshot history. Rust keeps an unbounded Vec
+   (GameState.performance_snapshots). The C used to keep a fixed 64-entry ring
+   that silently DROPPED history when full -- measured FULL over the corpus.
+   It is now a heap-grown vector: capacity starts at RB_SNAPSHOT_INIT_CAP and
+   doubles on demand, so `g->snapshots[i]` stays the same syntax for readers.
+   A console profile can set RB_SNAPSHOT_CAP_MAX to bound it (pushes beyond the
+   cap are dropped, as before); 0 means unbounded like Rust. */
+#define RB_SNAPSHOT_INIT_CAP 16
+#ifndef RB_SNAPSHOT_CAP_MAX
+#define RB_SNAPSHOT_CAP_MAX 0
+#endif
 /* Rust keeps the moved batch in a Vec with no small cap; the 20-card
    threshold conditions (card_count_condition over preceding_moved, e.g.
    PL!HS-pb1-012) can never be satisfied at 8. Raised after measuring
@@ -2135,8 +2145,11 @@ typedef struct GameState {
      * which cannot express "this turn, in order". */
     RbBatchMovement turn_area_movements[RB_MAX_RECENTLY_MOVED];
     int n_turn_area_movements;
-    RbLiveSnapshot snapshots[RB_MAX_SNAPSHOTS];
+    /* Heap-grown history (see RB_SNAPSHOT_INIT_CAP). Reserve before writing;
+       readers index it exactly as the old inline array. */
+    RbLiveSnapshot *snapshots;
     int      n_snapshots;
+    int      cap_snapshots;
     /* First-occurrence (card_id, colour) union of the need-heart entries captured
        at every live window; the restore replays this instead of each snapshot.
        See RbPerfNeedHeartUnion. */
@@ -4656,6 +4669,10 @@ void rb_gsc_push_choice_resolved(const GameState *g, const RbChoice *ch,
                                  const char *chosen, int skipped);
 
 /* ---- snapshots / traces (game_state_core.c:778-848) ---- */
+/* Ensure snapshots[] can hold `need` entries (grows by doubling from
+   RB_SNAPSHOT_INIT_CAP, bounded by RB_SNAPSHOT_CAP_MAX when non-zero).
+   Returns 1 on success, 0 when the cap/allocation refuses. */
+int  rb_gsc_snapshot_reserve(GameState *g, int need);
 void rb_gsc_push_performance_snapshot(GameState *g, const RbLiveSnapshot *snap);
 void rb_gsc_record_ability_application(GameState *g, int source_card_id,
                                         const char *ability_text,

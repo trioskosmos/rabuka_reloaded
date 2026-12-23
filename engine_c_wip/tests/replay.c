@@ -243,6 +243,7 @@ static void scenario_no_excess(void){
     Condition cond={0}; cond.variant=16;
     CHECK(rb_eval_condition(&g,0,&cond)==0,"no_excess false with no snapshots");
     /* push an exact snapshot (surplus 0) → true */
+    if (!rb_gsc_snapshot_reserve(&g, 1)) { CHECK(0, "snapshot history reserve"); return; }
     g.snapshots[0].player=0; g.snapshots[0].success=1; g.snapshots[0].surplus_hearts=0; g.n_snapshots=1;
     CHECK(rb_eval_condition(&g,0,&cond)==1,"no_excess true when surplus==0");
     g.snapshots[0].surplus_hearts=3;
