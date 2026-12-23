@@ -61,6 +61,40 @@ def grab_array(text, name):
     return [int(x) for x in nums]
 
 
+# ── The card-number pair index (src/core/card.c). These MUST match the C
+# exactly: card_no_hash() and the pair_source_fingerprint() fold in
+# src/core/card.c use this offset basis (NON-standard: the classic FNV-1a 64
+# basis is 14695981039346656037) and this prime.
+FNV64_OFFSET = 1469598103934665603
+FNV64_PRIME = 1099511628211
+MASK64 = (1 << 64) - 1
+
+
+def card_no_hash(s: bytes) -> int:
+    h = FNV64_OFFSET
+    for b in s:
+        h = ((h ^ b) * FNV64_PRIME) & MASK64
+    return h if h else 1
+
+
+def pair_source_fingerprint(pairs, table, str_off) -> int:
+    """FNV fold over (card_no hash, ability idx) of every pair, in pair order.
+
+    The C recomputes this from the string table actually loaded; equality
+    proves the ROM index below is exactly what a rebuild would produce."""
+    f = FNV64_OFFSET
+    for k in range(len(pairs) // 2):
+        start, end = str_off[pairs[2 * k]], str_off[pairs[2 * k] + 1]
+        h = card_no_hash(table[start:end].split(b"\0", 1)[0])
+        for _ in range(8):
+            f = ((f ^ (h & 0xFF)) * FNV64_PRIME) & MASK64
+            h >>= 8
+        ab = pairs[2 * k + 1]
+        f = ((f ^ (ab & 0xFF)) * FNV64_PRIME) & MASK64
+        f = ((f ^ ((ab >> 8) & 0xFF)) * FNV64_PRIME) & MASK64
+    return f
+
+
 text = SRC.read_text(encoding="utf-8", errors="replace")
 
 m = re.search(r"NUM_ABILITIES:\s*\w+\s*=\s*(\d+)", text)
@@ -139,6 +173,41 @@ lines.append(f"#define RBKA_NUM_CARD_ABILITY_PAIRS {len(pairs)//2}")
 lines.append(f"const uint16_t RBKA_CARD_ABILITY_PAIRS[{len(pairs)}] = {{")
 for i in range(0, len(pairs), 16):
     lines.append("  " + ",".join(str(x) for x in pairs[i:i+16]) + ",")
+lines.append("};")
+lines.append("")
+
+# ── Pre-sorted card-number pair index ────────────────────────────────────────
+# src/core/card.c used to build this into a 39 360 B .bss table at first use
+# (hash every pair's card_no, qsort). The input is all compile-time data, so
+# the generator emits the same table as const -- it lands in .rodata/ROM. The
+# runtime keeps a heap fallback for a non-canonical loaded string table,
+# selected by RBKA_PAIR_INDEX_FINGERPRINT.
+entries = []
+for k in range(len(pairs) // 2):
+    start, end = str_off[pairs[2 * k]], str_off[pairs[2 * k] + 1]
+    s = table[start:end].split(b"\0", 1)[0]
+    entries.append((card_no_hash(s), pairs[2 * k + 1], k))
+entries.sort(key=lambda e: (e[0], e[2]))
+lines.append(f"#define RBKA_PAIR_INDEX_ENTRIES {len(entries)}")
+lines.append("")
+lines.append("/* FNV fold of every pair's (card_no hash, ability idx) in ORIGINAL pair")
+lines.append("   order. src/core/card.c recomputes it from the string table actually")
+lines.append("   loaded: on equality the const index below is exactly a rebuild. */")
+lines.append(f"const uint64_t RBKA_PAIR_INDEX_FINGERPRINT = {pair_source_fingerprint(pairs, table, str_off)}ULL;")
+lines.append("")
+lines.append("/* Sorted by (card_no FNV-1a, original pair position): one card number's")
+lines.append("   entries are one contiguous run in the old build order. */")
+lines.append(f"const uint64_t RBKA_PAIR_INDEX_HASH[{len(entries)}] = {{")
+for i in range(0, len(entries), 5):
+    lines.append("  " + ",".join(f"{e[0]}ULL" for e in entries[i:i+5]) + ",")
+lines.append("};")
+lines.append(f"const uint16_t RBKA_PAIR_INDEX_ABILITY[{len(entries)}] = {{")
+for i in range(0, len(entries), 16):
+    lines.append("  " + ",".join(str(e[1]) for e in entries[i:i+16]) + ",")
+lines.append("};")
+lines.append(f"const uint16_t RBKA_PAIR_INDEX_PAIR[{len(entries)}] = {{")
+for i in range(0, len(entries), 16):
+    lines.append("  " + ",".join(str(e[2]) for e in entries[i:i+16]) + ",")
 lines.append("};")
 lines.append("")
 

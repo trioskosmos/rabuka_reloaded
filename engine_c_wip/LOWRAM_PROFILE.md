@@ -14,13 +14,15 @@ byte-for-byte what the parity corpus is certified against.
 > `trigger_appeared_cards` 16/16; bags reach 55-60 against `RB_MAX_ZONE` 128.
 >
 > **The binding RAM is no longer `GameState`.** The host engine image's own
-> `.bss` is now **455 296 B** (measured 2026-12-24; was 487 600 at the audit) --
-> still nine times `GameState` -- and the decode-audit probe tables are
-> 245 760 B of it on the host, compiling to 0 in the `tight` profile. Latest
-> shrink: the decode-fallback counters became a bitset (16 384 -> 512 B) and
-> `g_card_alias_plus_one` / `s_score_current` became int16
-> (16 384 -> 8 192 B each): **-32 256 B**, gate re-run 232/232 green. The next
-> RAM work is therefore:
+> `.bss` is now **415 936 B** (measured 2026-12-24; was 487 600 at the audit) --
+> eight times `GameState` -- and the decode-audit probe tables are 245 760 B of
+> it on the host, compiling to 0 in the `tight` profile. Shrunk this session:
+> the decode-fallback counters became a bitset (16 384 -> 512 B),
+> `g_card_alias_plus_one` / `s_score_current` became int16 (16 384 -> 8 192 B
+> each), and `g_pair_index` moved to ROM as a generated const table
+> (39 360 -> 0 B, with an on-demand heap rebuild for a non-canonical string
+> table): **-71 616 B** total, gate re-run 232/232 green after each step. The
+> next RAM work is therefore:
 > measure heap peak + a 32-bit image, then profile-gate the static tables, and
 > only then GameState layout. The order and the reasons are in
 > `docs/ENGINE_STRATEGY.md` §8.3; this file keeps the knobs and the history.

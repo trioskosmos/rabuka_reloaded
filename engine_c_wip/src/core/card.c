@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdio.h>
 
 /* ── Record layout (mirrors engine/src/core/card_binary.rs
    decode_card_from_record): u16 card_no/name/series/group/unit/img/product/
@@ -214,7 +215,19 @@ typedef struct {
     uint16_t pair;   /* original pair position: the order-preserving tie-break */
 } RbPairIndexEntry;
 
-static RbPairIndexEntry g_pair_index[RBKA_NUM_CARD_ABILITY_PAIRS];
+/* The index is COMPILE-TIME DATA (the pair table and the string table it
+   hashes are both generated), so tools/gen_from_rs.py emits it pre-sorted and
+   src/core/generated/gen_data.c carries it as const -> ROM. That removes the
+   39 360 B .bss table (RAM_AUDIT addendum 5). A loaded string table that is
+   NOT the generated one (the unload/reload case the old rebuild guarded) still
+   gets the old behaviour: rebuild into a heap copy, allocated only then. */
+extern const uint64_t RBKA_PAIR_INDEX_FINGERPRINT;
+extern const uint64_t RBKA_PAIR_INDEX_HASH[];
+extern const uint16_t RBKA_PAIR_INDEX_ABILITY[];
+extern const uint16_t RBKA_PAIR_INDEX_PAIR[];
+
+static RbPairIndexEntry *g_pair_index_heap;  /* fallback only; NULL on ROM   */
+static int g_pair_use_rom = 1;
 static uint32_t g_pair_cards_n;            /* rb_num_cards() the index is for */
 static const unsigned char *g_pair_rec0;   /* rb_card_record(0) it is for     */
 static int g_pair_ready;
@@ -237,16 +250,67 @@ static int pair_order_cmp(const void *a, const void *b) {
     return x->pair < y->pair ? -1 : (x->pair > y->pair);
 }
 
-static void pair_index_build(void) {
+/* FNV fold of every pair's (card_no hash, ability index), in ORIGINAL pair
+   order. tools/gen_from_rs.py computes the same value; equality proves the
+   generated ROM index is exactly what a rebuild from the loaded strings would
+   produce. */
+static uint64_t pair_source_fingerprint(void) {
+    uint64_t f = 1469598103934665603ULL;
     for (uint32_t k = 0; k < (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS; k++) {
-        g_pair_index[k].hash = card_no_hash(get_string(RBKA_CARD_ABILITY_PAIRS[2u * k]));
-        g_pair_index[k].ability = RBKA_CARD_ABILITY_PAIRS[2u * k + 1u];
-        g_pair_index[k].pair = (uint16_t)k;
+        uint64_t h = card_no_hash(get_string(RBKA_CARD_ABILITY_PAIRS[2u * k]));
+        for (int b = 0; b < 8; b++) {
+            f ^= (unsigned char)(h & 0xFFu); f *= 1099511628211ULL; h >>= 8;
+        }
+        uint16_t ab = RBKA_CARD_ABILITY_PAIRS[2u * k + 1u];
+        f ^= (unsigned char)(ab & 0xFFu); f *= 1099511628211ULL;
+        f ^= (unsigned char)(ab >> 8);    f *= 1099511628211ULL;
     }
-    qsort(g_pair_index, RBKA_NUM_CARD_ABILITY_PAIRS, sizeof g_pair_index[0], pair_order_cmp);
+    return f;
+}
+
+/* Make the index current for the loaded data. Returns 1 when usable. */
+static int pair_index_ensure(void) {
+    if (g_pair_ready && g_pair_cards_n == rb_num_cards() && g_pair_rec0 == rb_card_record(0))
+        return 1;
     g_pair_cards_n = rb_num_cards();
     g_pair_rec0 = rb_card_record(0);
+    uint64_t got = pair_source_fingerprint();
+    /* RB_PAIR_FORCE_HEAP exercises the fallback path; read once per reload. */
+    if (!getenv("RB_PAIR_FORCE_HEAP") && got == RBKA_PAIR_INDEX_FINGERPRINT) {
+        if (getenv("RB_PAIR_DEBUG"))
+            fprintf(stderr, "[PAIR_INDEX] using ROM index (%u entries) fingerprint=%llx\n",
+                    (unsigned)RBKA_NUM_CARD_ABILITY_PAIRS, (unsigned long long)got);
+        g_pair_use_rom = 1;
+        g_pair_ready = 1;
+        return 1;
+    }
+    if (!g_pair_index_heap)
+        g_pair_index_heap = (RbPairIndexEntry *)malloc(
+            sizeof(RbPairIndexEntry) * (size_t)RBKA_NUM_CARD_ABILITY_PAIRS);
+    if (!g_pair_index_heap) { g_pair_ready = 0; return 0; }
+    for (uint32_t k = 0; k < (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS; k++) {
+        g_pair_index_heap[k].hash = card_no_hash(get_string(RBKA_CARD_ABILITY_PAIRS[2u * k]));
+        g_pair_index_heap[k].ability = RBKA_CARD_ABILITY_PAIRS[2u * k + 1u];
+        g_pair_index_heap[k].pair = (uint16_t)k;
+    }
+    qsort(g_pair_index_heap, RBKA_NUM_CARD_ABILITY_PAIRS, sizeof g_pair_index_heap[0],
+          pair_order_cmp);
+    fprintf(stderr, "[PAIR_INDEX] non-canonical string table (fingerprint=%llx want=%llx)"
+                    " -- rebuilt %u entries on the heap\n",
+            (unsigned long long)got, (unsigned long long)RBKA_PAIR_INDEX_FINGERPRINT,
+            (unsigned)RBKA_NUM_CARD_ABILITY_PAIRS);
+    g_pair_use_rom = 0;
     g_pair_ready = 1;
+    return 1;
+}
+
+/* The index is three parallel arrays in ROM and one struct array in the heap
+   fallback; these accessors are the single read path for both. */
+static uint64_t pair_hash_at(uint32_t i) {
+    return g_pair_use_rom ? RBKA_PAIR_INDEX_HASH[i] : g_pair_index_heap[i].hash;
+}
+static uint16_t pair_ability_at(uint32_t i) {
+    return g_pair_use_rom ? RBKA_PAIR_INDEX_ABILITY[i] : g_pair_index_heap[i].ability;
 }
 
 /* Half-open [first, last) run of entries belonging to card_idx, or 0 when the
@@ -254,18 +318,17 @@ static void pair_index_build(void) {
 static int card_pair_run(uint32_t card_idx, uint32_t *first, uint32_t *last) {
     const unsigned char *r = rb_card_record(card_idx);
     if (!r) return 0;
-    if (!g_pair_ready || g_pair_cards_n != rb_num_cards() || g_pair_rec0 != rb_card_record(0))
-        pair_index_build();
+    if (!pair_index_ensure()) return 0;
     uint64_t h = card_no_hash(rb_card_string(le16p(r + 0)));
     uint32_t lo = 0, hi = (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS;
     while (lo < hi) {                    /* first entry whose hash is >= h */
         uint32_t mid = lo + (hi - lo) / 2u;
-        if (g_pair_index[mid].hash < h) lo = mid + 1u; else hi = mid;
+        if (pair_hash_at(mid) < h) lo = mid + 1u; else hi = mid;
     }
     uint32_t start = lo;
-    if (start >= (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS || g_pair_index[start].hash != h) return 0;
+    if (start >= (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS || pair_hash_at(start) != h) return 0;
     uint32_t end = start;
-    while (end < (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS && g_pair_index[end].hash == h) end++;
+    while (end < (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS && pair_hash_at(end) == h) end++;
     if (first) *first = start;
     if (last) *last = end;
     return 1;
@@ -282,7 +345,7 @@ int rb_card_get_ability_idx(uint32_t card_idx, int n, uint32_t *out_ability_idx)
     uint32_t first, last;
     if (!card_pair_run(card_idx, &first, &last)) return 0;
     if ((uint32_t)n >= last - first) return 0;
-    if (out_ability_idx) *out_ability_idx = g_pair_index[first + (uint32_t)n].ability;
+    if (out_ability_idx) *out_ability_idx = pair_ability_at(first + (uint32_t)n);
     return 1;
 }
 int rb_decode_card_ability(uint32_t card_idx, int n, Ability *out) {
