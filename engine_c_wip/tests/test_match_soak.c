@@ -538,6 +538,13 @@ static int soak_play_match(GameState *g, unsigned seed, int d0, int d1,
             return 0;
         }
         steps++;
+#ifdef RB_HEAP_METER
+        /* Is the heap growing WITHIN a match (per-action leak) or only between
+           matches (retained per-match state, no GameState destructor)? */
+        if (steps % 50 == 0)
+            fprintf(stderr, "[HEAP_STEP] step=%d live=%zu peak=%zu\n",
+                    steps, rb_heap_live_bytes(), rb_heap_peak_bytes());
+#endif
         /* Optional (RB_SOAK_TRACK) card-history probe: keep the last few zone
          * memberships of every starting card id and dump the history of any id
          * that leaves every counted area. A card may legitimately sit in a
@@ -687,6 +694,14 @@ static int soak_run_case(TestGame *tg, unsigned seed, const SoakCase *c,
     printf("ok: soak seed=%u decks=%d/%d first=%d steps=%d turn=%d winner=%d phase=%s\n",
            seed, c->d0, c->d1, c->first, st.steps, st.turn, st.winner,
            rb_phase_name(st.phase));
+#ifdef RB_HEAP_METER
+    /* Growth attribution (RB_HEAP_METER only): heap live/peak next to the
+       once-only ability cache's populated slot count. Linear heap growth with
+       a SATURATED cache would be a leak; growing together is the cache. */
+    fprintf(stderr, "[HEAP_MATCH] seed=%u decks=%d/%d first=%d live=%zu peak=%zu cache_slots=%d\n",
+            seed, c->d0, c->d1, c->first, rb_heap_live_bytes(), rb_heap_peak_bytes(),
+            rb_ability_ref_cache_size());
+#endif
     fflush(stdout);
     return 1;
 }
