@@ -2250,9 +2250,15 @@ typedef struct GameState {
     int      player_cannot_activate[2];      /* restriction: that player may not activate abilities */
     int      cannot_active_cards[RB_MAX_ZONE]; /* restriction: per-card cannot-activate (delayed/next-turn) */
     int      n_cannot_active_cards;
-    char     prohibition[64][96];            /* restriction: "type:destination" prohibition notes */
+    /* 64, not 96: measured longest live prohibition string over the full gate +
+       soak corpus is 34 chars (2026-12-23 [MEM_PEAK]); the longest string any
+       test constructs is 61 ("all_blade_timing:<id>:check_required_hearts:
+       any_heart_color"), so 64 is the smallest width that keeps it whole. The
+       entry COUNT stays 64 -- measured full. 48 was tried and truncated that
+       test string. */
+    char     prohibition[64][64];            /* restriction: "type:destination" prohibition notes */
     int      n_prohibition;
-    char     prohibition_effects[64][96];    /* dynamic prohibition effects (e.g. cannot_place) */
+    char     prohibition_effects[64][64];    /* dynamic prohibition effects (e.g. cannot_place) */
     int      n_prohibition_effects;
     RbReplacementEffect replacement_effects[32]; /* mirrors Rust replacement_effects */
     int      n_replacement_effects;

@@ -292,8 +292,13 @@ static int failures;
    state_change_from/to were int8_t[4096] each holding only 0/1; each is now
    1 bit per card (512 B) behind rb_state_change_get_from/to and
    rb_state_change_set, the only access path (tests updated). GameState
-   103496 -> 96328 B. */
-#define RB_GAMESTATE_BYTES_PINNED 96328u
+   103496 -> 96328 B.
+   2026-12-23 (RAM audit D/prohibition width, -4096 B): prohibition and
+   prohibition_effects entries are 64 chars instead of 96 -- the longest live
+   string measured over the full corpus is 34, and the longest any test
+   constructs is 61. The 64-entry COUNT is unchanged (measured full). 48 was
+   tried and truncated the 61-char test string. GameState 96328 -> 92232 B. */
+#define RB_GAMESTATE_BYTES_PINNED 92232u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file
