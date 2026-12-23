@@ -1269,7 +1269,10 @@ typedef struct {
 #define RB_ENTRY_PENDING_CAP 8
 /* Capacity of RbQueueEntry.sel_cards (the per-entry Selection.cards). Matches
    RB_MAX_RECENTLY_MOVED's value; defined here because the entry precedes it. */
-#define RB_ENTRY_SEL_CAP 64
+/* Measured peak n_sel_cards over the full gate + soak corpus (2026-12-23
+   [MEM_PEAK_QUEUE]): 2. 16 keeps 8x headroom; the load/store sites already
+   clamp to this. Rust's Selection.cards is a Vec. Was 64. */
+#define RB_ENTRY_SEL_CAP 16
 typedef struct {
     int card_id;
     int ability_idx;

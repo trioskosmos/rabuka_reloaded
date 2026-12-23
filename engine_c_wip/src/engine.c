@@ -60,6 +60,9 @@ typedef struct {
     int batch_triggered_keys, gained_slots, gained_per, activated, need_heart_map;
     int mod_trace, nhm_union;
     int prohibition_len, prohibition_effects_len;
+    /* Queue storage: largest per-entry lists and the active choice's lists. */
+    int q_sel_cards, q_trig_moved, q_trig_appeared, q_pending_actions;
+    int pend_filtered, pend_characters, pend_heart_options, pend_auto, pend_cost_values;
     /* Per-role RbBag high-water. RB_MAX_ZONE is the shared 512 bound; these
        say what the corpus actually puts in each zone. */
     int bag_hand, bag_deck, bag_under, bag_energy, bag_energy_deck;
@@ -92,7 +95,19 @@ void rb_mem_note_peaks(const GameState *g) {
     }
     peak(&s_peaks.gained_slots, used);
     peak(&s_peaks.gained_per, per);
-    /* Sparse modifier-map occupancy: the capacity constants (128 slots) were
+    for (int i = 0; i < g->queue.n_entries && i < RB_QUEUE_DEPTH; i++) {
+        const RbQueueEntry *e = &g->queue.entries[i];
+        peak(&s_peaks.q_sel_cards, e->n_sel_cards);
+        peak(&s_peaks.q_trig_moved, e->n_trigger_moved_cards);
+        peak(&s_peaks.q_trig_appeared, e->n_trigger_appeared_cards);
+        peak(&s_peaks.q_pending_actions, e->pending_actions_n);
+    }
+    peak(&s_peaks.pend_filtered, g->queue.pending.n_filtered_indices);
+    peak(&s_peaks.pend_characters, g->queue.pending.n_characters);
+    peak(&s_peaks.pend_heart_options, g->queue.pending.n_heart_options);
+    peak(&s_peaks.pend_auto, g->queue.pending.n_auto_options);
+    peak(&s_peaks.pend_cost_values, g->queue.pending.n_cost_values);
+    /* Sparse modifier-map occupancy: the capacity constants (64 slots) were
        sized from these peaks, so keep measuring them. */
     peak(&s_peaks.need_heart_map, g->mods.need_heart.n);
     peak(&s_peaks.mod_trace, g->mods.n_trace);
@@ -150,6 +165,14 @@ __attribute__((destructor)) static void rb_mem_report(void) {
             s_peaks.zone_resolution_owners, s_peaks.zone_resume_yell,
             s_peaks.zone_cannot_active, s_peaks.zone_revealed_cost,
             s_peaks.zone_paid_cost, s_peaks.zone_appearance);
+    fprintf(stderr, "[MEM_PEAK_QUEUE] sel_cards=%d trig_moved=%d "
+            "trig_appeared=%d pending_actions=%d pend_filtered=%d "
+            "pend_characters=%d pend_heart_options=%d pend_auto=%d "
+            "pend_cost_values=%d\n",
+            s_peaks.q_sel_cards, s_peaks.q_trig_moved, s_peaks.q_trig_appeared,
+            s_peaks.q_pending_actions, s_peaks.pend_filtered,
+            s_peaks.pend_characters, s_peaks.pend_heart_options,
+            s_peaks.pend_auto, s_peaks.pend_cost_values);
 }
 static void bag_push(RbBag *b, int c) { if (b->n < RB_MAX_ZONE) b->cards[b->n++] = c; }
 static int  bag_remove_at(RbBag *b, int i) {
