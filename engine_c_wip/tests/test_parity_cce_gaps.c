@@ -3313,10 +3313,23 @@ static void j7_no_niji_no_peek(void)
         !fx(tg, &filler, HONOKA)) return;
     CHECK(!card_unit_is(tg, non_niji, NIJI_SERIES),
           "j7: the staged member's UNIT is not 虹ヶ咲 (unit='%s')", card_unit_of(non_niji));
-    EXPECTED_GAP(card_series_has_niji(non_niji),
-        "j7: EXPECTED GAP - Card.series_idx is not populated by "
-        "rb_decode_card_by_index, so the 虹ヶ咲-series premise cannot be "
-        "asserted from C (see the j1 note)");
+    {
+        /* The old marker was both stale and inverted: it passed the POSITIVE
+           series test for a card that must NOT be 虹ヶ咲, so it could never
+           close. series_idx IS populated (card.c reads it from the blob), so
+           the premise is asserted for real: the series is readable and does
+           not name 虹ヶ咲. */
+        Card c;
+        memset(&c, 0, sizeof c);
+        int series_ok = 0;
+        if (rb_decode_card_by_index((uint32_t)non_niji, &c)) {
+            series_ok = c.series_idx != UINT16_MAX && rb_card_string(c.series_idx) &&
+                        !strstr(rb_card_string(c.series_idx), NIJI_SERIES);
+            rb_free_card(&c);
+        }
+        CHECK(series_ok,
+              "j7: the staged member's SERIES is populated and is not 虹ヶ咲");
+    }
 
     set_stage3(tg, 0, RB_EMPTY_SLOT, non_niji, RB_EMPTY_SLOT);
     int hand[1] = { tsunagaru };
