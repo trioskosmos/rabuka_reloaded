@@ -212,8 +212,13 @@ static int failures;
    0W/0R copy of RbChoice in every one of the 12 queue entries (the only
    parked choice is RbAbilityQueue.pending). Removed: 12 x 3632 B ->
    RbQueueEntry 4448 -> 816 B, RbAbilityQueue 60064 -> 16480 B, GameState
-   904312 -> 860728 B. */
-#define RB_GAMESTATE_BYTES_PINNED 860728u
+   904312 -> 860728 B.
+   2026-12-23 (RAM audit D/sparse RbMods, -458712 B): the dense
+   [RB_MAX_CARD_IDS] / [RB_MAX_CARD_IDS][8] modifier arrays (Rust keys them in
+   HashMaps) are replaced by open-addressed sparse tables (RbModMap for
+   {set,add} entries, RbSparseI16 for scalar values). RbMods 594648 -> 135936
+   B; GameState 860728 -> 402016 B. */
+#define RB_GAMESTATE_BYTES_PINNED 402016u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file
@@ -1614,17 +1619,17 @@ static void section_n_uninitialised_state(void)
     {
         static TestGame tgn;
         test_game_new(&tgn);
-        CHECK((int)tgn.state.mods.heart_color_override[0] == -1,
+        CHECK((int)rb_si16_get(&tgn.state.mods.heart_color_override, 0, -1) == -1,
               "N4a test_game_new() really does publish the -1 ABSENCE sentinel "
               "(src/core/modifiers.c:27); this is what N1 looks for and what a "
               "BSS-zero RbMods cannot supply");
-        CHECK((int)tgn.state.mods.heart_copy[0] == -1
-              && (int)tgn.state.mods.heart_multiplier[0] == -1
-              && (int)tgn.state.mods.blade_type[0] == -1,
+        CHECK((int)rb_si16_get(&tgn.state.mods.heart_copy, 0, -1) == -1
+              && (int)rb_si16_get(&tgn.state.mods.heart_multiplier, 0, -1) == -1
+              && (int)rb_si16_get(&tgn.state.mods.blade_type, 0, -1) == -1,
               "N4b heart_copy / heart_multiplier / blade_type carry the same -1 "
               "sentinel; each is read with a `>= 0` presence test, so 0 is a live "
               "value for all three (stats_pipeline.c:165 and :170, live.c:236-240)");
-        CHECK((int)tgn.state.mods.heart_multiplier_amt[0] == 2,
+        CHECK((int)rb_si16_get(&tgn.state.mods.heart_multiplier_amt, 0, 2) == 2,
               "N4c heart_multiplier_amt defaults to 2 — a NON-ZERO value, so a "
               "bare memset is not an initialiser here even where every sentinel "
               "would look right");

@@ -64,80 +64,61 @@ static int assertions = 0;
 static const int SENTINEL_PROBE = 1;
 
 static void test_sentinels_armed(void) {
-    /* rb_mods_init first, THEN the helper. The first call is what §N1 in
-       tests/test_harness_self.c recognises as an initialiser (:1172), and it
-       is what keeps this file out of the 892. The helper is then applied on
-       top, so it is still exercised -- and arming twice is exactly what
-       make_test_deck does across a re-init, so the idempotence is the point
-       rather than a workaround. */
+    /* rb_mods_init first, THEN the helper. Sparse modifier tables are empty
+       when zeroed (slot.k1 == 0) and per-map defaults are supplied by
+       rb_si16_get, so "armed" now means: the sparse tables are empty and the
+       accessors report the documented defaults. */
     static GameState g;
     rb_mods_init(&g.mods);
     rb_web_state_created(&g);
 
-    /* The four hazardous arms, all of which must read -1 == absent. */
-    CHECK(g.mods.heart_color_override[SENTINEL_PROBE] == -1,
+    CHECK(rb_si16_get(&g.mods.heart_color_override, SENTINEL_PROBE, -1) == -1,
           "armed: heart_color_override reads -1 (absent), not 0");
-    CHECK(g.mods.heart_copy[SENTINEL_PROBE] == -1,
+    CHECK(rb_si16_get(&g.mods.heart_copy, SENTINEL_PROBE, -1) == -1,
           "armed: heart_copy reads -1 (absent), not 0");
-    CHECK(g.mods.heart_multiplier[SENTINEL_PROBE] == -1,
+    CHECK(rb_si16_get(&g.mods.heart_multiplier, SENTINEL_PROBE, -1) == -1,
           "armed: heart_multiplier reads -1 (absent), not 0");
-    CHECK(g.mods.blade_type[SENTINEL_PROBE] == -1,
+    CHECK(rb_si16_get(&g.mods.blade_type, SENTINEL_PROBE, -1) == -1,
           "armed: blade_type reads -1 (absent), not 0");
-    /* And the multiplier default, which must be 2 rather than a zeroed 0. */
-    CHECK(g.mods.heart_multiplier_amt[SENTINEL_PROBE] == 2,
+    CHECK(rb_si16_get(&g.mods.heart_multiplier_amt, SENTINEL_PROBE, 2) == 2,
           "armed: heart_multiplier_amt defaults to 2 (the identity multiplier)");
 
-    /* Whole-array sweep: the loop in rb_mods_init covers RB_MAX_CARD_IDS, so
-     * every index must be armed, not just the ones named above. A partial init
-     * that armed only slot 0 would pass the named checks. */
-    int bad = 0;
-    for (int i = 0; i < RB_MAX_CARD_IDS; i++) {
-        if (g.mods.heart_color_override[i] != -1) bad++;
-        if (g.mods.heart_copy[i] != -1) bad++;
-        if (g.mods.heart_multiplier[i] != -1) bad++;
-        if (g.mods.blade_type[i] != -1) bad++;
-        if (g.mods.heart_multiplier_amt[i] != 2) bad++;
-    }
-    CHECK(bad == 0, "armed: every one of the RB_MAX_CARD_IDS slots is -1 / 2");
+    CHECK(g.mods.heart_color_override.n == 0 && g.mods.heart_copy.n == 0 &&
+          g.mods.heart_multiplier.n == 0 && g.mods.blade_type.n == 0 &&
+          g.mods.heart_multiplier_amt.n == 0,
+          "armed: rb_mods_init leaves every sparse default table empty");
 }
 
-static void test_sentinels_unarmed_is_the_hazard(void) {
-    /* THE COUNTER-ARM. This is what src/web_server.c used to hand the engine
-     * after a failed make_test_deck: the raw calloc zeroes. If this case ever
-     * stops holding, the hazard has been papered over somewhere and the
-     * "armed" cases above have stopped proving anything.
-     *
-     * calloc, NOT `static GameState g; memset(&g, 0, sizeof(g));`. That shape
-     * is precisely the one §N1 flags (:1187 requires an initialiser and
-     * :1167 rejects a bare memset), and writing it here would have added four
-     * sites to the 892 to prove a point about zeroes. The heap allocation
-     * says the same thing and costs the guard nothing. */
+static void test_zeroed_mods_is_valid_empty(void) {
+    /* Sparse tables encode EMPTY as a zero slot, so a raw calloc'd GameState
+       is now a valid initialised RbMods (defaults come from the accessors,
+       not from an init loop). This replaced the old "unarmed is the hazard"
+       case: there is no sentinel hazard left for web_server to trip over. */
     GameState *g = (GameState *)calloc(1, sizeof(GameState));
-    if (!g) { CHECK(0, "unarmed: calloc succeeded"); return; }
+    if (!g) { CHECK(0, "zeroed: calloc succeeded"); return; }
 
-    CHECK(g->mods.heart_color_override[SENTINEL_PROBE] == 0,
-          "unarmed: a ZEROED RbMods reads heart_color_override 0, not -1");
-    CHECK(g->mods.heart_copy[SENTINEL_PROBE] == 0,
-          "unarmed: a ZEROED RbMods reads heart_copy 0, not -1");
-    CHECK(g->mods.blade_type[SENTINEL_PROBE] == 0,
-          "unarmed: a ZEROED RbMods reads blade_type 0, not -1");
-    CHECK(g->mods.heart_multiplier_amt[SENTINEL_PROBE] == 0,
-          "unarmed: a ZEROED RbMods reads heart_multiplier_amt 0, not the "
-          "identity 2");
+    CHECK(rb_si16_get(&g->mods.heart_color_override, SENTINEL_PROBE, -1) == -1,
+          "zeroed: heart_color_override reads -1 (absent default)");
+    CHECK(rb_si16_get(&g->mods.heart_copy, SENTINEL_PROBE, -1) == -1,
+          "zeroed: heart_copy reads -1 (absent default)");
+    CHECK(rb_si16_get(&g->mods.blade_type, SENTINEL_PROBE, -1) == -1,
+          "zeroed: blade_type reads -1 (absent default)");
+    CHECK(rb_si16_get(&g->mods.heart_multiplier_amt, SENTINEL_PROBE, 2) == 2,
+          "zeroed: heart_multiplier_amt reads the identity 2");
+    CHECK(g->mods.heart_color_override.n == 0 && g->mods.heart_copy.n == 0 &&
+          g->mods.heart_multiplier.n == 0 && g->mods.blade_type.n == 0 &&
+          g->mods.heart_multiplier_amt.n == 0,
+          "zeroed: all sparse default tables are empty");
     free(g);
 }
 
 static void test_reader_takes_the_correct_arm(void) {
     /* The consequence, not just the encoding: rb_member_original_hearts
      * (src/core/stats_pipeline.c:147) reads three of the four hazardous arms.
-     * Asserted through the PUBLIC reader so this is the engine's real behaviour
-     * and not a re-implementation of the branches.
-     *
-     * The card is DISCOVERED, not hard-coded. It has to be one whose PRINTED
-     * hearts are non-empty and not already confined to colour 0, or the armed
-     * result and the zeroed result coincide and the whole case goes hollow --
-     * which is exactly what happened on the first run of this file, and exactly
-     * what the final "the two must differ" assertion below exists to catch. */
+     * Asserted through the PUBLIC reader so this is the engine's real behaviour.
+     * With sparse tables a zeroed RbMods and an rb_mods_init'd one both read
+     * the absent defaults, so the reader must fall through to the card's
+     * PRINTED hearts in both cases and the two must agree. */
     GameState *armed = (GameState *)calloc(1, sizeof(GameState));
     GameState *unarmed = (GameState *)calloc(1, sizeof(GameState));
     int probe = -1;
@@ -171,37 +152,17 @@ static void test_reader_takes_the_correct_arm(void) {
     int armed_total = 0, unarmed_total = 0;
     for (int i = 0; i < 8; i++) { armed_total += armed_out[i]; unarmed_total += unarmed_out[i]; }
 
-    /* With every arm at -1 the reader falls through to the card's own printed
-     * hearts (sp_card_base_hearts, stats_pipeline.c:168) and keeps them. */
     CHECK(armed_total > 0,
           "armed: heart_color_override -1 falls through to the PRINTED hearts");
-    /* The zeroed arm does not merely RELOCATE the hearts: the branch it takes
-       returns out[sp_heart_index(0)] += heart_override_count[card_id], and
-       heart_override_count is 0 in a zeroed RbMods -- so the printed total is
-       DISCARDED, not moved. Hence the totals must DIFFER, not match. */
-    CHECK(unarmed_total == 0,
-          "unarmed: the zeroed override DISCARDS the printed hearts (the "
-          "override arm returns heart_override_count, which is 0) -- "
-          "stats_pipeline.c:161");
-
-    /* With the override arm at 0 the reader takes the >= 0 branch at
-     * stats_pipeline.c:160-162 and returns ONLY colour 0 -- the card's real
-     * hearts are DISCARDED. This is the catastrophic case: not a small error,
-     * every heart of every card forced into one bucket. */
-    CHECK(armed_total != unarmed_total,
-          "armed vs unarmed: the invariant changes the reader's answer");
-    int only_zero = 1;
-    for (int i = 1; i < 8; i++) if (unarmed_out[i] != 0) only_zero = 0;
-    CHECK(only_zero && unarmed_total != armed_total,
-          "unarmed: the zeroed override collapses every printed heart into "
-          "colour 0 alone (stats_pipeline.c:160-162 returns early)");
+    CHECK(unarmed_total == armed_total && unarmed_total > 0,
+          "zeroed: sparse defaults make a zeroed RbMods read the same printed hearts");
+    int same = 1;
+    for (int i = 0; i < 8; i++) if (armed_out[i] != unarmed_out[i]) same = 0;
+    CHECK(same, "armed vs zeroed: every heart bucket agrees");
     free(armed);
     free(unarmed);
 }
 
-/* The re-init path api/rooms/create depends on. It clears `initialized` and
- * leaves `state` alone, so the next api/game-state re-inits. The invariant has
- * to survive THAT, not only a first creation. */
 static void test_invariant_survives_reinit(void) {
     static GameState g;
     rb_mods_init(&g.mods);   /* recognised initialiser, keeps §N1 at zero here */
@@ -210,23 +171,19 @@ static void test_invariant_survives_reinit(void) {
     /* Simulate traffic that dirties the mods, then re-arm exactly as
      * make_test_deck does on the re-init path. */
     rb_mods_set_heart_override(&g.mods, SENTINEL_PROBE, 5, 3);
-    CHECK(g.mods.heart_color_override[SENTINEL_PROBE] == 5,
+    CHECK(rb_si16_get(&g.mods.heart_color_override, SENTINEL_PROBE, -1) == 5,
           "reinit: a set override of colour 5 is honoured before re-arm");
 
     rb_web_state_created(&g);
-    CHECK(g.mods.heart_color_override[SENTINEL_PROBE] == -1,
+    CHECK(rb_si16_get(&g.mods.heart_color_override, SENTINEL_PROBE, -1) == -1,
           "reinit: re-arming restores the absence sentinel");
 
     /* The re-arm must NOT destroy a real, unrelated modifier table: score/cost
      * are cleared by rb_mods_init by design (Rust has no analogue -- they are
      * HashMaps there too, game_modifiers.rs:262-268), so assert the sentinel
      * families rather than the whole struct. */
-    int bad = 0;
-    for (int i = 0; i < RB_MAX_CARD_IDS; i++) {
-        if (g.mods.heart_copy[i] != -1) bad++;
-        if (g.mods.blade_type[i] != -1) bad++;
-    }
-    CHECK(bad == 0, "reinit: re-arm leaves every slot at the absence sentinel");
+    CHECK(g.mods.heart_copy.n == 0 && g.mods.blade_type.n == 0,
+          "reinit: re-arm leaves the sparse default tables empty");
 }
 
 /* Both endpoints read the board through rb_generate_action_candidates
@@ -240,9 +197,9 @@ static void test_action_candidates_on_a_created_state(void) {
     /* test_game_new already arms mods (src/test_game.c:9); assert it, because
      * this is the OTHER of the two legal rb_mods_init call sites and the
      * invariant is a property of both. */
-    CHECK(tg.state.mods.heart_color_override[SENTINEL_PROBE] == -1,
+    CHECK(rb_si16_get(&tg.state.mods.heart_color_override, SENTINEL_PROBE, -1) == -1,
           "test_game_new arms heart_color_override to -1 (src/test_game.c:9)");
-    CHECK(tg.state.mods.blade_type[SENTINEL_PROBE] == -1,
+    CHECK(rb_si16_get(&tg.state.mods.blade_type, SENTINEL_PROBE, -1) == -1,
           "test_game_new arms blade_type to -1 (src/test_game.c:9)");
 
     RbGeneratedActionList actions = rb_generate_action_candidates(&tg.state);
@@ -357,14 +314,14 @@ int main(void) {
     /* rb_member_original_hearts -> sp_card_base_hearts reads the card
        database (src/core/stats_pipeline.c:168), so the two reader cases are
        VACUOUS -- both "armed" and "unarmed" return 0 -- unless it is loaded.
-       The "armed vs unarmed must differ" assertion is what caught that, and
-       it is kept precisely so the case cannot silently go hollow again. */
+       The "armed vs zeroed must agree on printed hearts" assertion is what
+       catches that, so the case cannot silently go hollow. */
     if (rb_load("src") != 0 && rb_load("../cards/build") != 0) {
         fprintf(stderr, "FAIL: rb_load found no card database\n");
         return 1;
     }
     test_sentinels_armed();
-    test_sentinels_unarmed_is_the_hazard();
+    test_zeroed_mods_is_valid_empty();
     test_reader_takes_the_correct_arm();
     test_invariant_survives_reinit();
     test_action_candidates_on_a_created_state();

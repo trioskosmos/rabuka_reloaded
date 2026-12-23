@@ -218,7 +218,7 @@ static int do_yell(GameState *g, int pl, int yell_cards[RB_MAX_ZONE], int *n_yel
         int card_id = player->stage[slot];
         if (card_id == RB_EMPTY_SLOT || card_id < 0 || rb_stage_member_waited(g, pl, slot))
             continue;
-        total_needed += rb_effective_blade(card_id, g->mods.blade[card_id]);
+        total_needed += rb_effective_blade(card_id, rb_modmap_val(&g->mods.blade, card_id));
     }
     total_needed += rb_yell_count_delta(g, pl);
     if (total_needed < 0) total_needed = 0;
@@ -233,7 +233,7 @@ static int do_yell(GameState *g, int pl, int yell_cards[RB_MAX_ZONE], int *n_yel
     for (int slot = 0; slot < RB_STAGE_SIZE; slot++) {
         int card_id = player->stage[slot];
         if (card_id == RB_EMPTY_SLOT || rb_stage_member_waited(g, pl, slot)) continue;
-        int blade_type = g->mods.blade_type[card_id];
+        int blade_type = rb_si16_get(&g->mods.blade_type, card_id, -1);
         if (blade_type >= 0) {
             override_color = rb_blade_color_to_heart(blade_type);
             break;
@@ -587,7 +587,7 @@ static int live_build_member_contributions(const GameState *g, int pl,
            `blade_modifiers.get(&cid).copied().unwrap_or_default()` is the
            mods table's zero-initialized entry for an unmodified card. */
         int base_blades = 0, bonus_blades = 0;
-        rb_effective_blade_parts(g->mods.blade[cid], printed_blade,
+        rb_effective_blade_parts(rb_modmap_val(&g->mods.blade, cid), printed_blade,
                                  &base_blades, &bonus_blades);
         mc.base_blades = (uint8_t)base_blades;
         mc.bonus_blades = (uint8_t)bonus_blades;

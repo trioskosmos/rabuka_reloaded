@@ -125,7 +125,7 @@ static int n_entries(const GameState *g) {
     int n = 0;
     for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++)
         for (int c = 0; c < 8; c++)
-            if (g->mods.need_heart[cid][c].add != 0 || g->mods.need_heart[cid][c].set != 0) n++;
+            if (rb_modmap_val(&g->mods.need_heart, rb_modkey2(cid, c)).add != 0 || rb_modmap_val(&g->mods.need_heart, rb_modkey2(cid, c)).set != 0) n++;
     return n;
 }
 
@@ -236,10 +236,10 @@ static void e3_clears_wholesale_and_e1_alone_does_not(void) {
     CHECK_EQ(n_entries(&tg.state), 0,
              "modifiers.rs:2148 -- E3's clear() drops the WHOLE map, including the "
              "entry on a card no scan could ever re-derive");
-    CHECK_EQ(tg.state.mods.need_heart[offboard][NH].add, 0,
+    CHECK_EQ(rb_modmap_val(&tg.state.mods.need_heart, rb_modkey2(offboard, NH)).add, 0,
              "the off-board entry is gone too: the clear is not scoped to the "
              "live/success bags E1 walks");
-    CHECK_EQ(tg.state.mods.constant_need_heart[onstage][NH], 0,
+    CHECK_EQ(rb_si16_get(&tg.state.mods.constant_need_heart, rb_modkey2(onstage, NH), 0), 0,
              "and it does not bank into the constant_need_heart ledger on the way "
              "out -- Rust's clear() is not a withdraw, it is a clear");
 
@@ -274,10 +274,10 @@ static void e4_replays_with_dedupe_and_set_guard(void) {
 
     rb_restore_performance_need_heart_modifiers(&tg.state);
 
-    CHECK_EQ(tg.state.mods.need_heart[a][NH].add, -2,
+    CHECK_EQ(rb_modmap_val(&tg.state.mods.need_heart, rb_modkey2(a, NH)).add, -2,
              "modifiers.rs:2163-2167 -- the (card_id, colour) dedupe makes the "
              "second snapshot's -3 a no-op, so the total is -2 and NOT -5");
-    CHECK_EQ(tg.state.mods.need_heart[b][NH].add, -1,
+    CHECK_EQ(rb_modmap_val(&tg.state.mods.need_heart, rb_modkey2(b, NH)).add, -1,
              "a distinct (card_id, colour) in a third snapshot is restored on its "
              "own -- the dedupe key is the PAIR, not the card");
 
@@ -289,16 +289,16 @@ static void e4_replays_with_dedupe_and_set_guard(void) {
 
     push_snapshot(&tg2.state, c, NH, 7, -1);
     rb_restore_performance_need_heart_modifiers(&tg2.state);
-    CHECK_EQ(tg2.state.mods.need_heart[c][NH].set, 7,
+    CHECK_EQ(rb_modmap_val(&tg2.state.mods.need_heart, rb_modkey2(c, NH)).set, 7,
              "modifiers.rs:2176-2178 -- a snapshot `set` lands when the target has "
              "none (target.set == 0)");
 
-    tg2.state.mods.need_heart[c][NH].set = 3;
+    rb_modmap_ref(&tg2.state.mods.need_heart, rb_modkey2(c, NH))->set = 3;
     rb_restore_performance_need_heart_modifiers(&tg2.state);
-    CHECK_EQ(tg2.state.mods.need_heart[c][NH].set, 3,
+    CHECK_EQ(rb_modmap_val(&tg2.state.mods.need_heart, rb_modkey2(c, NH)).set, 3,
              "modifiers.rs:2176-2178 -- and a snapshot NEVER overwrites a `set` "
              "that is already present (the && target.set == 0 half)");
-    CHECK_EQ(tg2.state.mods.need_heart[c][NH].add, -2,
+    CHECK_EQ(rb_modmap_val(&tg2.state.mods.need_heart, rb_modkey2(c, NH)).add, -2,
              "the additive half is not guarded by `set`: -1 from the snapshot is "
              "added on top of the -1 the first restore already banked");
 
@@ -311,7 +311,7 @@ static void e4_replays_with_dedupe_and_set_guard(void) {
     if (d < 0) { CHECK(0, "empty-list fixture resolves"); return; }
     rb_mods_add_need_heart(&tg3.state.mods, d, NH, -2);
     rb_restore_performance_need_heart_modifiers(&tg3.state);
-    CHECK_EQ(tg3.state.mods.need_heart[d][NH].add, -2,
+    CHECK_EQ(rb_modmap_val(&tg3.state.mods.need_heart, rb_modkey2(d, NH)).add, -2,
              "CONTROL: with no snapshots at all E4 changes nothing -- restore is "
              "additive onto the live table, never a reset of it");
 }
@@ -371,11 +371,11 @@ static void live_flow_pair_preserves_performance_time_requirements(void) {
      * rebuild_stage_hearts_with_yell reads anything. */
     rb_execute_live_victory_determination(&tg.state);
 
-    CHECK_EQ(tg.state.mods.need_heart[live][NH].add, -2,
+    CHECK_EQ(rb_modmap_val(&tg.state.mods.need_heart, rb_modkey2(live, NH)).add, -2,
              "modifiers.rs:2152-2155 -- E3 cleared the table and E4 put the "
              "performance-time requirement BACK: the live_start-sourced -2 survives "
              "the clear, which is the whole reason E4 exists");
-    CHECK_EQ(tg.state.mods.need_heart[late][NH].add, 0,
+    CHECK_EQ(rb_modmap_val(&tg.state.mods.need_heart, rb_modkey2(late, NH)).add, 0,
              "a grant made after the window was NOT recorded, so E3's wholesale "
              "clear withdrew it and E4 could not put it back -- E3 alone would "
              "have kept it, and E4 alone would never have touched it");

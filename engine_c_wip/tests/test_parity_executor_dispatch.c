@@ -753,9 +753,9 @@ static void test_cost_effect_dispatch(void)
     set_extra(&e, "operation", "set");
     set_extra(&e, "value", "6");
     set_extra(&e, "duration", "permanent");
-    CHECK_EQ(tg.state.mods.cost[member].set, 0, "modify_cost fixture starts at cost 0");
+    CHECK_EQ(rb_modmap_val(&tg.state.mods.cost, member).set, 0, "modify_cost fixture starts at cost 0");
     rb_execute_effect_ex(&tg.state, 0, &e, member);
-    CHECK_EQ(tg.state.mods.cost[member].set, 6, "modify_cost applies its set operation");
+    CHECK_EQ(rb_modmap_val(&tg.state.mods.cost, member).set, 6, "modify_cost applies its set operation");
 
     memset(&e, 0, sizeof(e));
     e.action = (char *)"set_cost";
@@ -764,7 +764,7 @@ static void test_cost_effect_dispatch(void)
     set_extra(&e, "value", "4");
     set_extra(&e, "duration", "permanent");
     rb_execute_effect_ex(&tg.state, 0, &e, member);
-    CHECK_EQ(tg.state.mods.cost[member].set, 4, "set_cost overwrites the cost to its value");
+    CHECK_EQ(rb_modmap_val(&tg.state.mods.cost, member).set, 4, "set_cost overwrites the cost to its value");
 
     memset(&e, 0, sizeof(e));
     e.action = (char *)"set_cost_to_use";
@@ -861,7 +861,7 @@ static void test_blade_heart_state_dispatch(void)
     set_extra(&e, "value", "5");
     set_extra(&e, "duration", "permanent");
     rb_execute_effect_ex(&tg.state, 0, &e, member);
-    CHECK_EQ(tg.state.mods.blade[member].set, 5, "set_blade_count applies its exact value");
+    CHECK_EQ(rb_modmap_val(&tg.state.mods.blade, member).set, 5, "set_blade_count applies its exact value");
 
     memset(&e, 0, sizeof(e));
     e.action = (char *)"set_heart_type";

@@ -1168,7 +1168,7 @@ static    TestGame tg;
     /* 9.9.1.5: set 5 with additive +2 stacks -> 7. */
     rb_mods_set_blade(&tg.state.mods, m, 5);
     rb_mods_add_blade(&tg.state.mods, m, 2);
-    RbModifierEntry entry = tg.state.mods.blade[m];
+    RbModifierEntry entry = rb_modmap_val(&tg.state.mods.blade, m);
     CHECK_EQ(rb_effective_blade(m, entry), 7,
              "§H blade_set_plus_additive: 5(set)+2(additive) must read 7 per "
              "9.9.1.5");
@@ -1182,7 +1182,7 @@ static    TestGame tg;
         /* A fresh slot so the previous entry does not leak in. */
         int fresh_id = mid(&tg, "PL!SP-bp1-001-R");
         rb_mods_add_blade(&tg.state.mods, fresh_id, 3);
-        RbModifierEntry e2 = tg.state.mods.blade[fresh_id];
+        RbModifierEntry e2 = rb_modmap_val(&tg.state.mods.blade, fresh_id);
         CHECK_EQ((int)e2.set, 0, "§H blade_additive_only: set must stay 0");
         CHECK_EQ(rb_effective_blade(fresh_id, e2), printed + 3,
                  "§H blade_additive_only: an additive-only blade must read "

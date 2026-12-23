@@ -1291,7 +1291,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             }
         } else {
             rb_mods_add_score(&g->mods, tgt_cid, cnt);
-            if(!acc) g->mods.constant_score[tgt_cid]+=cnt;
+            if(!acc) rb_si16_add(&g->mods.constant_score, tgt_cid, cnt, 0);
             if(acc) acc->score+=cnt;
         }
     } else if (!strcmp(e->action,"set_blade_count")) {
@@ -1321,7 +1321,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             fprintf(stderr, "[CONST_SET_BLADE] cid=%d printed=%d set_to=%d delta=%d\n",
                     tgt_cid, printed, cnt, delta);
         rb_mods_add_blade(&g->mods, tgt_cid, delta);
-        if(!acc) g->mods.constant_blade[tgt_cid]+=(int16_t)delta;
+        if(!acc) rb_si16_add(&g->mods.constant_blade, tgt_cid, delta, 0);
         if(acc) acc->blade+=(int16_t)delta;
     } else if (!strcmp(e->action,"gain_blade") || !strcmp(e->action,"add_blade") ||
                !strcmp(e->action,"gain_blade_heart") ||
@@ -1329,7 +1329,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         int cnt=e->count>=0?e->count:1;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"sign") && e->extra_v[i] && !strcmp(e->extra_v[i],"negative")) cnt = -cnt;
         rb_mods_add_blade(&g->mods, tgt_cid, cnt);
-        if(!acc) g->mods.constant_blade[tgt_cid]+=cnt;
+        if(!acc) rb_si16_add(&g->mods.constant_blade, tgt_cid, cnt, 0);
         if(acc) acc->blade+=cnt;
     } else if (!strcmp(e->action,"gain_resource")) {
         const char *res=NULL;
@@ -1432,7 +1432,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                                 if (!has) continue;
                             }
                             rb_mods_add_blade(&g->mods, mid, cnt);
-                            if(!acc) g->mods.constant_blade[mid]+=cnt;
+                            if(!acc) rb_si16_add(&g->mods.constant_blade, mid, cnt, 0);
                             if(acc) acc->blade+=cnt;
                         }
                     }
@@ -1440,7 +1440,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 }
             }
             rb_mods_add_blade(&g->mods, tgt_cid, cnt);
-            if(!acc) g->mods.constant_blade[tgt_cid]+=cnt;
+            if(!acc) rb_si16_add(&g->mods.constant_blade, tgt_cid, cnt, 0);
             if(acc) acc->blade+=cnt;
         } else if (res && (!strcmp(res,"heart")||!strcmp(res,"ハート"))) {
             /* modifiers.rs:875-916 / :1885-1908: dynamic_count FIRST, then
@@ -1527,7 +1527,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 int rc = recipients[ri];
                 if (rb_is_all_heart_type(e)) {
                     rb_mods_add_heart(&g->mods, rc, RB_HEART_PINK, cnt);
-                    if(!acc) g->mods.constant_heart[rc][RB_HEART_PINK]+=cnt;
+                    if(!acc) rb_si16_add(&g->mods.constant_heart, rb_modkey2(rc, RB_HEART_PINK), cnt, 0);
                     if(acc) acc->heart[RB_HEART_PINK]+=cnt;
                 } else {
                     const char *hcl = rb_effect_heart_colors_any(e);
@@ -1537,7 +1537,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                     for (int ci = 0; ci < ncols; ci++) {
                         int col = cols[ci];
                         rb_mods_add_heart(&g->mods, rc, col, per_entry);
-                        if(!acc) g->mods.constant_heart[rc][col]+=(int16_t)per_entry;
+                        if(!acc) rb_si16_add(&g->mods.constant_heart, rb_modkey2(rc, col), per_entry, 0);
                         if(acc) acc->heart[col]+=(int16_t)per_entry;
                     }
                 }
@@ -1685,7 +1685,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                     continue;
                 }
                 rb_mods_add_need_heart(&g->mods, cid, col, delta);
-                if(!acc) g->mods.constant_need_heart[cid][col]+=(int16_t)delta;
+                if(!acc) rb_si16_add(&g->mods.constant_need_heart, rb_modkey2(cid, col), delta, 0);
                 if(acc) acc->need_heart[col]+=(int16_t)delta;
             }
         }
@@ -1693,19 +1693,19 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         int cnt=e->count>=0?e->count:1;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"value")) cnt=atoi(e->extra_v[i]);
         rb_mods_add_cost(&g->mods, tgt_cid, cnt);
-        if(!acc) g->mods.constant_cost[tgt_cid]+=cnt;
+        if(!acc) rb_si16_add(&g->mods.constant_cost, tgt_cid, cnt, 0);
         if(acc) acc->cost+=cnt;
     } else if (!strcmp(e->action,"set_score")) {
         int cnt=e->count>=0?e->count:1;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"value")) cnt=atoi(e->extra_v[i]);
         rb_mods_add_score(&g->mods, tgt_cid, cnt);
-        if(!acc) g->mods.constant_score[tgt_cid]+=cnt;
+        if(!acc) rb_si16_add(&g->mods.constant_score, tgt_cid, cnt, 0);
         if(acc) acc->score+=cnt;
     } else if (!strcmp(e->action,"set_blade_count")) {
         int cnt=e->count>=0?e->count:1;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"value")) cnt=atoi(e->extra_v[i]);
         rb_mods_add_blade(&g->mods, tgt_cid, cnt);
-        if(!acc) g->mods.constant_blade[tgt_cid]+=cnt;
+        if(!acc) rb_si16_add(&g->mods.constant_blade, tgt_cid, cnt, 0);
         if(acc) acc->blade+=cnt;
     } else if (!strcmp(e->action,"set_blade_type")) {
         /* Constant blade-color recolor — mirrors engine.c:set_blade_type field write.
@@ -1723,13 +1723,13 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             else if(!strcmp(bc,"orange")) col=6;
             else if(!strcmp(bc,"all")) col=7;
         }
-        g->mods.blade_type[tgt_cid]=(int8_t)col;
+        rb_si16_set(&g->mods.blade_type, tgt_cid, (int16_t)col, -1);
     } else if (!strcmp(e->action,"set_heart_type")) {
         /* Constant heart recolor — mirrors engine.c:set_heart_type field write. */
         const char *ref=NULL;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"ref_value")) ref=e->extra_v[i];
         if(ref && !strcmp(ref,"placed_under")){
-            for(int s=0;s<RB_STAGE_SIZE;s++){ if(g->p[tgt_pl].stage[s]==tgt_cid && g->p[tgt_pl].under_cards[s].n>0){ g->mods.heart_copy[tgt_cid]=g->p[tgt_pl].under_cards[s].cards[0]; break; } }
+            for(int s=0;s<RB_STAGE_SIZE;s++){ if(g->p[tgt_pl].stage[s]==tgt_cid && g->p[tgt_pl].under_cards[s].n>0){ rb_mods_set_heart_copy(&g->mods, tgt_cid, g->p[tgt_pl].under_cards[s].cards[0]); break; } }
         } else {
             int hcol=7;
             for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"heart_color")){
@@ -1744,7 +1744,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 else if(!strcmp(hc,"orange")) hcol=6;
                 else if(!strcmp(hc,"all")) hcol=7;
             }
-            g->mods.heart_multiplier[tgt_cid]=(int8_t)hcol;
+            rb_mods_set_heart_color_multiplier(&g->mods, tgt_cid, hcol);
         }
     } else if (!strcmp(e->action,"gain_ability")) {
         const char *ag=NULL;
@@ -1791,7 +1791,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             }
         } else if (ag && strstr(ag, "ハート")) {
             rb_mods_add_heart(&g->mods, tgt_cid, 7, 1);
-            if(!acc) g->mods.constant_heart[tgt_cid][7]+=1;
+            if(!acc) rb_si16_add(&g->mods.constant_heart, rb_modkey2(tgt_cid, 7), 1, 0);
             if(acc) acc->heart[7]+=1;
         }
     } else if (!strcmp(e->action,"gain_ability_from_source")) {
@@ -1966,10 +1966,8 @@ static void remove_prohibition_text(GameState *g, const char *text) {
    override survive its live (parity_restriction cc/kasumi_override...). */
 void rb_clear_live_scoped_state(GameState *g) {
     if (!g) return;
-    for (int i = 0; i < RB_MAX_CARD_IDS; i++) {
-        g->mods.heart_multiplier[i] = -1;
-        g->mods.heart_multiplier_amt[i] = 2;
-    }
+    rb_si16_clear(&g->mods.heart_multiplier);
+    rb_si16_clear(&g->mods.heart_multiplier_amt);
     g->cheer_check_base = -1;
     g->n_yell_count_modifiers = 0;
 }
@@ -1998,16 +1996,16 @@ void rb_check_expired_effects(GameState *g, int which) {
                 }
             }
             if (te->revert_kind == RB_REVERT_BLADE_SET && te->card_id >= 0)
-                g->mods.blade[te->card_id].set = (int16_t)te->previous_value;
+                rb_mods_set_blade(&g->mods, te->card_id, te->previous_value);
             else if (te->revert_kind == RB_REVERT_BLADE_TYPE && te->card_id >= 0)
-                g->mods.blade_type[te->card_id] = (int8_t)te->previous_value;
+                rb_si16_set(&g->mods.blade_type, te->card_id, (int16_t)te->previous_value, -1);
             else if (te->revert_kind == RB_REVERT_HEART_MULT && te->card_id >= 0) {
-                g->mods.heart_multiplier[te->card_id] = (int8_t)te->previous_value;
-                g->mods.heart_multiplier_amt[te->card_id] = (int8_t)te->previous_value2;
+                rb_si16_set(&g->mods.heart_multiplier, te->card_id, (int16_t)te->previous_value, -1);
+                rb_si16_set(&g->mods.heart_multiplier_amt, te->card_id, (int16_t)te->previous_value2, 2);
             } else if (te->revert_kind == RB_REVERT_HEART_COPY && te->card_id >= 0)
-                g->mods.heart_copy[te->card_id] = (int16_t)te->previous_value;
+                rb_si16_set(&g->mods.heart_copy, te->card_id, (int16_t)te->previous_value, -1);
             else if (te->revert_kind == RB_REVERT_COST_SET && te->card_id >= 0)
-                g->mods.cost[te->card_id].set = (int16_t)te->previous_value;
+                rb_mods_set_cost(&g->mods, te->card_id, te->previous_value);
             else if (te->revert_kind == RB_REVERT_TEXT)
                 remove_prohibition_text(g, te->revert_text);
             else if (te->revert_kind == RB_REVERT_ORANGE_GRANT) {
@@ -2070,15 +2068,43 @@ void rb_recalc_constants(GameState *g) {
         extern void rb_rules_constant_wait_immune_clear(GameState *g);
         rb_rules_constant_wait_immune_clear(g);
     }
-    for (int i = 0; i < RB_MAX_CARD_IDS; i++) {
-        if (g->mods.constant_blade[i]) { rb_mods_add_blade(&g->mods, i, -g->mods.constant_blade[i]); g->mods.constant_blade[i]=0; }
-        if (g->mods.constant_score[i]) { rb_mods_add_score(&g->mods, i, -g->mods.constant_score[i]); g->mods.constant_score[i]=0; }
-        if (g->mods.constant_cost[i])  { rb_mods_add_cost(&g->mods, i, -g->mods.constant_cost[i]);  g->mods.constant_cost[i]=0; }
-        for (int c = 0; c < 8; c++) {
-            if (g->mods.constant_heart[i][c])      { rb_mods_add_heart(&g->mods, i, c, -g->mods.constant_heart[i][c]);      g->mods.constant_heart[i][c]=0; }
-            if (g->mods.constant_need_heart[i][c]) { rb_mods_add_need_heart(&g->mods, i, c, -g->mods.constant_need_heart[i][c]); g->mods.constant_need_heart[i][c]=0; }
-        }
+    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+        uint16_t k1 = g->mods.constant_blade.s[si].k1;
+        if (!k1) continue;
+        int16_t v = g->mods.constant_blade.s[si].val;
+        if (v) rb_mods_add_blade(&g->mods, (int)k1 - 1, -v);
     }
+    rb_si16_clear(&g->mods.constant_blade);
+    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+        uint16_t k1 = g->mods.constant_score.s[si].k1;
+        if (!k1) continue;
+        int16_t v = g->mods.constant_score.s[si].val;
+        if (v) rb_mods_add_score(&g->mods, (int)k1 - 1, -v);
+    }
+    rb_si16_clear(&g->mods.constant_score);
+    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+        uint16_t k1 = g->mods.constant_cost.s[si].k1;
+        if (!k1) continue;
+        int16_t v = g->mods.constant_cost.s[si].val;
+        if (v) rb_mods_add_cost(&g->mods, (int)k1 - 1, -v);
+    }
+    rb_si16_clear(&g->mods.constant_cost);
+    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+        uint16_t k1 = g->mods.constant_heart.s[si].k1;
+        if (!k1) continue;
+        int16_t v = g->mods.constant_heart.s[si].val;
+        int key = (int)k1 - 1;
+        if (v) rb_mods_add_heart(&g->mods, key / 8, key % 8, -v);
+    }
+    rb_si16_clear(&g->mods.constant_heart);
+    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+        uint16_t k1 = g->mods.constant_need_heart.s[si].k1;
+        if (!k1) continue;
+        int16_t v = g->mods.constant_need_heart.s[si].val;
+        int key = (int)k1 - 1;
+        if (v) rb_mods_add_need_heart(&g->mods, key / 8, key % 8, -v);
+    }
+    rb_si16_clear(&g->mods.constant_need_heart);
 
     for (int pl = 0; pl < 2; pl++) {
         /* STAGE ONLY -- Rust's main constant loop draws its entries from
@@ -2247,7 +2273,7 @@ void rb_recalc_constants(GameState *g) {
                                         if (ric) cnt = atoi(ric);
                                         else if (cnt < 0) cnt = 1;
                                         rb_mods_add_blade(&g->mods, host, (int16_t)cnt);
-                                        g->mods.constant_blade[host] += (int16_t)cnt;
+                                        rb_si16_add(&g->mods.constant_blade, host, cnt, 0);
                                     }
                                 }
                             }

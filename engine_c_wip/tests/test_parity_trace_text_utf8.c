@@ -121,7 +121,7 @@ static GameState g_st;
 static void reset_mods(void)
 {
     memset(&g_st.mods, 0, sizeof(g_st.mods));
-    for (int i = 0; i < RB_MAX_CARD_IDS; i++) g_st.mods.heart_color_override[i] = -1;
+    rb_si16_clear(&g_st.mods.heart_color_override);
 }
 
 /* Push one entry and return a pointer to the stored ability_text. */

@@ -120,11 +120,11 @@ static void sp_apply_need_mods(const RbMods *mods, int card_id, int out[8]) {
     if (!mods || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
 
     for (int color = 0; color < 8; color++) {
-        RbModifierEntry entry = mods->need_heart[card_id][color];
+        RbModifierEntry entry = rb_modmap_val(&mods->need_heart, rb_modkey2(card_id, color));
         if (entry.set != 0) out[color] = rb_saturate_u8(entry.set);
     }
     for (int color = 0; color < 8; color++) {
-        RbModifierEntry entry = mods->need_heart[card_id][color];
+        RbModifierEntry entry = rb_modmap_val(&mods->need_heart, rb_modkey2(card_id, color));
         if (entry.add != 0) out[color] = rb_saturate_u8(out[color] + entry.add);
     }
 }
@@ -156,19 +156,20 @@ void rb_member_original_hearts(const RbMods *mods, int card_id, int out[8]) {
        (card.rs heart_color_table!). The old `< 8` guard DROPPED a set-to-N of
        any out-of-band colour and fell through to the printed base hearts
        instead, which is not what Rust does. */
-    int override_color = mods ? mods->heart_color_override[card_id] : -1;
+    int override_color = mods ? rb_si16_get(&mods->heart_color_override, card_id, -1) : -1;
     if (override_color >= 0) {
-        out[sp_heart_index((uint8_t)override_color)] += mods->heart_override_count[card_id];
+        out[sp_heart_index((uint8_t)override_color)] +=
+            rb_si16_get(&mods->heart_override_count, card_id, 0);
         return;
     }
 
-    int source_id = mods && mods->heart_copy[card_id] >= 0
-                  ? mods->heart_copy[card_id]
-                  : card_id;
+    int copy_src = mods ? rb_si16_get(&mods->heart_copy, card_id, -1) : -1;
+    int source_id = copy_src >= 0 ? copy_src : card_id;
     sp_card_base_hearts(source_id, out);
 
-    if (mods && mods->heart_multiplier[card_id] >= 0) {
-        int color = sp_heart_index((uint8_t)mods->heart_multiplier[card_id]);
+    int mult_color = mods ? rb_si16_get(&mods->heart_multiplier, card_id, -1) : -1;
+    if (mult_color >= 0) {
+        int color = sp_heart_index((uint8_t)mult_color);
         int total = 0;
         for (int i = 0; i < 8; i++) total += out[i];
         memset(out, 0, 8 * sizeof(int));
@@ -214,7 +215,7 @@ void rb_member_heart_detail(const RbMods *mods, int card_id,
         return;
     }
     for (int color = 0; color < 8; color++) {
-        int total = rb_modifier_total(mods->heart[card_id][color]);
+        int total = rb_modifier_total(rb_modmap_val(&mods->heart, rb_modkey2(card_id, color)));
         if (total > 0) {
             bonus_arr[color] = (uint8_t)rb_saturate_u8(bonus_arr[color] + total);
         }
@@ -277,7 +278,10 @@ void rb_stage_hearts_pipeline(const GameState *g, int pl, int out[8]) {
 
         int hearts[8];
         rb_member_original_hearts(&g->mods, card_id, hearts);
-        rb_apply_additive_heart_mods(hearts, g->mods.heart[card_id]);
+        RbModifierEntry heart_row[8];
+        for (int c = 0; c < 8; c++)
+            heart_row[c] = rb_modmap_val(&g->mods.heart, rb_modkey2(card_id, c));
+        rb_apply_additive_heart_mods(hearts, heart_row);
         sp_debug_hearts("HEART_PIPELINE", card_id, hearts);
         for (int color = 0; color < 8; color++) out[color] += hearts[color];
     }

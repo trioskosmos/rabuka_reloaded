@@ -1176,9 +1176,9 @@ static void k1_kosuzu_choose_number_adds_to_hand(void)
         if (rb_decode_card_by_index((uint32_t)ctrl,    &cc)) { cb = cc.blade; rb_free_card(&cc); }
         printf("    <K1> kosuzu id=%d printed_blade=%d mods[set=%d add=%d total=%d] | "
                "control id=%d printed_blade=%d mods[set=%d add=%d total=%d]\n",
-               kosuzu, kb, tg.state.mods.blade[kosuzu].set, tg.state.mods.blade[kosuzu].add,
+               kosuzu, kb, rb_modmap_val(&tg.state.mods.blade, kosuzu).set, rb_modmap_val(&tg.state.mods.blade, kosuzu).add,
                test_get_blade_modifier(&tg, kosuzu),
-               ctrl, cb, tg.state.mods.blade[ctrl].set, tg.state.mods.blade[ctrl].add,
+               ctrl, cb, rb_modmap_val(&tg.state.mods.blade, ctrl).set, rb_modmap_val(&tg.state.mods.blade, ctrl).add,
                test_get_blade_modifier(&tg, ctrl));
     }
     CHECK_EQ(test_get_blade_modifier(&tg, ctrl), 0,

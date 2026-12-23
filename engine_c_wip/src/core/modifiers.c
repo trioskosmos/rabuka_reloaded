@@ -30,10 +30,184 @@ static int16_t saturate_modifier(int64_t value) {
     return (int16_t)value;
 }
 
+/* ── Sparse modifier tables (see include/rabuka.h) ──────────────────────
+   Open addressing with linear probing and backward-shift deletion. Keys are
+   stored as key+1 (0 = empty), so a zeroed RbMods is already a valid empty
+   set of tables. */
+static unsigned rb_sparse_hash(int key, unsigned bits) {
+    uint32_t x = (uint32_t)(key + 1) * 2654435761u;
+    return x >> (32 - bits);
+}
+
+static int rb_modmap_index(const RbModMap *m, int key) {
+    unsigned mask = RB_MODMAP_CAP - 1;
+    unsigned i = rb_sparse_hash(key, RB_MODMAP_BITS);
+    uint16_t k1 = (uint16_t)(key + 1);
+    for (;;) {
+        uint16_t s = m->s[i].k1;
+        if (s == 0) return -1;
+        if (s == k1) return (int)i;
+        i = (i + 1) & mask;
+    }
+}
+
+RbModifierEntry *rb_modmap_ref(RbModMap *m, int key) {
+    if (key < 0 || key >= 32767) return NULL;
+    unsigned mask = RB_MODMAP_CAP - 1;
+    unsigned i = rb_sparse_hash(key, RB_MODMAP_BITS);
+    uint16_t k1 = (uint16_t)(key + 1);
+    for (;;) {
+        uint16_t s = m->s[i].k1;
+        if (s == 0) {
+            if (m->n >= RB_MODMAP_CAP - 1) {
+                fprintf(stderr, "FATAL: RbModMap full (cap %u, key %d)\n",
+                        (unsigned)RB_MODMAP_CAP, key);
+                abort();
+            }
+            m->s[i].k1 = k1;
+            m->s[i].e.set = 0;
+            m->s[i].e.add = 0;
+            m->n++;
+            return &m->s[i].e;
+        }
+        if (s == k1) return &m->s[i].e;
+        i = (i + 1) & mask;
+    }
+}
+
+const RbModifierEntry *rb_modmap_get(const RbModMap *m, int key) {
+    if (key < 0 || key >= 32767) return NULL;
+    int i = rb_modmap_index(m, key);
+    return i < 0 ? NULL : &m->s[i].e;
+}
+
+void rb_modmap_clear_key(RbModMap *m, int key) {
+    if (key < 0 || key >= 32767) return;
+    int idx = rb_modmap_index(m, key);
+    if (idx < 0) return;
+    unsigned mask = RB_MODMAP_CAP - 1;
+    unsigned i = (unsigned)idx;
+    for (;;) {
+        m->s[i].k1 = 0;
+        unsigned j = i;
+        for (;;) {
+            j = (j + 1) & mask;
+            uint16_t k1 = m->s[j].k1;
+            if (k1 == 0) { m->n--; return; }
+            unsigned home = rb_sparse_hash((int)k1 - 1, RB_MODMAP_BITS);
+            if (((j - home) & mask) < ((j - i) & mask)) continue;
+            m->s[i] = m->s[j];
+            i = j;
+            break;
+        }
+    }
+}
+
+void rb_modmap_clear(RbModMap *m) {
+    memset(m, 0, sizeof(*m));
+}
+
+static int rb_si16_index(const RbSparseI16 *m, int key) {
+    unsigned mask = RB_SI16_CAP - 1;
+    unsigned i = rb_sparse_hash(key, RB_SI16_BITS);
+    uint16_t k1 = (uint16_t)(key + 1);
+    for (;;) {
+        uint16_t s = m->s[i].k1;
+        if (s == 0) return -1;
+        if (s == k1) return (int)i;
+        i = (i + 1) & mask;
+    }
+}
+
+int16_t rb_si16_get(const RbSparseI16 *m, int key, int16_t def) {
+    if (key < 0 || key >= 32767) return def;
+    int i = rb_si16_index(m, key);
+    return i < 0 ? def : m->s[i].val;
+}
+
+void rb_si16_set(RbSparseI16 *m, int key, int16_t val, int16_t def) {
+    if (key < 0 || key >= 32767) return;
+    unsigned mask = RB_SI16_CAP - 1;
+    unsigned i = rb_sparse_hash(key, RB_SI16_BITS);
+    uint16_t k1 = (uint16_t)(key + 1);
+    for (;;) {
+        uint16_t s = m->s[i].k1;
+        if (s == 0) {
+            if (val == def) return; /* default is the absent value */
+            if (m->n >= RB_SI16_CAP - 1) {
+                fprintf(stderr, "FATAL: RbSparseI16 full (cap %u, key %d)\n",
+                        (unsigned)RB_SI16_CAP, key);
+                abort();
+            }
+            m->s[i].k1 = k1;
+            m->s[i].val = val;
+            m->n++;
+            return;
+        }
+        if (s == k1) {
+            if (val == def) {
+                /* erase with backward shift */
+                unsigned hole = i;
+                for (;;) {
+                    m->s[hole].k1 = 0;
+                    unsigned j = hole;
+                    for (;;) {
+                        j = (j + 1) & mask;
+                        uint16_t jk = m->s[j].k1;
+                        if (jk == 0) { m->n--; return; }
+                        unsigned home = rb_sparse_hash((int)jk - 1, RB_SI16_BITS);
+                        if (((j - home) & mask) < ((j - hole) & mask)) continue;
+                        m->s[hole] = m->s[j];
+                        hole = j;
+                        break;
+                    }
+                }
+            }
+            m->s[i].val = val;
+            return;
+        }
+        i = (i + 1) & mask;
+    }
+}
+
+void rb_si16_add(RbSparseI16 *m, int key, int delta, int16_t def) {
+    int v = (int)rb_si16_get(m, key, def) + delta;
+    rb_si16_set(m, key, saturate_modifier(v), def);
+}
+
+void rb_si16_clear_key(RbSparseI16 *m, int key) {
+    if (key < 0 || key >= 32767) return;
+    int idx = rb_si16_index(m, key);
+    if (idx < 0) return;
+    unsigned mask = RB_SI16_CAP - 1;
+    unsigned i = (unsigned)idx;
+    for (;;) {
+        m->s[i].k1 = 0;
+        unsigned j = i;
+        for (;;) {
+            j = (j + 1) & mask;
+            uint16_t k1 = m->s[j].k1;
+            if (k1 == 0) { m->n--; return; }
+            unsigned home = rb_sparse_hash((int)k1 - 1, RB_SI16_BITS);
+            if (((j - home) & mask) < ((j - i) & mask)) continue;
+            m->s[i] = m->s[j];
+            i = j;
+            break;
+        }
+    }
+}
+
+void rb_si16_clear(RbSparseI16 *m) {
+    memset(m, 0, sizeof(*m));
+}
+
 void rb_mods_init(RbMods *m) {
+    /* Sparse tables are empty when zeroed (slot.k1 == 0) and per-map defaults
+       (-1 for heart_copy / heart_multiplier / blade_type / heart_color_override,
+       2 for heart_multiplier_amt) are supplied by rb_si16_get, so a zeroed
+       RbMods is already the initialized state. */
     memset(m, 0, sizeof(*m));
     m->last_recolour_target_card = -1;
-    for(int i=0;i<RB_MAX_CARD_IDS;i++){ m->heart_copy[i]=-1; m->heart_multiplier[i]=-1; m->heart_multiplier_amt[i]=2; m->blade_type[i]=-1; m->heart_color_override[i]=-1; }
     m->n_trace = 0;
     m->p1_constant_total_score_bonus = 0;
     m->p2_constant_total_score_bonus = 0;
@@ -43,97 +217,135 @@ void rb_mods_init(RbMods *m) {
 
 void rb_mods_clear_card(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    if (getenv("RB_YELL_DEBUG") && m->heart[cid][6].add)
-        fprintf(stderr, "[MODS_CLEAR_CARD] cid=%d h6=%d\n", cid, (int)m->heart[cid][6].add);
-    memset(&m->blade[cid], 0, sizeof(RbModifierEntry));
-    for (int c = 0; c < 8; c++) {
-        m->heart[cid][c].set = 0; m->heart[cid][c].add = 0;
-        m->need_heart[cid][c].set = 0; m->need_heart[cid][c].add = 0;
+    if (getenv("RB_YELL_DEBUG")) {
+        const RbModifierEntry *h6 = rb_modmap_get(&m->heart, rb_modkey2(cid, 6));
+        if (h6 && h6->add)
+            fprintf(stderr, "[MODS_CLEAR_CARD] cid=%d h6=%d\n", cid, (int)h6->add);
     }
-    m->score[cid].set = 0; m->score[cid].add = 0;
-    m->cost[cid].set = 0; m->cost[cid].add = 0;
+    rb_modmap_clear_key(&m->blade, cid);
+    for (int c = 0; c < 8; c++) {
+        rb_modmap_clear_key(&m->heart, rb_modkey2(cid, c));
+        rb_modmap_clear_key(&m->need_heart, rb_modkey2(cid, c));
+        rb_si16_clear_key(&m->constant_heart, rb_modkey2(cid, c));
+    }
+    rb_modmap_clear_key(&m->score, cid);
+    rb_modmap_clear_key(&m->cost, cid);
     m->orientation[cid] = 0;
     m->delayed_cannot_active[cid] = 0;
-    m->constant_blade[cid] = 0;
-    m->constant_score[cid] = 0;
-    m->constant_cost[cid] = 0;
-    for (int c = 0; c < 8; c++) m->constant_heart[cid][c] = 0;
-    m->heart_copy[cid] = -1;
-    m->heart_multiplier[cid] = -1;
-    m->heart_multiplier_amt[cid] = 2;
-    m->blade_type[cid] = -1;
-    m->heart_color_override[cid] = -1;
+    rb_si16_clear_key(&m->constant_blade, cid);
+    rb_si16_clear_key(&m->constant_score, cid);
+    rb_si16_clear_key(&m->constant_cost, cid);
+    rb_si16_clear_key(&m->heart_copy, cid);
+    rb_si16_clear_key(&m->heart_multiplier, cid);
+    rb_si16_clear_key(&m->heart_multiplier_amt, cid);
+    rb_si16_clear_key(&m->blade_type, cid);
+    rb_si16_clear_key(&m->heart_color_override, cid);
 }
 
 /* ── blade ── */
 int rb_mods_get_blade(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
-    return rb_modifier_total_entry(&m->blade[cid]);
+    const RbModifierEntry *e = rb_modmap_get(&m->blade, cid);
+    return e ? rb_modifier_total_entry(e) : 0;
 }
 void rb_mods_add_blade(RbMods *m, int cid, int delta) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->blade[cid].add = saturate_modifier((int64_t)m->blade[cid].add + delta);
+    RbModifierEntry *e = rb_modmap_ref(&m->blade, cid);
+    if (!e) return;
+    e->add = saturate_modifier((int64_t)e->add + delta);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->blade, cid);
 }
 void rb_mods_set_blade(RbMods *m, int cid, int v) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->blade[cid].set = saturate_modifier(v);
+    RbModifierEntry *e = rb_modmap_ref(&m->blade, cid);
+    if (!e) return;
+    e->set = saturate_modifier(v);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->blade, cid);
 }
 
 /* ── heart (color 0..7) ── */
+static int modmap_total(const RbModMap *map, int key) {
+    const RbModifierEntry *e = rb_modmap_get(map, key);
+    return e ? rb_modifier_total_entry(e) : 0;
+}
 int rb_mods_get_heart(RbMods *m, int cid, int color) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
     if (color < 0 || color >= 8) return 0;
     /* Mirrors Rust GameModifiers::get_heart_modifier: Heart00 (index 0, the
        "colorless"/wildcard heart) is added to every color query. */
-    int v = rb_modifier_total_entry(&m->heart[cid][color]);
-    v += rb_modifier_total_entry(&m->heart[cid][RB_HEART_PINK]);
+    int v = modmap_total(&m->heart, rb_modkey2(cid, color));
+    v += modmap_total(&m->heart, rb_modkey2(cid, RB_HEART_PINK));
     return v;
 }
 void rb_mods_add_heart(RbMods *m, int cid, int color, int delta) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return;
-    m->heart[cid][color].add = saturate_modifier((int64_t)m->heart[cid][color].add + delta);
+    int key = rb_modkey2(cid, color);
+    RbModifierEntry *e = rb_modmap_ref(&m->heart, key);
+    if (!e) return;
+    e->add = saturate_modifier((int64_t)e->add + delta);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->heart, key);
 }
 
 /* ── need_heart ── */
 int rb_mods_get_need_heart(RbMods *m, int cid, int color) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return 0;
-    return rb_modifier_total_entry(&m->need_heart[cid][color]);
+    return modmap_total(&m->need_heart, rb_modkey2(cid, color));
 }
 void rb_mods_add_need_heart(RbMods *m, int cid, int color, int delta) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return;
-    m->need_heart[cid][color].add = saturate_modifier((int64_t)m->need_heart[cid][color].add + delta);
+    int key = rb_modkey2(cid, color);
+    RbModifierEntry *e = rb_modmap_ref(&m->need_heart, key);
+    if (!e) return;
+    e->add = saturate_modifier((int64_t)e->add + delta);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->need_heart, key);
 }
 void rb_mods_set_need_heart(RbMods *m, int cid, int color, int value) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return;
-    m->need_heart[cid][color].set = saturate_modifier(value);
+    int key = rb_modkey2(cid, color);
+    RbModifierEntry *e = rb_modmap_ref(&m->need_heart, key);
+    if (!e) return;
+    e->set = saturate_modifier(value);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->need_heart, key);
 }
 
 /* ── score ── */
 int rb_mods_get_score(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
-    return rb_modifier_total_entry(&m->score[cid]);
+    return modmap_total(&m->score, cid);
 }
 void rb_mods_add_score(RbMods *m, int cid, int delta) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->score[cid].add = saturate_modifier((int64_t)m->score[cid].add + delta);
+    RbModifierEntry *e = rb_modmap_ref(&m->score, cid);
+    if (!e) return;
+    e->add = saturate_modifier((int64_t)e->add + delta);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->score, cid);
 }
 void rb_mods_set_score(RbMods *m, int cid, int value) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->score[cid].set = saturate_modifier(value);
+    RbModifierEntry *e = rb_modmap_ref(&m->score, cid);
+    if (!e) return;
+    e->set = saturate_modifier(value);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->score, cid);
 }
 
 /* ── cost ── */
 int rb_mods_get_cost(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
-    return rb_modifier_total_entry(&m->cost[cid]);
+    return modmap_total(&m->cost, cid);
 }
 void rb_mods_add_cost(RbMods *m, int cid, int delta) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->cost[cid].add = saturate_modifier((int64_t)m->cost[cid].add + delta);
+    RbModifierEntry *e = rb_modmap_ref(&m->cost, cid);
+    if (!e) return;
+    e->add = saturate_modifier((int64_t)e->add + delta);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->cost, cid);
 }
 void rb_mods_set_cost(RbMods *m, int cid, int value) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->cost[cid].set = saturate_modifier(value);
+    RbModifierEntry *e = rb_modmap_ref(&m->cost, cid);
+    if (!e) return;
+    e->set = saturate_modifier(value);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->cost, cid);
 }
 
 /* ── orientation ── */
@@ -178,152 +390,136 @@ void rb_mods_tick_delayed_for(RbMods *m, const int *owned, int n_owned) {
    set field separately so the engine can read it directly. */
 int rb_mods_get_blade_set(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
-    return m->blade[cid].set;
+    const RbModifierEntry *e = rb_modmap_get(&m->blade, cid);
+    return e ? e->set : 0;
 }
 void rb_mods_clear_blade_set(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->blade[cid].set = 0;
+    RbModifierEntry *e = rb_modmap_ref(&m->blade, cid);
+    if (!e) return;
+    e->set = 0;
+    if (e->add == 0) rb_modmap_clear_key(&m->blade, cid);
 }
 int rb_mods_get_score_set(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
-    return m->score[cid].set;
+    const RbModifierEntry *e = rb_modmap_get(&m->score, cid);
+    return e ? e->set : 0;
 }
 void rb_mods_clear_score_set(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->score[cid].set = 0;
+    RbModifierEntry *e = rb_modmap_ref(&m->score, cid);
+    if (!e) return;
+    e->set = 0;
+    if (e->add == 0) rb_modmap_clear_key(&m->score, cid);
 }
 int rb_mods_get_cost_set(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
-    int v = m->cost[cid].set;
-    return v != 0 ? v : 0;   /* Rust get_cost_modifier_set filters set==0 → None */
+    const RbModifierEntry *e = rb_modmap_get(&m->cost, cid);
+    return e ? e->set : 0;   /* Rust get_cost_modifier_set filters set==0 -> None */
 }
 void rb_mods_clear_cost_set(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->cost[cid].set = 0;
+    RbModifierEntry *e = rb_modmap_ref(&m->cost, cid);
+    if (!e) return;
+    e->set = 0;
+    if (e->add == 0) rb_modmap_clear_key(&m->cost, cid);
 }
 
 /* ── remove (mirror remove_*_modifier: saturating subtract of a previously added delta) ── */
 void rb_mods_remove_blade(RbMods *m, int cid, int delta) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    if (m->blade[cid].add == 0 && m->blade[cid].set == 0) return;
-    m->blade[cid].add = saturate_modifier((int64_t)m->blade[cid].add - delta);
+    const RbModifierEntry *ce = rb_modmap_get(&m->blade, cid);
+    if (!ce || (ce->add == 0 && ce->set == 0)) return;
+    RbModifierEntry *e = rb_modmap_ref(&m->blade, cid);
+    if (!e) return;
+    e->add = saturate_modifier((int64_t)e->add - delta);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->blade, cid);
 }
 void rb_mods_remove_heart(RbMods *m, int cid, int color, int delta) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return;
-    if (m->heart[cid][color].add == 0 && m->heart[cid][color].set == 0) return;
-    m->heart[cid][color].add = saturate_modifier((int64_t)m->heart[cid][color].add - delta);
+    int key = rb_modkey2(cid, color);
+    const RbModifierEntry *ce = rb_modmap_get(&m->heart, key);
+    if (!ce || (ce->add == 0 && ce->set == 0)) return;
+    RbModifierEntry *e = rb_modmap_ref(&m->heart, key);
+    if (!e) return;
+    e->add = saturate_modifier((int64_t)e->add - delta);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->heart, key);
 }
 /* E15 — DELETED. `rb_mods_remove_need_heart` had NO Rust twin and ZERO callers
-   tree-wide (measured 2026-10-03: 0 hits in src/, include/ and tests/ for the
-   identifier, and 0 hits for `remove_need_heart_modifier` in engine/src).
-   game_modifiers.rs defines exactly four `remove_*_modifier` methods —
-   remove_blade_modifier :332, remove_heart_modifier :423, remove_score_modifier
-   :460, remove_cost_modifier :548. There is no `remove_need_heart_modifier`.
-
-   Rust reverses a need-heart delta by adding its NEGATION, in the one place
-   that undoes them — game_state/modifiers.rs:607-610, the global-need-heart
-   withdrawal arm of commit_constant_results:
-
-       for (card_id, color_str, delta) in &old_global_nh {
-           let hc = crate::card::parse_heart_color(color_str);
-           self.mods.add_need_heart_modifier(*card_id, hc, -*delta);
-       }
-
-   which is what turn/triggers.c:1303 and :1341 already do via
-   rb_mods_add_need_heart(&mods, cid, color, -delta). The function was a fifth
-   copy of the same arithmetic under a name Rust does not have, kept alive only
-   by a declaration in include/rabuka.h.
-
-   ⛔ BLOCKED-ON: include/rabuka.h:306 — delete the line
-       void rb_mods_remove_need_heart(RbMods *m, int card_id, int color, int delta);
-   rabuka.h is main's file. Until that line goes the header declares a function
-   with no definition, which is a LINK ERROR for any caller rather than a
-   warning; nothing calls it, so the tree still builds. */
+   tree-wide. Rust reverses a need-heart delta by adding its NEGATION in
+   game_state/modifiers.rs:607-610 (the global-need-heart withdrawal arm). */
 void rb_mods_remove_score(RbMods *m, int cid, int delta) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    if (m->score[cid].add == 0 && m->score[cid].set == 0) return;
-    m->score[cid].add = saturate_modifier((int64_t)m->score[cid].add - delta);
+    const RbModifierEntry *ce = rb_modmap_get(&m->score, cid);
+    if (!ce || (ce->add == 0 && ce->set == 0)) return;
+    RbModifierEntry *e = rb_modmap_ref(&m->score, cid);
+    if (!e) return;
+    e->add = saturate_modifier((int64_t)e->add - delta);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->score, cid);
 }
 void rb_mods_remove_cost(RbMods *m, int cid, int delta) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    if (m->cost[cid].add == 0 && m->cost[cid].set == 0) return;
-    /* game_modifiers.rs:548-555 — the subtract is NOT clamped at zero:
-
-           pub fn remove_cost_modifier(&mut self, card_id: i16, delta: i16) {
-               if let Some(entry) = self.cost_modifiers.get_mut(&card_id) {
-                   entry.additive = entry.additive.saturating_sub(delta);
-                   if entry.additive == 0 && entry.set == 0 {
-                       self.cost_modifiers.remove(&card_id);
-                   }
-               }
-           }
-
-       and the method's own doc (game_modifiers.rs:535-547) says why, in as many
-       words: "The result is deliberately NOT clamped at zero. add_cost_modifier
-       does not clamp either, so a negative `additive` is a legitimate, reachable
-       state — it is exactly what 「…コストは2減る」 means. Clamping here could
-       produce a residue that no add path can build: a +6 increase alongside a -2
-       reduction sums to +4, and undoing the +6 must leave the -2 showing, but
-       `4 - 6 = -2` clamped to 0 destroyed a reduction the player was entitled to."
-
-       The previous body here DID clamp ("Rust remove_cost_modifier clamps the
-       subtract at 0"), which is the second half of that sentence taken as the
-       rule. It was the only difference from the other three remove_*_modifier
-       twins — blade, score and heart all subtract raw — so the one stat whose
-       Rust doc explicitly forbids the clamp was the one that had it. */
-    m->cost[cid].add = saturate_modifier((int64_t)m->cost[cid].add - delta);
+    const RbModifierEntry *ce = rb_modmap_get(&m->cost, cid);
+    if (!ce || (ce->add == 0 && ce->set == 0)) return;
+    RbModifierEntry *e = rb_modmap_ref(&m->cost, cid);
+    if (!e) return;
+    /* game_modifiers.rs:548-555 — the subtract is NOT clamped at zero: a
+       negative additive is a legitimate reachable state. */
+    e->add = saturate_modifier((int64_t)e->add - delta);
+    if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->cost, cid);
 }
 
 void rb_mods_set_heart_override(RbMods *m, int cid, int color, int count) {
     if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return;
     fprintf(stderr, "[HOVR_SET] cid=%d color=%d count=%d\n", cid, color, count);
-    m->heart_color_override[cid] = (int8_t)color;
-    m->heart_override_count[cid] = rb_saturate_u8(count);
+    rb_si16_set(&m->heart_color_override, cid, (int16_t)color, -1);
+    rb_si16_set(&m->heart_override_count, cid, (int16_t)rb_saturate_u8(count), 0);
 }
 void rb_mods_remove_heart_override(RbMods *m, int cid) {
     if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->heart_color_override[cid] = -1;
-    m->heart_override_count[cid] = 0;
+    rb_si16_set(&m->heart_color_override, cid, -1, -1);
+    rb_si16_set(&m->heart_override_count, cid, 0, 0);
 }
 int rb_mods_get_heart_override(RbMods *m, int cid, int *out_count) {
     if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS) return -1;
-    if (m->heart_color_override[cid] < 0) return -1;
-    if (out_count) *out_count = m->heart_override_count[cid];
-    return m->heart_color_override[cid];
+    int color = rb_si16_get(&m->heart_color_override, cid, -1);
+    if (color < 0) return -1;
+    if (out_count) *out_count = rb_si16_get(&m->heart_override_count, cid, 0);
+    return color;
 }
 
 /* ── heart_copy (mirror set_heart_copy / get_heart_copy) ── */
 void rb_mods_set_heart_copy(RbMods *m, int target_cid, int source_cid) {
     if (target_cid < 0 || target_cid >= RB_MAX_CARD_IDS) return;
-    m->heart_copy[target_cid] = (int16_t)source_cid;
+    rb_si16_set(&m->heart_copy, target_cid, (int16_t)source_cid, -1);
 }
 int rb_mods_get_heart_copy(RbMods *m, int target_cid) {
     if (target_cid < 0 || target_cid >= RB_MAX_CARD_IDS) return -1;
-    return m->heart_copy[target_cid];
+    return rb_si16_get(&m->heart_copy, target_cid, -1);
 }
 
 /* ── blade_type (mirror set_blade_type_modifier / clear_blade_type_modifier) ── */
 void rb_mods_set_blade_type(RbMods *m, int cid, int color) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->blade_type[cid] = (int8_t)color;
+    rb_si16_set(&m->blade_type, cid, (int16_t)color, -1);
 }
 void rb_mods_clear_blade_type(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->blade_type[cid] = -1;
+    rb_si16_set(&m->blade_type, cid, -1, -1);
 }
 int rb_mods_get_blade_type(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return -1;
-    return m->blade_type[cid];
+    return rb_si16_get(&m->blade_type, cid, -1);
 }
 
 /* ── heart_color_multiplier (mirror heart_color_multiplier map) ── */
 void rb_mods_set_heart_color_multiplier(RbMods *m, int cid, int color) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    m->heart_multiplier[cid] = (int8_t)color;
+    rb_si16_set(&m->heart_multiplier, cid, (int16_t)color, -1);
 }
 int rb_mods_get_heart_color_multiplier(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return -1;
-    return m->heart_multiplier[cid];
+    return rb_si16_get(&m->heart_multiplier, cid, -1);
 }
 
 /* ── snapshot trace ring (mirror GameState::ability_applications) ──
@@ -1980,12 +2176,12 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
        added a negative delta (triggers.c:1303), and then Rust floors at 0
        while the C can go negative. */
     for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
-        int old_add = g->mods.constant_cost[cid];
+        int old_add = rb_si16_get(&g->mods.constant_cost, cid, 0);
         int new_add = expected_add[cid];
         if (old_add == new_add) continue;
         if (old_add) rb_mods_remove_cost(&g->mods, cid, old_add);
         if (new_add) rb_mods_add_cost(&g->mods, cid, new_add);
-        g->mods.constant_cost[cid] = (int16_t)new_add;
+        rb_si16_set(&g->mods.constant_cost, cid, (int16_t)new_add, 0);
     }
 
     /* Absolute pass. Rust modifiers.rs:1634 + :1643-1650:
@@ -2040,7 +2236,7 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
     for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
         if (expected_set[cid]) {
             rb_mods_set_cost(&g->mods, cid, expected_set[cid]);
-        } else if (g->mods.cost[cid].set != 0 && !cost_is_constant_host(g, cid)) {
+        } else if (rb_mods_get_cost_set(&g->mods, cid) != 0 && !cost_is_constant_host(g, cid)) {
             rb_mods_clear_cost_set(&g->mods, cid);
         }
     }
@@ -2246,8 +2442,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
             for (int i = 0; i < n_cand; i++) {
                 int target_id = candidates[i];
                 rb_mods_add_blade(&g->mods, target_id, (int16_t)amount);
-                g->mods.success_zone_blade_bonuses[target_id] =
-                    (int16_t)(g->mods.success_zone_blade_bonuses[target_id] + amount);
+                rb_si16_add(&g->mods.success_zone_blade_bonuses, target_id, amount, 0);
             }
         } else if (!strcmp(resource, "heart")) {
             /* :2453-2483 */
@@ -2271,8 +2466,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
                      * is skipped for the same reason so the two can never
                      * disagree. Corpus colours are heart01..heart06 only. */
                     if (hc >= 0 && hc < 8) {
-                        g->mods.success_zone_heart_bonuses[target_id][hc] =
-                            (int16_t)(g->mods.success_zone_heart_bonuses[target_id][hc] + per_color);
+                        rb_si16_add(&g->mods.success_zone_heart_bonuses, rb_modkey2(target_id, hc), per_color, 0);
                     }
                 }
             }
@@ -2342,11 +2536,10 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
             int target_id = targets[i];
             if (!strcmp(op, "set")) {
                 rb_mods_set_score(&g->mods, target_id, (int16_t)value);
-                g->mods.success_zone_score_bonuses[target_id] = (int16_t)value;
+                rb_si16_set(&g->mods.success_zone_score_bonuses, target_id, (int16_t)value, 0);
             } else {
                 rb_mods_add_score(&g->mods, target_id, (int16_t)value);
-                g->mods.success_zone_score_bonuses[target_id] =
-                    (int16_t)(g->mods.success_zone_score_bonuses[target_id] + value);
+                rb_si16_add(&g->mods.success_zone_score_bonuses, target_id, value, 0);
             }
         }
         return;
@@ -2379,16 +2572,28 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
        Rust core::mem::take's each ledger and withdraws through the matching
        remove_*_modifier. In C, "present in the map" is "the entry is non-zero",
        so a zero entry needs no withdrawal -- add/remove of 0 are no-ops anyway. */
-    for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
-        int16_t b = g->mods.success_zone_blade_bonuses[cid];
-        if (b) { rb_mods_remove_blade(&g->mods, cid, b); g->mods.success_zone_blade_bonuses[cid] = 0; }
-        int16_t s = g->mods.success_zone_score_bonuses[cid];
-        if (s) { rb_mods_remove_score(&g->mods, cid, s); g->mods.success_zone_score_bonuses[cid] = 0; }
-        for (int c = 0; c < 8; c++) {
-            int16_t h = g->mods.success_zone_heart_bonuses[cid][c];
-            if (h) { rb_mods_remove_heart(&g->mods, cid, c, h); g->mods.success_zone_heart_bonuses[cid][c] = 0; }
-        }
+    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+        uint16_t k1 = g->mods.success_zone_blade_bonuses.s[si].k1;
+        if (!k1) continue;
+        int16_t b = g->mods.success_zone_blade_bonuses.s[si].val;
+        if (b) rb_mods_remove_blade(&g->mods, (int)k1 - 1, b);
     }
+    rb_si16_clear(&g->mods.success_zone_blade_bonuses);
+    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+        uint16_t k1 = g->mods.success_zone_score_bonuses.s[si].k1;
+        if (!k1) continue;
+        int16_t v = g->mods.success_zone_score_bonuses.s[si].val;
+        if (v) rb_mods_remove_score(&g->mods, (int)k1 - 1, v);
+    }
+    rb_si16_clear(&g->mods.success_zone_score_bonuses);
+    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+        uint16_t k1 = g->mods.success_zone_heart_bonuses.s[si].k1;
+        if (!k1) continue;
+        int16_t h = g->mods.success_zone_heart_bonuses.s[si].val;
+        int key = (int)k1 - 1;
+        if (h) rb_mods_remove_heart(&g->mods, key / 8, key % 8, h);
+    }
+    rb_si16_clear(&g->mods.success_zone_heart_bonuses);
 
     /* ── Collect the entries up front ── modifiers.rs:2231-2257.
        Rust clones each AbilityEffect into a Vec "to avoid borrow conflicts",
@@ -2552,11 +2757,7 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
  * src/turn/live.c and the trigger scan, neither of which this file owns. */
 void rb_evaluate_success_zone_constant_abilities(GameState *g) {
     if (!g) return;
-    for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++)
-        for (int c = 0; c < 8; c++) {
-            g->mods.need_heart[cid][c].add = 0;
-            g->mods.need_heart[cid][c].set = 0;
-        }
+    rb_modmap_clear(&g->mods.need_heart);
     rb_evaluate_success_zone_constant_modifiers(g);
 }
 
@@ -2612,9 +2813,12 @@ void rb_restore_performance_need_heart_modifiers(GameState *g) {
             if (seen[cid] & bit) continue;
             seen[cid] |= bit;
             const RbModifierEntry *entry = &snap->performance_need_heart_modifiers[i].entry;
-            RbModifierEntry *target = &g->mods.need_heart[cid][color];
+            int key = rb_modkey2(cid, color);
+            RbModifierEntry *target = rb_modmap_ref(&g->mods.need_heart, key);
+            if (!target) continue;
             if (entry->set != 0 && target->set == 0) target->set = entry->set;
             target->add = saturate_modifier((int64_t)target->add + entry->add);
+            if (target->set == 0 && target->add == 0) rb_modmap_clear_key(&g->mods.need_heart, key);
         }
     }
 }

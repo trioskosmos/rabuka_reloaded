@@ -157,8 +157,8 @@ static    GameState g; wipe(&g);
     strcpy(e.card_type_field, "live_card");
     fx(&e, "value", "7");
     rb_effect_set_cost(&g, 0, &e, -1);
-    CHECK_EQ(g.mods.cost[live_a].set, 7, "set_cost on live_card hits the live zone");
-    CHECK_EQ(g.mods.cost[hand_a].set, 0, "set_cost on live_card leaves the hand alone");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, live_a).set, 7, "set_cost on live_card hits the live zone");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, hand_a).set, 0, "set_cost on live_card leaves the hand alone");
 
     /* state.rs:1006-1013 — card_type=member_card collects the stage */
     wipe(&g);
@@ -168,8 +168,8 @@ static    GameState g; wipe(&g);
     strcpy(e.card_type_field, "member_card");
     fx(&e, "value", "3");
     rb_effect_set_cost(&g, 0, &e, -1);
-    CHECK_EQ(g.mods.cost[member_a].set, 3, "set_cost on member_card hits stage slot 0");
-    CHECK_EQ(g.mods.cost[member_b].set, 3, "set_cost on member_card hits stage slot 1");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, member_a).set, 3, "set_cost on member_card hits stage slot 0");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, member_b).set, 3, "set_cost on member_card hits stage slot 1");
 
     /* state.rs:1014-1016 — no card_type defaults to the hand */
     wipe(&g);
@@ -179,8 +179,8 @@ static    GameState g; wipe(&g);
     effect_init(&e, "set_cost", "self");
     fx(&e, "value", "5");
     rb_effect_set_cost(&g, 0, &e, -1);
-    CHECK_EQ(g.mods.cost[hand_a].set, 5, "set_cost with no card_type defaults to the hand");
-    CHECK_EQ(g.mods.cost[member_a].set, 0, "set_cost with no card_type leaves the stage alone");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, hand_a).set, 5, "set_cost with no card_type defaults to the hand");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, member_a).set, 0, "set_cost with no card_type leaves the stage alone");
 
     /* state.rs:1017-1033 + 1002-1003 — group_names filters the collected set */
     wipe(&g);
@@ -191,9 +191,9 @@ static    GameState g; wipe(&g);
     fx(&e, "value", "9");
     fx(&e, "group_names", "虹ヶ咲");
     rb_effect_set_cost(&g, 0, &e, -1);
-    CHECK_EQ(g.mods.cost[rb_find_card_by_no(NIJIGASAKI)].set, 9,
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, rb_find_card_by_no(NIJIGASAKI)).set, 9,
              "set_cost group_names keeps the matching member");
-    CHECK_EQ(g.mods.cost[member_a].set, 0,
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, member_a).set, 0,
              "set_cost group_names drops the non-matching member");
 
     /* state.rs:1017-1021 — exclude_group_names ALONE must still filter. */
@@ -205,9 +205,9 @@ static    GameState g; wipe(&g);
     fx(&e, "value", "4");
     fx(&e, "exclude_group_names", "虹ヶ咲");
     rb_effect_set_cost(&g, 0, &e, -1);
-    CHECK_EQ(g.mods.cost[member_a].set, 4,
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, member_a).set, 4,
              "set_cost exclude_group_names alone keeps the other member");
-    CHECK_EQ(g.mods.cost[rb_find_card_by_no(NIJIGASAKI)].set, 0,
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, rb_find_card_by_no(NIJIGASAKI)).set, 0,
              "set_cost exclude_group_names alone drops the excluded group");
 
     /* state.rs:1017-1021 — exclude_characters ALONE must still filter too. */
@@ -219,9 +219,9 @@ static    GameState g; wipe(&g);
     fx(&e, "value", "6");
     fx(&e, "exclude_characters", "近江彼方");
     rb_effect_set_cost(&g, 0, &e, -1);
-    CHECK_EQ(g.mods.cost[member_a].set, 6,
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, member_a).set, 6,
              "set_cost exclude_characters alone keeps the other member");
-    CHECK_EQ(g.mods.cost[rb_find_card_by_no(NIJIGASAKI)].set, 0,
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, rb_find_card_by_no(NIJIGASAKI)).set, 0,
              "set_cost exclude_characters alone drops the excluded character");
 }
 
@@ -819,13 +819,13 @@ static    GameState g; wipe(&g);
     fx(&e, "operation", "add");
     fx(&e, "value", "2");
     rb_effect_modify_cost(&g, 0, &e, -1);
-    CHECK_EQ(g.mods.cost[a].add, 2, "modify_cost add applies a positive delta");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, a).add, 2, "modify_cost add applies a positive delta");
     effect_init(&e, "modify_cost", "self");
     strcpy(e.card_type_field, "member_card");
     fx(&e, "operation", "subtract");
     fx(&e, "value", "1");
     rb_effect_modify_cost(&g, 0, &e, -1);
-    CHECK_EQ(g.mods.cost[a].add, 1, "modify_cost subtract applies a negative delta");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, a).add, 1, "modify_cost subtract applies a negative delta");
 
     /* state.rs:1676-1682 — a hand-scoped cost modifier beats card_type. */
     wipe(&g);
@@ -838,9 +838,9 @@ static    GameState g; wipe(&g);
     fx(&e, "operation", "add");
     fx(&e, "value", "3");
     rb_effect_modify_cost(&g, 0, &e, -1);
-    CHECK_EQ(g.mods.cost[b].add, 3,
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, b).add, 3,
              "modify_cost with source=hand targets the hand even with card_type=member_card");
-    CHECK_EQ(g.mods.cost[a].add, 0,
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, a).add, 0,
              "modify_cost with source=hand leaves the stage member alone");
 
     /* state.rs:1718-1722 — self_target narrows to the activating card. */
@@ -854,8 +854,8 @@ static    GameState g; wipe(&g);
     fx(&e, "operation", "add");
     fx(&e, "value", "2");
     rb_effect_modify_cost(&g, 0, &e, a);
-    CHECK_EQ(g.mods.cost[a].add, 2, "self_target modify_cost applies to the activating card");
-    CHECK_EQ(g.mods.cost[b].add, 0, "self_target modify_cost skips the other members");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, a).add, 2, "self_target modify_cost applies to the activating card");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, b).add, 0, "self_target modify_cost skips the other members");
 
     /* state.rs:1821-1824 — an unknown operation is a no-op. */
     wipe(&g);
@@ -865,7 +865,7 @@ static    GameState g; wipe(&g);
     fx(&e, "operation", "teleport");
     fx(&e, "value", "2");
     rb_effect_modify_cost(&g, 0, &e, -1);
-    CHECK_EQ(g.mods.cost[a].add, 0, "modify_cost with an unknown operation is a no-op");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, a).add, 0, "modify_cost with an unknown operation is a no-op");
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -896,7 +896,7 @@ static    GameState g; wipe(&g);
     effect_init(&e, "set_cost_to_use", "self");
     fx(&e, "value", "4");
     rb_effect_set_cost_to_use(&g, 0, &e, a);
-    CHECK_EQ(g.mods.cost[a].set, 4, "set_cost_to_use sets the activating card's cost");
+    CHECK_EQ(rb_modmap_val(&g.mods.cost, a).set, 4, "set_cost_to_use sets the activating card's cost");
 
     /* state.rs:1610-1616 — all_blade_timing records timing + treat_as. */
     wipe(&g);

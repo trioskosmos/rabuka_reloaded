@@ -52,24 +52,21 @@ const RbPerfNeedHeartMod *rb_perf_nhm_at(int i) { return &perf_nhm[i]; }
 static void rb_capture_performance_need_heart(GameState *g) {
     perf_nhm_n = 0;
     if (!g) return;
-    for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
-        for (int c = 0; c < 8; c++) {
-            const RbModifierEntry *e = &g->mods.need_heart[cid][c];
-            /* Rust iterates the MAP, so it sees exactly the entries that were
-             * created. The C's need_heart[cid][color] is a dense array and cannot
-             * distinguish "absent" from "present and zero" -- the same
-             * representational gap src/core/modifiers.c:1990 states for the
-             * success_zone_* ledgers ("In C, 'present in the map' is 'the entry
-             * is non-zero'"). A zero-valued Rust entry contributes nothing to the
-             * restore anyway: `target.additive += 0` and the `set` arm is guarded
-             * by `entry.set != 0`, so skipping it is exact. */
-            if (e->add == 0 && e->set == 0) continue;
-            if (perf_nhm_n >= RB_MAX_PERF_NEED_HEART_MODS) return;
-            RbPerfNeedHeartMod *d = &perf_nhm[perf_nhm_n++];
-            d->card_id = (int16_t)cid;
-            d->color   = (int8_t)c;
-            d->entry    = *e;
-        }
+    const RbModMap *nhm = &g->mods.need_heart;
+    for (unsigned si = 0; si < RB_MODMAP_CAP; si++) {
+        uint16_t k1 = nhm->s[si].k1;
+        if (!k1) continue;
+        int key = (int)k1 - 1;
+        int cid = key / 8, c = key % 8;
+        const RbModifierEntry *e = &nhm->s[si].e;
+        /* Rust iterates the map, so it sees exactly the entries that exist.
+           The sparse table has the same property (zero entries are erased). */
+        if (e->add == 0 && e->set == 0) continue;
+        if (perf_nhm_n >= RB_MAX_PERF_NEED_HEART_MODS) return;
+        RbPerfNeedHeartMod *d = &perf_nhm[perf_nhm_n++];
+        d->card_id = (int16_t)cid;
+        d->color   = (int8_t)c;
+        d->entry    = *e;
     }
 }
 

@@ -204,6 +204,59 @@ int  rb_condition_most_hearts(const struct GameState *g, int *out, int max);
 typedef struct { int16_t set; int16_t add; } RbModifierEntry;
 static inline int rb_modifier_total(RbModifierEntry e) { return (int)e.set + (int)e.add; }
 
+/* ── Sparse card-keyed modifier tables ──
+   Rust's GameModifiers keys every modifier map by card id in a HashMap
+   (game_modifiers.rs:271-288). The C port mirrored that with dense
+   [RB_MAX_CARD_IDS] / [RB_MAX_CARD_IDS][8] arrays, which was 594 KB of
+   GameState (69% of the whole struct) for data that only ever holds the
+   handful of cards currently carrying a modifier. These fixed-capacity
+   open-addressed tables keep O(1) lookup and store only live entries.
+
+   Encoding: slot.k1 = key + 1, with 0 meaning EMPTY. Every byte of a
+   zeroed struct is therefore a valid empty table, so GameState's
+   memset-0 initialization and every `RbMods m = {0}` keep working.
+   Key is card_id for scalar maps and card_id*8 + color for per-color
+   maps (max 4095*8+7 = 32767, so key+1 fits uint16_t).
+
+   Deletion uses backward-shift (no tombstones), so clear_card never
+   degrades probe chains over a long match. Capacity is a hard bound:
+   overflow aborts loudly in rb_modmap_ref/rb_si16_set rather than
+   silently dropping a modifier. */
+#ifndef RB_MODMAP_BITS
+#define RB_MODMAP_BITS 11
+#endif
+#define RB_MODMAP_CAP (1u << RB_MODMAP_BITS)
+#ifndef RB_SI16_BITS
+#define RB_SI16_BITS 10
+#endif
+#define RB_SI16_CAP (1u << RB_SI16_BITS)
+#if ((RB_MODMAP_CAP & (RB_MODMAP_CAP - 1)) != 0) || (RB_MODMAP_CAP > 32768)
+#error "RB_MODMAP_BITS must give a power-of-two capacity <= 32768"
+#endif
+#if ((RB_SI16_CAP & (RB_SI16_CAP - 1)) != 0) || (RB_SI16_CAP > 32768)
+#error "RB_SI16_BITS must give a power-of-two capacity <= 32768"
+#endif
+typedef struct { uint16_t k1; RbModifierEntry e; } RbModMapSlot;
+typedef struct { RbModMapSlot s[RB_MODMAP_CAP]; uint16_t n; } RbModMap;
+typedef struct { uint16_t k1; int16_t val; } RbSi16Slot;
+typedef struct { RbSi16Slot s[RB_SI16_CAP]; uint16_t n; } RbSparseI16;
+
+RbModifierEntry *rb_modmap_ref(RbModMap *m, int key);
+const RbModifierEntry *rb_modmap_get(const RbModMap *m, int key);
+void rb_modmap_clear_key(RbModMap *m, int key);
+void rb_modmap_clear(RbModMap *m);
+int16_t rb_si16_get(const RbSparseI16 *m, int key, int16_t def);
+void rb_si16_set(RbSparseI16 *m, int key, int16_t val, int16_t def);
+void rb_si16_add(RbSparseI16 *m, int key, int delta, int16_t def);
+void rb_si16_clear_key(RbSparseI16 *m, int key);
+void rb_si16_clear(RbSparseI16 *m);
+static inline int rb_modkey2(int cid, int color) { return cid * 8 + color; }
+static inline RbModifierEntry rb_modmap_val(const RbModMap *m, int key) {
+    const RbModifierEntry *e = rb_modmap_get(m, key);
+    RbModifierEntry z = {0, 0};
+    return e ? *e : z;
+}
+
 /* Trace record — mirrors Rust AbilityApplication pushed by the *_with_trace
    modifier helpers (engine/src/core/game_modifiers.rs). Used for snapshot
    attribution; the portable core keeps a bounded ring (no consumer yet). */
@@ -232,17 +285,17 @@ typedef struct {
 } RbAbilityTraceEntry;
 
 typedef struct {
-    RbModifierEntry blade[RB_MAX_CARD_IDS];
-    RbModifierEntry heart[RB_MAX_CARD_IDS][8];      /* per-color (0..7) */
-    RbModifierEntry need_heart[RB_MAX_CARD_IDS][8];
-    RbModifierEntry score[RB_MAX_CARD_IDS];
-    RbModifierEntry cost[RB_MAX_CARD_IDS];
+    RbModMap        blade;        /* key = card id */
+    RbModMap        heart;        /* key = card id * 8 + colour (0..7) */
+    RbModMap        need_heart;   /* key = card id * 8 + colour (0..7) */
+    RbModMap        score;        /* key = card id */
+    RbModMap        cost;         /* key = card id */
     uint8_t         orientation[RB_MAX_CARD_IDS]; /* 0 none, 1 active, 2 wait */
     uint8_t         delayed_cannot_active[RB_MAX_CARD_IDS]; /* remaining turns */
     /* constant-derived attribution (cleared on recalc) */
-    int16_t         constant_blade[RB_MAX_CARD_IDS];
-int16_t         constant_score[RB_MAX_CARD_IDS];
-int16_t         constant_cost[RB_MAX_CARD_IDS];
+    RbSparseI16     constant_blade;  /* key = card id, default 0 */
+    RbSparseI16     constant_score;
+    RbSparseI16     constant_cost;
 /* Success-zone bonus ledgers — Rust GameModifiers (game_modifiers.rs:244/247/250).
  * These are what makes E1 `evaluate_success_zone_constant_modifiers`
  * (modifiers.rs:2188) portable: its withdraw-then-reapply ledger needs to know
@@ -270,11 +323,11 @@ int16_t         constant_cost[RB_MAX_CARD_IDS];
  * three arrays stay 0W/0R and E1/E2 stay blocked, exactly as
  * PARITY_CHECKLIST.md items E1/E2 record. The header half of E1's blocker is
  * therefore ALREADY DONE — the stale text above used to ask for these lines. */
-int16_t         success_zone_blade_bonuses[RB_MAX_CARD_IDS];
-int16_t         success_zone_heart_bonuses[RB_MAX_CARD_IDS][8];
-int16_t         success_zone_score_bonuses[RB_MAX_CARD_IDS];
-    int16_t         constant_heart[RB_MAX_CARD_IDS][8];  /* per-color, cleared on recalc */
-    int16_t         constant_need_heart[RB_MAX_CARD_IDS][8];
+RbSparseI16     success_zone_blade_bonuses;   /* key = card id, default 0 */
+RbSparseI16     success_zone_heart_bonuses;   /* key = card id*8+colour, default 0 */
+RbSparseI16     success_zone_score_bonuses;
+    RbSparseI16     constant_heart;      /* key = card id*8+colour, default 0 */
+    RbSparseI16     constant_need_heart; /* key = card id*8+colour, default 0 */
     /* Per-player live TOTAL score bonus (Rust game_modifiers.rs
        p1/p2_constant_total_score_bonus). Constant scan with target="live_total"
        and runtime execute_modify_score live_total both feed these; consumed by
@@ -288,12 +341,12 @@ int16_t         success_zone_score_bonuses[RB_MAX_CARD_IDS];
        part of the live total: it only re-prices what other effects read. */
     int16_t         p1_success_zone_score_ref_bonus;
     int16_t         p2_success_zone_score_ref_bonus;
-    int16_t         heart_copy[RB_MAX_CARD_IDS];   /* target→source */
-    int8_t          heart_multiplier[RB_MAX_CARD_IDS]; /* -1 none, else colour 0..7 */
-    int8_t          heart_multiplier_amt[RB_MAX_CARD_IDS]; /* multiplier applied to that colour (default 2) */
-    int8_t          blade_type[RB_MAX_CARD_IDS];   /* -1 none, else BladeColor idx */
-    int8_t          heart_color_override[RB_MAX_CARD_IDS]; /* -1 none (specify_heart_color); else all base hearts counted as this colour */
-    uint8_t         heart_override_count[RB_MAX_CARD_IDS];
+    RbSparseI16     heart_copy;           /* key = target card id, default -1 */
+    RbSparseI16     heart_multiplier;     /* key = card id, default -1 */
+    RbSparseI16     heart_multiplier_amt; /* key = card id, default 2 */
+    RbSparseI16     blade_type;           /* key = card id, default -1 */
+    RbSparseI16     heart_color_override; /* key = card id, default -1 */
+    RbSparseI16     heart_override_count; /* key = card id, default 0 */
     int             last_cost_discard_count;       /* cards discarded as part of the last cost payment */
     int             last_cost_energy_count;        /* energy paid by the last cost payment (Rust
                                                       game_modifiers.rs:352 last_cost_energy_count,

@@ -2148,7 +2148,7 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
         for (int s = 0; s < RB_STAGE_SIZE; s++) {
             int cid = g->p[pl].stage[s];
             if (cid < 0) continue;
-            tb += rb_effective_blade(cid, g->mods.blade[cid]);
+            tb += rb_effective_blade(cid, rb_modmap_val(&g->mods.blade, cid));
         }
         cards_to_reveal = count * (int)rb_effective_cheer_checks_required(
             g, (pl == 0) ? "p1" : "p2", (uint8_t)tb);

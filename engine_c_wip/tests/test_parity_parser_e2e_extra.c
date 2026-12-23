@@ -2079,13 +2079,13 @@ static void test_f_mia_conditional_blade(void)
 static int need_heart_set(TestGame *tg, int cid, int color)
 {
     if (cid < 0 || color < 0 || color > 7) return -1;
-    return (int)tg->state.mods.need_heart[cid][color].set;
+    return (int)rb_modmap_val(&tg->state.mods.need_heart, rb_modkey2(cid, color)).set;
 }
 
 static int need_heart_add(TestGame *tg, int cid, int color)
 {
     if (cid < 0 || color < 0 || color > 7) return -1;
-    return (int)tg->state.mods.need_heart[cid][color].add;
+    return (int)rb_modmap_val(&tg->state.mods.need_heart, rb_modkey2(cid, color)).add;
 }
 
 static void test_g_hajimari_set_not_additive(void)

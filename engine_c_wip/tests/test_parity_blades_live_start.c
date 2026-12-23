@@ -1056,8 +1056,8 @@ static void a_ruby_zero_blade_member_stays_zero(void)
     tg.state.p[1].stage[1] = opp;
     test_recalc(&tg);
     CHECK_EQ(blade(&tg, opp), -1, "the internal modifier is still -1");
-    int eff_ruby = rb_effective_blade(ruby, tg.state.mods.blade[ruby]);
-    int eff_opp = rb_effective_blade(opp, tg.state.mods.blade[opp]);
+    int eff_ruby = rb_effective_blade(ruby, rb_modmap_val(&tg.state.mods.blade, ruby));
+    int eff_opp = rb_effective_blade(opp, rb_modmap_val(&tg.state.mods.blade, opp));
     int total = eff_ruby + eff_opp;
     CHECK_EQ(total, 0, "the effective blade total floors at 0, never negative");
 }

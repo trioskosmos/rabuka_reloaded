@@ -1455,8 +1455,8 @@ static void f_center_honoka_two_heart03_reduces_1(void)
     if (getenv("RH_DEBUG"))
         for (int c = 0; c < 8; c++)
             fprintf(stderr, "[F1 diag] wonder need_heart[%d] add=%d set=%d\n",
-                    c, tg.state.mods.need_heart[wonder][c].add,
-                    tg.state.mods.need_heart[wonder][c].set);
+                    c, rb_modmap_val(&tg.state.mods.need_heart, rb_modkey2(wonder, c)).add,
+                    rb_modmap_val(&tg.state.mods.need_heart, rb_modkey2(wonder, c)).set);
     CHECK_EQ(need_of(&tg, wonder, H00), -1,
              "centre member with 2 heart03 -> 1 unit -> need heart00 is -1");
 }
@@ -2234,8 +2234,8 @@ static void j_no_live_cards_no_crash(void)
     int nonzero = 0;
     for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++)
         for (int c = 0; c < 8; c++)
-            if (tg.state.mods.need_heart[cid][c].add != 0 ||
-                tg.state.mods.need_heart[cid][c].set != 0) nonzero = 1;
+            if (rb_modmap_val(&tg.state.mods.need_heart, rb_modkey2(cid, c)).add != 0 ||
+                rb_modmap_val(&tg.state.mods.need_heart, rb_modkey2(cid, c)).set != 0) nonzero = 1;
     CHECK_EQ(nonzero, 0, "no live cards -> no need_heart modifier anywhere");
 
     /* NON-VACUITY CONTROL: add a qualifying live card on the SAME board. */
@@ -2662,15 +2662,15 @@ static void n_zeroed_mods_would_zero_a_stage_fold(void)
      * (modifiers.c:27); asserting them names the defect directly, so a
      * regression reads "the absence sentinel is gone" instead of an
      * unattributable heart delta somewhere downstream. */
-    CHECK_EQ((int)tg.state.mods.heart_color_override[m1], -1,
+    CHECK_EQ((int)rb_si16_get(&tg.state.mods.heart_color_override, m1, -1), -1,
              "rb_mods_init leaves heart_color_override at the -1 ABSENCE "
              "sentinel (modifiers.c:27); Rust's absent HashMap key is None "
              "(stats_pipeline.rs:30), and 0 would read as a LIVE set-to-0 "
              "override that discards the printed base");
-    CHECK_EQ((int)tg.state.mods.heart_copy[m1], -1,
+    CHECK_EQ((int)rb_si16_get(&tg.state.mods.heart_copy, m1, -1), -1,
              "rb_mods_init leaves heart_copy at -1 (modifiers.c:27); 0 would "
              "make the fold read card 0's hearts (stats_pipeline.rs:37-43)");
-    CHECK_EQ((int)tg.state.mods.heart_multiplier[m1], -1,
+    CHECK_EQ((int)rb_si16_get(&tg.state.mods.heart_multiplier, m1, -1), -1,
              "rb_mods_init leaves heart_multiplier at -1 (modifiers.c:27); 0 "
              "would collapse the member into heart00 (stats_pipeline.rs:51-55)");
 
@@ -2987,17 +2987,17 @@ static int rh_run_probe(const char *list)
         for (int cid = 2526; cid <= 2528; cid++)
             printf("  mods[%d]: heart_copy=%d heart_mult=%d hco=%d "
                    "heart[0..7].add=[%d,%d,%d,%d,%d,%d,%d,%d] set=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
-                   cid, tg.state.mods.heart_copy[cid],
-                   tg.state.mods.heart_multiplier[cid],
-                   tg.state.mods.heart_color_override[cid],
-                   tg.state.mods.heart[cid][0].add, tg.state.mods.heart[cid][1].add,
-                   tg.state.mods.heart[cid][2].add, tg.state.mods.heart[cid][3].add,
-                   tg.state.mods.heart[cid][4].add, tg.state.mods.heart[cid][5].add,
-                   tg.state.mods.heart[cid][6].add, tg.state.mods.heart[cid][7].add,
-                   tg.state.mods.heart[cid][0].set, tg.state.mods.heart[cid][1].set,
-                   tg.state.mods.heart[cid][2].set, tg.state.mods.heart[cid][3].set,
-                   tg.state.mods.heart[cid][4].set, tg.state.mods.heart[cid][5].set,
-                   tg.state.mods.heart[cid][6].set, tg.state.mods.heart[cid][7].set);
+                   cid, rb_si16_get(&tg.state.mods.heart_copy, cid, -1),
+                   rb_si16_get(&tg.state.mods.heart_multiplier, cid, -1),
+                   rb_si16_get(&tg.state.mods.heart_color_override, cid, -1),
+                   rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 0)).add, rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 1)).add,
+                   rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 2)).add, rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 3)).add,
+                   rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 4)).add, rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 5)).add,
+                   rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 6)).add, rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 7)).add,
+                   rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 0)).set, rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 1)).set,
+                   rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 2)).set, rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 3)).set,
+                   rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 4)).set, rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 5)).set,
+                   rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 6)).set, rb_modmap_val(&tg.state.mods.heart, rb_modkey2(cid, 7)).set);
         int h[8];
         rb_calc_stage_hearts(&tg.state, 0, h);
         printf("BEFORE energy: [%d,%d,%d,%d,%d,%d,%d,%d]\n",

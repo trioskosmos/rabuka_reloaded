@@ -375,7 +375,7 @@ static int cost_set(TestGame *tg, int cid)
 static int constant_cost(TestGame *tg, int cid)
 {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
-    return tg->state.mods.constant_cost[cid];
+    return rb_si16_get(&tg->state.mods.constant_cost, cid, 0);
 }
 
 static void set_stage3(TestGame *tg, int pl, int a, int b, int c)

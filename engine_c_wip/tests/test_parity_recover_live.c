@@ -2852,22 +2852,22 @@ static void test_n6_absent_mods_sentinel_is_minus_one_not_zero(void)
     /* THE SENTINELS. These are exactly the values rb_mods_init publishes
      * (modifiers.c:27), so a regression reads "the absence sentinel is gone"
      * rather than an unattributable heart delta somewhere downstream. */
-    CHECK_EQ((int)tg->state.mods.heart_color_override[m], -1,
+    CHECK_EQ((int)rb_si16_get(&tg->state.mods.heart_color_override, m, -1), -1,
              "n6: heart_color_override holds the -1 ABSENCE sentinel "
              "(modifiers.c:27); Rust's absent HashMap key is None "
              "(stats_pipeline.rs:30), and 0 would read as a LIVE set-to-0 "
              "override that discards this member's printed base");
-    CHECK_EQ((int)tg->state.mods.heart_copy[m], -1,
+    CHECK_EQ((int)rb_si16_get(&tg->state.mods.heart_copy, m, -1), -1,
              "n6: heart_copy holds -1 (modifiers.c:27); 0 would make the fold "
              "read card 0's hearts instead of this card's (stats_pipeline.rs:37-43)");
-    CHECK_EQ((int)tg->state.mods.heart_multiplier[m], -1,
+    CHECK_EQ((int)rb_si16_get(&tg->state.mods.heart_multiplier, m, -1), -1,
              "n6: heart_multiplier holds -1 (modifiers.c:27); 0 would collapse "
              "the member into heart00 (stats_pipeline.rs:51-55)");
-    CHECK_EQ((int)tg->state.mods.blade_type[m], -1,
+    CHECK_EQ((int)rb_si16_get(&tg->state.mods.blade_type, m, -1), -1,
              "n6: blade_type holds -1 (modifiers.c:27); 0 is a legal blade "
              "colour and would recolour this member's yell icons "
              "(src/turn/live.c:236-240)");
-    CHECK_EQ((int)tg->state.mods.heart_multiplier_amt[m], 2,
+    CHECK_EQ((int)rb_si16_get(&tg->state.mods.heart_multiplier_amt, m, 2), 2,
              "n6: heart_multiplier_amt holds its DEFAULT 2 (modifiers.c:27), a "
              "non-zero value that a bare memset cannot supply");
 

@@ -113,10 +113,10 @@ static void d2_card_has_all_heart_three_legs(Fixtures *f) {
     CHECK_EQ(rb_check_heart_type_all(&g->state, 0, &all, 0), 0,
              "D2 leg2: removing the ALL-heart modifier removes the ALL heart again (total() > 0, not >= 0)");
     /* leg 3: mods.constant_heart_bonuses[cid]["all"] > 0 */
-    g->state.mods.constant_heart[f->member_no_heart00][RB_HEART_ALL] = 1;
+    rb_si16_set(&g->state.mods.constant_heart, rb_modkey2(f->member_no_heart00, RB_HEART_ALL), 1, 0);
     CHECK_EQ(rb_check_heart_type_all(&g->state, 0, &all, 0), 1,
              "D2 leg3: a constant-ability ALL heart satisfies card_has_all_heart (predicates.rs:19-25)");
-    g->state.mods.constant_heart[f->member_no_heart00][RB_HEART_ALL] = 0;
+    rb_si16_set(&g->state.mods.constant_heart, rb_modkey2(f->member_no_heart00, RB_HEART_ALL), 0, 0);
     CHECK_EQ(rb_check_heart_type_all(&g->state, 0, &all, 0), 0,
              "D2 leg3: a zero constant bonus is not an ALL heart (predicate.rs:20-25 `> 0`)");
     /* the old body read heart_count[0] over EVERY section */

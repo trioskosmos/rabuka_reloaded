@@ -223,8 +223,8 @@ static void test_state_change_recalculates_constants_immediately(void)
     tg.state.p[0].stage[0] = a;
 
     /* Plant a constant that only a recalculation can clear. */
-    tg.state.mods.constant_score[a] = 7;
-    CHECK_EQ(tg.state.mods.constant_score[a], 7,
+    rb_si16_set(&tg.state.mods.constant_score, a, 7, 0);
+    CHECK_EQ(rb_si16_get(&tg.state.mods.constant_score, a, 0), 7,
              "setup: a planted constant_score is present before the step");
 
     AbilityEffect eff = mk_change_state("wait", "self", "1");
@@ -233,7 +233,7 @@ static void test_state_change_recalculates_constants_immediately(void)
     drain_skip(&tg, 16);
 
     CHECK(is_waited(&tg, a), "the member really did change state");
-    CHECK_EQ(tg.state.mods.constant_score[a], 0,
+    CHECK_EQ(rb_si16_get(&tg.state.mods.constant_score, a, 0), 0,
              "change_state.rs:662-669: the orientation write is followed by a constant recalculation");
 }
 

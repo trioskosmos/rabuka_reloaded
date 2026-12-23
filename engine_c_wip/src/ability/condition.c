@@ -699,8 +699,10 @@ static int cond_heart_total(const struct GameState *g, int cid) {
     rb_free_card(&cc);
     if (all) return -2;
     int mod = 0;
-    for (int col = 0; col < 8; col++)
-        mod += rb_modifier_total_entry(&g->mods.heart[cid][col]);
+    for (int col = 0; col < 8; col++) {
+        const RbModifierEntry *e = rb_modmap_get(&g->mods.heart, rb_modkey2(cid, col));
+        if (e) mod += rb_modifier_total_entry(e);
+    }
     return (int)rb_effective_stat((uint8_t)base_sum, (int16_t)mod);
 }
 
@@ -4984,9 +4986,9 @@ static int cond_card_has_all_heart(const struct GameState *g, int cid) {
         rb_free_card(&cc);
         if (printed) return 1;
     }
-    const RbModifierEntry *e = &g->mods.heart[cid][RB_HEART_ALL];
-    if ((int)e->set + (int)e->add > 0) return 1;
-    if (g->mods.constant_heart[cid][RB_HEART_ALL] > 0) return 1;
+    const RbModifierEntry *e = rb_modmap_get(&g->mods.heart, rb_modkey2(cid, RB_HEART_ALL));
+    if (e && (int)e->set + (int)e->add > 0) return 1;
+    if (rb_si16_get(&g->mods.constant_heart, rb_modkey2(cid, RB_HEART_ALL), 0) > 0) return 1;
     return 0;
 }
 /* check_heart_type_all_per_card (predicates.rs:68-79): the same predicate with
@@ -5044,8 +5046,10 @@ static int cond_check_original_heart_filter(const struct GameState *g, const Con
        once per query (Rust's own comment: 6 + 1 + 1 = 8 times). Negative
        entries are part of the sum in Rust (no `> 0` guard). */
     int mod_total = 0;
-    for (int col = 0; col < 8; col++)
-        mod_total += (int)g->mods.heart[cid][col].set + (int)g->mods.heart[cid][col].add;
+    for (int col = 0; col < 8; col++) {
+        const RbModifierEntry *e = rb_modmap_get(&g->mods.heart, rb_modkey2(cid, col));
+        if (e) mod_total += (int)e->set + (int)e->add;
+    }
     int cur = rb_effective_stat((uint8_t)base, (int16_t)mod_total);
     return compare_counts_op(op, cur, base);
 }

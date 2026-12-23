@@ -198,7 +198,7 @@ static    GameState g;
     CHECK(rb_mods_get_blade_type(&g.mods, members[0]) == -1,
           "live-scoped blade type expires at live end");
 
-    g.mods.blade[members[0]].set = 3;
+    rb_modmap_ref(&g.mods.blade, members[0])->set = 3;
     memset(&e, 0, sizeof(e));
     e.action = (char *)"set_blade_count";
     e.target = (char *)"self";
@@ -209,9 +209,9 @@ static    GameState g;
     e.extra_v[1] = (char *)"this_turn";
     e.n_extra = 2;
     rb_effect_set_blade_count(&g, 0, &e, members[0]);
-    CHECK(g.mods.blade[members[0]].set == 5, "set blade count applies its exact value");
+    CHECK(rb_modmap_val(&g.mods.blade, members[0]).set == 5, "set blade count applies its exact value");
     rb_check_expired_effects(&g, RB_TEMP_TURN_END);
-    CHECK(g.mods.blade[members[0]].set == 3,
+    CHECK(rb_modmap_val(&g.mods.blade, members[0]).set == 3,
           "turn-scoped blade count restores the prior set value");
 
     memset(&e, 0, sizeof(e));
@@ -292,9 +292,9 @@ static    GameState g;
     e.extra_v[2] = (char *)"this_turn";
     e.n_extra = 3;
     rb_effect_modify_cost(&g, 0, &e, members[0]);
-    CHECK(g.mods.cost[members[0]].set == 6, "modify cost applies set operation");
+    CHECK(rb_modmap_val(&g.mods.cost, members[0]).set == 6, "modify cost applies set operation");
     rb_check_expired_effects(&g, RB_TEMP_TURN_END);
-    CHECK(g.mods.cost[members[0]].set == 0,
+    CHECK(rb_modmap_val(&g.mods.cost, members[0]).set == 0,
           "temporary cost set restores the prior set value");
 
     for (int i = 0; i < 3; i++) rb_mods_set_orientation(&g.mods, members[i], "active");

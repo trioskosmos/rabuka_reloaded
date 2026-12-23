@@ -1040,7 +1040,7 @@ void rb_stage_get_available_hearts_i32(const GameState *g, int pl, int out[8],
         int cid = card_ids[i];
         if(cid<0||cid>=RB_MAX_CARD_IDS) continue;
         for(int c=0;c<8;c++){
-            m->heart[cid][c].add += (int16_t)deltas[i];
+            rb_mods_add_heart(m, cid, c, deltas[i]);
         }
     }
     rb_stage_hearts_pipeline(g, pl, out);
@@ -1049,7 +1049,7 @@ void rb_stage_get_available_hearts_i32(const GameState *g, int pl, int out[8],
         int cid = card_ids[i];
         if(cid<0||cid>=RB_MAX_CARD_IDS) continue;
         for(int c=0;c<8;c++){
-            m->heart[cid][c].add -= (int16_t)deltas[i];
+            rb_mods_add_heart(m, cid, c, -deltas[i]);
         }
     }
 }

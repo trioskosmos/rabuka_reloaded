@@ -1210,7 +1210,7 @@ void rb_effect_set_blade_count(GameState *g, int actor, AbilityEffect *e, int ho
         fprintf(stderr, "[SET_BLADE] value=%d n=%d ids=", value, n);
     for(int i=0;i<n;i++){
         if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, "%d,", ids[i]);
-        int previous = g->mods.blade[ids[i]].set;
+        int previous = rb_modmap_val(&g->mods.blade, ids[i]).set;
         rb_mods_set_blade(&g->mods, ids[i], value);
         if(duration && strcmp(duration, "permanent") != 0)
             s_push_revert(g, ids[i], duration, RB_REVERT_BLADE_SET, previous, 0, NULL);
@@ -1223,7 +1223,8 @@ void rb_effect_set_blade_count(GameState *g, int actor, AbilityEffect *e, int ho
     if (getenv("RB_MOVE_DEBUG"))
         for (int i = 0; i < n; i++)
             fprintf(stderr, "[SET_BLADE_POST] id=%d set=%d add=%d\n", ids[i],
-                    g->mods.blade[ids[i]].set, g->mods.blade[ids[i]].add);
+                    rb_modmap_val(&g->mods.blade, ids[i]).set,
+                    rb_modmap_val(&g->mods.blade, ids[i]).add);
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_set_heart_copy_from_under.
@@ -1296,9 +1297,9 @@ void rb_effect_set_heart_type_applied(GameState *g, int actor, const char *heart
     if(cid < 0){ fprintf(stderr,"DEBUG [SET_HEART_APPLIED] no target card\n"); return; }
     int col = s_heart_idx(ht);
     int previous_mult = rb_mods_get_heart_color_multiplier(&g->mods, cid);
-    int previous_amt = g->mods.heart_multiplier_amt[cid];
+    int previous_amt = rb_si16_get(&g->mods.heart_multiplier_amt, cid, 2);
     rb_mods_set_heart_color_multiplier(&g->mods, cid, col);
-    g->mods.heart_multiplier_amt[cid] = 2;
+    rb_si16_set(&g->mods.heart_multiplier_amt, cid, 2, 2);
     s_push_revert(g, cid, duration, RB_REVERT_HEART_MULT, previous_mult, previous_amt, NULL);
     fprintf(stderr, "DEBUG [SET_HEART_APPLIED] applied cid=%d col=%d ht=%s\n", cid, col, ht);
 }
@@ -1941,7 +1942,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
 
     for(int i=0;i<n;i++){
         if(!strcmp(op, "set")) {
-            int previous = g->mods.cost[ids[i]].set;
+            int previous = rb_modmap_val(&g->mods.cost, ids[i]).set;
             rb_mods_set_cost(&g->mods, ids[i], delta);
             if(duration && strcmp(duration, "permanent") != 0)
                 s_push_revert(g, ids[i], duration, RB_REVERT_COST_SET, previous, 0, NULL);
