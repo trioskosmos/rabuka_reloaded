@@ -67,8 +67,10 @@ AbilityEffect *rb_effect_deep_clone(const AbilityEffect *src);
 
 /* Per-slot decoded-ability cache — mirrors OnceLock<Vec<OnceLock<Arc<Ability>>>>.
    Initialized lazily: all entries NULL until first resolve(). */
+/* Validity is the slot itself: a slot is only ever written with a successfully
+   decoded (non-NULL) Ability, so g_ability_cache[i] != NULL IS "valid". The
+   separate int valid[] array was 4 576 B of .bss restating that one bit. */
 static Ability *g_ability_cache[RB_ABILITY_CACHE_SLOTS];
-static int      g_ability_cache_valid[RB_ABILITY_CACHE_SLOTS];
 static int      g_ability_cache_initialized = 0;
 
 _Static_assert(RBKA_NUM_ABILITIES_C > 0,
@@ -195,10 +197,6 @@ static int ability_index_in_range(uint16_t idx) {
    Also the one place the two generated ability counts are compared. */
 static void ability_cache_ensure_init(void) {
     if (g_ability_cache_initialized) return;
-    for (int i = 0; i < RB_ABILITY_CACHE_SLOTS; i++) {
-        g_ability_cache[i] = NULL;
-        g_ability_cache_valid[i] = 0;
-    }
     if (RBKA_NUM_ABILITIES != (uint32_t)RBKA_NUM_ABILITIES_C)
         fprintf(stderr,
                 "FATAL: ability-count skew — gen_data.h says %u, "
@@ -267,7 +265,7 @@ const Ability *rb_ability_ref_resolve(const RbAbilityRef *ref) {
        the decode-then-free-then-return-NULL arm they sat next to. */
     if (!ability_index_in_range(idx)) return NULL;
 
-    if (g_ability_cache_valid[idx]) return g_ability_cache[idx];
+    if (g_ability_cache[idx]) return g_ability_cache[idx];
 
     /* Cache miss — decode from bytecode. */
     Ability *decoded = ability_decode(idx);
@@ -278,9 +276,8 @@ const Ability *rb_ability_ref_resolve(const RbAbilityRef *ref) {
        which case we drop our duplicate and return the incumbent. rb_free_ability
        frees the DECODED CONTENTS but not the struct itself (vm.c:1277), so the
        struct needs rb_free to match the rb_malloc in ability_decode. */
-    if (!g_ability_cache_valid[idx]) {
+    if (!g_ability_cache[idx]) {
         g_ability_cache[idx] = decoded;
-        g_ability_cache_valid[idx] = 1;
     } else {
         rb_free_ability(decoded);
         rb_free(decoded);
@@ -373,7 +370,7 @@ int rb_ability_ref_cache_size(void) {
     ability_cache_ensure_init();
     int n = 0;
     for (uint32_t i = 0; i < ability_slot_count(); i++) {
-        if (g_ability_cache_valid[i]) n++;
+        if (g_ability_cache[i]) n++;
     }
     return n;
 }
