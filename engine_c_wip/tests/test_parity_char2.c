@@ -212,7 +212,7 @@ static const char *no_of(int card_id)
     return b;
 }
 
-static void dump8(const char *label, const int *v)
+static void dump8(const char *label, const uint8_t *v)
 {
     fprintf(stderr, "  %s = [%d,%d,%d,%d,%d,%d,%d,%d]\n", label,
             v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);

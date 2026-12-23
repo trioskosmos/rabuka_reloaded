@@ -224,8 +224,14 @@ static int failures;
    2026-12-23 (RAM audit D/sparse sizing, -107776 B): peak sparse-table
    occupancy measured over the whole gate+soak corpus is 6 (RbModMap) / 12
    (RbSparseI16), so the tables are sized 2^7 = 128 slots instead of
-   2^11/2^10. RbMods 135936 -> 28160 B; GameState 377432 -> 269656 B. */
-#define RB_GAMESTATE_BYTES_PINNED 269656u
+   2^11/2^10. RbMods 135936 -> 28160 B; GameState 377432 -> 269656 B.
+   2026-12-23 (RAM audit D, -51692 B): live_pre_score[2][4096] (16 KB dense
+   cid array) becomes RbSparseI16[2] (Rust HashMap<i16,i16>), -15340 B; and
+   RbLiveSnapshot fields take Rust's widths (total_hearts u8, live_required/
+   filled/score u8, lives/yell_cards int16, ...) with
+   RB_MAX_PERF_NEED_HEART_MODS 64 -> 32 (measured need_heart peak <= 12):
+   snapshot 1256 -> 688 B, x64 = -36352 B. GameState 269656 -> 217944 B. */
+#define RB_GAMESTATE_BYTES_PINNED 217944u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

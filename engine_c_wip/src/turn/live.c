@@ -16,6 +16,7 @@ void rb_enrich_from_applications(GameState *g);
 void rb_evaluate_success_zone_constant_abilities(GameState *g);
 void rb_restore_performance_need_heart_modifiers(GameState *g);
 
+
 /* src/ability/ability_queue.c:184. include/rabuka.h exports the `const`
  * rb_queue_get_entry (rabuka.h:3496) but NOT this mutator, so the same
  * file-scope extern pattern is used rather than editing main's header. Rust's
@@ -405,7 +406,7 @@ int rb_backtrack_allocate(const int pool[8], const int card_needs[8], int n_card
 static int allocate_and_verdict(const GameState *g, int pl, const int total_hearts[8],
                                 int score_bonus, int *out_passed, int *out_score,
                                 int *out_surplus, int *out_per_live,
-                                const int16_t *pre_score){
+                                const RbSparseI16 *pre_score){
     RbPlayer *P=(RbPlayer*)&g->p[pl];
     int total_score=0;
     int pool[8]; memcpy(pool,total_hearts,8*sizeof(int));
@@ -482,16 +483,19 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
             Card sc; int base=0;
             int cid = P->live.cards[li];
             if(rb_decode_card_by_index((uint32_t)cid,&sc)){ base=(int)sc.score; rb_free_card(&sc); }
-            int mod = pre_score ? (cid >= 0 && cid < RB_MAX_CARD_IDS ? pre_score[cid] : 0)
+            int mod = pre_score ? (cid >= 0 && cid < RB_MAX_CARD_IDS
+                                       ? rb_si16_get(pre_score, cid, 0) : 0)
                                 : rb_mods_get_score((RbMods*)&g->mods, cid);
             score=base + mod;
             if(score<0) score=0;
             total_score+=score;
         } else all_pass=0;
         if(sn && li<RB_MAX_LIVE_CARDS){
-            sn->live_score_detail[li]=ok?score:0;
-            memcpy(sn->live_required[li], need, 8*sizeof(int));
-            memcpy(sn->live_filled[li], filled+li*8, 8*sizeof(int));
+            sn->live_score_detail[li] = ok ? (uint8_t)rb_saturate_u8(score) : 0;
+            for (int k = 0; k < 8; k++) {
+                sn->live_required[li][k] = (uint8_t)rb_saturate_u8(need[k]);
+                sn->live_filled[li][k] = (uint8_t)rb_saturate_u8(filled[li*8 + k]);
+            }
         }
     }
     int lt_bonus = (pl == 0) ? (int)g->mods.p1_constant_total_score_bonus
@@ -839,13 +843,16 @@ int rb_perform_live(GameState *g, int pl){
         for (int i = 0; i < P->live.n && i < RB_MAX_LIVE_CARDS; i++) {
             int required[8] = {0};
             rb_effective_need_heart(g, P->live.cards[i], required);
-            memcpy(s->live_required[i], required, sizeof(required));
+            for (int k = 0; k < 8; k++)
+                s->live_required[i][k] = (uint8_t)rb_saturate_u8(required[k]);
         }
         for (int i = 0; i < n_yell && i < RB_MAX_LIVE_CARDS * 3; i++) {
             s->yell_cards[i] = yell_cards[i];
         }
-        for (int i = 0; i < 8; i++) s->yell_blade_hearts[i] = blade_hearts[i];
-        for(int i=0;i<8;i++) s->total_hearts[i]=total_hearts[i];
+        for (int i = 0; i < 8; i++) {
+            s->yell_blade_hearts[i] = (int16_t)blade_hearts[i];
+            s->total_hearts[i] = (uint8_t)rb_saturate_u8(total_hearts[i]);
+        }
         s->total_score=live_score; s->success=passed;
         s->surplus_hearts = surplus;
         s->note_icons = note_icons;
@@ -907,8 +914,11 @@ int rb_perform_live(GameState *g, int pl){
     }
     if (g->live_batch_mode) {
         g->live_pre_valid[pl] = 1;
-        for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
-            g->live_pre_score[pl][cid] = rb_mods_get_score(&g->mods, cid);
+        rb_si16_clear(&g->live_pre_score[pl]);
+        for (int i = 0; i < P->live.n; i++) {
+            int cid = P->live.cards[i];
+            if (cid >= 0 && cid < RB_MAX_CARD_IDS)
+                rb_si16_set(&g->live_pre_score[pl], cid, rb_mods_get_score(&g->mods, cid), 0);
         }
         return passed;
     }
@@ -1117,8 +1127,8 @@ void rb_populate_live_verdicts(GameState *g){
                             si, i, s->lives[i], s->live_score_detail[i]);
                 continue;
             }
-            int *filled=s->live_filled[i];
-            int *req=s->live_required[i];
+            int filled[8], req[8];
+            for (int c = 0; c < 8; c++) { filled[c] = s->live_filled[i][c]; req[c] = s->live_required[i][c]; }
             int icon_all=filled[7];
             int total_filled=0, total_req=0;
             for(int c=0;c<8;c++){ total_filled+=filled[c]; total_req+=req[c]; }
@@ -1393,13 +1403,13 @@ int rb_blade_color_to_heart(int bc){
 /* Mirror live.rs::TurnEngine::score_delta_since: total (current - prev) across the
     given zone cards. Both arrays are cid-indexed (size RB_MAX_CARD_IDS); a missing
     prev entry defaults to 0, mirroring Rust's HashMap::get().copied().unwrap_or(0). */
-int rb_score_delta_since(const int *current, const int16_t *prev, const int16_t *zone_cards, int n){
+int rb_score_delta_since(const int *current, const RbSparseI16 *prev, const int16_t *zone_cards, int n){
     int total = 0;
     for (int i = 0; i < n; i++){
         int cid = zone_cards[i];
         if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
         int cur = current ? current[cid] : 0;
-        int prv = prev ? prev[cid] : 0;
+        int prv = prev ? rb_si16_get(prev, cid, 0) : 0;
         total += cur - prv;
     }
     return total;
@@ -1438,7 +1448,7 @@ void rb_compute_pregame_scores(const GameState *g, int p1_extra, int p2_extra,
         int total[8];
         for (int i = 0; i < 8; i++) total[i] = stage[i] + g->p[pl].hearts[i];
         int passed = 0, score = 0, surplus = -1;
-        const int16_t *pre = g->live_pre_valid[pl] ? g->live_pre_score[pl] : NULL;
+        const RbSparseI16 *pre = g->live_pre_valid[pl] ? &g->live_pre_score[pl] : NULL;
         allocate_and_verdict(g, pl, total, rb_latest_snapshot_note_icons(g, pl),
                              &passed, &score, &surplus, NULL, pre);
         int extra = (pl == 0) ? p1_extra : p2_extra;
@@ -1925,11 +1935,11 @@ void rb_apply_deferred_reyell(GameState *g) {
           snapshot->n_yell_cards = 0;
           for (int i = 0; i < g->n_revealed && i < RB_MAX_LIVE_CARDS * 3; i++)
                snapshot->yell_cards[snapshot->n_yell_cards++] = g->revealed_cards[i];
-          memcpy(snapshot->yell_blade_hearts, g->re_yell_blade_hearts,
-                 sizeof(snapshot->yell_blade_hearts));
-          snapshot->note_icons = g->re_yell_note_icons;
-          for (int color = 0; color < 8; color++)
-               snapshot->total_hearts[color] = stage[color] + g->re_yell_blade_hearts[color];
+          for (int c = 0; c < 8; c++) {
+               snapshot->yell_blade_hearts[c] = (int16_t)g->re_yell_blade_hearts[c];
+               snapshot->total_hearts[c] = (uint8_t)rb_saturate_u8(stage[c] + g->re_yell_blade_hearts[c]);
+          }
+          snapshot->note_icons = (int16_t)g->re_yell_note_icons;
           break;
      }
      g->re_yell_pending = 0;
@@ -2066,7 +2076,7 @@ static int live_score_extra_for_side(const GameState *g, int pl) {
         if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
         s_score_current[cid] = rb_mods_get_score((RbMods *)&g->mods, cid);
     }
-    int total = rb_score_delta_since(s_score_current, g->live_pre_score[pl],
+    int total = rb_score_delta_since(s_score_current, &g->live_pre_score[pl],
                                      g->p[pl].live.cards, g->p[pl].live.n);
     return rb_saturate_u8(total);
 }
@@ -2079,7 +2089,7 @@ void rb_revert_live_success_score_modifiers(GameState *g) {
             int cid = g->p[pl].live.cards[i];
             if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
             int current = rb_mods_get_score(&g->mods, cid);
-            int delta = current - g->live_pre_score[pl][cid];
+            int delta = current - rb_si16_get(&g->live_pre_score[pl], cid, 0);
             if (delta != 0) rb_mods_add_score(&g->mods, cid, -delta);
         }
         g->live_pre_valid[pl] = 0;
@@ -2511,10 +2521,11 @@ void rb_execute_live_victory_determination(GameState *g) {
        at verdict time and a final GALAXY modifier of 0. Re-baselining here
        absorbs earlier entries exactly as Rust does. */
     for (int pl = 0; pl < 2; pl++) {
+        rb_si16_clear(&g->live_pre_score[pl]);
         for (int i = 0; i < g->p[pl].live.n; i++) {
             int cid = g->p[pl].live.cards[i];
             if (cid >= 0 && cid < RB_MAX_CARD_IDS)
-                g->live_pre_score[pl][cid] = rb_mods_get_score(&g->mods, cid);
+                rb_si16_set(&g->live_pre_score[pl], cid, rb_mods_get_score(&g->mods, cid), 0);
         }
         g->live_pre_valid[pl] = 1;
     }

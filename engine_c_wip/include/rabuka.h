@@ -1637,7 +1637,7 @@ void rb_choice_set_description(RbChoice *ch, const char *desc);
 /* One flattened (card_id, colour, entry) triple of Rust's
  * PerformanceSnapshot.performance_need_heart_modifiers. */
 typedef struct { int16_t card_id; int8_t color; RbModifierEntry entry; } RbPerfNeedHeartMod;
-#define RB_MAX_PERF_NEED_HEART_MODS 64
+#define RB_MAX_PERF_NEED_HEART_MODS 32
 
 /* MemberContribution (engine/src/core/types.rs:515-531), populated at
  * live.rs:1891-1908. It is the struct that makes rb_effective_blade_parts,
@@ -1653,7 +1653,7 @@ typedef struct { int16_t card_id; int8_t color; RbModifierEntry entry; } RbPerfN
  * below, which is why RbLiveSnapshot could not carry it and live.c parked the
  * data in a file-static `s_member_contrib[2][RB_STAGE_SIZE]`. */
 typedef struct {
-    int         source_id;       /* i16 */
+    int16_t     source_id;       /* i16 */
     uint8_t     slot;            /* u8::try_from(stage index) */
     uint8_t     base_hearts[8];
     uint8_t     bonus_hearts[8];
@@ -1663,7 +1663,7 @@ typedef struct {
     uint8_t     bonus_notes;
     uint8_t     draw_icons;      /* HeartColor::Draw entries of card.special_heart */
     const char *card_no;         /* owned by the snapshot */
-    int         is_wait;         /* mods.orientation[cid]==Wait, live.rs:1886-89 */
+    uint8_t     is_wait;         /* mods.orientation[cid]==Wait, live.rs:1886-89 */
     uint8_t     transform_delta[8];
     /* CORRECTED 2026-10-02. `spare` / `base_score_total` / `card_bonus_total` were
      * briefly added HERE, which is WRONG: they are not per-member. Rust's shapes are
@@ -1677,25 +1677,26 @@ typedef struct {
 } RbMemberContribution;
 
 typedef struct {
-    int player; /* 0/1 */
-    int turn;
-    int total_hearts[8];
-    int lives[RB_MAX_LIVE_CARDS];
-    int n_lives;
-    int total_score;
-    int success; /* 1 if all_pass */
-    int surplus_hearts; /* total_pool - total_required, -1 on fail */
-    int note_icons;
-    int live_passed[RB_MAX_LIVE_CARDS]; /* per-live verdict (populate_live_verdicts) */
+    int8_t   player; /* 0/1 */
+    uint8_t  turn;
+    uint8_t  total_hearts[8];
+    int16_t  lives[RB_MAX_LIVE_CARDS];
+    uint8_t  n_lives;
+    uint8_t  total_score;
+    uint8_t  success; /* 1 if all_pass */
+    int16_t  surplus_hearts; /* total_pool - total_required, -1 on fail */
+    int16_t  note_icons;
+    uint8_t  live_passed[RB_MAX_LIVE_CARDS]; /* per-live verdict (populate_live_verdicts) */
     /* per-live allocation detail (mirror live.rs::populate_live_verdicts:
-        lives[i].required / filled / score). Filled by allocate_and_verdict. */
-    int live_required[RB_MAX_LIVE_CARDS][8];
-    int live_filled[RB_MAX_LIVE_CARDS][8];
-    int live_score_detail[RB_MAX_LIVE_CARDS];
-     int surplus_per_color[8];
-     int yell_cards[RB_MAX_LIVE_CARDS * 3];
-     int n_yell_cards;
-     int yell_blade_hearts[8];
+        lives[i].required / filled / score). Filled by allocate_and_verdict.
+        Widths mirror Rust LiveCardResult: required/filled/score are u8. */
+    uint8_t  live_required[RB_MAX_LIVE_CARDS][8];
+    uint8_t  live_filled[RB_MAX_LIVE_CARDS][8];
+    uint8_t  live_score_detail[RB_MAX_LIVE_CARDS];
+    int16_t  surplus_per_color[8];
+    int16_t  yell_cards[RB_MAX_LIVE_CARDS * 3];
+    uint8_t  n_yell_cards;
+    int16_t  yell_blade_hearts[8];
     /* ── Verified-missing GameState members (mod.rs; shapes from an audit that
      * checked each against its Rust twin) ──────────────────────────────────
      * ONLY fields with a confirmed Rust counterpart are added here. Two that were
@@ -1724,7 +1725,7 @@ typedef struct {
      * field is the missing restore SIDE only; the granting side still has to be
      * ported or restoring is a no-op. */
     RbPerfNeedHeartMod performance_need_heart_modifiers[RB_MAX_PERF_NEED_HEART_MODS];
-    int n_performance_need_heart_modifiers;
+    uint8_t n_performance_need_heart_modifiers;
     /* TOMBSTONE 2026-10-04 (field census): `base_score_total`, `card_bonus_total`
    and `live_spare[RB_MAX_LIVE_CARDS][8]` are DELETED. All three were 0 writers
    and 0 readers, and the note they carried was RIGHT about Rust and was still
@@ -1754,7 +1755,7 @@ typedef struct {
      * field live.c parked the same data in a file-static, so nothing outside
      * live.c could reach it and rb_enrich_from_applications was empty. */
     RbMemberContribution member_contributions[2][RB_STAGE_SIZE];
-    int n_member_contributions[2];
+    uint8_t n_member_contributions[2];
 } RbLiveSnapshot;
 
 
@@ -2047,7 +2048,7 @@ typedef struct GameState {
         `HashMap<i16, i16>` (pre_score_flat, turn/live/resolution.rs:973-978:
         card id -> ModifierEntry::total() as i16), so int16 is the oracle's own
         width, not a guess. Was `int` (2026-12-23 RAM audit): 32 768 -> 16 384 B. */
-     int16_t  live_pre_score[2][RB_MAX_CARD_IDS];
+     RbSparseI16 live_pre_score[2]; /* key = card id, default 0 (Rust HashMap<i16,i16>) */
      int      live_pre_valid[2];
 
     int      p1_live_won;       /* Rule 8.4.13: P1 won the live (placed to success) this turn */
@@ -2891,7 +2892,7 @@ int  rb_blade_color_to_heart(int bc);
 /* Mirror live.rs::TurnEngine::score_delta_since: total of (current - prev) score
     modifiers across the given zone cards (cid-indexed parallel arrays of size
     RB_MAX_CARD_IDS; missing entries default to 0, mirroring HashMap get-or-default). */
-int  rb_score_delta_since(const int *current, const int16_t *prev, const int16_t *zone_cards, int n);
+int  rb_score_delta_since(const int *current, const RbSparseI16 *prev, const int16_t *zone_cards, int n);
 /* Mirror live.rs::TurnEngine::compute_pregame_scores: compute each player's live
     score from current stage hearts + granted hearts, folding in p1/p2 extra deltas
     (e.g. LiveSuccess-triggered score grants). Uses the shared allocation/verdict path. */
