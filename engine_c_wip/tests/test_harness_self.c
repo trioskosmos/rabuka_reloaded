@@ -312,8 +312,13 @@ static int failures;
    gone. That, not capacity, was why RB_MAX_ZONE=128 crashed
    parity_reveal_extra. With the override persistent,
    RB_MAX_ZONE 256 -> 128 (>2x the largest measured bag). GameState
-   86408 -> 76648 B. */
-#define RB_GAMESTATE_BYTES_PINNED 76648u
+   86408 -> 76648 B.
+   2026-12-23 (RAM audit D/sparse scalars, -2048 B): RbSparseI16 64 -> 32
+   slots (measured peak 12, 37.5% load). RB_MODS_TRACE_TEXT 128 -> 96 was
+   tried and REJECTED: parity_fw_effects FW-F3 asserts the trace label is
+   effect.text exactly, and 96 truncated it. RbMods 12160 -> 10368 B;
+   GameState 76648 -> 74600 B. */
+#define RB_GAMESTATE_BYTES_PINNED 74600u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

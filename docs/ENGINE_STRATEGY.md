@@ -379,8 +379,8 @@ What changed since §4 was written:
   compact build; `harness_self`, `parity_char2`, `parity_small_clusters`
   pass). Remaining C work is tracked in the latest bullet below and in
   `engine_c_wip/LOWRAM_PROFILE.md`.
-- **RAM (C) continued.** `sizeof(GameState)` is now **76 648 B** host, down
-  from 1 111 192 B at the start of the audit (**-93.1%**). The latest steps are
+- **RAM (C) continued.** `sizeof(GameState)` is now **74 600 B** host, down
+  from 1 111 192 B at the start of the audit (**-93.3%**). The latest steps are
   `Ability` 120 -> 64 B, capacities sized from measured `[MEM_PEAK]`
   high-water marks (`RB_MEM_STATS=1` over the full gate + soak): temp effects
   32, invalidations 16, gained-ability slots 16 x 4, activated-card list 64,

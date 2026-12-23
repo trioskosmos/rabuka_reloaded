@@ -240,15 +240,15 @@ static inline int rb_modifier_total(RbModifierEntry e) { return (int)e.set + (in
    Sizing (2026-12-23): measured peak occupancy across the whole gate + soak
    corpus is 6 entries in any RbModMap and 12 in any RbSparseI16 (a board has
    at most 3 stage + 3 live + 3 success cards, plus the odd hand/deck watcher),
-   so 64 slots per table (2^6) is >5x headroom at a 9%/19% load factor and
-   shrinks RbMods from 135936 B to ~19 KB. (It was 128 slots; a later sweep
-   re-measured need_heart at 10, so 64 stays >5x.) */
+   RbModMap keeps 64 slots (2^6, 9% load) and RbSparseI16 uses 32 (2^5, 37.5%
+   load, still >2.5x the peak), which shrinks RbMods from 135936 B to ~16 KB.
+   (It was 128 slots for both; a later sweep re-measured need_heart at 10.) */
 #ifndef RB_MODMAP_BITS
 #define RB_MODMAP_BITS 6
 #endif
 #define RB_MODMAP_CAP (1u << RB_MODMAP_BITS)
 #ifndef RB_SI16_BITS
-#define RB_SI16_BITS 6
+#define RB_SI16_BITS 5
 #endif
 #define RB_SI16_CAP (1u << RB_SI16_BITS)
 #if ((RB_MODMAP_CAP & (RB_MODMAP_CAP - 1)) != 0) || (RB_MODMAP_CAP > 32768)
@@ -285,7 +285,13 @@ static inline RbModifierEntry rb_modmap_val(const RbModMap *m, int key) {
    14 entries. 32 keeps >2x headroom; the ring drops the oldest entry when
    full, matching Rust's compact_state behaviour. Was 64. */
 #define RB_MODS_TRACE_CAP 32
+/* 128 on the host: parity_fw_effects FW-F3 asserts the trace label is
+   effect.text EXACTLY, so a shorter cap truncates a real label and fails by
+   design (96 was tried and rejected). A console profile may override it if it
+   accepts truncated diagnostic labels. */
+#ifndef RB_MODS_TRACE_TEXT
 #define RB_MODS_TRACE_TEXT 128
+#endif
 typedef enum {
     RB_EFFECT_BLADE_BONUS = 0,
     RB_EFFECT_HEART_BONUS = 1,
