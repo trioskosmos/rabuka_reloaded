@@ -182,7 +182,8 @@ static int failures;
       rb_ability_debug_enabled() is on. It is now a heap pointer allocated on
       first push (lengths stay inline, 1000 B): -127992 B.
     - moved_this_turn[] is a 0/1 membership set (Rust Vec<i16>) stored as
-      int[4096]; uint8_t is exact: -12288 B.
+      int[4096], then uint8_t per card (-12288 B), now one bit per card
+      (512 B, accessors in rabuka.h): another -3584 B.
     - cards_activated_this_turn[] holds card ids (Rust Vec<i16>) as
       int[4096]; int16_t is exact: -8192 B.
     - RbChoice.filtered_indices / auto_option_queue_index / cost_values hold
@@ -335,8 +336,12 @@ static int failures;
    measured 64 entries but only 3 DISTINCT strings. Appends now dedupe
    (rb_prohibition_add / rb_prohibition_effect_add) and both tables are
    [RB_MAX_PROHIBITIONS][RB_PROHIBITION_WIDTH] = [16][64]. GameState
-   63352 -> 57208 B. */
-#define RB_GAMESTATE_BYTES_PINNED 57208u
+   63352 -> 57208 B.
+   2026-12-23 (RAM audit D/moved_this_turn bitset, -3584 B): the per-card
+   0/1 membership set was uint8_t[RB_MAX_CARD_IDS] (4096 B); one bit per
+   card is exact (512 B), read/written through rb_moved_this_turn_get/_set/
+   _clear_one/_clear. GameState 57208 -> 53624 B. */
+#define RB_GAMESTATE_BYTES_PINNED 53624u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

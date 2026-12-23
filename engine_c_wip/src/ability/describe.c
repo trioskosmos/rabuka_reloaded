@@ -2858,7 +2858,7 @@ static char *d_cond_actual(const struct GameState *g, int self_pl, const Conditi
         /* Rust reads cards_moved_this_turn.len(); the C has only the per-card
            bitmask (moved_this_turn[], modifiers.c:496-498), so the closest
            equivalent is the number of cards flagged this turn. */
-        for (i = 0; i < RB_MAX_CARD_IDS; i++) moved += g->moved_this_turn[i] ? 1 : 0;
+        for (i = 0; i < RB_MAX_CARD_IDS; i++) moved += rb_moved_this_turn_get(g, i) ? 1 : 0;
         dbuf_puts(&b, "登場=");
         dbuf_puti(&b, appeared);
         dbuf_puts(&b, ", 移動=");

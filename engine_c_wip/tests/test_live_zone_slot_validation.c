@@ -163,7 +163,7 @@ static    TestGame tg;
           "the member did not go to the OPPONENT's waitroom");
     CHECK(!bag_has(&tg.state.p[0].energy_deck, member),
           "a member is not an energy card, so it does not go to the energy deck");
-    CHECK(tg.state.moved_this_turn[member],
+    CHECK(rb_moved_this_turn_get(&tg.state, member),
           "the movement is recorded in the per-card moved_this_turn set");
     int mi = movement_index_for(&tg.state, member);
     CHECK(mi >= 0, "RULE 10.5.1: a movement event is recorded for the evicted card");
@@ -310,7 +310,7 @@ static    TestGame tg;
           "RULE 10.5.1 GATE: with face_up false the invalid card STAYS in the live zone");
     CHECK(!bag_has(&tg.state.p[0].discard, member),
           "no waitroom entry while the gate is closed");
-    CHECK(!tg.state.moved_this_turn[member],
+    CHECK(!rb_moved_this_turn_get(&tg.state, member),
           "no movement is recorded while the gate is closed");
 }
 

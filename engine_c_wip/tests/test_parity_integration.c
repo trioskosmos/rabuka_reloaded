@@ -1444,7 +1444,7 @@ static void test_kinako_hand_cost_discount(void)
         test_add_to_hand(&tg, kinako);
         int on_stage = test_new_id(&tg, "PL!SP-sd1-002-SD");
         tg.state.p[0].stage[0] = on_stage;
-        tg.state.moved_this_turn[on_stage] = 1;
+        rb_moved_this_turn_set(&tg.state, on_stage);
         tg.state.position_change_occurred_this_turn = 1;
         test_recalc(&tg);
         CHECK_EQ(test_get_cost_modifier(&tg, kinako), -2,
@@ -1463,7 +1463,7 @@ static void test_kinako_hand_cost_discount(void)
         test_add_to_hand(&tg, kinako);
         int out = test_new_id(&tg, "PL!N-sd1-010-SD");   /* 虹ヶ咲, NOT Liella! */
         tg.state.p[0].stage[0] = out;
-        tg.state.moved_this_turn[out] = 1;
+        rb_moved_this_turn_set(&tg.state, out);
         tg.state.position_change_occurred_this_turn = 1;
         test_recalc(&tg);
         CHECK_EQ(test_get_cost_modifier(&tg, kinako), 0,

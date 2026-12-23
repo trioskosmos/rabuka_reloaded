@@ -2396,12 +2396,12 @@ typedef struct GameState {
     int      batch_triggered_keys[64]; int n_batch_triggered_keys;
     /* ── temporal-condition tracking (mirrors GameState.has_card_moved_this_turn /
         debut_count_this_turn; position_change_occurred_this_turn already declared above) ── */
-    /* bool per card, not a count: every writer stores 1 (modifiers.c:823,
-       move.c:3496/3886/3956, choice.c:1821/2548, engine.c:1151) and every reader
-       tests != 0 (condition.c:154, rules.c:397, score.c:835, misc.c:582). Rust's
-       cards_moved_this_turn is a Vec<i16> membership set, so one byte is already
-       more than the value needs. Was `int` (2026-12-23 RAM audit). */
-    uint8_t  moved_this_turn[RB_MAX_CARD_IDS]; /* per-card: moved during current turn */
+    /* bool per card, not a count: every writer stores 1 and every reader tests
+       != 0. Rust's cards_moved_this_turn is a Vec<i16> membership set, so one
+       BIT is exact -- this is now a bitset (was int, then uint8_t per card;
+       2026-12-23 RAM audit). Read/write it through rb_moved_this_turn_get /
+       _set / _clear_one / _clear below, never by indexing. */
+    uint8_t  moved_this_turn[(RB_MAX_CARD_IDS + 7) / 8]; /* per-card: moved during current turn */
     /* TOMBSTONE 2026-10-04 (field census): `energy_placed_this_turn[2]` is DELETED
    (0 writers, 0 readers) and has NO Rust member at all -- zero occurrences of
    the identifier anywhere in engine/src or engine/tests. The per-player energy
@@ -2653,6 +2653,27 @@ static inline void rb_state_change_set(GameState *g, int cid, int from, int to) 
     else      g->state_change_from[cid >> 3] &= (uint8_t)~bit;
     if (to)   g->state_change_to[cid >> 3] |= bit;
     else      g->state_change_to[cid >> 3] &= (uint8_t)~bit;
+}
+
+/* Packed access to GameState.moved_this_turn (1 bit per card, same contract
+   as the state_change pair above: out-of-range reads are 0, writes are
+   ignored). */
+static inline int rb_moved_this_turn_get(const GameState *g, int cid) {
+    if (!g || cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
+    return (g->moved_this_turn[cid >> 3] >> (cid & 7)) & 1;
+}
+static inline void rb_moved_this_turn_set(GameState *g, int cid) {
+    if (!g || cid < 0 || cid >= RB_MAX_CARD_IDS) return;
+    g->moved_this_turn[cid >> 3] |= (uint8_t)(1u << (cid & 7));
+}
+static inline void rb_moved_this_turn_clear_one(GameState *g, int cid) {
+    if (!g || cid < 0 || cid >= RB_MAX_CARD_IDS) return;
+    g->moved_this_turn[cid >> 3] &= (uint8_t)~(1u << (cid & 7));
+}
+static inline void rb_moved_this_turn_clear(GameState *g) {
+    if (!g) return;
+    for (size_t i = 0; i < sizeof(g->moved_this_turn); i++)
+        g->moved_this_turn[i] = 0;
 }
 
 /* Deduped append to the restriction tables. Exact duplicates are redundant

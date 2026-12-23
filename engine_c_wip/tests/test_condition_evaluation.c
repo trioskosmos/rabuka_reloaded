@@ -121,7 +121,7 @@ static    TestGame game;
     moved.n_fields = 2;
     CHECK(rb_eval_condition_for_host(&game.state, 0, host, &moved),
           "Nested not-moved condition passes before movement");
-    game.state.moved_this_turn[host] = 1;
+    rb_moved_this_turn_set(&game.state, host);
     CHECK(!rb_eval_condition_for_host(&game.state, 0, host, &moved),
           "Nested not-moved condition fails after movement");
 }

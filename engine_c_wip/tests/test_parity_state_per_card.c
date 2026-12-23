@@ -389,7 +389,7 @@ static void mark_appeared(TestGame *tg, int cid)
        (condition.c:148-150 reads moved_this_turn). Setting only the first
        made the temporal form evaluate false (measured L/M: the second 起動's
        change_state was gated off). */
-    if (cid >= 0 && cid < RB_MAX_CARD_IDS) g->moved_this_turn[cid] = 1;
+    rb_moved_this_turn_set(g, cid);
     for (int i = 0; i < g->n_cards_appeared_this_turn; i++)
         if (g->cards_appeared_this_turn[i] == cid) return;
     if (g->n_cards_appeared_this_turn < 64)

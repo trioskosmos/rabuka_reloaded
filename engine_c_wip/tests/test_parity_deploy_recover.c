@@ -1421,7 +1421,7 @@ static void b_push_movement_event_syncs_all_views(void)
  }
  CHECK_EQ(tg.state.n_recently_moved, 1, "the recently-moved batch gains the card (rs:39-40)");
  CHECK_EQ(tg.state.recently_moved[0], card, "the recently-moved card is the one that moved (rs:40)");
- CHECK(tg.state.moved_this_turn[card],
+ CHECK(rb_moved_this_turn_get(&tg.state, card),
  "the turn-scoped per-card flag is set (rs:45-46)");
 
  /* A NON-area move must not arm the area-movement views. */
@@ -1463,7 +1463,7 @@ static void b_second_move_appends_to_the_batch(void)
  CHECK_EQ(tg.state.recently_moved[0], a, "the batch keeps insertion order (a first)");
  CHECK_EQ(tg.state.recently_moved[1], b, "the batch keeps insertion order (b second)");
  }
- CHECK(tg.state.moved_this_turn[a] && tg.state.moved_this_turn[b],
+ CHECK(rb_moved_this_turn_get(&tg.state, a) && rb_moved_this_turn_get(&tg.state, b),
  "the turn scope accumulates both cards (rs:89-91)");
 }
 
@@ -1482,11 +1482,11 @@ static void b_clear_card_movement_tracking_resets_turn_scope(void)
   int a = mid(&tg, "PL!-sd1-010-SD");
   if (a < 0) return;
   rb_record_card_movement(&tg.state, a, RB_ZONEID_DECK_TOP, RB_ZONEID_HAND, 0, 0);
-  CHECK(tg.state.moved_this_turn[a], "setup: the card is tracked before the clear (rs:100-101)");
+  CHECK(rb_moved_this_turn_get(&tg.state, a), "setup: the card is tracked before the clear (rs:100-101)");
 
   rb_clear_card_movement_tracking(&tg.state);
 
-  CHECK(!tg.state.moved_this_turn[a], "the turn-scoped per-card flag is cleared (rs:105)");
+  CHECK(!rb_moved_this_turn_get(&tg.state, a), "the turn-scoped per-card flag is cleared (rs:105)");
   CHECK_EQ(tg.state.n_batch_movements, 0, "the turn_movements log is emptied (rs:106)");
   CHECK_EQ(tg.state.n_recently_moved, 1,
   "recently_moved is NOT cleared: Rust's clear_card_movement_tracking leaves it alone");
@@ -1523,8 +1523,8 @@ static void b_activation_cost_feeds_movement_views(void)
  pick_n(&tg, both, 2);
  drain_auto(&tg);
 
- CHECK(tg.state.moved_this_turn[f1], "cost card 1 is tracked as moved this turn (rs:149)");
- CHECK(tg.state.moved_this_turn[f2], "cost card 2 is tracked as moved this turn (rs:150)");
+ CHECK(rb_moved_this_turn_get(&tg.state, f1), "cost card 1 is tracked as moved this turn (rs:149)");
+ CHECK(rb_moved_this_turn_get(&tg.state, f2), "cost card 2 is tracked as moved this turn (rs:150)");
 
  int retrievals = 0;
  for (int i = events_before; i < tg.state.n_batch_movements; i++)

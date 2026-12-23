@@ -151,7 +151,7 @@ static const Condition *get_cond(const Condition *c, const char *key) {
 /* Per-card "moved this turn" gate  Emirrors GameState::has_card_moved_this_turn. */
 static int card_moved_this_turn(const GameState *g, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
-    return g->moved_this_turn[cid] != 0;
+    return rb_moved_this_turn_get(g, cid);
 }
 static int eval_operator(int actual, const char *op, int threshold) {
     if (!op) op = ">=";

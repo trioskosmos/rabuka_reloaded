@@ -612,7 +612,7 @@ g->active = g->first_attacker;
         g->mods.n_opp_cause_fired_keys = 0;
         /* Clear per-turn temporal-condition tracking (mirrors GameState reset of
             moved_this_turn / debut_count_this_turn / position_change_occurred_this_turn). */
-        for(int i=0;i<RB_MAX_CARD_IDS;i++) g->moved_this_turn[i]=0;
+        rb_moved_this_turn_clear(g);
         g->debut_count_this_turn[0]=g->debut_count_this_turn[1]=0;
         g->position_change_occurred_this_turn=0;
         /* Clear stage_arrived tracking (mirrors rb_turn's reset of baton arrival-ban).

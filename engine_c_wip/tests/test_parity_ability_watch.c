@@ -550,10 +550,8 @@ static int count_use_offers(TestGame *g, int cid)
 
 static int has_moved_this_turn(TestGame *g, int cid)
 {
-    if (cid < 0) return 0;
-    if (cid >= (int)(sizeof(g->state.moved_this_turn) / sizeof(g->state.moved_this_turn[0])))
-        return 0;
-    return g->state.moved_this_turn[cid] != 0;
+    if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
+    return rb_moved_this_turn_get(&g->state, cid);
 }
 
 /* Rust `manually_move`: relocate `cid` WITHOUT an ability and record it as a

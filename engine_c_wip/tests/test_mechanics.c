@@ -120,7 +120,7 @@ static    TestGame tg;
           "invalid live member leaves the live zone");
     CHECK(test_zone_has_id(&tg, 0, "discard", member),
           "invalid live member goes to the waitroom");
-    CHECK(tg.state.moved_this_turn[member],
+    CHECK(rb_moved_this_turn_get(&tg.state, member),
           "invalid live movement records the card movement");
 }
 
@@ -156,10 +156,10 @@ static void test_movement_tracking_clear(void) {
 static    TestGame tg;
     test_game_new(&tg);
     int card = test_id(&tg, "PL!-sd1-010-SD");
-    tg.state.moved_this_turn[card] = 1;
-    CHECK(tg.state.moved_this_turn[card], "movement tracking records a card");
+    rb_moved_this_turn_set(&tg.state, card);
+    CHECK(rb_moved_this_turn_get(&tg.state, card), "movement tracking records a card");
     rb_clear_movement_tracking(&tg.state);
-    CHECK(!tg.state.moved_this_turn[card], "movement tracking clears at turn start");
+    CHECK(!rb_moved_this_turn_get(&tg.state, card), "movement tracking clears at turn start");
 }
 
 static void test_performance_snapshot(void) {

@@ -1817,7 +1817,7 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                Selection.moved_cards. The C wrote the resolver-local list only,
                so a card paid as a cost was invisible to moved_this_turn and to
                the "cost already partly paid" verdict (payment.rs:189-198). */
-            if (cid >= 0 && cid < RB_MAX_CARD_IDS) g->moved_this_turn[cid] = 1;
+            rb_moved_this_turn_set(g, cid);
             if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
                 g->resolution_moved[g->n_resolution_moved++] = cid;
         }
@@ -2544,7 +2544,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++] = cid;
                 /* Rust records every cost move (record_card_movement):
                    cards_moved_this_turn and Selection.moved_cards. */
-                if (cid >= 0 && cid < RB_MAX_CARD_IDS) g->moved_this_turn[cid] = 1;
+                rb_moved_this_turn_set(g, cid);
                 if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
                     g->resolution_moved[g->n_resolution_moved++] = cid;
                 /* also push movement event for tracking (choice.rs:522 push_movement_event) */

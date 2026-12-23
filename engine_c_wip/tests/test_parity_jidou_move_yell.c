@@ -1286,9 +1286,9 @@ static void aspire_scenario(TestGame *tg, int in_l1, int in_c, int in_c_is_liell
     if (moved_b)   tg->state.recently_moved[tg->state.n_recently_moved++] =
                        (in_c_is_liella ? other : centre);
     if (moved_p2)  tg->state.recently_moved[tg->state.n_recently_moved++] = nonlia;
-    if (moved_a)  tg->state.moved_this_turn[liella] = 1;
-    if (moved_b)  tg->state.moved_this_turn[in_c_is_liella ? other : centre] = 1;
-    if (moved_p2) tg->state.moved_this_turn[nonlia] = 1;
+    if (moved_a)  rb_moved_this_turn_set(&tg->state, liella);
+    if (moved_b)  rb_moved_this_turn_set(&tg->state, in_c_is_liella ? other : centre);
+    if (moved_p2) rb_moved_this_turn_set(&tg->state, nonlia);
     tg->state.position_change_occurred_this_turn = 1;
 
     set_live_at_set_phase(tg, ASPIRE);

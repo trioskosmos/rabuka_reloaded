@@ -1017,7 +1017,7 @@ int rb_batch_has_effect_energy_placement(const GameState *g) {
 /* -- record_card_movement -- */
 void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zone, int causer, int target) {
     if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
-    g->moved_this_turn[card_id] = 1;
+    rb_moved_this_turn_set(g, card_id);
     /* Rust builds ONE `MovementEvent` and clones it into batch_movements,
        turn_movements and (for an area move) turn_area_movements
        (modifiers.rs:1918-1956). One local, three readers — so the area-move
@@ -1235,7 +1235,7 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
    turn-rollover arm of advance_phase, immediately after turn_number += 1. */
 void rb_clear_card_movement_tracking(GameState *g) {
     if (!g) return;
-    memset(g->moved_this_turn, 0, sizeof(g->moved_this_turn));
+    rb_moved_this_turn_clear(g);
     g->n_batch_movements = 0;
     g->n_cards_appeared_this_turn = 0;
     /* modifiers.rs:2014 — `self.card_appearance_source.clear();`

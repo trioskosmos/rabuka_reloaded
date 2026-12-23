@@ -70,6 +70,7 @@ typedef struct {
     int mod_trace, nhm_union;
     int prohibition_len, prohibition_effects_len;
     /* Queue storage: largest per-entry lists and the active choice's lists. */
+    int q_depth;
     int q_sel_cards, q_trig_moved, q_trig_appeared, q_pending_actions;
     int pend_filtered, pend_characters, pend_heart_options, pend_auto, pend_cost_values;
     int q_uses, q_deferred_costs, q_choice_options, q_repeat_actions;
@@ -107,6 +108,7 @@ void rb_mem_note_peaks(const GameState *g) {
     }
     peak(&s_peaks.gained_slots, used);
     peak(&s_peaks.gained_per, per);
+    peak(&s_peaks.q_depth, g->queue.n_entries);
     for (int i = 0; i < g->queue.n_entries && i < RB_QUEUE_DEPTH; i++) {
         const RbQueueEntry *e = &g->queue.entries[i];
         peak(&s_peaks.q_sel_cards, e->n_sel_cards);
@@ -207,12 +209,12 @@ __attribute__((destructor)) static void rb_mem_report(void) {
             s_peaks.zone_resolution_owners, s_peaks.zone_resume_yell,
             s_peaks.zone_cannot_active, s_peaks.zone_revealed_cost,
             s_peaks.zone_paid_cost, s_peaks.zone_appearance);
-    fprintf(stderr, "[MEM_PEAK_QUEUE] sel_cards=%d trig_moved=%d "
+    fprintf(stderr, "[MEM_PEAK_QUEUE] depth=%d sel_cards=%d trig_moved=%d "
             "trig_appeared=%d pending_actions=%d pend_filtered=%d "
             "pend_characters=%d pend_heart_options=%d pend_auto=%d "
             "pend_cost_values=%d uses=%d deferred_costs=%d choice_options=%d "
             "repeat_actions=%d desc_len=%d desc_en_len=%d desc_ja_len=%d\n",
-            s_peaks.q_sel_cards, s_peaks.q_trig_moved, s_peaks.q_trig_appeared,
+            s_peaks.q_depth, s_peaks.q_sel_cards, s_peaks.q_trig_moved, s_peaks.q_trig_appeared,
             s_peaks.q_pending_actions, s_peaks.pend_filtered,
             s_peaks.pend_characters, s_peaks.pend_heart_options,
             s_peaks.pend_auto, s_peaks.pend_cost_values, s_peaks.q_uses,
@@ -1318,12 +1320,12 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     if (is_baton && baton_replaced >= 0)
         g->recently_moved[g->n_recently_moved++] = baton_replaced;
     if (is_baton && baton_replaced >= 0)
-        g->moved_this_turn[baton_replaced] = 1;
+        rb_moved_this_turn_set(g, baton_replaced);
     /* Rust record_card_movement records the ARRIVING card too -- the play is a
        hand->stage move -- and cards_moved_this_turn is what the per-unit
        appeared_or_moved_this_turn filter reads (score.rs:833-846 /
        modifiers.rs:2973-3007). Only the displaced card was marked here. */
-    if (card >= 0 && card < RB_MAX_CARD_IDS) g->moved_this_turn[card] = 1;
+    rb_moved_this_turn_set(g, card);
     if (is_baton) g->baton_last_vacated_area[pl] = stage_pos;
 
     /* Fire ALL debut / baton abilities on the played card. Mirrors Rust's

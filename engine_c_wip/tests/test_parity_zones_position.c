@@ -81,7 +81,7 @@ int rb_stage_position_change(int16_t stage[RB_STAGE_SIZE], int from_area, int to
 static int moved_this_turn(const TestGame *tg, int card_id)
 {
     if (card_id < 0 || card_id >= RB_MAX_CARD_IDS) return 0;
-    return tg->state.moved_this_turn[card_id];
+    return rb_moved_this_turn_get(&tg->state, card_id);
 }
 
 /* ---- helpers -------------------------------------------------------- */

@@ -371,7 +371,7 @@ static void push_event(TestGame *g, int cid, int from_zone, int to_zone,
         m->effect_only = effect_only;
     }
     if (cid >= 0) {
-        s->moved_this_turn[cid] = 1;
+        rb_moved_this_turn_set(s, cid);
         if (s->n_recently_moved < RB_MAX_RECENTLY_MOVED)
             s->recently_moved[s->n_recently_moved++] = cid;
     }

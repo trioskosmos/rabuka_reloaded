@@ -2121,7 +2121,7 @@ static void test_d23_karin_not_moved_blade_drops_after_position_change(void)
      * 常時 constant whose gate is GameState::has_card_moved_this_turn, i.e.
      * `moved_this_turn[cid]` (condition.c:66 card_moved_this_turn). Force a
      * recalc, then read the granted blades. */
-    tg.state.moved_this_turn[karin] = 0;
+    rb_moved_this_turn_clear_one(&tg.state, karin);
     rb_recalc_constants(&tg.state);
     int blades_before = blade_of(&tg, karin);
     CHECK(blades_before >= 1,
@@ -2129,13 +2129,13 @@ static void test_d23_karin_not_moved_blade_drops_after_position_change(void)
           "a non-zero value, so the later zero is a real drop)");
     /* Move her: the real position-change path stamps moved_this_turn. */
     tg.state.position_change_occurred_this_turn = 1;
-    tg.state.moved_this_turn[karin] = 1;
+    rb_moved_this_turn_set(&tg.state, karin);
     rb_recalc_constants(&tg.state);
     CHECK_EQ(blade_of(&tg, karin), 0,
              "D23: after a position change the 常時 blade grant drops to zero");
     /* Next turn: the grant comes back because nothing moved THIS turn. */
     tg.state.turn = 2;
-    tg.state.moved_this_turn[karin] = 0;
+    rb_moved_this_turn_clear_one(&tg.state, karin);
     tg.state.position_change_occurred_this_turn = 0;
     rb_recalc_constants(&tg.state);
     CHECK(blade_of(&tg, karin) >= 1,

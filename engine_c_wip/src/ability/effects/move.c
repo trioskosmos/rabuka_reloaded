@@ -3553,7 +3553,7 @@ void rb_move_handle_energy_zone_selection(
          * mod.rs:3461-3478, exactly as Rust does.) */
         for (int i = 0; i < nc; i++) {
             rb_mods_clear_card(&g->mods, cids[i]);
-            if (cids[i] >= 0 && cids[i] < RB_MAX_CARD_IDS) g->moved_this_turn[cids[i]] = 1;
+            rb_moved_this_turn_set(g, cids[i]);
         }
         g->n_those_cards = 0;
         for (int i = 0; i < nc && i < RB_MAX_RECENTLY_MOVED; i++)
@@ -3942,8 +3942,7 @@ void rb_move_execute_selected_cards_from_zone(
             mc_record_movement(g, moved[i]);
             /* full record skipped for same_area (mod.rs:922-924): keep the
                two bookkeeping writes the partial record does not do. */
-            if (moved[i] >= 0 && moved[i] < RB_MAX_CARD_IDS)
-                g->moved_this_turn[moved[i]] = 1;
+            rb_moved_this_turn_set(g, moved[i]);
             if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
                 g->resolution_moved[g->n_resolution_moved++] = moved[i];
         } else {
@@ -4013,7 +4012,7 @@ static void move_track_looked_at(GameState *g, int cid, const AbilityEffect *e) 
     mc_record_movement(g, cid);
     if (g->n_those_cards < RB_MAX_RECENTLY_MOVED)
         g->those_cards[g->n_those_cards++] = cid;
-    if (cid >= 0 && cid < RB_MAX_CARD_IDS) g->moved_this_turn[cid] = 1;
+    rb_moved_this_turn_set(g, cid);
 }
 
 /* ── handle_select_cards_looked_at ── */

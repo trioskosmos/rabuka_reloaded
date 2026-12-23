@@ -391,7 +391,7 @@ static void r_push_pending_front(GameState *g, const AbilityEffect *src)
 static int r_has_moved_this_turn(const GameState *g, int card_id)
 {
     if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return 0;
-    return g->moved_this_turn[card_id] != 0;
+    return rb_moved_this_turn_get(g, card_id);
 }
 
 /* rust `CardFilter::check_card_property` single-property pass. */

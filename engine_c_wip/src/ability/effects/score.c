@@ -839,7 +839,7 @@ static int sc_card_base_heart_count(int cid, int col) {
 }
 
 static int sc_card_moved_this_turn(const GameState *g, int cid) {
-    return (cid >= 0 && cid < RB_MAX_CARD_IDS) ? (g->moved_this_turn[cid] != 0) : 0;
+    return (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rb_moved_this_turn_get(g, cid) : 0;
 }
 static int sc_card_appeared_this_turn(const GameState *g, int cid) {
     for (int i = 0; i < g->n_cards_appeared_this_turn; i++)

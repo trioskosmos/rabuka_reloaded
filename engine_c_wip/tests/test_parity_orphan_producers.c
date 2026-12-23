@@ -282,7 +282,7 @@ static void o1_second_active_entry_in_the_same_round(void)
     tg.state.p[0].deck_refreshed_this_turn = 1;
     /* Facts Rust's reset deliberately does NOT own (tracking.rs:9-17). */
     tg.state.debut_count_this_turn[0] = 7;
-    tg.state.moved_this_turn[0] = 1;
+    rb_moved_this_turn_set(&tg.state, 0);
 
     rb_advance_phase(&tg.state);   /* Main -> Active (second attacker) */
     CHECK(tg.state.phase == RB_PHASE_ACTIVE,
@@ -311,7 +311,7 @@ static void o1_second_active_entry_in_the_same_round(void)
           "「このターン」 spans the whole round, so clearing it here truncated "
           "first-attacker-window facts (PL!N-pb1-037-L Q203, PL!N-bp3-005-R＋, "
           "PL!HS-bp2-021-L)");
-    CHECK(tg.state.moved_this_turn[0] == 1,
+    CHECK(rb_moved_this_turn_get(&tg.state, 0) == 1,
           "tracking.rs:9-17 -- same for the movement trackers, which "
           "rb_clear_card_movement_tracking owns at the real turn boundary");
 }

@@ -861,7 +861,7 @@ static void b3_turn_movements_cleared_at_turn_start(void)
                             RB_ZONEID_WAITROOM, 0, 0);
     CHECK_EQ(n_movements(&tg), 1,
              "B3: the ENGINE log holds exactly one movement before the clear");
-    CHECK_EQ(tg.state.moved_this_turn[member] != 0 ? 1 : 0, 1,
+    CHECK_EQ(rb_moved_this_turn_get(&tg.state, member) != 0 ? 1 : 0, 1,
              "B3: the per-card moved-this-turn flag is set by the same call");
 
     rb_clear_movement_tracking(&tg.state);
@@ -869,7 +869,7 @@ static void b3_turn_movements_cleared_at_turn_start(void)
     CHECK_EQ(n_movements(&tg), 0,
              "B3: rb_clear_movement_tracking empties the ENGINE log "
              "(n_batch_movements -- the state the source/dest condition reads)");
-    CHECK_EQ(tg.state.moved_this_turn[member] != 0 ? 1 : 0, 0,
+    CHECK_EQ(rb_moved_this_turn_get(&tg.state, member) != 0 ? 1 : 0, 0,
              "B3: and it clears the per-card flag, which is the other half of "
              "Rust's clear_card_movement_tracking");
 

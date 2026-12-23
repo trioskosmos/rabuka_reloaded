@@ -1387,7 +1387,7 @@ static void b_bp4_017_left_area_moved(void)
     if (!ident(&tg, me, "PL!SP-bp4-017-N")) return;
     fill_decks(&tg, test_new_id(&tg, "PL!-sd1-010-SD"));
     tg.state.p[0].stage[0] = me;
-    tg.state.moved_this_turn[me] = 1;
+    rb_moved_this_turn_set(&tg.state, me);
     tg.state.position_change_occurred_this_turn = 1;
     bl_fire_live_start(&tg, me);
     bl_drain_pick_first(&tg);
@@ -1414,7 +1414,7 @@ static void b_bp4_017_center_area_moved(void)
     if (!ident(&tg, me, "PL!SP-bp4-017-N")) return;
     fill_decks(&tg, test_new_id(&tg, "PL!-sd1-010-SD"));
     tg.state.p[0].stage[1] = me;
-    tg.state.moved_this_turn[me] = 1;
+    rb_moved_this_turn_set(&tg.state, me);
     tg.state.position_change_occurred_this_turn = 1;
     bl_fire_live_start(&tg, me);
     CHECK_EQ(blade(&tg, me), 0, "the ability only activates in the left-side area");
@@ -1428,7 +1428,7 @@ static void b_bp4_020_right_area_moved(void)
     if (!ident(&tg, me, "PL!SP-bp4-020-N")) return;
     fill_decks(&tg, test_new_id(&tg, "PL!N-sd1-010-SD"));
     tg.state.p[0].stage[2] = me;
-    tg.state.moved_this_turn[me] = 1;
+    rb_moved_this_turn_set(&tg.state, me);
     tg.state.position_change_occurred_this_turn = 1;
     bl_fire_live_start(&tg, me);
     CHECK_EQ(blade(&tg, me), 2, "moved right-side member -> +2 blades");
@@ -1442,7 +1442,7 @@ static void b_bp4_020_center_area_moved(void)
     if (!ident(&tg, me, "PL!SP-bp4-020-N")) return;
     fill_decks(&tg, test_new_id(&tg, "PL!N-sd1-010-SD"));
     tg.state.p[0].stage[1] = me;
-    tg.state.moved_this_turn[me] = 1;
+    rb_moved_this_turn_set(&tg.state, me);
     tg.state.position_change_occurred_this_turn = 1;
     bl_fire_live_start(&tg, me);
     CHECK_EQ(blade(&tg, me), 0, "right-side-only ability must not fire from center");

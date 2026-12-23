@@ -577,7 +577,7 @@ static int collect_stage_candidates(const GameState *g, int who,
             if(!strcmp(timing,"appeared_this_turn")){
                 if(!card_appeared_this_turn(g,cid)) continue;
             } else if(!strcmp(timing,"moved_this_turn")){
-                if(cid>=RB_MAX_CARD_IDS || !g->moved_this_turn[cid]) continue;
+                if(cid>=RB_MAX_CARD_IDS || !rb_moved_this_turn_get(g,cid)) continue;
             }
         }
         if(exclude_selected){
