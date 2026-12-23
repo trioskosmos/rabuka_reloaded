@@ -421,7 +421,15 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: parity_dump --deck1 FILE --deck2 FILE [--seed N] [--script FILE] [--out FILE]\n");
         return 2;
     }
-    if (rb_load("src") != 0) { fprintf(stderr, "parity_dump: rb_load failed\n"); return 2; }
+    /* Same fallback chain as every test suite: src/ holds the installed blobs on
+       a developer tree, but a fresh checkout (CI) has only cards/build, which the
+       workflow generates. Without this the dump dies on a clean checkout while
+       every suite next to it loads fine. */
+    if (rb_load("src") != 0 && rb_load("../cards/build") != 0 &&
+        rb_load("cards/build") != 0) {
+        fprintf(stderr, "parity_dump: rb_load failed\n");
+        return 2;
+    }
 
     static char nos0[MAX_DECK][128], nos1[MAX_DECK][128];
     const char *ptr0[MAX_DECK], *ptr1[MAX_DECK];

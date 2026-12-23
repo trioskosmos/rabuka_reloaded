@@ -543,6 +543,14 @@ Each item: what, why it is at this position, done-when.
      later runs green): a real flake, the same class as the recorded
      `parity_search_reorder` intermittent (250 concurrent runs of that suite
      were clean this session, so it was not reproduced either).
+   - Item 2 CI iteration: the first-ever Actions run failed on two repo
+     defects the never-run workflow had never exposed -- 12 web decks glued a
+     card name onto the card number (`LL-PR-007-PRLOVELIVE!DAYS`), so the deck
+     baking step exited 1; and the C parity dump loaded cards from `src/`
+     only, while `src/*.bin` are gitignored generated blobs absent on a fresh
+     checkout (it now falls back to `../cards/build` like every test suite).
+     Both fixed; the CI-shaped local simulation (no `src/` blobs, only
+     `../cards/build`) runs the dump cleanly.
 
 4. **Measure the whole device RAM, not just `GameState`.**
    Why: it decides every RAM item below. Add a heap high-water to the
