@@ -22,6 +22,15 @@ int rb_check_effect_position(const char *effect_pos, int card_position);
    include/rabuka.h, so the baton branch below declares it like the latch above. */
 int rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int index);
 
+/* Deterministic deck order for the parity dump (docs/PARITY_HARNESS_DESIGN.md
+   §7). The Rust and C engines do NOT share an RNG, so a dump can only compare
+   them by feeding both the same deck order: when this is on, game setup keeps
+   the caller's order instead of shuffling. Off by default -- production always
+   shuffles. */
+static int s_deterministic_deck_order = 0;
+void rb_set_deterministic_deck_order(int on) { s_deterministic_deck_order = on ? 1 : 0; }
+int rb_deterministic_deck_order(void) { return s_deterministic_deck_order; }
+
 /* ───────────────────────────── RNG ───────────────────────────── */
 static uint32_t rng_state = 0;
 void rb_seed(uint32_t s) { rng_state = s; }
@@ -2402,7 +2411,8 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
         for (int i = 0; i < RB_STAGE_SIZE; i++) g->p[pl].stage[i] = -1;
         for (int i = 0; i < n; i++) g->p[pl].deck.cards[i] = (int)d[i];
         g->p[pl].deck.n = n;
-        rb_shuffle(g->p[pl].deck.cards, g->p[pl].deck.n);
+        if (!s_deterministic_deck_order)
+            rb_shuffle(g->p[pl].deck.cards, g->p[pl].deck.n);
     }
     /* game_setup.rs:358-364 setup_game — Rule 6.2.1.7 initial energy (3 cards
        from EACH player's energy deck into their energy zone) then

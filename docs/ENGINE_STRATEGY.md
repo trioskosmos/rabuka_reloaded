@@ -397,12 +397,19 @@ What changed since §4 was written:
   work.
   `snapshots` is no longer a fixed ring: it is a heap-grown vector like
   Rust's `Vec` (start 16, doubling; `RB_SNAPSHOT_CAP_MAX` bounds it in a
-  profile), so history is not dropped. `prohibition[64]` measured FULL and
-  stays. See `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md` addendum 4.
+  profile), so history is not dropped. `prohibition[64]` measured FULL but
+  only 3 DISTINCT strings, so appends now dedupe
+  (`rb_prohibition_add`/`rb_prohibition_effect_add`) and both tables are
+  `[16][64]`: `GameState` 63 352 -> 57 208 B. See
+  `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md` addendum 4.
 - **Still open from §5, split by engine:**
-  - **Rust:** 5.1 (schema/IR as the source of truth), 5.2 (standing
-    differential harness), 5.3 (split the monocrate into a workspace), 5.4
-    (target matrix decision), 5.7 (mechanize the prose rules).
+  - **Rust:** 5.1 (schema/IR as the source of truth), 5.2 (**v1 running**:
+    contract `docs/PARITY_HARNESS_DESIGN.md`, differ
+    `tools/parity_harness.py`, dump modes `engine/src/bin/parity_dump.rs` and
+    `engine_c_wip/tools/parity_dump.c`; first cross-engine script diffed 8
+    records identical. Remaining: script corpus + CI gate), 5.3 (split the
+    monocrate into a workspace), 5.4 (target matrix decision), 5.7 (mechanize
+    the prose rules).
   - **C:** snapshot storage redesign, `RbMods` field-level diet, bag /
     zone-entry capacity measured against `RB_MAX_ZONE`, compact-state profile
     coverage. The host C gate is 234/234 green after the RAM changes.

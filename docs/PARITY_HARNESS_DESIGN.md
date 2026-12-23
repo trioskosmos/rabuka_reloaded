@@ -35,41 +35,35 @@ JSON Lines, one object per record:
 
 - `seq`: 0-based, identical in both files.
 - `kind`: `setup` for the initial deal, `state` after each action, `error` when
-  an engine rejects an action (`"action"` carries the reason) -- a rejection
-  itself must match.
+  an engine rejects an action (the `action` field keeps the script line; the
+  engine's reason goes to stderr) -- a rejection itself must match.
 - `action`: the canonical action text that was applied.
 - `state`: the normalized object below.
 
-### State fields (whitelist)
+### State fields (whitelist, v1 -- what both dump modes emit today)
 
 ```
 turn                       int
-phase                      string (stable enum name, e.g. "performance")
-active, first_attacker, second_attacker   int seat or -1
-winner                     int (-1 none)
+phase                      string: the Rust Phase variant name
+                           ("RockPaperScissors", "MulliganFirstAttacker",
+                           "Main", ...; "Done" when the game is over)
+active                     int seat the engine considers active for the
+                           current phase (derived from the phase, as Rust's
+                           active_player() does)
+first, second              int seat
+winner                     int (-1 ongoing, -2 draw, else the winning seat)
 
-p.<seat>.stage             [{"card": card_no|null, "wait": bool,
-                             "under": [card_no, ...]}]  (RB_STAGE_SIZE slots)
+p.<seat>.stage             [{"card": card_no|null, "under": [card_no, ...]}]
+                           (3 slots)
 p.<seat>.hand, deck, discard, energy, energy_deck, live, success
                            [card_no, ...]  ORDER PRESERVED (deck order matters)
-p.<seat>.hearts            {"heart00": n, ...} only non-zero, sorted
-p.<seat>.score, life       int
 
-mods.orientation           {"card_no": "active"|"wait"} only non-zero, sorted
-mods.blade | heart | need_heart | score | cost
-                           {"card_no[:heartNN]": {"set": n, "add": n}},
-                           only non-zero entries, sorted
-mods.total_score_bonus     [p1, p2]
-
-queue.n_entries            int
-queue.state                string
-queue.pending              null or {"kind": string, "zone": string,
-                             "count": n, "allow_skip": bool,
-                             "options": [string, ...]}
-snapshots                  [{"player": seat, "turn": n, "success": bool,
-                             "total_score": n, "surplus_hearts": n,
-                             "note_icons": n}] in push order
+queue.pending              bool (a choice is open)
 ```
+
+Later versions add the modifier maps, hearts, scores, queue details and
+snapshots; the v1 set was chosen so both engines can emit it from their public
+state without a new serializer on either side.
 
 Deliberately **not** dumped: pointers, `cap_*`, allocator sizes, `rule_log`,
 trace rings, timings, file paths, locale-specific description variants.
@@ -93,14 +87,18 @@ trace rings, timings, file paths, locale-specific description variants.
 A script is one action per line, `#` comments:
 
 ```
-# start state comes from --seed / --deck1 / --deck2
+# start state comes from --deck1 / --deck2 (deck order is the deal order)
+rps <p1> <p2>                         # rock|paper|scissors, forced ceremony
+attacker first|second                 # who opens
+mulligan skip                         # confirm with no selection
 play <hand_card_no> <stage_area>       # 0..2
-answer <index>[,<index>...]            # answer the open choice
-skip                                  # decline the open choice
-activate <card_no> <ability_idx>
 pass                                  # no more actions this phase
 end_turn
 ```
+
+`answer <index>` (answer an open choice by option index) exists in the C dump
+but has no Rust mapping yet; `activate` is not implemented on either side.
+Scripts used for cross-engine runs stay inside the common set above.
 
 Both engines must accept exactly the same script: an action accepted by one
 and rejected by the other is reported as an `error` record divergence, which
@@ -133,9 +131,17 @@ mechanic) must exit 0 against the pinned Rust build.
    (`make parity-dump`). Takes `--deck1/--deck2 FILE` (both engines read the
    same deck text), `--seed`, `--script`, `--out`. Supported actions: `play`,
    `answer`, `skip`, `pass`, `end_turn`; `activate` is still an `error` record.
-3. Rust dump mode: the same script through the engine's action API, emit the
-   same whitelist.
+3. **Done (v1)**: Rust dump mode, `engine/src/bin/parity_dump.rs`. Same
+   script language and the same v1 whitelist as the C tool; setup is
+   `build_two_decks` (no shuffle) + `setup_game`, actions go through
+   `generate_possible_actions` / `execute_action`, and every record is a
+   SETTLED state (`settle_single_player_state`).
 4. Seed the script corpus from the existing parity suite fixtures, then gate CI.
+
+First cross-engine result (2026-12-23): a 60-member mirror deck with explicit
+energy, script `rps rock scissors` / `attacker first` / `mulligan skip` x2 /
+`play PL!-sd1-010-SD 1` / `play PL!-sd1-010-SD 0` / `pass` produced **8 records
+identical** (`py -3 tools/parity_harness.py --diff rust.jsonl c.jsonl`).
 
 ## 6. Setup-path decision (2026-12-23)
 

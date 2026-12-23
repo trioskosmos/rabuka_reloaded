@@ -542,6 +542,13 @@ void rb_unload(void);
 uint32_t rb_num_cards(void);
 uint32_t rb_num_abilities(void);
 
+/* Parity dump support (docs/PARITY_HARNESS_DESIGN.md §7): with this on, game
+   setup keeps the caller's deck order instead of shuffling, so a Rust and a C
+   dump can start from the same deal even though the engines do not share an
+   RNG. Default off -- production always shuffles. */
+void rb_set_deterministic_deck_order(int on);
+int  rb_deterministic_deck_order(void);
+
 /* ── String table (abilities) ── */
 const char *rb_get_string(uint32_t idx);
 const char *get_string(uint32_t idx);
@@ -4482,6 +4489,10 @@ typedef struct {
     int   cost_total;
     int   has_cost_total;
 } RbSetupAction;
+
+/* game_setup.c:779 -- the ONE C action dispatcher, the port of
+   game_setup.rs::execute_action. Returns 1 on success, 0 on failure. */
+int rb_setup_execute_action(GameState *g, const RbSetupAction *a);
 
 /* game_setup.rs:1617-1626 AreaCandidate, minus the display-only existing_member_name. */
 typedef struct {
