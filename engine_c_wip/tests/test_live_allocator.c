@@ -241,8 +241,20 @@ static    TestGame tg;
     RbLiveSnapshot *snapshot = perform_batch(&tg, 0);
     CHECK(snapshot != NULL, "batch yell creates a snapshot");
     if (snapshot) {
-        CHECK_EQ(tg.state.p[0].discard.n, 1, "batch yell card is moved to waitroom");
-        CHECK_EQ(tg.state.p[0].live.n, 1, "batch mode leaves live card in live zone");
+        /* CORRECTED 2026-12-23 against the Rust oracle. The old pair pinned
+           the C's batch deferral (yell card only in the waitroom, live card
+           still in the live zone). Rust has no such deferral: check_live_success
+           moves a failed performance's live cards to the waitroom immediately
+           (scoring.rs:890-893), then drains the revealed cards (:907-909). The
+           C now does the same, so both the yelled card and the failed live are
+           in the waitroom and the live zone is empty. The snapshot's verdict is
+           asserted first so this is not a guess about which branch ran. */
+        CHECK_EQ(snapshot->live_passed[0], 0,
+                 "premise: this live FAILS (so Rust's failed-live move applies)");
+        CHECK_EQ(tg.state.p[0].discard.n, 2,
+                 "yell card AND failed live are moved to waitroom (scoring.rs:890-909)");
+        CHECK_EQ(tg.state.p[0].live.n, 0,
+                 "a failed performance leaves no live card in the live zone");
     }
 }
 

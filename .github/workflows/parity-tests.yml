@@ -57,11 +57,12 @@ jobs:
         run: |
           # The MSYS login shell does not carry cargo on PATH.
           export PATH="$PATH:$(cygpath -u "$USERPROFILE")/.cargo/bin"
-          # Gated scripts: each must diff identical. 03_live_turn is a recorded
-          # open divergence and stays OUT until fixed (docs/PARITY_HARNESS_
-          # DESIGN.md section 10).
+          # Gated scripts: each must diff identical. 03_live_turn is the
+          # complete live turn (waitroom order and the failed live's score line
+          # were fixed on 2026-12-23).
           bash tools/parity/run_parity.sh 01_ceremony_pass mirror mirror
           bash tools/parity/run_parity.sh 02_two_plays mirror mirror
+          bash tools/parity/run_parity.sh 03_live_turn live_mirror live_mirror
           bash tools/parity/run_parity.sh 04_select_card choice_mirror choice_mirror
           bash tools/parity/run_parity.sh 05_stage_position choice_mirror choice_mirror
           bash tools/parity/run_parity.sh 06_optional_cost choice_mirror choice_mirror

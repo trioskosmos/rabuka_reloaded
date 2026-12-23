@@ -254,10 +254,10 @@ be recorded, not shared.
 4. Corpus, one mechanic per script: a full turn through performance and live;
    then one script per choice family (select card, stage position, payment,
    optional cost); then one auto-ability trigger chain. PARTIAL --
-   `03_live_turn` runs a whole live turn (open divergence, not gated);
-   `04_select_card`, `05_stage_position`, `06_optional_cost` and `07_payment`
-   are identical on both engines and gated. The auto-ability trigger chain is
-   still to write.
+   `03_live_turn` (a whole live turn) and `04_select_card`,
+   `05_stage_position`, `06_optional_cost`, `07_payment` (the four choice
+   families) are identical on both engines and gated. The auto-ability
+   trigger chain is still to write.
 5. Every divergence becomes a test on the wrong side (Rust is the oracle) and
    its script stays in the corpus. IN PROGRESS -- see section 10.
 
@@ -292,17 +292,28 @@ Fixed (C side, Rust is the oracle):
    the deferred effect resolves `target: self` through it). `06_optional_cost`
    is now identical on both engines and gated.
 
-Open (recorded, NOT gated):
-
 5. **Waitroom order after a live.** At `03_live_turn` seq 11 the two engines
-   hold the same two cards in `p[0].discard` in opposite order (Rust
-   `[live, member]`, C `[member, live]`). PROVEN: Rust moves failed lives to
-   the waitroom in `check_live_success` (`scoring.rs:890-893`) and drains the
-   revealed pool AFTER it (`:907-909`); C drains revealed first
-   (`live.c:938-942`) and moves lives at `:1044-1049`, or in batch mode returns
-   at `:951` before that and lets victory determination move them. Order
-   matters because recovery effects pick by index. `03_live_turn` stays out of
-   the CI gate until this is settled.
+   held the same two cards in `p[0].discard` in opposite order (Rust
+   `[live, member]`, C `[member, live]`). Rust moves failed lives to the
+   waitroom in `check_live_success` (`scoring.rs:890-893`) and drains the
+   revealed pool AFTER it (`:907-909`); C drained revealed first
+   (`live.c:938-942`) and moved lives at `:1044-1049`, or in batch mode
+   returned at `:951` before that and let victory determination move them.
+   Fixed in `live.c`: a failed performance now moves its live cards to the
+   waitroom before the drain, in every mode; the moved cards are published as
+   a movement batch so watchers still see them (phases.rs:1198-1203); readers
+   that walked `P->live` (the batch pre-score snapshot and the LiveSuccess
+   score revert) walk the pushed snapshot's lives instead; per-live `passed`
+   verdicts are no longer zeroed when the overall performance fails (Rust
+   keeps each live's own verdict); and the live's score line is recorded even
+   when it fails (Rust keeps `LiveCardResult.score` while `passed` is the
+   verdict), because `populate_live_verdicts` keeps the stored line for a
+   live that already left the zone. `03_live_turn` is now identical (12
+   records) and gated.
+
+Open divergences: none currently recorded by a gated script. Known
+non-faithful areas that still have no script: the auto-ability trigger chain
+(not yet written) and the `b_all` vs `all` heart bucket (section 2).
 
 
 

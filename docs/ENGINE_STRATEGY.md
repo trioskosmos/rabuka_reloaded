@@ -540,8 +540,13 @@ Each item: what, why it is at this position, done-when.
      the hand-cost answer read the stale `queue.actor`, so the OPPONENT paid
      the optional cost and ran the gated look -- now fixed in `choice.c` by
      applying the documented `rb_resolve_master_id` fallback (prompt entry,
-     else owner of the activating card) when no queue entry exists. The
-     auto-ability trigger chain script is still to write.
+     else owner of the activating card) when no queue entry exists.
+   - `03_live_turn` is now also identical and GATED: the waitroom-order
+     divergence was fixed in `live.c` (failed lives move before the revealed
+     drain, batch readers use the snapshot's lives), together with the failed
+     live's score line. Item 3's done-when -- a complete live turn plus every
+     choice family, gated in CI -- is met except the separate
+     auto-ability-chain script.
    - Item 1 (land/isolate the tree) is done: `master` is clean at `c0b1d6c4`.
    - Item 2 measured: `parity-tests.yml` triggers only on `main`, but the repo
      branch is `master` -- fixed. The full C gate today is 232 PASSED / 2 RED

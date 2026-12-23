@@ -1284,8 +1284,16 @@ Full C gate after the fixes: 232 PASSED / 2 RED (parity_card_score,
 match_soak). Both REDs fail identically at HEAD with the fixes reverted, so
 they are pre-existing (match_soak is the open seed-pinned stage_wait bug above;
 parity_card_score did not reproduce standalone afterwards -- a flake).
-OPEN: waitroom ORDER after a live differs (Rust [live, member], C
-[member, live]); the live script stays out of CI until it is settled.
+Waitroom ORDER after a live differed (Rust [live, member], C [member, live]).
+FIXED 2026-12-23: a failed performance moves its live cards to the waitroom
+before the resolution-zone drain (scoring.rs:890-909), in every mode, and
+publishes them as a movement batch so watchers still fire (phases.rs:1198-
+1203); the batch pre-score snapshot and the LiveSuccess score revert read the
+pushed snapshot's lives; per-live `passed` verdicts are no longer zeroed when
+the overall performance fails; and the live's score line is recorded even when
+it fails (Rust keeps LiveCardResult.score, `passed` is the verdict).
+03_live_turn is 12 records identical and gated in CI. The live_allocator
+batch-deferral pin was corrected to the Rust order with the oracle cited.
 
 ## 2026-12-23: optional hand-cost paid by the wrong seat (fixed)
 

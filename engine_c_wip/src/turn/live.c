@@ -33,6 +33,10 @@ extern RbQueueEntry *rb_queue_current_entry_mut(GameState *g);
 int         rb_perf_nhm_count(void);
 const RbPerfNeedHeartMod *rb_perf_nhm_at(int i);
 
+/* Defined far below; rb_perform_live publishes the failed-live movement batch
+   with it (phases.rs:1198-1203), so it needs the declaration up here. */
+static void rb_set_recently_moved_batch(GameState *g, const int *cards, int n);
+
 /* First-occurrence union of the captured need-heart triples. Rust's restore
    dedupes with `restored.insert((cid, color))`, so only the FIRST entry per
    pair is ever applied; storing the union once is exactly equivalent and does
@@ -506,7 +510,14 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
         int ok = rb_allocations_pass(filled + li*8, needs + li*8, 1) ? 1 : 0;
         int score=0;
         if(out_per_live && li<RB_MAX_LIVE_CARDS) out_per_live[li]=ok?1:0;
-        if(ok){
+        /* The score line is recorded for EVERY performed live, passed or not:
+           Rust's LiveCardResult.score is the effective score while `passed` is
+           the verdict (resolution.rs populate_live_verdicts recomputes the
+           score without a pass test). Only PASSED lives add to total_score.
+           The C used to leave 0 for a failed live, which became observable
+           once the failed set moved to the waitroom before
+           populate_live_verdicts (its out-of-zone skip then kept the 0). */
+        {
             Card sc; int base=0;
             int cid = P->live.cards[li];
             if(rb_decode_card_by_index((uint32_t)cid,&sc)){ base=(int)sc.score; rb_free_card(&sc); }
@@ -515,10 +526,10 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
                                 : rb_mods_get_score((RbMods*)&g->mods, cid);
             score=base + mod;
             if(score<0) score=0;
-            total_score+=score;
-        } else all_pass=0;
+        }
+        if(ok) total_score+=score; else all_pass=0;
         if(sn && li<RB_MAX_LIVE_CARDS){
-            sn->live_score_detail[li] = ok ? (uint8_t)rb_saturate_u8(score) : 0;
+            sn->live_score_detail[li] = (uint8_t)rb_saturate_u8(score);
             for (int k = 0; k < 8; k++) {
                 sn->live_required[li][k] = (uint8_t)rb_saturate_u8(need[k]);
                 sn->live_filled[li][k] = (uint8_t)rb_saturate_u8(filled[li*8 + k]);
@@ -912,7 +923,14 @@ int rb_perform_live(GameState *g, int pl){
             const RbPerfNeedHeartMod *m = rb_perf_nhm_at(i);
             rb_perf_need_heart_union_add(g, m->card_id, m->color, m->entry);
         }
-        for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++) s->live_passed[i]=passed ? live_passed[i] : 0;
+        /* Per-live verdicts, NOT gated on the overall result: Rust's
+           LiveCardResult.passed is each live's own check (resolution.rs
+           populate_live_verdicts), and check_live_success can fail the
+           performance while an individual live passed. Zeroing them all on a
+           failed performance was invisible while the lives stayed in the zone
+           (populate recomputed them); it became observable once a failed set
+           moved to the waitroom first. */
+        for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++) s->live_passed[i]=live_passed[i];
         /* phases.rs:583 — enrich_from_applications runs after check_live_success
            and BEFORE build_snapshot / push_performance_snapshot, which is exactly
            here: the allocation verdict is in, the snapshot slot is taken, and the
@@ -921,6 +939,34 @@ int rb_perform_live(GameState *g, int pl){
            inline where Rust calls build_snapshot, so the C's call site is the
            push, not a separate later line. */
         rb_enrich_from_applications(g);
+    }
+    /* scoring.rs:890-893 -- a performance with ANY failed requirement sends
+       every live card to the waitroom HERE, before the resolution zone drains
+       (:907-909). The C drained first (below) and moved lives only at the end
+       of this function (:1032-1050) or, in batch mode, in victory
+       determination after the return at :951 -- so the waitroom order was
+       reversed (Rust [live, member], C [member, live]) and a later recovery
+       effect that picks by index reads a different card. Only the FAILED set
+       moves: passed lives stay in the live zone until Rule 8.4.7 at victory
+       determination. Downstream readers that walked P->live (the batch
+       pre-score snapshot and the LiveSuccess score revert) now walk this
+       snapshot's lives, which is the same list in Rust's model and survives
+       the move. */
+    if (!passed) {
+        int moved_ids[RB_MAX_LIVE_CARDS];
+        int n_moved = 0;
+        while (P->live.n > 0 && n_moved < RB_MAX_LIVE_CARDS) {
+            int cid = P->live.cards[0];
+            for (int k = 0; k + 1 < P->live.n; k++) P->live.cards[k] = P->live.cards[k + 1];
+            P->live.n--;
+            moved_ids[n_moved++] = cid;
+            rb_waitroom_add(P, cid);
+        }
+        /* phases.rs:1198-1203 -- the moved live cards are published as a
+           movement batch so watchers (e.g. Riko, who relocates a failed
+           Aqours live out of the waitroom) see the move. The post-performance
+           auto sweep in rb_execute_performance_phase consumes it. */
+        if (n_moved > 0) rb_set_recently_moved_batch(g, moved_ids, n_moved);
     }
     /* phases.rs:793-845 reconcile_resolution_zone: drain every revealed card
        that is NOT an in-place reveal (Ability/Cost) — i.e. Yell / ReYell /
@@ -943,8 +989,13 @@ int rb_perform_live(GameState *g, int pl){
     if (g->live_batch_mode) {
         g->live_pre_valid[pl] = 1;
         rb_si16_clear(&g->live_pre_score[pl]);
-        for (int i = 0; i < P->live.n; i++) {
-            int cid = P->live.cards[i];
+        /* The snapshot's lives, not P->live: a failed set already moved to the
+           waitroom above (Rust moves it before this snapshot too), and the
+           pre-trigger score must still be recorded for every performed live. */
+        const RbLiveSnapshot *lsnap = g->n_snapshots > 0
+                                          ? &g->snapshots[g->n_snapshots - 1] : NULL;
+        for (int i = 0; lsnap && i < lsnap->n_lives; i++) {
+            int cid = lsnap->lives[i];
             if (cid >= 0 && cid < RB_MAX_CARD_IDS)
                 rb_si16_set(&g->live_pre_score[pl], cid, rb_mods_get_score(&g->mods, cid), 0);
         }
@@ -1019,8 +1070,13 @@ int rb_perform_live(GameState *g, int pl){
         into future turns/lives. The delta on each live card is reverted now that it
         has already been credited into live_score -> P->score. Constant modifiers
         applied by rb_recalc_constants are re-applied each turn, so this is safe. */
-    for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++){
-        int cid=P->live.cards[i];
+    /* The snapshot's lives, not P->live: a failed set was already moved to the
+       waitroom (scoring.rs:890-893), and its LiveSuccess score grants must
+       still be reverted. */
+    const RbLiveSnapshot *rsnap = g->n_snapshots > 0
+                                      ? &g->snapshots[g->n_snapshots - 1] : NULL;
+    for(int i=0; rsnap && i<rsnap->n_lives && i<RB_MAX_LIVE_CARDS;i++){
+        int cid=rsnap->lives[i];
         int post = rb_mods_get_score(&g->mods, cid);
         if(post != pre_score_mod[i]) rb_mods_add_score(&g->mods, cid, pre_score_mod[i]-post);
     }
