@@ -895,6 +895,11 @@ int rb_perform_live(GameState *g, int pl){
         s->total_score=live_score; s->success=passed;
         s->surplus_hearts = surplus;
         s->note_icons = note_icons;
+        if (getenv("RB_LIVE_TRACE"))
+            fprintf(stderr, "[SNAP_STORE] idx=%d pl=%d lives=%d total=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
+                    g->n_snapshots - 1, pl, s->n_lives,
+                    s->total_hearts[0], s->total_hearts[1], s->total_hearts[2], s->total_hearts[3],
+                    s->total_hearts[4], s->total_hearts[5], s->total_hearts[6], s->total_hearts[7]);
         /* E4's PRODUCER SIDE, second half. Rust phases.rs:621-632
          *
          *     let snap = crate::turn::live::build_snapshot(turn, &perf_player_id,

@@ -810,8 +810,20 @@ int rb_setup_execute_action(GameState *g, const RbSetupAction *a) {
      * the choice's answer. */
     if (rb_has_pending_choice(g)) {
         int r;
-        if (a->n_card_indices > 0) r = rb_resume_with_choice_indices(g, a->card_indices, a->n_card_indices);
-        else r = rb_resume_with_choice(g, a->has_card_id ? a->card_id : 0);
+        if (a->n_card_indices > 0) {
+            r = rb_resume_with_choice_indices(g, a->card_indices, a->n_card_indices);
+        } else if (a->has_card_id) {
+            r = rb_resume_with_choice(g, a->card_id);
+        } else {
+            /* Rust forwards `card_id`/`card_indices` as they are: an action with
+               neither (a Pass, a header) is the EMPTY answer, which a
+               non-skippable prompt REJECTS (actions/mod.rs:209-213 then the
+               robustness guard at :855-905). The C used to substitute option 0,
+               so `pass` silently ANSWERED the prompt with its first option and
+               dropped the auto ability (measured by 08_auto_chain). -1 is the
+               C's empty/skip answer. */
+            r = rb_resume_with_choice(g, -1);
+        }
         return r >= 0;
     }
 

@@ -319,13 +319,22 @@ Fixed (C side, Rust is the oracle):
    `..._both_orders_test.rs` build the `SelectAutoAbility` ordering prompt,
    `choice_player_id_routing_test.rs` pins its seat, plus `rule_9_5_3`), so
    this is a well-trodden but fragile area, not a C-only invention.
-   - `pass` while a choice is pending: Rust rejects it (`error` record, the
-     prompt stays open); C accepts it, advances the phase and drops the
-     pending prompt. That silently loses an auto ability.
-   - after answering the prompt, `p[0].live_hearts[1]` is Rust 1 / C 0, while
-     C's own `[LIVE_ALLOCATION]` line for that window prints a heart01 in the
-     pool -- so inside C the snapshot field and the verdict input disagree.
-   `08_auto_chain` stays out of the gate until these are settled.
+   - `pass` while a choice is pending: Rust forwards the action's empty
+     answer, which a non-skippable prompt REJECTS (`actions/mod.rs:209-213`
+     plus the robustness guard at `:855-905`), leaving the prompt open. C
+     substituted option 0 and thereby answered and dropped the prompt. FIXED
+     in `game_setup.c`: an action with no card id and no indices is now the
+     empty answer (`rb_resume_with_choice(g, -1)`), matching Rust.
+   - `p[0].live_hearts[1]` is Rust 1 / C 0 after the answer. Root cause traced:
+     C pushes NO performance snapshot at all when the live-start
+     auto-ability choice is pending -- `rb_perform_live` returns at its
+     resume-save path before the snapshot store (`live.c:877-894`), and the
+     `[SNAP_STORE]` probe (RB_LIVE_TRACE) never fires for the case. Rust pushes
+     the snapshot at `phases.rs:630-641` BEFORE sweeping autos (`:643-648`), so
+     a paused performance still has one. The dump's default (0) versus Rust's
+     real snapshot (1) is the visible symptom. OPEN.
+   `08_auto_chain` stays out of the gate until the snapshot ordering is
+   settled.
 
 Open divergences: none currently recorded by a gated script. Known
 non-faithful areas that still have no script: the `b_all` vs `all` heart
