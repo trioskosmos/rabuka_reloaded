@@ -240,11 +240,12 @@ static inline int rb_modifier_total(RbModifierEntry e) { return (int)e.set + (in
    Sizing (2026-12-23): measured peak occupancy across the whole gate + soak
    corpus is 6 entries in any RbModMap and 12 in any RbSparseI16 (a board has
    at most 3 stage + 3 live + 3 success cards, plus the odd hand/deck watcher),
-   RbModMap keeps 64 slots (2^6, 9% load) and RbSparseI16 uses 32 (2^5, 37.5%
-   load, still >2.5x the peak), which shrinks RbMods from 135936 B to ~16 KB.
-   (It was 128 slots for both; a later sweep re-measured need_heart at 10.) */
+   RbSparseI16 uses 32 (2^5, 37.5% load, >2.5x the peak). RbModMap followed it
+   to 16 slots (2^4, 37.5% load at the peak, >2.6x) from 64: the insert guard
+   already refuses at cap-1, and 48 slots x 6 B x 5 maps is -1440 B. (It was
+   128 slots for both; a later sweep re-measured need_heart at 10.) */
 #ifndef RB_MODMAP_BITS
-#define RB_MODMAP_BITS 6
+#define RB_MODMAP_BITS 4
 #endif
 #define RB_MODMAP_CAP (1u << RB_MODMAP_BITS)
 #ifndef RB_SI16_BITS

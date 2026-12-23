@@ -7,13 +7,14 @@ byte-for-byte what the parity corpus is certified against.
 > ledger ring), C (queue copies) and most of D (16-bit ids, sparse modifier
 > tables, measured capacities) are DONE in the main tree, along with the cheap
 > field shrinkers (F3-F8 in `docs/RAM_AUDIT_2026-12-23.md`). Current measured
-> host footprint: `sizeof(GameState)` = **52 472 B** (pin
-> `tests/test_harness_self.c`), `RbMods` 10 368, `RbAbilityQueue` 11 232,
-> `RbQueueEntry` 624, `RbChoice` 2 864, `Ability` 64, `RbLiveSnapshot` 130,
+> host footprint: `sizeof(GameState)` = **51 032 B** (pin
+> `tests/test_harness_self.c`), `RbMods` 8 928, `RbAbilityQueue` 9 312,
+> `RbQueueEntry` 528, `RbChoice` 2 096, `Ability` 64, `RbLiveSnapshot` 130,
 > `RbBag` 260, `RbPlayer` 2 900. Capacity constants are
 > now sized from measured `[MEM_PEAK]` high-water marks (audit addendum 4);
-> `snapshots` and `prohibition` are the two that measured FULL and must not be
-> shrunk without a redesign.
+> `RB_QUEUE_DEPTH` (12) is the one currently measured FULL, and `snapshots`
+> was measured FULL before it became a heap vector -- do not shrink either
+> without a redesign.
 > Compile-time knobs now exist as well: `-DRB_COMPACT_STATE` selects Rust's
 > compact_state rule-log bound (60 x 128 instead of 500 x 256), and
 > `-DRB_FREED_EFFECT_RING=0` (or a small value like 256) compiles the

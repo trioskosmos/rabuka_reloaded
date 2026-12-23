@@ -344,8 +344,13 @@ static int failures;
    2026-12-23 (RAM audit D/queue entry id arrays, -1152 B): RbQueueEntry's
    trigger_moved_cards[16], trigger_appeared_cards[16] and sel_cards[16] hold
    card ids (< RB_MAX_CARD_IDS 4096) and slot indices (< 512), so int16_t is
-   exact, like RbBag. RbQueueEntry 624 -> 528 B; GameState 53624 -> 52472 B. */
-#define RB_GAMESTATE_BYTES_PINNED 52472u
+   exact, like RbBag. RbQueueEntry 624 -> 528 B; GameState 53624 -> 52472 B.
+   2026-12-23 (RAM audit D/mod map slots, -1440 B): RB_MODMAP_BITS 6 -> 4
+   (64 -> 16 slots). Measured peak is 6 entries in any RbModMap, so 16 is
+   37.5% load at the peak (>2.6x), the same load the 32-slot RbSparseI16 was
+   accepted at; the insert guard already refuses at cap-1. RbMods
+   10368 -> 8928 B; GameState 52472 -> 51032 B. */
+#define RB_GAMESTATE_BYTES_PINNED 51032u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file
