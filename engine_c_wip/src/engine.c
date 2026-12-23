@@ -63,6 +63,7 @@ typedef struct {
     /* Queue storage: largest per-entry lists and the active choice's lists. */
     int q_sel_cards, q_trig_moved, q_trig_appeared, q_pending_actions;
     int pend_filtered, pend_characters, pend_heart_options, pend_auto, pend_cost_values;
+    int q_uses, q_deferred_costs, q_choice_options, q_repeat_actions;
     /* Per-role RbBag high-water. RB_MAX_ZONE is the shared 512 bound; these
        say what the corpus actually puts in each zone. */
     int bag_hand, bag_deck, bag_under, bag_energy, bag_energy_deck;
@@ -107,6 +108,10 @@ void rb_mem_note_peaks(const GameState *g) {
     peak(&s_peaks.pend_heart_options, g->queue.pending.n_heart_options);
     peak(&s_peaks.pend_auto, g->queue.pending.n_auto_options);
     peak(&s_peaks.pend_cost_values, g->queue.pending.n_cost_values);
+    peak(&s_peaks.q_uses, g->queue.n_uses);
+    peak(&s_peaks.q_deferred_costs, g->queue.n_pending_deferred_costs);
+    peak(&s_peaks.q_choice_options, g->queue.choice_options_n);
+    peak(&s_peaks.q_repeat_actions, g->queue.pending_repeat_actions_n);
     /* Sparse modifier-map occupancy: the capacity constants (64 slots) were
        sized from these peaks, so keep measuring them. */
     peak(&s_peaks.need_heart_map, g->mods.need_heart.n);
@@ -168,11 +173,14 @@ __attribute__((destructor)) static void rb_mem_report(void) {
     fprintf(stderr, "[MEM_PEAK_QUEUE] sel_cards=%d trig_moved=%d "
             "trig_appeared=%d pending_actions=%d pend_filtered=%d "
             "pend_characters=%d pend_heart_options=%d pend_auto=%d "
-            "pend_cost_values=%d\n",
+            "pend_cost_values=%d uses=%d deferred_costs=%d choice_options=%d "
+            "repeat_actions=%d\n",
             s_peaks.q_sel_cards, s_peaks.q_trig_moved, s_peaks.q_trig_appeared,
             s_peaks.q_pending_actions, s_peaks.pend_filtered,
             s_peaks.pend_characters, s_peaks.pend_heart_options,
-            s_peaks.pend_auto, s_peaks.pend_cost_values);
+            s_peaks.pend_auto, s_peaks.pend_cost_values, s_peaks.q_uses,
+            s_peaks.q_deferred_costs, s_peaks.q_choice_options,
+            s_peaks.q_repeat_actions);
 }
 static void bag_push(RbBag *b, int c) { if (b->n < RB_MAX_ZONE) b->cards[b->n++] = c; }
 static int  bag_remove_at(RbBag *b, int i) {

@@ -2021,7 +2021,7 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
             if (is_binary && has_choice_ahead) {
                 /* Defer: auto-pay without a prompt (clone + strip optionality,
                    mirrors Rust pending_deferred_costs.push(auto)) */
-                if (g->queue.n_pending_deferred_costs >= RB_MAX_CHILD) return 0;
+                if (g->queue.n_pending_deferred_costs >= RB_MAX_DEFERRED_COSTS) return 0;
                 AbilityEffect *deferred = rb_effect_deep_clone(sub);
                 if (!deferred) return 0;
                 deferred->is_optional = 0;

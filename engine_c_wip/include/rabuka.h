@@ -1523,7 +1523,11 @@ typedef struct RbChoiceBuilder {
     RbFullChoice ch;
 } RbChoiceBuilder;
 
-#define RB_USE_TRACK  256
+/* Measured peak n_uses over the full gate + soak corpus (2026-12-23
+   [MEM_PEAK_QUEUE]): 9. 32 keeps 3.5x headroom. Was 256. */
+#define RB_USE_TRACK  32
+/* Measured peak n_pending_deferred_costs: 1. 16 keeps 16x headroom. */
+#define RB_MAX_DEFERRED_COSTS 16
 
 typedef struct {
     RbChoice pending;
@@ -1626,7 +1630,7 @@ typedef struct {
     int last_action_result;
     /* deferred sub-costs of a sequential cost (cost.rs pay_deferred_costs):
        owned deep clones parked until the player confirms the choice gate. */
-    AbilityEffect *pending_deferred_costs[RB_MAX_CHILD];
+    AbilityEffect *pending_deferred_costs[RB_MAX_DEFERRED_COSTS];
     int n_pending_deferred_costs;
     /* 1 when the move_cards step behind the open selection asked for
        placement_order=any_order (「好きな順番で」). Captured when the prompt is

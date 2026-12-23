@@ -317,8 +317,12 @@ static int failures;
    slots (measured peak 12, 37.5% load). RB_MODS_TRACE_TEXT 128 -> 96 was
    tried and REJECTED: parity_fw_effects FW-F3 asserts the trace label is
    effect.text exactly, and 96 truncated it. RbMods 12160 -> 10368 B;
-   GameState 76648 -> 74600 B. */
-#define RB_GAMESTATE_BYTES_PINNED 74600u
+   GameState 76648 -> 74600 B.
+   2026-12-23 (RAM audit D/queue use tracking, -2176 B): RB_USE_TRACK
+   256 -> 32 (measured n_uses peak 9) and pending_deferred_costs 64 -> 16
+   (peak 1, via RB_MAX_DEFERRED_COSTS with its guard). RbAbilityQueue
+   13408 -> 11232 B; GameState 74600 -> 72424 B. */
+#define RB_GAMESTATE_BYTES_PINNED 72424u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file
