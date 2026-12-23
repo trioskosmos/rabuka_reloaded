@@ -359,13 +359,17 @@ static int failures;
    card ids < 4096, costs/enums/indices small, counts <= 16. The cond-cache
    KEYS stay int: they are text-derived hashes, and int16 truncation made
    distinct texts collide (caught by parity_resolver/target_selection).
-   RbQueueEntry 528 -> 472 B; GameState 49368 -> 48696 B. */
+   RbQueueEntry 528 -> 472 B; GameState 49368 -> 48696 B.
+   2026-12-24 (Q353 standing recolour ledger, +128 B): RbMods carries 4
+   RbHeartRecolour entries (member, dest colour, per-source snapshot/shifted)
+   so a constant heart increase after a recolour keeps converting; GameState
+   48696 -> 48824 B. */
 /* Overridable so a profile build (tools/profile_smoke.sh, which passes
    -DRB_PROFILE_BUILD) can still run this suite: a profile changes the layout
    ON PURPOSE (e.g. -DRB_SI16_BITS=4), so A4 checks it as a ceiling against the
    host pin instead of exact equality. The host build keeps the exact pin. */
 #ifndef RB_GAMESTATE_BYTES_PINNED
-#define RB_GAMESTATE_BYTES_PINNED 48696u
+#define RB_GAMESTATE_BYTES_PINNED 48824u
 #endif
 #define RB_MIN_SAFE_LOCALS         14
 

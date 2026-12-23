@@ -2316,6 +2316,38 @@ void rb_recalc_constants(GameState *g) {
        non-static in src/core/modifiers.c:715 and was previously ZERO-CALLER. */
     rb_recalculate_constant_cost_modifiers(g);
 
+    /* Q353 standing recolour conversions (modifiers.rs:836-874): after the
+       constant scan has rebuilt constant_heart, shift each converted member's
+       INCREASE in a source colour's constant bonus (above the snapshot taken
+       when the recolour resolved) into the destination colour. There is no
+       floor at 0: when the constant falls BELOW its snapshot the shift goes
+       negative, giving back the dest credit whose constant has vanished, so
+       total hearts stay base + constants. One-shot gained hearts never enter
+       constant_heart, so Q333's "keeps its colour" is untouched. */
+    for (int ci = 0; ci < g->mods.n_recolour; ci++) {
+        RbHeartRecolour *conv = &g->mods.recolour[ci];
+        for (int si = 0; si < conv->n_src; si++) {
+            int cur = 0;
+            for (unsigned q = 0; q < RB_SI16_CAP; q++) {
+                uint16_t k1 = g->mods.constant_heart.s[q].k1;
+                if (!k1) continue;
+                int key = (int)k1 - 1;
+                if (key / 8 != conv->card_id || key % 8 != conv->src[si].color) continue;
+                cur += g->mods.constant_heart.s[q].val;
+            }
+            int want = cur - conv->src[si].snap;
+            int delta = want - conv->src[si].shifted;
+            conv->src[si].shifted = (int16_t)want;
+            if (delta) {
+                rb_mods_add_heart(&g->mods, conv->card_id, conv->src[si].color, -delta);
+                rb_mods_add_heart(&g->mods, conv->card_id, conv->dest, delta);
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[Q353] shift card=%d %d->%d delta=%d\n",
+                            conv->card_id, conv->src[si].color, conv->dest, delta);
+            }
+        }
+    }
+
     g->mods.p1_constant_total_score_bonus = total_p1;
     g->mods.p2_constant_total_score_bonus = total_p2;
     if (getenv("RB_MOVE_DEBUG"))

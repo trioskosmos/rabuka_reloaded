@@ -1469,8 +1469,9 @@ void rb_effect_grant_blade_heart(GameState *g, int actor, AbilityEffect *e, int 
    (:320-388, the one-shot move): subtract each source colour's current
    count, add their sum to the destination, and record the moved amount in
    last_recolour_* for the follow-up condition. The STANDING conversion
-   (heart.rs:389-428, Q353) is not ported: C has no heart_recolour_conversions
-   ledger or constant-pass hook for it yet. */
+   (heart.rs:389-428, Q353) is registered in RbMods.recolour here and applied
+   by the constant pass (rb_recalc_constants); its expiry unwind is still the
+   remaining half. */
 void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)actor;
     int sources[8]; int n_sources = 0;
@@ -1535,6 +1536,39 @@ void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e,
             g->mods.last_recolour_changed_count = moved;
             g->mods.last_recolour_target_card = cid;
             fprintf(stderr, "[RECOLOUR] card=%d moved=%d dest=%d\n", cid, moved, dest);
+        }
+        /* Q353 (heart.rs:389-431): register the STANDING conversion for every
+           target, including one that moved nothing now (its constant source
+           hearts may only arrive later). Snapshot each source colour's current
+           constant bonus; the constant pass shifts only the increase above it,
+           so a later energy moved under the member keeps converting while a
+           one-shot gained heart keeps its colour (Q333). */
+        if (n_sources > 0) {
+            if (g->mods.n_recolour >= RB_MAX_RECOLOUR_CONV) {
+                fprintf(stderr, "[Q353] ledger full (%d) -- conversion for card %d dropped\n",
+                        RB_MAX_RECOLOUR_CONV, cid);
+            } else {
+                RbHeartRecolour *conv = &g->mods.recolour[g->mods.n_recolour++];
+                conv->card_id = (int16_t)cid;
+                conv->dest = (int16_t)dest;
+                conv->n_src = 0;
+                for (int si = 0; si < n_sources && conv->n_src < RB_MAX_RECOLOUR_SRC; si++) {
+                    int snap = 0;
+                    for (unsigned q = 0; q < RB_SI16_CAP; q++) {
+                        uint16_t k1 = g->mods.constant_heart.s[q].k1;
+                        if (!k1) continue;
+                        int key = (int)k1 - 1;
+                        if (key / 8 != cid || key % 8 != sources[si]) continue;
+                        snap += g->mods.constant_heart.s[q].val;
+                    }
+                    conv->src[conv->n_src].color = (int16_t)sources[si];
+                    conv->src[conv->n_src].snap = (int16_t)snap;
+                    conv->src[conv->n_src].shifted = 0;
+                    conv->n_src++;
+                }
+                fprintf(stderr, "[Q353] standing recolour card=%d moved=%d dest=%d sources=%d\n",
+                        cid, moved, dest, conv->n_src);
+            }
         }
     }
 }

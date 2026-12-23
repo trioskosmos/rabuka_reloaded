@@ -342,6 +342,22 @@ typedef struct {
 #endif
 } RbAbilityTraceEntry;
 
+/* Q353 standing heart recolour (heart.rs:389-431, GameModifiers::
+   heart_recolour_conversions): one entry per (member, destination colour) a
+   transform_heart_colors resolved. `snap` is the member's constant heart
+   bonus in that source colour at resolution time; the constant pass shifts
+   only the INCREASE above it, so a growing constant source keeps converting
+   while a one-shot gained heart keeps its colour (Q333). Colours are the C
+   8-bucket heart indices -- the same space constant_heart stores. */
+#define RB_MAX_RECOLOUR_CONV 4
+#define RB_MAX_RECOLOUR_SRC  4
+typedef struct {
+    int16_t card_id;
+    int16_t dest;
+    int16_t n_src;
+    struct { int16_t color; int16_t snap; int16_t shifted; } src[RB_MAX_RECOLOUR_SRC];
+} RbHeartRecolour;
+
 typedef struct {
     RbModMap        blade;        /* key = card id */
     RbModMap        heart;        /* key = card id * 8 + colour (0..7) */
@@ -444,6 +460,11 @@ RbSparseI16     success_zone_score_bonuses;
      * follow-up condition. Target is -1 until a recolour moves a heart. */
     int             last_recolour_changed_count;
     int             last_recolour_target_card;
+    /* Q353 standing recolour conversions (see RbHeartRecolour above):
+       registered by transform_heart_colors, shifted by rb_recalc_constants.
+       Appended 2026-12-24. */
+    RbHeartRecolour recolour[RB_MAX_RECOLOUR_CONV];
+    int16_t         n_recolour;
 
 } RbMods;
 

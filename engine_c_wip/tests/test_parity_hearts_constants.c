@@ -910,6 +910,86 @@ static        TestGame tg; test_game_new(&tg);
 }
 
 /* ===================================================================== */
+/* K2. Q353 -- a standing recolour keeps converting constant gains        */
+/*    Rust twin: rules/conditions/q353_solitude_rain_constant_hearts_      */
+/*    recolour_test.rs                                                    */
+/* ===================================================================== */
+
+/* Solitude Rain PL!N-bp8-026-L (ライブ開始時) recolours the chosen 『虹ヶ咲』
+   member's heart02/heart05 to heart06 until live end. Setsuna's constant
+   heart02 grows as energy moves under her, and that INCREASE converts too --
+   only the increase above the resolution snapshot, so a one-shot gained heart
+   keeps its own colour (Q333). */
+static AbilityEffect *q353_find_action(AbilityEffect *e, const char *action)
+{
+    if (!e) return NULL;
+    if (e->action && !strcmp(e->action, action)) return e;
+    for (int i = 0; i < e->n_child; i++) {
+        AbilityEffect *found = q353_find_action(e->child[i], action);
+        if (found) return found;
+    }
+    return NULL;
+}
+
+static void test_q353_standing_recolour_shifts_later_constant_gain(void)
+{
+    static TestGame tg; test_game_new(&tg);
+    int s = cid(&tg, "PL!N-bp7-007-R＋");
+    int live = cid(&tg, "PL!N-bp8-026-L");
+    int e = cid(&tg, "LL-E-001-SD");
+    stage_center(&tg, s);
+    test_place_under(&tg, 0, 1, e);
+    test_place_under(&tg, 0, 1, e);
+    test_recalc(&tg);
+    CHECK_EQ(heart(&tg, s, H02), 2, "Q353 premise: two constant heart02 stand");
+
+    Ability ab;
+    memset(&ab, 0, sizeof ab);
+    int decoded = 0;
+    for (int ai = 0; ai < rb_card_num_abilities(live); ai++) {
+        if (!rb_decode_card_ability((uint32_t)live, ai, &ab)) continue;
+        if (ab.effect && q353_find_action(ab.effect, "transform_heart_colors")) { decoded = 1; break; }
+        rb_free_ability(&ab);
+        memset(&ab, 0, sizeof ab);
+    }
+    CHECK(decoded, "Q353: Solitude Rain decodes its transform_heart_colors step");
+    if (!decoded) return;
+
+    tg.state.activating_card = live;
+    rb_execute_effect_ex(&tg.state, 0, ab.effect, live);
+    int guard = 0;
+    while (rb_has_pending_choice(&tg.state) && guard++ < 8) {
+        const RbChoice *ch = rb_get_pending_choice(&tg.state);
+        if (ch && ch->kind == RB_CHOICE_SELECT_CARD) {
+            int pick[1] = { 0 };
+            rb_resume_with_choice_indices(&tg.state, pick, 1);
+        } else {
+            rb_resume_with_choice(&tg.state, 0);
+        }
+    }
+    rb_free_ability(&ab);
+
+    /* The snapshot subtracted the CURRENT totals: heart02 3, heart05 1. */
+    CHECK_EQ(heart(&tg, s, H02), -1,
+             "Q353: constant +2 and snapshot -3 net to -1 heart02");
+    CHECK_EQ(heart(&tg, s, H05), -1, "Q353: the single heart05 also moved");
+    CHECK_EQ(heart(&tg, s, H06), 4,
+             "Q353: 3 heart02 (2 constant) + 1 heart05 became heart06");
+
+    test_place_under(&tg, 0, 1, e);
+    test_recalc(&tg);
+    CHECK_EQ(heart(&tg, s, H02), -1,
+             "Q353: the later constant heart02 is shifted out, bucket stays -1");
+    CHECK_EQ(heart(&tg, s, H06), 5,
+             "Q353: the later-gained constant heart02 also became heart06");
+
+    tg.state.p[0].under_cards[1].n--;
+    test_recalc(&tg);
+    CHECK_EQ(heart(&tg, s, H06), 4,
+             "Q353: removing the energy unshifts heart06 back to four");
+}
+
+/* ===================================================================== */
 /* L. PL!-pb1-002-R — heart06 per WAITED opponent member                  */
 /*    per_waited_opponent_member_constant_heart_test.rs                   */
 /* ===================================================================== */
@@ -1428,6 +1508,7 @@ int main(void)
     test_opponent_energy_ahead_constant_heart();
     test_per_other_group_member_constant_heart05();
     test_setsuna_under_member_and_energy_over_six();
+    test_q353_standing_recolour_shifts_later_constant_gain();
     test_per_waited_opponent_member_constant_heart06();
     test_position_color_three_hearts_constant();
     test_side_position_constant_heart02();
