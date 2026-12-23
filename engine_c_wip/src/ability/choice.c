@@ -8289,30 +8289,39 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
            WaitingForChoice entry_index), not the drain's scan position. */
         if (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
             owner_idx = g->queue.choice_entry;
-        if (owner_idx >= 0 && owner_idx < g->queue.n_entries) {
-            int cid = g->queue.entries[owner_idx].card_id;
-            /* The minted DUMMY entry (ability_queue.c queue_mint_dummy_entry)
-               carries card_id -1, so the answer had no identity at all even
-               though the parked prompt's host does: resume_host is the card
-               the resolution ran for (resolver.rs:1317's activating_card, kept
-               for the whole resolution). Same fallback and same reasoning as
-               pos_swap_with_cause (choice.c:5249-5255). Measured Q203
-               (PL!N-pb1-037-L): the energy activation recorded source 0, so
-               the 『虹ヶ咲』 source filter could never match.
+        /* The minted DUMMY entry (ability_queue.c queue_mint_dummy_entry)
+           carries card_id -1, so the answer had no identity at all even
+           though the parked prompt's host does: resume_host is the card
+           the resolution ran for (resolver.rs:1317's activating_card, kept
+           for the whole resolution). Same fallback and same reasoning as
+           pos_swap_with_cause (choice.c:5249-5255). Measured Q203
+           (PL!N-pb1-037-L): the energy activation recorded source 0, so
+           the 『虹ヶ咲』 source filter could never match.
 
-               ORDER: a preserved activating_card beats resume_host. Rust owns
-               activating_card for the WHOLE resolution (resolver.rs:1161) and
-               the position prompt only borrows resume_host for the card being
-               PLACED, so resume_host is the deployed member while the
-               resolution still belongs to its activator. MEASURED (I):
-               saved_act=3006, host=3007 at the position answer; taking host
-               made the change_state tail wait the deployed member instead of
-               近江彼方 (Rust deployed_member_blade_heart_wait_test.rs:38-53).
-               activating_card is only -1 when nothing preserved it. */
-            if (cid < 0 && g->activating_card > 0) cid = g->activating_card;
-            if (cid < 0 && g->queue.resume_host >= 0) cid = g->queue.resume_host;
-            if (cid >= 0) g->activating_card = cid;
-        }
+           The chain also runs with NO entry at all: the inline activation
+           path (cur 0, n_entries 0) is exactly that shape, and there
+           activating_card has already unwound to 0 when the hand-cost prompt
+           is answered. rb_master_seat then read owner_of_card(0), the stale
+           queue.actor was kept, and the continuation drew for the WRONG seat
+           (measured: parity 09_activate -- p1 drew while p0 paid the
+           discard). resume_host is the parked prompt's host, the only
+           surviving identity on that path.
+
+           ORDER: a preserved activating_card beats resume_host. Rust owns
+           activating_card for the WHOLE resolution (resolver.rs:1161) and
+           the position prompt only borrows resume_host for the card being
+           PLACED, so resume_host is the deployed member while the
+           resolution still belongs to its activator. MEASURED (I):
+           saved_act=3006, host=3007 at the position answer; taking host
+           made the change_state tail wait the deployed member instead of
+           近江彼方 (Rust deployed_member_blade_heart_wait_test.rs:38-53).
+           activating_card is only -1 when nothing preserved it. */
+        int cid = -1;
+        if (owner_idx >= 0 && owner_idx < g->queue.n_entries)
+            cid = g->queue.entries[owner_idx].card_id;
+        if (cid < 0 && g->activating_card > 0) cid = g->activating_card;
+        if (cid < 0 && g->queue.resume_host >= 0) cid = g->queue.resume_host;
+        if (cid >= 0) g->activating_card = cid;
     }
     int r = rb_resume_with_choice_indices_impl(g, selected_indices, n_indices);
     if (g && !rb_has_pending_choice(g)) rb_selection_enter(g, saved);

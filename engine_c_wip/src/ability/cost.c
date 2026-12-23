@@ -1844,6 +1844,19 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         }
         g->queue.has_pending = 1;
         g->queue.pending.route = RB_ROUTE_SELECT_CARDS;
+        /* The answer runs as the ability master, not as whoever published the
+           last prompt. With no queue entry (the inline activation path)
+           queue.actor is stale -- measured: the mulligan seat 1 while p0 was
+           activating -- and the continuation after the paid cost then ran for
+           the wrong seat (the draw after a 起動 cost went to the opponent).
+           Same correction the hand-cost answer makes (choice.c:2541-2544);
+           cost_publish_pending only writes queue.actor when an entry exists,
+           so this value survives the publish. */
+        if (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) {
+            extern int rb_resolve_master_id(const GameState *g);
+            int master = rb_resolve_master_id(g);
+            if (master >= 0) g->queue.actor = master;
+        }
         cost_publish_pending(g, actor);
         return 1;
     }
