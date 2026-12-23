@@ -1407,3 +1407,29 @@ parity_card_score (flake).
 - Still open: Q353 (blocked on the missing `constant_heart_bonuses` map),
   Jaguar GPU text presentation, the resolver-owned continuation context
   (no failing repro left to drive it), Genesis 64KB representation.
+
+## 2026-12-24: LATENT RbChoice-SIZE BUG (found while starting the option-list port)
+
+Adding a bounded option list to the flat `RbChoice` (+128 B) makes
+`parity_look_per_card` FAIL deterministically:
+
+```
+FAIL: burn1: 1 under + 9 = 10 with 1 moved -> +1 (got 0 expected 1)   [l_burn_1under_10]
+```
+
+Bisected so far:
+- NOT a flake: 10/10 runs fail with the field present; green again once it is
+  removed and rebuilt.
+- Same failure with the 128 B at the START of `RbChoice` (before `kind`) as at
+  its END, so `RbChoice`'s own internal offsets are not the trigger.
+- Both placements grow `RbChoice` AND shift every `GameState` field after
+  `queue` by 128 B, so those two causes are still undistinguished.
+- No `sizeof(RbChoice)`-bounded copies exist (only unrelated
+  `RbChoiceResult` / `RbChoiceBuilder` allocations); the per-entry `RbChoice`
+  copy was removed earlier as a RAM tombstone.
+
+Next: add the 128 B to a struct that does NOT precede the burn path's fields
+(or at the very end of `GameState`) to separate "GameState grew" from
+"RbChoice grew"; then instrument `score_mod` around the under-member move.
+Until fixed, do NOT re-add the option list: the probe was reverted and the
+tree is green (gate 232/232, pin 48 824 B).
