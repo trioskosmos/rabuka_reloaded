@@ -30,7 +30,10 @@ static char        **g_card_strings = NULL;   /* null-terminated copies */
 static uint32_t      g_num_card_strings = 0;  /* entries in g_card_strings */
 static uint32_t     *g_card_off = NULL;       /* (num_cards+1) offsets */
 static unsigned char *g_card_data = NULL;     /* base of card records */
-static uint32_t      g_card_alias_plus_one[RB_MAX_CARD_IDS];
+/* template_id + 1, and template ids are < g_num_cards (well under 65535):
+   uint16 halves the 16 KB table with no reachable overflow (the writer below
+   rejects template_id >= g_num_cards). */
+static uint16_t      g_card_alias_plus_one[RB_MAX_CARD_IDS];
 static uint32_t      g_next_copy_id;
 
 static unsigned char *g_abstr_blob = NULL;    /* abilities_strings.bin */
@@ -293,7 +296,7 @@ void rb_unload(void) {
 int rb_register_card_copy(int copy_id, int template_id) {
     if (copy_id <= 0 || copy_id >= RB_MAX_CARD_IDS || template_id < 0 ||
         (uint32_t)template_id >= g_num_cards) return 0;
-    g_card_alias_plus_one[copy_id] = (uint32_t)template_id + 1;
+    g_card_alias_plus_one[copy_id] = (uint16_t)(template_id + 1);
     return 1;
 }
 

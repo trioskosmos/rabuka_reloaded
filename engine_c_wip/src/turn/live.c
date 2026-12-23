@@ -1520,7 +1520,7 @@ int rb_blade_color_to_heart(int bc){
 /* Mirror live.rs::TurnEngine::score_delta_since: total (current - prev) across the
     given zone cards. Both arrays are cid-indexed (size RB_MAX_CARD_IDS); a missing
     prev entry defaults to 0, mirroring Rust's HashMap::get().copied().unwrap_or(0). */
-int rb_score_delta_since(const int *current, const RbSparseI16 *prev, const int16_t *zone_cards, int n){
+int rb_score_delta_since(const int16_t *current, const RbSparseI16 *prev, const int16_t *zone_cards, int n){
     int total = 0;
     for (int i = 0; i < n; i++){
         int cid = zone_cards[i];
@@ -2188,7 +2188,9 @@ void rb_drain_pending_live_success_choices(GameState *g) {
    total per card id (mods.score[cid].total(), i.e. rb_mods_get_score); only
    the ids actually in this seat's live zone are ever read back, so leaving the
    rest of the array zero matches Rust's `map_or(0, ..)` for a missing entry. */
-static int s_score_current[RB_MAX_CARD_IDS];
+/* Per-card score modifier as int16 (the modifiers themselves are i16 in
+   Rust's ModifierEntry), halving the 16 KB table. */
+static int16_t s_score_current[RB_MAX_CARD_IDS];
 
 static int live_score_extra_for_side(const GameState *g, int pl) {
     if (!g->live_pre_valid[pl]) return 0;

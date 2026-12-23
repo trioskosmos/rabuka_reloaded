@@ -3156,7 +3156,7 @@ int  rb_blade_color_to_heart(int bc);
 /* Mirror live.rs::TurnEngine::score_delta_since: total of (current - prev) score
     modifiers across the given zone cards (cid-indexed parallel arrays of size
     RB_MAX_CARD_IDS; missing entries default to 0, mirroring HashMap get-or-default). */
-int  rb_score_delta_since(const int *current, const RbSparseI16 *prev, const int16_t *zone_cards, int n);
+int  rb_score_delta_since(const int16_t *current, const RbSparseI16 *prev, const int16_t *zone_cards, int n);
 /* Mirror live.rs::TurnEngine::compute_pregame_scores: compute each player's live
     score from current stage hearts + granted hearts, folding in p1/p2 extra deltas
     (e.g. LiveSuccess-triggered score grants). Uses the shared allocation/verdict path. */
