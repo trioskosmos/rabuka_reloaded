@@ -318,6 +318,47 @@ static void test_phase_walk_through_turn3(void)
                  tg.state.phase == RB_PHASE_RPS);
 }
 
+/* GAP-00, closed: the ceremony chain through the PRODUCTION dispatcher
+   rb_setup_execute_action (the old marker pointed at
+   rb_execute_main_phase_action, which only ever dispatched UseAbility/Pass).
+   Rust twin: full_round/rps_through_turn3_main_phase_flow_test.rs
+   e2e_full_game_rps_to_turn3. */
+static void test_rps_mulligan_ceremony_action_chain(void)
+{
+    static TestGame tg;
+    test_game_new(&tg);
+    int filler = test_id(&tg, "PL!-sd1-010-SD");
+    uint32_t deck[40];
+    for (int i = 0; i < 40; i++) deck[i] = (uint32_t)filler;
+    CHECK_EQ(rb_game_init(&tg.state, deck, 40, deck, 40), 0, "ceremony: game init");
+    CHECK_EQ(tg.state.phase, RB_PHASE_RPS, "ceremony: starts at RockPaperScissors");
+
+    RbSetupAction a;
+    memset(&a, 0, sizeof a);
+    a.type = RB_SETUP_ACT_ROCK_CHOICE;
+    (void)rb_setup_execute_action(&tg.state, &a);
+    CHECK_EQ(tg.state.player1_rps_choice, 0,
+             "ceremony: P1's rock is recorded (the first pick returns 0, nothing to resolve yet)");
+    CHECK_EQ(tg.state.phase, RB_PHASE_RPS, "ceremony: one pick does not resolve");
+    a.type = RB_SETUP_ACT_SCISSORS_CHOICE;
+    CHECK(rb_setup_execute_action(&tg.state, &a), "ceremony: P2 picks scissors");
+    CHECK_EQ(tg.state.phase, RB_PHASE_OPENING,
+             "ceremony: both picks resolve into ChooseFirstAttacker");
+    CHECK(tg.state.rps_winner >= 0, "ceremony: the RPS winner is recorded");
+
+    a.type = RB_SETUP_ACT_CHOOSE_FIRST_ATTACKER;
+    CHECK(rb_setup_execute_action(&tg.state, &a), "ceremony: choose first attacker");
+    CHECK_EQ(tg.state.phase, RB_PHASE_MULLIGAN_FIRST,
+             "ceremony: -> MulliganFirstAttacker");
+    a.type = RB_SETUP_ACT_SKIP_MULLIGAN;
+    CHECK(rb_setup_execute_action(&tg.state, &a), "ceremony: first mulligan skip");
+    CHECK_EQ(tg.state.phase, RB_PHASE_MULLIGAN_SECOND,
+             "ceremony: -> MulliganSecondAttacker");
+    CHECK(rb_setup_execute_action(&tg.state, &a), "ceremony: second mulligan skip");
+    CHECK(tg.state.phase != RB_PHASE_MULLIGAN_SECOND,
+          "ceremony: the ceremony leaves the mulligan windows");
+}
+
 /* ===================================================================== */
 /* B. full_round/live_score_tie_live_zone_placement_across_rounds_test.rs */
 /*    tie_with_two_card_live_zones_allows_selection                        */
@@ -1877,6 +1918,7 @@ int main(void)
         return 1;
     }
     test_phase_walk_through_turn3();
+    test_rps_mulligan_ceremony_action_chain();
     test_live_zone_two_card_selection();
     test_tie_at_two_successes_blocks_third();
     test_no_live_cards_clean_rollover();
