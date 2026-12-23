@@ -248,8 +248,16 @@ static int failures;
    was [2][RB_STAGE_SIZE] with n_member_contributions[2], but every writer and
    reader indexes by the snapshot's own performer seat (live.c's enrich loop
    skips s->player != pl, then touches only [pl]). One seat: RbLiveSnapshot
-   688 -> 544 B, x64 = -9216 B; GameState 174216 -> 165000 B. */
-#define RB_GAMESTATE_BYTES_PINNED 165000u
+   688 -> 544 B, x64 = -9216 B; GameState 174216 -> 165000 B.
+   2026-12-23 (RAM audit D/zone bound, -19520 B): RB_MAX_ZONE 512 -> 256. The
+   [MEM_PEAK_ZONE] hook measured the largest bag at 55 (deck starts at 60),
+   energy 30, energy deck 15, live/success 3, under-cards 2; resume-yell and
+   appearance-source 17. Every array and its guard share the one constant, so
+   they shrink together. GameState 165000 -> 145480 B. 128 was TRIED and
+   REJECTED: a clean full sweep crashes parity_reveal_extra in the looked_at
+   resume path (invalid free), so 256 is the verified floor until that is
+   investigated. */
+#define RB_GAMESTATE_BYTES_PINNED 145480u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

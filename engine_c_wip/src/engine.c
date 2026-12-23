@@ -58,9 +58,18 @@ typedef struct {
     int snapshots, temp_effects, prohibition, prohibition_effects;
     int ability_invalidations, replacement_effects, delayed_gained;
     int batch_triggered_keys, gained_slots, gained_per, activated, need_heart_map;
+    /* Per-role RbBag high-water. RB_MAX_ZONE is the shared 512 bound; these
+       say what the corpus actually puts in each zone. */
+    int bag_hand, bag_deck, bag_under, bag_energy, bag_energy_deck;
+    int bag_live, bag_success, bag_discard, bag_resolution, bag_exclusion;
+    int bag_last_res;
+    /* Other arrays sized by RB_MAX_ZONE. */
+    int zone_resolution_owners, zone_resume_yell, zone_cannot_active;
+    int zone_revealed_cost, zone_paid_cost, zone_appearance;
 } RbMemPeaks;
 static RbMemPeaks s_peaks;
 static void peak(int *slot, int v) { if (v > *slot) *slot = v; }
+static void peak_bag(int *slot, const RbBag *b) { peak(slot, b->n); }
 
 void rb_mem_note_peaks(const GameState *g) {
     if (!g) return;
@@ -84,6 +93,27 @@ void rb_mem_note_peaks(const GameState *g) {
     /* Sparse modifier-map occupancy: the capacity constants (128 slots) were
        sized from these peaks, so keep measuring them. */
     peak(&s_peaks.need_heart_map, g->mods.need_heart.n);
+    for (int pl = 0; pl < 2; pl++) {
+        const RbPlayer *P = &g->p[pl];
+        peak_bag(&s_peaks.bag_hand, &P->hand);
+        peak_bag(&s_peaks.bag_deck, &P->deck);
+        for (int a = 0; a < RB_STAGE_SIZE; a++) peak_bag(&s_peaks.bag_under, &P->under_cards[a]);
+        peak_bag(&s_peaks.bag_energy, &P->energy);
+        peak_bag(&s_peaks.bag_energy_deck, &P->energy_deck);
+        peak_bag(&s_peaks.bag_live, &P->live);
+        peak_bag(&s_peaks.bag_success, &P->success);
+        peak_bag(&s_peaks.bag_discard, &P->discard);
+    }
+    peak_bag(&s_peaks.bag_resolution, &g->resolution);
+    peak_bag(&s_peaks.bag_exclusion, &g->exclusion_zone);
+    peak_bag(&s_peaks.bag_last_res, &g->last_resolution_cards_p1);
+    peak_bag(&s_peaks.bag_last_res, &g->last_resolution_cards_p2);
+    peak(&s_peaks.zone_resolution_owners, g->n_resolution_owners);
+    peak(&s_peaks.zone_resume_yell, g->performance_resume_n_yell_cards);
+    peak(&s_peaks.zone_cannot_active, g->n_cannot_active_cards);
+    peak(&s_peaks.zone_revealed_cost, g->n_revealed_cost_cards);
+    peak(&s_peaks.zone_paid_cost, g->n_cards_paid_cost_this_turn);
+    peak(&s_peaks.zone_appearance, g->n_card_appearance_source);
 }
 
 __attribute__((destructor)) static void rb_mem_report(void) {
@@ -97,6 +127,18 @@ __attribute__((destructor)) static void rb_mem_report(void) {
             s_peaks.replacement_effects, s_peaks.delayed_gained,
             s_peaks.batch_triggered_keys, s_peaks.gained_slots,
             s_peaks.gained_per, s_peaks.activated, s_peaks.need_heart_map);
+    fprintf(stderr, "[MEM_PEAK_ZONE] bag_hand=%d bag_deck=%d bag_under=%d "
+            "bag_energy=%d bag_energy_deck=%d bag_live=%d bag_success=%d "
+            "bag_discard=%d bag_resolution=%d bag_exclusion=%d bag_last_res=%d "
+            "res_owners=%d resume_yell=%d cannot_active=%d revealed_cost=%d "
+            "paid_cost=%d appearance=%d\n",
+            s_peaks.bag_hand, s_peaks.bag_deck, s_peaks.bag_under,
+            s_peaks.bag_energy, s_peaks.bag_energy_deck, s_peaks.bag_live,
+            s_peaks.bag_success, s_peaks.bag_discard, s_peaks.bag_resolution,
+            s_peaks.bag_exclusion, s_peaks.bag_last_res,
+            s_peaks.zone_resolution_owners, s_peaks.zone_resume_yell,
+            s_peaks.zone_cannot_active, s_peaks.zone_revealed_cost,
+            s_peaks.zone_paid_cost, s_peaks.zone_appearance);
 }
 static void bag_push(RbBag *b, int c) { if (b->n < RB_MAX_ZONE) b->cards[b->n++] = c; }
 static int  bag_remove_at(RbBag *b, int i) {
