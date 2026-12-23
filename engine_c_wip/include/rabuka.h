@@ -1893,18 +1893,22 @@ typedef struct {
     AbilityEffect *effect;
 } RbDelayedGainedEffect;
 typedef struct {
-    int card_id;            /* host card the effect belongs to */
-    int dur;                /* RB_TEMP_* duration kind */
-    int blade;
-    int score;
-    int cost;
-    int heart[8];
-    int need_heart[8];
-    int gained_card_id;
-    int gained_index;
-    int revert_kind;
-    int previous_value;
-    int previous_value2;
+    /* int16_t, not int: card ids are < RB_MAX_CARD_IDS (4096), the resource
+       amounts are the same int16 quantities the modifier tables store, and the
+       small enums/counters fit trivially. Measured peak occupancy is 14 of 32,
+       so the per-effect size is what pays: 152 -> 100 B (2026-12-23 audit). */
+    int16_t card_id;            /* host card the effect belongs to */
+    int16_t dur;                /* RB_TEMP_* duration kind */
+    int16_t blade;
+    int16_t score;
+    int16_t cost;
+    int16_t heart[8];
+    int16_t need_heart[8];
+    int16_t gained_card_id;
+    int16_t gained_index;
+    int16_t revert_kind;
+    int16_t previous_value;
+    int16_t previous_value2;
     char revert_text[48];
 } RbTempEffect;
 

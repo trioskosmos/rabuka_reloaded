@@ -8,7 +8,7 @@ CFLAGS  ?= -std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated
 # made the C logs unreadable. Undefine it and you get the old console
 # behaviour back; no gate, no assertion and no other target is touched.
 # CURRENT (2026-12-23, RAM audit D/measured peaks): sizeof(GameState) =
-# 51032 B host, pinned in tests/test_harness_self.c
+# 49368 B host, pinned in tests/test_harness_self.c
 # (RB_GAMESTATE_BYTES_PINNED). The history below is kept as the before/after
 # record; the numbers in it are historical.
 # sizeof(GameState) is 1109904 bytes -- MEASURED 2026-12-22 with

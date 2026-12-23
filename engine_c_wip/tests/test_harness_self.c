@@ -349,8 +349,12 @@ static int failures;
    (64 -> 16 slots). Measured peak is 6 entries in any RbModMap, so 16 is
    37.5% load at the peak (>2.6x), the same load the 32-slot RbSparseI16 was
    accepted at; the insert guard already refuses at cap-1. RbMods
-   10368 -> 8928 B; GameState 52472 -> 51032 B. */
-#define RB_GAMESTATE_BYTES_PINNED 51032u
+   10368 -> 8928 B; GameState 52472 -> 51032 B.
+   2026-12-23 (RAM audit D/RbTempEffect packing, -1664 B): the fields are
+   int16_t -- card ids < 4096, the resource amounts are int16 in the modifier
+   tables, and the enums/counters are tiny. RbTempEffect 152 -> 100 B
+   (x RB_MAX_TEMP_EFFECTS 32); GameState 51032 -> 49368 B. */
+#define RB_GAMESTATE_BYTES_PINNED 49368u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file
