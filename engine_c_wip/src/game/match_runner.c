@@ -928,6 +928,10 @@ int rb_match_ai_step(GameState *g) {
     }
     if (rb_has_pending_choice(g)) {
         int ok = match_ai_answer_choice(g);
+        if (!ok)
+            MATCH_DEBUG("choice answer refused kind=%d phase=%d turn=%d\n",
+                        rb_get_pending_choice(g) ? rb_get_pending_choice(g)->kind : -1,
+                        g->phase, g->turn);
         /* match_runner.rs:710 resets after every answered choice. */
         rb_setup_reset_loop_detection(g);
         return ok;
@@ -936,14 +940,22 @@ int rb_match_ai_step(GameState *g) {
     s_options_without_labels = 1;
     int n = rb_match_options(g, opts, RB_MATCH_MAX_OPTIONS);
     s_options_without_labels = 0;
-    if (n <= 0) return rb_match_advance(g);
+    if (n <= 0) {
+        int adv = rb_match_advance(g);
+        if (!adv) MATCH_DEBUG("advance refused phase=%d turn=%d\n", g->phase, g->turn);
+        return adv;
+    }
     int pick = match_ai_pick_action(opts, n);
-    if (pick < 0) return 0;
+    if (pick < 0) { MATCH_DEBUG("no pick among n=%d\n", n); return 0; }
     MATCH_DEBUG("ai pick %d/%d type=%d\n", pick, n, opts[pick].action_type);
     int ok = rb_match_choose(g, pick);
     /* match_runner.rs:733 reset_loop_detection, then :734 settle_auto. */
     rb_setup_reset_loop_detection(g);
-    if (!ok) return 0;
+    if (!ok) {
+        MATCH_DEBUG("choose refused pick=%d type=%d phase=%d turn=%d\n",
+                    pick, opts[pick].action_type, g->phase, g->turn);
+        return 0;
+    }
     for (int i = 0; i < 500; i++) {
         if (rb_has_pending_choice(g) || !match_ongoing(g)) break;
         if (!rb_setup_is_automatic_phase(g)) break;

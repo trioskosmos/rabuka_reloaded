@@ -692,7 +692,11 @@ static int cond_heart_total(const struct GameState *g, int cid) {
     if (cid < 0 || !rb_decode_card_by_index((uint32_t)cid, &cc)) return -1;
     int all = 0, base_sum = 0;
     for (int h = 0; h < cc.num_base && h < cc.n_hearts; h++) {
-        if ((int)cc.heart_color[h] == RB_HEART_ALL ||
+        /* comparison.rs:729-731 checks Heart00 OR All (raw 10). RB_HEART_ALL
+           is the C's BAll(7), whose index is the COLOURLESS bucket -- a
+           different heart -- so testing it here made every b_all base heart
+           read as the wildcard total. */
+        if ((int)cc.heart_color[h] == RB_HEART_ANY ||
             (int)cc.heart_color[h] == RB_HEART_PINK) all = 1;
         base_sum += cc.heart_count[h];
     }
@@ -2100,7 +2104,12 @@ static int eval_comparison_inner(const struct GameState *g, int actor, int host_
             rb_free_card(&cc);
         }
         const char *op = get_str(c, "operator");
-        return eval_operator(self_cost, op ? op : ">=", opponent_cost);
+        int verdict = eval_operator(self_cost, op ? op : ">=", opponent_cost);
+        if (rb_ability_debug_enabled())
+            fprintf(stderr, "[POS_COST] actor=%d self_pl=%d self=%d cost=%d opp=%d cost=%d op=%s -> %d\n",
+                    actor, self_player, self_id, self_cost, opponent_id, opponent_cost,
+                    op ? op : ">=", verdict);
+        return verdict;
     }
     /* both_condition: values = required scores that must ALL be present among the
        player's success/live cards. It shares variant 2 with comparison_condition
@@ -4689,9 +4698,9 @@ static int eval_condition_inner_host(const struct GameState *g, int actor, int h
        ability-debug switch so a full suite run is not flooded. */
     if (rb_ability_debug_enabled()) {
         const char *dp=get_str(c,"position"), *dl=get_str(c,"location"), *dc=get_str(c,"comparison_type"),
-            *dt=get_str(c,"target"), *dcs=get_str(c,"check_self");
-        if(dp&&!strcmp(dp,"center")) fprintf(stderr,"[cond] v=%d pos=center loc=%s cmptype=%s target=%s checkself=%s\n",
-            c->variant, dl?dl:"-", dc?dc:"-", dt?dt:"-", dcs?dcs:"-");
+            *dt=get_str(c,"target"), *dcs=get_str(c,"check_self"), *dct=get_str(c,"comparison_target");
+        if(dp&&!strcmp(dp,"center")) fprintf(stderr,"[cond] v=%d pos=center loc=%s cmptype=%s target=%s ctgt=%s checkself=%s\n",
+            c->variant, dl?dl:"-", dc?dc:"-", dt?dt:"-", dct?dct:"-", dcs?dcs:"-");
     }
     int r=1;
     /* condition.rs:510-521 — the aggregate-total SHORT-CIRCUIT, which runs

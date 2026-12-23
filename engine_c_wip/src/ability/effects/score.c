@@ -5,6 +5,20 @@
 
 /* Ported faithfully from engine/src/ability/effects/score.rs.
    Every helper below carries the Rust line it mirrors.
+
+   RULES THIS FILE IMPLEMENTS (engine/rules/rules_1_09.txt):
+     Rule 2.10  (スコア)          a card's score is the value a live adds when it
+                                 succeeds; modify_score changes those values.
+     Rule 2.9 / 2.11 (ハート / 必要ハート)
+                                 the two heart maps a colour test reads.
+     Rule 8.3.16 (ライブ成功判定) owned hearts are matched against each live
+                                 card's need hearts; per-unit counts over
+                                 surplus hearts read that same result.
+     Rule 8.4.2  (ライブ勝敗判定) a player's live total is the sum of the
+                                 scores of the cards in their live card zone.
+     Rule 9.9.1 (継続効果の適用順) "set" numeric effects apply at step 4 and
+                                 add/subtract at step 5 -- why set and add are
+                                 distinct operations (see sc_apply_to_card).
    execute_modify_score covers:
      - operation split add / remove / set (score.rs:301-306, :102-107)
      - target resolution self / opponent / live_total (score.rs:52-54, :186)
@@ -46,7 +60,10 @@ static int sc_host(const GameState *g) {
    [0, num_base) = base_heart, [num_base, num_base+num_blade) = blade_heart,
    [num_base+num_blade, n_hearts) = need_heart, so the blade span is skipped.
    util.rs:1097 `get_card(id).is_none_or(..)` means an UNDECODABLE card
-   satisfies the colour test; that is what the `return 1` below reproduces. */
+   satisfies the colour test; that is what the `return 1` below reproduces.
+   Rule 2.9 makes base hearts a member's hearts (2.9.3) and Rule 2.11 makes
+   need hearts the live card's requirement (2.11.1); both are heart maps,
+   while blade hearts (Rule 2.7) are a yell-time resource, not a heart. */
 static int card_has_heart_color(int cid, int col) {
     Card c; if (!rb_decode_card_by_index((uint32_t)cid, &c)) return 1;
     int blade_end = c.num_base + c.num_blade;
@@ -66,7 +83,9 @@ static int sc_parse_colors(const char *s, int *out, int max) {
     char *tok = strtok(buf, ",、 ");
     int n = 0;
     while (tok && n < max) {
-        out[n++] = rb_heart_index(rb_parse_heart_color(tok));
+        /* predicates.rs:944-985 matches HeartColor IDENTITY against the
+           base/need HeartMap keys -- bucketing here renamed BAll to Heart00. */
+        out[n++] = (int)rb_parse_heart_color(tok);
         tok = strtok(NULL, ",、 ");
     }
     return n;
@@ -545,7 +564,10 @@ static int sc_has_floor(const AbilityEffect *e) {
     return 0;
 }
 
-/* score.rs:330-359 */
+/* score.rs:330-359
+   Rule 9.9.1: continuous effects that SET a number apply at 9.9.1.4, and ones
+   that add/subtract apply at 9.9.1.5 -- so a `set` is not an `add` and the two
+   operations are kept apart here (rb_mods_set_score vs rb_mods_add_score). */
 static int sc_apply_to_card(GameState *gs, const AbilityEffect *e, int cid, int delta,
                            int has_floor, int is_set) {
     if (has_floor) {
@@ -564,7 +586,10 @@ static int sc_apply_to_card(GameState *gs, const AbilityEffect *e, int cid, int 
 }
 
 /* LiveSuccess / constant score modifiers, i.e. the sum of every live card's
-   printed score plus the accumulated bonus. score.rs:120-128. */
+   printed score plus the accumulated bonus. score.rs:120-128.
+   Rule 8.4.2: the live total is the sum of the scores of the cards in the
+   live card zone (the success-zone loop keeps a just-succeeded card's printed
+   score visible to live_total effects resolved in the success timing). */
 static int sc_live_base_total(const GameState *gs, int pl) {
     const RbPlayer *P = &gs->p[pl];
     int total = 0;
@@ -1102,7 +1127,7 @@ void rb_execute_modify_required_hearts_standard(GameState *gs, int actor,
     if (!gs) return;
     int colors[8]; int ncol = 0;
     if (!heart_colors || n_colors <= 0) { colors[0] = 0; ncol = 1; }
-    else { for (int i = 0; i < n_colors && ncol < 8; i++) colors[ncol++] = rb_heart_index(rb_parse_heart_color(heart_colors[i])); }
+    else { for (int i = 0; i < n_colors && ncol < 8; i++) colors[ncol++] = (int)rb_parse_heart_color(heart_colors[i]); }
 
     int pl = rb_target_player_index(target, actor == 0 ? "p1" : "p2");
     if (pl < 0) pl = actor;

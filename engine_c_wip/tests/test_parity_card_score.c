@@ -564,14 +564,18 @@ static    TestGame tg; test_game_new(&tg);
     test_set_live_card(&tg, 0, p1_live);
     drain_skip(&tg);
     test_pass(&tg);
-    tg.state.p[1].live.cards[0] = nonfiction;
-    tg.state.p[1].live.n = 1;
+    /* Rust's set_live_card MOVES the card out of hand into the live zone.
+       Writing the live slot directly left the same id in BOTH zones, and the
+       hand-cost discard that follows clears the card's modifiers
+       (rb_mods_clear_card on move) -- so the +1 this case just applied was
+       wiped and the assertion read 0. */
+    test_set_live_card_for(&tg, 1, nonfiction);
     drain_skip(&tg);
     test_pass(&tg);
     /* The phase machine dispatches P2's LiveStart itself when the second
        attacker starts; no extra rb_trigger_live_start() here. */
     drain_skip(&tg);
-    DBG("DBG nonfiction_p2 p1c=%d p2c=%d exp=%d got=%d\n", p1_center, p2_center, expected, score_of(&tg, nonfiction));
+    DBG("DBG nonfiction_p2 nf=%d p1c=%d p2c=%d exp=%d got=%d\n", nonfiction, p1_center, p2_center, expected, score_of(&tg, nonfiction));
     dbg_card("nfp2 p1.center", tg.state.p[0].stage[1]);
     dbg_card("nfp2 p2.center", tg.state.p[1].stage[1]);
     /* Same centre-slot control as nonfiction_p1, at the assertion site: the
@@ -2302,6 +2306,7 @@ int main(void)
         return 1;
     }
     setvbuf(stdout, NULL, _IONBF, 0);
+    if (getenv("RB_ABILITY_DEBUG")) rb_ability_debug_set(1);
 
     /* The engine's colour indices are 0=heart00 .. 6=heart06, which is NOT the
      * RB_HEART_* enum order a reader would assume from the names. Print the real
@@ -2356,8 +2361,12 @@ int main(void)
         { "angelic_angel_success_zone_constant",       test_angelic_angel_success_zone_constant },
     };
 
+    /* RB_CASE=<substr> runs only the matching case(s) -- keeps a single-case
+       trace readable (the per-case children share one log). */
+    const char *only = getenv("RB_CASE");
     for (unsigned i = 0; i < sizeof CASES / sizeof CASES[0]; i++)
-        run_case(&CASES[i]);
+        if (!only || strstr(CASES[i].name, only))
+            run_case(&CASES[i]);
 
     printf("\n%d cases, %d assertions, %d failures\n",
            (int)(sizeof CASES / sizeof CASES[0]), assertions, failures);

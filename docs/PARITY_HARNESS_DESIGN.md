@@ -102,6 +102,13 @@ normalization at the decode boundary (`b_all` -> 0, `all` -> 7, matching
 `HeartColor::index()`) plus an audit of every `heart_color[]` reader -- one
 dedicated unit, not a one-line patch.
 
+FIXED (2026-12-24): the C keeps the raw blob value as its single card-heart
+representation (so no information is lost) and every BUCKET consumer narrows
+through `rb_heart_color_index()`, now the exact `HeartColor::index()`.
+`rb_parse_heart_color` maps `all` to All and `orange`/`heart08` to Orange
+instead of aliasing them onto BAll/heart06, and the identity readers compare
+raw values. The C side is fully green: gate 232/232 plus both soak suites.
+
 Deliberately **not** dumped: pointers, `cap_*`, allocator sizes, `rule_log`,
 trace rings, timings, file paths, locale-specific description variants.
 

@@ -412,7 +412,10 @@ static int card_matches_filter(int card_idx, AbilityEffect *e){
     if(hc){
         int col = (int)rb_parse_heart_color(hc);
         Card c; if(!rb_decode_card_by_index((uint32_t)card_idx,&c)) return 0;
-        int ok = (col==(int)RB_HEART_ANY && c.n_hearts>0) || cmf_has_heart(&c, col);
+        /* "any" is a FILTER sentinel, not a HeartColor: RB_HEART_ANY happens to
+           be 10, which is also All, so keying the shortcut on the number made
+           an `all` filter mean "any heart". Key it on the spelling. */
+        int ok = (!strcmp(hc,"any") && c.n_hearts>0) || cmf_has_heart(&c, col);
         rb_free_card(&c); if(!ok) return 0;
     }
     const char *chars = cmf_extra(e,"characters");
@@ -2381,27 +2384,24 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
         }
     }
     /* A LookAndSelect `reveal=true` pick (look.c:1128) left its id in
-     * revealed_cards while the card itself sits physically in hand, so the
+     * revealed_cards while the card itself sits physically elsewhere, so the
      * three sweeps above (cost-reveal hand / deck / waitroom) did not touch
-     * its hand copy. When a later source="revealed_cards" move takes that id,
-     * drop the hand copy here or it duplicates into the destination
+     * that copy. When a later source="revealed_cards" move takes the id, drop
+     * the physical copy here or it duplicates into the destination
      * (soak seed 1353449473 decks=1/1 first=0 step=222, card 3088 in p2.hand
-     * and p2.discard[8], and first=0 decks=2/1 step=333 card 3108). Scoped to
-     * look-reveal provenance so parity_reveal_provenance's plain PEEK case
-     * (hand copy deliberately survives) is untouched. */
+     * and p2.discard[8], and first=0 decks=2/1 step=333 card 3108).
+     *
+     * The copy is not always in HAND: the same seed at step=225 had card 3022
+     * in p1.discard and p1.stage[1] -- it was taken by the look, played to the
+     * stage, and only THEN swept. rb_remove_card_from_physical_zones is the
+     * port of Rust's remove_one_from_physical_zones and covers the stage
+     * (recycling under-cards), so use it instead of a hand-only scan.
+     * Scoped to look-reveal provenance so parity_reveal_provenance's plain
+     * PEEK case (hand copy deliberately survives) is untouched. */
     for (int i = 0; i < nt; i++) {
         int id = taken[i];
         if (!rb_look_consume_reveal_taken(id)) continue;
-        for (int pl = 0; pl < 2; pl++) {
-            RbBag *h = &g->p[pl].hand;
-            int pos = -1;
-            for (int j = 0; j < h->n; j++)
-                if (h->cards[j] == id) { pos = j; break; }
-            if (pos >= 0) {
-                rb_hand_remove_card(&g->p[pl], pos);
-                break;
-            }
-        }
+        rb_remove_card_from_physical_zones(g, id, 1);
     }
     for (int i = 0; i < nt && i < max; i++) out_ids[i] = taken[i];
     return nt;

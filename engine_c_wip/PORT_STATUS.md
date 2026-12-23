@@ -1323,3 +1323,42 @@ applied inside the hand-cost payment, and the field (not just the local) is
 corrected because the deferred effect resolves `target: self` through it.
 Verified: 06_optional_cost is 8 records identical to the Rust dump; the
 choice-family corpus is now gated in CI (04/05/06/07 + 01/02).
+
+## 2026-12-24: full C gate GREEN -- both gate REDs fixed, b_all/all dialect unified
+
+GATE: **232/232 PASSED** (231 suites + coverage_gate, 0 RED), and both soak
+suites green separately (`match_soak` 32/32 matches, `multi_match_soak`
+20/20). Before this session the gate was 232/234: match_soak (bug) +
+parity_card_score (flake).
+
+- `parity_card_score`: NOT a flake -- it fails deterministically standalone.
+  The P2 half of `nonfiction_center_cost_comparison` wrote the live card
+  straight into `p[1].live` while leaving the same id in P2's hand; the
+  hand-cost discard that follows clears card modifiers (`rb_mods_clear_card`
+  on move) and wiped the +1. The fixture now uses `test_set_live_card_for`
+  (Rust's `set_live_card` MOVES the card). 323 assertions, 0 failures.
+- `match_soak`: the seed failures were three distinct bugs:
+  1. *card in two zones* -- a LookAndSelect reveal pick left its id in
+     `revealed_cards` while the card was played to the STAGE, and a later
+     revealed-source move copied it to discard. The provenance sweep removed
+     only a stale HAND copy; it now calls
+     `rb_remove_card_from_physical_zones` (stage included, under-cards
+     recycled). RB_SOAK_ONLY=1:1:0 seed 0x50AC0001.
+  2. *AI stall* -- the ability offer resolved a `move_cards` cost target
+     through ambient master state (a stale p2 queue entry) instead of the card
+     under consideration: P1 was offered an activation it could not pay and
+     `rb_match_choose` returned 0. `validate_leaf_cost_for` now resolves the
+     seat like handlers.rs:93-108 `resolve_cost_player` (owner of
+     `activating_card` first). Cases 1:2:1, 1:3:0, 2:1:0.
+  3. the pinned `stage_wait` regression case itself passes.
+- b_all/all dialect: ONE canonical C heart representation -- the raw blob
+  value `Card.heart_color[]` already stored. `rb_heart_color_index` now
+  implements `HeartColor::index()` exactly (BAll/Draw/Score -> 0, All -> 7,
+  Orange -> 8), `sp_heart_index` delegates and every `[8]` consumer guards
+  `idx < 8`, `rb_heart_color_as_str`/`short_label`/`from_index` cover all 11
+  variants, `rb_parse_heart_color("all")` is All (10) not BAll (7) and
+  `"orange"`/`"heart08"` is 11, and the identity-vs-bucket readers were
+  corrected: `heart_set_all_excluded` compares raw identity (score.rs:119-
+  132), score per-unit colours are raw (predicates.rs:944-985),
+  `selected_heart_color` is raw at every writer, need-heart/mods writers
+  narrow with `index()`. Orange no longer folds into the colourless bucket.

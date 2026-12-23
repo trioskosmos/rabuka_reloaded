@@ -1279,7 +1279,10 @@ void rb_effect_set_heart_type_applied(GameState *g, int actor, const char *heart
     if(ht && !strcmp(ht, "selected")){
         if(g->queue.selected_heart_color >= 0){
             static char sbuf[16];
-            snprintf(sbuf, sizeof sbuf, "heart%02d", g->queue.selected_heart_color);
+            /* The field is RAW HeartColor; format through the canonical name
+               table (b_all/all/draw/score/orange), not "heart%02d". */
+            snprintf(sbuf, sizeof sbuf, "%s",
+                     rb_heart_color_as_str(g->queue.selected_heart_color));
             ht = sbuf;
         } else ht = "heart00";
     }
@@ -1336,7 +1339,8 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
     if(ht && !strcmp(ht, "selected")){
         if(g->queue.selected_heart_color >= 0){
             static char buf[16];
-            snprintf(buf, sizeof buf, "heart%02d", g->queue.selected_heart_color);
+            snprintf(buf, sizeof buf, "%s",
+                     rb_heart_color_as_str(g->queue.selected_heart_color));
             ht = buf;
         } else ht = "heart00";
     }
@@ -1479,14 +1483,16 @@ void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e,
             char *end = tok + strlen(tok);
             while (end > tok && (end[-1] == ' ' || end[-1] == ']' || end[-1] == '\r' || end[-1] == '\n')) *--end = '\0';
             RbHeartColor c = rb_parse_heart_color(tok);
-            if ((int)c >= 0) sources[n_sources++] = (int)c;
+            /* `sources` indexes the 8-BUCKET hearts[] below, so narrow with
+               HeartColor::index() -- parse gives RAW enum values. */
+            if ((int)c >= 0) sources[n_sources++] = rb_heart_index((int)c);
         }
     }
     int dest = 6; /* heart06 default (heart.rs:333) */
     const char *d = s_eff_extra(e, "heart_color");
     if (d && *d) {
         RbHeartColor c = rb_parse_heart_color(d);
-        if ((int)c >= 0) dest = (int)c;
+        if ((int)c >= 0) dest = rb_heart_index((int)c);
     }
 
     int targets[RB_MAX_RECENTLY_MOVED]; int n_targets = 0;
@@ -2377,16 +2383,22 @@ static int s_blade_color_idx(const char *bt){
 }
 
 static int s_heart_idx(const char *h){
+    /* RAW HeartColor values (the card blob's encoding). The friendly names are
+       local aliases; heartNN/b_all/all/draw/score go through the canonical
+       parser so this table cannot drift from it again. "orange" is the 橙
+       heart (Orange, 11) -- NOT heart06, which the C enum unfortunately also
+       calls RB_HEART_ORANGE. */
     if(!h) return RB_HEART_PINK;
-    if(!strcmp(h,"pink")||!strcmp(h,"heart00")) return RB_HEART_PINK;
-    if(!strcmp(h,"red")||!strcmp(h,"heart01")) return RB_HEART_RED;
-    if(!strcmp(h,"yellow")||!strcmp(h,"heart02")) return RB_HEART_YELLOW;
-    if(!strcmp(h,"green")||!strcmp(h,"heart03")) return RB_HEART_GREEN;
-    if(!strcmp(h,"blue")||!strcmp(h,"heart04")) return RB_HEART_BLUE;
-    if(!strcmp(h,"purple")||!strcmp(h,"heart05")) return RB_HEART_PURPLE;
-    if(!strcmp(h,"orange")||!strcmp(h,"heart06")) return RB_HEART_ORANGE;
-    if(!strcmp(h,"all")||!strcmp(h,"heart07")) return RB_HEART_ALL;
-    if(!strncmp(h,"heart",5)){ int idx = atoi(h+5); if(idx>=0&&idx<=7) return idx; }
+    if(!strcmp(h,"pink"))   return RB_HEART_PINK;
+    if(!strcmp(h,"red"))    return RB_HEART_RED;
+    if(!strcmp(h,"yellow")) return RB_HEART_YELLOW;
+    if(!strcmp(h,"green"))  return RB_HEART_GREEN;
+    if(!strcmp(h,"blue"))   return RB_HEART_BLUE;
+    if(!strcmp(h,"purple")) return RB_HEART_PURPLE;
+    if(!strcmp(h,"orange")) return 11;
+    if(!strncmp(h,"heart",5) || !strncmp(h,"b_",2) ||
+       !strcmp(h,"all") || !strcmp(h,"draw") || !strcmp(h,"score"))
+        return (int)rb_parse_heart_color(h);
     return RB_HEART_PINK;
 }
 
@@ -2581,16 +2593,29 @@ int rb_check_heart_requirement(const int *need, const int *provided) {
     return 1;
 }
 
-/* HeartColor — mirrors engine/src/core/card.rs HeartColor enum + impl.
-   Indices: 0=Heart00, 1=Heart01, … 6=Heart06, 7=All. */
+/* HeartColor -- mirrors engine/src/core/card/data.rs HeartColor + impl.
+   The values are the SHARED CARD BLOB's own encoding (compile_cards.py
+   HEART_COLORS, card_binary.rs:380-394): 0=Heart00 .. 6=Heart06,
+   7=BAll, 8=Draw, 9=Score, 10=All, 11=Orange. Card.heart_color[] stores
+   exactly these, so every function below takes RAW enum values. */
 int rb_heart_color_index(int color) {
-    if (color >= 0 && color <= 7) return color;
-    return 0;
+    /* heart_color_table! (data.rs:105-122) -- the 8-BUCKET heart space.
+       Non-injective by design: BAll/Draw/Score fold to the colourless
+       bucket and All shares the wildcard bucket; Orange is index 8,
+       deliberately OUTSIDE [u8; 8] (cheer.rs guards idx < 8). */
+    switch (color) {
+        case 0: case 7: case 8: case 9: return 0;
+        case 1: case 2: case 3: case 4: case 5: case 6: return color;
+        case 10: return 7;   /* All  */
+        case 11: return 8;   /* Orange */
+        default: return 0;
+    }
 }
 int rb_heart_color_from_index(int i) {
-    if (i == 0) return 0;
-    if (i >= 1 && i <= 6) return i;
-    if (i == 7) return 7;
+    /* HeartColor::from_index (data.rs:160-173): 7 is All and 8 is Orange. */
+    if (i >= 0 && i <= 6) return i;
+    if (i == 7) return 10;   /* All    */
+    if (i == 8) return 11;   /* Orange */
     return 0;
 }
 const char *rb_heart_color_short_label(int color) {
@@ -2602,7 +2627,11 @@ const char *rb_heart_color_short_label(int color) {
         case 4:  return "h04";
         case 5:  return "h05";
         case 6:  return "h06";
-        case 7:  return "all";
+        case 7:  return "b_all";
+        case 8:  return "draw";
+        case 9:  return "score";
+        case 10: return "all";
+        case 11: return "orange";
         default: return "h00";
     }
 }
@@ -2615,7 +2644,11 @@ const char *rb_heart_color_as_str(int color) {
         case 4:  return "heart04";
         case 5:  return "heart05";
         case 6:  return "heart06";
-        case 7:  return "all";
+        case 7:  return "b_all";
+        case 8:  return "draw";
+        case 9:  return "score";
+        case 10: return "all";
+        case 11: return "orange";
         default: return "heart00";
     }
 }

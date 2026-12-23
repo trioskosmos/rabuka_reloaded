@@ -56,9 +56,10 @@
 #include <string.h>
 
 static int sp_heart_index(uint8_t color) {
-    if (color <= 6) return color;
-    if (color == 10) return 7;
-    return 0;
+    /* HeartColor::index() -- ONE definition, shared with the ability effects
+       (state.c). Orange comes back as 8 and must be DROPPED by the caller:
+       cheer.rs guards `idx < 8`, so an orange heart never fills a bucket. */
+    return rb_heart_color_index((int)color);
 }
 
 static int sp_any_hearts(const int hearts[8]) {
@@ -83,7 +84,8 @@ static void sp_card_base_hearts(int card_id, int out[8]) {
     Card card;
     if (!rb_decode_card_by_index((uint32_t)card_id, &card)) return;
     for (int i = 0; i < card.num_base && i < card.n_hearts; i++) {
-        out[sp_heart_index(card.heart_color[i])] += card.heart_count[i];
+        int idx = sp_heart_index(card.heart_color[i]);
+        if (idx >= 0 && idx < 8) out[idx] += card.heart_count[i];
     }
     rb_free_card(&card);
 }
@@ -96,7 +98,8 @@ static int sp_card_need_hearts(int card_id, int out[8]) {
     if (!rb_decode_card_by_index((uint32_t)card_id, &card)) return 0;
     int start = card.num_base + card.num_blade;
     for (int i = start; i < start + card.num_need && i < card.n_hearts; i++) {
-        out[sp_heart_index(card.heart_color[i])] += card.heart_count[i];
+        int idx = sp_heart_index(card.heart_color[i]);
+        if (idx >= 0 && idx < 8) out[idx] += card.heart_count[i];
     }
     int has_need = card.num_need != 0;
     if (rb_ability_debug_enabled()) {
@@ -158,8 +161,9 @@ void rb_member_original_hearts(const RbMods *mods, int card_id, int out[8]) {
        instead, which is not what Rust does. */
     int override_color = mods ? rb_si16_get(&mods->heart_color_override, card_id, -1) : -1;
     if (override_color >= 0) {
-        out[sp_heart_index((uint8_t)override_color)] +=
-            rb_si16_get(&mods->heart_override_count, card_id, 0);
+        int idx = sp_heart_index((uint8_t)override_color);
+        if (idx >= 0 && idx < 8)
+            out[idx] += rb_si16_get(&mods->heart_override_count, card_id, 0);
         return;
     }
 
@@ -173,7 +177,9 @@ void rb_member_original_hearts(const RbMods *mods, int card_id, int out[8]) {
         int total = 0;
         for (int i = 0; i < 8; i++) total += out[i];
         memset(out, 0, 8 * sizeof(int));
-        out[color] = total;
+        /* Orange narrows to index 8, outside the pool: Rust keeps it in the
+           HeartMap but every [u8;8] consumer drops it (cheer.rs idx < 8). */
+        if (color >= 0 && color < 8) out[color] = total;
     }
 }
 

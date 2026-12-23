@@ -1531,7 +1531,9 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     int colors[8];
     int counts[8];
     int n_dist = 1;
-    colors[0] = t.heart_color>=0 ? t.heart_color : RB_HEART_ALL;
+    /* apply_heart_to_card writes mods heart slots = 8-bucket space, so narrow
+       the RAW parsed colour (b_all -> 0, all -> 7, orange -> 8 dropped). */
+    colors[0] = t.heart_color>=0 ? rb_heart_index(t.heart_color) : RB_HEART_ALL;
     counts[0] = final_count;
     {
         int fixed[8];
@@ -1541,7 +1543,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
         if(n_fixed > 0 && final_count >= n_fixed){
             int per = rb_heart_gain_per_entry(final_count, n_fixed);
             if(per > 0){
-                for(int i=0;i<n_fixed;i++){ colors[i]=fixed[i]; counts[i]=per; }
+                for(int i=0;i<n_fixed;i++){ colors[i]=rb_heart_index(fixed[i]); counts[i]=per; }
                 n_dist = n_fixed;
             }
         }

@@ -1029,6 +1029,29 @@ static const int16_t *cost_zone_cards(const RbPlayer *P, const char *src, int *n
    as validate_leaf_cost_for so validate_mandatory_cost (handlers.rs:192-271,
    281-309) can share it — the two differ ONLY in the activating card they pass
    and in the sub-costs they accept. */
+/* handlers.rs:93-108 resolve_cost_player -- the owner of `activating_card`
+   wins over the ambient master, because OFFER generation runs before
+   gs.activating_card is updated ("gs.activating_card may still hold the
+   previous turn's player1 card during player2's Main phase"). The C resolved
+   "self" through rb_resolve_target_player, whose master seat comes from a
+   stale queue entry: measured soak seed 1353449473 decks=1/2 first=1, where
+   P1's own 3021 cost validated against P2's hand at offer time (tpl=1) and
+   P1's at pay time (tpl=0), so the AI was offered an activation it could not
+   pay. Falls back to the ambient resolution when the card is not located. */
+static int cost_resolve_player_seat(const GameState *g, const char *target,
+                                    int activating_card, int actor) {
+    if (!target || !*target) target = "self";
+    if (activating_card >= 0) {
+        int seat = rb_owner_of_card(g, activating_card);
+        if (seat >= 0) {
+            if (!strcmp(target, "self")) return seat;
+            if (!strcmp(target, "opponent")) return seat ^ 1;
+        }
+    }
+    int tp = rb_resolve_target_player(g, target);
+    return tp >= 0 ? tp : actor;
+}
+
 static int validate_leaf_cost_for(const GameState *g, int actor,
                                   const AbilityEffect *cost,
                                   int activating_card) {
@@ -1037,8 +1060,7 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         const char *src = cost->source ? cost->source : "";
         int count = cost->count > 0 ? cost->count : 1;
         const char *target = cost->target ? cost->target : "self";
-        int tp = rb_resolve_target_player(g, target);
-        int tpl = (tp >= 0) ? tp : actor;
+        int tpl = cost_resolve_player_seat(g, target, activating_card, actor);
         int n_cards = 0;
         const int16_t *cards = cost_zone_cards(&g->p[tpl], src, &n_cards);
         /* Unknown / unvalidated source zone: Rust returns Ok(()) immediately. */
@@ -1060,8 +1082,8 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
             if (w && nw > 0) available += cost_count_matching(&f, w, nw);
         }
         if (getenv("RB_MOVE_DEBUG")) {
-            fprintf(stderr, "[COST_LEAF] src='%s' count=%d n_cards=%d available=%d chars='%s'",
-                    src, count, n_cards, available,
+            fprintf(stderr, "[COST_LEAF] actor=%d target='%s' tpl=%d act_card=%d src='%s' count=%d n_cards=%d available=%d chars='%s'",
+                    actor, target, tpl, activating_card, src, count, n_cards, available,
                     eff_extra(cost, "characters") ? eff_extra(cost, "characters") : "-");
             for (int ci = 0; ci < n_cards; ci++)
                 fprintf(stderr, " %d:%d", cards[ci],
@@ -1091,12 +1113,12 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
             const char *group_names = eff_extra(cost, "group_names");
             int self_cost = eff_bool(cost, "self_cost", 0);
             int pos[RB_STAGE_SIZE];
-            /* handlers.rs:65 — get_change_state_candidates resolves
-               `cost.target` itself. The C read the CALLER's seat, so a
+            /* handlers.rs:65/207 -- get_change_state_candidates resolves
+               `cost.target` through the same resolve_cost_player (owner of
+               activating_card first). The C read the CALLER's seat, so a
                「(::Petite:: Homework を1人ウェイトにし)」-shaped cost filtered
                the wrong player's stage here. */
-            int ctp = rb_resolve_target_player(g, target);
-            int ctpl = (ctp >= 0) ? ctp : actor;
+            int ctpl = cost_resolve_player_seat(g, target, activating_card, actor);
             /* handlers.rs:185-187 — the pay-time spelling passes
                `gs.activating_card`; the offer/activation spelling passes the
                card under consideration, because `gs.activating_card` is not set

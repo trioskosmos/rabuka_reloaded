@@ -2461,7 +2461,9 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
             for (int i = 0; i < n_cand; i++) {
                 int target_id = candidates[i];
                 for (int ci = 0; ci < n_colors; ci++) {
-                    int hc = (int)rb_parse_heart_color(colors[ci]);
+                    /* RbMods heart slots are the 8-bucket space, so narrow:
+                       b_all -> 0, all -> 7, orange -> 8 (rb_mods_add_heart drops it). */
+                    int hc = rb_heart_index((int)rb_parse_heart_color(colors[ci]));
                     rb_mods_add_heart(&g->mods, target_id, hc, (int16_t)per_color);
                     /* The ledger is indexed by the 8 stored heart colours. A
                      * colour string outside them (draw / score / any) maps

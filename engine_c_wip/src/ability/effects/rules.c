@@ -467,8 +467,11 @@ static int r_heart_set_all_excluded(int card_id, const char (*excluded)[24], int
     if (c.num_base > 0) {
         r = 1;
         for (int i = 0; i < c.n_hearts && i < c.num_base; i++) {
-            int color = rb_heart_index(c.heart_color[i]);
-            const char *name = rb_heart_color_as_str(color);
+            /* score.rs:119-132 compares the HeartMap KEYS' as_str() against
+               `excluded`, i.e. raw enum identity -- not HeartColor::index().
+               Bucketing first renamed BAll(7) to "heart00", so an
+               exclude-heart filter naming b_all never matched. */
+            const char *name = rb_heart_color_as_str((int)c.heart_color[i]);
             int hit = 0;
             for (int k = 0; k < n_excluded; k++)
                 if (!strcmp(excluded[k], name)) { hit = 1; break; }
@@ -876,14 +879,19 @@ int rb_rules_resolve_gain_heart_color(GameState *g, int count,
 {
     if (!g) return 0;
     if (n == 0) return 0;
+    /* RAW HeartColor, the same dialect every other writer of
+       selected_heart_color uses (choice.c:6119, draw.c:1304/1352): the field
+       is Rust's HeartColor, and its readers compare it against card heart
+       values / emit it as the granted colour. Bucketing here made b_all read
+       as Heart00 and all as BAll. */
     if (count >= n) {
         /* Every listed colour is taken: the first one is the answer. */
-        g->queue.selected_heart_color = rb_heart_index(rb_parse_heart_color(heart_colors[0]));
+        g->queue.selected_heart_color = (int)rb_parse_heart_color(heart_colors[0]);
         return 1;
     }
     if (n == 1) {
         /* A single colour is not a question. */
-        g->queue.selected_heart_color = rb_heart_index(rb_parse_heart_color(heart_colors[0]));
+        g->queue.selected_heart_color = (int)rb_parse_heart_color(heart_colors[0]);
         return 1;
     }
     char uniq[8][24];
@@ -1394,7 +1402,7 @@ void rb_rules_execute_select_heart_color(GameState *g, int count,
         RbRulesState *st = rb_rules_state(g);
         snprintf(st->conditional_choice, sizeof(st->conditional_choice), "%s", uniq[0]);
         st->has_conditional_choice = 1;
-        g->queue.selected_heart_color = rb_heart_index(rb_parse_heart_color(uniq[0]));
+        g->queue.selected_heart_color = (int)rb_parse_heart_color(uniq[0]);
         return;
     }
     RbChoice ch;

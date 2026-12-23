@@ -157,12 +157,21 @@ int rb_process_yell_revealed_card_icons(const GameState *g,
         } else if (effective_color == RB_HEART_SCORE) {
             out.note_icons += amount;
             *cheer_count += amount;
-        } else if (effective_color == RB_HEART_ALL || effective_color == 7) {
+        } else if (effective_color == RB_HEART_ALL || effective_color == RB_HEART_ANY) {
+            /* BAll(7) and All(10) both land in the wildcard bucket 7: Rust's
+               BAll arm does it explicitly (Q45) and All does it through
+               HeartColor::index() (cheer.rs:141-148). */
             out.blade_hearts[7] += amount;
         } else if (effective_color == RB_HEART_PINK) {
             out.blade_hearts[0] += amount;
         } else if (effective_color >= RB_HEART_RED && effective_color <= RB_HEART_ORANGE) {
             out.blade_hearts[effective_color] += amount;
+        } else if (effective_color == 11) {
+            /* Orange (b_heart08): never a blade bucket -- it is not
+               colourless and no wildcard may become it -- but rule 2.11.3's
+               second condition is a TOTAL-icon count, so it does feed the
+               colourless total (cheer.rs:133-140). */
+            total_hearts[0] += amount;
         }
     }
     if (c.has_special) {

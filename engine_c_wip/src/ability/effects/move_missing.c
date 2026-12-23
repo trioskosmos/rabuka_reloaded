@@ -324,6 +324,11 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     fprintf(stderr, "[MCARD] actor=%d pl=%d source='%s' dest='%s' raw=%d n=%d first=%d target='%s' pending=%d\n",
             actor, pl, source, destination, raw_count, n, n > 0 ? ids[0] : -1,
             e->target ? e->target : "-", rb_has_pending_choice(g));
+    if (n > 1) {
+        fprintf(stderr, "[MCARD_IDS]");
+        for (int mi = 0; mi < n; mi++) fprintf(stderr, " %d", ids[mi]);
+        fprintf(stderr, "\n");
+    }
     if (rb_has_pending_choice(g)) return;
 
     /* Rust move_cards.rs:2005-2009 and 2015-2024 — an optional move that found

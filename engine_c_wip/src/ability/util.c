@@ -3832,6 +3832,12 @@ int rb_exclude_self(const int *ids, int n, int self_id) {
 
 /* ── HeartColor helpers ────────────────────────────────────────────────── */
 
+/* RAW HeartColor values, exactly Rust's HeartColor::from_str / the shared card
+   blob (card_binary.rs:380-394): 0..6 = heart00..heart06, 7 = b_all (BAll),
+   8 = draw, 9 = score, 10 = all (All), 11 = orange. NOTE the C enum's names are
+   shifted for 7/10 (RB_HEART_ALL is really BAll and RB_HEART_ANY is really
+   All), a legacy of the enum being written against the raw blob order.
+   Callers that need the 8-bucket space must go through rb_heart_color_index(). */
 RbHeartColor rb_parse_heart_color(const char *s) {
     if (!s) return RB_HEART_PINK;
     if (!strcmp(s, "heart00") || !strcmp(s, "h00")) return RB_HEART_PINK;
@@ -3841,11 +3847,13 @@ RbHeartColor rb_parse_heart_color(const char *s) {
     if (!strcmp(s, "heart04") || !strcmp(s, "h04")) return RB_HEART_BLUE;
     if (!strcmp(s, "heart05") || !strcmp(s, "h05")) return RB_HEART_PURPLE;
     if (!strcmp(s, "heart06") || !strcmp(s, "h06")) return RB_HEART_ORANGE;
-    if (!strcmp(s, "b_all")) return RB_HEART_ALL;
-    if (!strcmp(s, "draw"))  return RB_HEART_DRAW;
-    if (!strcmp(s, "score")) return RB_HEART_SCORE;
-    if (!strcmp(s, "all"))   return RB_HEART_ALL;
-    if (!strcmp(s, "heart07") || !strcmp(s, "b_heart07")) return RB_HEART_PINK;
+    if (!strcmp(s, "b_all")) return RB_HEART_ALL;      /* 7  BAll  */
+    if (!strcmp(s, "draw"))  return RB_HEART_DRAW;     /* 8        */
+    if (!strcmp(s, "score")) return RB_HEART_SCORE;    /* 9        */
+    if (!strcmp(s, "all"))   return RB_HEART_ANY;      /* 10 All    */
+    if (!strcmp(s, "orange")) return 11;               /* 11 Orange */
+    if (!strcmp(s, "heart07")) return RB_HEART_PINK;   /* 0 colourless */
+    if (!strcmp(s, "heart08")) return 11;              /* orange blade */
     if (s[0] == 'b' && s[1] == '_') return rb_parse_heart_color(s + 2);
     return RB_HEART_PINK;
 }

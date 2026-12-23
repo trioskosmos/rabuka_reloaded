@@ -1104,7 +1104,9 @@ static int const_heart_color_list(const char *list, int *out, int max) {
             char tok[32];
             memcpy(tok, p, len);
             tok[len] = 0;
-            int col = (int)rb_parse_heart_color(tok);
+            /* The output feeds 8-bucket mods arrays, so narrow with
+               HeartColor::index(): b_all -> 0, all -> 7, orange -> 8 (dropped). */
+            int col = rb_heart_index((int)rb_parse_heart_color(tok));
             if (col >= 0 && col < 8) out[n++] = col;
         }
         if (!comma) break;
