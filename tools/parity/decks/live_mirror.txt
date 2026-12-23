@@ -1,0 +1,9 @@
+# Live-capable mirror deck for the Rust/C parity oracle.
+# Deck file order is the deal order in dump mode (no shuffle), so the first
+# six entries are the opening hand: two live cards, then members. Both seats
+# get the same list.
+2 PL!-sd1-019-SD
+4 PL!-sd1-010-SD
+24 PL!-sd1-010-SD
+10 PL!-sd1-019-SD
+12 LL-E-001-SD

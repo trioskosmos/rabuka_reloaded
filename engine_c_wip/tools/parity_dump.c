@@ -18,8 +18,18 @@
  *   attacker first|second
  *   mulligan skip
  *   play <card_no> <area>  0=left 1=center 2=right
+ *   set_live <card_no>     set a live card from hand in the live-set window
+ *   answer <i> [<j> ...]    answer the open choice (card selects take indices;
+ *                          other prompts take the first token as the option)
+ *   skip                   decline the open choice
  *   pass
  *   end_turn
+ *
+ * The v2 state whitelist adds per-seat score, live results (per-live passed /
+ * score / required / filled), success-live count, the live heart pool and the
+ * stage hearts/blades after modifiers -- the fields that decide a game. The
+ * Rust twin (engine/src/bin/parity_dump.rs) emits the identical shapes; the
+ * contract is docs/PARITY_HARNESS_DESIGN.md section 2.
  */
 #include "rabuka.h"
 #include "deck_builder.h"
@@ -83,18 +93,35 @@ static const char *phase_name(int phase) {
     }
 }
 
+/* Last performance snapshot for a seat (the C ring mirrors Rust's
+   performance_snapshots Vec; live.c pushes one per performance). */
+static const RbLiveSnapshot *last_snapshot_for(const GameState *g, int pl) {
+    for (int i = g->n_snapshots - 1; i >= 0; i--)
+        if (g->snapshots[i].player == pl) return &g->snapshots[i];
+    return NULL;
+}
+
 static void dump_player(FILE *f, const GameState *g, int pl) {
     const RbPlayer *P = &g->p[pl];
+    RbMods *mods = (RbMods *)&g->mods;
     fputs("{\"stage\":[", f);
     for (int a = 0; a < RB_STAGE_SIZE; a++) {
         char buf[64];
+        int cid = P->stage[a];
         if (a) fputc(',', f);
         fputs("{\"card\":", f);
-        if (P->stage[a] < 0) fputs("null", f);
-        else jstr(f, cid_no(P->stage[a], buf, sizeof buf));
+        if (cid < 0) fputs("null", f);
+        else jstr(f, cid_no(cid, buf, sizeof buf));
         fputs(",\"under\":", f);
         jbag(f, &P->under_cards[a]);
-        fputc('}', f);
+        /* Stage hearts/blades after modifiers (whitelist v2). */
+        fprintf(f, ",\"blade\":%d,\"hearts\":[",
+                cid >= 0 ? rb_mods_get_blade(mods, cid) : 0);
+        for (int c = 0; c < 8; c++) {
+            if (c) fputc(',', f);
+            fprintf(f, "%d", cid >= 0 ? rb_mods_get_heart(mods, cid, c) : 0);
+        }
+        fputs("]}", f);
     }
     fputs("],\"hand\":", f);       jbag(f, &P->hand);
     fputs(",\"deck\":", f);        jbag(f, &P->deck);
@@ -103,7 +130,41 @@ static void dump_player(FILE *f, const GameState *g, int pl) {
     fputs(",\"energy_deck\":", f); jbag(f, &P->energy_deck);
     fputs(",\"live\":", f);        jbag(f, &P->live);
     fputs(",\"success\":", f);     jbag(f, &P->success);
-    fputc('}', f);
+
+    /* Whitelist v2: per-seat score, live results, success-live count and the
+       live heart pool, all from the seat's LAST snapshot (0 / empty before the
+       first performance, the same default the Rust twin emits). */
+    const RbLiveSnapshot *sn = last_snapshot_for(g, pl);
+    fprintf(f, ",\"score\":%d", sn ? (int)sn->total_score : 0);
+    fprintf(f, ",\"success_count\":%d", P->success.n);
+    fputs(",\"live_hearts\":[", f);
+    for (int c = 0; c < 8; c++) {
+        if (c) fputc(',', f);
+        fprintf(f, "%d", sn ? (int)sn->total_hearts[c] : 0);
+    }
+    fputs("],\"lives\":[", f);
+    if (sn) {
+        for (int i = 0; i < sn->n_lives; i++) {
+            char buf[64];
+            if (i) fputc(',', f);
+            fputs("{\"card\":", f);
+            jstr(f, cid_no(sn->lives[i], buf, sizeof buf));
+            fprintf(f, ",\"passed\":%s,\"score\":%d,\"required\":[",
+                    sn->live_passed[i] ? "true" : "false",
+                    (int)sn->live_score_detail[i]);
+            for (int c = 0; c < 8; c++) {
+                if (c) fputc(',', f);
+                fprintf(f, "%d", (int)sn->live_required[i][c]);
+            }
+            fputs("],\"filled\":[", f);
+            for (int c = 0; c < 8; c++) {
+                if (c) fputc(',', f);
+                fprintf(f, "%d", (int)sn->live_filled[i][c]);
+            }
+            fputs("]}", f);
+        }
+    }
+    fputs("]}", f);
 }
 
 /* Rust derives active_player() from the phase (game_state/mod.rs:967); C also
@@ -259,9 +320,14 @@ static int run_line(GameState *g, char *line) {
         return rb_setup_execute_action(g, &a);
     }
     if (!strcmp(tok[0], "mulligan") && ntok == 2 && !strcmp(tok[1], "skip")) {
-        /* Confirm with an empty selection is the skip (the Rust twin's
-           generate_mulligan_actions offers Confirm, not Skip). */
-        a.type = RB_SETUP_ACT_CONFIRM_MULLIGAN;
+        /* The real skip, not Confirm-with-an-empty-selection: both engines'
+           handle_mulligan_confirmation SHUFFLES the deck even when it replaces
+           zero cards (phases.rs:1412, game_setup.c:660), and the two engines do
+           not share an RNG -- so a Confirm here diverges on deck order at the
+           next record. handle_mulligan_skip only clears the selection and
+           advances the phase. The action generator does not offer Skip, so the
+           action is built directly (both dispatchers handle it). */
+        a.type = RB_SETUP_ACT_SKIP_MULLIGAN;
         return rb_setup_execute_action(g, &a);
     }
     if (!strcmp(tok[0], "play") && ntok == 3) {
@@ -277,6 +343,49 @@ static int run_line(GameState *g, char *line) {
         a.has_stage_area_index = 1;
         a.stage_area_index = area;
         return rb_setup_execute_action(g, &a);
+    }
+    if (!strcmp(tok[0], "set_live") && ntok == 2) {
+        /* Live set is per attacker window; g->active is not resynced for the
+           mulligan/live windows, so resolve the seat from the phase exactly as
+           the dump's active_seat does. The engine generates SELECT_LIVE_CARD
+           in the live-set window (SET_LIVE_CARD is the older direct path), so
+           try the generated action first and fall back to the direct one. */
+        int pl = active_seat(g);
+        int hi = find_hand_index(g, pl, tok[1]);
+        if (hi < 0) return 0;
+        a.has_card_id = 1;
+        a.card_id = g->p[pl].hand.cards[hi];
+        a.type = RB_SETUP_ACT_SELECT_LIVE_CARD;
+        if (rb_setup_execute_action(g, &a)) return 1;
+        a.type = RB_SETUP_ACT_SET_LIVE_CARD;
+        return rb_setup_execute_action(g, &a);
+    }
+    if (!strcmp(tok[0], "confirm_live") && ntok == 1) {
+        a.type = RB_SETUP_ACT_CONFIRM_LIVE_CARD_SET;
+        return rb_setup_execute_action(g, &a);
+    }
+    if (!strcmp(tok[0], "skip_live") && ntok == 1) {
+        a.type = RB_SETUP_ACT_SKIP_LIVE_CARD_SET;
+        return rb_setup_execute_action(g, &a);
+    }
+    if (!strcmp(tok[0], "answer") && ntok >= 2) {
+        const RbChoice *ch = rb_get_pending_choice(g);
+        if (!ch) return 0;
+        if (ch->kind == RB_CHOICE_SELECT_CARD) {
+            int idx[MAX_TOKENS];
+            int n = ntok - 1;
+            if (n > MAX_TOKENS) n = MAX_TOKENS;
+            for (int i = 0; i < n; i++) idx[i] = atoi(tok[i + 1]);
+            rb_resume_with_choice_indices(g, idx, n);
+        } else {
+            rb_resume_with_choice(g, atoi(tok[1]));
+        }
+        return 1;
+    }
+    if (!strcmp(tok[0], "skip") && ntok == 1) {
+        if (!rb_has_pending_choice(g)) return 0;
+        rb_resume_with_choice(g, -1);
+        return 1;
     }
     if (!strcmp(tok[0], "pass") && ntok == 1) {
         a.type = RB_SETUP_ACT_PASS;

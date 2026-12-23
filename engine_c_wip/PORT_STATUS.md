@@ -1261,3 +1261,28 @@ step=196 turn=6 phase=Performance: `p2.stage[1] is empty but stage_wait=1`
 (conservation of stage_wait vs the stage slot). The same soak run also died
 mid-log with no verdict line (crash / signal) after the FAIL -- see
 tests/match_soak.log, needs a seed-pinned minimisation.
+
+## 2026-12-23: Rust/C parity oracle -- v2 whitelist + three C fixes
+
+The differential dump (docs/PARITY_HARNESS_DESIGN.md) now compares the
+game-deciding state in both engines and can answer choices. Three C
+divergences it found are fixed (Rust is the oracle):
+
+- `src/turn/phase.c` rb_handle_live_card_confirmation/_skip: the live-set
+  handover stored `g->active` but left `g->phase` in the FIRST window, so the
+  next rb_advance_phase re-ran the first-window branch (Rust phases.rs:1563
+  stores the Phase). Window is now phase-keyed.
+- `src/turn/phase.c` advance: the same repeated branch refilled the second
+  attacker's live zone a SECOND time (the confirmation already draws the
+  replacements, phases.rs:1549-1558). Measured p2 hand 8 vs 7, deck 31 vs 32;
+  the refill now runs only on the first handover.
+- `src/turn/live.c` rb_greedy_allocate: the surplus-to-total phase was gated
+  on `need[0] > 0`; Rust runs it for any total deficit (scoring.rs:481-502).
+  Measured on PL!-sd1-019-SD: Rust filled [0,1,0,2,...], C [0,1,0,1,...].
+
+Full C gate after the fixes: 232 PASSED / 2 RED (parity_card_score,
+match_soak). Both REDs fail identically at HEAD with the fixes reverted, so
+they are pre-existing (match_soak is the open seed-pinned stage_wait bug above;
+parity_card_score did not reproduce standalone afterwards -- a flake).
+OPEN: waitroom ORDER after a live differs (Rust [live, member], C
+[member, live]); the live script stays out of CI until it is settled.

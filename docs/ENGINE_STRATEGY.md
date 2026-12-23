@@ -524,6 +524,26 @@ Each item: what, why it is at this position, done-when.
    Done when the corpus covers a complete game turn with a live and each
    choice family, and CI gates on it.
 
+   PROGRESS 2026-12-23 (oracle session, measured -- details in
+   `docs/PARITY_HARNESS_DESIGN.md` §10):
+   - Whitelist v2 landed in both dump modes; `answer`/`skip`/`set_live`/
+     `confirm_live`/`skip_live` exist on both sides. The design doc's "C has
+     `answer` already" was wrong; it was added to both.
+   - `03_live_turn` drives a complete live turn. It exposed four C-vs-Rust
+     divergences; three are fixed in C (live-set window stored `active` instead
+     of `phase`; double live-zone refill draw; allocator skipped the
+     total-bucket borrow when the live needs no heart00) and one is open
+     (waitroom order after the live), so the script is not yet gated.
+   - Item 1 (land/isolate the tree) is done: `master` is clean at `c0b1d6c4`.
+   - Item 2 measured: `parity-tests.yml` triggers only on `main`, but the repo
+     branch is `master` -- fixed. The full C gate today is 232 PASSED / 2 RED
+     (`parity_card_score`, `match_soak`), and BOTH fail identically at HEAD
+     with the oracle changes reverted, so they are pre-existing, not
+     regressions. `parity_card_score` did not reproduce standalone (50/51
+     later runs green): a real flake, the same class as the recorded
+     `parity_search_reorder` intermittent (250 concurrent runs of that suite
+     were clean this session, so it was not reproduced either).
+
 4. **Measure the whole device RAM, not just `GameState`.**
    Why: it decides every RAM item below. Add a heap high-water to the
    existing `[MEM_PEAK]` hook (`rb_mem_note_peaks`, `RB_MEM_STATS=1`), rank

@@ -8,7 +8,9 @@ name: Parity Tests
 
 on:
   push:
-    branches: [main]
+    # The repo's branch is master; main is kept so a rename cannot silently
+    # disable this workflow (it had never run -- the trigger named only main).
+    branches: [master, main]
     paths:
       - 'engine/**'
       - 'engine_c_wip/**'

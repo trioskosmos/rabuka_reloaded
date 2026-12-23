@@ -1,12 +1,17 @@
 # Parity harness design (ENGINE_STRATEGY §5.2)
 
-Status (updated 2026-12-23, `2f0c49ad`): contract, differ, both engine dump
-modes, a 2-script corpus (`tools/parity/scripts/01_ceremony_pass`,
-`02_two_plays`), PowerShell + POSIX runners and a CI workflow
-(`.github/workflows/parity-tests.yml`, not yet run on Actions) exist. The v1
-whitelist sees zones, phase and turn only -- **not the live, score or
-choices**, which is where games are decided. Growing it is item 3 of the
-ordered work list in `docs/ENGINE_STRATEGY.md` §8.3; §9 below lists the steps.
+Status (updated 2026-12-23, later same day): contract, differ, both engine dump
+modes, a 3-script corpus (`tools/parity/scripts/01_ceremony_pass`,
+`02_two_plays`, `03_live_turn`), PowerShell + POSIX runners and a CI workflow
+(`.github/workflows/parity-tests.yml`, still not yet run on Actions) exist.
+Whitelist v2 is implemented in BOTH dump modes: per-seat score, per-live
+results (passed / score / required / filled), success-live count, the live
+heart pool and stage hearts/blades after modifiers. `answer <index...>`,
+`skip`, `set_live`, `confirm_live` and `skip_live` now exist on BOTH sides.
+`03_live_turn` runs a whole live turn and currently differs in ONE field --
+waitroom ORDER after the live (open, see section 10); it is not gated until
+that is closed. Growing the corpus is item 3 of the ordered work list in
+`docs/ENGINE_STRATEGY.md` §8.3; §9 below lists the steps.
 
 Goal: replace the per-bug probes (`patch_tp_fix*.py`, one-off censuses) with a
 standing differential oracle -- the same seed, decks and action script through
@@ -45,7 +50,7 @@ JSON Lines, one object per record:
 - `action`: the canonical action text that was applied.
 - `state`: the normalized object below.
 
-### State fields (whitelist, v1 -- what both dump modes emit today)
+### State fields (whitelist, v2 -- what both dump modes emit today)
 
 ```
 turn                       int
@@ -58,17 +63,33 @@ active                     int seat the engine considers active for the
 first, second              int seat
 winner                     int (-1 ongoing, -2 draw, else the winning seat)
 
-p.<seat>.stage             [{"card": card_no|null, "under": [card_no, ...]}]
-                           (3 slots)
+p.<seat>.stage             [{"card": card_no|null, "under": [card_no, ...],
+                            "blade": int, "hearts": [8 ints]}]
+                           (3 slots; heart order is heart00..heart06 then
+                           the wildcard bucket, see the caveat below)
 p.<seat>.hand, deck, discard, energy, energy_deck, live, success
                            [card_no, ...]  ORDER PRESERVED (deck order matters)
+
+p.<seat>.score             int: the seat's LAST performance snapshot
+                           total_score (0 before the first performance)
+p.<seat>.success_count     int: cards in the success live zone
+p.<seat>.live_hearts       [8 ints]: the seat's last snapshot total hearts
+p.<seat>.lives             [{"card": card_no, "passed": bool, "score": int,
+                            "required": [8 ints], "filled": [8 ints]}]
+                           per-live results from the seat's last snapshot
 
 queue.pending              bool (a choice is open)
 ```
 
-Later versions add the modifier maps, hearts, scores, queue details and
-snapshots; the v1 set was chosen so both engines can emit it from their public
-state without a new serializer on either side.
+The v2 fields were chosen because they are the ones that decide a game (item 3
+of ENGINE_STRATEGY §8.3). Both engines emit them from existing public state:
+Rust's `performance_snapshots` / `mods`, C's snapshot ring / `mods`.
+
+Heart-bucket caveat: the 8-bucket space is `heart00..heart06` then index 7.
+Rust's index 7 is `HeartColor::All`; the C's bucket 7 is `RB_HEART_ALL`, which
+its string table also maps `b_all` onto. A card carrying a `b_all` heart
+modifier can therefore appear in different buckets on the two sides; that is a
+real representation difference to fix in C, not a harness detail.
 
 Deliberately **not** dumped: pointers, `cap_*`, allocator sizes, `rule_log`,
 trace rings, timings, file paths, locale-specific description variants.
@@ -95,15 +116,29 @@ A script is one action per line, `#` comments:
 # start state comes from --deck1 / --deck2 (deck order is the deal order)
 rps <p1> <p2>                         # rock|paper|scissors, forced ceremony
 attacker first|second                 # who opens
-mulligan skip                         # confirm with no selection
+mulligan skip                         # the REAL SkipMulligan action
 play <hand_card_no> <stage_area>       # 0..2
+set_live <hand_card_no>               # live-set window: select that live
+confirm_live                          # confirm the current live set
+skip_live                             # skip the current live set
+answer <i> [<j> ...]                  # answer the open choice
+skip                                  # decline the open choice
 pass                                  # no more actions this phase
 end_turn
 ```
 
-`answer <index>` (answer an open choice by option index) exists in the C dump
-but has no Rust mapping yet; `activate` is not implemented on either side.
-Scripts used for cross-engine runs stay inside the common set above.
+`answer` maps to each engine's own resume API: for a SelectCard prompt the
+tokens are indices (`resume_with_choice_indices` in C,
+`TurnEngine::resume_with_choice(indices)` in Rust); for every other prompt the
+first token is the option index (`rb_resume_with_choice` /
+`resume_with_choice(option)`). `activate` is not implemented on either side.
+
+`mulligan skip` is deliberately the `SkipMulligan` action and NOT
+"confirm with an empty selection": BOTH engines' confirmation shuffles the
+deck even when it replaces zero cards (Rust `phases.rs:1412`, C
+`game_setup.c:660`), and the two engines do not share an RNG, so a confirm
+would diverge on deck order at the next record. The action generator offers
+only Confirm, so both dump tools construct the Skip action directly.
 
 Both engines must accept exactly the same script: an action accepted by one
 and rejected by the other is reported as an `error` record divergence, which
@@ -204,21 +239,64 @@ driver can rewrite them between the two runs). The post-setup states are then
 comparable even though the shuffle algorithms differ, and the seed only has to
 be recorded, not shared.
 
-## 9. Next steps, in order (2026-12-23)
+## 9. Next steps, in order (2026-12-23, updated)
 
 1. One green run of `parity-tests.yml` on Actions; then make it a required
-   check.
+   check. OPEN -- the workflow also triggers only on `main` while the repo's
+   branch is `master`; that is fixed in the same change.
 2. Whitelist v2 in **both** dump modes, emitted with defaults so an omission
    is a diff: per-seat score, per-live result (success/fail, required vs
    provided hearts), success-live count, stage hearts/blades after modifiers.
-   `winner` is already in v1.
-3. Rust mapping for `answer <index>` (C has it), with the option order defined
-   by the choice's canonical list so both engines index the same option.
+   `winner` is already in v1. DONE 2026-12-23.
+3. Rust mapping for `answer <index>`. DONE -- and the premise was wrong: the
+   C dump did NOT have `answer` either (tools/parity_dump.c supported only
+   rps/attacker/mulligan/play/pass/end_turn), so it was implemented in both.
 4. Corpus, one mechanic per script: a full turn through performance and live;
    then one script per choice family (select card, stage position, payment,
-   optional cost); then one auto-ability trigger chain.
+   optional cost); then one auto-ability trigger chain. PARTIAL --
+   `03_live_turn` runs a whole live turn; the choice-family scripts are next.
 5. Every divergence becomes a test on the wrong side (Rust is the oracle) and
-   its script stays in the corpus.
+   its script stays in the corpus. IN PROGRESS -- see section 10.
+
+## 10. Divergences the oracle has found (2026-12-23)
+
+Fixed (C side, Rust is the oracle):
+
+1. **Live-set window handover stored the wrong field.** C
+   `rb_handle_live_card_confirmation` / `_skip` set `g->active` but left
+   `g->phase` in the first window; Rust stores
+   `Phase::LiveCardSetSecondAttacker` (`phases.rs:1563`). The next
+   `rb_advance_phase` therefore ran the FIRST window's branch again
+   (`engine_c_wip/src/turn/phase.c:436-448`).
+2. **Double live-zone refill.** That repeated branch refilled the second
+   attacker's live zone a second time (the confirmation already draws the
+   replacements, `phases.rs:1549-1558`). Measured by the dump: p2 hand 8 vs 7,
+   deck 31 vs 32. The refill now runs only on the first handover, where the
+   next attacker has placed nothing yet.
+3. **Allocator skipped the total-bucket borrow when `need[0] == 0`.** Rust
+   runs its surplus-composition phase for any total deficit
+   (`scoring.rs:481-502`); C gated it on `need[0] > 0`. Measured on
+   PL!-sd1-019-SD: Rust `filled [0,1,0,2,0,0,0,0]`, C `[0,1,0,1,0,0,0,0]`.
+
+Open (recorded, NOT gated):
+
+4. **Waitroom order after a live.** At `03_live_turn` seq 11 the two engines
+   hold the same two cards in `p[0].discard` in opposite order (Rust
+   `[live, member]`, C `[member, live]`). C drains yell-revealed cards to the
+   waitroom in `rb_perform_live` (`live.c:938-942`) before the failed live
+   moves there; Rust's order is the reverse. Order matters because recovery
+   effects pick by index. `03_live_turn` stays out of the CI gate until this
+   is settled.
+
+Also measured while growing the corpus (not harness divergences):
+
+- `parity_card_score` and `match_soak` are RED on this checkout at HEAD
+  (`git checkout` baseline, no oracle changes): card_score fails two cost
+  comparison assertions, match_soak fails its fixed-seed stage_wait regression
+  case. The bundle's "234 PASSED, 0 RED" does not describe this tree today.
+- `parity_card_score` is not reproducible standalone: the same binary that
+  failed under `make t` passed 50/51 later runs. That is the same flake class
+  TESTING.md already records for `parity_search_reorder`.
 
 Until 2-4 exist, C changes in the choice/queue code (the remaining
 `RbChoice`/`RbQueueEntry` RAM redesigns, `look.c` ownership) are guarded only

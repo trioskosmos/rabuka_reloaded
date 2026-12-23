@@ -1,0 +1,17 @@
+# One full turn through the live: play a member, leave Main, set and confirm a
+# live for BOTH attackers, then let performance / yell / victory settle.
+rps rock scissors
+attacker first
+mulligan skip
+mulligan skip
+play PL!-sd1-010-SD 1
+pass
+pass
+set_live PL!-sd1-019-SD
+confirm_live
+set_live PL!-sd1-019-SD
+confirm_live
+pass
+pass
+pass
+pass

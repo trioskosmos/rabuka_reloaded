@@ -434,13 +434,20 @@ if(g->phase==RB_PHASE_ACTIVE){
        Rust's Phase holds; from this point the window is identified by the
        phase value, not by which seat happens to be active. */
     if(g->phase==RB_PHASE_LIVE_SET || g->phase==RB_PHASE_LIVE_SET_SECOND){
-        RbPlayer *P = &g->p[g->active];
-        int placed = P->live.n;
-        int hand_before_refill = P->hand.n;
-        for (int i = 0; i < placed; i++) rb_draw(g, g->active);
-        fprintf(stderr, "[LIVE_ZONE_REFILL] pl=%d placed=%d hand_before=%d hand_after=%d\n",
-                g->active, placed, hand_before_refill, P->hand.n);
 if (g->phase == RB_PHASE_LIVE_SET) {
+            /* The replacement draw for cards placed in this window is done by
+               handle_live_card_confirmation (phases.rs:1549-1558); phases.rs:
+               603-605 only stores the next Phase. Refilling here as well made
+               the SECOND attacker's live zone draw TWICE (measured by the
+               Rust/C parity dump: p2 hand 8 vs 7, deck 31 vs 32). Kept on the
+               first handover only, where the next attacker has placed nothing
+               yet so it cannot double-draw. */
+            RbPlayer *P = &g->p[g->active];
+            int placed = P->live.n;
+            int hand_before_refill = P->hand.n;
+            for (int i = 0; i < placed; i++) rb_draw(g, g->active);
+            fprintf(stderr, "[LIVE_ZONE_REFILL] pl=%d placed=%d hand_before=%d hand_after=%d\n",
+                    g->active, placed, hand_before_refill, P->hand.n);
             g->active = g->second_attacker;
             /* phases.rs:225 — the window is done; the SECOND window is its
                own Phase and is now STORED, not implied by `active`. */
@@ -1628,7 +1635,12 @@ int rb_handle_live_card_selection(GameState *g, int card_id, const int *indices,
    draw replacement cards, then advance phase (or switch active player). */
 int rb_handle_live_card_confirmation(GameState *g, const int *indices, int n_indices) {
     if (!g) return 0;
-    int is_second = (g->active != g->first_attacker);
+    /* The window is the PHASE, not the active seat (phases.rs:1507 reads
+       current_phase; phase.c:431-435 states the same convention for the live).
+       Reading the seat made the first confirm skip the phase handover, so the
+       next rb_advance_phase ran the FIRST window's branch again: p2's live zone
+       was refilled twice and LiveStart fired one action late. */
+    int is_second = (g->phase == RB_PHASE_LIVE_SET_SECOND);
     int live_indices[RB_MAX_HAND];
     int n_live = 0;
     if (indices && n_indices > 0) {
@@ -1678,7 +1690,10 @@ RbPlayer *P = &g->p[g->active];
     if (is_second) {
         rb_advance_phase(g);
     } else {
+        /* Store the window as Rust does (phases.rs:1563 sets current_phase),
+           keeping active in sync because C still reads g->active elsewhere. */
         g->active = g->second_attacker;
+        g->phase = RB_PHASE_LIVE_SET_SECOND;
     }
     return 1;
 }
@@ -1688,8 +1703,10 @@ RbPlayer *P = &g->p[g->active];
 int rb_handle_live_card_skip(GameState *g) {
     if (!g) return 0;
     g->n_selected_cards = 0;
-    if (g->active == g->first_attacker) {
+    /* Same phase-keyed handover as the confirmation above (phases.rs:1571). */
+    if (g->phase == RB_PHASE_LIVE_SET) {
         g->active = g->second_attacker;
+        g->phase = RB_PHASE_LIVE_SET_SECOND;
     } else {
         rb_advance_phase(g);
     }

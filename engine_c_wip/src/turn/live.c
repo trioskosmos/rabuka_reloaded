@@ -331,7 +331,14 @@ static void rb_greedy_allocate(int *pool /*[8]*/, const int *needs /*[n][8]*/, i
         int total_filled=0; for(int c=0;c<8;c++) total_filled+=filledc[c];
         int total_required=0; for(int c=0;c<8;c++) total_required+=need[c];
         int h00_deficit = total_required - total_filled; if(h00_deficit<0) h00_deficit=0;
-        if(h00_deficit>0 && need[0]>0){
+        /* Rust runs Phase 3a (surplus colours -> the TOTAL bucket) whenever a
+           total deficit exists -- try_surplus_compositions is called with
+           h00_from_surplus regardless of need[0] (scoring.rs:481-502). Gating
+           it on need[0] > 0 left any live with a non-heart00 requirement and a
+           shortfall under-filled: measured by the Rust/C parity dump on
+           PL!-sd1-019-SD (need [0,1,0,1,0,0,1,0], pool [0,1,0,2,0,0,0,0]):
+           Rust records filled [0,1,0,2,...], the C only [0,1,0,1,...]. */
+        if(h00_deficit>0){
             int surplus_colors[6]; int ns=0;
             for(int c=1;c<7;c++) if(pool[c]>0) surplus_colors[ns++]=c;
             /* demand-aware: sort by (pool[c]-future[i][c]) descending */
