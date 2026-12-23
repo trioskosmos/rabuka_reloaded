@@ -25,8 +25,13 @@ byte-for-byte what the parity corpus is certified against.
 > `-DRB_FREED_EFFECT_RING=N` (0 compiles the UAF ledger out),
 > `-DRB_MODS_TRACE_CAP=N` (host 32, measured peak 14),
 > `-DRB_MODS_TRACE_TEXT=N` (0 drops the label text: entry 136 -> 8 B),
-> `-DRB_SNAPSHOT_CAP_MAX=N`, and the not-yet-used
-> `-DRB_PROBE_DROPPED_CAP` / `-DRB_PROBE_KEYS_CAP` (245 760 B host at default).
+> `-DRB_SNAPSHOT_CAP_MAX=N`, and
+> `-DRB_PROBE_DROPPED_CAP` / `-DRB_PROBE_KEYS_CAP` -- the decode-audit probe
+> tables. A capacity of 0 is now a supported value (the arrays and their
+> writers compile out) and the `tight` profile uses it: measured 2026-12-24,
+> `vm.o` `.bss` **270 432 -> 16 448 B** (-253 984 B). `profile_smoke.sh`
+> covers it (`harness_self`, `parity_char2`, `parity_small_clusters` all
+> PASSED in the tight profile).
 > `tools/profile_smoke.sh` builds a temp-tree profile and runs
 > `harness_self` + `parity_char2` + `parity_small_clusters`.
 > The numbers in §2 below are the original 2026-12-22 baseline, kept for the

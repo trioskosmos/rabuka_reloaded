@@ -685,14 +685,22 @@ static int effect_decode_position_object(AbilityEffect *e, Rdr *r, uint8_t tag)
 #define RB_PROBE_KEYS_CAP 1024
 #endif
 uint32_t g_probe_seen = 0, g_probe_retained = 0, g_probe_effects = 0;
+/* A capacity of 0 is a real profile value (low-RAM consoles keep no audit
+   scratch at all), so the arrays must not be declared with a zero extent.
+   The writers and readers below are all compiled to their empty answers. */
+#if RB_PROBE_DROPPED_CAP > 0
 static char g_probe_dropped[RB_PROBE_DROPPED_CAP][48];
 static uint8_t g_probe_dropped_tag[RB_PROBE_DROPPED_CAP];
+#endif
 static uint32_t g_probe_ndropped = 0;
+#if RB_PROBE_KEYS_CAP > 0
 static char g_probe_keys[RB_PROBE_KEYS_CAP][48];
 static uint32_t g_probe_keycount[RB_PROBE_KEYS_CAP];
+#endif
 static uint32_t g_probe_nkeys = 0;
 static void probe_seen(const char *k) {
     g_probe_seen++;
+#if RB_PROBE_KEYS_CAP > 0
     if (k) for (uint32_t i = 0; i < g_probe_nkeys; i++)
         if (!strcmp(g_probe_keys[i], k)) { g_probe_keycount[i]++; return; }
     if (g_probe_nkeys < RB_PROBE_KEYS_CAP) {
@@ -700,23 +708,40 @@ static void probe_seen(const char *k) {
         g_probe_keycount[g_probe_nkeys] = 1;
         g_probe_nkeys++;
     }
+#else
+    (void)k;
+#endif
 }
 uint32_t rb_probe_nkeys(void) { return g_probe_nkeys; }
+#if RB_PROBE_KEYS_CAP > 0
 const char *rb_probe_key(uint32_t i) { return i < g_probe_nkeys ? g_probe_keys[i] : NULL; }
 uint32_t rb_probe_keycount(uint32_t i) { return i < g_probe_nkeys ? g_probe_keycount[i] : 0; }
+#else
+const char *rb_probe_key(uint32_t i) { (void)i; return NULL; }
+uint32_t rb_probe_keycount(uint32_t i) { (void)i; return 0; }
+#endif
 static void probe_keep(void) { g_probe_retained++; }
 static void probe_drop(const char *k, uint8_t t) {
+#if RB_PROBE_DROPPED_CAP > 0
     if (g_probe_ndropped < RB_PROBE_DROPPED_CAP) {
         snprintf(g_probe_dropped[g_probe_ndropped], 48, "%s", k ? k : "<null>");
         g_probe_dropped_tag[g_probe_ndropped] = t;
         g_probe_ndropped++;
     }
+#else
+    (void)k; (void)t;
+#endif
 }
 void rb_probe_reset(void) { g_probe_seen = g_probe_retained = g_probe_effects =
     g_probe_ndropped = 0; g_probe_nkeys = 0; }
 uint32_t rb_probe_ndropped_keys(void) { return g_probe_ndropped; }
+#if RB_PROBE_DROPPED_CAP > 0
 const char *rb_probe_dropped_key(uint32_t i) { return i < g_probe_ndropped ? g_probe_dropped[i] : NULL; }
 uint8_t rb_probe_dropped_tag(uint32_t i) { return i < g_probe_ndropped ? g_probe_dropped_tag[i] : 0; }
+#else
+const char *rb_probe_dropped_key(uint32_t i) { (void)i; return NULL; }
+uint8_t rb_probe_dropped_tag(uint32_t i) { (void)i; return 0; }
+#endif
 /* ---- END TEMPORARY PROBE ---- */
 
 /* Name of a decoded Condition variant (RB_COND_*). Used to label the
