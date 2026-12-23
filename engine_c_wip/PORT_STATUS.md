@@ -1295,6 +1295,20 @@ it fails (Rust keeps LiveCardResult.score, `passed` is the verdict).
 03_live_turn is 12 records identical and gated in CI. The live_allocator
 batch-deferral pin was corrected to the Rust order with the oracle cited.
 
+## 2026-12-23: 08_auto_chain -- two more oracle finds, both fixed
+
+- A pending choice answered by an action carrying NEITHER card id NOR indices
+  (a Pass) was mapped by C to option 0, silently answering and dropping the
+  auto ability. Rust forwards the empty answer, which a non-skippable prompt
+  rejects (actions/mod.rs:209-213, :855-905). game_setup.c now calls
+  rb_resume_with_choice(g, -1) for that case.
+- The empty-live-zone early return in rb_perform_live pushed a ZEROED
+  snapshot, while Rust's caller still runs build_snapshot for that performer
+  (phases.rs:621-632) and the snapshot carries the stage heart pool. The C now
+  stores the same pool formula as the main path ([SNAP_STORE] probe added
+  under RB_LIVE_TRACE).
+Verified: 08_auto_chain is 11 records identical and gated with the rest.
+
 ## 2026-12-23: optional hand-cost paid by the wrong seat (fixed)
 
 `06_optional_cost` (PL!SP-bp1-005-R debut, optional hand discard -> look):

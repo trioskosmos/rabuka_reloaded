@@ -733,6 +733,10 @@ int rb_perform_live(GameState *g, int pl){
     int yell_cards[RB_MAX_ZONE]; int n_yell=0;
     int blade_hearts[8]={0}; int note_icons=0;
     if (g->performance_resume_pending) {
+        if (getenv("RB_LIVE_TRACE"))
+            fprintf(stderr, "[PERF_RESUME] pl=%d saved_player=%d pending=%d entries=%d\n",
+                    pl, g->performance_resume_player, rb_has_pending_choice(g),
+                    g->queue.n_entries);
         if (g->performance_resume_player != pl) return 0;
         n_yell = g->performance_resume_n_yell_cards;
         if (n_yell > RB_MAX_ZONE) n_yell = RB_MAX_ZONE;
@@ -767,6 +771,19 @@ int rb_perform_live(GameState *g, int pl){
                 s->turn = g->turn;
                 s->success = 0;
                 s->total_score = 0;
+                /* total_hearts is NOT 0: Rust's caller still runs
+                   build_snapshot for this performer (phases.rs:621-632), and
+                   the snapshot carries the stage heart pool (measured:
+                   live_hearts [0,1,0,...] with one heart01 member and no live
+                   card). The C pushed a zeroed snapshot here, which the parity
+                   dump read as 0 vs Rust's 1. Same pool formula as the main
+                   path below (stage + P->hearts; no yell happened). */
+                int stage_hearts[8] = {0};
+                rb_stage_hearts_pipeline(g, pl, stage_hearts);
+                for (int i = 0; i < 8; i++) {
+                    int c = stage_hearts[i] + (i < RB_MAX_HEARTS ? P->hearts[i] : 0);
+                    s->total_hearts[i] = (uint8_t)rb_saturate_u8(c);
+                }
             }
             return 0;
         }
@@ -857,6 +874,8 @@ int rb_perform_live(GameState *g, int pl){
         g->yell_occurred = 0;
     }
 
+    if (getenv("RB_LIVE_TRACE"))
+        fprintf(stderr, "[PERF_CONTINUE] pl=%d (post-yell allocation path)\n", pl);
     int stage_hearts[8]={0};
     rb_stage_hearts_pipeline(g, pl, stage_hearts);
 

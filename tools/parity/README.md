@@ -21,9 +21,9 @@ powershell -File tools/parity/run_parity.ps1 -Script 02_two_plays
 
 Gated in CI (must diff identical): `01_ceremony_pass`, `02_two_plays`,
 `03_live_turn` (`live_mirror`), `04_select_card`, `05_stage_position`,
-`06_optional_cost` (these three on `choice_mirror`) and `07_payment`
-(`payment_mirror`). See `docs/PARITY_HARNESS_DESIGN.md` section 10 for the
-divergences each one closed.
+`06_optional_cost` (these three on `choice_mirror`), `07_payment`
+(`payment_mirror`) and `08_auto_chain` (`auto_mirror`). See
+`docs/PARITY_HARNESS_DESIGN.md` section 10 for the divergences each one closed.
 
 Exit code 0 means both dumps are identical (`parity_harness: N records
 identical`); 1 prints the first diverging field; 2 means a malformed dump.

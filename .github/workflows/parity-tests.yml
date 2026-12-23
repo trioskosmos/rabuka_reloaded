@@ -67,3 +67,4 @@ jobs:
           bash tools/parity/run_parity.sh 05_stage_position choice_mirror choice_mirror
           bash tools/parity/run_parity.sh 06_optional_cost choice_mirror choice_mirror
           bash tools/parity/run_parity.sh 07_payment payment_mirror payment_mirror
+          bash tools/parity/run_parity.sh 08_auto_chain auto_mirror auto_mirror

@@ -254,10 +254,10 @@ be recorded, not shared.
 4. Corpus, one mechanic per script: a full turn through performance and live;
    then one script per choice family (select card, stage position, payment,
    optional cost); then one auto-ability trigger chain. PARTIAL --
-   `03_live_turn` (a whole live turn) and `04_select_card`,
+   `03_live_turn` (a whole live turn), `04_select_card`,
    `05_stage_position`, `06_optional_cost`, `07_payment` (the four choice
-   families) are identical on both engines and gated. The auto-ability
-   trigger chain is still to write.
+   families) and `08_auto_chain` (a live-start auto answered with `answer`)
+   are identical on both engines and gated.
 5. Every divergence becomes a test on the wrong side (Rust is the oracle) and
    its script stays in the corpus. IN PROGRESS -- see section 10.
 
@@ -325,16 +325,14 @@ Fixed (C side, Rust is the oracle):
      substituted option 0 and thereby answered and dropped the prompt. FIXED
      in `game_setup.c`: an action with no card id and no indices is now the
      empty answer (`rb_resume_with_choice(g, -1)`), matching Rust.
-   - `p[0].live_hearts[1]` is Rust 1 / C 0 after the answer. Root cause traced:
-     C pushes NO performance snapshot at all when the live-start
-     auto-ability choice is pending -- `rb_perform_live` returns at its
-     resume-save path before the snapshot store (`live.c:877-894`), and the
-     `[SNAP_STORE]` probe (RB_LIVE_TRACE) never fires for the case. Rust pushes
-     the snapshot at `phases.rs:630-641` BEFORE sweeping autos (`:643-648`), so
-     a paused performance still has one. The dump's default (0) versus Rust's
-     real snapshot (1) is the visible symptom. OPEN.
-   `08_auto_chain` stays out of the gate until the snapshot ordering is
-   settled.
+   - `p[0].live_hearts[1]` was Rust 1 / C 0 after the answer. Root cause traced
+     with the RB_LIVE_TRACE probes: the performance had NO live card, so
+     `rb_perform_live` took the empty-live-zone early return, which pushed a
+     ZEROED snapshot. Rust's caller still runs `build_snapshot` for that
+     performer (`phases.rs:621-632`), so its snapshot carries the stage heart
+     pool. FIXED in `live.c`: the empty-live snapshot now stores the same pool
+     formula as the main path (stage + granted hearts; no yell happened).
+     `08_auto_chain` is now identical (11 records) and gated.
 
 Open divergences: none currently recorded by a gated script. Known
 non-faithful areas that still have no script: the `b_all` vs `all` heart

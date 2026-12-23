@@ -537,11 +537,10 @@ Each item: what, why it is at this position, done-when.
    - Choice families: `04_select_card`, `05_stage_position`,
      `06_optional_cost` and `07_payment` are identical on both engines and
      GATED in CI (alongside 01/02). `08_auto_chain` (a live-start auto chain
-     answered with `answer`) exists but is NOT gated: it found two divergences
-     -- `pass` while a choice is pending (FIXED: C now forwards the empty
-     answer Rust rejects) and a missing C performance snapshot when the
-     performance pauses on an auto choice (OPEN; Rust pushes the snapshot
-     before the auto sweep). `06_optional_cost` found a real C bug --
+     answered with `answer`) is now gated too: it found `pass` while a choice
+     is pending (FIXED: C now forwards the empty answer Rust rejects) and a
+     zeroed snapshot for an empty live zone (FIXED: the snapshot carries the
+     stage pool like Rust's build_snapshot). `06_optional_cost` found a real C bug --
      the hand-cost answer read the stale `queue.actor`, so the OPPONENT paid
      the optional cost and ran the gated look -- now fixed in `choice.c` by
      applying the documented `rb_resolve_master_id` fallback (prompt entry,
