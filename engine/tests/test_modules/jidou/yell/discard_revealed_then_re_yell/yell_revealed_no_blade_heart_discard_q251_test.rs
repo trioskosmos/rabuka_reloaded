@@ -24,6 +24,9 @@ fn trigger_mitsuki_auto(game: &mut TestGame) {
 
 fn setup_with_revealed(game: &mut TestGame, revealed: &[i16], mitsuki_id: i16) {
     for &cid in revealed {
+        // A reveal does not move the card: keep it in the yell resolution
+        // zone so the engine's candidate filter can offer it.
+        game.state.resolution_zone.cards.push(cid);
         game.state.push_revealed_card(
             cid,
             None,

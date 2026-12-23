@@ -248,8 +248,8 @@ power), borrowing GBA tile-layout ideas where DS power runs out.
   bottom board under top-console header/body text — previously both
   hooks were text-only defaults and Select/Start were dead in grids.
 - **Japanese text**: DS defaults to Japanese (like 3DS). Both screens
-  render it via the baked 8x8 JP glyph subset (998 glyphs,
-  `tools/bake_ds_jp_font.py` → `jp_font_gen.rs`, tile 128): bottom
+  render it via the baked 8x8 JP glyph subset (872 glyphs over 858
+  tiles, `tools/bake_ds_jp_font.py` → `jp_font_gen.rs`, tile 128): bottom
   board layer in VRAM_C, and the TOP console through a custom
   tilemap writer (`display.rs`) over the BlocksDS text console BG
   with the same glyphs uploaded into its char slot (palette banks

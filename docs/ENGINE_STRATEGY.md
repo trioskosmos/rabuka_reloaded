@@ -1,6 +1,8 @@
 # Engine strategy: Rust vs C, and the big-picture plan
 
-Written 2026-12-23. Status: **proposal** — nothing here has been actioned.
+Written 2026-12-23. Status: **partly actioned** — §7 records what was done the
+same day; **§8 is the current, ordered work list** (the one place that says
+what to do next and why). §1–§6 are the reasoning behind it.
 Numbers are point-in-time measurements from the working tree on that date;
 re-measure before relying on them.
 
@@ -20,7 +22,7 @@ two must duplicate.
 1. **It is the oracle.** The C tooling is mostly parity machinery against Rust
    (`corpus_diff.py`, `corpus_drift_check.py`, `ab_diff.sh`, census/audit
    probes, `gen_from_rs.py`). Without a reference, C drift is undetectable.
-2. **The test suite is Rust.** ~6,095 behavioural tests, the soft-guard
+2. **The test suite is Rust.** ~6,500 behavioural tests (6,529 at `2f0c49ad`), the soft-guard
    ratchet, the coverage inventory. C has ~550 test files. Parity on today's
    corpus is not a regression net for tomorrow's changes.
 3. **The tooling is Rust.** 22 binaries: `sim_bench`, `bot_arena`, PPO/value
@@ -93,6 +95,8 @@ one fewer thing an agent can get wrong.
 
 **Sequencing:** 5.5 + 5.6 (cheap, reduce noise) → 5.3 (iteration speed) → 5.2
 (oracle) → 5.1 (long-term direction). 5.4 is a decision, make it now.
+*Revised in §8.3* after 5.2 v1 and 5.5 landed: 5.6 → 5.2 grown into live and
+choices → whole-image RAM measurement + 5.4 → 5.1 → 5.7/5.3.
 
 ## 6. Why the ability data is not already the source of truth
 
@@ -402,7 +406,8 @@ What changed since §4 was written:
   (`rb_prohibition_add`/`rb_prohibition_effect_add`) and both tables are
   `[16][64]`: `GameState` 63 352 -> 57 208 B. See
   `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md` addendum 4.
-- **Still open from §5, split by engine:**
+- **Still open from §5, split by engine** (snapshot of mid-day; superseded by
+  §8 — the snapshot redesign and the bag measurement below are DONE):
   - **Rust:** 5.1 (schema/IR as the source of truth), 5.2 (**v1 running**:
     contract `docs/PARITY_HARNESS_DESIGN.md`, differ
     `tools/parity_harness.py`, dump modes `engine/src/bin/parity_dump.rs` and
@@ -414,3 +419,231 @@ What changed since §4 was written:
     zone-entry capacity measured against `RB_MAX_ZONE`, compact-state profile
     coverage. The host C gate is 234/234 green after the RAM changes.
   - **Process:** 5.6 (one worktree per agent) is still not enforced.
+
+---
+
+## 8. Judgement and consolidated work order (2026-12-23, HEAD `2f0c49ad`)
+
+This section replaces the scattered "remaining" lists in §5, §7,
+`engine_c_wip/LOWRAM_PROFILE.md` and the RAM audit's ROI lists. Those documents
+keep the evidence; **this is the order**.
+
+### 8.1 Where things stand
+
+| Area | State at `2f0c49ad` | Source |
+|---|---|---|
+| Rust rules engine | `cargo test --tests -j 1`: 11 binaries, 6 529 passed, 0 failed. `FINDINGS.md` OPEN table holds only two hygiene rows (CLI-EXIT1, CLIPPY) | handover run, `docs/FINDINGS.md` |
+| C port | `bash tools/run_all_parallel.sh --all 6`: 234 PASSED, 0 RED, soak included | handover run |
+| Rust↔C oracle | v1 works, but the corpus is **2 scripts** (`01_ceremony_pass`, `02_two_plays`): ceremony + member plays, no choices, no live, no score. Whitelist has zones/phase/turn only. CI workflow `parity-tests.yml` exists, **never run** | `tools/parity/`, `PARITY_HARNESS_DESIGN.md` |
+| C `GameState` | **48 696 B** host (−95.6% from 1 111 192) | pin `engine_c_wip/tests/test_harness_self.c` |
+| C engine static RAM | **487 600 B `.bss`** in the host engine image — 10× `GameState`; half of it debug probe tables (§8.2 b) | measured this session, `RAM_AUDIT_2026-12-23.md` addendum 5 |
+| C runtime heap | **unmeasured** (decoded abilities, `g_ident` lazy blocks, snapshot vector, rule log) | — |
+| Working tree | **not clean**: branch `feat/3ds-ui-motion`, ~406 tracked files modified (≈29k+/19k− lines: bots, solver, web server, 3DS UI, parser, `cards.json`, C profile smoke) plus ~500 untracked. The gate numbers above are for HEAD, not for what is on disk | `git status`, `git diff --stat HEAD` |
+
+### 8.2 Judgement — this is a card game
+
+What the product needs, in order: **(1)** every card does what it prints,
+**(2)** both engines agree on who wins, **(3)** it runs on the devices people
+play on, **(4)** a bot worth playing against. RAM for exotic consoles is in
+service of (3); it is not a goal on its own.
+
+a. **Rules correctness is in good shape; the link between the engines is
+   the weak point.** Rust is green and its defect ledger is empty of gameplay
+   rows. But the differential oracle only sees the ceremony and two member
+   plays. A card game is decided at the live: hearts, blades, yell, score,
+   success-live count, winner — none of that is diffed. Every remaining C
+   RAM redesign (`RbChoice`/`RbQueueEntry` layout, typed prohibitions) lives in
+   the choice/queue code, which is exactly the code with the worst bug history
+   (`PORT_STATUS.md`: continuation loss, `resume_eff` aliasing). Those changes
+   must not run ahead of an oracle that can see them.
+
+b. **`GameState` is no longer where the RAM is.** Measured on the gate's
+   engine image (`/tmp/rb_test_cache/rabuka.dll`, x86-64): `.bss` 487 600 B.
+   Largest objects:
+
+   | symbol | bytes | what | lever |
+   |---|---:|---|---|
+   | `g_probe_dropped` | 196 608 | decode-audit probe `[4096][48]` (`vm.c:688`) | already a knob (`RB_PROBE_DROPPED_CAP`); audit-only |
+   | `g_probe_keys` | 49 152 | decode-audit probe `[1024][48]` | same (`RB_PROBE_KEYS_CAP`) |
+   | `g_pair_index` | 39 360 | card→ability pair index, built + `qsort`ed at load (`card.c:217`) | generate pre-sorted → ROM |
+   | `g_ident` | 32 768 | `char*[4096]` (16 KB on 32-bit) + lazy heap blocks | heap side unmeasured |
+   | `rb_rules_states` | 27 712 | 4-slot per-`GameState` side table (`rules.c:121`) | a one-match device needs 1 slot |
+   | `s_score_current`, `g_flat_failed`, `g_card_alias_plus_one`, `g_decode_fallback_abilities` | 4 × 16 384 | `int`/`uint32` per card id | int16 / bitset where exact; fallback table mirrors Rust (F10) |
+   | `s_opp_cause_fired` | 12 288 | opponent-trigger dedupe ring | behaviour-bearing (F13) |
+
+   The probes alone (245 760 B) are 5× the whole `GameState`. The handover's
+   next GameState targets are worth ~2–3 KB each, in the riskiest code. The
+   static tables are worth ~300 KB, mostly behind profile `#ifndef`s that do
+   not touch host behaviour. **Stop GameState surgery until a named target's
+   link map says GameState is what does not fit.**
+
+c. **Targets.** A card game needs one `GameState`, no frame-rate-bound
+   simulation, and can stream its log. With the probes compiled out and the
+   cheap table fixes, the 1–2 MB class (CD-i, PS1, Jaguar) is plausibly
+   already reachable — but that is an inference until the whole image + heap
+   is measured on a 32-bit build. Genesis (64 KB) is not a diet: `GameState`
+   alone is 76% of the RAM before stack, tables or heap. It needs a different
+   representation (ROM-resident tables, ordinals instead of strings per §6,
+   no runtime decode bag) and should be a deliberate project, not the next
+   constant.
+
+d. **Process risk is real now, not theoretical.** The tree on disk is a
+   large, unlanded mix of bot/UI/web/parser work on a feature branch. Any gate
+   run here measures that mix, and any commit risks sweeping it in. §5.6 (one
+   worktree per session) is the first thing to fix.
+
+### 8.3 Ordered work list
+
+Each item: what, why it is at this position, done-when.
+
+1. **Land or isolate the uncommitted tree (§5.6).**
+   Why first: every number in §8.1 is for HEAD; nothing built from this
+   checkout is HEAD. Owner of the `feat/3ds-ui-motion` work decides: commit
+   in reviewed slices through both gates, or stash/move to its own worktree.
+   Done when `git status --short` lists only intentional untracked output and
+   new engine work happens in its own worktree.
+
+2. **First parity CI run, then make it required (§5.2).**
+   Why: cheapest proof that the oracle works off this machine; no code risk.
+   Done when `.github/workflows/parity-tests.yml` has one green Actions run
+   and is a required check. Fold in the known intermittent
+   (`parity_search_reorder` vacuity control under parallel load,
+   `engine_c_wip/TESTING.md`): nondeterminism in a card game is a wrong
+   winner, so reproduce and fix it here, not later.
+
+3. **Grow the oracle into the parts that decide games.**
+   Why before any further C redesign: (8.2 a). Steps, one at a time:
+   - whitelist v2 in both dump modes: per-seat score, live results,
+     success-live count, hearts/blades on stage, `winner` already present;
+   - Rust mapping for `answer <index>` (C already has it);
+   - scripts: one full turn through performance/live; then one per choice
+     family (select card, stage position, payment, optional cost); then one
+     auto-ability trigger chain;
+   - every divergence becomes a test on the side that is wrong (Rust is the
+     oracle).
+   Done when the corpus covers a complete game turn with a live and each
+   choice family, and CI gates on it.
+
+4. **Measure the whole device RAM, not just `GameState`.**
+   Why: it decides every RAM item below. Add a heap high-water to the
+   existing `[MEM_PEAK]` hook (`rb_mem_note_peaks`, `RB_MEM_STATS=1`), rank
+   `.bss`/`.data` with `nm -n` on the engine image (script used for §8.2 b),
+   and repeat on one 32-bit build. Record in `RAM_AUDIT_2026-12-23.md`.
+   Done when one table states `.data + .bss + heap peak + GameState + stack`
+   for host and one 32-bit target.
+
+5. **Target matrix (§5.4) — DECIDED 2026-12-23 (user).** Player-facing =
+   3DS + web + GBA (Rust; the GBA build boots and plays). The C port exists
+   for what Rust cannot reach, and its named stretch target is the **Sega
+   Genesis (64 KB RAM, m68k)**: any target with less RAM than the GBA has no
+   working Rust path, so it is C's job. Intermediate C targets (CD-i, PS1,
+   Jaguar) are checkpoints on the way, not goals. See §8.5 for the budget.
+
+6. **Cheap static RAM, console profile only.**
+   Why here: ~300 KB for low blast radius, after measurement says where.
+   Each change `#ifndef`-gated so the host build (and the parity corpus) is
+   byte-identical; each profile gets its own pin + `tools/profile_smoke.sh`.
+   - probes: `RB_PROBE_DROPPED_CAP` / `RB_PROBE_KEYS_CAP` = 0 in the profile
+     (compile the audit path out) — −245 KB;
+   - `g_pair_index`: emit pre-sorted from the generator as `const` → ROM —
+     −39 KB RAM on every build;
+   - per-card-id `int` tables to `int16_t` / bitset where the value range is
+     proven (`s_score_current`, `g_flat_failed`, `g_card_alias_plus_one`);
+   - `rb_rules_states` 4 → 1 slot in a single-match profile.
+   Done when the profile's image `.bss` is re-measured and recorded.
+
+7. **GameState redesigns — only if items 4–6 show GameState binds**, and only
+   after item 3. In this order (benefit ÷ risk):
+   - per-role bag split in `RbPlayer` (~2 KB, mechanical type change);
+   - typed prohibition encoding (2–3 KB) — do it as the first §5.1 slice in
+     *both* engines (closed enum instead of `strstr` text), not as a C-only
+     trick;
+   - `RbChoice` / `RbQueueEntry` field layout (queue depth 12 is measured
+     FULL; only the entry layout can shrink) — needs the choice-family
+     scripts from item 3;
+   - trace-text pool: **do not build**; the profile knobs
+     (`RB_MODS_TRACE_CAP`/`_TEXT`) already cover consoles, and a pool risks
+     silent mis-attribution (audit, "RbMods trace-ring audit").
+   Also here: the `look.c` `resume_eff` ownership cleanup (memory-safety
+   debt, 61 references; needs the alias probe and the item-3 scripts).
+
+8. **§5.1 typed IR, incrementally.** Start with the zone enum (§6.10), then
+   prohibitions (item 7), then one condition family at a time behind the
+   oracle. This is the long-term lever for *both* goals: it removes the
+   string bug class in Rust and the runtime key/value bag (heap + `strcmp`)
+   in C — which is the only route that makes the 64 KB class conceivable.
+
+9. **Tooling and structure.**
+   - §5.7 first (cheap): a capture wrapper for the `Start-Process` recipe, a
+     guard that refuses `cargo check`/`cargo build`, the wrong-card detector
+     as a CI check. These can be done any time an agent is idle.
+   - §5.3 workspace split last: it touches all 22 bins and the ML/bot code
+     that is currently uncommitted (item 1).
+
+### 8.4 Rules that stay (from the handover, unchanged)
+
+- Validation is `cargo test --tests -j 1` (page file is small) and the full C
+  sweep `bash tools/run_all_parallel.sh --all 6`; never `cargo check/build`.
+- Capacities change only from a measured peak with documented headroom; the
+  size pin and the docs change in the same commit as the layout.
+- Host defaults are frozen while the parity corpus is the oracle; console
+  savings go behind profile macros with their own pin.
+- Never weaken or `#[ignore]` a test to land a change; never truncate logs.
+
+### 8.5 Genesis stretch target (decided 2026-12-23)
+
+**Premise (user): a trading card game should not need much RAM.** That is
+true of the *game*; today's RAM is spent on *engine machinery*. Floor-up
+estimate of what a match actually has to remember (ESTIMATE, from the rules,
+not measured):
+
+| what | size |
+|---|---:|
+| card instances in a match: 2 × (60 main deck + 12 energy) = 144; zone + position per instance, ordered zones as index lists (`uint8_t` instance index) | ~300 B |
+| per-instance state (orientation, moved/activated this turn, under-member link) | ~150 B |
+| modifiers: only stage members (2 × 3) and lives carry them; small typed records | ~0.5 KB |
+| trigger queue (12 measured FULL) × ~16 B typed entries + one open choice | ~0.5 KB |
+| turn/phase/score/live bookkeeping, RNG | < 0.2 KB |
+| **irreducible match state** | **~1.5–2 KB** |
+
+Today `GameState` is 48 696 B and the engine's static `.bss` 487 600 B
+(addendum 5). The gap has three root causes, and each one is a design
+change, not a smaller constant:
+
+1. **Global card-id indexing.** Per-card tables are sized
+   `RB_MAX_CARD_IDS` = 4096 because ids are global (2 639 templates + a
+   monotonic copy pool that reached 3 425, RAM audit F9). A match only ever
+   holds 144 instances. **Match-local instance ids (`uint8_t`, ≤ 256)**
+   collapse every 4096-wide table — in `GameState` and in the statics
+   (`s_score_current`, `g_flat_failed`, `g_card_alias_plus_one`, `g_ident`,
+   the moved/activated bitsets) — to 144 entries. Single largest lever.
+2. **Strings in RAM.** Prohibition notes, trace labels, choice descriptions,
+   `g_ident` blocks and the C condition representation (a runtime key/value
+   bag of strings, §6.9) all hold text. On Genesis text lives in ROM and RAM
+   holds ordinals/offsets — this is §5.1's closed vocabulary, so for C the
+   typed IR stops being "long-term" and becomes the Genesis critical path.
+3. **Runtime decode.** Abilities are decoded from bytecode into heap
+   structures. On cartridge the card and ability tables must be read in place
+   from ROM (`RB_ROM_STRINGS` already does this for strings), so decoded
+   ability RAM goes to ~0 and the heap peak becomes the queue + choice only.
+
+**Budget (64 KB total), first cut:**
+
+| consumer | budget |
+|---|---:|
+| engine match state (`GameState` successor) | ≤ 8 KB |
+| engine statics + heap peak | ≤ 8 KB |
+| platform (SGDK/libc, VDP shadow, font, input, sound) — `genesis_lib.o` alone was 49 KB `.bss` on 2026-12-22 and needs its own diet | ≤ 32 KB |
+| stack | ≤ 8 KB |
+| headroom | ≥ 8 KB |
+
+**How it slots into §8.3:** item 3 (oracle covering lives and choices) still
+comes first — every Genesis change rewrites core data structures and needs
+the differential check. Item 4 measures the 32-bit image *and* the Genesis
+link map (m68k toolchain, as on 2026-12-22). Item 6's static-table work is
+done by the match-local-id redesign rather than by int16 patches where the
+two overlap. Item 7's GameState redesigns are re-scoped to "build the
+match-local, ordinal-only state", and item 8 (typed IR) becomes a
+prerequisite for C instead of an option. The host build keeps its current
+layout behind the profile until the new representation passes the full C
+gate and the parity corpus; then it becomes the only layout.

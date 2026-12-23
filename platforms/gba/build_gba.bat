@@ -6,7 +6,8 @@ REM   - Rust nightly (rustup), e.g. cargo +nightly
 REM   - agb crate (pulled by platforms\gba\Cargo.toml)
 REM   - agb-gbafix  (cargo install agb-gbafix)
 REM
-REM Builds to C:\rust_targets\thumbv4t-none-eabi\release\rabuka_gba
+REM Builds to %CARGO_TARGET_DIR%\thumbv4t-none-eabi\release\rabuka_gba
+REM (CARGO_TARGET_DIR defaults to this platform's target/ below).
 setlocal enabledelayedexpansion
 REM Fix link.exe shadowing: devkitPro msys2 provides a Unix 'link' (hardlink util)
 REM that shadows MSVC's link.exe on PATH, breaking cargo's host build scripts.
@@ -34,6 +35,7 @@ if errorlevel 1 (
 )
 
 cd /d "%~dp0"
+if not defined CARGO_TARGET_DIR set "CARGO_TARGET_DIR=%~dp0target"
 
 REM build-std provides target-specific core/alloc. Must be invoked with the
 REM explicit -Z flags; the config in .cargo\config.toml handles target + gba.ld.
@@ -58,7 +60,7 @@ REM agb-gbafix fails on OneDrive paths (file-mapping error 1224).
 REM Workaround: copy ELF to local temp, fix there, copy back.
 set "TMP_GBABUILD=%TEMP%\rabuka_gba_build"
 if not exist "%TMP_GBABUILD%" mkdir "%TMP_GBABUILD%"
-copy /Y "C:\rust_targets\thumbv4t-none-eabi\release\rabuka_gba" "%TMP_GBABUILD%\rabuka_gba" >nul
+copy /Y "%CARGO_TARGET_DIR%\thumbv4t-none-eabi\release\rabuka_gba" "%TMP_GBABUILD%\rabuka_gba" >nul
 agb-gbafix "%TMP_GBABUILD%\rabuka_gba" -o "%TMP_GBABUILD%\rabuka_gba.gba"
 if errorlevel 1 (
     echo.

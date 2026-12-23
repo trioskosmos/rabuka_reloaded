@@ -14,7 +14,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent.parent
 AB = json.loads((REPO / "cards/abilities.json").read_text(encoding="utf-8"))
 DB = json.loads((REPO / "cards/cards.json").read_text(encoding="utf-8"))
-OLD = json.loads((REPO / "cards/cards.json.bak-before-pr").read_text(encoding="utf-8"))
+from old_snapshot import load_old_cards
+
+OLD = load_old_cards()
 TESTS = REPO / "engine" / "tests"
 
 tested_ids = set()

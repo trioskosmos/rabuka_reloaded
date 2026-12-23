@@ -106,6 +106,9 @@ fn main() {
 }
 
 fn print_board(gs: &GameState, show_p1: bool, db: &CardDatabase) {
+    // Character-truncated: card names are UTF-8 Japanese (3 bytes each), so a
+    // byte slice at 8 panics inside the third character.
+    let short = |name: &str| -> String { name.chars().take(8).collect() };
     for (label, player) in [("P1", &gs.player1), ("P2", &gs.player2)] {
         let show = (label == "P1") == show_p1;
         let tag = if show { ">>>" } else { "   " };
@@ -118,7 +121,7 @@ fn print_board(gs: &GameState, show_p1: bool, db: &CardDatabase) {
                 db.get_card(id).map(|c| {
                     let cost = c.cost.unwrap_or(0);
                     let blade = c.blade;
-                    format!("{}[c{}b{}]", &c.name[..c.name.len().min(8)], cost, blade)
+                    format!("{}[c{}b{}]", short(&c.name), cost, blade)
                 })
             })
             .collect();
@@ -154,7 +157,7 @@ fn print_board(gs: &GameState, show_p1: bool, db: &CardDatabase) {
                             .unwrap_or_default();
                         format!(
                             "{}[c{}b{}{}]",
-                            &c.name[..c.name.len().min(8)],
+                            short(&c.name),
                             cost,
                             blade,
                             heart_str
@@ -186,7 +189,7 @@ fn print_board(gs: &GameState, show_p1: bool, db: &CardDatabase) {
                                 .join("")
                         })
                         .unwrap_or_default();
-                    format!("{}[s{} n{}]", &c.name[..c.name.len().min(8)], score, nh)
+                    format!("{}[s{} n{}]", short(&c.name), score, nh)
                 })
             })
             .collect();

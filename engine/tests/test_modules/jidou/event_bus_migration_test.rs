@@ -127,7 +127,7 @@ fn mia_bp8_011_fires_once_on_real_deck_refresh_event() {
     game.state.player1.hand.cards.push(game.new_id(FILLER));
 
     // Perform a real refresh — sets `deck_refresh_pending_event` -> `GameEvent::DeckRefreshed`.
-    game.state.player1.refresh();
+    game.state.player1.refresh(&game.db);
     assert!(game.state.player1.deck_refreshed_this_turn);
 
     let pid = game.state.player1.id.clone();
@@ -179,7 +179,7 @@ fn simultaneous_deck_refresh_and_discard_to_deck_both_fire() {
     game.state.player1.hand.cards.push(game.new_id(FILLER));
 
     let pid = game.state.player1.id.clone();
-    game.state.player1.refresh();
+    game.state.player1.refresh(&game.db);
     for &cid in &refreshed_ids {
         game.state
             .push_movement_event(cid, "waitroom", "main_deck", None, &pid, false);

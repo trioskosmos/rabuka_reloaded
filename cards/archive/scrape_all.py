@@ -32,11 +32,14 @@ HDRS = {
     "X-Requested-With": "XMLHttpRequest",
 }
 
-CARDS_JSON = Path(r"C:\Users\trios\OneDrive\Documents\rabuka_reloaded\cards\cards.json")
-WEBP_DIR = Path(
-    r"C:\Users\trios\OneDrive\Documents\rabuka_reloaded\web_ui\img\cards_webp"
-)
-RAW_DIR = Path(r"C:\Users\trios\OneDrive\Documents\rabuka_reloaded\cards\images")
+# Derived from this file, not hardcoded: an absolute path made the script walk
+# a directory that does not exist on any other checkout (CI included) and
+# report nothing.
+ROOT = Path(__file__).resolve().parents[2]
+
+CARDS_JSON = ROOT / "cards" / "cards.json"
+WEBP_DIR = ROOT / "web_ui" / "img" / "cards_webp"
+RAW_DIR = ROOT / "cards" / "images"
 
 PRODUCT_BP07 = "ブースターパック MELLOW MOMENT"
 PRODUCT_NSD02 = "スタートデッキ ラブライブ！虹ヶ咲学園スクールアイドル同好会 cheer"
@@ -142,13 +145,17 @@ def unescape(s):
 
 
 def map_series(card_no):
-    if "PL!N" in card_no:
+    # Match the PREFIX (before the first '-'), never a substring: a
+    # `PL!SP-...` card number CONTAINS `PL!S`, so the Sunshine test used to win
+    # for all 657 Superstar cards and the PL!SP branch was unreachable.
+    prefix = card_no.split("-")[0]
+    if prefix == "PL!N":
         return "ラブライブ！虹ヶ咲学園スクールアイドル同好会"
-    if "PL!S" in card_no:
+    if prefix == "PL!S":
         return "ラブライブ！サンシャイン!!"
-    if "PL!SP" in card_no:
+    if prefix == "PL!SP":
         return "ラブライブ！スーパースター!!"
-    if "LL-" in card_no or "LL!" in card_no:
+    if prefix.startswith("LL"):
         return "ラブライブ！"
     return ""
 

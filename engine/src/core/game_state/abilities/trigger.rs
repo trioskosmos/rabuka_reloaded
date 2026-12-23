@@ -310,34 +310,40 @@ impl GameState {
         ids: &mut Vec<(i16, usize)>,
     ) {
         for cid in cids {
-            if let Some(card) = self.card_database.get_card(cid) {
-                for (idx, ar) in card.abilities.iter().enumerate() {
-                    // `peek()` first, same shape as
-                    // `collect_reusable_constant_stage_effect_ids` (modifiers.rs):
-                    // a read-only predicate, so both arms compute the boolean
-                    // rather than binding a reference — the `Arc` from
-                    // `resolve()` is a temporary that dies at the end of the
-                    // `let`, and an `Arc::clone` is an atomic RMW on a cache
-                    // line shared by every worker thread. The `resolve()` arm
-                    // is the not-yet-decoded-slot fallback on std and the only
-                    // path on `no_std` (no slot cache).
-                    let is_constant = match ar.peek() {
-                        Some(a) => {
-                            Self::ability_matches_trigger(
-                                a,
-                                &crate::game_state::AbilityTrigger::Constant,
-                            ) && a.effect.is_some()
+            // Dense flag first: a card carrying no 常時 ability cannot
+            // contribute a printed constant entry, so skip the ability walk.
+            // Gained abilities below are checked separately. `None` (index
+            // never built) keeps the old walk.
+            if self.card_database.constant_ability_flag(cid) != Some(false) {
+                if let Some(card) = self.card_database.get_card(cid) {
+                    for (idx, ar) in card.abilities.iter().enumerate() {
+                        // `peek()` first, same shape as
+                        // `collect_reusable_constant_stage_effect_ids` (modifiers.rs):
+                        // a read-only predicate, so both arms compute the boolean
+                        // rather than binding a reference — the `Arc` from
+                        // `resolve()` is a temporary that dies at the end of the
+                        // `let`, and an `Arc::clone` is an atomic RMW on a cache
+                        // line shared by every worker thread. The `resolve()` arm
+                        // is the not-yet-decoded-slot fallback on std and the only
+                        // path on `no_std` (no slot cache).
+                        let is_constant = match ar.peek() {
+                            Some(a) => {
+                                Self::ability_matches_trigger(
+                                    a,
+                                    &crate::game_state::AbilityTrigger::Constant,
+                                ) && a.effect.is_some()
+                            }
+                            None => {
+                                let a = ar.resolve();
+                                Self::ability_matches_trigger(
+                                    &a,
+                                    &crate::game_state::AbilityTrigger::Constant,
+                                ) && a.effect.is_some()
+                            }
+                        };
+                        if is_constant {
+                            ids.push((cid, idx));
                         }
-                        None => {
-                            let a = ar.resolve();
-                            Self::ability_matches_trigger(
-                                &a,
-                                &crate::game_state::AbilityTrigger::Constant,
-                            ) && a.effect.is_some()
-                        }
-                    };
-                    if is_constant {
-                        ids.push((cid, idx));
                     }
                 }
             }
@@ -611,10 +617,15 @@ impl GameState {
     /// ability key, the moved card, and the movement sequence number into one
     /// u64. The same watcher arms once PER MOVE -- distinct moves (even within
     /// one turn) each get their own key.
+    ///
+    /// The three fields are packed into DISJOINT bit ranges (32 + 16 + 16).
+    /// They used to be XORed with overlapping shifts, which is not injective:
+    /// `num_key = 1<<20, card = 0` and `num_key = 0, card = 0x10` produced the
+    /// same key, so the dedupe suppressed a legitimate second firing.
     pub(crate) fn opp_cause_key(num_key: u32, moved_card_id: i16, seq: u16) -> u64 {
-        (num_key as u64)
-            ^ (u64::from(moved_card_id.u32_count()) << 20)
-            ^ (u64::from(seq) << 44).rotate_left(44)
+        (u64::from(num_key) << 32)
+            | (u64::from(moved_card_id as u16) << 16)
+            | u64::from(seq)
     }
 
     /// Read-only test for the opponent-caused watcher shape: AUTO ability whose

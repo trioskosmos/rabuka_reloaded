@@ -1,0 +1,16 @@
+PL!SP-bp1-005-P x 4
+PL!SP-bp1-019-N x 4
+PL!SP-pb1-003-P＋ x 2
+PL!SP-pb1-006-P＋ x 4
+PL!SP-pb1-008-P＋ x 4
+PL!SP-pb1-011-P＋ x 2
+PL!SP-pb1-014-N x 4
+PL!SP-pb1-019-N x 4
+PL!SP-pb1-025-L x 4
+PL!SP-sd1-006-SD x 4
+PL!SP-sd1-008-SD x 4
+PL!SP-sd1-018-SD x 4
+PL!SP-sd1-019-P x 4
+PL!SP-sd1-020-P x 4
+PL!SP-sd1-024-P x 4
+PL!SP-sd1-025-SD x 4

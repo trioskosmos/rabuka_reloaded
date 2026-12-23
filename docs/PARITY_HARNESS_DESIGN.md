@@ -1,7 +1,12 @@
 # Parity harness design (ENGINE_STRATEGY §5.2)
 
-Status: design + working normalizer/differ, 2026-12-23. The two engine dump
-modes are the remaining implementation step.
+Status (updated 2026-12-23, `2f0c49ad`): contract, differ, both engine dump
+modes, a 2-script corpus (`tools/parity/scripts/01_ceremony_pass`,
+`02_two_plays`), PowerShell + POSIX runners and a CI workflow
+(`.github/workflows/parity-tests.yml`, not yet run on Actions) exist. The v1
+whitelist sees zones, phase and turn only -- **not the live, score or
+choices**, which is where games are decided. Growing it is item 3 of the
+ordered work list in `docs/ENGINE_STRATEGY.md` §8.3; §9 below lists the steps.
 
 Goal: replace the per-bug probes (`patch_tp_fix*.py`, one-off censuses) with a
 standing differential oracle -- the same seed, decks and action script through
@@ -198,3 +203,23 @@ record, and feed that exact order to the C dump as explicit deck files (the
 driver can rewrite them between the two runs). The post-setup states are then
 comparable even though the shuffle algorithms differ, and the seed only has to
 be recorded, not shared.
+
+## 9. Next steps, in order (2026-12-23)
+
+1. One green run of `parity-tests.yml` on Actions; then make it a required
+   check.
+2. Whitelist v2 in **both** dump modes, emitted with defaults so an omission
+   is a diff: per-seat score, per-live result (success/fail, required vs
+   provided hearts), success-live count, stage hearts/blades after modifiers.
+   `winner` is already in v1.
+3. Rust mapping for `answer <index>` (C has it), with the option order defined
+   by the choice's canonical list so both engines index the same option.
+4. Corpus, one mechanic per script: a full turn through performance and live;
+   then one script per choice family (select card, stage position, payment,
+   optional cost); then one auto-ability trigger chain.
+5. Every divergence becomes a test on the wrong side (Rust is the oracle) and
+   its script stays in the corpus.
+
+Until 2-4 exist, C changes in the choice/queue code (the remaining
+`RbChoice`/`RbQueueEntry` RAM redesigns, `look.c` ownership) are guarded only
+by the ported C suites.

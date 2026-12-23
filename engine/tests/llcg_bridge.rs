@@ -1298,9 +1298,10 @@ fn leave_stage_zero_pick_sends_no_card() {
         "candidates": [card("w1", "PL!N-sd1-006-SD", json!({}))],
     });
     let out = pick_action(&mut cache, &req("T45", "p1", state));
-    assert!(
-        out["data"].get("card_id").is_none(),
-        "zero pick must send no card_id: {out}"
+    assert_eq!(
+        out["data"],
+        json!({}),
+        "zero pick must send an empty payload (no card_id, no other field): {out}"
     );
 }
 
@@ -6051,6 +6052,25 @@ fn mill_if_subunit_declines_thin_deck() {
     });
     let out = pick_action(&mut cache, &req("T243", "p1", state));
     assert_eq!(out["data"]["choice"], "no", "thin deck -> no: {out}");
+
+    // Positive control: the same prompt with a deck deep enough for the mill
+    // must be accepted, so the assertion above is about deck depth and not a
+    // prompt the bridge never answers. "Deep enough" is the engine's own
+    // threshold (it declines below 20 cards), not merely >= the mill count.
+    let mut thick = base_state("main_first");
+    thick["players"]["p1"]["main_deck"] = json!(
+        (1..=24)
+            .map(|i| card(&format!("d{i}"), "PL!S-sd1-001-SD", json!({})))
+            .collect::<Vec<_>>()
+    );
+    thick["pending_prompt"] = json!({
+        "type": "live_success_optional_mill_if_subunit",
+        "choices": ["yes", "no"],
+        "count": 4,
+        "responder": "p1", "owner": "p1",
+    });
+    let out = pick_action(&mut cache, &req("T243b", "p1", thick));
+    assert_eq!(out["data"]["choice"], "yes", "thick deck -> yes: {out}");
 }
 
 /// optional_wait_self_center_blade: decline when Center is not the

@@ -17,7 +17,8 @@ from pathlib import Path
 from difflib import SequenceMatcher
 
 try:
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+    # In-place, never a new wrapper object: see extract_card_abilities.py.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except (AttributeError, io.UnsupportedOperation):
     pass
 

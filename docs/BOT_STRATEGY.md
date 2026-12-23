@@ -55,8 +55,8 @@ that fixed the arena stall and rewrote the live-set portfolio doctrine (§8).
 > "the current strongest heuristic bot" while v7 and v8 were both shipping. The
 > §1–§9 doctrine below it is current and is the reason this file is cited from a
 > dozen source files; only this table had rotted. v7/v8 are documented in
-> [`V8_IMPROVEMENT_LOG.md`](V8_IMPROVEMENT_LOG.md) (what was measured) and
-> [`V8_NEXT_METHODS.md`](V8_NEXT_METHODS.md) (what is still open).
+> [`archive/V8_IMPROVEMENT_LOG.md`](archive/V8_IMPROVEMENT_LOG.md) (what was measured) and
+> [`archive/V8_NEXT_METHODS.md`](archive/V8_NEXT_METHODS.md) (what is still open).
 
 | Bot | Main phase | Live set | Fair? | Head-to-head vs v5 |
 |---|---|---|---|---|
@@ -107,8 +107,9 @@ From source 3's tournament match logs (mirapax aggro, shop wins) and sources
 > rule bound.* 8.4.7 pays exactly one card per won check, so one live phase can
 > place **one** card for a **single** side; the per-side ceiling is 1.0, not
 > 0.5. Winning outright is three checks in a row — 3 placements in 3 phases, a
-> per-side pace of exactly 1.000, which is the number `bot_arena`'s own
-> `multiple placements per phase is legal` test asserts. An earlier correction in
+> per-side pace of exactly 1.000 (a tie with both players below two successes
+> is the only way one check pays two cards, so the per-side bound is 1.0 and
+> the combined bound is 2.0). An earlier correction in
 > this file divided the ~1.0 **combined** ceiling by two seats and called the
 > quotient a per-side rule limit; that conflated an average of two players with
 > a bound on one, and it is the arithmetic behind a claim that no live-set work
@@ -349,7 +350,7 @@ PERFORMANCE/VICTORY: automatic — log outcomes to update opponent modeling.
 | Search | v2 UCB1 determinized rollouts (`ismcts.rs`); v4/v5 one-ply clone-eval with no-op/hand-reserve breakers |
 | **v6 Main** | tempo deploy-while-useful policy (§8.5): `Pass` ranked below any value>0 action, hearts+blades dev, baton priority, anti-clog |
 
-Version history:
+Version history (all of v1-v6 were deleted in POST_TECH_DEBT B2; kept as history):
 
 - **v1** `strategy.rs` — original heuristic bot (experimental).
 - **v2** `strategy_v2.rs` — MC-ladder live-set + hand-tuned scalar eval;
@@ -362,7 +363,7 @@ Version history:
 - **v5** `strategy_v5.rs` — v4 execution + comparison awareness: binomial
   stance floors, score-max portfolios, free-win rule, committed gamble,
   starvation hand-filtering.
-- **v6** `strategy_v6.rs` — **current strongest heuristic** (2026-08-27).
+- **v6** `strategy_v6.rs` — the strongest heuristic at the time (2026-08-27), since deleted.
   Keeps v5's binomial-aware live set verbatim (the component that actually
   places success cards) and replaces only the Main-phase policy. Diagnosis of
   the "do-nothing" turns: `choose_action_v4` (v5's Main delegate) scored
@@ -483,9 +484,9 @@ modes were measured in the arena (untraced, 300 games, mirrored `5CP3Z idou`):
    of live phases; combined with comparison losses this is the real pace
    killer (it is what stretches games past the guide band — §1).
 
-### 8.5.1 The Main-phase tie bug (primary do-nothing cause)
+### 8.5.1 The Main-phase tie bug (primary do-nothing cause) — historical
 
-`strategy_v4::choose_action_v4` (which v5's `choose_action_v5` delegates to)
+`strategy_v4::choose_action_v4` (deleted in B2; v5's `choose_action_v5` used to delegate to it)
 scores every candidate action and keeps the max with a STRICT `>`. `Pass`
 ("Pass - End Main Phase") is always present in the actions list (generated
 first in `generate_main_phase_actions`) and scores ≈0 when ending the phase
@@ -1012,21 +1013,27 @@ defect reproducing.
   yields 1 placement normally and 2 only on a score tie with both players below
   2 successes.
 
-  The ceiling is therefore **1.0 placements per live phase across both seats,
-  0.5 per side.** Measured on v9/v9 at n=3000, seed 11:
+  The ceiling is therefore **1.0 placement per side per live phase** (a check
+  pays one card per winner, two only on a score tie with both players below 2
+  successes) - §1 retracts the earlier "0.5 per side" reading as conflating an
+  average of two players with a bound on one. Measured on v9/v9 at n=3000,
+  seed 11:
 
-  | | per side | share of the 0.5 ceiling | combined |
-  |---|---|---|---|
-  | P1 | 0.427 | 85% | |
-  | P2 | 0.434 | 87% | **0.861 of 1.000 = 86%** |
+  | | per side | share of the 1.0 per-side ceiling |
+  |---|---|---|
+  | P1 | 0.427 | 43% |
+  | P2 | 0.434 | 43% |
 
-  The bots convert 86% of every placement the rules allow. The whole remaining
-  gap is 0.13 placements per live phase **across both seats**, i.e. 0.07 each.
-  No live-set work can exceed that, which is why ten weeks of it moved nothing:
-  it was chasing a number twice the size of the physical maximum. `bot_arena`
-  printed "(target ~1.0 from T2; <=0.33 is a defect)" against a per-side rate
-  for the project's entire life, so the headline metric has been permanently
-  red. It now prints the rule ceiling and the percentage of it attained.
+  That ~43% gap is NOT a backlog number. Placements are a zero-sum race to
+  three (1.2.1.1), and §1 records that raising the rate on both seats moved the
+  win rate by nothing (50.1% / 47.6% head-to-head at n=4000 each, null on fresh
+  mirrors): a number both seats can raise by the same amount is not the
+  objective. Ten weeks of live-set work moved nothing because it was optimising
+  a metric that cannot move the outcome, not because the ceiling was low.
+  `bot_arena` printed "(target ~1.0 from T2; <=0.33 is a defect)" against a
+  per-side rate for the project's entire life, so the headline metric has been
+  permanently red. It now prints the rule ceiling and the percentage of it
+  attained.
 
   **What is left is not pace, it is share.** P1 places at 0.427 and P2 at
   0.434 — a ratio of 0.98. The game is a near-perfect tie decided by who wins
@@ -1144,8 +1151,8 @@ or term that can be tuned from the outside.
 
 > Full engineering record, including the measurement rig, the ablation, every
 > measured dead end, and the first non-mirrored numbers, is in
-> [`V8_IMPROVEMENT_LOG.md`](V8_IMPROVEMENT_LOG.md). The state of play and the
-> ranked list of next methods are in [`V8_NEXT_METHODS.md`](V8_NEXT_METHODS.md).
+> [`archive/V8_IMPROVEMENT_LOG.md`](archive/V8_IMPROVEMENT_LOG.md). The state of play and the
+> ranked list of next methods are in [`archive/V8_NEXT_METHODS.md`](archive/V8_NEXT_METHODS.md).
 > This section is kept here because the correction invalidates a result
 > recorded above.
 
@@ -1198,7 +1205,8 @@ configuration in which this class of bug is invisible.
   selection and confirmation read the same hand.
 - An explicitly empty `card_indices` is now treated as "not specified" rather
   than silently discarding the server-side selection.
-- Five unit tests in `engine/src/turn/mulligan_tests.rs`, including the
+- Five unit tests in `engine/tests/unit_tests/turn_mulligan_tests_mulligan_tests.rs`
+  (all engine unit tests moved out of `engine/src`), including the
   regression that matters: **the opponent''s hand must be untouched.**
 
 ## Effect on the numbers

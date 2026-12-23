@@ -819,12 +819,12 @@ pub(crate) fn handle_input(
                 p2y0 = 0;
                 p2h = 0;
             }
-            let (y0, h) = if (ty as i32) >= p1y0 && (ty as i32) < (p1y0 + p1h) {
-                (p1y0, p1h)
+            let (y0, h, is_p2) = if (ty as i32) >= p1y0 && (ty as i32) < (p1y0 + p1h) {
+                (p1y0, p1h, false)
             } else if (ty as i32) >= p2y0 && (ty as i32) < (p2y0 + p2h) {
-                (p2y0, p2h)
+                (p2y0, p2h, true)
             } else {
-                (0, 0)
+                (0, 0, false)
             };
             // Compute zone coordinates for each player's section separately
             // because zone positions depend on section_rect (which differs per player in split view)
@@ -848,8 +848,12 @@ pub(crate) fn handle_input(
             } else {
                 (0, 0, 0.0f32)
             };
-            // Use the correct coordinates for the tapped player's section
-            let (stage_y, stage_h, st_slot_w) = if y0 == p1y0 {
+            // Use the correct coordinates for the tapped player's section.
+            // Branch on WHICH rect matched, never on `y0 == p1y0`: in
+            // opponent view both sections start at y = 0 (P1's is zero-height),
+            // so the equality was true and every tap resolved against P1's
+            // empty section.
+            let (stage_y, stage_h, st_slot_w) = if !is_p2 {
                 (p1_stage_y, p1_stage_h, p1_st_slot_w)
             } else {
                 (p2_stage_y, p2_stage_h, p2_st_slot_w)
@@ -859,18 +863,25 @@ pub(crate) fn handle_input(
             let mut tapped_hand_idx: Option<usize> = None;
             let mut tap_active_side: bool = false;
             if h > 0 {
-                let pb = if y0 == p1y0 {
+                let pb = if !is_p2 {
                     pref(&gs, my_player_idx)
                 } else {
                     pref(&gs, 1 - my_player_idx)
                 };
                 let ap_id = &gs.active_player().id;
                 let is_ap_me = *ap_id == pref(&gs, my_player_idx).id;
-                tap_active_side = if is_ap_me { y0 == p1y0 } else { y0 != p1y0 };
+                tap_active_side = is_ap_me != is_p2;
                 if detail_mode && viewing_card.is_some() && tap_active_side {
                     let raw = ((tx as f32 - 2.0) / (st_slot_w + 2.0)) as usize;
                     if (ty as i32) >= stage_y && (ty as i32) < (stage_y + stage_h) {
-                        let idx = if y0 != p1y0 { 2 - raw } else { raw };
+                        // Only three stage slots exist; a tap further right (the
+                        // utility zone the stage row spans) used to underflow
+                        // `2 - raw` on the opponent half.
+                        let idx = if raw < 3 {
+                            if is_p2 { 2 - raw } else { raw }
+                        } else {
+                            usize::MAX
+                        };
                         stage_tap = match idx {
                             0 => Some("left".into()),
                             1 => Some("center".into()),
@@ -886,7 +897,11 @@ pub(crate) fn handle_input(
                     && (ty as i32) < (stage_y + stage_h)
                 {
                     let raw = ((tx as f32 - 2.0) / (st_slot_w + 2.0)) as usize;
-                    let idx = if y0 != p1y0 { 2 - raw } else { raw };
+                    let idx = if raw < 3 {
+                        if is_p2 { 2 - raw } else { raw }
+                    } else {
+                        usize::MAX
+                    };
                     stage_tap = match idx {
                         0 => Some("left".into()),
                         1 => Some("center".into()),
@@ -895,7 +910,7 @@ pub(crate) fn handle_input(
                     };
                 }
                 unsafe {
-                    _3ds_board_set_section_rect(y0 as f32, h as f32, y0 != p1y0);
+                    _3ds_board_set_section_rect(y0 as f32, h as f32, is_p2);
                 }
                 let hand_y = unsafe { _3ds_board_get_zone_y(3) };
                 let hand_h = unsafe { _3ds_board_get_zone_h(3) };
@@ -909,7 +924,7 @@ pub(crate) fn handle_input(
                     && (ty as i32) < (hand_y + hand_h)
                 {
                     let idx = ((tx as f32 - 4.0) / (hand_slot_w + 2.0)) as usize;
-                    let hoff = if y0 != p1y0 {
+                    let hoff = if is_p2 {
                         hand_offset_p2
                     } else {
                         hand_offset
@@ -923,7 +938,11 @@ pub(crate) fn handle_input(
                     }
                 } else if (ty as i32) >= stage_y && (ty as i32) < (stage_y + stage_h) {
                     let raw_idx = ((tx as f32 - 2.0) / (st_slot_w + 2.0)) as usize;
-                    let idx = if y0 != p1y0 { 2 - raw_idx } else { raw_idx };
+                    let idx = if raw_idx < 3 {
+                        if is_p2 { 2 - raw_idx } else { raw_idx }
+                    } else {
+                        usize::MAX
+                    };
                     if idx < 3 && pb.stage.stage[idx] != -1 {
                         Some(pb.stage.stage[idx])
                     } else {
@@ -1208,7 +1227,7 @@ pub(crate) fn handle_input(
                 };
                 // Detail mode: PlayMemberToStage (empty slot) or UseAbility (filled slot)
                 if detail_mode && viewing_card.is_some() && tap_active_side {
-                    let player = if y0 == p1y0 {
+                    let player = if !is_p2 {
                         pref(&gs, my_player_idx)
                     } else {
                         pref(&gs, 1 - my_player_idx)

@@ -36,6 +36,25 @@ fn _prohibition_destination_blocks(prohibition: &str, zone: &str) -> bool {
 
 impl GameState {
 
+    /// Canonical trigger key for the ability being resolved.
+    ///
+    /// The queue entry records the trigger that actually fired (the scan that
+    /// enqueued it), so prefer it over scanning the ability's whole `triggers`
+    /// text: a multi-trigger ability like `ライブ開始時, 登場` always came out
+    /// as `debut` from the text scan no matter which trigger fired, which
+    /// mislabels the `trigger_evaluation`/`ability_resolution` pair. The text
+    /// scan stays as the fallback for resolutions with no queue entry
+    /// (constants, standalone pushes).
+    pub fn resolving_trigger_key(&self, triggers: Option<&str>) -> String {
+        if let Some(entry) = self.ability_queue.current_entry() {
+            return entry.trigger_type.canonical_key().to_string();
+        }
+        match triggers {
+            Some(raw) => crate::triggers::canonical_trigger(raw),
+            None => "unknown".to_string(),
+        }
+    }
+
     /// Negated-ability skip logging/completion, extracted verbatim from
     /// `process_current_ability` (D64). Logging-only: it never touches
     /// the resolver borrow the doc below warns about.
@@ -54,11 +73,8 @@ impl GameState {
             .and_then(|id| self.card_database.get_card(id))
             .map(|c| c.name.to_string())
             .unwrap_or_default();
-        let pp = self.player_prefix();
-        let trigger_str = match ability.triggers.as_deref() {
-            Some(raw) => crate::triggers::canonical_trigger(raw),
-            None => "unknown".to_string(),
-        };
+        let pp = self.player_prefix_id().clone();
+        let trigger_str = self.resolving_trigger_key(ability.triggers.as_deref());
         let ability_text = ability.full_text.clone();
         let zone = card_id
             .map(|cid| {
@@ -92,7 +108,7 @@ impl GameState {
             let fallback_entry = crate::types::LogEntry {
                 text: log_text,
                 turn: self.turn_number,
-                player_label: pp.clone(),
+                player_label: pp.to_string(),
                 source_card_id: card_id,
                 source_card_name: Some(card_name),
                 category: "ability_resolution".to_string(),

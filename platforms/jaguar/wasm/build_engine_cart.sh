@@ -11,12 +11,12 @@
 set -e
 GCC=m68k-unknown-linux-gnu-gcc
 OBJCOPY=m68k-unknown-linux-gnu-objcopy
-REPO=/mnt/c/Users/trios/OneDrive/Documents/rabuka_reloaded
-DIR=$REPO/platforms/jaguar/wasm
-BJL=$REPO/research/jaguar/new_bjl/bin
-WASM_SRC=/mnt/c/rust_targets/wasm32-jag/wasm32-unknown-unknown/release/rabuka_wasm.wasm
+DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(cd "$DIR/../../.." && pwd)"
+BJL=$REPO/platforms/jaguar
+WASM_SRC=$REPO/platforms/wasm/target/wasm32-unknown-unknown/release/rabuka_wasm.wasm
 WORK=/root/dcbuild/jagwasm
-OUT=/mnt/c/Emulators/BigPEmu
+OUT=${JAG_OUT:-/mnt/c/Emulators/BigPEmu}
 
 mkdir -p "$WORK"; cd "$WORK"
 cp -f "$DIR"/jag_main.c "$DIR"/boot_jw.S "$DIR"/font.S "$DIR"/jag_libc.c \
@@ -52,8 +52,8 @@ $OBJCOPY -O binary rabuka_wamr_jag.elf rabuka_wamr_jag.raw
 m68k-unknown-linux-gnu-size rabuka_wamr_jag.elf || true
 
 echo "=== [4/4] cart (.j64: Univ header @\$800000 + code @\$802000 + \$FF pad) ==="
-bzcat "$BJL/allff.bin.bz2" > allff.bin
-cat "$BJL/Univ.bin" rabuka_wamr_jag.raw allff.bin > "$OUT/rabuka_jag.j64"
+bzcat "$BJL/output/allff.bin.bz2" > allff.bin 2>/dev/null || cp -f "$BJL/output/allff.bin" allff.bin
+cat "$BJL/c/Univ.bin" rabuka_wamr_jag.raw allff.bin > "$OUT/rabuka_jag.j64"
 truncate -s 4M "$OUT/rabuka_jag.j64"
 cp "$OUT/rabuka_jag.j64" "$REPO/platforms/jaguar/output/rabuka_jag.j64"
 cp rabuka_wamr_jag.elf "$REPO/platforms/jaguar/output/"

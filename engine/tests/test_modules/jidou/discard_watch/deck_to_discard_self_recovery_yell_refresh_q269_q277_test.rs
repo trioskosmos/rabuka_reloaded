@@ -252,7 +252,7 @@ fn q277_refresh_before_auto_resolve_prevents_recover() {
     // The same mill emptied the deck to exactly 0 → refresh happens BEFORE the
     // 自動 resolves (Q277): the waitroom (incl. ミア) is shuffled into the deck.
     game.state.player1.main_deck.cards.clear();
-    game.state.player1.refresh();
+    game.state.player1.refresh(&game.db);
     assert!(
         !game.state.player1.waitroom.cards.contains(&mia)
             && game.state.player1.main_deck.cards.contains(&mia),

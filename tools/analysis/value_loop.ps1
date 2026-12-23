@@ -29,14 +29,15 @@ param(
 # regression is recorded rather than compounded.
 
 $ErrorActionPreference = "Continue"
-$arena = "C:\rust_targets\release\bot_arena.exe"
-$collector = "C:\rust_targets\release\ppo_collect.exe"
-$trainer = "C:\rust_targets\release\value_train.exe"
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root "engine\target" }
+$arena = Join-Path $targetDir "release\bot_arena.exe"
+$collector = Join-Path $targetDir "release\ppo_collect.exe"
+$trainer = Join-Path $targetDir "release\value_train.exe"
 # `tools/analysis/value_loop.ps1` -> repo root is two levels up, not one. Using
 # `Split-Path -Parent $PSScriptRoot` resolved to `tools/engine`, which does not
 # exist, and the loop then ran from the wrong working directory while reporting
 # progress - the worst kind of failure, because it looked alive.
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Push-Location (Join-Path $root "engine")
 
 $outDir = Join-Path $root "training\iterloop"
@@ -108,7 +109,7 @@ for ($r = 1; $r -le $Rounds; $r++) {
     # methods" (Sec. V).
     $env:ARENA_BRIEF = "1"
     Say "  measuring round $r against v7 (400 games)"
-    $out = & $arena v9 v7 120 $Deck --games 400 --seed $Seed --env V8_ALL_TERMS `
+    $out = & $arena v15 v7 120 $Deck --games 400 --seed $Seed --env V8_ALL_TERMS `
         --env "V7_LEARNED_VALUE=$ckpt" --env "V7_LEARNED_VALUE_WEIGHT=1000" 2>&1 |
         Where-Object { $_ -match "RESULT" } | Select-Object -Last 1
     Say "  $out"

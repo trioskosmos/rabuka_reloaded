@@ -48,7 +48,7 @@ pub enum Bot {
 impl Bot {
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
-            "v7" | "v7plain" => Some(Self::V7),
+            "v7" => Some(Self::V7),
             "v8" => Some(Self::V8),
             _ => None,
         }

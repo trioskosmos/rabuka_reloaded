@@ -12,6 +12,11 @@ fn setup_mirai(game: &mut TestGame, aqours_ids: &[i16]) {
         game.state.player1.main_deck.cards.push(filler);
     }
     for &id in aqours_ids {
+        // A reveal does not move the card: in a real yell it sits in the
+        // resolution zone while revealed, and the engine only offers
+        // candidates that exist in a zone. A bare reveal id could only be
+        // answered through the helper's old silent bypass.
+        game.state.resolution_zone.cards.push(id);
         game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     game.state.yell_occurred = true;

@@ -38,3 +38,12 @@ engine_c/run.log
 .opencode/
 research/
 source_images/
+artifacts/
+engine_c_wip/
+docs/
+platforms/*/output/
+
+# tools/ is 2+ GB of node_modules/.venv; the Docker build only needs the
+# bake script.
+tools/*
+!tools/bake_deck_cards.py

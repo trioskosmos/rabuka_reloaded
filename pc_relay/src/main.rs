@@ -19,7 +19,6 @@ use futures_util::{SinkExt, StreamExt};
 use rabuka_engine::{
     card::CardDatabase,
     deck_builder::DeckBuilder,
-    deck_parser::{DeckList, DeckParser},
     game_setup, game_state::GameState, player::Player,
     turn::TurnEngine,
 };
@@ -48,8 +47,6 @@ struct Args {
     ws_addr: SocketAddr,
     #[arg(long, default_value = "../cards/cards.json")]
     cards_path: String,
-    #[arg(long, default_value = "../cards/decks/")]
-    decks_path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,7 +88,7 @@ struct Session {
 }
 
 impl Session {
-    fn new(deck_sync: DeckSync, cards: Arc<Vec<rabuka_engine::card::Card>>, _decks: &[DeckList]) -> anyhow::Result<Self> {
+    fn new(deck_sync: DeckSync, cards: Arc<Vec<rabuka_engine::card::Card>>) -> anyhow::Result<Self> {
         let mut cards_vec = (*cards).clone();
         rabuka_engine::card_loader::CardLoader::attach_abilities(&mut cards_vec);
         let mut db = Arc::new(CardDatabase::load_or_create(cards_vec));
@@ -191,7 +188,6 @@ async fn handle_udp(
     socket: Arc<UdpSocket>,
     sessions: Arc<Mutex<HashMap<Uuid, Session>>>,
     cards: Arc<Vec<rabuka_engine::card::Card>>,
-    decks: Arc<Vec<DeckList>>,
 ) {
     let mut buf = [0u8; MAX_PACKET];
     loop {
@@ -241,7 +237,7 @@ async fn handle_udp(
                     } else {
                         // First packet from new 3DS - could be deck sync
                         if let Ok(deck_sync) = serde_json::from_slice::<DeckSync>(payload) {
-                            match Session::new(deck_sync.clone(), cards.clone(), &decks) {
+                            match Session::new(deck_sync.clone(), cards.clone()) {
                                 Ok(mut session) => {
                                     session.three_ds_addr = Some(addr);
                                     let session_id = session.id;
@@ -273,8 +269,6 @@ async fn handle_udp(
 async fn handle_websocket(
     stream: tokio::net::TcpStream,
     sessions: Arc<Mutex<HashMap<Uuid, Session>>>,
-    _cards: Arc<Vec<rabuka_engine::card::Card>>,
-    _decks: Arc<Vec<DeckList>>,
 ) {
     let ws_stream = match accept_async(stream).await {
         Ok(ws) => ws,
@@ -381,11 +375,6 @@ async fn main() -> anyhow::Result<()> {
     let cards: Arc<Vec<_>> = Arc::new(cards_map.into_values().collect());
     info!("Loaded {} cards", cards.len());
 
-    let decks = DeckParser::parse_all_decks_from_directory(std::path::Path::new(&args.decks_path))
-        .map_err(|e| anyhow::anyhow!(e))?;
-    let decks: Arc<Vec<_>> = Arc::new(decks);
-    info!("Loaded {} decks", decks.len());
-
     let sessions: Arc<Mutex<HashMap<Uuid, Session>>> = Arc::new(Mutex::new(HashMap::new()));
 
     let udp_socket = Arc::new(UdpSocket::bind(args.udp_addr).await?);
@@ -394,13 +383,19 @@ async fn main() -> anyhow::Result<()> {
     let tcp_listener = TcpListener::bind(args.ws_addr).await?;
     info!("WebSocket listening on {}", args.ws_addr);
 
-    let _udp_handle = tokio::spawn(handle_udp(udp_socket.clone(), sessions.clone(), cards.clone(), decks.clone()));
+    let _udp_handle = tokio::spawn(handle_udp(udp_socket.clone(), sessions.clone(), cards.clone()));
     let _cleanup_handle = tokio::spawn(cleanup_sessions(sessions.clone()));
 
     // Main accept loop
     loop {
         let (stream, addr) = tcp_listener.accept().await?;
         info!("WebSocket connection from {}", addr);
-        tokio::spawn(handle_websocket(stream, sessions.clone(), cards.clone(), decks.clone()));
+        tokio::spawn(handle_websocket(stream, sessions.clone()));
+    }
+}ne()));
+    }
+}ne()));
+    }
+}ne()));
     }
 }

@@ -130,6 +130,10 @@ for s in sorted(single, key=lambda x: ENGINE.get(x, "\uffff")):
     g = ENGINE.get(s, "(UNMAPPED)")
     cells = []
     for u, n in single[s].most_common():
+        # `None` is the Python sentinel for "card has no unit" - it must not be
+        # rendered as a unit name.
+        if u is None:
+            continue
         ex = examples.get((s, u), "")
         label = f"`{u}` ({n})" + (f" \u2014 `{ex}`" if ex else "")
         cells.append(label)

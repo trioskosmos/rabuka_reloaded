@@ -31,7 +31,7 @@ fn live_success_both_sides_draw_discard_advances_turn() {
     let mut game = TestGame::new(db);
 
     let live = game.id("PL!S-bp2-024-L"); // ab#1: LiveSuccess → draw 2, discard 1
-    let member = game.id("PL!N-sd1-016-PRproteinbar"); // heart05: 2, abilityless
+    let member = game.id("PL!N-sd1-016-PR"); // heart05: 2, abilityless
     let filler = game.id("PL!-sd1-010-SD");
 
     // Both players have member on stage (heart05 for live success)

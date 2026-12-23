@@ -171,7 +171,7 @@ function Start-Arm {
     # Start-Process joins ArgumentList with spaces and does NOT quote elements, so the
     # deck name has to carry its own quotes or it arrives as two arguments and the
     # arena exits with "expected [p1] [p2] [budget_secs] [deck]".
-    $a = @("v9", "v7", "$Games", '"5CP3Z idou"', "--games", "$Games", "--seed", "$Seed",
+    $a = @("v15", "v7", "$Games", '"5CP3Z idou"', "--games", "$Games", "--seed", "$Seed",
         "--outcomes", $csv, "--vs", $BaseCsv)
     foreach ($e in $Arm.env) { $a += @("--env", $e) }
     $proc = Start-Process -FilePath $Exe -ArgumentList $a -NoNewWindow -PassThru `
@@ -183,7 +183,7 @@ function Complete-Arm {
     param($Job)
     $out = ""
     if (Test-Path $Job.Out) { $out = Get-Content $Job.Out -Raw }
-    $rec = [regex]::Match($out, "P1\(v9\)\s+(\d+)\s+-\s+P2\(v7\)\s+(\d+)")
+    $rec = [regex]::Match($out, "P1\(v15\)\s+(\d+)\s+-\s+P2\(v7\)\s+(\d+)")
     if (-not $rec.Success) {
         return ("{0}  {1,-20} s{2}  ARENA-FAILED" -f (Get-Date -Format "HH:mm:ss"), $Job.Arm.label, $Job.Seed)
     }
@@ -230,9 +230,9 @@ while ($Rounds -le 0 -or $round -lt $Rounds) {
     # One baseline per round, from the same snapshot.
     $baseCsv = Join-Path $workDir "base_s$selectSeed.csv"
     $baseLine = Join-Path $workDir "base_s$selectSeed.txt"
-    & $snap v9 v7 $Games "5CP3Z idou" --games $Games --seed $selectSeed --outcomes $baseCsv 2>&1 |
+    & $snap v15 v7 $Games "5CP3Z idou" --games $Games --seed $selectSeed --outcomes $baseCsv 2>&1 |
         Out-File -Encoding utf8 $baseLine
-    $rec = [regex]::Match((Get-Content $baseLine -Raw), "P1\(v9\)\s+(\d+)\s+-\s+P2\(v7\)\s+(\d+)")
+    $rec = [regex]::Match((Get-Content $baseLine -Raw), "P1\(v15\)\s+(\d+)\s+-\s+P2\(v7\)\s+(\d+)")
     $recAct = [regex]::Match((Get-Content $baseLine -Raw), "total actions (\d+)")
     "  baseline s$selectSeed : $($rec.Groups[1].Value)-$($rec.Groups[2].Value) actions=$($recAct.Groups[1].Value)" |
         Add-Content $results
@@ -276,7 +276,7 @@ while ($Rounds -le 0 -or $round -lt $Rounds) {
         $hb = @{}
         foreach ($s in $holdoutSeeds) {
             $hb[$s] = Join-Path $workDir "base_s$s.csv"
-            & $snap v9 v7 $Games "5CP3Z idou" --games $Games --seed $s --outcomes $hb[$s] 2>&1 | Out-Null
+            & $snap v15 v7 $Games "5CP3Z idou" --games $Games --seed $s --outcomes $hb[$s] 2>&1 | Out-Null
         }
         $p2 = New-Object System.Collections.Queue
         foreach ($lbl in $promoted) {

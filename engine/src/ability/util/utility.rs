@@ -83,7 +83,7 @@ pub fn remove_card_from_zone(
                 return (true, member_under, energy_under);
             }
         }
-        Some(ZoneId::Energy) => {
+        Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => {
             if let Some(pos) = player
                 .energy_zone
                 .cards
@@ -156,29 +156,36 @@ pub fn move_card(
 ) -> (bool, SmallVec<[i16; 4]>, SmallVec<[i16; 4]>) {
     // The removal needs `&mut Player`; the placement needs `&GameState` too,
     // so the two halves are sequenced rather than overlapped.
+    //
+    // A1: removal seat = resolvable target, else the moving card's located
+    // owner. Resolved ONCE, and the placement uses the SAME resolved id: the
+    // removal takes the card out of that seat's zone, so a second
+    // `locate_card` in the placement would find nothing and the card would be
+    // dropped between the two halves.
+    let resolved_target: String = if gs.try_resolve_target_player_mut(player_target).is_some() {
+        player_target.to_string()
+    } else {
+        match gs.locate_card(card_id) {
+            Some((0, _)) => gs.player1.id.to_string(),
+            Some((_, _)) => gs.player2.id.to_string(),
+            None => {
+                log::error!(
+                    "[MOVE] unresolvable target '{player_target}' and card {card_id} unlocated — refusing move (wrong-player guard)"
+                );
+                return (false, SmallVec::new(), SmallVec::new());
+            }
+        }
+    };
     let (removed, member_under, energy_under) = {
-        // A1: removal seat = resolvable target, else the moving card's
-        // located owner (itself in src_zone when the move is legal);
-        // neither ⇒ nothing removed, nothing placed.
-        let player = match gs.try_resolve_target_player_mut(player_target) {
-            Some(player) => player,
-            None => match gs.locate_card(card_id) {
-                Some((0, _)) => &mut gs.player1,
-                Some((_, _)) => &mut gs.player2,
-                None => {
-                    log::error!(
-                        "[MOVE] unresolvable target '{player_target}' and card {card_id} unlocated — refusing move (wrong-player guard)"
-                    );
-                    return (false, SmallVec::new(), SmallVec::new());
-                }
-            },
+        let Some(player) = gs.try_resolve_target_player_mut(&resolved_target) else {
+            return (false, SmallVec::new(), SmallVec::new());
         };
         remove_card_from_zone(player, card_id, src_zone, card_db)
     };
     if removed {
         let placed = place_card_in_zone_checked(
             gs,
-            player_target,
+            &resolved_target,
             card_id,
             dst_zone,
             vacated_stage_area,
@@ -343,6 +350,14 @@ pub fn place_card_in_zone_checked(
     let printed_blocked = card_printed_place_restriction(&gs.card_database, card_id, destination);
     let zone_prohibited = gs.zone_placement_prohibited(destination);
     let allowed = placement_allowed(printed_blocked, zone_prohibited, destination);
+    // Rule 7.2: only energy cards may enter the Energy Zone. The generic
+    // writer used to bypass `EnergyZone::add_card`'s type check entirely.
+    let energy_ok = !ZoneId::from_str(destination).is_some_and(|z| z.equivalent(&ZoneId::Energy))
+        || gs
+            .card_database
+            .get_card(card_id)
+            .map(|c| c.is_energy())
+            .unwrap_or(false);
     // A1: never place into a guessed seat. Fallbacks in order: the
     // resolvable target, then the moving card's located owner (the truth
     // for a move's destination), else refuse WITHOUT placing (the card
@@ -364,6 +379,16 @@ pub fn place_card_in_zone_checked(
     if !allowed {
         log::debug!(
             "[PLACE_BLOCKED] card={} dest={} target={} — cannot_place restriction, card goes to waitroom",
+            card_id,
+            destination,
+            player_target
+        );
+        player.waitroom.add_card(card_id);
+        return false;
+    }
+    if !energy_ok {
+        log::warn!(
+            "[PLACE] card={} dest={} target={} — non-energy card refused by Energy Zone (Rule 7.2), card goes to waitroom",
             card_id,
             destination,
             player_target
@@ -396,6 +421,17 @@ pub fn place_card_in_zone_checked_player(
     if !placement_allowed(printed_blocked, zone_prohibited, destination) {
         log::debug!(
             "[PLACE_BLOCKED] card={} dest={} (player-scope) — cannot_place restriction, card goes to waitroom",
+            card_id,
+            destination
+        );
+        player.waitroom.add_card(card_id);
+        return false;
+    }
+    if ZoneId::from_str(destination).is_some_and(|z| z.equivalent(&ZoneId::Energy))
+        && !player.energy_zone.can_place_card(card_db, card_id)
+    {
+        log::warn!(
+            "[PLACE] card={} dest={} (player-scope) — non-energy card refused by Energy Zone (Rule 7.2), card goes to waitroom",
             card_id,
             destination
         );
@@ -458,7 +494,7 @@ fn place_card_in_zone(
             player.main_deck.add_to_bottom(card_id);
             true
         }
-        Some(ZoneId::Energy) => {
+        Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => {
             player.energy_zone.add_card_wait(card_id);
             true
         }

@@ -32,6 +32,7 @@ fn source_dest_condition_with_count(source: &str, destination: &str, count: u8) 
         group_reference: None,
         heart_type: None,
         state: None,
+        ability_filter: None,
         sub_checks: None,
     }
 }
@@ -51,6 +52,7 @@ fn source_dest_condition_targeted(source: &str, destination: &str) -> Condition 
         group_reference: None,
         heart_type: None,
         state: None,
+        ability_filter: None,
         sub_checks: None,
     }
 }

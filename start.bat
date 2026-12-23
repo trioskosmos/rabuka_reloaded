@@ -22,15 +22,16 @@ set RUST_LOG=warn
 REM If --ngrok specified, save its auth token argument
 if "%1"=="--ngrok" set NGROK_AUTHTOKEN=%2
 
-REM Use workspace target directory (C:\rust_targets) for faster builds
-set CARGO_TARGET_DIR=C:\rust_targets
+REM Target dir under %%TEMP%%: C:\ and OneDrive deny rustc's temp-archive
+REM deletion, so a C:\ target dir fails links (see AGENTS.md).
+set CARGO_TARGET_DIR=%TEMP%\rabuka_target
 
 cd /d "%~dp0engine"
 
 REM Always run an incremental build: cargo rechecks freshness itself in
 REM seconds when nothing changed. (The old timestamp-string GTR comparison
 REM was locale-dependent and silently ran stale binaries.)
-REM --bin rabuka_engine: a bare `cargo build` builds ALL ~17 [[bin]] targets
+REM --bin rabuka_engine: a bare `cargo build` builds ALL 22 [[bin]] targets
 REM (bot_arena, sim_bench, play_game, calibrate, ...) -- minutes of codegen
 REM and linking for binaries the game never runs.
 echo Checking server binary...
@@ -64,14 +65,10 @@ if "%BUILD_WASM%"=="1" call :build_wasm
 :run_server
 echo Starting server from engine directory...
 echo.
-echo === Bot Ladder (selectable in UI under AI Strategy) ===
-echo   v15  [default] Best rung (~73%% vs v8, -30%% faster than v14)
-echo   v14            Adversarial live-set solver (71.25%% 6-deck avg vs v8)
-echo   v11            Math solver: Bellman + hypergeometric (65.88%% vs v8)
-echo   v8             Outcome-model live set (ladder base, ~56%% vs v7)
-echo   v7             Pre-v8 heuristic + ISMCTS
-echo   v16/v13/v12    Ablation seats (slower; measured below v15)
-echo   (Arena-only diagnostic: vbr15 = omniscient live ceiling, 49.75%% vs v15)
+echo === Bot Kinds (selectable in UI under AI Strategy) ===
+echo   v7  v8  v8cg  v11  v15 [default]  azalea
+echo   vbr  vbr15  v18  neural  random
+echo Full list: engine/src/bot/registry.rs
 echo =======================================================
 echo Press Ctrl+C to stop the server.
 echo.
@@ -82,7 +79,8 @@ start "" /b powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Sec
 
 REM Run server in foreground (most reliable). Forward all CLI args so flags
 REM like --ngrok actually reach the binary (it reads NGROK_AUTHTOKEN + argv).
-"C:\rust_targets\release\rabuka_engine.exe" web-server %FORWARD_ARGS%
+" %CARGO_TARGET_DIR%\release\rabuka_engine.exe" web-server %FORWARD_ARGS%
+REM (launch from the same target dir the build above wrote to)
 exit /b %errorlevel%
 
 :build_wasm

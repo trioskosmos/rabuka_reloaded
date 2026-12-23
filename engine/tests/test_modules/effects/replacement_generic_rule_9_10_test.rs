@@ -43,11 +43,14 @@ fn answer(resolver: &mut AbilityResolver, game: &mut TestGame, accept: bool) {
         resolver.awaiting.choice,
         Some(Choice::SelectTarget { ref target, .. }) if target == "apply_replacement"
     ));
+    // The offered pair is [Apply replacement, Don't apply] and `make_choice_pair`
+    // stamps the FIRST with card_id 1 and the second with 0 - so 1 = accept.
+    // These tests used to send the opposite (the engine read "0" as acceptance).
     resolver
         .provide_choice_result(
             &mut game.state,
             ChoiceResult::TargetSelected {
-                target: if accept { "0" } else { "1" }.to_string(),
+                target: if accept { "1" } else { "0" }.to_string(),
             },
         )
         .unwrap();

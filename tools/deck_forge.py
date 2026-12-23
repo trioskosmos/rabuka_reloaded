@@ -446,7 +446,14 @@ def main():
             flat += [no] * q
         rows = verify([flat, flat], args.verify_games, args.seed + 999, args.jobs, exe,
                       args.bots, args.time_budget)
-        print(f"verify {args.out}: {rows[0]['w']}-{rows[0]['l']} (mirror should be 50%)")
+        # Both seats are played (v1 is the reversed one): printing rows[0] judged
+        # half the evidence, and indexing it crashed when a time budget ended
+        # the run before any game completed.
+        w, l = duel_result(rows)
+        if w + l == 0:
+            print("no verify games completed; nothing to report", flush=True)
+            return
+        print(f"verify {args.out}: {w}-{l} ({100.0*w/max(1,w+l):.1f}%, mirror should be 50%)")
         return
 
     population = [random_deck(rng, pools, db) for _ in range(args.population)]

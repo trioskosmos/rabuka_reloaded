@@ -30,6 +30,7 @@ use crate::card::{CardDatabase, CardType};
 use crate::game_setup::Action;
 use crate::game_state::{GameState, Phase};
 
+use super::solver::matrix_game;
 use super::solver::variant;
 use super::v8_model::{self, CheckOutcome, OppModel, RngGuard, PLACEMENT_CREDIT};
 
@@ -575,10 +576,11 @@ fn printed_life_score(_gs: &GameState, _me: u8, db: &CardDatabase, cid: i16) -> 
 ///
 /// ## Solving it
 ///
-/// Iterated best response (fictitious play) over the small game, both seats
-/// best-responding, converging on a mutual best response. That is the honest
-/// solution for this size; it is deterministic, needs no equilibrium solver, and
-/// it is the standard method for exactly this shape of subgame.
+/// Iterated best response (fictitious play) over the small game: each seat
+/// best-responds to the OTHER seat's empirical average of past best responses,
+/// which converges toward a Nash equilibrium of the matrix game. That is the
+/// honest solution for this size; it is deterministic, needs no equilibrium
+/// solver, and it is the standard method for exactly this shape of subgame.
 ///
 /// `w` blends the equilibrium pick against the shipped myopic argmax, so
 /// `w = 0` is today's behaviour exactly and `w = 1` is the full equilibrium.
@@ -622,48 +624,23 @@ fn commitment_game(
             pay[i][j] = o.value;
         }
     }
-    // Fictitious play: both seats best-respond, repeatedly.
-    let rounds = 24usize;
-    let mut my_regret = vec![0.0f64; candidates.len()];
-    let mut their_regret = vec![0.0f64; scenarios.len()];
-    for _ in 0..rounds {
-        let mi = (0..candidates.len())
-            .max_by(|&a, &b| {
-                my_regret[a]
-                    .partial_cmp(&my_regret[b])
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .unwrap();
-        let ti = (0..scenarios.len())
-            .max_by(|&a, &b| {
-                their_regret[a]
-                    .partial_cmp(&their_regret[b])
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .unwrap();
-        // Our payoff against their best reply, and theirs against our pick.
-        let ours = pay[mi][ti];
-        let theirs = -ours;
-        for r in my_regret.iter_mut() {
-            *r += ours;
-        }
-        for r in their_regret.iter_mut() {
-            *r += theirs;
-        }
-    }
-    // Fictitious play converges to a mix, and the final regret vector IS that
-    // mix. Renormalise defensively; a degenerate game must not panic.
-    let total: f64 = their_regret.iter().map(|v| v.max(0.0)).sum();
-    let mut weights = vec![0.0f64; scenarios.len()];
-    if total > 0.0 {
-        for (k, wgt) in weights.iter_mut().enumerate() {
-            *wgt = their_regret[k].max(0.0) / total;
-        }
-    } else {
-        for wgt in weights.iter_mut() {
-            *wgt = 1.0 / scenarios.len() as f64;
-        }
-    }
+    // Equilibrium of the commitment matrix via CFR+ (regret matching+,
+    // alternating updates, linear averaging). This game is the one genuinely
+    // simultaneous, imperfect-information commitment in Loveca, so the
+    // equilibrium is the honest target; CFR+ is the tabular solver the poker
+    // literature converges with, and `matrix_game` pins it on games with
+    // known answers. It replaces fictitious play, which was correct but slow:
+    // 24 rounds of best responses leaves the mixture coarse.
+    let solution = matrix_game::solve_cfr_plus(&pay, 512);
+    // The opponent's equilibrium mix is the belief we price our candidates
+    // against. `solve_cfr_plus` always returns a normalized vector, including
+    // for degenerate games.
+    let weights = solution.col;
+    log::debug!(
+        "commitment cfr+ gap={:.4} value={:.4}",
+        solution.gap,
+        solution.value
+    );
     let equilibrium: Vec<f64> = (0..candidates.len())
         .map(|i| (0..scenarios.len()).map(|j| pay[i][j] * weights[j]).sum())
         .collect();
@@ -687,16 +664,28 @@ fn commitment_game(
         .map(|(i, _)| i)?;
     let shipped_eq = equilibrium[shipped];
     let gap = best_eq - shipped_eq;
+    // Permanent diagnostic: the override margin is the whole question at full
+    // trust. A near-degenerate matrix (gap 0.0000) can leave many rows tied to
+    // within float noise, and a tiny `gap` would then flip the pick on nothing.
+    log::debug!(
+        "commitment pick shipped={} eq={} shipped_eq={:.6} best_eq={:.6} margin={:.6} w={:.2} candidates={} scenarios={}",
+        shipped,
+        best_i,
+        shipped_eq,
+        best_eq,
+        gap,
+        w,
+        candidates.len(),
+        scenarios.len()
+    );
     if gap <= 1e-9 {
         return None;
     }
-    // At `w >= 1.0` take the equilibrium outright, so a run at full trust
-    // measures the IDEA rather than this guard. Below that, only override when
-    // the equilibrium's preference is worth more than `1/w` of a placement, so a
-    // hairline numerical difference cannot flip a set.
-    if w >= 1.0 {
-        Some(best_i)
-    } else if gap * w > 1.0 / 3.0 {
+    // One rule at every weight: the equilibrium's preference must be worth
+    // more than `1/w` of a placement. The old full-trust branch overrode on ANY
+    // positive gap, which measured as overrides on float noise (margin 5e-6)
+    // as well as on large disagreements - and `v8cg` lost 45-355 to `v8`.
+    if gap * w > 1.0 / 3.0 {
         Some(best_i)
     } else {
         None
@@ -880,7 +869,7 @@ fn effective_lives(
             ) {
                 let mut arr: Acc = [0i16; 11];
                 for (color, wanted) in &eff.hearts {
-                    arr[crate::bot::strategy_common::hc_index(*color)] = i16::from(*wanted);
+                    arr[crate::bot::strategy_common::acc_slot(*color)] = i16::from(*wanted);
                 }
                 need = arr;
             }
@@ -1122,6 +1111,12 @@ fn enumerate_candidates(
                 }
             }
         }
+        // The zone's real capacity caps every width: `cfg.wide` (2) and the
+        // late-band rule (>=2) are set without consulting `max_slots`, and
+        // `max_slots - chosen.len()` below underflows (panic in debug, wrap in
+        // release: take(usize::MAX) junk, credits for nonexistent slots) when
+        // a reduction leaves one slot.
+        let width_cap = width_cap.min(max_slots);
         if chosen.len() > width_cap {
             continue;
         }
@@ -1292,8 +1287,23 @@ fn zone_ordered_pass_probability(pools: &[Pool], chosen: &[&Life]) -> f64 {
     // is a conjunction, and the only thing order changes is whether a later
     // card could have been satisfied by what an earlier one left behind.
     let wildcards: i32 = chosen.iter().map(|l| i32::from(l.need[7])).sum();
+    // This is a PASS PROBABILITY, so it must be a fraction over the sampled
+    // pools: the old body returned 1.0 on the first successful pool and 0.0
+    // otherwise, i.e. one lucky pool out of 256 reported a certain pass.
+    let mut hits = 0usize;
     for pool in pools {
-        let mut wildcards_left = wildcards;
+        // THIS pool's remaining supply, consumed card by card (8.3.15: a
+        // card draws from the pool until its own requirement is met, then
+        // the next draws from what is left). Reading `pool` read-only made
+        // two cards needing the same colour both pass against the full
+        // supply - an optimistic bound, not the engine's rule. The sibling
+        // `zone_success_distribution` does the same `avail[c] -= take`.
+        let mut supply = *pool;
+        // Wildcards available to this pool: the lives' own wildcard entries
+        // plus the wildcard hearts the yell actually reveals (pool[7]). The
+        // pooled model (`feasible`) counts pool[7]; ignoring it here
+        // understated the sequential pass too.
+        let mut wildcards_left = wildcards + i32::from(supply[7]);
         let mut all_ok = true;
         for life in chosen {
             let mut ok = true;
@@ -1302,7 +1312,10 @@ fn zone_ordered_pass_probability(pools: &[Pool], chosen: &[&Life]) -> f64 {
                 if want == 0 {
                     continue;
                 }
-                let deficit = want - i32::from(pool[c]);
+                let have = i32::from(supply[c]);
+                let take = want.min(have);
+                supply[c] -= take as i16;
+                let deficit = want - take;
                 if deficit > 0 {
                     if deficit <= wildcards_left {
                         wildcards_left -= deficit;
@@ -1318,10 +1331,13 @@ fn zone_ordered_pass_probability(pools: &[Pool], chosen: &[&Life]) -> f64 {
             }
         }
         if all_ok {
-            return 1.0;
+            hits += 1;
         }
     }
-    0.0
+    if pools.is_empty() {
+        return 0.0;
+    }
+    hits as f64 / pools.len() as f64
 }
 
 /// `V8_JOINT`: how many cards in a set SUCCEED, not whether the set survives.
@@ -1969,7 +1985,7 @@ if std::env::var_os("V8_CAL2").is_some() {
                 .join(",")
         };
         eprintln!(
-            "V8L t{} me{} n={} lives={} junk={} p_pass={:.2} p_place={:.2} opp_place={:.2} value={:.3} opp_pass={:.2} set={}",
+            "V8L t{} me{} n={} lives={} junk={} p_pass={:.2} p_place={:.2} opp_place={:.2} value={:.3} opp_pass={:.2} set={} hand={} deck={} energy={}",
             gs.turn_number,
             me,
             desired.len(),
@@ -1981,6 +1997,9 @@ if std::env::var_os("V8_CAL2").is_some() {
             best.value,
             opp.pass_prob,
             describe(&desired),
+            p.hand.cards.len(),
+            p.main_deck.cards.len(),
+            p.energy_zone.active_count(),
         );
     }
 

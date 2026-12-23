@@ -295,7 +295,12 @@ impl super::resolver::AbilityResolver {
             return Err("Pending replacement is missing".to_string());
         };
         self.clear_choice_state(gs);
-        let accepted = selected == "0";
+        // The prompt's two options are [Apply replacement, Don't apply] and
+        // `make_choice_pair` stamps the FIRST with card_id 1 and the second
+        // with 0 - so "1" means APPLY. Reading `selected == "0"` did the
+        // opposite of the printed choice: "Don't apply" ran the replacement
+        // and suppressed the original.
+        let accepted = selected == "1";
         let effects = gs
             .replacement_effects
             .get(index)
@@ -509,7 +514,7 @@ cost.compound_branch()
                         .unwrap_or(&options[idx].text)
                         .trim()
                         .to_string();
-                    let pp = gs.player_prefix();
+                    let pp = gs.player_prefix_id().clone();
                     let act_name = gs
                         .activating_card
                         .and_then(|id| gs.card_database.get_card(id))

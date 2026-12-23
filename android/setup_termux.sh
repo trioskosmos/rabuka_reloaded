@@ -33,15 +33,22 @@ rustc --version
 cargo --version
 cloudflared --version
 
-# Clone or update the repository
+# Use an extracted transfer package in place when this script sits next to the
+# source trees (created by create_package.sh / create_package.bat); otherwise
+# clone or update the repository.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$HOME/rabuka_reloaded"
-if [ -d "$REPO_DIR" ]; then
+if [ -d "$SCRIPT_DIR/engine" ] && [ -d "$SCRIPT_DIR/cards" ]; then
+    echo "[4/6] Using the extracted package at $SCRIPT_DIR..."
+    REPO_DIR="$SCRIPT_DIR"
+    cd "$REPO_DIR"
+elif [ -d "$REPO_DIR" ]; then
     echo "[4/6] Repository exists, pulling latest changes..."
     cd "$REPO_DIR"
     git pull
 else
     echo "[4/6] Cloning repository..."
-    git clone https://github.com/yourusername/rabuka_reloaded.git "$REPO_DIR"
+    git clone https://github.com/trioskosmos/rabuka_reloaded.git "$REPO_DIR"
     cd "$REPO_DIR"
 fi
 
@@ -61,7 +68,7 @@ if [ -f "target/release/rabuka_engine" ]; then
     echo "Binary location: $REPO_DIR/engine/target/release/rabuka_engine"
     echo ""
     echo "To start the server, run:"
-    echo "  cd $REPO_DIR/engine"
+    echo "  cd $REPO_DIR/android"
     echo "  ./start_android.sh"
     echo ""
 else

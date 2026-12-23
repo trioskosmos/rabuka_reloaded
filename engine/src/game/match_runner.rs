@@ -154,8 +154,12 @@ pub(crate) fn ai_handle_choice(gs: &mut GameState) -> bool {
                 _ => TurnEngine::resume_with_choice(gs, Some(idx), None).is_ok(),
             }
         }
-        Choice::SelectPosition { .. } => {
-            let idx = crate::rng::rand_range(3).i16_count();
+        Choice::SelectPosition { position, .. } => {
+            // Roll among the OFFERED areas only - the resolver accepts any
+            // 0..2 from card_id, so an unrestricted roll could name an area
+            // the effect never offered.
+            let allowed = crate::ability::types::position_area_indices(&position);
+            let idx = allowed[crate::rng::rand_range(allowed.len())].i16_count();
             TurnEngine::resume_with_choice(gs, Some(idx), None).is_ok()
         }
         Choice::SelectCard {
@@ -479,8 +483,19 @@ fn link_exchange_setup(
     // is unchanged — only pre-exchange unpredictability is added.
     // (Previously a constant 0x5EED both sides could recompute.)
     let my_seed = crate::rng::entropy_seed() as u64;
-    let my_packet = encode_setup(my_seed, own);
     let ja = ui.ui_lang() == crate::game::language::Lang::Japanese;
+    let Some(my_packet) = encode_setup(my_seed, own) else {
+        // The deck cannot be sent (the sav codec rejected it). Retrying
+        // forever with a packet the peer always rejects is what this used to
+        // do; say why and abort the link instead.
+        ui.clear_screen();
+        ui.println(if ja {
+            "このデッキは送信できません（リンクを中止します）"
+        } else {
+            "This deck cannot be sent - aborting the link"
+        });
+        return None;
+    };
     let mut peer: Option<(u64, SavDeck)> = None;
     let mut acked = false;
     let mut polls = 0u32;
@@ -531,7 +546,7 @@ fn link_exchange_setup(
 
 /// Arrange the deterministic DUO-baton scenario state (3DS graphical
 /// `scenario_duo`): Turn 3 / Main, P1 active, three stage members,
-/// 15 energy, DUO card + 4 deck cards in hand — every baton pair/single
+/// up to 15 energy, DUO card + 4 deck cards in hand — every baton pair/single
 /// for the DUO is affordable, so the picker shows its full layout.
 /// No-op (plain match) if a scenario card is missing from the decks.
 fn arrange_duo_scenario(gs: &mut GameState) {
@@ -552,7 +567,12 @@ fn arrange_duo_scenario(gs: &mut GameState) {
     gs.current_phase = Phase::Main;
     gs.current_turn_phase = crate::game_state::TurnPhase::FirstAttackerNormal;
     gs.turn_number = 3;
-    let extra: Vec<i16> = gs.player1.main_deck.cards.iter().take(4).copied().collect();
+    // DRAIN, not copy: the four cards move from the deck to the hand. Copying
+    // them (the old `.take(4)`) left every instance in BOTH zones at once, the
+    // one-physical-card-one-zone conservation the [DECK_DUP] diagnostic exists
+    // to surface.
+    let n_extra = gs.player1.main_deck.cards.len().min(4);
+    let extra: Vec<i16> = gs.player1.main_deck.cards.drain(..n_extra).collect();
     let p = &mut gs.player1;
     p.stage.stage = [left, center, right];
     p.stage.under_cards = Default::default();
@@ -560,7 +580,11 @@ fn arrange_duo_scenario(gs: &mut GameState) {
     p.hand.clear();
     p.hand.add_card(duo);
     p.hand.add_cards(extra);
-    p.energy_zone.set_active_count(15);
+    // A constructed deck holds at most 12 energy cards, so the old fixed 15
+    // marked three phantom cards active: `cards[0..active_count]` is the
+    // documented convention and any later push_active used the wrong boundary.
+    let n_energy = p.energy_zone.cards.len();
+    p.energy_zone.set_active_count(u8::try_from(n_energy.min(15)).unwrap_or(15));
     gs.rule_log
         .push("[SCENARIO] DUO baton: 3 singles + 6 doubles".to_string());
 }

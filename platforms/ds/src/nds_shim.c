@@ -21,13 +21,52 @@
 void nds_board_init(void);
 void nds_board_clear(int pal);
 void nds_sprites_init(void);
+void nds_printf(const char* fmt, ...);
 
 // Screen roles mirror the 3DS: the BOARD lives on the bottom (sub/touch)
-// screen, text/menus on the top (main) screen. Dual-console pattern from
-// the BlocksDS SDK save_data example: consoleInit per engine, then
-// consoleSelect the printf (text) console.
-static PrintConsole textConsole;  // main/top: printf menus
+// screen, text/menus on the top (main) screen. The top screen is a
+// Text4bpp tile BG (MODE_0 BG3 — the configuration that has always
+// displayed on this port) whose 16px glyphs + coloured icons are
+// 2x2-tile blocks streamed into VRAM by display.rs's glyph cache
+// (GBA-style). The MODE_5/BG2 bitmap attempts (bgInit, map-base
+// flips, direct registers) never displayed text in any variant —
+// abandoned; see HANDOFF.md. Palette banks: 0 white, 3 gold
+// (cursor), 6 cyan (title), 7 dim — every non-zero entry set to
+// the tint (the console font's ink index is undocumented, so all
+// entries in the bank carry the tint, the proven old trick);
+// bank 8 = fixed 16-colour icon palette (tools/bake_ds_icons16.py).
+static PrintConsole textConsole;  // main/top: tile text layer
 static PrintConsole boardConsole; // sub/bottom: board tile layer
+
+u16* nds_text_map(void) { return textConsole.fontBgMap; }
+int nds_text_font_offset(void) { return textConsole.fontCharOffset; }
+void nds_text_upload_tiles(const void* data, int tiles, int base_tile) {
+    if (!textConsole.fontBgGfx) return;
+    memcpy((u8*)textConsole.fontBgGfx + base_tile * 32, data, (size_t)tiles * 32);
+}
+
+// Fixed 16-colour icon palette for bank 8 (RGB555 values;
+// mirrored from tools/bake_ds_icons16.py ICON_PALETTE16).
+static const u16 DS_ICON_PALETTE16[16] = {
+    0x0000,                             // 0 transparent
+    0x7FFF,                             // 1 white
+    (2) | (2 << 5) | (5 << 10),         // 2 navy bg (16,20,40)
+    (31) | (8 << 5) | (8 << 10),        // 3 red
+    (31) | (13 << 5) | (22 << 10),      // 4 pink
+    (31) | (25 << 5) | (7 << 10),       // 5 gold
+    (7) | (27 << 5) | (31 << 10),       // 6 cyan
+    (10) | (28 << 5) | (17 << 10),      // 7 green
+    (23) | (16 << 5) | (31 << 10),      // 8 purple
+    (31) | (18 << 5) | (6 << 10),       // 9 orange
+    (21) | (21 << 5) | (22 << 10),      // 10 gray
+    (11) | (11 << 5) | (13 << 10),      // 11 dark gray
+    (31) | (24 << 5) | (27 << 10),      // 12 light pink
+    (21) | (31 << 5) | (14 << 10),      // 13 lime
+    (23) | (15 << 5) | (9 << 10),       // 14 brown
+    (31) | (30 << 5) | (16 << 10),      // 15 yellow
+};
+
+
 
 void nds_init(void) {
     videoSetMode(MODE_0_2D);
@@ -36,34 +75,46 @@ void nds_init(void) {
     vramSetBankC(VRAM_C_SUB_BG);
     irqSet(IRQ_VBLANK, 0);
     irqEnable(IRQ_VBLANK);
-    consoleInit(&textConsole, 3, BgType_Text4bpp, BgSize_T_256x256, 31, 0, true, true);
-    // Custom top-console writer (display.rs) palette normalization:
-    // the glyph foreground index is not documented, so set every
-    // non-zero entry in banks 0/3/6/7 to the bank tint (same hack as
-    // the board layer on SUB). Bank0 entry0 = navy backdrop showing
-    // through transparent glyph backgrounds.
-    BG_PALETTE[0] = 0x1442;
-    for (int i = 1; i < 16; i++) {
-        BG_PALETTE[i] = 0x7FFF;              // bank 0 white (body text)
-        BG_PALETTE[3 * 16 + i] = 0x1FDF;     // bank 3 yellow (cursor)
-        BG_PALETTE[6 * 16 + i] = 0x7CE7;     // bank 6 cyan (title)
-        BG_PALETTE[7 * 16 + i] = 0x6318;     // bank 7 gray (dim)
-    }
-    // Banks 8..15 = same tints as the board layer (nds_board_init),
-    // so baked texticon tiles tint identically on the top screen.
-    {
-        static const u16 tints[8] = {
-            0x5242, 0x1FDF, 0x7CE7, 0x59DF, 0x1442, 0x1C83, 0x2BF1, 0x211F,
-        };
-        for (int b = 0; b < 8; b++) {
-            u16* bank = &BG_PALETTE[(8 + b) * 16];
-            bank[0] = 0x0000;
-            for (int i = 1; i < 16; i++) bank[i] = tints[b];
-        }
-    }
+
+    // Bottom board FIRST (sub console + both sprite engines), top
+    // console LAST so nothing runs after it to clobber DISPCNT.
     nds_board_init();
-    consoleSelect(&textConsole);
-    printf("\x1b[2J");
+    // stdout hook (installed by consoleInit) targets the sub console;
+    // Rust normal flow never printfs (nds_print is a nocash no-op),
+    // this only keeps a stray printf off the top text layer.
+    consoleSelect(&boardConsole);
+
+    // Top tile text layer (the proven pre-bitmap configuration):
+    // BG3 Text4bpp via consoleInit, custom tilemap writer in
+    // display.rs. Palette normalization: bank0 entry0 = navy
+    // backdrop showing through transparent glyph backgrounds;
+    // every non-zero entry in banks 0/3/6/7 = the bank tint
+    // (the console font's ink index is undocumented).
+    consoleInit(&textConsole, 3, BgType_Text4bpp, BgSize_T_256x256, 31, 0, true, true);
+    // Gradient ink banks for the cache-rendered 16px glyphs
+    // (levels 1/2/3 = 28%/68%/100% of tint; the console font's
+    // own 1bpp glyphs only use index 1 and are unused on this
+    // layer now — every glyph comes from the cache):
+    {
+        static const struct { int bank; u16 tint; } inks[4] = {
+            {0, 0x7FFF}, // white (body)
+            {3, 0x1FDF}, // gold (cursor)
+            {6, 0x7CE7}, // cyan (title)
+            {7, 0x6318}, // dim gray
+        };
+        for (int k = 0; k < 4; k++) {
+            u16* pal = &BG_PALETTE[inks[k].bank * 16];
+            int r = inks[k].tint & 31, g = (inks[k].tint >> 5) & 31, b = (inks[k].tint >> 10) & 31;
+            pal[1] = (r * 9 / 32) | ((g * 9 / 32) << 5) | ((b * 9 / 32) << 10);
+            pal[2] = (r * 22 / 32) | ((g * 22 / 32) << 5) | ((b * 22 / 32) << 10);
+            for (int i = 3; i < 16; i++) pal[i] = inks[k].tint;
+        }
+        BG_PALETTE[0] = 0x1442; // navy backdrop (bank 0 entry 0)
+    }
+    // Bank 8 = fixed icon palette (icons16 bake).
+    for (int i = 0; i < 16; i++) BG_PALETTE[8 * 16 + i] = DS_ICON_PALETTE16[i];
+    // Boot diagnostic (melonDS debug console), AFTER all init.
+    nds_printf("rabuka top DISPCNT=%08x BG3CNT=%04x\n", REG_DISPCNT, REG_BG3CNT);
     // Free-running timer 0 for RNG seeding / timing.
     REG_TM0DATA = 0;
     REG_TM0CNT = TIMER_ENABLE | TIMER_PRESCALER_64;
@@ -87,15 +138,21 @@ void nds_set_backdrop_color(unsigned short color) {
     REG_BG_COLOR = color;
 }
 
+// Debug prints go to the emulator debug console only: the top screen
+// is a raw bitmap (no console to write to without corrupting it) and
+// the sub console is the board tilemap. The panic handler relies on
+// this (its message also lands in nocash directly).
 void nds_printf(const char* fmt, ...) {
+    char buf[256];
     va_list args;
     va_start(args, fmt);
-    vprintf(fmt, args);
+    vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
+    nds_nocash_log((const u8*)buf);
 }
 
 void nds_print(const char* text) {
-    fputs(text, stdout);
+    nds_nocash_log((const u8*)text);
 }
 
 void nds_print_len(const char* text, int len) {
@@ -103,7 +160,13 @@ void nds_print_len(const char* text, int len) {
 }
 
 void nds_clear(void) {
-    printf("\x1b[2J");
+    // Panic-screen clear: blank the top tilemap (space tiles) +
+    // board tilemap.
+    if (textConsole.fontBgMap) {
+        u16 blank = (u16)textConsole.fontCharOffset;
+        for (int i = 0; i < 32 * 32; i++) textConsole.fontBgMap[i] = blank;
+    }
+    nds_board_clear(12);
 }
 
 // ── Bottom-screen graphical board (tile layer over the console font) ──
@@ -180,10 +243,12 @@ void nds_board_init(void) {
 // OBJ sprites like GBA's: palette bank 0 at SPRITE_PALETTE_SUB
 // (0x05000600, uploaded from cards_fronts.bin; text BG palettes live
 // in BG_PALETTE_SUB entries 0..255, no conflict), tiles in VRAM_D
-// (32KB sub-sprite bank). Fixed slot per board position:
-//   stage: 6 x 32x64 (32x48 art in top rows)
-//   live:  12 x 32x16 (cropped 3x2-tile minis)
-//   hand:  10 x 32x32 (top crop of stage fronts)
+// (128KB bank; oamInit 1D_128 unit = 128B). Fixed slot per position,
+// canvases sized for the cards' native aspects (fronts.rs derives
+// each display size aspect-preserved into the canvas):
+//   stage: 6 x 64x64 (40x56 portrait art centred; waited = rotated)
+//   live:  12 x 32x16 (56x40 landscape master fit to a 24x16 mini)
+//   hand:  10 x 64x64 (board thumbs + choice-grid art, per-context)
 static void* spr_stage[6];
 static void* spr_live[12];
 static void* spr_hand[10];
@@ -201,16 +266,16 @@ void nds_sprites_init(void) {
     // palette and every sprite pixel would render black.
     *(vu32*)0x04001000 &= ~(3u << 30);
     for (int i = 0; i < 6; i++) {
-        spr_stage[i] = oamAllocateGfx(&oamSub, SpriteSize_32x64, SpriteColorFormat_256Color);
-        memset(spr_stage[i], 0, 32 * 64);
+        spr_stage[i] = oamAllocateGfx(&oamSub, SpriteSize_64x64, SpriteColorFormat_256Color);
+        memset(spr_stage[i], 0, 64 * 64);
     }
     for (int i = 0; i < 12; i++) {
         spr_live[i] = oamAllocateGfx(&oamSub, SpriteSize_32x16, SpriteColorFormat_256Color);
         memset(spr_live[i], 0, 32 * 16);
     }
     for (int i = 0; i < 10; i++) {
-        spr_hand[i] = oamAllocateGfx(&oamSub, SpriteSize_32x32, SpriteColorFormat_256Color);
-        memset(spr_hand[i], 0, 32 * 32);
+        spr_hand[i] = oamAllocateGfx(&oamSub, SpriteSize_64x64, SpriteColorFormat_256Color);
+        memset(spr_hand[i], 0, 64 * 64);
     }
     // Main-engine preview sprite in VRAM_B (bank A is the top text BG).
     vramSetBankB(VRAM_B_MAIN_SPRITE);
@@ -238,7 +303,7 @@ void nds_sprite_set(int kind, int idx, int x, int y, int hflip, int vflip, int h
         return;
     }
     int oam_idx = kind == 0 ? idx : kind == 1 ? 6 + idx : 18 + idx;
-    SpriteSize size = kind == 0 ? SpriteSize_32x64 : kind == 1 ? SpriteSize_32x16 : SpriteSize_32x32;
+    SpriteSize size = kind == 1 ? SpriteSize_32x16 : SpriteSize_64x64;
     void* gfx = kind == 0 ? spr_stage[idx] : kind == 1 ? spr_live[idx] : spr_hand[idx];
     if (rot >= 0 && kind == 0) {
         // Affine path: flips are ignored by rotoscale sprites, hide
@@ -259,6 +324,7 @@ void nds_oam_update(void) { oamUpdate(&oamSub); oamUpdate(&oamMain); }
 void nds_vram_write(unsigned int addr, const void* data, int len) {
     memcpy((void*)addr, data, len);
 }
+
 
 void nds_fronts_upload_pal(const void* data512) {
     // Master palette to the sub sprite palette bank 0 — same address
@@ -384,38 +450,59 @@ int nds_board_solid_tile(void) { return board_solid_tile; }
 
 // Upload baked Japanese glyph tiles (8x8 4bpp, 32B each) into the board
 // font's VRAM_C char slot at tile JP_TILE_BASE (128) — must match
-// JP_TILE_BASE in board.rs. Tiles 0..~97 are the console font + solid
-// tile; the map (mapBase 31 = 62KB) bounds the slot at tile ~1945.
+// JP_TILE_BASE in board.rs. HARDWARE TILE BUDGET: a text BG map entry
+// holds a 10-bit tile number, so only tiles 0..1023 are addressable
+// (the VRAM slot itself is larger, but tile numbers past it wrap).
+// Layout: console font 0..~95, solid tile at ~96, texticon + mini-tick
+// tiles in the free gap right after it (runtime base solid+1, see
+// board.rs), JP glyphs at 128..128+858. bake_ds_jp_font.py asserts
+// the JP count stays within 1024-128.
 void nds_board_upload_jp(const void* data, int tiles) {
     if (!boardConsole.fontBgGfx) return;
     memcpy((u8*)boardConsole.fontBgGfx + 128 * 32, data, (size_t)tiles * 32);
 }
 
 // Texticon tiles (tools/bake_ds_texticons.py) at an explicit base
-// tile (right after the JP glyphs), same slot in both consoles.
+// tile (bottom board layer only; the top screen blits bitmap icons).
 void nds_board_upload_icons(const void* data, int tiles, int base_tile) {
     if (!boardConsole.fontBgGfx) return;
     memcpy((u8*)boardConsole.fontBgGfx + base_tile * 32, data, (size_t)tiles * 32);
 }
 
-void nds_text_upload_icons(const void* data, int tiles, int base_tile) {
-    if (!textConsole.fontBgGfx) return;
-    memcpy((u8*)textConsole.fontBgGfx + base_tile * 32, data, (size_t)tiles * 32);
+// Heap readout for the perf overlay: libnds sbrk grows the heap from
+// fake_heap_start toward fake_heap_end (BSS vars set by crt0; the
+// __eheap_end linker symbol does NOT match the live break here —
+// measured free=0 with it). Returns bytes in use / free; -1 when
+// sbrk is unavailable.
+extern unsigned int fake_heap_start;
+extern unsigned int fake_heap_end;
+extern void* sbrk(int incr); // provided by libnds9.a (sbrk.c), not picolibc
+int nds_heap_used(void) {
+    void* cur = sbrk(0);
+    if (!cur || cur == (void*)-1) return -1;
+    return (int)((char*)cur - (char*)(unsigned int)fake_heap_start);
 }
-
-// Top console custom writer accessors (display.rs): map + font offset
-// of textConsole, and JP tile upload into its VRAM_A char slot at the
-// same tile base 128 (map at 62KB bounds the slot likewise).
-u16* nds_text_map(void) { return textConsole.fontBgMap; }
-int nds_text_font_offset(void) { return textConsole.fontCharOffset; }
-void nds_text_upload_jp(const void* data, int tiles) {
-    if (!textConsole.fontBgGfx) return;
-    memcpy((u8*)textConsole.fontBgGfx + 128 * 32, data, (size_t)tiles * 32);
+int nds_heap_free(void) {
+    void* cur = sbrk(0);
+    if (!cur || cur == (void*)-1) return -1;
+    return (int)((char*)(unsigned int)fake_heap_end - (char*)cur);
 }
-
 void nds_board_cell(int x, int y, int tile, int pal) {
     if (!board_map || x < 0 || y < 0 || x >= 32 || y >= 32) return;
     board_map[y * 32 + x] = (u16)(tile | (pal << 12));
+}
+
+// Bottom tilemap double buffer (board.rs): the board redraws its
+// whole tilemap every frame; writing the scanned-out map during
+// active display tears (blank rows between the clear pass and the
+// redraw pass). Map A is the console map at base 31 (62KB); map B
+// is the free 2KB slot at base 30 (60KB) — the screen-base field
+// is 5 bits (2KB units, max 31), so B cannot sit at 64KB.
+// present() flips BG1's map base in vblank.
+u16* nds_board_map(void) { return board_map; }
+u16* nds_board_map_b(void) { return board_map ? board_map - 1024 : 0; }
+void nds_board_flip(int to_b) {
+    bgSetMapBase(boardConsole.bgId, to_b ? 30 : 31);
 }
 
 // ── Local multiplayer (dswifi MP) ────────────────────────────────────

@@ -140,7 +140,9 @@ pub fn zone_remove_at_indices(
         .map(|&i| match ZoneId::from_str(zone) {
             Some(ZoneId::Hand) => player.hand.remove_at(i),
             Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => player.waitroom.remove_at(i),
-            Some(ZoneId::Energy) => player.energy_zone.remove_at(i).unwrap_or(-1),
+            Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => {
+                player.energy_zone.remove_at(i).unwrap_or(-1)
+            }
             Some(ZoneId::LiveCardZone) => player.live_card_zone.remove_at(i),
             Some(ZoneId::SuccessLiveZone) => player.success_live_card_zone.remove_at(i),
             Some(ZoneId::EnergyDeck) => player.energy_deck.remove_at(i),

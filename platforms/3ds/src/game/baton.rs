@@ -600,7 +600,9 @@ fn render_double_rows(gs: &GameState, ap: &Player, picker: &BatonPicker, atlas: 
             _3ds_bot_queue_rect(4.0, y, 312.0, 42.0, COL_DIM);
         }
         let row_tiles = &picker.tiles()[row * 3..(row * 3 + 3).min(picker.tiles().len())];
-        let first = &row_tiles[0];
+        // Fewer than three stage members -> fewer pairs -> this row has no
+        // tiles at all; indexing [0] panicked on the default Double tab.
+        let Some(first) = row_tiles.first() else { continue };
         let sources: Vec<usize> = if first.disabled {
             Vec::new()
         } else {

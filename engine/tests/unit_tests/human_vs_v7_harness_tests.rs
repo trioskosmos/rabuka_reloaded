@@ -40,7 +40,6 @@ fn command_parser_rejects_bad_jumps_and_unknown_words() {
 #[test]
 fn bot_names_are_stable() {
     assert_eq!(Bot::parse("v7"), Some(Bot::V7));
-    assert_eq!(Bot::parse("v7plain"), Some(Bot::V7));
     assert_eq!(Bot::parse("v8"), Some(Bot::V8));
     assert_eq!(Bot::parse("v10"), None);
     assert_eq!(Bot::parse("nonsense"), None);

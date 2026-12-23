@@ -101,7 +101,11 @@ impl CardAtlas {
         if data.is_empty() {
             return None;
         }
-        let count = (data[0] as usize).wrapping_sub(1);
+        // The first byte is `count + 1`, so 0 is malformed. `wrapping_sub`
+        // made it usize::MAX and the `count == 0` guard could not catch it -
+        // the next line then multiplied it by 3 (overflow) before any length
+        // check.
+        let count = (data[0] as usize).checked_sub(1)?;
         if count == 0 || data.len() < 1 + count * 3 {
             return None;
         }

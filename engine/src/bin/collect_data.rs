@@ -175,7 +175,8 @@ impl Example {
             .as_ref()
             .and_then(|p| p.card_id)
             .unwrap_or(0);
-        let at = rabuka_engine::bot::encoding::action_type_index(&action.action_type);
+        let at = rabuka_engine::bot::encoding::action_type_index(&action.action_type)
+            .expect("generated action types are all part of the encoded action set");
         Self {
             state: State::capture(gs),
             action_card_id,

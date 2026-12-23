@@ -17,13 +17,13 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
 CARDS = REPO / "cards" / "cards.json"
-BAK = REPO / "cards" / "cards.json.bak-before-pr"
+from old_snapshot import load_old_cards
 ABILITIES = REPO / "cards" / "abilities.json"
 TESTS = REPO / "engine" / "tests"
 
 
 def restore_faq():
-    old = json.loads(BAK.read_text(encoding="utf-8"))
+    old = load_old_cards()
     new = json.loads(CARDS.read_text(encoding="utf-8"))
     restored = []
     for k, v in new.items():
@@ -33,7 +33,10 @@ def restore_faq():
                 v["faq"] = prior
                 restored.append(k)
     if restored:
-        CARDS.write_text(json.dumps(new, ensure_ascii=False, indent=1), encoding="utf-8")
+        # 2-space indent: that is how the tracked cards.json is formatted. A
+        # different indent rewrites all 3,008 entries for one FAQ change,
+        # destroying blame and making the real change unreviewable.
+        CARDS.write_text(json.dumps(new, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"restored faq on {len(restored)} cards: {restored[:8]}{'...' if len(restored) > 8 else ''}")
     return restored
 
@@ -52,7 +55,7 @@ def main():
     restore_faq()
 
     db = json.loads(CARDS.read_text(encoding="utf-8"))
-    old = json.loads(BAK.read_text(encoding="utf-8"))
+    old = load_old_cards()
     new_cards = [k for k in db if k not in old]
     print(f"\nnew cards: {len(new_cards)}")
 

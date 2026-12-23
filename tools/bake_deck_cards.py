@@ -95,6 +95,11 @@ def parse_deck_file(f: Path) -> list[str]:
         line = line.strip()
         if not line:
             continue
+        # Comment prose is not a card. It used to fall through to the bare
+        # card-number branch, so every `//` line was fed to the resolver and a
+        # comment quoting a card number would have been baked into the deck.
+        if line.startswith("//") or line.startswith("#"):
+            continue
         m = re.match(r"^(\d+)\s*x\s*(.+)$", line)
         if m:
             qty = int(m.group(1))
@@ -124,8 +129,8 @@ def deck_card_indices(card_nos: list[str], index_by_no: dict) -> list[int]:
     """Resolve a deck to unique blob indices, first-seen order preserved.
 
     Duplicates collapse (a deck plays 4 copies of one card; the blob holds it
-    once) and anything unresolvable is dropped — deck files carry `//` comment
-    prose that the line parser cannot always tell from a bare card number.
+    once). Unresolvable entries are dropped here and made fatal by the caller,
+    which compares the wanted set against the resolved one.
     """
     out = []
     seen = set()
@@ -223,7 +228,9 @@ def main() -> None:
         f"{total_indices * 2} bytes of index data)"
     )
     if unresolved:
-        print(f"  {unresolved} deck refs did not resolve to a blob card")
+        # Fatal, not a note: comment lines are skipped now, so a ref that does
+        # not resolve means the baked decks silently differ from the files.
+        raise SystemExit(f"{unresolved} deck refs did not resolve to a blob card")
 
     bins_dir = REPO / "engine" / "baked"
     bins_dir.mkdir(parents=True, exist_ok=True)

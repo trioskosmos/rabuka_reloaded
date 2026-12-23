@@ -49,11 +49,11 @@ PL!S-sd1-005-SD x 1
 PL!S-cl1-001-CL x 1
 PL!SP-bp1-013-N x 1
 PL!-pb2-008-PP x 2
-PL!N-sd1-005-PRproteinbar x 1
+PL!N-sd1-005-PR x 1
 PL!S-pb1-007-P＋ x 1
 PL!S-bp6-005-P x 1
 PL!N-bp5-012-AR x 1
 PL!-bp8-009-P x 1
 PL!SP-bp1-009-P x 1
-PL!N-sd1-022-PRproteinbar x 1
+PL!N-sd1-022-PR x 1
 PL!SP-bp5-021-N x 1

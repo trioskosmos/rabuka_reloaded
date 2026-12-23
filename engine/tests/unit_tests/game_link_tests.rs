@@ -131,7 +131,8 @@ use rabuka_engine::game::link::*;
             name: String::from(" 体力測定* "),
             cards: vec![String::from("PL!S-bp2-022-L"), String::from("LL-bp2-001-R＋")],
         };
-        let bytes = encode_setup(0x1234_5678_9ABC_DEF0, &deck);
+        let bytes = encode_setup(0x1234_5678_9ABC_DEF0, &deck)
+            .expect("a valid deck encodes");
         assert_eq!(bytes[0], MSG_SETUP);
         let (seed, back) = decode_setup(&bytes).expect("setup decodes");
         assert_eq!(seed, 0x1234_5678_9ABC_DEF0);
@@ -150,18 +151,15 @@ use rabuka_engine::game::link::*;
                 card_id: cid,
                 card_index: None,
                 card_indices: None,
-                stage_area: None,
                 stage_area_index: None,
                 use_baton_touch: None,
-                card_name: None,
-                card_no: None,
                 ability_index: None,
-                source_ability: None,
                 base_cost: None,
                 final_cost: None,
                 available_areas: None,
                 double_baton_pairs: None,
                 disabled: None,
+                display: None,
             }),
             selected: None,
         };

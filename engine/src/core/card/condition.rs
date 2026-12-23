@@ -781,6 +781,14 @@ pub enum Condition {
         group_reference: Option<ArcStr>,
         heart_type: Option<ArcStr>,
         state: Option<CardState>,
+        /// The ability filter this location gate looks for. It lives HERE as
+        /// well as in `sub_checks`: the corpus writes it as a TOP-LEVEL key
+        /// (`{"type": "location_condition", "ability_filter": "has_ability",
+        /// "ability_filter_triggers": [...], ...}`), and without a field to
+        /// land in the serde decode silently dropped it, so the gate matched
+        /// any stage member (PL!SP-pb2-046-L).
+        #[cfg_attr(feature = "serde_support", serde(default))]
+        ability_filter: Option<AbilityFilter>,
         sub_checks: Option<Box<LocationSubChecks>>,
     },
 
@@ -1378,6 +1386,16 @@ impl Condition {
         match self {
             Condition::Movement { ability_filter, .. } => ability_filter.as_ref(),
             Condition::AbilityFilter { ability_filter, .. } => ability_filter.as_ref(),
+            // Same sub_checks fallback as the mirrored fields
+            // (get_ability_filter_triggers, get_activation_position, ...):
+            // the Location variant stores the filter there.
+            Condition::Location {
+                ability_filter,
+                sub_checks,
+                ..
+            } => ability_filter
+                .as_ref()
+                .or_else(|| sub_checks.as_ref().and_then(|sc| sc.ability_filter.as_ref())),
             _ => None,
         }
     }

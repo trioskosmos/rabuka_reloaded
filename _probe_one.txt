@@ -1,0 +1,33 @@
+{
+ "card_no": "PL!HS-bp1-001-R",
+ "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP01/PL!HS-bp1-001-R.png",
+ "name": "日野下花帆",
+ "name_key": "日野下花帆",
+ "product": "ブースターパックvol.1",
+ "type": "メンバー",
+ "series": "ラブライブ！蓮ノ空女学院スクールアイドルクラブ",
+ "rare": "R",
+ "unit": "スリーズブーケ",
+ "cost": 11,
+ "base_heart": {
+  "heart01": 1,
+  "heart04": 2,
+  "heart05": 1
+ },
+ "blade_heart": {
+  "b_heart04": 1
+ },
+ "ability": "{{toujyou.png|登場}}エネルギーを2枚アクティブにする。",
+ "faq": [],
+ "_img": "img/cards/BP01/PL!HS-bp1-001-R.png",
+ "rare_list": [
+  {
+   "card_no": "PL!HS-bp1-001-P",
+   "name": "日野下花帆"
+  },
+  {
+   "card_no": "PL!HS-bp1-001-R",
+   "name": "日野下花帆"
+  }
+ ]
+}

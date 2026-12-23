@@ -25,10 +25,9 @@
 //! the deleted arms and their measurements live in
 //! `docs/EXPERIMENT_ARCHIVE.md`.
 //!
-//! `v7`/`v7plain`/`v7rollout` are kept as ablation seats for the ISMCTS
-//! question (v7 with the search forced off, and the rollout policy played as
-//! a real bot), and `vbr` is kept as the best-response EVALUATION TOOL —
-//! it cheats by design and must never be wired into a shipped policy.
+//! `v7` is kept as the ladder's base seat, and `vbr` is kept as the
+//! best-response EVALUATION TOOL — it cheats by design and must never be
+//! wired into a shipped policy.
 
 use crate::card::CardDatabase;
 use crate::game_setup::{Action, ActionType};
@@ -42,9 +41,6 @@ pub enum BotKind {
     /// The heuristic dynasty's best Main phase + its own live set. The base
     /// of the ladder; `v8` must beat this to exist.
     V7,
-    /// v7 with the ISMCTS refinement forced off — the ablation seat for a
-    /// mirror `v7 vs v7plain`. Same build, same heuristics, one variable.
-    V7Plain,
     /// **Ladder rung 1.** v7's Main + the outcome-model live set + v7's
     /// mulligan. Measured ~56% against v7 (both seats, 800 games, seed 11).
     /// This is the bot every later rung has to beat.
@@ -117,7 +113,6 @@ impl BotKind {
         // B2: dead generations deleted (v1-v6, v7rollout, v9, v10, v12-v14,
         // v16, v15probe, v17, v19, conductor). Survivors keep historical order.
         (BotKind::V7, "v7"),
-        (BotKind::V7Plain, "v7plain"),
         (BotKind::V8, "v8"),
         (BotKind::V8Commit, "v8cg"),
         (BotKind::V11, "v11"),
@@ -171,7 +166,6 @@ impl BotKind {
     ) -> Action {
         match self {
             BotKind::V7 => strategy_v7::choose_action(gs, actions, me),
-            BotKind::V7Plain => super::v7_main::choose_action_plain(gs, actions, me),
             // Rung 1 shares v8's Main phase (= v7's Main). `Vbr` shares it
             // too and cheats only in the live set, so a measurement against
             // it stays a statement about the Main phase of whoever faces it.
@@ -212,7 +206,6 @@ impl BotKind {
     ) -> Action {
         match self {
             BotKind::V7 => strategy_v7::choose_live_set(gs, actions, db),
-            BotKind::V7Plain => strategy_v7::choose_live_set(gs, actions, db),
             BotKind::V8 => strategy_v8::choose_live_set(gs, actions, db),
             // The candidate: same bot, live set solved as the commitment
             // subgame's equilibrium. Single variable against `v8`.
@@ -267,7 +260,6 @@ impl BotKind {
                     selected: None,
                 }),
             BotKind::V7 => strategy_v7::choose_mulligan(gs, actions, db),
-            BotKind::V7Plain => strategy_v7::choose_mulligan(gs, actions, db),
             // `Vbr`'s doc says "v8's Main and mulligan", and v8's mulligan
             // IS v7's — spelling that out here keeps the dispatch honest.
             BotKind::V8 | BotKind::V8Commit | BotKind::Vbr => {
@@ -322,6 +314,16 @@ impl BotKind {
             BotKind::V15 | BotKind::V18 if !old_second => {
                 ActionType::ChooseFirstAttacker
             }
+            // v8's Main and live decisions are now the solver's exact search
+            // (strategy_v8), so the solver's measured rationale - tempo beats
+            // the information edge - may transfer. That is an HYPOTHESIS to
+            // measure, not a shipped change: the switch exists so the paired
+            // A/B can decide it.
+            BotKind::V8
+                if crate::bot::solver::variant::env_flag("V8_GO_FIRST") =>
+            {
+                ActionType::ChooseFirstAttacker
+            }
             _ => ActionType::ChooseSecondAttacker,
         };
         actions
@@ -337,4 +339,44 @@ impl BotKind {
                 selected: None,
             })
     }
+}
+
+/// Pick a league member for one game index by weight.
+///
+/// Deterministic in `(game, seed, seat)` so a run is reproducible and a
+/// `--vs` comparison joins game-for-game: the same index always selects the
+/// same member. Zero/negative/non-finite weights are never selected, and the
+/// weights need not sum to 1 (they are normalized over the usable total).
+/// Returns `None` when no member has a positive weight.
+pub fn weighted_kind_pick(
+    members: &[(BotKind, f64)],
+    game: u32,
+    seed: u32,
+    seat_is_p1: bool,
+) -> Option<BotKind> {
+    let usable: Vec<(BotKind, f64)> = members
+        .iter()
+        .copied()
+        .filter(|(_, w)| w.is_finite() && *w > 0.0)
+        .collect();
+    if usable.is_empty() {
+        return None;
+    }
+    let total: f64 = usable.iter().map(|(_, w)| w).sum();
+    let mut z = u64::from(game)
+        ^ u64::from(seed).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ if seat_is_p1 { 0xA5A5_5A5A_A5A5_5A5A } else { 0 };
+    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    let u = (z as f64) / (u64::MAX as f64) * total;
+    let mut acc = 0.0;
+    for (kind, w) in &usable {
+        acc += w;
+        if u < acc {
+            return Some(*kind);
+        }
+    }
+    usable.last().map(|(k, _)| *k)
 }

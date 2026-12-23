@@ -539,6 +539,9 @@ pub fn segment_text(s: &str) -> Vec<TextSeg> {
             rest = &after[end + 2..];
         } else {
             segs.push(TextSeg::Text(rest[start..].to_string()));
+            // Consume the tail: leaving `rest` untouched made the post-loop
+            // push append the whole remaining text a second time.
+            rest = "";
             break;
         }
     }

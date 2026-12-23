@@ -42,12 +42,28 @@ CARDS_JSON = Path(__file__).parent / "cards.json"
 WEBP_DIR = Path(__file__).parent.parent / "web_ui" / "img" / "cards_webp"
 RAW_DIR = Path(__file__).parent / "images"
 
-# Base-heart palette: index 00 is the colourless heart.
-BASE_HEART_IDX = {"桃": "01", "緑": "02", "青": "03", "赤": "04", "黄": "05", "紫": "06", "無": "0"}
+# Heart colour order, shared by both palettes below.
+# Measured from the baked web_ui/img/texticon/heart_NN.png assets (dominant
+# opaque colour): 01 pink, 02 red, 03 yellow, 04 green, 05 blue, 06 purple -
+# i.e. 桃赤黄緑青紫. The base table used to be hand-written as 桃緑青赤黄紫,
+# which disagreed with the icons for four of six colours and so substituted
+# the RED icon for a [緑ハート] token.
+HEART_COLOR_ORDER = ("桃", "赤", "黄", "緑", "青", "紫")
 
-# The blade-heart palette is a DIFFERENT ordering from the base palette. Derived over
-# ~800 sampled cards; do not "simplify" these two tables into one.
-BLADE_HEART_IDX = {"桃": "01", "赤": "02", "黄": "03", "緑": "04", "青": "05", "紫": "06", "無": "07", "橙": "08"}
+# Base-heart palette: index 00 is the colourless heart.
+BASE_HEART_IDX = {
+    **{name: f"{i:02d}" for i, name in enumerate(HEART_COLOR_ORDER, 1)},
+    "無": "0",
+}
+
+# The blade-heart palette is a DIFFERENT numbering (`無` is 07, `橙` is 08), but
+# the six coloured positions follow the same order. Do not "simplify" these two
+# tables into one.
+BLADE_HEART_IDX = {
+    **{name: f"{i:02d}" for i, name in enumerate(HEART_COLOR_ORDER, 1)},
+    "無": "07",
+    "橙": "08",
+}
 
 # ver.1.09 (rule 2.1.1.1) adds 橙 as a SEVENTH heart colour. It is deliberately
 # NOT in BASE_HEART_IDX: the API has no heart07 field for it, and b_heart07 is
@@ -126,13 +142,22 @@ def _get_json(path, **params):
 
 def fetch_card_numbers(expansion):
     out, page = [], 1
+    per_page = 100
     while True:
-        data = _get_json("list", title=expansion, page=page, per_page=100, sort="no")
+        data = _get_json("list", title=expansion, page=page, per_page=per_page, sort="no")
         items = data.get("items", [])
         if not items:
             break
         out += items
-        if len(out) >= data.get("total", 0):
+        total = data.get("total")
+        # A MISSING `total` is unknown, not zero: `>= data.get("total", 0)` was
+        # true after page 1, so a changed response shape silently returned the
+        # first 100 cards as if complete. Without a total, stop only on a
+        # short page (the loop audit_vs_official.py uses).
+        if total is not None:
+            if len(out) >= int(total):
+                break
+        elif len(items) < per_page:
             break
         page += 1
     return out
@@ -424,23 +449,31 @@ async def download_images(entries, concurrency=10):
     sem = asyncio.Semaphore(concurrency)
 
     async def one(session, card_no, entry):
-        rel = entry["_img"][len("img/cards/"):]  # PBLL02/....png
-        url = f"{BASE}/wordpress/wp-content/images/cardlist/{urllib.parse.quote(rel)}"
-        raw = RAW_DIR / rel
-        webp = WEBP_DIR / f"{card_no}.webp"
-        if webp.exists() and raw.exists():
-            return "skip"
-        if not raw.exists():
-            async with sem:
-                raw.parent.mkdir(parents=True, exist_ok=True)
-                r = await session.get(url, headers=HDRS)
-                r.raise_for_status()
-                raw.write_bytes(r.content)
-        if Image is not None and not webp.exists():
-            webp.parent.mkdir(parents=True, exist_ok=True)
-            img = Image.open(raw)
-            img.save(webp, "WEBP", quality=90)
-        return "ok"
+        # Never let one card's art failure escape: `asyncio.gather` cancels
+        # every sibling on the first exception, and main has already written
+        # cards.json by the time images run, so the process died with a
+        # half-finished corpus update. Report per card and count it.
+        try:
+            rel = entry["_img"][len("img/cards/"):]  # PBLL02/....png
+            url = f"{BASE}/wordpress/wp-content/images/cardlist/{urllib.parse.quote(rel)}"
+            raw = RAW_DIR / rel
+            webp = WEBP_DIR / f"{card_no}.webp"
+            if webp.exists() and raw.exists():
+                return "skip"
+            if not raw.exists():
+                async with sem:
+                    raw.parent.mkdir(parents=True, exist_ok=True)
+                    r = await session.get(url, headers=HDRS)
+                    r.raise_for_status()
+                    raw.write_bytes(r.content)
+            if Image is not None and not webp.exists():
+                webp.parent.mkdir(parents=True, exist_ok=True)
+                img = Image.open(raw)
+                img.save(webp, "WEBP", quality=90)
+            return "ok"
+        except Exception as exc:  # noqa: BLE001
+            print(f"  image FAILED {card_no}: {exc}", file=sys.stderr, flush=True)
+            return "failed"
 
     import httpx
 
@@ -505,7 +538,17 @@ def main():
     print(f"wrote {CARDS_JSON} ({len(cards)} cards)")
 
     if not args.no_images:
-        print("downloading images:", download_images_sync(entries))
+        counts = download_images_sync(entries)
+        print("downloading images:", counts)
+        if counts.get("failed"):
+            # cards.json is already written, so do not raise: say what is left
+            # to do and exit non-zero so a caller notices.
+            print(
+                f"{counts['failed']} image(s) failed - re-run to retry the missing art",
+                file=sys.stderr,
+            )
+            return 1
+    return 0
 
 
 def download_images_sync(entries):
@@ -513,4 +556,4 @@ def download_images_sync(entries):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

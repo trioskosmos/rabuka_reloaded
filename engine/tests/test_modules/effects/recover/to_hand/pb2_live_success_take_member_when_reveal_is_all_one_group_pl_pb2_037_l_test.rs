@@ -101,7 +101,13 @@ fn taken_member(revealed: &[&str]) -> Option<String> {
     game.assert_card_identity(spring, SPRING);
     game.state.player1.live_card_zone.cards.push(spring);
     for c in revealed {
-        game.state.push_revealed_card(game.id(c), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+        // A reveal does not move the card: keep it in a real zone (the yell
+        // resolution zone) while it is revealed. The engine only offers
+        // candidates that exist in a zone - a bare reveal id was answerable
+        // only through the helper's old silent bypass.
+        let id = game.id(c);
+        game.state.resolution_zone.cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
 
     let mut h = BaseHeart { hearts: HeartMap::new() };
@@ -291,7 +297,10 @@ fn one_candidate_is_taken_without_a_prompt_and_two_are_a_choice() {
         }
         game.state.player1.live_card_zone.cards.push(game.id(SPRING));
         for c in revealed {
-            game.state.push_revealed_card(game.id(c), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+            // Keep the revealed card in a real zone (see taken_member).
+            let id = game.id(c);
+            game.state.resolution_zone.cards.push(id);
+            game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
         }
         let mut h = BaseHeart { hearts: HeartMap::new() };
         h.hearts.insert(HeartColor::Heart00, 20);

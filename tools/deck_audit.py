@@ -30,9 +30,19 @@ import sys
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CARDS_JSON = os.path.join(REPO_ROOT, "cards", "cards.json")
 DECKS_DIR = os.path.join(REPO_ROOT, "web_ui", "decks")
-_RELEASE_ARENA = r"C:\Users\trios\AppData\Local\Temp\rabuka_target\release\bot_arena.exe"
-_DEV_ARENA = r"C:\Users\trios\AppData\Local\Temp\rabuka_target\arena\bot_arena.exe"
-ARENA_EXE = _RELEASE_ARENA if os.path.exists(_RELEASE_ARENA) else _DEV_ARENA
+# A16: honour $TEMP (the AGENTS.md working CARGO_TARGET_DIR form lives
+# under it on any machine), overridable wholesale via BOT_ARENA_EXE.
+import tempfile
+
+_RELEASE_ARENA = os.path.join(
+    tempfile.gettempdir(), "rabuka_target", "release", "bot_arena.exe"
+)
+_DEV_ARENA = os.path.join(
+    tempfile.gettempdir(), "rabuka_target", "arena", "bot_arena.exe"
+)
+ARENA_EXE = os.environ.get("BOT_ARENA_EXE") or (
+    _RELEASE_ARENA if os.path.exists(_RELEASE_ARENA) else _DEV_ARENA
+)
 ENGINE_DIR = os.path.join(REPO_ROOT, "engine")
 
 
@@ -460,6 +470,12 @@ def replace_copies(entries, out_no, in_no, qty):
     return result
 
 
+# The colourless wildcard heart: cards.json spells it `heart0`, the Rust side
+# calls it Heart00. BOTH spellings must be excluded from colour needs/supply -
+# the old guard compared only against "heart00", which the corpus never uses.
+WILDCARD_HEART_KEYS = ("heart0", "heart00")
+
+
 def color_context(entries, db):
     """Colors the deck's lives need and the member supply available to pay them."""
     needed, supply = set(), {}
@@ -469,11 +485,15 @@ def color_context(entries, db):
             continue
         if c.get("type") == "ライブ":
             for hk, v in (c.get("need_heart") or {}).items():
-                if hk.startswith("heart0") and hk != "heart00" and int(v or 0) > 0:
+                if (
+                    hk.startswith("heart0")
+                    and hk not in WILDCARD_HEART_KEYS
+                    and int(v or 0) > 0
+                ):
                     needed.add(hk)
         elif c.get("type") == "メンバー":
             for hk, v in (c.get("base_heart") or {}).items():
-                if hk.startswith("heart0") and hk != "heart00":
+                if hk.startswith("heart0") and hk not in WILDCARD_HEART_KEYS:
                     supply[hk] = supply.get(hk, 0) + int(v or 0) * q
     return needed, supply
 

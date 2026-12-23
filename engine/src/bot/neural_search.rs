@@ -481,12 +481,20 @@ fn settle_to_decision(sim: &mut GameState) {
                     .find(|a| a.action_type == wanted)
                     .unwrap_or(&acts[0])
             };
-            let _ = crate::bin_common::execute_and_settle(sim, chosen);
+            // A refused action leaves the state unchanged; the loop would then
+            // keep picking actions for a decision that cannot advance. Stop.
+            if let Err(e) = crate::bin_common::execute_and_settle(sim, chosen) {
+                log::debug!("[NEURAL_SEARCH] settle action refused: {e} - stopping settle");
+                break;
+            }
             continue;
         }
         let adm = admissible_indices(&acts);
         if adm.len() == 1 {
-            let _ = crate::bin_common::execute_and_settle(sim, &acts[adm[0]]);
+            if let Err(e) = crate::bin_common::execute_and_settle(sim, &acts[adm[0]]) {
+                log::debug!("[NEURAL_SEARCH] settle action refused: {e} - stopping settle");
+                break;
+            }
             continue;
         }
         break;
@@ -521,7 +529,12 @@ fn rollout_to_turn_boundary(
         let adm = admissible_indices(&acts);
         let s = acting_seat(sim);
         let chosen = choose_greedy_neural_action(net, sim, &acts, &adm, s).clone();
-        let _ = crate::bin_common::execute_and_settle(sim, &chosen);
+        // A refused action must not be credited with the outcome of doing
+        // nothing: abort the rollout with the neutral value instead.
+        if let Err(e) = crate::bin_common::execute_and_settle(sim, &chosen) {
+            log::debug!("[NEURAL_SEARCH] rollout action refused: {e} - neutral value");
+            return 0.0;
+        }
         settle_to_decision(sim);
     }
     if let Some(term_v) = terminal_value_for_seat(sim, target_seat) {
@@ -742,6 +755,7 @@ fn search_live_card_set(
     let mut port_qs = Vec::with_capacity(portfolios.len());
     for port in &portfolios {
         let mut v_sum = 0.0f32;
+        let mut n_eval = 0usize;
         for w in 0..w_eval {
             crate::rng::seed(world_rng_seeds[w]);
             let mut sim = if pooled {
@@ -749,18 +763,38 @@ fn search_live_card_set(
             } else {
                 worlds[w].clone()
             };
+            // A refused root action makes this world's value unattributable:
+            // skip the world instead of scoring the unchanged state.
+            let mut executed = true;
             for &rel_i in port {
-                let _ = crate::bin_common::execute_and_settle(&mut sim, &root_actions[rel_i]);
+                if let Err(e) = crate::bin_common::execute_and_settle(&mut sim, &root_actions[rel_i])
+                {
+                    log::debug!("[NEURAL_SEARCH] portfolio root action refused: {e} - skip world");
+                    executed = false;
+                    break;
+                }
             }
-            let _ = crate::bin_common::execute_and_settle(&mut sim, &root_actions[confirm_rel]);
-            settle_to_decision(&mut sim);
-            let v = rollout_to_turn_boundary(net, &mut sim, me, start_turn, 4);
-            v_sum += v;
+            if executed
+                && crate::bin_common::execute_and_settle(&mut sim, &root_actions[confirm_rel]).is_err()
+            {
+                executed = false;
+            }
+            if executed {
+                settle_to_decision(&mut sim);
+                let v = rollout_to_turn_boundary(net, &mut sim, me, start_turn, 4);
+                v_sum += v;
+                n_eval += 1;
+            }
             if pooled {
                 crate::bot::solver::main_dag::recycle_sim(sim);
             }
         }
-        port_qs.push((v_sum / w_eval as f32).clamp(-1.0, 1.0));
+        let q = if n_eval > 0 {
+            v_sum / n_eval as f32
+        } else {
+            0.0 // no world executed: neutral
+        };
+        port_qs.push(q.clamp(-1.0, 1.0));
     }
 
     // Bellman-max backup from portfolios to each root action.
@@ -981,7 +1015,16 @@ pub fn search_decision(
                 let act0 = tree[0].actions[edge].clone();
                 let next0 = tree[0].children[edge];
                 path.push((0, edge, me));
-                let _ = crate::bin_common::execute_and_settle(&mut sim, &act0);
+                // A refused action leaves the state untouched; crediting the
+                // path with the resulting value would attribute an outcome to
+                // an action that never happened. Discard the simulation.
+                if let Err(e) = crate::bin_common::execute_and_settle(&mut sim, &act0) {
+                    log::debug!("[NEURAL_SEARCH] root action refused: {e} - discard simulation");
+                    if pooled {
+                        crate::bot::solver::main_dag::recycle_sim(sim);
+                    }
+                    continue;
+                }
                 settle_to_decision(&mut sim);
 
                 let v_for_me: f32 = if let Some(term_v) = terminal_value_for_seat(&sim, me) {
@@ -997,7 +1040,14 @@ pub fn search_decision(
                             let act = tree[child_idx].actions[e].clone();
                             next_child = tree[child_idx].children[e];
                             path.push((child_idx, e, seat));
-                            let _ = crate::bin_common::execute_and_settle(&mut sim, &act);
+                            // Same rule one level down: a refused action is
+                            // backed up as the neutral value, not as the value
+                            // of the unchanged state.
+                            if let Err(err) = crate::bin_common::execute_and_settle(&mut sim, &act) {
+                                log::debug!("[NEURAL_SEARCH] tree action refused: {err} - neutral");
+                                term_hit = Some(0.0);
+                                break;
+                            }
                             settle_to_decision(&mut sim);
                             depth += 1;
                             if let Some(term_v) = terminal_value_for_seat(&sim, me) {

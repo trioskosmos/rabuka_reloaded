@@ -842,7 +842,11 @@ fn attacker_order_report(rows: &[Row]) {
         if side.is_empty() {
             continue;
         }
-        let opp_committed = side.iter().filter(|r| r.opp_set_size > 0).count();
+        // `opp_set_size` is the MODEL's input: when the opponent is unobserved
+        // (we set first) it is a FORECAST (assume_set_size), never zero - so
+        // counting it as "committed" is meaningless. The actual commitment is
+        // `opp_set_actual`, joined from the opponent's performance snapshot.
+        let opp_committed = side.iter().filter(|r| r.opp_set_actual > 0).count();
         let opp_actually_passed = side.iter().filter(|r| r.opp_passed).count();
         let we_placed = side.iter().filter(|r| r.placed).count();
         let predicted_place: f64 = side.iter().map(|r| r.p_place).sum::<f64>() / side.len() as f64;
@@ -874,10 +878,10 @@ fn attacker_order_report(rows: &[Row]) {
         );
 
         // What a first attacker SHOULD assume, as a function of the opponent's
-        // PUBLIC board. This is the table the model needs and cannot currently
-        // produce: not a flat commitment rate, but a rate conditioned on what a
-        // fair player can see. `board + blades` is the upper bound on the
-        // opponent's supply; the flips decide how much of it lands.
+        // PUBLIC board. This is the table `v8_model::measured_commit_rate` was
+        // built from (measured 2026-10-29); the buckets below are the live
+        // re-measurement - compare them against that interpolation rather than
+        // treating them as a gap the model cannot represent.
         println!("\n-- WHAT A FIRST ATTACKER SHOULD ASSUME, by the opponent's public supply --");
         println!("   opp board+blades   n   committed   passed   mean set size   mean score");
         let mut buckets: BTreeMap<i32, (usize, usize, usize, usize, usize)> = BTreeMap::new();
@@ -904,7 +908,9 @@ fn attacker_order_report(rows: &[Row]) {
         let committed = first.iter().filter(|r| r.opp_set_actual > 0).count();
         println!(
             "  Overall: the second attacker committed on {:.3} of first-attacker phases, with a mean\n  \
-             set size of {:.2} and a mean score of {:.2}. v8 currently assumes 0.00 on every one of them.",
+             set size of {:.2} and a mean score of {:.2}. The model prices this with\n  \
+             v8_model::measured_commit_rate (interpolated over the same supply axis; the scalar\n  \
+             0.752 is the fallback, V8_OPP_COMMIT_TABLE=off for A/B).",
             committed as f64 / first.len() as f64,
             total_set as f64 / first.len() as f64,
             first.iter().map(|r| r.opp_score.max(0) as f64).sum::<f64>() / first.len() as f64,

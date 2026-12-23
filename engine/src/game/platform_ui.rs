@@ -550,9 +550,12 @@ fn heart_icon_for(c: &crate::card::HeartColor) -> Option<&'static str> {
         HeartColor::Draw => Some("icon_draw"),
         HeartColor::Score => Some("icon_score"),
         HeartColor::All => Some("icon_all"),
-        // ver.1.09: 橙 heart (rule 2.1.1.1). Rendered with the same marker as
-        // the orange blade heart on BP08 cards.
-        HeartColor::Orange => Some("heart_08"),
+        // ver.1.09: 橙 heart (rule 2.1.1.1). There is NO orange heart icon in
+        // any asset set (only heart_00..06 + icon_all), and the orange BLADE
+        // heart is a different icon family - so this used to name
+        // `heart_08`, which exists nowhere and rendered an unknown token.
+        // None falls back to the plain text label, which always renders.
+        HeartColor::Orange => None,
     }
 }
 

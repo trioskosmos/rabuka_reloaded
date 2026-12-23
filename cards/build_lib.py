@@ -39,8 +39,16 @@ class StringTable:
         if not s:
             return 0
         if s not in self._index:
-            if len(self._strings) >= 0x10000:
-                return 0xFFFF
+            if len(self._strings) >= 0xFFFF:
+                # 0xFFFF is the "no unit"/"no ability" SENTINEL in the card
+                # blob (compile_cards writes it for absent fields), so
+                # returning it here would silently alias every further
+                # string to one index - and make an absent field and an
+                # overflowing one indistinguishable. Fail the build loudly.
+                raise ValueError(
+                    "string table overflow: more than 65534 distinct strings "
+                    "(u16 indices, 0xFFFF is reserved as the sentinel)"
+                )
             self._index[s] = len(self._strings)
             self._strings.append(s)
         return self._index[s]

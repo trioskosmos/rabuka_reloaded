@@ -1,4 +1,4 @@
-//! Stage 3+ Exact 1-Turn Main-Phase Transposition DAG (`docs/MATH_SOLVER_DESIGN.md` §3.1).
+﻿//! Stage 3+ Exact 1-Turn Main-Phase Transposition DAG (`docs/MATH_SOLVER_DESIGN.md` §3.1).
 //!
 //! Improvements over initial Stage 3:
 //! 1. **Exact Next-Turn Baton-Ladder Reachability**: explicitly checks whether
@@ -59,7 +59,20 @@ fn dag_wide() -> bool {
 }
 
 fn dag_fast() -> bool {
-    *DAG_FAST.get_or_init(|| variant::env_flag("V15_FAST"))
+    // Shipped ON (2026-12-21): the narrowed 3-pass DAG costs 281 vs 699 ms of
+    // `dag::leaf` time on the profiling build (2.5x) at statistically neutral
+    // strength - 81-119 vs the 83-117 baseline, p = 0.86. It keeps the same
+    // evaluators (live-start pricing intact); it only narrows the widths.
+    // `V15_FULL_WIDTH=1` restores the full-width DAG.
+    *DAG_FAST.get_or_init(|| !variant::env_flag("V15_FULL_WIDTH"))
+}
+
+/// `V16_DAG_DEPTH4=1`: a fourth DAG pass over the top depth-3 states, so
+/// 4-action turns are planned end-to-end instead of greedily. Default OFF.
+static DAG_DEPTH4: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+fn dag_depth4() -> bool {
+    *DAG_DEPTH4.get_or_init(|| variant::env_flag("V16_DAG_DEPTH4"))
 }
 
 fn dag_faster() -> bool {
@@ -193,7 +206,15 @@ fn compact_net() -> Option<&'static CompactNet> {
             if path.is_empty() {
                 return None;
             }
-            let bytes = std::fs::read(&path).ok()?;
+            let bytes = match std::fs::read(&path) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    // Same reason as V15_PAIR_RESIDUAL: a typo'd path used to
+                    // disable the compact value net without a word.
+                    eprintln!("V15_COMPACT_VALUE={path}: cannot read ({e}); disabled");
+                    return None;
+                }
+            };
             let vals: Vec<f32> = bytes
                 .chunks_exact(4)
                 .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
@@ -476,7 +497,10 @@ struct MainStateKey {
     hand_lives: u8,
     cannot_live: bool,
     waitroom_len: u8,
-    score_mods: u16,
+    /// Content hash of the active heart/blade modifiers, not their count:
+    /// one +2 blade on a different member (or a +2 heart replacing a +2
+    /// blade) must not collapse into the same transposition node.
+    score_mods: u64,
     hand_sig: u64,
     // `V15_STATE_KEY_FULL` only: deck length (BP08 `deck >= N` conditions),
     // effective stage cost total (`bp8-002/020` thresholds) and the opponent's
@@ -536,6 +560,31 @@ fn state_key(gs: &GameState, me: u8, db: &CardDatabase) -> MainStateKey {
         0
     };
 
+    // CONTENT, not count (the old field was `heart.len() + blade.len()`): XOR
+    // of per-entry mixes is order-independent, so the key is stable across
+    // HashMap iteration order while still separating different modifiers.
+    let mut score_mods = 0u64;
+    {
+        let mut mix = |cid: i16, kind: u64, e: &crate::core::game_modifiers::ModifierEntry| {
+            let mut x = (cid as u16 as u64)
+                | (kind << 16)
+                | ((e.additive as u16 as u64) << 32)
+                | ((e.set as u16 as u64) << 48);
+            x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            score_mods ^= x ^ (x >> 31);
+        };
+        for (&cid, e) in gs.mods.blade_modifiers.iter() {
+            mix(cid, 1, e);
+        }
+        for (&cid, by_color) in gs.mods.heart_modifiers.iter() {
+            for (&color, e) in by_color.iter() {
+                mix(cid, 2 + color as u64, e);
+            }
+        }
+    }
+
     MainStateKey {
         stage: p.stage.stage,
         wait_mask,
@@ -546,7 +595,7 @@ fn state_key(gs: &GameState, me: u8, db: &CardDatabase) -> MainStateKey {
         hand_sig,
         cannot_live: gs.cannot_live_players.contains(&p.id),
         waitroom_len: p.waitroom.cards.len() as u8,
-        score_mods: (gs.mods.heart_modifiers.len() + gs.mods.blade_modifiers.len()) as u16,
+        score_mods,
         deck_len,
         stage_cost_total,
         opp_stage,
@@ -565,7 +614,37 @@ pub fn evaluate_end_of_main(
 ) -> f64 {
     let (live_v, dev_v, hand_v) =
         evaluate_end_of_main_parts(sim, root_deck, root_refreshed, me, db);
-    live_v + dev_v + hand_v
+    live_v + dev_v + hand_v + value_head_leaf_term(sim, me)
+}
+
+/// `V16_VALUE_HEAD_LEAF=<weight>`: blend the persisted value head into the
+/// leaf as `weight * head.predict(observation, 0)`.
+///
+/// The head is an ACTION-value model and a leaf has no action, so this uses a
+/// fixed index 0 - only its board features contribute. That makes it a weak
+/// but honest leaf term: it tests whether the head's board signal adds
+/// anything to the board proxy, not whether the full action model transfers.
+#[cfg(feature = "serde_support")]
+fn value_head_leaf_term(sim: &GameState, me: u8) -> f64 {
+    let Some(weight) = std::env::var("V16_VALUE_HEAD_LEAF")
+        .ok()
+        .and_then(|v| v.parse::<f64>().ok())
+    else {
+        return 0.0;
+    };
+    if weight == 0.0 {
+        return 0.0;
+    }
+    let Some(head) = value_head() else {
+        return 0.0;
+    };
+    let observation = crate::bot::observation::PublicObservation::from_state(sim, me);
+    weight * head.predict(&observation, 0)
+}
+
+#[cfg(not(feature = "serde_support"))]
+fn value_head_leaf_term(_sim: &GameState, _me: u8) -> f64 {
+    0.0
 }
 
 /// Same evaluation as [`evaluate_end_of_main`], but restore the unperturbed
@@ -670,6 +749,55 @@ fn effect_quality(e: Option<&crate::card::AbilityEffect>, score: &mut f64, depth
     }
 }
 
+/// Printed-ability quality of one staged member, on the same scale as
+/// [`gained_ability_quality`]. Abilities the leaf already prices are excluded:
+/// Live-Start text is simulated by the live evaluator, and a pure Debut
+/// trigger has already resolved by the time the end-of-Main leaf runs.
+pub fn stage_ability_quality(card: &crate::card::Card) -> f64 {
+    let mut q = 0.0f64;
+    let mut has_live_start = false;
+    let mut has_unspent = false;
+    for ab in &card.abilities {
+        ab.with_ability(|a| {
+            let text: &str = &a.full_text;
+            if text.contains("ライブ開始時") {
+                has_live_start = true;
+            }
+            // A Debut-only trigger has fired by leaf time; kidou / constant /
+            // auto text still has option value on stage.
+            if !text.contains("登場")
+                || text.contains("起動")
+                || text.contains("常時")
+                || text.contains("自動")
+            {
+                has_unspent = true;
+            }
+            effect_quality(a.effect.as_deref(), &mut q, 0);
+        });
+    }
+    if has_live_start || !has_unspent {
+        return 0.0;
+    }
+    q.clamp(-2.0, 2.0)
+}
+
+/// Sum of [`stage_ability_quality`] over `stage`, scaled by `weight`.
+///
+/// `v8`-only arm (`V8_LEAF_ABILITY`): the shared leaf prices a staged member by
+/// hearts/blades/cost only, so equal-stat cards with different abilities tie
+/// exactly (the TIE class in docs/BOT_GAME_ANALYSIS.md). Gated by the v8 leaf
+/// scope because a shared term would help both sides of a v8-vs-v15 mirror
+/// equally and could never beat the v15 baseline.
+pub fn stage_ability_term(stage: &[i16; 3], db: &CardDatabase, weight: f64) -> f64 {
+    weight
+        * stage
+            .iter()
+            .filter(|&&cid| cid >= 0)
+            .filter_map(|&cid| db.get_card(cid))
+            .map(stage_ability_quality)
+            .sum::<f64>()
+}
+
 /// Like `evaluate_end_of_main`, returning the `(live_v, dev_v, hand_v)`
 /// decomposition so the UI Bot Eval overlay can show *why* a move is ranked.
 pub fn evaluate_end_of_main_parts(
@@ -696,8 +824,18 @@ pub fn evaluate_end_of_main_parts(
         None
     };
     let eval_live = |st: &GameState| -> (f64, f64) {
+        // `V16_LEAF_NOSIM=1` (default OFF): skip the Live-Start simulation at
+        // the leaf while keeping the exact pass DP, multi-live and projection
+        // breadth. Measured on the profiling build: `dag::leaf` 175 -> 85 ms
+        // (-51%), strength 88-112 vs the 83-117 baseline (p = 0.267). NOT
+        // shipped: the simulation is what prices Live-Start effects at the
+        // leaf, and `leaf_prices_two_baton_discount_for_kokon` pins that.
+        static LEAF_NOSIM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let nosim = *LEAF_NOSIM.get_or_init(|| variant::env_flag("V16_LEAF_NOSIM"));
         if let Some(ref bs) = board_st {
             super::live_game::evaluate_live_phase_value_v14_ext_with(st, me, db, bs)
+        } else if nosim {
+            (live_solver::evaluate_live_phase_value_nosim(st, me, db), 1.0)
         } else {
             (live_solver::evaluate_live_phase_value(st, me, db), 1.0)
         }
@@ -837,6 +975,16 @@ pub fn evaluate_end_of_main_parts(
     let mut best_unlocked_hand_cost = 0i32;
     let mut lives = 0usize;
     let mut hand_v = 0.0f64;
+    // `V8_LEAF_HAND_PASS` (default OFF): price hand lives by their EXACT pass
+    // probability against this board (stage pool + this deck's yell
+    // distribution + blades) instead of the coverage-ratio proxy. v8-only via
+    // the leaf scope - see `variant::V8HandPassArmGuard`.
+    let hand_pass_sampler = if super::variant::v8_hand_pass_arm_active() {
+        let _t = crate::timer::Timer::start("leaf::hand_pass");
+        Some(crate::bot::v8_model::FlipSampler::build(sim, me, db))
+    } else {
+        None
+    };
     for &cid in &p.hand.cards {
         let Some(card) = db.get_card(cid) else { continue };
         match card.card_type {
@@ -844,7 +992,17 @@ pub fn evaluate_end_of_main_parts(
                 lives += 1;
                 if use_live_quality {
                     let sc = f64::from(card.get_score().max(0)).min(8.0);
-                    let cm = color_match_ratio(cid, card);
+                    let cm = match &hand_pass_sampler {
+                        Some(s) if lives <= live_cap => {
+                            let need = v8_model::life_need(sim, cid);
+                            if v8_model::has_unpassable_icon(&need) {
+                                color_match_ratio(cid, card)
+                            } else {
+                                super::exact_pass::exact_pass_probability(s, &board_hearts, &need)
+                            }
+                        }
+                        _ => color_match_ratio(cid, card),
+                    };
                     let base = if lives <= live_cap { 0.035 } else { 0.010 };
                     hand_v += base + 0.004 * sc * (0.4 + 0.6 * cm);
                 } else {
@@ -1146,6 +1304,17 @@ pub fn evaluate_end_of_main_parts(
 
     // Board power in score-band units (hearts + 0.75 * blades) + stage cost ladder
     // + Baton reachability + color synergy with hand/deck lives.
+    // `V8_LEAF_ABILITY` (default OFF): v8-only ability option value on the
+    // stage, see `stage_ability_term`. The v8 scope keeps the term out of
+    // v15's identical search, so the paired screen measures v8 alone.
+    static V8_LEAF_ABILITY_W: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    let v8_leaf_ability = if super::variant::v8_leaf_arm_active() {
+        let w = *V8_LEAF_ABILITY_W
+            .get_or_init(|| super::variant::env_f64("V8_LEAF_ABILITY_W", 0.004, 0.0, 0.05));
+        stage_ability_term(&p.stage.stage, db, w)
+    } else {
+        0.0
+    };
     let board_power = hearts + 0.75 * blades;
     let (w_power, w_cost, w_color) = leaf_weights();
     let dev_v = w_power * board_power
@@ -1164,6 +1333,7 @@ pub fn evaluate_end_of_main_parts(
         + deck_profile_adj
         + ls_energy_reserve
         + ramp_profile_adj
+        + v8_leaf_ability
         - 0.020 * opp_blades;
 
     if let Some(learned) = learned_value_term(sim, me, db) {
@@ -1199,7 +1369,7 @@ pub fn evaluate_end_of_main_parts(
 /// each spelled this key and its own seen-set). Modal choices carry
 /// `card_id=None`, so every decision-bearing field is in the key.
 type DecisionActionKey = (
-    u8,
+    Option<u8>,
     Option<i16>,
     Option<u8>,
     Option<usize>,
@@ -1546,18 +1716,36 @@ fn clone_for_search(gs: &GameState) -> GameState {
     c
 }
 
+/// Runaway guard for choice settlement, not a budget: a legitimate compound
+/// ability can chain well over 8 prompts, and the old `for _ in 0..8` silently
+/// stopped there, leaving the clone mid-choice with no diagnostic.
+const MAX_SETTLE_STEPS: usize = 64;
+
 /// Always-fast O(1) choice settlement for inner `v17` rollout steps.
 pub(crate) fn settle_main_clone_fast(sim: &mut GameState, me: u8) {
-    for _ in 0..8 {
+    for step in 0..MAX_SETTLE_STEPS {
         if !sim.has_pending_choice() {
-            break;
+            return;
         }
         let acts = game_setup::generate_possible_actions(sim);
         if acts.is_empty() {
-            break;
+            log::debug!("[SETTLE] pending choice but no legal actions; leaving it");
+            return;
         }
         let act = choose_fast_in_dag_choice(sim, &acts, me);
-        let _ = crate::bin_common::execute_and_settle(sim, &act);
+        if let Err(e) = crate::bin_common::execute_and_settle(sim, &act) {
+            // Retrying the same pending choice could only repeat the error.
+            log::debug!(
+                "[SETTLE] action {} failed ({e}); leaving the clone as it was",
+                act.action_type
+            );
+            return;
+        }
+        if step + 1 == MAX_SETTLE_STEPS {
+            log::debug!(
+                "[SETTLE] hit the {MAX_SETTLE_STEPS}-step runaway guard with a choice still pending"
+            );
+        }
     }
 }
 
@@ -1573,13 +1761,14 @@ pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
     let use_fast = *FAST_CHOICE
         .get_or_init(|| std::env::var("V15_FAST_CHOICE").as_deref() != Ok("0"));
     let use_smart = *SMART_PICK.get_or_init(|| variant::env_flag("V15_SMART_PICK"));
-    for _ in 0..8 {
+    for step in 0..MAX_SETTLE_STEPS {
         if !sim.has_pending_choice() {
-            break;
+            return;
         }
         let acts = game_setup::generate_possible_actions(sim);
         if acts.is_empty() {
-            break;
+            log::debug!("[SETTLE] pending choice but no legal actions; leaving it");
+            return;
         }
         let act = if use_fast
             || (use_smart && acts.iter().any(|a| a.action_type == ActionType::ChoiceSelect))
@@ -1588,7 +1777,18 @@ pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
         } else {
             crate::bot::strategy_v8::choose_action(sim, &acts, me)
         };
-        let _ = crate::bin_common::execute_and_settle(sim, &act);
+        if let Err(e) = crate::bin_common::execute_and_settle(sim, &act) {
+            log::debug!(
+                "[SETTLE] action {} failed ({e}); leaving the clone as it was",
+                act.action_type
+            );
+            return;
+        }
+        if step + 1 == MAX_SETTLE_STEPS {
+            log::debug!(
+                "[SETTLE] hit the {MAX_SETTLE_STEPS}-step runaway guard with a choice still pending"
+            );
+        }
     }
 }
 
@@ -1603,7 +1803,7 @@ fn deduplicate_main_actions(actions: &[Action]) -> Vec<usize> {
         // allocating a HashSet per DAG expansion/root call.
         let mut full_seen: smallvec::SmallVec<
             [(
-                u8,
+                Option<u8>,
                 Option<i16>,
                 Option<u8>,
                 Option<usize>,
@@ -1632,7 +1832,7 @@ fn deduplicate_main_actions(actions: &[Action]) -> Vec<usize> {
     }
     // Linear SmallVec scan (≤48 actions) instead of a fresh HashSet
     // allocation + hashing per DAG expansion/root call.
-    let mut seen: smallvec::SmallVec<[(u8, Option<i16>, Option<u8>, Option<usize>); 16]> =
+    let mut seen: smallvec::SmallVec<[(Option<u8>, Option<i16>, Option<u8>, Option<usize>); 16]> =
         smallvec::SmallVec::new();
     let mut keep: Vec<usize> = Vec::with_capacity(actions.len());
     for (idx, act) in actions.iter().enumerate() {
@@ -2046,7 +2246,133 @@ fn simulate_next_turn_policy_value(state: &GameState, me: u8, db: &CardDatabase)
 
 /// Exact 1-turn transposition-deduplicated Main-phase solver (with 2-turn
 /// lookahead on the top-4 root branches during turns 1..=5).
+/// Worlds from `V16_DAG_WORLD_FILE` whose root matches the current decision.
+///
+/// A world set is produced for one decision; applying it to a different one
+/// would search the wrong position. The gate is the turn, the phase and the
+/// acting seat's hand - exact identity of the information set we can check
+/// cheaply. The file is read once per process.
+#[cfg(feature = "serde_support")]
+fn world_file_matching(gs: &GameState, me: u8) -> Option<Vec<crate::bot::reach::WeightedWorld>> {
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Option<Vec<crate::bot::reach::WeightedWorld>>> = OnceLock::new();
+    let all = CACHE.get_or_init(|| {
+        let path = std::env::var("V16_DAG_WORLD_FILE").ok()?;
+        crate::bot::reach::read_world_set(std::path::Path::new(&path)).ok()
+    });
+    let all = all.as_ref()?;
+    let same_hand = |a: &[i16], b: &[i16]| -> bool {
+        if a.len() != b.len() {
+            return false;
+        }
+        let mut x = a.to_vec();
+        let mut y = b.to_vec();
+        x.sort_unstable();
+        y.sort_unstable();
+        x == y
+    };
+    let my_hand = &gs.seat_player(me).hand.cards;
+    let matching: Vec<_> = all
+        .iter()
+        .filter(|w| {
+            w.state.turn_number == gs.turn_number
+                && w.state.current_phase == gs.current_phase
+                && same_hand(&w.state.seat_player(me).hand.cards, my_hand)
+        })
+        .cloned()
+        .collect();
+    if let Some(first) = all.first() {
+        log::debug!(
+            "V16 world-file: file_worlds={} gs(turn={} me={} phase={:?} hand={}) world(turn={} phase={:?} hand={}) turn_eq={} phase_eq={} hand_eq={} matched={}",
+            all.len(),
+            gs.turn_number,
+            me,
+            gs.current_phase,
+            my_hand.len(),
+            first.state.turn_number,
+            first.state.current_phase,
+            first.state.seat_player(me).hand.cards.len(),
+            first.state.turn_number == gs.turn_number,
+            first.state.current_phase == gs.current_phase,
+            same_hand(&first.state.seat_player(me).hand.cards, my_hand),
+            matching.len()
+        );
+    }
+    if matching.len() >= 2 {
+        Some(matching)
+    } else {
+        None
+    }
+}
+
+/// `V16_VALUE_HEAD`: a persisted linear value head over public features,
+/// loaded once per process. `V16_VALUE_HEAD_ONLY=1` makes it the Main policy
+/// (a distilled, much faster stand-in for the DAG) - that is the A/B arm, not
+/// the shipped default.
+#[cfg(feature = "serde_support")]
+fn value_head() -> Option<&'static crate::bot::reach::LinearValueHead> {
+    use std::sync::OnceLock;
+    static HEAD: OnceLock<Option<crate::bot::reach::LinearValueHead>> = OnceLock::new();
+    HEAD.get_or_init(|| {
+        let path = std::env::var("V16_VALUE_HEAD").ok()?;
+        crate::bot::reach::read_value_head(std::path::Path::new(&path)).ok()
+    })
+    .as_ref()
+}
+
+/// `V16_POLICY_HEAD`: a persisted linear policy head trained by cross-entropy
+/// on regret-matched DAG root values. `V16_POLICY_HEAD_ONLY=1` makes it the
+/// Main policy - the P5 A/B arm, not the shipped default.
+#[cfg(feature = "serde_support")]
+fn policy_head() -> Option<&'static crate::bot::reach::LinearPolicyHead> {
+    use std::sync::OnceLock;
+    static HEAD: OnceLock<Option<crate::bot::reach::LinearPolicyHead>> = OnceLock::new();
+    HEAD.get_or_init(|| {
+        let path = std::env::var("V16_POLICY_HEAD").ok()?;
+        crate::bot::reach::read_policy_head(std::path::Path::new(&path)).ok()
+    })
+    .as_ref()
+}
+
 pub fn choose_main_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    // `V16_VALUE_HEAD_PRIOR`: order root actions by the persisted head's
+    // prediction, using each action's ORIGINAL index (the head was trained on
+    // that ordering). The action SET is unchanged, so the exact DAG still
+    // decides the value; only exploration order and near-tie resolution move.
+    #[cfg(feature = "serde_support")]
+    let prior_ordered: Vec<Action>;
+    #[cfg(feature = "serde_support")]
+    let actions: &[Action] = if std::env::var_os("V16_VALUE_HEAD_PRIOR").is_some() {
+        if let Some(head) = value_head() {
+            let observation = crate::bot::observation::PublicObservation::from_state(gs, me);
+            let mut idx: Vec<usize> = (0..actions.len()).collect();
+            idx.sort_by(|&a, &b| {
+                head.predict(&observation, b)
+                    .total_cmp(&head.predict(&observation, a))
+            });
+            // `V16_VALUE_HEAD_TOP=k`: keep the head's top-k roots, plus Pass
+            // (dropping Pass would remove the option to stop playing at all).
+            let keep: usize = std::env::var("V16_VALUE_HEAD_TOP")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(usize::MAX);
+            if keep < idx.len() {
+                let pass_pos = actions.iter().position(|a| a.action_type == ActionType::Pass);
+                idx.truncate(keep);
+                if let Some(p) = pass_pos {
+                    if !idx.contains(&p) {
+                        idx.push(p);
+                    }
+                }
+            }
+            prior_ordered = idx.iter().map(|&i| actions[i].clone()).collect();
+            &prior_ordered
+        } else {
+            actions
+        }
+    } else {
+        actions
+    };
     choose_main_action_with(gs, actions, me, NextTurnEval::BoardProxy)
 }
 
@@ -2114,8 +2440,183 @@ fn choose_main_action_with(
         && lookahead_mode() != 2
         && !variant::env_once!(bool, std::env::var("V11_NO_LOOKAHEAD").as_deref() == Ok("1"));
     let world0 = run_dag_world(&fair_root, actions, me, db, need_root_states);
+
+    // Head-only arm: the persisted value head picks the root action instead of
+    // the DAG. It was trained on root values, so this is the semantically
+    // correct place to use it.
+    #[cfg(feature = "serde_support")]
+    if std::env::var_os("V16_VALUE_HEAD_ONLY").is_some() {
+        if let Some(head) = value_head() {
+            let observation = crate::bot::observation::PublicObservation::from_state(gs, me);
+            if let Some(best) = (0..actions.len()).max_by(|&a, &b| {
+                head.predict(&observation, a)
+                    .total_cmp(&head.predict(&observation, b))
+            }) {
+                log::debug!(
+                    "V16 value-head pick={} of {} (turn {})",
+                    best,
+                    actions.len(),
+                    gs.turn_number
+                );
+                return actions[best].clone();
+            }
+        }
+    }
+
+    // P5 head-only arm: the policy head trained on regret-matched root values
+    // picks the root action. Same placement as the value-head arm.
+    #[cfg(feature = "serde_support")]
+    if std::env::var_os("V16_POLICY_HEAD_ONLY").is_some() {
+        if let Some(head) = policy_head() {
+            let observation = crate::bot::observation::PublicObservation::from_state(gs, me);
+            let key = |a: usize| crate::bot::reach::ActionKey {
+                action_type: crate::bot::encoding::action_type_index(&actions[a].action_type)
+                    .unwrap_or(crate::bot::encoding::ACTION_TYPE_UNENCODED),
+                card_cost: actions[a]
+                    .parameters
+                    .as_ref()
+                    .and_then(|p| p.card_id)
+                    .and_then(|cid| db.get_card(cid))
+                    .and_then(|c| c.cost)
+                    .map(i16::from)
+                    .unwrap_or(-1),
+            };
+            if let Some(best) = (0..actions.len()).max_by(|&a, &b| {
+                head.score(&observation, key(a))
+                    .total_cmp(&head.score(&observation, key(b)))
+            }) {
+                log::debug!(
+                    "V16 policy-head pick={} of {} (turn {})",
+                    best,
+                    actions.len(),
+                    gs.turn_number
+                );
+                return actions[best].clone();
+            }
+        }
+    }
+
+    // P3 target capture: the root scores ARE the search's counterfactual
+    // values for each action, so a supervised value head can be trained on the
+    // distribution the search actually visits. Appended, never read here.
+    #[cfg(feature = "serde_support")]
+    if let Ok(path) = std::env::var("V16_VALUE_TARGETS") {
+        if !world0.root_scores.is_empty() {
+            use std::sync::atomic::{AtomicU32, Ordering};
+            static DECISION_ID: AtomicU32 = AtomicU32::new(0);
+            let decision_id = DECISION_ID.fetch_add(1, Ordering::Relaxed);
+            let observation = crate::bot::observation::PublicObservation::from_state(gs, me);
+            let targets: Vec<crate::bot::reach::ValueTarget> = world0
+                .root_scores
+                .iter()
+                .map(|&(idx, total, _, _, _)| crate::bot::reach::ValueTarget {
+                    decision_id,
+                    observation: observation.clone(),
+                    action_index: idx,
+                    action_type: actions
+                        .get(idx)
+                        .and_then(|a| crate::bot::encoding::action_type_index(&a.action_type))
+                        .unwrap_or(crate::bot::encoding::ACTION_TYPE_UNENCODED),
+                    card_cost: actions
+                        .get(idx)
+                        .and_then(|a| a.parameters.as_ref())
+                        .and_then(|p| p.card_id)
+                        .and_then(|cid| db.get_card(cid))
+                        .and_then(|c| c.cost)
+                        .map(i16::from)
+                        .unwrap_or(-1),
+                    value: total,
+                })
+                .collect();
+            let _ =
+                crate::bot::reach::append_value_targets(std::path::Path::new(&path), &targets);
+        }
+    }
+
     if !need_root_states {
-        return actions[world0.best_root_idx].clone();
+        // `V16_DAG_WORLD_FILE`: evaluate a fixed set of determinized worlds
+        // (with their reach weights) instead of sampling fresh ones, so a
+        // uniform-vs-weighted comparison sees the SAME worlds in both arms.
+        // `V16_DAG_WORLD_UNIFORM=1` overrides the weights to uniform.
+        #[cfg(feature = "serde_support")]
+        if std::env::var_os("V16_DAG_WORLD_FILE").is_some() {
+            let matched = world_file_matching(gs, me);
+            log::debug!(
+                "V16 world-file branch turn={} me={} matched={}",
+                gs.turn_number,
+                me,
+                matched.as_ref().map_or(0, Vec::len)
+            );
+            if let Some(worlds) = matched {
+            let uniform = std::env::var_os("V16_DAG_WORLD_UNIFORM").is_some();
+            let weights: Vec<f64> = worlds
+                .iter()
+                .map(|w| if uniform { 1.0 } else { w.weight })
+                .collect();
+            let per_world: Vec<Vec<(usize, f64)>> = worlds
+                .iter()
+                .map(|w| {
+                    run_dag_world(&w.state, actions, me, db, false)
+                        .root_scores
+                        .iter()
+                        .map(|&(idx, total, _, _, _)| (idx, total))
+                        .collect()
+                })
+                .collect();
+            let averaged = crate::bot::reach::weighted_average(&per_world, &weights);
+            if let Some((idx, _)) = averaged.iter().max_by(|a, b| a.1.total_cmp(&b.1)) {
+                if *idx < actions.len() {
+                    log::debug!(
+                        "V16 world-file worlds={} uniform={} pick={}",
+                        worlds.len(),
+                        uniform,
+                        idx
+                    );
+                    return actions[*idx].clone();
+                }
+            }
+            }
+        }
+        // `V16_DAG_WORLDS=k` (2..=3): average the root values over k fair
+        // determinization worlds instead of trusting one. The measured
+        // flatness (58% of decisions within 0.05) is partly SAMPLING noise
+        // from a single world; averaging trades k x leaf cost for a
+        // lower-noise value. Default 1 - the shipped path is unchanged.
+        static DAG_WORLDS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        let worlds_n = *DAG_WORLDS.get_or_init(|| {
+            std::env::var("V16_DAG_WORLDS")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(1)
+                .clamp(1, 3)
+        });
+        if worlds_n <= 1 {
+            return actions[world0.best_root_idx].clone();
+        }
+        let mut sums: Vec<(usize, f64, u32)> = Vec::new();
+        let mut fold = |world: &DagWorld, sums: &mut Vec<(usize, f64, u32)>| {
+            for &(idx, total, _, _, _) in &world.root_scores {
+                if let Some(e) = sums.iter_mut().find(|e| e.0 == idx) {
+                    e.1 += total;
+                    e.2 += 1;
+                } else {
+                    sums.push((idx, total, 1));
+                }
+            }
+        };
+        fold(&world0, &mut sums);
+        for _ in 1..worlds_n {
+            let fr = make_fair_search_root(gs, me);
+            let w = run_dag_world(&fr, actions, me, db, false);
+            fold(&w, &mut sums);
+        }
+        let best = sums
+            .iter()
+            .map(|e| (e.0, e.1 / f64::from(e.2)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|e| e.0)
+            .unwrap_or(world0.best_root_idx);
+        return actions[best].clone();
     }
     let best_root_idx = apply_lookahead(
         gs,
@@ -2164,6 +2665,10 @@ fn run_dag_world_inner(
     track_root_states: bool,
     force_fast: bool,
 ) -> DagWorld {
+    // Everything below operates on a determinized clone, never the real game:
+    // world code legitimately reuses one id for several copies (see
+    // `zones::SimGuard`), so the conservation probe must stay quiet here.
+    let _sim = crate::core::zones::SimGuard::enter();
     let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
     let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
 
@@ -2178,7 +2683,11 @@ fn run_dag_world_inner(
     // turn, paid twice for no reason. Same numbers, one call.
     let root_parts = {
         let _t = crate::timer::Timer::start("dag::root_leaf");
-        evaluate_end_of_main_parts(fair_root, Some(&root_deck), root_refreshed, me, db)
+        let mut parts = evaluate_end_of_main_parts(fair_root, Some(&root_deck), root_refreshed, me, db);
+        // Same head term the child leaves get, so the root and the leaves are
+        // priced consistently under `V16_VALUE_HEAD_LEAF`.
+        parts.2 += value_head_leaf_term(fair_root, me);
+        parts
     };
     let root_dev = root_parts.1;
     ROOT_DEV.with(|r| *r.borrow_mut() = Some(root_dev));
@@ -2237,6 +2746,31 @@ fn run_dag_world_inner(
             }
         } else {
             scores.push((r, v, parts.0, parts.1, parts.2));
+        }
+        // `DAG_DEBUG` leaf-state dump: the parts alone cannot distinguish "two
+        // different cards really are symmetric" from "two orderings converged
+        // on the same end state" or "a stat was never counted". One line per
+        // recorded root update carries the whole priced board, so a tie can be
+        // judged from the dump instead of re-deriving it. Off by default.
+        if std::env::var_os("DAG_DEBUG").is_some() {
+            let pl = s.seat_player(me);
+            let stage: Vec<i16> = pl.stage.stage.iter().copied().filter(|&c| c >= 0).collect();
+            let (h, pool) = crate::bot::v8_model::hearts_and_pool(s, me, db);
+            let bl = crate::bot::v8_model::active_blades(s, me, db);
+            eprintln!(
+                "DAGDBG-STATE root={} act={:?} v={:.3} stage={:?} hearts={} pool={:?} blades={} energy={}/{} waitroom={:?} hand={:?}",
+                r,
+                actions[r].action_type,
+                v,
+                stage,
+                h,
+                pool,
+                bl,
+                pl.energy_zone.active_count(),
+                pl.energy_zone.cards.len(),
+                pl.waitroom.cards,
+                pl.hand.cards,
+            );
         }
         if !track_root_states {
             return;
@@ -2345,7 +2879,12 @@ fn run_dag_world_inner(
                     val += 0.03 * f64::from((child_lives - root_lives) as u32);
                 }
             }
-            let is_new = explicitly_branched || visited.insert(c_key);
+            // Insert UNCONDITIONALLY: `explicitly_branched || visited.insert(c_key)`
+            // short-circuits, so branched states were never recorded and a
+            // later non-branched state with the same key was not skipped either
+            // (and the branched state could be double-counted in Pass 2).
+            let seen = visited.insert(c_key);
+            let is_new = explicitly_branched || seen;
             record_root(&mut root_best, &mut root_scores, r_idx, val, parts, &child);
             if val > best_root_val + 1e-6 {
                 best_root_val = val;
@@ -2448,6 +2987,11 @@ fn run_dag_world_inner(
     depth2_children.sort_by(|a, b| b.1.total_cmp(&a.1));
     depth2_children.truncate(if fast { 2 } else if wide { 4 } else { 3 });
 
+    // `V16_DAG_DEPTH4=1`: keep the depth-3 states so a fourth pass can expand
+    // them (4-action turns). Off by default - keeping them costs a full
+    // GameState per depth-3 node.
+    let depth4 = dag_depth4();
+    let mut depth3_children: Vec<(usize, f64, GameState)> = Vec::new();
     let max_depth3_followups = if fast { 2 } else if wide { 5 } else { 4 };
     for (r_idx, _, node) in depth2_children {
         let next_acts = {
@@ -2486,10 +3030,193 @@ fn run_dag_world_inner(
                 best_root_val = val;
                 best_root_idx = r_idx;
             }
+            if depth4 && next_state.current_phase == Phase::Main && !next_state.has_pending_choice()
+            {
+                depth3_children.push((r_idx, val, next_state));
+            }
+        }
+    }
+
+    // Pass 4 (`V16_DAG_DEPTH4=1`): expand the top-2 depth-3 states with up to 3
+    // followups, so 4-action turns are planned end-to-end. Same shape as the
+    // passes above; the transposition set is shared, so nothing is re-priced.
+    if depth4 {
+        depth3_children.sort_by(|a, b| b.1.total_cmp(&a.1));
+        depth3_children.truncate(2);
+        for (r_idx, _, node) in depth3_children {
+            let next_acts = {
+                let _t = crate::timer::Timer::start("dag::gen_actions");
+                game_setup::generate_possible_actions(&node)
+            };
+            let next_keep = if dag_empty_slot_dedup() {
+                collapse_empty_slot_actions(
+                    &node,
+                    &next_acts,
+                    deduplicate_main_actions(&next_acts),
+                    me,
+                    db,
+                )
+            } else {
+                deduplicate_main_actions(&next_acts)
+            };
+            let mut scored_next: Vec<(usize, i32)> = next_keep
+                .into_iter()
+                .filter(|&i| next_acts[i].action_type != ActionType::Pass)
+                .map(|i| (i, followup_priority(&next_acts[i], db)))
+                .collect();
+            scored_next.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+            scored_next.truncate(3);
+            for (n_idx, _) in scored_next {
+                let mut next_state = clone_for_search(&node);
+                if crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]).is_err()
+                {
+                    continue;
+                }
+                settle_main_clone(&mut next_state, me);
+                let n_key = state_key(&next_state, me, db);
+                if !visited.insert(n_key) {
+                    continue;
+                }
+                let parts = evaluate_end_of_main_rooted_parts(
+                    &mut next_state,
+                    &root_deck,
+                    root_refreshed,
+                    me,
+                    db,
+                );
+                let val = parts.0 + parts.1 + parts.2;
+                record_root(&mut root_best, &mut root_scores, r_idx, val, parts, &next_state);
+                if val > best_root_val + 1e-6 {
+                    best_root_val = val;
+                    best_root_idx = r_idx;
+                }
+            }
         }
     }
 
     ROOT_DEV.with(|r| *r.borrow_mut() = None);
+    // `DAG_DEBUG=1`: the exact DAG's own per-root values. The replay's recorded
+    // `score` column is v7's one-ply static score, so a decision like "pass with
+    // unspent energy" can only be judged against THESE numbers.
+    if std::env::var_os("DAG_DEBUG").is_some() {
+        eprintln!(
+            "DAGDBG-BEGIN t{} me{} roots={}",
+            fair_root.turn_number,
+            me,
+            root_scores.len()
+        );
+        for &(idx, total, live_v, dev_v, hand_v) in &root_scores {
+            let a = &actions[idx];
+            eprintln!(
+                "DAGDBG t{} me{} root={} act={:?} card={:?} total={:.3} live={:.3} dev={:.3} hand={:.3} chosen={}",
+                fair_root.turn_number,
+                me,
+                idx,
+                a.action_type,
+                a.parameters.as_ref().and_then(|p| p.card_id),
+                total,
+                live_v,
+                dev_v,
+                hand_v,
+                idx == best_root_idx
+            );
+        }
+    }
+    // `V16_TIEBREAK_LIVE=1`: exact ties are 17% of Main decisions (measured
+    // over 127 hand-read ones), and the shipped rule keeps whichever root
+    // filled the slot first - effectively index order. Break the tie on the
+    // LIVE component instead (win probability is live-driven), never picking
+    // the Pass entry. A switch, not the default: it must beat the baseline
+    // in the arena like everything else.
+    static TIEBREAK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static TIEBREAK_OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static TIEBREAK_COLOR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // Shipped default (2026-12-21): multi-key tie-break among exact ties,
+    // lexicographic on (live, dev, hand). Pooled over 400 paired games against
+    // the v15 baseline: discordant 30 vs 53, exact McNemar p = 0.0152
+    // (deck 10003 p = 0.037, dl_0004 p = 0.289, both positive).
+    // `V16_TIEBREAK_LIVE=1` restores the live-only arm (measured neutral,
+    // 81-119); `V16_NO_TIEBREAK=1` restores plain index order.
+    // `V16_TIEBREAK_COLOR=1` adds a card-identity tertiary key: among roots
+    // still tied, prefer the card whose heart colours match the lives in hand.
+    let tb_off = *TIEBREAK_OFF.get_or_init(|| variant::env_flag("V16_NO_TIEBREAK"));
+    let tb_live_only = *TIEBREAK.get_or_init(|| variant::env_flag("V16_TIEBREAK_LIVE"));
+    let tb_color = *TIEBREAK_COLOR.get_or_init(|| variant::env_flag("V16_TIEBREAK_COLOR"));
+    // `V16_TIEBREAK_WINDOW=<eps>` widens the tie window from exact (1e-6) to
+    // `eps`, so near-ties (58% of decisions are within 0.05) also get the
+    // multi-key comparison. Default 0 = exact ties only, unchanged.
+    static TIEBREAK_WINDOW: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    let tb_eps = (*TIEBREAK_WINDOW.get_or_init(|| {
+        std::env::var("V16_TIEBREAK_WINDOW")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|w: &f64| w.is_finite() && *w >= 0.0 && *w <= 0.05)
+            .unwrap_or(0.0)
+    }))
+    .max(1e-6);
+    let mut best_root_idx = best_root_idx;
+    if !tb_off {
+        let best_total = root_scores
+            .iter()
+            .filter(|r| Some(r.0) != pass_idx)
+            .map(|r| r.1)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let cur = root_scores
+            .iter()
+            .find(|r| r.0 == best_root_idx)
+            .map(|r| r.1)
+            .unwrap_or(f64::NEG_INFINITY);
+        if (cur - best_total).abs() <= tb_eps {
+            // Card-identity key: how well a candidate member's printed hearts
+            // cover the colour requirements of the lives in hand. Cheap (only
+            // tied roots) and only computed under `V16_TIEBREAK_COLOR`.
+            let colour_key = |idx: usize| -> i32 {
+                if !tb_color {
+                    return 0;
+                }
+                let Some(cid) = actions
+                    .get(idx)
+                    .and_then(|a| a.parameters.as_ref())
+                    .and_then(|p| p.card_id)
+                else {
+                    return 0;
+                };
+                let Some(bh) = db.get_card(cid).and_then(|c| c.base_heart.as_ref()) else {
+                    return 0;
+                };
+                let mut k = 0i32;
+                for &lc in &fair_root.seat_player(me).hand.cards {
+                    let Some(l) = db.get_card(lc) else { continue };
+                    if l.card_type != crate::card::CardType::Live {
+                        continue;
+                    }
+                    let Some(nh) = l.need_heart.as_ref() else { continue };
+                    for (hc, cnt) in &nh.hearts {
+                        if let Some(h) = bh.hearts.get(hc) {
+                            k += i32::from(*h) * i32::from(*cnt);
+                        }
+                    }
+                }
+                k
+            };
+            let tied = root_scores
+                .iter()
+                .filter(|r| (r.1 - best_total).abs() <= tb_eps);
+            let pick = if tb_live_only {
+                tied.max_by(|a, b| a.2.total_cmp(&b.2))
+            } else {
+                tied.max_by(|a, b| {
+                    a.2.total_cmp(&b.2)
+                        .then(a.3.total_cmp(&b.3))
+                        .then(a.4.total_cmp(&b.4))
+                        .then(colour_key(a.0).cmp(&colour_key(b.0)))
+                })
+            };
+            if let Some(t) = pick {
+                best_root_idx = t.0;
+            }
+        }
+    }
     DagWorld {
         root_best,
         root_scores,

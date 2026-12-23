@@ -2,7 +2,7 @@
 
 Successor to [TECH_DEBT.md](TECH_DEBT.md) (closed at D202). Census at
 adoption: `engine/src` 172,678 lines (bot 38,178), `engine/tests`
-~241k lines / 6,155 tests, `cards/ability_extraction/parser*.py`
+~241k lines / 6,113 tests (measured by `cargo test --tests`), `cards/ability_extraction/parser*.py`
 24,702 lines, `GameState` 142 pub fields
 (`engine/src/core/game_state/mod.rs:178`), `EffectFilter` 163 pub
 fields (`engine/src/core/card/effect.rs:390`).
@@ -260,3 +260,39 @@ clones ≈18% of wall (HOT_PATH_AUDIT). Execution *count* is the mass.
   debug-gated (`resolver.session.debug_trace`), test-diagnostics
   readers only. Full Core/Display split dispositioned in the C4 row.
   Suite: **6,113 passed / 0 failed**, zero warnings.
+- **2026-12-16, CI provenance repair (working-state pass):** the
+  `cards/refresh.py --check` gate was red on the default Python 3.13
+  (plain zlib 1.3.1) because the committed `cards.bin.z` was written by
+  CPython 3.14's zlib-ng (95,603b vs 95,732b recompiled from the same
+  `cards.json`). The gate now decompresses both streams and compares
+  payloads; a different zlib build is reported as a note, while a
+  truncated stream or stale payload still fails. Added
+  `cards/ability_extraction/tests/test_refresh_provenance.py` (4 tests:
+  exact pass, compression-only difference pass, truncation fail,
+  stale payload fail) to the wire-contract runner, and aligned
+  `docs/ADDING_AN_EXPANSION.md` with the new semantics. No generated
+  artifact recompressed and no engine code touched. `refresh.py --check`
+  **clean** under both 3.13/plain-zlib and 3.14/zlib-ng; two earlier
+  runs had shown 6/7 gates PASS with only build provenance red.
+- **2026-12-16, fuzz-gate id exhaustion (working-state pass):** the CI
+  corpus fuzz (`bot_arena --games 400 --fuzz-decks`) panicked at
+  `core/card/data.rs` `next_id += 1` — it pre-built 400 deck pairs,
+  ~57k per-copy ids against an `i16` id space. Added
+  `CardDatabase::truncate_copies(base)` (reclaims every copy id since
+  `base` from cards/flags/group bits/ability indices/suppress/name
+  index) and changed `--fuzz-decks` to sample all decklists up front
+  but build templates in bounded ≤128-game chunks, recycling ids after
+  each chunk. Global game numbers (and therefore seeds/recipes) are
+  unchanged: `run_and_merge` takes a `game_start`, `Matchup` carries
+  `fuzz_start`, and `RunStats` now has `AddAssign` so chunk totals fold
+  into one report. Non-fuzz paths are byte-for-byte unchanged (same
+  shared templates, same `game_start = 0`). Smoke (8 games, 6-0-2 with
+  the same outcome split as the pre-fix run) and the 400-game seeded
+  fuzz both pass after
+  the fix (E400 in 27.6s, 14,501 actions, no conservation break); the
+  fuzz gate had been red since it was introduced in `9a79f04e`
+  (2026-12-14). Final gates after the change: `cargo test --tests`
+  **6,113 passed / 0 failed**, `--features server --tests` **6,113
+  passed / 0 failed**, `cargo test --bins` all bins compile, no compiler
+  warnings (only the two informational bytecode-size lines from
+  `build.rs`), `refresh.py --check` clean under both interpreters.

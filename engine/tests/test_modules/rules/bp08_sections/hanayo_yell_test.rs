@@ -93,6 +93,9 @@ fn hanayo_fire(entries: &[(&str, Option<u8>)], pay: bool) -> (TestGame, Vec<i16>
     let mut ids = Vec::new();
     for (no, owner) in entries {
         let id = game.new_id(no);
+        // A reveal does not move the card: keep it in the yell resolution
+        // zone so the engine's candidate filter can offer it.
+        game.state.resolution_zone.cards.push(id);
         game.state
             .push_revealed_card(id, None, false, *owner, RevealType::Yell);
         ids.push(id);

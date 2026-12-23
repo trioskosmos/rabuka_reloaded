@@ -23,6 +23,15 @@ impl core::ops::Deref for ArcStr {
     }
 }
 
+// Lets a `HashMap<ArcStr, _>` be queried by `&str` without allocating an
+// `Arc` just to look something up. `Arc<str>` hashes by its string content, so
+// this is consistent with the map's own `Hash`/`Eq`.
+impl core::borrow::Borrow<str> for ArcStr {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
 impl From<String> for ArcStr {
     fn from(s: String) -> Self {
         ArcStr(Arc::from(s))
@@ -102,6 +111,24 @@ pub enum AbilityTrigger {
     LiveSuccess,
     Constant,
     Auto,
+}
+
+impl AbilityTrigger {
+    /// Canonical English key, in the same vocabulary as
+    /// [`crate::triggers::canonical_trigger`]. The queue entry stores the
+    /// trigger that actually fired, so this is the precise answer where the
+    /// text scan can only return the first trigger printed in the field
+    /// (`ライブ開始時, 登場` always came out as `debut`).
+    pub const fn canonical_key(&self) -> &'static str {
+        match self {
+            AbilityTrigger::Activation => "activation",
+            AbilityTrigger::Debut => "debut",
+            AbilityTrigger::LiveStart => "live_start",
+            AbilityTrigger::LiveSuccess => "live_success",
+            AbilityTrigger::Constant => "constant",
+            AbilityTrigger::Auto => "auto",
+        }
+    }
 }
 
 /// Why a card sits in `revealed_cards` / `revealed_cost_cards`. The wire format
@@ -834,7 +861,12 @@ impl ZoneId {
             "deck_top_or_bottom" => Some(ZoneId::DeckTopOrBottom),
             "discard" => Some(ZoneId::Discard),
             "waitroom" => Some(ZoneId::Waitroom),
-            "energy" | "energy_zone" => Some(ZoneId::Energy),
+            // Two spellings, two variants: `to_str` distinguishes them and the
+            // round trip must hold. They are the same PHYSICAL zone, which is
+            // what `equivalent()` declares - call sites that accept either use
+            // it (or match both arms) instead of relying on the parse collapse.
+            "energy" => Some(ZoneId::Energy),
+            "energy_zone" => Some(ZoneId::EnergyZone),
             "energy_deck" => Some(ZoneId::EnergyDeck),
             "success_zone" => Some(ZoneId::SuccessZone),
             "live_card_zone" => Some(ZoneId::LiveCardZone),

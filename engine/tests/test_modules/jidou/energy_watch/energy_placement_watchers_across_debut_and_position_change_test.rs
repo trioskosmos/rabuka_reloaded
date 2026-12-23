@@ -12,8 +12,11 @@ fn fill_deck_and_energy(game: &mut TestGame) {
     for _ in 0..40 {
         game.state.player1.main_deck.cards.push(filler);
     }
+    // A REAL energy card: the energy zone refuses non-energy cards
+    // (Rule 7.2), and this fixture used to pad it with a member.
+    let energy = game.new_id("LL-E-001-SD");
     for _ in 0..15 {
-        game.state.player1.energy_zone.cards.push(filler);
+        game.state.player1.energy_zone.cards.push(energy);
     }
     game.state.player1.energy_zone.set_active_count(15);
 }
@@ -91,7 +94,7 @@ fn hazuki_debut_energy_placement_triggers_energy_watchers() {
     fill_deck_and_energy(&mut game);
     game.state.player1.stage.stage = [sumire, hazuki_watcher, -1];
 
-    let energy_from_deck = game.id("PL!-sd1-010-SD");
+    let energy_from_deck = game.id("LL-E-001-SD");
     game.state.player1.energy_deck.cards.push(energy_from_deck);
     let trigger = game.id("PL!SP-pb1-005-R");
     game.state.player1.hand.cards.push(trigger);

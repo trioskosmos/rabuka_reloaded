@@ -24,6 +24,7 @@ fn all_variants() -> Vec<Condition> {
             group_reference: None,
             heart_type: None,
             state: None,
+            ability_filter: None,
             sub_checks: None,
         },
         Condition::Comparison {

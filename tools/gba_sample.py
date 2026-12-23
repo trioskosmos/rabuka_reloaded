@@ -23,7 +23,10 @@ def resolve(elf, addrs):
     args = [ADDR2LINE, "-f", "-C", "-e", elf] + ["%08x" % a for a in addrs]
     try:
         out = subprocess.run(args, capture_output=True, text=True, timeout=90).stdout
-    except Exception:
+    except Exception as exc:
+        # Never silent: every PC then prints "?" and the tool looks like it
+        # worked while its whole "where" column is empty.
+        print(f"addr2line failed for {elf}: {exc}", file=sys.stderr)
         return {}
     lines = [l for l in out.splitlines() if l.strip()]
     res = {}
@@ -36,9 +39,24 @@ def resolve(elf, addrs):
 def main():
     rom = sys.argv[1]
     samples = int(sys.argv[2]) if len(sys.argv) > 2 else 12
-    elf = r"C:\rust_targets\thumbv4t-none-eabi\release\smoke_autoplay"
+    elf = os.path.join(
+        os.environ.get(
+            "CARGO_TARGET_DIR",
+            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "engine", "target"),
+        ),
+        "thumbv4t-none-eabi", "release", "rabuka_gba",
+    )
     if "--elf" in sys.argv:
         elf = sys.argv[sys.argv.index("--elf") + 1]
+    if not os.path.isfile(elf):
+        # The old default named `smoke_autoplay`, which exists nowhere any
+        # more; addr2line then failed and every PC printed as "?".
+        print(
+            f"ELF not found: {elf}\n"
+            "Pass --elf <path> (the GBA build's ELF, e.g. rabuka_gba).",
+            file=sys.stderr,
+        )
+        return 1
 
     proc = subprocess.Popen(
         [MGBA, "--gdb", rom],

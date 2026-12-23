@@ -149,8 +149,9 @@ fn publicly_recovered_live_is_known_in_hand_until_it_leaves() {
         .push_movement_event(live, "waitroom", "hand", None, "p2", true);
 
     let known = opponent_known_hand_live_numbers(&game.state, 0, &game.db);
+    // Keyed by BASE card number: a -SD copy and an -SRL copy are the same card.
     assert!(
-        known.iter().any(|(no, &n)| n == 1 && &**no == "PL!-sd1-020-SD"),
+        known.iter().any(|(no, &n)| n == 1 && &**no == "PL!-sd1-020"),
         "the recovered Live's printed number is known to seat 1's belief: {known:?}"
     );
     assert!(

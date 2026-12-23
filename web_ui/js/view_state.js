@@ -36,7 +36,11 @@ function buildConfirmedActions(selectedIndices, validTargets) {
 export const ViewState = {
     buildRenderModel(state, uiState, validTargets) {
         const activePlayerNum = state.active_player === 'player2' || state.active_player === 'p2' || state.active_player === '1' || state.active_player === 1 ? 1 : 0;
-        const gameMode = state.mode || State.data?.mode;
+        // `State` was never imported here, so the fallback threw a
+        // ReferenceError (optional chaining does not rescue an undeclared
+        // identifier) whenever `state.mode` was empty - aborting the whole
+        // board render. `state` IS the display; `mode` is always a string.
+        const gameMode = state.mode || '';
         const perspectivePlayer = gameMode !== 'pvp' && gameMode !== 'pve' && state.active_player !== undefined
             ? activePlayerNum
             : uiState.perspectivePlayer;

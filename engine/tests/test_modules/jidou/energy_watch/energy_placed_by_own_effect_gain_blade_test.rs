@@ -34,8 +34,11 @@ fn fill_deck_and_energy(game: &mut TestGame) {
     for _ in 0..40 {
         game.state.player1.main_deck.cards.push(filler);
     }
+    // A REAL energy card: the energy zone refuses non-energy cards
+    // (Rule 7.2), and this fixture used to pad it with a member.
+    let energy = game.new_id("LL-E-001-SD");
     for _ in 0..15 {
-        game.state.player1.energy_zone.cards.push(filler);
+        game.state.player1.energy_zone.cards.push(energy);
     }
     game.state.player1.energy_zone.set_active_count(15);
 }
@@ -59,7 +62,7 @@ fn first_own_effect_placement_gains_one_blade() {
     let ren = game.id("PL!SP-bp7-005-R＋"); // ab#1: ターン2回
     fill_deck_and_energy(&mut game);
     game.state.player1.stage.stage = [ren, -1, -1];
-    game.state.player1.energy_deck.cards.push(game.id("PL!-sd1-010-SD"));
+    game.state.player1.energy_deck.cards.push(game.id("LL-E-001-SD"));
 
     let placer = game.id(ENERGY_PLACER);
     game.state.player1.hand.cards.push(placer);
@@ -89,7 +92,7 @@ fn once_per_turn_energy_watcher_own_effect_places_energy_gains_blade() {
     let ren = game.id("PL!SP-bp7-016-N");
     fill_deck_and_energy(&mut game);
     game.state.player1.stage.stage = [ren, -1, -1];
-    game.state.player1.energy_deck.cards.push(game.id("PL!-sd1-010-SD"));
+    game.state.player1.energy_deck.cards.push(game.id("LL-E-001-SD"));
 
     let placer = game.id(ENERGY_PLACER);
     game.state.player1.hand.cards.push(placer);
@@ -156,8 +159,8 @@ fn once_per_turn_energy_watcher_turn1_blocks_second_energy_placed() {
     let ren = game.id("PL!SP-bp7-016-N");
     fill_deck_and_energy(&mut game);
     game.state.player1.stage.stage = [ren, -1, -1];
-    game.state.player1.energy_deck.cards.push(game.id("PL!-sd1-010-SD"));
-    game.state.player1.energy_deck.cards.push(game.id("PL!-sd1-010-SD"));
+    game.state.player1.energy_deck.cards.push(game.id("LL-E-001-SD"));
+    game.state.player1.energy_deck.cards.push(game.id("LL-E-001-SD"));
     let placer = game.id(ENERGY_PLACER);
     game.state.player1.hand.cards.push(placer);
     game.state.player1.hand.cards.push(game.id(ENERGY_PLACER));

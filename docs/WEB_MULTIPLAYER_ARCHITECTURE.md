@@ -6,9 +6,9 @@
 ┌─────────────────────────────────────────────────────────────────┐
 │  GitHub Pages (Free CDN) - STATIC ASSETS ONLY                    │
 │  ├── index.html, JS, CSS  (~200 KB gzipped)                      │
-│  ├── cards/cards.json      (2.5 MB)                              │
-│  ├── cards/abilities.json  (1.4 MB)                              │
-│  └── img/cards_webp/       (3,232 × 80 KB = 260 MB)             │
+│  ├── cards/cards.json      (3.85 MB)                             │
+│  ├── cards/abilities.json  (2.05 MB)                             │
+│  └── img/cards_webp/       (3,714 × ~70 KB = ~260 MB)            │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
@@ -19,8 +19,8 @@
 │  ├── GET  /api/actions/legal   →  Action types only             │
 │  ├── GET  /api/events (SSE)    →  "update <frame_id>"           │
 │  ├── GET  /api/rooms/spectate  →  Read-only game state          │
-│  ├── POST /api/export_game     →  Full state snapshot           │
-│  ├── POST /api/import_game     →  Replay import (stub)          │
+│  ├── GET  /api/export_game     →  Full state snapshot           │
+│  ├── POST /api/import_game     →  NotImplemented (server_debug)  │
 │  ├── GET  /metrics             →  Prometheus format             │
 │  └── GET  /health              →  {"status":"ok"}               │
 └─────────────────────────────────────────────────────────────────┘
@@ -104,7 +104,7 @@
 | `/api/events` (SSE) | GET | `data: update <frame_id>\n\n` | ~22 B | Real-time push |
 | `/api/rooms/spectate?room_id=X` | GET | Full `GameStateDisplay` (read-only) | ~30 KB | Spectators |
 | `/api/export_game` | GET | Full state + action history | ~30 KB | Replay export |
-| `/api/import_game` | POST | Stub (returns success) | — | Replay import |
+| `/api/import_game` | POST | `NotImplemented` - refuses and leaves the running game untouched; `server_debug` builds only | — | Replay import |
 | `/metrics` | GET | Prometheus text format | ~200 B | Observability |
 | `/health` | GET | `{"status":"ok"}` | — | Health check |
 
@@ -183,9 +183,9 @@ pub struct FrameAction {
 
 | Asset | Size | Host |
 |-------|------|------|
-| `cards.json` | 2.5 MB | GitHub Pages |
-| `abilities.json` | 1.4 MB | GitHub Pages |
-| 3,232 card `.webp` | 260 MB | GitHub Pages |
+| `cards.json` | 3.85 MB | GitHub Pages |
+| `abilities.json` | 2.05 MB | GitHub Pages |
+| 3,714 card `.webp` | ~260 MB | GitHub Pages |
 | `texticon/` UI icons | ~2 MB | GitHub Pages |
 | `tutorial/` images | ~5 MB | GitHub Pages |
 | All JS/CSS/HTML | ~500 KB | GitHub Pages |
@@ -221,7 +221,7 @@ pub struct FrameAction {
 
 ### CORS Configuration Fixed
 - **Issue**: Preflight requests blocked - `Access-Control-Allow-Origin` missing
-- **Fix**: Updated CORS middleware in `web_server.rs:3178-3182` to include:
+- **Fix**: Updated CORS middleware in `web_server.rs:3923-3944` to include:
   - `allowed_origin("https://trioskosmos.github.io")` + trailing slash variant
   - `allowed_methods: GET, POST, OPTIONS, HEAD`
   - `allowed_headers: Content-Type, Authorization, X-Session-Token, X-Room-Id, Accept, Origin`

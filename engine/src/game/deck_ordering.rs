@@ -1,7 +1,12 @@
 //! Shared GBA deck builder ordering logic.
 //!
-//! Single source of truth for Series/Rarity ordering and optimal card sorting.
-//! Used by both GBA deck_builder.rs and web_ui card_browser.html export.
+//! THE navigation tables the GBA deck builder scrolls (`GBA_SERIES_LIST`,
+//! `GBA_RARITY_LIST`), plus a card-number-prefix ordering for callers that
+//! only hold a card number.
+//!
+//! `platforms/gba/src/deck_builder.rs` imports the two lists from here, and
+//! `tools/reorder_for_gba.py` parses them out of this file, so the menu and the
+//! reorder tool cannot drift from each other.
 
 #[cfg(feature = "no_std")]
 extern crate alloc;
@@ -9,46 +14,66 @@ extern crate alloc;
 #[cfg(feature = "no_std")]
 use alloc::string::{String, ToString};
 
-/// Official series order (matches GBA builder's SERIES_LIST).
-/// Order by popularity/frequency to minimize Up/Down presses.
+/// The GBA deck builder's navigation order over card GROUPS.
+///
+/// Keyed by `Card::group` (see `map_series_to_group`), which is what the menu
+/// filters on. Order is the builder's historical layout, kept because it is the
+/// menu users scroll.
+pub const GBA_SERIES_LIST: &[&str] = &[
+    "μ's", "Aqours", "虹ヶ咲", "Liella!", "蓮ノ空", "PR", "Other",
+];
+
+/// The GBA deck builder's rarity order (card-number suffix). ONE list - the
+/// platform used to keep its own copy.
+pub const GBA_RARITY_LIST: &[&str] = &[
+    "N", "N＋", "R", "R＋", "SR", "SR＋", "SEC", "P", "P＋", "PR", "PR＋", "L", "PE＋", "SECL", "SRE",
+    "SD", "SD2",
+];
+
+/// Card-number PREFIX order (the text before the first '-'), for callers that
+/// have a card number and no group.
+///
+/// This is NOT the GBA menu order - that is [`GBA_SERIES_LIST`], keyed by group
+/// name, and `series_priority` can never match a menu entry. The labels are the
+/// MEASURED dominant `series` per prefix (cards/cards.json, 2026-12-18).
 pub const SERIES_ORDER: &[&str] = &[
-    "PL!",      // μ's (most common)
-    "PL!SP",    // μ's Special
-    "PL!S",     // Aqours
-    "PL!N",     // 虹ヶ咲
-    "PL!HS",    // Liella!
-    "LL",       // 蓮ノ空
+    "PL!",      // ラブライブ！ (μ’s)                 553
+    "PYHN",     // ラブライブ！ (alternate prefix)      1
+    "PL!SP",    // ラブライブ！スーパースター!! (Liella!)  657
+    "PL!S",     // ラブライブ！サンシャイン!! (Aqours)      592
+    "PL!SIM",   // ラブライブ！サンシャイン!! (alt)         1
+    "PL!N",     // ラブライブ！虹ヶ咲学園スクールアイドル同好会  692
+    "PL!HS",    // ラブライブ！蓮ノ空女学院スクールアイドルクラブ 468
+    "IKZL",     // イキヅライブ！ LOVELIVE! BLUEBIRD          2
+    "LL",       // joint multi-group cards              37
+    "LL!",      // joint multi-group cards (alt)         5
     "PR",       // Promo
     "Other",    // Everything else
 ];
 
-/// Official rarity order (matches GBA builder's RARITY_LIST).
-/// Order by frequency in competitive decks.
-pub const RARITY_ORDER: &[&str] = &[
-    "N", "N＋",      // Normal
-    "R", "R＋",      // Rare
-    "SR", "SR＋",    // Super Rare
-    "SEC",           // Secret
-    "P", "P＋",      // Parallel
-    "PR", "PR＋",    // Promo Rare
-    "L",             // Legend
-    "PE＋",          // Premium+
-    "SECL",          // Secret Legend
-    "SRE",           // Super Rare Extra
-    "SD", "SD2",     // Starter Deck
-    "L+", "LLE",     // Special Legend variants
-    "AR", "RM",      // Alternate/Masked
-    "SECE", "SECL",  // Secret variants
-];
+/// Priority of a GROUP in the GBA menu (lower = earlier). Unknown groups sort
+/// after every listed one.
+pub fn group_priority(group: &str) -> usize {
+    GBA_SERIES_LIST
+        .iter()
+        .position(|&s| s == group)
+        .unwrap_or(GBA_SERIES_LIST.len())
+}
 
-/// Get sort priority for a series (lower = earlier = fewer Up presses).
+/// Get sort priority for a card-number PREFIX (lower = earlier).
 pub fn series_priority(series: &str) -> usize {
     SERIES_ORDER.iter().position(|&s| s == series).unwrap_or(SERIES_ORDER.len())
 }
 
 /// Get sort priority for a rarity (lower = earlier = fewer Up presses).
+///
+/// Uses the GBA menu's list; a rarity it does not carry sorts last, with every
+/// other unlisted rarity.
 pub fn rarity_priority(rarity: &str) -> usize {
-    RARITY_ORDER.iter().position(|&r| r == rarity).unwrap_or(RARITY_ORDER.len())
+    GBA_RARITY_LIST
+        .iter()
+        .position(|&r| r == rarity)
+        .unwrap_or(GBA_RARITY_LIST.len())
 }
 
 /// Extract series prefix from card_no (e.g., "PL!-BP1-001-R" -> "PL!").

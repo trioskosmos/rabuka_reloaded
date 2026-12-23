@@ -76,8 +76,10 @@ def RULES():
         and not n.get("actions"),
         "compound_condition_empty": lambda n: n.get("type") == "compound"
         and not n.get("conditions"),
-        "condition_values_with_count": lambda n: isinstance(n.get("values"), list)
-        and n.get("count") is not None,
+        # No separate "condition_values_with_count" here: the condition walk
+        # below applies the same rules to `condition` nodes, so
+        # `values_with_count` already covers them. A second identical
+        # predicate double-counted every violation under two names.
     }
 
 
@@ -122,7 +124,6 @@ def self_test():
         "draw_zero_count": {"action": "draw_card", "count": 0},
         "sequential_cost_empty": {"action": "sequential_cost", "actions": []},
         "compound_condition_empty": {"type": "compound", "conditions": []},
-        "condition_values_with_count": {"values": [1, 2], "count": 1},
     }
     rules = RULES()
     for name, sample in samples.items():

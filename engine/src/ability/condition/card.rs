@@ -280,7 +280,9 @@ impl<'a> ConditionContext<'a> {
             Some(ZoneId::Hand) => player.hand.len().u8_count(),
             Some(ZoneId::Deck) => player.main_deck.len().u8_count(),
             Some(ZoneId::Discard) => player.waitroom.len().u8_count(),
-            Some(ZoneId::Energy) => player.energy_zone.cards.len().u8_count(),
+            Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => {
+                player.energy_zone.cards.len().u8_count()
+            }
             Some(ZoneId::LiveCardZone) => player.live_card_zone.len().u8_count(),
             Some(ZoneId::SuccessLiveZone) => player.success_live_card_zone.len().u8_count(),
             Some(ZoneId::RevealedCards) => {
@@ -330,7 +332,20 @@ impl<'a> ConditionContext<'a> {
         card_db: &crate::card::CardDatabase,
         color: crate::card::HeartColor,
         position: Option<&str>,
+        group_names: Option<&[String]>,
     ) -> u8 {
+        // The condition's group whitelist is part of its filter: a
+        // 「『Liella!』のメンバーが heart02 を3つ以上持つ場合」 gate that
+        // ignored it passed on a 虹ヶ咲 member with the same hearts
+        // (PL!SP-bp4-024-L, measured: 2 blades for a non-Liella member).
+        let group_ok = |cid: i16| {
+            group_names.is_none_or(|groups| {
+                groups.is_empty()
+                    || groups.iter().any(|g| {
+                        util::card_matches_group_str(card_db, cid, Some(g.as_str()))
+                    })
+            })
+        };
         let of = |cid: i16| {
             card_db
                 .get_card(cid)
@@ -341,7 +356,7 @@ impl<'a> ConditionContext<'a> {
         match position.and_then(util::stage_position_index) {
             Some(idx) => {
                 let cid = player.stage.stage[idx];
-                if cid == -1 {
+                if cid == -1 || !group_ok(cid) {
                     0
                 } else {
                     of(cid)
@@ -351,7 +366,7 @@ impl<'a> ConditionContext<'a> {
                 .stage
                 .stage
                 .iter()
-                .filter(|&&id| id != -1)
+                .filter(|&&id| id != -1 && group_ok(id))
                 .map(|&id| of(id))
                 .sum(),
         }

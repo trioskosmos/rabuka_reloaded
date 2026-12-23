@@ -284,8 +284,8 @@ impl TurnEngine {
 
             // Phase 3a: total remaining deficit = total_required - total_filled_so_far.
             // Need[0] is the "any" portion, but the total must also be met.
-            let total_filled_so_far: u8 = filled.iter().sum();
-            let total_required: u8 = need.iter().sum();
+            let total_filled_so_far: u8 = filled.iter().fold(0u8, |a, &v| a.saturating_add(v));
+            let total_required: u8 = need.iter().fold(0u8, |a, &v| a.saturating_add(v));
             let h00_deficit = total_required.saturating_sub(total_filled_so_far);
             if h00_deficit > 0 {
                 // Demand-aware: sort colors by (pool - future_demand) descending
@@ -402,43 +402,11 @@ impl TurnEngine {
                 per_card_filled[target_idx][color_idx] += a.amount;
             }
         }
-        // Check each card
+        // Check each card. One definition of the rule lives in
+        // `super::hearts_satisfy` (shared with live resolution); this used to
+        // restate its three steps and could drift from it.
         for (i, cn) in card_needs.iter().enumerate() {
-            let filled = per_card_filled[i];
-            let req = cn.need;
-            let mut ok = true;
-            let total_filled: u8 = filled.iter().sum();
-            let total_required: u8 = req.iter().sum();
-            if total_filled < total_required {
-                ok = false;
-            }
-            // COLORLESS hearts (filled[0], e.g. from b_heart07) count toward the
-            // heart0/total bucket but can NEVER be used as a specific color.
-            // Only icon_all (filled[7]) can cover a colored-note deficit.
-            let mut icon_all = filled[7];
-            if ok && req[0] > 0 {
-                let any_hearts: u8 = filled[1..7].iter().sum::<u8>() + filled[0];
-                if any_hearts + icon_all < req[0] {
-                    ok = false;
-                } else {
-                    icon_all = icon_all.saturating_sub(req[0].saturating_sub(any_hearts));
-                }
-            }
-            if ok {
-                for (idx, (&f, &r)) in filled[1..7].iter().zip(req[1..7].iter()).enumerate() {
-                    if f < r {
-                        let actual_idx = idx + 1;
-                        let deficit = req[actual_idx] - filled[actual_idx];
-                        if icon_all >= deficit {
-                            icon_all -= deficit;
-                        } else {
-                            ok = false;
-                            break;
-                        }
-                    }
-                }
-            }
-            if !ok {
+            if !super::hearts_satisfy(&per_card_filled[i], &cn.need) {
                 return false;
             }
         }
@@ -511,8 +479,8 @@ impl TurnEngine {
         // (rule 2.1.1.2), never a heart01-heart06 note (rule 2.11.3).
 
         // ----- Choice phases: Phase 3a (which surplus colors → heart00) -----
-        let total_filled_so_far: u8 = filled.iter().sum();
-        let total_required: u8 = need.iter().sum();
+        let total_filled_so_far: u8 = filled.iter().fold(0u8, |a, &v| a.saturating_add(v));
+        let total_required: u8 = need.iter().fold(0u8, |a, &v| a.saturating_add(v));
         let h00_deficit = total_required.saturating_sub(total_filled_so_far);
 
         // Collect available surplus colors
@@ -559,9 +527,10 @@ fn try_surplus_compositions(
         let card_name = &cn.name;
 
         if color_idx >= colors.len() {
-            if remaining > 0 {
-                return false;
-            }
+            // Leftover surplus stays in the pool for the NEXT card: the
+            // budgets are upper bounds, not obligations. Rejecting here made
+            // every leaf that did not spend the whole budget unreachable, so
+            // a valid allocation could be missed (C222's worked example).
             return Self::try_phase4(pool, card_needs, demand, idx, allocs, filled);
         }
 
@@ -632,8 +601,8 @@ fn try_surplus_compositions(
         let need = cn.need;
 
         // Count all hearts allocated so far (1a + 3a)
-        let total_filled_so_far: u8 = filled.iter().sum();
-        let total_required: u8 = need.iter().sum();
+        let total_filled_so_far: u8 = filled.iter().fold(0u8, |a, &v| a.saturating_add(v));
+        let total_required: u8 = need.iter().fold(0u8, |a, &v| a.saturating_add(v));
         let h00_deficit = total_required.saturating_sub(total_filled_so_far);
 
         // Phase 3b: Heart00 (COLORLESS) → remaining heart0/total deficit.
@@ -667,8 +636,8 @@ fn try_surplus_compositions(
         }
 
         // Now compute all remaining deficits
-        let total_filled_now: u8 = filled.iter().sum();
-        let total_required: u8 = need.iter().sum();
+        let total_filled_now: u8 = filled.iter().fold(0u8, |a, &v| a.saturating_add(v));
+        let total_required: u8 = need.iter().fold(0u8, |a, &v| a.saturating_add(v));
         let h00_still_needed = total_required.saturating_sub(total_filled_now);
 
         let mut color_deficits: Vec<(usize, u8)> = Vec::new();
@@ -740,12 +709,9 @@ fn try_all_distribution(
         let card_name = &cn.name;
 
         if di >= deficit_indices.len() {
-            if remaining > 0 {
-                // icon_all left but no deficits → use for heart00 surplus
-                *pool = saved_pool;
-                allocs.truncate(saved_len);
-                return false;
-            }
+            // Leftover icon_all stays in the pool for the next card (the
+            // budget is an upper bound). The old `remaining > 0` rejection
+            // made every leaf that did not spend all of it unreachable.
             if Self::card_ok_with_wildcard(filled, cn.need) {
                 return Self::bt_search(pool, card_needs, demand, idx + 1, allocs);
             }
@@ -821,30 +787,8 @@ fn try_all_distribution(
     /// heart0/total bucket but can NEVER be used as a specific color — only
     /// icon_all (filled[7]) can cover a colored-note deficit.
     fn card_ok_with_wildcard(filled: [u8; 8], need: [u8; 8]) -> bool {
-        let mut icon_all = filled[7];
-        let total_filled: u8 = filled.iter().sum();
-        let total_required: u8 = need.iter().sum();
-        if total_filled < total_required {
-            return false;
-        }
-        if need[0] > 0 {
-            let any_hearts: u8 = filled[1..7].iter().sum::<u8>() + filled[0];
-            if any_hearts + icon_all < need[0] {
-                return false;
-            }
-            icon_all = icon_all.saturating_sub(need[0].saturating_sub(any_hearts));
-        }
-        for idx in 1..7 {
-            if filled[idx] < need[idx] {
-                let deficit = need[idx] - filled[idx];
-                if icon_all >= deficit {
-                    icon_all -= deficit;
-                } else {
-                    return false;
-                }
-            }
-        }
-        true
+        // The single definition, shared with live resolution.
+        super::hearts_satisfy(&filled, &need)
     }
 
     /// Rule 8.3.14-8.3.16: Check heart requirements, determine live success/failure,

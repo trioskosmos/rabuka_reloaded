@@ -13,8 +13,11 @@ fn s_bp2_021_live_success_with_live_in_yell_moves_to_deck_bottom() {
     game.state.player1.stage.stage = [game.id("PL!S-sd1-001-SD"), -1, -1];
     game.state.player1.hand.cards.push(live);
     for _ in 0..10 { game.state.player1.main_deck.cards.push(filler); game.state.player2.main_deck.cards.push(filler); }
-    // Simulate yell revealing a live card
+    // Simulate yell revealing a live card. A reveal does not move the card:
+    // keep it in a real zone (yell resolution) - the engine only offers
+    // zone-resident candidates.
     game.state.clear_revealed_cards();
+    game.state.resolution_zone.cards.push(live_in_yell);
     game.state.push_revealed_card(live_in_yell, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     game.state.yell_occurred = true;
     game.state.player1.main_deck.cards.push(filler); // ensure deck has filler
@@ -51,6 +54,7 @@ fn s_bp2_021_live_success_no_live_in_yell_no_move() {
     game.state.player1.hand.cards.push(live);
     for _ in 0..10 { game.state.player1.main_deck.cards.push(filler); game.state.player2.main_deck.cards.push(filler); }
     game.state.clear_revealed_cards();
+    game.state.resolution_zone.cards.push(filler);
     game.state.push_revealed_card(filler, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell); // only filler, no live
     game.state.yell_occurred = true;
     let deck_before = game.state.player1.main_deck.cards.clone();
@@ -104,6 +108,7 @@ fn s_bp2_021_live_success_skip_optional() {
     game.state.player1.hand.cards.push(live);
     for _ in 0..10 { game.state.player1.main_deck.cards.push(filler); }
     game.state.clear_revealed_cards();
+    game.state.resolution_zone.cards.push(live_in_yell);
     game.state.push_revealed_card(live_in_yell, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     game.state.yell_occurred = true;
     let deck_before = game.state.player1.main_deck.cards.clone();

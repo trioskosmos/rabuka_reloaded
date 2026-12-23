@@ -105,9 +105,50 @@ impl super::resolver::AbilityResolver {
         let tgt = target_player_id
             .clone()
             .unwrap_or_else(|| "self".to_string());
+        // 「自分のステージにいるメンバー1人の下にあるエネルギーカードを、
+        // 好きな枚数…」: the card picks ONE member. The first card of an answer
+        // fixes it, and an answer may never name a card the prompt did not
+        // offer (the 「好きな枚数」 re-prompt is already restricted to it).
+        let (scoped_indices, scoped_host): (Vec<usize>, Option<i16>) = {
+            let Some(player) = gs.try_resolve_target_player(&tgt) else {
+                return Err(format!(
+                    "unresolvable target '{tgt}' — refusing stage discard (wrong-player guard)"
+                ));
+            };
+            let slot_of = |idx: usize| -> Option<usize> {
+                let mut global = 0;
+                for si in 0..3 {
+                    let len = player.stage.under_cards[si].len();
+                    if idx < global + len {
+                        return Some(si);
+                    }
+                    global += len;
+                }
+                None
+            };
+            let mut allowed = ctx.indices.clone();
+            // Mirror action generation: an EMPTY filtered_indices means "no
+            // filter", not "nothing is selectable".
+            if let Some(offered) = &ctx.filtered_indices {
+                if !offered.is_empty() {
+                    allowed.retain(|i| offered.contains(i));
+                }
+            }
+            if let Some(&first) = allowed.first() {
+                if let Some(slot) = slot_of(first) {
+                    allowed.retain(|&i| slot_of(i) == Some(slot));
+                }
+            }
+            let host = allowed
+                .first()
+                .and_then(|&i| slot_of(i))
+                .map(|si| player.stage.stage[si])
+                .filter(|&h| h != -1);
+            (allowed, host)
+        };
         let moved = self.move_from_under_member(
             gs,
-            &ctx.indices,
+            &scoped_indices,
             validate_card,
             &dst_str,
             &tgt,
@@ -130,8 +171,10 @@ impl super::resolver::AbilityResolver {
             let mut remaining_idxs: Vec<usize> = Vec::new();
             let mut global_idx = 0;
             for si in 0..3 {
+                // Only what is left under the member this activation chose.
+                let hosted = scoped_host.is_none_or(|h| player.stage.stage[si] == h);
                 for &cid in &player.stage.under_cards[si] {
-                    if validate_card(cid) {
+                    if hosted && validate_card(cid) {
                         remaining_idxs.push(global_idx);
                     }
                     global_idx += 1;

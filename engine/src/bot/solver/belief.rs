@@ -27,14 +27,16 @@ fn opp_live_depletion_enabled() -> bool {
     variant::env_once!(bool, variant::env_flag("V15_OPP_LIVE_DEPLETE"))
 }
 
-/// Record one publicly spent Live by its PRINTED card number. Instance ids
-/// cannot be used here: the two seats own different copies of the same print.
+/// Record one publicly spent Live by its BASE card number (print-independent
+/// identity: `-R` / `-P` / `-SEC` printings of one number are one card).
+/// Instance ids cannot be used here: the two seats own different copies of
+/// the same print.
 fn note_spent_live(out: &mut HashMap<ArcStr, usize>, db: &CardDatabase, cid: i16) {
     let Some(card) = db.get_card(cid) else { return };
     if card.card_type != CardType::Live {
         return;
     }
-    *out.entry(card.card_no.clone()).or_insert(0) += 1;
+    *out.entry(ArcStr::from(card.base_card_no())).or_insert(0) += 1;
 }
 
 /// Live card numbers the opponent has publicly spent, with multiplicity.
@@ -91,7 +93,9 @@ fn note_mirror_live(
     if card.card_type != CardType::Live {
         return;
     }
-    if let Some(n) = spent.get_mut(&card.card_no) {
+    // Base number, not printing: the opponent may have spent a `-SD` copy of a
+    // card mirrored here as `-SRL` (same card, AGENTS.md identity rule).
+    if let Some(n) = spent.get_mut(card.base_card_no().as_str()) {
         if *n > 0 {
             *n -= 1;
             *removed += 1;

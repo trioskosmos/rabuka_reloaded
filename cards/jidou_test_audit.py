@@ -174,7 +174,16 @@ def sweep_a(limit=40, whole_tree=False):
             body = chunk[m.end():]
             end = body.find("\n}")
             body = body[:end] if end != -1 else body
-            n = len(re.findall(r"assert", body))
+            # Comments are not code: a doc comment that MENTIONS an assertion
+            # used to count as one, which silently dropped the test from the
+            # weak list (the opposite bias of the problem code_only was
+            # written for; sweeps C/D/E already strip).
+            body = code_only(body)
+            # Count assertion CALLS, not the bare substring `assert`: it also
+            # appears inside identifiers, and `assert` without `!` is not a
+            # macro call. `assert_ability!` is a local assertion macro, so the
+            # prefix match covers it too.
+            n = len(re.findall(r"\bassert\w*!", body))
             if n > 1:
                 continue
             found += 1

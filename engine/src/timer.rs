@@ -554,13 +554,16 @@ fn write_full_report(results: &[(&TimerKey, &(u64, u128))]) {
             let sum: u64 = r.1.iter().sum();
             std::cmp::Reverse(sum)
         });
-        let global: u64 = rows.iter().map(|r| r.2).sum();
         let mut gsum = [0u64; 14];
         for r in rows.iter() {
             for i in 0..14 {
                 gsum[i] += r.1[i];
             }
         }
+        // The share below is a share of ALLOCATIONS, so the denominator is the
+        // allocation total - not the sum of the rows' CALL counts (different
+        // units: a path can allocate more than once per call).
+        let global: u64 = gsum.iter().sum();
         writeln!(
             out,
             "\n\n=== ALLOC SIZE CLASSES (global) ===\n{:>7}  {:>9}  {:>7}  {}",

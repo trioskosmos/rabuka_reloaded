@@ -109,7 +109,12 @@ def main():
             if card_no in NEEDS_MANUAL:
                 manual.append({"card_no": card_no, "issue": NEEDS_MANUAL[card_no]})
             continue
-        base["type"] = "メンバー" if (info.get("card_kind") == "M") else "エネルギー"
+        # Decklog has three card kinds: M member, L live, E energy. Treating
+        # every non-M as energy mislabelled a missing Live as an energy card.
+        kind = info.get("card_kind")
+        base["type"] = {"M": "メンバー", "L": "ライブ", "E": "エネルギー"}.get(kind)
+        if base["type"] is None:
+            raise SystemExit(f"{card_no}: unknown card_kind {kind!r} (expected M/L/E)")
         base["ability"] = None
         entries.append(base)
         manual.append({"card_no": card_no,
@@ -122,7 +127,9 @@ def main():
     done = sum(1 for e in entries if e.get("ability"))
     energy = sum(1 for e in entries if e.get("type") == "エネルギー")
     print(f"  energy (no ability needed): {energy}")
-    print(f"  members with ability text  : {done - energy}")
+    # Energy entries carry no ability text, so they are already absent from
+    # `done`; subtracting them printed a NEGATIVE count.
+    print(f"  entries with ability text  : {done}")
     print(f"  needing manual work        : {len(manual)}")
     for m in manual:
         print(f"    {m['card_no']:22} {m['issue']}")

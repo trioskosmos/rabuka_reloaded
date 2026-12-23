@@ -16,12 +16,13 @@ double-matched text and would have deleted a rule over it. Sampling the
 surface dispatch really sees found the same text — it IS re-parsed whole at
 least once — plus every leg text, 1558 in all. On that surface:
 
-* one text is matched by two declared rules (PL!N-bp3-011-P/R's
-  「…コストが同じ場合…同じことを行う」, by _set_blade_same_thing_gain and
-  _set_blade_equal_gain), and
-* the two raw parses differ (one carries `duration: live_end`), but the FULL
-  pipeline — post-normalize + _finalize_effect — produces the SAME node either
-  way, so the overlap is real yet order-invariant today.
+* no text is matched by two declared rules any more. The one that used to be
+  (PL!N-bp3-011-P/R's 「…コストが同じ場合…同じことを行う」, by
+  _set_blade_same_thing_gain and _set_blade_equal_gain) is resolved in the
+  matcher: the equal-gain rule now rejects 「同じことを行う」, because that is
+  the repeat-clause rule's text. Their raw parses also differed (one carries
+  `duration: live_end`), so relying on the pipeline to equalize them was the
+  fragile part this test was written to police.
 
 That is exactly the distinction this test exists to police: the raw rules
 disagree, and only the pipeline makes them agree. If a future change makes the

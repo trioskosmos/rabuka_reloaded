@@ -74,7 +74,18 @@ fn link_setup(
 ) -> Option<(LinkCable, Vec<String>, Vec<String>, Vec<Card>, u32)> {
     let mut cable = LinkCable::init();
     let seed: u64 = 0x5EED;
-    let my_packet = encode_setup(seed, &own);
+    let Some(my_packet) = encode_setup(seed, &own) else {
+        // The sav codec rejected this deck; the peer would reject the packet
+        // forever. Say why and leave.
+        display.clear();
+        display.println(rabuka_gba::lang::tr(
+            "This deck cannot be sent",
+            "このデッキは送信できません",
+        ));
+        display.swap_buffers();
+        display.wait();
+        return None;
+    };
 
     // Sync loop: both sides pump continuously, so either side can send at
     // any time. Resend ours every 60 frames; B aborts to the menu.

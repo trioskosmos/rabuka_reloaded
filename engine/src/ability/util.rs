@@ -52,6 +52,7 @@ pub use predicates::{
     STANDALONE_GROUP_UNITS, start_ability_activation_suppressed,
 };
 pub(crate) use predicates::eq_canonical_name;
+pub(crate) use predicates::group_names_equal;
 
 pub use filter::{
     effect_uses_selected_cards, filter_current_blade, resolve_excluded_names,

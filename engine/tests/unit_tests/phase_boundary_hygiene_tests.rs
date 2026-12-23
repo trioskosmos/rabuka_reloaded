@@ -150,7 +150,7 @@ fn deck_refresh_prunes_refreshed_yell_cards_from_revealed_cards() {
     );
     assert_eq!(game.state.revealed_cards.len(), 1);
 
-    game.state.player1.refresh();
+    game.state.player1.refresh(&game.db);
     game.state.collect_pending_player_events();
 
     assert!(

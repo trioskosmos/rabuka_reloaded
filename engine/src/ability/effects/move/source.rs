@@ -30,21 +30,35 @@ impl AbilityResolver {
 
         let offset = effect.cost_offset_any().unwrap_or(0);
         let moved = self.selection.moved_cards.last().copied();
+        // Same evidence order as `moved_fact` / `preceding_moved_pool`
+        // (condition/movement.rs): the live selection, then the enqueue-time
+        // trigger snapshot (which is TERMINAL when present - an empty snapshot
+        // means nothing moved for this entry), then the global batch.
+        let enqueued = gs.entry_trigger_moved_cards().map(|cards| cards.last().copied());
         let recently = gs
             .recently_moved_cards()
             .as_ref()
             .and_then(|cards| cards.last().copied());
         log::debug!(
-            "[COST_REF] moved_cards={:?} recently={:?} self.moved={:?}",
+            "[COST_REF] moved_cards={:?} enqueued={:?} recently={:?} self.moved={:?}",
             moved,
+            enqueued,
             recently,
             self.selection.moved_cards
         );
         let referenced_id = match reference {
-            "previous_moved_card" => moved.or(recently),
-            _ => None,
+            "previous_moved_card" => moved.or_else(|| match enqueued {
+                Some(id) => id,
+                None => recently,
+            }),
+            other => return Err(format!("Unknown cost reference: {}", other)),
         }
-        .ok_or_else(|| format!("Unknown or unresolved cost reference: {}", reference))?;
+        .ok_or_else(|| {
+            format!(
+                "Cost reference 'previous_moved_card' has no moved card to resolve \
+                 (selection empty, no trigger snapshot, no recent batch)"
+            )
+        })?;
 
         let card_name = gs
             .card_database
@@ -124,14 +138,37 @@ impl AbilityResolver {
         };
         if ZoneId::from_str(source_str) == Some(ZoneId::SelectedCards) {
             let selected: Vec<i16> = if self.selection.cards.is_empty() {
+                // No selection of our own: the cost-reveal buffer IS the
+                // selection (「公開したカードを…」 follow-ups).
                 gs.revealed_cost_cards.iter().copied().collect()
             } else {
                 self.selection.cards.iter().copied().collect()
             };
-            let taken: Vec<i16> = selected
-                .into_iter()
-                .filter(|&card_id| atomic_take_for_transfer(gs, use_p2, card_id, "selected_cards"))
-                .collect();
+            let mut taken: Vec<i16> = Vec::with_capacity(selected.len());
+            for card_id in selected {
+                // A physical card can only be taken once. The reveal buffer
+                // can list a card that an earlier selected_cards move already
+                // took; the second take then finds it in NO zone (the first
+                // take removed it) which `atomic_take_for_transfer` treats as
+                // safe, so the card was taken twice and placed twice - the
+                // arena fuzz conservation break (PL!S-bp5-016-N).
+                if taken.contains(&card_id) {
+                    log::error!(
+                        "[SEL_DUP] selected_cards lists card {} more than once - taking it once",
+                        card_id
+                    );
+                    continue;
+                }
+                if atomic_take_for_transfer(gs, use_p2, card_id, "selected_cards") {
+                    // Visibility records are stale once the card moves. Not
+                    // clearing them is what let the next selected_cards move
+                    // re-take the same card; the sibling path
+                    // (resolve_from_selected_cards) already removes them.
+                    gs.remove_revealed_card(card_id);
+                    gs.remove_revealed_cost_card(card_id);
+                    taken.push(card_id);
+                }
+            }
             return Ok(taken);
         }
 
@@ -665,7 +702,7 @@ impl AbilityResolver {
             Some(ZoneId::DeckBottom) => self.resolve_from_deck_bottom(gs, &c),
             Some(ZoneId::EnergyDeck) => self.resolve_from_energy_deck(gs, &c),
             Some(ZoneId::Stage) => self.resolve_from_stage(gs, &c),
-            Some(ZoneId::Energy) => {
+            Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => {
                 let optional = c.effect.optional.unwrap_or(false);
                 let decided = gs
                     .ability_queue
@@ -747,7 +784,7 @@ impl AbilityResolver {
             if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
                 // Move already-drawn cards to waitroom so refresh includes them
                 player.waitroom.add_cards(drawn.drain(..));
-                player.refresh();
+                player.refresh(card_db);
             }
             if let Some(card) = player.main_deck.draw() {
                 attempts += 1;
@@ -817,6 +854,8 @@ impl AbilityResolver {
             Some(ZoneId::Discard | ZoneId::Waitroom)
         );
         let mut deck_emptied = false;
+        // Cloned before the mutable player borrow: refresh needs the db.
+        let card_db = gs.card_database.clone();
         let player = c.player_mut(gs);
         let mut drawn = Vec::new();
         for _i in 0..count {
@@ -826,7 +865,7 @@ impl AbilityResolver {
             // this, a cost like 璃奈's live-start deck-bottom mill simply did
             // nothing when the deck was empty (Q332).
             if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
-                player.refresh();
+                player.refresh(&card_db);
             }
             if let Some(card) = player.main_deck.draw_bottom() {
                 if track_depletion && player.main_deck.cards.is_empty() {
@@ -1171,7 +1210,8 @@ impl AbilityResolver {
         };
 
         let pass_is_all = match src_zone {
-            Some(ZoneId::Hand) | Some(ZoneId::Discard) | Some(ZoneId::Energy) => c.is_all,
+            Some(ZoneId::Hand) | Some(ZoneId::Discard) | Some(ZoneId::Energy)
+            | Some(ZoneId::EnergyZone) => c.is_all,
             _ => false,
         };
 
@@ -1182,7 +1222,7 @@ impl AbilityResolver {
         // makes the twelve-argument filter constructor below readable.
         let from_hand_or_discard =
             matches!(src_zone, Some(ZoneId::Hand) | Some(ZoneId::Discard));
-        let from_energy = src_zone == Some(ZoneId::Energy);
+        let from_energy = src_zone.is_some_and(|z| z.equivalent(&ZoneId::Energy));
         let is_live_zone_move = src_zone == Some(ZoneId::LiveCardZone)
             || (src_zone == Some(ZoneId::SuccessLiveZone) && c.card_type_filter.is_some());
         let has_effect_groups = effect
@@ -1514,6 +1554,30 @@ impl AbilityResolver {
         // a whole-gs borrow.
         let effect = c.effect;
         let count = c.count;
+        // One physical card can only be taken once. A stale buffer can list
+        // the same card twice; the second take then finds it in NO zone (the
+        // first take removed it) and `atomic_take_for_transfer` returns true
+        // for its transient-buffer case, so the card was taken twice and
+        // placed twice - the deck ended up with two copies of one id and the
+        // conservation gate failed (arena fuzz, PL!S-bp5-016-N). Keep the
+        // first occurrence and report the duplicate: the leak upstream is
+        // still a bug worth seeing in the log.
+        {
+            let mut seen: SmallVec<[i16; 8]> = SmallVec::new();
+            self.selection.cards.retain(|cid| {
+                let cid = *cid;
+                if seen.contains(&cid) {
+                    log::error!(
+                        "[SEL_DUP] selected_cards lists card {} more than once - keeping the first occurrence",
+                        cid
+                    );
+                    false
+                } else {
+                    seen.push(cid);
+                    true
+                }
+            });
+        }
         let selected = self.selection.cards.clone();
         let idxs: Vec<usize> = (0..selected.len()).collect();
         match util::classify_selection(
@@ -1526,6 +1590,18 @@ impl AbilityResolver {
                 let candidates: Vec<i16> = indices.iter().map(|&i| selected[i]).collect();
                 let mut taken = Vec::with_capacity(candidates.len());
                 for card_id in candidates {
+                    // A physical card can only be taken once per batch. On a
+                    // repeat, `atomic_take_for_transfer` finds the card in NO
+                    // zone (the first take removed it) and treats that as
+                    // safe, so the card would be taken twice and placed
+                    // twice. Report the repeat and take it once.
+                    if taken.contains(&card_id) {
+                        log::error!(
+                            "[SEL_DUP] take batch repeats card {} - taking it once",
+                            card_id
+                        );
+                        continue;
+                    }
                     if atomic_take_for_transfer(gs, c.use_p2, card_id, "source_selected_cards") {
                         gs.remove_revealed_card(card_id);
                         gs.remove_revealed_cost_card(card_id);

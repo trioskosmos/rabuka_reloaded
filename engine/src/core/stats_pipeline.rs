@@ -32,7 +32,7 @@ pub fn member_original_hearts(
     // 9.9.1.4: set-type effect replaces the member's original hearts outright.
     if let Some(&(override_color, override_count)) = heart_override.get(&card_id) {
         let mut m = HeartMap::new();
-        *m.entry_or_default(override_color) += override_count;
+        m.insert(override_color, override_count);
         return m;
     }
 
@@ -46,7 +46,10 @@ pub fn member_original_hearts(
     };
     if let Some(base_heart) = base {
         for (color, count) in &base_heart.hearts {
-            *hearts.entry_or_default(*color) += count;
+            // Saturating: per-colour u8 storage; a long board stacks past 255
+            // and a plain `+=` panics in debug / wraps in release.
+            let slot = hearts.entry_or_default(*color);
+            *slot = slot.saturating_add(*count);
         }
     }
 
@@ -54,7 +57,9 @@ pub fn member_original_hearts(
     if let Some(override_color) = heart_color_multiplier.get(&card_id) {
         let total: u8 = hearts.values_sum();
         hearts.clear();
-        *hearts.entry_or_default(*override_color) += total;
+        // `insert` (not `+=`): the slot is empty after `clear`, and a plain
+        // add into a u8 would be an overflow site if that ever changes.
+        hearts.insert(*override_color, total);
     }
     hearts
 }
@@ -132,12 +137,14 @@ pub fn stage_hearts(
             );
         }
         for (color, count) in &m {
-            *hearts.entry_or_default(*color) += count;
+            // Saturating: same overflow class as above (found by playing deck
+            // 1J896 seed 7 - the bot's board evaluation hit it).
+            let slot = hearts.entry_or_default(*color);
+            *slot = slot.saturating_add(*count);
         }
     }
     crate::card::BaseHeart { hearts }
 }
-
 /// Per-member heart detail: (base_hearts_array, bonus_hearts_array).
 /// base = original hearts after copy/multiplier/override (no additives).
 /// bonus = additive contributions (positive deltas only, matching live.rs prior behavior

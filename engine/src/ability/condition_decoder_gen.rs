@@ -401,6 +401,7 @@ fn build_location(l: &ConditionLocals) -> Condition {
         group_reference: l.group_reference.clone(),
         heart_type: l.heart_type.clone(),
         state: l.state.as_deref().map(CardState::from_str),
+        ability_filter: l.ability_filter.as_deref().map(AbilityFilter::from_str),
         sub_checks: l.sub_checks.clone(),
     }
 }

@@ -41,6 +41,15 @@ const MODE_ROWS: [&str; 6] = [
     "Scenario Debug",
 ];
 
+/// The PC-multiplayer connection, shared by EVERY PC handler.
+///
+/// It used to be declared `static mut` inside three functions
+/// (`multiplayer_pc_host_wait`, `multiplayer_pc_client_connect`,
+/// `multiplayer_pc_sync_deck`). Each function-body static is a distinct item,
+/// so the connection made in one handler was invisible to the others and the
+/// client deadlocked on "Receiving deck data..." forever.
+static mut PC_MP: Option<PcMultiplayer> = None;
+
 /// Shared top-screen dashboard for static setup screens. Deliberately avoids
 /// inline texticons: the 3DS text parser is for ability text, not menu chrome.
 /// Button prompts are plain letters — no badge textures.
@@ -123,8 +132,11 @@ fn run_on_device_tests(cards: Arc<Vec<Card>>, decks: Vec<DeckList>) -> Vec<Strin
     });
     r.push(format!("DECKS: {}", decks.len()));
     if let Some(c) = cards.first() {
-        let nl = c.name.len();
-        r.push(format!("CARD[0]: {} ({}ch) OK", &c.name[..nl.min(20)], nl));
+        let nl = c.name.chars().count();
+        // Character-truncated: the name is UTF-8 (Japanese is 3 bytes per
+        // char), so a byte slice at 20 panics inside a character.
+        let short: String = c.name.chars().take(20).collect();
+        r.push(format!("CARD[0]: {} ({}ch) OK", short, nl));
     } else {
         r.push("CARD[0]: NONE (FAIL!)".into());
     }
@@ -454,6 +466,8 @@ fn pick_deck(
                     None,
                     card_db,
                     deck_atlas,
+                    // B returns to THIS deck, not to the card offset.
+                    cur,
                 ),
                 true,
             )
@@ -594,7 +608,7 @@ fn multiplayer_deck(
             Step::Setup(
                 cards.clone(),
                 decks.clone(),
-                SetupPhase::DeckViewer(card_ids, 0, 0, false, true, None, card_db, deck_atlas),
+                SetupPhase::DeckViewer(card_ids, 0, 0, false, true, None, card_db, deck_atlas, cur),
                 true,
             )
         } else if tapped.is_some() {
@@ -732,7 +746,7 @@ fn pick_deck2(
             Step::Setup(
                 cards.clone(),
                 decks.clone(),
-                SetupPhase::DeckViewer(card_ids, 0, 0, false, false, None, card_db, deck_atlas),
+                SetupPhase::DeckViewer(card_ids, 0, 0, false, false, None, card_db, deck_atlas, cur),
                 true,
             )
         } else if keys & 0x00000040 != 0 && cur > 0 {
@@ -1215,7 +1229,7 @@ fn qr_scan(
                         Vec::new()
                     }
                 } else {
-                    dprintln!("[QR] not b64, text={}", &text[..text.len().min(40)]);
+                    dprintln!("[QR] not b64, text={}", text.chars().take(40).collect::<String>());
                     Vec::new()
                 };
                 dprintln!("[QR] cards_read={}", cards_read.len());
@@ -1393,8 +1407,11 @@ fn qr_not_deck(
                         SCALE_BODY,
                         format!("{}\0", tl("NOT A DECK QR")).as_ptr(),
                     );
-                    let preview = if scanned_text.len() > 40 {
-                        &scanned_text[..40]
+                    // Character-truncated: scanned QR text is arbitrary UTF-8
+                    // and a byte slice at 40 panics inside a character.
+                    let preview_owned: String = scanned_text.chars().take(40).collect();
+                    let preview = if scanned_text.chars().count() > 40 {
+                        preview_owned.as_str()
                     } else {
                         &scanned_text
                     };
@@ -1442,6 +1459,7 @@ fn deck_viewer(
     viewing_card: &mut Option<i16>,
     card_db: &Arc<CardDatabase>,
     atlas: &Arc<CardAtlas>,
+    deck_idx: usize,
 ) -> Step {
     {
         // Detail scroll (Up/Down while a card is open); reset whenever no
@@ -1477,7 +1495,9 @@ fn deck_viewer(
             GridAction::CloseGrid => Step::Setup(
                 cards.clone(),
                 decks.clone(),
-                SetupPhase::PickDeck(offset / 10, vs_ai, is_multiplayer),
+                // The deck the preview was opened from - `offset` is a CARD
+                // index in its grid, not a deck index.
+                SetupPhase::PickDeck(deck_idx, vs_ai, is_multiplayer),
                 true,
             ),
             GridAction::CloseDetail => Step::Setup(
@@ -1492,6 +1512,7 @@ fn deck_viewer(
                     *viewing_card,
                     card_db.clone(),
                     atlas.clone(),
+                    deck_idx,
                 ),
                 true,
             ),
@@ -1522,6 +1543,7 @@ fn deck_viewer(
                     *viewing_card,
                     card_db.clone(),
                     atlas.clone(),
+                    deck_idx,
                 ),
                 true,
             ),
@@ -1713,8 +1735,6 @@ fn multiplayer_pc_host_wait(
     was_dirty: bool,
     p1_idx: usize,
 ) -> Step {
-    static mut PC_MP: Option<PcMultiplayer> = None;
-
     if was_dirty {
         let mut mp = PcMultiplayer::new();
         let _ = mp.init_host();
@@ -1800,8 +1820,6 @@ fn multiplayer_pc_client_connect(
     was_dirty: bool,
     p1_idx: usize,
 ) -> Step {
-    static mut PC_MP: Option<PcMultiplayer> = None;
-
     if was_dirty {
         let mut mp = PcMultiplayer::new();
         unsafe { PC_MP = Some(mp); }
@@ -2083,8 +2101,16 @@ fn multiplayer_host_wait(
         let mut hello = [0u8; 4];
         match uds::uds_recv(&mut hello) {
             Ok(n) if n > 0 => {
-                // Client connected! Read client's deck index from hello packet
-                let p2_idx = if n >= 2 { hello[1] as usize } else { 0 };
+                // Client connected! Read client's deck index from hello packet.
+                // The two consoles have INDEPENDENT deck lists, so a client
+                // index can be out of range on the host: validate before the
+                // phase that indexes `decks[p2_idx]` with it.
+                let raw_p2_idx = if n >= 2 { hello[1] as usize } else { 0 };
+                let p2_idx = if raw_p2_idx < decks.len() {
+                    raw_p2_idx
+                } else {
+                    p1_idx
+                };
                 Step::Setup(
                     cards.clone(),
                     decks.clone(),
@@ -2581,8 +2607,6 @@ fn multiplayer_pc_sync_deck(
     p2_idx: usize,
     is_host: bool,
 ) -> Step {
-    static mut PC_MP: Option<PcMultiplayer> = None;
-
     if is_host {
         // Host already sent sync in MultiplayerPcHostWait, proceed to loading
         unsafe {
@@ -2796,6 +2820,7 @@ pub fn setup_step(
             ref mut viewing_card,
             ref card_db,
             ref atlas,
+            deck_idx,
         ) => deck_viewer(
             cards,
             decks,
@@ -2809,6 +2834,7 @@ pub fn setup_step(
             viewing_card,
             card_db,
             atlas,
+            deck_idx,
         ),
         SetupPhase::ControlGuide(page) => control_guide(cards, decks, keys, was_dirty, page),
         SetupPhase::MultiplayerPickRole(deck_idx, cur) => {

@@ -29,7 +29,7 @@
 //! score correctly without a flat baton bonus (measured catastrophic in v7,
 //! -18pp).
 
-use crate::bot::strategy_common::hc_index;
+use crate::bot::strategy_common::acc_slot;
 use crate::core::constants::CountCast;
 use crate::card::{CardDatabase, CardType};
 use crate::core::stats_pipeline;
@@ -68,11 +68,12 @@ pub fn flip_samples() -> usize {
 /// Default realisation count. See [`flip_samples`].
 pub const FLIP_SAMPLES: usize = 192;
 
-/// Score bands from the guides (docs/BOT_STRATEGY.md section 3.3, all 291
-/// lives in cards.json): hearts needed to pass a live of the given printed
-/// score. Index = printed score, clamped.
-pub const SCORE_MEDIAN: [i32; 12] = [2, 3, 5, 7, 10, 12, 14, 16, 19, 21, 23, 25];
-const SCORE_MAX: [i32; 12] = [4, 4, 8, 9, 12, 14, 15, 18, 21, 21, 23, 25];
+/// Score bands measured from every live in cards.json (409 lives, 2026-12-18;
+/// docs/BOT_STRATEGY.md section 3.3): hearts needed to pass a live of the given
+/// printed score. Index = printed score, clamped. tools/analysis/guide_model.py
+/// keeps a Python copy - regenerate BOTH from cards.json when the pool changes.
+pub const SCORE_MEDIAN: [i32; 12] = [2, 3, 5, 7, 10, 12, 14, 16, 18, 21, 24, 24];
+const SCORE_MAX: [i32; 12] = [14, 4, 9, 9, 12, 14, 15, 18, 21, 36, 24, 24];
 pub const SCORE_SLOTS: usize = SCORE_MEDIAN.len();
 
 /// One placement is 1/3 of the game: three successes win it (1.2.1.1) and a
@@ -231,7 +232,7 @@ pub fn life_need(gs: &GameState, cid: i16) -> Acc {
         stats_pipeline::effective_need_heart(printed, cid, &gs.mods.need_heart_modifiers)
     {
         for (color, count) in &effective.hearts {
-            need[hc_index(*color)] = need[hc_index(*color)].saturating_add(i16::from(*count));
+            need[acc_slot(*color)] = need[acc_slot(*color)].saturating_add(i16::from(*count));
         }
     }
     need
@@ -2231,10 +2232,12 @@ impl Forward {
             .copied()
             .min_by_key(|&i| card_cost(db, self.stage[i]));
         let free_slot = self.stage.iter().position(|&c| c < 0);
-        let discount = occupied
-            .iter()
-            .map(|&i| card_cost(db, self.stage[i]))
-            .max()
+        // Rule 9.6.2.3.2: a baton costs `own_cost - sent_cost`, and the SENT
+        // member is the one in the replaced slot. This used the MOST EXPENSIVE
+        // occupied member while sending the cheapest, so with stage costs
+        // [2, 7] a cost-7 card looked free instead of costing 5.
+        let discount = baton_slot
+            .map(|i| card_cost(db, self.stage[i]))
             .unwrap_or(0);
 
         // A baton is preferred: a discounted swap beats a fresh play (9.6.2.3.2).
@@ -2355,16 +2358,18 @@ pub fn reachable_ceiling(gs: &GameState, me: u8, turns: u8, db: &CardDatabase) -
     for (draw_index, drawn) in draws.iter().take(n_draws).enumerate() {
         let budget = budget + draw_index.i32_count();
         pool.push(*drawn);
-        let discount = stage.iter().copied().max().unwrap_or(0);
-        let has_occupied = discount > 0;
-        // Baton into the CHEAPEST occupied slot: that leaves the expensive
-        // member in place, so the next discount is the new (largest) cost.
+        // Baton into the CHEAPEST occupied slot, and discount by THAT slot's
+        // member - the one actually sent (rule 9.6.2.3.2). Charging the most
+        // expensive member's cost while sending the cheapest made a cost-7
+        // play look free when a 2-cost member was replaced.
         let baton_slot = stage
             .iter()
             .enumerate()
             .filter(|(_, cost)| **cost > 0)
             .min_by_key(|(_, cost)| **cost)
             .map(|(i, _)| i);
+        let discount = baton_slot.map(|i| stage[i]).unwrap_or(0);
+        let has_occupied = baton_slot.is_some();
         let free_slot = stage.iter().position(|cost| *cost == 0);
 
         // Prefer a baton when one is affordable: a cost-9 swap for 5 energy

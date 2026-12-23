@@ -271,25 +271,38 @@ impl DeterminizationSampler {
         }
         crate::rng::shuffle_slice(&mut remaining);
 
+        // Unresolvable card numbers carry -1 and can never be placed. They
+        // must be removed BEFORE sampling: a skipped -1 still consumed a
+        // position, so `drain(0..sampled)` below removed the wrong prefix and
+        // one card instance could end up in both the hand and the deck.
+        remaining.retain(|&id| id >= 0);
+
         // Sample opponent's hand from remaining pool
         let hand_known = view.hand.len();
         let hand_to_sample = view.hand_size.saturating_sub(hand_known);
         let mut sampled = 0usize;
         for i in 0..hand_to_sample {
-            if i < remaining.len() && remaining[i] >= 0 {
+            if i < remaining.len() {
                 player.hand.add_card(remaining[i]);
                 sampled += 1;
             }
         }
         remaining.drain(0..sampled);
 
-        // Fill main deck with remaining cards
+        // Fill main deck with remaining cards. This repeats an id once per
+        // available copy (a world represents N copies by N entries of the same
+        // id), so it must NOT go through the conservation diagnostic - the
+        // same reason the padding loop below uses the simulated form. Routing
+        // it through `add_to_bottom` made [DECK_DUP] fire on correct
+        // simulations (measured: 31 errors in one 500-game smoke). Whether a
+        // duplicate is real or simulated cannot be told from the id alone -
+        // inside a simulated world the ability code also moves padded ids.
         for &cid in &remaining {
-            if cid >= 0 {
-                player.main_deck.add_to_bottom(cid);
-            }
+            player.main_deck.add_to_bottom_simulated(cid);
         }
-        // Pad if deck is still too small (extra copies of available cards)
+        // Pad if deck is still too small (extra copies of available cards).
+        // This repeats an id on purpose, so it must not go through the
+        // conservation diagnostic: the world is a throwaway simulation.
         while player.main_deck.cards.len() < view.main_deck_size {
             let pad_id = match first_card_no {
                 Some(_) => first_id,
@@ -297,7 +310,7 @@ impl DeterminizationSampler {
             };
             match pad_id {
                 Some(cid) => {
-                    player.main_deck.add_to_bottom(cid);
+                    player.main_deck.add_to_bottom_simulated(cid);
                 }
                 None => break,
             }

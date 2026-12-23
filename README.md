@@ -2,7 +2,7 @@
 
 A certain school idol collectible card game engine, AI, and web UI — built in Rust and ported to a dozen platforms.
 
-**2,884 cards · 1,097 unique abilities · 5,068+ real-card tests · Rust engine + exact/CRN solver AI**
+**3,008 cards · 1,143 unique abilities · 6,113 real-card tests · Rust engine + exact/CRN solver AI**
 
 [ML / GPU Handoff](HANDOFF_ML.md) · [Web UI](#web-ui) · [Console Ports](#target-platforms) · [AI Bot](#features) · [Quick Start](#quick-start) · [Docs](#documentation)
 
@@ -11,12 +11,12 @@ A certain school idol collectible card game engine, AI, and web UI — built in 
 ## Features
 
 - **Full game rules engine** — all phases (Active, Energy, Draw, Main, Live), all card types, full zone system (hand, stage, deck, waitroom, energy zone, etc.)
-- **2,884 real cards** with **1,097 unique abilities** compiled from Japanese card text via a Python extraction pipeline, verified by **5,068+ behavioral tests** (`cargo test --test run_all`)
+- **3,008 real cards** with **1,143 unique abilities** compiled from Japanese card text via a Python extraction pipeline, verified by **6,113 behavioral tests** (`cargo test --tests`, measured 2026-12-17)
 - **Custom bytecode VM** — compiles abilities into compressed binary opcodes (~34 KB compressed), enabling console targets with <1MB RAM
-- **Mathematical + Search AI (`v15` / `v18` / `v19`)** — exact hypergeometric Live-Set solver, transposition-deduped Main DAG, baked ID-free pairwise residual MLP (`models/pair_residual_v2.bin`), and fair-determinization CRN rollouts. See **[HANDOFF_ML.md](HANDOFF_ML.md)** for GPU training & benchmarking.
+- **Mathematical + Search AI (`v15` / `v18`)** — exact hypergeometric Live-Set solver, transposition-deduped Main DAG, baked ID-free pairwise residual MLP (`models/pair_residual_v2.bin`), and fair-determinization CRN rollouts. See **[HANDOFF_ML.md](HANDOFF_ML.md)** for GPU training & benchmarking.
 - **Web UI** — full game board, card browser, deck converter, interactive tutorial, multiplayer via SSE + chat, QR code deck sharing, i18n
 - **Memory-optimized** — bytecode VM + struct compaction keeps runtime RAM small enough for retro consoles (as low as 2 MB).
-- **Arena & CLI tooling** — `bot_arena` (paired both-seats benchmark + JSONL decision audit), `trace_game`, `harness`, `play_game`, plus platform builds.
+- **Arena & CLI tooling** — `bot_arena` (paired both-seats benchmark + JSONL decision audit), `harness`, `play_game`, plus platform builds.
 
 ## Target Platforms
 
@@ -25,26 +25,26 @@ A certain school idol collectible card game engine, AI, and web UI — built in 
 | **PC / Web** (x86-64, aarch64) | unlimited | ✅ Works |
 | **Android** (ARM64 via Termux) | 4GB+ | ✅ Works — native compile, cloudflared tunnel for free multiplayer |
 | **Nintendo 3DS** (ARM11 @ 268MHz) | 128MB | ✅ Works |
-| **Nintendo Wii** (PowerPC 750 @ 729MHz) | 88MB | 🟡 Code complete — GX FIFO bug blocks Japanese text |
 | **PlayStation Portable** (MIPS R4000 @ 333MHz) | 32MB | 🟡 Code complete — font rendering bug |
-| **Nintendo DS** (ARM9 @ 67MHz) | 4MB | 🟡 Boots, loads decks, plays — heap exhaustion on ability activation fixed; needs build test |
-| **PlayStation 1** (MIPS R3000A @ 33MHz) | 2MB | ✅ Works — full game flow, BIOS vblank event; card data streams from CD |
+| **Nintendo DS** (ARM9 @ 67MHz) | 4MB | 🟡 Boots, loads decks, plays — heap exhaustion on ability activation fixed; needs hardware confirmation |
 | **Game Boy Advance** (ARM7TDMI @ 16MHz) | 288KB | ✅ Works — boots & plays full flow via agb object-text rendering; sprite-VRAM crash fixed |
 | **Sega Dreamcast** (SH-4 @ 200MHz) | 16MB | ✅ **Works — playable** via wasm→C pipeline (rust→wasm32→wasm2c→sh-elf-gcc); full engine, text UI in Flycast. See `platforms/dc/wasm/` |
 | **WebAssembly** (wasm32 headless) | unlimited | ✅ Works — full no_std engine + bytecode VM; headless AI-vs-AI match harness with C ABI (`platforms/wasm/`) |
 
-**Unlikely to work (no Rust/LLVM target):** SNES (5A22), Mega Drive/Genesis (68000), Atari Jaguar (m68k), Philips CD-i (m68k). Portability analysis for 15+ consoles at [engine/PORTS.md](engine/PORTS.md).
+**Unlikely to work (no Rust/LLVM target):** SNES (5A22), Mega Drive/Genesis (68000). The Atari Jaguar (m68k) is a native C port under `platforms/jaguar/`, not a Rust target. Portability analysis for 15+ consoles at [engine/PORTS.md](engine/PORTS.md).
+
+**Removed ports:** the Wii, PlayStation 1 and CD-i platform directories were deleted on 2026-12-16 (see [docs/POST_TECH_DEBT.md](docs/POST_TECH_DEBT.md), Batch A/B4). Their historical notes remain in the docs and git history.
 
 ### Free Multiplayer Hosting (Zero Cost)
 
 The web UI supports **two free hosting models** for multiplayer:
 
-#### Option 1: GitHub Pages (Frontend) + Render/Fly.io (Backend) — Recommended
+#### Option 1: GitHub Pages (Frontend) + Render (Backend) — Recommended
 - **Frontend**: Static files on GitHub Pages (free CDN, 260 MB card images cached globally)
-- **Backend**: Rust server on Render (free tier: 750 hrs/mo) or Fly.io (free tier: 3 shared-CPU VMs)
+- **Backend**: Rust server on Render (free tier: 750 hrs/mo), deployed by Render's own `autoDeploy` from `render.yaml` + `Dockerfile` (the single live trigger — see the A13 note in render.yaml)
 - **Architecture**: Browser loads UI/images from Pages → API/SSE calls go cross-origin to backend
 - **Bandwidth**: ~0 MB on backend (only JSON game state ~2 KB/request); 260 MB served free from GitHub
-- **Deploy**: Push to `master` → GitHub Actions builds Docker image → deploys to Render/Fly + Pages
+- **Deploy**: Push to `master` → GitHub Actions deploys Pages (frontend+WASM); Render auto-deploys the backend from the same push
 
 #### Option 2: Android/Termux (Phone as Server) — Zero Cloud Cost
 - Run server locally on Android via Termux + cloudflared tunnel
@@ -66,8 +66,8 @@ cargo run --release
 cargo run --release --features server -- web-server
 # → Open http://127.0.0.1:8080
 
-# Run all ~5,068 tests
-cargo test --test run_all
+# Run all ~6,113 tests (every test target)
+cargo test --tests
 
 # Run the canonical 6-deck paired bot benchmark (see HANDOFF_ML.md)
 cd ..
@@ -85,8 +85,8 @@ docker run -p 8080:8080 rabuka
 
 ```bash
 # Install Termux from F-Droid, then:
-curl -fsSL https://raw.githubusercontent.com/yourusername/rabuka_reloaded/main/android/setup_termux.sh | bash
-cd ~/rabuka_reloaded/engine
+curl -fsSL https://raw.githubusercontent.com/trioskosmos/rabuka_reloaded/master/android/setup_termux.sh | bash
+cd ~/rabuka_reloaded/android
 ./start_android.sh
 # Share the printed https://*.trycloudflare.com URL with friends!
 ```
@@ -97,42 +97,40 @@ Full guide: [android/README_ANDROID.md](android/README_ANDROID.md)
 
 ```
 rabuka_reloaded/
-├── engine/            # Core Rust crate (~74K LOC hand-written, 125 source files)
+├── engine/            # Core Rust crate (~155K LOC, 207 source files)
 │   ├── src/core/      #   Card data, game state, player, zones, types
 │   ├── src/ability/   #   Ability system: effects, conditions, costs, VM
 │   ├── src/game/      #   Game setup, display, deck builder, web server
 │   ├── src/turn/      #   Turn phases, actions, live phase, triggers
 │   ├── src/bot/       #   ISMCTS AI, neural network, determinization
-│   ├── src/bin/       #   15 binary targets (harness, bot_arena, trace_game, etc.)
+│   ├── src/bin/       #   21 binary targets (harness, bot_arena, play_game, etc.)
 │   ├── tests/         #   Integration tests using real card data
 │   └── benches/       #   Criterion benchmarks
-├── web_ui/            # Vanilla JS web frontend (63 JS files, 11 CSS)
+├── web_ui/            # Vanilla JS web frontend (68 JS files, 11 CSS)
 │   ├── index.html     #   Game board
 │   ├── card_browser.html
 │   ├── deck_converter.html
 │   └── tutorial.html
 ├── cards/             # Card data & compilation pipeline
-│   ├── cards.json     #   Master database of 2,526 cards
-│   ├── abilities.json #   936 unique ability definitions
+│   ├── cards.json     #   Master database of 3,008 cards
+│   ├── abilities.json #   1,143 unique ability definitions
 │   ├── compile_cards.py / compile_abilities.py / gen_vm_decoder.py
-│   └── ability_extraction/  # 15K-line Python parser
+│   └── ability_extraction/  # ~25K-line Python parser (parser.py kernel + 17 parser_* modules)
 ├── platforms/         # Console platform glue
 │   ├── 3ds/           #   Nintendo 3DS (working)
-│   ├── wii/           #   Nintendo Wii (code complete)
 │   ├── psp/           #   PlayStation Portable
 │   ├── dc/            #   Sega Dreamcast (playable, wasm→C pipeline)
 │   ├── ds/            #   Nintendo DS
-│   ├── ps1/           #   PlayStation 1
 │   ├── gba/           #   Game Boy Advance (working, via agb)
 │   ├── snes/          #   Super Nintendo (no Rust target — dead end)
 │   ├── genesis/       #   Mega Drive / Genesis (no Rust target — dead end)
-│   ├── jaguar/        #   Atari Jaguar (no Rust target — dead end)
-│   ├── cdi/           #   Philips CD-i (no Rust target — dead end)
+│   ├── jaguar/        #   Atari Jaguar (native m68k C port; no Rust target)
+│   ├── nitro_shared/  #   Shared DS/Nitro helpers
+│   ├── shared/        #   Shared console glue (baked decks, etc.)
 │   └── wasm/          #   WebAssembly headless harness
 ├── training/          # PPO training artifacts & scripts
 ├── docs/              # GitHub Pages site (frontend synced from web_ui at deploy time)
-├── tools/             # Image baking, font generation, deck analysis
-└── deployment_scripts/# Hugging Face deploy helpers
+└── tools/             # Image baking, font generation, deck analysis
 ```
 
 ## Build Configuration
@@ -154,9 +152,9 @@ The engine uses Cargo feature flags to toggle platform support and optimizations
 | `compact_state` | Bounded log/application Vecs |
 | `profiling` | Timer instrumentation for flamegraphs |
 
-Console build scripts are provided (each lives in its platform folder): `platforms\3ds\build_3ds.bat`, `platforms\wii\build_wii.bat`, `platforms\psp\build_psp.bat`, `platforms\dc\build_dc.bat`, `platforms\ps1\build_ps1.bat`, `platforms\gba\build_gba.bat`. Builds output to `platforms\<platform>\output\`.
+Console build scripts are provided (each lives in its platform folder): `platforms\3ds\build_3ds.bat`, `platforms\ds\build_ds.bat`, `platforms\psp\build_psp.bat`, `platforms\dc\build_dc.bat`, `platforms\gba\build_gba.bat`, `platforms\jaguar\c\build_c.sh`. Builds output to `platforms\<platform>\output\`.
 
-**Note:** SNES, Genesis, Jaguar, and CD-i lack Rust/LLVM targets and are not buildable.
+**Note:** SNES and Genesis lack Rust/LLVM targets and are not buildable. Jaguar has only the native C port (`platforms/jaguar`).
 
 ## Memory Optimization
 
@@ -175,18 +173,18 @@ For the current memory/bytecode optimization state, see [docs/PERF_ENGINE_COMBIN
 
 ```bash
 cd engine
-cargo test --test run_all          # all tests
-cargo test --test run_all -- --nocapture  # with stdout
+cargo test --tests                # all tests (every target)
+cargo test --tests -- --nocapture  # with stdout
 cargo bench                         # Criterion benchmarks
 ```
 
 ## Known Issues
 
-- **DS ability activation** — Heap exhaustion on ability activation was fixed. Needs build test on actual DS hardware to confirm.
-- **Dreamcast port** — **SOLVED** via the wasm→C pipeline (was: no LLVM backend for SH-4). `platforms/dc/build_dc.bat` builds engine→wasm→C→SH-4 ELF→bootable .cdi. Same pipeline unlocks Saturn/Jaguar later.
-- **Exit code 1** — commands return exit code 1 even on success (breaks CI)
-- **Wii GX FIFO** — `GX FIFO error 0x69` during system font rendering; currently falls back to printf console CLI
-- **Clippy warnings** — the test target is now free of unused imports/variables (was ~10 files); what remains there is style (doc-list indentation, `map_or`/`Option` idioms, redundant same-type casts). `CardDatabase` / `GameModifiers` still lack `Default` impls, and the lib target carries ~1.6k warnings
+Open items are tracked in the canonical ledger, [docs/FINDINGS.md](docs/FINDINGS.md). Platform-specific notes live with their port:
+
+- **DS ability activation** — heap exhaustion on ability activation was fixed; needs confirmation on actual DS hardware. See [platforms/ds/output/DS_PORT_NOTES.md](platforms/ds/output/DS_PORT_NOTES.md).
+- **Exit code 1 on success** and **clippy warnings** are recorded as OPEN rows in [docs/FINDINGS.md](docs/FINDINGS.md).
+- The Dreamcast port is solved (wasm→C pipeline) and the Wii port was removed, so neither is an open issue.
 
 ## Documentation
 

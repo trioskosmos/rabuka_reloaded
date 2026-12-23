@@ -47,9 +47,11 @@ PLACEMENTS_PER_WON_CHECK = 1
 EXPECTED_PLACEMENTS_PER_LIVE_PHASE = 1.0
 
 # --- section 3.3: hearts required to pass a live, by printed score -------
-# Measured across all 291 lives in cards.json. Index = printed score.
-SCORE_REQUIREMENT_MEDIAN = {0: 2, 1: 3, 2: 5, 3: 7, 4: 10, 5: 12, 6: 14, 7: 16, 8: 19, 9: 21}
-SCORE_REQUIREMENT_MAX = {0: 4, 1: 4, 2: 8, 3: 9, 4: 12, 5: 14, 6: 15, 7: 18, 8: 21, 9: 21}
+# Measured across all 409 lives in cards.json (2026-12-18). Index = printed
+# score. The engine keeps a Rust copy (v8_model::SCORE_MEDIAN/SCORE_MAX):
+# regenerate BOTH from cards.json when the pool changes.
+SCORE_REQUIREMENT_MEDIAN = {0: 2, 1: 3, 2: 5, 3: 7, 4: 10, 5: 12, 6: 14, 7: 16, 8: 18, 9: 21, 10: 24}
+SCORE_REQUIREMENT_MAX = {0: 14, 1: 4, 2: 9, 3: 9, 4: 12, 5: 14, 6: 15, 7: 18, 8: 21, 9: 36, 10: 24}
 
 # --- section 4 / S1: energy and the card economy -------------------------
 # 7.5: +1 active energy per turn. 7.6: +1 card per turn. 7.4.1: active energy

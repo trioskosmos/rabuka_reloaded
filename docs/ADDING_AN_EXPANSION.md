@@ -46,7 +46,7 @@ python cards/refresh.py                  # regenerate artifacts from cards.json
 python cards/refresh.py --import BP08    # scrape one expansion, then regenerate
 python cards/refresh.py --redownload     # pull every expansion, diff, install, regenerate
 python cards/refresh.py --check          # verify only; writes nothing; non-zero on drift
-python cards/refresh.py --test           # ...and run cargo test --test run_all
+python cards/refresh.py --test           # ...and run cargo test --tests
 python cards/refresh.py --images-only    # just fetch card art the web UI is missing
 ```
 
@@ -72,21 +72,23 @@ Two details that used to be wrong here:
   the run continues — art is the one artifact whose absence does not break the engine.
   `--images-only` fetches just the art once you have installed it.
 
-### Build with one interpreter, and keep it
+### Build with one interpreter, and record it
 
 `zlib.compress` output depends on the zlib **build**, not just the level: CPython 3.14
 bundles zlib-ng, whose output for the same blob is ~70 bytes shorter than CPython
-3.13's. Same data, different bytes, a binary diff nobody can explain — so
-`generation_manifest.json` records the zlib and CPython that produced each artifact,
-and `--check` reports a mismatch instead of letting it look like corruption. Run the
-build steps under a consistent interpreter; the art step is allowed to use a different
+3.13's. `generation_manifest.json` records the zlib and CPython that produced each
+artifact, and `--check` compares the **decompressed** payload against a fresh
+compile, so a different zlib build prints a note instead of a false corruption
+alarm (CI runs plain zlib, the committed blob was written by zlib-ng). Still run
+the build steps under a consistent interpreter: regeneration recompresses with
+whatever is on PATH and rewrites the manifest. The art step may use a different
 one, because art is not a build input.
 
 ### What `--check` actually verifies
 
 | gate | catches |
 |---|---|
-| build provenance | `cards.bin.z` no longer matches a fresh compile of `cards.json` — the engine is serving a stale pool |
+| build provenance | `cards.bin.z` does not decompress to a fresh compile of `cards.json` — the engine is serving a stale pool (a different zlib build is a note, not a failure) |
 | parser round-trip | the extractor's validation issues exceed `validation_baseline.json` |
 | inventory freshness | `TEST_*.{md,json}` / `ABILITY_MATRIX.md` not regenerated after a corpus change |
 | name_key freshness | a card added by hand is missing `name_key` |
@@ -393,7 +395,7 @@ generated. Edit the Rust enum they read (`engine/src/core/card/condition.rs`,
 
 ## 8. CI
 
-`.github/workflows/engine-tests.yml` runs `cargo test --test run_all --locked` and
+`.github/workflows/engine-tests.yml` runs `cargo test --tests --locked` and
 triggers on any change to `cards/cards.json`, `cards/abilities.json`, the
 `ability_extraction/` tree, the compilers, or `generation_manifest.json`.
 `cards/test_inventory.py --check` is a separate inventory gate.

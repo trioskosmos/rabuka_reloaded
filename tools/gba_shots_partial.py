@@ -17,7 +17,9 @@ from PIL import Image
 W, H = 240, 160
 FRAME_BYTES = W * H // 8      # 4800
 FRAME_BASE = 0x0020
-PAL_BASE = FRAME_BASE + FRAME_BYTES
+# After BOTH BG slots (shot.rs:40-43): with one slot's offset, slot 1's
+# coverage bitmap was read as the palette and painted as pixels.
+PAL_BASE = FRAME_BASE + 2 * FRAME_BYTES
 
 # Text/UI palette used by this port (TEXT_PALETTE, bank 15). Index 1 is white
 # on dark blue, 2 is the zone fill; these are the colours the UI is built from.

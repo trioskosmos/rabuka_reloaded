@@ -168,15 +168,25 @@ pub(crate) fn execute_conditional_on_optional(
                 if active < need {
                     log::debug!("[CONDITION] source={:?} action={} branch=conditional next_action={} reason=insufficient_energy active={} need={} negation={}", resolver.session.activating_card_id, effect.action, cond.action, active, need, is_negation);
                     if crate::core::runtime_flags::logging_enabled() {
-                        let pp = gs.player_prefix();
+                        let pp = gs.player_prefix_id().clone();
                         gs.push_rule_log_fmt(format_args!(
                             "{}: [[log_cost_skip:reason=compound_insufficient_energy,need={},active={}]]",
                             pp, need, active
                         ));
                     }
-                    let cmd: AbilityEffect = cond.as_ref().clone();
-                    gs.ability_queue.set_pending_actions(vec![cmd]);
-                    return resolver.resume_pending_actions(gs);
+                    if is_negation {
+                        // 「支払わないかぎり…」: the penalty is the consequence
+                        // of NOT paying, so queue it.
+                        let cmd: AbilityEffect = cond.as_ref().clone();
+                        gs.ability_queue.set_pending_actions(vec![cmd]);
+                        return resolver.resume_pending_actions(gs);
+                    }
+                    // 「支払ってもよい。そうした場合…」: unpayable means the
+                    // optional cost is not paid, so the follow-up must NOT run
+                    // (the (false, false) route fires nothing). Auto-skip
+                    // without presenting the gate - the same rule as the
+                    // unpayable hand-discard offer below.
+                    return Ok(());
                 }
             }
         }

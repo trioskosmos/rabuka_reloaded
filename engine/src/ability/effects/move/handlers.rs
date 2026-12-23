@@ -179,7 +179,24 @@ impl AbilityResolver {
             } => {
                 if ZoneId::from_str(destination) == Some(ZoneId::Stage) {
                         if let Some(&card_id) = gs.looked_at_cards.last() {
-                            let player = &mut gs.player1;
+                            // The SEAT comes from the activating card's owner -
+                            // never a hardcoded player1: a P2 look-and-select
+                            // deploying to stage put the card on P1's stage (and
+                            // evicted P1's occupant into P1's waitroom). Fail
+                            // closed when there is no owner to resolve, like the
+                            // sibling MoveCardsPosition arm.
+                            let Some(seat) = gs
+                                .activating_card
+                                .and_then(|cid| gs.locate_card(cid))
+                                .map(|(s, _)| s)
+                            else {
+                                return Err(
+                                    "look-and-select placement: no resolvable owner for the \
+                                     activating card"
+                                        .to_string(),
+                                );
+                            };
+                            let player = gs.seat_player_mut(seat);
                             let pos_idx = super::util::stage_position_index(position);
                             let should_lock = source_zone != ZoneId::Stage.to_str();
                             fn do_place(

@@ -5,6 +5,12 @@ use crate::game_setup::{Action, ActionType};
 pub const CARD_EMBED_DIM: usize = 128;
 pub const ZONE_EMBED_DIM: usize = 16;
 pub const ACTION_TYPE_EMBED_DIM: usize = 16;
+/// Rows of the action-type embedding - the size of the ENCODED action set
+/// (`action_type_index` returns an index in `0..ACTION_TYPE_COUNT`; `Concede`
+/// and `DrawCard` have no row). It is a model-shape constant, so it is not
+/// literally derived from the enum (that would silently reshape every trained
+/// model when a variant is added); `unit_tests::action_type_encoding_tests`
+/// pins it to `ActionType::ALL` instead.
 pub const ACTION_TYPE_COUNT: usize = 25;
 pub const POSITION_FEATURES: usize = 4;
 pub const STAGE_ABILITY_FEATURES: usize = 13;
@@ -163,17 +169,28 @@ pub fn history_features(obs: &PublicObservation) -> Vec<f32> {
     const DIMS: usize = 4;
     let events = HISTORY_FEATURES / DIMS;
     let mut v = vec![0.0f32; HISTORY_FEATURES];
+    // `obs.history` is NEWEST-first (observation.rs builds it with
+    // `.rev()`), so the newest event is the reference for each event's age,
+    // and the window is reversed so events are encoded OLDEST first as this
+    // function documents. Measuring from `.last()` (the OLDEST event) made
+    // every delta negative and saturate to 0 - the turn dimension was
+    // constant zero in every encoded state.
+    let newest_turn = obs.history.first().map_or(0, |e| e.turn);
     let start = obs.history.len().min(events);
-    let skip = obs.history.len() - start;
-    for (i, event) in obs.history.iter().skip(skip).enumerate() {
+    for (i, event) in obs.history[..start].iter().rev().enumerate() {
         let base = i * DIMS;
         v[base] = f32::from(event.seat);
-        v[base + 1] = f32::from(event.action_type) / 25.0;
+        // The encoded row, or the reserved 1.0 slot for an action outside the
+        // encoded set (Concede/DrawCard, stored as ACTION_TYPE_UNENCODED).
+        // Every real row is <= 24/25 = 0.96, so 1.0 is unambiguous - and it is
+        // not Pass's row, which is what the old aliasing produced.
+        v[base + 1] = if event.action_type == ACTION_TYPE_UNENCODED {
+            1.0
+        } else {
+            f32::from(event.action_type) / 25.0
+        };
         v[base + 2] = if event.card >= 0 { 1.0 } else { 0.0 };
-        let turn_delta = obs
-            .history
-            .last()
-            .map_or(0, |last| last.turn.saturating_sub(event.turn));
+        let turn_delta = newest_turn.saturating_sub(event.turn);
         v[base + 3] = f32::from(turn_delta) / 30.0;
     }
     v
@@ -354,7 +371,7 @@ impl ActionEncoding {
             flags |= 8;
         }
         Self {
-            action_type: action_type_index(&action.action_type),
+            action_type: action_type_index(&action.action_type).unwrap_or(ACTION_TYPE_UNENCODED),
             target_card_id: if target_visible { raw_card_id.unwrap_or(-1) } else { -1 },
             target_zone: (target.zone as usize).u8_count(),
             position,
@@ -396,8 +413,17 @@ impl ActionEncoding {
         card_attrs: &[f32],
     ) -> Vec<f32> {
         let mut v = Vec::with_capacity(ACTION_ENC_DIM);
-        let action_row = usize::from(self.action_type).min(ACTION_TYPE_COUNT - 1)
-            * ACTION_TYPE_EMBED_DIM;
+        // No clamp: an index outside the table means the encoder and the model
+        // disagree, and folding it into the last row would train a wrong
+        // embedding silently (`action_type_index` has no row for the
+        // unencodable types in the first place).
+        assert!(
+            usize::from(self.action_type) < ACTION_TYPE_COUNT,
+            "action_type {} outside the {}-row embedding",
+            self.action_type,
+            ACTION_TYPE_COUNT
+        );
+        let action_row = usize::from(self.action_type) * ACTION_TYPE_EMBED_DIM;
         let action_end = action_row + ACTION_TYPE_EMBED_DIM;
         if action_end <= action_type_embed.len() {
             v.extend_from_slice(&action_type_embed[action_row..action_end]);
@@ -563,12 +589,30 @@ pub fn action_target_zone(action: &Action, obs: &PublicObservation) -> ActionTar
     }
 }
 
-/// Map an [`ActionType`] to the NN policy's 0..24 action-type index.
+/// No row: the action type is outside the encoded action set (Concede /
+/// DrawCard). Stored in `u8` history fields where the encoded index lives;
+/// the NN feature writers map it to a reserved value beyond every real row.
+pub const ACTION_TYPE_UNENCODED: u8 = u8::MAX;
+
+/// Map an [`ActionType`] to the NN policy's action-type embedding row.
 /// Shared by the data-generating bins (collect_data, ppo_collect) so the
 /// indexing stays in one place.
-pub fn action_type_index(t: &crate::game_setup::ActionType) -> u8 {
+///
+/// Returns `None` for the types that are NOT part of the encoded action set:
+/// `Concede` and `DrawCard` are wire / ability-internal actions that the
+/// policy is never asked to choose between (they never appear in
+/// `generate_possible_actions`). They used to share row 0 with `Pass`, which
+/// made conceding, drawing and passing indistinguishable to the net in
+/// training data, inference and search at once. Giving them their own rows
+/// would change the embedding shape and invalidate every trained model, so
+/// the honest encoding is "this action has no row".
+///
+/// `ACTION_TYPE_COUNT` must equal the number of `Some` answers over
+/// [`crate::game_setup::ActionType::ALL`] - pinned by
+/// `unit_tests::action_type_encoding_tests`.
+pub fn action_type_index(t: &crate::game_setup::ActionType) -> Option<u8> {
     use crate::game_setup::ActionType;
-    match t {
+    Some(match t {
         ActionType::Pass => 0,
         ActionType::RockChoice => 1,
         ActionType::PaperChoice => 2,
@@ -594,8 +638,9 @@ pub fn action_type_index(t: &crate::game_setup::ActionType) -> u8 {
         ActionType::ChoicePosition => 22,
         ActionType::EnergyCharge => 23,
         ActionType::PassRemaining => 24,
-        ActionType::Concede | ActionType::DrawCard => 0,
-    }
+        // Not part of the encoded action set (see the doc above).
+        ActionType::Concede | ActionType::DrawCard => return None,
+    })
 }
 
 /// LOCM-style attribute card encoding, ported from gym-locm's

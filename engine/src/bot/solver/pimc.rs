@@ -1198,11 +1198,15 @@ pub fn choose_live_set_v18(gs: &GameState, actions: &[Action], db: &CardDatabase
         p.is_first_attacker,
         p.hand.cards.to_vec(),
         opp_zone_len,
+        // Deck identity: the other fields are mutable state that can coincide
+        // across two games in one worker thread (fuzz decks change between
+        // games), and the cache outlives a game.
+        super::deck_profile::deck_identity_hash(gs, me),
     );
 
     thread_local! {
         static LIVE_CRN_CACHE: std::cell::RefCell<
-            Option<((u8, u8, bool, Vec<i16>, usize), Vec<usize>)>,
+            Option<((u8, u8, bool, Vec<i16>, usize, u64), Vec<usize>)>,
         > = const { std::cell::RefCell::new(None) };
     }
 
@@ -1434,10 +1438,13 @@ pub fn choose_mulligan_mask_crn(gs: &GameState, me: u8, db: &CardDatabase) -> u3
         p.is_first_attacker,
         p.hand.cards.to_vec(),
         p.main_deck.cards.len(),
+        // Deck identity, not just its length: the cache survives across games
+        // in a worker thread, and consecutive fuzz games use different decks.
+        super::deck_profile::deck_identity_hash(gs, me),
     );
 
     thread_local! {
-        static MULL_CACHE: std::cell::RefCell<Option<((u8, bool, Vec<i16>, usize), u32)>> =
+        static MULL_CACHE: std::cell::RefCell<Option<((u8, bool, Vec<i16>, usize, u64), u32)>> =
             const { std::cell::RefCell::new(None) };
     }
     if let Some(cached) = MULL_CACHE.with(|c| {

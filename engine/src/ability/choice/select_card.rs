@@ -92,7 +92,7 @@ impl super::resolver::AbilityResolver {
             );
         }
 
-        if zone_enum == Some(ZoneId::Energy)
+        if zone_enum.is_some_and(|z| z.equivalent(&ZoneId::Energy))
             && !effect_started
             && ctx.destination.as_deref() != Some("under_member")
         {
@@ -235,7 +235,7 @@ impl super::resolver::AbilityResolver {
                     .unwrap_or_else(|| ZoneId::Discard.to_string());
                 self.handle_revealed_cards_selection(gs, &ctx, &mut validate_card, &dst_str)?;
             }
-            Some(ZoneId::Energy) => {
+            Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => {
                 let dst = if let Choice::SelectCard { destination, .. } = choice {
                     destination.clone()
                 } else {
@@ -726,12 +726,11 @@ impl super::resolver::AbilityResolver {
                 .target_player_id(Some(target.clone()))
                 .blind(ctx.blind)
                 .is_reveal(true)
-                .filtered_indices(Some(
-                    self.selection.cards
-            .iter()
-            .map(|&i| i.usize_count())
-            .collect(),
-                ))
+                // No filtered_indices: they used to be the positions ALREADY
+                // selected, while the action generator treats the list as the
+                // OFFERED set - so the re-prompt offered only cards already
+                // picked and a distinct card could not be chosen. The
+                // accumulator below dedupes repeats anyway.
                 .build(),
             );
             self.store_pending_choice(gs);

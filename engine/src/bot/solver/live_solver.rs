@@ -21,7 +21,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use crate::bot::strategy_common::{emit_live_set, hc_index, Acc, Pool};
+use crate::bot::strategy_common::{emit_live_set, acc_slot, Acc, Pool};
 use crate::bot::v8_live::{self, LiveCfg};
 use crate::bot::v8_model::{self, FlipSampler, RngGuard, PLACEMENT_CREDIT};
 use crate::card::{CardDatabase, CardType};
@@ -32,8 +32,8 @@ use super::belief;
 use super::choice_eval;
 use super::macro_dp::MacroValueTable;
 
-pub(crate) struct ProjectedCheck {
-    pub(crate) p_pass: f64,
+pub struct ProjectedCheck {
+    pub p_pass: f64,
     pub(crate) score_dist: Vec<(i32, f64)>,
     pub(crate) placeable_lives: usize,
     pub(crate) unplaceable_lives: usize,
@@ -618,7 +618,10 @@ fn needs_live_start_sim(gs: &GameState, me: u8, db: &CardDatabase, live_ids: &[i
 /// execute `LiveStart` abilities (resolving up to 3 pending choice prompts via
 /// `choice_eval`), and read back exact post-trigger hearts, blades,
 /// requirements, placeability, and score.
-pub(crate) fn project_live_start_full(
+///
+/// Public so integration tests can verify what the bot actually prices when it
+/// decides whether to set a live (see `bot_awakening_promise_choice_tests`).
+pub fn project_live_start_full(
     gs: &GameState,
     me: u8,
     db: &CardDatabase,
@@ -650,8 +653,12 @@ pub(crate) fn project_live_start_full_cached(
         let _t = crate::timer::Timer::start("proj::sim");
         // Fair-shuffled root so Rule 8.2.2 draw-on-set and LiveStart draw/peek
         // abilities never read the real top of `main_deck`.
-        let mut sim = super::main_dag::make_fair_search_root(gs, me);
+        let mut sim = {
+            let _t = crate::timer::Timer::start("proj::sim_root");
+            super::main_dag::make_fair_search_root(gs, me)
+        };
         let me_id = sim.seat_player(me).id.clone();
+        let t_setup = crate::timer::Timer::start("proj::sim_setup");
 
         let mut remove_indices: Vec<usize> =
             Vec::with_capacity(live_hand_indices.len() + junk_hand_indices.len());
@@ -690,6 +697,7 @@ pub(crate) fn project_live_start_full_cached(
                 let _ = p.draw_card();
             }
         }
+        drop(t_setup);
 
         // Re-evaluate Constant (常時) abilities that read `live_card_zone` (e.g.
         // 15-cost Lanzhu's +2 ALL hearts + 2 blades when >=3 cards are in live zone)
@@ -713,7 +721,45 @@ pub(crate) fn project_live_start_full_cached(
             if acts.is_empty() {
                 break;
             }
-            let chosen = choice_eval::choose_choice_action_fast_proj(&sim, &acts, me);
+            // 「好きな枚数」 (count-0 under-member select): answer the WHOLE
+            // chain in one selection. The reward is granted by the deferred
+            // そうした場合 gate, and answering one card at a time makes that
+            // gate re-run the gain once per answer - the projection then only
+            // sees the last answer's cards (Awakening Promise with 4 energy
+            // projected as 1). One multi-card answer is also how the engine
+            // tests drive the card, and it grants the full per-card reward.
+            let chosen = if matches!(
+                sim.get_pending_choice(),
+                Some(crate::ability::types::Choice::SelectCard { zone, count: 0, .. })
+                    if zone == "under_member"
+            ) {
+                let mut all: smallvec::SmallVec<[usize; 2]> = smallvec::SmallVec::new();
+                let mut base: Option<Action> = None;
+                for a in &acts {
+                    if a.action_type != game_setup::ActionType::ChoiceSelect {
+                        continue;
+                    }
+                    let Some(p) = a.parameters.as_ref() else { continue };
+                    let Some(idxs) = p.card_indices.as_ref() else { continue };
+                    if idxs.is_empty() {
+                        continue;
+                    }
+                    all.extend(idxs.iter().copied());
+                    if base.is_none() {
+                        base = Some(a.clone());
+                    }
+                }
+                if let (Some(mut a), false) = (base, all.is_empty()) {
+                    if let Some(p) = a.parameters.as_mut() {
+                        p.card_indices = Some(all);
+                    }
+                    a
+                } else {
+                    choice_eval::choose_choice_action_fast_proj(&sim, &acts, me)
+                }
+            } else {
+                choice_eval::choose_choice_action_fast_proj(&sim, &acts, me)
+            };
             // Execute + drain queued autos without
             // `settle_single_player_state` phase advancement (the PERF
             // no-overshoot discipline from `choice_eval::exec_candidate`):
@@ -775,6 +821,7 @@ pub(crate) fn project_live_start_full_cached(
             .collect()
     };
 
+    let t_read = crate::timer::Timer::start("proj::sim_read");
     for &cid in &zone_lives {
         let Some(card) = db.get_card(cid) else { continue };
         max_printed_score = max_printed_score.max(i32::from(card.get_score()));
@@ -800,7 +847,7 @@ pub(crate) fn project_live_start_full_cached(
                 &sim_ref.mods.need_heart_modifiers,
             ) {
                 for (color, wanted) in &eff.hearts {
-                    let idx = hc_index(*color);
+                    let idx = acc_slot(*color);
                     need[idx] = need[idx].saturating_add(i16::from(*wanted));
                 }
             } else {
@@ -811,6 +858,7 @@ pub(crate) fn project_live_start_full_cached(
             }
         }
     }
+    drop(t_read);
     let set_draws_pending = if sim_owned.is_some() {
         0
     } else {
@@ -1080,6 +1128,22 @@ pub fn solve_live_set(
     let mut best_junk: Vec<usize> = Vec::new();
     let mut best_val = f64::NEG_INFINITY;
     let mut best_pass = 0.0f64;
+    // `LIVE_DEBUG=1`: this decision's candidate values, for reading live-set
+    // choices by hand (the live-arm twin of `DAG_DEBUG`). Only for REAL-game
+    // decisions: inside a Main DAG world every leaf would dump.
+    let debug = std::env::var_os("LIVE_DEBUG").is_some()
+        && !crate::core::zones::SimGuard::active();
+    if debug {
+        eprintln!(
+            "LIVEDBG-BEGIN t{} me{} E{} hand{} succ{} first={}",
+            gs.turn_number,
+            me,
+            p.energy_zone.active_count(),
+            p.hand.cards.len(),
+            my_succ,
+            i_am_first
+        );
+    }
 
     let base_junk: Vec<usize> = candidates
         .iter()
@@ -1148,6 +1212,24 @@ pub fn solve_live_set(
         };
 
         let total = macro_val + residual_scale * (v8_residual + extra_adj);
+        if debug {
+            let names: Vec<&str> = cand
+                .lives
+                .iter()
+                .filter_map(|&i| p.hand.cards.get(i))
+                .filter_map(|&cid| db.get_card(cid))
+                .map(|c| c.name.as_ref())
+                .collect();
+            eprintln!(
+                "LIVEDBG cand lives={:?} names={:?} p_pass={:.3} macro={:.3} total={:.3} beats_best={}",
+                cand.lives,
+                names,
+                p_pass,
+                macro_val,
+                total,
+                total > best_val
+            );
+        }
         if total > best_val {
             best_val = total;
             best_lives = cand.lives.clone();
@@ -1159,6 +1241,13 @@ pub fn solve_live_set(
     if include_multi_live {
         let extras = extra_multi_live_portfolios(gs, me, db, &base_junk);
         for (lives, junk) in extras {
+            // ONE budget across both loops: the cap exists to bound the cost
+            // of projections inside `main_dag` leaves, and a second loop that
+            // bypassed it could pay for 14 projections under a cap of 2.
+            if live_projected >= max_live_projections {
+                break;
+            }
+            live_projected += 1;
             let proj = project_live_start_full(gs, me, db, &lives, &junk);
             let p_exact = proj.p_pass;
             if p_exact <= 1e-4 {
@@ -1194,6 +1283,23 @@ pub fn solve_live_set(
                 0.0
             };
             let total = mv + rider_bonus + ls_bonus - residual_scale * multi_burn;
+            if debug {
+                let names: Vec<&str> = lives
+                    .iter()
+                    .filter_map(|&i| p.hand.cards.get(i))
+                    .filter_map(|&cid| db.get_card(cid))
+                    .map(|c| c.name.as_ref())
+                    .collect();
+                eprintln!(
+                    "LIVEDBG multi lives={:?} names={:?} p_pass={:.3} macro={:.3} total={:.3} beats_best={}",
+                    lives,
+                    names,
+                    p_exact,
+                    mv,
+                    total,
+                    total > best_val
+                );
+            }
             if total > best_val {
                 best_val = total;
                 best_lives = lives;
@@ -1231,8 +1337,29 @@ pub fn evaluate_live_phase_value(gs: &GameState, me: u8, db: &CardDatabase) -> f
     let include_multi = hand_lives >= 2
         && (has_multi_trigger
             || (v8_model::supply_hearts(gs, me, db) + v8_model::active_blades(gs, me, db) >= 9));
-    let (_, _, val, _) = solve_live_set(gs, me, db, include_multi, 2);
+    // `V16_LEAF_PROJECTIONS=n`: how many live-set candidates the leaf search
+    // projects. 2 is the shipped cap; raising it prices more portfolios at
+    // the leaf (where the one-turn horizon truncates) at linear projection
+    // cost. Default 2 - the shipped path is unchanged.
+    static LEAF_PROJ: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let leaf_proj = *LEAF_PROJ.get_or_init(|| {
+        std::env::var("V16_LEAF_PROJECTIONS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(2)
+            .clamp(1, 8)
+    });
+    let (_, _, val, _) = solve_live_set(gs, me, db, include_multi, leaf_proj);
     val
+}
+
+/// Same as [`evaluate_live_phase_value`] but skips the Live-Start `proj::sim`
+/// (the exact hypergeometric pass DP is kept). `V16_LEAF_NOSIM` uses it at the
+/// Main DAG leaf: the timer profile attributes 93 of the leaf's 162 ms to
+/// `proj::sim`, so this is the one speed lever with a measured target.
+pub fn evaluate_live_phase_value_nosim(gs: &GameState, me: u8, db: &CardDatabase) -> f64 {
+    let _g = NoSimGuard::enter();
+    evaluate_live_phase_value(gs, me, db)
 }
 
 thread_local! {

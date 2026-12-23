@@ -4,6 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
+from old_snapshot import load_old_cards
 ab = json.loads((REPO / "cards/abilities.json").read_text(encoding="utf-8"))
 print("abilities.json top-level keys:", list(ab)[:10])
 ua = ab.get("unique_abilities", [])

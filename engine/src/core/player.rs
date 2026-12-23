@@ -765,23 +765,44 @@ pub fn move_card_from_hand_to_stage(
     // Energy deck: does NOT refresh. Energy cards are recycled via:
     //   Rule 10.5.3 窶・member underneath without a member above 竊・waitroom
     //   Rule 10.5.4 窶・energy card in waitroom 竊・energy deck instead
-    pub fn refresh(&mut self) {
+    pub fn refresh(&mut self, card_db: &CardDatabase) {
         // Rule 10.2.2.1: Deck empty AND waitroom has cards
         if self.main_deck.is_empty() && !self.waitroom.cards.is_empty() {
             let waitroom_cards_len = self.waitroom.cards.len();
-            let mut waitroom_cards = self.waitroom.take_all();
-            crate::rng::shuffle_slice(&mut waitroom_cards);
+            let waitroom_cards = self.waitroom.take_all();
+            // Rule 10.5.4: an ENERGY card in the waitroom returns to the
+            // energy deck, not the main deck. Without the split it became a
+            // dead main-deck draw and was lost from the energy deck forever.
+            let mut to_deck = Vec::with_capacity(waitroom_cards.len());
+            let mut to_energy = Vec::new();
+            for card in waitroom_cards {
+                if card_db
+                    .get_card(card)
+                    .is_some_and(|c| c.card_type == crate::card::CardType::Energy)
+                {
+                    to_energy.push(card);
+                } else {
+                    to_deck.push(card);
+                }
+            }
+            crate::rng::shuffle_slice(&mut to_deck);
             // Rule 10.2.3: Refreshed cards go to the bottom
             // (existing deck cards stay on top)
-            for card in waitroom_cards {
+            let n_energy = to_energy.len();
+            for card in to_deck {
                 self.main_deck.add_to_bottom(card);
+            }
+            for card in to_energy {
+                self.energy_deck.add_card(card);
             }
             self.deck_refreshed_this_turn = true;
             self.deck_refresh_pending_event = true;
             log::debug!(
-                "[DECK_REFRESH] waitroom_moved={} deck_after={} hand={}",
+                "[DECK_REFRESH] waitroom_moved={} energy_to_energy_deck={} deck_after={} energy_deck={} hand={}",
                 waitroom_cards_len,
+                n_energy,
                 self.main_deck.cards.len(),
+                self.energy_deck.cards.len(),
                 self.hand.cards.len()
             );
         }
@@ -790,13 +811,23 @@ pub fn move_card_from_hand_to_stage(
     }
 
     /// Returns true if the given card ID exists in any of this player's zones.
+    ///
+    /// Every zone `all_card_ids` lists - a physical card exists once, and
+    /// ownership attribution (event bus, movement recorder) must see it
+    /// wherever it is. The narrower set this used to check (no main_deck,
+    /// energy_deck, under_cards or exclusion_zone) answered false for a card
+    /// sitting in the deck, contradicting the doc and the sibling.
     pub fn contains_card(&self, cid: i16) -> bool {
-        self.stage.stage.contains(&cid)
+        self.main_deck.cards.contains(&cid)
             || self.hand.cards.contains(&cid)
+            || self.energy_zone.cards.contains(&cid)
+            || self.energy_deck.cards.contains(&cid)
+            || self.waitroom.cards.contains(&cid)
             || self.live_card_zone.cards.contains(&cid)
             || self.success_live_card_zone.cards.contains(&cid)
-            || self.energy_zone.cards.contains(&cid)
-            || self.waitroom.cards.contains(&cid)
+            || self.exclusion_zone.cards.contains(&cid)
+            || self.stage.stage.iter().any(|&c| c != -1 && c == cid)
+            || self.stage.under_cards.iter().any(|s| s.contains(&cid))
     }
 
     /// Track a card as deployed this turn (idempotent).

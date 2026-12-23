@@ -6,6 +6,44 @@ use crate::HashMap;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
 
+/// Nesting depth of throwaway simulations on this thread.
+///
+/// A determinized world represents N copies of a card by N entries of one id,
+/// so world code legitimately writes ids its zones already hold. The
+/// conservation probe in [`MainDeck::warn_if_duplicate`] reads this to stay
+/// quiet inside simulations; the REAL game's authority is
+/// `GameState::physical_card_multiset`, which is unaffected.
+thread_local! {
+    static SIM_DEPTH: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+}
+
+/// Marks the enclosing scope as a throwaway simulation (RAII, nestable).
+pub struct SimGuard(());
+
+impl SimGuard {
+    /// Enter a simulation scope for as long as the returned guard lives.
+    pub fn enter() -> Self {
+        SIM_DEPTH.with(|d| d.set(d.get() + 1));
+        SimGuard(())
+    }
+
+    /// Is a simulation scope active on this thread right now?
+    ///
+    /// For callers that must conserve real-game invariants (one id per
+    /// physical card) but must NOT change simulation fidelity - a
+    /// determinized world represents N copies by N entries of one id, so
+    /// de-duplicating there would silently shrink its hands.
+    pub fn active() -> bool {
+        SIM_DEPTH.with(|d| d.get() > 0)
+    }
+}
+
+impl Drop for SimGuard {
+    fn drop(&mut self) {
+        SIM_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+    }
+}
+
 /// Warn once per call site instead of on every draw. An empty deck is a legal
 /// state that one effect can hit repeatedly; warning per call buried the signal
 /// under ~1.2k identical lines in a full `cargo test` run.
@@ -805,7 +843,11 @@ impl LiveCardZone {
         score_modifiers: Option<&HashMap<i16, i16>>,
         constant_total_score_bonus: i16,
     ) -> u8 {
-        let mut total_score = 0;
+        // i32 accumulator, saturated once at the return: `effective_stat`
+        // already saturates EACH card at u8::MAX, so a u8 running total
+        // overflows with two large cards (panic in debug, wrap in release).
+        // `total_blades` in this file was fixed the same way.
+        let mut total_score: i32 = 0;
 
         for card_id in &self.cards {
             if let Some(card) = card_db.get_card(*card_id) {
@@ -840,14 +882,18 @@ impl LiveCardZone {
                 };
 
                 if heart_needs_satisfied {
-                    total_score += card_score;
+                    total_score += i32::from(card_score);
                 }
             }
         }
 
-        total_score
-            + cheer_blade_heart_count
-            + crate::constants::saturate_u8(i32::from(constant_total_score_bonus))
+        crate::constants::saturate_u8(
+            total_score
+                + i32::from(cheer_blade_heart_count)
+                + i32::from(crate::constants::saturate_u8(i32::from(
+                    constant_total_score_bonus,
+                ))),
+        )
     }
 }
 
@@ -1109,6 +1155,33 @@ impl MainDeck {
         }
     }
 
+    /// Permanent diagnostic: one physical card exists once in the game
+    /// (`GameState::physical_card_multiset`). Inserting an id the deck already
+    /// holds is exactly the shape of the conservation failures this project
+    /// has hunted, so report it at the WRITE that causes it instead of at the
+    /// later multiset check, where the culprit action is no longer identifiable.
+    ///
+    /// SILENCED inside a [`SimGuard`]: a determinized world represents N
+    /// copies of a card by N entries of one id (across zones too), so a world
+    /// legitimately writes an id its deck already holds - measured as the only
+    /// source of these lines (one-ply arm 0, solver arm 31, all `copies=1`).
+    /// The real game's authority is `physical_card_multiset`, not this probe.
+    fn warn_if_duplicate(&self, card_id: i16, op: &str) {
+        if SIM_DEPTH.with(|d| d.get()) > 0 {
+            return;
+        }
+        if card_id >= 0 && self.cards.contains(&card_id) {
+            let copies = self.cards.iter().filter(|&&c| c == card_id).count();
+            log::error!(
+                "[DECK_DUP] {} card {} but main_deck already holds it (len={}, copies={})",
+                op,
+                card_id,
+                self.cards.len(),
+                copies
+            );
+        }
+    }
+
     /// Reset to `other` reusing live buffers (D197 journal restore).
     pub fn clone_from_reset(&mut self, other: &Self) {
         self.cards.clone_from(&other.cards);
@@ -1150,7 +1223,19 @@ impl MainDeck {
     /// bottom-placement sites previously went through the raw vec push,
     /// whose bottom semantics live only in the field doc above.
     pub fn add_to_bottom(&mut self, card_id: i16) {
+        self.warn_if_duplicate(card_id, "add_to_bottom");
         self.journal_touch();
+        self.cards.push(card_id);
+    }
+
+    /// Append WITHOUT the conservation diagnostic.
+    ///
+    /// Only for throwaway simulations. A determinization world deliberately
+    /// pads by repeating an id until the deck reaches its public size, so the
+    /// duplicate is the intended construction - routing that through
+    /// `add_to_bottom` made the [DECK_DUP] ERROR (which exists to mark real
+    /// conservation failures) fire on correct code.
+    pub fn add_to_bottom_simulated(&mut self, card_id: i16) {
         self.cards.push(card_id);
     }
 
@@ -1175,6 +1260,7 @@ impl MainDeck {
     /// Place a card on the top of the deck (insert at index 0 — the
     /// named form of the raw `cards.insert(0, …)`, D193).
     pub fn add_to_top(&mut self, card_id: i16) {
+        self.warn_if_duplicate(card_id, "add_to_top");
         self.journal_touch();
         self.cards.insert(0, card_id);
     }
@@ -1182,6 +1268,7 @@ impl MainDeck {
     /// Insert a card at `index` (panics out of range like
     /// `Vec::insert` — D195).
     pub fn insert_at(&mut self, index: usize, card_id: i16) {
+        self.warn_if_duplicate(card_id, "insert_at");
         self.journal_touch();
         self.cards.insert(index, card_id);
     }
@@ -1344,6 +1431,27 @@ impl Hand {
     }
 
     pub fn add_card(&mut self, card_id: i16) {
+        // Same write-site conservation probe as `MainDeck::warn_if_duplicate`:
+        // one physical card exists once in the game, so a hand that already
+        // holds this id means some effect put the same card in twice without
+        // removing it from its previous zone. Reported here, where the
+        // culprit action is still identifiable, not at the later multiset
+        // check. Silent inside a simulation, where ids stand for N copies.
+        if card_id >= 0
+            && SIM_DEPTH.with(|d| d.get()) == 0
+            && self.cards.contains(&card_id)
+        {
+            let copies = self.cards.iter().filter(|&&c| c == card_id).count();
+            log::error!(
+                "[HAND_DUP] add_card card {} but hand already holds it (len={}, copies={})",
+                card_id,
+                self.cards.len(),
+                copies
+            );
+            if std::env::var_os("RUST_BACKTRACE").is_some() {
+                eprintln!("{}", std::backtrace::Backtrace::force_capture());
+            }
+        }
         self.journal_touch();
         self.cards.push(card_id);
     }

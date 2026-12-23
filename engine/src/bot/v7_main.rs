@@ -176,7 +176,7 @@ pub(crate) fn features(gs: &GameState, me: u8) -> Features {
         if let Some(card) = gs.card_database.get_card(id) {
             if let Some(icons) = &card.blade_heart {
                 for &(color, count) in &icons.hearts {
-                    let i = crate::bot::strategy_common::hc_index(color);
+                    let i = crate::bot::strategy_common::acc_slot(color);
                     if i != 8 && i != 9 {
                         units[i] += count as f64 * if i == 0 { 2.0 } else { 1.0 };
                     }
@@ -270,7 +270,11 @@ fn graded_coverage(mean: &Acc, required: &Acc) -> f64 {
     let mut satisfied = 0i32;
     // 1..=6 are the specific colours; 7 is the wildcard bucket, which stands in
     // for one missing heart of any colour; 10 is the any-colour pool itself.
-    for c in 1..8usize {
+    // A specific-colour shortfall is bridged with All + BAll FIRST, exactly as
+    // `requirements_met` does - without it a board that passes the step
+    // function (0 heart04, one icon_all) scored below 1.0 here, and a gradient
+    // smoothing a step must agree at the endpoints.
+    for c in 1..=6usize {
         let want = i32::from(required[c]);
         if want <= 0 {
             continue;
@@ -278,6 +282,17 @@ fn graded_coverage(mean: &Acc, required: &Acc) -> f64 {
         let take = want.min(i32::from(have[c]));
         have[c] -= i16::try_from(take).unwrap_or(0);
         satisfied += take;
+        let deficit = want - take;
+        if deficit > 0 {
+            // Spend the bridge from the same buckets the leftover below
+            // counts, so nothing is counted twice.
+            let from7 = i16::try_from(deficit.min(i32::from(have[7]))).unwrap_or(0);
+            have[7] -= from7;
+            let from10 = i16::try_from((deficit - i32::from(from7)).min(i32::from(have[10])))
+                .unwrap_or(0);
+            have[10] -= from10;
+            satisfied += i32::from(from7 + from10);
+        }
     }
     let leftover: i32 = (0..8).map(|c| i32::from(have[c])).sum::<i32>() + i32::from(have[10]);
     let want_any = i32::from(required[0]);
@@ -887,6 +902,44 @@ fn action_card_label(gs: &GameState, action: &Action) -> String {
         .unwrap_or_else(|| "-".into())
 }
 
+/// Is the pending prompt the one-at-a-time deck-top reorder (「好きな枚数を
+/// 好きな順番でデッキの上に置く」)? That is the one looked_at choice where
+/// answer order IS the result order.
+fn is_deck_reorder_prompt(gs: &GameState) -> bool {
+    gs.ability_queue.current_entry().is_some_and(|e| {
+        e.ability.effect.as_deref().is_some_and(|eff| {
+            eff.select_action().is_some_and(|sa| {
+                sa.destination_any() == Some("deck_top")
+                    && sa.placement_order_any() == Some(crate::card::PlacementOrder::AnyOrder)
+            })
+        })
+    })
+}
+
+/// Among exact score ties, keep looked-at cards in their existing order.
+///
+/// A look-and-reorder prompt is answered ONE CARD AT A TIME, and every answer
+/// is placed on TOP of the deck: the last pick ends up first. Among cards of
+/// EQUAL value, preserving the order is weakly better than reversing it - it
+/// leaves a deliberate arrangement (a prior search, a live-set placement)
+/// intact. The value ordering itself is applied in `score_actions`.
+fn looked_order_tiebreak(gs: &GameState, actions: &[Action], best: usize, i: usize) -> bool {
+    if !is_deck_reorder_prompt(gs) {
+        return false;
+    }
+    let looked = &gs.looked_at_cards;
+    let idx = |a: &Action| -> Option<usize> {
+        let id = a.parameters.as_ref().and_then(|p| p.card_id)?;
+        looked.iter().position(|&c| c == id)
+    };
+    match (idx(&actions[best]), idx(&actions[i])) {
+        // Prefer the LATER looked card first, so one-at-a-time answers stack
+        // back into the original order.
+        (Some(b), Some(c)) => c > b,
+        _ => false,
+    }
+}
+
 /// Pick the argmax of `scores`, with the `V7_FREE_BATON` ablation tie-break.
 /// `pub(crate)` so a sibling strategy can reuse v7's own selection rule
 /// after refining its scores — the selection rule is part of the policy, and
@@ -898,6 +951,14 @@ pub(crate) fn pick_best(gs: &GameState, me: u8, actions: &[Action], scores: &[(f
         let si = scores[i].0;
         let sb = scores[best].0;
         if si > sb {
+            best = i;
+        } else if si == sb && si.is_finite() && looked_order_tiebreak(gs, actions, best, i) {
+            log::debug!(
+                "v7_main look-order tie-break t{} me{} idx{} keeps the looked order",
+                gs.turn_number,
+                me,
+                i
+            );
             best = i;
         } else if std::env::var_os("V7_FREE_BATON").is_some()
             && si.is_finite()
@@ -1462,26 +1523,12 @@ pub(crate) fn score_actions(gs: &GameState, actions: &[Action], me: u8) -> Vec<(
     scores
 }
 
-/// v7's main-phase decision WITH the ISMCTS refinement (the product bot).
+/// v7's main-phase decision (the product bot).
 pub fn choose_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
-    choose_action_impl(gs, actions, me, None)
+    choose_action_impl(gs, actions, me)
 }
 
-/// v7's main-phase decision (plain scored path).
-///
-/// This is the arena's `v7plain` ablation seat. It exists so a mirror
-/// `v7 vs v7plain` measures the search and nothing else: same build, same
-/// heuristics, same live set, one variable.
-pub fn choose_action_plain(gs: &GameState, actions: &[Action], me: u8) -> Action {
-    choose_action_impl(gs, actions, me, Some(false))
-}
-
-fn choose_action_impl(
-    gs: &GameState,
-    actions: &[Action],
-    me: u8,
-    _forced: Option<bool>,
-) -> Action {
+fn choose_action_impl(gs: &GameState, actions: &[Action], me: u8) -> Action {
     // B2: the ISMCTS refinement (`v7_ismcts::refine_scores`, opt-in and
     // measured-negative) is deleted with its module; the scored path below
     // is the default behavior the refinement fell back to.

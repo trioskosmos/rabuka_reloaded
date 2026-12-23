@@ -128,6 +128,7 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "cost_total_operator" => { ek.cost_total_operator = bc.read_operator_value(); Some(true) }
             "cost_values" => { ek.cost_values = bc.read_opt_u8_vec_value().map(|b| *b); Some(true) }
             "count_as" => { ek.count_as = bc.read_u8_value(); Some(true) }
+            "count_target" => { ek.count_target = bc.read_arc_str_value(); Some(true) }
             "counted_by" => { ek.counted_by = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
             "delayed" => { ek.delayed = bc.read_bool_value(); Some(true) }
             "discard_remaining" => { ek.discard_remaining = bc.read_bool_value(); Some(true) }
@@ -304,6 +305,7 @@ pub(crate) struct EffectFilterLocals {
     pub cost_values: Option<Vec<u8>>,
     pub count: Option<u8>,
     pub count_as: Option<u8>,
+    pub count_target: Option<ArcStr>,
     pub counted_by: Option<Vec<String>>,
     pub delayed: Option<bool>,
     pub destination: Option<ZoneId>,
@@ -515,6 +517,7 @@ fn build_filter(ek: &EffectFilterLocals) -> Option<Box<EffectFilter>> {
         filter_targets_by_heart_colors: ek.filter_targets_by_heart_colors,
         card_property: ek.card_property.clone(),
         per_unit_location: ek.per_unit_location.clone(),
+        count_target: ek.count_target.clone(),
         card_names: Box::new(ek.card_names.clone()),
         all: ek.all,
         requires_under_card: ek.requires_under_card,

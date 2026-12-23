@@ -19,7 +19,12 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 DOWNLOADS = Path.home() / "Downloads"
 LOG = HERE / "auto_pickup.log"
-PY = HERE / ".venv" / "Scripts" / "python.exe"
+# Interpreter for the child phases: the one running this script, with a
+# $PYTHON override. This used to be a hardcoded
+# tools/decklog/.venv/Scripts/python.exe - untracked, and a POSIX venv uses
+# bin/python - so a fresh clone (or Linux/macOS) waited for hours and then died
+# with FileNotFoundError the moment a phase actually ran.
+PY = Path(os.environ.get("PYTHON") or sys.executable)
 
 CODE_FILES = ["codes.txt"]
 PARTIAL_RE = re.compile(r"(?:codes_partial_p|session_)?p?(\d*)_?codes\.txt$|^(session_)?codes\.txt$")

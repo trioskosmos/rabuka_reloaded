@@ -4,7 +4,9 @@ Chrome keeps session cookies in memory, but a persistent cookie written hours ag
 be in the on-disk database. If a fresh copy of the profile is already logged in, the
 harvest can run against that copy and no login is needed at all.
 
-Run with --use-copy to point the harvester at the verified copy.
+The script copies the profile, opens the copy headless and reports whether decklog
+sees a logged-in session; on success it prints the copy path a harvester can use.
+There is no --use-copy flag (this docstring used to claim one that never existed).
 """
 
 import json

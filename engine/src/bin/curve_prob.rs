@@ -208,8 +208,11 @@ fn main() {
     for _ in 0..trials {
         // Opening hand: 5 from the deck.
         let mut hand: Vec<Card> = (0..5).map(|_| deck[rng.below(deck.len())]).collect();
-        // Mulligan: dump the most expensive non-live members, up to 3, redraw.
-        hand.sort_by(|a, b| b.cost.cmp(&a.cost));
+        // Mulligan: dump the most expensive members, up to 3, redraw. This
+        // model carries only cost, so "keep at most 3 lives" is not
+        // representable; what is implemented is the curve-floor half of the
+        // rule: keep the cheapest 2 and redraw the rest (up to 3).
+        hand.sort_by(|a, b| a.cost.cmp(&b.cost));
         let mut keep: Vec<Card> = hand.clone();
         // Keep the cheapest 2 (the curve floor), discard the rest up to 3.
         let keep_n = keep.len().saturating_sub(3);

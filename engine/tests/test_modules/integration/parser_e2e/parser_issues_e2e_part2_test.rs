@@ -40,7 +40,10 @@ fn issue2_kanan_discard_1_gain_1() {
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             game.select_indices(&[]);
         } else {
-            game.select_indices(&[0]);
+            // Take the first OFFERED action: an any-number cost re-prompts with
+            // the remaining matching cards and finally a finish action, so a
+            // blind [0] is not always legal.
+            game.select_generated(0);
         }
         iter += 1;
         if iter > 20 {

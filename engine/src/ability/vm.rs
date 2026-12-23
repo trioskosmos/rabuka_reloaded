@@ -288,6 +288,9 @@ pub fn get_ability(idx: usize) -> Result<Ability, DecodeError> {
     // `NUM_ABILITIES` and `OFFSET_DELTAS` are two fields of the same generated
     // file, but nothing forces them to agree: `idx < NUM_ABILITIES` does not
     // imply `idx < OFFSET_DELTAS.len()`, and the indexing below is unchecked.
+    // Gated: under `snes` the table is not in scope (the snes arm bounds-checks
+    // through `ABILITY_LOCS`).
+    #[cfg(not(feature = "snes"))]
     if idx >= OFFSET_DELTAS.len() {
         return Err(DecodeError::IndexOutOfRange {
             idx,
@@ -399,6 +402,17 @@ impl<'a> BcReader<'a> {
 
     fn read_u8(&mut self) -> Option<u8> {
         read_u8(&mut self.cursor)
+    }
+
+    /// An unexpected value TAG: the tag byte was consumed but its payload
+    /// cannot be skipped (an unknown tag has no known length). Return None
+    /// AND poison the stream, so a caller that ignores this None (the
+    /// triggerless_text / triggers / use_limit field sites used to) aborts at
+    /// the next `key()?` instead of decoding payload bytes as keys and
+    /// finishing with silently wrong values.
+    fn bad_tag<T>(&mut self) -> Option<T> {
+        self.cursor = &[];
+        None
     }
 
     fn u16(&mut self) -> Option<u16> {
@@ -517,7 +531,7 @@ impl<'a> BcReader<'a> {
                 let idx = self.read_idx()?;
                 Some(get_string(idx)?.to_string())
             }
-            _ => None,
+            _ => self.bad_tag(),
         }
     }
 
@@ -529,7 +543,7 @@ impl<'a> BcReader<'a> {
                 let idx = self.read_idx()?;
                 Some(ArcStr::from(get_string(idx)?))
             }
-            _ => None,
+            _ => self.bad_tag(),
         }
     }
 
@@ -558,7 +572,7 @@ impl<'a> BcReader<'a> {
             TAG_NULL => None,
             TAG_TRUE => Some(true),
             TAG_FALSE => Some(false),
-            _ => None,
+            _ => self.bad_tag(),
         }
     }
 
@@ -567,7 +581,7 @@ impl<'a> BcReader<'a> {
         match tag {
             TAG_NULL => None,
             TAG_I64 => u8::try_from(self.read_int()?).ok(),
-            _ => None,
+            _ => self.bad_tag(),
         }
     }
 

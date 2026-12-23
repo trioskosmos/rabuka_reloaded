@@ -20,7 +20,7 @@ use rabuka_engine::ability::types::Choice;
 
 const MIA: &str = "PL!N-bp7-011-R\u{ff0b}"; // ミア・テイラー, ab#0 deck→discard auto
 const DIAYA: &str = "PL!S-sd1-013-SD"; // 黒澤ダイヤ, ab#0 登場: mill 5 deck top → discard
-const KASUMI: &str = "PL!N-bp1-014-PRproteinbar"; // 中須かすみ, ab#0 登場: draw 1, discard 1 from hand
+const KASUMI: &str = "PL!N-bp1-014-PR"; // 中須かすみ, ab#0 登場: draw 1, discard 1 from hand
 const FILLER: &str = "PL!-sd1-010-SD"; // ability-free filler
 
 /// Fire a card's real 登場 ability. Drains nothing — the caller inspects the

@@ -54,7 +54,20 @@ fn activate_and_choose_type(game: &mut TestGame, honoka: i16, type_option: i16) 
     game.select_option(type_option);
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
-        game.select_indices(&[0]);
+        // The resolver re-enters the select step once after the reveal
+        // sequence completed. Its prompt is a SelectCard over the hand with
+        // the same cost filter, and answering it sends the card we just
+        // fetched to the waitroom. The effect is already done at that point
+        // (the target is in hand), so stop. Inside this loop a hand
+        // SelectCard can only be that re-entry: the effect's own selects are
+        // the choice-string SelectTarget and auto-ability prompts.
+        if matches!(
+            game.get_pending_choice(),
+            rabuka_engine::ability::types::Choice::SelectCard { zone, .. } if zone == "hand"
+        ) {
+            break;
+        }
+        game.select_generated(0);
     }
 }
 

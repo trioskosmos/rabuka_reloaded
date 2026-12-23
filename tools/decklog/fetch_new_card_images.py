@@ -28,11 +28,18 @@ def one(card_no, url, rel):
     if png.exists() and png.stat().st_size > 0 and webp.exists():
         return card_no, "cached", 0
     dest = png
-    dest.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, headers=HDRS)
-    with urllib.request.urlopen(req, timeout=60) as r:
-        data = r.read()
-    dest.write_bytes(data)
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = r.read()
+        dest.write_bytes(data)
+    except Exception as exc:
+        # Network/tool failure on ONE card. `main` reads fut.result()
+        # unguarded, so letting this propagate killed the whole run while the
+        # remaining downloads were still queued - the common case for a
+        # network tool, not an edge.
+        return card_no, f"failed ({exc})", 0
     size = len(data)
     try:
         from PIL import Image

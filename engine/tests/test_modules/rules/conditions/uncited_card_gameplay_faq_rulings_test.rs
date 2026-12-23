@@ -327,9 +327,10 @@ fn q191_daydream_mermaid_cannot_choose_same_option_twice_with_niji_success_zone(
     // Nijigasaki live in success zone -> upgrades "choose 1" to "choose 1 or more".
     game.state.player1.success_live_card_zone.cards.push(niji_success);
     game.state.player1.waitroom.cards.push(recover_member);
-    // Stock energy deck so option 0 (place energy WAIT) is legal.
+    // Stock energy deck so option 0 (place energy WAIT) is legal. REAL energy
+    // cards: the energy zone refuses non-energy cards (Rule 7.2).
     for _ in 0..4 {
-        game.state.player1.energy_deck.cards.push(game.new_id(FILLER));
+        game.state.player1.energy_deck.cards.push(game.new_id("LL-E-001-SD"));
     }
     game.state.player1.hand.cards.push(daydream);
 

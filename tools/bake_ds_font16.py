@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Bake the DS top-screen 16px glyph tiles (v2: supersampled AA).
+
+v1 rasterized Yoster (a hand-drawn casual font) 1bpp at 14px —
+jaggy and goofy-looking. v2 follows what retail DS JP games and
+the GBA bake do properly: a clean gothic (Noto Sans CJK JP —
+the standard sans JP games use; the DS BIOS font itself is
+Latin-only in its public TTF form, so it cannot carry JP text),
+rendered at 4x (52px in a 64px canvas), downscaled with LANCZOS
+to 16px, and quantized to 3 ink levels (+transparent) packed
+directly as 4bpp 2x2-tile blocks ready to upload. The shim's
+ink banks (0/3/6/7) carry gradient palettes (index1 = 35% tint,
+index2 = 68%, index3+ = 100%) so the levels render as AA shades.
+
+Charset: JP = `JP_GLYPHS` codepoints of the 8x8 board font (so
+the two fonts cover identical text); ASCII printable. JP glyphs
+advance 16px (2 tiles); ASCII advances measured from the
+supersampled alpha bbox (4..16px, stored per char).
+
+Output: platforms/ds/src/font16_gen.rs (JP16_TILES 128B/glyph
+TL,TR,BL,BR 4bpp + JP16_GLYPHS table + ASCII16_TILES +
+ASCII16_ADV). Run: py -3 tools/bake_ds_font16.py
+"""
+import os
+import re
+
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+JP_GEN = os.path.join(ROOT, "platforms", "ds", "src", "jp_font_gen.rs")
+OUT_PATH = os.path.join(ROOT, "platforms", "ds", "src", "font16_gen.rs")
+NOTO_PATH = os.path.join(ROOT, "tools", "font", "NotoSansCJKjp-Regular.otf")
+YOSTER_PATH = os.path.join(ROOT, "platforms", "gba", "assets", "yoster_ja.ttf")
+
+SS = 4            # supersample factor
+CELL = 16
+BIG = CELL * SS   # 64
+PX = 13 * SS      # 52px raster size -> 13px em at 1x
+
+
+def jp_chars():
+    with open(JP_GEN, encoding="utf-8") as f:
+        text = f.read()
+    chars = set()
+    for m in re.finditer(r"\\u\{([0-9a-fA-F]+)\}", text):
+        chars.add(chr(int(m.group(1), 16)))
+    for m in re.finditer(r"\('((?:[^'\\]|\\.)+)',", text):
+        s = m.group(1)
+        if len(s) == 1 and not s.startswith("\\"):
+            chars.add(s)
+    return sorted(chars)
+
+
+def glyph_alpha(font, c, left_align):
+    """Render `c` centered (or left-aligned) in a 16x16 alpha cell
+    (bytes, row-major). Returns (alpha_bytes, ink_width_px_at_1x)."""
+    img = Image.new("L", (BIG, BIG), 0)
+    d = ImageDraw.Draw(img)
+    bbox = d.textbbox((0, 0), c, font=font)
+    w = bbox[2] - bbox[0]
+    h = bbox[3] - bbox[1]
+    if left_align:
+        x = -bbox[0]
+    else:
+        x = (BIG - w) // 2 - bbox[0]
+    y = (BIG - h) // 2 - bbox[1]
+    if w <= BIG and h <= BIG:
+        x = max(0, min(x, BIG - w))
+        y = max(0, min(y, BIG - h))
+    d.text((x, y), c, font=font, fill=255)
+    small = img.resize((CELL, CELL), Image.LANCZOS)
+    # Ink width at 1x from the downscaled alpha bbox.
+    alpha = small.tobytes()
+    ink_w = 0
+    for yy in range(CELL):
+        row = alpha[yy * CELL:(yy + 1) * CELL]
+        xs = [i for i, v in enumerate(row) if v > 16]
+        if xs:
+            ink_w = max(ink_w, xs[-1] - xs[0] + 1)
+    return alpha, ink_w
+
+
+def pack_tiles(alpha):
+    """16x16 alpha -> 128B of 4bpp tiles (TL,TR,BL,BR), levels
+    0 (transparent) .. 3 (full ink)."""
+    out = bytearray(128)
+    for t in range(4):
+        qx, qy = t % 2, t // 2
+        base = t * 32
+        for r in range(8):
+            for c in range(8):
+                a = alpha[(qy * 8 + r) * CELL + (qx * 8 + c)]
+                lvl = min(3, (a + 42) // 85)
+                if lvl:
+                    byte = base + r * 4 + c // 2
+                    out[byte] |= lvl if c % 2 == 0 else lvl << 4
+    return bytes(out)
+
+
+def main():
+    noto = ImageFont.truetype(NOTO_PATH, PX)
+    yoster = ImageFont.truetype(YOSTER_PATH, PX)
+
+    def tiles_for(c, left_align):
+        alpha, w = glyph_alpha(noto, c, left_align)
+        if not any(alpha):
+            alpha, w = glyph_alpha(yoster, c, left_align)
+        return pack_tiles(alpha), w
+
+    chars = jp_chars()
+    jp_tiles = []
+    for c in chars:
+        t, _ = tiles_for(c, left_align=False)
+        jp_tiles.append(t)
+    print(f"JP glyphs: {len(chars)}")
+
+    ascii_tiles = []
+    ascii_adv = []
+    for code in range(32, 127):
+        c = chr(code)
+        if c == " ":
+            ascii_tiles.append(bytes(128))
+            ascii_adv.append(6)
+            continue
+        t, w = tiles_for(c, left_align=True)
+        ascii_tiles.append(t)
+        ascii_adv.append(max(4, min(16, w + 1)))
+    print(f"ASCII glyphs: {len(ascii_tiles)}")
+
+    def fmt_bytes(data):
+        lines = []
+        for i in range(0, len(data), 16):
+            lines.append(", ".join(str(b) for b in data[i:i + 16]) + ",")
+        return "\n".join(lines)
+
+    jp_flat = b"".join(jp_tiles)
+    ascii_flat = b"".join(ascii_tiles)
+    adv_rows = ", ".join(str(a) for a in ascii_adv)
+    glyph_rows = "\n".join(
+        f"    ('\\u{{{ord(c):x}}}', {i})," for i, c in enumerate(chars))
+    out = f"""// Auto-generated by tools/bake_ds_font16.py -- do not edit.
+// 16x16 glyphs as ready-to-upload 4bpp 2x2-tile blocks (128B
+// each: TL,TR,BL,BR; ink levels 0=transparent .. 3=full, rendered
+// by gradient bank palettes in nds_shim.c). JP glyphs advance
+// 2 tiles; ASCII advances ASCII16_ADV px (index char-32).
+// Charset = JP_GLYPHS codepoints of the 8x8 board font + ASCII.
+#[repr(align(4))]
+pub struct AlignedTiles16(pub [u8; {len(jp_flat)}]);
+pub static JP16_TILES: AlignedTiles16 = AlignedTiles16([
+{fmt_bytes(jp_flat)}
+]);
+/// (codepoint, glyph index) sorted by codepoint.
+pub static JP16_GLYPHS: &[(char, u32)] = &[
+{glyph_rows}
+];
+#[repr(align(4))]
+pub struct AlignedAsciiTiles16(pub [u8; {len(ascii_flat)}]);
+pub static ASCII16_TILES: AlignedAsciiTiles16 = AlignedAsciiTiles16([
+{fmt_bytes(ascii_flat)}
+]);
+/// Advance px per ASCII char (index = char - 32), 32..126.
+pub static ASCII16_ADV: [u8; 95] = [{adv_rows}];
+"""
+    with open(OUT_PATH, "w", encoding="utf-8", newline="\n") as f:
+        f.write(out)
+    print(f"wrote {OUT_PATH}: {len(chars)} JP + {len(ascii_tiles)} ASCII glyphs")
+
+
+if __name__ == "__main__":
+    main()

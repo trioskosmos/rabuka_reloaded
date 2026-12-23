@@ -182,15 +182,23 @@ pub(crate) fn overlay_input(
                 if n == 0 { /* nothing */
                 } else {
                     let max_vis = 12usize;
+                    // The cursor is an ABSOLUTE entry index in the visible
+                    // window the renderer draws: entries [n-offset-max_vis,
+                    // n-offset). It used to be kept in offset-relative space
+                    // while the renderer compared it against absolute indices,
+                    // so no visible row was ever highlighted.
+                    let clamp_cursor = |offset: usize, cursor: &mut usize| {
+                        let end_idx = n.saturating_sub(offset);
+                        let start_idx = end_idx.saturating_sub(max_vis);
+                        *cursor = (*cursor).clamp(start_idx, end_idx.saturating_sub(1));
+                    };
                     if keys & 0x00000040 != 0 {
                         if *offset == 0 {
                             *offset = n.saturating_sub(max_vis);
                         } else {
                             *offset = offset.saturating_sub(1);
                         }
-                        if *cursor >= *offset + max_vis || *cursor < *offset {
-                            *cursor = *offset;
-                        }
+                        clamp_cursor(*offset, cursor);
                         *redraw = true;
                     }
                     if keys & 0x00000080 != 0 {
@@ -200,24 +208,18 @@ pub(crate) fn overlay_input(
                         } else {
                             *offset = offset.saturating_add(1).min(max_off);
                         }
-                        if *cursor >= *offset + max_vis || *cursor < *offset {
-                            *cursor = *offset;
-                        }
+                        clamp_cursor(*offset, cursor);
                         *redraw = true;
                     }
                     if keys & 0x00000020 != 0 {
                         *offset = offset.saturating_sub(max_vis);
-                        if *cursor >= *offset + max_vis || *cursor < *offset {
-                            *cursor = *offset;
-                        }
+                        clamp_cursor(*offset, cursor);
                         *redraw = true;
                     }
                     if keys & 0x00000010 != 0 {
                         let max_off = n.saturating_sub(max_vis);
                         *offset = offset.saturating_add(max_vis).min(max_off);
-                        if *cursor >= *offset + max_vis || *cursor < *offset {
-                            *cursor = *offset;
-                        }
+                        clamp_cursor(*offset, cursor);
                         *redraw = true;
                     }
                 }
@@ -828,15 +830,22 @@ pub(crate) fn render_overlay(gs: &GameState, overlay: Overlay, is_host: bool, at
                 let mut ly = 20.0;
                 let max_vis = 11usize;
                 let total = snapshots.len();
-                // Keep the cursor row on screen: clamp the top visible row.
-                let top_row = total
-                    .saturating_sub(cursor + 1)
-                    .min(cursor.saturating_sub(max_vis - 1));
+                // Keep the cursor row on screen: the cursor's row is
+                // `cursor - top_row`, visible while top_row is in
+                // [cursor - (max_vis-1), cursor]. The old min with
+                // `total - cursor - 1` could undercut the lower bound and
+                // push the highlight off screen for the oldest entries.
+                let top_row = cursor
+                    .saturating_sub(max_vis - 1)
+                    .min(total.saturating_sub(max_vis));
                 for row in 0..max_vis {
-                    let idx = total.saturating_sub(top_row + row + 1);
-                    if idx >= total {
+                    // Past the end: `saturating_sub` would clamp every
+                    // remaining row to 0 and repeat the OLDEST snapshot down
+                    // the screen (the `idx >= total` guard can never fire).
+                    if top_row + row >= total {
                         continue;
                     }
+                    let idx = total - (top_row + row) - 1;
                     let s = &snapshots[idx];
                     let is_cur = (top_row + row) == cursor;
                     let pc = perf_outcome(s).0;

@@ -56,8 +56,10 @@ def run(title, args, cwd=CARDS, optional=False, python=None):
 
 
 def cargo_test():
-    step("engine suite (cargo test --test run_all)")
-    code = subprocess.call(["cargo", "test", "--test", "run_all"], cwd=str(ROOT / "engine"))
+    # `--tests`, not `--test run_all`: the project gate is every test target
+    # (run_all plus the extracted roots like llcg_bridge).
+    step("engine suite (cargo test --tests)")
+    code = subprocess.call(["cargo", "test", "--tests"], cwd=str(ROOT / "engine"))
     return code == 0
 
 
@@ -71,11 +73,12 @@ def has_pillow(python):
 def pillow_python():
     """An interpreter that can convert images, preferring the one running this script.
 
-    Deliberately separate from PY: the build steps must run under a STABLE
+    Deliberately separate from PY: the build steps should run under a STABLE
     interpreter, because `zlib.compress` output depends on the zlib build and the
-    committed binaries are compared byte for byte. Card art is not part of the
-    build, so it is allowed to run somewhere else — otherwise "Pillow is only
-    installed for that other Python" would force a recompression of the blobs.
+    manifest records which one wrote the committed blobs. Card art is not part of
+    the build, so it is allowed to run somewhere else — otherwise "Pillow is only
+    installed for that other Python" would force a needless recompression of the
+    blobs.
     """
     candidates = [PY, shutil.which("python"), shutil.which("python3")]
     seen = set()
@@ -197,10 +200,14 @@ def provenance():
     nobody re-ran `compile_cards.py`: the engine kept serving the previous pool and
     every test still passed.
 
-    It also pins the interpreter. `zlib.compress` output depends on the zlib BUILD,
-    not just the level — CPython 3.14 bundles zlib-ng, whose output for the same
-    blob is ~70 bytes shorter than CPython 3.13's. That is a legitimate difference
-    with no data change, so it is reported as such instead of as corruption.
+    `zlib.compress` output depends on the zlib BUILD, not just the level —
+    CPython 3.14's zlib-ng emits ~70 fewer bytes for the same payload than
+    CPython 3.13's plain zlib, and both streams are readable by either build.
+    So the gate compares the DECOMPRESSED payload against a fresh compile: a
+    different compression is reported as a note, not a failure (CI's default
+    python3 is plain zlib, the committed blob was written by 3.14/zlib-ng).
+    A stale or corrupt blob still fails. The manifest keeps recording which
+    zlib wrote the committed blob.
     """
     sys.path.insert(0, str(CARDS))
     import compile_cards  # noqa: PLC0415 - local, and only this check needs it
@@ -219,13 +226,10 @@ def provenance():
         print(f"{len(cards_dict)} cards -> {len(got)}b, matches cards.json exactly")
         return True
 
-    same_length = len(want) == len(got)
-
-    # Distinguish "stale" from "compressed elsewhere". The manifest's
-    # top level describes whichever compiler ran last, but D130 keeps
-    # per-compiler sections — the CARDS section's zlib is the fact that
-    # matters here, regardless of run order (top level kept as the
-    # fallback for pre-merge manifests).
+    # The manifest's top level describes whichever compiler ran last, but D130
+    # keeps per-compiler sections — the CARDS section's zlib is the fact that
+    # matters here, regardless of run order (top level kept as the fallback
+    # for pre-merge manifests).
     built_zlib = "?"
     manifest_path = CARDS / "build" / "generation_manifest.json"
     if manifest_path.exists():
@@ -238,16 +242,33 @@ def provenance():
         except (ValueError, OSError):
             pass
 
+    def payload(data: bytes) -> bytes:
+        """Decompress exactly one zlib stream, rejecting trailing garbage."""
+        dec = zlib.decompressobj()
+        out = dec.decompress(data) + dec.flush()
+        if not dec.eof or dec.unused_data or dec.unconsumed_tail:
+            raise ValueError("not a single complete zlib stream")
+        return out
+
+    try:
+        got_payload, want_payload = payload(got), payload(want)
+    except (zlib.error, ValueError) as exc:
+        print(f"cards.bin.z is not a valid zlib stream ({exc}) — rebuild with "
+              "compile_cards.py")
+        return False
+
+    if got_payload == want_payload:
+        print(f"{len(cards_dict)} cards -> {len(got)}b: payload matches cards.json "
+              f"exactly. Compressed with zlib {built_zlib}, this interpreter has "
+              f"{zlib.ZLIB_VERSION} ({len(want)}b) — different zlib builds, no data "
+              "drift; no rebuild needed.")
+        return True
+
     print(f"cards.bin.z does not match a fresh compile of cards.json "
-          f"(on disk {len(got)}b, recompiled {len(want)}b).")
-    if same_length:
-        print("  Same length, different bytes — the blob was edited by hand or written "
-              "by a different generator. Rebuild with compile_cards.py.")
-    elif built_zlib not in ("?", zlib.ZLIB_VERSION):
-        print(f"  Same input, different compressed bytes: the last artifact was built by "
-              f"zlib {built_zlib}, this interpreter has {zlib.ZLIB_VERSION}.\n"
-              f"  Rebuild with the interpreter that produced the committed blob, or commit "
-              f"the recompression as a deliberate change (it is not a data change).")
+          f"(on disk {len(got)}b, recompiled {len(want)}b; payloads differ).")
+    if len(got_payload) == len(want_payload):
+        print("  Same payload length, different bytes — the blob was edited by hand or "
+              "written by a different generator. Rebuild with compile_cards.py.")
     else:
         print("  cards.json changed since the blob was built — the engine is serving a "
               "stale pool. Run compile_cards.py.")

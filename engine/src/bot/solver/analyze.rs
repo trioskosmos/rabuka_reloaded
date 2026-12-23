@@ -477,6 +477,7 @@ pub fn grade_move(
             let mut played_rank: Option<usize> = None;
             let mut played_score = best_score;
             let mut played_label = String::new();
+            let mut ungraded = false;
             for (r, &(idx, total, _, _, _)) in ranked.iter().enumerate() {
                 if matches_action(&actions[idx]) {
                     played_rank = Some(r + 1);
@@ -488,15 +489,29 @@ pub fn grade_move(
             if played_label.is_empty() {
                 if let Some(a) = actions.iter().find(|a| matches_action(a)) {
                     played_label = format_action_label(a, db);
-                    played_score = ranked.last().map(|x| x.1).unwrap_or(best_score);
+                    // Do NOT borrow the worst ranked score: it was never
+                    // computed for this move, and the negative delta it
+                    // produced graded a good pruned move as a Mistake or
+                    // Blunder with a fabricated EV loss. The root ranking is
+                    // not exhaustive (`narrow_dag_roots` truncates), so an
+                    // unranked legal move is reported as ungraded instead.
+                    ungraded = true;
                 } else {
                     return None;
                 }
             }
 
-            let delta = (played_score - best_score).min(0.0);
+            let delta = if ungraded {
+                0.0
+            } else {
+                (played_score - best_score).min(0.0)
+            };
             let win_pct_loss = (-delta * 50.0).clamp(0.0, 100.0);
-            let grade = grade_from_delta(played_rank, delta);
+            let grade = if ungraded {
+                "Ungraded"
+            } else {
+                grade_from_delta(played_rank, delta)
+            };
 
             let top3: Vec<MoveEval> = ranked
                 .iter()
@@ -574,7 +589,8 @@ pub fn grade_move(
             let played_label = format_portfolio_label(&played_lives, &played_junk, hand, db);
 
             let mut played_rank: Option<usize> = None;
-            let mut played_score = ranked.last().map(|x| x.total).unwrap_or(best_score);
+            let mut played_score = best_score;
+            let mut ungraded = false;
             for (r, p) in ranked.iter().enumerate() {
                 let mut pl = p.lives.clone();
                 let mut pj = p.junk.clone();
@@ -586,10 +602,28 @@ pub fn grade_move(
                     break;
                 }
             }
+            if played_rank.is_none() {
+                // Do NOT borrow the worst ranked score (the old
+                // `ranked.last()`): it was never computed for this set, and the
+                // negative delta it produced graded a good pruned set as a
+                // Mistake or Blunder with a fabricated EV loss. The portfolio
+                // list is a heuristic enumeration, not every legal set - an
+                // unranked legal set is reported as ungraded, exactly as the
+                // Main branch above does.
+                ungraded = true;
+            }
 
-            let delta = (played_score - best_score).min(0.0);
+            let delta = if ungraded {
+                0.0
+            } else {
+                (played_score - best_score).min(0.0)
+            };
             let win_pct_loss = (-delta * 50.0).clamp(0.0, 100.0);
-            let grade = grade_from_delta(played_rank, delta);
+            let grade = if ungraded {
+                "Ungraded"
+            } else {
+                grade_from_delta(played_rank, delta)
+            };
 
             let top3: Vec<MoveEval> = ranked
                 .iter()
@@ -665,19 +699,29 @@ pub fn summarize_review(entries: &[MoveReviewEntry]) -> GameReviewSummary {
         blunder: 0,
     };
     let mut sum_loss = 0.0f64;
+    let mut graded_moves = 0usize;
     for e in entries {
-        sum_loss += (-e.delta).max(0.0);
+        match e.grade {
+            // Not ranked, so no score exists for it: exclude it from the
+            // mean instead of counting it as a zero-loss move.
+            "Ungraded" => {}
+            _ => {
+                graded_moves += 1;
+                sum_loss += (-e.delta).max(0.0);
+            }
+        }
         match e.grade {
             "Best" => counts.best += 1,
             "Good" => counts.good += 1,
             "Inaccuracy" => counts.inaccuracy += 1,
             "Mistake" => counts.mistake += 1,
+            "Ungraded" => {}
             _ => counts.blunder += 1,
         }
     }
     let total_moves = entries.len();
-    let mean_ev_loss = if total_moves > 0 {
-        sum_loss / total_moves as f64
+    let mean_ev_loss = if graded_moves > 0 {
+        sum_loss / graded_moves as f64
     } else {
         0.0
     };

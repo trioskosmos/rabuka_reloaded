@@ -1,0 +1,326 @@
+PL!-PR-001-PR unit=Printemps bh={} cost=4
+PL!-PR-002-PR unit=BiBi bh={} cost=4
+PL!-PR-003-PR unit=Printemps bh={"b_heart03": 1} cost=15
+PL!-PR-004-PR unit=lily white bh={"b_heart01": 1} cost=15
+PL!-PR-005-PR unit=lily white bh={} cost=9
+PL!-PR-006-PR unit=BiBi bh={} cost=9
+PL!-PR-007-PR unit=lily white bh={} cost=4
+PL!-PR-008-PR unit=Printemps bh={} cost=9
+PL!-PR-009-PR unit=BiBi bh={} cost=4
+PL!-PR-012-PR unit=Printemps bh={"b_heart03": 1} cost=4
+PL!-PR-014-PR unit=lily white bh={"b_heart01": 1} cost=2
+PL!-PR-015-PR unit=BiBi bh={"b_heart06": 1} cost=17
+PL!-PR-017-PR unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-PR-018-PR unit=lily white bh={"b_heart01": 1} cost=15
+PL!-PR-020-PR unit=Printemps bh={"b_heart06": 1} cost=13
+PL!-PR-021-PR unit=BiBi bh={} cost=7
+PL!-PR-022-PR unit=BiBi bh={"b_heart06": 1} cost=13
+PL!-PR-023-PR unit=BiBi bh={"b_heart06": 1} cost=11
+PL!-PR-024-PR unit=BiBi bh={"b_heart01": 1} cost=2
+PL!-PR-025-PR unit=Printemps bh={} cost=4
+PL!-bp3-001-P unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-bp3-001-PR unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-bp3-001-R unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-bp3-002-P unit=BiBi bh={} cost=9
+PL!-bp3-002-R unit=BiBi bh={} cost=9
+PL!-bp3-003-P unit=Printemps bh={"b_heart03": 1} cost=11
+PL!-bp3-003-R unit=Printemps bh={"b_heart03": 1} cost=11
+PL!-bp3-004-P unit=lily white bh={} cost=11
+PL!-bp3-004-P＋ unit=lily white bh={} cost=11
+PL!-bp3-004-R＋ unit=lily white bh={} cost=11
+PL!-bp3-004-SEC unit=lily white bh={} cost=11
+PL!-bp3-005-P unit=lily white bh={"b_heart01": 1} cost=4
+PL!-bp3-005-R unit=lily white bh={"b_heart01": 1} cost=4
+PL!-bp3-006-P unit=BiBi bh={} cost=13
+PL!-bp3-006-R unit=BiBi bh={} cost=13
+PL!-bp3-007-P unit=lily white bh={} cost=9
+PL!-bp3-007-R unit=lily white bh={} cost=9
+PL!-bp3-008-P unit=Printemps bh={"b_heart03": 1} cost=15
+PL!-bp3-008-P＋ unit=Printemps bh={"b_heart03": 1} cost=15
+PL!-bp3-008-R＋ unit=Printemps bh={"b_heart03": 1} cost=15
+PL!-bp3-008-SEC unit=Printemps bh={"b_heart03": 1} cost=15
+PL!-bp3-009-P unit=BiBi bh={} cost=2
+PL!-bp3-009-P＋ unit=BiBi bh={} cost=2
+PL!-bp3-009-R＋ unit=BiBi bh={} cost=2
+PL!-bp3-009-SEC unit=BiBi bh={} cost=2
+PL!-bp3-010-N unit=Printemps bh={} cost=9
+PL!-bp3-011-N unit=BiBi bh={} cost=7
+PL!-bp3-012-N unit=Printemps bh={"b_heart03": 1} cost=2
+PL!-bp3-012-PR unit=Printemps bh={"b_heart03": 1} cost=2
+PL!-bp3-012-RM unit=Printemps bh={"b_heart03": 1} cost=2
+PL!-bp3-013-N unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp3-014-N unit=lily white bh={"b_heart01": 1} cost=4
+PL!-bp3-014-PR unit=lily white bh={"b_heart01": 1} cost=4
+PL!-bp3-015-N unit=BiBi bh={"b_heart06": 1} cost=4
+PL!-bp3-016-N unit=lily white bh={} cost=7
+PL!-bp3-017-N unit=Printemps bh={"b_heart03": 1} cost=4
+PL!-bp3-018-N unit=BiBi bh={"b_heart06": 1} cost=4
+PL!-bp4-001-P unit=Printemps bh={} cost=9
+PL!-bp4-001-R unit=Printemps bh={} cost=9
+PL!-bp4-002-P unit=BiBi bh={"b_heart06": 1} cost=15
+PL!-bp4-002-P＋ unit=BiBi bh={"b_heart06": 1} cost=15
+PL!-bp4-002-R＋ unit=BiBi bh={"b_heart06": 1} cost=15
+PL!-bp4-002-SEC unit=BiBi bh={"b_heart06": 2} cost=15
+PL!-bp4-003-P unit=Printemps bh={"b_heart03": 1} cost=2
+PL!-bp4-003-R unit=Printemps bh={"b_heart03": 1} cost=2
+PL!-bp4-004-P unit=lily white bh={"b_heart06": 1} cost=2
+PL!-bp4-004-R unit=lily white bh={"b_heart06": 1} cost=2
+PL!-bp4-005-P unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp4-005-P＋ unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp4-005-R＋ unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp4-005-SEC unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp4-006-P unit=BiBi bh={"b_heart06": 1} cost=4
+PL!-bp4-006-R unit=BiBi bh={"b_heart06": 1} cost=4
+PL!-bp4-007-P unit=lily white bh={"b_heart01": 1} cost=11
+PL!-bp4-007-R unit=lily white bh={"b_heart01": 1} cost=11
+PL!-bp4-008-P unit=Printemps bh={} cost=4
+PL!-bp4-008-R unit=Printemps bh={} cost=4
+PL!-bp4-009-P unit=BiBi bh={} cost=7
+PL!-bp4-009-R unit=BiBi bh={} cost=7
+PL!-bp4-010-N unit=Printemps bh={"b_heart01": 1} cost=15
+PL!-bp4-011-N unit=BiBi bh={} cost=4
+PL!-bp4-012-N unit=Printemps bh={} cost=7
+PL!-bp4-013-N unit=lily white bh={} cost=4
+PL!-bp4-014-N unit=lily white bh={} cost=9
+PL!-bp4-015-N unit=BiBi bh={} cost=7
+PL!-bp4-016-N unit=lily white bh={"b_heart01": 1} cost=4
+PL!-bp4-017-N unit=Printemps bh={"b_heart03": 1} cost=2
+PL!-bp4-018-N unit=BiBi bh={"b_heart03": 1} cost=11
+PL!-bp5-001-AR unit=Printemps bh={} cost=4
+PL!-bp5-001-P unit=Printemps bh={} cost=4
+PL!-bp5-001-R＋ unit=Printemps bh={} cost=4
+PL!-bp5-001-SEC unit=Printemps bh={} cost=4
+PL!-bp5-002-AR unit=BiBi bh={"b_heart01": 1} cost=4
+PL!-bp5-002-P unit=BiBi bh={"b_heart01": 1} cost=4
+PL!-bp5-002-R unit=BiBi bh={"b_heart01": 1} cost=4
+PL!-bp5-003-AR unit=Printemps bh={"b_heart03": 1} cost=11
+PL!-bp5-003-P unit=Printemps bh={"b_heart03": 1} cost=11
+PL!-bp5-003-R＋ unit=Printemps bh={"b_heart03": 1} cost=11
+PL!-bp5-003-SEC unit=Printemps bh={"b_heart03": 1} cost=11
+PL!-bp5-004-AR unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp5-004-P unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp5-004-R＋ unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp5-004-SEC unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp5-005-AR unit=lily white bh={} cost=10
+PL!-bp5-005-P unit=lily white bh={} cost=10
+PL!-bp5-005-R unit=lily white bh={} cost=10
+PL!-bp5-006-AR unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-bp5-006-P unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-bp5-006-R unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-bp5-007-AR unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp5-007-P unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp5-007-R unit=lily white bh={"b_heart01": 1} cost=13
+PL!-bp5-008-AR unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-bp5-008-P unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-bp5-008-R unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-bp5-009-AR unit=BiBi bh={"b_heart06": 1} cost=15
+PL!-bp5-009-P unit=BiBi bh={"b_heart06": 1} cost=15
+PL!-bp5-009-R unit=BiBi bh={"b_heart06": 1} cost=15
+PL!-bp5-010-N unit=Printemps bh={} cost=5
+PL!-bp5-011-N unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-bp5-012-N unit=Printemps bh={"b_heart03": 1} cost=4
+PL!-bp5-013-N unit=lily white bh={} cost=9
+PL!-bp5-014-N unit=lily white bh={} cost=4
+PL!-bp5-015-N unit=BiBi bh={"b_heart02": 1} cost=4
+PL!-bp5-016-N unit=lily white bh={"b_heart01": 1} cost=4
+PL!-bp5-017-N unit=Printemps bh={} cost=9
+PL!-bp5-018-N unit=BiBi bh={"b_heart06": 1} cost=4
+PL!-bp5-111-P＋ unit=A-RISE bh={"b_heart05": 1} cost=11
+PL!-bp5-111-R unit=A-RISE bh={"b_heart05": 1} cost=11
+PL!-bp5-222-P＋ unit=A-RISE bh={"b_heart05": 1} cost=4
+PL!-bp5-222-R unit=A-RISE bh={"b_heart05": 1} cost=4
+PL!-bp5-333-P＋ unit=A-RISE bh={} cost=7
+PL!-bp5-333-R unit=A-RISE bh={} cost=7
+PL!-bp6-001-P unit=Printemps bh={} cost=2
+PL!-bp6-001-P＋ unit=Printemps bh={} cost=2
+PL!-bp6-001-R＋ unit=Printemps bh={} cost=2
+PL!-bp6-001-SEC unit=Printemps bh={} cost=2
+PL!-bp6-002-P unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-bp6-002-R unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-bp6-003-P unit=Printemps bh={"b_heart03": 1} cost=15
+PL!-bp6-003-P＋ unit=Printemps bh={"b_heart03": 1} cost=15
+PL!-bp6-003-R＋ unit=Printemps bh={"b_heart03": 1} cost=15
+PL!-bp6-003-SEC unit=Printemps bh={"b_heart03": 1} cost=15
+PL!-bp6-004-P unit=lily white bh={} cost=5
+PL!-bp6-004-R unit=lily white bh={} cost=5
+PL!-bp6-005-P unit=lily white bh={"b_heart03": 1} cost=11
+PL!-bp6-005-R unit=lily white bh={"b_heart03": 1} cost=11
+PL!-bp6-006-P unit=BiBi bh={"b_heart06": 1} cost=17
+PL!-bp6-006-P＋ unit=BiBi bh={"b_heart06": 1} cost=17
+PL!-bp6-006-R＋ unit=BiBi bh={"b_heart06": 1} cost=17
+PL!-bp6-006-SEC unit=BiBi bh={"b_heart06": 1} cost=17
+PL!-bp6-007-P unit=lily white bh={"b_heart01": 1} cost=11
+PL!-bp6-007-P＋ unit=lily white bh={"b_heart01": 1} cost=11
+PL!-bp6-007-R＋ unit=lily white bh={"b_heart01": 1} cost=11
+PL!-bp6-007-SEC unit=lily white bh={"b_heart01": 1} cost=11
+PL!-bp6-008-P unit=Printemps bh={} cost=7
+PL!-bp6-008-R unit=Printemps bh={} cost=7
+PL!-bp6-009-P unit=BiBi bh={} cost=9
+PL!-bp6-009-R unit=BiBi bh={} cost=9
+PL!-bp6-010-N unit=Printemps bh={"b_heart03": 1} cost=2
+PL!-bp6-011-N unit=BiBi bh={"b_heart06": 1} cost=11
+PL!-bp6-012-N unit=Printemps bh={"b_heart03": 1} cost=4
+PL!-bp6-013-N unit=lily white bh={} cost=9
+PL!-bp6-014-N unit=lily white bh={"b_heart01": 1} cost=4
+PL!-bp6-015-N unit=BiBi bh={"b_heart06": 1} cost=4
+PL!-bp6-016-N unit=lily white bh={"b_heart01": 1} cost=2
+PL!-bp6-017-N unit=Printemps bh={"b_heart03": 1} cost=2
+PL!-bp6-018-N unit=BiBi bh={"b_heart01": 1} cost=13
+PL!-bp8-001-P unit=Printemps bh={"b_heart01": 1} cost=11
+PL!-bp8-001-R unit=Printemps bh={"b_heart01": 1} cost=11
+PL!-bp8-002-P unit=BiBi bh={} cost=9
+PL!-bp8-002-R unit=BiBi bh={} cost=9
+PL!-bp8-003-P unit=Printemps bh={} cost=4
+PL!-bp8-003-P＋ unit=Printemps bh={} cost=4
+PL!-bp8-003-R＋ unit=Printemps bh={} cost=4
+PL!-bp8-003-SEC unit=Printemps bh={} cost=4
+PL!-bp8-004-P unit=lily white bh={} cost=7
+PL!-bp8-004-R unit=lily white bh={} cost=7
+PL!-bp8-005-P unit=lily white bh={} cost=2
+PL!-bp8-005-P＋ unit=lily white bh={} cost=2
+PL!-bp8-005-R＋ unit=lily white bh={} cost=2
+PL!-bp8-005-SEC unit=lily white bh={} cost=2
+PL!-bp8-006-P unit=BiBi bh={} cost=15
+PL!-bp8-006-R unit=BiBi bh={} cost=15
+PL!-bp8-007-P unit=lily white bh={"b_heart01": 1} cost=2
+PL!-bp8-007-R unit=lily white bh={"b_heart01": 1} cost=2
+PL!-bp8-008-P unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-bp8-008-R unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-bp8-009-P unit=BiBi bh={"b_heart06": 1} cost=11
+PL!-bp8-009-P＋ unit=BiBi bh={"b_heart06": 1} cost=11
+PL!-bp8-009-R＋ unit=BiBi bh={"b_heart06": 1} cost=11
+PL!-bp8-009-SEC unit=BiBi bh={"b_heart06": 1} cost=11
+PL!-bp8-010-N unit=Printemps bh={"b_heart03": 1} cost=4
+PL!-bp8-011-N unit=BiBi bh={} cost=5
+PL!-bp8-012-N unit=Printemps bh={} cost=9
+PL!-bp8-013-N unit=lily white bh={"b_heart01": 1} cost=2
+PL!-bp8-014-N unit=lily white bh={} cost=7
+PL!-bp8-015-N unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-bp8-016-N unit=lily white bh={"b_heart06": 1} cost=4
+PL!-bp8-017-N unit=Printemps bh={"b_heart03": 1} cost=11
+PL!-bp8-018-N unit=BiBi bh={"b_heart06": 1} cost=4
+PL!-pb1-001-P＋ unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-pb1-001-R unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-pb1-002-P＋ unit=BiBi bh={"b_heart06": 1} cost=13
+PL!-pb1-002-R unit=BiBi bh={"b_heart06": 1} cost=13
+PL!-pb1-003-P＋ unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-pb1-003-R unit=Printemps bh={"b_heart03": 1} cost=13
+PL!-pb1-004-P＋ unit=lily white bh={"b_heart01": 1} cost=15
+PL!-pb1-004-R unit=lily white bh={"b_heart01": 1} cost=15
+PL!-pb1-005-P＋ unit=lily white bh={"b_heart01": 1} cost=2
+PL!-pb1-005-R unit=lily white bh={"b_heart01": 1} cost=2
+PL!-pb1-006-P＋ unit=BiBi bh={"b_heart06": 1} cost=11
+PL!-pb1-006-R unit=BiBi bh={"b_heart06": 1} cost=11
+PL!-pb1-007-P＋ unit=lily white bh={} cost=13
+PL!-pb1-007-R unit=lily white bh={} cost=13
+PL!-pb1-008-P＋ unit=Printemps bh={} cost=11
+PL!-pb1-008-R unit=Printemps bh={} cost=11
+PL!-pb1-009-P＋ unit=BiBi bh={} cost=4
+PL!-pb1-009-R unit=BiBi bh={} cost=4
+PL!-pb1-010-P＋ unit=Printemps bh={} cost=11
+PL!-pb1-010-R unit=Printemps bh={} cost=11
+PL!-pb1-011-P＋ unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-pb1-011-R unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-pb1-012-P＋ unit=Printemps bh={} cost=2
+PL!-pb1-012-R unit=Printemps bh={} cost=2
+PL!-pb1-013-P＋ unit=lily white bh={} cost=9
+PL!-pb1-013-R unit=lily white bh={} cost=9
+PL!-pb1-014-P＋ unit=lily white bh={"b_heart01": 1} cost=15
+PL!-pb1-014-R unit=lily white bh={"b_heart01": 1} cost=15
+PL!-pb1-015-P＋ unit=BiBi bh={"b_heart06": 1} cost=11
+PL!-pb1-015-R unit=BiBi bh={"b_heart06": 1} cost=11
+PL!-pb1-016-P＋ unit=lily white bh={} cost=9
+PL!-pb1-016-R unit=lily white bh={} cost=9
+PL!-pb1-017-P＋ unit=Printemps bh={} cost=7
+PL!-pb1-017-R unit=Printemps bh={} cost=7
+PL!-pb1-018-P＋ unit=BiBi bh={} cost=7
+PL!-pb1-018-R unit=BiBi bh={} cost=7
+PL!-pb1-019-N unit=Printemps bh={"b_heart03": 1} cost=2
+PL!-pb1-019-PR unit=Printemps bh={"b_heart03": 1} cost=2
+PL!-pb1-020-N unit=BiBi bh={"b_heart06": 1} cost=4
+PL!-pb1-021-N unit=Printemps bh={} cost=5
+PL!-pb1-021-PR unit=Printemps bh={} cost=5
+PL!-pb1-022-N unit=lily white bh={} cost=5
+PL!-pb1-022-PR unit=lily white bh={} cost=5
+PL!-pb1-023-N unit=lily white bh={"b_heart01": 1} cost=4
+PL!-pb1-024-N unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-pb1-025-N unit=lily white bh={"b_heart01": 1} cost=2
+PL!-pb1-026-N unit=Printemps bh={"b_heart03": 1} cost=4
+PL!-pb1-027-N unit=BiBi bh={} cost=5
+PL!-pb2-000-DUO unit=None bh={"b_heart03": 1} cost=15
+PL!-pb2-000-R unit=None bh={"b_heart03": 1} cost=15
+PL!-pb2-001-PP unit=Printemps bh={"b_heart03": 1} cost=22
+PL!-pb2-001-R unit=Printemps bh={"b_heart03": 1} cost=22
+PL!-pb2-002-PP unit=BiBi bh={} cost=4
+PL!-pb2-002-R unit=BiBi bh={} cost=4
+PL!-pb2-003-PP unit=Printemps bh={} cost=9
+PL!-pb2-003-R unit=Printemps bh={} cost=9
+PL!-pb2-004-PP unit=lily white bh={} cost=15
+PL!-pb2-004-R unit=lily white bh={} cost=15
+PL!-pb2-005-PP unit=lily white bh={} cost=5
+PL!-pb2-005-R unit=lily white bh={} cost=5
+PL!-pb2-006-PP unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-pb2-006-R unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-pb2-007-PP unit=lily white bh={"b_heart01": 1} cost=4
+PL!-pb2-007-R unit=lily white bh={"b_heart01": 1} cost=4
+PL!-pb2-008-PP unit=Printemps bh={"b_heart01": 1} cost=2
+PL!-pb2-008-R unit=Printemps bh={"b_heart01": 1} cost=2
+PL!-pb2-009-PP unit=BiBi bh={} cost=9
+PL!-pb2-009-R unit=BiBi bh={} cost=9
+PL!-pb2-010-P＋ unit=Printemps bh={} cost=7
+PL!-pb2-010-R unit=Printemps bh={} cost=7
+PL!-pb2-011-P＋ unit=BiBi bh={"b_heart03": 1} cost=2
+PL!-pb2-011-R unit=BiBi bh={"b_heart03": 1} cost=2
+PL!-pb2-012-P＋ unit=Printemps bh={} cost=13
+PL!-pb2-012-R unit=Printemps bh={} cost=13
+PL!-pb2-013-P＋ unit=lily white bh={"b_heart01": 1} cost=2
+PL!-pb2-013-R unit=lily white bh={"b_heart01": 1} cost=2
+PL!-pb2-014-P＋ unit=lily white bh={"b_heart06": 1} cost=11
+PL!-pb2-014-R unit=lily white bh={"b_heart06": 1} cost=11
+PL!-pb2-015-P＋ unit=BiBi bh={} cost=7
+PL!-pb2-015-R unit=BiBi bh={} cost=7
+PL!-pb2-016-P＋ unit=lily white bh={"b_heart01": 1} cost=17
+PL!-pb2-016-R unit=lily white bh={"b_heart01": 1} cost=17
+PL!-pb2-017-P＋ unit=Printemps bh={"b_heart01": 1} cost=17
+PL!-pb2-017-R unit=Printemps bh={"b_heart01": 1} cost=17
+PL!-pb2-018-P＋ unit=BiBi bh={} cost=17
+PL!-pb2-018-R unit=BiBi bh={} cost=17
+PL!-pb2-019-N unit=Printemps bh={"b_heart03": 1} cost=4
+PL!-pb2-020-N unit=BiBi bh={"b_heart06": 1} cost=15
+PL!-pb2-021-N unit=Printemps bh={"b_heart01": 1} cost=4
+PL!-pb2-022-N unit=lily white bh={"b_heart06": 1} cost=2
+PL!-pb2-023-N unit=lily white bh={} cost=7
+PL!-pb2-024-N unit=BiBi bh={"b_heart03": 1} cost=4
+PL!-pb2-025-N unit=lily white bh={"b_heart06": 1} cost=2
+PL!-pb2-026-N unit=Printemps bh={} cost=5
+PL!-pb2-027-N unit=BiBi bh={"b_heart03": 1} cost=2
+PL!-pb2-028-N unit=Printemps bh={"b_heart01": 1} cost=2
+PL!-pb2-029-N unit=BiBi bh={} cost=9
+PL!-pb2-030-N unit=Printemps bh={} cost=5
+PL!-pb2-031-N unit=lily white bh={"b_heart01": 1} cost=4
+PL!-pb2-032-N unit=lily white bh={"b_heart06": 1} cost=4
+PL!-pb2-033-N unit=BiBi bh={"b_heart03": 1} cost=13
+PL!-pb2-034-N unit=lily white bh={} cost=5
+PL!-pb2-035-N unit=Printemps bh={"b_heart01": 1} cost=2
+PL!-pb2-036-N unit=BiBi bh={"b_heart06": 1} cost=11
+PL!-sd1-001-SD unit=Printemps bh={} cost=11
+PL!-sd1-002-SD unit=BiBi bh={"b_heart06": 1} cost=2
+PL!-sd1-003-SD unit=Printemps bh={"b_heart06": 1} cost=13
+PL!-sd1-004-SD unit=lily white bh={"b_heart01": 1} cost=11
+PL!-sd1-005-RM unit=lily white bh={"b_heart01": 1} cost=2
+PL!-sd1-005-SD unit=lily white bh={"b_heart01": 1} cost=2
+PL!-sd1-006-SD unit=BiBi bh={} cost=9
+PL!-sd1-007-SD unit=lily white bh={} cost=7
+PL!-sd1-008-SD unit=Printemps bh={"b_heart03": 1} cost=4
+PL!-sd1-009-SD unit=BiBi bh={"b_heart06": 1} cost=15
+PL!-sd1-010-SD unit=Printemps bh={"b_heart03": 1} cost=4
+PL!-sd1-011-PR unit=BiBi bh={} cost=4
+PL!-sd1-011-SD unit=BiBi bh={} cost=4
+PL!-sd1-012-SD unit=Printemps bh={} cost=4
+PL!-sd1-013-SD unit=lily white bh={"b_heart01": 1} cost=4
+PL!-sd1-014-SD unit=lily white bh={} cost=9
+PL!-sd1-015-SD unit=BiBi bh={} cost=9
+PL!-sd1-016-PR unit=lily white bh={} cost=4
+PL!-sd1-016-SD unit=lily white bh={} cost=4
+PL!-sd1-017-SD unit=Printemps bh={} cost=9
+PL!-sd1-018-SD unit=BiBi bh={} cost=9

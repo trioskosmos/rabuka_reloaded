@@ -365,6 +365,7 @@ fn card_count_condition_baton_touch_filter() {
         group_reference: None,
         heart_type: None,
         state: None,
+        ability_filter: None,
         sub_checks: None,
     };
 

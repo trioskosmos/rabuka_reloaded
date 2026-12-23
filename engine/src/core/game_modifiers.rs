@@ -1097,6 +1097,13 @@ impl GameModifiers {
                 .and_then(|colors| colors.get(&color))
                 .map_or(0, |e| e.total())
         };
+        // Asking for the wildcard bucket itself must not add it twice: both
+        // closures used to read the SAME Heart00 entry when color == Heart00
+        // (stage_buff_hearts loops over ALL_COLORS, whose first element is
+        // Heart00, so a colourless buff was reported at double strength).
+        if color == HeartColor::Heart00 {
+            return color_val();
+        }
         let wildcard_val = || -> i16 {
             by_color
                 .and_then(|colors| colors.get(&HeartColor::Heart00))
@@ -1407,6 +1414,10 @@ impl GameModifiers {
         self.cost_modifiers.remove(&card_id);
         self.constant_blade_bonuses.remove(&card_id);
         self.constant_cost_bonuses.remove(&card_id);
+        // The SET half of the same pair: written together with
+        // `constant_cost_bonuses` by the constant rebuild, so leaving it here
+        // made a 「コストはNになる」 constant survive its card's zone exit.
+        self.constant_cost_set_bonuses.remove(&card_id);
         self.constant_baton_discount_grants.remove(&card_id);
         self.constant_score_bonuses.remove(&card_id);
         self.constant_heart_bonuses.remove(&card_id);

@@ -253,7 +253,15 @@ export const ActionMenu = {
     },
 
     renderGameOver: (state) => {
-        const winnerName = state.winner === State.perspectivePlayer ? "YOU" : `Player ${state.winner + 1}`;
+        // `winner` is a player-ID STRING ("p1"/"p2"), `perspectivePlayer` a
+        // SEAT number - comparing them directly was always false and the
+        // fallback string-concatenated them ("Player p11").
+        const winnerId = state.winner; // "p1" / "p2" / null
+        const myId = `p${State.perspectivePlayer + 1}`;
+        const winnerSeat = /^p(\d)$/.exec(winnerId || '')?.[1];
+        const winnerName = winnerId
+            ? (winnerId === myId ? "YOU" : `Player ${winnerSeat || winnerId}`)
+            : "No winner";
         const gameOverHTML = `
                 <div class="game-over-banner">
                     <h2>GAME OVER</h2>

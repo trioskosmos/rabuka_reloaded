@@ -165,6 +165,16 @@ impl<'a> CardFilter<'a> {
 
     fn check_exclude_self(&self, id: i16) -> bool {
         if let Some(exclude_id) = self.exclude_self {
+            // The field must hold a REAL card id. The -1 sentinel two
+            // producers used to write could never match (ids are never
+            // negative), so the exclusion silently did nothing - a filter
+            // that claims to exclude self and does not is worse than one that
+            // admits it cannot decide here.
+            debug_assert!(
+                exclude_id >= 0,
+                "exclude_self holds {exclude_id}, not a real card id: the producers must \
+                 leave it None and the caller set the activating card"
+            );
             if id == exclude_id {
                 log::debug!("[DBG matches] exclude_self id={} matched, excluding", id);
                 return false;
@@ -666,11 +676,9 @@ impl<'a> CardFilter<'a> {
                 effect.card_names_any()
             },
             distinct,
-            exclude_self: if effect.exclude_self_any().unwrap_or(false) {
-                Some(-1)
-            } else {
-                None
-            },
+            // See AbilityEffect::filter_subset: no game state here to resolve
+            // the activating card, and -1 can never match.
+            exclude_self: None,
             original_blade_operator: if effect.original_value_any().unwrap_or(false) {
                 original_blade_operator
             } else {

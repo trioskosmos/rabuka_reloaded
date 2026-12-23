@@ -42,8 +42,8 @@ QA-specific files use the ruling ID and behavior, never the card print ID as the
 |---|---|---|
 | Q180 | `nico_cannot_activate_test.rs` | restriction expiry and unrelated baton paths |
 | Q165 | `joint_six_discard_mixed_name_cost_test.rs` | mixed-name combinations and duplicate instances |
-| Q163 | `activate_wait_other_group_draw_test.rs` | empty own stage and multiple opponent targets |
-| Q160 | `miyashita_ai_test.rs` | member leaves before/after the triggering debut |
+| Q163 | `activate_wait_other_group_member_then_draw_one_test.rs` | empty own stage and multiple opponent targets |
+| Q160 | `third_debut_this_turn_draws_until_hand_five_test.rs`, `third_debut_draws_and_second_debut_live_start_score_test.rs` | member leaves before/after the triggering debut |
 | Q141 | `energy_and_member_under_test.rs` | under-energy when owner leaves by effect |
 | Q140 | `energy_and_member_under_test.rs` | stage-to-hand and stage-to-discard parity |
 | Q134 | `baton_touch_test.rs` | already-deployed occupant restriction |
@@ -54,12 +54,12 @@ QA-specific files use the ruling ID and behavior, never the card print ID as the
 | Q145 | `q145_empty_waitroom_optional_self_wait_test.rs` | mandatory μ's member when a waitroom candidate exists |
 | Q135 | `phase_machine_rules_test.rs` | multiple waited members through the real Active→Energy transition |
 | Q111 | `wien_yell_count_test.rs` | blade changes after the LiveStart snapshot |
-| Q116 | `dream_with_you_test.rs` | reduced yell count below the blade threshold |
+| Q116 | `live_start_total_blade_threshold_live_score_q116_test.rs` | reduced yell count below the blade threshold |
 | Q101 | `special_blade_heart_rules_test.rs` | refresh and exhausted-source termination |
 | Q95 | `fuyumari_test.rs` | same-name decoy versus exact card instance |
-| Q90 | `ll_bp1_001_test.rs` | joint-card name in live-card selection |
-| Q88 | `action_coverage_test.rs` | illegal free actions outside abilities |
-| Q89 | `multiname_card_test.rs` | group metadata and unit-field invariants |
+| Q90 | `multi_name_card_name_and_slot_rulings_q62_q65_q105_q207_q208_test.rs` | joint-card name in live-card selection |
+| Q88 | `legal_action_parity_test.rs`, `zero_tested_action_types_test.rs` | illegal free actions outside abilities |
+| Q89 | `multiname_metadata_and_stage_slots_q207_q208_test.rs` | group metadata and unit-field invariants |
 
 When a QA test is added or moved, update this table in the same change. The full current queue and known gaps remain below.
 
@@ -122,13 +122,15 @@ Work in value order — shared engine paths first, card variants last:
      the whole effect or only the pick (differs per shape — pin it).
 3. Add missing branch tests **in place** (shared helper + thin per-card
    wrappers, cf. `effects/look_select/reveal_to_hand/cost9_group_search.rs`).
-4. Regen + verify: `cargo test --test run_all` (engine/),
+4. Regen + verify: `cargo test --tests` (engine/),
    `python cards/test_inventory.py` + `--check` (root).
 
 ## Verification commands
 
-- `cargo test --test run_all` from `engine/` (5091 passed / 0 failed at
-  2026-12-07 ~22:00).
+- `cargo test --tests` from `engine/` - the gate: every test root, not one
+  (`--test run_all` is no longer the suite; the extracted roots hold most
+  modules). Historical figure: 5091 passed / 0 failed at 2026-12-07 ~22:00,
+  before the X11 test-root split.
 - Use `cargo test` for Rust verification; do not run separate build,
   check, or Clippy loops. Capture complete output to a file and read it.
 - `python cards/test_inventory.py` then `--check` from repo root;

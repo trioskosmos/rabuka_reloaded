@@ -12,12 +12,19 @@ from build_lib import StringTable, encode_strtab, write_blob_and_offsets, compre
 
 HEART_COLORS = {
     "heart00": 0,
+    # `heart0` is the spelling cards.json uses in `need_heart`; the Rust side
+    # declares it as an alias of Heart00 (core/card/data.rs).
+    "heart0": 0,
     "heart01": 1,
     "heart02": 2,
     "heart03": 3,
     "heart04": 4,
     "heart05": 5,
     "heart06": 6,
+    # 無 = COLOURLESS, deliberately index 0 (HeartColor::Heart00): it only fills
+    # heart0 requirements and never a specific colour. cheer.rs reads
+    # `b_heart07: N` as 2N colourless hearts.
+    "heart07": 0,
     "b_all": 7,
     "draw": 8,
     "score": 9,
@@ -44,18 +51,28 @@ def build_string_table(cards: list[dict]) -> StringTable:
     return st
 
 
+def _heart_index(color_str: str) -> int:
+    """Index of a heart key, refusing unknown ones.
+
+    The old default was 0 = heart00, the colourless WILDCARD: an unknown key
+    (a future printed colour, a typo like `heart1`) compiled to the most
+    permissive heart instead of failing, so the card silently accepted
+    requirements it cannot satisfy.
+    """
+    key = color_str[2:] if color_str.startswith("b_") and color_str != "b_all" else color_str
+    if key not in HEART_COLORS:
+        raise KeyError(
+            f"unknown heart key {color_str!r} - known: {sorted(HEART_COLORS)}"
+        )
+    return HEART_COLORS[key]
+
+
 def parse_hearts(h: dict | None) -> list[tuple[int, int]]:
     if not h:
         return []
     result = []
     for color_str, count in h.items():
-        if color_str == "b_all":
-            col_idx = 7
-        elif color_str.startswith("b_"):
-            col_idx = HEART_COLORS.get(color_str[2:], 0)
-        else:
-            col_idx = HEART_COLORS.get(color_str, 0)
-        result.append((col_idx, min(count, 255)))
+        result.append((_heart_index(color_str), min(count, 255)))
     return result
 
 
@@ -106,7 +123,7 @@ def encode_card(card: dict, st: StringTable) -> bytes:
 
     if special:
         for color_str, count in special.items():
-            col_idx = HEART_COLORS.get(color_str, 0)
+            col_idx = _heart_index(color_str)
             out.extend(struct.pack("<BB", col_idx, min(count, 255)))
             break
 

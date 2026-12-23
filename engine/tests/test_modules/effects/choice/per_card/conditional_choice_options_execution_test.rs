@@ -529,3 +529,111 @@ fn bouken_gain_ability_no_draw_on_failed_live() {
         "No draw on failed live"
     );
 }
+
+/// Bouken (PL!S-bp6-020-L) option 2: 「ライブ終了まで、このターンにバトン
+/// タッチして登場した『Aqours』のメンバー1人は heart02 を得る」.
+///
+/// The recipient set is the members that ARRIVED by baton touch this turn.
+/// `baton_touch_trigger` was decoded onto the effect but had no accessor and
+/// no consumer, so the heart landed on an arbitrary Aqours member - with no
+/// baton touch at all it still landed on someone.
+#[test]
+fn bouken_option2_hearts_only_the_baton_touched_aqours_member() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let bouken = game.id("PL!S-bp6-020-L");
+    let arrived = game.id("PL!S-bp2-001-R");
+    let bystander = game.id("PL!S-bp2-002-R");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    fill_decks_default_n(&mut game, 50);
+    game.state.player1.live_card_zone.cards.push(bouken);
+    game.state.player1.stage.stage = [arrived, filler, bystander];
+    game.state.record_baton_touch_arrival(arrived, &[filler]);
+
+    trigger_ability(&mut game, bouken, "ライブ開始時");
+    assert!(game.has_pending_choice(), "the 3-option choice must appear");
+    game.select_option(1); // option 2: the baton-touched member gets heart02
+    while game.has_pending_choice() {
+        game.select_indices(&[0]);
+    }
+
+    assert_eq!(
+        game.state.mods.get_heart_modifier(arrived, HeartColor::Heart02),
+        1,
+        "the baton-touch arrival gains heart02"
+    );
+    assert_eq!(
+        game.state.mods.get_heart_modifier(bystander, HeartColor::Heart02),
+        0,
+        "a member that did NOT arrive by baton touch gains nothing"
+    );
+}
+
+/// Bouken option 2 with no baton touch this turn: no legal recipient, so no
+/// heart is granted anywhere (the field used to be ignored, so one was).
+#[test]
+fn bouken_option2_no_baton_touch_grants_nothing() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let bouken = game.id("PL!S-bp6-020-L");
+    let aqours = game.id("PL!S-bp2-001-R");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    fill_decks_default_n(&mut game, 50);
+    game.state.player1.live_card_zone.cards.push(bouken);
+    game.state.player1.stage.stage = [aqours, filler, -1];
+
+    trigger_ability(&mut game, bouken, "ライブ開始時");
+    assert!(game.has_pending_choice(), "the 3-option choice must appear");
+    game.select_option(1);
+    while game.has_pending_choice() {
+        game.select_indices(&[0]);
+    }
+
+    assert_eq!(
+        game.state.mods.get_heart_modifier(aqours, HeartColor::Heart02),
+        0,
+        "no baton touch this turn -> no legal recipient -> no heart"
+    );
+}
+
+/// Bouken option 3: 「自分の成功ライブカード置き場にカードが2枚以上ある場合、
+/// このカードのスコアを＋１する」 - both sides of the count-2 gate.
+#[test]
+fn bouken_option3_scores_only_with_two_success_lives() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let bouken = game.id("PL!S-bp6-020-L");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    fill_decks_default_n(&mut game, 50);
+    game.state.player1.live_card_zone.cards.push(bouken);
+    game.state.player1.stage.stage = [filler, filler, -1];
+    let one = game.new_id("PL!-sd1-020-SD");
+    game.state.player1.success_live_card_zone.cards.push(one);
+
+    trigger_ability(&mut game, bouken, "ライブ開始時");
+    game.select_option(2);
+    while game.has_pending_choice() {
+        game.select_indices(&[0]);
+    }
+    assert_eq!(
+        game.state.mods.get_score_modifier(bouken),
+        0,
+        "one success live is below the printed 2-card gate"
+    );
+
+    let two = game.new_id("PL!-sd1-020-SD");
+    game.state.player1.success_live_card_zone.cards.push(two);
+    trigger_ability(&mut game, bouken, "ライブ開始時");
+    game.select_option(2);
+    while game.has_pending_choice() {
+        game.select_indices(&[0]);
+    }
+    assert_eq!(
+        game.state.mods.get_score_modifier(bouken),
+        1,
+        "two success lives satisfy the gate -> +1 score"
+    );
+}

@@ -62,6 +62,27 @@ set "PATH=%WONDERFUL_TOOLCHAIN%\toolchain\gcc-arm-none-eabi\bin;%WONDERFUL_TOOLC
 
 echo [2/4] Building rabuka_ds (nightly, build-std, custom DS target)...
 cd /d "%~dp0"
+REM font16_gen.rs / icons16_gen.rs are NOT tracked (unlike jp_font_gen.rs
+REM and texticons_gen.rs), and nothing else builds them - a fresh clone had
+REM no such files and could not compile. Generate them on demand.
+if not exist "%~dp0src\font16_gen.rs" (
+    echo [2/4] Generating src\font16_gen.rs...
+    py -3 "%~dp0..\..\tools\bake_ds_font16.py"
+    if errorlevel 1 (
+        echo font16 bake FAILED.
+        pause
+        exit /b 1
+    )
+)
+if not exist "%~dp0src\icons16_gen.rs" (
+    echo [2/4] Generating src\icons16_gen.rs...
+    py -3 "%~dp0..\..\tools\bake_ds_icons16.py"
+    if errorlevel 1 (
+        echo icons16 bake FAILED.
+        pause
+        exit /b 1
+    )
+)
 cargo +nightly build --release -Zjson-target-spec
 if %errorlevel% neq 0 (
     echo Build FAILED.
@@ -79,6 +100,24 @@ if not exist "%ELF%" (
 
 echo [3/4] Packing ROM...
 if not exist "%~dp0output" mkdir "%~dp0output"
+
+REM Freshness gate (mirrors the 3DS :need_bake): baked/ is packed into the
+REM NitroFS verbatim, so a stale bake silently ships old card art, names,
+REM ability text or fonts. Sources: cards.json, abilities.json, deck txt and
+REM the card webp art. Regenerate with the bake_ds_* tools in tools/.
+powershell -NoProfile -Command "$src=@('%~dp0..\..\cards\cards.json','%~dp0..\..\cards\abilities.json'); $d='%~dp0..\..\web_ui\decks'; if(Test-Path $d){$src += Get-ChildItem $d -Filter '*.txt' | ForEach-Object FullName}; $w='%~dp0..\..\web_ui\img\cards_webp'; if(Test-Path $w){$src += (Get-ChildItem $w -Filter '*.webp' | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName}; $dst='%~dp0baked'; if(-not (Test-Path $dst)){exit 1}; $newest=(Get-ChildItem $dst -Recurse -File | Measure-Object LastWriteTime -Maximum).Maximum; foreach($s in $src){if((Test-Path $s) -and (Get-Item $s).LastWriteTime -gt $newest){exit 1}}; exit 0"
+if errorlevel 1 (
+    echo [FAIL] platforms\ds\baked is missing or older than its sources.
+    echo        Regenerate it (py -3), from tools\:
+    echo          bake_ds_card_art.py bake_ds_ability_en.py bake_ds_jp_font.py bake_ds_names.py
+    echo          bake_ds_texticons.py bake_ds_font16.py bake_ds_icons16.py
+    echo        Set RABUKA_DS_SKIP_BAKE_CHECK=1 to pack anyway.
+    if not "%RABUKA_DS_SKIP_BAKE_CHECK%"=="1" (
+        pause
+        exit /b 1
+    )
+)
+
 REM -d packs the baked/ dir as NitroFS (cards_fronts.bin card art;
 REM regenerate with: py -3 ..\..\tools\bake_ds_card_art.py)
 "C:\devkitPro\tools\bin\ndstool.exe" -c "%~dp0output\rabuka_ds.nds" -9 "%ELF%" -7 "%BLOCKSDS%\sys\arm7\main_core\arm7_dswifi.elf" -d "%~dp0baked"

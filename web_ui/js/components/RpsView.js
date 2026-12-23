@@ -108,7 +108,8 @@ function renderFull(body, state, perspectivePlayer) {
         const mySign = signByValue(myChoice);
         const oppSign = signByValue(oppChoice);
         const winner = state.rps_winner;
-        const iWon = winner === myIdx;
+        // `rps_winner` is 1-based (1 = P1, 2 = P2); `myIdx` is a 0-based seat.
+        const iWon = winner === myIdx + 1;
         const isDraw = winner === -1 || winner === undefined || winner === null;
 
         let resultText;

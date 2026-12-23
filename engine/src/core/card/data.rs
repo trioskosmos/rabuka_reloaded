@@ -135,6 +135,17 @@ impl core::fmt::Display for HeartColor {
 }
 
 impl HeartColor {
+    /// Index into the engine's EIGHT-BUCKET heart space (`[u8; 8]` stage/need
+    /// arrays). Non-injective by design: BAll/Draw/Score fold to the
+    /// colourless bucket and All shares the wildcard bucket (see the table in
+    /// `game_modifiers.rs`).
+    ///
+    /// NOT the same space as the bot's `acc_slot`
+    /// (`bot/strategy_common.rs`), an 11-slot `Acc` that keeps BAll/Draw/Score
+    /// and All apart and folds Orange to the grey bucket instead. The two meet
+    /// in `v8_model::feasible`; `acc_slot` is a REFINEMENT of this index
+    /// (`heart_project(acc_slot(c)) == index(c)` for every c with an Acc slot,
+    /// pinned by `unit_tests::heart_index_spaces_tests`).
     pub fn index(&self) -> usize {
         macro_rules! idx {
             ($($variant:ident => $s:expr, $sl:expr, $idx:expr),+ $(,)?) => {
@@ -221,14 +232,16 @@ pub fn parse_heart_color(s: &str) -> HeartColor {
     // compatibility.
     let known = matches!(
         s,
-        "heart00" | "heart01" | "heart02" | "heart03" | "heart04" | "heart05" | "heart06"
-            | "heart07" | "b_heart07" | "heart08" | "b_heart08" | "橙" | "b_all" | "draw"
-            | "score" | "all" | "orange"
+        // `heart0` is the corpus's spelling for the colourless heart (380
+        // need_heart maps) - the most common legitimate form, not a typo.
+        "heart0" | "heart00" | "heart01" | "heart02" | "heart03" | "heart04" | "heart05"
+            | "heart06" | "heart07" | "b_heart07" | "heart08" | "b_heart08" | "橙" | "b_all"
+            | "draw" | "score" | "all" | "orange"
     ) || s.strip_prefix("b_").is_some_and(|rest| {
         matches!(
             rest,
-            "heart00" | "heart01" | "heart02" | "heart03" | "heart04" | "heart05" | "heart06"
-                | "all" | "orange" | "draw" | "score"
+            "heart0" | "heart00" | "heart01" | "heart02" | "heart03" | "heart04" | "heart05"
+                | "heart06" | "all" | "orange" | "draw" | "score"
         )
     });
     if !known {
@@ -294,8 +307,19 @@ impl HeartMap {
     pub fn len(&self) -> usize {
         self.0.len()
     }
+    /// Total heart icons across colours.
+    ///
+    /// SATURATING: a stage's provided hearts are the SUM of several colours
+    /// plus modifiers, and a real game (deck 10003 seed 1) exceeded 255. The
+    /// old plain `u8` `sum()` panicked in debug and WRAPPED in release - a
+    /// silent wrong live result - at `check_heart_requirement`. Saturation is
+    /// exact for every consumer: they compare against `u8` thresholds (max
+    /// 255), and a true total above 255 still satisfies any threshold it
+    /// saturated past; per-colour storage is `u8` anyway.
     pub fn values_sum(&self) -> u8 {
-        self.0.iter().map(|(_, v)| v).sum()
+        self.0
+            .iter()
+            .fold(0u8, |acc, (_, v)| acc.saturating_add(*v))
     }
     pub fn get(&self, color: &HeartColor) -> Option<&u8> {
         self.0.iter().find(|(c, _)| c == color).map(|(_, v)| v)
@@ -801,6 +825,16 @@ pub struct CardDatabase {
     /// returns `None` and callers fall back to their scan, so an empty
     /// index is always correct, just slower.
     pub name_to_ids: HashMap<String, Vec<i16>>,
+    /// Pre-decoded バトンタッチ restrictions, with an entry only for cards
+    /// that actually carry one. `cannot_baton_touch` is a pure function of
+    /// printed card data, and the decode (an ability walk plus group-name
+    /// copies) used to run for all three stage slots on every main-phase
+    /// action-generation pass. `baton_scan_done` records whether the load
+    /// pass ran, so an empty map means "no card has one" rather than "the
+    /// index was never built" (a fixture/snapshot database falls back to the
+    /// on-the-fly decode, exactly as before the cache existed).
+    pub baton_protections: HashMap<i16, crate::ability::util::BatonTouchProtection>,
+    pub baton_scan_done: bool,
     pub next_id: i16,
 }
 
@@ -840,6 +874,22 @@ impl CardDatabase {
         (self.card_flag(card_id) & CARD_FLAG_CANNOT_PLAY) != 0
     }
 
+    /// Tri-state 常時 answer from the dense flag array.
+    ///
+    /// `Some(true)` / `Some(false)` when `card_flags` covers the id (the
+    /// authoritative answer); `None` when the database was built without the
+    /// index pass (snapshot restore, hand-built fixture), where the caller
+    /// must fall back to walking the card's abilities. Lets hot scans skip
+    /// the per-ability decode for the common card that carries no 常時
+    /// ability at all.
+    #[inline]
+    pub fn constant_ability_flag(&self, card_id: i16) -> Option<bool> {
+        if card_id < 0 || card_id as usize >= self.card_flags.len() {
+            return None;
+        }
+        Some((self.card_flags[card_id as usize] & CARD_FLAG_CONSTANT) != 0)
+    }
+
     /// Does `card_id` carry any 常時 `block_start_abilities` restriction? O(1) bitflag check.
     #[inline]
     pub fn has_block_start_ability(&self, card_id: i16) -> bool {
@@ -850,6 +900,27 @@ impl CardDatabase {
     #[inline]
     pub fn has_double_baton_ability(&self, card_id: i16) -> bool {
         (self.card_flag(card_id) & CARD_FLAG_DOUBLE_BATON) != 0
+    }
+
+    /// Decoded `cannot_baton_touch` restrictions for `card_id`.
+    ///
+    /// A pure function of the card's printed abilities, precomputed at load
+    /// (see [`Self::baton_protections`]); a database built without that pass
+    /// decodes `card` on the fly, exactly as every caller did before the
+    /// cache existed.
+    pub fn baton_protection(
+        &self,
+        card_id: i16,
+        card: &Card,
+    ) -> crate::ability::util::BatonTouchProtection {
+        if self.baton_scan_done {
+            self.baton_protections
+                .get(&card_id)
+                .cloned()
+                .unwrap_or_default()
+        } else {
+            crate::ability::util::BatonTouchProtection::of(card)
+        }
     }
 
     fn index_card_types(&mut self, card_id: i16, card: &Card) {
@@ -875,6 +946,8 @@ impl CardDatabase {
             card_flags: Vec::new(),
             card_group_bits: Vec::new(),
             name_to_ids: HashMap::default(),
+            baton_protections: HashMap::default(),
+            baton_scan_done: false,
             next_id: 0,
         }
     }
@@ -1016,7 +1089,18 @@ impl CardDatabase {
             .expect("Template card not found")
             .clone();
         let copy_id = self.next_id;
-        self.next_id += 1;
+        // Loud failure, never a wrap. `next_id` is an i16 (a compact-state
+        // design choice), so a process that builds enough decks exhausts it -
+        // and wrapping produces DUPLICATE ids, i.e. two different cards that
+        // are the same entity (observed: `[DECK_DUP] insert_at card 23693 but
+        // main_deck already holds it`, then an add overflow). Callers that
+        // build decks in bulk (the arena batch) must reset the database per
+        // job; this guard makes the next one fail visibly instead of
+        // corrupting silently in release.
+        self.next_id = self.next_id.checked_add(1).expect(
+            "card id space exhausted: the i16 copy-id counter overflowed - \
+             reset the card database per deck (see bot_arena's batch loop)",
+        );
         if let Some(indices) = self.auto_abilities.get(&template_id).cloned() {
             self.auto_abilities.insert(copy_id, indices);
         }
@@ -1028,6 +1112,9 @@ impl CardDatabase {
         }
         if self.has_suppress_ability(template_id) {
             self.suppress_cards.insert(copy_id);
+        }
+        if let Some(protection) = self.baton_protections.get(&template_id).cloned() {
+            self.baton_protections.insert(copy_id, protection);
         }
         let template_flags = self.card_flag(template_id);
         *self.ensure_flag_slot(copy_id) = template_flags;
@@ -1060,6 +1147,33 @@ impl CardDatabase {
         copy_id
     }
 
+    /// Reclaim every per-copy card id handed out since `base`.
+    ///
+    /// Card ids are `i16`, so a caller that builds thousands of deck templates
+    /// in one process (arena `--fuzz-decks`) runs out of ids long before it runs
+    /// out of games. Games are played in bounded chunks; once a chunk's
+    /// templates are no longer referenced, this returns the database to the
+    /// exact state it had at `base` and the next chunk reuses those ids.
+    /// Template ids `0..base` are never touched.
+    pub fn truncate_copies(&mut self, base: i16) {
+        if base >= self.next_id {
+            return;
+        }
+        let keep = base.max(0).usize_count();
+        self.cards.truncate(keep);
+        self.card_flags.truncate(keep);
+        self.card_group_bits.truncate(keep);
+        self.auto_abilities.retain(|id, _| *id < base);
+        self.trigger_indices.retain(|id, _| *id < base);
+        self.discard_abilities.retain(|id, _| *id < base);
+        self.suppress_cards.retain(|id| *id < base);
+        self.baton_protections.retain(|id, _| *id < base);
+        for ids in self.name_to_ids.values_mut() {
+            ids.retain(|id| *id < base);
+        }
+        self.next_id = base;
+    }
+
     pub fn load_or_create(mut cards: Vec<Card>) -> Self {
         let mut db = Self::new();
 
@@ -1088,13 +1202,25 @@ impl CardDatabase {
         // every (stage member, group) pair, once per main-phase
         // generation and once per activatable ability.
         let mut card_group_bits = Vec::with_capacity(db.next_id as usize);
+        let mut baton_protections = HashMap::default();
         for id in 0..db.next_id {
-            let bits = db.get_card(id).map_or(0, |card| {
-                crate::ability::util::card_group_bits(&db, card, id)
-            });
-            card_group_bits.push(bits);
+            let Some(card) = db.get_card(id) else {
+                card_group_bits.push(0);
+                continue;
+            };
+            card_group_bits.push(crate::ability::util::card_group_bits(&db, card, id));
+            // Same pass: the baton-touch restriction decode is also a pure
+            // function of the card's printed abilities. Only cards that carry
+            // one get an entry; the map is consulted per stage slot per
+            // main-phase generation pass.
+            let protection = crate::ability::util::BatonTouchProtection::of(card);
+            if !protection.is_empty() {
+                baton_protections.insert(id, protection);
+            }
         }
         db.card_group_bits = card_group_bits;
+        db.baton_protections = baton_protections;
+        db.baton_scan_done = true;
         // E5: constituent-name index in the same settled-id pass.
         db.build_name_index();
 
@@ -1265,6 +1391,17 @@ impl CardDatabase {
                     // 'ａ'..='ｚ' maps 1:1 onto 'A'..='Z', so `upper` is always
                     // a valid scalar value; the fallback is unreachable.
                     result.push(char::from_u32(upper).unwrap_or('?'));
+                    changed = true;
+                }
+                '０'..='９' => {
+                    let digit = u32::from(ch) - u32::from('０') + u32::from('0');
+                    result.push(char::from_u32(digit).unwrap_or('?'));
+                    changed = true;
+                }
+                'ー' => {
+                    // Prolonged sound mark, used as a hyphen in some card
+                    // numbers (nitro_shared's normalizer already folds it).
+                    result.push('-');
                     changed = true;
                 }
                 '＋' => {
@@ -1502,6 +1639,15 @@ pub struct CardRelation {
 }
 
 impl Card {
+    /// Card identity without the rarity/printing suffix: sibling printings of
+    /// one card number (`LL-E-002` / `LL-E-002-PR` / `LL-E-002-SD`) are ONE
+    /// card for deck construction, so the ≤4 copy limit counts them together.
+    pub fn base_card_no(&self) -> String {
+        CardDatabase::parse_base_and_rarity(self.card_no.as_ref())
+            .map(|(base, _)| base)
+            .unwrap_or_else(|| self.card_no.to_string())
+    }
+
     pub fn is_member(&self) -> bool {
         matches!(self.card_type, CardType::Member)
     }

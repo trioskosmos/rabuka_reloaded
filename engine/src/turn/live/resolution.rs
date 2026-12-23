@@ -185,7 +185,16 @@ impl TurnEngine {
     /// Extracted from execute_live_victory_determination to keep that function
     /// focused on orchestration (B1). Logic unchanged — A4 pipeline helpers used inside.
     fn populate_live_verdicts(game_state: &mut GameState) {
+        let turn = game_state.turn_number;
         for snap in game_state.performance_snapshots.iter_mut() {
+            // The Vec is the WHOLE game's history, and this pass runs once per
+            // turn: a past turn's verdict was final when that turn ended, so
+            // recomputing it with the CURRENT modifiers and the CURRENT
+            // breakdown would overwrite it (leaving N copies of the last
+            // turn's verdict).
+            if snap.turn != turn {
+                continue;
+            }
             if ABILITY_DEBUG.load(Ordering::Relaxed) {
                 log::debug!(
                     "[LIVE-DBG] === PASS/FAIL CHECK player={} lives={} total_hearts={:?} ===",
@@ -263,8 +272,8 @@ impl TurnEngine {
                         log::debug!(
                             "[LIVE-DBG] live[{}] total_filled={} total_required={} icon_all={}",
                             i,
-                            filled.iter().sum::<u8>(),
-                            required_arr.iter().sum::<u8>(),
+                            filled.iter().fold(0u8, |a, &v| a.saturating_add(v)),
+                            required_arr.iter().fold(0u8, |a, &v| a.saturating_add(v)),
                             filled[7]
                         );
                     }
@@ -366,7 +375,14 @@ impl TurnEngine {
         p2_score: u8,
         p1_id: &str,
     ) {
+        let turn = game_state.turn_number;
         for snap in game_state.performance_snapshots.iter_mut() {
+            // Same rule as pass 1: only the current turn's snapshots are still
+            // open. Writing this turn's winners and score into a past
+            // snapshot overwrote the history these exist for.
+            if snap.turn != turn {
+                continue;
+            }
             let mut cumulative_used = EMPTY_H8;
             for i in 0..snap.lives.len() {
                 for alloc in &snap.breakdown.allocations {
@@ -410,7 +426,11 @@ impl TurnEngine {
                 }
                 snap.total_score = 0;
             }
-            snap.success = snap.lives.iter().all(|l| l.passed) && snap.total_score > 0;
+            // The `> 0` here used to double as the "no live was performed"
+            // guard, conflating a passed live that scored 0 with a seat that
+            // never performed. Key on the empty zone instead - success is
+            // passing the check, and the score only feeds the comparison.
+            snap.success = !zone_empty && snap.lives.iter().all(|l| l.passed);
             if ABILITY_DEBUG.load(Ordering::Relaxed) {
                 log::debug!(
                     "[LIVE-DBG] player={} SUCCESS={} total_score={} all_passed={}",
@@ -745,12 +765,29 @@ impl TurnEngine {
                 );
                 continue;
             }
-            let total_available: u8 = snap.total_hearts.iter().sum();
-            let total_filled: u8 = snap.lives.iter().flat_map(|l| l.filled.iter()).sum();
-            let surplus = total_available.saturating_sub(total_filled);
+            // u16: eight colours of u8 hearts exceed u8::MAX on real boards
+            // (found by playing deck 1J896 seed 7 - this panicked in debug and
+            // would WRAP in release). The surplus counts stay u8 (saturated).
+            let total_available: u16 = snap
+                .total_hearts
+                .iter()
+                .map(|&h| u16::from(h))
+                .sum();
+            let total_filled: u16 = snap
+                .lives
+                .iter()
+                .flat_map(|l| l.filled.iter())
+                .map(|&f| u16::from(f))
+                .sum();
+            let surplus = u8::try_from(total_available.saturating_sub(total_filled))
+                .unwrap_or(u8::MAX);
             let mut per_color_surplus = [0u8; 8];
             for (color, &total_color) in snap.total_hearts.iter().enumerate() {
-                let filled_color: u8 = snap.lives.iter().map(|l| l.filled[color]).sum();
+                let filled_color: u8 = snap
+                    .lives
+                    .iter()
+                    .map(|l| l.filled[color])
+                    .fold(0u8, u8::saturating_add);
                 per_color_surplus[color] = total_color.saturating_sub(filled_color);
             }
             snap.surplus_hearts = per_color_surplus;
@@ -880,7 +917,19 @@ impl TurnEngine {
             &game_state.mods.heart_modifiers,
             &game_state.mods.heart_copy,
         );
-        for snap in &game_state.performance_snapshots {
+        // Only THIS live's yell contributes to this live's hearts. The
+        // snapshot list is the whole game's history (`bound_sim_bookkeeping`
+        // is the only clearer, and only on speculative clones), so iterating
+        // all of it re-added every previous live's yell blade hearts at every
+        // check - the stage heart pool grew monotonically and overflowed u8
+        // (measured: 258-283 total, heart01 147+, deck 10003 seed 1). Every
+        // other snapshot reader already scopes by turn; this one did not.
+        let turn = game_state.turn_number;
+        for snap in game_state
+            .performance_snapshots
+            .iter()
+            .filter(|s| s.turn == turn)
+        {
             let target = if snap.player_id == game_state.player1.id {
                 &mut p1_stage
             } else {
@@ -890,7 +939,12 @@ impl TurnEngine {
                 for (i, &count) in yc.blade_hearts.iter().enumerate() {
                     if count > 0 {
                         let color = crate::card::HeartColor::from_index(i);
-                        *target.hearts.entry_or_default(color) += count;
+                        // Saturating: a long live's yell blade hearts accumulate
+                        // past u8::MAX on a real board (found by playing deck
+                        // 10003 seed 1 - this line panicked in debug and would
+                        // WRAP in release, silently changing the live result).
+                        let slot = target.hearts.entry_or_default(color);
+                        *slot = slot.saturating_add(count);
                     }
                 }
             }
@@ -942,7 +996,14 @@ impl TurnEngine {
     /// conditions (e.g. La Bella Patria heart04 >= 1, Q174).
     fn compute_snapshot_surplus(game_state: &mut GameState, player2_id: &str) {
         for snap in &mut game_state.performance_snapshots {
-            let total_hearts: u8 = snap.total_hearts.iter().sum();
+            // u16 totals: eight colours of u8 can exceed u8::MAX, and a live
+            // with several cards can require more than 255 hearts in total.
+            // Summing in u8 panicked in debug / wrapped in release.
+            let total_hearts: u16 = snap
+                .total_hearts
+                .iter()
+                .map(|&h| u16::from(h))
+                .sum();
             // Disjoint-field borrows (same shape as the inline original):
             // compare ids without holding a whole-state borrow.
             let is_p1 = snap.player_id == game_state.player1.id;
@@ -951,15 +1012,17 @@ impl TurnEngine {
             } else {
                 &game_state.player2
             };
-            let required: u8 = player
+            let required: u16 = player
                 .live_card_zone
                 .cards
                 .iter()
                 .filter_map(|&id| game_state.card_database.get_card(id))
                 .filter_map(|c| c.need_heart.as_ref())
                 .flat_map(|nh| nh.hearts.values())
+                .map(|&v| u16::from(v))
                 .sum();
             let surplus = total_hearts.saturating_sub(required);
+            let surplus = u8::try_from(surplus).unwrap_or(u8::MAX);
             if snap.player_id == player2_id {
                 game_state.opponent_live_surplus_count = surplus;
             } else {
@@ -1010,6 +1073,74 @@ impl TurnEngine {
         crate::constants::saturate_u8(total)
     }
 
+    /// Fire a gained `自動` ability whose whole effect is 「相手の余剰ハートを
+    /// すべて失う」 once this live's surplus counters are final.
+    ///
+    /// PL!S-pb2-017 小原鞠莉 gains 「【自動】相手のパフォーマンスフェイズ
+    /// 終了時、相手の余剰ハートをすべて失う」. The engine has no phase-end
+    /// trigger event, and this is the ONLY `自動` gained ability in the card
+    /// pool, so it is realised where its timing is observable: right after
+    /// [`Self::compute_snapshot_surplus`] writes the per-seat surplus
+    /// counters, and before ライブ成功時 abilities resolve (the only consumers
+    /// of those counters). Firing at the literal performance-phase boundary
+    /// would reach the same turn state, but the surplus recomputation here
+    /// would overwrite the loss and the ability would do nothing.
+    ///
+    /// Identification is by the PARSED effect (gain_resource, resource
+    /// surplus_heart, sign negative, target opponent), never by card text.
+    fn fire_gained_surplus_loss_autos(game_state: &mut GameState) {
+        let mut pending: Vec<(String, String, i16, crate::core::types::ArcStr)> = Vec::new();
+        for seat in [&game_state.player1, &game_state.player2] {
+            for &cid in seat.stage.stage.iter().filter(|&&c| c != -1) {
+                let Some(list) = game_state.gained_card_abilities.get(&cid) else {
+                    continue;
+                };
+                for (idx, ability) in list.iter().enumerate() {
+                    let fires = ability.has_trigger(crate::triggers::TriggerKind::Auto)
+                        && ability.effect.as_ref().is_some_and(|e| {
+                            e.action == crate::ability::enums::ActionType::GainResource
+                                && e.resource_any() == Some("surplus_heart")
+                                && e.sign_any() == Some("negative")
+                                && e.target_name() == "opponent"
+                        });
+                    if !fires {
+                        continue;
+                    }
+                    let Some(card_no) = game_state
+                        .card_database
+                        .get_card(cid)
+                        .map(|c| c.card_no.clone())
+                    else {
+                        continue;
+                    };
+                    pending.push((
+                        format!("{}_gained_{}", card_no, idx),
+                        seat.id.to_string(),
+                        cid,
+                        card_no,
+                    ));
+                }
+            }
+        }
+        for (ability_id, owner, cid, card_no) in pending {
+            log::debug!(
+                "[GAINED_AUTO] firing {} for {} at live determination (surplus loss)",
+                ability_id,
+                owner
+            );
+            game_state.trigger_auto_ability(
+                ability_id,
+                crate::game_state::AbilityTrigger::Auto,
+                owner.as_str(),
+                Some(card_no),
+                Some(cid),
+                None,
+                None,
+            );
+            game_state.process_pending_auto_abilities(&owner);
+        }
+    }
+
     /// LiveSuccess trigger orchestration across re-entries: restores saved
     /// extras when both sides resolved, otherwise fires the pending side's
     /// triggers and measures its score delta. Returns `None` when a choice
@@ -1025,6 +1156,10 @@ impl TurnEngine {
             game_state.live_success_p1_fired = false;
             game_state.live_success_p2_fired = false;
             Self::compute_snapshot_surplus(game_state, player2_id);
+            Self::fire_gained_surplus_loss_autos(game_state);
+            if game_state.has_pending_choice() {
+                return None;
+            }
         }
 
         if !game_state.player1.is_first_attacker && !game_state.live_success_p2_fired {
@@ -1213,7 +1348,7 @@ impl TurnEngine {
         // BUG#5: record per-seat outcomes BEFORE LiveSuccess triggers fire
         // (Q36: they resolve at determination timing and must see both
         // performances' results).
-        record_pretrigger_live_results(game_state, &need_heart_flat, &pre_score_flat);
+        record_pretrigger_live_results(game_state);
 
         // Q48: A live can be won even with total score 0 or less
         // (score comparison determines the winner regardless of absolute value).
@@ -1343,7 +1478,11 @@ impl TurnEngine {
                 let hits: usize = snap
                     .yell_cards
                     .iter()
-                    .map(|y| y.blade_hearts.iter().sum::<u8>() as usize)
+                    .map(|y| {
+                        y.blade_hearts
+                            .iter()
+                            .fold(0u8, |a, &v| a.saturating_add(v)) as usize
+                    })
                     .sum();
                 format!(
                     "set[{}] yell {}/{}flips score={}",

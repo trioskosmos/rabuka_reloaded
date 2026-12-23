@@ -117,7 +117,7 @@ fn clear_card_movement_tracking_resets_turn_scope() {
 fn activation_discard_cost_feeds_movement_views() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let me = game.id("PL!N-sd1-005-PRproteinbar");
+    let me = game.id("PL!N-sd1-005-PR");
     game.state.player1.stage.stage[0] = me;
 
     let niji = game.id("PL!N-bp3-004-R");
@@ -134,7 +134,7 @@ fn activation_discard_cost_feeds_movement_views() {
     // Proteinbar's cost is a mandatory 2-card hand discard.
     assert!(
         game.has_pending_choice(),
-        "proteinbar cost discard prompt expected"
+        "PL!N-sd1-005-PR cost discard prompt expected"
     );
     assert_eq!(
         game.pending_choice_type().as_deref(),
@@ -254,6 +254,7 @@ fn preceding_moved_count_prefers_entry_snapshot_over_global_batch() {
         group_reference: None,
         heart_type: None,
         state: None,
+        ability_filter: None,
         sub_checks: None,
     };
     let context = ConditionContext::new(&game.state);

@@ -225,50 +225,66 @@ export const DragDrop = {
         // Rust backend format: state.player1, state.player2
         if (!state || (!state.player1 && !state.player2)) return;
 
-        // Special Case: Rearrange Formation (Local Swapping)
-        if (state.pending_choice && state.pending_choice.choice_type === 29) {
-            if (source === 'stage' && targetZone === 'stage' && index !== targetIndex) {
-                // Rust backend format: stage is { left_side, center, right_side }
-                const p = State.perspectivePlayer === 0 ? state.player1 : state.player2;
-                const stage = p.stage;
-                const stageArr = [stage.left_side, stage.center, stage.right_side];
+        const legal = state.legal_actions || [];
 
-                // Local Swap
-                const temp = stageArr[index];
-                stageArr[index] = stageArr[targetIndex];
-                stageArr[targetIndex] = temp;
+        // Stage slot index <-> area name. Both spellings appear: the action
+        // generator writes `stage_area` as a name and `stage_area_index` as
+        // the number; a position prompt writes only the name.
+        const areaIndexOf = (a) => {
+            const p = a.parameters || {};
+            const name = p.stage_area !== undefined && p.stage_area !== null
+                ? String(p.stage_area)
+                : null;
+            if (name === 'left' || name === 'left_side') return 0;
+            if (name === 'center') return 1;
+            if (name === 'right' || name === 'right_side') return 2;
+            if (p.stage_area_index !== undefined && p.stage_area_index !== null) {
+                return p.stage_area_index;
+            }
+            return undefined;
+        };
 
-                // Update stage object
-                if (index === 0) stage.left_side = stageArr[0];
-                else if (index === 1) stage.center = stageArr[1];
-                else if (index === 2) stage.right_side = stageArr[2];
-
-                if (targetIndex === 0) stage.left_side = stageArr[0];
-                else if (targetIndex === 1) stage.center = stageArr[1];
-                else if (targetIndex === 2) stage.right_side = stageArr[2];
-
-                // Trigger Re-render
-                if (window.Rendering) window.Rendering.render();
+        // Position prompts (formation change, rearrange, "which member to
+        // move"): answer the pending choice with the area DROPPED ON. The
+        // server offers `choice_position` actions whose `parameters.stage_area`
+        // names the area - `card_id` is the ordinal in the option list, NOT the
+        // area, so it must not be used as one. The old branch swapped the local
+        // display instead of telling the server.
+        if (source === 'stage' && targetZone === 'stage'
+            && state.pending_choice && legal.length > 0) {
+            const posAction = legal.find(a =>
+                a.action_type === 'choice_position' && areaIndexOf(a) === targetIndex);
+            if (posAction) {
+                if (window.doAction) window.doAction(posAction);
                 return;
             }
         }
 
-        if (!state.legal_actions) return;
-
         let action = null;
         if (source === 'hand') {
+            const handCard = state.player1?.hand?.cards?.[index];
             if (targetZone === 'stage') {
-                action = state.legal_actions.find(a => (a.type === 'PLAY' || a.type === 'FORMATION') && a.hand_idx === index && (a.area_idx === targetIndex || a.slot_idx === targetIndex));
+                action = legal.find(a =>
+                    a.action_type === 'play_member_to_stage'
+                    && a.parameters?.card_index === index
+                    && areaIndexOf(a) === targetIndex);
             } else if (targetZone === 'live') {
-                action = state.legal_actions.find(a => (a.type === 'PLAY' || a.type === 'LIVE_SET') && a.hand_idx === index);
+                action = legal.find(a =>
+                    a.action_type === 'set_live_card'
+                    && a.parameters?.card_index === index);
             } else if (targetZone === 'discard') {
-                action = state.legal_actions.find(a => (a.hand_idx === index || a.index === index) && (a.type === 'SELECT_HAND' || (a.name && (a.name.includes('Discard') || a.name.includes('控え室')))));
+                action = legal.find(a => {
+                    const p = a.parameters || {};
+                    return p.card_index === index
+                        || (handCard !== undefined && p.card_id === handCard)
+                        || (p.card_indices || []).includes(index);
+                });
             }
         } else if (source === 'stage') {
             if (targetZone === 'stage') {
-                // Support both action_type and type
-                const actionType = a => a.action_type || a.type;
-                action = state.legal_actions.find(a => (actionType(a) === 'FORMATION' || actionType(a) === 'MOVE') && (a.source_idx === index || a.prev_idx === index) && (a.area_idx === targetIndex || a.slot_idx === targetIndex));
+                action = legal.find(a =>
+                    (a.action_type === 'choice_position' || a.action_type === 'position_change')
+                    && areaIndexOf(a) === targetIndex);
             }
         }
 

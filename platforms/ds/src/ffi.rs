@@ -24,13 +24,22 @@ extern "C" {
     // nds_init/nds_board_init — deliberately not declared here.)
     pub fn nds_board_clear(pal: i32);
     pub fn nds_board_cell(x: i32, y: i32, tile: i32, pal: i32);
+    /// Bottom tilemap double buffer (board.rs present()): map A
+    /// (console map, base 31) + map B (base 30) + vblank flip.
+    pub fn nds_board_map() -> *mut u16;
+    pub fn nds_board_map_b() -> *mut u16;
+    pub fn nds_board_flip(to_b: i32);
     pub fn nds_board_font_offset() -> i32;
     pub fn nds_board_solid_tile() -> i32;
     pub fn nds_board_upload_jp(data: *const u8, tiles: i32);
     pub fn nds_board_upload_icons(data: *const u8, tiles: i32, base_tile: i32);
-    pub fn nds_text_upload_icons(data: *const u8, tiles: i32, base_tile: i32);
+    /// Top-screen tile text layer (display.rs glyph cache): BG3
+    /// tilemap + font offset + tile uploads at an explicit base.
     pub fn nds_text_map() -> *mut u16;
     pub fn nds_text_font_offset() -> i32;
+    pub fn nds_text_upload_tiles(data: *const u8, tiles: i32, base_tile: i32);
+    pub fn nds_heap_used() -> i32;
+    pub fn nds_heap_free() -> i32;
     pub fn nds_text_upload_jp(data: *const u8, tiles: i32);
     pub fn nds_touch_down() -> i32;
     // Local multiplayer (dswifi MP) — see nds_shim.c "Local multiplayer".

@@ -24,7 +24,7 @@ ported on DS hardware/SDK (evidence given), **Excluded** = user call.
 | Deck-contents viewer (X preview) | Done (`show_deck_contents`) |
 | Control guide screen | Done (Start ▸ Controls) |
 | On-device test suite (`Testing` phase) | Done at DS scale (Start ▸ Self-Test: blob load, abilities, match build, executed actions; refused during link matches to protect lockstep RNG) |
-| Rematch flow (language + mode/deck cursor memory) | Done: language picker auto-confirms after the first-ever pick; mode/deck cursors restore to their last positions (shared flow always starts at index 0) |
+| Rematch flow (language + mode/deck cursor memory) | Done: language picker auto-confirms after the first-ever pick — one-shot on the menu's entry frame, cancelled by any D-pad/tap that frame (the old per-frame queue confirmed the wrong language when Down was pressed on entry); mode/deck cursors restore to their last positions (shared flow always starts at index 0) |
 | Loading/prewarm screen | Equivalent: match build is synchronous from the baked blob, no load wait to hide |
 | QR Scan deck import (`QrScan`/`QrResult`) | **Blocked:** DS hardware has no camera (cameras are DSi/3DS-only); the 3DS path uses the ctru camera + quirc |
 | PC Multiplayer (`MultiplayerPc*`, IP entry) | **Blocked + excluded:** installed dswifi is `libdswifi9_noip.a` only (no IP stack for sockets), and `pc_relay` speaks the 3DS RBKP wire format; user excluded PC-link experiments |
@@ -47,24 +47,24 @@ ported on DS hardware/SDK (evidence given), **Excluded** = user call.
 |---|---|
 | Board with real card art (stage/live/hand zones) | Done (sprite fronts from `cards_fronts.bin`) |
 | Card movement animation (`anim.rs` tweens) | Done (sprite slide tweens between zones, `BoardRenderer::tick_anim`) |
-| Actionable highlighting | Done, thinner than 3DS borders by necessity: gold corner ticks (8px tiles can't draw 2px borders); ticks mark the *selected* row's card only |
+| Actionable highlighting | Done, thinner than 3DS borders by necessity: thin 1px-stroke gold corner ticks (mini L tiles baked in `board.rs`, not solid 8px squares); ticks mark the *selected* row's card only, and hand cards carry no ticks in normal play (fan overlap showed next-slot ticks through as gold dots — multi-select marks hand cards instead, selected ≠ cursor) |
 | Empty/hidden slots | Done (transparent + `-`/`????` text, no panel blocks) |
 | Opponent stage flipped 180° | Done (sprite h/v flip) |
-| Waited-member indication | Done: affine 90° rotation in the shim (`nds_sprite_set` rot path, stage slots own affine indices 0–5; ours +90°, opponent −90° = 180+90 total, 0x180 shrink to fit the slot pitch) plus the `WAIT` label |
+| Waited-member indication | Done: true 90° rotation in software (`fronts::ensure_stage_rot` rotates the 40×56 master to 56×40, centred in the 64×64 canvas — no squeeze; HW affine measured not surviving oamUpdate) plus the `WAIT` label. Ours CCW, opponent CW (= 180+90 total from upright) |
 | Hand overflow paging | Done (`board_snapshot` windows the hand around the first actionable card, `[n]` label; Select cycles the window manually so the tail is reachable with nothing actionable) |
-| Live cards at native aspect everywhere | Done (landscape live crop in hand slots and choice grids) |
-| Top-screen context dashboard | Done (setup detail panel + top action list; board lives on the touch screen) |
+| Card aspect / space use | Done: masters bake at native aspects (member 40×56 = 5:7, live 56×40 = 7:5, transparent padding only); every derivation is an aspect-preserved fit — stage slots 5×7 tiles pitch 6, live minis are full-card 22×16 fits, hand cards are full-card 23×32 fits (no crops/squeezes anywhere), grids fit the cell with live cards letterboxed landscape |
+| Top-screen context dashboard | Done (setup detail panel + top action list in a 16px tilemap font, 12 lines; board lives on the touch screen). Gameplay top screen also shows the selected row's card art (preview sprite below the action list when it fits) and the board carries subtle flat zone tints behind the zone/hand labels. Detail screens keep the board visible (frozen) on the bottom screen with art + text column on top, like 3DS detail |
 | Stereo 3D | N/A: DS hardware has no autostereoscopic display |
 
 ### Choices & input (see also the choice table in git history / code)
 
 | 3DS feature | DS status |
 |---|---|
-| Main action list (16 rows here vs 9-row engine cap) | Done (top console; board ticks show the selected row's card) |
+| Main action list | Done (top tilemap screen, 8 rows visible at 16px; board ticks show the selected row's card) |
 | Tap board card to execute its action | Done (jump + confirm) |
 | Tap board card with several rows (deploy areas, baton pairings) | Done (repeated taps cycle rows, confirm past the last — DS counterpart of walking the baton sheet) |
 | Two-tap zone deploy (tap hand card, then tap stage area) | Done (engine `set_action_zones` + board stage-zone rects; executes that card's row for the tapped area) |
-| Ability text icons (hearts/blade/etc. as glyphs, not `heart01` text) | Done (baked silhouette tiles, `tools/bake_ds_texticons.py`, both screens; trigger/blade/energy/score keep readable labels — 8px silhouettes of those read worse than their words) |
+| Ability text icons (hearts/blade/etc. as glyphs, not `heart01` text) | Done: top screen blits full-colour 16px icons for the whole token set (`tools/bake_ds_icons16.py` — hearts in their real colours, blade/energy/score/draw, and the trigger/position word icons legible at 16px; generated gold blade-hearts + orange heart_08). The old 8px tile icons dropped the word icons, so EN mode (JP labels suppressed) showed blank gaps where triggers belong. Bottom board keeps 8px silhouette tiles for hearts/stats (`tools/bake_ds_texticons.py`, uploaded into the free gap after the console solid tile — tile numbers are 10-bit) with JP word labels for triggers |
 | Baton picker sheet (graphical pairings) | Done: tapping a hand card with baton variants opens a sheet (top-screen art preview + variant list with desc/area/[BATON] marks, tap or D-pad + A); non-baton multi-row cards still tap-cycle |
 | Tap card to inspect (default tap) | Done (detail cache from render-time GameState; X/R row detail also works) |
 | Image choice grid (`SelectCard` count=1) | Done (shared `choose_card_grid`; tap cell picks; dimmed = text box) |
@@ -81,7 +81,7 @@ ported on DS hardware/SDK (evidence given), **Excluded** = user call.
 
 | 3DS feature | DS status |
 |---|---|
-| Audio (BGM streaming `next_card.ogg` via NDSP + tremor) | **Blocked on content pipeline:** `nm` on shipped `arm7_dswifi.elf` shows no sound symbols; SDK combined targets (`dswifi_maxmod`, `dswifi_libxm7`) play tracker modules only, and the sole BGM asset is OGG audio with no tracker equivalent |
+| Audio (BGM streaming `next_card.ogg` via NDSP + tremor) | **Blocked on content pipeline:** the shipped `arm7_dswifi.elf` carries only the libnds sound-FIFO handlers (no tracker/BGM engine — `nm` shows `installSoundFIFO`/`soundCommandHandler`, nothing that decodes modules or streams audio), the installed SDK tree has no `dswifi_libxm7`/`dswifi_maxmod` core source to build one from, and tracker cores play MOD/XM-style modules only while the sole BGM asset is OGG audio with no tracker equivalent |
 | Text-mode flow (`sdmc:/rabuka_textmode.txt`) | N/A: DS loader path is ROM/argv-based, no SD text-mode file |
 | Persisted settings (language/cursor memory across boots) | **Blocked:** no save/SRAM API in the installed libnds (no `save.h` anywhere in the SDK include tree); DLDI file persistence needs a DLDI driver + ROM stub decision first. In-session memory works (rematch flow) |
 | User deck loading (SD/DLDI deck files) | **Blocked:** full card DB does not fit DS RAM (baked decks only, 24 fixed at bake time); a loader restricted to the baked card universe plus a DLDI harness/format decision would be needed first |
@@ -89,6 +89,14 @@ ported on DS hardware/SDK (evidence given), **Excluded** = user call.
 
 ## Board rendering notes
 
-Highlights are corner ticks, not filled bars (see `board.rs` `frame`):
-at 8px tile granularity a full gold bar reads as a bezel covering the
-art, which is exactly what the 3DS thin-border style avoids.
+Highlights are thin corner ticks, not filled bars or solid squares
+(see `board.rs` `frame`/`MINI_TICKS`): at 8px tile granularity a full
+gold bar reads as a bezel covering the art and a solid 8x8 square
+reads as a gold dab, which is exactly what the 3DS thin-border style
+avoids — a 1px L stroke inside the tile is the DS equivalent. Hand
+cards carry no ticks in normal play (fan overlap); multi-select owns
+the hand markers there.
+
+Perf overlay (Start ▸ Perf) shows frames + seconds, link tx/rx in
+link matches, and heap used/free from picolibc `sbrk` (shim
+`nds_heap_used/free`: __end__ → current break → __eheap_end).

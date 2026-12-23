@@ -24,7 +24,10 @@ export const SSEClient = {
     connect: async (roomCode, onUpdate) => {
         currentRoomCode = roomCode;
         currentOnUpdate = onUpdate;
-        reconnectAttempt = 0;
+        // NO reconnectAttempt reset here: `onopen` resets it on a successful
+        // connection, and resetting at the start of every automatic reconnect
+        // (this function is what the backoff timer calls) made the backoff
+        // constant ~1-2 s - the increment was undone before the next read.
 
         if (eventSource) {
             eventSource.close();

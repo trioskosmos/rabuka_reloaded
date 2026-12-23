@@ -68,7 +68,7 @@ impl GameState {
     /// (Q339: はい、誘発します).  Recording the event here — rather than in
     /// `Player::refresh`, which has no access to the movement log — keeps the
     /// rules query and the state change in one place.
-    fn refresh_seat_recording_moves(&mut self, player_id: &str) {
+    pub(crate) fn refresh_seat_recording_moves(&mut self, player_id: &str) {
         let seat_is_p1 = player_id == self.player1.id;
         let (deck_empty, waitroom, pid) = if seat_is_p1 {
             (
@@ -87,9 +87,9 @@ impl GameState {
             return;
         }
         if seat_is_p1 {
-            self.player1.refresh();
+            self.player1.refresh(&self.card_database);
         } else {
-            self.player2.refresh();
+            self.player2.refresh(&self.card_database);
         }
         log::debug!(
             "[REFRESH_MOVES] player={} moved={} waitroom->main_deck",

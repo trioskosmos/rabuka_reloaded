@@ -82,13 +82,32 @@ pub fn env_flag(name: &str) -> bool {
 }
 
 /// Read a `f64` env knob, clamped to `[lo, hi]`, falling back to `default`.
+///
+/// The clamp is real: a value outside the range is pinned to the boundary,
+/// not discarded. It used to be `.filter(in range).unwrap_or(default)`, so
+/// `V18_RACE_Z=99` silently became the default `1.75` (indistinguishable from
+/// the knob being unset) instead of the documented `5.0`. Both the clamp and
+/// the non-numeric fallback now say so on stderr; callers wrap this in
+/// `env_once!`, so it is printed once per knob.
 #[inline]
 pub fn env_f64(name: &str, default: f64, lo: f64, hi: f64) -> f64 {
-    std::env::var(name)
-        .ok()
-        .and_then(|v| v.parse::<f64>().ok())
-        .filter(|w| (lo..=hi).contains(w))
-        .unwrap_or(default)
+    let raw = match std::env::var(name) {
+        Ok(v) => v,
+        Err(_) => return default,
+    };
+    let Ok(v) = raw.parse::<f64>() else {
+        eprintln!("{name}={raw}: not a number; using default {default}");
+        return default;
+    };
+    if !v.is_finite() {
+        eprintln!("{name}={raw}: not finite; using default {default}");
+        return default;
+    }
+    let clamped = v.clamp(lo, hi);
+    if clamped != v {
+        eprintln!("{name}={v}: outside [{lo}, {hi}]; clamped to {clamped}");
+    }
+    clamped
 }
 
 /// Whether `evaluate_end_of_main` should price its leaf with the zero-`v8_live`
@@ -96,4 +115,75 @@ pub fn env_f64(name: &str, default: f64, lo: f64, hi: f64) -> f64 {
 #[inline]
 pub fn use_v14_live() -> bool {
     current() >= GEN_V14 || env_once!(bool, env_flag("V14_MAIN_LIVE"))
+}
+
+thread_local! {
+    /// Whether the current leaf evaluation belongs to a `v8`-only arm scope.
+    ///
+    /// `v8` and `v15` share the whole solver leaf, so a shared leaf change is
+    /// symmetric in a v8-vs-v15 mirror and can never beat the v15 baseline.
+    /// `strategy_v8` marks its own Main evaluations with this scope, letting an
+    /// experimental leaf term be measured as a single-variable change.
+    static V8_LEAF_ARM: Cell<bool> = const { Cell::new(false) };
+}
+
+/// RAII scope marking v8-only leaf evaluations (see `V8_LEAF_ARM`).
+pub struct V8LeafArmGuard {
+    prev: bool,
+}
+
+impl V8LeafArmGuard {
+    pub fn enter() -> Self {
+        let prev = V8_LEAF_ARM.with(|c| {
+            let old = c.get();
+            c.set(true);
+            old
+        });
+        Self { prev }
+    }
+}
+
+impl Drop for V8LeafArmGuard {
+    fn drop(&mut self) {
+        V8_LEAF_ARM.with(|c| c.set(self.prev));
+    }
+}
+
+#[inline]
+pub fn v8_leaf_arm_active() -> bool {
+    V8_LEAF_ARM.with(|c| c.get())
+}
+
+thread_local! {
+    /// Second v8-only leaf scope, for the exact hand-live pass arm. Kept
+    /// separate from `V8_LEAF_ARM` so each leaf experiment stays a
+    /// single-variable change.
+    static V8_HAND_PASS_ARM: Cell<bool> = const { Cell::new(false) };
+}
+
+/// RAII scope marking v8-only hand-pass leaf evaluations.
+pub struct V8HandPassArmGuard {
+    prev: bool,
+}
+
+impl V8HandPassArmGuard {
+    pub fn enter() -> Self {
+        let prev = V8_HAND_PASS_ARM.with(|c| {
+            let old = c.get();
+            c.set(true);
+            old
+        });
+        Self { prev }
+    }
+}
+
+impl Drop for V8HandPassArmGuard {
+    fn drop(&mut self) {
+        V8_HAND_PASS_ARM.with(|c| c.set(self.prev));
+    }
+}
+
+#[inline]
+pub fn v8_hand_pass_arm_active() -> bool {
+    V8_HAND_PASS_ARM.with(|c| c.get())
 }

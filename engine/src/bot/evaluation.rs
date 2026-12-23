@@ -264,14 +264,15 @@ pub fn choose_live_set_action(
 
 /// One-ply greedy action choice: clone-and-eval each legal action with the
 /// heuristic. Used both as the rollout policy inside search and as a cheap
-/// standalone "strategy bot". Falls back to the first action on ties/errors.
+/// standalone "strategy bot". Ties keep the earlier action; if the engine
+/// rejects EVERY action it returns a Pass rather than an action just proved
+/// unexecutable.
 pub fn choose_action_heuristic(gs: &GameState, actions: &[Action], me: u8) -> Action {
     if actions.len() == 1 {
         return actions[0].clone();
     }
 
-    let mut best_idx = 0usize;
-    let mut best_val = f64::NEG_INFINITY;
+    let mut best: Option<(usize, f64)> = None;
 
     for (i, a) in actions.iter().enumerate() {
         let mut sim = gs.clone();
@@ -281,13 +282,25 @@ pub fn choose_action_heuristic(gs: &GameState, actions: &[Action], me: u8) -> Ac
         }
         game_setup::settle_single_player_state(&mut sim);
         let val = evaluate_state(&sim, me, &StrategyWeights::fair());
-        if val > best_val {
-            best_val = val;
-            best_idx = i;
+        if best.is_none_or(|(_, best_val)| val > best_val) {
+            best = Some((i, val));
         }
     }
 
-    actions[best_idx].clone()
+    match best {
+        Some((i, _)) => actions[i].clone(),
+        // Every action was rejected. `best_idx` used to stay 0, so this returned
+        // actions[0] - the action the engine had just refused - and the rollout
+        // replayed it. The search treats an unexecutable root as a hard skip
+        // ("that would let the bot vote for an action the engine refuses",
+        // audit_1SMJT2 g3 d42). A Pass ends the phase legally; only a list with
+        // no Pass at all falls back to the first action.
+        None => actions
+            .iter()
+            .find(|a| a.action_type == game_setup::ActionType::Pass)
+            .cloned()
+            .unwrap_or_else(|| actions[0].clone()),
+    }
 }
 
 /// Rollout policy: one-ply greedy heuristic choice.

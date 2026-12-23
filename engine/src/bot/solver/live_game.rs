@@ -29,6 +29,7 @@ use crate::game_state::GameState;
 use super::belief;
 use super::live_solver;
 use super::macro_dp::MacroValueTable;
+use super::matrix_game;
 use super::mulligan::p_hit_at_least_one;
 use super::variant;
 
@@ -377,6 +378,15 @@ struct JunkCtx {
 fn fix_junk_flood() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| variant::env_flag("V15_FIX_JUNK_FLOOD"))
+}
+
+/// `V14_NO_FORCE_JUNK=1`: never force a junk card into the fold just because
+/// we are the first attacker. EVERY portfolio builder must honour it (the
+/// adversarial solver, the leaf evaluator and the UI ranking) or an A/B of
+/// the ablation measures a mix of both behaviours.
+fn no_force_junk() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("V14_NO_FORCE_JUNK").as_deref() == Ok("1"))
 }
 
 impl JunkCtx {
@@ -902,6 +912,7 @@ fn cfr_plus_opp_strategy(m: &[Vec<f64>], priors: &[f64]) -> Vec<f64> {
         }
     }
     let mut avg_c = vec![0.0f64; cols];
+    let mut avg_r = vec![0.0f64; rows];
 
     for iter in 1..=32usize {
         // Compute current row & col payoffs.
@@ -941,6 +952,9 @@ fn cfr_plus_opp_strategy(m: &[Vec<f64>], priors: &[f64]) -> Vec<f64> {
         for j in 0..cols {
             avg_c[j] += w * strat_c[j];
         }
+        for i in 0..rows {
+            avg_r[i] += w * strat_r[i];
+        }
     }
 
     let tot: f64 = avg_c.iter().sum();
@@ -950,6 +964,20 @@ fn cfr_plus_opp_strategy(m: &[Vec<f64>], priors: &[f64]) -> Vec<f64> {
         }
     } else {
         return priors.to_vec();
+    }
+    // Permanent diagnostic: how far the 32-iteration average is from an
+    // equilibrium. A large gap means the iteration budget, not the opponent
+    // model, is what limits this arm.
+    let tot_r: f64 = avg_r.iter().sum();
+    if tot_r > 1e-12 {
+        for x in &mut avg_r {
+            *x /= tot_r;
+        }
+        log::debug!(
+            "live cfr+ 32it gap={:.4} value={:.4}",
+            matrix_game::nash_gap(m, &avg_r, &avg_c),
+            matrix_game::expected_value(m, &avg_r, &avg_c)
+        );
     }
     avg_c
 }
@@ -1084,6 +1112,34 @@ fn solve_live_set_adversarial_inner(
     );
 
     let chosen = &portfolios[best_i];
+    // `LIVE_DEBUG=1`: every portfolio the v15 live chooser considered, with
+    // its numbers, so a set decision can be read by hand (the live-game twin
+    // of `DAG_DEBUG`). Real-game decisions only - inside a search world every
+    // leaf would dump.
+    if std::env::var_os("LIVE_DEBUG").is_some() && !crate::core::zones::SimGuard::active() {
+        eprintln!(
+            "LIVEDBG-BEGIN t{} me{} succ={}-{} first={} portfolios={}",
+            gs.turn_number,
+            me,
+            my_succ,
+            opp_succ,
+            i_am_first,
+            portfolios.len()
+        );
+        for (k, cand) in portfolios.iter().enumerate() {
+            eprintln!(
+                "LIVEDBG port{} lives={:?} junk={:?} p_pass={:.3} placeable={} max_score={} chosen={}",
+                k,
+                cand.lives,
+                cand.junk,
+                cand.p_pass,
+                cand.placeable_lives,
+                cand.max_printed_score,
+                k == best_i
+            );
+        }
+        eprintln!("LIVEDBG best_val={:.4}", best_val);
+    }
     if variant::env_once!(bool, std::env::var("V14_TRACE_DIFF").as_deref() == Ok("1")) {
         let (v11_l, v11_j, v11_val, v11_p) =
             live_solver::solve_live_set(gs, me, db, true, usize::MAX);
@@ -1458,6 +1514,40 @@ fn score_adversarial_portfolios(
             best_i = i;
         }
     }
+    // Permanent diagnostic: the exploitability read of the action ACTUALLY
+    // chosen, not just of the CFR average. `opp_q` is the opponent mixture the
+    // decision is priced against, so:
+    // - `optimism`: what the model expects from the best response over the
+    //   safe maximin floor. Large means we are pricing a favourable guess
+    //   about the opponent, not a guaranteed edge.
+    // - `safety_gap`: how far below the maximin floor the opponent can push us
+    //   by best-responding to our commitment (negative is safe).
+    // (`chosen` vs `br` is not logged: at the default `fa_w = 1` the pick IS the
+    // best response to `opp_q`, so that difference is zero by construction.)
+    if !matrix.is_empty() && n_cols > 0 {
+        let br_value = (0..matrix.len())
+            .map(|i| (0..n_cols).map(|j| opp_q[j] * matrix[i][j]).sum::<f64>())
+            .fold(f64::NEG_INFINITY, f64::max);
+        let chosen_ev: f64 = (0..n_cols).map(|j| opp_q[j] * matrix[best_i][j]).sum();
+        let chosen_worst = matrix[best_i]
+            .iter()
+            .copied()
+            .fold(f64::INFINITY, f64::min);
+        let maximin = matrix
+            .iter()
+            .map(|r| r.iter().copied().fold(f64::INFINITY, f64::min))
+            .fold(f64::NEG_INFINITY, f64::max);
+        log::debug!(
+            "live exploit chosen={} br={:.4} chosen={:.4} worst={:.4} maximin={:.4} optimism={:.4} safety_gap={:.4}",
+            best_i,
+            br_value,
+            chosen_ev,
+            chosen_worst,
+            maximin,
+            br_value - maximin,
+            maximin - chosen_worst
+        );
+    }
     (best_i, best_val)
 }
 
@@ -1490,9 +1580,9 @@ fn build_adversarial_portfolios(
 
     // 1. Fold + optimal junk cycle (and if First Attacker, ensure at least 1
     //    junk card if available so we don't broadcast an open `c1 = 0` fold).
-    let no_force_junk = variant::env_once!(bool, std::env::var("V14_NO_FORCE_JUNK").as_deref() == Ok("1"));
+    let force_junk = i_am_first && !no_force_junk();
     let (fold_junk, fold_gain, fold_cycled_lives) = if let Some(ref ctx) = junk_ctx {
-        ctx.select_for_fold(max_slots, total_hand_lives, i_am_first && !no_force_junk)
+        ctx.select_for_fold(max_slots, total_hand_lives, force_junk)
     } else {
         let (j, g) = select_optimal_junk(
             gs,
@@ -1501,7 +1591,7 @@ fn build_adversarial_portfolios(
             &[],
             max_slots,
             total_hand_lives,
-            i_am_first && !no_force_junk,
+            force_junk,
         );
         (j, g, 0)
     };
@@ -1834,8 +1924,9 @@ pub(crate) fn evaluate_live_phase_value_v14_ext_with(
     } else {
         None
     };
+    let force_junk = i_am_first && !no_force_junk();
     let (fold_junk, fold_gain, fold_cycled_lives) = if let Some(ref ctx) = junk_ctx {
-        ctx.select_for_fold(max_slots, total_hand_lives, i_am_first)
+        ctx.select_for_fold(max_slots, total_hand_lives, force_junk)
     } else {
         let (j, g) = select_optimal_junk(
             gs,
@@ -1844,7 +1935,7 @@ pub(crate) fn evaluate_live_phase_value_v14_ext_with(
             &[],
             max_slots,
             total_hand_lives,
-            i_am_first,
+            force_junk,
         );
         (j, g, 0)
     };
@@ -2243,7 +2334,8 @@ pub fn ranked_live_portfolios(
     let junk_ctx = JunkCtx::build(gs, me, db);
     let mut portfolios: Vec<CandidatePortfolio> = Vec::with_capacity(distinct_lives.len() + 8);
 
-    let (fold_junk, fold_gain) = junk_ctx.select(max_slots, total_hand_lives, i_am_first);
+    let (fold_junk, fold_gain) =
+        junk_ctx.select(max_slots, total_hand_lives, i_am_first && !no_force_junk());
     portfolios.push(CandidatePortfolio {
         lives: Vec::new(),
         junk: fold_junk,

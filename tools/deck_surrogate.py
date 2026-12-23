@@ -42,7 +42,13 @@ def features(deck, db):
         c = db.get(da.norm_no(no))
         if not c:
             continue
-        (members if c.get("type") == "メンバー" else lives).append(c)
+        # Types are メンバー / ライブ / エネルギー. Energy is neither a member
+        # nor a live; the old else-branch put it in `lives`, so half of that
+        # bucket was energy and every live-derived feature was computed on it.
+        if c.get("type") == "メンバー":
+            members.append(c)
+        elif c.get("type") == "ライブ":
+            lives.append(c)
     fc = [0, 0, 0]
     for c in members:
         cost = int(c.get("cost") or 0)
@@ -58,15 +64,26 @@ def features(deck, db):
     f += [req_total / max(1, len(lives)) / 10.0]
     supply = np.zeros(7, dtype=float)
     blade = np.zeros(7, dtype=float)
+
+    def heart_bucket(idx):
+        # Index into the 7-wide supply/blade arrays (heart00..heart06).
+        # 07 is the colourless-pairs bucket and 08 the orange marker: neither
+        # is a colour, and orange can never cover a requirement (8.3.16.1.1),
+        # so both fold into the colourless bucket - the same fold the bot's
+        # acc_slot does for Orange. Without this, the first member printing
+        # either heart crashed the labelling run with IndexError, after the
+        # games were already played.
+        return idx if idx <= 6 else 0
+
     for c in members:
         for k, v in (c.get("base_heart") or {}).items():
             if k.startswith("heart0") and len(k) == 7 and k[6].isdigit():
-                supply[int(k[6])] += int(v or 0)
+                supply[heart_bucket(int(k[6]))] += int(v or 0)
         bh = c.get("blade_heart") or {}
         for k, v in bh.items():
             val = float(v or 0)
             if k.startswith("b_heart0") and len(k) >= 9 and k[-1].isdigit():
-                blade[int(k[-1])] += val * 0.5
+                blade[heart_bucket(int(k[-1]))] += val * 0.5
             elif k == "b_all":
                 blade[0] += val * 0.5
     f += list(supply / max(1, len(members)))

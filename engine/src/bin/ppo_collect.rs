@@ -100,7 +100,7 @@ static PPO_EPS: LazyLock<f32> = LazyLock::new(|| {
 ///
 /// WHY THIS EXISTS AT ALL: with terminal-only reward and `0.0` for a draw, this
 /// game's self-play is reward-degenerate. Measured on a Xavier-initialised
-/// policy, mirror self-play produced **10/10 draws at turn 1** — the policy
+/// policy, mirror self-play produced **10/10 draws at turn 1**  Ethe policy
 /// repeats one action, the Rule 12-1 protocol fires, the policy answers
 /// "Stop", and the game ends 0-0. Every step in every trajectory then carries
 /// reward 0, so PPO's advantage is identically 0 and the update is a no-op.
@@ -127,8 +127,8 @@ static PPO_DRAW_REWARD: LazyLock<f32> = LazyLock::new(|| {
 ///
 /// WHY: terminal-only reward is not just sparse here, it is *flat*. Measured
 /// in mirror self-play on an untrained policy, decisive games are the
-/// exception, not the rule — the draw rate runs 100% at eps<=0.25 and still
-/// 65% under fully random play — and every one of those games carries the
+/// exception, not the rule  Ethe draw rate runs 100% at eps<=0.25 and still
+/// 65% under fully random play  Eand every one of those games carries the
 /// same terminal value. An agent that has never placed a single success cannot
 /// tell "I did nothing for eighty steps" from "I was one placement short", so
 /// PPO's advantage is a constant and the update is a no-op (measured:
@@ -137,7 +137,7 @@ static PPO_DRAW_REWARD: LazyLock<f32> = LazyLock::new(|| {
 ///
 /// Placing a success is the game's actual win condition (three of them), so
 /// the potential is the success-zone differential and the shaped reward is its
-/// per-decision delta — potential-based shaping, which leaves the optimal
+/// per-decision delta  Epotential-based shaping, which leaves the optimal
 /// policy unchanged while making progress visible from the first game.
 ///
 /// `PPO_SHAPE_COEF=0` disables it for an ablation.
@@ -171,7 +171,7 @@ static PPO_NET_SETUP: LazyLock<bool> = LazyLock::new(|| {
 });
 
 /// `1` picks the argmax admissible action instead of sampling from softmax.
-/// For greedy benchmark gating only — never enable during PPO collection.
+/// For greedy benchmark gating only  Enever enable during PPO collection.
 static PPO_GREEDY: LazyLock<bool> = LazyLock::new(|| {
     std::env::var_os("PPO_GREEDY").is_some_and(|v| v != "0")
 });
@@ -213,6 +213,11 @@ const TRAJECTORY_VERSION: u32 = 8;
 /// No mask: every legal action was sampled.
 const MASK_NONE: u64 = u64::MAX;
 
+/// Sentinel for `Step::opp_next_type`: no encodable action followed (game
+/// ended, the corpus predates v5, or the next action was one of the types
+/// outside the encoded action set - Concede/DrawCard).
+const OPP_NEXT_TYPE_NONE: u8 = 255;
+
 /// A single step in a trajectory, with ALL legal actions recorded.
 struct Step {
     state_flat: Vec<f32>,
@@ -236,7 +241,8 @@ struct Step {
     // from one trajectory, so the terminal reward must be sign-flipped for P2's
     // steps - otherwise every P2 decision would be optimised toward P1 winning.
     seat: u8,
-    // v5: the action TYPE (0..25, encoding.rs `action_type_index`) of the next
+    // v5: the action TYPE (0..25 excluding the unencodable Concede/DrawCard,
+    // encoding.rs `action_type_index`) of the next
     // real (non-RPS/order) decision by the OTHER seat after this one; 255 =
     // none happened (game ended, or the corpus predates v5). Training-only
     // auxiliary target - the Jaxcalibur opponent-model loss - it plays no role
@@ -422,7 +428,7 @@ impl League {
         }
         // An EMPTY archive is legal and must not panic: a fresh training run
         // starts with one, and checkpoints only exist after a first successful
-        // collect — making it an error deadlocks the cold start. (Measured the
+        // collect  Emaking it an error deadlocks the cold start. (Measured the
         // hard way: the first overnight launch burned ~50 cycles in ~90 seconds
         // failing exactly here.) The mix degrades to self/heuristic/random, and
         // the checkpoint slot fills as cycles promote. A MISSING directory
@@ -673,7 +679,7 @@ struct GameOutput {
     p1_win: bool,
     /// Neither seat reached three successes. Counted separately from wins and
     /// losses because with terminal-only reward a draw is the difference
-    /// between "PPO has a gradient" and "PPO is a no-op" — see
+    /// between "PPO has a gradient" and "PPO is a no-op"  Esee
     /// `PPO_DRAW_REWARD`.
     draw: bool,
     /// The reward the learner's seat actually carried into the corpus
@@ -698,7 +704,7 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
     // WHICH SEAT THE LEARNER PLAYS, decided once per game.
     //
     // Against a fixed opponent the learner can only sit in one seat, and that
-    // seat used to be chosen by `PPO_SEATS` — whose default (2) meant "record
+    // seat used to be chosen by `PPO_SEATS`  Ewhose default (2) meant "record
     // both seats", i.e. the net played BOTH and the fixed opponent never acted.
     // `PPO_OPP_BOT=v7` was therefore a mirror with a v7 label: measured on the
     // same seed, the default collected 113 seat-0 + 131 seat-1 learner steps
@@ -706,8 +712,8 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
     // actually played v7.
     //
     // The seat now alternates per game. A learner stuck in one seat cannot
-    // learn the other, and this matchup is strongly seat-dependent — the
-    // trained net wins 34% as first attacker and 12% as second — so training
+    // learn the other, and this matchup is strongly seat-dependent  Ethe
+    // trained net wins 34% as first attacker and 12% as second  Eso training
     // one seat and evaluating both would understate the policy and train half
     // the game.
     let learner_seat: Option<u8> = if ctx.value_behavior.is_some() {
@@ -890,8 +896,7 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
         // recorded decisions means more learning. Measured, it is the single
         // most damaging decision in this file: an untrained policy cannot
         // complete the live-set phase. It re-selects the same Live, the state
-        // hash repeats, Rule 12-1 fires, and the game ends 0-0 AT TURN 1 —
-        // 8/8 games against v7, 20/20 in mirror, and 100/100 in the recorded
+        // hash repeats, Rule 12-1 fires, and the game ends 0-0 AT TURN 1  E        // 8/8 games against v7, 20/20 in mirror, and 100/100 in the recorded
         // v6 corpora, whose "40 steps per game" is exactly this collapse and
         // not a short game.
         //
@@ -900,13 +905,13 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
         // (measured mean_shaped = 0.000 over 20 games), so win, loss, draw and
         // every intermediate outcome are indistinguishable and PPO's gradient
         // is a constant. That is the real cause of "it doesn't improve or
-        // really do anything" — not the opponent mixture, and not the learning
+        // really do anything"  Enot the opponent mixture, and not the learning
         // rate.
         //
         // `choose_opponent_action` already routes these phases to
         // `BotKind::choose_mulligan` / `choose_live_set`, which is the same
         // rules-level setup routine the arena and the human UI use, for BOTH
-        // seats — so it confers no side an advantage and teaches the policy
+        // seats  Eso it confers no side an advantage and teaches the policy
         // nothing about v7's strategy. Every Main-phase decision remains the
         // policy's own. `PPO_NET_SETUP=1` restores the v6 behaviour for an
         // ablation.
@@ -1011,7 +1016,7 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
                         phi_before,
                         done: false,
                         seat: me,
-                        opp_next_type: 255,
+                        opp_next_type: OPP_NEXT_TYPE_NONE,
                         mask,
                         oracle: ctx
                             .network
@@ -1125,7 +1130,7 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
                     phi_before,
                     done: false,
                     seat: me,
-                    opp_next_type: 255,
+                    opp_next_type: OPP_NEXT_TYPE_NONE,
                     mask,
                     oracle: ctx
                         .network
@@ -1173,7 +1178,7 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
                         phi_before,
                         done: false,
                         seat: me,
-                        opp_next_type: 255,
+                        opp_next_type: OPP_NEXT_TYPE_NONE,
                         mask,
                         oracle: ctx
                             .network
@@ -1232,7 +1237,8 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
         // v6: mulligan/live-set decisions count as real now (the net owns
         // them); only RPS gestures and the attacker-order pick are excluded.
         if !structural {
-            let atype = action_type_index(&action.action_type);
+            let atype =
+                action_type_index(&action.action_type).unwrap_or(OPP_NEXT_TYPE_NONE);
             let mut still_pending = Vec::new();
             for idx in pending_opp.drain(..) {
                 if trajectory[idx].seat != me {
@@ -1274,7 +1280,7 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
     let p2_won = p2z >= 3 && p1z < 3;
     // Symmetric in the learner's seat. `net_loss` used to be
     // `net_p2 && p1z >= 3`, which silently dropped every game the learner lost
-    // as first attacker — harmless while the learner only ever sat in one seat,
+    // as first attacker  Eharmless while the learner only ever sat in one seat,
     // wrong the moment the seat alternates (it reported 6W/17L over 40 games
     // that were really 9W/31L).
     let (net_wins, net_loss) = match learner_seat {
@@ -1288,7 +1294,7 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
     // step carries the game outcome signed by that seat, with `done` set.
     //
     // A non-decisive game (draw, or a stall with no winner) pays BOTH seats
-    // `PPO_DRAW_REWARD` rather than 0: see the static's comment — a zero here
+    // `PPO_DRAW_REWARD` rather than 0: see the static's comment  Ea zero here
     // makes the whole self-play corpus reward-degenerate.
     let decisive_p1 = p1z >= 3 && p2z <= 2;
     let decisive_p2 = p2z >= 3 && p1z <= 2;
@@ -1944,7 +1950,6 @@ fn choose_v7_fallback(actions: &[rabuka_engine::game_setup::Action]) -> rabuka_e
 fn ladder_opponent() -> BotKind {    let name = std::env::var("PPO_OPP_BOT").unwrap_or_else(|_| "v7".to_string());
     match name.as_str() {
         // B2: dead generations removed from the ladder map.
-        "v7plain" => BotKind::V7Plain,
         "v7" => BotKind::V7,
         "v8" => BotKind::V8,
         "v11" => BotKind::V11,

@@ -148,7 +148,10 @@ impl WasmGameEngine {
                 
                 let frame_action = JsFrameAction {
                     action_type: action.action_type,
-                    player_id: if self.game_state.active_player().id == "player1" { 0 } else { 1 },
+                    // Seat ids are "p1"/"p2" (PlayerId/Seat), so the old
+                    // comparison against "player1" was never true and every
+                    // action was attributed to P2.
+                    player_id: self.game_state.active_player_index() as u8,
                     card_id: action.card_id,
                     card_indices: action.card_indices,
                     stage_area: action.stage_area,
@@ -178,7 +181,10 @@ impl WasmGameEngine {
         }
     }
     
-    pub fn get_state_delta(&self, _since_frame: u64) -> JsValue {
+    /// The current state delta. This is a FULL delta, not an incremental one:
+    /// no delta history is retained, so the old `since_frame` argument was
+    /// removed rather than promising filtering it could not deliver.
+    pub fn get_state_delta(&self) -> JsValue {
         let delta = self.build_state_delta(None);
         serde_wasm_bindgen::to_value(&delta).unwrap_or(JsValue::NULL)
     }
@@ -194,7 +200,10 @@ impl WasmGameEngine {
         serde_wasm_bindgen::to_value(&js_actions).unwrap_or(JsValue::NULL)
     }
     
-    // Zero-copy serialize: returns Uint8Array view into WASM memory
+    // COPIES the MessagePack bytes out of WASM memory into a JS Uint8Array.
+    // The thread-local buffer is reused by the next call, so a view into it
+    // would be invalidated immediately; the copy is what makes the returned
+    // array safe to hold.
     pub fn serialize(&self) -> Vec<u8> {
         SERIALIZE_BUFFER.with(|buf| {
             let mut buffer = buf.borrow_mut();
@@ -204,18 +213,21 @@ impl WasmGameEngine {
         })
     }
     
-    // Alternative: return raw pointer + length for true zero-copy (advanced)
+    // True zero-copy alternative: serializes into the thread-local buffer and
+    // returns `{ ptr, length }` into WASM linear memory. The caller wraps it
+    // itself: `new Uint8Array(wasmMemory.buffer, ptr, length)`.
+    //
+    // Lifetime contract: the view is valid only until the next
+    // `serialize`/`serialize_ptr` call (the buffer is reused) and is detached
+    // by any WASM memory growth. Copy it if either can happen.
     pub fn serialize_ptr(&self) -> JsValue {
         SERIALIZE_BUFFER.with(|buf| {
             let mut buffer = buf.borrow_mut();
             buffer.clear();
             rmp_serde::encode::write(&mut *buffer, &self.game_state).unwrap_or_default();
-            // Return as object with pointer info for advanced consumers
-            let uint8_array = js_sys::Uint8Array::new_with_length(buffer.len() as u32);
-            uint8_array.copy_from(&buffer);
             js_sys::Object::from_entries(&js_sys::Array::of2(
                 &js_sys::Array::of2(&"length".into(), &(buffer.len() as u32).into()),
-                &js_sys::Array::of2(&"data".into(), &uint8_array)
+                &js_sys::Array::of2(&"ptr".into(), &(buffer.as_ptr() as u32).into())
             )).unwrap().into()
         })
     }

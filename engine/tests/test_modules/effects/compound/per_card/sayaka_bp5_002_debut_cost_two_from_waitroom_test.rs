@@ -127,4 +127,14 @@ fn sayaka_activation_not_offered_when_waitroom_has_no_cost_two_member() {
         4,
         "nothing was charged"
     );
+
+    // Positive control: supplying the cost-2 member the effect needs must
+    // re-open the offer, so the assertion above pins the missing member and
+    // not a generation path that never offers this activation.
+    let cheap = game.id(COST2);
+    game.state.player1.waitroom.cards.push(cheap);
+    assert!(
+        sayaka_offer(&game, sayaka).is_some(),
+        "control: a cost<=2 waitroom member re-opens the debut activation"
+    );
 }

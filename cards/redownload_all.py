@@ -43,18 +43,40 @@ OUT = Path(__file__).parent / "cards_redownload.json"
 RAWDIR = Path(__file__).parent / "_redownload"
 
 
-def all_codes():
+TITLE_CACHE = RAWDIR / "title_master.json"
+
+
+def all_codes(offline=False):
     """The authoritative expansion-code list.
 
     `/products` returns PRODUCT SLUGS (anniversary2027, bp08_mt, …), not the codes the
     `list` endpoint accepts. The `title` select in `createSearchForm` carries the real
     mapping: {"CLLS01": "コレクション …", "BP07": "ブースターパック MELLOW MOMENT", …}.
+
+    The mapping is cached next to the raw payloads. `offline=True` (--rebuild)
+    never touches the network: it uses the cache when present and otherwise
+    returns {} so expansion names fall back to the cached payloads - which is
+    what --rebuild's "no network" help text promises.
     """
+    if offline:
+        if TITLE_CACHE.exists():
+            return [tuple(p) for p in json.loads(TITLE_CACHE.read_text(encoding="utf-8"))]
+        print(
+            "--rebuild: no cached title master; expansion names fall back to the "
+            "cached payloads (run the online path once to cache it)",
+            flush=True,
+        )
+        return {}
     data = S._get_json("createSearchForm")
     for group in data.get("items", []):
         for field in group.get("fields", []):
             if field.get("name") == "title" and isinstance(field.get("master"), dict):
-                return list(field["master"].items())
+                pairs = list(field["master"].items())
+                RAWDIR.mkdir(exist_ok=True)
+                TITLE_CACHE.write_text(
+                    json.dumps(pairs, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
+                return pairs
     raise RuntimeError("createSearchForm: no `title` master — the API shape changed again")
 
 
@@ -88,8 +110,9 @@ def main():
         print(f"rebuilt from cache: {len(raw)} cards", flush=True)
         # The cached payloads predate the `expansion_name` carry-over, so fall back to
         # the `title` master, which is the same string the list endpoint returns.
+        # Offline: the cached copy only (see all_codes).
         write_entries(
-            raw, dict(all_codes()), merge_missing=args.merge_missing, previous=previous
+            raw, dict(all_codes(offline=True)), merge_missing=args.merge_missing, previous=previous
         )
         return
 
@@ -174,7 +197,9 @@ def write_entries(raw, code_names=None, merge_missing=False, previous=None):
             print(f"  BUILD FAIL {card_no}: {exc}", flush=True)
 
     if merge_missing:
-        carried = carry_over_missing(entries, previous)
+        # Mutates `entries`; the return value (the missing list) is already
+        # printed by the function itself, so there is nothing to assign.
+        carry_over_missing(entries, previous)
 
     carry_over_faq(entries, previous)
     S.fill_missing_units(entries)

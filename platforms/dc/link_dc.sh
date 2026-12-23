@@ -4,8 +4,8 @@ KOS_BASE=/opt/toolchains/dc/rust/kos
 KOS_PORTS=/opt/toolchains/dc/rust/kos-ports
 PATH=/opt/toolchains/dc/rust/sh-elf/bin:/opt/toolchains/dc/rust/kos/utils/build_wrappers:/opt/toolchains/dc/rust/bin:/usr/bin:/bin
 BLD=/opt/toolchains/dc/rust/build_target
-OUT=/mnt/c/Users/trios/OneDrive/Documents/rabuka_reloaded/platforms/dc/output
-SRC=/mnt/c/Users/trios/OneDrive/Documents/rabuka_reloaded/platforms/dc
+OUT="$(cd "$(dirname "$0")" && pwd)/output"
+SRC="$(cd "$(dirname "$0")" && pwd)"
 
 echo "=== Compile entry.c ==="
 sh-elf-gcc -c "$SRC/entry.c" -o "$BLD/entry.o" -I$KOS_BASE/include -I$KOS_BASE/kernel/arch/dreamcast/include

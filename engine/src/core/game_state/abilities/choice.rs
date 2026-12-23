@@ -15,12 +15,16 @@ impl GameState {
 
     pub fn get_pending_choice_player_id(&self) -> Option<crate::core::player::PlayerId> {
         if self.pending_loop_protocol.is_some() {
-            let active = if core::ptr::eq(self.active_player(), &self.player1) {
+            // Rule 12.1 protocol: the NON-active seat answers. That seat choice
+            // is pinned by permanent_loop_rule_12_1_test; this accessor is the
+            // single owner of it, and the JSON layer derives its
+            // `choice_player_id` from here rather than repeating the logic.
+            let other = if core::ptr::eq(self.active_player(), &self.player1) {
                 &self.player2.id
             } else {
                 &self.player1.id
             };
-            return Some(active.clone());
+            return Some(other.clone());
         }
         // The seat-level auto-ability chooser is parked WITHOUT a queue entry
         // (`QueueState::WaitingForAutoAbilityChoice`, ability/queue.rs), so
@@ -57,38 +61,51 @@ impl GameState {
         // is whoever the game is currently waiting on — the active player.
         match entry {
             Some(e) if e.choice_player_id.is_none() && e.player_id.is_empty() => {
-                // …but only when the CHOICE does not name an owner itself. A `picker` /
-                // `target_player_id` of `p2` is a deliberate routing decision and is MORE
-                // specific than "whoever is active"; fabricating a stamp here would
-                // override it, and the observation layer reads those fields to build its
-                // per-viewer view (`bot/observation.rs`), so overriding them makes an
-                // opponent-only prompt visible to the wrong seat.
+                // The entry is the dummy one. The CHOICE may name its owner
+                // itself (a `picker` / absolute `target_player_id`), and that is
+                // more specific than "whoever is active" — so return exactly
+                // that owner. Returning None here used to be defended as "not
+                // overriding the routing decision", but web_server filters on
+                // `choice_player_id` alone: None (or "") hides the prompt from
+                // BOTH seats, including the one the choice names. Returning the
+                // named seat is not an override; it is the same decision
+                // written where the wire reads it.
                 //
-                // Only an ABSOLUTE seat counts. `self` / `opponent` are relative and
-                // resolve against the owning entry, so they identify nobody — which is
-                // exactly the case this fallback exists for.
+                // Only an ABSOLUTE seat counts. `self` / `opponent` are relative
+                // and resolve against the owning entry, so they identify
+                // nobody.
                 if let Some(c) = self.get_pending_choice() {
                     let absolute = |s: &str| matches!(s, "p1" | "p2" | "player1" | "player2");
-                    let names_owner = match c {
+                    let named = match c {
                         crate::ability::types::Choice::SelectCard {
                             picker,
                             target_player_id,
                             ..
-                        } => {
-                            picker.as_deref().is_some_and(absolute)
-                                || target_player_id.as_deref().is_some_and(absolute)
+                        } => picker
+                            .as_deref()
+                            .filter(|s| absolute(s))
+                            .or_else(|| target_player_id.as_deref().filter(|s| absolute(s)))
+                            .map(crate::core::player::PlayerId::from),
+                        crate::ability::types::Choice::SelectAutoAbility { player_id, .. }
+                        | crate::ability::types::Choice::SelectLiveSuccess { player_id, .. } => {
+                            Some(crate::core::player::PlayerId::from(player_id.clone()))
                         }
-                        crate::ability::types::Choice::SelectAutoAbility { .. }
-                        | crate::ability::types::Choice::SelectLiveSuccess { .. } => true,
-                        _ => false,
+                        _ => None,
                     };
-                    if names_owner {
-                        return None;
+                    if let Some(owner) = named {
+                        return Some(owner);
                     }
                 }
                 Some(self.active_player().id.clone())
             }
-            other => other.and_then(|e| e.choice_player_id.clone()),
+            other => other.and_then(|e| {
+                e.choice_player_id.clone().or_else(|| {
+                    // A real entry always carries a stamp in practice; keep the
+                    // entry's own seat as the fallback so the typed accessor and
+                    // the JSON wire never disagree about an unstamped one.
+                    (!e.player_id.is_empty()).then(|| e.player_id.clone())
+                })
+            }),
         }
     }
 
@@ -178,15 +195,7 @@ impl GameState {
                     }
                 }
                 let raw_pid = entry.choice_player_id.as_ref().unwrap_or(&entry.player_id);
-                let normalized = match raw_pid.as_str() {
-                    "player1" => "p1",
-                    "player2" => "p2",
-                    _ => raw_pid.as_str(),
-                };
-                obj.insert(
-                    "choice_player_id".into(),
-                    serde_json::Value::String(normalized.to_string()),
-                );
+                let _ = raw_pid; // owner is written once, from the accessor, below
                 // Inject selection_cards for SelectCard choices so the frontend can render options.
                 if let Some(crate::ability::types::Choice::SelectCard {
                     ref zone,
@@ -328,16 +337,24 @@ impl GameState {
                 if let crate::ability::types::Choice::SelectAutoAbility { ref player_id, .. }
                 | crate::ability::types::Choice::SelectLiveSuccess { ref player_id, .. } = choice
                 {
-                    let normalized = match player_id.as_str() {
-                        "player1" => "p1",
-                        "player2" => "p2",
-                        _ => player_id.as_str(),
-                    };
-                    obj.insert(
-                        "choice_player_id".into(),
-                        serde_json::Value::String(normalized.to_string()),
-                    );
+                    let _ = player_id; // owner is written once, from the accessor, below
                 }
+            }
+
+            // One owner for both representations (C51): the typed accessor is
+            // the source of truth, so the wire field cannot disagree with it.
+            // This is also what gives the Rule 12.1 loop offer a player field
+            // at all - `to_frontend_json` has none for its `SelectTarget`.
+            if let Some(owner) = self.get_pending_choice_player_id() {
+                let normalized = match owner.as_str() {
+                    "player1" => "p1",
+                    "player2" => "p2",
+                    other => other,
+                };
+                obj.insert(
+                    "choice_player_id".into(),
+                    serde_json::Value::String(normalized.to_string()),
+                );
             }
         }
     }

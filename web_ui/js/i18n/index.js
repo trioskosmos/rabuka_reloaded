@@ -20,6 +20,7 @@ export {
     translateProduct,
     translateSeries,
     translateChoiceDescription,
+    translateLogMarkers,
     getCurrentTranslations,
     getChoicePrompt
 } from './translator.js';

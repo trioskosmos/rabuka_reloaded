@@ -855,9 +855,9 @@ impl GameState {
         if self.deck_emptied_by_effect.as_deref() == Some(player_id) {
             if queued_new {
                 if player_id == self.player1.id {
-                    self.player1.refresh();
+                    self.player1.refresh(&self.card_database);
                 } else {
-                    self.player2.refresh();
+                    self.player2.refresh(&self.card_database);
                 }
                 self.flush_events();
                 log::debug!(

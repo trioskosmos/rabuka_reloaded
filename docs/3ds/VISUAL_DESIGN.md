@@ -1,5 +1,10 @@
 # Rabuka 3DS — Visual Design Plan
 
+> **STATUS: original design plan, not the current port.** Several items marked
+> "NEXT"/"not yet" below have since shipped (graphical board, touch input,
+> per-card image atlas, stereo depth). For what the 3DS port actually does,
+> read `platforms/3ds/README.md`.
+
 ## Screen Specs
 
 | Screen | Resolution | Colors | Used for |

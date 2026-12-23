@@ -27,6 +27,8 @@ def read_steps(path):
     magic, version, state_dim, action_dim = struct.unpack_from("<IIII", buf, 0)
     if magic != MAGIC:
         raise SystemExit(f"{path}: bad magic {magic:#x}")
+    if version > 8:
+        raise SystemExit(f"{path}: v{version} is newer than this reader (max v8)")
     oracle_dim = struct.unpack_from("<I", buf, 16)[0] if version >= 6 else 0
     pos = 20 if version >= 6 else 16
     stride = 4 + 4 * state_dim + 4 + 15 * 0 + 14 + 2 + (1 if version >= 5 else 0)
@@ -51,8 +53,19 @@ def read_steps(path):
             pos += 2
             if version >= 5:
                 pos += 1
+            # Step tail in the collector's write order (ppo_collect.rs):
+            # v7 admissibility mask, then the v6 oracle block, then the v8
+            # search target (has_search_pi, search_value and n_actions
+            # probabilities when present).
+            if version >= 7:
+                pos += 8
             if version >= 6:
                 pos += 4 * oracle_dim
+            if version >= 8:
+                has_search_pi = buf[pos]
+                pos += 1
+                if has_search_pi:
+                    pos += 4 + 4 * n_act
             steps.append((seat, value, reward, bool(done)))
         games.append(steps)
         _ = stride

@@ -108,14 +108,22 @@ fn run_rollout(
 
     // Apply this action
     let p = action.parameters.clone();
-    let _ = TurnEngine::execute_main_phase_action(
+    if TurnEngine::execute_main_phase_action(
         &mut state,
         &action.action_type,
         p.as_ref().and_then(|p| p.card_id),
         p.as_ref().and_then(|p| p.card_indices.clone()),
         p.as_ref().and_then(action_area),
         p.as_ref().and_then(|p| p.use_baton_touch),
-    );
+    )
+    .is_err()
+    {
+        // A refused root action must not be scored on the untouched state:
+        // the value would be attributed to an action that never happened
+        // (main_dag skips unexecutable roots for the same reason). Worst
+        // value, not a win.
+        return (-1.0e4, false);
+    }
     game_setup::settle_single_player_state(&mut state);
 
     // Rollout
@@ -136,15 +144,24 @@ fn run_rollout(
         }
         let chosen = pick_rollout_action(&ra, &state);
         let p2 = chosen.parameters.clone();
-        let _ = TurnEngine::execute_main_phase_action(
+        if TurnEngine::execute_main_phase_action(
             &mut state,
             &chosen.action_type,
             p2.as_ref().and_then(|p| p.card_id),
             p2.as_ref().and_then(|p| p.card_indices.clone()),
-            p2.as_ref()
-                .and_then(|p| p.stage_area.as_deref().and_then(parse_area)),
+            // Same area resolution as the root action: `stage_area_index`
+            // first (the headless arena has display off, so `stage_area` is
+            // None while the index is set), then the display string.
+            p2.as_ref().and_then(action_area),
             p2.as_ref().and_then(|p| p.use_baton_touch),
-        );
+        )
+        .is_err()
+        {
+            // The rollout policy picked an action the engine refuses: the
+            // state cannot progress, so end this rollout rather than
+            // scoring an unchanged no-op as if it had been played.
+            break;
+        }
         game_setup::settle_single_player_state(&mut state);
     }
 

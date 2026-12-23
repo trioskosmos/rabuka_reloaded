@@ -1,0 +1,49 @@
+PL!HS-PR-018-PR cost=4 bh={"b_heart01": 1}
+PL!HS-PR-018-RM cost=4 bh={"b_heart01": 1}
+PL!HS-PR-021-PR cost=2 bh={"b_heart01": 1}
+PL!HS-PR-021-RM cost=2 bh={"b_heart01": 1}
+PL!HS-PR-029-PR cost=5 bh=null
+PL!HS-PR-040-PR cost=4 bh=null
+PL!HS-bp5-003-AR cost=2 bh={"b_heart01": 1}
+PL!HS-bp5-003-P cost=2 bh={"b_heart01": 1}
+PL!HS-bp5-003-R＋ cost=2 bh={"b_heart01": 1}
+PL!HS-bp5-003-SEC cost=2 bh={"b_heart01": 1}
+PL!HS-bp5-006-AR cost=11 bh={"b_heart01": 1}
+PL!HS-bp5-006-P cost=11 bh={"b_heart01": 1}
+PL!HS-bp5-006-R cost=11 bh={"b_heart01": 1}
+PL!HS-bp5-011-N cost=13 bh={"b_heart01": 1}
+PL!HS-bp5-014-N cost=4 bh={"b_heart01": 1}
+PL!HS-bp6-003-P cost=11 bh={"b_heart05": 1}
+PL!HS-bp6-003-R cost=11 bh={"b_heart05": 1}
+PL!HS-bp6-006-P cost=20 bh={"b_heart01": 1}
+PL!HS-bp6-006-P＋ cost=20 bh={"b_heart01": 1}
+PL!HS-bp6-006-R＋ cost=20 bh={"b_heart01": 1}
+PL!HS-bp6-006-SEC cost=20 bh={"b_heart01": 1}
+PL!HS-bp6-011-R cost=2 bh={"b_heart04": 1}
+PL!HS-bp6-014-R cost=2 bh=null
+PL!HS-bp6-019-N cost=5 bh=null
+PL!HS-bp6-022-N cost=9 bh=null
+PL!HS-bp8-003-P cost=10 bh=null
+PL!HS-bp8-003-R cost=10 bh=null
+PL!HS-bp8-006-P cost=4 bh={"b_heart06": 1}
+PL!HS-bp8-006-R cost=4 bh={"b_heart06": 1}
+PL!HS-bp8-011-N cost=4 bh={"b_heart01": 1}
+PL!HS-bp8-014-N cost=2 bh={"b_heart01": 1}
+PL!HS-cl1-003-CL cost=4 bh={"b_heart05": 1}
+PL!HS-cl1-006-CL cost=11 bh={"b_heart01": 1}
+PL!HS-pb1-003-P＋ cost=15 bh=null
+PL!HS-pb1-003-R cost=15 bh=null
+PL!HS-pb1-006-P＋ cost=11 bh={"b_heart01": 1}
+PL!HS-pb1-006-R cost=11 bh={"b_heart01": 1}
+PL!HS-pb1-011-P＋ cost=7 bh=null
+PL!HS-pb1-011-R cost=7 bh=null
+PL!HS-pb1-014-P＋ cost=9 bh=null
+PL!HS-pb1-014-R cost=9 bh=null
+PL!HS-pb1-019-N cost=2 bh={"b_heart01": 1}
+PL!HS-pb1-022-N cost=5 bh=null
+PL!HS-sd1-003-SD cost=7 bh=null
+PL!HS-sd1-006-SD cost=15 bh=null
+PL!HS-sd1-011-SD cost=4 bh={"b_heart01": 1}
+PL!HS-sd1-014-SD cost=9 bh=null
+== self ==
+{"name": "安養寺姫芽", "cost": 13, "unit": "みらくらぱーく!", "base_heart": {"heart01": 3, "heart04": 1, "heart05": 1}, "blade_heart": {"b_heart01": 1}}

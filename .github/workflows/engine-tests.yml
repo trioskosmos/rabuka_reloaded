@@ -81,6 +81,16 @@ jobs:
           RABUKA_PERF_AUDIT: "1"
         run: cargo test --tests --locked
 
+      # The `server` feature is a separate compile surface: web_server.rs,
+      # the actix routes and every `#[cfg(feature = "server")]` module are not
+      # compiled by the default gate. A server-only compile error or a broken
+      # debug gate used to be discovered only after Render deployed the image.
+      # Verified locally 2026-12-17 (6,113 passed / 0 failed), so this pins a
+      # green surface rather than a known break.
+      - name: Run engine test suite (server feature)
+        working-directory: engine
+        run: cargo test --features server --tests --locked
+
       # Permanent card-conservation merge gate. DecisionAudit checks the
       # physical card multiset on BOTH sides of every action, not just at the
       # end of a game; a break aborts the game and `main` returns Err, so this
@@ -116,7 +126,7 @@ jobs:
       # gets its own step here rather than being folded into the main gate
       # (AGENTS.md keeps the local gate at plain `cargo test --tests`).
       # Execution filtered to the one test that uses the feature (the
-      # compile is the rot guard; the other 6101 tests already ran in
+      # compile is the rot guard; the other 6113 tests already ran in
       # the main gate above, identically configured).
       - name: Run bytecode-vs-JSON deep-compare oracle
         working-directory: engine

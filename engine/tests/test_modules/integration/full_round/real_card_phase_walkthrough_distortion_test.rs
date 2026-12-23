@@ -611,10 +611,13 @@ fn ayumu_live_start_triggers() {
         "LiveStart optional cost should prompt for named character discard"
     );
 
-    // Pay the cost: discard the named copy (handling sequential prompts)
+    // Pay the cost: discard the named copy (handling sequential prompts).
+    // Take the first OFFERED action: the any-number cost re-prompts with the
+    // remaining matching cards and finally with a "skip to finish" action, so
+    // a blind [0] is not always legal (and used to be force-fed).
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
-        game.select_indices(&[0]);
+        game.select_generated(0);
     }
 
     // Verify gain_ability effect: Ayumu should have gained the score +3 constant ability

@@ -1,12 +1,16 @@
 """Decode the SRAM frames written by platforms/gba/src/shot.rs into PNGs.
 
-Two bitmaps per frame at full 240x160:
-  * BG coverage bitmap + BG palette bank 15 -> exact text/chrome colours
-  * OBJ coverage bitmap -> sprite extent (sprites are marked, not colour-coded)
+Two COVERAGE bitmaps per frame at full 240x160 - shot.rs stores ONE BIT per
+pixel (opaque or not), not a tile/palette index:
+  * BG coverage bitmap -> text/chrome extent
+  * OBJ coverage bitmap -> sprite extent
 
-Rendered as: BG pixels in their real palette colour, sprite-only pixels in
-green, and uncovered pixels in dark red, so "is the text clean" and "where are
-the sprites" are both answerable from one image.
+Rendered as: BG pixels in one colour, sprite-only pixels in green, and
+uncovered pixels in dark red, so "is the text clean" (in shape/coverage terms)
+and "where are the sprites" are both answerable from one image. Exact BG
+colours are NOT recoverable: the old decoder coloured every covered pixel from
+`bg_pal[i & 0xF]`, i.e. the x-position modulo 16, and called it the palette
+index. The palette is only used if a future shot.rs stores real indices.
 
 Usage: python gba_shots.py <rom.sav> <out_dir>
 """
@@ -67,7 +71,7 @@ def main():
                 px.append((0, 220, 0))          # sprite coverage
                 n_sprite += 1
             elif getbit(bbuf, i):
-                px.append(bg_pal[i & 0xF])      # exact BG colour
+                px.append((235, 235, 220))      # BG coverage: one colour
                 n_bg += 1
             else:
                 px.append((60, 0, 0))           # nothing drawn here

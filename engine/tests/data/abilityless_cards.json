@@ -292,8 +292,8 @@
     "rare": "PR",
     "_img": "img/cards/PR/PL!S-PR-024-PR.png"
   },
-  "PL!N-bp1-018-PRproteinbar": {
-    "card_no": "PL!N-bp1-018-PRproteinbar",
+  "PL!N-bp1-018-PR": {
+    "card_no": "PL!N-bp1-018-PR",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-sd1-018-PR.png",
     "name": "近江彼方",
     "product": "PRカード",
@@ -310,8 +310,8 @@
     "rare": "PR",
     "_img": "img/cards/PR/PL!N-sd1-018-PR.png"
   },
-  "PL!N-bp1-020-PRproteinbar": {
-    "card_no": "PL!N-bp1-020-PRproteinbar",
+  "PL!N-bp1-020-PR": {
+    "card_no": "PL!N-bp1-020-PR",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-sd1-020-PR.png",
     "name": "エマ・ヴェルデ",
     "product": "PRカード",
@@ -328,8 +328,8 @@
     "rare": "PR",
     "_img": "img/cards/PR/PL!N-sd1-020-PR.png"
   },
-  "PL!N-bp1-023-PRproteinbar": {
-    "card_no": "PL!N-bp1-023-PRproteinbar",
+  "PL!N-bp1-023-PR": {
+    "card_no": "PL!N-bp1-023-PR",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-sd1-023-PR.png",
     "name": "ミア・テイラー",
     "product": "PRカード",
@@ -346,8 +346,8 @@
     "rare": "PR",
     "_img": "img/cards/PR/PL!N-sd1-023-PR.png"
   },
-  "PL!N-sd1-012-PRproteinbar": {
-    "card_no": "PL!N-sd1-012-PRproteinbar",
+  "PL!N-sd1-012-PR": {
+    "card_no": "PL!N-sd1-012-PR",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-sd1-024-PR.png",
     "name": "鐘 嵐珠",
     "product": "PRカード",
@@ -364,8 +364,8 @@
     "rare": "PR",
     "_img": "img/cards/PR/PL!N-sd1-024-PR.png"
   },
-  "PL!N-sd1-016-PRproteinbar": {
-    "card_no": "PL!N-sd1-016-PRproteinbar",
+  "PL!N-sd1-016-PR": {
+    "card_no": "PL!N-sd1-016-PR",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-sd1-016-PR.png",
     "name": "朝香果林",
     "product": "PRカード",

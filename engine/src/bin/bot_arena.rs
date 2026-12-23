@@ -82,6 +82,9 @@ fn stage_cost(p: &rabuka_engine::player::Player, db: &CardDatabase) -> i32 {
 struct Options {
     p1: BotKind,
     p2: BotKind,
+    /// `--mix kind=weight,...`: replace the p2 seat per game by a weighted
+    /// league member (deterministic in the game index, so runs pair).
+    mix: Option<Vec<(BotKind, f64)>>,
     budget: u64,
     /// Wall-clock mode. `Some` means "run for this many seconds and stop",
     /// which is how a slow bot is measured without first knowing how slow it
@@ -112,6 +115,9 @@ struct Options {
     compare: Option<PathBuf>,
     /// Per-game outcome log, so two runs on the same seed can be paired.
     outcomes: Option<PathBuf>,
+    /// Record the per-decision score baseline and print the control-variate
+    /// adjusted paired effect (AIVAT-style variance reduction).
+    aivat: bool,
     /// Paired significance test of this run against a baseline outcome log.
     vs: Option<PathBuf>,
     /// Decklist for seat 2, so a matchup need not be a mirror.
@@ -150,6 +156,7 @@ impl Options {
         let mut snapshots = None;
         let mut compare = None;
         let mut outcomes = None;
+        let mut aivat = false;
         let mut vs = None;
         let mut deck2 = None;
         let mut trace = false;
@@ -159,6 +166,7 @@ impl Options {
         let mut env: Vec<(String, String)> = Vec::new();
         let mut batch = None;
         let mut replay = None;
+        let mut mix = None;
         let mut args = args.iter();
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -201,10 +209,11 @@ impl Options {
                 // changes outcomes. Use it to locate a cause, then leave it off
                 // and measure the fix on a clean run.
                 "--check-p" => check_p = true,
+                "--aivat" => aivat = true,
                 "--fuzz-decks" => fuzz_decks = true,
                 "--games" | "--seed" | "--time" | "--game-timeout" | "--jobs" | "--audit"
                 | "--snapshots" | "--compare" | "--outcomes" | "--vs" | "--deck2" | "--batch"
-                | "--replay" => {
+                | "--replay" | "--mix" => {
                     let value = args
                         .next()
                         .filter(|v| !v.starts_with("--"))
@@ -222,6 +231,35 @@ impl Options {
                         "--deck2" => deck2 = Some(value.clone()),
                         "--batch" => batch = Some(PathBuf::from(value)),
                         "--replay" => replay = Some(PathBuf::from(value)),
+                        "--mix" => {
+                            let mut members = Vec::new();
+                            for part in value.split(',') {
+                                let (name, weight) = part.split_once('=').ok_or_else(|| {
+                                    format!("--mix wants kind=weight, got {part:?}")
+                                })?;
+                                if !BotKind::ALL.contains(&name) {
+                                    return Err(format!(
+                                        "unknown bot in --mix: {name}; expected {}",
+                                        BotKind::ALL.join(", ")
+                                    )
+                                    .into());
+                                }
+                                let weight: f64 = weight.parse().map_err(|_| {
+                                    format!("bad weight in --mix: {part:?}")
+                                })?;
+                                if !(weight >= 0.0) || !weight.is_finite() {
+                                    return Err(
+                                        format!("--mix weights must be finite and >= 0: {part:?}")
+                                            .into(),
+                                    );
+                                }
+                                members.push((BotKind::parse(name), weight));
+                            }
+                            if members.iter().all(|(_, w)| *w == 0.0) {
+                                return Err("--mix needs at least one positive weight".into());
+                            }
+                            mix = Some(members);
+                        }
                         _ => audit = Some(PathBuf::from(value)),
                     }
                 }
@@ -332,6 +370,7 @@ impl Options {
             snapshots,
             compare,
             outcomes,
+            aivat,
             vs,
             deck2,
             trace,
@@ -341,6 +380,7 @@ impl Options {
             env,
             batch,
             replay,
+            mix,
         })
     }
 
@@ -391,7 +431,24 @@ fn replay_sequence(
     // card IDs via Arc::make_mut, and building on a temporary clone registers
     // them on a deep copy that is thrown away, leaving dangling IDs (the
     // deal's energy zone came up empty and the first play offer was wrong).
-    let new_copy_id_base = db.next_id;
+    //
+    // Rebuild the recorded id space EXACTLY: the recipe's `copy_id_base` is
+    // the id the game's first template copy was handed in the recording run,
+    // so seeding the database to it makes `build_templates` hand out the same
+    // ids to the same cards. The old code shifted ids by
+    // `new_base - old_base`, which is a no-op whenever the replay database is
+    // fresh (both bases equal the template count) even though the recorded
+    // game's ids were far above it - that is why every recipe diverged at the
+    // first action carrying a card id.
+    if let Some(base) = copy_id_base {
+        let db = Arc::make_mut(db);
+        // Never truncate below the templates: ids below the template count
+        // are the cards themselves, and a recipe base is always >= that.
+        db.truncate_copies(base);
+        if db.next_id < base {
+            db.next_id = base;
+        }
+    }
     let (t1, t2) = build_templates(db, &n1, &n2);
     let (engine_seed, _arena_seed) = game_seeds(base_seed, game);
     rabuka_engine::rng::seed(engine_seed);
@@ -416,22 +473,6 @@ fn replay_sequence(
         let action_value = recorded.get("action").cloned().unwrap_or(Value::Null);
         let mut action: game_setup::Action = serde_json::from_value(action_value.clone())
             .map_err(|e| format!("recorded action {k} does not deserialize: {e}"))?;
-        // Per-copy ids are assigned from a shared DB in `--batch`, so a recipe
-        // recorded there does not point at the same copies when rebuilt on a
-        // fresh DB. Shift every id at or above the recorded base by the same
-        // offset; template ids below the base are stable.
-        if let Some(old_base) = copy_id_base {
-            let delta = new_copy_id_base - old_base;
-            if delta != 0 {
-                if let Some(params) = action.parameters.as_mut() {
-                    if let Some(card_id) = params.card_id {
-                        if card_id >= old_base {
-                            params.card_id = Some(card_id + delta);
-                        }
-                    }
-                }
-            }
-        }
         // `stage_area_index` is `#[serde(skip)]` on ActionParameters, so
         // deserialization silently drops the lane the recorder re-injected
         // into the JSON (audit_action). Without it `stage_area_from_parameters`
@@ -534,6 +575,12 @@ fn replay_failure(path: &std::path::Path, db: &mut Arc<CardDatabase>) -> ArenaRe
         ReplayOutcome::Break { at, error } => {
             eprintln!("REPLAY reproduced: conservation broke after {at} actions");
             eprintln!("REPLAY {error}");
+            // Debugging an already-minimized recipe: re-minimizing replays the
+            // game once per action, which multiplies a debug trace by the
+            // sequence length. The failure is already reproduced at this point.
+            if std::env::var_os("RABUKA_REPLAY_NO_MIN").is_some() {
+                return Ok(());
+            }
             eprintln!("REPLAY minimizing (one removal per trial, order preserved)…");
             let (shrunk, outcome) =
                 shrink_sequence(db, base_seed, game, &deck1, &deck2, copy_id_base, &actions)?;
@@ -569,14 +616,17 @@ fn replay_failure(path: &std::path::Path, db: &mut Arc<CardDatabase>) -> ArenaRe
                  (the engine moved since the recipe was written; the file is stale)",
                 actions.len()
             );
-            Ok(())
+            // Non-zero: a stale recipe is a failed replay, and scripts must be
+            // able to tell it from a reproduced failure (exit 0, minimized
+            // recipe written above).
+            Err("replay did not reproduce the failure".into())
         }
         ReplayOutcome::Diverged { at } => {
             eprintln!(
                 "REPLAY diverged at action {at}: the recorded action is no longer legal, \
                  so earlier behaviour changed and the rest of the recipe is unreachable"
             );
-            Ok(())
+            Err(format!("replay diverged at action {at}").into())
         }
     }
 }
@@ -621,7 +671,7 @@ fn splitmix64(mut z: u64) -> u64 {
 // shipped "+10" while discarding deltas of the same size).
 
 /// One game's outcome, from P1's perspective. This is the unit of pairing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct GameOutcome {
     engine_seed: u32,
     z1: u8,
@@ -633,6 +683,14 @@ struct GameOutcome {
     /// pace metric (section 1): placements per live phase.
     live_p1: u16,
     live_p2: u16,
+    /// Sum of the P1 seat's chosen static action scores (0 unless `--aivat`).
+    /// The control-variate baseline is measurable on the information set, so
+    /// subtracting `c * dB` keeps the paired effect unbiased.
+    baseline_p1: f64,
+    /// The same for P2. The reported potential is the advantage
+    /// `baseline_p1 - baseline_p2`, which is symmetric and correlates with the
+    /// result far better than one seat alone.
+    baseline_p2: f64,
 }
 
 impl GameOutcome {
@@ -739,11 +797,12 @@ fn write_outcomes(path: &PathBuf, rows: &[GameOutcome]) -> ArenaResult<()> {
             std::fs::create_dir_all(parent)?;
         }
     }
-    let mut out =
-        String::from("game,engine_seed,success_p1,success_p2,result,turns,live_p1,live_p2\n");
+    let mut out = String::from(
+        "game,engine_seed,success_p1,success_p2,result,turns,live_p1,live_p2,baseline_p1,baseline_p2\n",
+    );
     for (i, r) in rows.iter().enumerate() {
         out.push_str(&format!(
-            "{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{}\n",
             i + 1,
             r.engine_seed,
             r.z1,
@@ -751,7 +810,9 @@ fn write_outcomes(path: &PathBuf, rows: &[GameOutcome]) -> ArenaResult<()> {
             r.result,
             r.turns,
             r.live_p1,
-            r.live_p2
+            r.live_p2,
+            r.baseline_p1,
+            r.baseline_p2
         ));
     }
     std::fs::write(path, out)?;
@@ -780,6 +841,8 @@ fn read_outcomes(path: &PathBuf) -> ArenaResult<Vec<GameOutcome>> {
             // baseline from an older run still pairs instead of erroring.
             live_p1: f.get(6).and_then(|v| v.parse().ok()).unwrap_or(0),
             live_p2: f.get(7).and_then(|v| v.parse().ok()).unwrap_or(0),
+            baseline_p1: f.get(8).and_then(|v| v.parse().ok()).unwrap_or(0.0),
+            baseline_p2: f.get(9).and_then(|v| v.parse().ok()).unwrap_or(0.0),
         });
     }
     Ok(rows)
@@ -882,6 +945,43 @@ fn report_paired(baseline: &[GameOutcome], candidate: &[GameOutcome], base_label
         println!("  decisive-rate swing: {:+.2} pp", swing);
     }
     println!("  exact McNemar two-sided p = {p:.5}");
+
+    // AIVAT-style control variate. The per-game baseline is the P1 seat's sum
+    // of chosen static scores, which is measurable on the information set and
+    // never on the hidden world, so `raw - c * dB` remains an unbiased estimate
+    // of the paired effect for any `c`; the fitted `c` only removes variance.
+    let mut cv_a: Vec<(f64, f64)> = Vec::new();
+    let mut cv_b: Vec<(f64, f64)> = Vec::new();
+    for c in candidate {
+        let Some(b) = by_seed.get(&c.engine_seed) else {
+            continue;
+        };
+        // Advantage potential, symmetric across seats.
+        cv_a.push((
+            f64::from(c.result),
+            c.baseline_p1 - c.baseline_p2,
+        ));
+        cv_b.push((
+            f64::from(b.result),
+            b.baseline_p1 - b.baseline_p2,
+        ));
+    }
+    let any_baseline = cv_a.iter().any(|p| p.1 != 0.0) || cv_b.iter().any(|p| p.1 != 0.0);
+    if any_baseline {
+        if let Some(e) = rabuka_engine::bot::reach::control_variate_effect(&cv_a, &cv_b) {
+            let ratio = if e.raw_variance > 0.0 {
+                e.adjusted_variance / e.raw_variance
+            } else {
+                1.0
+            };
+            println!(
+                "  AIVAT-style CV: raw {:+.4} -> adjusted {:+.4}  (c={:.3}, rho={:.3}, variance {:.2}x)",
+                e.raw_effect, e.adjusted_effect, e.coefficient, e.correlation, ratio
+            );
+        }
+    } else if !brief {
+        println!("  AIVAT-style CV: no baselines recorded (run both arms with --aivat)");
+    }
 
     // The pace metric, paired. Win rate is a race outcome and hides why; the
     // guides' own instrument is placements per live phase (section 1), and it
@@ -2247,6 +2347,12 @@ struct FuzzPair {
     t2: rabuka_engine::deck_builder::Deck,
     nums1: Vec<String>,
     nums2: Vec<String>,
+    /// `db.next_id` right before this pair's templates were built. The pair
+    /// owns the 144 ids starting here (both seats, energy included), so a
+    /// recipe recorded from this game can rebuild the exact same id space by
+    /// seeding the replay database to this base. The chunk-wide base is not
+    /// enough: game k of a chunk starts 144*k ids later.
+    copy_base: i16,
 }
 
 /// The fuzz sampling pool: (base number, printed variants) per card type.
@@ -2398,10 +2504,14 @@ struct Matchup<'a> {
     t2: &'a rabuka_engine::deck_builder::Deck,
     p1_kind: BotKind,
     p2_kind: BotKind,
+    /// `--mix`: weighted league members that replace the p2 seat per game.
+    mix: Option<&'a [(BotKind, f64)]>,
     neural: Option<&'a PolicyNet>,
     base_seed: u32,
     game_timeout: u64,
     audit_on: bool,
+    /// Record the P1 seat's per-decision score baseline for the control variate.
+    aivat: bool,
     trace: bool,
     logs: bool,
     snapshots: Option<&'a std::path::Path>,
@@ -2419,6 +2529,10 @@ struct Matchup<'a> {
     /// `--fuzz-decks` per-game deck pairs; game N plays pair N-1
     /// (modulo length). `None` = the shared t1/t2 templates above.
     fuzz: Option<&'a [FuzzPair]>,
+    /// Global index of game 1 of this matchup's chunk. Pair selection uses
+    /// `game - fuzz_start - 1`; the game number itself stays global so seeds
+    /// and failure recipes never depend on chunk boundaries.
+    fuzz_start: u32,
 }
 
 /// One finished game as pure data - the unit lanes hand back and the merge
@@ -2492,6 +2606,77 @@ struct RunStats {
     secs: f64,
 }
 
+impl RunStats {
+    fn empty() -> Self {
+        Self {
+            games: 0,
+            wins: [0, 0],
+            draws: 0,
+            real_draws: 0,
+            stall_draws: 0,
+            stuck_ends: 0,
+            timeout_ends: 0,
+            final_hist: std::collections::BTreeMap::new(),
+            total_actions: 0,
+            total_turns: 0,
+            live_decisions: 0,
+            live_folds: 0,
+            live_phases_p1: 0,
+            live_phases_p2: 0,
+            curve_p1: StageCostCurve::new(),
+            curve_p2: StageCostCurve::new(),
+            end_cost_p1: 0,
+            end_cost_p2: 0,
+            main_phase_count: 0,
+            empty_main_count: 0,
+            outcome_rows: Vec::new(),
+            trace_rows: Vec::new(),
+            secs: 0.0,
+        }
+    }
+}
+
+impl std::ops::AddAssign for RunStats {
+    /// Fold one fuzz chunk's totals into the run so the final report sees all
+    /// games. Every counter is a pure sum, exactly like the per-lane fold.
+    fn add_assign(&mut self, other: RunStats) {
+        self.games += other.games;
+        for i in 0..2 {
+            self.wins[i] += other.wins[i];
+        }
+        self.draws += other.draws;
+        self.real_draws += other.real_draws;
+        self.stall_draws += other.stall_draws;
+        self.stuck_ends += other.stuck_ends;
+        self.timeout_ends += other.timeout_ends;
+        for (key, count) in other.final_hist {
+            *self.final_hist.entry(key).or_insert(0) += count;
+        }
+        self.total_actions += other.total_actions;
+        self.total_turns += other.total_turns;
+        self.live_decisions += other.live_decisions;
+        self.live_folds += other.live_folds;
+        self.live_phases_p1 += other.live_phases_p1;
+        self.live_phases_p2 += other.live_phases_p2;
+        for (dst, src) in [
+            (&mut self.curve_p1, &other.curve_p1),
+            (&mut self.curve_p2, &other.curve_p2),
+        ] {
+            for turn in 0..CURVE_TURNS {
+                dst.total[turn] += src.total[turn];
+                dst.samples[turn] += src.samples[turn];
+            }
+        }
+        self.end_cost_p1 += other.end_cost_p1;
+        self.end_cost_p2 += other.end_cost_p2;
+        self.main_phase_count += other.main_phase_count;
+        self.empty_main_count += other.empty_main_count;
+        self.outcome_rows.extend(other.outcome_rows);
+        self.trace_rows.extend(other.trace_rows);
+        self.secs += other.secs;
+    }
+}
+
 /// Play game `game` (1-based) under the matchup's base seed and return its
 /// record.
 ///
@@ -2504,6 +2689,16 @@ struct RunStats {
 /// on any lane in any order.
 fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
     let db = m.db;
+    // League mix: `--mix` replaces the p2 seat by a weighted member chosen
+    // deterministically from the game index, so two runs on one seed still
+    // pair game-for-game (same index -> same member).
+    let p2_kind = m
+        .mix
+        .and_then(|mix| {
+            rabuka_engine::bot::registry::weighted_kind_pick(mix, game, m.base_seed, false)
+        })
+        .unwrap_or(m.p2_kind);
+    let p1_kind = m.p1_kind;
     let (engine_seed, arena_seed) = game_seeds(m.base_seed, game);
     rabuka_engine::rng::seed(engine_seed);
     let mut rng = Lcg(arena_seed);
@@ -2519,17 +2714,18 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
             "engine_seed": engine_seed, "arena_seed": arena_seed.to_string(),
         }));
     }
-    let (t1, t2, nums1, nums2): (
+    let (t1, t2, nums1, nums2, copy_id_base): (
         &rabuka_engine::deck_builder::Deck,
         &rabuka_engine::deck_builder::Deck,
         &[String],
         &[String],
+        i16,
     ) = match m.fuzz {
         Some(pairs) => {
-            let p = &pairs[((game - 1) as usize) % pairs.len()];
-            (&p.t1, &p.t2, &p.nums1, &p.nums2)
+            let p = &pairs[((game - 1 - m.fuzz_start) as usize) % pairs.len()];
+            (&p.t1, &p.t2, &p.nums1, &p.nums2, p.copy_base)
         }
-        None => (m.t1, m.t2, m.deck_nums1, m.deck_nums2),
+        None => (m.t1, m.t2, m.deck_nums1, m.deck_nums2, m.copy_id_base),
     };
     let mut gs = deal_from_templates(db, t1, t2);
     decisions.conservation = Some(gs.physical_card_multiset());
@@ -2538,7 +2734,7 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
         "game": game,
         "deck1": nums1,
         "deck2": nums2,
-        "copy_id_base": m.copy_id_base,
+        "copy_id_base": copy_id_base,
     }));
     let mut captured_turns = std::collections::HashSet::new();
     let mut end_reason = "iteration_cap";
@@ -2562,6 +2758,39 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
     let mut empty_main_count = 0u64;
     let mut curve: Vec<(usize, i32, i32)> = Vec::new();
     let mut trace: Vec<String> = Vec::new();
+    // AIVAT-style baselines: sums of each seat's chosen static scores
+    // (--aivat only). The reported potential is their difference.
+    let mut baseline_p1 = 0.0f64;
+    let mut baseline_p2 = 0.0f64;
+    // Reach filter (V16_REACH_EMIT). Sequential importance weights over K
+    // determinized streams; see docs/POKER_BOT_RESEARCH.md (P2). The RNG is
+    // checkpointed around every block so the game trajectory is unchanged.
+    let reach_path = std::env::var("V16_REACH_EMIT").ok();
+    let reach_particles: usize = std::env::var("V16_REACH_PARTICLES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8)
+        .clamp(2, 32);
+    let reach_seat: u8 = std::env::var("V16_REACH_SEAT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    let reach_temp: f64 = std::env::var("V16_REACH_TEMP")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1.0);
+    let reach_at: u64 = std::env::var("V16_REACH_AT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3);
+    let mut reach_tracker: Option<rabuka_engine::bot::reach::ReachTracker> = None;
+    let mut reach_decision = 0u64;
+    let mut reach_emitted = false;
+    // Offline world-set capture: record DAG decisions of the first game so an
+    // RBWS set can be produced from THIS process's game afterwards. Nothing is
+    // sampled or scored inline, so the trajectory cannot be perturbed.
+    let reach_log_path = std::env::var("V16_REACH_LOG").ok();
+    let mut reach_records: Vec<rabuka_engine::bot::reach::DecisionRecord> = Vec::new();
     let snap_row = |tag: &str, gs: &GameState| -> String {
         let lives_in_hand = |p: &rabuka_engine::player::Player| {
             p.hand
@@ -2612,9 +2841,20 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
     // can spend minutes on a single decision while every counter looks
     // healthy. This deadline is what makes "the run cannot wedge"
     // true rather than approximately true.
+    //
+    // `ARENA_MAX_ACTIONS` raises the action cap for offline experiments with
+    // very expensive policies: whole-turn PIMC as v8's Main produced 18/20
+    // draws at the 600 default (games run out of actions, not turns), so a
+    // strength measurement needs a bigger cap. Default 600 - shipped runs
+    // are unchanged.
+    let max_actions: usize = std::env::var("ARENA_MAX_ACTIONS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|&n: &usize| n > 0)
+        .unwrap_or(600);
     let game_deadline = std::time::Duration::from_secs(m.game_timeout);
     let game_start = std::time::Instant::now();
-    for _ in 0..600 {
+    for _ in 0..max_actions {
         if game_start.elapsed() >= game_deadline {
             end_reason = "game_timeout";
             break;
@@ -2717,7 +2957,7 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
                     "fold": corpus_fold(engine_seed),
                     "split_rule": "game_seed modulo 5 == 0: holdout; otherwise train",
                     "sampling": "first eligible Main decision per player turn; at most 20 per game",
-                    "deck": m.deck_name, "bots": [m.p1_kind.name(), m.p2_kind.name()],
+                    "deck": m.deck_name, "bots": [p1_kind.name(), p2_kind.name()],
         "policy_environment": std::env::vars().filter(|(key, _)| {
             key.starts_with("V6_") || key.starts_with("V7_") || key.starts_with("V8_")
         }).collect::<std::collections::BTreeMap<_, _>>(),
@@ -2739,7 +2979,7 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
             let action = choose_policy_action(
                 &gs,
                 &actions,
-                [m.p1_kind, m.p2_kind],
+                [p1_kind, p2_kind],
                 m.neural,
                 &mut rng,
             );
@@ -2808,7 +3048,7 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
                     }
                 }
                 _ => {
-                    let winner_kind = [m.p1_kind, m.p2_kind][rps_winner_idx];
+                    let winner_kind = [p1_kind, p2_kind][rps_winner_idx];
                     if winner_kind == BotKind::Random {
                         actions[rng.range(actions.len())].clone()
                     } else {
@@ -2828,7 +3068,7 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
             let a = choose_policy_action(
                 &gs,
                 &actions,
-                [m.p1_kind, m.p2_kind],
+                [p1_kind, p2_kind],
                 m.neural,
                 &mut rng,
             );
@@ -2845,7 +3085,7 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
             let a = choose_policy_action(
                 &gs,
                 &actions,
-                [m.p1_kind, m.p2_kind],
+                [p1_kind, p2_kind],
                 m.neural,
                 &mut rng,
             );
@@ -2909,14 +3149,179 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
                 ));
             }
         }
+        // Reach filter, part 1: emit the weighted world set BEFORE this
+        // decision is taken, so the weights only use past actions.
+        let mut reach_ctx: Option<(
+            rabuka_engine::bot::observation::PublicObservation,
+            Vec<String>,
+        )> = None;
+        if let Some(path) = reach_path.as_deref() {
+            // Only decisions the Main DAG actually prices: a choice prompt is
+            // routed elsewhere, so a world emitted there could never match.
+            // BOTH seats update the filter: the reach likelihood that carries
+            // information is the OPPONENT's action likelihood (their hand is
+            // what the worlds disagree on). Worlds stay anchored on the target
+            // seat's known hand, and only the target seat's decisions emit.
+            if reach_log_path.is_none()
+                && gs.current_phase == Phase::Main
+                && !rabuka_engine::bot::solver::choice_eval::is_choice_prompt(&gs, &actions)
+            {
+                let saved = rabuka_engine::rng::checkpoint();
+                let obs = rabuka_engine::bot::observation::PublicObservation::from_state(
+                    &gs, reach_seat,
+                );
+                let own = rabuka_engine::bot::reach::information_set_card_numbers(&obs, db);
+                let tracker = reach_tracker.get_or_insert_with(|| {
+                    rabuka_engine::bot::reach::ReachTracker::new(
+                        reach_particles,
+                        u64::from(engine_seed),
+                    )
+                });
+                if !reach_emitted && me == reach_seat && reach_decision >= reach_at {
+                    let weights = tracker.weights();
+                    let sampler =
+                        rabuka_engine::bot::DeterminizationSampler::new_fair(db.clone(), &own);
+                    let worlds: Vec<rabuka_engine::bot::reach::WeightedWorld> = tracker
+                        .stream_seeds()
+                        .iter()
+                        .zip(&weights)
+                        .map(|(&stream, &weight)| {
+                            rabuka_engine::rng::seed((stream as u32) | 1);
+                            let mut world = sampler.sample(&obs);
+                            // The sampler's hand fill drops duplicate ids (its
+                            // add_card probe rejects a second copy); the seat
+                            // knows its own hand exactly, so restore it.
+                            let player = if me == 0 {
+                                &mut world.player1
+                            } else {
+                                &mut world.player2
+                            };
+                            player.hand.cards = obs.me.hand.iter().copied().collect();
+                            rabuka_engine::bot::reach::WeightedWorld {
+                                state: world,
+                                weight,
+                            }
+                        })
+                        .collect();
+                    let _ = rabuka_engine::bot::reach::write_world_set(
+                        std::path::Path::new(path),
+                        &worlds,
+                    );
+                    reach_emitted = true;
+                    eprintln!(
+                        "V16_REACH_EMIT wrote {} worlds at decision {} (ESS {:.2})",
+                        worlds.len(),
+                        reach_decision,
+                        tracker.ess()
+                    );
+                }
+                rabuka_engine::rng::restore(saved);
+                reach_ctx = Some((obs, own));
+            }
+        }
         // Main phase (and everything else policy-driven): registry dispatch.
         let action = choose_policy_action(
             &gs,
             &actions,
-            [m.p1_kind, m.p2_kind],
+            [p1_kind, p2_kind],
             m.neural,
             &mut rng,
         );
+        // Reach filter, part 2: fold this decision's likelihood into the tracker.
+        if let Some((obs, own)) = reach_ctx {
+            let saved = rabuka_engine::rng::checkpoint();
+            let chosen = actions
+                .iter()
+                .position(|a| serde_json::to_value(a).ok() == serde_json::to_value(&action).ok())
+                .unwrap_or(0);
+            let tracker = reach_tracker.as_mut().expect("tracker exists with ctx");
+            let sampler = rabuka_engine::bot::DeterminizationSampler::new_fair(db.clone(), &own);
+            let mut ll = vec![0.0f64; reach_particles];
+            for slot in 0..reach_particles {
+                let stream = tracker.stream_seeds()[slot];
+                rabuka_engine::rng::seed(
+                    (stream ^ reach_decision.wrapping_mul(0x9E37_79B9_7F4A_7C15)) as u32 | 1,
+                );
+                let mut world = sampler.sample(&obs);
+                // Worlds are anchored on the TARGET seat's known hand, whoever
+                // is acting; the actor's hand stays as sampled so the
+                // likelihood can actually separate worlds.
+                let player = if reach_seat == 0 {
+                    &mut world.player1
+                } else {
+                    &mut world.player2
+                };
+                player.hand.cards = obs.me.hand.iter().copied().collect();
+                if let Some(scores) = rabuka_engine::bot::reach::world_action_scores(
+                    &world,
+                    &actions,
+                    me,
+                    rabuka_engine::bot::reach::PolicyModel::V8Static,
+                    db,
+                ) {
+                    let p = rabuka_engine::bot::reach::softmax_likelihood(
+                        &scores, chosen, reach_temp,
+                    );
+                    ll[slot] = p.max(1e-12).ln();
+                }
+            }
+            let ess = tracker.update(&ll);
+            if reach_path.is_some() {
+                eprintln!(
+                    "V16_REACH_UPDATE decision {} actor {} pre-resample ESS {:.2}/{} resamples {}",
+                    reach_decision,
+                    me,
+                    ess,
+                    reach_particles,
+                    tracker.resamples()
+                );
+            }
+            reach_decision += 1;
+            rabuka_engine::rng::restore(saved);
+        }
+        if reach_log_path.is_some()
+            && game == 1
+            && me == reach_seat
+            && gs.current_phase == Phase::Main
+            && !rabuka_engine::bot::solver::choice_eval::is_choice_prompt(&gs, &actions)
+        {
+            let chosen = actions
+                .iter()
+                .position(|a| serde_json::to_value(a).ok() == serde_json::to_value(&action).ok())
+                .unwrap_or(0);
+            reach_records.push(rabuka_engine::bot::reach::DecisionRecord {
+                seat: me,
+                observation: rabuka_engine::bot::observation::PublicObservation::from_state(
+                    &gs, me,
+                ),
+                actions: actions.clone(),
+                scores: Vec::new(),
+                chosen,
+            });
+        }
+        // --aivat: record the chosen action's static score for the P1 seat.
+        // `policy_call` restores the engine RNG around scoring, so the game
+        // trajectory is identical to a run without the flag.
+        if m.aivat && gs.current_phase == Phase::Main {
+            let scores = policy_call(|| {
+                rabuka_engine::bot::strategy_v8::score_actions_v8(&gs, &actions, me)
+            });
+            let chosen_value = serde_json::to_value(&action).ok();
+            if let Some(idx) = actions
+                .iter()
+                .position(|a| serde_json::to_value(a).ok() == chosen_value)
+            {
+                if let Some((score, _)) = scores.get(idx) {
+                    if score.is_finite() {
+                        if me == 0 {
+                            baseline_p1 += score;
+                        } else {
+                            baseline_p2 += score;
+                        }
+                    }
+                }
+            }
+        }
         if gs.current_phase == Phase::Main {
             if !cur_is_main {
                 cur_is_main = true;
@@ -2980,6 +3385,16 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
         }));
     }
 
+    if let Some(path) = &reach_log_path {
+        if game == 1 {
+            let _ = rabuka_engine::bot::reach::write_decision_log(
+                std::path::Path::new(path),
+                &reach_records,
+            );
+            eprintln!("V16_REACH_LOG wrote {} decisions to {path}", reach_records.len());
+        }
+    }
+
     let outcome = GameOutcome {
         engine_seed,
         z1: z1.min(255) as u8,
@@ -2988,6 +3403,8 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
         turns: gs.turn_number,
         live_p1: game_live_p1.min(u16::MAX as u64) as u16,
         live_p2: game_live_p2.min(u16::MAX as u64) as u16,
+        baseline_p1,
+        baseline_p2,
     };
 
     let log = if m.logs {
@@ -3059,6 +3476,7 @@ fn run_and_merge(
     options: &Options,
     m: &Matchup,
     audit: &mut Option<std::fs::File>,
+    game_start: u32,
 ) -> ArenaResult<RunStats> {
     let t0 = std::time::Instant::now();
     // Wall-clock deadline. It MUST be checked inside the lane loop: before this
@@ -3072,11 +3490,14 @@ fn run_and_merge(
         let budget = options.time.unwrap_or(options.budget);
         t0 + std::time::Duration::from_secs(budget)
     });
-    let scheduled: Vec<u32> = match options.games {
-        Some(count) => (1..=count).collect(),
+    // A fuzz chunk carries only its own pairs; the global game number still
+    // drives seeds, so the chunk's schedule starts at `game_start + 1`.
+    let count = m.fuzz.map(|p| p.len() as u32).or(options.games);
+    let scheduled: Vec<u32> = match count {
+        Some(n) => (game_start + 1..=game_start + n).collect(),
         // Wall-clock mode: the cap is only an upper bound, the deadline is what
         // ends the run, so a fast bot buys more games and a slow one fewer.
-        None => (1..=20_000).collect(),
+        None => (game_start + 1..=game_start + 20_000).collect(),
     };
 
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -3356,11 +3777,18 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
     let def_seed = def_num("seed", options.seed as u64) as u32;
     let def_jobs = def_num("jobs", options.jobs as u64) as usize;
 
-    let mut db = fresh_database();
+    // One pristine database; each job gets its own CoW clone. Sharing a single
+    // mutable database across jobs accumulated every job's card copies in one
+    // i16 id space and OVERFLOWED it after ~200 jobs (measured: a 500-job smoke
+    // panicked at `create_copy` with duplicated ids - `[DECK_DUP]` - and then
+    // an add overflow). Cloning resets `next_id` per job at the cost of one
+    // deep clone on the job's first `create_copy`.
+    let pristine = fresh_database();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
 
     for job in jobs {
+        let mut db = pristine.clone();
         let id = job.get("id").and_then(Value::as_str).unwrap_or("");
         let d1v = job
             .get("deck1")
@@ -3382,6 +3810,7 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
         let job_options = Options {
             p1,
             p2,
+            mix: None,
             budget: options.budget,
             time: None,
             game_timeout: options.game_timeout,
@@ -3393,6 +3822,7 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
             snapshots: None,
             compare: None,
             outcomes: None,
+            aivat: false,
             vs: None,
             deck2: None,
             trace: false,
@@ -3409,10 +3839,12 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
             t2: &t2,
             p1_kind: p1,
             p2_kind: p2,
+            mix: job_options.mix.as_deref(),
             neural: None,
             base_seed: s,
             game_timeout: options.game_timeout,
             audit_on: false,
+            aivat: false,
             trace: false,
             logs: false,
             snapshots: None,
@@ -3421,9 +3853,10 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
             deck_nums2: &n2,
             copy_id_base,
             fuzz: None,
+            fuzz_start: 0,
         };
         let mut audit = None;
-        let stats = run_and_merge(&job_options, &m, &mut audit)?;
+        let stats = run_and_merge(&job_options, &m, &mut audit, 0)?;
         let outcomes: Vec<Value> = stats
             .outcome_rows
             .iter()
@@ -3579,11 +4012,12 @@ fn main() -> ArenaResult<()> {
 
     let mut db = fresh_database();
     let copy_id_base = db.next_id;
-    // `--fuzz-decks`: one seeded legal deck pair per game, sampled from
-    // the full pool BEFORE any copy ids are handed out (the pool must
-    // not see template copies). The shared t1/t2 below then only mirror
-    // pair 0 for reporting; play_game deals from the per-game pair.
-    let fuzz_pairs: Vec<FuzzPair> = if options.fuzz_decks {
+    // `--fuzz-decks`: one seeded legal decklist pair per game, sampled from
+    // the full pool BEFORE any copy ids are handed out (the pool must not see
+    // template copies). Templates are built a bounded chunk at a time below:
+    // building all 400 up front handed out ~57k per-copy ids and overflowed
+    // the i16 id space long before the first game.
+    let fuzz_decklists: Vec<(Vec<String>, Vec<String>)> = if options.fuzz_decks {
         let games = options.games.expect("--fuzz-decks requires --games N");
         let (member_pool, live_pool) = fuzz_pool(&db);
         eprintln!(
@@ -3594,27 +4028,17 @@ fn main() -> ArenaResult<()> {
         );
         (1..=games)
             .map(|g| {
-                let n1 = fuzz_seat_decklist(&member_pool, &live_pool, options.seed, g, 0);
-                let n2 = fuzz_seat_decklist(&member_pool, &live_pool, options.seed, g, 1);
-                let (t1, t2) = build_templates(&mut db, &n1, &n2);
-                FuzzPair {
-                    t1,
-                    t2,
-                    nums1: n1,
-                    nums2: n2,
-                }
+                (
+                    fuzz_seat_decklist(&member_pool, &live_pool, options.seed, g, 0),
+                    fuzz_seat_decklist(&member_pool, &live_pool, options.seed, g, 1),
+                )
             })
             .collect()
     } else {
         Vec::new()
     };
-    let (nums, nums2, t1, t2) = if options.fuzz_decks {
-        (
-            fuzz_pairs[0].nums1.clone(),
-            fuzz_pairs[0].nums2.clone(),
-            fuzz_pairs[0].t1.clone(),
-            fuzz_pairs[0].t2.clone(),
-        )
+    let (nums, nums2) = if options.fuzz_decks {
+        fuzz_decklists[0].clone()
     } else {
         let (nums, nums2) = seat_decklists(
             deck_name,
@@ -3658,8 +4082,14 @@ fn main() -> ArenaResult<()> {
                 nums2.iter().collect::<std::collections::HashSet<_>>().len()
             );
         }
-        let (t1, t2) = build_templates(&mut db, &nums, &nums2);
-        (nums, nums2, t1, t2)
+        (nums, nums2)
+    };
+    // Fuzz chunks own their templates; the non-fuzz path shares one pair for
+    // every game, so it is built here exactly as before.
+    let shared_templates = if options.fuzz_decks {
+        None
+    } else {
+        Some(build_templates(&mut db, &nums, &nums2))
     };
     if let Some(ref mut network) = neural {
         if network.card_attrs.iter().all(|&x| x == 0.0) {
@@ -3677,29 +4107,89 @@ fn main() -> ArenaResult<()> {
             options.time.unwrap_or(options.budget)
         );
     }
-    let matchup = Matchup {
-        db: &db,
-        t1: &t1,
-        t2: &t2,
-        p1_kind,
-        p2_kind,
-        neural: neural.as_ref(),
-        base_seed: options.seed,
-        game_timeout: options.game_timeout,
-        audit_on: options.audit.is_some(),
-        trace,
-        logs,
-        snapshots: options.snapshots.as_deref(),
-        deck_name,
-        deck_nums1: &nums,
-        deck_nums2: &nums2,
-        copy_id_base,
-        fuzz: if options.fuzz_decks {
-            Some(&fuzz_pairs)
-        } else {
-            None
-        },
-    };
+    let mut totals = RunStats::empty();
+    if options.fuzz_decks {
+        // Each game needs 72 per-copy ids per seat (48 members + 12 lives +
+        // 12 energy). Cap the chunk well below i16::MAX so a long run never
+        // exhausts the id space; ids are recycled after each chunk.
+        const COPIES_PER_GAME: i16 = 144;
+        const CHUNK_CAP: u32 = 128;
+        let games = options.games.expect("--fuzz-decks requires --games N");
+        let mut start = 0u32;
+        while start < games {
+            let base = db.next_id;
+            let room = (i16::MAX - base) / COPIES_PER_GAME;
+            let count = (games - start).min(CHUNK_CAP.min(room.max(1) as u32));
+            let pairs: Vec<FuzzPair> = fuzz_decklists[start as usize..(start + count) as usize]
+                .iter()
+                .map(|(n1, n2)| {
+                    let copy_base = db.next_id;
+                    let (t1, t2) = build_templates(&mut db, n1, n2);
+                    FuzzPair {
+                        t1,
+                        t2,
+                        nums1: n1.clone(),
+                        nums2: n2.clone(),
+                        copy_base,
+                    }
+                })
+                .collect();
+            let matchup = Matchup {
+                db: &db,
+                t1: &pairs[0].t1,
+                t2: &pairs[0].t2,
+                p1_kind,
+                p2_kind,
+                mix: options.mix.as_deref(),
+                neural: neural.as_ref(),
+                base_seed: options.seed,
+                game_timeout: options.game_timeout,
+                audit_on: options.audit.is_some(),
+                aivat: options.aivat,
+                trace,
+                logs,
+                snapshots: options.snapshots.as_deref(),
+                deck_name,
+                deck_nums1: &pairs[0].nums1,
+                deck_nums2: &pairs[0].nums2,
+                copy_id_base: base,
+                fuzz: Some(&pairs),
+                fuzz_start: start,
+            };
+            totals += run_and_merge(&options, &matchup, &mut audit, start)?;
+            // All game states from this chunk are folded into `totals`; their
+            // copy ids are now free for the next chunk's templates.
+            Arc::make_mut(&mut db).truncate_copies(base);
+            start += count;
+        }
+    } else {
+        let (t1, t2) = shared_templates
+            .as_ref()
+            .expect("non-fuzz path builds shared templates");
+        let matchup = Matchup {
+            db: &db,
+            t1,
+            t2,
+            p1_kind,
+            p2_kind,
+            mix: options.mix.as_deref(),
+            neural: neural.as_ref(),
+            base_seed: options.seed,
+            game_timeout: options.game_timeout,
+            audit_on: options.audit.is_some(),
+            aivat: options.aivat,
+            trace,
+            logs,
+            snapshots: options.snapshots.as_deref(),
+            deck_name,
+            deck_nums1: &nums,
+            deck_nums2: &nums2,
+            copy_id_base,
+            fuzz: None,
+            fuzz_start: 0,
+        };
+        totals = run_and_merge(&options, &matchup, &mut audit, 0)?;
+    }
     let RunStats {
         games,
         wins,
@@ -3724,7 +4214,7 @@ fn main() -> ArenaResult<()> {
         outcome_rows,
         trace_rows,
         secs,
-    } = run_and_merge(&options, &matchup, &mut audit)?;
+    } = totals;
 
     if std::env::var_os("ARENA_BRIEF").is_some() {
         // `nocontest` is on this line, not buried in the draw-types block,

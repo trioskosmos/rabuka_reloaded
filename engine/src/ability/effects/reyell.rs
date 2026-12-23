@@ -180,7 +180,7 @@ impl AbilityResolver {
             for _ in 0..cards_to_reveal {
                 if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
                     refreshed_cards.extend_from_slice(&player.waitroom.cards);
-                    player.refresh();
+                    player.refresh(&card_db);
                 }
                 let card_id = if from_bottom {
                     player.main_deck.draw_bottom()
@@ -199,7 +199,7 @@ impl AbilityResolver {
                 && !player.waitroom.cards.is_empty()
             {
                 refreshed_cards.extend_from_slice(&player.waitroom.cards);
-                player.refresh();
+                player.refresh(&card_db);
             }
         }
         // QA Q339: record waitroom -> main_deck refresh movement events.
@@ -289,7 +289,7 @@ impl AbilityResolver {
                 for _ in 0..draw_total {
                     if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
                         draw_refreshed.extend_from_slice(&player.waitroom.cards);
-                        player.refresh();
+                        player.refresh(&card_db);
                     }
                     if let Some(new_card) = player.main_deck.draw() {
                         player.hand.add_card(new_card);

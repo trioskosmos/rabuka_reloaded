@@ -890,6 +890,26 @@
         "bucket": "turn_le2"
       },
       "theory": "On-play: rest this member + discard 1 to look at N, take a cost>=9 Hasunosora member; printed N=5. The look payoff lands behind a follow-up prompt, so 1-step Main-choice pricing may also be blind here. Take-rate should rise with N and be highest at turns<=2 (deck richest in targets, fodder cheapest). Flat/low at N=9 = payoff blindness in Main; early-turn-only refusal = tempo/energy gate artefact."
+    },
+    {
+      "id": "awakening_promise_heart_per_energy",
+      "card_no": "PL!N-bp3-025-L",
+      "ability": 0,
+      "path": ["effect", "actions", 1, "count"],
+      "doses": [0, 1, 3, 6],
+      "decks": ["_ap_probe_deck"],
+      "games": 12,
+      "seed": 213,
+      "conditions": {"base": {}},
+      "metric": {
+        "phases": ["FirstAttackerPerformance", "SecondAttackerPerformance"],
+        "kinds": ["SelectCard"],
+        "zone": "under_member",
+        "bucket": "none",
+        "empty_select_is_skip": true,
+        "note": "Take/skip per under-member answer. 'take' = one card recycled; the count-0 chain finishes with an empty ChoiceSelect (Done), classified as skip only when empty_select_is_skip is set. Doses mutate hearts-per-card (printed 3). The deck is the _ap_probe_deck fixture: AP x4 plus 4x each of the strongest under-energy enablers; 13010L produced ZERO under-member prompts over 12 games (AP set but never with energy under a member), so it cannot measure this lever."
+      },
+      "theory": "GOAL: does the bot's willingness to recycle under-member energy track the printed heart payoff? Doses 0/1/3/6 = 0/1/3/6 hearts per card. MEASURED on _ap_probe_deck (2026-12-18): under prompts/take/skip = 3/2/1 at dose 0, 3/3/0 at 1, 8/8/0 at 3, 13/13/0 at 6; activations 2/3/7/11. Monotone: the only refusal is at zero payoff, and more payoff also reaches the ability more often. Recycling also returns energy to the energy deck, which is why dose 0 is still taken twice."
     }
   ]
 }

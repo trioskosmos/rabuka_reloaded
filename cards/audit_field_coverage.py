@@ -14,7 +14,10 @@ import json
 import re
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\trios\OneDrive\Documents\rabuka_reloaded")
+# Derived from this file, not hardcoded: an absolute path made the script walk
+# a directory that does not exist on any other checkout (CI included) and
+# report nothing.
+ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "engine" / "tests"
 
 d = json.load(io.open(ROOT / "cards" / "abilities.json", encoding="utf-8"))
@@ -26,54 +29,9 @@ texts = {f: io.open(f, encoding="utf-8", errors="replace").read() for f in files
 
 # Keys the tests can only reach through an accessor, mapped to the accessor fragment.
 # A key counts as read if the raw key name OR its accessor appears.
-ACCESSOR = {
-    "distinct": "distinct_any",
-    "state_change": "state_change_any",
-    "any_number": "any_number_any",
-    "cost_limit": "cost_limit_any",
-    "group_names": "group_names_any",
-    "card_names": "card_names_any",
-    "exclude_group_names": "exclude_group_names_any",
-    "per_unit": "per_unit_any",
-    "source": "source",
-    "destination": "destination",
-    "target": "target",
-    "operation": "operation_any",
-    "value": "value_any",
-    "duration": "duration_any",
-    "cost_total": "cost_total",
-    "characters": "characters_any",
-    "self_cost": "self_cost_any",
-    "self_target": "self_target",
-    "all": "all_any",
-    "max": "max",
-    "optional": "optional",
-    "position": "position",
-    "unit": "unit",
-    "type": "type",
-    "text": "text",
-    "count": "count",
-    "card_type": "card_type_any",
-    "kind": "kind",
-    "location": "location",
-    "self_target": "self_target",
-    "all_members": "all_members",
-    "per_group": "per_group",
-    "per_group_count": "per_group_count",
-    "alternative_count_type": "alternative_count_type_any",
-    "same_unit_name": "same_unit_name_any",
-    "count_from": "count_from",
-    "condition": "condition",
-    "choice_condition": "choice_condition",
-    "trigger_event": "get_trigger_event",
-    "state": "state_any",
-    "stage_select_intent": "stage_select",
-    "post_debut": "post_debut",
-    "alternative_condition": "alternative_condition",
-    "choice_type": "choice_type_any",
-    "choice_options": "choice_options_any",
-    "options": "options_any",
-}
+# The map lives in _field_accessors.py, shared with archive/rank_field_gaps.py:
+# two copies had already diverged.
+from _field_accessors import ACCESSOR
 
 
 def collect_keys(node, out):

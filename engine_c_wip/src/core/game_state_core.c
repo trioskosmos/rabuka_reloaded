@@ -852,6 +852,14 @@ int rb_gsc_choice_option_count(const RbChoice *ch) {
    the same pair), so no suite moves. The C-only rb_log_set_enabled() hook does
    NOT reach here; that is reported, not silently accepted. */
 static void gsc_rule_log_push(const GameState *g, const char *text) {
+#if RB_GSC_RULE_LOG_MAX <= 0
+    /* RB_TINY_STATE: Rust's GBA profile sets LOG_BOUND_RULE = 0, so the log is
+       empty by definition. Compile the whole body out (the host default keeps
+       the 500-line ring; RB_COMPACT_STATE keeps 60). */
+    (void)g;
+    (void)text;
+    return;
+#else
     if (!g || !text) return;
     if (!rb_ability_debug_enabled()) return;
     /* Rust takes `&mut self` because Vec::push needs it; the C takes a const
@@ -880,6 +888,7 @@ static void gsc_rule_log_push(const GameState *g, const char *text) {
     memcpy(m->rule_log[m->n_rule_log], text, len);
     m->rule_log[m->n_rule_log][len] = '\0';
     m->n_rule_log++;
+#endif /* RB_GSC_RULE_LOG_MAX > 0 */
 }
 
 /* rb_gsc_push_rule_log_fmt — BLOCKED ON include/rabuka.h:3609.

@@ -197,7 +197,15 @@ pub(crate) fn take_cards_from_standard_zone(
             &cards, card_db, activating_card_id, count, is_all, filter,
             effect.is_self_target(), behavior, false,
         )? {
-            util::SelectionOutcome::Exact(indices) if can_skip && !is_all && !indices.is_empty() => indices.len(),
+            // `can_skip` means the printed text says 「〜してもよい」: the skip
+            // must be OFFERED even when the move takes everything (`is_all`) -
+            // otherwise an optional all-move could only be taken, never
+            // declined (PL!HS-bp6-031-L emptied the whole waitroom onto the
+            // deck bottom with no prompt). Only the non-skippable all-take
+            // resolves immediately.
+            util::SelectionOutcome::Exact(indices) if can_skip && !indices.is_empty() => {
+                indices.len()
+            }
             util::SelectionOutcome::Exact(indices) => {
                 return Ok(Some(util::zone_remove_at_indices(player, zone_name, &indices)));
             }
@@ -210,7 +218,8 @@ pub(crate) fn take_cards_from_standard_zone(
     }
 
     pub(crate) fn optional_gate_source(zone: ZoneId) -> bool {
-        matches!(zone, ZoneId::Deck | ZoneId::DeckTop | ZoneId::DeckBottom | ZoneId::EnergyDeck | ZoneId::Energy)
+        matches!(zone, ZoneId::Deck | ZoneId::DeckTop | ZoneId::DeckBottom | ZoneId::EnergyDeck)
+            || zone.equivalent(&ZoneId::Energy)
     }
 
     fn ask_optional_move_gate(
@@ -236,7 +245,7 @@ pub(crate) fn take_cards_from_standard_zone(
         let available = match source_zone {
             ZoneId::EnergyDeck => player.energy_deck.cards.len(),
             ZoneId::Deck | ZoneId::DeckTop | ZoneId::DeckBottom => player.main_deck.cards.len(),
-            ZoneId::Energy => player.energy_zone.cards.len(),
+            z if z.equivalent(&ZoneId::Energy) => player.energy_zone.cards.len(),
             _ => usize::MAX,
         };
         if available == 0 {
@@ -267,7 +276,7 @@ pub(crate) fn take_cards_from_standard_zone(
             ZoneId::Deck => ("Place top card of deck to waiting room?", "山札の上を控え室に置きますか？"),
             ZoneId::DeckBottom => ("Place bottom card of deck to waiting room?", "山札の下を控え室に置きますか？"),
             ZoneId::EnergyDeck => ("Place energy card(s) from the energy deck?", "エネルギーデッキからエネルギーを置きますか？"),
-            ZoneId::Energy => ("Move an energy card from the energy zone to the energy deck?", "エネルギー置き場のエネルギーをエネルギーデッキに置きますか？"),
+            z if z.equivalent(&ZoneId::Energy) => ("Move an energy card from the energy zone to the energy deck?", "エネルギー置き場のエネルギーをエネルギーデッキに置きますか？"),
             _ => return false,
         };
         self.ask_optional_move_gate(gs, c.effect, source_zone, description_en, description_ja)

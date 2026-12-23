@@ -60,6 +60,9 @@ fn p2_success_zone_gate_allows_partial_own_revealed_member_retrieval() {
     let member_b = game.new_id("PL!N-bp1-009-R");
     let non_member = game.new_id("PL!-sd1-019-SD");
     for cid in [member_a, non_member, member_b] {
+        // A reveal does not move the card: keep it in a real zone (yell
+        // resolution) so the engine's candidate filter can offer it.
+        game.state.resolution_zone.cards.push(cid);
         game.state.push_revealed_card(
             cid,
             None,
@@ -107,6 +110,7 @@ fn pl_s_bp5_019_l_zero_or_one_success_card_does_not_retrieve() {
                 .cards
                 .push(game.new_id("PL!-sd1-019-SD"));
         }
+        game.state.resolution_zone.cards.push(member);
         game.state.push_revealed_card(member, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
         fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");

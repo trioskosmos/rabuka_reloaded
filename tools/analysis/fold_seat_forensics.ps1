@@ -38,10 +38,21 @@ for ($i = 1; $i -le $Games; $i++) {
         }
     }
 
-    $last = $null; $lastT = $null
+    # Several V8CAL lines are emitted per turn while the set is built up; only
+    # the LAST one for a turn is the decision. Buffer per TURN - the old code
+    # kept only the last turn of the whole game, so the "fold rate by seat" it
+    # prints was measured on endgame states, the least representative ones.
+    $lastCal = @{}
+    $calOrder = @()
     foreach ($cl in [System.IO.File]::ReadAllLines($errPath)) {
-        if ($cl -notmatch 'V8CAL t=(\d+) me=0 second=(?<sec>\w+) set=(?<set>\d) ppass=(?<pp>[\d.]+) pplace=(?<pl>[\d.]+) opp_pass=(?<op>[\-0-9.]+) opp_set=(?<os>\d+) mysucc=(?<ms>\d+) opsucc=(?<os2>\d+)') { continue }
+        if ($cl -notmatch 'V8CAL t=(\d+) me=0 ') { continue }
         $t = [int]$Matches[1]
+        if (-not $lastCal.ContainsKey($t)) { $calOrder += $t }
+        $lastCal[$t] = $cl
+    }
+    foreach ($lastT in $calOrder) {
+        $cl = $lastCal[$lastT]
+        if ($cl -notmatch 'V8CAL t=(\d+) me=0 second=(?<sec>\w+) set=(?<set>\d) ppass=(?<pp>[\d.]+) pplace=(?<pl>[\d.]+) opp_pass=(?<op>[\-0-9.]+) opp_set=(?<os>\d+) mysucc=(?<ms>\d+) opsucc=(?<os2>\d+)') { continue }
         $cm = [regex]::Match($cl, ' cands=(?<c>.*)$')
         $bestV = -999.0; $bestPP = 0.0; $bestPL = 0.0
         foreach ($e in [regex]::Matches($cm.Groups['c'].Value, '\[(?<l>[^\|]*)\|pp=(?<pp>[\d.]+)\|pl=(?<pl>[\d.]+)\|v=(?<v>[\-0-9.]+)\]')) {
@@ -50,35 +61,25 @@ for ($i = 1; $i -le $Games; $i++) {
                 if ($v -gt $bestV) { $bestV = $v; $bestPP = [double]$e.Groups['pp'].Value; $bestPL = [double]$e.Groups['pl'].Value }
             }
         }
-        $last = @{
-            second = ($Matches['sec'] -eq 'true')
-            didSet = ([int]$Matches['set'] -eq 1)
-            oppPass = [double]$Matches['op']
-            oppSet = [int]$Matches['os']
-            mysucc = [int]$Matches['ms']
-            opsucc = [int]$Matches['os2']
-            foldValue = $(if ($cm.Groups['c'].Value -match 'FOLD\|pp=[\d.]+\|pl=[\d.]+\|v=(?<fv>[\-0-9.]+)') { [double]$Matches['fv'] } else { $null })
-            bestV = $bestV; bestPP = $bestPP; bestPL = $bestPL
-        }
-        $lastT = $t
-    }
-    if ($null -eq $last -or -not $live.ContainsKey($lastT)) { continue }
-    $r = $live[$lastT]
+        if (-not $live.ContainsKey($lastT)) { continue }
+        $r = $live[$lastT]
 
-    [void]$rows.Add([pscustomobject]@{
-        game = $i
-        seat = $(if ($last.second) { 'OBS' } else { 'UNOBS' })
-        didSet = $last.didSet
-        oppSet = $r.p2set
-        oppPass = $last.oppPass
-        oppSetSize = $last.oppSet
-        mysucc = $last.mysucc
-        bestPP = $last.bestPP
-        bestPL = $last.bestPL
-        bestV = $last.bestV
-        foldV = $last.foldValue
-        placed = ($r.p1place -gt 0)
-    })
+        [void]$rows.Add([pscustomobject]@{
+            game = $i
+            turn = $lastT
+            seat = $(if ($Matches['sec'] -eq 'true') { 'OBS' } else { 'UNOBS' })
+            didSet = ([int]$Matches['set'] -eq 1)
+            oppSet = $r.p2set
+            oppPass = [double]$Matches['op']
+            oppSetSize = [int]$Matches['os']
+            mysucc = [int]$Matches['ms']
+            bestPP = $bestPP
+            bestPL = $bestPL
+            bestV = $bestV
+            foldV = $(if ($cm.Groups['c'].Value -match 'FOLD\|pp=[\d.]+\|pl=[\d.]+\|v=(?<fv>[\-0-9.]+)') { [double]$Matches['fv'] } else { $null })
+            placed = ($r.p1place -gt 0)
+        })
+    }
 }
 
 Write-Output "decisions: $($rows.Count)"

@@ -28,7 +28,10 @@ def load_module():
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             return mod
-    raise SystemExit("cannot find scrape_decklog.py")
+    raise SystemExit(
+        "cannot find scrape_decklog.py next to this script; it is needed to "
+        "fetch the deck (the analysis helpers in this file work without it)"
+    )
 
 
 def strip_rarity(card_no):
@@ -59,7 +62,12 @@ def main():
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--code")
     src.add_argument("--index", type=int, help="1-based position in the codes list")
-    ap.add_argument("--codes", default="C:/Users/trios/Downloads/search_meta_partial_p100.jsonl")
+    # Required, not defaulted: this used to default to one developer's
+    # C:/Users/.../Downloads file, which nobody else has (same class as A16 in
+    # tools/check_lz77.py: repo-relative or explicit, never an absolute
+    # personal path).
+    ap.add_argument("--codes", required=True,
+                    help="search_meta*.jsonl checkpoint (export_codes_browser.js output)")
     ap.add_argument("--no-energy", action="store_true")
     ap.add_argument("--json-out")
     args = ap.parse_args()

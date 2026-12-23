@@ -1,7 +1,9 @@
 import json
 from pathlib import Path
 
-old = json.loads(Path("cards/cards.json.bak-before-pr").read_text(encoding="utf-8"))
+from old_snapshot import load_old_cards
+
+old = load_old_cards()
 new = json.loads(Path("cards/cards.json").read_text(encoding="utf-8"))
 
 added = [k for k in new if k not in old]

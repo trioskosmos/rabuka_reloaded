@@ -245,12 +245,18 @@ pub(crate) fn bonus_source(card_db: &CardDatabase, source_card_id: i16) -> crate
 /// `icon_all` — never by a colorless heart. One definition, shared by live
 /// resolution and live scoring so the two cannot drift.
 pub(crate) fn hearts_satisfy(filled: &[u8; 8], required: &[u8; 8]) -> bool {
-    if filled.iter().sum::<u8>() < required.iter().sum::<u8>() {
+    if filled
+        .iter()
+        .fold(0u8, |a, &v| a.saturating_add(v))
+        < required.iter().fold(0u8, |a, &v| a.saturating_add(v))
+    {
         return false;
     }
     let mut icon_all = filled[7];
     if required[0] > 0 {
-        let any_hearts: u8 = filled[1..7].iter().sum::<u8>() + filled[0];
+        let any_hearts: u8 = filled[1..7]
+            .iter()
+            .fold(filled[0], |a, &v| a.saturating_add(v));
         if any_hearts + icon_all < required[0] {
             return false;
         }

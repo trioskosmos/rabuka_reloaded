@@ -23,6 +23,26 @@ fn repeated_action_protocol_routes_to_non_active_player_and_stops_only_after_exa
 }
 
 #[test]
+fn loop_protocol_json_names_the_same_owner_as_the_typed_accessor() {
+    let mut game = TestGame::new(load_real_database());
+    for _ in 0..3 {
+        game.state.record_action_boundary(ActionType::Pass);
+    }
+    assert!(game.state.has_pending_choice());
+    let typed = game.state.get_pending_choice_player_id();
+    assert_eq!(typed.as_deref(), Some("p2"));
+    let json = game
+        .state
+        .get_pending_choice_json()
+        .expect("loop offer must serialise");
+    assert_eq!(
+        json.get("choice_player_id").and_then(|v| v.as_str()),
+        typed.as_deref(),
+        "web_server filters on the JSON field; it must name the same seat as the accessor: {json}"
+    );
+}
+
+#[test]
 fn protocol_continuation_and_different_action_clear_the_repetition_path() {
     let mut game = TestGame::new(load_real_database());
     let action = ActionType::Pass;

@@ -106,14 +106,38 @@ const renderChips = (items, accent = '#7dd3fc') => {
     `).join('');
 };
 
+// Each zone is either a `ZoneDisplay { cards }` wrapper or, for the stage, a
+// `StageDisplay` OBJECT (`{ left_side, center, right_side, left_under, ... }`).
+// The old definitions assumed plain arrays on every zone (`player?.stage ||
+// []`), so the Stage row would have thrown on `zone.cards.map`.
+const zoneCards = (value) => {
+    if (!value) return [];
+    if (Array.isArray(value)) return value;
+    return value.cards || [];
+};
+
+const stageCards = (player) => {
+    const stage = player?.stage || {};
+    return [
+        stage.left_side,
+        stage.center,
+        stage.right_side,
+        ...(stage.left_under || []),
+        ...(stage.center_under || []),
+        ...(stage.right_under || []),
+    ].filter(Boolean);
+};
+
 const zoneDefinitions = (player) => [
-    { key: 'stage', label: 'Stage', cards: player?.stage || [] },
-    { key: 'live', label: 'Live', cards: player?.live_zone || [] },
-    { key: 'hand', label: 'Hand', cards: player?.hand || [] },
-    { key: 'success', label: 'Success', cards: player?.success_live_card_zone || [] },
-    { key: 'energy', label: 'Energy', cards: player?.energy || [] },
-    { key: 'discard', label: 'Discard', cards: player?.discard || [] },
-    { key: 'looked', label: 'Looked', cards: player?.looked_cards || [] },
+    { key: 'stage', label: 'Stage', cards: stageCards(player) },
+    { key: 'live', label: 'Live', cards: zoneCards(player?.live_zone) },
+    { key: 'hand', label: 'Hand', cards: zoneCards(player?.hand) },
+    { key: 'success', label: 'Success', cards: zoneCards(player?.success_live_card_zone) },
+    { key: 'energy', label: 'Energy', cards: zoneCards(player?.energy) },
+    { key: 'discard', label: 'Discard', cards: zoneCards(player?.discard) },
+    { key: 'waitroom', label: 'Waitroom', cards: zoneCards(player?.waitroom) },
+    { key: 'exclusion', label: 'Exclusion', cards: zoneCards(player?.exclusion_zone) },
+    { key: 'looked', label: 'Looked', cards: zoneCards(State.data?.looked_cards) },
 ];
 
 const extractScalarEntries = (value) => Object.entries(value || {})
@@ -230,7 +254,9 @@ export const DebugModal = {
         const container = document.getElementById('debug-inspector-content');
         if (!container || !State.data) return;
 
-        const players = State.data.players || [];
+        // The display sends two seats as `player1` / `player2` - there is no
+        // `players` array - so the inspector used to render nothing at all.
+        const players = [State.data.player1 || {}, State.data.player2 || {}];
         const playerIdx = DebugModal._filters.selectedPlayer;
         const currentPlayer = players[playerIdx] || players[0] || null;
         const zone = DebugModal._filters.selectedZone;
@@ -259,6 +285,8 @@ export const DebugModal = {
                             <option value="success" ${zone === 'success' ? 'selected' : ''}>Success</option>
                             <option value="energy" ${zone === 'energy' ? 'selected' : ''}>Energy</option>
                             <option value="discard" ${zone === 'discard' ? 'selected' : ''}>Discard</option>
+                            <option value="waitroom" ${zone === 'waitroom' ? 'selected' : ''}>Waitroom</option>
+                            <option value="exclusion" ${zone === 'exclusion' ? 'selected' : ''}>Exclusion</option>
                             <option value="looked" ${zone === 'looked' ? 'selected' : ''}>Looked</option>
                         </select>
                     </div>

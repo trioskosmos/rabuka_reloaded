@@ -41,8 +41,8 @@ COPY web_ui/                                                          /app/web_u
 COPY cards/cards.json                                                 /app/cards/cards.json
 COPY cards/abilities.json                                             /app/cards/abilities.json
 COPY web_ui/decks/                                                    /app/game/decks/
-# Baked deck blobs (compiled by tools/bake_deck_cards.py)
-COPY --from=rust-builder /build/engine/baked/decks/                   /app/engine/baked/decks/
+# Baked deck blobs are embedded at compile time (include_bytes!/include_str! in
+# decks_cards_gen.rs and deck_parser.rs), so the runtime image does not need them.
 
 ENV PORT=8080
 ENV RUST_LOG=info

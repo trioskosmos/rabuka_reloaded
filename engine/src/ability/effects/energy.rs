@@ -1,7 +1,11 @@
 //! `place_energy_under_member` and `pay_energy` - the energy zone.
 //!
-//! 6 of the 936 unique abilities emit `place_energy_under_member`
-//! (`docs/ABILITY_MATRIX.md`). The energy-zone state writes and the energy
+//! 7 of the 1,143 unique abilities emit `place_energy_under_member`
+//! (`docs/ABILITY_MATRIX.md`); only PL!N-bp3-025-L Awakening Promise moves
+//! cards from under a member back to the energy deck with it (the rest place
+//! energy under a member, or pull under-cards out as members).
+//!
+//! The energy-zone state writes and the energy
 //! spending action share the zone, so they live here with it.
 use crate::core::constants::CountCast;
 use super::super::enums::{ZoneId};
@@ -334,9 +338,9 @@ pub(crate) fn execute_energy_state_change(
         // accepted. No destination phrase in the text means the energy zone
         // by rule; "ウェイト状態で置く" = inactive, so active count is untouched.
         let wants_wait_energy_to_zone = source.as_deref() == Some("under_member")
-            && effect.destination == Some(ZoneId::Energy);
+            && effect.destination.is_some_and(|z| z.equivalent(&ZoneId::Energy));
         let canonical_energy_deck_to_zone = source.as_deref() == Some("energy_deck")
-            && effect.destination == Some(ZoneId::Energy)
+            && effect.destination.is_some_and(|z| z.equivalent(&ZoneId::Energy))
             && effect.state_change_any() == Some("wait");
         if wants_wait_energy_to_zone || canonical_energy_deck_to_zone {
             let Some(player) = gs.try_resolve_target_player_mut(&target) else {

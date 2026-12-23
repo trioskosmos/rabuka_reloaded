@@ -376,6 +376,22 @@ impl super::resolver::AbilityResolver {
         cost_total_operator: Option<String>,
         target_player_id: &Option<String>,
     ) -> Result<(), String> {
+        // 「EをNつまで支払ってもよい」: the printed cap bounds the TOTAL paid
+        // across re-prompts. `last_cost_energy_count` accumulates every energy
+        // payment of the current cost and the parser stores the printed N as
+        // the `max` cost's energy_count.
+        let cap_left: Option<u8> = gs
+            .entry_cost()
+            .and_then(|c| {
+                c.max
+                    .unwrap_or(false)
+                    .then(|| c.energy_count_any().unwrap_or(0))
+            })
+            .map(|cap| cap.saturating_sub(gs.mods.last_cost_energy_count));
+        let indices: &[usize] = match cap_left {
+            Some(left) => &indices[..indices.len().min(left as usize)],
+            None => indices,
+        };
         let count_paid = indices.len();
         let target_str = target_player_id.as_deref().unwrap_or("self");
         if count_paid > 0 {
@@ -397,7 +413,8 @@ impl super::resolver::AbilityResolver {
             let player = gs.try_resolve_target_player(target_str).ok_or_else(|| format!("unresolvable target '{target_str}' — refusing payment (wrong-player guard)"))?;
             player.energy_zone.active_energy_count
         };
-        if count_paid > 0 && energy_left > 0 {
+        let cap_after = cap_left.map(|l| l.saturating_sub(count_paid.u8_count()));
+        if count_paid > 0 && energy_left > 0 && cap_after != Some(0) {
             // Active prefix only — waited energy can never pay (shared helper
             // with the cost-side menu so the offerable set can't diverge).
             let efi = {

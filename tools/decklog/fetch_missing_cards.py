@@ -55,6 +55,20 @@ def collect_missing():
     return missing
 
 
+def safe_dest(images_root, img):
+    """Join `img` under `images_root`, refusing escapes.
+
+    `img` is third-party data from the harvested Decklog rows: a plain
+    `IMAGES / img` accepts `..` components and (on POSIX) an absolute path,
+    which discards the root entirely.
+    """
+    root = images_root.resolve()
+    dest = (images_root / img.replace("\\", "/").lstrip("/")).resolve()
+    if not dest.is_relative_to(root):
+        raise ValueError(f"image path escapes {root}: {img!r}")
+    return dest
+
+
 def fetch(url, dest):
     req = urllib.request.Request(url, headers=headers("https://llofficial-cardgame.com/"))
     with urllib.request.urlopen(req, timeout=40) as resp:
@@ -75,10 +89,11 @@ def main():
         img = info.get("img") or ""
         url = CDN + img if img else ""
         rel = "img/cards/" + img if img else ""
-        dest = IMAGES / img if img else None
+        dest = None
         status, size = "no img path", 0
         if url:
             try:
+                dest = safe_dest(IMAGES, img)
                 size = fetch(url, dest)
                 status = "downloaded"
                 ok += 1

@@ -319,6 +319,13 @@ def _try_revealed(text):
         "target": "self",
         "text": text,
     }
+    # 「エールにより公開された相手のカードの中に…」 scopes the reveal pool to
+    # the OPPONENT (PL!S-PR-046-PR). Kept off the two-sided differential
+    # (「自分の…枚数が、相手が…公開したカードの枚数より少ない場合」), where
+    # both names appear and the LEFT side is this player's own count - that
+    # shape is handled by the comparison_target branch below.
+    if "相手" in text and "自分" not in text:
+        result["target"] = "opponent"
     # 「エールしたとき」 (when you yell) vs 「エールにより公開された」 (when cards revealed by yell).
     # 「エールしたとき」 requires that a yell actually occurred (total_blade > 0 after modifiers).
     # If no yell was performed (e.g. all members wait), the ability should not trigger (Q264).

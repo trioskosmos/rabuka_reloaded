@@ -159,6 +159,13 @@ fn pr033_takes_a_liella_member_with_blade_at_most_four() {
     game.add_to_stage(MemberArea::Center, me);
     let prize = game.id("PL!SP-bp1-001-R"); // Liella!, blade 3 <= 4
     game.state.clear_revealed_cards();
+    // A reveal does not move the card: it still lives in its zone. A yell
+    // reveal comes from the deck, and the candidate filter mirrors the
+    // executor (which takes a real card out of a real zone), so a bare
+    // reveal id that exists nowhere is not offered. This used to pass
+    // because the filter did not exist, and taking such an id twice copied
+    // the card (arena_failure_g24).
+    game.state.player1.main_deck.cards.push(prize);
     reveal(&mut game, 0, &[prize]);
     game.state.player1.hand.cards.push(game.id("PL!-sd1-010-SD")); // cost fodder
 

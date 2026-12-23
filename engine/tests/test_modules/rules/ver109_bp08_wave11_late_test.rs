@@ -425,7 +425,7 @@ fn mia_bp8_011_refresh_draws_two_and_discards_one() {
         let id = game.new_id(FILLER);
         game.state.player1.waitroom.cards.push(id);
     }
-    game.state.player1.refresh();
+    game.state.player1.refresh(&game.db);
     assert!(
         game.state.player1.deck_refreshed_this_turn,
         "setup: the deck must actually have refreshed"

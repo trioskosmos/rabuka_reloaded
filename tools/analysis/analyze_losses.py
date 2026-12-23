@@ -122,7 +122,10 @@ def main():
                      if size > 0 and final_succ_of(game_final, g, loser) <= f["succ_seen"].get(turn, 0))
         if failed:
             tags.append(f"failed_checks:{failed}")
-        if any(size == 0 for size, _, _, _, _ in f["sets"].values()) and not f["sets"]:
+        if f["sets"] and all(size == 0 for size, _, _, _, _ in f["sets"].values()):
+            # "folded every set": there WERE sets and every one was a 0-card
+            # confirm. The old `any(size == 0 ...) and not f["sets"]` required
+            # both an entry and no entries, so it could never fire.
             tags.append("folded_all")
         gap = w["max_stage_cost"] - f["max_stage_cost"]
         if gap >= 6:
@@ -137,6 +140,13 @@ def main():
     print("loss clusters (loser-side features):")
     for k, c in sorted(clusters.items(), key=lambda kv: -kv[1]):
         print(f"  {k:24s} {c} ({100*c/total_losses:.0f}%)")
+    # These were computed at the top and never printed: the per-player
+    # failed-check totals are the only aggregate over ALL games, not just the
+    # clustered ones above.
+    for p in ("p1", "p2"):
+        if attempts[p]:
+            print(f"confirmed live sets {p}: {attempts[p]}, "
+                  f"did not convert {fails[p]} ({100*fails[p]/attempts[p]:.0f}%)")
 
     def dump(f, w):
         sets = " ".join(f"t{t}:{s[0]}({s[3]}L+{s[4]}j){'S' if s[1] else 'F'}"

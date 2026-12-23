@@ -702,6 +702,7 @@ impl AbilityQueue {
                 let idx = *entry_index as usize;
                 self.journal_touch(idx);
                 // G1/G3: route choice to opponent when spawn context says opponent
+                let mut opponent_unresolvable = false;
                 let opponent_id: Option<crate::core::player::PlayerId> = self.entries.get(idx).and_then(|entry| {
                     if entry.choice_player_id.is_some() {
                         return None;
@@ -730,8 +731,22 @@ impl AbilityQueue {
                     if !is_spawn_opponent && !is_route_opponent {
                         return None;
                     }
-                    let opp = if entry.player_id == "p1" { "p2" } else { "p1" };
-                    Some(crate::core::player::PlayerId::from(opp))
+                    // Seat-resolved, never a p1/p2 literal: a Custom id
+                    // ("player1", a wire id) made the literal comparison false
+                    // and routed the opponent choice to p1 regardless of seat.
+                    match entry.player_id.seat() {
+                        Some(seat) => Some(crate::core::player::PlayerId::from(
+                            seat.opponent().as_str(),
+                        )),
+                        None => {
+                            opponent_unresolvable = true;
+                            log::error!(
+                                "[QUEUE_ROUTE] unresolvable activator '{}' - refusing to set opponent choice_player_id (wrong-player guard)",
+                                entry.player_id.as_str()
+                            );
+                            None
+                        }
+                    }
                 });
                 if let Some(pid) = opponent_id {
                     if let Some(entry) = self.entries.get_mut(idx) {
@@ -739,10 +754,15 @@ impl AbilityQueue {
                     }
                 }
                 // Universal default: every paused choice gets a choice_player_id
-                if let Some(entry) = self.entries.get(idx) {
-                    if entry.choice_player_id.is_none() {
-                        if let Some(entry) = self.entries.get_mut(idx) {
-                            entry.choice_player_id = Some(entry.player_id.clone());
+                // - except an opponent-routed one whose activator could not be
+                // resolved: defaulting it to the activator would target the
+                // WRONG player (same rule as route_sub_choice_player).
+                if !opponent_unresolvable {
+                    if let Some(entry) = self.entries.get(idx) {
+                        if entry.choice_player_id.is_none() {
+                            if let Some(entry) = self.entries.get_mut(idx) {
+                                entry.choice_player_id = Some(entry.player_id.clone());
+                            }
                         }
                     }
                 }
@@ -834,11 +854,19 @@ impl AbilityQueue {
         // the independent scan index, then restore them verbatim on pop.
         // A stack, not one slot: constant evaluation can nest, and the inner
         // pop must leave the outer placeholder context intact.
+        // `mem::replace`, not `clone`: `state` can carry a pending `Choice`
+        // (the whole fat `SelectCard` payload), and this runs on every
+        // success-zone constant evaluation. The stashed value is only ever
+        // restored verbatim by `pop_constant_context`, so moving it out is
+        // exactly equivalent to cloning it and then overwriting it.
+        let stashed = core::mem::replace(
+            &mut self.state,
+            QueueState::ExecutingEffect { entry_index: idx },
+        );
         self.constant_context_stack
-            .push((self.state.clone(), self.current_index));
+            .push((stashed, self.current_index));
         self.entries
             .push(AbilityQueueEntry::placeholder(player_id, true));
-        self.state = QueueState::ExecutingEffect { entry_index: idx };
         self.current_index = idx;
     }
 

@@ -82,6 +82,8 @@ from parser_propagate import (
     _apply_recursive_fixes,
     _fix_both_characters_condition,
     _fix_condition_enrichment,
+    _fix_paid_energy_per_unit,
+    _fix_reveal_per_unit_sentence,
     _fix_sequential_chain,
     _infer_missing_action,
     _propagate_context,

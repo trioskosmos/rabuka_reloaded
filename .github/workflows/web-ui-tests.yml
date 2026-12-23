@@ -1,0 +1,30 @@
+name: Web UI Tests
+
+on:
+  push:
+    paths:
+      - 'web_ui/**'
+      - '.github/workflows/web-ui-tests.yml'
+  pull_request:
+    paths:
+      - 'web_ui/**'
+      - '.github/workflows/web-ui-tests.yml'
+  workflow_dispatch:
+
+jobs:
+  web-ui-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # The repo ships no package.json; Node >= 22 detects the ESM syntax in
+      # the .js test file. The test imports the real LogFilter module and
+      # exits non-zero on a failed assertion.
+      - name: Run JS tests
+        run: node web_ui/js/tests/ui_logs.test.js

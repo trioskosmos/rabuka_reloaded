@@ -461,8 +461,9 @@ fn decider(gs: &GameState) -> u8 {
 /// stops the drive with the game parked on that decision.
 ///
 /// RPS and the attacker-order pick are engine-controlled exactly as in the
-/// arena (a uniform draw from the same LCG), so the deal and the opening are
-/// the ones the arena would have produced for `(seed, game)`.
+/// arena (the same LCG draws, and the same S6 default where the RPS winner
+/// takes second WITHOUT a draw), so the deal and the opening are the ones the
+/// arena would have produced for `(seed, game)`.
 fn drive(
     gs: &mut GameState,
     rng: &mut Lcg,
@@ -489,8 +490,43 @@ fn drive(
         let action = match gs.current_phase {
             // Both players draw blind; the arena picks uniformly. This is a
             // coin flip, not a decision, so the net has nothing to say.
-            Phase::RockPaperScissors | Phase::ChooseFirstAttacker => {
-                actions[rng.range(actions.len())].clone()
+            Phase::RockPaperScissors => actions[rng.range(actions.len())].clone(),
+            // The attacker-order pick mirrors `bot_arena` exactly, INCLUDING
+            // its LCG consumption: the arena's default (S6) is that the RPS
+            // winner takes SECOND, and `choose_first_attacker` draws nothing.
+            // Only `ARENA_ATTACKER_ORDER=random` (and the legacy non-winner
+            // case) takes a draw. Drawing here unconditionally advanced the
+            // LCG by one the arena does not take and could seat a different
+            // first attacker for the same (seed, game).
+            Phase::ChooseFirstAttacker => {
+                let pick = |first: bool| {
+                    let want = if first {
+                        ActionType::ChooseFirstAttacker
+                    } else {
+                        ActionType::ChooseSecondAttacker
+                    };
+                    actions
+                        .iter()
+                        .find(|a| a.action_type == want)
+                        .unwrap_or(&actions[0])
+                        .clone()
+                };
+                match std::env::var("ARENA_ATTACKER_ORDER").unwrap_or_default().as_str() {
+                    "first" | "flip" => pick(true),
+                    "second" => pick(false),
+                    "random" => actions[rng.range(actions.len())].clone(),
+                    "legacy" => {
+                        let p1_acts = decider(gs) == 0;
+                        let won_rps = gs.rps_winner == Some(if p1_acts { 1 } else { 2 });
+                        if won_rps {
+                            pick(false)
+                        } else {
+                            actions[rng.range(actions.len())].clone()
+                        }
+                    }
+                    // The arena's default for every non-Random bot kind.
+                    _ => pick(false),
+                }
             }
             _ => brain.choose(gs, &actions, decider(gs)),
         };
@@ -1343,8 +1379,8 @@ tr.best td.n {{ color: #b07800; font-weight: 700; }}
 </tr></thead><tbody>{rows}</tbody></table>
 {lines_block}
 <div class="note">
-Each row is the play, then <b>v7's own Main argmax</b> for the rest of the phase, then the live
-set <b>v8's solver</b> would commit, then the turn resolved.<br>
+Each row is the play, then <b>the network</b> finishes the Main phase, commits the live set and
+resolves the turn.<br>
 <b>The opponent does nothing</b> — they pass every Main phase and commit no live cards. Every
 row is therefore a ceiling for that line, not a win rate.<br>
 <b>hearts</b> hearts the board supplies at the check · <b>live</b> printed score of the live played ·
@@ -1629,26 +1665,37 @@ fn build_matrix(base: &GameState, me: u8, k: usize, brain: &Brain) -> Option<Mat
     }
 
     let mut payoff: Vec<Vec<f32>> = Vec::with_capacity(our_plays.len());
-    let mut their_plays: Vec<Action> = Vec::new();
-    for (i, ours) in our_plays.iter().enumerate() {
-        // The position they face is the one after our play, so their candidate
-        // replies are read from there and not from the root. A reply list read
-        // off the root is a list of moves they cannot make.
+    // ONE reply list, read from the position after our FIRST play, and every
+    // row is scored against it. A zero-sum matrix game needs the column
+    // player's pure strategies to be the same set in every row; reading their
+    // replies per row (our play changes their board, so the lists differ)
+    // made column `j` a different opponent strategy in each row, and the
+    // solved mixture, `worst`, `expected` and game value stopped being the
+    // quantities their labels claim.
+    let their_plays: Vec<Action> = {
         let mut after = base.clone();
-        if execute_and_settle(&mut after, ours).is_err() {
-            payoff.push(vec![0.0; 1]);
-            continue;
+        if execute_and_settle(&mut after, &our_plays[0]).is_err() {
+            return None;
         }
         let their_actions = game_setup::generate_possible_actions(&after);
         let their_idx = ranked(&after, &their_actions, 1 - me, k, brain);
-        let replies: Vec<Action> = their_idx
+        their_idx
             .iter()
             .map(|&j| their_actions[j].clone())
-            .collect();
-        if i == 0 {
-            their_plays = replies.clone();
+            .collect()
+    };
+    if their_plays.is_empty() {
+        return None;
+    }
+    for ours in &our_plays {
+        let mut after = base.clone();
+        if execute_and_settle(&mut after, ours).is_err() {
+            // An illegal play still holds a row so `payoff.len()` stays
+            // aligned with `our_plays`; 0.0 is the neutral entry.
+            payoff.push(vec![0.0; their_plays.len()]);
+            continue;
         }
-        let row: Vec<f32> = replies
+        let row: Vec<f32> = their_plays
             .iter()
             .map(|theirs| {
                 // Horizon 2: our turn, then theirs. Horizon 1 would make the
@@ -1666,12 +1713,7 @@ fn build_matrix(base: &GameState, me: u8, k: usize, brain: &Brain) -> Option<Mat
             .collect();
         payoff.push(row);
     }
-    // Rows can only differ in length if a play was illegal after execution;
-    // pad so the solver never indexes past the end of a shorter row.
-    let width = payoff.iter().map(|r| r.len()).max().unwrap_or(0);
-    for row in &mut payoff {
-        row.resize(width, 0.0);
-    }
+    let width = their_plays.len();
     if width == 0 || payoff.len() != our_plays.len() {
         return None;
     }

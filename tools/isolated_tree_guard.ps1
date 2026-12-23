@@ -97,11 +97,14 @@ override.
         Stop "ISOLATED_TREE is the LIVE tree ($live)."
     }
     # Nested either way is the same problem: one is inside the other, so a build
-    # in one rewrites files the other is reading.
-    if ($tree.StartsWith($live + [System.IO.Path]::DirectorySeparatorChar) -or
-        $tree.StartsWith($live + "/") -or
-        $live.StartsWith($tree + [System.IO.Path]::DirectorySeparatorChar) -or
-        $live.StartsWith($tree + "/")) {
+    # in one rewrites files the other is reading. Windows paths are
+    # case-INSENSITIVE, so the containment check must be too - a lower/mixed-case
+    # spelling of a nested directory otherwise walked past this guard.
+    $ic = [System.StringComparison]::OrdinalIgnoreCase
+    if ($tree.StartsWith($live + [System.IO.Path]::DirectorySeparatorChar, $ic) -or
+        $tree.StartsWith($live + "/", $ic) -or
+        $live.StartsWith($tree + [System.IO.Path]::DirectorySeparatorChar, $ic) -or
+        $live.StartsWith($tree + "/", $ic)) {
         Stop "ISOLATED_TREE ($tree) and the live tree ($live) are nested."
     }
 

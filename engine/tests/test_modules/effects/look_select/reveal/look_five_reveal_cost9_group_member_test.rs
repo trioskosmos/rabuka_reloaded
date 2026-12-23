@@ -66,7 +66,7 @@ fn bp5006_aqours_variant() {
 #[test]
 fn bp5009_nijigasaki_variant() {
     let db = load_real_database();
-    look5_reveal_cost9_member(db, "PL!N-bp5-009-R", "PL!N-sd1-005-PRproteinbar"); // 虹ヶ咲 cost 11
+    look5_reveal_cost9_member(db, "PL!N-bp5-009-R", "PL!N-sd1-005-PR"); // 虹ヶ咲 cost 11
 }
 
 #[test]
@@ -205,7 +205,7 @@ fn aqours_declined_cost() {
 
 #[test]
 fn nijigasaki_decline_pick() {
-    decline_pick_sends_all_to_waitroom("PL!N-bp5-009-R", "PL!N-sd1-005-PRproteinbar");
+    decline_pick_sends_all_to_waitroom("PL!N-bp5-009-R", "PL!N-sd1-005-PR");
 }
 
 #[test]

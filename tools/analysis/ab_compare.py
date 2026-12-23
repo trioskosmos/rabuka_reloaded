@@ -44,7 +44,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 _ARENA_ENV = "RABUKA_ARENA"
 _ARENA_LOCATIONS = (
-    r"C:\rust_targets\release\bot_arena.exe",
+    str(Path(os.environ.get("CARGO_TARGET_DIR", str(REPO / "engine" / "target"))) / "release" / "bot_arena.exe"),
     "engine/target/release/bot_arena.exe",
     "engine/target/debug/bot_arena.exe",
 )

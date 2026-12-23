@@ -57,7 +57,10 @@ def main() -> int:
         #   in the JA description (crude but monotone in fidelity).
         # - identical: description fell back to raw text (parity test should
         #   catch these, but keep the signal here too).
-        identical = ja == src or en == src
+        # `en` is compared NORMALISED like `src`: the raw string can only
+        # match by accident, which made an EN fallback invisible. The raw
+        # value is still what gets displayed below.
+        identical = ja == src or normalize(en) == src
         src_chars = set(src) - set("！?？+－-")
         ja_chars = set(ja)
         overlap = len(src_chars & ja_chars) / max(1, len(src_chars))

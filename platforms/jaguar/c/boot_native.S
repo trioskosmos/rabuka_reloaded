@@ -11,7 +11,11 @@
     .set GPU_SRAM,    0x00F03000
     .set GPU_PARAM,   0x00F03FF0
 
-    .text
+    /* .text.startup, NOT .text: the linker script emits startup first, and
+       the Jaguar BIOS enters at $802000 -- the first byte of the image.
+       With plain .text the engine objects (linked first) occupied that
+       address and the BIOS jumped into mid-engine code. */
+    .section .text.startup,"ax"
     .globl _start
 _start:
     /* ---- canonical init (startup.inc) ---- */
@@ -36,6 +40,38 @@ _start:
     clr.l 0x00F00050
     move.l #0x1F000000,0x00F000E0
     move.w #0x7FFF,0x00F0004E
+#ifdef JAG_EARLY_HANG
+    /* Bisect: halt right after canonical init. If BigPEmu still shows the
+       splash, the BIOS never entered this code at all. */
+    bra.s .
+#endif
+#ifdef JAG_EARLY_VIDEO
+    /* Bisect 2: program the display (OP list + VideoInit) FIRST, then halt.
+       Splash dismissing to black here proves entry+BIS work and the hang
+       is in the BSS/GPU-copy region between canonical init and VideoInit. */
+    lea op_list,%a0
+    lea OPL_BASE,%a1
+    move.l #op_list_end-op_list,%d0
+9:  move.b (%a0)+,(%a1)+
+    subq.l #1,%d0
+    bne.s 9b
+    move.l #OPL_BASE,0x00F03FF0
+    move.l #OPL_BASE,0x00F03FF4
+    move.l #(op_list_end-op_list)/8,0x00F03FF8
+    move.w #0x007B,0x00F00038
+    move.w #0x007B,0x00F0003A
+    move.w #0x06BF,0x00F0003C
+    move.w #25,0x00F00046
+    move.w #507,0x00F00048
+    move.w #0x7FFF,0x00F0004E
+    move.l #OPL_BASE,%d0
+    swap %d0
+    move.l %d0,0x00F00020
+    clr.w 0x00F0002A
+    clr.w 0x00F0002C
+    move.w #SCREEN_MODE,0x00F00028
+    bra.s .
+#endif
 
     /* ---- zero .bss, copy .data (linker-script symbols) ---- */
     lea __bss_start,%a0
@@ -53,7 +89,34 @@ _start:
     bra.s 3b
 4:
 
+#ifdef JAG_VIDEO_AFTER_BSS
+    /* Bisect 3: BSS+data done above; program display, then halt. */
+    lea op_list,%a0
+    lea OPL_BASE,%a1
+    move.l #op_list_end-op_list,%d0
+9:  move.b (%a0)+,(%a1)+
+    subq.l #1,%d0
+    bne.s 9b
+    move.l #OPL_BASE,0x00F03FF0
+    move.l #OPL_BASE,0x00F03FF4
+    move.l #(op_list_end-op_list)/8,0x00F03FF8
+    move.w #0x007B,0x00F00038
+    move.w #0x007B,0x00F0003A
+    move.w #0x06BF,0x00F0003C
+    move.w #25,0x00F00046
+    move.w #507,0x00F00048
+    move.w #0x7FFF,0x00F0004E
+    move.l #OPL_BASE,%d0
+    swap %d0
+    move.l %d0,0x00F00020
+    clr.w 0x00F0002A
+    clr.w 0x00F0002C
+    move.w #SCREEN_MODE,0x00F00028
+    bra.s .
+#endif
+
     /* ---- zero GPU SRAM (mirror draw_test) ---- */
+#ifndef JAG_SKIP_GPU
     lea GPU_SRAM+0x8000,%a0
     move.l #4096,%d0
 clr_gpu:
@@ -70,9 +133,21 @@ clr_gpu:
     move.l %a3,(%a4)
     move.l (%a0)+,%d0         /* length */
     adda.l #0x8000,%a1        /* copy to dest+$8000 */
-    bsr memcpy
+    /* CPU copy, NOT the blitter: the blitter wait loop below never
+       completes under BigPEmu with the draw_test register set (measured
+       2026-12-16 by bisection -- cart hung on the splash with the blitter
+       copy and booted black with it skipped). 544 bytes does not need
+       hardware acceleration. */
+    move.l %d0,%d1
+8:  move.b (%a0)+,(%a1)+
+    subq.l #1,%d1
+    bne.s 8b
     moveq.l #1,%d0
     move.l %d0,4(%a4)         /* start GPU */
+#endif /* !JAG_SKIP_GPU */
+#ifdef JAG_HANG_AFTER_GPU
+    bra.s .
+#endif
 
     /* ---- copy object list into RAM at OPL_BASE ---- */
     lea op_list,%a0
@@ -116,10 +191,24 @@ clr_gpu:
     clr.w 0x00F00400             /* CLUT[0] black */
     move.w #0xFFFF,0x00F00402    /* CLUT[1] white */
 
+#ifdef JAG_HANG_BEFORE_MAIN
+    bra.s .
+#endif
     /* ---- enable interrupts, then run the engine ---- */
+#ifndef JAG_NO_IRQ
     move #0x2000,%sr
+#endif
+#ifdef JAG_ASM_MAIN
+    jsr jag_asm_main
+#else
     jsr jag_native_main
+#endif
 7:  bra.s 7b
+
+/* ---- asm-only main stub (bisect: jsr-to-C vs jsr-to-asm) ---- */
+    .globl jag_asm_main
+jag_asm_main:
+    bra.s jag_asm_main
 
 /* ---- real IRQ: ack VI + GPU (mirror draw_test my_irq exactly) ---- */
     .globl my_irq

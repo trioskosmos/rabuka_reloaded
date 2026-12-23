@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Pipeline dashboard: what is happening across
-    936 Japanese ability texts -> parser -> abilities.json -> Rust engine.
+    Japanese ability texts from cards.json -> parser -> abilities.json -> Rust engine.
 
 Sections
   1. corpus overview
@@ -215,7 +215,10 @@ def s6_untested(data):
         ids = base_ids(a.get("cards"))
         if ids and not (ids & covered):
             missing.append(a)
-    print(f"abilities whose cards appear in NO rust test: {len(missing)} / 936")
+    print(
+        "abilities whose cards appear in NO rust test: "
+        f"{len(missing)} / {len(data['unique_abilities'])}"
+    )
     for a in sorted(missing, key=lambda x: -len(x["full_text"]))[:30]:
         print(f"  {a['full_text'][:78]}")
 

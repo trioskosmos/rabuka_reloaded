@@ -9,6 +9,8 @@ pub mod neural;
 #[cfg(not(feature = "3ds"))]
 pub mod neural_search;
 pub mod observation;
+#[cfg(feature = "serde_support")]
+pub mod reach;
 pub mod strategy_common;
 pub mod v7_live;
 pub mod strategy_v7;

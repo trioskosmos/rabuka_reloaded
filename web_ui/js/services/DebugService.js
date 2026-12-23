@@ -25,6 +25,15 @@ export const DebugService = {
             return out;
         };
 
+        // The Rust payload sends `player1` / `player2`, each zone as a
+        // `ZoneDisplay { cards }` wrapper (and the stage as a `StageDisplay`
+        // object), so the array-shaped branches below never matched and the
+        // slim report carried no player detail at all.
+        const zoneCards = (value) => {
+            if (!value) return null;
+            if (Array.isArray(value)) return value;
+            return Array.isArray(value.cards) ? value.cards : null;
+        };
         const slimPlayer = (p) => {
             if (!p) return null;
             const out = {};
@@ -35,23 +44,32 @@ export const DebugService = {
                 'activated_energy_group_mask', 'activated_member_group_mask',
                 'cost_reduction', 'blade_buffs', 'heart_buffs', 'prevent_activate',
                 'prevent_baton_touch', 'prevent_success_pile_set', 'played_group_mask',
-                'yell_cards', 'heart_req_reductions', 'heart_req_additions'
+                'yell_cards', 'heart_req_reductions', 'heart_req_additions',
+                'id', 'name', 'is_first_attacker', 'active_energy_count', 'current_score'
             ].forEach(k => { if (p[k] !== undefined) out[k] = p[k]; });
 
-            if (Array.isArray(p.hand)) {
+            const hand = zoneCards(p.hand);
+            if (hand) {
                 // Support both hidden field and card_no === -2 for hidden cards
-                if (!p.hand.some(c => c && (c.hidden || c.card_no === -2 || c.card_no === -1))) out.hand = p.hand.map(slimCard).filter(Boolean);
+                if (!hand.some(c => c && (c.hidden || c.card_no === -2 || c.card_no === -1))) out.hand = hand.map(slimCard).filter(Boolean);
             }
-            if (Array.isArray(p.stage)) out.stage = p.stage.map(s => s ? slimCard(s) : null);
-            if (Array.isArray(p.live_zone) && p.live_zone.some(l => l !== null)) out.live_zone = p.live_zone.map(l => l ? slimCard(l) : null);
-            if (Array.isArray(p.success_live_card_zone) && p.success_live_card_zone.length > 0) out.success_live_card_zone = p.success_live_card_zone.map(slimCard);
-            if (Array.isArray(p.waitroom) && p.waitroom.length > 0) out.waitroom = p.waitroom.map(slimCard);
-            if (Array.isArray(p.discard) && p.discard.length > 0) out.discard = p.discard.map(slimCard);
-            if (Array.isArray(p.energy)) {
+            const stage = p.stage || {};
+            const stageSlots = [stage.left_side, stage.center, stage.right_side];
+            if (stageSlots.some(s => s)) out.stage = stageSlots.map(s => s ? slimCard(s) : null);
+            const liveZone = zoneCards(p.live_zone);
+            if (liveZone && liveZone.some(l => l !== null)) out.live_zone = liveZone.map(l => l ? slimCard(l) : null);
+            const success = zoneCards(p.success_live_card_zone);
+            if (success && success.length > 0) out.success_live_card_zone = success.map(slimCard);
+            const waitroom = zoneCards(p.waitroom);
+            if (waitroom && waitroom.length > 0) out.waitroom = waitroom.map(slimCard);
+            const discard = zoneCards(p.discard);
+            if (discard && discard.length > 0) out.discard = discard.map(slimCard);
+            const energy = zoneCards(p.energy);
+            if (energy) {
                 // Engine sends orientation
                 out.energy_summary = {
-                    tapped: p.energy.filter(e => e && e.orientation === 'Wait').length,
-                    untapped: p.energy.filter(e => e && e.orientation === 'Active').length
+                    tapped: energy.filter(e => e && e.orientation === 'Wait').length,
+                    untapped: energy.filter(e => e && e.orientation === 'Active').length
                 };
             }
             return out;
@@ -119,7 +137,9 @@ export const DebugService = {
                 area_idx: a.area_idx, slot_idx: a.slot_idx, cost: a.cost, cost_label: a.cost_label
             }));
         }
-        if (Array.isArray(raw.players)) report.players = raw.players.map(slimPlayer);
+        if (raw.player1 || raw.player2) {
+            report.players = [raw.player1, raw.player2].map(slimPlayer);
+        }
 
         return report;
     },

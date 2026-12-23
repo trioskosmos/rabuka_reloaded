@@ -988,13 +988,19 @@ pub(crate) fn execute_gain_ability(
         };
 
         // This 常時 RE-DERIVES the whole copy set every time it runs, so the
-        // registration is replaced rather than appended to. All three tables
-        // are the same grant seen from three sides (display texts, the
-        // resolved `Ability` structs the trigger pipeline scans, and the
-        // source card ids) and all three are owned by THIS constant, so all
-        // three are cleared together before the rebuild.
+        // registration is replaced rather than appended to. But the three
+        // tables are NOT owned by this constant alone: `execute_gain_ability`
+        // and `copy_cost_card_ability` write the same maps for the same card
+        // id, so removing by CARD erased their grants too (twice per action,
+        // since `recalculate_constants` runs that often).
         //
-        // Clearing only the text table (the previous behaviour) had two
+        // So remove only what this constant owns:
+        //  * text entries are tagged `ability_from_source:<src>:<text>`;
+        //  * `gained_card_abilities` and `gained_ability_sources` are pushed
+        //    in lockstep by every writer, so the source entry tags the struct
+        //    at the same index - one claimed pair per owned text.
+        //
+        // Clearing only the text table (an earlier behaviour) had two
         // reachable defects, both pinned by
         // `jidou/ability_watch/copied_ability_registration_lifecycle_test`:
         //
@@ -1006,9 +1012,73 @@ pub(crate) fn execute_gain_ability(
         //  * The struct table was never pruned, so when the last source left
         //    the under-area the text table emptied while the `Ability` stayed —
         //    a stale copy the host could still activate.
-        gs.gained_abilities.remove(&activating_card);
-        gs.gained_card_abilities.remove(&activating_card);
-        gs.gained_ability_sources.remove(&activating_card);
+        const TAG: &str = "ability_from_source:";
+        let owned: Vec<(i16, String)> = gs
+            .gained_abilities
+            .get(&activating_card)
+            .map(|texts| {
+                texts
+                    .iter()
+                    .filter_map(|t| {
+                        let rest = t.strip_prefix(TAG)?;
+                        let (src, triggerless) = rest.split_once(':')?;
+                        Some((src.parse::<i16>().ok()?, triggerless.to_string()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(texts) = gs.gained_abilities.get_mut(&activating_card) {
+            texts.retain(|t| !t.starts_with(TAG));
+            if texts.is_empty() {
+                gs.gained_abilities.remove(&activating_card);
+            }
+        }
+        if !owned.is_empty() {
+            let mut claimed = vec![false; owned.len()];
+            let mut drop_idx: Vec<usize> = Vec::new();
+            if let (Some(abilities), Some(sources)) = (
+                gs.gained_card_abilities.get(&activating_card),
+                gs.gained_ability_sources.get(&activating_card),
+            ) {
+                for (i, (ability, &src)) in abilities.iter().zip(sources.iter()).enumerate() {
+                    let tt = ability.triggerless_text.as_deref().unwrap_or("");
+                    let hit = owned
+                        .iter()
+                        .enumerate()
+                        .find(|(k, (osrc, ott))| {
+                            !claimed[*k] && *osrc == src && ott.as_str() == tt
+                        })
+                        .map(|(k, _)| k);
+                    if let Some(k) = hit {
+                        claimed[k] = true;
+                        drop_idx.push(i);
+                    }
+                }
+            }
+            if !drop_idx.is_empty() {
+                let keep = |i: usize| !drop_idx.contains(&i);
+                if let Some(abilities) = gs.gained_card_abilities.get_mut(&activating_card) {
+                    let mut i = 0;
+                    abilities.retain(|_| {
+                        i += 1;
+                        keep(i - 1)
+                    });
+                    if abilities.is_empty() {
+                        gs.gained_card_abilities.remove(&activating_card);
+                    }
+                }
+                if let Some(sources) = gs.gained_ability_sources.get_mut(&activating_card) {
+                    let mut i = 0;
+                    sources.retain(|_| {
+                        i += 1;
+                        keep(i - 1)
+                    });
+                    if sources.is_empty() {
+                        gs.gained_ability_sources.remove(&activating_card);
+                    }
+                }
+            }
+        }
 
         let player = if gs.player1.stage.stage.contains(&activating_card) {
             &gs.player1

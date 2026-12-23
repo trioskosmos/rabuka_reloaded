@@ -1,13 +1,10 @@
 # Mathematical Solver (`v11` / `BotKind::V11`) — Architecture & Status
 
-> **Status:** `v15` is the current rung: `v14` with the 2-turn Main-phase
-> lookahead rerank removed — same strength, **30% faster** (§4.6). Three further
-> arms (policy T+1, identity-rich dedup, wider DAG) were measured in §4.7;
-> none was promoted. `v14` is the
-> zero-`v8_live` first-principles solver at a **`71.25%`** 6-deck average vs `v8`
-> (every deck ≥ 68%). `v11` remains the frozen historical rung at **`65.88%`**.
-> Engine suite green at `4,860` tests.
-> **Code:** [engine/src/bot/solver/](../engine/src/bot/solver/mod.rs), [engine/src/bot/v10_live_solver.rs](../engine/src/bot/v10_live_solver.rs), wired in [engine/src/bot/registry.rs](../engine/src/bot/registry.rs).
+> **Status (2026-12-17):** `v15` is the current rung. `v11` is the frozen historical
+> math-solver rung at **`65.88%`** vs `v8`; the later generations (`v12`–`v14`,
+> `v16`, `v17`, `v19`) were deleted in POST_TECH_DEBT B2, so sections below that
+> describe them are history. Engine suite green at `6,113` tests.
+> **Code:** [engine/src/bot/solver/](../engine/src/bot/solver/mod.rs), [engine/src/bot/solver/exact_pass.rs](../engine/src/bot/solver/exact_pass.rs), wired in [engine/src/bot/registry.rs](../engine/src/bot/registry.rs).
 
 ---
 
@@ -25,7 +22,7 @@ engine/src/bot/solver/
 ```
 
 Shared exact check-probability engine:
-- [v10_live_solver.rs](../engine/src/bot/v10_live_solver.rs): exact multivariate-hypergeometric pass probability (`exact_pass_probability_from_categories`) with **exact deficit canonicalization**, **unused-color category folding**, **O(1) early feasible/infeasible pruning**, and `FxHasher` memoization (cut 6-color `aiscream 37PMZ` runtime from `241.1s` to `10.2s` with bit-for-bit identical outcomes; verified against brute-force enumeration in [bot_solver_tests.rs](../engine/tests/unit_tests/bot_solver_tests.rs)).
+- [solver/exact_pass.rs](../engine/src/bot/solver/exact_pass.rs): exact multivariate-hypergeometric pass probability (`exact_pass_probability_from_categories`) with **exact deficit canonicalization**, **unused-color category folding**, **O(1) early feasible/infeasible pruning**, and `FxHasher` memoization (cut 6-color `aiscream 37PMZ` runtime from `241.1s` to `10.2s` with bit-for-bit identical outcomes; it was verified against brute-force enumeration at the time, before the v10 driver's tests were deleted in B2).
 
 ---
 
@@ -146,8 +143,9 @@ Two reasons, both visible in `V11_TRACE_LA=1` output:
    at all and `val1` alone decides. The exact arm does discriminate, but on the wrong
    thing.
 
-`v13` stays wired (`BotKind::V13`, CLI `v13`) as a re-runnable ablation, not as a
-candidate. Switches: `V13_BLEND_W=<0..1>` and `V11_TRACE_LA=1`.
+Historical: `v13` was wired (`BotKind::V13`, CLI `v13`) as a re-runnable ablation,
+not as a candidate; it was deleted in B2, along with its `V13_BLEND_W` switch.
+`V11_TRACE_LA=1` remains.
 
 ### `v14` — Unified Zero-`v8_live` First-Principles Solver (`71.25%` 6-Deck Average vs `v8`)
 
@@ -380,7 +378,7 @@ Every arm below was tested head-to-head against `v15` (paired, both seats):
 ## 4.10 Wave 2 Speedups, SPSA / Cross-Deck / PIMC Measurements, and Deck Audit (2026-11-24)
 
 ### Additional engine & solver speedups (verified zero strength loss)
-- **`v10_live_solver.rs`**: precomputed `C(n, k)` table (`n <= 64, k <= 32`), stack-allocated `SmallVec` category folding, and thread-local reusable `DP_MEMO` (`.clear()` instead of per-call heap `HashMap` alloc/free).
+- **`v10_live_solver.rs`** (deleted in B2; code now in `solver/exact_pass.rs`): precomputed `C(n, k)` table (`n <= 64, k <= 32`), stack-allocated `SmallVec` category folding, and thread-local reusable `DP_MEMO` (`.clear()` instead of per-call heap `HashMap` alloc/free).
 - **`v8_model.rs` / `live_solver.rs` / `live_game.rs`**: zero-`HeartMap` `card_yell_icons_fast`, per-leaf hoisted `DeckYellCache` (single `main_deck` scan shared across all 1/2/3-live portfolios), tightened `needs_live_start_sim` (skips irrelevant stage `常時`/`自動` cards), and `env_once!` caching for `V14_NO_MULTI`/`V14_NO_JUNK`/`V11_NO_*`.
 - **`main_dag.rs`**: `track_root_states: bool` skips unused `root_best` `GameState::clone()`s across Pass 1–3 when lookahead is off (`v15`).
 - **`modifiers.rs` & `runtime_flags.rs`**: clear 5 transient `recalculate_constants` scratch buffers before storing back onto `GameState` (zero-alloc `GameState::clone()` for empty scratch maps); added thread-local `SearchQuietGuard` to suppress action-display formatting and logging during Web UI `v15` / `/api/bot/eval` search.

@@ -29,6 +29,8 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "n_turn_area_movements", offsetof(GameState, n_turn_area_movements), sizeof(((GameState *)0)->n_turn_area_movements));
   printf("%s\t%zu\t%zu\n", "snapshots", offsetof(GameState, snapshots), sizeof(((GameState *)0)->snapshots));
   printf("%s\t%zu\t%zu\n", "n_snapshots", offsetof(GameState, n_snapshots), sizeof(((GameState *)0)->n_snapshots));
+  printf("%s\t%zu\t%zu\n", "cap_snapshots", offsetof(GameState, cap_snapshots), sizeof(((GameState *)0)->cap_snapshots));
+  printf("%s\t%zu\t%zu\n", "perf_need_heart_union", offsetof(GameState, perf_need_heart_union), sizeof(((GameState *)0)->perf_need_heart_union));
   printf("%s\t%zu\t%zu\n", "recently_moved", offsetof(GameState, recently_moved), sizeof(((GameState *)0)->recently_moved));
   printf("%s\t%zu\t%zu\n", "n_recently_moved", offsetof(GameState, n_recently_moved), sizeof(((GameState *)0)->n_recently_moved));
   printf("%s\t%zu\t%zu\n", "those_cards", offsetof(GameState, those_cards), sizeof(((GameState *)0)->those_cards));
@@ -119,7 +121,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "n_prohibition", offsetof(GameState, n_prohibition), sizeof(((GameState *)0)->n_prohibition));
   printf("%s\t%zu\t%zu\n", "prohibition_effects", offsetof(GameState, prohibition_effects), sizeof(((GameState *)0)->prohibition_effects));
   printf("%s\t%zu\t%zu\n", "n_prohibition_effects", offsetof(GameState, n_prohibition_effects), sizeof(((GameState *)0)->n_prohibition_effects));
-  printf("%s\t%zu\t%zu\n", "replacement_effects", offsetof(GameState, replacement_effects), sizeof(((GameState *)0)->replacement_effects));
   printf("%s\t%zu\t%zu\n", "n_replacement_effects", offsetof(GameState, n_replacement_effects), sizeof(((GameState *)0)->n_replacement_effects));
   printf("%s\t%zu\t%zu\n", "turn1_abilities_played", offsetof(GameState, turn1_abilities_played), sizeof(((GameState *)0)->turn1_abilities_played));
   printf("%s\t%zu\t%zu\n", "n_turn1_abilities_played", offsetof(GameState, n_turn1_abilities_played), sizeof(((GameState *)0)->n_turn1_abilities_played));

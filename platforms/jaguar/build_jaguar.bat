@@ -1,42 +1,44 @@
 @echo off
 REM ============================================================
-REM  Build Rabuka Jaguar cartridge (.j64) for BigPEmu
-REM  - Builds the m68k staticlib
-REM  - Links + wraps as .j64 (Univ.bin + rom + allff)
-REM  - Copies to C:\Emulators\BigPEmu\rabuka.j64
-REM  - Launches BigPEmu
+REM  Build the Rabuka Jaguar cartridge (.j64) for BigPEmu.
 REM
-REM  This is the ONLY entry point. Everything runs under WSL.
+REM  Entry points (both derive their paths from their own location):
+REM    c\build_jaguar_win.sh  - Windows host, Git Bash + m68k-elf toolchain
+REM    c\build_c.sh          - WSL + m68k-unknown-linux-gnu-gcc
+REM
+REM  This wrapper runs the Windows-native one when bash is available.
 REM ============================================================
+setlocal
 
-REM --- WSL-native script paths (forward slashes; backslashes get eaten by bash) ---
-set WSL_ROOT=/mnt/c/Users/trios/OneDrive/Documents/rabuka_reloaded/research/jaguar/rabuka_boot
+set "WIN_SCRIPT=%~dp0c\build_jaguar_win.sh"
+set "WSL_SCRIPT=%~dp0c\build_c.sh"
 
-echo.
-echo [Rabuka Jaguar] Step 1/3: building m68k staticlib...
-echo.
-wsl -d Ubuntu -- bash %WSL_ROOT%/build_m68k.sh
+if not exist "%WIN_SCRIPT%" (
+  echo [Rabuka Jaguar] Missing %WIN_SCRIPT%
+  pause
+  exit /b 1
+)
+
+where bash >nul 2>&1
 if errorlevel 1 (
-  echo [Rabuka Jaguar] Staticlib build FAILED.
+  echo [Rabuka Jaguar] bash not found. Under WSL run: bash %WSL_SCRIPT%
   pause
   exit /b 1
 )
 
 echo.
-echo [Rabuka Jaguar] Step 2/3: linking + wrapping .j64 cartridge...
+echo [Rabuka Jaguar] Building cartridge via c\build_jaguar_win.sh...
 echo.
-wsl -d Ubuntu -- bash %WSL_ROOT%/build.sh
+bash "%WIN_SCRIPT%"
 if errorlevel 1 (
-  echo [Rabuka Jaguar] Cartridge build FAILED.
+  echo [Rabuka Jaguar] Build FAILED.
   pause
   exit /b 1
 )
 
-echo.
-echo [Rabuka Jaguar] Step 3/3: launching BigPEmu...
-echo.
-start "" "C:\Emulators\BigPEmu\BigPEmu.exe" "C:\Emulators\BigPEmu\rabuka.j64"
-
-echo.
-echo [Rabuka Jaguar] Done. Cartridge: C:\Emulators\BigPEmu\rabuka.j64
+if exist "C:\Emulators\BigPEmu\BigPEmu.exe" (
+  start "" "C:\Emulators\BigPEmu\BigPEmu.exe" "C:\Emulators\BigPEmu\rabuka_jag_native.j64"
+) else (
+  echo [Rabuka Jaguar] BigPEmu not found; cartridge is in c\output\.
+)
 pause

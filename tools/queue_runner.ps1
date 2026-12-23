@@ -124,7 +124,7 @@ while ($true) {
         $bt = Join-Path $outDir "qr_base_s$s.txt"
         $jobs += Start-Process -FilePath $arena -NoNewWindow -PassThru `
             -RedirectStandardOutput $bt `
-            -ArgumentList (@("v9", "v7", "$Games", '"5CP3Z idou"', "--games", "$Games",
+            -ArgumentList (@("v15", "v7", "$Games", '"5CP3Z idou"', "--games", "$Games",
                 "--seed", "$s", "--outcomes", $bc))
         $jobs[-1] | Add-Member -NotePropertyName Meta -NotePropertyValue @{ Seed = $s; Base = $true; Csv = $bc; Txt = $bt }
     }
@@ -143,7 +143,7 @@ while ($true) {
         $ct = Join-Path $outDir "qr_$tag.txt"
         $cands += Start-Process -FilePath $arena -NoNewWindow -PassThru `
             -RedirectStandardOutput $ct `
-            -ArgumentList (@("v9", "v7", "$Games", '"5CP3Z idou"', "--games", "$Games",
+            -ArgumentList (@("v15", "v7", "$Games", '"5CP3Z idou"', "--games", "$Games",
                 "--seed", "$s", "--outcomes", $cc, "--vs", (Join-Path $outDir "qr_base_s$s.csv")) + $envArgs)
     }
     foreach ($j in $cands) { $j.WaitForExit() }
@@ -155,6 +155,10 @@ while ($true) {
     # what §28.12 caught after a 30,000-game run reported the wrong direction.
     # The row counts are printed with every result from here on.
     $rowcheck = @()
+    # Set by ANY unusable seed (row mismatch or unparseable arena output). The
+    # arm is then not persisted: an invalid measurement must be retried, not
+    # frozen as the arm's result.
+    $invalid = $false
     foreach ($s in $armSeeds) {
         $bcsv = Join-Path $outDir "qr_base_s$s.csv"
         $ccsv = Join-Path $outDir "qr_$label-s$s.csv"
@@ -162,6 +166,7 @@ while ($true) {
         $cn = if (Test-Path $ccsv) { (Get-Content $ccsv | Measure-Object -Line).Lines - 1 } else { -1 }
         $rowcheck += "s$s $bn/$cn"
         if ($bn -ne $cn) {
+            $invalid = $true
             Note "  ROW-COUNT MISMATCH $label s$s baseline=$bn candidate=$cn - discordance for this seed is NOT usable"
         }
     }
@@ -172,8 +177,8 @@ while ($true) {
     foreach ($s in $armSeeds) {
         $o = Join-Path $outDir "qr_$label-s$s.txt"
         $txt = if (Test-Path $o) { Get-Content $o -Raw } else { "" }
-        $rec = [regex]::Match($txt, "P1\(v9\)\s+(\d+)\s+-\s+P2\(v7\)\s+(\d+)")
-        if (-not $rec.Success) { Note "  $label-s$s ARENA-FAILED"; continue }
+        $rec = [regex]::Match($txt, "P1\(v15\)\s+(\d+)\s+-\s+P2\(v7\)\s+(\d+)")
+        if (-not $rec.Success) { $invalid = $true; Note "  $label-s$s ARENA-FAILED"; continue }
         $w = [int]$rec.Groups[1].Value
         $l = [int]$rec.Groups[2].Value
         $rate = [math]::Round(100.0 * $w / ($w + $l), 2)
@@ -186,6 +191,10 @@ while ($true) {
         if ($b -ge 0) { $aggDelta += ($c2 - $b) }
     }
     $net = if ($aggDelta.Count) { ($aggDelta | Measure-Object -Sum).Sum } else { 0 }
+    if ($invalid) {
+        Note ("RESULT {0,-22} {1}  INVALID - not recorded; the arm stays queued" -f $label, $envSpec)
+        continue
+    }
     Note ("RESULT {0,-22} {1}  net-games={2}  [{3}]" -f $label, $envSpec, $net, ($summary -join " | "))
     ($next) | Add-Content -Path $done
 }

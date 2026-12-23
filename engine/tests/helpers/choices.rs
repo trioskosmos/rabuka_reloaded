@@ -31,10 +31,12 @@ pub(super) fn choice_type(choice: &Choice) -> &'static str {
 
 impl TestGame {
     pub fn has_pending_choice(&self) -> bool {
+        super::progress();
         self.state.has_pending_choice()
     }
 
     pub fn get_pending_choice(&self) -> &Choice {
+        super::progress();
         self.state.get_pending_choice().expect("No pending choice")
     }
 
@@ -186,10 +188,22 @@ impl TestGame {
     }
 
     fn resume_indices(&mut self, indices: &[usize]) -> Result<(), String> {
-        if self.select_via_generated(indices).is_err() {
-            TurnEngine::resume_with_choice(&mut self.state, None, Some(indices.to_vec().into()))
+        super::progress();
+        // Use the generated-action path exactly when it applies: a SelectCard
+        // choice answered with 0 or 1 index. That path is the only check that
+        // an index was actually OFFERED by the engine, so its error must
+        // propagate - the raw resume below does no bounds/membership check
+        // (build_choice_result_select_card just wraps the indices), and
+        // discarding the error let a test answer with a card the engine never
+        // offered while still looking like it passed.
+        let is_select_card = self
+            .state
+            .get_pending_choice()
+            .is_some_and(|c| matches!(c, Choice::SelectCard { .. }));
+        if is_select_card && indices.len() <= 1 {
+            self.select_via_generated(indices)
         } else {
-            Ok(())
+            TurnEngine::resume_with_choice(&mut self.state, None, Some(indices.to_vec().into()))
         }
     }
 
@@ -212,11 +226,23 @@ impl TestGame {
         }
         let actions = generate_possible_actions(&self.state);
         if indices.is_empty() {
-            let skip = actions
+            // Prefer the optional-cost skip; a count-0 "any number" prompt
+            // deliberately has none (Q217: skip ≠ paid zero) and instead
+            // offers a Done action carrying an empty selection.
+            let action = actions
                 .iter()
                 .find(|a| a.action_type == ActionType::ChoiceSkip)
+                .or_else(|| {
+                    actions.iter().find(|a| {
+                        a.action_type == ActionType::ChoiceSelect
+                            && a.parameters
+                                .as_ref()
+                                .and_then(|p| p.card_indices.as_deref())
+                                == Some(&[])
+                    })
+                })
                 .ok_or("No skip action available")?;
-            let p = skip
+            let p = action
                 .parameters
                 .as_ref()
                 .ok_or("Skip action has no params")?;
@@ -271,6 +297,7 @@ impl TestGame {
         indices: Option<smallvec::SmallVec<[usize; 2]>>,
         expect_msg: &str,
     ) {
+        super::progress();
         if self.trace.live() {
             self.trace.emit(label);
         }

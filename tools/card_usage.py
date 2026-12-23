@@ -95,7 +95,21 @@ def main():
     entries = da.parse_deck(os.path.join(da.DECKS_DIR, args.deck + ".txt"))
     deck_cards = {}
     for cno, q in entries:
-        deck_cards[da.base_no(cno)] = (cno, q, db.get(da.norm_no(cno)))
+        # Keyed by BASE identity (a deck may list two printings of one card,
+        # or a `P` and a `P＋`), so the quantities must SUM - last-wins
+        # under-counted 39% of decks. Keep a printing that resolves for the
+        # name lookup, preferring the first one that does.
+        base = da.base_no(cno)
+        card = db.get(da.norm_no(cno))
+        if base in deck_cards:
+            kept_no, kept_q, kept_card = deck_cards[base]
+            deck_cards[base] = (
+                kept_no if kept_card is not None else cno,
+                kept_q + q,
+                kept_card if kept_card is not None else card,
+            )
+        else:
+            deck_cards[base] = (cno, q, card)
 
     exe = args.exe or da.ARENA_EXE
     print(f"Card usage: {args.deck}, {args.games}g/seat, bot={args.bot}"

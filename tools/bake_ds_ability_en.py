@@ -18,7 +18,10 @@ import struct
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "platforms/3ds/romfs/locales/ability_en.json")
+# Canonical TRACKED source. The 3DS build copies this over
+# platforms/3ds/romfs/locales/ability_en.json (a git-ignored intermediate), so
+# reading the copy made a fresh clone unable to regenerate the tracked output.
+SRC = os.path.join(ROOT, "web_ui/js/i18n/ability_translations.json")
 OUT = os.path.join(ROOT, "platforms/ds/baked/ability_en.bin")
 HEADER = 16
 ENTRY = 16

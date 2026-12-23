@@ -876,7 +876,10 @@ _EFFECT_BLADE_SAME_THING_GAIN = EffectPattern(
     setter=_set_blade_same_thing_gain,
 )
 _EFFECT_BLADE_EQUAL_GAIN = EffectPattern(
-    condition=lambda t: "を得る" in t and "コストが同じ" in t,
+    # "同じことを行う" is the repeat-clause rule's text: it must not also be
+    # accepted here, or one leg is matched by two rules whose raw parses
+    # differ (only the normalize+finalize pipeline made them agree).
+    condition=lambda t: "を得る" in t and "コストが同じ" in t and "同じことを行う" not in t,
     action="gain_resource",
     setter=_set_blade_equal_gain,
 )

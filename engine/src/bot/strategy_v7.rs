@@ -118,7 +118,7 @@ fn public_opponent_ceiling(gs: &GameState, me: u8, db: &CardDatabase) -> i32 {
 pub(crate) fn passable_count_buffed(gs: &GameState, me: u8, db: &CardDatabase) -> usize {
     let p = gs.seat_player(me);
     let pool = heart_pool_buffed(gs, me, db, 1.0);
-    hand_lives(p, db)
+    hand_lives(p, db, &gs.mods.need_heart_modifiers)
         .iter()
         .filter(|(_, _, need)| alloc(&pool, need).is_some())
         .count()
@@ -510,9 +510,9 @@ pub fn choose_live_set_v7(gs: &GameState, actions: &[Action], db: &CardDatabase)
     //
     // `expected_live_value` is already written and already correct — a
     // four-outcome payoff table (I pass/they fail, I fail/they pass, and both
-    // pass resolved by score comparison with the one-card-set tie rule), worth
-    // ±1 or a success lead. It is pure structure: no coefficient, nothing to
-    // fit. What was missing is its two opponent arguments, so those are what
+    // pass resolved by score comparison, with 8.4.7.1's tie rule: both place
+    // unless already at 2 successes), worth ±1 or a success lead. It is pure
+    // structure: no coefficient, nothing to fit. What was missing is its two opponent arguments, so those are what
     // this computes, from PUBLIC information only:
     //
     //   opp_pass  — from the opponent's public active blades against the size
@@ -613,7 +613,7 @@ fn safest_portfolio(gs: &GameState, me: u8, db: &CardDatabase) -> Vec<usize> {
     let (my, opp) = gs.seated_pair(me);
     let pool = heart_pool(gs, me, db);
     let board = heart_pool_inner(gs, me, db, 0.0);
-    let lives = hand_lives(my, db);
+    let lives = hand_lives(my, db, &gs.mods.need_heart_modifiers);
     let max_slots =
         (3i32 - i32::from(my.live_card_set_limit_reduction).max(0)).usize_count();
     if lives.is_empty() || max_slots == 0 {
@@ -753,7 +753,7 @@ fn cheapest_deterministic_life(gs: &GameState, me: u8, db: &CardDatabase) -> Opt
     // whenever no buff modifiers are active).
     let (my, _) = gs.seated_pair(me);
     let pool = heart_pool_buffed(gs, me, db, 1.0);
-    hand_lives(my, db)
+    hand_lives(my, db, &gs.mods.need_heart_modifiers)
         .into_iter()
         .filter(|(_, _, need)| alloc(&pool, need).is_some())
         .min_by_key(|(hi, cid, _)| (db.get_card(*cid).and_then(|c| c.score).unwrap_or(0), *hi))
@@ -886,18 +886,14 @@ fn live_payoff(my_success: usize, opp_success: usize, my_place: bool, opp_place:
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn expected_live_value(
     pass: f64,
     score: i32,
-    set_size: usize,
     my_success: usize,
     opp_success: usize,
     opp_pass: f64,
     opp_score: i32,
-    opp_set_size: usize,
 ) -> f64 {
-    let _ = (set_size, opp_set_size);
     let both_pass = pass * opp_pass;
     let self_only = pass * (1.0 - opp_pass);
     let opp_only = (1.0 - pass) * opp_pass;
@@ -908,6 +904,10 @@ fn expected_live_value(
     } else if score < opp_score {
         value += both_pass * live_payoff(my_success, opp_success, false, true);
     } else {
+        // 8.4.7.1: on an equal-score win both players place a card, EXCEPT a
+        // player who already has 2 cards in their live zone. Purely by
+        // success count - there is no single-card-set clause in the rule
+        // (the master guide's model had one; the rules text does not).
         let my_place = my_success < 2;
         let opp_place = opp_success < 2;
         value += both_pass * live_payoff(my_success, opp_success, my_place, opp_place);
@@ -1006,24 +1006,10 @@ fn experiment_expected_yell_score(gs: &GameState, me: u8, db: &CardDatabase, bla
 }
 
 fn experiment_lives(gs: &GameState, me: u8, db: &CardDatabase) -> Vec<(usize, i16, Acc)> {
+    // The live phase's requirement model IS `hand_lives` now (it applies
+    // `effective_need_heart`), so there is nothing left to re-map here.
     let (my, _) = gs.seated_pair(me);
-    hand_lives(my, db)
-        .into_iter()
-        .map(|(hi, cid, _)| {
-            let mut need: Acc = [0i16; 11];
-            let base = db.get_card(cid).and_then(|card| card.need_heart.as_ref());
-            if let Some(effective) = crate::core::stats_pipeline::effective_need_heart(
-                base,
-                cid,
-                &gs.mods.need_heart_modifiers,
-            ) {
-                for (color, count) in &effective.hearts {
-                    need[color.index()] += i16::from(*count);
-                }
-            }
-            (hi, cid, need)
-        })
-        .collect()
+    hand_lives(my, db, &gs.mods.need_heart_modifiers)
 }
 
 fn experiment_blades(gs: &GameState, me: u8, db: &CardDatabase) -> i32 {
@@ -1150,18 +1136,15 @@ fn forecast_develop(gs: &mut GameState, me: u8, db: &CardDatabase) {
             card_id: Some(cid),
             card_index: None,
             card_indices: None,
-            stage_area: None,
             stage_area_index: None,
             use_baton_touch: None,
-            card_name: None,
-            card_no: None,
             ability_index: None,
-            source_ability: None,
             base_cost: None,
             final_cost: None,
             available_areas: None,
             double_baton_pairs: None,
             disabled: None,
+            display: None,
         };
         if free {
             params.stage_area = Some(format!(
@@ -1191,7 +1174,8 @@ fn forecast_develop(gs: &mut GameState, me: u8, db: &CardDatabase) {
             game_setup_settle(gs);
         }
         // Refresh for the next step so the ladder sees a realistic turn.
-        gs.seat_player_mut(me).refresh();
+        let card_db = gs.card_database.clone();
+        gs.seat_player_mut(me).refresh(&card_db);
     }
 }
 
@@ -1707,12 +1691,18 @@ pub(crate) fn useful_blades(gs: &GameState, me: u8, db: &CardDatabase, blades: i
     // revealed card contributes. Weight each category by how likely it is to
     // be drawn next, and score it by how much of the deficit it would fill.
     let mut expected = 0.0f64;
-    let mut remaining = deck_len;
     for (vector, count) in &cats {
-        if *count == 0 || remaining == 0 {
+        if *count == 0 {
             continue;
         }
-        let share = *count as f64 / remaining as f64;
+        // Marginal probability that ONE draw is this category: count/N.
+        // The old walk divided by the shrinking `remaining`
+        // (count_i / (N - earlier counts)), which is the probability GIVEN
+        // the earlier categories were not drawn - the shares summed to more
+        // than 1 (a 4-card deck in two categories of 2 gave 0.5 + 1.0), so
+        // blades were over-priced exactly when the deck had several
+        // categories.
+        let share = *count as f64 / deck_len as f64;
         let mut fills = 0i32;
         for c in 1..=6 {
             if deficit[c] > 0 {
@@ -1726,12 +1716,12 @@ pub(crate) fn useful_blades(gs: &GameState, me: u8, db: &CardDatabase, blades: i
         if fills > 0 {
             expected += share * f64::from(fills).min(f64::from(needed));
         }
-        remaining -= *count;
     }
-    // One blade reveals one card, so the expected fill per blade is `expected`,
-    // capped at the size of the deficit so we never credit blades for filling
-    // a requirement twice.
-    f64::from(blades) * expected.min(f64::from(needed).max(1.0))
+    // One blade reveals one card, so the expected fill is `blades * expected`
+    // - and the cap belongs on that PRODUCT: capping `expected` first let the
+    // blade count multiply a single draw's fill up to `blades x needed`,
+    // crediting the same requirement once per blade.
+    (f64::from(blades) * expected).min(f64::from(needed).max(1.0))
 }
 
 /// Total size of the requirement the best held life imposes, and how much of
@@ -1771,9 +1761,12 @@ pub(crate) fn board_cover_of_best_life(gs: &GameState, me: u8, db: &CardDatabase
 /// The two public facts a fold decision needs about the opponent: how likely
 /// their committed set is to pass, and what it scores if it does.
 ///
-/// Both come from the live zone, which is public once set. Neither reads
-/// their hand or their deck order beyond the same 256-draw model the check
-/// itself uses.
+/// Both come from the live zone, which is public once set. The deck
+/// composition used to price THEIR check is a STAND-IN: our own deck's
+/// category mix, the same thing `FlipSampler::build_with_draws` does ("Their
+/// deck is hidden, so this samples ours and calls it theirs"). Reading the
+/// opponent's real decklist would be hidden information - `YIELD_PRIOR`'s
+/// comment calls it "not fair information".
 pub(crate) fn opponent_response_inputs(
     gs: &GameState,
     me: u8,
@@ -1809,7 +1802,8 @@ pub(crate) fn opponent_response_inputs(
     if need[8] > 0 || need[9] > 0 {
         return Some((0.0, score));
     }
-    let (cats, deck_len) = experiment_flip_categories(gs, opp_seat, db);
+    // Our deck as the stand-in for theirs: their decklist is hidden.
+    let (cats, deck_len) = experiment_flip_categories(gs, me, db);
     let blades = experiment_blades(gs, opp_seat, db);
     if blades <= 0 || deck_len == 0 {
         return Some((0.0, score));
@@ -2095,7 +2089,7 @@ pub fn experiment_portfolio_rank(
     db: &CardDatabase,
 ) -> (Vec<ExperimentPortfolio>, Vec<ExperimentSingle>) {
     let (my, _) = gs.seated_pair(me);
-    let lives = hand_lives(my, db);
+    let lives = hand_lives(my, db, &gs.mods.need_heart_modifiers);
     let max_slots = usize::from(3u8.saturating_sub(my.live_card_set_limit_reduction));
     if lives.is_empty() || max_slots == 0 {
         return (Vec::new(), Vec::new());
@@ -2289,12 +2283,10 @@ pub(crate) fn live_set_plan(gs: &GameState, db: &CardDatabase) -> Vec<usize> {
                     let value = expected_live_value(
                         mine_p,
                         0,
-                        1,
                         my_succ,
                         opp_succ,
                         q_pass,
                         q_score,
-                        opp.live_card_zone.cards.len(),
                     );
                     if value <= 0.0 {
                         log::debug!(
@@ -2373,19 +2365,16 @@ pub(crate) fn live_set_plan(gs: &GameState, db: &CardDatabase) -> Vec<usize> {
         {
             let e_opp = public_opponent_ceiling(gs, me, db);
             let opp_pass = if opp_committed { 0.86 } else { 0.0 };
-            let opp_set_size = opp.live_card_zone.cards.len();
             let mut best: Option<(f64, Vec<usize>)> = None;
             for (ev, score, idxs) in &ranked {
                 let pass = if *score > 0 { *ev / *score as f64 } else { 1.0 };
                 let value = expected_live_value(
                     pass,
                     *score,
-                    idxs.len(),
                     my_succ,
                     opp_succ,
                     opp_pass,
                     e_opp,
-                    opp_set_size,
                 );
                 if best.as_ref().is_none_or(|current| value > current.0) {
                     best = Some((value, idxs.clone()));
@@ -2575,7 +2564,19 @@ pub(crate) fn live_set_plan(gs: &GameState, db: &CardDatabase) -> Vec<usize> {
         }
     }
 
-    let lives_before_junk = count_lives(gs, &desired, db);
+    // "Junk must never displace a life" is a statement about the lives that
+    // were ALREADY in the set, so it is checked as a subset, not an equal
+    // count: with V7_JUNK_LIVES the junk arm deliberately ADDS lives the bot
+    // will never set (they are below the reliability floor), and an equality
+    // assert forbade exactly that - it fired in every debug build with the
+    // arm on.
+    let is_life = |hi: usize| {
+        my.hand.cards.get(hi).copied().is_some_and(|cid| {
+            db.get_card(cid)
+                .is_some_and(|c| c.card_type == CardType::Live)
+        })
+    };
+    let lives_before_junk: Vec<usize> = desired.iter().copied().filter(|&hi| is_life(hi)).collect();
     experiment_junk_fill(gs, me, db, &mut desired);
     let n_lives = count_lives(gs, &desired, db);
     // Per-check telemetry: how good was the set we actually committed to?
@@ -2670,7 +2671,7 @@ pub(crate) fn live_set_plan(gs: &GameState, db: &CardDatabase) -> Vec<usize> {
         opp_succ
     );
     debug_assert!(
-        lives_before_junk == n_lives,
+        lives_before_junk.iter().all(|hi| desired.contains(hi)),
         "junk fill must never displace a life (D2b)"
     );
     if std::env::var("V7_TRACE").is_ok() {
@@ -3067,7 +3068,14 @@ pub fn choose_mulligan_curve(gs: &GameState, actions: &[Action], db: &CardDataba
         })
         .or_else(|| actions.first())
         .cloned()
-        .expect("mulligan actions non-empty")
+        // Same rule as strategy_common: an empty list is an engine edge case,
+        // never a reason to panic.
+        .unwrap_or_else(|| {
+            crate::bot::strategy_common::empty_action_fallback(
+                "mulligan curve",
+                ActionType::SkipMulligan,
+            )
+        })
 }
 
 /// v7's own mulligan. Self-contained — it does NOT call v4.
@@ -3187,7 +3195,7 @@ pub(crate) fn best_response_set(gs: &GameState, me: u8, db: &CardDatabase) -> Ve
             })
             .sum();
         let value = expected_live_value(
-            pass, score, size, my_succ, opp_succ, opp_pass, opp_score, opp_set,
+            pass, score, my_succ, opp_succ, opp_pass, opp_score,
         );
         if best.as_ref().is_none_or(|(current, _)| value > *current) {
             best = Some((value, idxs));
@@ -3250,6 +3258,11 @@ pub fn choose_mulligan_v7(gs: &GameState, actions: &[Action], db: &CardDatabase)
         return choose_mulligan_curve(gs, actions, db);
     }
     let me = gs.active_player();
+    // `V7_MULLIGAN_KEEP=all` keeps the ENTIRE opening hand - it must gate the
+    // lives-over-three discard too, not just the member list (a six-card hand
+    // with four lives still discarded one under a flag that claims to keep
+    // everything, so the keep-all ablation was not a clean comparison).
+    let keep_all = std::env::var("V7_MULLIGAN_KEEP").as_deref() == Ok("all");
     let mut discard: Vec<usize> = Vec::new();
     let mut lives_seen = 0usize;
     let mut members: Vec<(usize, u8)> = Vec::new();
@@ -3260,7 +3273,7 @@ pub fn choose_mulligan_v7(gs: &GameState, actions: &[Action], db: &CardDatabase)
         match card.card_type {
             CardType::Live => {
                 lives_seen += 1;
-                if lives_seen > 3 {
+                if lives_seen > 3 && !keep_all {
                     // Only three lives are usable per turn (three live slots).
                     discard.push(hand_index);
                 }
@@ -3273,7 +3286,7 @@ pub fn choose_mulligan_v7(gs: &GameState, actions: &[Action], db: &CardDatabase)
     // and energy is never dumped.
     members.sort_by_key(|&(_, cost)| std::cmp::Reverse(cost));
 
-    // `V7_MULLIGAN_KEEP=all` keeps the entire opening hand.
+    // `V7_MULLIGAN_KEEP=all` keeps the entire opening hand (see `keep_all`).
     //
     // The mulligan has never been ablated against doing nothing. The docs
     // record `V7_MULLIGAN_REACHABLE` as a "mixed result at 1000 games per
@@ -3281,7 +3294,7 @@ pub fn choose_mulligan_v7(gs: &GameState, actions: &[Action], db: &CardDatabase)
     // rule beats another only weakly — not that discarding beats keeping. Same
     // question as the baton tie-break: is a hand-placed mechanism that fires
     // every game still earning its place?
-    if std::env::var("V7_MULLIGAN_KEEP").as_deref() == Ok("all") {
+    if keep_all {
         members.clear();
     }
 

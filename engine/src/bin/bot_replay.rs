@@ -67,6 +67,8 @@ struct Options {
     scores: bool,
     out: String,
     stdout: bool,
+    /// Optional offline decision log: full pre-decision state + chosen action.
+    dump_states: Option<String>,
 }
 
 impl Options {
@@ -79,12 +81,13 @@ impl Options {
         let mut scores = true;
         let mut out = "../test_output/replay.json".to_string();
         let mut stdout = false;
+        let mut dump_states = None;
         let mut it = args.iter();
         while let Some(arg) = it.next() {
             match arg.as_str() {
                 "--no-scores" => scores = false,
                 "--stdout" => stdout = true,
-                "--seed" | "--deck" | "--deck2" | "--score-as" | "--out" => {
+                "--seed" | "--deck" | "--deck2" | "--score-as" | "--out" | "--dump-states" => {
                     let value = it
                         .next()
                         .filter(|v| !v.starts_with("--"))
@@ -95,6 +98,7 @@ impl Options {
                         "--deck" => deck = value,
                         "--deck2" => deck2 = Some(value),
                         "--score-as" => score_as = Some(BotKind::parse(&value)),
+                        "--dump-states" => dump_states = Some(value),
                         _ => out = value,
                     }
                 }
@@ -123,6 +127,7 @@ impl Options {
             scores,
             out,
             stdout,
+            dump_states,
         })
     }
 }
@@ -147,7 +152,7 @@ fn policy_call<T>(call: impl FnOnce() -> T) -> T {
 
 fn score_fn(kind: BotKind) -> Option<ScoreFn> {
     match kind {
-        BotKind::V7 | BotKind::V7Plain => {
+        BotKind::V7 => {
             Some(strategy_v7::score_actions as ScoreFn)
         }
         BotKind::V8 => Some(strategy_v8::score_actions_v8 as ScoreFn),
@@ -354,12 +359,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // decks as part of the same pass; calling it once per seat re-registered
     // the energy cards.
 
-    let mut gs = rabuka_engine::bin_common::deal_default_game(&db, &t1, &t2);
+    // Seed BEFORE the deal: deal_default_game shuffles both decks through the
+    // engine RNG (which starts at a fixed 0), so seeding after it left the
+    // deal identical for every --seed - contradicting the tool's own help
+    // ("deterministic deal+decisions") and the pattern every other bin uses.
     rabuka_engine::rng::seed(options.seed as u32);
+    let mut gs = rabuka_engine::bin_common::deal_default_game(&db, &t1, &t2);
     let mut rng = Lcg::new(options.seed ^ 0x9E37_79B9_7F4A_7C15);
     let kinds = [options.p1, options.p2];
 
     let mut decisions: Vec<Value> = Vec::new();
+    let mut decision_log: Vec<rabuka_engine::bot::reach::DecisionRecord> = Vec::new();
     let mut timeline: Vec<Value> = Vec::new();
     let mut live_checks: Vec<Value> = Vec::new();
     let mut seen_log = 0usize;
@@ -510,7 +520,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "succ_p2": gs.player2.success_live_card_zone.cards.len(),
         }));
 
+        // Offline reach log: the state BEFORE the action and the action taken.
+        // Opt-in because it clones the whole game state at every decision.
+        if options.dump_states.is_some() {
+            decision_log.push(rabuka_engine::bot::reach::DecisionRecord {
+                seat: me,
+                observation: rabuka_engine::bot::observation::PublicObservation::from_state(
+                    &gs, me,
+                ),
+                actions: actions.clone(),
+                scores: scores
+                    .as_ref()
+                    .map(|s| s.iter().map(|(v, _)| *v).collect())
+                    .unwrap_or_default(),
+                chosen: chosen_index,
+            });
+        }
+
         execute_and_settle(&mut gs, &chosen).map_err(|e| format!("execute failed: {e}"))?;
+    }
+
+    if let Some(path) = &options.dump_states {
+        rabuka_engine::bot::reach::write_decision_log(std::path::Path::new(path), &decision_log)
+            .map_err(|e| format!("writing decision log: {e}"))?;
+        eprintln!("wrote decision log {path} ({} decisions)", decision_log.len());
     }
 
     let p1_success = gs.player1.success_live_card_zone.cards.len();

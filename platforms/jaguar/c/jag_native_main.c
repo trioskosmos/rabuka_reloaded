@@ -39,9 +39,20 @@ static unsigned char *my_read(const char *path, long *out_len) {
 }
 
 void jag_native_main(void) {
+#ifdef JAG_MINIMAL2
+    for (;;)
+        console_frame_wait();
+#endif
     console_init();
     console_puts("RABUKA ENGINE C\r\n");
     console_puts("ATARI JAGUAR native m68k\r\n");
+#ifdef JAG_MINIMAL
+    /* Boot-path bisect: prove _start + GPU/OP init + console text without
+       touching the engine loader. */
+    console_puts("MINIMAL BOOT OK\r\n");
+    for (;;)
+        console_frame_wait();
+#endif
 
     if (rb_load_streaming("rom", my_read) != 0) {
         console_puts("DATA LOAD FAIL\r\n");

@@ -371,7 +371,9 @@ static int g_look_pool_select_offered;
 static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *parent);
 static const char *look_filter_card_type(const AbilityEffect *effect);
 
-/* ── the two parked slots: OWNED, not aliased (see the note at the decls) ── */
+/* ── the two parked slots: STILL ALIASED, and measured to be (see the note at
+   the decls -- the joint ownership conversion is the open unit, and converting
+   any one slot alone was measured to introduce a use-after-free) ── */
 
 /* Park an OWNED DEEP CLONE of `alias`, releasing whatever the slot held.
    The caller keeps ownership of `alias` and may free its tree at any time --

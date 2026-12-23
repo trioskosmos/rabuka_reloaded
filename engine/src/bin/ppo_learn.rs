@@ -310,7 +310,7 @@ fn main() {
     let lam: f32 = env_f32("PPO_LAMBDA", 0.95);
     let clip_eps: f32 = env_f32("PPO_CLIP", 0.2);
     let v_coef: f32 = env_f32("PPO_VCOEF", 0.5);
-    let _ent_coef: f32 = env_f32("PPO_ENTCOEF", 0.01);
+    let ent_coef: f32 = env_f32("PPO_ENTCOEF", 0.01);
     let batch: usize = env_u32("PPO_BATCH", 1024) as usize;
 
     let steps = load(&traj);
@@ -448,7 +448,7 @@ fn main() {
                     let d = a;
                     let dclip = if unclipped <= clipped { d } else { 0.0 };
                     let scale = -dclip;
-                    apply_policy_grad(&mut net, &f, c, scale, step_lr);
+                    apply_policy_grad(&mut net, &f, c, scale, step_lr, ent_coef);
                     touched_state = true;
                     // ---- value backward ----
                     apply_value_grad(&mut net, &f.h_state, f.value - v_target, v_coef * step_lr);
@@ -480,7 +480,14 @@ fn main() {
     eprintln!("wrote {out}");
 }
 
-fn apply_policy_grad(net: &mut PolicyNet, f: &Fwd, chosen: usize, scale: f32, lr: f32) {
+fn apply_policy_grad(
+    net: &mut PolicyNet,
+    f: &Fwd,
+    chosen: usize,
+    scale: f32,
+    lr: f32,
+    ent_coef: f32,
+) {
     let n = f.logits.len();
     let max = f.logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
     let mut sum = 0.0f32;
@@ -498,6 +505,24 @@ fn apply_policy_grad(net: &mut PolicyNet, f: &Fwd, chosen: usize, scale: f32, lr
         dz[i] = probs[i];
     }
     dz[chosen] -= 1.0;
+
+    // Entropy bonus (the objective the module doc states:
+    // L = L_policy - c_v L_value + c_e H, maximising H). Descending
+    // (L_policy - c_e H) adds -c_e * dH/dz to the logit gradient, with
+    // dH/dz_i = -p_i (ln p_i + H)  =>  contribution +c_e p_i (ln p_i + H).
+    // Without this the coefficient was a knob that did nothing.
+    if ent_coef > 0.0 {
+        let mut ent = 0.0f32;
+        for &p in &probs {
+            if p > 0.0 {
+                ent -= p * p.ln();
+            }
+        }
+        for i in 0..n {
+            let lnp = if probs[i] > 0.0 { probs[i].ln() } else { 0.0 };
+            dz[i] += ent_coef * probs[i] * (lnp + ent);
+        }
+    }
 
     let mut dh_state = vec![0.0f32; HIDDEN];
     for i in 0..n {

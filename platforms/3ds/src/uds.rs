@@ -260,44 +260,49 @@ impl ActionSync {
         }
         let player_id = data[1];
         let mut off = 2;
-        let action_tag = u16::from_le_bytes(data[off..off + 2].try_into().ok()?);
-        off += 2;
-        let has_card_id = data[off];
-        off += 1;
+        // Bounds-checked cursor: UDS is an unreliable transport and this
+        // function's contract is "malformed packet -> None". Only the final
+        // field used to be guarded, so a packet cut before the optional fields
+        // panicked with an index out of bounds.
+        let take_u8 = |data: &[u8], off: &mut usize| -> Option<u8> {
+            let b = *data.get(*off)?;
+            *off += 1;
+            Some(b)
+        };
+        let take_u16 = |data: &[u8], off: &mut usize| -> Option<u16> {
+            let s = data.get(*off..*off + 2)?;
+            *off += 2;
+            Some(u16::from_le_bytes(s.try_into().ok()?))
+        };
+        let action_tag = take_u16(data, &mut off)?;
+        let has_card_id = take_u8(data, &mut off)?;
         let card_id = if has_card_id == 1 {
-            let id = i16::from_le_bytes(data[off..off + 2].try_into().ok()?);
-            off += 2;
-            Some(id)
+            Some(take_u16(data, &mut off)? as i16)
         } else {
             None
         };
-        let idx_len = data[off] as usize;
-        off += 1;
+        let idx_len = take_u8(data, &mut off)? as usize;
         let mut card_indices = Vec::with_capacity(idx_len);
         for _ in 0..idx_len {
-            card_indices.push(u16::from_le_bytes(data[off..off + 2].try_into().ok()?) as usize);
-            off += 2;
+            card_indices.push(take_u16(data, &mut off)? as usize);
         }
-        let stage_area = data[off];
-        off += 1;
-        let use_baton_touch = match data[off] {
+        let stage_area = take_u8(data, &mut off)?;
+        let use_baton_touch = match take_u8(data, &mut off)? {
             0 => None,
             1 => Some(false),
             _ => Some(true),
         };
-        off += 1;
-        let has_abi = data[off];
-        off += 1;
+        let has_abi = take_u8(data, &mut off)?;
         let ability_index = if has_abi == 1 {
-            Some(u16::from_le_bytes(data[off..off + 2].try_into().ok()?))
+            Some(take_u16(data, &mut off)?)
         } else {
             None
         };
-        let action_seq = if data.len() >= off + 4 {
-            u32::from_le_bytes(data[off..off + 4].try_into().ok()?)
-        } else {
-            0
-        };
+        let action_seq = data
+            .get(off..off + 4)
+            .and_then(|s| s.try_into().ok())
+            .map(u32::from_le_bytes)
+            .unwrap_or(0);
         Some(ActionSync {
             action_tag,
             card_id,

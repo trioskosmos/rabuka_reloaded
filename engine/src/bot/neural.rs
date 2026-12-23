@@ -355,9 +355,19 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
         let mut buf = Vec::new();
         f.read_to_end(&mut buf)?;
         let mut pos = 0usize;
+        // `Cell`, not a `&mut` capture: the read sites include a nested
+        // closure (`read_vec`), and the flag only needs to be set and read.
+        let short = core::cell::Cell::new(false);
 
         let read_f32 = |buf: &[u8], p: &mut usize| -> f32 {
-            let bytes: [u8; 4] = buf[*p..*p + 4].try_into().unwrap();
+            // `buf[*p..*p + 4]` panicked on a truncated file even though this
+            // fn returns io::Result. Record the overrun, keep the call sites
+            // unchanged, and report it before returning Ok (see the end).
+            let Some(chunk) = buf.get(*p..*p + 4) else {
+                short.set(true);
+                return 0.0;
+            };
+            let bytes: [u8; 4] = chunk.try_into().unwrap();
             *p += 4;
             f32::from_le_bytes(bytes)
         };
@@ -490,6 +500,18 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
             }
         }
 
+        if short.get() {
+            // The net is partially loaded: the caller must treat this as
+            // fatal, never use `self`.
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!(
+                    "policy weights truncated: {} bytes is shorter than schema {} needs",
+                    buf.len(),
+                    SCHEMA_VERSION
+                ),
+            ));
+        }
         Ok(())
     }
 

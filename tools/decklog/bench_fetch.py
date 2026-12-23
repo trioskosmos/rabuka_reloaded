@@ -7,7 +7,13 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location("sl", HERE / "scrape_decklog.py")
+_scraper = HERE / "scrape_decklog.py"
+if not _scraper.exists():
+    raise SystemExit(
+        f"bench_fetch needs {_scraper.name} (the acquisition half of tools/decklog), "
+        f"which is not present at {_scraper}"
+    )
+spec = importlib.util.spec_from_file_location("sl", _scraper)
 sl = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sl)
 

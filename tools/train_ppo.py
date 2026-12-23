@@ -622,7 +622,10 @@ class PolicyNet(nn.Module):
         cidx = fields[:, 8]
         ccount = fields[:, 9]
 
-        a_emb = self.action_type_embed[atype.clamp(0, ACTION_TYPE_COUNT - 1)]
+        # No clamp: the Rust encoder only emits indices of the ENCODED action
+        # set (< ACTION_TYPE_COUNT), so an out-of-range value here is a data
+        # bug and should fail loudly instead of training a wrong embedding.
+        a_emb = self.action_type_embed[atype]
         # cid < 0 -> zeros; cid >= table size -> Rust reads row 0 (the `else`
         # branch of encode() takes card_embed[..CARD_EMBED_DIM]).
         cid_ok = (cid >= 0)
@@ -1278,7 +1281,11 @@ def train(args):
             )
             metrics.flush()
 
-        epoch_kl = stats["kl"] / max(stats["n"], 1)
+        # THIS epoch's mean KL, not the running mean since the run started:
+        # `stats["kl"]` accumulates over every epoch, so the old
+        # `stats["kl"] / stats["n"]` diluted a late divergence with the earlier
+        # epochs' history (and labelled the result "approx_kl" for the epoch).
+        epoch_kl = (stats["kl"] - prev["kl"]) / max(stats["n"] - prev["n"], 1)
         if args.target_kl > 0 and epoch_kl > 1.5 * args.target_kl:
             print(
                 f"early stop after epoch {epoch}: approx_kl {epoch_kl:.4f} "

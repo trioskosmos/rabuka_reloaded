@@ -6,11 +6,12 @@ Reports, in order of how much they matter to the parser/engine pipeline:
   3. per-field differences on shared cards
   4. ability-text differences (these change abilities.json)
 
-Usage: python cards/diff_redownload.py
+Usage: python cards/diff_redownload.py [cards_redownload.json] [raw_details.json]
 """
 
 import json
 import re
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -21,11 +22,24 @@ RAW = HERE / "_redownload" / "raw_details.json"
 
 
 def load(p):
+    if not p.is_file():
+        # Both audit inputs are git-ignored and a fresh tree has neither:
+        # fail with what to produce instead of a bare FileNotFoundError.
+        raise SystemExit(
+            f"missing input: {p}\n"
+            "This audits a re-download, so its inputs are local-only:\n"
+            "  cards_redownload.json   a fresh API pull of every card\n"
+            "  _redownload/raw_details.json   the raw /detail/ responses\n"
+            "Produce them first, or pass their paths as arguments:\n"
+            "  python cards/diff_redownload.py <cards_redownload.json> <raw_details.json>"
+        )
     return json.loads(p.read_text(encoding="utf-8"))
 
 
 def main():
-    cur, new, raw = load(CUR), load(NEW), load(RAW)
+    new_path = Path(sys.argv[1]) if len(sys.argv) > 1 else NEW
+    raw_path = Path(sys.argv[2]) if len(sys.argv) > 2 else RAW
+    cur, new, raw = load(CUR), load(new_path), load(raw_path)
     print(f"cards.json            : {len(cur)}")
     print(f"cards_redownload.json : {len(new)}")
 

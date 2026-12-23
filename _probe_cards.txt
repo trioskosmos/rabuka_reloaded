@@ -1,0 +1,5 @@
+PL!-sd1-010-SD series=ラブライブ！ unit=Printemps type=メンバー bh={"b_heart03": 1} cost=4
+PL!-PR-003-PR series=ラブライブ！ unit=Printemps type=メンバー bh={"b_heart03": 1} cost=15
+PL!-bp3-020-L series=ラブライブ！ unit=None type=ライブ bh={"b_all": 1} cost=None
+PL!HS-bp2-023-L series=ラブライブ！蓮ノ空女学院スクールアイドルクラブ unit=DOLLCHESTRA type=ライブ bh={"b_all": 1} cost=None
+PL!-sd1-009-SD series=ラブライブ！ unit=BiBi type=メンバー bh={"b_heart06": 1} cost=15

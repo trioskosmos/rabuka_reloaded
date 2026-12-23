@@ -1,0 +1,15 @@
+LL-bp1-001-R＋ total=9 {"heart01": 3, "heart04": 3, "heart06": 3}
+PL!S-pb2-013-P＋ total=9 {"heart02": 2, "heart04": 5, "heart05": 2}
+PL!S-pb2-013-R total=9 {"heart02": 2, "heart04": 5, "heart05": 2}
+PL!SP-pb2-005-PP total=9 {"heart02": 3, "heart03": 3, "heart06": 3}
+PL!SP-pb2-005-R total=9 {"heart02": 3, "heart03": 3, "heart06": 3}
+PL!HS-bp6-006-P total=8 {"heart01": 6, "heart04": 1, "heart06": 1}
+PL!HS-bp6-006-P＋ total=8 {"heart01": 6, "heart04": 1, "heart06": 1}
+PL!HS-bp6-006-R＋ total=8 {"heart01": 6, "heart04": 1, "heart06": 1}
+PL!HS-bp6-006-SEC total=8 {"heart01": 6, "heart04": 1, "heart06": 1}
+PL!HS-pb1-008-P＋ total=8 {"heart01": 1, "heart04": 1, "heart05": 1, "heart06": 5}
+PL!HS-pb1-008-R total=8 {"heart01": 1, "heart04": 1, "heart05": 1, "heart06": 5}
+PL!N-bp7-006-P total=8 {"heart01": 2, "heart02": 2, "heart05": 1, "heart06": 3}
+PL!N-bp7-006-P＋ total=8 {"heart01": 2, "heart02": 2, "heart05": 1, "heart06": 3}
+PL!N-bp7-006-R＋ total=8 {"heart01": 2, "heart02": 2, "heart05": 1, "heart06": 3}
+PL!N-bp7-006-SEC total=8 {"heart01": 2, "heart02": 2, "heart05": 1, "heart06": 3}

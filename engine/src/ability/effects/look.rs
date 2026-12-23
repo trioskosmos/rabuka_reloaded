@@ -694,12 +694,18 @@ pub fn execute_reveal(
                 effect.cost_limit_any(),
                 effect.cost_limit_operator_any().map(|s| s.to_string()),
             )
-            .group(
-                effect
-                    .group_names_any()
-                    .as_ref()
-                    .and_then(|v| v.first().cloned()),
-            )
+            // ONLY when the print names one group. With an OR-list
+            // (「『Sunny Passion』のメンバーカードか…『Liella!』の…」) the
+            // pool is already narrowed by the full CardFilter, and carrying
+            // just the first group made the action generator reject a card
+            // that qualified through the second clause.
+            .group(effect.group_names_any().as_ref().and_then(|v| {
+                if v.len() == 1 {
+                    v.first().cloned()
+                } else {
+                    None
+                }
+            }))
             .characters(effect.characters_any().cloned())
             .filtered_indices(filtered_indices)
             .target_player_id(Some(target.to_string()))
@@ -1145,10 +1151,17 @@ pub fn execute_reveal(
             effect.cost_limit_operator_any().map(|s| s.to_string()),
         )
         .group(
-            effect
-                .group_names_any()
-                .as_ref()
-                .and_then(|v| v.first().cloned()),
+            // Only a single-group print: with an OR-list the pool
+            // (`matching_indices`) already carries the full filter, and
+            // keeping just the first group rejects cards that qualify
+            // through the second clause.
+            effect.group_names_any().as_ref().and_then(|v| {
+                if v.len() == 1 {
+                    v.first().cloned()
+                } else {
+                    None
+                }
+            }),
         )
         .characters(effect.characters_any().cloned())
         .filtered_indices(Some(matching_indices))
@@ -1249,7 +1262,15 @@ pub fn execute_reveal(
         let Some(player) = gs.try_resolve_target_player(effect.target_name()) else {
             return 0;
         };
-        let filter = util::CardFilter::from_effect(effect);
+        let mut filter = util::CardFilter::from_effect(effect);
+        // 「ほかの…」 excludes the activating member. `CardFilter::from_effect`
+        // has no game state and leaves `exclude_self` None by design, so the
+        // caller resolves it here; without this the per-unit tally counted the
+        // activating member itself (Yoshiko PB2-015 looked at 2N+2 instead of
+        // 2N).
+        if effect.exclude_self_any().unwrap_or(false) {
+            filter = filter.exclude_self_opt(gs.activating_card);
+        }
         let per_mult = util::resolve_per_unit_count(
             true,
             effect.per_unit_type_any(),
@@ -1392,9 +1413,10 @@ pub fn execute_reveal(
         let mut looked = first;
         if looked.len() < count {
             {
+                let card_db = gs.card_database.clone();
                 let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
                 if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
-                    player.refresh();
+                    player.refresh(&card_db);
                 }
             }
             let remaining = count - looked.len();
@@ -1560,16 +1582,15 @@ fn reveal_until_check<F>(
                     let Some(player) = gs.try_resolve_target_player_mut(target) else {
                         return (Vec::new(), None);
                     };
-                    let refresh_count = player.waitroom.cards.len();
-                    if refresh_count == 0 {
+                    if player.waitroom.cards.is_empty() {
                         break;
                     }
-                    for _ in 0..refresh_count {
-                        if let Some(card) = player.waitroom.pop_back() {
-                            player.main_deck.add_to_bottom(card);
-                        }
-                    }
-                    player.main_deck.shuffle();
+                    // The ONE refresh (rule 10.2.2.1): it routes waitroom
+                    // ENERGY to the energy deck (10.5.4), shuffles into the
+                    // main deck, and flags the refresh so its event and the
+                    // waitroom-placement watchers fire. The hand-rolled copy
+                    // that used to live here did none of that.
+                    player.refresh(&card_db);
                     if let Some(cid) = player.main_deck.draw() {
                         if Self::reveal_until_check(
                             gs,
@@ -1818,10 +1839,53 @@ fn reveal_until_check<F>(
             );
         }
         self.owner.executing = Some(effect.clone());
+        let mut count = effect.count_or(1);
+        if effect.per_unit_any().unwrap_or(false) {
+            // 「…メンバー1人につき、1枚公開する」 (PL!-bp3-022-L): the reveal
+            // count scales with the per-unit tally, exactly like the look
+            // count (`resolve_look_count`). This is the only per-unit reveal in
+            // the corpus, and it used to reveal the printed 1 card regardless
+            // of the stage. `target: both` sums the two seats; any other
+            // target reads the resolved seat.
+            let filter = crate::ability::util::CardFilter::from_effect(effect);
+            // The action's seat is where the reveal READS from; the per-unit
+            // count may span both seats (`count_target`, e.g. 「自分と相手の
+            // ステージにいるメンバー1人につき」).
+            let scope = effect.count_target_any().unwrap_or_else(|| effect.target_name());
+            let mut mult = 0u8;
+            if scope == "both" {
+                for seat in [&gs.player1, &gs.player2] {
+                    mult = mult.saturating_add(crate::ability::util::resolve_per_unit_count(
+                        true,
+                        effect.per_unit_type_any(),
+                        seat,
+                        &gs.card_database,
+                        &filter,
+                        effect.heart_colors_any(),
+                        None,
+                        &crate::HashMap::default(),
+                        gs.activating_card,
+                    ));
+                }
+            } else if let Some(seat) = gs.try_resolve_target_player(scope) {
+                mult = crate::ability::util::resolve_per_unit_count(
+                    true,
+                    effect.per_unit_type_any(),
+                    seat,
+                    &gs.card_database,
+                    &filter,
+                    effect.heart_colors_any(),
+                    None,
+                    &crate::HashMap::default(),
+                    gs.activating_card,
+                );
+            }
+            count = count.saturating_mul(mult);
+        }
         self.execute_reveal(
             gs,
             effect.source_or(ZoneId::Hand.to_str()),
-            effect.count_or(1),
+            count,
             effect.target_name(),
             effect.card_type_any().map(|ct| ct.as_card_str()),
             effect.heart_colors_any(),

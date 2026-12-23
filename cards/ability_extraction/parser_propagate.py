@@ -472,3 +472,97 @@ def _fix_condition_enrichment(eff, t):
             ct = cond.get("text") or t or ""
             if "それぞれある場合" in ct or "それぞれある" in ct:
                 cond["all_heart_colors_present"] = True
+
+
+def _fix_paid_energy_per_unit(eff):
+    """「支払ったEにつき」 is a per-unit payoff over the energy PAID for the cost.
+
+    The per-unit node carried no `per_unit_type`, so the engine's multiplier fell
+    back to 1 and the card granted one blade no matter how much energy was paid
+    (PL!SP-bp4-022-N: 2 paid → 1 blade, 0 paid → 1 blade). The wire alias only
+    maps an explicit 「つ」 to `paid_energy`; this text spells the counter out.
+    """
+    for node in iter_dict_nodes(eff):
+        if not node.get("per_unit") or node.get("per_unit_type"):
+            continue
+        text = node.get("text") or ""
+        if "支払った" in text and ("エネルギー" in text or "icon_energy" in text):
+            node["per_unit_type"] = "paid_energy"
+
+
+def _fix_reveal_per_unit_sentence(eff, t):
+    """Referents lost when a per-unit clause splits one sentence.
+
+    PL!-bp3-022-L ユメノトビラ: 「自分のデッキの上から、自分と相手のステージに
+    いるメンバー1人につき、1枚公開する。それらの中にあるライブカード1枚につき、
+    このカードのスコアを＋１する。その後、これにより公開したカードを控え室に置く。」
+
+    The reveal verb sits in a sub-clause with none of the sentence's context, so
+    three referents were dropped (all measured on that card):
+
+      * the reveal defaulted to `source: hand` (nothing revealed - the deck
+        source is stated once, at the front of the sentence);
+      * the score counted live cards ON STAGE (its own sub-clause says
+        「それらの中にある」 = among the revealed cards, not the stage);
+      * the cleanup moved `count: 1` from `selected_cards` instead of every
+        revealed card (「これにより公開したカード」).
+
+    Each guard is narrow: a reveal is retyped only when the sentence names the
+    deck and not the hand, the score only when its own text says それらの中にある,
+    and the cleanup only for the literal 「これにより公開したカードを控え室に置く」.
+    """
+    if not any(n.get("action") == "reveal" for n in iter_dict_nodes(eff)):
+        return
+    if "デッキの上" in t and "手札" not in t:
+        for node in iter_dict_nodes(eff):
+            if node.get("action") == "reveal" and node.get("source") == "hand":
+                node["source"] = "deck_top"
+                # 「自分と相手のステージにいるメンバー1人につき、1枚公開する」:
+                # the reveal reads the ACTIVATING player's deck once, while the
+                # COUNT spans both stages. `target` is the action's seat, so the
+                # count scope rides on `count_target` instead - target both made
+                # the engine reveal twice (once per seat) and the following
+                # score counted the growing pool.
+                if node.get("per_unit"):
+                    node["count_target"] = "both"
+                    node["target"] = "self"
+    for node in iter_dict_nodes(eff):
+        action = node.get("action")
+        text = node.get("text") or ""
+        if action == "modify_score" and node.get("per_unit") and "それらの中にある" in text:
+            node["location"] = "revealed_cards"
+        elif action == "move_cards" and "これにより公開したカードを控え室に置く" in text:
+            node["source"] = "revealed_cards"
+            node["all"] = True
+            node["dynamic_count"] = {
+                "type": "revealed_cards",
+                "reference": "previous_reveal",
+            }
+            node.pop("count", None)
+        elif action == "sequential" and node.get("per_unit"):
+            # The sentence-level per_unit is scoped to the reveal (and to the
+            # 「それら」 count that follows), never to a repetition of the whole
+            # block: the reveal child carries it already. Left on the parent,
+            # the resolver ran [reveal, score] once PER MEMBER - measured on
+            # PL!-bp3-022-L: 3 members -> 3 iterations, 6 cards revealed and the
+            # score applied three times instead of one.
+            kids = node.get("actions") or []
+            if any(
+                isinstance(k, dict)
+                and k.get("action") == "reveal"
+                and k.get("per_unit")
+                for k in kids
+            ):
+                # `target`/`location` on the wrapper make the engine expand the
+                # WHOLE block once per seat (measured: reveal ran twice, the
+                # second time from the opponent's deck, and the score counted
+                # the growing pool). The children carry their own seat data.
+                for key in (
+                    "per_unit",
+                    "per_unit_count",
+                    "per_unit_type",
+                    "target",
+                    "location",
+                ):
+                    node.pop(key, None)
+

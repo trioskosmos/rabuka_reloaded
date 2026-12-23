@@ -29,7 +29,7 @@ use crate::player::Player;
 ///
 /// It was `[i32; 11]` — and defined in FOUR other places besides this one
 /// (`strategy_v2`, `strategy_v3`, `strategy_v4`, `bin/calibrate`), each with
-/// its own byte-identical copy of `hc_index` and `acc_add`. Those four now
+/// its own byte-identical copy of `acc_slot` and `acc_add`. Those four now
 /// import from here, which is what makes the narrowing a one-line edit instead
 /// of five, and removes four copies that could drift from this one.
 pub type Acc = [i16; 11];
@@ -54,7 +54,18 @@ pub type Acc = [i16; 11];
 /// `[i32; 8]` at a dozen call sites that could each drift.
 pub type Pool = [i16; 8];
 
-pub fn hc_index(c: HeartColor) -> usize {
+/// Slot in the bot's 11-wide `Acc` heart space.
+///
+/// A DIFFERENT index space from `HeartColor::index()` (the engine's 8-bucket
+/// `[u8; 8]` arrays): this one keeps BAll(7)/Draw(8)/Score(9)/All(10) apart and
+/// folds Orange into the grey bucket. It is a REFINEMENT of the engine index -
+/// `heart_project(acc_slot(c)) == c.index()` for every variant with an Acc
+/// slot (Orange has none; it is folded here) - pinned by
+/// `unit_tests::heart_index_spaces_tests`. The two meet in
+/// `v8_model::feasible(pool, need)`, where `pool` is built with `index()`
+/// (`board_pool`) and `need` with this function (`life_need`), so the
+/// projection must agree.
+pub fn acc_slot(c: HeartColor) -> usize {
     match c {
         HeartColor::Heart00 => 0,
         HeartColor::Heart01 => 1,
@@ -80,7 +91,25 @@ pub fn hc_index(c: HeartColor) -> usize {
 
 pub fn acc_add(acc: &mut Acc, hearts: &HeartMap) {
     for (c, v) in hearts.iter() {
-        acc[hc_index(*c)] = acc[hc_index(*c)].saturating_add(i16::from(*v));
+        acc[acc_slot(*c)] = acc[acc_slot(*c)].saturating_add(i16::from(*v));
+    }
+}
+
+/// Project an `Acc` slot back onto the engine's 8-bucket heart index.
+///
+/// The inverse of [`acc_slot`] cannot exist in general - the engine bucket
+/// space folds BAll/Draw/Score together - which is exactly why the two spaces
+/// are named separately. This is the documented conversion:
+/// `heart_project(acc_slot(c)) == c.index()` for every `HeartColor` except
+/// Orange, which has no Acc slot (it is folded in `acc_slot`).
+pub fn heart_project(slot: usize) -> usize {
+    match slot {
+        0..=6 => slot,
+        // BAll / Draw / Score: all live in the engine's colourless bucket.
+        7 | 8 | 9 => 0,
+        // All: the engine's wildcard bucket.
+        10 => 7,
+        _ => 0,
     }
 }
 
@@ -140,7 +169,7 @@ pub fn narrow_hearts(v: i32) -> i16 {
 }
 
 /// Graceful replacement for the old `.expect("… actions non-empty")`.
-fn empty_action_fallback(context: &str, fallback_type: ActionType) -> Action {
+pub(crate) fn empty_action_fallback(context: &str, fallback_type: ActionType) -> Action {
     log::warn!(
         "bot strategy: no legal actions available at {}; returning {:?} fallback",
         context,
@@ -311,7 +340,7 @@ pub(crate) fn blade_unit_densities(
         if let Some(card) = db.get_card(cid) {
             if let Some(bh) = &card.blade_heart {
                 for (color, v) in bh.hearts.iter() {
-                    units[hc_index(*color)] += *v as f64;
+                    units[acc_slot(*color)] += *v as f64;
                 }
             }
         }
@@ -378,7 +407,7 @@ pub(crate) fn heart_pool(gs: &GameState, me_player: u8, db: &CardDatabase) -> Ac
     heart_pool_inner(gs, me_player, db, 1.0)
 }
 
-/// All heart colors in Acc-index order (matches `hc_index`).
+/// All heart colors in Acc-index order (matches `acc_slot`).
 const ALL_COLORS: [HeartColor; 11] = [
     HeartColor::Heart00,
     HeartColor::Heart01,
@@ -492,6 +521,7 @@ pub(crate) fn alloc(pool: &Acc, need: &Acc) -> Option<Acc> {
 pub(crate) fn hand_lives(
     p: &crate::player::Player,
     db: &CardDatabase,
+    need_mods: &std::collections::HashMap<i16, std::collections::HashMap<HeartColor, crate::core::game_modifiers::ModifierEntry>>,
 ) -> Vec<(usize, i16, Acc)> {
     let mut out = Vec::new();
     for (hand_index, &cid) in p.hand.cards.iter().enumerate() {
@@ -500,8 +530,17 @@ pub(crate) fn hand_lives(
                 continue;
             }
             let mut need: Acc = [0i16; 11];
-            if let Some(nh) = &card.need_heart {
-                acc_add(&mut need, &nh.hearts);
+            // ONE requirement model for the whole bot: the printed
+            // need_heart with the same need-heart modifiers the live phase
+            // applies (`effective_need_heart`). Reading the printed value
+            // here made the Main phase and the live set disagree whenever a
+            // live-start reduction was active.
+            if let Some(effective) = crate::core::stats_pipeline::effective_need_heart(
+                card.need_heart.as_ref(),
+                cid,
+                need_mods,
+            ) {
+                acc_add(&mut need, &effective.hearts);
             }
             out.push((hand_index, cid, need));
         }
@@ -651,5 +690,8 @@ pub(crate) fn choose_mulligan_v4(gs: &GameState, actions: &[Action], db: &CardDa
         })
         .or_else(|| actions.first())
         .cloned()
-        .expect("mulligan actions non-empty")
+        // An EMPTY action list is an engine edge case, not a bot decision:
+        // this used to `.expect(...)` and panic (a machine halt in no_std),
+        // which is exactly what the module doc says was replaced.
+        .unwrap_or_else(|| empty_action_fallback("mulligan v4", ActionType::SkipMulligan))
 }

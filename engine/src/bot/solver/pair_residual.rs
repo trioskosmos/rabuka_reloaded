@@ -106,7 +106,16 @@ fn load_net() -> Option<&'static PairResidualNet> {
             if path.is_empty() || path.eq_ignore_ascii_case("none") || path == "0" {
                 return None;
             }
-            let bytes = std::fs::read(&path).ok()?;
+            let bytes = match std::fs::read(&path) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    // The old `.ok()?` disabled the residual with no message:
+                    // an A/B run that meant to measure a new residual silently
+                    // measured plain v15 instead.
+                    eprintln!("V15_PAIR_RESIDUAL={path}: cannot read ({e}); residual disabled");
+                    return None;
+                }
+            };
             let net = parse_net_bytes(&bytes, &path)?;
             eprintln!("v15 pair_residual loaded from {path}");
             return Some(net);

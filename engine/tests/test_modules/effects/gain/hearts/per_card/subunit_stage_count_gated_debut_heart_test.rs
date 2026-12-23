@@ -8,15 +8,12 @@ const ME: &str = "PL!N-bp7-024-N";
 
 /// Fixtures use the CLEAN card numbers.
 ///
-/// The corpus also contains 13 keys with text fragments spliced into the card_no —
-/// `PL!N-bp1-023-PRproteinbar`, `PL!N-sd1-012-PRproteinbar`, `LL-PR-007-PRLoveLive!Days` and
-/// ten more. Each of the 13 is a **byte-exact duplicate** of a legitimate entry, identical in
-/// ability, cost, base_heart, blade_heart, need_heart, special_heart and series. For example
-/// `PL!N-bp1-023-PRproteinbar` ≡ `PL!N-bp1-023-N`. They are phantom duplicates, and this file
-/// previously reached for one of them.
-///
-/// These fixtures use the clean keys, so they name real pool entries and stay resolvable if the
-/// 13 duplicates are ever deleted.
+/// The corpus once contained 13 keys with text fragments spliced into the
+/// card_no (`PL!N-bp1-023-PRproteinbar`, `LL-PR-007-PRLoveLive!Days`, ...).
+/// Each was a byte-exact duplicate of a legitimate entry's gameplay, and they
+/// have since been renumbered to the number printed on their art or removed
+/// where a clean entry already existed (COMPLAINTS C259). These fixtures
+/// always used the clean keys, so they name real pool entries.
 const R3BIRTH_A: &str = "PL!N-bp1-023-N";
 const R3BIRTH_B: &str = "PL!N-bp1-024-PR";
 const R3BIRTH_C: &str = "PL!N-PR-012-PR";

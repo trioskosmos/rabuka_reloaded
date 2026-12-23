@@ -24,6 +24,21 @@ struct Staged {
     others: Vec<i16>,
 }
 
+/// Reveal `cid` the way a real yell does: the card stays in a zone (the yell
+/// resolution zone) while it is visible. Pushing a bare id into the reveal
+/// buffer used to be answerable only through the test helper's silent
+/// bypass of the engine's offered-action check.
+fn reveal(game: &mut TestGame, cid: i16) {
+    game.state.resolution_zone.cards.push(cid);
+    game.state.push_revealed_card(
+        cid,
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
+}
+
 /// Stage Hanamaru at center (side areas optionally filled), seed the
 /// revealed pool, fire the LiveSuccess trigger, and answer: revealed
 /// prompt picks the cheap member by identity (or declines when
@@ -65,19 +80,19 @@ fn setup_fire(
         None
     };
     if include_cheap {
-        game.state.push_revealed_card(cheap, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+        reveal(game, cheap);
     }
     if let Some(c2) = cheap2 {
-        game.state.push_revealed_card(c2, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+        reveal(game, c2);
     }
     let aq_live = game.new_id(AQ_LIVE);
     game.assert_card_in_group(aq_live, "Aqours", "revealed Aqours live");
     others.push(aq_live);
-    game.state.push_revealed_card(aq_live, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    reveal(game, aq_live);
     let riko = game.new_id(RIKO);
     game.assert_card_identity(riko, RIKO);
     others.push(riko);
-    game.state.push_revealed_card(riko, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    reveal(game, riko);
     if include_mus {
         let mus = game.new_id(MUS_MEMBER);
         game.assert_card_identity(mus, MUS_MEMBER);
@@ -86,7 +101,7 @@ fn setup_fire(
             "precondition: breaker card is not Aqours"
         );
         others.push(mus);
-        game.state.push_revealed_card(mus, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+        reveal(game, mus);
     }
 
     fire_trigger(game, hana, AbilityTrigger::LiveSuccess, "ライブ成功時");

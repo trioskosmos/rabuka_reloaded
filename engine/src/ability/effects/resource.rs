@@ -1660,6 +1660,18 @@ pub(crate) fn execute_gain_surplus_heart(
         effect: &AbilityEffect,
         gs: &GameState,
     ) -> SmallVec<[i16; 8]> {
+        // 「このターンにバトンタッチして登場した…」 rides on
+        // `baton_touch_trigger`, not on a condition: every member that arrived
+        // by baton touch this turn is a candidate (turn-scoped, cleared at the
+        // rollover). The field used to be decoded and dropped - Bouken's heart
+        // option then targeted an arbitrary Aqours member.
+        if effect.baton_touch_trigger_any().unwrap_or(false) {
+            return gs
+                .baton_touch_arrivals
+                .iter()
+                .map(|(arr, _)| *arr)
+                .collect();
+        }
         match effect.condition.as_deref() {
             Some(cond) if cond.get_movement() == Some("baton_touch") => {
                 let loc = cond
@@ -1899,7 +1911,12 @@ pub(crate) fn execute_gain_surplus_heart(
             all_candidates.retain(|cid| current_blade_eligible.contains(cid));
         }
 
-        if !baton_arriver.is_empty() {
+        if effect.baton_touch_trigger_any().unwrap_or(false) {
+            // Field-based baton filter: INTERSECT with the other filters (an
+            // Aqours heart still must not land on a non-Aqours arrival), and
+            // an empty arrival set correctly leaves no candidate at all.
+            all_candidates.retain(|cid| baton_arriver.contains(cid));
+        } else if !baton_arriver.is_empty() {
             log::debug!(
                 "[BATON_ARRIVER] overriding {} stage candidate(s) with {:?}",
                 all_candidates.len(),
@@ -1965,6 +1982,7 @@ pub(crate) fn execute_gain_surplus_heart(
         effect_position: Option<&str>,
         current_blade_eligible: &[i16],
         has_current_blade_filter: bool,
+        baton_arriver: &[i16],
     ) -> Vec<i16> {
         let heart_targets: Vec<i16> = if !under_move_hosts.is_empty() {
             under_move_hosts.to_vec()
@@ -2038,6 +2056,12 @@ pub(crate) fn execute_gain_surplus_heart(
         } else {
             vec![]
         };
+        let mut heart_targets = heart_targets;
+        if effect.baton_touch_trigger_any().unwrap_or(false) {
+            // Same field-based baton filter as the blade candidates: the heart
+            // goes to a member that ARRIVED by baton touch this turn.
+            heart_targets.retain(|cid| baton_arriver.contains(cid));
+        }
         Self::finish_heart_targets(
             player,
             effect,
@@ -2305,12 +2329,11 @@ pub(crate) fn execute_gain_surplus_heart(
             &card_db,
             &filter,
             &current_blade_eligible,
-            baton_arriver,
+            baton_arriver.clone(),
             effect_position.as_deref(),
             appeared_ids,
             all_candidates,
         );
-
         // If target_count is set and more candidates than needed,
         // create a choice for the player (unless already selected via previous choice).
         log::debug!("[GAIN_RESOURCE] res={} is_all={} has_filter={} tc={:?} dn={:?} all_cand={} selected={}",
@@ -2355,6 +2378,7 @@ pub(crate) fn execute_gain_surplus_heart(
             effect_position.as_deref(),
             &current_blade_eligible,
             filter.has_current_blade_filter(),
+            &baton_arriver,
         );
 
         GainTargets {

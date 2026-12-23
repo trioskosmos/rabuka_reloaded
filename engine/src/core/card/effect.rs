@@ -259,7 +259,10 @@ impl Ability {
                 let ft = self.full_text.trim_start();
                 if let Some(rest) = ft.strip_prefix("【") {
                     if let Some(idx) = rest.find('】') {
-                        return &ft[idx + '】'.len_utf8()..];
+                        // `idx` is an offset into `rest`, which starts AFTER
+                        // the 【 - slicing `ft` with it started 3 bytes early
+                        // and left the closing 】 in the text.
+                        return &rest[idx + '】'.len_utf8()..];
                     }
                 }
                 ft
@@ -304,7 +307,8 @@ impl core::ops::DerefMut for AbilityCost {
 /// whitespace-and-micro-sign normalisation `card_matches_group_str` uses rather than by
 /// string equality.
 fn excluded_matches(excluded: &[String], included: &str) -> bool {
-    excluded.len() == 1 && excluded[0] == included
+    excluded.len() == 1
+        && crate::ability::util::group_names_equal(&excluded[0], included)
 }
 
 impl AbilityCost {
@@ -521,6 +525,11 @@ pub struct EffectFilter {
     pub filter_targets_by_heart_colors: Option<bool>,
     pub card_property: Option<ArcStr>,
     pub per_unit_location: Option<ArcStr>,
+    /// Seat scope of a per-unit COUNT when it differs from the action's own
+    /// `target` (「自分と相手のステージにいるメンバー1人につき、…」 on a reveal
+    /// that must read the ACTIVATING player's deck). `count_target: both`
+    /// sums both seats; absent keeps the historical `target` reading.
+    pub count_target: Option<ArcStr>,
     pub card_names: Box<Vec<String>>,
     pub all: Option<bool>,
     pub requires_under_card: Option<bool>,
@@ -1027,6 +1036,7 @@ impl AbilityEffect {
                 filter_targets_by_heart_colors: bool_field!("filter_targets_by_heart_colors"),
                 card_property: str_field!("card_property"),
                 per_unit_location: str_field!("per_unit_location"),
+                count_target: str_field!("count_target"),
                 card_names: str_vec_field!("card_names").unwrap_or_default(),
                 all: bool_field!("all"),
                 requires_under_card: bool_field!("requires_under_card"),
@@ -1519,6 +1529,21 @@ impl AbilityEffect {
         self.kind.as_deref()?.repeat_limit
     }
 
+    /// Seat scope of a per-unit count, when it differs from `target`
+    /// (see [`EffectKind::count_target`]).
+    pub fn count_target_any(&self) -> Option<&str> {
+        self.kind.as_deref()?.count_target.as_deref()
+    }
+
+    /// 「このターンにバトンタッチして登場した…」 - the recipient set is the
+    /// members that ARRIVED by baton touch this turn (`baton_touch_arrivals`),
+    /// not every stage member matching the other filters. Read by
+    /// `effects::resource` (gain targets) - the field was decoded but had no
+    /// accessor and no consumer, so Bouken's heart option targeted anyone.
+    pub fn baton_touch_trigger_any(&self) -> Option<bool> {
+        self.kind.as_deref()?.baton_touch_trigger
+    }
+
     filter_str_getter!(replaces_event_any, replaces_event);
 
     filter_bool_getter!(require_all_heart_colors_any, require_all_heart_colors);
@@ -1777,11 +1802,12 @@ impl AbilityEffect {
             cost_values: self.cost_values_any(),
             characters: self.characters_any(),
             exclude_characters: self.exclude_characters_any(),
-            exclude_self: if self.exclude_self_any().unwrap_or(false) {
-                Some(-1)
-            } else {
-                None
-            },
+            // The boolean alone cannot name a card, and this constructor has
+            // no game state to resolve the activating card from: a -1
+            // sentinel here could never match (ids are never negative) and
+            // silently disabled the exclusion. Callers that can resolve the
+            // activating id set this field themselves.
+            exclude_self: None,
             exclude_group_names: excluded.map(Vec::as_slice),
             name_fragments: match self.card_names_any() {
                 Some(names) if !names.is_empty() => Some(names),
@@ -1827,8 +1853,12 @@ impl AbilityEffect {
     }
 
     /// Returns the count with a caller-provided default.
+    ///
+    /// Reads through [`Self::count_any`], so it sees the filter's count too -
+    /// the same question `count_any` answers. Reading only the top-level field
+    /// here made the two disagree on an effect whose count lives in the filter.
     pub fn count_or(&self, n: u8) -> u8 {
-        self.count.unwrap_or(n)
+        self.count_any().unwrap_or(n)
     }
 
     pub fn value_or_count(&self, default: u8) -> u8 {

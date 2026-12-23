@@ -1,4 +1,4 @@
-name: Coverage Inventory Check
+﻿name: Coverage Inventory Check
 
 on:
   push:
@@ -13,7 +13,7 @@ on:
       - 'cards/generate_effect_decoder.py'
       - 'engine/tests/**'
       - 'engine/src/ability/**'
-      - 'engine/src/core/card.rs'
+      - 'engine/src/core/card/**'
       - '.github/workflows/coverage.yml'
   pull_request:
     paths:
@@ -27,7 +27,7 @@ on:
       - 'cards/generate_effect_decoder.py'
       - 'engine/tests/**'
       - 'engine/src/ability/**'
-      - 'engine/src/core/card.rs'
+      - 'engine/src/core/card/**'
       - '.github/workflows/coverage.yml'
   workflow_dispatch:
 
@@ -58,7 +58,7 @@ jobs:
       # The clause linter is the forward direction of the parser gate: it
       # asserts that specific high-risk Japanese clauses leave a field in the
       # IR. `extract_card_abilities.py --validate-only` invokes it on the real
-      # corpus, but that only proves the rules pass — it cannot prove the
+      # corpus, but that only proves the rules pass 窶・it cannot prove the
       # rules themselves still fire. These unit tests pin each rule with a
       # minimal synthetic ability, so a rule silently deleted (or weakened)
       # fails CI even while the corpus stays green.
@@ -85,8 +85,8 @@ jobs:
           # abilities_gen.rs is AUTO-GENERATED from abilities.json by
           # compile_abilities.py, and it is the file the engine actually bakes its
           # abilities from. The decoder step above covers the two decoder files, but
-          # nothing covered this one, so a hand-edit — or a stale blob left behind
-          # after an abilities.json change — passed CI and then silently disagreed
+          # nothing covered this one, so a hand-edit 窶・or a stale blob left behind
+          # after an abilities.json change 窶・passed CI and then silently disagreed
           # with the card data the rest of the suite reads.
           #
           # cards_gen.rs is deliberately NOT checked here: it is gitignored

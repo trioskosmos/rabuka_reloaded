@@ -26,7 +26,11 @@ for ($i = 1; $i -le $Games; $i++) {
     $logPath = Join-Path $Dir "l_$n.txt"
     if (Test-Path $logPath) {
         foreach ($l in [System.IO.File]::ReadAllLines($logPath)) {
-            if ($l -match '^t(\d+)\|SYSTEM\|live_result\|LIVE P1-WINS \| P1 set\[(?<s>[^\]]*)\] yell \d+/\d+flips score=(?<sc>\d+) . succ=(?<c>\d+)\(\+(?<d>\d+)\) \| P2 set\[(?<p2>[^\]]*)\] yell \d+/\d+flips score=(?<sc2>\d+)') {
+            # The verdict token is NOT fixed: P1-WINS / P2-WINS /
+            # TIE-both-place / NO-CONTEST. Hard-coding "LIVE P1-WINS" dropped
+            # every phase P1 did not win outright (the sibling script documents
+            # this exact bug).
+            if ($l -match '^t(\d+)\|SYSTEM\|live_result\|.*?\| P1 set\[(?<s>[^\]]*)\] yell \d+/\d+flips score=(?<sc>\d+) . succ=(?<c>\d+)\(\+(?<d>\d+)\) \| P2 set\[(?<p2>[^\]]*)\] yell \d+/\d+flips score=(?<sc2>\d+)') {
                 $t = [int]$Matches[1]
                 if (-not $live.ContainsKey($t)) {
                     $live[$t] = @{
@@ -38,12 +42,20 @@ for ($i = 1; $i -le $Games; $i++) {
         }
     }
 
-    $seen = @{}
+    # Several V8CAL lines are emitted per turn while the set is built up; only
+    # the LAST one is the decision. First-line-wins read mid-selection state
+    # (the same bug the sibling seat_asymmetry.ps1 documents and fixes).
+    $lastCal = @{}
+    $calOrder = @()
     foreach ($cl in [System.IO.File]::ReadAllLines($errPath)) {
-        if ($cl -notmatch 'V8CAL t=(\d+) me=0 .*?set=(?<set>\d) .*? cands=(?<cands>.*)$') { continue }
+        if ($cl -notmatch 'V8CAL t=(\d+) me=0 ') { continue }
         $t = [int]$Matches[1]
-        if ($seen.ContainsKey($t)) { continue }
-        $seen[$t] = 1
+        if (-not $lastCal.ContainsKey($t)) { $calOrder += $t }
+        $lastCal[$t] = $cl
+    }
+    foreach ($t in $calOrder) {
+        $cl = $lastCal[$t]
+        if ($cl -notmatch 'V8CAL t=(\d+) me=0 .*?set=(?<set>\d) .*? cands=(?<cands>.*)$') { continue }
         if ([int]$Matches['set'] -ne 1) { continue }
 
         $cands = @()

@@ -303,10 +303,12 @@ impl AbilityResolver {
         }
         let taken_count = taken.len();
         log::debug!(
-            "[ORDER_BEGIN] source={} all={} cards={:?}",
+            "[ORDER_BEGIN] source={} all={} cards={:?} selection={:?} looked_at={:?}",
             source,
             hint.all_any.unwrap_or(false),
-            taken
+            taken,
+            self.selection.cards,
+            gs.looked_at_cards
         );
         moved_cards.extend(taken.iter().copied());
         let mut order_pool = taken.to_vec();
@@ -319,6 +321,10 @@ impl AbilityResolver {
             order_pool
         );
         gs.looked_at_cards = order_pool.into();
+        // This prompt is raised without a following `store_pending_choice`
+        // (the callers return early), so capture the answering effect here or
+        // answer-time routing degrades to "what ran last".
+        self.capture_choice_owner();
         self.awaiting.choice = Some(Choice::SelectTarget {
             target: "order".to_string(),
             description: format!("Choose order for cards on deck ({} cards)", taken_count),
@@ -873,7 +879,7 @@ if util::distinct_should_dedupe(distinct) {
                 for card_id in moved_cards {
                     gs.set_orientation(*card_id, "active");
                 }
-                if ZoneId::from_str(destination) == Some(ZoneId::Energy) {
+                if ZoneId::from_str(destination).is_some_and(|z| z.equivalent(&ZoneId::Energy)) {
                     // Master-resolved owner (NOT seat-hardcoded): counting
                     // seat 1 for a seat-2 activator granted player1 phantom
                     // active energy while the placed card counted as waited

@@ -438,7 +438,10 @@ export const ChoiceView = {
             // ── Phase 2: Deduplicate by action identity ──
             const seen = new Set();
             const unique = optItems.filter(item => {
-                const key = item.action.index || JSON.stringify(item.action);
+                // `??`, not `||`: index 0 is a valid key, and `0 || json`
+                // mixed two key spaces (action 0 keyed by its JSON, every
+                // other action by its index).
+                const key = item.action.index ?? JSON.stringify(item.action);
                 if (seen.has(key)) return false;
                 seen.add(key);
                 return true;

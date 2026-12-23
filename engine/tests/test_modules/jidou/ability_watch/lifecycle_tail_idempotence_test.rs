@@ -137,16 +137,26 @@ fn joint_three_score_grant_stays_single_across_repeated_scans() {
     game.give_energy(5);
 
     fire_trigger(&mut game, joint, AbilityTrigger::LiveStart, "ライブ開始時");
-    // The cost is optional: take all three named cards.
-    let mut picks = vec![0, 1, 2];
+    // The cost is optional and any-number: each round re-offers the cards
+    // that remain, and discarding shifts their positions, so the wanted cards
+    // are named by ID. Finish (empty selection) when none is left.
+    let mut wanted = vec![ayumu, kanon, kaho];
     while game.has_pending_choice() {
         if game.pending_choice_type().as_deref() != Some("SelectCard") {
             break;
         }
-        if picks.is_empty() {
-            game.select_indices(&[]);
-        } else {
-            game.select_indices(&[picks.remove(0)]);
+        let pick = game.generated_actions().into_iter().find_map(|a| {
+            let p = a.parameters.as_ref()?;
+            let cid = p.card_id?;
+            wanted.contains(&cid).then(|| (cid, p.card_indices.clone()))
+        });
+        match pick {
+            Some((cid, indices)) => {
+                wanted.retain(|&w| w != cid);
+                let idx: Vec<usize> = indices.unwrap_or_default().iter().copied().collect();
+                game.select_indices(&idx);
+            }
+            None => game.select_indices(&[]),
         }
     }
     drain(&mut game);
@@ -188,22 +198,34 @@ fn joint_three_score_grant_expires_at_the_real_live_end_rollover() {
     fill_decks_default(&mut game);
     game.state.player1.stage.stage = [-1, joint, -1];
     game.state.player1.hand.cards.clear();
-    for card in [game.id(AYUMU), game.id(KANON), game.id(KAHO), filler] {
+    let ayumu = game.id(AYUMU);
+    let kanon = game.id(KANON);
+    let kaho = game.id(KAHO);
+    for card in [ayumu, kanon, kaho, filler] {
         game.state.player1.hand.cards.push(card);
     }
     game.give_energy(5);
     arm_inside_a_live(&mut game);
 
     fire_trigger(&mut game, joint, AbilityTrigger::LiveStart, "ライブ開始時");
-    let mut picks = vec![0, 1, 2];
+    // Same as the idempotence test above: pick by ID, finish when none left.
+    let mut wanted = vec![ayumu, kanon, kaho];
     while game.has_pending_choice() {
         if game.pending_choice_type().as_deref() != Some("SelectCard") {
             break;
         }
-        if picks.is_empty() {
-            game.select_indices(&[]);
-        } else {
-            game.select_indices(&[picks.remove(0)]);
+        let pick = game.generated_actions().into_iter().find_map(|a| {
+            let p = a.parameters.as_ref()?;
+            let cid = p.card_id?;
+            wanted.contains(&cid).then(|| (cid, p.card_indices.clone()))
+        });
+        match pick {
+            Some((cid, indices)) => {
+                wanted.retain(|&w| w != cid);
+                let idx: Vec<usize> = indices.unwrap_or_default().iter().copied().collect();
+                game.select_indices(&idx);
+            }
+            None => game.select_indices(&[]),
         }
     }
     drain(&mut game);

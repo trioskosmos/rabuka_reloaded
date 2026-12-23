@@ -1009,7 +1009,7 @@ export const CardRenderer = {
                     slot.style.cursor = 'pointer';
                     slot.onclick = () => {
                         const _uiMode = State.uiMode;
-                        if (_uiMode === 'view' && card && card.card_no && card.card_no > 0) {
+                        if (_uiMode === 'view' && card && card.card_no && card.card_no !== '-1') {
                             const m = window.__modals?.CardDetailModal;
                             if (m) m.open(card, containerId);
                             return;

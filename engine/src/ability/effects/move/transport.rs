@@ -175,11 +175,14 @@ pub(crate) fn matching_waitroom_indices(player: &Player, cards: &[i16]) -> Vec<u
 ///
 /// A revealed card is only a *record* of visibility — the card itself is
 /// still somewhere: a yell card in a waitroom, a deck-peeked card in a deck,
-/// or an ability-revealed card in hand. The caller (`move_from_revealed`) is
-/// about to place it via `place_card_in_zone_checked` (which only inserts,
-/// never removes), so it must be removed from its physical zone first to
-/// preserve card conservation. The order below is p1 before p2 — first match
-/// wins, so a card present on both sides is taken from one, not both.
+/// an ability-revealed card in hand, or a card revealed from the stage, the
+/// energy zone, the live zone or the success live zone. The caller
+/// (`move_from_revealed`) is about to place it via
+/// `place_card_in_zone_checked` (which only inserts, never removes), so it must
+/// be removed from its physical zone first to preserve card conservation. The
+/// order below is p1 before p2 — first match wins, so a card present on both
+/// sides is taken from one, not both (physical ids are unique, so that cannot
+/// alias two real cards).
 fn remove_one_from_physical_zones(gs: &mut GameState, cid: i16, is_yell_reveal: bool) -> bool {
     if let Some(pos) = gs.player1.waitroom.cards.iter().position(|&c| c == cid) {
         gs.player1.waitroom.remove_at(pos);
@@ -219,8 +222,71 @@ fn remove_one_from_physical_zones(gs: &mut GameState, cid: i16, is_yell_reveal: 
             gs.player2.hand.remove_at(pos);
             return true;
         }
+        // The remaining physical zones. A revealed card can sit on stage (a
+        // reveal of a staged member), in the energy zone, or in the live /
+        // success live zones; leaving it there while placing it again is the
+        // exact duplication this function exists to prevent.
+        for player_idx in 0..2 {
+            if remove_stage_top_card(gs, player_idx, cid) {
+                log::debug!(
+                    "[REMOVE_FROM_PHYSICAL] cid={} removed from p{} stage before placement",
+                    cid,
+                    player_idx + 1
+                );
+                return true;
+            }
+        }
+        if let Some(pos) = gs.player1.energy_zone.cards.iter().position(|&c| c == cid) {
+            gs.player1.energy_zone.remove_at(pos);
+            return true;
+        }
+        if let Some(pos) = gs.player2.energy_zone.cards.iter().position(|&c| c == cid) {
+            gs.player2.energy_zone.remove_at(pos);
+            return true;
+        }
+        if let Some(pos) = gs.player1.live_card_zone.cards.iter().position(|&c| c == cid) {
+            gs.player1.live_card_zone.cards.remove(pos);
+            return true;
+        }
+        if let Some(pos) = gs.player2.live_card_zone.cards.iter().position(|&c| c == cid) {
+            gs.player2.live_card_zone.cards.remove(pos);
+            return true;
+        }
+        if let Some(pos) = gs.player1.success_live_card_zone.cards.iter().position(|&c| c == cid) {
+            gs.player1.success_live_card_zone.cards.remove(pos);
+            return true;
+        }
+        if let Some(pos) = gs.player2.success_live_card_zone.cards.iter().position(|&c| c == cid) {
+            gs.player2.success_live_card_zone.cards.remove(pos);
+            return true;
+        }
     }
     false
+}
+
+/// Remove `cid` from the top of a stage slot, recycling what was underneath by
+/// Rule 10.5.3-10.5.4 (member under-cards -> waitroom, energy -> energy deck).
+fn remove_stage_top_card(gs: &mut GameState, player_idx: usize, cid: i16) -> bool {
+    let db = gs.card_database.clone();
+    let player = if player_idx == 0 {
+        &mut gs.player1
+    } else {
+        &mut gs.player2
+    };
+    let Some(slot) = player.stage.stage.iter().position(|&c| c == cid) else {
+        return false;
+    };
+    player.stage.stage[slot] = -1;
+    let area = crate::zones::MemberArea::from_index(slot)
+        .unwrap_or(crate::zones::MemberArea::Center);
+    let (waitroom, energy) = player.stage.recycle_under_cards(area, &db);
+    for c in waitroom {
+        player.waitroom.add_card(c);
+    }
+    for c in energy {
+        player.energy_deck.add_card(c);
+    }
+    true
 }
 
 impl AbilityResolver {
@@ -337,33 +403,40 @@ impl AbilityResolver {
                 return Err(format!("Card at index {} not found in under_member", idx));
             }
         }
-        let mut moved_out: Vec<i16> = Vec::new();
+        let mut moved_out: Vec<(usize, i16)> = Vec::new();
         for (si, card_id) in &cards_to_move {
             if let Some(pos) = player.stage.under_cards[*si]
                 .iter()
                 .position(|&c| c == *card_id)
             {
                 player.stage.under_cards[*si].remove(pos);
-                moved_out.push(*card_id);
+                moved_out.push((*si, *card_id));
             }
         }
         // Record which stage member(s) hosted the moved cards so a following
         // 「そうした場合、そのメンバーは…」 gain step can target THEM specifically
         // (see resolve_gain_resource_targets / last_under_move_host_ids).
         let mut host_ids: SmallVec<[i16; 4]> = SmallVec::new();
-        for (si, _) in &cards_to_move {
+        for (si, _) in &moved_out {
             if let Some(&host) = player.stage.stage.get(*si) {
                 if host != -1 && !host_ids.contains(&host) {
                     host_ids.push(host);
                 }
             }
         }
+        log::debug!(
+            "[UNDER_MEMBER_MOVE] moved={} hosts={:?} dst={} target={}",
+            moved_out.len(),
+            host_ids,
+            dst,
+            target
+        );
         // `player`'s borrow of `gs` ends here (last use above); the mods
         // update below re-borrows gs directly.
         // The placements go through the checked writer now that the `&mut
         // Player` borrow has been released — a card barred from the destination
         // (e.g. the success live card zone, Q125) is refused here too.
-        for &cid in &moved_out {
+        for &(_, cid) in &moved_out {
             util::place_card_in_zone_checked(gs, target, cid, dst, None, false, 1);
         }
         for host in host_ids {
@@ -373,6 +446,10 @@ impl AbilityResolver {
         // Don't save energy card IDs in selected_cards — they would leak
         // into downstream sequential actions (e.g. gain_resource heart targets).
         // moved_cards already tracks these via the caller.
-        Ok(cards_to_move.iter().map(|&(_, cid)| cid).collect())
+        //
+        // Return what ACTUALLY left the under-member stack, not what was
+        // requested: a duplicate id (or a second lookup after the first
+        // removal) used to be reported as moved while only one copy left.
+        Ok(moved_out.into_iter().map(|(_, cid)| cid).collect())
     }
 }

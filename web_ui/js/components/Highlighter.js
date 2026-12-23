@@ -280,11 +280,14 @@ export const Highlighter = {
 
             // Rust backend format: stage is { left_side, center, right_side }
             if (p.stage) {
-                const stageCards = [p.stage.left_side, p.stage.center, p.stage.right_side].filter(c => c);
-                for (let idx = 0; idx < stageCards.length; idx++) {
-                    const card = stageCards[idx];
-                    const cid = card ? card.card_no : -1;
-                    if (cid === srcId) {
+                // Iterate the RAW slots: the highlight target is
+                // `stage-slot-<slot>`, and a filtered list renumbers occupied
+                // slots (left empty + centre occupied -> centre highlighted as
+                // slot 0).
+                const stageSlots = [p.stage.left_side, p.stage.center, p.stage.right_side];
+                for (let idx = 0; idx < stageSlots.length; idx++) {
+                    const card = stageSlots[idx];
+                    if (card && card.id === srcId) {
                         Highlighter.addHighlight(`${pMap.prefix}-stage-slot-${idx}`, className);
                         if (firstOnly) return;
                     }
@@ -294,8 +297,7 @@ export const Highlighter = {
             if (handCards.length > 0) {
                 for (let idx = 0; idx < handCards.length; idx++) {
                     const card = handCards[idx];
-                    const cid = card ? card.card_no : -1;
-                    if (cid === srcId) {
+                    if (card && card.id === srcId) {
                         Highlighter.addHighlight(`${pMap.prefix}-hand-card-${idx}`, className);
                         if (firstOnly) return;
                     }
@@ -305,15 +307,14 @@ export const Highlighter = {
             if (liveCards.length > 0) {
                 for (let idx = 0; idx < liveCards.length; idx++) {
                     const cardObj = liveCards[idx];
-                    const cid = cardObj ? cardObj.card_no : -1;
-                    if (cid === srcId) {
+                    if (cardObj && cardObj.id === srcId) {
                         Highlighter.addHighlight(`${pMap.prefix}-live-slot-${idx}`, className);
                         if (firstOnly) return;
                     }
                 }
             }
             const discardCards = p.discard?.cards || p.discard || [];
-            if (Array.isArray(discardCards) && discardCards.some(c => (typeof c === 'object' ? c.card_no === srcId : c === srcId))) {
+            if (Array.isArray(discardCards) && discardCards.some(c => (typeof c === 'object' ? c.id === srcId : c === srcId))) {
                 Highlighter.addHighlight(`${pMap.prefix}-discard-visual`, className);
                 if (firstOnly) return;
             }
@@ -321,8 +322,7 @@ export const Highlighter = {
             if (energyCards.length > 0) {
                 for (let idx = 0; idx < energyCards.length; idx++) {
                     const e = energyCards[idx];
-                    const cid = e ? e.card_no : -1;
-                    if (cid === srcId) {
+                    if (e && e.id === srcId) {
                         Highlighter.addHighlight(`${pMap.prefix}-energy-slot-${idx}`, className);
                         if (firstOnly) return;
                     }

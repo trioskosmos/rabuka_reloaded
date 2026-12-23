@@ -66,11 +66,23 @@ def scrape_all():
         )
         payload = fetch(url)
         if total is None:
-            total = int(payload.get("total") or 0)
-            print(f"total: {total}")
+            raw_total = payload.get("total")
+            # A MISSING total is unknown, not zero: defaulting it to 0 made
+            # `len(items) >= total` true after page 1, so the scrape silently
+            # merged only the first page. Without it, stop on a short page.
+            if raw_total is not None:
+                total = int(raw_total)
+                print(f"total: {total}")
+            else:
+                print("total: (absent - paging until a short page)")
         batch = payload.get("items") or []
         items.extend(batch)
-        if not batch or len(items) >= total:
+        if not batch:
+            break
+        if total is not None:
+            if len(items) >= total:
+                break
+        elif len(batch) < PER_PAGE:
             break
         page += 1
         time.sleep(0.2)

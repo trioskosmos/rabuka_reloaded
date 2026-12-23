@@ -259,14 +259,24 @@ pub fn find_local_action(acts: &[Action], link: &LinkAction) -> Option<usize> {
 
 /// Setup packet: [`MSG_SETUP`] + seed(u64 LE) + one [`SavDeck`] image.
 /// The image is self-delimiting and self-validating through the sav codec.
-pub fn encode_setup(seed: u64, deck: &SavDeck) -> Vec<u8> {
-    let mut v: Vec<u8> = Vec::new();
+///
+/// `None` when the deck cannot be encoded (the sav codec rejects oversize
+/// names/card numbers/counts loudly). Returning a seed-only packet used to
+/// hide that: the peer's [`decode_setup`] then rejected it and both setup loops
+/// retried forever with no message.
+pub fn encode_setup(seed: u64, deck: &SavDeck) -> Option<Vec<u8>> {
+    let mut image = match crate::game::sav::encode_sav(core::slice::from_ref(deck)) {
+        Ok(image) => image,
+        Err(err) => {
+            log::error!("[LINK] cannot encode the deck image for setup: {:?}", err);
+            return None;
+        }
+    };
+    let mut v: Vec<u8> = Vec::with_capacity(9 + image.len());
     v.push(MSG_SETUP);
     v.extend_from_slice(&seed.to_le_bytes());
-    if let Ok(mut image) = crate::game::sav::encode_sav(core::slice::from_ref(deck)) {
-        v.append(&mut image);
-    }
-    v
+    v.append(&mut image);
+    Some(v)
 }
 
 /// Parse a setup packet into `(seed, deck)`. Rejects anything that is not

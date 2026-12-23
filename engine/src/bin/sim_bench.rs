@@ -163,6 +163,26 @@ fn parse_args() -> Result<Options, String> {
     if opts.trace.is_some() && (opts.deck.is_none() || opts.repeat != 1 || opts.jobs != 1) {
         return Err("--trace requires --deck, --repeat 1, and --jobs 1".into());
     }
+    if opts.trace.is_some() && opts.ab.is_some() {
+        // The A/B block plays the sweep six times (off/on x2 + a final on run)
+        // under DIFFERENT runtime flags, all through the same writer, while the
+        // Completion record covers only the last sweep: no single configuration
+        // reproduces the file.
+        return Err(
+            "--trace cannot be combined with --ab: the A/B sweeps would interleave \
+             six traces under different engine flags"
+                .into(),
+        );
+    }
+    if opts.trace.is_some() && opts.secs.is_some() {
+        // Header.games is written at setup from the configured --games, but in
+        // --secs mode the played count is only known when the run ends.
+        return Err(
+            "--trace cannot be combined with --secs: the trace Header records the \
+             configured --games, not the played count"
+                .into(),
+        );
+    }
     Ok(opts)
 }
 
@@ -284,7 +304,32 @@ fn run_game(
     let mut last_turn = 0u8;
     let mut stuck = 0u32;
 
-    for _ in 0..600 {
+    // Optional per-iteration timing for pathological games (§4.6):
+    // `SIM_BENCH_ITER_TRACE=1` prints any iteration whose PREDECESSOR took
+    // over 20 ms. Read once, outside the loop. Measuring at the top of the
+    // next iteration (instead of wrapping the body) keeps every `continue`
+    // path accounted for.
+    let iter_trace = std::env::var("SIM_BENCH_ITER_TRACE").is_ok();
+    let mut iter_prev = Instant::now();
+
+    for _iter in 0..600 {
+        if iter_trace {
+            let now = Instant::now();
+            let ms = now.duration_since(iter_prev).as_secs_f64() * 1000.0;
+            if ms > 20.0 {
+                eprintln!(
+                    "ITER_SLOW game={} iter={} prev_ms={:.1} turn={} phase={:?} hand={} waitroom={}",
+                    game,
+                    _iter,
+                    ms,
+                    gs.turn_number,
+                    gs.current_phase,
+                    gs.active_player().hand.cards.len(),
+                    gs.active_player().waitroom.cards.len()
+                );
+            }
+            iter_prev = now;
+        }
         TurnEngine::check_victory_condition(&mut gs);
         if gs.game_result != GameResult::Ongoing {
             end_reason = "game_result";
@@ -967,6 +1012,22 @@ fn real_main() -> Result<(), String> {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(10.0);
+        // `SIM_BENCH_WARMUP_REPLAY="pass,deck_index,w"` runs exactly ONE warmup
+        // game (the one a slow-game warning named) and skips the rest of the
+        // loop. Pair with `SIM_BENCH_ITER_TRACE=1` to see which iteration of
+        // that game is expensive (§4.6 pathology).
+        let warmup_replay: Option<(u32, usize, u32)> =
+            std::env::var("SIM_BENCH_WARMUP_REPLAY").ok().and_then(|s| {
+                let parts: Vec<&str> = s.split(',').collect();
+                if parts.len() != 3 {
+                    return None;
+                }
+                Some((
+                    parts[0].trim().parse().ok()?,
+                    parts[1].trim().parse().ok()?,
+                    parts[2].trim().parse().ok()?,
+                ))
+            });
         let w_t0 = Instant::now();
         let mut warmup_games = 0u32;
         let mut passes = 0u32;
@@ -975,10 +1036,16 @@ fn real_main() -> Result<(), String> {
                 let (t1w, t2w) = load_templates(&mut db, dn)?;
                 // A handful of games per deck per pass; passes repeat until time is up.
                 for w in 0..4 {
+                    if let Some((r_pass, r_di, r_w)) = warmup_replay {
+                        if r_pass != passes || r_di != di || r_w != w {
+                            continue;
+                        }
+                    }
                     let (es, ps) = game_seeds(
                         opts.seed ^ 0xA5A5_A5A5,
                         passes * 10_000 + (di as u32) * 10 + w + 1,
                     );
+                    let game_t0 = Instant::now();
                     let _ = run_game(
                         GameSetup {
                             db: &db,
@@ -992,7 +1059,30 @@ fn real_main() -> Result<(), String> {
                         false,
                     )
                     .expect("sim_bench warmup failed");
+                    let game_ms = game_t0.elapsed().as_secs_f64() * 1000.0;
+                    // Per-game timing: a pathological warmup seed used to be an
+                    // invisible multi-minute stall. Anything over a quarter
+                    // second is printed with the exact replay coordinates.
+                    if game_ms > 250.0 {
+                        eprintln!(
+                            "WARMUP_SLOW deck={} pass={} deck_index={} w={} engine_seed={} arena_seed={} ms={:.1}",
+                            dn, passes, di, w, es, ps, game_ms
+                        );
+                    }
                     warmup_games += 1;
+                    if warmup_replay.is_some() {
+                        println!(
+                            "SIM_BENCH warmup_replay pass={} deck_index={} w={} deck={} engine_seed={} arena_seed={} secs={:.3}",
+                            passes,
+                            di,
+                            w,
+                            dn,
+                            es,
+                            ps,
+                            w_t0.elapsed().as_secs_f64()
+                        );
+                        return Ok(());
+                    }
                 }
             }
             passes += 1;

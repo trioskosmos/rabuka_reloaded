@@ -60,6 +60,7 @@ pub enum SetupPhase {
         Option<i16>,       // viewing_card (same as zone_viewer)
         Arc<CardDatabase>, // card_db
         Arc<CardAtlas>,  // atlas (shared one-time manifest parse)
+        usize,             // deck index the preview was opened from (B returns here)
     ),
 }
 

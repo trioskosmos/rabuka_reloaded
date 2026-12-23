@@ -78,6 +78,7 @@ pub(crate) fn draw_cards_for_player(
                         | ZoneId::DeckBottom
                         | ZoneId::Deck
                         | ZoneId::Energy
+                        | ZoneId::EnergyZone
                         | ZoneId::LiveCardZone
                         | ZoneId::SuccessLiveZone
                         | ZoneId::Stage,
@@ -119,7 +120,7 @@ pub(crate) fn draw_cards_for_player(
         } else {
             // Q104 / Rule 10.2.1: deck empty mid-draw → refresh from waitroom
             if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
-                player.refresh();
+                player.refresh(card_db);
                 rejected = 0;
                 continue;
             }

@@ -39,11 +39,25 @@ impl TestGame {
                     target, "conditional_optional",
                     "Expected conditional_optional target"
                 );
-                if let Some(ref opts) = options {
+                // A prompt with no options is not "any options accepted": when
+                // the test expects a list, the engine must have offered one.
+                // The old `if let Some` skipped the whole comparison on
+                // `options: None`, so a test asserting a two-option prompt
+                // passed against a prompt with none.
+                if !expected_opts.is_empty() {
+                    let opts = options
+                        .as_deref()
+                        .expect("expected options on the prompt, engine offered none");
                     assert_eq!(opts.len(), expected_opts.len(), "Option count mismatch");
                     for (i, expected) in expected_opts.iter().enumerate() {
                         assert_eq!(&opts[i], expected, "Option {} mismatch", i);
                     }
+                } else if let Some(ref opts) = options {
+                    assert!(
+                        opts.is_empty(),
+                        "caller expects no options but engine offered {:?}",
+                        opts
+                    );
                 }
             }
             _ => panic!(

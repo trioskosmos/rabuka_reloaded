@@ -1202,29 +1202,30 @@ export const PerformanceRenderer = {
         const state = State.data;
         if (!state) return;
         const perspectivePlayer = State.perspectivePlayer;
-        const player = perspectivePlayer === 0 ? state.player1 : state.player2;
-        const guide = player?.performance_guide;
         const panel = document.getElementById('perf-guide-panel');
         const contentEl = document.getElementById('perf-guide-content');
         if (!panel || !contentEl) return;
 
-        if (!guide?.lives || guide.lives.length === 0) {
+        // Source of truth is the performance snapshot the engine already sends.
+        // `performance_results` is keyed by PLAYER ID ("p1"/"p2"), not by seat
+        // index, so the old `perfResults[perspectivePlayer]` lookups were both
+        // undefined. (The old `player.performance_guide` field never existed.)
+        const perfResults = state.performance_results || {};
+        const perfResult = perfResults[`p${perspectivePlayer + 1}`];
+        if (!perfResult || !perfResult.lives || perfResult.lives.length === 0) {
             panel.style.display = 'none';
             return;
         }
 
         panel.style.display = 'block';
 
-        // Collect member hearts breakdown from performance results
-        const perfResults = state.performance_results || {};
-        const perfResult = perfResults[perspectivePlayer] || perfResults[0];
         let memberHtml = '';
-        if (perfResult && perfResult.member_contributions && perfResult.member_contributions.length > 0) {
+        if (perfResult.member_contributions && perfResult.member_contributions.length > 0) {
             memberHtml = '<div class="perf-guide-members">';
             perfResult.member_contributions.forEach(mc => {
                 const cardData = mc.card_no ? State.resolveCardData(mc.card_no) : null;
                 const imgSrc = cardData ? fixImg(cardData.img) : null;
-                const name = cardData?.name || mc.source || 'Member';
+                const name = cardData?.name || mc.card_no || 'Member';
                 const heartHtml = renderHeartsCompact(mc.base_hearts || []);
                 memberHtml += `
                     <div class="perf-guide-member">
@@ -1239,24 +1240,32 @@ export const PerformanceRenderer = {
             memberHtml += '</div>';
         }
 
+        const totalBlades = (perfResult.member_contributions || []).reduce(
+            (n, mc) => n + (mc.base_blades || 0) + (mc.bonus_blades || 0), 0);
         let html = `
             <div class="perf-guide-header">
-                <span><img src="img/texticon/icon_blade.png" class="heart-mini-icon"> <b>${guide.total_blades}</b></span>
-                <span>${renderHeartsCompact(guide.total_hearts)}</span>
+                <span><img src="img/texticon/icon_blade.png" class="heart-mini-icon"> <b>${totalBlades}</b></span>
+                <span>${renderHeartsCompact(perfResult.total_hearts || [])}</span>
             </div>
             ${memberHtml}
         `;
 
-        guide.lives.forEach((live) => {
+        perfResult.lives.forEach((live) => {
             if (!live || typeof live !== 'object') return;
-            const liveImgSrc = live.img || live.img_path ? fixImg(live.img || live.img_path) : null;
+            const cardData = live.card_no ? State.resolveCardData(live.card_no) : null;
+            const liveImgSrc = cardData ? fixImg(cardData.img) : null;
+            const name = cardData?.name || live.card_no || 'Live';
+            const reason = (live.adjustments || [])
+                .map(a => a.desc)
+                .filter(Boolean)
+                .join(' ');
             html += `
                 <div class="perf-guide-entry" style="opacity:${live.passed ? 1 : 0.72}">
-                    ${liveImgSrc ? `<div class="card card-micro md"><img src="${liveImgSrc}" alt="${escapeHtml(live.name || 'Live')}"></div>` : ''}
+                    ${liveImgSrc ? `<div class="card card-micro md"><img src="${liveImgSrc}" alt="${escapeHtml(name)}"></div>` : ''}
                     <div class="perf-guide-info">
-                        <div class="perf-guide-name">${escapeHtml(live.name || 'Live')} <span class="perf-guide-score">(${live.score || 0} pts)</span></div>
+                        <div class="perf-guide-name">${escapeHtml(name)} <span class="perf-guide-score">(${live.score || 0} pts)</span></div>
                         <div class="perf-guide-pips">${renderHeartProgress(live.filled, live.required)}</div>
-                        ${!live.passed && live.reason ? `<div class="perf-guide-reason">${escapeHtml(live.reason)}</div>` : ''}
+                        ${!live.passed && reason ? `<div class="perf-guide-reason">${escapeHtml(reason)}</div>` : ''}
                     </div>
                     <div class="perf-guide-status" style="color:${live.passed ? '#78d08b' : '#f26d6d'}">${live.passed ? tr('perf_guide_ready') : tr('perf_guide_risk')}</div>
                 </div>

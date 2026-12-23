@@ -62,50 +62,7 @@ thread_local! {
 /// Uses ONLY `me`'s own cards across all zones (100% fair information).
 pub fn profile_for_player(gs: &GameState, me: u8, db: &CardDatabase) -> DeckProfile {
     let p = gs.seat_player(me);
-
-    // Order-independent hash over `me`'s own card multiset (XOR + sum of splitmix64(cid)).
-    // Cards move between main_deck / hand / stage / waitroom / live zones during a game,
-    // so summing per-card hashes gives the exact same deck key on every turn!
-    let mut sum_h = 0u64;
-    let mut xor_h = 0u64;
-    let mut total_cards = 0u64;
-
-    let mut feed = |cid: i16| {
-        if cid < 0 {
-            return;
-        }
-        let mut x = (cid as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
-        x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        x ^= x >> 31;
-        sum_h = sum_h.wrapping_add(x);
-        xor_h ^= x;
-        total_cards += 1;
-    };
-
-    for &cid in &p.main_deck.cards {
-        feed(cid);
-    }
-    for &cid in &p.hand.cards {
-        feed(cid);
-    }
-    for &cid in &p.waitroom.cards {
-        feed(cid);
-    }
-    for &cid in &p.stage.stage {
-        feed(cid);
-    }
-    for &cid in &p.live_card_zone.cards {
-        feed(cid);
-    }
-    for &cid in &p.success_live_card_zone.cards {
-        feed(cid);
-    }
-    for &cid in &p.exclusion_zone.cards {
-        feed(cid);
-    }
-
-    let key = sum_h ^ xor_h.rotate_left(17) ^ total_cards.wrapping_mul(0xD1B5_4A32_D192_ED03);
+    let key = deck_identity_hash(gs, me);
 
     PROFILE_CACHE.with(|cell| {
         if let Some(&prof) = cell.borrow().get(&key) {
@@ -185,6 +142,13 @@ pub fn profile_for_player(gs: &GameState, me: u8, db: &CardDatabase) -> DeckProf
         for &cid in &p.stage.stage {
             scan(cid);
         }
+        // Same set as the key feed above: under-member cards must be scanned
+        // too, or the profile would shrink exactly when the key was fixed.
+        for under in &p.stage.under_cards {
+            for &cid in under {
+                scan(cid);
+            }
+        }
         for &cid in &p.live_card_zone.cards {
             scan(cid);
         }
@@ -239,4 +203,59 @@ pub fn profile_for_player(gs: &GameState, me: u8, db: &CardDatabase) -> DeckProf
         map.insert(key, prof);
         prof
     })
+}
+
+/// Order-independent identity hash of `me`'s own card multiset across every
+/// zone that holds it. Solver thread-local caches key on it, so two games in
+/// one worker thread cannot share an entry just because the hand and deck
+/// LENGTH match (consecutive fuzz games use different decks).
+pub fn deck_identity_hash(gs: &GameState, me: u8) -> u64 {
+    let p = gs.seat_player(me);
+    // Cards move between zones during a game, so the MULTISET - not the zone -
+    // is the identity: summing per-card hashes gives the same key on every turn.
+    let mut sum_h = 0u64;
+    let mut xor_h = 0u64;
+    let mut total_cards = 0u64;
+
+    let mut feed = |cid: i16| {
+        if cid < 0 {
+            return;
+        }
+        let mut x = (cid as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+        x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        x ^= x >> 31;
+        sum_h = sum_h.wrapping_add(x);
+        xor_h ^= x;
+        total_cards += 1;
+    };
+
+    for &cid in &p.main_deck.cards {
+        feed(cid);
+    }
+    for &cid in &p.hand.cards {
+        feed(cid);
+    }
+    for &cid in &p.waitroom.cards {
+        feed(cid);
+    }
+    for &cid in &p.stage.stage {
+        feed(cid);
+    }
+    for under in &p.stage.under_cards {
+        for &cid in under {
+            feed(cid);
+        }
+    }
+    for &cid in &p.live_card_zone.cards {
+        feed(cid);
+    }
+    for &cid in &p.success_live_card_zone.cards {
+        feed(cid);
+    }
+    for &cid in &p.exclusion_zone.cards {
+        feed(cid);
+    }
+
+    sum_h ^ xor_h.rotate_left(17) ^ total_cards.wrapping_mul(0xD1B5_4A32_D192_ED03)
 }

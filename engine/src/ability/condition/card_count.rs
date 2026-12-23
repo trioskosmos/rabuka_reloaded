@@ -178,6 +178,7 @@ impl<'a> ConditionContext<'a> {
             | Some(ZoneId::Deck)
             | Some(ZoneId::LiveCardZone)
             | Some(ZoneId::Energy)
+            | Some(ZoneId::EnergyZone)
             | Some(ZoneId::SuccessLiveZone) => {
                 if target == "either" || target == "both" {
                     let p1 = self.count_zone_filtered(condition, hc, group_names, activating_id, 
@@ -815,8 +816,15 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
                 (Some(p), Some(ZoneId::Discard)) | (Some(p), Some(ZoneId::Waitroom)) => {
                     p.waitroom.cards.len().u8_count()
                 }
-                (Some(p), Some(ZoneId::Stage)) => p.stage.stage.len().u8_count(),
-                (Some(p), Some(ZoneId::Energy)) => p.energy_zone.cards.len().u8_count(),
+                // Real cards, not slots: `Stage::stage` is a fixed
+                // three-slot array, so `.len()` answered 3 for an empty
+                // stage (the `actual` side filters empty slots out).
+                (Some(p), Some(ZoneId::Stage)) => {
+                    p.stage.stage.iter().filter(|&&id| id != -1).count().u8_count()
+                }
+                (Some(p), Some(ZoneId::Energy) | Some(ZoneId::EnergyZone)) => {
+                    p.energy_zone.cards.len().u8_count()
+                }
                 (Some(p), Some(ZoneId::LiveCardZone)) => p.live_card_zone.cards.len().u8_count(),
                 (Some(p), Some(ZoneId::SuccessLiveZone)) => {
                     p.success_live_card_zone.cards.len().u8_count()
@@ -1102,7 +1110,13 @@ pub(crate) fn card_matches_count_filters(
         group_names: Option<&[String]>,
     ) -> u8 {
         let card_db = &self.game_state.card_database;
-        // Collect matching cards first
+        // Collect matching cards first. The character whitelist is part of the
+        // condition's filter and must be honoured here too: a
+        // 「「A」、「B」、「C」のうち、名前の異なるメンバーが2人以上」 gate that
+        // counted ANY distinct-named member passed with one named member plus an
+        // unrelated one (PL!SP-bp2-025-L, measured: actual=2 for Kanon + a μ's
+        // filler).
+        let characters = condition.get_characters();
         let matching: Vec<i16> = cards
             .iter()
             .filter(|&&cid| {
@@ -1112,6 +1126,7 @@ pub(crate) fn card_matches_count_filters(
                         gn.iter()
                             .any(|g| util::card_matches_group_str(card_db, cid, Some(g.as_str())))
                     })
+                    && util::card_matches_characters(card_db, cid, characters)
             })
             .copied()
             .collect();
@@ -1486,7 +1501,13 @@ pub(crate) fn card_matches_count_filters(
                 let card_db = &self.game_state.card_database;
                 let position = condition.get_position().and_then(|p| p.get_position());
                 return self.try_resolve_condition_player(target).map_or(0, |p| {
-                    Self::heart_count_at_or_all(p, card_db, color, position)
+                    Self::heart_count_at_or_all(
+                        p,
+                        card_db,
+                        color,
+                        position,
+                        condition.get_group_names(),
+                    )
                 });
             }
         }
@@ -2065,7 +2086,7 @@ pub(crate) fn card_matches_count_filters(
                 ct,
                 exc,
             ),
-            Some(ZoneId::Energy) => {
+            Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => {
                 self.count_group_cards_in_cards(&p.energy_zone.cards, group_filter, ct, exc)
             }
             _ => 0,

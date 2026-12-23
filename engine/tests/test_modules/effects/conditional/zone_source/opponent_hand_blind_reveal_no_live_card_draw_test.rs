@@ -213,12 +213,15 @@ fn umi_pr014_sequential_reprompt_preserves_blind_and_target() {
         _ => panic!("Expected SelectCard re-prompt"),
     }
 
-    // Second pick
-    game.select_indices(&[1]);
+    // Second pick. The remaining pool is re-offered (and the fixture's cards
+    // share one id, so the engine may offer exactly one position): take the
+    // first OFFERED option instead of a blind index - the point is the
+    // re-prompt, not which ordinal is legal.
+    game.select_generated(0);
     assert!(game.has_pending_choice(), "Should re-prompt for last card");
 
     // Third pick
-    game.select_indices(&[2]);
+    game.select_generated(0);
     assert!(!game.has_pending_choice(), "Should resolve after 3 picks");
 }
 
@@ -276,19 +279,59 @@ fn umi_pr014_you_control_the_pick() {
     }
 
     game.state.player2.hand.cards.clear();
-    for _ in 0..5 {
-        game.state.player2.hand.cards.push(filler);
+    // Five DIFFERENT card numbers: the engine's "already selected" exclusion
+    // works on the card, so five copies of one card left a single offered
+    // position after the first pick.
+    for no in [
+        "PL!-sd1-010-SD",
+        "PL!-sd1-009-SD",
+        "PL!N-sd1-010-SD",
+        "PL!S-sd1-005-SD",
+        "PL!SP-sd1-020-SD",
+    ] {
+        let c = game.new_id(no);
+        game.state.player2.hand.cards.push(c);
     }
 
     game.state.player1.stage.stage = [-1, -1, -1];
     game.play_to_stage(umi, rabuka_engine::zones::MemberArea::LeftSide);
 
-    // P1 (you) selects from P2 (opponent) hand — YOU have control
-    game.select_indices(&[0]);
-    game.select_indices(&[1]);
-    game.select_indices(&[2]);
+    // P1 (you) selects from P2 (opponent) hand — YOU have control.
+    // Each round the offered list is re-indexed over what is left, so a fixed
+    // [0]/[1]/[2] does not name distinct cards. Track the cards picked so far
+    // and take, every round, the first offered action for a NEW card.
+    let mut picked: Vec<i16> = Vec::new();
+    let mut guard = 0;
+    while game.has_pending_choice() {
+        guard += 1;
+        assert!(guard <= 10, "blind reveal chain did not terminate");
+        game.assert_choice_kind(&["SelectCard"]);
+        let actions = game.generated_actions();
+        let action = actions
+            .iter()
+            .find(|a| {
+                a.parameters
+                    .as_ref()
+                    .and_then(|p| p.card_id)
+                    .is_some_and(|cid| !picked.contains(&cid))
+            })
+            .expect("an unpicked card must be offered");
+        picked.push(
+            action
+                .parameters
+                .as_ref()
+                .and_then(|p| p.card_id)
+                .expect("card action"),
+        );
+        let indices: Vec<usize> = action
+            .parameters
+            .as_ref()
+            .and_then(|p| p.card_indices.as_ref())
+            .map(|v| v.iter().copied().collect())
+            .unwrap_or_default();
+        game.select_indices(&indices);
+    }
 
-    // We chose indices 0, 1, 2 from opponent's hand — those cards should be revealed
     assert_eq!(
         game.state.revealed_cards.len(),
         3,

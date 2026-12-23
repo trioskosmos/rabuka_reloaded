@@ -93,7 +93,7 @@ jobs:
 
       - name: Inject backend URL for GitHub Pages
         run: |
-          BACKEND_URL="${{ secrets.RABUKA_BACKEND_URL || 'https://your-rabuka-server.onrender.com' }}"
+          BACKEND_URL="${{ secrets.RABUKA_BACKEND_URL || 'https://rabuka-server.onrender.com' }}"
           sed -i "s|<head>|<head>\n    <meta name=\"rabuka-backend-url\" content=\"${BACKEND_URL}\">|" docs/index.html
 
       - name: Setup Pages

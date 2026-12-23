@@ -1,0 +1,17 @@
+PL!-bp3-012-N x 4
+PL!HS-PR-014-PR x 4
+PL!HS-bp2-016-N x 4
+PL!N-PR-012-PR x 4
+PL!N-bp1-002-P x 4
+PL!N-bp1-003-P x 4
+PL!N-bp1-012-P x 4
+PL!N-bp1-022-N x 2
+PL!N-bp1-026-L x 4
+PL!N-bp1-029-L x 3
+PL!N-bp3-022-N x 4
+PL!N-bp3-027-L x 4
+PL!N-bp3-030-L x 1
+PL!N-sd1-011-SD x 4
+PL!S-PR-027-PR x 2
+PL!S-pb1-016-N x 4
+PL!SP-bp2-011-P x 4

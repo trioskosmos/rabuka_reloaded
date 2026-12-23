@@ -437,8 +437,15 @@ impl AbilityResolver {
         // dest item so the gain_heart expiry sweep finds and unwinds it.
         // The sweep only unwinds on a snapshot-shaped item (negative source
         // item, or this zero dest marker) — see abilities/effects.rs.
-        if items.is_empty() {
-            for cid in &registered_cards {
+        //
+        // Per CARD, not only when the whole list is empty: with two targets,
+        // one that moved hearts made `items` non-empty and the other's
+        // conversion was never unwound, so it kept shifting hearts for the
+        // rest of the game.
+        let mut covered: Vec<i16> = items.iter().map(|it| it.card_id).collect();
+        for cid in &registered_cards {
+            if !covered.contains(cid) {
+                covered.push(*cid);
                 items.push(crate::core::types::CardEffectItem {
                     card_id: *cid,
                     amount: 0,

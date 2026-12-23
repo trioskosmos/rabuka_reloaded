@@ -11,14 +11,14 @@
 # nothing from KOS; the shell (kos.h) links it all back together.
 #
 # Requires: /root/kos + /root/sh-elf toolchain, /root/wamr clone,
-# wasm at /mnt/c/rust_targets/wasm32-unknown-unknown/release/rabuka_wasm.wasm
+# wasm at platforms/wasm/target/wasm32-unknown-unknown/release/rabuka_wasm.wasm
 set -e
 source /root/kos/environ.sh >/dev/null
 
 WAMR=/root/wamr
 DCBUILD=/root/dcbuild-wamr
-REPO=/mnt/c/Users/trios/OneDrive/Documents/rabuka_reloaded/platforms/dc
-WASM_SRC=/mnt/c/rust_targets/wasm32-unknown-unknown/release/rabuka_wasm.wasm
+REPO="$(cd "$(dirname "$0")" && pwd)"
+WASM_SRC="$(cd "$REPO/../wasm" && pwd)/target/wasm32-unknown-unknown/release/rabuka_wasm.wasm"
 
 SH_GCC=/root/sh-elf/bin/sh-elf-gcc
 GCC_INC=$(/root/sh-elf/bin/sh-elf-gcc -print-file-name=include)

@@ -226,6 +226,7 @@
 
     <script type="module">
         import { normalizeCode, extractCardId } from './js/card_utils.js';
+        import { parseDecklog } from './js/decklog.js';
         window.normalizeCode = normalizeCode;
         window.extractCardId = extractCardId;
         const input = document.getElementById('input');
@@ -251,87 +252,8 @@
                 return;
             }
 
-            const cards = {};
-            let foundAny = false;
-
-            // Pattern 1: DeckLog HTML format
-            // <span title="PL!-bp3-012-RM : 南 ことり" ...><span class="num">3</span>
-            const decklogRe = /<span\s+title="([^"]+)"[^>]*>\s*<\/span>\s*<span[^>]*class="num"[^>]*>(\d+)<\/span>/g;
-            let m;
-            while ((m = decklogRe.exec(content)) !== null) {
-                const title = m[1];
-                const cardId = extractCardId(title);
-                const qty = parseInt(m[2], 10);
-                if (cardId && qty > 0) {
-                    cards[cardId] = (cards[cardId] || 0) + qty;
-                    foundAny = true;
-                }
-            }
-
-            // Pattern 2: Alternative format with different span structure
-            if (!foundAny) {
-                const altRe = /title="([A-Za-z0-9!_?-]+(?:\s*:\s*[^"]+)?)"[\s\S]*?<span[^>]*class="num"[^>]*>(\d+)<\/span>/g;
-                while ((m = altRe.exec(content)) !== null) {
-                    const title = m[1];
-                    const cardId = extractCardId(title);
-                    const qty = parseInt(m[2], 10);
-                    if (cardId && qty > 0) {
-                        cards[cardId] = (cards[cardId] || 0) + qty;
-                        foundAny = true;
-                    }
-                }
-            }
-
-            // Pattern 3: Plain text fallback - handle various formats
-            if (!foundAny || Object.keys(cards).length === 0) {
-                const lines = content.split(/\r?\n/);
-                for (let line of lines) {
-                    line = line.trim();
-                    if (!line || line.startsWith('#') || line === 'undefined') continue;
-
-                    // Format: ID x Count (e.g., PL!-BP3-012-RM x 3)
-                    const suffixMatch = line.match(/^(PL![A-Z0-9-]+(?:\+|\-|PR|RM|R|SEC|P|N|AR|L|AR2?|R2?|SD|PE)+)\s*[xX×]\s*(\d+)$/i);
-                    if (suffixMatch) {
-                        const id = normalizeCode(suffixMatch[1]);
-                        cards[id] = (cards[id] || 0) + parseInt(suffixMatch[2]);
-                        foundAny = true;
-                        continue;
-                    }
-
-                    // Format: Count x ID (e.g., 3 x PL!-BP3-012-RM)
-                    const prefixMatch = line.match(/^(\d+)\s*[xX×]\s*(PL![A-Z0-9-]+(?:\+|\-|PR|RM|R|SEC|P|N|AR|L|AR2?|R2?|SD|PE)+)$/i);
-                    if (prefixMatch) {
-                        const id = normalizeCode(prefixMatch[2]);
-                        cards[id] = (cards[id] || 0) + parseInt(prefixMatch[1]);
-                        foundAny = true;
-                        continue;
-                    }
-
-                    // Format: Just card ID (one per line)
-                    const idMatch = line.match(/^(PL![A-Z0-9-]+(?:\+|\-|PR|RM|R|SEC|P|N|AR|L|AR2?|R2?|SD|PE)+)$/i);
-                    if (idMatch) {
-                        const id = normalizeCode(idMatch[1]);
-                        if (id && id.length > 3) {
-                            cards[id] = (cards[id] || 0) + 1;
-                            foundAny = true;
-                        }
-                        continue;
-                    }
-
-                    // Format: Card ID with spaces/name after
-                    const idWithNameMatch = line.match(/^(PL![A-Z0-9-]+(?:\+|\-|PR|RM|R|SEC|P|N|AR|L|AR2?|R2?|SD|PE)+)\s+\w/);
-                    if (idWithNameMatch) {
-                        const id = normalizeCode(idWithNameMatch[1]);
-                        if (id && id.length > 3) {
-                            cards[id] = (cards[id] || 0) + 1;
-                            foundAny = true;
-                        }
-                        continue;
-                    }
-                }
-            }
-
-            if (!foundAny || Object.keys(cards).length === 0) {
+            const cards = parseDecklog(content);
+            if (!cards) {
                 showError("No cards found. Make sure you're pasting the HTML source from the deck page.");
                 return;
             }

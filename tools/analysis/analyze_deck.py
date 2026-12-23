@@ -13,10 +13,17 @@ producers = Counter()
 lives = []
 members = []
 for line in deck.splitlines():
-    m = re.match(r'\s*(?:(\d+)\s*x\s+)?(\S+)', line)
+    line = line.split('//')[0].split('#')[0].strip()
+    if not line:
+        continue
+    # Both line forms occur in the corpus: `qty x card` and `card x qty`
+    # (34,005 vs 19 lines). The old regex only captured the first, so a
+    # `PL!SP-BP2-007-R x2` line counted as ONE copy - and every member/live/
+    # producer total is built from these counts.
+    m = re.match(r'^(?:(\d+)\s*x\s+)?(\S+?)(?:\s+x\s*(\d+))?\s*$', line)
     if not m:
         continue
-    cnt = int(m.group(1)) if m.group(1) else 1
+    cnt = int(m.group(1) or 1) * int(m.group(3) or 1)
     no = m.group(2)
     c = by_no.get(no.lower())
     if not c:

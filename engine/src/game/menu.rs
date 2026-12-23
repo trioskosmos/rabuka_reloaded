@@ -1176,23 +1176,29 @@ if count <= 1 {
             true
         }
         Choice::SelectPosition {
+            position,
             description: _description,
             allow_skip,
             ..
         } => {
-            let items: Vec<String> = ["Left", "Center", "Right"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect();
+            // Offer only the areas the effect allows: the choice carries them
+            // in `position` and the action generator expands exactly that
+            // list. The menu used to show all three regardless, and the
+            // resolver accepts any 0..2 from card_id.
+            let allowed = crate::ability::types::position_area_indices(&position);
+            let labels = ["Left", "Center", "Right"];
+            let items: Vec<String> = allowed.iter().map(|&i| labels[i].to_string()).collect();
             let sel = menu_select(ui, &items, prompt, allow_skip);
             match sel {
                 None => TurnEngine::resume_with_choice(gs, Some(-1), None).ok(),
-                Some(idx) => TurnEngine::resume_with_choice(
-                gs,
-                Some(idx.i16_count()),
-                None,
-            )
-            .ok(),
+                // card_id is the AREA INDEX, not the ordinal in the
+                // (possibly filtered) menu.
+                Some(ord) => TurnEngine::resume_with_choice(
+                    gs,
+                    Some(allowed.get(ord).copied().unwrap_or(0).i16_count()),
+                    None,
+                )
+                .ok(),
             };
             true
         }

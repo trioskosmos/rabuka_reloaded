@@ -37,3 +37,16 @@ fn with_ability_agrees_with_resolve_on_both_arms() {
         "with_ability disagreed with resolve() on a cached index"
     );
 }
+
+#[test]
+fn try_resolve_reports_a_bad_index_instead_of_defaulting() {
+    // The old path logged and returned an EMPTY ability, so a corrupt index
+    // looked like a card with no effect. The strict API must say which index.
+    let bad = AbilityRef(u16::MAX);
+    let err = bad.try_resolve().expect_err("out-of-range index must be an error");
+    let msg = format!("{err}");
+    assert!(
+        msg.contains(&u16::MAX.to_string()) || msg.to_lowercase().contains("index"),
+        "error should name the index, got: {msg}"
+    );
+}

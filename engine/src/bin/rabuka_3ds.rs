@@ -30,12 +30,11 @@ fn main() {
         }
     };
 
-    let deck1 = deck_lists.first()
-        .cloned()
-        .unwrap_or_else(|| deck_lists[0].clone());
-    let deck2 = deck_lists.first()
-        .cloned()
-        .unwrap_or_else(|| deck_lists[0].clone());
+    let Some(deck1) = deck_lists.first().cloned() else {
+        eprintln!("Failed to load decks: no deck lists found");
+        return;
+    };
+    let deck2 = deck1.clone();
 
     let card_numbers1 = deck_parser::DeckParser::deck_list_to_card_numbers(&deck1);
     let card_numbers2 = deck_parser::DeckParser::deck_list_to_card_numbers(&deck2);

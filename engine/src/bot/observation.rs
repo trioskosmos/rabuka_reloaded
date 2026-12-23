@@ -196,7 +196,15 @@ fn card_ability_features(state: &GameState, card_id: i16, include_runtime: bool)
     }
     if include_runtime {
         if let Some(gained) = state.gained_card_abilities.get(&card_id) {
-            for (ability_index, ability) in gained.iter().enumerate() {
+            for (gained_pos, ability) in gained.iter().enumerate() {
+                // Use counters are keyed by the SAME index the queue records:
+                // GAINED_ABILITY_INDEX_BASE + list position. Reading them with
+                // the bare position returned the PRINTED ability's counter at
+                // that position (or 0), so limited_used/usable_activation were
+                // wrong whenever a card had both printed and gained limited
+                // abilities.
+                let ability_index =
+                    crate::ability::types::GAINED_ABILITY_INDEX_BASE + gained_pos;
                 features.gained = features.gained.saturating_add(1);
                 add_ability_trigger_count(&mut features, ability);
                 if let Some(limit) = ability.use_limit {
@@ -206,8 +214,7 @@ fn card_ability_features(state: &GameState, card_id: i16, include_runtime: bool)
                         .saturating_add(state.ability_uses_used(card_id, ability_index));
                 }
                 if ability.has_trigger(crate::triggers::TriggerKind::Activation)
-                    && state
-                        .ability_uses_used(card_id, ability_index)
+                    && state.ability_uses_used(card_id, ability_index)
                         < ability.use_limit.unwrap_or(u8::MAX)
                 {
                     features.usable_activation = features.usable_activation.saturating_add(1);
@@ -318,18 +325,13 @@ fn player_features(
         let Some(card) = state.card_database.get_card(card_id) else {
             continue;
         };
-        let base = i32::from(card.get_score());
-        let set = state.mods.get_score_set_modifier(card_id);
-        let additive =
-            state.mods.get_score_modifier(card_id) - state.mods.get_score_set_modifier(card_id);
-        // A non-zero set replaces the printed score, so it is selected rather
-        // than added to. Wide arithmetic kept deliberately: the value feeds a
-        // feature sum that must not itself clamp at u8.
-        let effective = if set != 0 {
-            i32::from(set)
-        } else {
-            base + i32::from(additive)
-        };
+        // The engine's single source of truth: an active `set` override
+        // replaces the printed score and `additive` STILL stacks on top
+        // (overridden_stat). Re-deriving it here used to drop the additive
+        // whenever a set was active, so this feature scored the live LOWER
+        // than the engine does. The per-card clamp is the engine's own; the
+        // feature SUM stays wide.
+        let effective = i32::from(state.mods.effective_score(card_id, card.get_score()));
         features.live_score = features
             .live_score
             .saturating_add(effective.max(0).u16_count());
@@ -635,7 +637,11 @@ fn public_card_id(state: &GameState, card_id: Option<i16>, perspective_player: u
         player.stage.stage.contains(&card_id)
             || player.stage.under_cards.iter().any(|z| z.contains(&card_id))
             || player.waitroom.cards.contains(&card_id)
-            || player.live_card_zone.cards.contains(&card_id)
+            // Live-set commits stay FACE-DOWN until the performance (8.2.2),
+            // so membership alone is not public: without this a recorded
+            // opponent SelectLiveCard id leaked into the other seat's
+            // observation history before the performance.
+            || (player.live_card_zone.face_up && player.live_card_zone.cards.contains(&card_id))
             || player.success_live_card_zone.cards.contains(&card_id)
             || (player.id == *own_id && player.hand.cards.contains(&card_id))
     })
@@ -798,8 +804,20 @@ impl PublicObservation {
                     && public_card_id(state, entry.card_id, perspective_player)
             });
         let ability_queue_current_card = ability_queue_current.and_then(|entry| entry.card_id);
-        let ability_queue_current_ability = ability_queue_current
-            .map(|entry| entry.ability_index.u8_count());
+        let ability_queue_current_ability = ability_queue_current.map(|entry| {
+            // A gained ability's index is 10_000+, which does not fit a u8:
+            // `.u8_count()` saturated EVERY gained ability to 255, so the
+            // feature could not tell a gained 起動 from a gained 常時.
+            // High bit = gained, low 7 bits = its list position. Printed
+            // indices are small, so the two spaces cannot collide.
+            match entry
+                .ability_index
+                .checked_sub(crate::ability::types::GAINED_ABILITY_INDEX_BASE)
+            {
+                Some(gained) => 0x80 | (gained.min(0x7F) as u8),
+                None => entry.ability_index.u8_count(),
+            }
+        });
         let ability_queue_current_trigger = ability_queue_current
             .map(|entry| ability_trigger_index(&entry.trigger_type));
         let resolution_visible = resolution_visible_to(state, perspective_player);

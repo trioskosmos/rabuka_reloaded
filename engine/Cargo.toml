@@ -23,7 +23,7 @@ codegen-units = 1
 # `lto = "thin"` + `codegen-units = 1` landed 2026-10-09 after the
 # full suite ran to completion under it (4364/4364, 4.30s run; the
 # earlier "kept aborting" did not reproduce — build is 8m37s for all
-# ~27 bins plus the harness target). Measured with the pool active,
+# ~22 bins plus the harness target). Measured with the pool active,
 # interleaved in-process A/B: +5.6% jobs=1 (156,527 vs 148,295 mean
 # aps) and +4.2% jobs=256 (859,422 vs 824,999), total_actions
 # byte-identical (219,948) at both. lto = "fat" was measured earlier
@@ -59,15 +59,15 @@ lto = "thin"
 # `panic = "abort"` removes the unwinding tables and landing pads from every
 # function. This engine never catches a panic to recover - the arena treats a
 # panic as a failed game - so the tables are pure codegen and link cost. It also
-# shrinks the binary, which matters because 27 binaries link this crate.
+# shrinks the binary, which matters because 22 binaries link this crate.
 panic = "abort"
 # No symbols in the binary. Nothing profile-disassembles the arena, and this is
-# measured, not assumed: stripping cuts link time on every one of the 27
+# measured, not assumed: stripping cuts link time on every one of the 22
 # binaries that embed the engine.
 strip = "symbols"
 
 # Fast optimized profile for bot arena / iterative solver benchmarking.
-# Avoids single-threaded `codegen-units = 1` + ThinLTO across all ~28 binaries
+# Avoids single-threaded `codegen-units = 1` + ThinLTO across all ~22 binaries
 # while keeping fast incremental rebuilds (`codegen-units = 64`, `opt-level = 2`,
 # deps at `opt-level = 3`, `panic = "abort"`, stripped symbols).
 # Build only the arena binary with:
@@ -174,15 +174,11 @@ neural = ["dep:matrixmultiply"]
 # allocator, which is the highest blast-radius code in a program and the last
 # thing to want on the 3DS/wasm/PSP builds.
 #
-# It is also currently BROKEN for any multi-threaded host: `free_lists()`
-# initialises its thread-local through `Box::new`, and that allocation re-enters
-# the global allocator while the TLS cell is still being initialised, so the
-# first allocation on a *new* thread recurses until the stack dies. The symptom
-# is a bare "thread 'main' has overflowed its stack" the moment any thread is
-# spawned — including std's own thread-creation path — which points nowhere near
-# the allocator. Fixing it means making the per-thread state allocation-free
-# (a static array indexed by slot, or a Cell<FreeLists> with no Box). Until
-# then this stays off and is only enabled deliberately for A/B measurement.
+# Per-thread state is re-entrancy-safe by construction: `free_lists()` in
+# pool_alloc.rs initialises its thread-local with `System.alloc` directly (never
+# `Box::new`), so the first allocation on a new thread cannot recurse back into
+# the pool. Verified 2026-12-17 by a full `cargo test --features fast_alloc
+# --tests` run: 6,114 passed / 0 failed across 9 targets.
 fast_alloc = []
 # Archived diagnostic bins (X9): preserved tools that no CI/docs lane
 # builds by default. Opt in with --features bot-archive to build them.

@@ -114,8 +114,13 @@ def collect(run: aio.Run, label: str) -> dict[str, SideStats]:
         if decision.get("phase") in aio.MULLIGAN_PHASES:
             if kind == "SelectMulligan":
                 st.mulligans += 1
+                # The engine redraws exactly the number removed
+                # (turn/phases.rs: removed_count = len(selection)). The audit
+                # field is `gs.mulligan_selected_indices`; the old `+ 1`
+                # inflated every hand's replacement count by one (the sibling
+                # reader analyze_losses.py uses the plain len()).
                 st.mulligan_replacements.append(
-                    len(decision.get("mulligan_selected_hand_indices_before") or []) + 1
+                    len(decision.get("mulligan_selected_hand_indices_before") or [])
                 )
             continue
 
@@ -312,10 +317,18 @@ def delta_lines(new: dict[str, SideStats], old: dict[str, SideStats]) -> list[st
             continue
         lines.append(f"[{seat}]")
         for name, extract in rows:
-            try:
-                left = float(extract(a))
-                right = float(extract(b))
-            except ValueError:
+            # `_pct` returns "12.3%" (or "n/a"), so a bare float() raised and the
+            # change column was silently omitted for EVERY percentage metric.
+            def num(s: str) -> float | None:
+                s = s.strip().rstrip("%")
+                try:
+                    return float(s)
+                except ValueError:
+                    return None
+
+            left = num(extract(a))
+            right = num(extract(b))
+            if left is None or right is None:
                 lines.append(f"  {name:<24} {extract(a):>9}   {extract(b):>9}")
                 continue
             change = left - right

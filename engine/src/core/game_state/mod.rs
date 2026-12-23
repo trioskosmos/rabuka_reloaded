@@ -162,7 +162,9 @@ pub struct HistoryEvent {
     pub turn: u8,
     /// 0 = player1 decided, 1 = player2 decided.
     pub seat: u8,
-    /// `action_type_index` of the executed action (0..25).
+    /// `action_type_index` of the executed action (0..25), or
+    /// `ACTION_TYPE_UNENCODED` (255) when the type is outside the encoded
+    /// action set (Concede/DrawCard).
     pub action_type: u8,
     /// Target card id, or -1 when the action targets no card.
     pub card: i16,

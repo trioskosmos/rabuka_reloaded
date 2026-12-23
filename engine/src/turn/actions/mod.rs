@@ -278,7 +278,25 @@ impl super::TurnEngine {
             crate::game_setup::ActionType::UseAbility => {
                 Self::handle_use_ability(game_state, card_id, ability_index)
             }
-            _ => Ok(()),
+            // Choice answers are owned by `resume_with_choice` when a prompt is
+            // pending (the early return above). A duplicate answer arriving with
+            // nothing pending is an inert acknowledgement, not a state change.
+            crate::game_setup::ActionType::ChoiceDecision
+            | crate::game_setup::ActionType::ChoiceSelect
+            | crate::game_setup::ActionType::ChoiceSkip
+            | crate::game_setup::ActionType::ChoiceOption
+            | crate::game_setup::ActionType::ChoicePosition => Ok(()),
+            // Handled by the callers that know which player conceded
+            // (`game_setup::execute_action[_for_player]`, the web server).
+            // The dispatcher itself has no player context.
+            crate::game_setup::ActionType::Concede => Ok(()),
+            // Never valid main-phase actions. Returning Ok here used to let a
+            // direct caller believe an action happened when nothing did.
+            crate::game_setup::ActionType::DrawCard
+            | crate::game_setup::ActionType::EnergyCharge
+            | crate::game_setup::ActionType::PassRemaining => {
+                Err(format!("unhandled action type in main phase: {action}"))
+            }
         }
     }
 
@@ -374,11 +392,23 @@ impl super::TurnEngine {
 
     /// Gained-ability fallback: an Activation trigger granted to this card
     /// by another effect (indexed past GAINED_ABILITY_INDEX_BASE).
+    ///
+    /// `requested` identifies ONE ability. A gained index selects THAT copy
+    /// (generation offers each as BASE + i); a printed index selects nothing
+    /// here - the fallback must not silently replace a requested printed
+    /// ability with a gained one.
     fn find_gained_activation(
         game_state: &GameState,
         player: &crate::player::Player,
         card_id: i16,
+        requested: Option<usize>,
     ) -> Option<AbilityActivation> {
+        let only_gained: Option<usize> = match requested {
+            Some(r) => {
+                Some(r.checked_sub(crate::ability::types::GAINED_ABILITY_INDEX_BASE)?)
+            }
+            None => None,
+        };
         let (gained_idx, gained) =
             game_state
                 .gained_card_abilities
@@ -386,6 +416,7 @@ impl super::TurnEngine {
                 .and_then(|list| {
                     list.iter()
                         .enumerate()
+                        .filter(|(i, _)| only_gained.is_none_or(|want| want == *i))
                         // Q311 — each gained copy has its OWN ターン1回 budget,
                         // indexed by its position in `gained_card_abilities`.
                         // Always taking the first one made two distinct copies
@@ -472,6 +503,10 @@ impl super::TurnEngine {
         // Find the requested ability, or the first one for legacy callers, that can
         // be activated from the current location.
         let mut ability_to_activate: Option<AbilityActivation> = None;
+        // First unaffordable cost, kept for the final message: an unpayable
+        // ability must not abort the search (a later ability on the same card
+        // can be payable), the same way the use-limit arm above `continue`s.
+        let mut first_cost_error: Option<String> = None;
         for (idx, ar) in card.abilities.iter().enumerate() {
             if requested_ability_index.is_some_and(|requested| requested != idx) {
                 continue;
@@ -497,12 +532,20 @@ impl super::TurnEngine {
                             continue;
                         }
                     }
-                    Self::check_mandatory_activation_cost(
+                    if let Err(err) = Self::check_mandatory_activation_cost(
                         game_state,
                         &player_id,
                         &ability,
                         player.energy_zone.active_count(),
-                    )?;
+                    ) {
+                        log::debug!(
+                            "[ACTIVATE_CHECK] ability idx={} unpayable: {} - trying the next",
+                            idx,
+                            err
+                        );
+                        first_cost_error.get_or_insert(err);
+                        continue;
+                    }
                     ability_to_activate = Some(AbilityActivation { idx, ability, loc });
                     break;
                 }
@@ -510,11 +553,17 @@ impl super::TurnEngine {
         }
 
         if ability_to_activate.is_none() {
-            ability_to_activate = Self::find_gained_activation(game_state, player, card_id);
+            ability_to_activate =
+                Self::find_gained_activation(game_state, player, card_id, requested_ability_index);
         }
 
         let AbilityActivation { ability, loc, idx } = ability_to_activate
-            .ok_or("No activatable ability found for this card at its current location")?;
+            .ok_or_else(|| {
+                first_cost_error.unwrap_or_else(|| {
+                    "No activatable ability found for this card at its current location"
+                        .to_string()
+                })
+            })?;
 
         // The activating card is known from here on: record it before any
         // cost logic so self-referential filters resolve to this card.
@@ -1082,7 +1131,7 @@ impl super::TurnEngine {
             let filtered = match &choice {
                 crate::ability::types::Choice::SelectCard {
                     filtered_indices, ..
-                } => filtered_indices.clone(),
+                } => filtered_indices.as_ref(),
                 _ => None,
             };
             let picked: Vec<usize> = card_indices
@@ -1091,7 +1140,6 @@ impl super::TurnEngine {
                 .iter()
                 .map(|&answer_index| {
                     filtered
-                        .as_ref()
                         .and_then(|f| f.get(answer_index).copied())
                         .unwrap_or(answer_index)
                 })
@@ -1678,12 +1726,15 @@ impl super::TurnEngine {
                 // entry. When it does not, dump the whole queue: the useful
                 // question is whether the resolver is on a DIFFERENT entry
                 // (index drift) or nowhere at all (dropped during re-entry).
-                log::debug!(
-                    "[RESOLVER_MISSING] len={} queue={}",
-                    game_state.ability_queue.len(),
-                    game_state.ability_queue.dump_state()
-                );
-                Err("No resolver found on queue entry".to_string())
+                // ERROR level, not debug: in a normal arena run debug is off,
+                // exactly when this dump is needed.
+                let len = game_state.ability_queue.len();
+                let dump = game_state.ability_queue.dump_state();
+                log::error!("[RESOLVER_MISSING] len={} queue={}", len, dump);
+                Err(format!(
+                    "No resolver found on queue entry (len={}) - queue dump in the error log",
+                    len
+                ))
             }
         }
     }
@@ -2146,11 +2197,11 @@ impl super::TurnEngine {
         Self::check_duplicate_members(&mut game_state.player2, &game_state.card_database);
         tdbg!("CHECK_TIMING:0");
         if game_state.player1.is_first_attacker {
-            game_state.player1.refresh();
-            game_state.player2.refresh();
+            game_state.player1.refresh(&game_state.card_database);
+            game_state.player2.refresh(&game_state.card_database);
         } else {
-            game_state.player2.refresh();
-            game_state.player1.refresh();
+            game_state.player2.refresh(&game_state.card_database);
+            game_state.player1.refresh(&game_state.card_database);
         }
         tdbg!("CHECK_TIMING:1 refresh OK");
         tdbg!("CHECK_TIMING:3 refresh done");

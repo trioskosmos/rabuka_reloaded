@@ -463,7 +463,9 @@ from parser_finalize import (
     _fix_both_target_to_self,
     _fix_compound_gain_split,
     _fix_condition_enrichment,
+    _fix_paid_energy_per_unit,
     _fix_primary_negation,
+    _fix_reveal_per_unit_sentence,
     _fix_sequential_chain,
     _fix_spurious_sequential_change_state,
     _infer_baton_touch,
@@ -2104,6 +2106,11 @@ class _FinalizationPipeline:
                 "stamp_allow_occupied_stage",
                 lambda ab, eff, cond, tt: _stamp_allow_occupied_stage(eff),
             ),
+            (
+                "fix_reveal_per_unit_sentence",
+                lambda ab, eff, cond, tt: _fix_reveal_per_unit_sentence(eff, tt),
+            ),
+            ("fix_paid_energy_per_unit", lambda ab, eff, cond, tt: _fix_paid_energy_per_unit(eff)),
         )
         for ability in data["unique_abilities"]:
             effect = ability.get("effect")

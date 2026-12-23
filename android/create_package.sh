@@ -46,8 +46,8 @@ adb push "$PACKAGE" "$ANDROID_PATH"
 echo ""
 echo "On your Android device (in Termux), run:"
 echo "  cd /sdcard/Download"
-echo "  tar -xzf $PACKAGE"
-echo "  cd rabuka_reloaded"
+echo "  mkdir -p rabuka_package && tar -xzf $PACKAGE -C rabuka_package"
+echo "  cd rabuka_package"
 echo "  ./setup_termux.sh"
 EOF
 chmod +x "$PACKAGE_DIR/transfer_to_android.sh"
@@ -55,7 +55,7 @@ chmod +x "$PACKAGE_DIR/transfer_to_android.sh"
 # Create the final tarball
 echo "Creating final package: $PACKAGE_NAME"
 cd "$REPO_ROOT"
-tar -czf "$PACKAGE_NAME" -C "$PACKAGE_DIR" .
+tar -czf "$PACKAGE_NAME" -C "$PACKAGE_DIR" --exclude='target' --exclude='.git' --exclude='node_modules' .
 
 echo ""
 echo "=========================================="
@@ -66,7 +66,7 @@ echo "To transfer to Android:"
 echo "  1. Enable USB Debugging on Android"
 echo "  2. Connect via USB"
 echo "  3. Run: adb push $PACKAGE_NAME /sdcard/Download/"
-echo "  4. In Termux: cd /sdcard/Download && tar -xzf $PACKAGE_NAME && cd rabuka_reloaded && ./setup_termux.sh"
+echo "  4. In Termux: cd /sdcard/Download && mkdir -p rabuka_package && tar -xzf $PACKAGE_NAME -C rabuka_package && cd rabuka_package && ./setup_termux.sh"
 echo ""
 echo "Or use the transfer script:"
 echo "  cd $PACKAGE_DIR && ./transfer_to_android.sh"

@@ -66,20 +66,48 @@ fn init_test_logger() {
     let _ = env_logger::Builder::from_env(env_logger::Env::default()).try_init();
 }
 
+/// Milliseconds on the watchdog clock at the last observed test-helper
+/// progress. The watchdog is an INACTIVITY timer: a slow but progressing test
+/// binary keeps updating this and is never killed.
+static LAST_PROGRESS_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static WATCHDOG_EPOCH: OnceLock<std::time::Instant> = OnceLock::new();
+
+/// Record test progress for the watchdog. One relaxed atomic store; call it
+/// from helper entry points, not from engine hot paths.
+pub fn progress() {
+    if let Some(epoch) = WATCHDOG_EPOCH.get() {
+        LAST_PROGRESS_MS.store(
+            epoch.elapsed().as_millis() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+}
+
 fn start_test_watchdog() {
     static WATCHDOG: OnceLock<()> = OnceLock::new();
     WATCHDOG.get_or_init(|| {
+        // An INACTIVITY budget, not a whole-binary budget: the old fixed
+        // sleep from the first `load_real_database` killed a merely slow
+        // run (debug build, single-threaded, slow CI runner) and diagnosed
+        // it as a hang. Now the thread only fires when no helper has made
+        // progress for `secs`, which is what "hung" actually means.
         let secs: u64 = std::env::var("RABUKA_TEST_TIMEOUT_SECS")
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(300);
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_secs(secs));
-            eprintln!(
-                "\n!!! TEST WATCHDOG: exceeded {secs}s (RABUKA_TEST_TIMEOUT_SECS) — \
-                 a test is hung; aborting the test binary !!!"
-            );
-            std::process::exit(101);
+        let epoch = *WATCHDOG_EPOCH.get_or_init(std::time::Instant::now);
+        progress();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let idle_ms = epoch.elapsed().as_millis() as u64
+                - LAST_PROGRESS_MS.load(std::sync::atomic::Ordering::Relaxed);
+            if idle_ms > secs.saturating_mul(1000) {
+                eprintln!(
+                    "\n!!! TEST WATCHDOG: no test-helper progress for {secs}s \
+                     (RABUKA_TEST_TIMEOUT_SECS) — a test is hung; aborting the test binary !!!"
+                );
+                std::process::exit(101);
+            }
         });
     });
 }
@@ -285,6 +313,7 @@ pub struct TestGame {
 
 impl TestGame {
     pub fn new(db: Arc<CardDatabase>) -> Self {
+        progress();
         let mut p1 = Player::new("p1".into(), "Player 1".into(), true);
         let p2 = Player::new("p2".into(), "Player 2".into(), false);
         p1.is_first_attacker = true;
@@ -344,6 +373,7 @@ impl TestGame {
     }
 
     pub fn new_id(&self, card_no: &str) -> i16 {
+        progress();
         self.consume_id(card_no, |template_id| {
             // Past the id-space-derived copy pool: fall back to the shared
             // template id (same as id()). Always real card data, never a

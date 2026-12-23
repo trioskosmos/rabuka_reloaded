@@ -27,14 +27,6 @@ impl GateResult {
 
     #[inline]
     pub fn is_stop(&self) -> bool { matches!(self, Self::Stop { .. }) }
-    
-    #[inline]
-    pub fn unwrap_stop(self) -> (String, String) {
-        match self {
-            Self::Stop { reason, result_type } => (reason, result_type),
-            Self::Continue => panic!("Called unwrap_stop on Continue"),
-        }
-    }
 }
 
 /// Gate function signatures, as plain `fn` pointers rather than `dyn Fn`.

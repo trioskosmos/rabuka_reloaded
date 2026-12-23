@@ -1,7 +1,7 @@
 //! Link-cable multiplayer transport (SIO multiplayer mode).
 //!
 //! Register map and transfer discipline stolen from two prior-art repos
-//! (see `research/gba_homebrew`):
+//! (`gba-link-connection` and `serial-experiments-gba`, both on GitHub):
 //! - `gba-link-connection` `LinkRawCable`: init assigns `SIOCNT = 1<<13`
 //!   then ORs the baud, either side may set START, spin on the busy bit
 //!   with a cancel hook, `0xFFFF` is reserved (slot empty) so idle is

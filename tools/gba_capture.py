@@ -185,7 +185,11 @@ def render(dispcnt, bgcnt, pal_bg, pal_obj, vram, oam, px, py):
                 hflip = (entry >> 10) & 1
                 vflip = (entry >> 11) & 1
                 bank = (entry >> 12) & 0xF
-                ix, iy = (x >> 3) & 7, (y >> 3) & 7
+                # Pixel position INSIDE the tile, from the scrolled screen
+                # coordinate - not from the tile index: `(x >> 3) & 7` is
+                # constant for 8 consecutive x, so every tile was drawn as one
+                # solid colour. The OBJ loop below already does `sx % 8`.
+                ix, iy = (x + px) & 7, (y + py) & 7
                 if hflip:
                     ix = 7 - ix
                 if vflip:
@@ -215,31 +219,41 @@ def render(dispcnt, bgcnt, pal_bg, pal_obj, vram, oam, px, py):
                         img[y][x] = rgb15(pal_bg[a] | (pal_bg[a + 1] << 8))
 
     # Objects: OAM index 0 is highest priority, so draw 127 -> 0.
-    sizes = [(8, 8), (16, 8), (32, 8), (64, 8),
-             (8, 16), (16, 16), (32, 16), (64, 16),
-             (8, 32), (16, 32), (32, 32), (64, 32),
-             (8, 64), (16, 64), (32, 64), (64, 64)]
+    # OAM object sizes, indexed by `shape * 4 + size` (GBATEK). The old table
+    # was a plain 4x4 grid, so a 16x16 square read as 8x16.
+    sizes = [(8, 8), (16, 16), (32, 32), (64, 64),      # shape 0 (square)
+             (16, 8), (32, 8), (32, 16), (64, 32),      # shape 1 (horizontal)
+             (8, 16), (8, 32), (16, 32), (32, 64),      # shape 2 (vertical)
+             (8, 8), (8, 8), (8, 8), (8, 8)]            # shape 3 prohibited
     if obj_on:
         for i in range(127, -1, -1):
             a0, a1, a2 = oam[i * 4] | (oam[i * 4 + 1] << 8), \
                          oam[i * 4 + 2] | (oam[i * 4 + 3] << 8), \
                          oam[i * 4 + 4] | (oam[i * 4 + 5] << 8)
-            if a0 & (1 << 15) == 0:
-                continue  # disabled
-            if a0 & (1 << 14):
-                continue  # affine
-            eight = (a0 >> 15) & 1
-            if not eight and (a0 & (1 << 14)):
-                continue
+            # Bitfields are LSB-first (agb 0.25 attributes.rs / GBATEK):
+            #   attr0: object_mode[8..10] colour_mode[13] shape[14..16]
+            #   attr1: hflip[12] vflip[13] size[14..16]
+            # The old reads used attr0 bit 15 as "8bpp" (it is shape), bit 14
+            # as the affine flag (also shape) and folded the flips into the
+            # size index.
+            object_mode = (a0 >> 8) & 3
+            if object_mode == 2:
+                continue  # hidden
+            shape = (a0 >> 14) & 3
+            if shape == 3:
+                continue  # prohibited
+            sw, sh = sizes[shape * 4 + ((a1 >> 14) & 3)]
+            eight = (a0 >> 13) & 1
             y = (a0 & 0xFF)
             if y >= 160:
                 y -= 256
             x = a1 & 0x1FF
             if x >= 240:
                 x -= 512
-            sw, sh = sizes[(a1 >> 12) & 0xF]
-            hflip = (a1 >> 11) & 1
-            vflip = (a1 >> 9) & 1
+            # Affine objects carry a matrix index in attr1 bits 9..13, not flips.
+            affine = object_mode & 1
+            hflip = 0 if affine else (a1 >> 12) & 1
+            vflip = 0 if affine else (a1 >> 13) & 1
             tile = a2 & 0x3FF
             bank = (a2 >> 12) & 0xF
             prio = (a2 >> 10) & 3

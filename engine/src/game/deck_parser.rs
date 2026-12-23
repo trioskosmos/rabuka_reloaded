@@ -38,15 +38,40 @@ pub struct DeckList {
 pub fn load_two_decks(deck1_idx: usize, deck2_idx: usize) -> Vec<crate::card::Card> {
     #[cfg(all(feature = "serde_support", not(feature = "snes")))]
     {
-        let json1 = DECK_CARD_FILES[deck1_idx];
-        let mut merged: Vec<crate::card::Card> = serde_json::from_str(json1).unwrap_or_default();
-        if deck1_idx != deck2_idx && deck2_idx < DECK_CARD_FILES.len() {
-            let json2 = DECK_CARD_FILES[deck2_idx];
-            let cards2: Vec<crate::card::Card> = serde_json::from_str(json2).unwrap_or_default();
-            for c in cards2 {
-                if !merged.iter().any(|m| m.card_no == c.card_no) {
-                    merged.push(c);
-                }
+        let Some(json1) = DECK_CARD_FILES.get(deck1_idx) else {
+            log::error!(
+                "[DECK] deck index {} out of range (only {} baked decks)",
+                deck1_idx,
+                DECK_CARD_FILES.len()
+            );
+            return Vec::new();
+        };
+        let mut merged: Vec<crate::card::Card> = match serde_json::from_str(json1) {
+            Ok(cards) => cards,
+            Err(e) => {
+                log::error!("[DECK] baked deck {} is not valid JSON: {}", deck1_idx, e);
+                return Vec::new();
+            }
+        };
+        if deck1_idx != deck2_idx {
+            match DECK_CARD_FILES.get(deck2_idx) {
+                Some(json2) => match serde_json::from_str::<Vec<crate::card::Card>>(json2) {
+                    Ok(cards2) => {
+                        for c in cards2 {
+                            if !merged.iter().any(|m| m.card_no == c.card_no) {
+                                merged.push(c);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        log::error!("[DECK] baked deck {} is not valid JSON: {}", deck2_idx, e)
+                    }
+                },
+                None => log::error!(
+                    "[DECK] deck index {} out of range (only {} baked decks)",
+                    deck2_idx,
+                    DECK_CARD_FILES.len()
+                ),
             }
         }
         merged
@@ -122,31 +147,64 @@ impl DeckParser {
             .to_string();
 
         let mut entries = Vec::new();
+        let mut unparseable: Vec<(usize, String)> = Vec::new();
 
-        for line in content.lines() {
+        for (index, line) in content.lines().enumerate() {
             if let Some((card_no, quantity)) = Self::parse_line(line) {
                 entries.push(DeckEntry { card_no, quantity });
+            } else if !Self::is_ignorable_line(line) {
+                unparseable.push((index + 1, line.trim().to_string()));
             }
+        }
+
+        // A malformed line used to vanish: the deck loaded short and nothing
+        // said so. Report it (the caller may still use the rest of the deck).
+        if !unparseable.is_empty() {
+            let detail = unparseable
+                .iter()
+                .take(5)
+                .map(|(n, l)| format!("line {n}: {l:?}"))
+                .collect::<Vec<_>>()
+                .join("; ");
+            log::warn!(
+                "[DECK] {} unparseable line(s) in {}: {}{}",
+                unparseable.len(),
+                path.display(),
+                detail,
+                if unparseable.len() > 5 { "; ..." } else { "" }
+            );
         }
 
         Ok(DeckList { name, entries })
     }
 
+    /// Lines that are deliberately not cards: blank, `//` and `#` comments.
+    fn is_ignorable_line(line: &str) -> bool {
+        let t = line.trim();
+        t.is_empty() || t.starts_with("//") || t.starts_with('#')
+    }
+
     #[cfg(not(feature = "no_std"))]
     pub fn parse_all_decks_from_directory(dir_path: &Path) -> Result<Vec<DeckList>, String> {
-        let mut decks = Vec::new();
-
         let dir_entries =
             fs::read_dir(dir_path).map_err(|e| format!("Failed to read directory: {}", e))?;
 
+        // Sorted by path: the baked deck indices define index 0 as the first
+        // `web_ui/decks/*.txt` SORTED by filename (tools/bake_deck_cards.py),
+        // so filesystem order here would silently disagree with them.
+        let mut paths: Vec<std::path::PathBuf> = Vec::new();
         for entry in dir_entries {
             let entry = entry.map_err(|e| format!("Failed to read entry: {}", e))?;
             let path = entry.path();
-
             if path.is_file() && path.extension().map(|e| e == "txt").unwrap_or(false) {
-                let deck = Self::parse_deck_file(&path)?;
-                decks.push(deck);
+                paths.push(path);
             }
+        }
+        paths.sort();
+
+        let mut decks = Vec::with_capacity(paths.len());
+        for path in paths {
+            decks.push(Self::parse_deck_file(&path)?);
         }
 
         Ok(decks)

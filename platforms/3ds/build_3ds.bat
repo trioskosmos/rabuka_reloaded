@@ -149,8 +149,11 @@ if defined PY_CMD (
 )
 
 echo [5/7] Building 3DS binary...
-if exist "%~dp0target" rmdir /s /q "%~dp0target"
-if exist "C:\rust_targets\armv6k-nintendo-3ds\release\rabuka_3ds.3dsx" del "C:\rust_targets\armv6k-nintendo-3ds\release\rabuka_3ds.3dsx"
+REM cargo writes under this platform's own target dir unless the caller
+REM overrides CARGO_TARGET_DIR. Never read a stale C:\rust_targets binary:
+REM that path cannot even link on this machine (see AGENTS.md).
+if not defined CARGO_TARGET_DIR set "CARGO_TARGET_DIR=%~dp0target"
+if /I "%CARGO_TARGET_DIR%"=="%~dp0target" if exist "%~dp0target" rmdir /s /q "%~dp0target"
 cd /d "%~dp0"
 set RUSTFLAGS=
 set CARGO_PROFILE_RELEASE_LTO=false
@@ -164,12 +167,12 @@ if %errorlevel% neq 0 (
 echo [5/7] Build succeeded
 
 if not exist "%~dp0output" mkdir "%~dp0output"
-copy /Y "C:\rust_targets\armv6k-nintendo-3ds\release\rabuka_3ds.3dsx" "%~dp0output\rabuka_3ds.3dsx" >nul
+copy /Y "%CARGO_TARGET_DIR%\armv6k-nintendo-3ds\release\rabuka_3ds.3dsx" "%~dp0output\rabuka_3ds.3dsx" >nul
 echo [5/7] 3DSX: output\rabuka_3ds.3dsx
 
 echo [6/7] Creating CIA (requires makerom from devkitPro)...
-set "SRC_ELF=C:\rust_targets\armv6k-nintendo-3ds\release\rabuka_3ds.elf"
-set "SRC_SMDH=C:\rust_targets\armv6k-nintendo-3ds\release\rabuka_3ds.smdh"
+set "SRC_ELF=%CARGO_TARGET_DIR%\armv6k-nintendo-3ds\release\rabuka_3ds.elf"
+set "SRC_SMDH=%CARGO_TARGET_DIR%\armv6k-nintendo-3ds\release\rabuka_3ds.smdh"
 set "OUT_CIA=%~dp0output\rabuka_3ds.cia"
 
 if not exist "%DEVKITPRO%\tools\bin\makerom.exe" goto :skip_cia

@@ -150,7 +150,11 @@ fn decode_card_from_record(rec: &[u8], strings: &[&str]) -> Option<Card> {
     let data = rec;
     let get_str = |idx: u16| strings.get(idx as usize).copied().unwrap_or("");
 
-    if data.len() < 20 {
+    // 25 = the fixed part of a record: 9 u16 fields + 7 u8 fields
+    // (`cards/compile_cards.py` encode_card). Anything shorter is a truncated
+    // record (the blob decoders clamp a record to the blob end), and the
+    // fields below index up to data[24].
+    if data.len() < 25 {
         return None;
     }
 
@@ -481,6 +485,8 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
         card_flags,
         card_group_bits: Vec::new(),
         name_to_ids: Default::default(),
+        baton_protections: Default::default(),
+        baton_scan_done: false,
     };
     // Dense per-card canonical-group bitset — the same second pass
     // `CardDatabase::load_or_create` runs (see
@@ -488,13 +494,31 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
     // reads a byte per stage member instead of re-running the
     // `card_matches_group_str_card` match per (member, group) pair.
     let mut card_group_bits = Vec::with_capacity(database.next_id as usize);
+    let mut baton_protections: crate::HashMap<
+        i16,
+        crate::ability::util::BatonTouchProtection,
+    > = Default::default();
     for id in 0..database.next_id {
-        let bits = database.get_card(id).map_or(0, |card| {
-            crate::ability::util::card_group_bits(&database, card, id)
-        });
-        card_group_bits.push(bits);
+        let Some(card) = database.get_card(id) else {
+            card_group_bits.push(0);
+            continue;
+        };
+        card_group_bits.push(crate::ability::util::card_group_bits(
+            &database,
+            card,
+            id,
+        ));
+        // The baton-touch restriction decode is a pure function of the
+        // card's printed abilities; precompute it here for the same
+        // reason as the group bitset.
+        let protection = crate::ability::util::BatonTouchProtection::of(card);
+        if !protection.is_empty() {
+            baton_protections.insert(id, protection);
+        }
     }
     database.card_group_bits = card_group_bits;
+    database.baton_protections = baton_protections;
+    database.baton_scan_done = true;
     // E5: same constituent-name index pass as load_or_create.
     database.build_name_index();
     database
@@ -603,25 +627,12 @@ pub fn find_card_index_by_no(card_no: &str) -> Option<usize> {
 /// ASCII). Mirrors the bake's deck output: cards.json and the blob keep
 /// raw fullwidth spellings while deck lists (baked or SRAM) use the
 /// folded form, so the two sides only meet after folding both.
+///
+/// ONE implementation: delegates to `CardDatabase::normalize_card_no`
+/// (core/card/data.rs), which also folds `＊`/`＃` and `ー`.
 #[cfg(not(feature = "snes"))]
 pub fn normalize_card_no(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
-            'a'..='z' => out.push((ch as u8 - b'a' + b'A') as char),
-            'ａ'..='ｚ' => out.push(
-                char::from_u32(ch as u32 - 'ａ' as u32 + 'A' as u32).unwrap_or(ch),
-            ),
-            '０'..='９' => out.push(
-                char::from_u32(ch as u32 - '０' as u32 + '0' as u32).unwrap_or(ch),
-            ),
-            '＋' => out.push('+'),
-            '！' => out.push('!'),
-            '－' => out.push('-'),
-            _ => out.push(ch),
-        }
-    }
-    out
+    super::card::CardDatabase::normalize_card_no(s)
 }
 
 /// One-pass index of the full blob for deck resolution: sorted

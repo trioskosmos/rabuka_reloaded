@@ -296,16 +296,52 @@ fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
                 })
             })
             .sum();
-        let win_bonus = if total_score > opp_score {
-            0.25
-        } else if total_score == opp_score {
-            0.10
-        } else {
-            0.0
+        // Exact determination outcome for the VISIBLE state. At LVD the yell has
+        // already happened and hearts are public, so each side's pass/fail is
+        // decidable from the board without the performance snapshots the search
+        // clone deliberately drops (`main_dag::clone_for_search`: "no evaluator
+        // reads them" - and they carry hidden yell/deck information a fair root
+        // must not expose). Re-entering `execute_live_victory_determination` on
+        // the clone therefore fails both lives (measured: snap_totals=[] while
+        // the real game logs 6/7/8), so the outcome is computed here instead.
+        // The winner rule mirrors `TurnEngine::determine_winners`: a lone passer
+        // wins, both passing compare scores (tie -> both win), neither -> none.
+        let side_need = |who: u8| -> Acc {
+            let pl = sim.seat_player(who);
+            let mut need: Acc = [0i16; 11];
+            for &cid in &pl.live_card_zone.cards {
+                if db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live) {
+                    let one = v8_model::life_need(sim, cid);
+                    for (dst, src) in need.iter_mut().zip(one.iter()) {
+                        *dst = dst.saturating_add(*src);
+                    }
+                }
+            }
+            need
         };
-        table.value(my_succ, opp_succ, p.is_first_attacker)
-            + win_bonus
-            + 0.008 * f64::from(total_score)
+        let me_passes = !live_ids.is_empty()
+            && v8_model::feasible(&v8_model::board_pool(sim, me, db), &side_need(me));
+        let opp_passes = !opp_live_ids.is_empty()
+            && v8_model::feasible(&v8_model::board_pool(sim, 1 - me, db), &side_need(1 - me));
+        let (me_won, opp_won) = match (me_passes, opp_passes) {
+            (false, false) => (false, false),
+            (true, false) => (true, false),
+            (false, true) => (false, true),
+            (true, true) if total_score > opp_score => (true, false),
+            (true, true) if opp_score > total_score => (false, true),
+            (true, true) => (true, true),
+        };
+        log::debug!(
+            "choice_eval lvd_outcome t{} me{} my_succ={} opp_succ={} total_score={} opp_score={} me_pass={} opp_pass={} me_won={} opp_won={} live_zone={:?} opp_live_zone={:?}",
+            sim.turn_number, me, my_succ, opp_succ, total_score, opp_score,
+            me_passes, opp_passes, me_won, opp_won,
+            p.live_card_zone.cards, opp.live_card_zone.cards
+        );
+        table.value(
+            my_succ + usize::from(me_won),
+            opp_succ + usize::from(opp_won),
+            p.is_first_attacker,
+        ) + 0.008 * f64::from(total_score)
     } else {
         let board = v8_model::board_pool(sim, me, db);
         let mut need: Acc = [0i16; 11];
@@ -682,6 +718,129 @@ pub fn choose_choice_action_1step(gs: &GameState, actions: &[Action], me: u8) ->
     choose_choice_action_inner(gs, actions, me, 1)
 }
 
+/// Any-number (`count == 0`) `SelectCard` prompts are ONE logical decision:
+/// the chain re-prompts after every answer and the payoff is granted only
+/// when it ends. A per-card candidate is therefore priced as pure cost (the
+/// energy paid / hand card lost) with none of the reward, so the chooser
+/// always answers "Done". Measured on `PL!SP-bp5-025-L` (常夏☆サンシャイン:
+/// pay any number of energy, +1 score per four paid): with 8 energy available
+/// and the +2 score deciding the live, the bot declined every prompt.
+///
+/// Return the whole chain answered in one selection for every possible k
+/// (2..=n, as merged multi-card actions) so the evaluator can price each
+/// complete outcome and pick the best k - not just "all" (which is wrong for
+/// a discard) or "none". `k = 1` is already covered by the single-card
+/// candidates. Empty when the prompt is not any-number.
+fn any_number_candidates(gs: &GameState, actions: &[Action]) -> Vec<Action> {
+    if !matches!(
+        gs.get_pending_choice(),
+        Some(crate::ability::types::Choice::SelectCard { count: 0, .. })
+    ) {
+        return Vec::new();
+    }
+    let mut base: Option<Action> = None;
+    let mut all: Option<smallvec::SmallVec<[usize; 2]>> = None;
+    for a in actions {
+        if a.action_type != ActionType::ChoiceSelect {
+            continue;
+        }
+        let Some(p) = a.parameters.as_ref() else {
+            continue;
+        };
+        if p.disabled == Some(true) {
+            continue;
+        }
+        let Some(idxs) = p.card_indices.as_ref() else {
+            continue;
+        };
+        if idxs.is_empty() {
+            continue;
+        }
+        match all.as_mut() {
+            Some(acc) => acc.extend(idxs.iter().copied()),
+            None => {
+                all = Some(idxs.clone());
+                base = Some(a.clone());
+            }
+        }
+    }
+    let (mut all, Some(base)) = (all.unwrap_or_default(), base) else {
+        return Vec::new();
+    };
+    all.sort_unstable();
+    all.dedup();
+    let mut out = Vec::new();
+    // Always include the full chain (k = n): it is the only answer that is
+    // guaranteed to CLOSE the chain, and the payoff is granted only when the
+    // chain closes. Paying 4 of 8 energy leaves a re-prompt, so the k=4
+    // candidate is priced without the score it would eventually buy.
+    // Intermediate k values are capped so a huge hand cannot multiply clones.
+    let mut ks: Vec<usize> = (2..=all.len().min(6)).collect();
+    if all.len() > 1 && all.len() > 6 {
+        ks.push(all.len());
+    }
+    for k in ks {
+        let mut a = base.clone();
+        if let Some(p) = a.parameters.as_mut() {
+            p.card_indices = Some(all[..k].iter().copied().collect());
+        }
+        out.push(a);
+    }
+    out
+}
+
+/// Any-number chains re-prompt after every selection and grant their payoff
+/// only when the chain ends, so a candidate that selects k < n cards leaves
+/// the chain OPEN: the evaluator would price it as pure cost (the payoff has
+/// not been granted yet) while "Done" is priced WITH the payoff - an
+/// apples-to-oranges comparison that made the bot overpay (measured on
+/// `PL!SP-bp5-025-L`: 2-3 energy paid from a 3-energy pool where no
+/// four-energy block was complete). Close the chain on the clone after the
+/// candidate so every candidate is priced as a complete "take exactly this,
+/// then stop" strategy. Only answers the SAME any-number prompt; a different
+/// prompt triggered by the selection is left for the normal evaluation.
+fn close_any_number_chain(sim: &mut GameState, me: u8) {
+    for _ in 0..20 {
+        let Some(choice) = sim.get_pending_choice() else {
+            break;
+        };
+        if !matches!(
+            choice,
+            crate::ability::types::Choice::SelectCard { count: 0, .. }
+        ) {
+            break;
+        }
+        let next_acts = game_setup::generate_possible_actions(sim);
+        let selectable = |a: &Action| -> Option<smallvec::SmallVec<[usize; 2]>> {
+            if a.action_type != ActionType::ChoiceSelect {
+                return None;
+            }
+            let p = a.parameters.as_ref()?;
+            if p.disabled == Some(true) {
+                return None;
+            }
+            p.card_indices.clone()
+        };
+        // Prefer Done so the candidate means "take this selection, then stop";
+        // a mandatory chain (no skip offered) takes one card at a time instead.
+        let chosen = next_acts
+            .iter()
+            .find(|a| selectable(a).is_some_and(|i| i.is_empty()))
+            .or_else(|| {
+                next_acts
+                    .iter()
+                    .find(|a| selectable(a).is_some_and(|i| !i.is_empty()))
+            })
+            .cloned();
+        let Some(chosen) = chosen else {
+            break;
+        };
+        if exec_candidate(sim, &chosen, me, perf_no_overshoot()).is_err() {
+            break;
+        }
+    }
+}
+
 fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth: u8) -> Action {
     if actions.len() <= 1 {
         return actions.first().cloned().unwrap_or(Action {
@@ -724,10 +883,19 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
         return actions[candidates[0]].clone();
     }
 
-    let mut best_idx: Option<usize> = None;
+    // Any-number prompts get whole-chain candidates for every k: the payoff
+    // is only granted when the chain ends (see `any_number_candidates`).
+    let any_number_prompt = matches!(
+        gs.get_pending_choice(),
+        Some(crate::ability::types::Choice::SelectCard { count: 0, .. })
+    );
+    let mut cand: Vec<Action> = candidates.iter().map(|&i| actions[i].clone()).collect();
+    cand.extend(any_number_candidates(gs, actions));
+
+    let mut best_action: Option<Action> = None;
     let mut best_val = f64::NEG_INFINITY;
 
-    for &idx in &candidates {
+    for action in &cand {
         // Fair-shuffled root at depth 0: a look/draw choice must not peek at
         // the real deck order. Recursive depths already operate on the fair root.
         let mut sim = if depth == 0 {
@@ -741,13 +909,13 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
         // untouched simulation as if the option had worked, so the bot could
         // pick an option that the real engine then refused. Audit_b12 found
         // exactly that shape (1K9K0Q g1 d71).
-        if let Err(error) = exec_candidate(&mut sim, &actions[idx], me, perf_no_overshoot()) {
+        if let Err(error) = exec_candidate(&mut sim, action, me, perf_no_overshoot()) {
             log::debug!(
                 "choice_eval skip unexecutable candidate t{} me{} act={:?} card_id={:?} err={}",
                 gs.turn_number,
                 me,
-                actions[idx].action_type,
-                actions[idx].parameters.as_ref().and_then(|x| x.card_id),
+                action.action_type,
+                action.parameters.as_ref().and_then(|x| x.card_id),
                 error
             );
             main_dag::recycle_sim(sim);
@@ -780,10 +948,18 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
                 steps += 1;
             }
         }
+        // Any-number chains: a k-selection is one answer in a chain whose
+        // payoff arrives only at the end, so close the chain (see
+        // `close_any_number_chain`) to price every candidate as a complete
+        // strategy. The LVD payoff itself is priced by the exact winner
+        // computation in `eval_performance_state`.
+        if any_number_prompt {
+            close_any_number_chain(&mut sim, me);
+        }
         let val = eval_performance_state(&sim, me, db)
-            + cost_condition_bonus(gs, &actions[idx])
+            + cost_condition_bonus(gs, action)
             - forced_hand_discard_cost(&sim, me, db);
-        let a = &actions[idx];
+        let a = action;
         log::debug!(
             "choice_eval perf_candidate t{} me{} phase={:?} act={:?} card_id={:?} selected={:?} val={:.4} best={:.4}",
             gs.turn_number,
@@ -797,7 +973,7 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
         );
         if val > best_val {
             best_val = val;
-            best_idx = Some(idx);
+            best_action = Some(action.clone());
         }
         main_dag::recycle_sim(sim);
     }
@@ -805,7 +981,7 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
     // If every candidate failed to execute the real action will fail too, but
     // the caller still needs one; keep the old first-candidate fallback rather
     // than panicking on an empty set.
-    actions[best_idx.unwrap_or(candidates[0])].clone()
+    best_action.unwrap_or_else(|| actions[candidates[0]].clone())
 }
 
 /// Scry / top-of-deck price for one executed candidate: when a `LookedAt`
@@ -872,6 +1048,19 @@ pub fn ranked_main_choice_candidates(
     actions: &[Action],
     me: u8,
 ) -> Vec<(usize, f64)> {
+    ranked_main_choice_candidates_with(gs, actions, me, 6)
+}
+
+/// [`ranked_main_choice_candidates`] with the continuation follow-up budget
+/// supplied. `followup_cap` 0 disables the 1-ply playout entirely; the shipped
+/// path uses 6. Exposed so a speed arm can trade the playout for wall clock
+/// without touching `v15`'s identical search.
+pub fn ranked_main_choice_candidates_with(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+    followup_cap: usize,
+) -> Vec<(usize, f64)> {
     if actions.is_empty() {
         return Vec::new();
     }
@@ -880,6 +1069,12 @@ pub fn ranked_main_choice_candidates(
     }
 
     let _rng = RngGuard::new();
+    // Simulation scope: every state below is a pooled clone of a fair root,
+    // and determinized decks alias one id across copies, so the conservation
+    // probe must stay quiet here (see `zones::SimGuard`). Found by the
+    // [HAND_DUP] backtrace: draw_card inside project_live_start duplicating an
+    // id in a sim hand.
+    let _sim = crate::core::zones::SimGuard::enter();
     let db = &gs.card_database;
     let fair_root = main_dag::make_fair_search_root(gs, me);
     let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
@@ -942,12 +1137,13 @@ pub fn ranked_main_choice_candidates(
         // Continuation-aware 1-ply playout: if we still have Main-phase energy
         // left after this choice (e.g. Debut look-top-5 finding a Baton target),
         // evaluate the best affordable immediate follow-up play (up to 6).
-        if sim.current_phase == Phase::Main
+        if followup_cap > 0
+            && sim.current_phase == Phase::Main
             && !sim.has_pending_choice()
             && sim.seat_player(me).energy_zone.active_count() > 0
         {
             let next_acts = game_setup::generate_possible_actions(&sim);
-            let mut next_seen: Vec<(u8, Option<i16>, Option<u8>)> = Vec::new();
+            let mut next_seen: Vec<(Option<u8>, Option<i16>, Option<u8>)> = Vec::new();
             let mut ranked: Vec<(usize, i32)> = Vec::new();
             for (n_i, n_act) in next_acts.iter().enumerate() {
                 if n_act.action_type == ActionType::Pass {
@@ -971,10 +1167,23 @@ pub fn ranked_main_choice_candidates(
                 ranked.push((n_i, prio));
             }
             ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1));
-            ranked.truncate(6);
+            ranked.truncate(followup_cap);
             for (n_i, _) in ranked {
                 let mut follow = main_dag::take_pooled_sim(&sim);
-                let _ = crate::bin_common::execute_and_settle(&mut follow, &next_acts[n_i]);
+                // A refused follow-up must not win on its unmodified board -
+                // the same rule the root and the rollout evaluator apply. The
+                // old `let _` settled and evaluated the untouched clone, so an
+                // action that never happened could raise the candidate's value.
+                if let Err(e) =
+                    crate::bin_common::execute_and_settle(&mut follow, &next_acts[n_i])
+                {
+                    log::debug!(
+                        "[CHOICE_EVAL] follow-up {} refused ({e}); skipping",
+                        next_acts[n_i].action_type
+                    );
+                    main_dag::recycle_sim(follow);
+                    continue;
+                }
                 main_dag::settle_main_clone(&mut follow, me);
                 let f_val = main_dag::evaluate_end_of_main(
                     &follow,
@@ -1101,6 +1310,17 @@ pub fn choose_main_choice_rollout(gs: &GameState, actions: &[Action], me: u8) ->
 /// `main_dag::evaluate_end_of_main`, so card selection optimizes exact live-check
 /// EV + Baton-ladder reachability + heart color match rather than `v8` heuristics.
 pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    choose_main_choice_action_with(gs, actions, me, 6)
+}
+
+/// [`choose_main_choice_action`] with the continuation follow-up budget
+/// supplied (see [`ranked_main_choice_candidates_with`]).
+pub fn choose_main_choice_action_with(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+    followup_cap: usize,
+) -> Action {
     if actions.len() <= 1 {
         return actions.first().cloned().unwrap_or(Action {
             description: "pass".into(),
@@ -1110,6 +1330,6 @@ pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> 
             selected: None,
         });
     }
-    let ranked = ranked_main_choice_candidates(gs, actions, me);
+    let ranked = ranked_main_choice_candidates_with(gs, actions, me, followup_cap);
     actions[ranked.first().map(|r| r.0).unwrap_or(0)].clone()
 }

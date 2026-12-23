@@ -44,25 +44,43 @@ fn drain_auto_abilities(game: &mut TestGame) {
     game.state.process_pending_auto_abilities(&pid);
 }
 
-/// The cost is optional & any_number: directly prompts SelectCard.
-/// Provide indices to pick cards; empty = skip the optional cost.
-fn handle_optional_cost(game: &mut TestGame, indices: &[usize]) {
-    if game.has_pending_choice() && game.pending_choice_type().as_deref() == Some("SelectCard") {
-        game.select_indices(indices);
-    }
-    // After selection (if not enough), sequential picks re-prompt.
-    // Handle subsequent prompts with remaining indices, then skip leftover.
-    let mut remaining = indices.to_vec();
+/// The cost is optional & any_number: every round re-offers the matching cards
+/// that REMAIN in hand, and discarding shifts their positions. So the wanted
+/// cards are named by CARD ID, not by the hand index they started at - a fixed
+/// index list is stale from the second pick on (the old helper force-fed the
+/// stale index, which only worked because `select_indices` used to swallow its
+/// own validation error, C83).
+fn handle_optional_cost(game: &mut TestGame, card_ids: &[i16]) {
+    let mut wanted: Vec<i16> = card_ids.to_vec();
+    let mut guard = 0;
     while game.has_pending_choice() {
+        guard += 1;
+        assert!(guard < 20, "optional-cost drain: runaway prompt loop");
         let ct = game.pending_choice_type().unwrap_or_default();
         if ct != "SelectCard" {
             break;
         }
-        if remaining.is_empty() {
-            game.select_indices(&[]); // skip remaining
-        } else {
-            let idx = remaining.remove(0);
-            game.select_indices(&[idx]);
+        // The first wanted card the engine currently offers, with the
+        // filtered index it offered it at.
+        let pick = game.generated_actions().into_iter().find_map(|a| {
+            let p = a.parameters.as_ref()?;
+            let cid = p.card_id?;
+            if a.action_type == rabuka_engine::game_setup::ActionType::ChoiceSelect
+                && wanted.contains(&cid)
+            {
+                Some((cid, p.card_indices.clone()))
+            } else {
+                None
+            }
+        });
+        match pick {
+            Some((cid, indices)) => {
+                wanted.retain(|&w| w != cid);
+                let idx: Vec<usize> = indices.unwrap_or_default().iter().copied().collect();
+                game.select_indices(&idx);
+            }
+            // Nothing wanted is left to discard: finish the optional cost.
+            None => game.select_indices(&[]),
         }
     }
     drain_auto_abilities(game);
@@ -96,7 +114,7 @@ fn joint_live_start_discard_three_gains_score3() {
 
     let hand_before = game.state.player1.hand.cards.len();
     trigger_live_start_ability(&mut game, joint);
-    handle_optional_cost(&mut game, &[0, 1, 2]);
+    handle_optional_cost(&mut game, &[ayumu, kanon, kaho]);
 
     assert_eq!(
         game.state.player1.hand.cards.len(),
@@ -129,7 +147,7 @@ fn joint_live_start_discard_two_gains_score3() {
 
     let hand_before = game.state.player1.hand.cards.len();
     trigger_live_start_ability(&mut game, joint);
-    handle_optional_cost(&mut game, &[0, 1]);
+    handle_optional_cost(&mut game, &[ayumu, kanon]);
 
     assert_eq!(
         game.state.player1.hand.cards.len(),
@@ -220,7 +238,7 @@ fn joint_live_start_discard_mixed_named_gains_score3() {
 
     let hand_before = game.state.player1.hand.cards.len();
     trigger_live_start_ability(&mut game, joint);
-    handle_optional_cost(&mut game, &[0, 1]);
+    handle_optional_cost(&mut game, &[kanon, kaho]);
 
     assert_eq!(
         game.state.player1.hand.cards.len(),
@@ -255,7 +273,7 @@ fn joint_live_start_hand_copy_counts_as_named_card() {
 
     let hand_before = game.state.player1.hand.cards.len();
     trigger_live_start_ability(&mut game, joint_on_stage);
-    handle_optional_cost(&mut game, &[0, 1]);
+    handle_optional_cost(&mut game, &[joint_in_hand, kanon]);
 
     assert_eq!(
         game.state.player1.hand.cards.len(),

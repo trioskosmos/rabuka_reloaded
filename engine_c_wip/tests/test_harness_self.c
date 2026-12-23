@@ -360,7 +360,13 @@ static int failures;
    KEYS stay int: they are text-derived hashes, and int16 truncation made
    distinct texts collide (caught by parity_resolver/target_selection).
    RbQueueEntry 528 -> 472 B; GameState 49368 -> 48696 B. */
+/* Overridable so a profile build (tools/profile_smoke.sh, which passes
+   -DRB_PROFILE_BUILD) can still run this suite: a profile changes the layout
+   ON PURPOSE (e.g. -DRB_SI16_BITS=4), so A4 checks it as a ceiling against the
+   host pin instead of exact equality. The host build keeps the exact pin. */
+#ifndef RB_GAMESTATE_BYTES_PINNED
 #define RB_GAMESTATE_BYTES_PINNED 48696u
+#endif
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file
@@ -422,11 +428,22 @@ static void section_a_sizes(void)
              measured);
     CHECK(measured > 0, msg);
 
+#ifdef RB_PROFILE_BUILD
+    /* A low-RAM profile deliberately trades capacity for bytes, so the exact
+       host pin cannot hold. It is still a CEILING: a profile must never be
+       bigger than the host layout it is a profile OF. */
+    snprintf(msg, sizeof msg,
+             "A4 (profile build) sizeof(GameState) %zu <= host pin %u B -- "
+             "a profile shrinks the layout on purpose, never grows it",
+             sizeof(GameState), RB_GAMESTATE_BYTES_PINNED);
+    CHECK(sizeof(GameState) <= (size_t)RB_GAMESTATE_BYTES_PINNED, msg);
+#else
     snprintf(msg, sizeof msg,
              "A4 sizeof(GameState) is EXACTLY the pinned %u B (now %zu) -- "
              "an append that moves it must fail here on purpose",
              RB_GAMESTATE_BYTES_PINNED, sizeof(GameState));
     CHECK(sizeof(GameState) == (size_t)RB_GAMESTATE_BYTES_PINNED, msg);
+#endif
 
     /* The pin and the ceiling must not drift apart silently: if someone raises
      * the pin past what the stack can hold, A2 is the check that catches it,

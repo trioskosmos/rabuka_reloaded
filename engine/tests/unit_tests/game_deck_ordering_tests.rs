@@ -9,9 +9,16 @@ use rabuka_engine::game::deck_ordering::*;
     #[test]
     fn test_series_priority() {
         assert_eq!(series_priority("PL!"), 0);
-        assert_eq!(series_priority("LL"), 5);
-        assert_eq!(series_priority("PR"), 6);
+        assert_eq!(series_priority("LL"), 8);
+        assert_eq!(series_priority("PR"), 10);
         assert_eq!(series_priority("Unknown"), SERIES_ORDER.len());
+    }
+
+    #[test]
+    fn test_group_priority() {
+        assert_eq!(group_priority("μ's"), 0);
+        assert_eq!(group_priority("Other"), GBA_SERIES_LIST.len() - 1);
+        assert_eq!(group_priority("Unknown"), GBA_SERIES_LIST.len());
     }
 
     #[test]
@@ -20,7 +27,7 @@ use rabuka_engine::game::deck_ordering::*;
         assert_eq!(rarity_priority("R"), 2);
         assert_eq!(rarity_priority("SEC"), 6);
         assert_eq!(rarity_priority("L"), 11);
-        assert_eq!(rarity_priority("Unknown"), RARITY_ORDER.len());
+        assert_eq!(rarity_priority("Unknown"), GBA_RARITY_LIST.len());
     }
 
     #[test]

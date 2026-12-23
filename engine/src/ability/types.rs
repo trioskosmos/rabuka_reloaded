@@ -293,6 +293,45 @@ impl Choice {
             _ => false,
         }
     }
+
+    /// Stage-area indices (`0` left, `1` center, `2` right) a
+    /// `SelectPosition` offers, in the printed order.
+    ///
+    /// The `position` string is the same comma list the action generator
+    /// expands, so the human menu and the AI must read it through this - they
+    /// used to show/roll all three areas regardless, letting an answer name an
+    /// area the effect never offered.
+    pub fn position_options(&self) -> Vec<usize> {
+        let Choice::SelectPosition { position, .. } = self else {
+            return vec![0, 1, 2];
+        };
+        position_area_indices(position)
+    }
+}
+
+/// The stage-area indices a `SelectPosition` list names, in printed order.
+///
+/// The same comma list the action generator expands (`game_setup`). An
+/// empty/unknown list means "all three" (the historical behaviour).
+pub fn position_area_indices(position: &str) -> Vec<usize> {
+    let parsed: Vec<usize> = position.split(',').filter_map(position_area_index).collect();
+    if parsed.is_empty() {
+        vec![0, 1, 2]
+    } else {
+        parsed
+    }
+}
+
+/// Map one area spelling from a `SelectPosition` list to its stage index.
+///
+/// The same spellings the action generator accepts (`game_setup`).
+pub fn position_area_index(area: &str) -> Option<usize> {
+    match area.trim() {
+        "left" | "left_side" | "左サイドエリア" => Some(0),
+        "center" | "センターエリア" => Some(1),
+        "right" | "right_side" | "右サイドエリア" => Some(2),
+        _ => None,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

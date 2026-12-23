@@ -32,6 +32,7 @@ pub mod live_game;
 pub mod live_solver;
 pub mod macro_dp;
 pub mod main_dag;
+pub mod matrix_game;
 pub mod mulligan;
 pub mod pair_residual;
 pub mod pimc;

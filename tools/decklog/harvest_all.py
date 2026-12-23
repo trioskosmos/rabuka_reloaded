@@ -456,7 +456,20 @@ def phase_cards(args):
     sl = load_sibling("scrape_decklog")
     codes, _ = read_done()
     codes = list(dict.fromkeys(codes))
-    done = {p.stem for p in RAW.glob("*.json")} if RAW.exists() else set()
+    # Resume on the RECORDS actually written to decks.jsonl, not on raw files:
+    # `pull` used to save the raw BEFORE deriving the record, so a failure in
+    # record_from_raw left a raw behind and the code was skipped forever even
+    # though decks.jsonl never got it. A raw without a record is now retried
+    # (and reused instead of refetched).
+    done = set()
+    decks_jsonl = HERE / "decks.jsonl"
+    if decks_jsonl.exists():
+        with decks_jsonl.open(encoding="utf-8") as f:
+            for line in f:
+                try:
+                    done.add(json.loads(line)["code"])
+                except (ValueError, KeyError, TypeError):
+                    continue
     todo = [c for c in codes if c not in done]
     print("=" * 70)
     print(f"PHASE 2  cards  ({len(todo)} to fetch, {len(done)} already held)")
@@ -467,10 +480,19 @@ def phase_cards(args):
 
     def pull(code):
         try:
-            data = sl.fetch_deck(code)
+            # Reuse a raw already on disk (a previous run saved it but failed
+            # before the record): refetching it would be wasted network.
+            raw_path = RAW / f"{code}.json"
+            if raw_path.exists():
+                data = json.loads(raw_path.read_text(encoding="utf-8"))
+            else:
+                data = sl.fetch_deck(code)
+            # Derive FIRST: the raw/html saves are side effects, and doing them
+            # before the record is what made a failed record unrecoverable.
+            rec = sl.record_from_raw(data, code)
             sl.save_raw(RAW, code, data)
             sl.save_html(HTML, code, data)
-            return code, sl.record_from_raw(data, code), None
+            return code, rec, None
         except Exception as exc:
             return code, None, exc
 

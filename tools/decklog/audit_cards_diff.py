@@ -10,7 +10,9 @@ from collections import Counter
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
-OLD = json.loads((REPO / "cards/cards.json.bak-before-pr").read_text(encoding="utf-8"))
+from old_snapshot import load_old_cards
+
+OLD = load_old_cards()
 NEW = json.loads((REPO / "cards/cards.json").read_text(encoding="utf-8"))
 
 added = [k for k in NEW if k not in OLD]

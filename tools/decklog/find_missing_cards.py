@@ -26,6 +26,7 @@ def main():
     db_norm = {normalize(k) for k in db}
 
     missing = {}          # full card number -> info
+    near_miss = {}        # base -> deck spellings known under another printing
     used_counts = Counter()
     for f in RAW.glob("*.json"):
         try:
@@ -39,7 +40,14 @@ def main():
             if not cn:
                 continue
             used_counts[cn] += it.get("num") or 0
-            if cn in db_keys or normalize(cn) in db_norm:
+            if cn in db_keys:
+                continue
+            if normalize(cn) in db_norm:
+                # Same base under a different printing: NOT missing, but the
+                # exact number is absent. Collected BEFORE the old skip, which
+                # is why the per-card "db printings" line could only ever say
+                # NONE - every entry reaching it had no base in the db.
+                near_miss.setdefault(normalize(cn), set()).add(cn)
                 continue
             rec = missing.setdefault(cn, {
                 "card_number": cn, "base": normalize(cn), "name": it.get("name"),
@@ -57,6 +65,16 @@ def main():
     print(f"cards used in decks     : {len(used_counts)}")
     print(f"MISSING from cards.json : {len(missing)}\n")
 
+    # The near-miss report the script exists for: a deck spelling whose BASE is
+    # in the database under another printing (renamed key, not a missing card).
+    if near_miss:
+        print("near-miss spellings (base known under another printing):")
+        for base, spellings in sorted(near_miss.items()):
+            cousins = sorted(k for k in db_keys if normalize(k) == base)
+            print(f"  {base}: deck rows {sorted(spellings)}")
+            print(f"     db printings: {cousins or 'NONE'}")
+        print()
+
     if not missing:
         print("nothing missing")
         return
@@ -71,7 +89,6 @@ def main():
         print(f"   img   : {info['img']}")
         print(f"   used  : {info['copies']} copies across {info['decks']} decks")
         print(f"   p_param: {json.dumps(info['p_param'], ensure_ascii=False)}")
-        print(f"   db printings of {base}: {cousins if cousins else 'NONE'}")
         print()
 
     out = Path("tools/decklog/missing_cards.json")

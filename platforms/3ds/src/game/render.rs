@@ -330,20 +330,25 @@ fn draw_game_header(ctx: &RenderCtx) {
             Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker
         );
         if is_live_set {
-            // P1 (perspective) need hearts
-            let p1_nh = compute_live_need(&ctx.gs.player1, ctx.gs);
-            if p1_nh.iter().any(|&v| v > 0) {
-                let nh_str = format_hearts(&p1_nh);
+            let my = ctx.my_player_idx;
+            // MY need hearts (perspective seat) - always visible to me.
+            // Seats resolve through `pref`, never hardcoded player1: on a
+            // multiplayer guest the "P1" line showed the OPPONENT's need
+            // hearts before their set cards were revealed.
+            let my_nh = compute_live_need(pref(ctx.gs, my), ctx.gs);
+            if my_nh.iter().any(|&v| v > 0) {
+                let nh_str = format_hearts(&my_nh);
                 let need_display = format!("{{{{icon_heart_06.png|NEED}}}} {}", nh_str);
                 render_text_with_icons(4.0, 46.0, &need_display, COL_GOLD, SCALE_SMALL);
             }
-            // P2 (opponent) need hearts — only after performed
-            if ctx.gs.opponent_has_performed(ctx.my_player_idx) {
-                let p2_nh = compute_live_need(&ctx.gs.player2, ctx.gs);
-                if p2_nh.iter().any(|&v| v > 0) {
-                    let nh_str = format_hearts(&p2_nh);
+            // OPPONENT need hearts — only after performed, on their OWN row
+            // (both lines used the same y, so they overlapped unreadably).
+            if ctx.gs.opponent_has_performed(my) {
+                let opp_nh = compute_live_need(pref(ctx.gs, 1 - my), ctx.gs);
+                if opp_nh.iter().any(|&v| v > 0) {
+                    let nh_str = format_hearts(&opp_nh);
                     let need_display = format!("{{{{icon_heart_06.png|NEED}}}} {}", nh_str);
-                    render_text_with_icons(4.0, 46.0, &need_display, COL_GOLD, SCALE_SMALL);
+                    render_text_with_icons(4.0, 58.0, &need_display, COL_GOLD, SCALE_SMALL);
                 }
             }
         }
@@ -1267,17 +1272,22 @@ fn render_image_choice_grid(ctx: &RenderCtx, mut text_page: usize) -> usize {
                 // Hint: L opens text (canonical hint bar position)
                 render_hint_bar(&tl("L=text"));
                 // Page indicator: count CARD pages only (text options share the page).
+                // Derived from the SAME page anchor the grid uses (`page`), not
+                // from the cursor position: the two disagreed whenever
+                // `cards_before` was a non-zero multiple of `pp` (grid on the
+                // previous page, indicator on the next) and printed
+                // `total_p + 1` for a cursor on a trailing text option.
                 {
                     let n_cards = display_order
                         .iter()
                         .filter(|&&fi| !is_text_only(&acts_cache[fi]))
                         .count();
                     let total_p = (n_cards + pp - 1) / pp;
-                    let cards_before = display_order[..pos]
+                    let cards_before_page = display_order[..page]
                         .iter()
                         .filter(|&&fi| !is_text_only(&acts_cache[fi]))
                         .count();
-                    let pg = cards_before / pp + 1;
+                    let pg = cards_before_page / pp + 1;
                     if total_p > 1 {
                         unsafe {
                             _3ds_top_queue_text(
@@ -1285,7 +1295,7 @@ fn render_image_choice_grid(ctx: &RenderCtx, mut text_page: usize) -> usize {
                                 HINT_BAR_Y,
                                 COL_MED,
                                 HINT_BAR_SCALE,
-                                format!("{}\0", format!("{}/{}", pg, total_p)).as_ptr(),
+                                format!("{}\0", format!("{}/{}", pg.min(total_p), total_p)).as_ptr(),
                             );
                         }
                     }

@@ -98,6 +98,8 @@ training/*.log
 
 # Build intermediates
 a.out
+# Root-level test captures (write them under test_output/ instead)
+/*.out
 binutils-2.44.tar.xz
 cards/_probe.txt
 clean_gcc.ps1
@@ -337,3 +339,6 @@ engine/timer_report.txt
 # A14: root-level engine scratch outputs (engine/rules/*.txt are tracked
 # reference texts and are NOT matched by this root-anchored pattern).
 /engine/*.txt
+
+# Downloaded hotel banquet-room images (scraped, regenerable)
+hotel_banquet_images/

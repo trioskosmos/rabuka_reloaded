@@ -1504,7 +1504,10 @@ export const LogRenderer = {
         const REVEAL_LABELS = { yell: 'Yell', re_yell: 'Re-Yell', ability: 'Ability', cost: 'Cost' };
 
         const addCard = (id, revealType, owner) => {
-            if (id === null || id === undefined || id <= 0) return;
+            // Only negative ids are the engine's "no card" sentinel (-1).
+            // Card ids start at 0, so `id <= 0` hid the first card in the
+            // database from the modal.
+            if (id === null || id === undefined || id < 0) return;
             const bucket = owner === 1 ? p2Cards : p1Cards;
             if (bucket.some(e => e.id === id)) return;
             bucket.push({ id, source: REVEAL_LABELS[revealType] || revealType || 'Revealed' });

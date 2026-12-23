@@ -1,5 +1,4 @@
 use crate::card::{BaseHeart, BladeColor, CardDatabase, HeartColor};
-use crate::core::game_modifiers::ModifierEntry;
 use crate::game_state::GameState;
 use crate::turn::TurnEngine;
 use crate::types::{
@@ -132,14 +131,19 @@ pub fn process_yell_revealed_card_icons(
                 // orange there as colourless would be a lie.  The orange
                 // blade-heart predicate reads `Card::blade_heart` directly.
                 HeartColor::Orange => {
-                    *owned_hearts.hearts.entry_or_default(HeartColor::Orange) += amount;
-                    total_hearts[0] += amount;
+                    // Saturating: these are u8 per-colour tallies fed by every
+                    // cheer card; a long yell can push one colour past 255
+                    // (same overflow family as HEART-U8-OVERFLOW).
+                    let slot = owned_hearts.hearts.entry_or_default(HeartColor::Orange);
+                    *slot = slot.saturating_add(amount);
+                    total_hearts[0] = total_hearts[0].saturating_add(amount);
                 }
                 other => {
                     let idx = other.index();
                     if idx < 8 {
-                        *owned_hearts.hearts.entry_or_default(other) += amount;
-                        bh_arr[idx] += amount;
+                        let slot = owned_hearts.hearts.entry_or_default(other);
+                        *slot = slot.saturating_add(amount);
+                        bh_arr[idx] = bh_arr[idx].saturating_add(amount);
                         total_hearts[idx] += amount;
                     }
                 }
@@ -176,15 +180,11 @@ pub fn process_yell_revealed_card_icons(
 /// Trapper's 「相手が余剰のハートを持たずにライブを成功させていた場合」 saw
 /// stale state in every real flow (synthetic-flag tests masked it).
 ///
-/// This records each seat's outcome BEFORE the trigger block runs, using the
-/// SAME score formula as the post-trigger totals (extras = 0 at this point,
-/// since trigger bonuses land in pX_extra afterwards). The later
+/// This records each seat's outcome BEFORE the trigger block runs. Success is
+/// the check's verdict alone (8.4.3.2: a passer places regardless of score);
+/// the score only decides the comparison when both pass. The later
 /// authoritative writes remain as post-extras truth for display/subsequent
-pub(crate) fn record_pretrigger_live_results(
-    gs: &mut GameState,
-    need_heart_flat: &HashMap<i16, HashMap<crate::card::HeartColor, ModifierEntry>>,
-    pre_score_flat: &HashMap<i16, i16>,
-) {
+pub(crate) fn record_pretrigger_live_results(gs: &mut GameState) {
     // (won, no_excess) per seat, computed from finalised allocations.
     let mut results = [(false, false); 2];
     let mut recorded = [false; 2];
@@ -288,22 +288,11 @@ pub(crate) fn record_pretrigger_live_results(
             .iter()
             .enumerate()
             .all(|(c, &ft)| snap.total_hearts[c] >= ft && snap.total_hearts[c] - ft == 0);
-        // Same score formula as the post-trigger totals (extras are zero
-        // here by construction — trigger bonuses land in pX_extra after
-        // this point).
-        let seat_no = u8::try_from(seat_index).unwrap_or(0);
-        let seat = gs.seat_player(seat_no);
-        let cheer = gs.seat_cheer_count(seat_no);
-        let bonus = gs.seat_score_bonus(seat_no);
-        let pre_score = seat.live_card_zone.calculate_live_score(
-            &gs.card_database,
-            cheer,
-            seat.stage_hearts.as_ref(),
-            Some(need_heart_flat),
-            Some(pre_score_flat),
-            bonus,
-        );
-        let won = all_passed && pre_score > 0;
+        // Passing the check is what makes a live succeed (8.4.3.2 places the
+        // sole passer regardless of score). The old `&& pre_score > 0` turned
+        // a passed live into a reported failure whenever the total was 0,
+        // which is reachable (score-0 lives, no score icons, no bonus).
+        let won = all_passed;
         results[seat_index] = (won, no_excess);
         recorded[seat_index] = true;
     }
@@ -361,6 +350,7 @@ impl TurnEngine {
         resolution_zone: &mut crate::zones::ResolutionZone,
         total_blade: u8,
         owner: u8,
+        card_db: &CardDatabase,
     ) -> Vec<i16> {
         // Q40: Yell must complete ALL checks — even if hearts are already satisfied,
         // the full blade-count of yell cards is always revealed.
@@ -371,7 +361,7 @@ impl TurnEngine {
                 // QA Q339: record WHAT moved so the caller can emit the
                 // waitroom→deck movement event this refresh really is.
                 refreshed.extend_from_slice(&player.waitroom.cards);
-                player.refresh();
+                player.refresh(card_db);
             }
             let card_id = if from_bottom {
                 player.main_deck.draw_bottom()
@@ -395,7 +385,7 @@ impl TurnEngine {
             && !player.waitroom.cards.is_empty()
         {
             refreshed.extend_from_slice(&player.waitroom.cards);
-            player.refresh();
+            player.refresh(card_db);
         }
         refreshed
     }
@@ -443,15 +433,27 @@ impl TurnEngine {
 
     /// Q43: each draw icon revealed during yell draws 1 card (after all yell
     /// cards are revealed). Refreshes from waitroom mid-draw per Q104.
-    fn draw_for_yell_icons(player: &mut crate::player::Player, total_draw_icons: u8) {
+    ///
+    /// Returns the ids the refresh moved, so the caller can emit the
+    /// waitroom→deck movement event (QA Q339) - the sibling refresh in
+    /// `reveal_yell_cards` does the same, and a 「控え室にあるカードがデッキに
+    /// 置かれたとき」 watcher must not see one refresh but miss the other.
+    fn draw_for_yell_icons(
+        player: &mut crate::player::Player,
+        total_draw_icons: u8,
+        card_db: &CardDatabase,
+    ) -> Vec<i16> {
+        let mut refreshed = Vec::new();
         for _ in 0..total_draw_icons {
             if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
-                player.refresh();
+                refreshed.extend_from_slice(&player.waitroom.cards);
+                player.refresh(card_db);
             }
             if let Some(new_card) = player.main_deck.draw() {
                 player.hand.add_card(new_card);
             }
         }
+        refreshed
     }
 
     pub fn player_perform_live(
@@ -520,8 +522,8 @@ impl TurnEngine {
         // effective_cheer_checks_required.
         let total_blade = crate::constants::saturate_u8(base_blade as i32 + yell_count_delta);
 
-        let refreshed_ids =
-            Self::reveal_yell_cards(player, resolution_zone, total_blade, owner);
+        let mut refreshed_ids =
+            Self::reveal_yell_cards(player, resolution_zone, total_blade, owner, card_db);
 
         // Compute owned hearts from stage
         let mut owned_hearts = player.stage.get_available_hearts(
@@ -592,8 +594,9 @@ impl TurnEngine {
         );
 
         // Q43: Each draw icon revealed during yell draws 1 card, after all
-        // yell cards are revealed. Q104 refresh applies mid-draw.
-        Self::draw_for_yell_icons(player, total_draw_icons);
+        // yell cards are revealed. Q104 refresh applies mid-draw, and what it
+        // moved is recorded like every other refresh.
+        refreshed_ids.extend(Self::draw_for_yell_icons(player, total_draw_icons, card_db));
 
         // Yell heart source (display-only attribution, see the stage
         // source note above)

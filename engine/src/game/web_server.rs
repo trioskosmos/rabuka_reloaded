@@ -540,6 +540,14 @@ impl Default for UiConfig {
     }
 }
 
+/// One graded move in the server-wide review log, tagged with the room it
+/// came from: `undo` in room A used to pop whatever was newest, possibly
+/// room B's entry (and redo never restores it).
+pub struct ReviewLogEntry {
+    pub room_id: Option<String>,
+    pub entry: crate::bot::solver::analyze::MoveReviewEntry,
+}
+
 pub struct AppState {
     pub game_state: Arc<RwLock<GameState>>,
 
@@ -565,7 +573,7 @@ pub struct AppState {
 
     pub frame_history: Arc<Mutex<Vec<FrameSnapshot>>>,
 
-    pub review_log: Arc<Mutex<Vec<crate::bot::solver::analyze::MoveReviewEntry>>>,
+    pub review_log: Arc<Mutex<Vec<ReviewLogEntry>>>,
 
     pub cached_actions: Arc<Mutex<Vec<ActionIndex>>>,
 
@@ -1017,14 +1025,26 @@ pub async fn get_game_state(
 
     let mut requester_player_id = None;
     if let Some(ref rid) = room_id_str {
-        let rooms = lock_recover(&data.rooms);
-        if let Some(room) = rooms.get(rid) {
-            display.mode = room.mode.clone();
-            if room.mode == "pvp" || room.mode == "pve" {
-                requester_player_id = session_token
-                    .as_ref()
-                    .and_then(|token| room.sessions.get(token))
-                    .map(|sess| sess.player_id);
+        // Copy what the room says and DROP the rooms guard before taking the
+        // game-state lock: the write paths hold game state and then lock
+        // rooms (C235), so holding rooms while waiting for gs can deadlock.
+        let (mode, session_pid) = {
+            let rooms = lock_recover(&data.rooms);
+            match rooms.get(rid) {
+                Some(room) => (
+                    room.mode.clone(),
+                    session_token
+                        .as_ref()
+                        .and_then(|token| room.sessions.get(token))
+                        .map(|sess| sess.player_id),
+                ),
+                None => (String::new(), None),
+            }
+        };
+        if !mode.is_empty() {
+            display.mode = mode.clone();
+            if mode == "pvp" || mode == "pve" {
+                requester_player_id = session_pid;
 
                 if let Some(pid) = requester_player_id {
                     let gs = lock_state!(gs_arc, read);
@@ -1147,6 +1167,8 @@ fn filter_display_for_player(
         card.base_heart = None;
         card.id = -1;
         card.hidden = true;
+        card.orientation = None;
+        card.cost = None;
         card.blade = 0;
         card.total_blade = 0;
         card.bonus_blade = 0;
@@ -1154,6 +1176,14 @@ fn filter_display_for_player(
         card.bonus_score = 0;
         card.bonus_cost = 0;
         card.heart_transform = None;
+        // Set/override badges and gained-ability triggers are per-card figures
+        // too: a face-down card carrying `set_blade`/`set_hearts`/`set_score`/
+        // `set_cost` or a trigger badge leaks the modifiers it received.
+        card.set_blade = 0;
+        card.set_hearts.clear();
+        card.set_score = 0;
+        card.set_cost = 0;
+        card.bonus_triggers.clear();
     };
 
     // Collect the ids of cards about to be hidden so bonus attribution
@@ -1421,7 +1451,10 @@ pub async fn execute_action(
                     next_move_no,
                 ) {
                     let mut log = lock_recover(&data.review_log);
-                    log.push(entry);
+                    log.push(ReviewLogEntry {
+                        room_id: exec_room_id_str.clone(),
+                        entry,
+                    });
                 }
             }
 
@@ -1545,10 +1578,23 @@ if let Some(pid) = pvp_player_pid {
         filter_display_for_player(&mut display, &game_state, pid);
     }
 
-    // Find the frame at `since` for comparison
+    // Find the frame at `since` for comparison. Rooms keep their OWN frame
+    // history (`Room::frame_history`, written by commit_room_move) - the
+    // global one is only for the single-player default, so in a room the
+    // lookup never matched and `executed_action`/`phase` were always absent.
     let old_frame = if since > 0 && since < current_frame {
-        let frames = lock_recover(&data.frame_history);
-        frames.iter().find(|f| f.frame == since).cloned()
+        match room_id_str.as_deref() {
+            Some(rid) => {
+                let rooms = lock_recover(&data.rooms);
+                rooms
+                    .get(rid)
+                    .and_then(|room| room.frame_history.iter().find(|f| f.frame == since).cloned())
+            }
+            None => {
+                let frames = lock_recover(&data.frame_history);
+                frames.iter().find(|f| f.frame == since).cloned()
+            }
+        }
     } else {
         None
     };
@@ -1558,13 +1604,23 @@ if let Some(pid) = pvp_player_pid {
     // Get the executed action from the latest frame
     let executed_action = old_frame.and_then(|f| f.action);
     
+    // Hide the opponent's RPS choice until resolution is complete - the same
+    // rule `filter_display_for_player` applies to the full state. The delta
+    // used to ship both choices raw, so a PVP client polling `?since=N` saw
+    // the opponent's pick before submitting its own.
+    let (player1_rps_choice, player2_rps_choice) = match pvp_player_pid {
+        Some(0) if game_state.rps_winner.is_none() => (game_state.player1_rps_choice, None),
+        Some(_) if game_state.rps_winner.is_none() => (None, game_state.player2_rps_choice),
+        _ => (game_state.player1_rps_choice, game_state.player2_rps_choice),
+    };
+
     HttpResponse::Ok().json(GameStateDelta {
         frame_id: current_frame,
         phase: if phase_changed { Some(game_state.current_phase.clone()) } else { None },
         active_player: Some(game_state.active_player_index()),
         rps_winner: game_state.rps_winner,
-        player1_rps_choice: game_state.player1_rps_choice,
-        player2_rps_choice: game_state.player2_rps_choice,
+        player1_rps_choice,
+        player2_rps_choice,
         pending_choice: display.pending_choice.clone(),
         legal_actions: None,
         executed_action,
@@ -1662,8 +1718,35 @@ fn pvp_mode_for_room(data: &AppState, room_id: Option<&str>) -> bool {
     })
 }
 
+/// Undo/redo rewind the SHARED game state, so in a room with sessions only a
+/// participant may call them. Rooms without sessions (sandbox / local play) and
+/// requests without a room id keep the old behaviour.
+fn authorize_room_participant(
+    data: &AppState,
+    req: &actix_web::HttpRequest,
+    room_id: Option<&str>,
+) -> Result<(), HttpResponse> {
+    let Some(rid) = room_id else { return Ok(()) };
+    let rooms = lock_recover(&data.rooms);
+    let Some(room) = rooms.get(rid) else {
+        return Err(HttpResponse::BadRequest().json("Room not found"));
+    };
+    if room.sessions.is_empty() {
+        return Ok(());
+    }
+    let token = get_session_token_from_req(req);
+    match token.and_then(|t| room.sessions.get(&t)) {
+        Some(_) => Ok(()),
+        None => Err(HttpResponse::Forbidden()
+            .json("Only a participant in this room may undo/redo")),
+    }
+}
+
 async fn undo(data: web::Data<AppState>, req: actix_web::HttpRequest) -> impl Responder {
     let undo_room_id = get_room_id_from_req(&req);
+    if let Err(refusal) = authorize_room_participant(&data, &req, undo_room_id.as_deref()) {
+        return refusal;
+    }
     let snapshot = if let Some(ref rid) = undo_room_id {
         let mut rooms = lock_recover(&data.rooms);
         if let Some(room) = rooms.get_mut(rid) {
@@ -1683,7 +1766,24 @@ async fn undo(data: web::Data<AppState>, req: actix_web::HttpRequest) -> impl Re
         Ok(s) => s,
         Err(e) => return e,
     };
-    lock_recover(&data.review_log).pop();
+    // Drop the review entry of the move being undone - the NEWEST entry of
+    // THIS room, not the newest overall (the log is shared by every room).
+    {
+        let mut log = lock_recover(&data.review_log);
+        match undo_room_id {
+            Some(ref rid) => {
+                if let Some(pos) = log
+                    .iter()
+                    .rposition(|e| e.room_id.as_deref() == Some(rid.as_str()))
+                {
+                    log.remove(pos);
+                }
+            }
+            None => {
+                log.pop();
+            }
+        }
+    }
     let gs_arc = resolve_game_state_arc(&data, &req);
     let mut game_state = lock_state!(gs_arc, write);
     let is_pvp = pvp_mode_for_room(&data, undo_room_id.as_deref());
@@ -1734,6 +1834,9 @@ async fn undo(data: web::Data<AppState>, req: actix_web::HttpRequest) -> impl Re
 
 async fn redo(data: web::Data<AppState>, req: actix_web::HttpRequest) -> impl Responder {
     let redo_room_id = get_room_id_from_req(&req);
+    if let Err(refusal) = authorize_room_participant(&data, &req, redo_room_id.as_deref()) {
+        return refusal;
+    }
     let snapshot = if let Some(ref rid) = redo_room_id {
         let mut rooms = lock_recover(&data.rooms);
         if let Some(room) = rooms.get_mut(rid) {
@@ -1849,6 +1952,13 @@ async fn bot_eval(
 }
 #[cfg(not(feature = "server_debug"))]
 async fn debug_conditions(_data: web::Data<AppState>) -> impl Responder {
+    HttpResponse::Forbidden().finish()
+}
+#[cfg(not(feature = "server_debug"))]
+async fn import_game(
+    _data: web::Data<AppState>,
+    _req: web::Json<serde_json::Value>,
+) -> impl Responder {
     HttpResponse::Forbidden().finish()
 }
 
@@ -2225,7 +2335,10 @@ async fn bot_eval(data: web::Data<AppState>, http_req: actix_web::HttpRequest) -
 
 /// Post-game / live blunder review summary for all graded moves in the current game.
 async fn bot_review(data: web::Data<AppState>) -> impl Responder {
-    let entries = lock_recover(&data.review_log).clone();
+    let entries: Vec<crate::bot::solver::analyze::MoveReviewEntry> = lock_recover(&data.review_log)
+        .iter()
+        .map(|e| e.entry.clone())
+        .collect();
     let summary = crate::bot::solver::analyze::summarize_review(&entries);
     HttpResponse::Ok().json(summary)
 }
@@ -2237,8 +2350,16 @@ async fn bot_review_clear(data: web::Data<AppState>) -> impl Responder {
 }
 
 #[cfg(feature = "server_debug")]
-async fn debug_conditions(data: web::Data<AppState>) -> impl Responder {
-    let game_state = lock_state!(data.game_state, read);
+async fn debug_conditions(
+    data: web::Data<AppState>,
+    req: actix_web::HttpRequest,
+) -> impl Responder {
+    // The ROOM's game in room mode: `data.game_state` is only the
+    // single-player default, while every other per-game handler reaches the
+    // live state through `resolve_game_state_arc`. The client already sends
+    // X-Room-ID for this endpoint.
+    let gs_arc = resolve_game_state_arc(&data, &req);
+    let game_state = lock_state!(gs_arc, read);
     let mut results = Vec::new();
 
     let card_db = &game_state.card_database;
@@ -2313,20 +2434,21 @@ async fn export_game(data: web::Data<AppState>) -> impl Responder {
     HttpResponse::Ok().json(serde_json::json!({"success": true, "game_state": display}))
 }
 
-/// Import game state from JSON (for replay/debug)
+/// Import game state from JSON (for replay/debug).
+///
+/// NOT IMPLEMENTED. It used to ignore the payload, wipe the running game to a
+/// fresh state and answer `success: true`. Until it actually parses an import
+/// it must refuse and leave the game untouched - and it is a debug endpoint,
+/// so production builds compile it out (E5 pattern, 403).
+#[cfg(feature = "server_debug")]
 async fn import_game(
-    data: web::Data<AppState>,
+    _data: web::Data<AppState>,
     _req: web::Json<serde_json::Value>,
 ) -> impl Responder {
-    let mut game_state = lock_state!(data.game_state, write);
-    // Reset to initial state
-    *game_state = crate::game_state::GameState::new(
-        crate::player::Player::new("player1".into(), "Player 1".into(), true),
-        crate::player::Player::new("player2".into(), "Player 2".into(), false),
-        data.card_database.clone(),
-    );
-    // Apply imported state - simplified for now
-    HttpResponse::Ok().json(serde_json::json!({"success": true, "message": "Import endpoint ready - full implementation pending"}))
+    HttpResponse::NotImplemented().json(serde_json::json!({
+        "success": false,
+        "error": "import_game is not implemented; the running game was left untouched"
+    }))
 }
 
 fn deck_files() -> Vec<PathBuf> {
@@ -2401,13 +2523,11 @@ async fn get_decks(_data: web::Data<AppState>) -> impl Responder {
                 .to_string();
             let name = deck_name_from_path(&path);
             let content = std::fs::read_to_string(&path).unwrap_or_default();
-            let card_count = content
-                .lines()
-                .filter(|l| !l.trim().is_empty())
-                .filter_map(|l| l.split(" x ").nth(1))
-                .filter_map(|q| q.trim().parse::<u8>().ok())
-                .sum::<u8>();
             let main = parse_deck_text(&content);
+            // One parse, the same one that fills `main`: the old ad-hoc
+            // " x " split counted only quantity-first lines, so a deck written
+            // one card per line reported card_count 0.
+            let card_count = main.len();
             serde_json::json!({
                 "id": id,
                 "name": name,
@@ -2525,6 +2645,31 @@ pub async fn set_deck(
             .json(serde_json::json!({ "success": false, "status": "empty_deck" }));
     }
 
+    // Rule 6.1.1 construction check. The validator used to have no production
+    // caller, so any illegal deck was accepted by every real entry point.
+    // Energy may be omitted (it is auto-filled later), hence the lenient
+    // variant when the request carries none.
+    {
+        let mut all_cards = deck.clone();
+        all_cards.extend(energy_deck.iter().cloned());
+        let verdict = if energy_deck.is_empty() {
+            deck_builder::validate_deck_construction_allow_missing_energy(
+                &data.card_database,
+                &all_cards,
+            )
+        } else {
+            deck_builder::validate_deck_construction(&data.card_database, &all_cards)
+        };
+        if let Err(e) = verdict {
+            log::debug!("[set_deck] rejected illegal deck: {e}");
+            return HttpResponse::Ok().json(serde_json::json!({
+                "success": false,
+                "status": "illegal_deck",
+                "error": e
+            }));
+        }
+    }
+
     let room_init = match room_id.clone() {
         Some(rid) => store_room_deck(&data, &rid, player, deck, energy_deck),
         // Legacy sandbox mode: global staging consumed by the next init_game.
@@ -2581,15 +2726,19 @@ async fn rooms_spectate(
         None => return HttpResponse::BadRequest().json(serde_json::json!({ "success": false, "error": "room_id required" })),
     };
 
-    let rooms = lock_recover(&data.rooms);
-    let room = match rooms.get(&room_id) {
-        Some(r) => r,
-        None => return HttpResponse::NotFound().json(serde_json::json!({ "success": false, "error": "Room not found" })),
-    };
-
-    let gs_arc = match &room.game_state {
-        Some(gs) => gs.clone(),
-        None => return HttpResponse::Ok().json(serde_json::json!({ "success": false, "error": "Game not started" })),
+    // Copy out of the room and DROP the rooms guard before taking the
+    // game-state lock: the write paths hold game state and then lock rooms
+    // (C235), so holding rooms while waiting for gs can deadlock.
+    let (gs_arc, room_mode) = {
+        let rooms = lock_recover(&data.rooms);
+        let room = match rooms.get(&room_id) {
+            Some(r) => r,
+            None => return HttpResponse::NotFound().json(serde_json::json!({ "success": false, "error": "Room not found" })),
+        };
+        match &room.game_state {
+            Some(gs) => (gs.clone(), room.mode.clone()),
+            None => return HttpResponse::Ok().json(serde_json::json!({ "success": false, "error": "Game not started" })),
+        }
     };
 
     let game_state = lock_state!(gs_arc, read);
@@ -2599,7 +2748,7 @@ async fn rooms_spectate(
     HttpResponse::Ok().json(serde_json::json!({
         "success": true,
         "room_id": room_id,
-        "mode": room.mode,
+        "mode": room_mode,
         "game_state": display,
     }))
 }
@@ -2694,8 +2843,17 @@ async fn sse_events(data: web::Data<AppState>, req: actix_web::HttpRequest) -> i
                 log::debug!("[SSE] Room {} cleaned up (no sessions)", cleanup_room_id);
             }
         }
+        // Client disconnected. Drop THIS connection's receiver first, then
+        // remove the room's sender only when nobody else is subscribed:
+        // removing it unconditionally closed every other client's stream.
+        drop(rx);
         let mut broadcasts = lock_recover(&cleanup_data.room_broadcasts);
-        broadcasts.remove(&cleanup_room_id);
+        if broadcasts
+            .get(&cleanup_room_id)
+            .is_some_and(|sender| sender.receiver_count() == 0)
+        {
+            broadcasts.remove(&cleanup_room_id);
+        }
     });
 
     HttpResponse::Ok()
@@ -3701,9 +3859,11 @@ fn serialize_p1_state(gs: &GameState) -> Vec<u8> {
     buf
 }
 fn action_type_to_idx(at: Option<&str>) -> u8 {
-    at.and_then(|s| s.parse::<crate::game_setup::ActionType>().ok())
-        .map(|t| crate::bot::encoding::action_type_index(&t))
-        .unwrap_or(0)
+    match at.and_then(|s| s.parse::<crate::game_setup::ActionType>().ok()) {
+        Some(t) => crate::bot::encoding::action_type_index(&t)
+            .unwrap_or(crate::bot::encoding::ACTION_TYPE_UNENCODED),
+        None => 0,
+    }
 }
 
 /// Returns true for loopback / RFC 1918 LAN origins used during local dev

@@ -8,7 +8,15 @@ whole UI (zone fills, borders, badges) is transparent and the screen is black.
 import os
 import sys
 
-BASE = r"C:\Users\trios\OneDrive\Documents\rabuka_reloaded\platforms\gba\baked\card_art"
+# A16: repo-relative (was a hardcoded C:\Users\trios\... absolute path).
+# Override with RABUKA_CARD_ART_DIR for out-of-tree baked artifacts.
+BASE = os.environ.get(
+    "RABUKA_CARD_ART_DIR",
+    os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "platforms", "gba", "baked", "card_art",
+    ),
+)
 
 
 def lz77(src):
@@ -34,6 +42,18 @@ def lz77(src):
                 for _ in range(length):
                     if di >= declared:
                         break
+                    # Same rejection as the Rust decoder this script is the
+                    # reference for (platforms/gba/src/card_art_gen.rs):
+                    # a back-reference before the start of the output is
+                    # invalid. Python's negative indexing would otherwise read
+                    # unwritten bytes and "decode" a corrupt blob to plausible
+                    # non-zero output - the exact case this checker exists to
+                    # catch.
+                    if offset > di:
+                        raise ValueError(
+                            "invalid LZ77 back-reference: offset %d > output %d"
+                            % (offset, di)
+                        )
                     out.append(out[di - offset])
                     di += 1
     assert len(out) == declared, (len(out), declared)

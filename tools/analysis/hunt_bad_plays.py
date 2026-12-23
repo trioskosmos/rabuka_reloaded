@@ -15,6 +15,8 @@ import json
 import sys
 from collections import Counter, defaultdict
 
+import audit_io
+
 
 def card_no(c):
     if not c:
@@ -66,7 +68,10 @@ def main():
             stage = own.get("stage_left_center_right") or []
             en = (own.get("energy") or {}).get("active", 0)
             succ = own.get("success_count", 0)
-            opp = view.get("opponent") or {}
+            # The arena emits `opponent_public`, not `opponent`; the old
+            # `view.get("opponent") or {}` hid the rename and reported the
+            # opponent's success count as 0 forever.
+            opp = audit_io.opponent_public(view)
             opp_succ = opp.get("success_count", 0)
             g, p, t = rec.get("game"), rec.get("policy_player"), rec.get("turn")
             avail = rec.get("available_actions") or []

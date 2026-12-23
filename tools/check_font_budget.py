@@ -17,10 +17,11 @@ surprise.
 """
 
 import io
+import os
 import re
 
-FONT = r"platforms/gba\src\font_tiles_gen.rs"
-ICON = r"platforms\gba\src\texticons_gen.rs"
+FONT = os.path.join("platforms", "gba", "src", "font_tiles_gen.rs")
+ICON = os.path.join("platforms", "gba", "src", "texticons_gen.rs")
 
 # agb tile_allocator: regular region = CHARBLOCK_SIZE*2/32 - 512 tiles,
 # affine region = 256*2-2 tiles. Both 4bpp here.

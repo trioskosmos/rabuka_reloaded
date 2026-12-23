@@ -11,8 +11,10 @@ fixed.
 
 - **Boots and plays the full flow**: mode select → deck select → RPS
   first-attacker → mulligan → full match.
-- Verified stable in mGBA across many distinct screens (max observed ~204
-  sprite groups, well under the 240 cap).
+- Verified stable in mGBA across many distinct screens. The tile budget is
+  NOT the binding limit: OAM holds 128 OBJECTS and agb drops the rest
+  silently, so screens that observed ~204 sprite groups could only ever
+  display 128 of them. Drops are now counted and printed per frame.
 - Not yet tested on real hardware.
 
 ## 2. Layout
@@ -74,9 +76,11 @@ Design decisions in `display.rs`:
 - **16×16 sprites** (`Size::S16x16`, default `LayoutSettings`, `max_group_width=16`).
   Each 16×16 sprite costs 4 VRAM tiles; the sprite allocator has **1024 tiles**.
   `S64x64` was tried and failed (4096 bytes per sprite can't be allocated).
-- **240-group safety cap** (`layout.take(240)`): 240 groups × 4 tiles = 960 < 1024.
+- The old "240-group safety cap" (`layout.take(240)`) is gone: it sized the
+  TILE budget while ignoring the tighter OBJECT budget.
 - GBA OAM holds **128 objects max**; `Object::show` silently drops objects
-  beyond 128 (agb internal), so screens stay under the cap.
+  beyond 128 (agb internal), so `display.rs` caps `active_sprites` at 128 and
+  reports the dropped parts per frame instead of losing them silently.
 
 ## 5. The crash: `dynamic.rs:107 AllocError` (fixed)
 
@@ -105,7 +109,6 @@ overflowed the 32KB sprite VRAM (1024 tiles).
    the first `frame()`; a **second** `frame()` call is what actually drops and
    deallocates them. Calling it twice guarantees old buffers are free before
    the new screen is allocated.
-3. **`.take(240)` cap** — bounds any single screen.
 
 Result: no panic across many screens (max observed 204 groups), game progresses
 through turns.
@@ -127,7 +130,9 @@ agb's panic handler logs to the mGBA debug console. To capture:
 
 ## 7. Known limitations / next steps
 
-- Screens are capped at 240 groups; very long lines can be truncated.
+- Screens are bounded by the OAM limit (128 objects, `display.rs`): parts beyond
+  it are dropped and counted per frame, and BG glyphs beyond the tile budget
+  likewise; very long lines can still be truncated.
 - Full match auto-play and manual play need longer soak testing.
 - No audio; card art is currently limited to the focused detail view.
 

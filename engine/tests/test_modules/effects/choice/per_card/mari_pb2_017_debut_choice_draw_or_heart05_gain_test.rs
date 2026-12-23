@@ -141,3 +141,102 @@ fn mari_pb2_017_mus_other_no_choice() {
         "no heart05"
     );
 }
+
+/// The second option's gained auto is 「相手のパフォーマンスフェイズ終了時、
+/// 相手の余剰ハートをすべて失う」. Probe WHEN it fires: an arbitrary auto scan
+/// long before the opponent's performance must not clear their surplus. If it
+/// does, the ability carries no timing gate and fires at every scan.
+#[test]
+fn mari_pb2_017_gained_auto_timing_probe() {
+    let mut game = TestGame::new(load_real_database());
+    let (s, saw) = setup_fire(&mut game, Some(YOSHIKO), 1);
+    assert!(saw, "choice offered");
+    assert!(
+        game.state
+            .gained_card_abilities
+            .get(&s.mari)
+            .is_some_and(|v| !v.is_empty()),
+        "the gained effect must compile into a real ability"
+    );
+    game.state.opponent_live_surplus_count = 5;
+    game.state.trigger_auto_abilities_for_player("p1");
+    game.state.process_pending_auto_abilities("p1");
+    assert_eq!(
+        game.state.opponent_live_surplus_count, 5,
+        "「相手のパフォーマンスフェイズ終了時」 must not clear the opponent's \
+         surplus at an arbitrary earlier scan"
+    );
+}
+
+/// Walk a real live to the determination boundary (the LVD arm has not run
+/// yet when this returns) with a plain live card.
+fn walk_to_live_victory_determination(game: &mut TestGame) -> i16 {
+    use rabuka_engine::game_state::Phase;
+    let live = game.id("PL!-sd1-020-SD"); // plain live, no abilities
+    game.state.player1.hand.cards.push(live);
+    for _ in 0..5 {
+        game.pass();
+    }
+    game.set_live_card(live);
+    game.pass();
+    game.pass();
+    game.drain_choices_taking(&["SelectAutoAbility"]);
+    game.pass();
+    game.drain_choices_taking(&["SelectAutoAbility"]);
+    game.pass();
+    assert_eq!(
+        game.state.current_phase,
+        Phase::LiveVictoryDetermination,
+        "walk must reach the determination boundary"
+    );
+    live
+}
+
+/// The gained auto 「相手のパフォーマンスフェイズ終了時、相手の余剰ハートを
+/// すべて失う」 must actually resolve: it is the only `自動` gained ability in
+/// the pool, and gained autos are not scanned by the printed-ability event bus,
+/// so it used to be registered and then never fire (the loss was unreachable).
+///
+/// It is realised at live determination, after the surplus counters are
+/// computed and before ライブ成功時 abilities resolve, which is where its
+/// timing is observable. `last_surplus_loss_count` records the amount lost.
+#[test]
+fn mari_pb2_017_gained_auto_loses_opponent_surplus_at_live_determination() {
+    use rabuka_engine::turn::TurnEngine;
+
+    // With the gained ability (option 1).
+    let mut game = TestGame::new(load_real_database());
+    let (_s, saw) = setup_fire(&mut game, Some(YOSHIKO), 1);
+    assert!(saw, "choice offered");
+    walk_to_live_victory_determination(&mut game);
+    // Give the opponent's performance snapshot a surplus the determination
+    // will recompute: 5 hearts, no required hearts in its lives.
+    let p2_id = game.state.player2.id.to_string();
+    for snap in game.state.performance_snapshots.iter_mut() {
+        if snap.player_id == p2_id {
+            snap.total_hearts = [5, 0, 0, 0, 0, 0, 0, 0];
+        }
+    }
+    TurnEngine::execute_live_victory_determination(&mut game.state);
+    assert_eq!(
+        game.state.mods.last_surplus_loss_count, 5,
+        "the gained auto must lose the opponent's 5 surplus hearts"
+    );
+
+    // Without it (option 0: draw a card instead) the same board loses nothing.
+    let mut game = TestGame::new(load_real_database());
+    let (_s, saw) = setup_fire(&mut game, Some(YOSHIKO), 0);
+    assert!(saw, "choice offered");
+    walk_to_live_victory_determination(&mut game);
+    let p2_id = game.state.player2.id.to_string();
+    for snap in game.state.performance_snapshots.iter_mut() {
+        if snap.player_id == p2_id {
+            snap.total_hearts = [5, 0, 0, 0, 0, 0, 0, 0];
+        }
+    }
+    TurnEngine::execute_live_victory_determination(&mut game.state);
+    assert_eq!(
+        game.state.mods.last_surplus_loss_count, 0,
+        "without the gained ability nothing loses the opponent's surplus"
+    );
+}

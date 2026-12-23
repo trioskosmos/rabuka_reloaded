@@ -159,6 +159,14 @@ fn norm_group_name(s: &str) -> Cow<'_, str> {
     }
 }
 
+/// Whether two group-name spellings denote the same group: exactly the
+/// comparison `card_matches_group_str` makes (full-width `!`, micro sign,
+/// whitespace). Shared so callers like `AbilityEffect::excluded_matches`
+/// cannot drift into a plain `==` while claiming this normalisation.
+pub(crate) fn group_names_equal(a: &str, b: &str) -> bool {
+    eq_ignoring_whitespace(&norm_group_name(a), &norm_group_name(b))
+}
+
 /// Compare two names ignoring whitespace, without allocating.
 ///
 /// The corpus spells one unit group two ways — `lily white` on some cards and
@@ -1193,6 +1201,21 @@ pub fn max_distinct_names<S: AsRef<str>, C: AsRef<[S]>>(name_sets: &[C]) -> Dist
             let id = match ids.iter().find(|(n, _)| *n == name) {
                 Some(&(_, id)) => id,
                 None => {
+                    // Checked BEFORE the shift: the 129th unique name would
+                    // get id 128, and `1u128 << 128` panics in debug / aliases
+                    // bit 0 in release - the post-loop guard could never see
+                    // it.
+                    if universe_len as usize >= u128::BITS as usize {
+                        // Pathological universe — bitmask DP impossible.
+                        // First-fit greedy keeps the engine running but MAY
+                        // UNDERCOUNT; say so loudly.
+                        log::warn!(
+                            "max_distinct_names: more than {} unique names; \
+                             falling back to greedy (result may undercount)",
+                            u128::BITS
+                        );
+                        return max_distinct_names_greedy(name_sets);
+                    }
                     let id = universe_len;
                     universe_len += 1;
                     ids.push((name, id));
@@ -1202,17 +1225,6 @@ pub fn max_distinct_names<S: AsRef<str>, C: AsRef<[S]>>(name_sets: &[C]) -> Dist
             mask |= 1u128 << id;
         }
         option_masks.push(mask);
-    }
-
-    if universe_len > 128 {
-        // Pathological universe — bitmask DP impossible. First-fit greedy
-        // keeps the engine running but MAY UNDERCOUNT; say so loudly.
-        log::warn!(
-            "max_distinct_names: {} unique names exceeds 128-bit mask; \
-             falling back to greedy (result may undercount)",
-            universe_len
-        );
-        return max_distinct_names_greedy(name_sets);
     }
 
     let n_cards = option_masks.len();

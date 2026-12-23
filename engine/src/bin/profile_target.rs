@@ -121,7 +121,19 @@ fn main() {
     let mut card_database = Arc::new(CardDatabase::load_or_create(cards));
 
     let deck_lists = deck_parser::DeckParser::parse_all_decks().expect("Failed to load decks");
-    let deck = &deck_lists[0];
+    // PROFILE_DECK selects a deck by name (or index) so a slow deck can be
+    // profiled instead of always the first one. Defaults to deck_lists[0].
+    let deck = std::env::var("PROFILE_DECK")
+        .ok()
+        .and_then(|want| {
+            deck_lists
+                .iter()
+                .position(|d| d.name == want)
+                .or_else(|| want.parse::<usize>().ok().filter(|&i| i < deck_lists.len()))
+        })
+        .map(|i| &deck_lists[i])
+        .unwrap_or(&deck_lists[0]);
+    eprintln!("PROFILE deck={}", deck.name);
     let card_numbers = deck_parser::DeckParser::deck_list_to_card_numbers(deck);
 
     let (p1_template, p2_template) = game_setup::build_two_decks(&mut card_database, &card_numbers, &card_numbers)
@@ -130,7 +142,11 @@ fn main() {
     let mut total_actions = 0u64;
     let mut outcomes: std::collections::HashMap<String, u32> = std::collections::HashMap::default();
     let mut p1_first_count = 0u32;
-    let num_games = 5000;
+    // Time-boxed profiling: PROFILE_GAMES overrides the fixed count.
+    let num_games: u32 = std::env::var("PROFILE_GAMES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(5000);
     // SEEDED. This used to call `rand::thread_rng()` unseeded, so every run
     // played a different set of games and its wall-clock numbers were not
     // comparable to the previous run's — which makes the tool useless for the

@@ -48,7 +48,9 @@ impl<'a> ConditionContext<'a> {
             Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => {
                 alloc::borrow::Cow::Borrowed(&player.waitroom.cards)
             }
-            Some(ZoneId::Energy) => alloc::borrow::Cow::Borrowed(&player.energy_zone.cards),
+            Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => {
+                alloc::borrow::Cow::Borrowed(&player.energy_zone.cards)
+            }
             Some(ZoneId::LiveCardZone) => {
                 alloc::borrow::Cow::Borrowed(&player.live_card_zone.cards)
             }

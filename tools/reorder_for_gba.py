@@ -49,7 +49,7 @@ def load_global_freq():
     for f in sorted(deck_dir.glob("*.txt")):
         for line in f.read_text(encoding="utf-8").splitlines():
             line = line.strip()
-            if not line:
+            if not line or line.startswith("//") or line.startswith("#"):
                 continue
             m = re.match(r"^(\d+)\s*x\s*(.+)$", line)
             if m:
@@ -68,12 +68,77 @@ def load_global_freq():
 
 GLOBAL_FREQ = load_global_freq()
 
+
+# ---------------------------------------------------------------------------
+# The GBA menu order - ONE source, parsed from the engine table the platform
+# imports (engine/src/game/deck_ordering.rs). No copy lives here.
+# ---------------------------------------------------------------------------
+
+def _rust_str_list(src: str, const_name: str) -> list[str]:
+    m = re.search(const_name + r"\s*:\s*&\[&str\]\s*=\s*&\[(.*?)\];", src, re.S)
+    if not m:
+        raise SystemExit(f"{const_name} not found in deck_ordering.rs")
+    return re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1))
+
+
+def load_menu_order() -> tuple[list[str], list[str]]:
+    src = (REPO / "engine" / "src" / "game" / "deck_ordering.rs").read_text(encoding="utf-8")
+    return _rust_str_list(src, "GBA_SERIES_LIST"), _rust_str_list(src, "GBA_RARITY_LIST")
+
+
+GROUP_ORDER, RARITY_ORDER = load_menu_order()
+
+# Mirrors map_series_to_group (engine/src/core/card/data.rs), the canonical
+# source. Only used for cards whose `unit` is a subunit rather than a group.
+SERIES_GROUP = {
+    "ラブライブ！": "μ's",
+    "ラブライブ！サンシャイン!!": "Aqours",
+    "ラブライブ！虹ヶ咲学園スクールアイドル同好会": "虹ヶ咲",
+    "ラブライブ！スーパースター!!": "Liella!",
+    "蓮ノ空女学院スクールアイドルクラブ": "蓮ノ空",
+    "ラブライブ！蓮ノ空女学院スクールアイドルクラブ": "蓮ノ空",
+}
+
+_CARD_GROUP: dict[str, str] = {}
+
+
+def _load_card_groups() -> None:
+    import json
+    data = json.loads((REPO / "cards" / "cards.json").read_text(encoding="utf-8"))
+    for no, c in data.items():
+        unit = c.get("unit") or ""
+        group = unit if unit in GROUP_ORDER else SERIES_GROUP.get(c.get("series") or "", "")
+        _CARD_GROUP[normalize(no)] = group
+
+
+def card_group(card_no: str) -> str:
+    if not _CARD_GROUP:
+        _load_card_groups()
+    return _CARD_GROUP.get(card_no, "")
+
+
+def group_index(group: str) -> int:
+    if group in GROUP_ORDER:
+        return GROUP_ORDER.index(group)
+    # Unresolved groups browse with "Other" - the menu's catch-all bucket.
+    return GROUP_ORDER.index("Other") if "Other" in GROUP_ORDER else len(GROUP_ORDER)
+
+
+def rarity_index(rarity: str) -> int:
+    # `card_no` arrives normalised ("R+" from "R＋"), so compare normalised.
+    for i, r in enumerate(RARITY_ORDER):
+        if normalize(r) == rarity:
+            return i
+    return len(RARITY_ORDER)
+
 def parse_deck(deck_file: Path) -> list[tuple[str, int]]:
     """Parse deck file into list of (card_no, qty)."""
     cards = []
     for line in deck_file.read_text(encoding="utf-8").splitlines():
         line = line.strip()
-        if not line or line.startswith("#"):
+        # `//` is a comment marker in every deck file, same as `#`. Treating
+        # it as a card inflated the deck (aqours_azalea: 38 prose lines).
+        if not line or line.startswith("#") or line.startswith("//"):
             continue
         m = re.match(r"^(\d+)\s*x\s*(.+)$", line)
         if m:
@@ -87,11 +152,17 @@ def parse_deck(deck_file: Path) -> list[tuple[str, int]]:
     return cards
 
 def sort_key(card_no: str) -> tuple:
-    """Optimal GBA navigation sort key: (series, rarity, -global_freq, card_no)."""
-    series = extract_series(card_no)
+    """GBA navigation sort key: the MENU's (group, rarity) order, then frequency.
+
+    The group/rarity order is parsed from engine/src/game/deck_ordering.rs -
+    the same tables the GBA deck builder imports - instead of sorting
+    alphabetically on the prefix string (which followed neither the menu nor
+    the engine).
+    """
+    group = card_group(card_no)
     rarity = extract_rarity(card_no)
     freq = GLOBAL_FREQ.get(card_no, 0)
-    return (series, rarity, -freq, card_no)
+    return (group_index(group), rarity_index(rarity), -freq, card_no)
 
 def reorder_deck(deck_file: Path, output_file: Path = None):
     cards = parse_deck(deck_file)

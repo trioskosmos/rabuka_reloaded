@@ -33,7 +33,7 @@ ACTION_NAMES = {
 }
 
 
-def read_steps(buf: bytes, pos: int, state_dim: int, oracle_dim: int):
+def read_steps(buf: bytes, pos: int, state_dim: int, oracle_dim: int, version: int):
     (n_steps,) = struct.unpack_from("<I", buf, pos)
     pos += 4
     steps = []
@@ -58,7 +58,17 @@ def read_steps(buf: bytes, pos: int, state_dim: int, oracle_dim: int):
         done = buf[pos]
         seat = buf[pos + 1]
         pos += 2 + 1  # done, seat, opp_next_type
+        # Step tail in the collector's write order (ppo_collect.rs):
+        # v7 admissibility mask, then the v6 oracle block, then the v8 search
+        # target (has_search_pi, search_value and n_actions probabilities).
+        if version >= 7:
+            pos += 8
         pos += 4 * oracle_dim
+        if version >= 8:
+            has_search_pi = buf[pos]
+            pos += 1
+            if has_search_pi:
+                pos += 4 + 4 * n_actions
         steps.append(
             {
                 "n_actions": n_actions,
@@ -85,6 +95,9 @@ def main(argv: list[str]) -> int:
     if magic != MAGIC:
         print(f"{args.corpus}: bad magic {magic:#x}", file=sys.stderr)
         return 2
+    if version > 8:
+        print(f"{args.corpus}: v{version} is newer than this reader (max v8)", file=sys.stderr)
+        return 2
     print(
         f"{args.corpus}: v{version} state_dim={state_dim} action_dim={action_dim} "
         f"oracle_dim={oracle_dim}"
@@ -93,7 +106,7 @@ def main(argv: list[str]) -> int:
     pos = 20
     game = 0
     while pos < len(buf) and game < args.games:
-        steps, pos = read_steps(buf, pos, state_dim, oracle_dim)
+        steps, pos = read_steps(buf, pos, state_dim, oracle_dim, version)
         print(f"\n=== game {game}: {len(steps)} steps ===")
         for i, s in enumerate(steps[-6:]):
             idx = len(steps) - min(6, len(steps)) + i

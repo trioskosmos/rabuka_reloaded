@@ -61,8 +61,17 @@ def set_path(obj, path, val):
         obj = obj[p]
     obj[path[-1]] = val
 
-def is_skip(d):
-    return (d.get('chosen') or {}).get('action_type') == 'ChoiceSkip'
+def is_skip(d, spec):
+    ch = d.get('chosen') or {}
+    if ch.get('action_type') == 'ChoiceSkip':
+        return True
+    # A count-0 "any number" prompt ends with an EMPTY ChoiceSelect ("Done"),
+    # not a ChoiceSkip. Opt in per dial so existing metrics keep their meaning.
+    if spec.get('empty_select_is_skip') and ch.get('action_type') == 'ChoiceSelect':
+        params = ch.get('parameters') or {}
+        if not params.get('card_indices'):
+            return True
+    return False
 
 def extract_metric(paths, spec):
     buckets = collections.Counter()
@@ -96,7 +105,7 @@ def extract_metric(paths, spec):
                 b = 't_le2' if (d.get('turn') or 99) <= 2 else 't_gt2'
             else:
                 b = 'all'
-            buckets[(b, 'skip' if is_skip(d) else 'take')] += 1
+            buckets[(b, 'skip' if is_skip(d, spec) else 'take')] += 1
     return buckets
 
 def run(cmd, cwd, env, tag):
@@ -126,9 +135,27 @@ def main():
             return
     os.makedirs(OUTROOT, exist_ok=True); os.makedirs(BACKUP, exist_ok=True)
     orig = {}
+    absent = set()
+
+    def backup_path(rel):
+        # Keyed by the FULL relative path: FILES holds two basename
+        # collisions (abilities_gen.rs, bytecode_data.c), so a basename key
+        # made the later copy overwrite the earlier one and the restore wrote
+        # the wrong file's bytes.
+        return os.path.join(BACKUP, rel)
+
     for rel in FILES:
         src = os.path.join(ROOT, rel)
-        shutil.copy2(src, os.path.join(BACKUP, os.path.basename(rel)))
+        if not os.path.exists(src):
+            # Generated outputs need not exist on a fresh tree; the tool must
+            # be able to bootstrap its own inputs instead of dying with a bare
+            # FileNotFoundError.
+            print(f'[absent] {rel} (skipped)', flush=True)
+            absent.add(rel)
+            continue
+        dst = backup_path(rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
         orig[rel] = sha(src)
     # Printed-dose exe cache: the unmutated-dose binary is identical for
     # every dial at the same clean HEAD, and its build is ~1/4 of a dial's
@@ -148,7 +175,7 @@ def main():
     try:
         for dial in dials:
             outdir = os.path.join(OUTROOT, dial['id']); os.makedirs(outdir, exist_ok=True)
-            base_json = json.load(open(os.path.join(BACKUP, 'abilities.json'), encoding='utf-8'))
+            base_json = json.load(open(backup_path('cards/abilities.json'), encoding='utf-8'))
             probe = json.loads(json.dumps(base_json))
             hits = find_entry(probe, dial)
             assert len(hits) == 1, f"{dial['id']}: selector matched {len(hits)} entries"
@@ -193,9 +220,23 @@ def main():
                     results[dial['id']][(dose, cond)] = extract_metric(paths, dial['metric'])
     finally:
         for rel in FILES:
-            shutil.copy2(os.path.join(BACKUP, os.path.basename(rel)), os.path.join(ROOT, rel))
-        ok = all(sha(os.path.join(ROOT, rel)) == h for rel, h in orig.items())
+            if rel in absent:
+                continue
+            dst = os.path.join(ROOT, rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(backup_path(rel), dst)
+        bad = [
+            rel for rel, h in orig.items()
+            if not os.path.exists(os.path.join(ROOT, rel))
+            or sha(os.path.join(ROOT, rel)) != h
+        ]
+        ok = not bad
         print(f'\nRESTORED byte-exact: {ok}', flush=True)
+        if bad:
+            print(f'  MISMATCH: {bad}', flush=True)
+            restore_failed = True
+        else:
+            restore_failed = False
     for did, table in results.items():
         print(f'\n--- {did} ---')
         dial = next(d for d in dials if d['id'] == did)
@@ -207,6 +248,10 @@ def main():
                     t, s = c.get((b, 'take'), 0), c.get((b, 'skip'), 0)
                     parts.append(f"{b}: {t}/{t+s} ({t/(t+s):.1%})" if t + s else f"{b}: -")
                 print(f"  dose={dose} cond={cond}: " + ' | '.join(parts))
+    if restore_failed:
+        # A failed restore is a data-integrity failure, not a note: the run's
+        # measurements are meaningless if the tree was left mutated.
+        sys.exit(1)
 
 if __name__ == '__main__':
     main()

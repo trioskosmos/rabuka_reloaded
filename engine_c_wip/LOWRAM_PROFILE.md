@@ -3,39 +3,34 @@
 Status: plan / census. Nothing here changes the host build. The host profile stays
 byte-for-byte what the parity corpus is certified against.
 
-> **Status 2026-12-23 (latest).** Items A (rule-log bound), B (freed-effect
-> ledger ring), C (queue copies) and most of D (16-bit ids, sparse modifier
-> tables, measured capacities) are DONE in the main tree, along with the cheap
-> field shrinkers (F3-F8 in `docs/RAM_AUDIT_2026-12-23.md`). Current measured
-> host footprint: `sizeof(GameState)` = **48 696 B** (pin
-> `tests/test_harness_self.c`), `RbMods` 8 928, `RbAbilityQueue` 9 312,
-> `RbQueueEntry` 528, `RbChoice` 2 096, `Ability` 64, `RbLiveSnapshot` 130,
-> `RbBag` 260, `RbPlayer` 2 900. Capacity constants are
-> now sized from measured `[MEM_PEAK]` high-water marks (audit addendum 4);
-> `RB_QUEUE_DEPTH` (12) is the one currently measured FULL, and `snapshots`
-> was measured FULL before it became a heap vector -- do not shrink either
-> without a redesign.
-> Compile-time knobs now exist as well: `-DRB_COMPACT_STATE` selects Rust's
-> compact_state rule-log bound (60 x 128 instead of 500 x 256), and
-> `-DRB_FREED_EFFECT_RING=0` (or a small value like 256) compiles the
-> diagnostic ring out entirely; explicit `-DRB_GSC_RULE_LOG_*` still wins.
-> The modifier trace ring is tunable too: `-DRB_MODS_TRACE_CAP=N` (entry count;
-> measured peak 14, host 32) and `-DRB_MODS_TRACE_TEXT=N` (label width; host
-> 128 because a parity test asserts the exact label -- a console profile that
-> accepts truncated diagnostic labels may lower it). Together they are ~4 KB
-> of `RbMods` at the host values.
-> The host build keeps the defaults, so the parity corpus is unaffected.
-> The numbers in §2 below are the original 2026-12-22 baseline and are kept for
-> the before/after record; see the audit + addenda for the current values.
-> Item C is DONE (queue depth 16 -> 12 on measured high-water 8; the dead
-> per-entry `RbChoice pending_choice` copy removed -> -43 584 B, audit addendum
-> 3). The profile knobs are exercised by `tools/profile_smoke.sh` (temp-tree
-> build with `-DRB_COMPACT_STATE -DRB_FREED_EFFECT_RING=0`; harness_self +
-> parity_char2 + parity_small_clusters pass). Remaining: the `snapshots[64]`
-> redesign (measured FULL; Rust is unbounded), `RbMods` field-level work, bag /
-> zone-entry capacity measured against `RB_MAX_ZONE`, E (compact-state field
-> census beyond F14), and wider profile smoke coverage. See audit addendum 4
-> for the current ROI order.
+> **Status at `2f0c49ad` (2026-12-23, latest).** Items A, B, C and D are DONE,
+> along with the field shrinkers F3-F8 (`docs/RAM_AUDIT_2026-12-23.md`), the
+> snapshot heap vector, prohibition dedupe and the trace-text compile-out.
+> Current host sizes: `sizeof(GameState)` = **48 696 B** (pin
+> `tests/test_harness_self.c`), `RbMods` 8 928, `RbAbilityQueue` 8 592,
+> `RbQueueEntry` 472, `RbChoice` 2 096, `RbPlayer` 2 900 (x2), `RbBag` 260,
+> `Ability` 64, `RbLiveSnapshot` 130, `RbTempEffect` 100.
+> Measured FULL, do not shrink by constant: queue depth 12/12,
+> `trigger_appeared_cards` 16/16; bags reach 55-60 against `RB_MAX_ZONE` 128.
+>
+> **The binding RAM is no longer `GameState`.** The host engine image's own
+> `.bss` is **487 600 B** -- ten times `GameState` -- and half of it is the
+> decode-audit probe tables (audit addendum 5). The next RAM work is therefore:
+> measure heap peak + a 32-bit image, then profile-gate the static tables, and
+> only then GameState layout. The order and the reasons are in
+> `docs/ENGINE_STRATEGY.md` §8.3; this file keeps the knobs and the history.
+>
+> Profile knobs available today (host defaults unchanged, so the parity corpus
+> is unaffected): `-DRB_COMPACT_STATE` (rule log 60 x 128 instead of 500 x 256),
+> `-DRB_FREED_EFFECT_RING=N` (0 compiles the UAF ledger out),
+> `-DRB_MODS_TRACE_CAP=N` (host 32, measured peak 14),
+> `-DRB_MODS_TRACE_TEXT=N` (0 drops the label text: entry 136 -> 8 B),
+> `-DRB_SNAPSHOT_CAP_MAX=N`, and the not-yet-used
+> `-DRB_PROBE_DROPPED_CAP` / `-DRB_PROBE_KEYS_CAP` (245 760 B host at default).
+> `tools/profile_smoke.sh` builds a temp-tree profile and runs
+> `harness_self` + `parity_char2` + `parity_small_clusters`.
+> The numbers in §2 below are the original 2026-12-22 baseline, kept for the
+> before/after record.
 
 The C port today is a single memory profile: full state, full rule log, full
 ledger. The Rust engine is not - it has feature-gated "compact" profiles for
@@ -122,8 +117,8 @@ Rust: `LOG_BOUND_RULE` (mod.rs:42-63). C: `RB_GSC_RULE_LOG_MAX`/`_LINE_MAX`
 Implemented as a heap-on-demand `char (*rule_log)[256]` allocated on first push
 (`gsc_rule_log_push`, `src/core/game_state_core.c`), with the same inline
 lengths: `sizeof(GameState)` dropped 127 992 B host / 1 004 B 32-bit. The
-compile-time `RB_COMPACT_STATE` / `RB_TINY_STATE` variants (60 x 128, 0 x 1) are
-still TODO.
+compile-time `RB_COMPACT_STATE` variant (60 x 128) is DONE (audit addendum 2);
+`RB_TINY_STATE` (0 x 1) is still TODO.
 - Host/CI: unchanged (500 x 256).
 - `RB_COMPACT_STATE`: 60 x 128 (Rust keeps 60).
 - Tiny targets (`RB_TINY_STATE`): 0 x 1; `gsc_rule_log_push` compiles to nothing
@@ -142,7 +137,7 @@ present. Make the capacity a macro:
 The ring is not needed to run the engine; it is needed to prove a UAF.
 Implemented: `RbFreedEffectRec *s_freed_ring` is now a pointer allocated on
 first use (only when `RB_TRACE_UAF` is set); 0 B in `.bss` otherwise. The
-compile-time `RB_FREED_EFFECT_RING = 0/256` profile knob is still TODO.
+compile-time `RB_FREED_EFFECT_RING = 0/256` profile knob is DONE (addendum 2).
 
 ### C. Choice storage: stop paying for 17 full copies (tens of KB) -- DONE
 `RB_QUEUE_DEPTH` is 12 (was 16; lowered on a measured corpus high-water of 8
@@ -170,6 +165,18 @@ Already done for Genesis (`RB_ROM_STRINGS`); CD-i has `gen_data_cdi.c`. No work
 needed here, just preserve it.
 
 ## 5. Feasibility, honestly
+
+> **Update at `2f0c49ad`.** `GameState` is 48 696 B, but the engine image's
+> static `.bss` is 487 600 B host (audit addendum 5), and the heap peak has
+> never been measured. With the probe tables compiled out (-245 KB) and the
+> cheap table fixes (`g_pair_index` to ROM, per-id tables to int16/bitset),
+> the 1-2 MB class below looks reachable -- an inference until a 32-bit image
+> + heap peak is measured (`docs/ENGINE_STRATEGY.md` §8.3 item 4). Genesis
+> is now the **named C stretch target** (decided 2026-12-23): `GameState`
+> alone is 76% of 64 KB, so it needs the representation change in
+> `docs/ENGINE_STRATEGY.md` §8.5 (match-local `uint8_t` instance ids, no
+> strings in RAM, abilities read in place from ROM), not a diet. The
+> original 2026-12-22 assessment follows.
 
 - Dreamcast (16 MB): fine today. No profile work needed.
 - PS1 / Jaguar / CD-i (1-2 MB): plausible after A + B + C + D. Current Genesis

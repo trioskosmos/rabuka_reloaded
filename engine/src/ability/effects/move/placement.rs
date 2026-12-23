@@ -251,6 +251,26 @@ pub(crate) fn place_card_with_stage_choice(
             vacated_area,
             player.stage.stage
         );
+        // A card revealed FROM HAND is still in the hand - revealing does not
+        // remove it - so moving it "to hand" is a no-op. Adding it anyway put
+        // the same physical card in the hand twice (corpus smoke, arena
+        // conservation gate: 2 copies of one id in p1.hand from
+        // PL!-pb1-031-L's LiveSuccess reveal-then-move). The raw
+        // `Hand::add_card` stays non-idempotent on purpose: a determinized
+        // world represents N copies by N entries of one id - so this guard
+        // is real-game only (`SimGuard`), or it would shrink world hands.
+        if !crate::core::zones::SimGuard::active()
+            && ZoneId::from_str(source_zone) == Some(ZoneId::RevealedCards)
+            && ZoneId::from_str(destination) == Some(ZoneId::Hand)
+            && gs
+                .try_resolve_target_player(player_target)
+                .is_some_and(|p| p.hand.cards.contains(&card_id))
+        {
+            if let Some(log_player) = gs.try_resolve_target_player(player_target) {
+                log_move_result(log_player, &gs.card_database, card_id, source_zone, destination);
+            }
+            return Ok(false);
+        }
         let placed = util::place_card_in_zone_checked(
             gs,
             player_target,

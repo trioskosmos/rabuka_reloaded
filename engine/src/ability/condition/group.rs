@@ -123,7 +123,7 @@ impl<'a> ConditionContext<'a> {
                     Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => &gp.waitroom.cards,
                     Some(ZoneId::LiveCardZone) => &gp.live_card_zone.cards,
                     Some(ZoneId::SuccessLiveZone) => &gp.success_live_card_zone.cards,
-                    Some(ZoneId::Energy) => &gp.energy_zone.cards,
+                    Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => &gp.energy_zone.cards,
                     _ => return false,
                 };
                 for group_name in groups {

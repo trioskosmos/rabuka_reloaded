@@ -23,10 +23,11 @@ def _load_sibling():
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             return mod.fetch_deck, mod.record_from_raw, mod.flat_cards
-    raise SystemExit("could not locate scrape_decklog.py next to this script")
+    raise SystemExit(
+        "could not locate scrape_decklog.py next to this script "
+        "(needed only by --spot-check; the analysis itself needs no fetcher)"
+    )
 
-
-fetch_deck, record_from_raw, flat_cards = _load_sibling()
 
 JAPANESE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 
@@ -115,9 +116,14 @@ def main():
     print(f"  titles containing Japanese           : {jp}  {pct(jp, n)}")
 
     if args.spot_check:
+        # The fetcher lives in the git-ignored acquisition half of this
+        # directory, so it is loaded only where it is actually used: the plain
+        # analysis above must work on a fresh clone.
+        fetch_deck, record_from_raw, flat_cards = _load_sibling()
         sample = random.Random(args.seed).sample(rows, min(args.spot_check, n))
         print(f"\n-- live spot check: resolving {len(sample)} codes --")
         ok = irregular = 0
+        fetched = {}
         for r in sample:
             code = r["code"]
             try:
@@ -125,6 +131,7 @@ def main():
             except Exception as exc:
                 print(f"  {code:8} FETCH FAILED {exc}")
                 continue
+            fetched[code] = rec
             good = rec["total"] in (30, 40, 60)
             ok += 1
             irregular += 0 if good else 1
@@ -132,8 +139,12 @@ def main():
                   f"{len(flat_cards(rec)):3} distinct  {'ok' if good else 'IRREGULAR'}  "
                   f"{(rec.get('title') or '')[:26]}")
         print(f"  resolved {ok}/{len(sample)}   irregular {irregular}")
+        # Compare against the records the first pass already fetched: a second
+        # fetch doubled the live requests and had no try/except, so one
+        # transient failure aborted the whole report.
         mism = [r for r in sample
-                if r.get("title") and r["title"] != (record_from_raw(fetch_deck(r['code']), r['code']).get('title') or '')]
+                if r.get("title") and r["code"] in fetched
+                and r["title"] != (fetched[r["code"]].get("title") or "")]
         if mism:
             print(f"  title mismatches search-vs-data: {len(mism)}")
             for r in mism[:5]:

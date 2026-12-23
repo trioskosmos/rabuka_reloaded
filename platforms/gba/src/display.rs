@@ -106,6 +106,21 @@ const UI_BADGE_EDGE: u16 = 5; // gold diamond nudged right, for badges placed
 const BG_TILE_POOL: usize = 1022;
 const BG_TILE_BUDGET_PER_FRAME: usize = BG_TILE_POOL / 2;
 
+/// Tiles of the BG pool spent by TEXT in the frame currently being built.
+///
+/// The budget belongs to the whole POOL, so it must be shared by the whole
+/// frame: the old counter lived inside one `blit_text` call, so every text
+/// run got a fresh 511 tiles back and eight rows could reference 8x the pool
+/// while each run individually looked fine - agb still panicked on
+/// `.expect("Ran out of video RAM for tiles")`. Reset in `clear_layers`
+/// (exactly once per frame), consumed by every text blit in that frame.
+static mut TEXT_TILES_SPENT: usize = 0;
+
+/// Glyph tiles the current frame wanted but could not have. Reported once at
+/// the start of the next frame - dropping text silently is what made this
+/// defect invisible on hardware.
+static mut TEXT_TILES_DROPPED: usize = 0;
+
 /// Upper bound on text rows any one screen blits.
 ///
 /// A 2x2 Japanese glyph costs 4 tiles, so 9 rows x 30 columns of ability text
@@ -117,6 +132,15 @@ const MAX_TEXT_ROWS: i32 = 8;
 /// every layer gets its own number):
 /// front text/badges P0 > card sprites P1 > back zone fill P2.
 const SPRITE_PRIO: Priority = Priority::P1;
+
+/// GBA OAM holds 128 objects, and agb's `Object::show` silently drops the
+/// rest. That - not the 1,024-tile budget - is the binding limit for sprites:
+/// a screen that queues 204 sprite parts can only ever display 128.
+const OAM_OBJECTS: usize = 128;
+
+/// Sprite parts the current frame queued past [`OAM_OBJECTS`], reported at
+/// the start of the next frame (silent loss was the whole problem).
+static mut SPRITES_DROPPED: usize = 0;
 
 /// Card pixel boxes (on-screen footprint; art is centred inside).
 /// Stage is 48px wide (not 40): the gap fits tapped cards rotated 90ﾂｰ.
@@ -697,8 +721,9 @@ impl CardSpriteCache {
                 };
                 // Codec follows the blob kind, and "detail" is the only tag the
                 // detail portrait is ever pushed with (render_card_detail). The
-                // per-frame art takes the BIOS SWI; see decompress_art for why
-                // the split is on this boundary and not somewhere cheaper.
+                // per-frame art takes the cheap software LZ77 copy loop; see
+                // decompress_art for why the split is on this boundary and not
+                // somewhere cheaper.
                 if tag == "detail" {
                     decompress_art(tiles, &mut scratch[..expected]);
                 } else {
@@ -1106,7 +1131,9 @@ type ArtInflater = miniz_oxide::inflate::core::DecompressorOxide;
 /// scrolling is a pure cache hit.
 ///
 /// Everything drawn every frame (board stage/live/wait/hand fronts, menu
-/// cards, UI) goes through [`decompress_lz77`] and the BIOS SWI instead. An
+/// cards, UI) goes through [`decompress_lz77`] instead - a plain software LZ77
+/// copy loop, no BIOS SWI (their blobs are decoded on cache misses, not every
+/// frame). An
 /// earlier revision ran miniz_oxide on those too, and the main-phase frame
 /// could not finish decoding in time and presented half-drawn BGs: the
 /// mulligan screen (a handful of placements) kept up, the board (~28) did not.
@@ -1153,11 +1180,14 @@ fn decompress_art(src: &[u8], dst: &mut [u8]) {
     }
 }
 
-/// Fill `dst` from a baked FRONT/UI blob (a BIOS LZ77 stream).
+/// Fill `dst` from a baked FRONT/UI blob (an LZ77 stream).
 ///
-/// The per-frame path: native ARM via SWI 0x11, zero allocation, zero software
-/// work. `dst` must fit the declared size; callers size it from the grid
-/// (`tiles * 64`).
+/// Decoded by the in-tree software decoder [`lz77_decompress_wram`] - a
+/// bounds-checked Rust copy loop, NOT the BIOS SWI. The stream uses the BIOS
+/// LZ77 header shape, but the encoder and decoder here agree with each other,
+/// not necessarily with the BIOS. Called on sprite-cache misses (screen
+/// transitions / first use), never in a steady frame. `dst` must fit the
+/// declared size; callers size it from the grid (`tiles * 64`).
 fn decompress_lz77(src: &[u8], dst: &mut [u8]) {
     lz77_decompress_wram(src, dst);
 }
@@ -1340,7 +1370,6 @@ impl<'a> Display<'a> {
         mut ty: i32,
         wrap: bool,
     ) {
-        let mut spent = 0usize;
         let mut draw_ch = |bg: &mut RegularBackground, ch: char, tx: i32, ty: i32| -> i32 {
             let (_, cols) = Self::glyph(ch);
             // Clip on BOTH axes before handing anything to `set_tile`.
@@ -1366,20 +1395,16 @@ impl<'a> Display<'a> {
                 }
                 return -(cols as i32); // signal wrap needed
             }
-            // Tile-pool guard. `set_tile` routes through
-            // `VRAM_MANAGER.add_tile`, and the pool is finite: 1,022 tiles
-            // total, half of it still held by the previous frame because gc
-            // only runs at commit. Overrunning it is not a glitch but
-            // `.expect("Ran out of video RAM for tiles")`, i.e. a panic that
-            // hands the machine to agb's bitmap-3 panic renderer. That is the
-            // main-menu corruption and the deck-select crash.
-            //
-            // Once the budget is gone we still advance `tx` so the layout does
-            // not collapse, we just stop spending tiles.
-            if spent >= BG_TILE_BUDGET_PER_FRAME {
+            // Tile-pool guard (see `TEXT_TILES_SPENT`): shared across the
+            // whole frame, not reset per text run. Once the budget is gone we
+            // still advance `tx` so the layout does not collapse, we just stop
+            // spending tiles and COUNT the loss so the next frame reports it.
+            let cost = if cols >= 2 { 4 } else { 2 };
+            if unsafe { TEXT_TILES_SPENT } >= BG_TILE_BUDGET_PER_FRAME {
+                unsafe { TEXT_TILES_DROPPED += cost };
                 return cols as i32;
             }
-            spent += if cols >= 2 { 4 } else { 2 };
+            unsafe { TEXT_TILES_SPENT += cost };
             Self::place_glyph(bg, font_ts, e, ch, tx, ty)
         };
 
@@ -1525,6 +1550,20 @@ impl<'a> Display<'a> {
     /// Clear both BGs: opaque zone fill behind, transparent in front.
     /// Also starts sprite-frame tracking (see `end_frame`).
     fn clear_layers(&mut self, ui_ts: &TileSet, e: TileEffect) {
+        // Report the previous frame's shortfalls (at most one line, and only
+        // when something was actually lost), then start this frame's budgets.
+        unsafe {
+            if TEXT_TILES_DROPPED > 0 || SPRITES_DROPPED > 0 {
+                agb::println!(
+                    "[draw] previous frame dropped {} glyph tile(s) (BG budget) and {} sprite part(s) (OAM 128-object limit); see VRAM_BUDGET.md / GBA_PORT_NOTES.md",
+                    TEXT_TILES_DROPPED,
+                    SPRITES_DROPPED
+                );
+            }
+            TEXT_TILES_SPENT = 0;
+            TEXT_TILES_DROPPED = 0;
+            SPRITES_DROPPED = 0;
+        }
         for ty in 0..ROWS {
             for tx in 0..COLS {
                 self.ui_back
@@ -1642,6 +1681,12 @@ impl<'a> Display<'a> {
                         obj.set_vflip(true);
                     }
                     obj.set_priority(SPRITE_PRIO);
+                    if self.active_sprites.len() >= OAM_OBJECTS {
+                        // agb would drop it silently; count it and let the
+                        // next frame report (see clear_layers).
+                        unsafe { SPRITES_DROPPED += 1 };
+                        continue;
+                    }
                     self.active_sprites.push(obj);
                 }
                 true

@@ -597,7 +597,8 @@ impl AbilityResolver {
 
         // Draw from energy deck and place in energy zone with state (e.g. wait)
         if ZoneId::from_str(source.unwrap_or("")) == Some(ZoneId::Deck)
-            && ZoneId::from_str(destination.unwrap_or("")) == Some(ZoneId::Energy)
+            && ZoneId::from_str(destination.unwrap_or(""))
+                .is_some_and(|z| z.equivalent(&ZoneId::Energy))
         {
             self.execute_energy_placement(gs, &state_change, &target, count);
             return Ok(());
@@ -669,7 +670,7 @@ impl AbilityResolver {
                     "unresolvable target '{target}' — refusing (wrong-player guard)"
                 ));
             };
-            let Some(candidates) = self.collect_member_candidates(
+            let Some(mut candidates) = self.collect_member_candidates(
                 gs,
                 effect,
                 player_ref,
@@ -681,6 +682,29 @@ impl AbilityResolver {
             ) else {
                 return Ok(());
             };
+            // 「右サイドエリアか左サイドエリアにいる…」 - a position PAIR on
+            // the effect is a filter on the TARGETS. It used to be overlaid
+            // onto the activating card's own condition (so 千歌's area decided
+            // the outcome) and never applied here (centre members were waited
+            // from either side). Only the pair shape is filtered: a lone
+            // `position` also serves self-area clauses elsewhere.
+            if effect.position_compare_any().is_some() {
+                let allowed: Vec<usize> = effect
+                    .position_any()
+                    .and_then(|p| p.get_position())
+                    .into_iter()
+                    .chain(effect.position_compare_any())
+                    .filter_map(|p| {
+                        crate::ability::util::stage_position_index(p)
+                    })
+                    .collect();
+                log::debug!(
+                    "[EXEC_CHANGE_STATE] target-area filter allowed={:?} candidates={:?}",
+                    allowed,
+                    candidates
+                );
+                candidates.retain(|(pos, _)| allowed.contains(pos));
+            }
 
             if candidates.is_empty() {
                 // Energy state change (parser emits card_type="energy_card"

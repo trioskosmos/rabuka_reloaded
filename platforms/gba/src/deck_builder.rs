@@ -19,6 +19,11 @@ use alloc::vec;
 use rabuka_engine::card::CardType;
 use rabuka_engine::core::card_binary::{decode_card_from_blob, blob_card_count};
 use rabuka_engine::game::sav::{encode_sav, SavDeck};
+// The navigation tables live in the engine (single source of truth); the
+// reorder tool parses them from there too, so the menu and the tool agree.
+use rabuka_engine::game::deck_ordering::{
+    GBA_RARITY_LIST as RARITY_LIST, GBA_SERIES_LIST as SERIES_LIST,
+};
 
 use crate::display::Display;
 use crate::gba_ui::InputSource;
@@ -202,15 +207,9 @@ enum Field {
     Quantity,
 }
 
-/// Series groups (maps to Card.group).
-const SERIES_LIST: &[&str] = &[
-    "μ's", "Aqours", "虹ヶ咲", "Liella!", "蓮ノ空", "PR", "Other",
-];
-
-/// Rarity suffixes from card_no.
-const RARITY_LIST: &[&str] = &[
-    "N", "N＋", "R", "R＋", "SR", "SR＋", "SEC", "P", "P＋", "PR", "PR＋", "L", "PE＋", "SECL", "SRE", "SD", "SD2",
-];
+/// Series groups (maps to Card.group) - imported above from the engine.
+///
+/// Rarity suffixes from card_no - imported above from the engine.
 
 /// Pre-decoded card entry for the deck builder.
 struct CardEntry {
@@ -603,7 +602,8 @@ impl<'a, 'd, I: InputSource> DeckBuilder<'a, 'd, I> {
                 self.field = Field::Quantity; // Wrap to last field
             }
         } else if self.input.just_pressed(Button::Right) {
-            if self.name_cursor < self.deck_name.len() {
+            // Character count, not byte length: one Japanese char is 3 bytes.
+            if self.name_cursor < self.deck_name.chars().count() {
                 self.name_cursor += 1;
                 self.name_char_idx = NAME_CHARSET.iter().position(|&c| {
                     self.deck_name.chars().nth(self.name_cursor) == Some(c)
@@ -623,14 +623,14 @@ impl<'a, 'd, I: InputSource> DeckBuilder<'a, 'd, I> {
             } else {
                 self.name_char_idx -= 1;
             }
-            if self.name_cursor < self.deck_name.len() {
+            if self.name_cursor < self.deck_name.chars().count() {
                 let mut chars: Vec<char> = self.deck_name.chars().collect();
                 chars[self.name_cursor] = NAME_CHARSET[self.name_char_idx];
                 self.deck_name = chars.into_iter().collect();
             }
         } else if self.input.just_pressed(Button::Down) {
             self.name_char_idx = (self.name_char_idx + 1) % NAME_CHARSET.len();
-            if self.name_cursor < self.deck_name.len() {
+            if self.name_cursor < self.deck_name.chars().count() {
                 let mut chars: Vec<char> = self.deck_name.chars().collect();
                 chars[self.name_cursor] = NAME_CHARSET[self.name_char_idx];
                 self.deck_name = chars.into_iter().collect();
@@ -639,7 +639,12 @@ impl<'a, 'd, I: InputSource> DeckBuilder<'a, 'd, I> {
             // Backspace
             if self.name_cursor > 0 {
                 self.name_cursor -= 1;
-                self.deck_name.remove(self.name_cursor);
+                // String::remove takes a BYTE index and panics mid-character.
+                let mut chars: Vec<char> = self.deck_name.chars().collect();
+                if self.name_cursor < chars.len() {
+                    chars.remove(self.name_cursor);
+                }
+                self.deck_name = chars.into_iter().collect();
                 self.name_char_idx = NAME_CHARSET.iter().position(|&c| {
                     self.deck_name.chars().nth(self.name_cursor) == Some(c)
                 }).unwrap_or(0);
@@ -803,13 +808,19 @@ impl<'a, 'd, I: InputSource> DeckBuilder<'a, 'd, I> {
         use crate::lang::tr;
         let name_prefix = if self.field == Field::DeckName { "> " } else { "  " };
         let mut name_display = format!("{}{} {}", name_prefix, tr("Name:", "名前:"), self.deck_name);
-        if self.field == Field::DeckName && self.name_cursor <= self.deck_name.len() {
-            let cursor_pos = name_display.len() - (self.deck_name.len() - self.name_cursor);
-            if cursor_pos < name_display.len() {
-                name_display.insert(cursor_pos, '_');
-            } else {
-                name_display.push('_');
-            }
+        if self.field == Field::DeckName && self.name_cursor <= self.deck_name.chars().count() {
+            // Cursor in CHARACTER space: `name_display` is prefix + label +
+            // deck_name, so the cursor's char position is (its char length
+            // minus the name's) plus the cursor offset. Mixing byte lengths
+            // here put the '_' inside a character and panicked the insert.
+            let name_chars = self.deck_name.chars().count();
+            let cursor_pos = name_display.chars().count() - name_chars + self.name_cursor;
+            let byte_pos = name_display
+                .char_indices()
+                .nth(cursor_pos)
+                .map(|(b, _)| b)
+                .unwrap_or(name_display.len());
+            name_display.insert(byte_pos, '_');
         }
         self.display.println(&name_display);
 

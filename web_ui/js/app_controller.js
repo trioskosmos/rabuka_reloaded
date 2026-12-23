@@ -410,13 +410,19 @@ export const AppController = {
             window.addEventListener('beforeunload', () => {
                 clearInterval(healthCheckInterval);
                 healthCheckInterval = null;
-                // Use sendBeacon to notify server on tab close (works during unload)
+                // Use sendBeacon to notify server on tab close (works during unload).
+                // A plain string beacon goes out as text/plain, which actix's
+                // `web::Json` extractor rejects with 415 - the beacon never
+                // reached the handler. A Blob carries the JSON content type.
                 if (State.roomCode && State.sessionToken) {
                     const payload = JSON.stringify({
                         room_id: State.roomCode,
                         session_id: State.sessionToken
                     });
-                    navigator.sendBeacon('api/rooms/leave', payload);
+                    navigator.sendBeacon(
+                        'api/rooms/leave',
+                        new Blob([payload], { type: 'application/json' })
+                    );
                 }
             });
         }

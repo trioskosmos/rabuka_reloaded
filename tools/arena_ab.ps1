@@ -17,8 +17,11 @@ param(
 # the first attempt here, when the seed mixer changed underneath a saved
 # baseline and every join missed.
 $ErrorActionPreference = "Continue"
-$arena = "C:\rust_targets\release\bot_arena.exe"
 $root = Split-Path -Parent $PSScriptRoot
+# Read the binary from the same target dir cargo actually wrote to. The old
+# hardcoded C:\rust_targets cannot even link on this machine (AGENTS.md).
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root "engine\target" }
+$arena = Join-Path $targetDir "release\bot_arena.exe"
 $outDir = Join-Path $root "test_output\$Tag"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
@@ -64,18 +67,21 @@ function Save-Arena {
         -RedirectStandardOutput $tmp -RedirectStandardError $err
     if ($Switch) { Remove-Item "Env:\$Switch" -ErrorAction SilentlyContinue }
     Copy-Item $tmp $f -Force
-    if ($p.ExitCode -ne 0) {
+    $failed = $p.ExitCode -ne 0
+    if ($failed) {
         "ARENA FAILED (exit $($p.ExitCode)): $($ArenaArgs -join ' ')"
         Get-Content $err | ForEach-Object { "  $_" }
     }
     Remove-Item $tmp, $err -ErrorAction SilentlyContinue
+    # $null on failure: returning the (possibly nonexistent) path let the
+    # summary aggregate empty data into "0 wins 0 losses over 0 games".
+    if ($failed) { return $null }
     return $f
 }
 
 $deckArgs = @()
 if ($Deck2) { $deckArgs = @("--deck2", $Deck2) }
 
-$baseFiles = @()
 $fixFiles = @()
 foreach ($s in $Seeds) {
     foreach ($seat in 1, 2) {
@@ -87,7 +93,7 @@ foreach ($s in $Seeds) {
             $a = "s$s-b"
         }
         $baseCsv = Join-Path $outDir "base-$a.csv"
-        $baseFiles += Save-Arena -Name "base-$a" -ArenaArgs ($common + @("--games", "$Games", "--seed", "$s", "--outcomes", $baseCsv)) -Switch "V8_NO_ASSUME_COMMIT" -Value "1"
+        $null = Save-Arena -Name "base-$a" -ArenaArgs ($common + @("--games", "$Games", "--seed", "$s", "--outcomes", $baseCsv)) -Switch "V8_NO_ASSUME_COMMIT" -Value "1"
         $fixCsv = Join-Path $outDir "fix-$a.csv"
         $vsArgs = @("--games", "$Games", "--seed", "$s", "--outcomes", $fixCsv)
         if (-not $NoVs) { $vsArgs += @("--vs", $baseCsv) }
@@ -96,10 +102,13 @@ foreach ($s in $Seeds) {
 }
 
 $w = 0; $l = 0; $d = 0
+$failed = 0
 foreach ($s in $Seeds) {
     foreach ($seat in 1, 2) {
         $a = if ($seat -eq 1) { "s$s-a" } else { "s$s-b" }
-        $rows = Import-Csv (Join-Path $outDir "fix-$a.csv")
+        $csv = Join-Path $outDir "fix-$a.csv"
+        if (-not (Test-Path $csv)) { $failed++; continue }
+        $rows = Import-Csv $csv
         $mine = ($rows | Where-Object { [int]$_.result -eq 1 }).Count
         $theirs = ($rows | Where-Object { [int]$_.result -eq -1 }).Count
         $dr = ($rows | Where-Object { [int]$_.result -eq 0 }).Count
@@ -108,7 +117,11 @@ foreach ($s in $Seeds) {
     }
 }
 "==== $Tag ===="
-"v8 wins $w  losses $l  draws $d  over $($w + $l + $d) games"
-if (($w + $l) -gt 0) { "v8 decisive win rate: {0:N2}%" -f (100 * $w / ($w + $l)) }
+if ($failed) {
+    "ARENA RUNS FAILED: $failed of $(2 * $Seeds.Count) - no summary; see the ARENA FAILED lines above"
+} else {
+    "v8 wins $w  losses $l  draws $d  over $($w + $l + $d) games"
+    if (($w + $l) -gt 0) { "v8 decisive win rate: {0:N2}%" -f (100 * $w / ($w + $l)) }
+}
 "--- paired verdicts ---"
 foreach ($f in $fixFiles) { Get-Content $f | Select-String -Pattern "VERDICT|McNemar|swing|pace \(P1\)|discordant|DISCORDANT" | ForEach-Object { "  $(Split-Path -Leaf $f): $($_.Line.Trim())" } }

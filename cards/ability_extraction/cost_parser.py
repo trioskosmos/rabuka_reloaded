@@ -261,6 +261,14 @@ def _cost_energy(text, cost):
         cost["any_number"] = True
     if extract_max(text):
         cost["max"] = True
+        # 「Eを2つまで支払ってもよい」 - the ICON count is 1, but the printed CAP
+        # is the number before つまで. Dropping it made the maximum unreachable:
+        # the engine saw energy_count 1 and could never pay 2 (PL!SP-bp4-022-N).
+        cap_m = re.search(r"([0-9０-９]+)つまで", text)
+        if cap_m:
+            cap = int(cap_m.group(1).translate(str.maketrans("０１２３４５６７８９", "0123456789")))
+            cost["count"] = cap
+            cost["energy_count"] = cap
     return cost
 
 

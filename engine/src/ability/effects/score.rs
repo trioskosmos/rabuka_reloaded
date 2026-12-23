@@ -114,6 +114,11 @@ pub(crate) fn per_unit_matching_count(
     location: Option<&str>,
     orientation_modifiers: &crate::HashMap<i16, crate::core::game_modifiers::CardOrientation>,
     last_energy: u8,
+    // 「これによりウェイトにしたメンバー1人につき」: members waited by the cost
+    // step that just resolved, recorded by the change_state cost handler.
+    // Read by the caller from `gs.last_cost_waited_members` (same reason as
+    // `last_energy`/`revealed`: the counting below holds a borrow of `player`).
+    cost_waited: u8,
     // The owner-scoped reveal buffer, resolved by the caller because the reveal list
     // lives on the `GameState` and not on `player` (see `revealed_cards_of`).
     revealed: &[i16],
@@ -122,6 +127,15 @@ pub(crate) fn per_unit_matching_count(
     // Resolve once in the caller and pass the number in.
     surplus_heart_count: Option<u8>,
 ) -> u8 {
+    // 「これによりウェイトにしたメンバー1人につき」 counts the members waited BY
+    // THIS COST, not a stage tally. The generic tally below counts every
+    // matching member on stage regardless of orientation or group filter:
+    // PL!N-sd2-027-P with 1 虹ヶ咲 + 1 non-group member granted +2 after
+    // waiting only the 虹ヶ咲 one, and a pre-waited member inflated it too.
+    if effect.per_unit_source_any() == Some("this_cost_waited") {
+        log::debug!("[PER_UNIT_this_cost_waited] cost_waited={}", cost_waited);
+        return cost_waited;
+    }
     // Special pseudo-zones like "heart_colors" come from per_unit_type and take
     // priority; otherwise `location` overrides the zone (e.g. EMOTION has
     // per_unit_type="card" but location="success_live_zone").
@@ -333,6 +347,7 @@ impl AbilityResolver {
             .map(|player| surplus_heart_count_for(gs, player, effect.per_unit_heart_colors_any()));
         let orientation_modifiers = gs.mods.orientation_modifiers.clone();
         let last_energy = gs.mods.last_cost_energy_count;
+        let cost_waited = gs.last_cost_waited_members.len() as u8;
         let has_floor = is_live_total
             && (effect.effect_constraint_any() == Some("min:0")
                 || effect.score_floor_any().is_some());
@@ -344,6 +359,7 @@ impl AbilityResolver {
                 has_floor,
                 &orientation_modifiers,
                 last_energy,
+                cost_waited,
                 surplus_heart_count,
                 exclude_self_id,
             );
@@ -394,6 +410,7 @@ impl AbilityResolver {
                     location.as_deref(),
                     &orientation_modifiers,
                     last_energy,
+                    cost_waited,
                     &revealed_self,
                     surplus_heart_count,
                 );
@@ -514,6 +531,11 @@ impl AbilityResolver {
         let has_floor = effect.score_floor_any().is_some()
             || effect_constraint.as_deref() == Some("min:0");
         let mut count_applied = 0u8;
+        // Only the cards ACTUALLY modified go into the revert record: the
+        // floor check below can skip a card, and at expiry the recorded
+        // amount is removed from every listed card - a skipped `-3` would be
+        // SUBTRACTED (a +3) although it was never applied.
+        let mut applied_items: Vec<crate::core::types::CardEffectItem> = Vec::new();
         for (card_id, delta) in &live_card_ids {
             if has_floor {
                 let current_mod = gs.mods.get_score_modifier(*card_id);
@@ -525,6 +547,11 @@ impl AbilityResolver {
                     continue;
                 }
             }
+            applied_items.push(crate::core::types::CardEffectItem {
+                card_id: *card_id,
+                amount: *delta,
+                color: None,
+            });
             if operation == crate::card::Operation::Set {
                 gs.mods.set_score_modifier(*card_id, *delta);
                 gs.record_ability_application(
@@ -550,15 +577,9 @@ impl AbilityResolver {
         }
 
         let effect_data = {
-            let items: Vec<crate::core::types::CardEffectItem> = live_card_ids
-                .iter()
-                .map(|(card_id, delta)| crate::core::types::CardEffectItem {
-                    card_id: *card_id,
-                    amount: *delta,
-                    color: None,
-                })
-                .collect();
-            Some(crate::core::types::EffectData::MultiCard { items })
+            Some(crate::core::types::EffectData::MultiCard {
+                items: applied_items,
+            })
         };
         util::push_temporary_effect(
             gs,
@@ -572,7 +593,7 @@ impl AbilityResolver {
             effect_data,
         );
         if crate::core::runtime_flags::logging_enabled() {
-            let pp = gs.player_prefix();
+            let pp = gs.player_prefix_id().clone();
             let act_name = gs
                 .activating_card
                 .and_then(|id| gs.card_database.get_card(id))
@@ -598,6 +619,7 @@ impl AbilityResolver {
         has_floor: bool,
         orientation_modifiers: &crate::HashMap<i16, crate::core::game_modifiers::CardOrientation>,
         last_energy: u8,
+        cost_waited: u8,
         surplus_heart_count: Option<u8>,
         exclude_self_id: Option<i16>,
     ) -> Result<(), String> {
@@ -639,6 +661,7 @@ impl AbilityResolver {
                 location.as_deref(),
                 orientation_modifiers,
                 last_energy,
+                cost_waited,
                 &util::revealed_cards_of(gs, resolved_target),
                 surplus_heart_count,
             );
@@ -735,7 +758,7 @@ impl AbilityResolver {
         }
         let card_id = gs.activating_card.unwrap_or(-1);
         if crate::core::runtime_flags::logging_enabled() {
-            let pp = gs.player_prefix();
+            let pp = gs.player_prefix_id().clone();
             let act_name = gs
                 .activating_card
                 .and_then(|id| gs.card_database.get_card(id))

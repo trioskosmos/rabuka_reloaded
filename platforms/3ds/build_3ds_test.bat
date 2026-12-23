@@ -60,8 +60,8 @@ if exist "%ROMFS_FULL%\cards_manifest.json" copy /Y "%ROMFS_FULL%\cards_manifest
 echo [4.5/7] Minimal romfs ready (cards.bin + abilities.json + decks + locales)
 
 echo [5/7] Building 3DS binary...
-if exist "%~dp0target" rmdir /s /q "%~dp0target"
-if exist "C:\rust_targets\armv6k-nintendo-3ds" rmdir /s /q "C:\rust_targets\armv6k-nintendo-3ds"
+if not defined CARGO_TARGET_DIR set "CARGO_TARGET_DIR=%~dp0target"
+if /I "%CARGO_TARGET_DIR%"=="%~dp0target" if exist "%~dp0target" rmdir /s /q "%~dp0target"
 cd /d "%~dp0"
 set RUSTFLAGS=
 set CARGO_PROFILE_RELEASE_LTO=false
@@ -84,7 +84,7 @@ rename "%ROMFS_FULL%" "romfs"
 echo [5.5/7] Full romfs restored
 
 if not exist "%~dp0output" mkdir "%~dp0output"
-copy /Y "C:\rust_targets\armv6k-nintendo-3ds\release\rabuka_3ds.3dsx" "%~dp0output\rabuka_3ds.3dsx" >nul
+copy /Y "%CARGO_TARGET_DIR%\armv6k-nintendo-3ds\release\rabuka_3ds.3dsx" "%~dp0output\rabuka_3ds.3dsx" >nul
 
 for %%F in ("%~dp0output\rabuka_3ds.3dsx") do set /a "SIZE_MB=%%~zF / 1048576"
 echo.

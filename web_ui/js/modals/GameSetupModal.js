@@ -4,72 +4,8 @@ import { Network, apiFetch } from '../network.js';
 import { Modals } from '../ui_modals.js';
 import { ModalManager } from '../utils/ModalManager.js';
 import { DOM_IDS, DISPLAY_VALUES } from '../constants_dom.js';
-import { normalizeCode, extractCardId, lookupCard, cardPoints } from '../card_utils.js';
-
-function convertDecklogHtml(html) {
-    const cards = {};
-    let foundAny = false;
-
-    // Pattern 1: DeckLog HTML <span title="ID : Name">...<span class="num">QTY</span>
-    const decklogRe = /<span\s+title="([^"]+)"[^>]*>\s*<\/span>\s*<span[^>]*class="num"[^>]*>(\d+)<\/span>/g;
-    let m;
-    while ((m = decklogRe.exec(html)) !== null) {
-        const cardId = extractCardId(m[1]);
-        const qty = parseInt(m[2], 10);
-        if (cardId && qty > 0) {
-            cards[cardId] = (cards[cardId] || 0) + qty;
-            foundAny = true;
-        }
-    }
-
-    // Pattern 2: Official Love Live site deck recipe format
-    //   <a href="/cardlist/searchresults/?cardno=PL!N-bp3-030-L">
-    //     <img ...><span class="sheet"><span>×</span><span>2</span></span></a>
-    if (!foundAny) {
-        const officialRe = /<a[^>]*href="[^">]*cardno=([^"&>]+)[^">]*"[\s\S]*?<span class="sheet"><span>[×xX]<\/span><span>(\d+)<\/span><\/span><\/a>/gi;
-        while ((m = officialRe.exec(html)) !== null) {
-            const cardId = normalizeCode(m[1]);
-            const qty = parseInt(m[2], 10);
-            if (cardId && qty > 0) {
-                cards[cardId] = (cards[cardId] || 0) + qty;
-                foundAny = true;
-            }
-        }
-    }
-
-    // Pattern 3: plain text lines "ID x Count"
-    if (!foundAny) {
-        const lines = html.split(/\r?\n/);
-        for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed.startsWith('#')) continue;
-            const xMatch = trimmed.match(/^(.+?)\s*[xX×]\s*(\d+)$/);
-            if (xMatch) {
-                const id = normalizeCode(xMatch[1]);
-                const qty = parseInt(xMatch[2], 10);
-                if (id && qty > 0) {
-                    cards[id] = (cards[id] || 0) + qty;
-                    foundAny = true;
-                }
-            } else {
-                const id = normalizeCode(trimmed);
-                if (id && id.includes('-')) {
-                    cards[id] = (cards[id] || 0) + 1;
-                    foundAny = true;
-                }
-            }
-        }
-    }
-
-    if (!foundAny || Object.keys(cards).length === 0) return null;
-
-    // Convert to flat list (one card_no per entry)
-    const result = [];
-    for (const [cardNo, qty] of Object.entries(cards)) {
-        for (let i = 0; i < qty; i++) result.push(cardNo);
-    }
-    return result;
-}
+import { lookupCard, cardPoints } from '../card_utils.js';
+import { parseDecklog, flattenDeck } from '../decklog.js';
 
 function parsePointSectionFormat(text) {
     let members = 0, lives = 0, energy = 0, points = 0;
@@ -122,7 +58,8 @@ function parseSimpleCardLines(text) {
 
 function parseDeckText(val) {
     if (val.includes('<span') || val.includes('title=') || val.includes('class="num"') || val.includes('cardno=')) {
-        const deck = convertDecklogHtml(val);
+        const cards = parseDecklog(val);
+        const deck = cards && flattenDeck(cards);
         if (deck && deck.length > 0) { const raw = deck.join('\n'); return { raw, analysis: parseSimpleCardLines(raw), converted: true }; }
         return null;
     }

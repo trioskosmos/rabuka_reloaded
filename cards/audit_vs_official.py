@@ -160,7 +160,11 @@ def main():
     for x in clause_bad[:25]:
         print("     ", x)
 
-    bad = len(missing) + len(node_bad) + len(clause_bad)
+    # Text differences count too: they are the most direct data-correctness
+    # signal, and omitting them made a run whose ONLY problem was a text
+    # mismatch exit 0 - a caller trusting the exit code saw a clean audit
+    # while section 2 listed differences.
+    bad = len(missing) + len(text_bad) + len(node_bad) + len(clause_bad)
     return 1 if bad else 0
 
 

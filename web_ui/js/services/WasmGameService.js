@@ -155,22 +155,19 @@ export const WasmGameService = {
 
         if (actionType === 'play_member_to_stage' && player?.hand?.cards && action.parameters?.card_index !== undefined && action.parameters?.stage_area) {
             const cardIndex = action.parameters.card_index;
-            const stageArea = action.parameters.stage_area;
+            // stage_area is "left"/"center"/"right"; StageDisplay slots are
+            // left_side/center/right_side, each holding ONE CardDisplay (or
+            // null) - not an array. The old `!== undefined` guard was true for
+            // an EMPTY centre slot (null !== undefined) and replaced it with
+            // an array.
+            const stageArea = { left: 'left_side', center: 'center', right: 'right_side' }[action.parameters.stage_area];
             const card = player.hand.cards[cardIndex];
-            if (card && player.stage?.[stageArea] !== undefined) {
+            if (card && stageArea && !player.stage?.[stageArea]) {
                 const predictedState = JSON.parse(JSON.stringify(state));
                 const p = predictedState[playerKey];
                 const removed = p.hand.cards.splice(cardIndex, 1);
                 p.hand.count = p.hand.cards.length;
-
-                if (!p.stage[stageArea]) {
-                    p.stage[stageArea] = [];
-                }
-                if (Array.isArray(p.stage[stageArea])) {
-                    p.stage[stageArea].push(removed[0]);
-                } else {
-                    p.stage[stageArea] = [removed[0]];
-                }
+                p.stage[stageArea] = removed[0];
                 updateStateData(predictedState);
             }
         }

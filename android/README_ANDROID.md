@@ -26,14 +26,14 @@ Run the Rabuka Reloaded multiplayer card game server on your Android phone for *
 
 2. **Open Termux** and run:
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/yourusername/rabuka_reloaded/main/android/setup_termux.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/trioskosmos/rabuka_reloaded/master/android/setup_termux.sh | bash
    ```
 
 3. **Wait for build** (10-30 minutes depending on device)
 
 4. **Start the server**:
    ```bash
-   cd ~/rabuka_reloaded/engine
+   cd ~/rabuka_reloaded/android
    ./start_android.sh
    ```
 
@@ -46,18 +46,19 @@ Run the Rabuka Reloaded multiplayer card game server on your Android phone for *
 pkg update && pkg upgrade -y
 pkg install -y rust git clang make cmake pkg-config openssl-tool libandroid-support termux-api cloudflared qrencode
 
-git clone https://github.com/yourusername/rabuka_reloaded.git ~/rabuka_reloaded
+git clone https://github.com/trioskosmos/rabuka_reloaded.git ~/rabuka_reloaded
 cd ~/rabuka_reloaded/engine
 cargo build --release --features server
 
-# Start server:
+# Start server (the launcher lives in android/, not engine/):
+cd ~/rabuka_reloaded/android
 ./start_android.sh
 ```
 
 ## Playing Multiplayer
 
 ### You (Host)
-1. Run `./start_android.sh`
+1. Run `~/rabuka_reloaded/android/start_android.sh`
 2. Share the **cloudflared URL** (e.g., `https://abc123.trycloudflare.com`) with friends
 3. Or share LAN IP for local WiFi play
 
@@ -99,7 +100,7 @@ swapon /data/swapfile 2>/dev/null || (fallocate -l 2G /data/swapfile && mkswap /
 ### Server crashes
 ```bash
 # Run with more logging:
-RUST_LOG=debug ./start_android.sh
+cd ~/rabuka_reloaded/android && RUST_LOG=debug ./start_android.sh
 ```
 
 ## Performance Tips
@@ -115,7 +116,7 @@ RUST_LOG=debug ./start_android.sh
 |------|----------|
 | Server binary | `~/rabuka_reloaded/engine/target/release/rabuka_engine` |
 | Game data | `~/rabuka_reloaded/cards/`, `~/rabuka_reloaded/web_ui/` |
-| Logs | `~/rabuka_reloaded/engine/cloudflared.log` |
+| Logs | `~/rabuka_reloaded/android/cloudflared.log` (written to the launcher's working directory) |
 | Recordings | `~/rabuka_reloaded/engine/recording_<ROOM_ID>.bin` |
 
 ## Updating

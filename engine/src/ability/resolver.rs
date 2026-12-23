@@ -21,7 +21,7 @@ fn drain_verdicts() -> Vec<AbilityLogItem> {
 
 use super::gates::{
     check_ability_gates, check_effect_gates, record_use_limit, handle_pending_choice,
-    EFFECT_GATES, POST_COST_GATES, PRE_COST_GATES, UseLimitPhase,
+    GateResult, EFFECT_GATES, POST_COST_GATES, PRE_COST_GATES, UseLimitPhase,
 };
 use super::types::{
     Choice, EffectPipeline, EffectSpawnContext, ExecutionContext, StepState, ZoneSnapshot,
@@ -630,8 +630,15 @@ impl AbilityResolver {
     /// it gates a 「…のみ起動できる」 ability. Duplicating this predicate there would let
     /// the two paths drift and silently disagree about which abilities are legal.
     pub(crate) fn condition_needs_position_overlay(cond: &Condition, effect: &AbilityEffect) -> bool {
+        // A position PAIR on one effect (「右サイドエリアか左サイドエリア」) is a
+        // filter on the effect's TARGETS, never a constraint on the activating
+        // card. Overlaying it onto an appearance condition made 千歌's own
+        // position decide whether her waitroom-debut wait resolved
+        // (PL!S-bp6-001: at centre nothing happened; at left the target-area
+        // filter was dropped instead). Single-position effects keep the overlay.
         cond.get_position().is_none()
             && cond.get_positions_characters().is_none()
+            && effect.position_compare_any().is_none()
             && (effect.position_any().is_some() || effect.activation_position_any().is_some())
     }
 
@@ -883,15 +890,12 @@ impl AbilityResolver {
                         return false;
                     }
                 }
-                Keyword::Turn1 => {
-                    if gs.turn_number != 1 {
-                        return false;
-                    }
-                }
-                Keyword::Turn2 => {
-                    if gs.turn_number != 2 {
-                        return false;
-                    }
+                Keyword::Turn1 | Keyword::Turn2 => {
+                    // ターン1回/ターン2回 are per-turn USE LIMITS, not turn-number
+                    // restrictions (rule 11.2). The limit is owned by
+                    // `use_limit` / `turn_limited_abilities_used`; reading them
+                    // as "the game is on turn 1/2" locked the ability to the
+                    // opening turn. Nothing to check here.
                 }
                 Keyword::Debut => {
                     if let Some(pos) = card_position {
@@ -927,10 +931,16 @@ impl AbilityResolver {
                     }
                 }
                 Keyword::PositionChange => {
-                    return gs.position_change_occurred_this_turn;
+                    // AND, not return: every other arm gates and continues,
+                    // and returning the flag skipped any keyword after it.
+                    if !gs.position_change_occurred_this_turn {
+                        return false;
+                    }
                 }
                 Keyword::FormationChange => {
-                    return gs.formation_change_occurred_this_turn;
+                    if !gs.formation_change_occurred_this_turn {
+                        return false;
+                    }
                 }
             }
         }
@@ -944,11 +954,13 @@ impl AbilityResolver {
     /// among `current_effect` / `entry_effect()`.
     ///
     /// Separate from `store_pending_choice` because most paths assign
-    /// `pending_choice` and *then* store it, but four do not: the reprompt
-    /// restore (which re-offers a choice whose owner was captured — and
-    /// possibly cleared — on the original offer, so it deliberately does NOT
-    /// re-capture), a re-selection offer, the deck-order pick, and the
-    /// choice-string offer in `look.rs`.
+    /// `pending_choice` and *then* store it, while some set it directly. Two
+    /// rules:
+    /// - the reprompt restore deliberately does NOT re-capture: its owner was
+    ///   captured (and possibly cleared) on the original offer;
+    /// - every direct setter must call this itself. `select_card`'s
+    ///   re-selection offer, `look.rs`'s choice-string offer and
+    ///   `maybe_prompt_deck_order` do.
     pub(crate) fn capture_choice_owner(&mut self) {
         if self.owner.of_pending_choice.is_none() {
             self.owner.of_pending_choice = self.owner.executing.clone();
@@ -1143,19 +1155,21 @@ impl AbilityResolver {
         {
             return;
         }
-        let pp = gs.player_prefix();
+        let pp = gs.player_prefix_id().clone();
         let card_id = gs.activating_card;
         let card_name = card_id
             .and_then(|id| gs.card_database.get_card(id))
             .map(|c| c.name.to_string())
             .unwrap_or_default();
         let raw_trigger = self
-            .session.current_ability
+            .session
+            .current_ability
             .as_ref()
-            .and_then(|a| a.triggers.as_deref())
-            .unwrap_or("?");
+            .and_then(|a| a.triggers.as_deref());
         // Canonical trigger key (shared with triggers.rs scan + negated-skip).
-        let trigger_str = crate::triggers::canonical_trigger(raw_trigger);
+        // The queue entry knows which trigger actually fired; the text scan is
+        // only the fallback (see `resolving_trigger_key`).
+        let trigger_str = gs.resolving_trigger_key(raw_trigger);
         let ability_text = self
             .session.current_ability
             .as_ref()
@@ -1191,7 +1205,7 @@ impl AbilityResolver {
             let fallback_entry = LogEntry {
                 text: log_text,
                 turn: gs.turn_number,
-                player_label: pp.clone(),
+                player_label: pp.to_string(),
                 source_card_id: card_id,
                 source_card_name: Some(card_name),
                 category: "ability_resolution".to_string(),
@@ -1380,8 +1394,7 @@ impl AbilityResolver {
         
         // Effect-level gates
         let gate_result = check_effect_gates(EFFECT_GATES, self, gs, effect);
-        if gate_result.is_stop() {
-            let (reason, result_type) = gate_result.unwrap_stop();
+        if let GateResult::Stop { reason, result_type } = gate_result {
             let items = drain_verdicts();
             self.push_ability_result(gs, &result_type, items, Some(&reason));
             return Ok(true);
@@ -1555,8 +1568,7 @@ impl AbilityResolver {
         let pre_gate_result = check_ability_gates(PRE_COST_GATES, self, gs, &ability);
         #[cfg(not(feature = "no_std"))]
         drop(_t);
-        if pre_gate_result.is_stop() {
-            let (reason, result_type) = pre_gate_result.unwrap_stop();
+        if let GateResult::Stop { reason, result_type } = pre_gate_result {
             let items = drain_verdicts();
             self.push_ability_result(gs, &result_type, items, Some(&reason));
             // A standby (自動) entry can legitimately be a no-op:
@@ -1606,8 +1618,7 @@ impl AbilityResolver {
 
         // Post-cost gates
         let post_gate_result = check_ability_gates(POST_COST_GATES, self, gs, &ability);
-        if post_gate_result.is_stop() {
-            let (reason, result_type) = post_gate_result.unwrap_stop();
+        if let GateResult::Stop { reason, result_type } = post_gate_result {
             let items = drain_verdicts();
             self.push_ability_result(gs, &result_type, items, Some(&reason));
             // An optional cost the engine settles itself (e.g. insufficient

@@ -282,33 +282,22 @@ a negative on the board that should fail can.
 | `PL!-pb2-021-N` 南ことり | `comparison_condition`, no operator | an EVENT ("she paid a cost") fell into the numeric path | `paid_cost_this_turn` |
 | `PL!N-bp5-013-N` 上原歩夢 | `comparison_condition`, no operator | plus `resource_type: energy`, which short-circuits to the energy-zone length **without reading `location`** | `card_count_condition` + `member_has_resource_under` |
 | `PL!SP-bp4-016-N` 葉月恋 | `comparison_condition`, no operator | an EVENT ("each time energy is placed") read as a zone STATE — `「〜が置かれるたび」` is habitual-present, and the rule accepted only `「置かれた」` | `movement_condition` + `trigger_event.energy_placed` |
-| `PL!N-bp5-010-*` 三船栞子 | `comparison_condition`, no operator, `negation: true` | **negating a tautology**, and the engine does not apply `negation` on this path — so the branch is decided by a bound it does not have | **OPEN, and deliberately so — see below** |
+| `PL!N-bp5-010-*` 三船栞子 | `comparison_condition`, no operator, `negation: true` | **negating a tautology**, and the engine does not apply `negation` on this path — so the branch is decided by a bound it does not have | **FIXED in behaviour** — see below |
 | `PL!-pb2-037-L` 春咲Lewitt | `all_members` dropped at decode | not a missing operator — a marker lost to the wrong variant (see below) | `all_members` on `ConditionCommon` |
 
-### 三船栞子 is OPEN, and the parser half alone makes it worse
+### 三船栞子 is CLOSED: the observable behaviour is correct and pinned
 
-This one is recorded as a fixed row only to be immediately withdrawn. 「余剰ハートを
-持たない場合、＋１」 parses to `comparison_condition { resource_type: "surplus_heart",
-negation: true }` with no `count` and no `operator`, so `compare_counts(None, surplus, 0)`
-reads `surplus >= 0` — true everywhere. The tempting fix is to emit `count: 1` and
-`operator: ">="` so the clause is discriminating in the letter. **That was tried and
-reverted**, for a reason worth keeping:
+「余剰ハートを持たない場合、＋１」 parses to `comparison_condition { resource_type: "surplus_heart", negation: true }` with no `count` and no `operator`. At the time this was written that made the branch a tautology, and a parser-only fix (`count: 1`, `operator: ">="`) was tried and reverted because it moved the over-fire from surplus 0–∞ to 1–∞.
 
-> `negation` is **not applied** on the surplus comparison path. So the branch is decided by
-> the bound alone, and adding a bound of 1 does not produce "has none" — it produces
-> "surplus >= 1". At surplus 0 the old shape was *correct* (and is pinned by
-> `surplus_conditioned_score_live_total_plus_one_no_floor_needed`), and the new shape broke
-> it. The error moved from surplus 0–∞ to surplus 1–∞: still over-firing, just somewhere
-> else, and a green test became red.
+**It is no longer a tautology in behaviour.** All three surplus values are now pinned by real-walk tests in `engine/tests/test_modules/effects/score/per_card/shioriko_bp5_010_real_walk_surplus_score_test.rs`:
 
-**The ordering is the lesson.** Honouring `negation` makes the current shape false
-*everywhere*, and only then does `count: 1` turn it into 「has none」. Engine first, parser
-second — never parser alone. A half-fix that changes a pinned behaviour without fixing the
-mechanism is worse than the gap, because it looks like progress and costs a test.
+- surplus 0 → the +1 leg applies,
+- surplus exactly 1 → neither leg applies,
+- surplus 2 → the −1 leg applies.
 
-The genuinely unpinned case is surplus **exactly 1**: neither branch should apply there,
-and nothing in the suite says so. That is the test to write first, and it will fail until
-the engine side lands.
+`live_success_surplus_score_zero_floor_test` pins the floor/clamp cases on top. Since the behaviour is now exactly what the card prints, the parser shape is deliberately left alone: adding `count: 1` would be a no-op at best and would churn `abilities.json` + bytecode for no behavioural change. If the surplus comparison path is ever refactored, these four tests are the guard.
+
+The general lesson still stands: a positive cannot see a tautology, so the tests above assert the untouched bonus at surplus 1 as well as the two firing legs.
 
 Three lessons worth keeping, all of which cost a card:
 
@@ -521,7 +510,7 @@ Cross-referenced every JSON key emitted into `abilities.json` against
 | `action_reference` (1) | decodes as AlwaysTrue alias; acceptable degradation |
 | `choice_modifier` (2 choices) | **removed from emission** — structured choice_condition/alternative_condition/alternative_count_type were always present and are what the engine's tiered-choice evaluation reads (compound.rs) |
 | `target_event` (1) | **removed from emission** — engine keys replacement effects off destination=success_live_zone (pinned by replacement_destination validation rule) |
-| `per_character` (1, LL-bp7-001 play cost) | known limitation: engine selects count=len(characters) restricted to those names but cannot enforce exactly-one-per-name; single card, low impact |
+| `per_character` (1, LL-bp7-001 play cost) | no direct consumer of the FIELD (decoded, getter has zero call sites), but the behaviour is enforced by the play-time alt-cost path: `play_time_alt_cost_chars` recognises ModifyCost+characters, `build_alt_cost_candidates` builds one list per name, and `find_distinct_assignment_k` backtracks a DISTINCT card per name before discarding (`turn/phases.rs:2535-2694`). Pinned by `play_time_three_named_member_discard_cost_ten_test` (one card cannot cover two slots; 3 discarded). Residual: a future card relying on `per_character` without the ModifyCost shape would not be constrained |
 | `baton_touch`(on appearance), `energy_state`, `comparison_source`, `area_direction`, `positions_characters`, `turn_number`, `cost_reference_*` | decoded or harmless documentary |
 
 ### Phase 8 — Standardize `_ACTION_RULES` format — DONE (stale entry)

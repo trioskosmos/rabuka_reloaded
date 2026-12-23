@@ -47,21 +47,6 @@ def main():
         page.goto("https://decklog.bushiroad.com/search?c=11",
                   wait_until="domcontentloaded", timeout=60000)
         # Functional fallback for the "is_logined" DOM check: /detail/{enc}
-        # returns [] anonymously and the deck code once logged in, which is
-        # exactly the capability harvest_all.py phase 1 needs. Borrow any
-        # known enc from the existing search metadata.
-        known_enc = None
-        meta_path = Path(__file__).resolve().parent / "search_meta.jsonl"
-        if meta_path.exists():
-            for ln in meta_path.read_text(encoding="utf-8").splitlines()[:50]:
-                try:
-                    row = json.loads(ln)
-                except json.JSONDecodeError:
-                    continue
-                if row.get("enc"):
-                    known_enc = row["enc"]
-                    break
-
         def detail_raw():
             # Fresh-enc probe: take enc[0] from this session's own search,
             # then /detail/ it (POST, credentials include, no body - the
@@ -94,9 +79,12 @@ def main():
             except Exception:
                 return None
 
-        def detail_resolves(raw=None):
-            if raw is None:
-                raw = detail_raw()
+        def detail_resolves(raw):
+            """Whether an ALREADY-FETCHED detail response resolves a deck.
+
+            Never fetches: the old `if raw is None: raw = detail_raw()` made
+            the every-third-tick throttle at the call site do nothing.
+            """
             try:
                 data = json.loads(raw) if raw else None
             except Exception:

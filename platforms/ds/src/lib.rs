@@ -4,7 +4,7 @@
 //! when editing):
 //!
 //! - `ffi`     — declarations for the BlocksDS C shim (`nds_shim.c`).
-//! - `display` — top-screen text console (styled menus).
+//! - `display` — top-screen 16px bitmap text (styled menus, icons).
 //! - `board`   — bottom-screen graphical board on the touchscreen (tile
 //!   boxes/labels drawn from the shared
 //!   `rabuka_nitro_shared::board_snapshot`), mirroring the 3DS layout.
@@ -32,6 +32,8 @@ pub mod i18n;
 pub mod input;
 pub mod link;
 pub mod jp_font_gen;
+pub mod font16_gen;
+pub mod icons16_gen;
 pub mod texticons_gen;
 pub mod names_en_gen;
 pub mod ui;

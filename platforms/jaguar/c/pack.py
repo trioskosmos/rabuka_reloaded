@@ -28,7 +28,11 @@ the same run.
 """
 import struct, re, os, sys
 
-E = "/mnt/c/Users/trios/OneDrive/Documents/rabuka_reloaded/engine_c_wip"
+# engine_c_wip root: $ENGINE_C_ROOT, else derived from this script's
+# location (<repo>/platforms/jaguar/c -> <repo>/engine_c_wip). The old
+# hard-coded WSL /mnt/c path only worked inside a WSL mount.
+E = os.environ.get("ENGINE_C_ROOT") or os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "engine_c_wip"))
 
 
 def write_atomic(path, data):
@@ -52,8 +56,8 @@ def extract_array(text, name):
 
 # ---- gen_data.c: the compiled-in offset tables (the single source
 # of truth every other artifact is verified against) ----
-gd = open(E + "/src/core/generated/gen_data.c").read()
-gh = open(E + "/src/core/generated/gen_data.h").read()
+gd = open(E + "/src/core/generated/gen_data.c", encoding="utf-8").read()
+gh = open(E + "/src/core/generated/gen_data.h", encoding="utf-8").read()
 
 
 def macro(name):

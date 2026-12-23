@@ -32,10 +32,30 @@ pub fn validate_deck_construction(
     card_db: &CardDatabase,
     card_numbers: &[String],
 ) -> Result<(), String> {
+    validate_deck_construction_inner(card_db, card_numbers, true)
+}
+
+/// Same checks as [`validate_deck_construction`], but an ABSENT energy deck is
+/// accepted: callers that auto-fill energy from the database (`set_deck` with
+/// no `energy_deck` field, the legacy deck import) would otherwise be rejected
+/// for a deck that is legal once the default energy is added. A partial energy
+/// deck (1-11 cards) is still an error.
+pub fn validate_deck_construction_allow_missing_energy(
+    card_db: &CardDatabase,
+    card_numbers: &[String],
+) -> Result<(), String> {
+    validate_deck_construction_inner(card_db, card_numbers, false)
+}
+
+fn validate_deck_construction_inner(
+    card_db: &CardDatabase,
+    card_numbers: &[String],
+    require_energy: bool,
+) -> Result<(), String> {
     let mut member_count = 0;
     let mut live_count = 0;
     let mut energy_count = 0;
-    let mut copies_by_card_no: HashMap<&str, usize> = HashMap::default();
+    let mut copies_by_card_no: HashMap<String, usize> = HashMap::default();
 
     for requested_card_no in card_numbers {
         let template_id = card_db
@@ -44,8 +64,9 @@ pub fn validate_deck_construction(
         let card = card_db
             .get_card(template_id)
             .ok_or_else(|| format!("Card not found: {}", requested_card_no))?;
-        let canonical_card_no = card.card_no.as_ref();
-        let copies = copies_by_card_no.entry(canonical_card_no).or_insert(0);
+        // Base number, not printing: `-SD` + `-SRL` are the same card.
+        let canonical_card_no = card.base_card_no();
+        let copies = copies_by_card_no.entry(canonical_card_no.clone()).or_insert(0);
         *copies += 1;
         if *copies > 4 {
             return Err(format!(
@@ -73,7 +94,7 @@ pub fn validate_deck_construction(
             live_count
         ));
     }
-    if energy_count != 12 {
+    if energy_count != 12 && !(energy_count == 0 && !require_energy) {
         return Err(format!(
             "Energy deck must contain exactly 12 cards (found {})",
             energy_count
@@ -126,15 +147,22 @@ impl DeckBuilder {
             }
         }
 
-        // Log missing cards for debugging
+        // Missing numbers are a HARD ERROR, not a debug log. Skipping them
+        // silently builds a SHORTER deck with no error anywhere: a 60-card
+        // decklist became 52 cards with ZERO live cards, and the resulting
+        // game never ended (255 turns, no live ever in hand, hand hoarding to
+        // 47). A deck that is silently not the deck you asked for invalidates
+        // every number measured from it, so every entry point refuses it.
         if !missing_cards.is_empty() {
-            log::debug!(
-                "Warning: {} cards not found in database:",
-                missing_cards.len()
-            );
-            for card_no in &missing_cards {
-                log::debug!("  - {}", card_no);
-            }
+            let mut unique = missing_cards.clone();
+            unique.sort_unstable();
+            unique.dedup();
+            return Err(format!(
+                "{} card number(s) not in the database ({} distinct): {:?}",
+                missing_cards.len(),
+                unique.len(),
+                &unique[..unique.len().min(6)]
+            ));
         }
 
         let total_main = member_count + live_count;
@@ -206,6 +234,13 @@ impl DeckBuilder {
                     deck.energy_deck.push_back(card_id);
                 }
             } else {
+                // Log HERE, not only at the call sites: most of them discard the
+                // Result (.ok() / let _ =), so a missing energy template used to
+                // start a game with zero energy and no line anywhere.
+                log::error!(
+                    "[DECK] no energy card template in the database - {} energy card(s) missing from this deck",
+                    needed
+                );
                 return Err("No energy cards found in database".to_string());
             }
         }

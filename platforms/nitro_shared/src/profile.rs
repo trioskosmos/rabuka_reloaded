@@ -5,9 +5,12 @@
 //! how many rows are visible, whether card art exists at all — is declared
 //! here once, derived from the physical screens:
 //!
-//! - DS: 256×192 per screen, 8×8 console font → 32×24 text. A menu page is
-//!   title + rows + optional ".. N more" line, so `option_rows = 20` leaves
-//!   headroom inside the 24-row console.
+//! - DS: 256×192 per screen. Top screen text is a 16px bitmap font
+//!   (12 lines; see platforms/ds/src/display.rs), bottom board text
+//!   stays 8×8 tiles. Columns are halfwidth units (CJK glyph = 2 ⇒
+//!   8px/unit ⇒ 32 fits the width at either font size). A menu page
+//!   is title + rows + optional ".. N more" line, so
+//!   `option_rows = 10` leaves the page inside the 12-line screen.
 //! - 3DS: 400×240 top (800×240 stereo pair), 320×240 bottom touch. The
 //!   shared text flow (`nitro_ui`) draws on the bottom screen at
 //!   `SCALE_BODY` (0.52 → ~15.6 px/line, ~7.8 px per halfwidth column):
@@ -53,7 +56,7 @@ pub const DS_PROFILE: NitroProfile = NitroProfile {
     bottom_w: 256,
     bottom_h: 192,
     option_cols: 32,
-    option_rows: 20,
+    option_rows: 10,
     card_image_px: 40,
     ram_mb: 4,
     has_touch: true,
@@ -82,11 +85,11 @@ mod tests {
 
     #[test]
     fn ds_text_grid_matches_console() {
-        // 256x192 with an 8x8 console font: option_cols must not exceed the
-        // physical column count, and a full menu page (title + rows +
-        // more-line) must fit the 24-row console.
+        // 256px wide at 8px per halfwidth unit: 32 columns. The top
+        // bitmap font is 16px tall ⇒ 12 lines; a full menu page
+        // (title + rows + more-line) must fit those 12 lines.
         assert_eq!(DS_PROFILE.option_cols, 32);
-        assert!(DS_PROFILE.option_rows + 2 <= 24);
+        assert!(DS_PROFILE.option_rows + 2 <= 12);
         assert_eq!(DS_PROFILE.card_image_px, 40);
     }
 

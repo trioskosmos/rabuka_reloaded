@@ -26,15 +26,18 @@ from pathlib import Path
 PROJECT = Path(__file__).parent
 CARDS_PATH = PROJECT / "cards.json"
 
-# QR code capacity (version, bytes) for error correction level M
-# Source: ISO/IEC 18004 QR code specification
+# QR code capacity, error correction level M, BYTE-mode payload in bytes
+# (ISO/IEC 18004). These are DATA codewords minus the byte-mode header
+# (4-bit mode + 8-bit length, so 2 bytes), NOT the total codeword count: v1 is
+# 26 total but only 16 data codewords -> 14 payload bytes, v4 is 100 total but
+# 64 data -> 62. Using the totals picked a version that cannot hold the data.
 QR_CAPACITY = {
-    1: 26, 2: 44, 3: 70, 4: 100, 5: 134, 6: 172, 7: 196,
-    8: 242, 9: 292, 10: 346, 11: 404, 12: 466, 13: 532, 14: 581,
-    15: 655, 16: 733, 17: 815, 18: 901, 19: 991, 20: 1085, 21: 1156,
-    22: 1258, 23: 1364, 24: 1474, 25: 1588, 26: 1706, 27: 1828, 28: 1921,
-    29: 2051, 30: 2185, 31: 2323, 32: 2465, 33: 2611, 34: 2761, 35: 2876,
-    36: 3034, 37: 3196, 38: 3362, 39: 3532, 40: 3706,
+    1: 14, 2: 26, 3: 42, 4: 62, 5: 84, 6: 106, 7: 122,
+    8: 152, 9: 180, 10: 213, 11: 251, 12: 287, 13: 331, 14: 362,
+    15: 412, 16: 450, 17: 504, 18: 560, 19: 624, 20: 666, 21: 711,
+    22: 779, 23: 857, 24: 911, 25: 997, 26: 1059, 27: 1125, 28: 1190,
+    29: 1264, 30: 1370, 31: 1452, 32: 1538, 33: 1628, 34: 1722, 35: 1809,
+    36: 1911, 37: 1989, 38: 2099, 39: 2213, 40: 2331,
 }
 
 QR_VERSION_SIZE = {v: 21 + 4 * v for v in QR_CAPACITY}

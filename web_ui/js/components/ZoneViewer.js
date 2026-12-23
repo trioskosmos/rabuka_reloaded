@@ -157,15 +157,21 @@ export const ZoneViewer = {
             ZoneViewer.cache.container.appendChild(section);
         };
 
-        const initialDeck = player.initial_deck || [];
-        const deck = player.deck_cards || player.deck || player.full_deck || [];
-        const energyDeck = player.energy_deck_cards || player.energy_deck || [];
+        // The display sends only deck COUNTS (`main_deck_count` /
+        // `energy_deck_count`): deck contents are hidden information - even
+        // from their owner, who may not look at their own deck order. The old
+        // code read six field names that exist nowhere in the payload, so
+        // every section was skipped and the viewer always said "no cards".
+        const countLines = [];
+        if (player.main_deck_count) countLines.push(`${i18n.t('member_deck_rem')}: ${player.main_deck_count}`);
+        if (player.energy_deck_count) countLines.push(`${i18n.t('energy_deck_rem')}: ${player.energy_deck_count}`);
 
-        if (initialDeck.length > 0) addSection(i18n.t('initial_deck'), initialDeck);
-        if (deck.length > 0) addSection(i18n.t('member_deck_rem'), deck);
-        if (energyDeck.length > 0) addSection(i18n.t('energy_deck_rem'), energyDeck);
-
-        if (initialDeck.length === 0 && deck.length === 0 && energyDeck.length === 0) {
+        if (countLines.length > 0) {
+            const section = document.createElement('div');
+            section.className = 'zone-viewer-section';
+            section.innerHTML = countLines.map(l => `<div>${l}</div>`).join('');
+            ZoneViewer.cache.container.appendChild(section);
+        } else {
             ZoneViewer.cache.container.innerHTML = `<div style="opacity:0.5; padding:40px; text-align:center;">${i18n.t('no_cards_zone')}</div>`;
         }
 

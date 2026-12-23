@@ -100,6 +100,13 @@ def main() -> None:
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
 
+    if not args.decks.is_file():
+        raise SystemExit(
+            f"deck corpus not found: {args.decks}\n"
+            "It is scraped Decklog data and git-ignored, so a fresh clone has none.\n"
+            "Run tools/decklog/scrape_decklog.py first, or pass --decks PATH."
+        )
+
     targets = set(worklist_cards(args.worklist))
     decks = load_decks(args.decks)
     chosen, covered = choose_decks(decks, targets, args.max_decks)

@@ -43,6 +43,14 @@ use crate::board::BoardRenderer;
 use crate::display::Display;
 use crate::input::{Button, Input};
 
+/// Card-detail text column width in halfwidth units: the 64px art
+/// preview sits at the top screen's right edge, leaving 192px
+/// (24 units) for text; 23 keeps a 1-unit gutter (3DS detail
+/// layout: portrait + narrow text column).
+const DETAIL_COLS: usize = 23;
+/// Visible lines on the 12-line top bitmap screen.
+const TOP_LINES: usize = 12;
+
 pub struct DsUi<'a> {
     display: &'a mut Display,
     input: &'a mut Input,
@@ -71,6 +79,17 @@ pub struct DsUi<'a> {
     /// per menu title via Down-press injection in `poll_input`
     /// (the shared flow always starts menus at index 0).
     auto_lang: bool,
+    /// One-shot rematch auto-confirm: armed when the language menu
+    /// appears (title transition) and spent on the first poll of that
+    /// appearance. Any D-pad press or tap on the entry frame cancels
+    /// it — the old code queued A every frame, so pressing Down on
+    /// the entry frame moved the cursor and the queued A then
+    /// confirmed the WRONG (one-down) language.
+    auto_lang_pending: RefCell<bool>,
+    /// Rows used by the last top-screen action-list flush (0 when the
+    /// last flush went to the bottom menu): render_board places the
+    /// selected-card top preview below the list when it fits.
+    top_list_rows: usize,
     last_title: String,
     menu_memory: Vec<(String, usize)>,
     menu_applied_title: String,
@@ -159,6 +178,8 @@ impl<'a> DsUi<'a> {
             row_descs: Vec::new(),
             tap_baton: RefCell::new(None),
             auto_lang: false,
+            auto_lang_pending: RefCell::new(false),
+            top_list_rows: 0,
             last_title: String::new(),
             menu_memory: Vec::new(),
             menu_applied_title: String::new(),
@@ -233,6 +254,12 @@ impl<'a> DsUi<'a> {
             return;
         }
         if self.setup_phase || self.bottom_menu {
+            // A tap on the rematch language menu is a deliberate
+            // choice: cancel the one-shot auto-confirm for this
+            // appearance (it would otherwise confirm row 0 first).
+            if self.setup_title == "言語 / Language" {
+                *self.auto_lang_pending.borrow_mut() = false;
+            }
             if self.cursor_row < 0 {
                 q.push_back(Button::A);
                 return;
@@ -251,9 +278,9 @@ impl<'a> DsUi<'a> {
             q.push_back(Button::A);
             return;
         }
-        // Hand-label tap (row 14, cols 1..=12) pages the hand window,
+        // Hand-label tap (row 16, cols 1..=12) pages the hand window,
         // same as the Select key.
-        if ty / 8 == 14 && (1..=12).contains(&(tx / 8)) {
+        if ty / 8 == 16 && (1..=12).contains(&(tx / 8)) {
             self.cycle_hand_page();
             return;
         }
@@ -411,15 +438,25 @@ impl<'a> DsUi<'a> {
         let has_cursor = lines.iter().any(|l| l.trim_start().starts_with('>'));
         if turn_header || !has_cursor {
             self.bottom_menu = false;
+            self.top_list_rows = lines.len();
             if turn_header {
                 // Capture visible action-row descriptions for the
                 // baton sheet (rows are lines[3..], cursor line gives
-                // the scroll offset against `action_index`).
+                // the scroll offset against `action_index`). Entries
+                // accumulate across frames (scrolling visits new
+                // windows; set_selected_action fills the cursor row);
+                // a resize preserves what was already captured.
                 if let Some(ci) = lines.iter().position(|l| l.trim_start().starts_with('>')) {
                     if ci >= 3 {
                         let scroll = self.action_index.saturating_sub(ci - 3);
                         if self.row_descs.len() != self.action_rows.len() {
-                            self.row_descs = alloc::vec![None; self.action_rows.len()];
+                            let mut grown = alloc::vec![None; self.action_rows.len()];
+                            for (i, d) in self.row_descs.iter().enumerate() {
+                                if i < grown.len() {
+                                    grown[i] = d.clone();
+                                }
+                            }
+                            self.row_descs = grown;
                         }
                         for (j, l) in lines.iter().enumerate().skip(3) {
                             if l.starts_with("..") {
@@ -440,6 +477,7 @@ impl<'a> DsUi<'a> {
             }
         } else {
             self.bottom_menu = true;
+            self.top_list_rows = 0;
             self.cursor_row = -1;
             for (i, l) in lines.iter().enumerate() {
                 if l.trim_start().starts_with('>') {
@@ -535,7 +573,7 @@ impl<'a> DsUi<'a> {
             {
                 let x = 1 + (i % 5) as i32 * 6;
                 let y = 3 + (i / 5) as i32 * 7;
-                let _ = self.board.draw_grid_card(i, cn, x, y, 5, 6, false);
+                let _ = self.board.draw_grid_card(i, cn, x, y, 5, 6, 0);
             }
             self.swap_buffers();
             self.poll_input();
@@ -661,6 +699,9 @@ impl<'a> DsUi<'a> {
                 }
                 if is_dimmed(i) {
                     flag |= 2;
+                }
+                if selected.contains(&i) {
+                    flag |= 4;
                 }
                 self.draw_card_image(&card_nos[i], 2 + (k as i32) * 5, 13, 5, 6, flag);
             }
@@ -853,24 +894,23 @@ impl<'a> DsUi<'a> {
         self.setup_phase = false;
         let was_modal = self.modal;
         self.modal = true;
+        // Detail column layout (3DS parity): title + stats + body
+        // wrapped to the narrow column beside the art preview; the
+        // bottom board stays frozen behind (clear_top_screen).
         let mut lines: Vec<String> = Vec::new();
         if !title.trim().is_empty() {
-            lines.push(title);
+            lines.extend(crate::display::wrap_units(title.trim(), DETAIL_COLS));
         }
         if !stats.trim().is_empty() {
-            lines.push(stats);
+            lines.extend(crate::display::wrap_units(stats.trim(), DETAIL_COLS));
         }
-        if !lines.is_empty() && !body.trim().is_empty() {
-            lines.push(String::new());
-        }
-        lines.extend(platform_ui::wrap_text(&body, self.option_cols()));
+        lines.extend(crate::display::wrap_units(&body, DETAIL_COLS));
         let mut off = 0usize;
-        const H: usize = 8;
+        // Hint row + 11 detail lines fill the 12-line top screen.
+        const H: usize = TOP_LINES - 1;
         loop {
-            self.clear_screen();
-            if !self.board.draw_detail_art(card_no) {
-                self.board.draw_card_box(11, 1, 10, 8, card_no, true);
-            }
+            self.clear_top_screen();
+            self.board.show_top_preview_px(card_no, 192, 16);
             self.println(rabuka_engine::game::language::scroll_hint(self.lang));
             let end = (off + H).min(lines.len());
             for l in &lines[off..end] {
@@ -908,15 +948,18 @@ impl<'a> DsUi<'a> {
         self.modal = true;
         let mut lines: Vec<String> = Vec::new();
         for entry in &gs.rule_log {
-            lines.extend(platform_ui::wrap_text(entry, self.option_cols()));
+            lines.extend(crate::display::wrap_units(entry, crate::display::COLS));
         }
         if lines.is_empty() {
             lines.push(String::from(self.tr("(empty)", "(空)")));
         }
-        const H: usize = 10;
+        // Title line + H log lines fill the 12-line top screen; the
+        // board stays frozen below (clear_top_screen).
+        const H: usize = TOP_LINES - 1;
         let mut off = lines.len().saturating_sub(H);
         loop {
-            self.clear_screen();
+            self.clear_top_screen();
+            self.board.hide_top_preview();
             self.println(
                 self.tr(
                     "GAME LOG  UP/DN line  L/R page  A/B close",
@@ -1059,9 +1102,10 @@ impl<'a> DsUi<'a> {
             );
         }
         let mut off = 0usize;
-        const H: usize = 10;
+        const H: usize = TOP_LINES;
         loop {
-            self.clear_screen();
+            self.clear_top_screen();
+            self.board.hide_top_preview();
             let end = (off + H).min(lines.len());
             for l in &lines[off..end] {
                 self.println(l);
@@ -1110,9 +1154,10 @@ impl<'a> DsUi<'a> {
             .map(|(en, jp)| self.tr(en, jp).to_string())
             .collect();
         let mut off = 0usize;
-        const H: usize = 10;
+        const H: usize = TOP_LINES;
         loop {
-            self.clear_screen();
+            self.clear_top_screen();
+            self.board.hide_top_preview();
             let end = (off + H).min(lines.len());
             for l in &lines[off..end] {
                 self.println(l);
@@ -1169,6 +1214,11 @@ impl<'a> DsUi<'a> {
                     "{} cards  UP/DN page  A/B back",
                     cards.len()
                 ));
+            }
+            // The grid is drawn in BOTH languages: it used to live inside the
+            // English `else`, so Japanese mode (the default) printed a title
+            // and a count over a just-cleared board.
+            if !cards.is_empty() {
                 for (i, &cid) in cards
                     .iter()
                     .skip(page * PER_PAGE)
@@ -1180,7 +1230,7 @@ impl<'a> DsUi<'a> {
                     if hidden {
                         self.board.draw_card_box(x, y, 5, 6, "????", false);
                     } else if let Some(c) = gs.card_database.get_card(cid) {
-                        let _ = self.board.draw_grid_card(i, &c.card_no, x, y, 5, 6, false);
+                        let _ = self.board.draw_grid_card(i, &c.card_no, x, y, 5, 6, 0);
                     }
                 }
             }
@@ -1220,12 +1270,24 @@ impl<'a> DsUi<'a> {
         use platform_ui::PlatformUi as _;
         self.modal = true;
         loop {
-            self.clear_screen();
+            self.clear_top_screen();
+            self.board.hide_top_preview();
             // ~60fps vblank-paced frames; the TM0 tick register is
             // 16-bit and wraps constantly, so frames are the clock.
             let secs = self.frames / 60;
+            // Heap from picolibc sbrk (shim): used since __end__, free
+            // to __eheap_end. -1 = readout unavailable (line omitted).
+            let heap_used = unsafe { crate::ffi::nds_heap_used() };
+            let heap_free = unsafe { crate::ffi::nds_heap_free() };
             if self.is_jp() {
                 self.println(&alloc::format!("性能 フレーム{} 秒~{}", self.frames, secs));
+                if heap_used >= 0 {
+                    self.println(&alloc::format!(
+                        "ヒープ 使用約{}K 空き約{}K",
+                        heap_used / 1024,
+                        heap_free.max(0) / 1024
+                    ));
+                }
                 if self.link_tx + self.link_rx > 0 {
                     self.println(&alloc::format!("通信 tx:{} rx:{}", self.link_tx, self.link_rx));
                 }
@@ -1235,6 +1297,13 @@ impl<'a> DsUi<'a> {
                     "PERF frames {}  seconds ~{}",
                     self.frames, secs
                 ));
+                if heap_used >= 0 {
+                    self.println(&alloc::format!(
+                        "HEAP used ~{}K free ~{}K",
+                        heap_used / 1024,
+                        heap_free.max(0) / 1024
+                    ));
+                }
                 if self.link_tx + self.link_rx > 0 {
                     self.println(&alloc::format!("LINK tx:{} rx:{}", self.link_tx, self.link_rx));
                 }
@@ -1252,6 +1321,24 @@ impl<'a> DsUi<'a> {
             }
             self.wait_vblank();
         }
+    }
+
+    /// Top-screen-only clear for modal text viewers (card detail,
+    /// game log, self-test, controls, perf, list detail): the
+    /// bottom board picture STAYS visible, frozen (3DS detail
+    /// parity — its board is never cleared by detail screens; the
+    /// next render_board redraws it live). Sprite VRAM/tilemap are
+    /// left untouched; only the top text + routing state resets.
+    fn clear_top_screen(&mut self) {
+        self.pending_lines.clear();
+        self.bottom_menu = false;
+        self.display.clear();
+        self.grid_cells.clear();
+        self.setup_row = 0;
+        self.setup_title.clear();
+        self.setup_panel_shown = false;
+        self.grid_slot = 0;
+        self.cursor_row = -1;
     }
 }
 
@@ -1304,6 +1391,15 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
                 if self.setup_row == 0 {
                     if self.last_title == "言語 / Language" && line != self.last_title.as_str() {
                         self.auto_lang = true;
+                    }
+                    // Arm the one-shot auto-confirm only on the
+                    // transition INTO the language menu (first frame
+                    // of this appearance), never per-frame.
+                    if line == "言語 / Language"
+                        && self.last_title != "言語 / Language"
+                        && self.auto_lang
+                    {
+                        *self.auto_lang_pending.borrow_mut() = true;
                     }
                     self.last_title = alloc::string::String::from(line);
                     self.setup_title = alloc::string::String::from(line);
@@ -1365,8 +1461,10 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
                     );
                     // Top detail panel art (3DS `render_top_menu` card
                     // slot): first card of the selected deck, upscaled
-                    // on the main-engine preview sprite, bottom-right
-                    // of the top screen clear of the text rows above.
+                    // on the main-engine preview sprite. Bottom-right
+                    // (rows 16-23) — the panel text lives in rows 0-4,
+                    // and the old (23,5) slot overlapped long deck
+                    // names on the right at small rows.
                     if matches!(
                         self.setup_title.as_str(),
                         "Your Deck" | "あなたのデッキ" | "P2 Deck" | "相手のデッキ"
@@ -1376,7 +1474,7 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
                             .find(|d| d.name == sel.trim())
                         {
                             if let Some(first) = deck.cards.first() {
-                                let _ = self.board.show_top_preview(first, 23, 5);
+                                let _ = self.board.show_top_preview(first, 24, 16);
                             }
                         }
                     }
@@ -1404,19 +1502,43 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
     fn swap_buffers(&mut self) {
         self.flush_pending();
         self.frames += 1;
-        // Push the frame's sprite OAM before waiting on vblank.
-        unsafe { crate::ffi::nds_oam_update() }
+        // Wait for vblank FIRST (display.swap_buffers waits, then
+        // flips the top bitmap buffer), then flip the bottom
+        // tilemap + flush sprite-tile uploads + push sprite OAM,
+        // all inside vblank. Any of these mid-scanout tears a
+        // visible frame (the flicker users reported).
         self.display.swap_buffers();
+        self.board.present();
+        self.board.flush_uploads();
+        unsafe { crate::ffi::nds_oam_update() }
     }
     fn poll_input(&mut self) {
         self.flush_pending();
         self.input.poll();
+        // Taps enqueue BEFORE the rematch auto-confirm below: a tap on
+        // the language menu's entry frame must cancel the auto-confirm
+        // (enqueue_tap clears it), not race it.
+        if let Some((tx, ty)) = self.input.take_tap() {
+            self.enqueue_tap(tx, ty);
+        }
         // Rematch flow: auto-confirm the language picker after the
         // first-ever pick, and restore mode/deck cursors once per
         // menu appearance (see `auto_lang` field doc).
         if self.setup_phase && !self.modal {
             if self.auto_lang && self.setup_title == "言語 / Language" {
-                self.pending.borrow_mut().push_back(Button::A);
+                // One-shot: spend the pending flag on this first poll
+                // of the appearance. A D-pad press this same frame
+                // means the user is choosing deliberately — cancel
+                // instead of confirming wherever the cursor lands.
+                if self.auto_lang_pending.replace(false) {
+                    let user_choosing = self.input.just_pressed(Button::Up)
+                        || self.input.just_pressed(Button::Down)
+                        || self.input.just_pressed(Button::Left)
+                        || self.input.just_pressed(Button::Right);
+                    if !user_choosing {
+                        self.pending.borrow_mut().push_back(Button::A);
+                    }
+                }
             } else if matches!(
                 self.setup_title.as_str(),
                 "モード" | "Mode" | "あなたのデッキ" | "Your Deck" | "相手のデッキ" | "P2 Deck"
@@ -1470,9 +1592,6 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
                     *self.tap_baton.borrow_mut() = Some(want);
                 }
             }
-        }
-        if let Some((tx, ty)) = self.input.take_tap() {
-            self.enqueue_tap(tx, ty);
         }
         let detail_req = self.tap_detail.borrow_mut().take();
         if let Some(cn) = detail_req {
@@ -1763,10 +1882,27 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
     fn option_rows(&self) -> usize {
         DS_PROFILE.option_rows
     }
+    /// Real icon advances for wrapping (the 3DS maths, in
+    /// halfwidth units): a baked icon advances cells*2 columns
+    /// (16px cells) — hearts/blade/energy = 2 (the label estimate
+    /// charged 7–8, wrapping heart-heavy lines at a third of the
+    /// screen width), word icons 6–12 by their PNG aspect
+    /// (`live_start` 6 cells ⇒ 12 columns; its label estimate was
+    /// 10, and `leftside`'s was 2 vs a true 10 — those lines
+    /// overflowed and safety-wrapped mid-row). Unknown tokens
+    /// fall back to the engine label estimate.
+    fn icon_token_cols(&self, inner: &str) -> usize {
+        let name = inner.split('|').next().unwrap_or(inner);
+        match crate::icons16_gen::icon16_tiles(name) {
+            Some((_, cells)) => cells as usize * 2,
+            None => platform_ui::token_label_cols(inner),
+        }
+    }
     fn action_visible_rows(&self) -> usize {
-        // Top console is 24 rows: 3 header lines + 16 action rows +
-        // more-line fits with slack (the old engine cap showed 9).
-        16
+        // Top bitmap screen is 12 lines of 16px: 3 header lines +
+        // 8 action rows + more-line fits (the old 8px console showed
+        // 16 rows; bigger glyphs trade rows for readability).
+        8
     }
     fn set_actionable_cards(&mut self, card_nos: &[String]) {
         self.actionable.clear();
@@ -1779,6 +1915,26 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
     fn set_action_baton(&mut self, baton: &[bool]) {
         self.action_baton.clear();
         self.action_baton.extend(baton.iter().copied());
+    }
+    fn set_action_descriptions(&mut self, descs: &[String]) {
+        // Authoritative per-row descriptions from the engine: every
+        // row gets one, including rows that never scrolled into the
+        // printed window (baton sheet labels). Visible-window
+        // capture in flush_pending/set_selected_action remains as a
+        // fallback for rows the engine leaves empty.
+        let want: Vec<Option<String>> = descs
+            .iter()
+            .map(|d| {
+                if d.trim().is_empty() {
+                    None
+                } else {
+                    Some(self.translate_names(d))
+                }
+            })
+            .collect();
+        if want != self.row_descs {
+            self.row_descs = want;
+        }
     }
     fn select_cards_board(
         &mut self,
@@ -1834,7 +1990,10 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
                 self.display
                     .println(if self.is_jp() { "B:中止" } else { "B:Skip" });
             }
-            // Selected cards (and the cursor card) get corner ticks.
+            // Selected cards (and the cursor card) get corner ticks:
+            // hl drives the snapshot actionable set, while the board's
+            // multi fields distinguish selected (4 corners) from the
+            // cursor card (top ticks) on the hand itself.
             let mut hl: Vec<String> = selected
                 .iter()
                 .filter_map(|&i| card_nos.get(i).cloned())
@@ -1844,6 +2003,12 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
                     hl.push(cn.clone());
                 }
             }
+            let sel_nos: Vec<String> = selected
+                .iter()
+                .filter_map(|&i| card_nos.get(i).cloned())
+                .collect();
+            self.board
+                .set_multi(&sel_nos, card_nos.get(cursor).cloned());
             let act_line = items.get(cursor).cloned().unwrap_or_default();
             self.board.draw(
                 gs,
@@ -1874,6 +2039,7 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
                 Self::toggle_multi(&mut selected, cursor, &dimmed, target);
                 done = selected.len() >= target;
             } else if self.input.just_pressed(Button::B) && allow_skip {
+                self.board.set_multi(&[], None);
                 self.modal = was_modal;
                 self.setup_phase = was_setup;
                 return Some(None);
@@ -1883,6 +2049,7 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
             }
             self.wait_vblank();
         };
+        self.board.set_multi(&[], None);
         self.modal = was_modal;
         self.setup_phase = was_setup;
         Some(result)
@@ -1923,6 +2090,22 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
         self.action_line.push_str(&self.translate_names(desc));
         self.action_index = index;
         self.action_total = total;
+        // Baton-sheet descriptions: record the cursor row's full
+        // text every frame it is selected, so rows the user has
+        // visited carry real descriptions even when they were never
+        // inside a flushed visible window.
+        if self.row_descs.len() != self.action_rows.len() {
+            let mut grown = alloc::vec![None; self.action_rows.len()];
+            for (i, d) in self.row_descs.iter().enumerate() {
+                if i < grown.len() {
+                    grown[i] = d.clone();
+                }
+            }
+            self.row_descs = grown;
+        }
+        if index < self.row_descs.len() && !desc.trim().is_empty() {
+            self.row_descs[index] = Some(self.action_line.clone());
+        }
     }
     fn render_board(&mut self, gs: &GameState) -> bool {
         // Match started: gameplay text (action list) belongs on the top
@@ -1951,6 +2134,19 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
             self.lang,
             *self.hand_page.borrow(),
         );
+        // Selected-card art preview on the top screen (the gameplay
+        // top screen is otherwise a bare text console): the selected
+        // row's card below the action list at bottom-right when the
+        // list leaves room (<=8 flushed 16px lines: preview at
+        // y=lines*16 fills the rest of the 192px screen exactly);
+        // hidden when the list fills the screen or the row has no
+        // card. board.clear() already hid it this frame; re-show.
+        if self.top_list_rows <= 8 {
+            if let Some(cn) = self.action_rows.get(self.action_index).and_then(|r| r.clone()) {
+                let py = (self.top_list_rows * 16) as i32;
+                let _ = self.board.show_top_preview_px(&cn, 192, py);
+            }
+        }
         // Populate the tap-to-inspect detail cache for board cards
         // not seen yet (taps arrive without a GameState).
         for cn in self.board.tap_card_nos() {
@@ -1982,7 +2178,16 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
         // Real art in hand sprite slots (board hidden during grids);
         // text box fallback when slots run out or art is unavailable.
         // Record the cell for tap routing (palette bit 0 = cursor).
+        // Bit 2 = selected (multi-select): 4-corner marker, distinct
+        // from the cursor's top ticks.
         let gold = palette_index & 1 != 0;
+        let marker: u8 = if palette_index & 4 != 0 {
+            2
+        } else if gold {
+            1
+        } else {
+            0
+        };
         self.grid_cells.push((x, y, cols, rows, gold));
         if palette_index & 2 != 0 {
             // Dimmed = unpickable: text box instead of art so disabled
@@ -1993,10 +2198,10 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
         }
         let slot = self.grid_slot;
         self.grid_slot += 1;
-        if slot < 10 && self.board.draw_grid_card(slot, card_no, x, y, cols, rows, gold) {
+        if slot < 10 && self.board.draw_grid_card(slot, card_no, x, y, cols, rows, marker) {
             return;
         }
-        self.board.draw_card_box(x, y, cols, rows, card_no, gold);
+        self.board.draw_card_box(x, y, cols, rows, card_no, marker >= 1);
     }
     fn show_list_detail(&mut self, title: &str, selected: &str) {
         // Deck rows open the deck-contents viewer (DS equivalent of
@@ -2014,11 +2219,12 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
         // Fallback: shared scrollable text viewer (same shape as the
         // engine default in menu::show_lines).
         self.modal = true;
-        let lines = platform_ui::wrap_text(selected, self.option_cols());
+        let lines = crate::display::wrap_units(selected, crate::display::COLS);
         let mut off = 0usize;
-        const H: usize = 8;
+        const H: usize = TOP_LINES;
         loop {
-            self.clear_screen();
+            self.clear_top_screen();
+            self.board.hide_top_preview();
             let end = (off + H).min(lines.len());
             for l in &lines[off..end] {
                 self.println(l);
@@ -2098,9 +2304,13 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
         let mut body_owned: Option<String> = None;
         if let Some(cn) = art_card_no {
             if let Some(c) = gs.card_database.get_card_by_no(cn) {
-                if !header.is_empty() {
-                    header[0] = self.card_title(c);
-                }
+                // Title + stats as separate header lines (they wrap
+                // into the detail column; choice-hint screens gain
+                // the stats line they previously omitted).
+                header = alloc::vec![
+                    self.card_title(c),
+                    platform_ui::card_stat_text(c).trim().to_string(),
+                ];
                 if !self.is_jp() {
                     let jp_ab = platform_ui::card_ability_text(c);
                     let jp_trim = jp_ab.trim();
@@ -2111,19 +2321,26 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
             }
         }
         let body_ref: &str = body_owned.as_deref().unwrap_or(body);
-        let mut lines: Vec<String> = header;
-        if !lines.is_empty() && !body_ref.trim().is_empty() {
-            lines.push(String::new());
+        // Detail column (see show_cached_detail): header lines and
+        // body wrapped to DETAIL_COLS beside the art preview; the
+        // bottom board stays visible (clear_top_screen), exactly
+        // like 3DS where detail never touches the board screen.
+        let mut lines: Vec<String> = Vec::new();
+        for h in &header {
+            if !h.trim().is_empty() {
+                lines.extend(crate::display::wrap_units(h.trim(), DETAIL_COLS));
+            }
         }
-        lines.extend(platform_ui::wrap_text(body_ref, self.option_cols()));
+        lines.extend(crate::display::wrap_units(body_ref, DETAIL_COLS));
         let mut off = 0usize;
-        const H: usize = 8;
+        const H: usize = TOP_LINES - 1;
         loop {
-            self.clear_screen();
-            if let Some(cn) = art_card_no {
-                if !self.board.draw_detail_art(cn) {
-                    self.board.draw_card_box(11, 1, 10, 8, cn, true);
+            self.clear_top_screen();
+            match art_card_no {
+                Some(cn) => {
+                    self.board.show_top_preview_px(cn, 192, 16);
                 }
+                None => self.board.hide_top_preview(),
             }
             self.println(rabuka_engine::game::language::scroll_hint(self.lang));
             let end = (off + H).min(lines.len());
@@ -2224,7 +2441,8 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
         let total_items = zones.len() + 5;
         let mut sel = 0usize;
         let mut scroll = 0usize;
-        const VIS: usize = 10;
+        // 12-line top screen: title + 2 stat lines + VIS + more-line.
+        const VIS: usize = 8;
         loop {
             if sel < scroll {
                 scroll = sel;
@@ -2312,12 +2530,25 @@ impl<'a> platform_ui::PlatformUi for DsUi<'a> {
         self.setup_phase = was_setup;
     }
     fn wait_vblank(&mut self) {
-        // Advance board sprite tweens, then push OAM: the engine's
+        // Wait FIRST, then advance tweens + push OAM inside vblank
+        // (same mid-scanout OAM tear as swap_buffers): the engine's
         // Main loop ends iterations with wait_vblank (not
-        // swap_buffers), so OAM must be pushed here too or board sprites
-        // never reach hardware during battle (measured 2026-12-14).
+        // swap_buffers), so OAM must be pushed here too or board
+        // sprites never reach hardware during battle (2026-12-14).
+        // Present pending top lines first (swap_buffers waits
+        // vblank internally): engine loops like select_action
+        // end iterations here without calling swap_buffers, and
+        // println now only RECORDS lines — without this the
+        // action list/choice rows never reach the screen (they
+        // appeared after detail screens, which swap themselves).
+        if self.display.has_pending() {
+            self.display.swap_buffers();
+        } else {
+            unsafe { crate::ffi::nds_wait_vblank() }
+        }
+        self.board.present();
+        self.board.flush_uploads();
         self.board.tick_anim();
         unsafe { crate::ffi::nds_oam_update() }
-        unsafe { crate::ffi::nds_wait_vblank() }
     }
 }

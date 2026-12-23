@@ -17,10 +17,19 @@ use alloc::{
 #[cfg(feature = "serde_support")]
 use serde::{Deserialize, Serialize};
 
+/// Index into the 8-slot display heart arrays, or None when the colour has no
+/// slot there.
+///
+/// `HeartColor::index()` is 8 for Orange - OUTSIDE the 8-wide arrays every
+/// caller indexes - so Orange must be dropped here like BAll/Draw/Score, or
+/// the display panics out of bounds. The engine's heart space is the 8-bucket
+/// one (see `HeartColor::index`); Orange is a printed marker colour that never
+/// belongs to it.
 fn heart_color_index(color: &HeartColor) -> Option<usize> {
     match color {
-        HeartColor::BAll | HeartColor::Draw | HeartColor::Score => None,
-        _ => Some(color.index()),
+        HeartColor::BAll | HeartColor::Draw | HeartColor::Score | HeartColor::Orange => None,
+        HeartColor::All => Some(color.index()),
+        other => Some(other.index()).filter(|&i| i < 8),
     }
 }
 
@@ -1158,15 +1167,22 @@ pub fn player_to_display(
         }
     }
 
-    // Compute current_score: sum of stage member base scores + all score modifiers
+    // Compute current_score: sum of stage member base scores + score modifiers
+    // on THIS player's cards.
     let mut current_score = 0u8;
     for &cid in &player.stage.stage {
         if let Some(card) = card_db.get_card(cid) {
             current_score = current_score.saturating_add(card.score.unwrap_or(0));
         }
     }
-    for &val in score_modifiers.values() {
-        current_score = crate::constants::effective_stat(current_score, val);
+    // `score_modifiers` is the game-wide table, keyed by card id for BOTH
+    // seats - folding all of it made each player's display include the
+    // opponent's modifiers (and both displays showed the same wrong aggregate).
+    let owned: HashSet<i16> = player.all_card_ids().into_iter().collect();
+    for (&cid, &val) in score_modifiers {
+        if owned.contains(&cid) {
+            current_score = crate::constants::effective_stat(current_score, val);
+        }
     }
 
     // Collect gained abilities for this player's cards
@@ -2031,6 +2047,9 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
         last_cost_discard_count: game_state.mods.last_cost_discard_count,
         last_cost_energy_count: game_state.mods.last_cost_energy_count,
         mulligan_selected_indices: mulligan_indices,
-        live_success_total_score: None,
+        // The UI renders this row when non-null; hardcoding None made the
+        // "Last Live Total Score" line dead on both ends. The last
+        // PerformanceSnapshot is the last resolved live.
+        live_success_total_score: game_state.performance_snapshots.last().map(|s| s.total_score),
     }
 }

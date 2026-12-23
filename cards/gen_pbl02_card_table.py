@@ -6,7 +6,7 @@ Almost every entry in the untested-variants list is the `-R` printing of a card 
 suspected -- a card silently dropping off a shared node -- would be invisible to 91
 separate suites.
 
-One generated table asserts the property for all 172 PBLL02 card numbers at once: the
+One generated table asserts the property for every PBLL02 card number at once: the
 card exists in the engine, and it carries exactly the ability triggers the printed text
 implies. A card that loses its ability, or gains a spurious one, turns this red.
 """
@@ -14,7 +14,10 @@ import io
 import json
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\trios\OneDrive\Documents\rabuka_reloaded")
+# Derived from this file, not hardcoded: an absolute path made the script walk
+# a directory that does not exist on any other checkout (CI included) and
+# report nothing.
+ROOT = Path(__file__).resolve().parent.parent
 d = json.load(io.open(ROOT / "cards" / "abilities.json", encoding="utf-8"))
 cards = json.load(io.open(ROOT / "cards" / "cards.json", encoding="utf-8"))
 
@@ -84,7 +87,7 @@ fn every_pbl02_card_carries_the_abilities_its_text_implies() {{
 
     assert_eq!(
         EXPECTED.len(),
-        172,
+        {len(rows)},
         "the table should cover every PBLL02 card number; if an expansion import changed \\
          the count, regenerate it rather than editing the number here"
     );

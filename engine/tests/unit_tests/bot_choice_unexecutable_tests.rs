@@ -6,7 +6,9 @@
 //! player has zero active energy; the bot picked the unpayable one and the
 //! arena recorded an execution failure (audit_b12, `1K9K0Q` g1 d71).
 
-use rabuka_engine::bot::solver::choice_eval::ranked_main_choice_candidates;
+use rabuka_engine::bot::solver::choice_eval::{
+    ranked_main_choice_candidates, ranked_main_choice_candidates_with,
+};
 use rabuka_engine::bot::solver::main_dag::top_root_candidates;
 use rabuka_engine::game_setup::{Action, ActionParameters, ActionType};
 use rabuka_engine::game_state::Phase;
@@ -22,18 +24,15 @@ fn action(action_type: ActionType, card_id: Option<i16>) -> Action {
             card_id,
             card_index: None,
             card_indices: None,
-            stage_area: None,
             stage_area_index: Some(0),
             use_baton_touch: None,
-            card_name: None,
-            card_no: None,
             ability_index: None,
-            source_ability: None,
             base_cost: None,
             final_cost: None,
             available_areas: None,
             double_baton_pairs: None,
             disabled: None,
+            display: None,
         }),
         selected: None,
     }
@@ -92,4 +91,47 @@ fn an_unexecutable_main_root_is_not_a_top_candidate() {
         !ranked.iter().any(|(idx, _)| *idx == 1),
         "a Main root the engine refuses must not be ranked: {ranked:?}"
     );
+}
+
+/// `V8_MAIN_CHOICE_FOLLOWUPS` only trims the continuation playout: the
+/// candidate SET must be identical and each value can only shrink, because the
+/// full value is a max over a superset of the same leaf evaluations.
+#[test]
+fn the_followup_cap_trims_values_not_candidates() {
+    let mut game = TestGame::new(load_real_database());
+    let filler = game.id("PL!-sd1-010-SD");
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+    game.give_energy(10);
+    let a = game.id("PL!-PR-007-PR");
+    let b = game.id("PL!-PR-014-PR");
+    game.state.player1.hand.cards.push(a);
+    game.state.player1.hand.cards.push(b);
+    game.state.current_phase = Phase::Main;
+
+    let actions = vec![
+        action(ActionType::Pass, None),
+        action(ActionType::PlayMemberToStage, Some(a)),
+        action(ActionType::PlayMemberToStage, Some(b)),
+    ];
+    let full = ranked_main_choice_candidates(&game.state, &actions, 0);
+    let trimmed = ranked_main_choice_candidates_with(&game.state, &actions, 0, 0);
+
+    assert_eq!(
+        full.len(),
+        trimmed.len(),
+        "the cap must not drop candidates: {full:?} vs {trimmed:?}"
+    );
+    for (idx, tv) in &trimmed {
+        let fv = full
+            .iter()
+            .find(|r| r.0 == *idx)
+            .unwrap_or_else(|| panic!("candidate {idx} missing from the full ranking"));
+        assert!(
+            *tv <= fv.1 + 1e-9,
+            "cap-0 value must not exceed cap-6: {idx} {tv} vs {}",
+            fv.1
+        );
+    }
 }

@@ -26,7 +26,8 @@ REM local temp, fix there, copy back.
 set "STAGE=%TEMP%\rabuka_gba_diag"
 if not exist "%STAGE%" mkdir "%STAGE%"
 
-set "ELF=C:\rust_targets\thumbv4t-none-eabi\release\rabuka_gba"
+if not defined CARGO_TARGET_DIR set "CARGO_TARGET_DIR=%~dp0target"
+set "ELF=%CARGO_TARGET_DIR%\thumbv4t-none-eabi\release\rabuka_gba"
 set "BUILT=0"
 set "FAILED="
 

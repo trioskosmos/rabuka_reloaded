@@ -126,7 +126,22 @@ CHOICE_CAPABLE_ACTIONS = {
     "repeat_procedure",
 }
 
-CHOICE_CAPABLE_WRAPPERS = {"sequential", "conditional_on_result", "repeat_procedure"}
+# Wrappers whose children can raise a choice even though the wrapper action
+# itself is not in CHOICE_CAPABLE_ACTIONS. `repeat_procedure` used to be here
+# but has NO sub-effect (only max_repeats/optional), so it could never recurse
+# into anything.
+CHOICE_CAPABLE_WRAPPERS = {"sequential", "conditional_on_result", "conditional_alternative"}
+
+# Where a wrapper nests its sub-effects. `compound` was the key recursed into
+# for years and NO parsed node has it: sequential stores `actions`,
+# conditional_on_result stores `primary_effect`/`followup_action`, and
+# conditional_alternative stores `primary_effect`/`alternative_effect`.
+WRAPPER_CHILD_KEYS = (
+    "actions",
+    "primary_effect",
+    "followup_action",
+    "alternative_effect",
+)
 
 # Zones whose contents the player cannot see, so "put 1 card from here" is the
 # top card, not a choice. PL!SP-bp4-010-R's エネルギーカードを1枚…置く out of the
@@ -162,11 +177,13 @@ def effect_can_prompt(effect):
     if _action_can_prompt(action, effect):
         return True
     if action in CHOICE_CAPABLE_WRAPPERS:
-        return any(
-            effect_can_prompt(sub) for sub in (effect.get("compound") or {}).get(
-                "actions", []
-            )
-        )
+        for key in WRAPPER_CHILD_KEYS:
+            child = effect.get(key)
+            if isinstance(child, list):
+                if any(effect_can_prompt(sub) for sub in child):
+                    return True
+            elif effect_can_prompt(child):
+                return True
     return False
 
 
@@ -902,11 +919,14 @@ def check_soft_guard_ratchet():
     violations = []
     for path, sites in sorted(current.items()):
         allowed = baseline.get(path, [])
-        # Legacy count-shaped baselines still compare by length so this change
+        # Legacy count-shaped baselines still compare by LENGTH so this change
         # is not a silent ratchet bypass; regeneration upgrades them to sites.
+        # (The old placeholder strings `legacy:N` could never equal a real
+        # site, so every site of an unchanged file was reported as NEW.)
         if isinstance(allowed, int):
-            allowed = [f"legacy:{i}" for i in range(allowed)]
-        new = [s for s in sites if s not in allowed]
+            new = sites[allowed:]
+        else:
+            new = [s for s in sites if s not in allowed]
         if new:
             violations.append(
                 f"{path}: {len(new)} NEW soft guard(s) {new[:3]} "
@@ -947,8 +967,11 @@ def check_drain_loop_ratchet():
     for path, sites in sorted(current.items()):
         allowed = baseline.get(path, [])
         if isinstance(allowed, int):
-            allowed = [f"legacy:{i}" for i in range(allowed)]
-        new = [s for s in sites if s not in allowed]
+            # Same as the soft-guard ratchet: a legacy count baseline means
+            # "at most this many", compared by length.
+            new = sites[allowed:]
+        else:
+            new = [s for s in sites if s not in allowed]
         if new:
             violations.append(
                 f"{path}: {len(new)} NEW BLIND choice-drain loop(s) {new[:3]} "
@@ -998,48 +1021,6 @@ def write_drain_loop_baseline():
 #
 # `group_names` is unconfirmed in either direction.
 STRANDED_REMAINDER_FILTERS = ("heart_colors",)
-
-
-def member_has_hearts(need, count, all_of):
-    """Whether any メンバー in the pool satisfies a select's heart requirement.
-
-    `need` is the colour list, `count` an optional per-colour minimum
-    (`heart_color_count`), `all_of` the `require_all_heart_colors` flag. Counts
-    required and blade hearts together, because 「ハートに…」 does not say which.
-
-    Data fact, recomputed rather than hard-coded. It decides what comes OFF the risk
-    list: a select that can never match cannot strand anything, because with no
-    candidate the take-nothing path runs and 「残り」 is then the whole look, which is
-    discarded correctly. Two shapes hit this:
-
-      * 国木田花丸 `PL!S-bp5-007-*` — `heart_color_count: 2`, and every card reaching
-        two heart04s is a ライブ while the select filters `card_type: member_card`.
-      * 渡辺曜 `PL!S-bp6-005-*` — `require_all_heart_colors` over heart02+04+05, and no
-        member carries all three (or even two).
-    """
-    cards = json.loads(CARDS_JSON.read_text(encoding="utf-8"))
-    pool = cards.get("card_pool", cards)
-    colours = [c for c in (need or []) if c]
-    if not colours:
-        return True
-    for c in pool.values():
-        if not isinstance(c, dict) or c.get("type") != "メンバー":
-            continue
-        nh = c.get("need_heart") or {}
-        bh = c.get("blade_heart") or {}
-        totals = [nh.get(col, 0) + bh.get("b_" + col, 0) for col in colours]
-        if all_of:
-            if all(t > 0 for t in totals):
-                return True
-        elif count:
-            if totals and totals[0] >= int(count):
-                return True
-        elif any(t > 0 for t in totals):
-            # A plain presence filter: reachable, and NOT a reason to drop the row.
-            # 渡辺曜 `PL!S-bp2-005-P` is exactly this shape and is the one confirmed
-            # stranding, so excluding on presence would delete the only real finding.
-            return True
-    return False
 
 
 def stranded_remainder_risk():
@@ -1198,9 +1179,9 @@ def unplayable_live_cards():
     # print in a colour. Using the single-member figure here reported lives that are
     # perfectly playable — PL!N-bp4-025-L needs heart05 8, the best single member
     # prints 4, and 17 members print 4 or more, so two of them reach 8 — and that
-    # inflated the count into a card-DATA claim ("46 of 291 lives, 15.8%,
-    # provably unplayable") that does not reproduce: against this bound the pool has
-    # ZERO unplayable lives.
+    # inflated the count into a card-DATA claim that does not reproduce. Do not
+    # restate a count here: the card pool changes and the printed report
+    # carries the current number.
     #
     # Three times is the right direction. The test only claims impossibility when the
     # requirement exceeds what three slots can hold, which is a genuine upper bound
@@ -1472,12 +1453,13 @@ Q_LINE_COMMENT_RE = re.compile(r"//.*$", re.MULTILINE)
 # this is a LOWER BOUND on the unplayable set. "Not reported" therefore means
 # "not provably unplayable", not "demonstrably playable".
 #
-# Measured on this card pool: 46 of the 291 lives that carry a need_heart, 15.8%,
-# are provably unplayable. A test gating on one of those can never be non-vacuous
-# without injecting synthetic hearts, which is legitimate -- the files in
-# live_success_no_premise all use a heart00 wildcard, and the engine treats a
-# heart00 in the PROVIDED hearts as an unbounded wildcard -- but it must be
-# deliberate.
+# The COUNT is not stated here: it is recomputed per run and printed in the
+# report (the live_success_impossible_live section), so a stale figure cannot
+# contradict the run. A test gating on one of the reported lives can never be
+# non-vacuous without injecting synthetic hearts, which is legitimate -- the
+# files in live_success_no_premise all use a heart00 wildcard, and the engine
+# treats a heart00 in the PROVIDED hearts as an unbounded wildcard -- but it
+# must be deliberate.
 Q_IMPOSSIBLE_NEED_RE = re.compile(
     r"PL![A-Za-z0-9!\-_+＋]+-L(?:\s|\)|,)"
 )
@@ -1951,6 +1933,36 @@ def is_test_fn(text, fn_start):
 # All callers treat the returned list as read-only (dict/list comps,
 # len, iteration), so sharing it is safe.
 @lru_cache(maxsize=None)
+def _char_literal_end(text, j):
+    """Index just past the char literal starting at `text[j] == "'"`, or -1.
+
+    Rust uses `'` for BOTH char literals and lifetimes (`&'static str`,
+    `<'a>`). Treating every apostrophe as a string opener made a lifetime
+    swallow code up to the next apostrophe - braces included - so fn bodies
+    were attributed to the wrong function. A char literal is short and closes:
+    `'x'`, `'\\n'`, `'\\\\'`, `'\\''`, `'\\x41'`, `'\\u{1F600}'`.
+    """
+    k = j + 1
+    if k >= len(text):
+        return -1
+    if text[k] == "\\":
+        k += 1
+        if k < len(text) and text[k] == "u":
+            close = text.find("}", k)
+            if close < 0:
+                return -1
+            k = close + 1
+        elif k < len(text) and text[k] == "x":
+            k += 3
+        else:
+            k += 1
+    else:
+        k += 1
+    if k < len(text) and text[k] == "'":
+        return k + 1
+    return -1
+
+
 def split_rust_fns(text, tests_only):
     """Split Rust source into (name, code-only body, start_line, is_test).
 
@@ -2001,8 +2013,14 @@ def split_rust_fns(text, tests_only):
                     incomment = "line"
                 elif c == "/" and nxt == "*":
                     incomment = "block"
-                elif c in "\"'":
+                elif c == '"':
                     instr = c
+                elif c == "'":
+                    # Lifetime vs char literal: only a closed literal is a
+                    # string (see _char_literal_end).
+                    end = _char_literal_end(text, j)
+                    if end > 0:
+                        j = end - 1
                 elif c == "{":
                     depth += 1
                 elif c == "}":
@@ -2528,7 +2546,7 @@ SMELL_DOCS = {
     "assert_only_negative": "every assertion is a bare is_err()/is_none() — some guard fired, but nothing says which, so a regression tripping a different guard still passes",
     "assert_only_counts": "every assertion is about a count/size (len/count/>=1) — '3 options were offered' can hold while the 3 are the wrong 3",
     "live_success_no_premise": "file CALLS trigger_live_success_abilities but never asserts the state of the ライブ成功時 window it dispatches through. That path checks `should_trigger_live_success`, so a live which failed silently dispatches nothing — and a NEGATIVE assertion in such a file then passes whether or not the ability does anything. The remedy is NOT always 'assert the window is open': a test of the heart requirement itself depends on the window being CLOSED, so each site must assert the state it actually relies on. Files built on `fire_trigger` are NOT flagged: it calls `trigger_auto_ability` directly and forces the dispatch, so there is no window to state. The fix is to assert `should_trigger_live_success` (or the performance snapshot) for the state the test depends on. See the comment above for the four scopings that were wrong first, and note that a live's `heart0` requirement is a COLORLESS WILDCARD satisfied by any colour, not a literal colour",
-    "live_success_impossible_live": "file CALLS trigger_live_success_abilities on a live whose printed need_heart no stage in the pool can satisfy — a requirement above what ANY single member prints, and only three members fit on a stage. Such a live's ライブ成功時 is unreachable, so the test is vacuous BY CONSTRUCTION, which is strictly stronger than a missing premise: adding a should_trigger_live_success assertion here would just fail. The remedy is to inject synthetic hearts deliberately (a heart00 wildcard, which the engine treats as an unbounded wildcard in the PROVIDED hearts, as the files in live_success_no_premise do) or to pick a live the pool can satisfy. The card set itself was flagged for review on the strength of a WRONG BOUND: the check originally compared a requirement against the best SINGLE member, so it called 46 of the 291 lives carrying a need_heart (15.8%) unplayable when only three slots exist per stage and three members sum. PL!N-bp4-025-L (heart05 8) is the clearest case: the best single member prints 4 and 17 members print 4 or more, so two of them reach 8. Recomputed against three slots the pool has ZERO provably unplayable lives, so there is no card-data problem here to chase. The bound is now a stage ceiling (3x the best single print per colour). The check is a LOWER BOUND — necessary, not sufficient, since three slots can still conflict across colours — so 'not reported' means 'not provably unplayable'",
+    "live_success_impossible_live": "file CALLS trigger_live_success_abilities on a live whose printed need_heart no stage in the pool can satisfy — a requirement above what three stage slots can supply. Such a live's ライブ成功時 is unreachable, so the test is vacuous BY CONSTRUCTION, which is strictly stronger than a missing premise: adding a should_trigger_live_success assertion here would just fail. The remedy is to inject synthetic hearts deliberately (a heart00 wildcard, which the engine treats as an unbounded wildcard in the PROVIDED hearts, as the files in live_success_no_premise do) or to pick a live the pool can satisfy. The bound is a stage ceiling (3x the best single print per colour; heart0 by the three highest-heart members), and it is a LOWER BOUND — necessary, not sufficient, since three slots can still conflict across colours — so 'not reported' means 'not provably unplayable'. The heading's count is authoritative: earlier prose here quoted fixed figures (one from a WRONG single-member bound, one claiming zero) that went stale as the pool changed, so no number is repeated in this text",
     "drain_zero_may_decline": "file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. State the prompt with `assert_pending_choice_type` / `assert_select_card` before answering it. The `detail` column splits the bucket: 'prompt stated — resolved' rows already name the prompt and are finished; 'prompt NOT stated — review' rows are the real work list and sort first. The live count in the heading is authoritative — the old hardcoded 'work list is now EMPTY / shrank from 61 to 56' prose was a lie as soon as the tests changed, so it was removed",
     "placeholder": "#[ignore], assert!(true), todo!() or unimplemented!() left in a test",
     "similar_cards": "confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly",
@@ -2927,13 +2945,22 @@ def build_inventory():
             for m in COVERS_TRIGGER_RE.finditer(text)
         ]
         try:
-            fn_bodies[rel] = {n: b for n, b, _l in split_test_fns(text)}
+            # Comments are prose, not evidence. A card number mentioned in a
+            # `//` note (or a commented-out `assert`) used to count exactly
+            # like code for the DIRECT classification and for
+            # `direct_asserted`. Strip at the body level, after splitting, so
+            # the structure extraction still sees the original text.
+            fn_bodies[rel] = {
+                n: strip_rust_line_comments(b) for n, b, _l in split_test_fns(text)
+            }
             # A test often reaches the card through a fixture helper
             # (`fn trigger_kosuzu_live_start()` stages it) and never names it
             # itself. Those tests ARE direct coverage, so a helper that touches
             # the card makes every test that calls it direct.
             helper_bodies[rel] = {
-                n: b for n, b, _l, is_test in split_rust_fns(text, False) if not is_test
+                n: strip_rust_line_comments(b)
+                for n, b, _l, is_test in split_rust_fns(text, False)
+                if not is_test
             }
         except Exception:
             fn_bodies[rel] = {}
@@ -2977,6 +3004,9 @@ def build_inventory():
         covers_override = None
         trigger_overrides = set()
         for p, rel, text, fns in files:
+            # Comments are prose, not evidence: a card number mentioned in a
+            # `//` note must not make the file "cover" the card.
+            code_text = strip_rust_line_comments(text)
             # check @covers override first (precomputed per file above;
             # same files order and same within-file match order as the
             # per-pair regex scans this replaces)
@@ -2986,15 +3016,15 @@ def build_inventory():
             for cover_card, cover_trigger in covers_trigger_by_rel.get(rel, []):
                 if cover_card in cards or card_base(cover_card) == base:
                     trigger_overrides.add(cover_trigger)
-            hit = any(c in text for c in cards) or (base in text)
+            hit = any(c in code_text for c in cards) or (base in code_text)
             if not hit:
                 # Same card_no written with Rust unicode escapes
                 # (e.g. "PL!N-bp4-007-R\u{ff0b}" for the R+ print).
                 # Unescaped text cached per file: computed at most once.
                 if rel not in unescaped_by_rel:
-                    if Q_RUST_ESCAPE_RE.search(text):
+                    if Q_RUST_ESCAPE_RE.search(code_text):
                         unescaped_by_rel[rel] = Q_RUST_ESCAPE_RE.sub(
-                            lambda m: chr(int(m.group(1), 16)), text
+                            lambda m: chr(int(m.group(1), 16)), code_text
                         )
                     else:
                         unescaped_by_rel[rel] = None

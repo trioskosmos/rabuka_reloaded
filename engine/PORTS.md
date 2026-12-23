@@ -804,9 +804,12 @@ Pipeline gotchas discovered while measuring (apply to any new port):
 
 ---
 
-## Wii Port — **Done, awaiting build** (Jul 2026)
+## Wii Port — **REMOVED (2026-12-16); kept as history** (Jul 2026)
 
-Status: **Code complete in `platforms/wii/`**. 88MB RAM → Path A (JSON interpreter, std mode, no engine changes).
+Status: the `platforms/wii/` directory was deleted in the 2026-12-16 tech-debt batch
+(see `docs/POST_TECH_DEBT.md`, Batch A). This section records what existed; no path
+below is buildable from the current tree. It was: **code complete in `platforms/wii/`**,
+88MB RAM → Path A (JSON interpreter, std mode, no engine changes).
 
 ### Files
 | File | Purpose |

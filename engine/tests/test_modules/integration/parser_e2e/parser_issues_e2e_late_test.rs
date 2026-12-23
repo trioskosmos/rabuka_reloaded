@@ -273,6 +273,13 @@ fn issue11_fanfare_15plus_cards_gives_blade() {
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
+            // OPTIONAL-ALL-MOVE: the optional 「すべて」 move now offers its
+            // skip instead of executing silently. This test is about the
+            // 15-card payoff, so accept the whole move.
+            Some("SelectCard") => {
+                let n = game.pending_choice_count() as usize;
+                game.select_indices(&(0..n).collect::<Vec<_>>());
+            }
             _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
@@ -306,6 +313,12 @@ fn issue11_fanfare_few_cards_no_blade() {
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
+            // Same as the 15+ case: accept the optional all-move so the
+            // below-15 payoff is what the assertion measures.
+            Some("SelectCard") => {
+                let n = game.pending_choice_count() as usize;
+                game.select_indices(&(0..n).collect::<Vec<_>>());
+            }
             _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }

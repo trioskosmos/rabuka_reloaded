@@ -5,26 +5,9 @@ use crate::ability::queue::ConditionalChoice;
 use crate::card::{
     ComparisonTarget, Condition, HeartColor,
 };
-use crate::core::constants::CountCast;
 #[cfg(feature = "no_std")]
 use alloc::vec::Vec;
 use smallvec::SmallVec;
-
-/// Every colour `get_heart_modifier` can be keyed by, in one place.
-///
-/// `check_original_heart_filter` sums ability-granted hearts over all of them on every
-/// call; the list lived inline as an array literal, which meant the set of colours this
-/// reads was invisible at the point where anyone would want to check it.
-const ORIGINAL_HEART_COLORS: [HeartColor; 8] = [
-    HeartColor::Heart01,
-    HeartColor::Heart02,
-    HeartColor::Heart03,
-    HeartColor::Heart04,
-    HeartColor::Heart05,
-    HeartColor::Heart06,
-    HeartColor::Heart00,
-    HeartColor::All,
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HeartTotal {
@@ -1092,13 +1075,18 @@ impl<'a> ConditionContext<'a> {
             return true;
         }
         let base_hearts = card.total_hearts();
-        let mut current_hearts = base_hearts;
-        for color in ORIGINAL_HEART_COLORS {
-            let modifier = self.game_state.mods.get_heart_modifier(card_id, color);
-            if modifier > 0 {
-                current_hearts += modifier.u8_count();
-            }
-        }
+        // Sum the STORED entries once each - the same sum as the sibling
+        // `get_card_total_hearts` above. Asking `get_heart_modifier` per colour
+        // added the Heart00 entry once per query (6 + 1 + 1 = 8 times), so a
+        // card with one wildcard buff read as +8 hearts.
+        let modifier_total: i16 = self
+            .game_state
+            .mods
+            .heart_modifiers
+            .get(&card_id)
+            .map(|hm| hm.values().map(|e| e.total()).sum())
+            .unwrap_or(0);
+        let current_hearts = crate::constants::effective_stat(base_hearts, modifier_total);
         let verdict = compare_counts(Some(op), current_hearts, base_hearts);
         log::debug!(
             "[ORIG_HEART] card={} base={} current={} op={:?} -> {}",

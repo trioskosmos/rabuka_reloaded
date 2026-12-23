@@ -7,36 +7,23 @@ file is distinguishable from one whose files simply use different vocabulary.
 import io
 import json
 import re
+import sys
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\trios\OneDrive\Documents\rabuka_reloaded")
+# Derived from this file, not hardcoded: an absolute path made the script walk
+# a directory that does not exist on any other checkout (CI included) and
+# report nothing.
+ROOT = Path(__file__).resolve().parents[2]
 TESTS = ROOT / "engine" / "tests"
+
+# The accessor map is shared with cards/audit_field_coverage.py: the two copies
+# had already diverged, so a field one script called asserted the other could
+# not see.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _field_accessors import ACCESSOR  # noqa: E402
 
 d = json.load(io.open(ROOT / "cards" / "abilities.json", encoding="utf-8"))
 texts = {f: io.open(f, encoding="utf-8", errors="replace").read() for f in TESTS.rglob("*.rs")}
-
-ACCESSOR = {
-    "distinct": "distinct_any", "state_change": "state_change_any",
-    "any_number": "any_number_any", "cost_limit": "cost_limit_any",
-    "group_names": "group_names_any", "card_names": "card_names_any",
-    "exclude_group_names": "exclude_group_names_any", "per_unit": "per_unit_any",
-    "source": "source", "destination": "destination", "target": "target",
-    "operation": "operation_any", "value": "value_any", "duration": "duration_any",
-    "cost_total": "cost_total", "characters": "characters_any",
-    "self_cost": "self_cost_any", "self_target": "self_target", "all": "all_any",
-    "max": "max", "optional": "optional", "position": "position", "unit": "unit",
-    "type": "type", "text": "text", "count": "count", "card_type": "card_type_any",
-    "kind": "kind", "location": "location", "all_members": "all_members",
-    "per_group": "per_group", "per_group_count": "per_group_count",
-    "alternative_count_type": "alternative_count_type_any",
-    "same_unit_name": "same_unit_name_any", "count_from": "count_from",
-    "condition": "condition", "choice_condition": "choice_condition",
-    "trigger_event": "get_trigger_event", "state": "state_any",
-    "alternative_condition": "alternative_condition",
-    "choice_type": "choice_type_any", "choice_options": "choice_options_any",
-    "options": "options_any", "discard_remaining": "discard_remaining_any",
-    "cost_limit_operator": "cost_limit_operator_any",
-}
 
 
 def collect(node, out):

@@ -184,7 +184,7 @@ fn auto_decline_optional_reveal(gs: &mut GameState, cost: &AbilityEffect) -> boo
         entry.mark_cost_paid();
         entry.optional_cost_result = Some(false);
     }
-    let pp = gs.player_prefix();
+    let pp = gs.player_prefix_id().clone();
     gs.push_rule_log_fmt(format_args!(
         "{}: [[log_cost_skip:reason=no_cards_to_reveal]]",
         pp
@@ -382,6 +382,7 @@ impl AbilityResolver {
                             | ZoneId::Waitroom
                             | ZoneId::Discard
                             | ZoneId::Energy
+                            | ZoneId::EnergyZone
                             | ZoneId::Deck
                             | ZoneId::DeckTop
                             | ZoneId::DeckBottom
@@ -894,14 +895,44 @@ impl AbilityResolver {
                 }
             }
             let needed = count;
-            let mut indices: Vec<usize> = Vec::new();
-            for members in group_counts.values() {
-                if members.len() >= needed {
-                    indices.extend(members);
+            // ONE qualifying group, not the union of all of them: the Choice
+            // carries no group_reference and the answer path has no cross-card
+            // check, so a union let a player pay with two cards from DIFFERENT
+            // groups although the cost prints 「同じグループを持つカード2枚」.
+            // The group with the most members wins (ties by name, for
+            // determinism).
+            let mut best: Option<(&str, &Vec<usize>)> = None;
+            for (group, members) in &group_counts {
+                if members.len() < needed {
+                    continue;
+                }
+                let better = match best {
+                    None => true,
+                    Some((best_group, best_members)) => {
+                        members.len() > best_members.len()
+                            || (members.len() == best_members.len() && *group < best_group)
+                    }
+                };
+                if better {
+                    best = Some((group, members));
                 }
             }
-            indices.sort_unstable();
-            indices
+            match best {
+                Some((group, members)) => {
+                    if group_counts.len() > 1 {
+                        log::debug!(
+                            "[SAME_GROUP_COST] {} qualifying groups, offering '{}' ({} cards)",
+                            group_counts.len(),
+                            group,
+                            members.len()
+                        );
+                    }
+                    let mut indices = members.clone();
+                    indices.sort_unstable();
+                    indices
+                }
+                None => Vec::new(),
+            }
         } else {
             let mut filter = cost.filter_subset();
             filter.card_type = card_type;
@@ -1257,7 +1288,17 @@ impl AbilityResolver {
         // the cost to proceed — the drawing loop refreshes mid-draw and
         // continues. Only fail if both deck AND waitroom are truly empty.
         let is_deck_draw = src_zone == Some(ZoneId::DeckTop) || src_zone == Some(ZoneId::DeckBottom);
-        if matching_count < count && !is_deck_draw {
+        // 「N枚まで」 (any_number / max) costs are payable with FEWER than N:
+        // the printed count is a ceiling. Requiring `count` matching cards
+        // refused a legal 1-card payment outright (PL!S-pb2-002-PP with
+        // exactly one Aqours live in the waitroom: the activation silently
+        // did nothing - no prompt, no move, no energy activated).
+        let required = if cost.any_number_any().unwrap_or(false) || cost.max.unwrap_or(false) {
+            1
+        } else {
+            count
+        };
+        if matching_count < required && !is_deck_draw {
             return Err(format!(
                 "Cannot pay cost: {} has only {} cards matching cost limit {}, need {}",
                 source,
@@ -1265,10 +1306,10 @@ impl AbilityResolver {
                 cost_limit
                     .map(|l| l.to_string())
                     .unwrap_or("none".to_string()),
-                count
+                required
             ));
         }
-        if matching_count < count && is_deck_draw {
+        if matching_count < required && is_deck_draw {
             let waitroom_matching =
                 util::count_in_zone(player, ZoneId::Waitroom.to_str(), &filter, card_db) as usize;
             log::debug!(
@@ -1276,9 +1317,9 @@ impl AbilityResolver {
                 source,
                 matching_count,
                 waitroom_matching,
-                count
+                required
             );
-            if matching_count + waitroom_matching < count {
+            if matching_count + waitroom_matching < required {
                 return Err(format!(
                     "Cannot pay cost: {} and waitroom have only {} cards matching cost limit {}, need {}",
                     source,
@@ -1286,7 +1327,7 @@ impl AbilityResolver {
                     cost_limit
                         .map(|l| l.to_string())
                         .unwrap_or("none".to_string()),
-                    count
+                    required
                 ));
             }
         }
@@ -1397,9 +1438,9 @@ impl AbilityResolver {
         {
             let pid = gs.deck_emptied_by_effect.clone().unwrap_or_default();
             if pid == gs.player1.id {
-                gs.player1.refresh();
+                gs.player1.refresh(&gs.card_database);
             } else if pid == gs.player2.id {
-                gs.player2.refresh();
+                gs.player2.refresh(&gs.card_database);
             }
             log::debug!("[Q332_COST_REFRESH] player={}", pid);
             gs.deck_emptied_by_effect = None;
@@ -1727,7 +1768,7 @@ impl AbilityResolver {
                 entry.mark_cost_paid();
                 entry.optional_cost_result = Some(false);
             }
-            let pp = gs.player_prefix();
+            let pp = gs.player_prefix_id().clone();
             gs.push_rule_log_fmt(format_args!(
                 "{}: [[log_cost_skip:reason=no_active_energy,need=any,active=0]]",
                 pp
@@ -1767,9 +1808,14 @@ impl AbilityResolver {
         let target = cost.target.as_deref().unwrap_or("self");
         let optional = cost.optional.unwrap_or(false);
         let any_number = cost.any_number_any().unwrap_or(false);
+        // 「EをNつまで支払ってもよい」 is an any-number payment with a cap: the
+        // player picks how many (1..=N) from the one-by-one selection. Routed
+        // only through the yes/no gate below, the engine paid exactly one
+        // energy and the printed maximum was unreachable (PL!SP-bp4-022-N).
+        let capped = cost.max.unwrap_or(false);
         let is_activation = self.current_ability_is_activation();
 
-        if any_number && (optional || !is_activation) {
+        if (any_number || capped) && (optional || !is_activation) {
             if self.offer_any_number_energy_payment(gs, target)? {
                 return Ok(());
             }
@@ -1787,7 +1833,7 @@ impl AbilityResolver {
                     entry.mark_cost_paid();
                     entry.optional_cost_result = Some(false);
                 }
-                let pp = gs.player_prefix();
+                let pp = gs.player_prefix_id().clone();
                 gs.push_rule_log_fmt(format_args!(
                     "{}: [[log_cost_skip:reason=insufficient_energy,need={},active={}]]",
                     pp, energy, active
@@ -2072,7 +2118,7 @@ impl AbilityResolver {
             && self.awaiting.choice.is_none()
             && crate::core::runtime_flags::logging_enabled()
         {
-            let pp = gs.player_prefix();
+            let pp = gs.player_prefix_id().clone();
             let act_name = gs
                 .activating_card
                 .and_then(|id| gs.card_database.get_card(id))
@@ -2412,8 +2458,8 @@ impl AbilityResolver {
         // or the following 「これにより控え室に置いたカードが…」 reads an
         // empty `preceding_moved` and the whole payoff is skipped.
         let from_deck_bottom = source == Some(ZoneId::DeckBottom);
-        let energy_to_deck =
-            source == Some(ZoneId::Energy) && cost.destination_any() == Some("energy_deck");
+        let energy_to_deck = source.is_some_and(|z| z.equivalent(&ZoneId::Energy))
+            && cost.destination_any() == Some("energy_deck");
         if from_stage || from_discard || from_deck_bottom || energy_to_deck {
             log::debug!(
                 "[OPT_ZONE_COST_GATE] accepted source={:?} dest={:?} cost_paid via accept_optional_move_cost",

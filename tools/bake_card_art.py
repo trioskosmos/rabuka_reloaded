@@ -88,14 +88,18 @@ def compress_detail(data: bytes) -> bytes:
 
 
 def compress_front(data: bytes) -> bytes:
-    """Board/menu fronts and UI -> BIOS LZ77 (SWI 0x11), not deflate.
+    """Board/menu fronts and UI -> LZ77, not deflate.
 
-    These are drawn on EVERY frame (a board is ~28 placements, redrawn after
-    `clear_layers` wipes the BGs), so decode cost is on the frame budget, and
-    the BIOS SWI is native ARM assembly while miniz_oxide inflate is software
-    running at 16.78MHz. Measured cost of getting this wrong: the all-deflate
-    build could not finish a main-phase frame and presented half-drawn BGs
-    after the mulligan screen, which is light enough to keep up.
+    These blobs are the ones decoded most often: every board/menu front is a
+    sprite-cache miss when the screen changes. `CardSpriteCache` keeps them
+    resident in a steady frame, so this is NOT a per-frame cost - a claim this
+    docstring used to make while attributing the decode to the GBA BIOS SWI
+    (native ARM). It does not: platforms/gba/src/display.rs calls the in-tree
+    software decoder `lz77_decompress_wram`, a bounds-checked copy loop. LZ77
+    still wins because that loop is far cheaper than miniz_oxide inflate on a
+    16.78MHz ARM7 with no cache. Measured cost of getting this wrong: the
+    all-deflate build could not finish a main-phase frame and presented
+    half-drawn BGs after the mulligan screen, which is light enough to keep up.
 
     LZ77 is a bad *ratio* choice (see the module docstring) but these blobs are
     small (384-1920 B) so the absolute loss is modest, and they are the ones

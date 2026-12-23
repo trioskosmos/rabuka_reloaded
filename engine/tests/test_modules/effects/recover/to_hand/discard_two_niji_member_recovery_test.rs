@@ -4,15 +4,15 @@ const FILLER: &str = "PL!-sd1-010-SD"; // μ's member
 const NIJI_MEMBER_ID: &str = "PL!N-bp3-004-R";
 
 // ====================================================================
-// PL!N-sd1-005-PRproteinbar (起動 ターン1回):
+// PL!N-sd1-005-PR (起動 ターン1回):
 // 「手札を2枚控え室に置く：自分の控え室から『虹ヶ咲』のメンバーカードを1枚手札に加える。」
 // ====================================================================
 
 #[test]
-fn n_sd1_005_proteinbar_activation_discard_two_recovers_niji_member() {
+fn n_sd1_005_pr_activation_discard_two_recovers_niji_member() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let me = game.id("PL!N-sd1-005-PRproteinbar");
+    let me = game.id("PL!N-sd1-005-PR");
     game.state.player1.stage.stage[0] = me;
 
     let niji = game.id(NIJI_MEMBER_ID);

@@ -1523,22 +1523,38 @@ impl super::TurnEngine {
         // Sort descending so removals don't shift other targets.
         // Rule 8.2.2 / 8.2.4 allow any hand card here, so there is nothing to
         // validate by card type; the limit check below is the only constraint.
-        let player = game_state.active_player_mut();
-        player.live_card_zone.set_face_up(false);
-        let max_live = MAX_LIVE_CARDS - player.live_card_zone.cards.len();
-        let mut placed = 0usize;
-        for &idx in Self::deduped_desc(live_indices).iter() {
-            if placed >= max_live {
-                break;
+        let placed = {
+            let player = game_state.active_player_mut();
+            player.live_card_zone.set_face_up(false);
+            let max_live = MAX_LIVE_CARDS - player.live_card_zone.cards.len();
+            let mut placed = 0usize;
+            for &idx in Self::deduped_desc(live_indices).iter() {
+                if placed >= max_live {
+                    break;
+                }
+                if idx < player.hand.cards.len() {
+                    let card = player.hand.remove_at(idx);
+                    player.live_card_zone.add_card(card);
+                    placed += 1;
+                }
             }
-            if idx < player.hand.cards.len() {
-                let card = player.hand.remove_at(idx);
-                player.live_card_zone.add_card(card);
-                placed += 1;
-            }
-        }
+            placed
+        };
+        // Rule 10.2.2.1: a replacement draw that finds the deck empty refreshes
+        // from the waitroom before the NEXT draw. `draw_card` alone does not
+        // refresh, and the `let _` discarded the empty-deck signal: the draws
+        // were lost until the phase advance refreshed later, which never
+        // replays them. Same pattern as the cheer check.
+        let active_id = game_state.active_player().id.clone();
         for _ in 0..placed {
-            let _ = player.draw_card();
+            let needs_refresh = {
+                let p = game_state.active_player();
+                p.main_deck.cards.is_empty() && !p.waitroom.cards.is_empty()
+            };
+            if needs_refresh {
+                game_state.refresh_seat_recording_moves(&active_id);
+            }
+            let _ = game_state.active_player_mut().draw_card();
         }
         game_state.live_card_selected_indices.clear();
         if is_second {
@@ -2180,13 +2196,26 @@ impl super::TurnEngine {
                         // is a second prompt rather than a silent pick: waiting
                         // the wrong member is a real cost to the player.
                         let picked = match game_state.play_time_cost_selection.take() {
-                            Some(picked) => picked,
+                            Some(picked) => {
+                                // The pause below set this to name the acting
+                                // context for "self"; nothing is activating now.
+                                game_state.activating_card = None;
+                                picked
+                            }
                             None => {
                                 let candidates = Self::wait_stage_payment_candidates(
                                     game_state,
                                     distinct_name,
                                     group.as_deref(),
                                 );
+                                // The prompt's target is "self", and the play is
+                                // still being paid for, so nothing is on the
+                                // ability queue yet and no activating card is
+                                // set: `self` resolved to NOTHING, the candidate
+                                // list came out empty and the only offered
+                                // action was an empty placeholder. The card
+                                // being played is the acting context here.
+                                game_state.activating_card = Some(card_id);
                                 game_state.ability_queue.pause_for_choice(
                                     crate::ability::types::Choice::select_cards(
                                         "stage",
@@ -2735,16 +2764,28 @@ impl super::TurnEngine {
     pub fn setup_initial_energy(game_state: &mut GameState) {
         for _ in 0..3 {
             if let Some(card_id) = game_state.player1.energy_deck.draw() {
-                let _ = game_state
+                if let Err(e) = game_state
                     .player1
                     .energy_zone
-                    .add_card(card_id, &game_state.card_database);
+                    .add_card(card_id, &game_state.card_database)
+                {
+                    log::error!(
+                        "[SETUP] p1 energy deck held non-energy card {card_id}: {e} - moved to waitroom"
+                    );
+                    game_state.player1.waitroom.add_card(card_id);
+                }
             }
             if let Some(card_id) = game_state.player2.energy_deck.draw() {
-                let _ = game_state
+                if let Err(e) = game_state
                     .player2
                     .energy_zone
-                    .add_card(card_id, &game_state.card_database);
+                    .add_card(card_id, &game_state.card_database)
+                {
+                    log::error!(
+                        "[SETUP] p2 energy deck held non-energy card {card_id}: {e} - moved to waitroom"
+                    );
+                    game_state.player2.waitroom.add_card(card_id);
+                }
             }
         }
     }

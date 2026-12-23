@@ -10,7 +10,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from scrape_decklog import get, post, headers, BASE  # noqa: E402
+try:
+    from scrape_decklog import get, post, headers, BASE  # noqa: E402
+except ImportError as exc:
+    raise SystemExit(
+        "probe_carddata needs scrape_decklog.py (the acquisition half of "
+        f"tools/decklog), which is not importable: {exc}"
+    )
 
 CARD = "PL!HS-PR-038-PR"
 NAME = "セラス 柳田 リリエンフェルト"

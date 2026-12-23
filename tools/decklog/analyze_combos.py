@@ -118,10 +118,6 @@ def classify(decks, owners):
     if len(names) == 1:
         return f"1 visible owner{f' (+{hidden} hidden)' if hidden else ''}"
     return f"{len(names)} visible owners"
-    sa, sb = set(a), set(b)
-    if not sa or not sb:
-        return 0.0
-    return len(sa & sb) / len(sa | sb)
 
 
 def cluster(decks, threshold):

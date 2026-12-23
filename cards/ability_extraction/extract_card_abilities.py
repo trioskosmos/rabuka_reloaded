@@ -27,9 +27,14 @@ logging.basicConfig(
     format="%(levelname)s: %(message)s",
 )
 
-# Ensure stdout can handle Unicode (cp932 is the default on Windows Japanese)
+# Ensure stdout can handle Unicode (cp932 is the default on Windows Japanese).
+# `reconfigure` mutates the stream in place. The old
+# `io.TextIOWrapper(sys.stdout.buffer, ...)` took OWNERSHIP of the buffer and
+# closed it when the wrapper was collected - under pytest, sys.stdout is the
+# capture object, so that closed pytest's capture file and it crashed at
+# teardown. Never replace a stream we do not own.
 try:
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except (AttributeError, io.UnsupportedOperation):
     pass
 
@@ -482,7 +487,6 @@ def extract_all_abilities(cards_file: Path) -> dict:
         "generated_by": "cards/ability_extraction/extract_card_abilities.py",
         "source_file": rel_source,
         "parser_version": "1.0",
-        "input_hash": None,  # filled by caller if needed
         "statistics": {
             "total_cards": len(cards_dict),
             "cards_with_abilities": sum(

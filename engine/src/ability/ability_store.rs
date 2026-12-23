@@ -57,21 +57,52 @@ impl AbilityRef {
     /// already (ENGINE_AUDIT_FINDINGS.md §2.7); this warning is the lint
     /// note for the next reader.
     pub fn resolve(&self) -> Arc<Ability> {
+        match self.try_resolve() {
+            Ok(ability) => ability,
+            Err(e) => {
+                // Kept as a last-resort compatibility path: the corpus pins
+                // zero decode substitutions, so this is a corrupt build or a
+                // bad index. `try_resolve` is the strict API; this logs loudly
+                // and keeps the process alive for console targets.
+                log::error!(
+                    "[ABILITY_CORRUPT] AbilityRef::resolve() failed for index {}: {e}",
+                    self.0
+                );
+                Arc::new(Ability::default())
+            }
+        }
+    }
+
+    /// Strict form of [`Self::resolve`]: a decode failure is returned as an
+    /// error naming the ability index, instead of silently becoming an empty
+    /// ability. Successful decodes are cached exactly like `resolve`.
+    pub fn try_resolve(&self) -> Result<Arc<Ability>, crate::ability::vm::DecodeError> {
+        let idx = self.0 as usize;
+        let count = crate::ability::vm::ability_count();
+        if idx >= count {
+            // Checked BEFORE any indexing: the slot array has `count` entries,
+            // so a corrupt index (e.g. the 0xFFFF sentinel) panicked here
+            // instead of returning the error the signature promises.
+            return Err(crate::ability::vm::DecodeError::IndexOutOfRange {
+                idx,
+                max: count.saturating_sub(1),
+            });
+        }
         #[cfg(not(feature = "no_std"))]
         {
-            let slot = &decoded_slots()[self.0 as usize];
+            let slot = &decoded_slots()[idx];
             if let Some(a) = slot.get() {
-                return Arc::clone(a);
+                return Ok(Arc::clone(a));
             }
-            let decoded = Arc::new(self.decode());
+            let decoded = Arc::new(crate::ability::vm::get_ability(idx)?);
             // Lost race is fine: both sides return a valid ability.
             let _ = slot.set(Arc::clone(&decoded));
-            decoded
+            Ok(decoded)
         }
 
         #[cfg(feature = "no_std")]
         {
-            Arc::new(self.decode())
+            Ok(Arc::new(crate::ability::vm::get_ability(idx)?))
         }
     }
 
@@ -92,7 +123,9 @@ impl AbilityRef {
     pub fn peek(&self) -> Option<&Ability> {
         #[cfg(not(feature = "no_std"))]
         {
-            decoded_slots()[self.0 as usize].get().map(|a| &**a)
+            // Same bounds rule as `try_resolve`: never index the slot array
+            // with an unchecked id.
+            decoded_slots().get(self.0 as usize)?.get().map(|a| &**a)
         }
         #[cfg(feature = "no_std")]
         {
@@ -116,16 +149,6 @@ impl AbilityRef {
             None => {
                 let owned = self.resolve();
                 f(&owned)
-            }
-        }
-    }
-
-    fn decode(&self) -> Ability {
-        match crate::ability::vm::get_ability(self.0 as usize) {
-            Ok(ability) => ability,
-            Err(e) => {
-                log::error!("AbilityRef::resolve() failed for index {}: {e}", self.0);
-                Ability::default()
             }
         }
     }

@@ -131,8 +131,13 @@ fn load(path: &str, per_game: usize, seed: u64) -> Vec<Sample> {
         // Reservoir-sample up to `per_game` states from THIS GAME, rather than
         // taking a prefix: a prefix biases toward the opening, where the board
         // is empty and the value carries little signal.
-        let mut kept: Vec<Vec<f32>> = Vec::new();
+        let mut kept: Vec<(Vec<f32>, u8)> = Vec::new();
         let mut outcome = 0.0f32;
+        // WHICH seat the decisive reward belongs to. The reward is signed by
+        // the step's own seat, and states are reservoir-sampled from BOTH
+        // seats, so one target for all of them trains half the samples on the
+        // opponent's outcome.
+        let mut outcome_seat: Option<u8> = None;
         for step in 0..n_steps {
             let _sd = read_u32(&mut r) as usize;
             let mut state = Vec::with_capacity(state_dim);
@@ -145,9 +150,7 @@ fn load(path: &str, per_game: usize, seed: u64) -> Vec<Sample> {
             skip_bytes(&mut r, 2 + 4 + 4); // chosen_idx, old_log_prob, old_value
             let reward = read_f32(&mut r);
             let done = read_u8(&mut r) != 0;
-            if version >= 3 {
-                skip_bytes(&mut r, 1); // seat
-            }
+            let seat = if version >= 3 { read_u8(&mut r) } else { 0 };
             if version >= 5 {
                 skip_bytes(&mut r, 1); // opp_next_type
             }
@@ -172,58 +175,84 @@ fn load(path: &str, per_game: usize, seed: u64) -> Vec<Sample> {
             // one per seat, with opposite signs).
             if done && reward.abs() > 0.9 && outcome == 0.0 {
                 outcome = reward.signum();
+                outcome_seat = Some(seat);
             }
             if kept.len() < per_game {
-                kept.push(state);
+                kept.push((state, seat));
             } else {
                 let j = (unit() * (step + 1) as f64) as usize;
                 if j < per_game {
-                    kept[j] = state;
+                    kept[j] = (state, seat);
                 }
             }
         }
-        let target = outcome;
-        out.extend(kept.into_iter().map(|state| Sample { state, target }));
+        // Sign each sampled state by ITS OWN seat's view: the winner's states
+        // target +1, the loser's -1, a draw 0.
+        out.extend(kept.into_iter().map(|(state, seat)| {
+            let target = match outcome_seat {
+                Some(winner) if outcome != 0.0 => {
+                    if winner == seat {
+                        outcome
+                    } else {
+                        -outcome
+                    }
+                }
+                _ => 0.0,
+            };
+            Sample { state, target }
+        }));
     }
     out
 }
 
-fn trunk(net: &PolicyNet, state: &[f32], state_dim: usize) -> (Vec<f32>, f32) {
+fn trunk(net: &PolicyNet, state: &[f32], state_dim: usize) -> TrunkOut {
     // Read the width from the weights rather than assuming HIDDEN.
     let hidden = net.b1.len();
-    let mut h = vec![0.0f32; hidden];
+    let mut h_pre = vec![0.0f32; hidden];
     for (i, row) in net.w1_state.chunks_exact(state_dim).enumerate() {
         let mut s = net.b1[i];
         for (w, x) in row.iter().zip(state.iter()) {
             s += w * x;
         }
-        h[i] = if s > 0.0 { s } else { 0.0 };
+        h_pre[i] = if s > 0.0 { s } else { 0.0 };
     }
     // Residual block, mirroring `PolicyNet::forward_state` exactly. The trainer
     // must compute the same forward pass as inference or the gradients are for
-    // a different function.
-    let mut h_pre_resid = h.clone();
+    // a different function. Both the pre-residual activation and the residual
+    // pre-ReLU are KEPT: the backward pass needs them (the old code masked on
+    // the post-residual value and had no path through w2).
+    let mut h = h_pre.clone();
+    let mut h2_pre: Option<Vec<f32>> = None;
     if net.w2_state.len() == hidden * hidden {
-        let mut h2 = vec![0.0f32; hidden];
+        let mut pre2 = vec![0.0f32; hidden];
         for (i, row) in net.w2_state.chunks_exact(hidden).enumerate() {
             let mut s = net.b2[i];
-            for (w, x) in row.iter().zip(h.iter()) {
+            for (w, x) in row.iter().zip(h_pre.iter()) {
                 s += w * x;
             }
-            h2[i] = if s > 0.0 { s } else { 0.0 };
+            pre2[i] = s;
+            h[i] += if s > 0.0 { s } else { 0.0 };
         }
-        for i in 0..hidden {
-            h[i] += h2[i];
-        }
+        h2_pre = Some(pre2);
     }
-    let _ = &mut h_pre_resid;
     let mut v = net.b_value;
     for (w, hh) in net.w_value.iter().zip(h.iter()) {
         v += w * hh;
     }
     // tanh, as AlphaZero's value head and [P1]'s network both use; it is what
     // keeps the prediction inside the target's range.
-    (h, v.tanh())
+    TrunkOut { h, h_pre, h2_pre, v: v.tanh() }
+}
+
+/// Everything the backward pass needs from one forward pass.
+struct TrunkOut {
+    /// Post-residual activation (the value head's input).
+    h: Vec<f32>,
+    /// First layer's ReLU output, BEFORE the residual sum.
+    h_pre: Vec<f32>,
+    /// Residual branch's pre-ReLU value, when the block is active.
+    h2_pre: Option<Vec<f32>>,
+    v: f32,
 }
 
 /// Adam. Published lr 1e-3 per [P1]/[P2]; the first attempt's plain SGD at 3e-4
@@ -233,6 +262,10 @@ struct Adam {
     v_w1: Vec<f32>,
     m_b1: Vec<f32>,
     v_b1: Vec<f32>,
+    m_w2: Vec<f32>,
+    v_w2: Vec<f32>,
+    m_b2: Vec<f32>,
+    v_b2: Vec<f32>,
     m_wv: Vec<f32>,
     v_wv: Vec<f32>,
     m_bv: f32,
@@ -241,10 +274,14 @@ struct Adam {
 }
 
 impl Adam {
-    fn new(n1: usize, n2: usize, nh: usize) -> Self {
+    fn new(n1: usize, n2: usize, nh: usize, residual: bool) -> Self {
+        let r2 = if residual { nh * nh } else { 0 };
+        let rb = if residual { nh } else { 0 };
         Self {
             m_w1: vec![0.0; n1], v_w1: vec![0.0; n1],
             m_b1: vec![0.0; nh], v_b1: vec![0.0; nh],
+            m_w2: vec![0.0; r2], v_w2: vec![0.0; r2],
+            m_b2: vec![0.0; rb], v_b2: vec![0.0; rb],
             m_wv: vec![0.0; n2], v_wv: vec![0.0; n2],
             m_bv: 0.0, v_bv: 0.0, t: 0,
         }
@@ -274,6 +311,13 @@ impl Adam {
         for i in 0..net.b1.len() {
             net.b1[i] -= upd(&mut self.m_b1[i], &mut self.v_b1[i], grads.b1[i]);
         }
+        for i in 0..net.w2_state.len() {
+            let d = grads.w2[i] + wd * net.w2_state[i];
+            net.w2_state[i] -= upd(&mut self.m_w2[i], &mut self.v_w2[i], d);
+        }
+        for i in 0..net.b2.len() {
+            net.b2[i] -= upd(&mut self.m_b2[i], &mut self.v_b2[i], grads.b2[i]);
+        }
         net.b_value -= upd(&mut self.m_bv, &mut self.v_bv, grads.bv);
     }
 }
@@ -281,13 +325,24 @@ impl Adam {
 struct Grad {
     w1: Vec<f32>,
     b1: Vec<f32>,
+    w2: Vec<f32>,
+    b2: Vec<f32>,
     wv: Vec<f32>,
     bv: f32,
 }
 
 impl Grad {
-    fn zero(n1: usize, n2: usize, nh: usize) -> Self {
-        Self { w1: vec![0.0; n1], b1: vec![0.0; nh], wv: vec![0.0; n2], bv: 0.0 }
+    fn zero(n1: usize, n2: usize, nh: usize, residual: bool) -> Self {
+        let r2 = if residual { nh * nh } else { 0 };
+        let rb = if residual { nh } else { 0 };
+        Self {
+            w1: vec![0.0; n1],
+            b1: vec![0.0; nh],
+            w2: vec![0.0; r2],
+            b2: vec![0.0; rb],
+            wv: vec![0.0; n2],
+            bv: 0.0,
+        }
     }
 }
 
@@ -398,7 +453,7 @@ fn main() {
         let mut cnt = 0.0f64;
         let (mut sp, mut st, mut spp, mut stt, mut spt) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
         for s in set {
-            let (_, v) = trunk(net, &s.state, state_dim);
+            let v = trunk(net, &s.state, state_dim).v;
             se += ((v - s.target) as f64).powi(2);
             sp += v as f64;
             st += s.target as f64;
@@ -416,7 +471,7 @@ fn main() {
     let (mse0, r0, _) = eval(&net, &test);
     eprintln!("before: holdout MSE {mse0:.4}  pearson r {r0:.4}");
 
-    let mut adam = Adam::new(net.w1_state.len(), net.w_value.len(), hidden);
+    let mut adam = Adam::new(net.w1_state.len(), net.w_value.len(), hidden, use_residual);
     let t0 = std::time::Instant::now();
     let mut best_r = r0;
     let mut best = net.save_to_vec();
@@ -429,24 +484,48 @@ fn main() {
         }
         let cur_lr = lr * (0.5f32).powi((epoch / 20) as i32); // step decay
         for chunk in order.chunks(batch) {
-            let mut g = Grad::zero(net.w1_state.len(), net.w_value.len(), hidden);
+            let mut g = Grad::zero(net.w1_state.len(), net.w_value.len(), hidden, use_residual);
             for &i in chunk {
                 let s = train[i];
-                let (h, v) = trunk(&net, &s.state, state_dim);
-                let err = v - s.target;
+                let fwd = trunk(&net, &s.state, state_dim);
+                let err = fwd.v - s.target;
                 if !err.is_finite() {
                     continue;
                 }
                 // d(tanh)/dx = 1 - v^2
-                let d = 2.0 * err * (1.0 - v * v);
+                let d = 2.0 * err * (1.0 - fwd.v * fwd.v);
                 g.bv += d;
                 for j in 0..hidden {
-                    g.wv[j] += d * h[j];
-                    if h[j] > 0.0 {
-                        g.b1[j] += d * net.w_value[j];
+                    g.wv[j] += d * fwd.h[j];
+                }
+                // dh = dL/d(h post-residual)
+                let mut dh: Vec<f32> = (0..hidden).map(|j| d * net.w_value[j]).collect();
+                // Backprop through the residual branch: h = h_pre + relu(W2 h_pre + b2).
+                if let Some(pre2) = &fwd.h2_pre {
+                    let mut dh_pre = dh.clone(); // the identity path
+                    for k in 0..hidden {
+                        if pre2[k] <= 0.0 {
+                            continue;
+                        }
+                        let d2 = dh[k];
+                        if d2 == 0.0 {
+                            continue;
+                        }
+                        g.b2[k] += d2;
+                        for j in 0..hidden {
+                            g.w2[k * hidden + j] += d2 * fwd.h_pre[j];
+                            dh_pre[j] += d2 * net.w2_state[k * hidden + j];
+                        }
+                    }
+                    dh = dh_pre;
+                }
+                // First ReLU: mask by the PRE-residual activation.
+                for j in 0..hidden {
+                    if fwd.h_pre[j] > 0.0 {
+                        g.b1[j] += dh[j];
                         let row = &mut g.w1[j * state_dim..(j + 1) * state_dim];
                         for k in 0..state_dim {
-                            row[k] += d * net.w_value[j] * s.state[k];
+                            row[k] += dh[j] * s.state[k];
                         }
                     }
                 }
@@ -456,6 +535,12 @@ fn main() {
                 *v *= inv;
             }
             for v in g.b1.iter_mut() {
+                *v *= inv;
+            }
+            for v in g.w2.iter_mut() {
+                *v *= inv;
+            }
+            for v in g.b2.iter_mut() {
                 *v *= inv;
             }
             for v in g.wv.iter_mut() {

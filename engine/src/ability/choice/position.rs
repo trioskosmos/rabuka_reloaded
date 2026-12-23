@@ -602,45 +602,47 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                 selected
             ));
         }
-        // Replace both members (move to waitroom)
+        // Resolve the SEAT the choice belongs to - never a hardcoded player1.
+        // The queue entry names the acting player; its id may be canonical
+        // ("p1"/"p2") or a custom string, so match the players' own ids first.
+        let seat: Option<u8> = gs.ability_queue.current_entry().and_then(|e| {
+            if e.player_id.as_str() == gs.player1.id.as_str() {
+                Some(0)
+            } else if e.player_id.as_str() == gs.player2.id.as_str() {
+                Some(1)
+            } else {
+                e.player_id.seat().map(|s| s.index())
+            }
+        });
+        let Some(seat) = seat else {
+            self.clear_choice_state(gs);
+            return Err("double baton touch: no resolvable acting seat".to_string());
+        };
+        // The arriving card is the one whose ability is resolving - not "the
+        // first non-empty stage slot", which is an untouched member whenever
+        // slot 0 is occupied.
+        let arriving = gs.activating_card;
         let mut replaced_ids: Vec<i16> = Vec::new();
-        let p1 = &mut gs.player1;
-        if idx1 < 3 && p1.stage.stage[idx1] != -1 {
-            let old_id = p1.stage.stage[idx1];
-            p1.waitroom.add_card(old_id);
-            replaced_ids.push(old_id);
-            p1.stage.set_slot(idx1, -1);
-            // Rule 9.6.2.1.2.1: Card left stage, clean up tracking (member-based, not area-based).
-            p1.deployed_this_turn.retain(|id| *id != old_id);
-        }
-        if idx2 < 3 && p1.stage.stage[idx2] != -1 {
-            let old_id = p1.stage.stage[idx2];
-            p1.waitroom.add_card(old_id);
-            replaced_ids.push(old_id);
-            p1.stage.set_slot(idx2, -1);
-            p1.deployed_this_turn.retain(|id| *id != old_id);
-        }
-        let p1_id = gs.player1.id.clone();
-        // For double baton via choice, the arriving card has already been placed on stage
-        // before this handler runs. Get it from the stage placement.
+        let acting_id = {
+            let p = gs.seat_player_mut(seat);
+            for idx in [idx1, idx2] {
+                if p.stage.stage[idx] != -1 {
+                    let old_id = p.stage.stage[idx];
+                    p.waitroom.add_card(old_id);
+                    replaced_ids.push(old_id);
+                    p.stage.set_slot(idx, -1);
+                    // Rule 9.6.2.1.2.1: Card left stage, clean up tracking
+                    // (member-based, not area-based).
+                    p.deployed_this_turn.retain(|id| *id != old_id);
+                }
+            }
+            p.id.clone()
+        };
         // NOTE: record_baton_touch is called TWICE deliberately — this matches the
         // canonical double-baton path in phases.rs ("Record 2 baton touches"), which
         // also records 2. Do NOT "fix" this into a single call.
-        // Known limitations of this standalone path (execute_play_baton_touch
-        // count>1): it mutates player1 unconditionally, and `arriving` is derived
-        // as the first non-empty stage slot, which misidentifies the arriving card
-        // when an untouched member occupies slot 0. The web UI uses the canonical
-        // play_member_to_stage path instead; pinned by
-        // sumire_double_baton_choice_path_records_two_touches.
-        let arriving = gs
-            .player1
-            .stage
-            .stage
-            .iter()
-            .find(|&&cid| cid != -1)
-            .copied();
-        gs.record_baton_touch(&p1_id, arriving);
-        gs.record_baton_touch(&p1_id, arriving);
+        gs.record_baton_touch(&acting_id, arriving);
+        gs.record_baton_touch(&acting_id, arriving);
         if let Some(arriving_id) = arriving {
             gs.record_baton_touch_arrival(arriving_id, &replaced_ids);
         }

@@ -15,7 +15,18 @@ for k in ("PL!SP-bp4-999-SEC＋", "PL!HS-PR-040-PR", "PL!-PR-022-PR", "PL!S-PR-0
 print()
 print("missing-cards audit:")
 import subprocess
-r = subprocess.run(["python", "tools/decklog/find_missing_cards.py"],
+import sys
+
+# sys.executable, not bare "python": this machine uses `py -3`, and a bare
+# `python` may be absent or a different interpreter.
+r = subprocess.run([sys.executable, "tools/decklog/find_missing_cards.py"],
                    capture_output=True, text=True)
-for line in r.stdout.splitlines()[:4]:
-    print("  " + line)
+if r.returncode != 0:
+    # A failing audit used to print nothing and look fine.
+    print(f"  audit FAILED (exit {r.returncode})")
+    for line in r.stderr.splitlines()[-12:]:
+        print("  " + line)
+else:
+    # Full output: the first four lines are only the header counts.
+    for line in r.stdout.splitlines():
+        print("  " + line)

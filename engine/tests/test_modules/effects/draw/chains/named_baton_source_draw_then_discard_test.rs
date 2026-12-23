@@ -56,7 +56,7 @@ fn n_pb1_019_debut_baton_over_setsuna_draws_two_discards_two() {
 #[test]
 fn n_pb1_020_debut_baton_over_emma_draws_two_discards_two() {
     let db = load_real_database();
-    run_baton_draw_flow(db, "PL!N-pb1-020-R", "PL!N-bp1-020-PRproteinbar"); // エマ・ヴェルデ
+    run_baton_draw_flow(db, "PL!N-pb1-020-R", "PL!N-bp1-020-PR"); // エマ・ヴェルデ
 }
 
 #[test]

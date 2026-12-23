@@ -739,7 +739,7 @@ impl<'a> ConditionContext<'a> {
                         actual,
                         crate::types::ZoneId::Waitroom | crate::types::ZoneId::Discard
                     ),
-                    other => actual == crate::types::ZoneId::from_source_str(other),
+                    other => actual.equivalent(&crate::types::ZoneId::from_source_str(other)),
                 };
                 if !in_place {
                     log::debug!(
@@ -835,10 +835,15 @@ impl<'a> ConditionContext<'a> {
             .get_cost_limit_operator()
             .map(|o| o.as_str())
             .unwrap_or(">=");
-        let owned_moved = self.game_state.recently_moved_cards();
-        let Some(moved) = owned_moved.as_ref() else {
+        // The same pool precedence as every other moved-batch reader here
+        // (`preceding_moved_pool_evidence`): the enqueue snapshot is terminal
+        // when present. Reading only the live batch decided the cost filter
+        // from a cleared batch (the batch is cleared after the first watcher
+        // resolves, Q358) or from a LATER, unrelated one.
+        let moved = self.preceding_moved_pool_evidence().cards;
+        if moved.is_empty() {
             return false;
-        };
+        }
         moved.iter().any(|&cid| {
             self.game_state
                 .card_database
@@ -854,44 +859,13 @@ impl<'a> ConditionContext<'a> {
     /// qualifier (group_names / cost_limit / card_property) applies to depends
     /// on where that member ended up: replaced members sit in a waitroom, so a
     /// waitroom `location` means the qualifier describes the ARRIVING member,
-    /// `true` only when `ABILITY_DEBUG_BATON_TOUCH` is set.
-    ///
-    /// These traces are load-bearing for whoever is debugging the baton-touch
-    /// condition and must not be removed — but they cannot be left on by
-    /// default. `evaluate_baton_touch_condition` runs from the condition
-    /// evaluator, so an unconditional `eprintln!` here fires on every ability
-    /// check in every game and dumps the entire waitroom each time. That makes
-    /// the engine **UNTRACED**: `BOT_STRATEGY.md` section 8.4 records that
-    /// logging perturbs allocation layout and changes outcomes, and a harness
-    /// that measured a run with this on was measuring the logging. It is
-    /// roughly 40 lines of stderr per game, which also buries the `--brief`
-    /// verdict line the sweeps read.
-    ///
-    /// So: off unless asked for, and the flag is in the `ARENA --env` form so a
-    /// run that needs it can record that it used it.
-    #[cfg(not(feature = "no_std"))]
-    fn baton_touch_trace() -> bool {
-        // Cached. This is called from `evaluate_baton_touch_condition`, i.e. once per
-        // baton-touch condition evaluation, and `std::env::var_os` linearly scans the
-        // process environment on every call — a real cost on a path the doc above already
-        // records as sensitive ("logging perturbs allocation layout and changes
-        // outcomes"). The flag is supplied before the process starts, via `ARENA --env`,
-        // so reading it once is behaviourally identical.
-        static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *TRACE.get_or_init(|| std::env::var_os("ABILITY_DEBUG_BATON_TOUCH").is_some())
-    }
-
-    /// `no_std` console targets have no process environment to probe, so the
-    /// trace gate is hard-wired off there. Every `if trace { .. }` body in
-    /// `evaluate_baton_touch_condition` is empty, so returning `false` here is
-    /// behaviourally identical to a host build run without the flag set — the
-    /// debug block is simply gated out on the targets that cannot reach it.
-    #[cfg(feature = "no_std")]
-    fn baton_touch_trace() -> bool {
-        false
-    }
-
     /// while a stage `location` means it describes the REPLACED one.
+    ///
+    /// Traces go through `log::debug!` (`RUST_LOG=debug`), not an
+    /// unconditional `eprintln!`: this runs from the condition evaluator on
+    /// every ability check, and `BOT_STRATEGY.md` section 8.4 records that
+    /// logging perturbs allocation layout and changes outcomes, so a harness
+    /// that measured a run with stderr spam on was measuring the logging.
     fn evaluate_baton_touch_condition(
         &self,
         condition: &Condition,
@@ -900,20 +874,21 @@ impl<'a> ConditionContext<'a> {
         player: &crate::player::Player,
     ) -> bool {
             let triggered = condition.get_baton_touch_trigger().unwrap_or(false);
-            let trace = Self::baton_touch_trace();
-            if trace {
-            }
+            log::debug!(
+                "[BATON_TOUCH] triggered={} location={} activating={:?}",
+                triggered,
+                location,
+                self.game_state.activating_card
+            );
             if !triggered {
                 return false;
             }
             // Check per-player baton touch count
             let player_id = player.id.as_str();
             let bt_count = self.game_state.get_baton_touch_count(player_id);
-            if trace {
-            }
+            log::debug!("[BATON_TOUCH] player={} count={}", player_id, bt_count);
             if bt_count == 0 {
-                if trace {
-                }
+                log::debug!("[BATON_TOUCH] no baton touch recorded -> false");
                 return false;
             }
             if let Some(min_count) = condition
@@ -978,11 +953,7 @@ impl<'a> ConditionContext<'a> {
             }
             let replaced_id = match self.game_state.baton_touch_replaced_member_id {
                 Some(id) => id,
-                None => {
-                    if trace {
-                    }
-                    return false;
-                }
+                None => return false,
             };
             // Verify the baton touch belongs to this player: the replaced
             // card must be in this player's waitroom (baton touch always
@@ -1281,7 +1252,17 @@ impl<'a> ConditionContext<'a> {
                     &self.game_state.position_change_events,
                     condition,
                 );
-                let tm_match = if !pce_match && self.activating_card_id.is_some() {
+                // The turn-area fallback below has no stage-slot information:
+                // `MovementEvent` records zones, not areas. So it cannot verify
+                // a 「センターエリアにいるメンバーが…」 position filter (or its
+                // from/to direction) and must not claim a match it cannot
+                // check - a move INTO center armed the ability when only a
+                // move OUT of center should (PL!SP-pb2-011, measured: pce_match
+                // false but the fallback matched on identity + batch alone).
+                // Without a position filter the fallback keeps its full role.
+                let fallback_can_judge = condition.get_position().is_none()
+                    && condition.get_area_direction().is_none();
+                let tm_match = if !pce_match && self.activating_card_id.is_some() && fallback_can_judge {
                     // Cross-player watcher entries (「対戦相手のカードの効果でも
                     // 発動する。」) are enqueued by fire_opponent_cause_watchers
                     // with a trigger_moved_cards SNAPSHOT, but the enqueuing

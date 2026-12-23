@@ -22,7 +22,7 @@ self.onmessage = async (event) => {
                 self.postMessage({ type: 'ACTION_RESULT', payload: result });
                 break;
             case 'GET_DELTA':
-                const delta = getStateDelta(payload);
+                const delta = getStateDelta();
                 self.postMessage({ type: 'STATE_DELTA', payload: delta });
                 break;
             case 'GET_ACTIONS':
@@ -75,10 +75,15 @@ function executeAction(payload) {
     }
 }
 
-function getStateDelta(sinceFrame) {
-    // sinceFrame arrives as a JS number over postMessage; the binding takes u64 (bigint).
-    const since = typeof sinceFrame === 'bigint' ? sinceFrame : BigInt(sinceFrame ?? 0);
-    return normalizeBigints(engine.get_state_delta(since));
+function getStateDelta() {
+    // Full state delta. The Rust source no longer takes a since-frame argument
+    // (no delta history is retained), but the CHECKED-IN wasm bundle predates
+    // that change and still exports `get_state_delta(_since_frame: bigint)`:
+    // calling it with no argument made the WebAssembly JS layer throw on
+    // ToBigInt(undefined). Call whichever shape the loaded bundle exposes.
+    // (Delete the branch once the bundle is rebuilt from current source.)
+    const fn = engine.get_state_delta;
+    return normalizeBigints(fn.length >= 1 ? fn.call(engine, 0n) : fn.call(engine));
 }
 
 function getLegalActions() {

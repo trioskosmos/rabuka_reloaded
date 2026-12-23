@@ -170,7 +170,10 @@ def main():
                     w(f"    >> BUG? max nonpass > 0 but Pass chosen\n")
                     stupid["pass_bug_summary"] += 1
                 elif mx["v"] == 0 and any(
-                    "BATON" in (p.get("st") or "") or "baton" in (p.get("st") or "").lower()
+                    # `status` is the string field; `st` is parsed as an int
+                    # (see parse_m), so the old `"BATON" in p["st"]` raised
+                    # TypeError as soon as a candidate scored exactly 0.
+                    "BATON" in p["status"] or "baton" in p["status"].lower()
                     or "PlayMember" in p["act"] for p in nonpass if p["v"] == 0
                 ):
                     # 0–0 tie: Pass wins by index unless baton tie-break fires.

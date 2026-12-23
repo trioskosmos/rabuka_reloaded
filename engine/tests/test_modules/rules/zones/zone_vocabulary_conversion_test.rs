@@ -14,8 +14,14 @@ fn ability_zone_is_the_engine_zone() {
 
 #[test]
 fn alias_drift_dies_at_boundary() {
-    // "energy" vs "energy_zone" both normalize to same ZoneId::Energy via typed wrapper
-    assert_eq!(ZoneId::from_source_str("energy"), ZoneId::from_source_str("energy_zone"));
+    // "energy" and "energy_zone" are DISTINCT variants (each round-trips
+    // through its own string) that `equivalent` declares the same zone.
+    assert!(ZoneId::from_source_str("energy").equivalent(&ZoneId::from_source_str("energy_zone")));
+    assert_eq!(
+        ZoneId::from_str(ZoneId::EnergyZone.to_str()),
+        Some(ZoneId::EnergyZone),
+        "the typed wrapper must round-trip its own string"
+    );
     // "discard" vs "waitroom" are distinct variants but `equivalent` treats them as same — typed wrapper normalizes via equivalent/matches_source
     assert!(ZoneId::from_source_str("discard").equivalent(&ZoneId::from_source_str("waitroom")));
     assert!(ZoneId::from_source_str("waitroom").equivalent(&ZoneId::from_source_str("discard")));

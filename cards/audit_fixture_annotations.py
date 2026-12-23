@@ -21,7 +21,10 @@ import json
 import re
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\trios\OneDrive\Documents\rabuka_reloaded")
+# Derived from this file, not hardcoded: an absolute path made the script walk
+# a directory that does not exist on any other checkout (CI included) and
+# report nothing.
+ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "engine" / "tests"
 
 cards = json.load(io.open(ROOT / "cards" / "cards.json", encoding="utf-8"))

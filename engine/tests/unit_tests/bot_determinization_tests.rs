@@ -50,6 +50,10 @@ fn fair_sampler_seed_sequence_is_pinned() {
     // same index-shuffle draws, same card_no_to_id resolutions —
     // ids now pre-resolved with a -1 sentinel for lookup failures);
     // this pin catches any future drift in that equivalence.
+    //
+    // Re-baselined 2026-12-18 after the C259 corpus pass (13 spliced
+    // card_no keys renumbered/removed): the sampled pool is the whole card
+    // multiset, so a corpus change legitimately moves every value here.
     use crate::helpers::load_real_database;
     let db = load_real_database();
     let p1 = Player::new("p1".into(), "Player 1".into(), true);
@@ -74,17 +78,17 @@ fn fair_sampler_seed_sequence_is_pinned() {
     let w2 = sampler.sample(&obs);
     assert_eq!(
         w1.player2.hand.cards.iter().copied().collect::<Vec<_>>(),
-        vec![1727, 1483],
+        vec![426, 989],
         "golden fair-sample hand (world 1)"
     );
     assert_eq!(
         w2.player2.hand.cards.iter().copied().collect::<Vec<_>>(),
-        vec![1477, 1946],
+        vec![2400, 1485],
         "golden fair-sample hand (world 2)"
     );
     assert_eq!(
         w1.player2.main_deck.cards[..8].to_vec(),
-        [1328, 177, 1450, 2743, 2557, 639, 572, 1222],
+        [1734, 355, 2292, 938, 513, 121, 108, 2067],
         "golden fair-sample deck head (world 1)"
     );
 }

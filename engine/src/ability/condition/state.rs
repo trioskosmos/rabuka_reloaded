@@ -308,7 +308,18 @@ impl<'a> ConditionContext<'a> {
                             self.game_state.current_phase,
                             crate::game_state::Phase::LiveVictoryDetermination
                         ),
-                        _ => true,
+                        _ => {
+                            // Deliberately not a gate (see the NOTE above):
+                            // restriction-shaped conditions register their
+                            // lock here, so an unrecognised spelling must not
+                            // silently disable it. `check_phase_gate` is the
+                            // evaluator that normalises and fails closed; log
+                            // here so a typo is still visible in traces.
+                            log::debug!(
+                                "[TEMPORAL] phase '{phase_str}' not normalised in the restriction path — treated as unrestricted (check_phase_gate owns the real gate)"
+                            );
+                            true
+                        }
                     }
                 } else {
                     true
@@ -662,12 +673,14 @@ impl<'a> ConditionContext<'a> {
             return false;
         }
         if let (Some(from), Some(to)) = (condition.get_from_state(), condition.get_to_state()) {
-            if let Some(target_count) = condition.get_count() {
-                if condition.get_operator() == Some(">=") {
-                    let actual = self.game_state.last_state_change_wait_to_active_count;
-                    return actual >= target_count;
-                }
-            }
+            // No counter shortcut here: a condition carrying from/to, a count
+            // and `>=` used to be answered from the global
+            // `last_state_change_wait_to_active_count`, BEFORE the target,
+            // cause and card filters below - so the opponent's transitions and
+            // every cause counted. The count is applied to the FILTERED
+            // matches at the end of the window scan instead.
+            let want_count = condition.get_count();
+            let count_operator = condition.get_operator();
             let target_name = condition.get_target().unwrap_or("self");
             let is_opponent = target_name == "opponent";
             // 「自分か相手のステージにいるメンバーがウェイト状態になるたび」
@@ -722,6 +735,7 @@ impl<'a> ConditionContext<'a> {
                 crate::core::game_state::RecordedState::parse(from),
                 crate::core::game_state::RecordedState::parse(to),
             );
+            let mut matched: u8 = 0;
             for (cid, cfrom, cto, cause, cause_card) in &self.game_state.recently_state_changed {
                 if !stage_set.contains(cid) {
                     continue;
@@ -791,7 +805,25 @@ impl<'a> ConditionContext<'a> {
                     cfrom,
                     cto
                 );
-                return true;
+                if want_count.is_none() {
+                    return true;
+                }
+                matched = matched.saturating_add(1);
+            }
+            if let Some(target_count) = want_count {
+                let verdict = crate::ability::util::compare_counts(
+                    count_operator,
+                    matched,
+                    target_count,
+                );
+                log::debug!(
+                    "[STATE_CHANGE_COND] filtered matches={} target={} op={:?} -> {}",
+                    matched,
+                    target_count,
+                    count_operator,
+                    verdict
+                );
+                return verdict;
             }
             log::debug!(
                 "[STATE_CHANGE_COND] no matching transition found in recently_state_changed"

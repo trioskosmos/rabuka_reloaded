@@ -19,6 +19,9 @@ HDRS = {
     "accept": "application/json",
 }
 WANT = "PL!SP-bp4-999-SEC＋"
+# The needle is DERIVED from WANT. The search used to hardcode "bp4-999", so
+# changing WANT changed only the banner, never what was searched for.
+NEEDLE = WANT.rsplit("-", 1)[0]
 
 
 def get_json(path, **params):
@@ -52,7 +55,7 @@ def main():
         cards = (data or {}).get("list") or res.get("list") or []
         if not cards:
             continue
-        hit = [c for c in cards if "bp4-999" in (c.get("card_no") or "")]
+        hit = [c for c in cards if NEEDLE in (c.get("card_no") or "")]
         if hit:
             print(f"  FOUND in {exp}:")
             for c in hit:

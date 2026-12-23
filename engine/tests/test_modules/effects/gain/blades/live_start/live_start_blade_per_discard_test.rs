@@ -186,6 +186,14 @@ fn triple_discard_re_prompt_shows_correct_actions() {
     let select_actions: Vec<_> = actions
         .iter()
         .filter(|a| a.action_type == ActionType::ChoiceSelect)
+        // The count-0 "any number" prompt also carries a Done action (an
+        // empty selection): it is not one of the matching cards.
+        .filter(|a| {
+            a.parameters
+                .as_ref()
+                .and_then(|p| p.card_indices.as_ref())
+                .is_some_and(|i| !i.is_empty())
+        })
         .collect();
     // 4 cards in hand: 2 matching copies + live + filler.
     // Only the 2 matching copies have actions (non-look zone, non-matching hidden).
@@ -430,6 +438,13 @@ fn non_contiguous_matches_via_action_pipeline() {
     let select_actions: Vec<_> = actions
         .iter()
         .filter(|a| a.action_type == ActionType::ChoiceSelect)
+        // Exclude the count-0 Done action (empty selection), as above.
+        .filter(|a| {
+            a.parameters
+                .as_ref()
+                .and_then(|p| p.card_indices.as_ref())
+                .is_some_and(|i| !i.is_empty())
+        })
         .collect();
     assert_eq!(
         select_actions.len(),

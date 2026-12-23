@@ -1207,10 +1207,11 @@ typedef struct {
     char description_ja[256];
     RbChoiceRoute route;
     char filter_group[32];
-    /* Candidate SLOT indices, each < RB_MAX_ZONE (512), so int16 is exact.
-       Was `int` (2026-12-23 RAM audit): 2 048 B -> 1 024 B per RbChoice, and
-       RbChoice is embedded 17 times in GameState (queue.pending plus one
-       pending_choice per queue entry). */
+    /* Candidate SLOT indices, each < RB_MAX_ZONE (128), so int16 is exact.
+       Was `int` (2026-12-23 RAM audit): halving the element width halved this
+       member. RbChoice is embedded ONCE in GameState (queue.pending); the
+       per-queue-entry pending_choice copy measured 0W/0R and was removed
+       (RAM audit addendum 3). */
     int16_t filtered_indices[RB_MAX_ZONE];
     int  n_filtered_indices;
     int  filter_heart;
@@ -1239,8 +1240,8 @@ typedef struct {
        the head of the queue — exactly Rust's outcome, where the following scan
        re-derives `first` over the reordered queue. So the ABSOLUTE indices are
        all that has to survive the pause, and 16 ints instead of 16 full structs
-       keeps this struct ~3.4 KB smaller on a path GameState embeds 17 times
-       (queue.pending + one pending_choice per RB_QUEUE_DEPTH entry).
+       keeps this struct ~3.4 KB smaller. It is the single active prompt
+       (queue.pending), so this is the only copy left.
 
        `n_auto_options == 0` for the OTHER producer of
        RB_CHOICE_SELECT_AUTO_ABILITY (the Rule 8.4.7 live-success list), which
@@ -2335,12 +2336,13 @@ typedef struct GameState {
     int      player_cannot_activate[2];      /* restriction: that player may not activate abilities */
     int      cannot_active_cards[RB_MAX_ZONE]; /* restriction: per-card cannot-activate (delayed/next-turn) */
     int      n_cannot_active_cards;
-    /* 64, not 96: measured longest live prohibition string over the full gate +
-       soak corpus is 34 chars (2026-12-23 [MEM_PEAK]); the longest string any
-       test constructs is 61 ("all_blade_timing:<id>:check_required_hearts:
-       any_heart_color"), so 64 is the smallest width that keeps it whole. The
-       entry COUNT stays 64 -- measured full. 48 was tried and truncated that
-       test string. */
+    /* WIDTH 64, not 96: measured longest live prohibition string over the full
+       gate + soak corpus is 34 chars (2026-12-23 [MEM_PEAK]); the longest
+       string any test constructs is 61 ("all_blade_timing:<id>:
+       check_required_hearts:any_heart_color"), so 64 is the smallest width that
+       keeps it whole (48 was tried and truncated it). The entry COUNT is
+       RB_MAX_PROHIBITIONS (16, above): the table measured 64 FULL only because
+       of exact duplicates -- 3 DISTINCT strings -- and appends are now deduped. */
     char     prohibition[RB_MAX_PROHIBITIONS][RB_PROHIBITION_WIDTH]; /* restriction: "type:destination" notes */
     int      n_prohibition;
     char     prohibition_effects[RB_MAX_PROHIBITIONS][RB_PROHIBITION_WIDTH]; /* dynamic effects (e.g. cannot_place) */

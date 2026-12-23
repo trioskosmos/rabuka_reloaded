@@ -79,6 +79,44 @@ pub enum ActionType {
     Concede,
 }
 
+impl ActionType {
+    /// Every variant, in declaration order.
+    ///
+    /// Exists so counts can be checked against the enum instead of a
+    /// hand-copied number (the NN's action-type table is the first user). A
+    /// variant added to the enum but not here is caught by
+    /// `unit_tests::action_type_encoding_tests`.
+    pub const ALL: &'static [ActionType] = &[
+        ActionType::Pass,
+        ActionType::RockChoice,
+        ActionType::PaperChoice,
+        ActionType::ScissorsChoice,
+        ActionType::ChooseFirstAttacker,
+        ActionType::ChooseSecondAttacker,
+        ActionType::MulliganHeader,
+        ActionType::SelectMulligan,
+        ActionType::ConfirmMulligan,
+        ActionType::SkipMulligan,
+        ActionType::LiveCardHeader,
+        ActionType::SelectLiveCard,
+        ActionType::ConfirmLiveCardSet,
+        ActionType::SkipLiveCardSet,
+        ActionType::PlayMemberToStage,
+        ActionType::UseAbility,
+        ActionType::SetLiveCard,
+        ActionType::FinishLiveCardSet,
+        ActionType::DrawCard,
+        ActionType::ChoiceDecision,
+        ActionType::ChoiceSelect,
+        ActionType::ChoiceSkip,
+        ActionType::ChoiceOption,
+        ActionType::ChoicePosition,
+        ActionType::EnergyCharge,
+        ActionType::PassRemaining,
+        ActionType::Concede,
+    ];
+}
+
 impl core::fmt::Display for ActionType {
     fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
         match self {
@@ -276,25 +314,87 @@ impl Action {
     }
 }
 
+/// The display-only half of [`ActionParameters`].
+///
+/// These four fields are read by the UI, the web layer and debug dumps, never
+/// by the play/search loop, yet as inline `Option<String>`s they cost 96 bytes
+/// in every action - even in headless bot play where all of them are `None`.
+/// Boxed behind one `Option` (see `ActionParameters::display`) the hot struct
+/// pays 8 bytes instead. Access is transparent: `ActionParameters` derefs to
+/// this struct, so `params.card_name` keeps working, and a write allocates the
+/// box on demand.
+#[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde_support", serde(default))]
+pub struct DisplayFields {
+    pub stage_area: Option<String>, // "left", "center", "right"
+    pub card_name: Option<String>,
+    pub card_no: Option<String>,
+    #[cfg_attr(
+        feature = "serde_support",
+        serde(skip_serializing_if = "Option::is_none")
+    )]
+    pub source_ability: Option<String>, // Full ability text block (for display)
+}
+
+impl DisplayFields {
+    fn is_empty(&self) -> bool {
+        self.stage_area.is_none()
+            && self.card_name.is_none()
+            && self.card_no.is_none()
+            && self.source_ability.is_none()
+    }
+}
+
+/// Flattened serialization of the display half that keeps the pre-boxing wire
+/// shape byte-for-byte: when the box is absent the fields are still written
+/// (as `null`, except `source_ability` which keeps its `skip_serializing_if`),
+/// exactly as the four inline `Option<String>` fields used to.
+#[cfg(feature = "serde_support")]
+fn serialize_display<S: serde::Serializer>(
+    display: &Option<Box<DisplayFields>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match display {
+        Some(fields) => fields.as_ref().serialize(serializer),
+        None => DisplayFields::default().serialize(serializer),
+    }
+}
+
+/// Shared empty display half, returned by `ActionParameters::deref` when the
+/// box was never allocated (the common headless case) so reads never panic.
+static EMPTY_DISPLAY_FIELDS: DisplayFields = DisplayFields {
+    stage_area: None,
+    card_name: None,
+    card_no: None,
+    source_ability: None,
+};
+
+impl core::ops::Deref for ActionParameters {
+    type Target = DisplayFields;
+    #[inline]
+    fn deref(&self) -> &DisplayFields {
+        self.display.as_deref().unwrap_or(&EMPTY_DISPLAY_FIELDS)
+    }
+}
+
+impl core::ops::DerefMut for ActionParameters {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut DisplayFields {
+        self.display.get_or_insert_with(Default::default)
+    }
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
 pub struct ActionParameters {
     pub card_id: Option<i16>,      // Database card ID - reliable identifier
     pub card_index: Option<usize>, // Array position - kept for backward compatibility
     pub card_indices: Option<smallvec::SmallVec<[usize; 2]>>, // For selecting multiple cards (e.g., live cards); the 1-2 element cases (a hand index, a double-baton area pair) stay inline so the hot generation paths never touch the heap
-    pub stage_area: Option<String>, // "left", "center", "right"
     #[cfg_attr(feature = "serde_support", serde(skip))]
     pub stage_area_index: Option<u8>,
     pub use_baton_touch: Option<bool>, // Whether to use baton touch cost reduction
-    // Card grouping information for improved UI
-    pub card_name: Option<String>,
-    pub card_no: Option<String>,
     pub ability_index: Option<usize>, // Which ability on the card (for use_ability actions)
-    #[cfg_attr(
-        feature = "serde_support",
-        serde(skip_serializing_if = "Option::is_none")
-    )]
-    pub source_ability: Option<String>, // Full ability text block (for display)
     pub base_cost: Option<u8>,
     pub final_cost: Option<u8>,
     pub available_areas: Option<Arc<Vec<AreaInfo>>>,
@@ -304,6 +404,14 @@ pub struct ActionParameters {
         serde(skip_serializing_if = "Option::is_none")
     )]
     pub disabled: Option<bool>, // Card is visible but not selectable (greyscale)
+    /// Display-only fields, boxed (see [`DisplayFields`]). `None` in headless
+    /// play. Serde keeps the historical flat wire shape: the boxed struct's
+    /// fields are flattened into this object.
+    #[cfg_attr(
+        feature = "serde_support",
+        serde(flatten, serialize_with = "serialize_display")
+    )]
+    pub display: Option<Box<DisplayFields>>,
 }
 
 #[derive(Clone, Debug)]
@@ -345,6 +453,32 @@ pub fn build_two_decks(
     // `Arc::make_mut`, which silently deep-clones a shared Arc and throws the
     // copies away — leaving decks full of dangling card IDs if a temporary
     // clone is used here (that bug made every bin-built game unplayable).
+    //
+    // Every number must resolve. `build_deck_from_database` skips unknown
+    // numbers with only a debug log, which turns a typo or a base number
+    // without its rarity suffix into a SHORTER deck with no error: a 60-card
+    // list built as 52 cards with ZERO live cards, and the resulting game
+    // never ended (measured: 255 turns, no live ever in hand). A deck that
+    // silently is not the deck you asked for invalidates every number
+    // measured from it, so this is a hard error.
+    for (label, numbers) in [("P1", n1), ("P2", n2)] {
+        let missing: Vec<&str> = numbers
+            .iter()
+            .filter(|no| db.get_card_id(no).is_none())
+            .map(String::as_str)
+            .collect();
+        if !missing.is_empty() {
+            let mut unique = missing.clone();
+            unique.sort_unstable();
+            unique.dedup();
+            return Err(format!(
+                "{label} deck: {} card number(s) not in the database ({} distinct): {:?}",
+                missing.len(),
+                unique.len(),
+                &unique[..unique.len().min(6)]
+            ));
+        }
+    }
     use crate::deck_builder::DeckBuilder;
     let mut t1 = DeckBuilder::build_deck_from_database(db, n1.to_vec())
         .map_err(|e| format!("P1 deck: {e}"))?;
@@ -489,12 +623,12 @@ pub fn settle_auto(gs: &mut GameState) {
         if gs.has_pending_choice() || gs.game_result != GameResult::Ongoing {
             break;
         }
-        if is_automatic_phase(gs)
-            || matches!(
-                gs.current_phase,
-                Phase::RockPaperScissors | Phase::ChooseFirstAttacker
-            )
-        {
+        // RPS / first-attacker are NOT automatic: `advance_phase` has no arm
+        // for them (its match ends in `_ => {}`), so including them spun 500
+        // no-op advances and logged [SETTLE_AUTO_CAP] on a normal opening.
+        // Their actions are offered by `generate_possible_actions`, and the
+        // sibling `settle_single_player_state` stops here too.
+        if is_automatic_phase(gs) {
             TurnEngine::advance_phase(gs);
         } else {
             break;
@@ -520,6 +654,19 @@ fn stage_area_from_parameters(params: &ActionParameters) -> Option<MemberArea> {
         .stage_area_index
         .and_then(|index| MemberArea::from_index(index as usize))
         .or_else(|| params.stage_area.as_deref()?.parse().ok())
+}
+
+/// The LAST run of ASCII digits in `s`, parsed.
+///
+/// `s.matches(char::is_numeric).next_back()` yields the last numeric
+/// CHARACTER, so a two-digit maximum was misread ("Draw up to 10 cards" ->
+/// 0, and an order prompt for 10 cards produced an empty menu).
+fn last_number<T: core::str::FromStr>(s: &str) -> Option<T> {
+    let end = s.rfind(|c: char| c.is_ascii_digit())?;
+    let start = s[..=end]
+        .rfind(|c: char| !c.is_ascii_digit())
+        .map_or(0, |i| i + 1);
+    s[start..=end].parse().ok()
 }
 
 /// Execute a game action extracted from the action parameters.
@@ -610,7 +757,8 @@ fn record_action_history(gs: &mut GameState, action: &Action) {
         .and_then(|p| p.card_id)
         .unwrap_or(-1);
     #[cfg(not(feature = "no_std"))]
-    let action_type = crate::bot::encoding::action_type_index(&action.action_type);
+    let action_type = crate::bot::encoding::action_type_index(&action.action_type)
+        .unwrap_or(crate::bot::encoding::ACTION_TYPE_UNENCODED);
     #[cfg(feature = "no_std")]
     let action_type = 0;
     gs.push_action_history(HistoryEvent {
@@ -658,8 +806,12 @@ pub fn test_ai_vs_ai(
     setup_game(&mut gs);
     let mut count = 0usize;
     let mut turns = 0u8;
-    let max_iter = (max_turns * 40) as usize;
-    while gs.game_result == GameResult::Ongoing && turns < max_turns * 2 && count < max_iter {
+    // Widen BEFORE multiplying: `max_turns` is a u8, so `max_turns * 40`
+    // overflowed at 7 (panic in debug, wrap in release) and `max_turns * 2`
+    // at 128. `turns` stays u8; saturate its bound to that type.
+    let max_iter = usize::from(max_turns) * 40;
+    let turn_cap = u8::try_from(usize::from(max_turns) * 2).unwrap_or(u8::MAX);
+    while gs.game_result == GameResult::Ongoing && turns < turn_cap && count < max_iter {
         let acts = generate_possible_actions(&gs);
         if acts.is_empty() {
             break;
@@ -712,18 +864,27 @@ fn make_params() -> ActionParameters {
         card_id: None,
         card_index: None,
         card_indices: None,
-        stage_area: None,
         stage_area_index: None,
         use_baton_touch: None,
-        card_name: None,
-        card_no: None,
         ability_index: None,
-        source_ability: None,
         base_cost: None,
         final_cost: None,
         available_areas: None,
         double_baton_pairs: None,
         disabled: None,
+        display: None,
+    }
+}
+
+/// Build the display half for a struct literal, allocating only when at least
+/// one field was actually set (headless play sets none).
+fn display_fields(f: impl FnOnce(&mut DisplayFields)) -> Option<Box<DisplayFields>> {
+    let mut d = DisplayFields::default();
+    f(&mut d);
+    if d.is_empty() {
+        None
+    } else {
+        Some(Box::new(d))
     }
 }
 
@@ -779,7 +940,7 @@ fn make_choice_pair(action_type: ActionType, yes_text: &str, no_text: &str) -> V
             yes_text,
             ActionParameters {
                 card_id: Some(1),
-                card_no: display_str("yes"),
+                display: display_fields(|d| d.card_no = display_str("yes")),
                 ..make_params()
             },
         ),
@@ -788,7 +949,7 @@ fn make_choice_pair(action_type: ActionType, yes_text: &str, no_text: &str) -> V
             no_text,
             ActionParameters {
                 card_id: Some(0),
-                card_no: display_str("no"),
+                display: display_fields(|d| d.card_no = display_str("no")),
                 ..make_params()
             },
         ),
@@ -820,7 +981,7 @@ fn make_pay_skip_pair(
             &pay_label,
             ActionParameters {
                 card_id: Some(1),
-                card_no: display_str(pay_card_no),
+                display: display_fields(|d| d.card_no = display_str(pay_card_no)),
                 ..make_params()
             },
         )
@@ -830,7 +991,7 @@ fn make_pay_skip_pair(
             &skip_label,
             ActionParameters {
                 card_id: Some(0),
-                card_no: display_str("skip_optional_cost"),
+                display: display_fields(|d| d.card_no = display_str("skip_optional_cost")),
                 ..make_params()
             },
         )
@@ -864,8 +1025,10 @@ fn hand_card_toggle_row(
             card_id: Some(card_id),
             card_index: Some(hand_index),
             card_indices: Some(smallvec::smallvec![hand_index]),
-            card_name: display_str(card_name),
-            card_no: display_str(card_no),
+            display: display_fields(|d| {
+                d.card_name = display_str(card_name);
+                d.card_no = display_str(card_no);
+            }),
             ..make_params()
         },
     );
@@ -886,7 +1049,7 @@ fn choice_option_actions(opts: &[String]) -> Vec<Action> {
                 opt,
                 ActionParameters {
                     card_id: Some(i.i16_count()),
-                    card_no: display_str(i),
+                    display: display_fields(|d| d.card_no = display_str(i)),
                     ..make_params()
                 },
             )
@@ -911,7 +1074,7 @@ fn named_option_actions<'a>(
                 action_desc!("{}: {}", name, description),
                 ActionParameters {
                     card_id: Some(i.i16_count()),
-                    card_no: display_str(name),
+                    display: display_fields(|d| d.card_no = display_str(name)),
                     ..make_params()
                 },
             )
@@ -1210,8 +1373,10 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                             &label,
                             ActionParameters {
                                 card_id: Some(card_id),
-                                stage_area: Some(stage_area),
-                                card_no: display_str("select"),
+                                display: display_fields(|d| {
+                                    d.stage_area = Some(stage_area);
+                                    d.card_no = display_str("select");
+                                }),
                                 ..make_params()
                             },
                         )
@@ -1225,7 +1390,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                             "Skip (don't change position)",
                             ActionParameters {
                                 card_id: Some(-1),
-                                card_no: display_str("skip"),
+                                display: display_fields(|d| d.card_no = display_str("skip")),
                                 ..make_params()
                             },
                         )
@@ -1235,11 +1400,9 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                 return actions;
             }
             if kind == Some(crate::ability::enums::SelectTargetKind::DrawAnyNumber) {
-                let max_count = description
-                    .matches(char::is_numeric)
-                    .next_back()
-                    .and_then(|s| s.parse::<i16>().ok())
-                    .unwrap_or(5);
+                // The last RUN of digits, not the last digit: "Draw up to 10
+                // cards" used to read as 0 (only the final '0').
+                let max_count: i16 = last_number(&description).unwrap_or(5);
                 return (0..=max_count)
                     .map(|n| {
                         let label = if n == 0 {
@@ -1257,7 +1420,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                             &label,
                             ActionParameters {
                                 card_id: Some(n),
-                                card_no: display_str(n),
+                                display: display_fields(|d| d.card_no = display_str(n)),
                                 ..make_params()
                             },
                         )
@@ -1266,11 +1429,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                     .collect();
             }
             if kind == Some(crate::ability::enums::SelectTargetKind::Order) {
-                let count = description
-                    .matches(char::is_numeric)
-                    .next_back()
-                    .and_then(|s| s.parse::<usize>().ok())
-                    .unwrap_or(3);
+                let count: usize = last_number(&description).unwrap_or(3);
                 return (0..count)
                     .map(|n| {
                         let label = action_desc!("Move card {} to top", n + 1);
@@ -1280,7 +1439,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                             &label,
                             ActionParameters {
                                 card_id: Some(n.i16_count()),
-                                card_no: display_str(n),
+                                display: display_fields(|d| d.card_no = display_str(n)),
                                 ..make_params()
                             },
                         )
@@ -1313,7 +1472,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                             if bilingual { en_parts[i] } else { *opt_ja },
                             ActionParameters {
                                 card_id: Some(i.i16_count()),
-                                card_no: display_str(i),
+                                display: display_fields(|d| d.card_no = display_str(i)),
                                 ..make_params()
                             },
                         );
@@ -1330,7 +1489,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                             ActionType::ChoiceSkip,
                             "Skip",
                             ActionParameters {
-                                card_no: display_str("skip"),
+                                display: display_fields(|d| d.card_no = display_str("skip")),
                                 ..make_params()
                             },
                         )
@@ -1346,7 +1505,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                         action_desc!("Primary: {}", description),
                         ActionParameters {
                             card_id: Some(0),
-                            card_no: display_str("primary"),
+                            display: display_fields(|d| d.card_no = display_str("primary")),
                             ..make_params()
                         },
                     )
@@ -1356,7 +1515,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                         action_desc!("Alternative: {}", description),
                         ActionParameters {
                             card_id: Some(1),
-                            card_no: display_str("alternative"),
+                            display: display_fields(|d| d.card_no = display_str("alternative")),
                             ..make_params()
                         },
                     )
@@ -1494,32 +1653,43 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                     continue;
                 }
 
-                // Map to filtered-index position for card_indices
-                let fi_index = match filtered_indices {
+                // Map to filtered-index positions for card_indices. A
+                // filtered list may name the SAME card instance more than
+                // once - a multi-name card's constituent choice (Q359:
+                // 松浦果南 then 小原鞠莉 of the DUO) is one physical card with
+                // two distinct ANSWER ordinals. Emitting one action per card
+                // instance collapsed them and made the second unpickable.
+                let fi_ordinals: Vec<usize> = match filtered_indices {
                     Some(fi) if !fi.is_empty() => fi
                         .iter()
-                        .position(|&x| x == *zone_index)
-                        .unwrap_or(*zone_index),
-                    _ => *zone_index,
+                        .enumerate()
+                        .filter(|(_, &x)| x == *zone_index)
+                        .map(|(ord, _)| ord)
+                        .collect(),
+                    _ => vec![*zone_index],
                 };
 
-                actions.push(make_action_params(
-                    ActionType::ChoiceSelect,
-                    card_name,
-                    ActionParameters {
-                        card_id: Some(*card_id),
-                        card_index: Some(*zone_index),
-                        card_indices: if is_selectable {
-                            Some(smallvec::smallvec![fi_index])
-                        } else {
-                            None
+                for fi_index in fi_ordinals {
+                    actions.push(make_action_params(
+                        ActionType::ChoiceSelect,
+                        card_name,
+                        ActionParameters {
+                            card_id: Some(*card_id),
+                            card_index: Some(*zone_index),
+                            card_indices: if is_selectable {
+                                Some(smallvec::smallvec![fi_index])
+                            } else {
+                                None
+                            },
+                            display: display_fields(|d| {
+                                d.card_name = display_str(card_name);
+                                d.card_no = display_str(&real_card_no);
+                            }),
+                            disabled: if is_selectable { None } else { Some(true) },
+                            ..make_params()
                         },
-                        card_name: display_str(card_name),
-                        card_no: display_str(&real_card_no),
-                        disabled: if is_selectable { None } else { Some(true) },
-                        ..make_params()
-                    },
-                ));
+                    ));
+                }
             }
 
             if actions.is_empty() {
@@ -1528,7 +1698,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                     action_desc!("Select card(s): {}", description),
                     ActionParameters {
                         card_indices: Some(smallvec::SmallVec::new()),
-                        card_no: display_str("select"),
+                        display: display_fields(|d| d.card_no = display_str("select")),
                         ..make_params()
                     },
                 );
@@ -1545,11 +1715,31 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                     ActionType::ChoiceSkip,
                     "Skip",
                     ActionParameters {
-                        card_no: display_str("skip"),
+                        display: display_fields(|d| d.card_no = display_str("skip")),
                         ..make_params()
                     },
                 );
                 a.description_ja = Some("スキップ".into());
+                actions.push(a);
+            }
+            // A count-0 select means "any number, INCLUDING zero". Finishing
+            // with zero is not the optional-cost skip: skip DECLINES the cost
+            // (card_indices None), while an empty selection pays zero and
+            // continues (Q217 - `if *count != 0` above exists exactly so the
+            // two are not conflated). With no action carrying that empty
+            // selection, paying-any-number prompts could only be left by
+            // paying EVERY energy - there was no way to stop.
+            if *allow_skip && *count == 0 {
+                let mut a = make_action_params(
+                    ActionType::ChoiceSelect,
+                    "Done",
+                    ActionParameters {
+                        card_indices: Some(smallvec::SmallVec::new()),
+                        display: display_fields(|d| d.card_no = display_str("done")),
+                        ..make_params()
+                    },
+                );
+                a.description_ja = Some("完了".into());
                 actions.push(a);
             }
             actions
@@ -1590,8 +1780,10 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                         &label,
                         ActionParameters {
                             card_id,
-                            stage_area: stage_area_str,
-                            card_no: display_str("select"),
+                            display: display_fields(|d| {
+                                d.stage_area = stage_area_str;
+                                d.card_no = display_str("select");
+                            }),
                             ..make_params()
                         },
                     );
@@ -1624,7 +1816,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                     action_desc!("{}  E{}", color, description),
                     ActionParameters {
                         card_id: Some(i.i16_count()),
-                        card_no: display_str(color),
+                        display: display_fields(|d| d.card_no = display_str(color)),
                         ..make_params()
                     },
                 )
@@ -1932,21 +2124,17 @@ fn make_play_member_action(
         ActionParameters {
             card_id: Some(card_id),
             card_index: Some(hand_index),
-            card_name: if cfg!(not(feature = "profiling")) && display {
-                Some(card.name.to_string())
-            } else {
-                None
-            },
-            card_no: if cfg!(not(feature = "profiling")) && display {
-                Some(card.card_no.to_string())
-            } else {
-                None
-            },
+            display: display_fields(|d| {
+                if cfg!(not(feature = "profiling")) && display {
+                    d.card_name = Some(card.name.to_string());
+                    d.card_no = Some(card.card_no.to_string());
+                }
+                d.stage_area = stage_area;
+            }),
             base_cost: Some(base_cost),
             // Area-specific price (baton discount + play-cost reductions
             // applied). Mini buttons and headers read final_cost first.
             final_cost: Some(final_cost),
-            stage_area,
             stage_area_index: Some(stage_area_index),
             use_baton_touch,
             card_indices,
@@ -2017,6 +2205,8 @@ impl GenCtx<'_> {
     /// legal non-baton occupied-slot plays. Caller gates on the
     /// `play_member` prohibition.
     fn generate_hand_play_actions(&mut self, interned_area_names: &[ArcStr]) {
+        #[cfg(not(feature = "no_std"))]
+        let _t = crate::timer::Timer::start("gen::hand_play");
         let game_state = self.game_state;
         let active_player = self.active_player;
         // Rule 7.7.2.2: Main Phase - Can play member cards to stage.
@@ -2055,7 +2245,11 @@ impl GenCtx<'_> {
             core::array::from_fn(|slot| {
                 stage_cards[slot].map_or_else(
                     crate::ability::util::BatonTouchProtection::none,
-                    crate::ability::util::BatonTouchProtection::of,
+                    |card| {
+                        game_state
+                            .card_database
+                            .baton_protection(stage_card_ids[slot], card)
+                    },
                 )
             });
 
@@ -2068,7 +2262,7 @@ impl GenCtx<'_> {
                 if card.is_member() && !card.is_live() {
                     let card_cost = card.cost.unwrap_or(0);
                     // Full play cost via the single source of truth (conditions
-                    // evaluated, set-override included) — generation, double
+                    // evaluated, set-override included) - generation, double
                     // baton and payment all read the same numbers now.
                     let effective_cost = {
                         #[cfg(not(feature = "no_std"))]
@@ -2461,6 +2655,8 @@ impl GenCtx<'_> {
     /// Stage activation scan (X3 verbatim move): offer every
     /// activatable ability of every stage member (printed + gained).
     fn generate_stage_activation_actions(&mut self, activation_prohibited: bool) {
+        #[cfg(not(feature = "no_std"))]
+        let _t = crate::timer::Timer::start("gen::stage_scan");
         let game_state = self.game_state;
         let active_player = self.active_player;
         let stage_positions = [
@@ -2497,6 +2693,8 @@ impl GenCtx<'_> {
             // borrowed straight from `gained_card_abilities` instead of being
             // deep-cloned into a fresh `Arc` on every pass.
             let mut offer_activation = |ability_index: usize, ability: &crate::card::Ability| {
+                #[cfg(not(feature = "no_std"))]
+                let _t = crate::timer::Timer::start("gen::stage_offer");
                 if !crate::ability::util::ability_trigger_can_activate(ability) {
                     return;
                 }
@@ -2554,14 +2752,19 @@ impl GenCtx<'_> {
 
                 // Use-limit + effective-cost payable gate, shared with
                 // the discard loop (see activation_offer_cost).
-                let Some((base_cost, effective_cost)) = activation_offer_cost(
-                    game_state,
-                    ability,
-                    card_id,
-                    ability_index,
-                    &mut self.stage_groups_cache,
-                    active_player,
-                ) else {
+                let offer_cost = {
+                    #[cfg(not(feature = "no_std"))]
+                    let _t = crate::timer::Timer::start("gen::stage_cost");
+                    activation_offer_cost(
+                        game_state,
+                        ability,
+                        card_id,
+                        ability_index,
+                        &mut self.stage_groups_cache,
+                        active_player,
+                    )
+                };
+                let Some((base_cost, effective_cost)) = offer_cost else {
                     return;
                 };
                 // Debut-from-waitroom activations (「控え室から…登場させる」,
@@ -2721,27 +2924,15 @@ impl GenCtx<'_> {
                     ActionParameters {
                         card_id: Some(card_id),
                         // Display-only fields; bot routes UseAbility by card_id alone.
-                        stage_area: if cfg!(not(feature = "profiling")) && action_display_enabled() {
-                            Some(area_name.to_string())
-                        } else {
-                            None
-                        },
-                        card_name: if cfg!(not(feature = "profiling")) && action_display_enabled() {
-                            Some(card.name.to_string())
-                        } else {
-                            None
-                        },
-                        card_no: if cfg!(not(feature = "profiling")) && action_display_enabled() {
-                            Some(card.card_no.to_string())
-                        } else {
-                            None
-                        },
+                        display: display_fields(|d| {
+                            if cfg!(not(feature = "profiling")) && action_display_enabled() {
+                                d.stage_area = Some(area_name.to_string());
+                                d.card_name = Some(card.name.to_string());
+                                d.card_no = Some(card.card_no.to_string());
+                                d.source_ability = Some(ability.full_text.clone());
+                            }
+                        }),
                         ability_index: Some(ability_index),
-                        source_ability: if cfg!(not(feature = "profiling")) && action_display_enabled() {
-                            Some(ability.full_text.clone())
-                        } else {
-                            None
-                        },
                         base_cost: Some(base_cost),
                         final_cost: Some(effective_cost),
                         ..make_params()
@@ -2785,6 +2976,8 @@ impl GenCtx<'_> {
     /// activatable ability of every waitroom card via the
     /// `discard_abilities` index.
     fn generate_discard_activation_actions(&mut self, activation_prohibited: bool) {
+        #[cfg(not(feature = "no_std"))]
+        let _t = crate::timer::Timer::start("gen::discard_scan");
         let game_state = self.game_state;
         let active_player = self.active_player;
         if !activation_prohibited {
@@ -2823,14 +3016,19 @@ impl GenCtx<'_> {
 
                 // Same use-limit + effective-cost gate as stage
                 // activations (see activation_offer_cost).
-                let Some((base_cost, effective_cost)) = activation_offer_cost(
-                    game_state,
-                    ability,
-                    card_id,
-                    ability_index,
-                    &mut self.stage_groups_cache,
-                    active_player,
-                ) else {
+                let offer_cost = {
+                    #[cfg(not(feature = "no_std"))]
+                    let _t = crate::timer::Timer::start("gen::discard_cost");
+                    activation_offer_cost(
+                        game_state,
+                        ability,
+                        card_id,
+                        ability_index,
+                        &mut self.stage_groups_cache,
+                        active_player,
+                    )
+                };
+                let Some((base_cost, effective_cost)) = offer_cost else {
                     continue;
                 };
                 let mut ua = make_action_params(
@@ -2844,22 +3042,14 @@ impl GenCtx<'_> {
                     ActionParameters {
                         card_id: Some(card_id),
                         // Display-only fields; profiling/bot routes UseAbility by card_id.
-                        card_name: if cfg!(not(feature = "profiling")) && action_display_enabled() {
-                            Some(card.name.to_string())
-                        } else {
-                            None
-                        },
-                        card_no: if cfg!(not(feature = "profiling")) && action_display_enabled() {
-                            Some(card.card_no.to_string())
-                        } else {
-                            None
-                        },
+                        display: display_fields(|d| {
+                            if cfg!(not(feature = "profiling")) && action_display_enabled() {
+                                d.card_name = Some(card.name.to_string());
+                                d.card_no = Some(card.card_no.to_string());
+                                d.source_ability = Some(ability.full_text.clone());
+                            }
+                        }),
                         ability_index: Some(ability_index),
-                        source_ability: if cfg!(not(feature = "profiling")) && action_display_enabled() {
-                            Some(ability.full_text.clone())
-                        } else {
-                            None
-                        },
                         base_cost: Some(base_cost),
                         final_cost: Some(effective_cost),
                         ..make_params()

@@ -22,7 +22,12 @@ engine slowdowns wearing a disguise. Random play has no such coupling.
 
 **The canonical build is the PGO build** (landed 2026-10-09,
 +47.7% jobs=1 / +47.0% jobs=256 — the largest single lever
-measured; the profile is committed at `engine/pgo/merged.profdata`):
+measured). The profile is **not committed**: it is a regenerable,
+toolchain-specific artifact kept locally at
+`engine/pgo/merged.profdata` (git-ignored via `engine/pgo/*.profdata`),
+and the retraining recipe is in `engine/Cargo.toml` under
+`[profile.release]`. Without it the build is still correct, just
+slower:
 
     RUSTFLAGS="-Cprofile-use=pgo/merged.profdata" cargo build --release --bin sim_bench
 
@@ -43,9 +48,17 @@ below ~10% on this box is unreliable. Allocation counts are exact: two
 runs of the same binary gave *exactly* 10,228,233 allocations and
 29,648 actions, every time.
 
-    cargo build --release --features "profiling alloc_tracker" --bin sim_bench
+    cargo build --release --features "alloc_tracker" --bin sim_bench
     $env:RABUKA_ALLOC_TRACK="1"
     .\target\release\sim_bench.exe --deck "5CP3Z idou" --games 200 --seed 1 --policy random --jobs 1 --alloc
+
+**Never add `profiling` to the allocation build.** It instruments itself:
+the same run measured 5,442,137 allocations with `profiling alloc_tracker`
+against 4,539,607 with `alloc_tracker` alone (16.6% profiler
+self-measurement, top entry `Timer as Drop`; `docs/archive/ALLOCATION_TARGETS.md`).
+§3 of this document shows the same thing from the other side. `profiling` is
+for flamegraphs, not for allocation counts; the CI gate uses the clean form
+too (`engine-tests.yml`: `--features alloc_tracker --test perf_tests`).
 
 **`total_actions` is the trajectory gate.** If it moves, the work being
 measured is no longer the same work, and the allocation delta means
@@ -288,10 +301,10 @@ work: `--jobs 256` buys 6.8× (the throughput peak; 128 is 6.4×).
    two per-call `Vec`s became `SmallVec`s.
 5. **PGO, corpus-trained (+47.7% jobs=1, +47.0% jobs=256).**
    Trained on the full 13-deck corpus (26,000 games, 4.29M
-   actions) with `SIM_BENCH_WARMUP_SECS=0`; the profile is
-   committed at `engine/pgo/merged.profdata` and the build
-   command is in §1. A single-deck profile measured +43.1% —
-   the corpus profile is both faster and more general.
+   actions) with `SIM_BENCH_WARMUP_SECS=0`; the profile lives at
+   `engine/pgo/merged.profdata` (regenerated locally, not committed)
+   and the build command is in §1. A single-deck profile measured
+   +43.1% — the corpus profile is both faster and more general.
 6. **Activation-overlay condition cache + typed hasher
    writers (+7.4% jobs=1, +129% jobs=256, interleaved
    A/B; −81% alloc calls per 200-game bench).** Two
@@ -781,16 +794,70 @@ per-call-site Scale figures were worth ~10× less than estimated.
    *local, no-invalidation* versions (the stage half: `Stage.stage` is
    written through a small enumerable set, unlike `active_energy_count`'
    ~12 raw writers). Leave `active_energy_count` alone: its 4.1%
-   ceiling did not move, and that number governs the whole idea.
+   ceiling did not move, and that number governs the whole idea. **Measured 2026-12-18 and closed
+unstarted:** the stage-scoped half is the prologue, which
+averaged 0.30 us of a 4.57 us pass (entry loop 0.47 us,
+commit tail 1.22 us) - caching it cannot pay for itself.
+Do not start this project without a new profile showing the
+prologue as a significant share.
 
 ### 4.5 Build configuration
 
 **Landed 2026-10-09:** `lto = "thin"` + `codegen-units = 1`
 (+5.6% jobs=1, +4.2% jobs=256 — the suite-completion blocker
 did not reproduce; 4364/4364 under the LTO build) and **PGO**
-(+47.7% jobs=1, +47.0% jobs=256, profile committed at
-`engine/pgo/merged.profdata`, build command in §1). Both are
+(+47.7% jobs=1, +47.0% jobs=256, profile at
+`engine/pgo/merged.profdata` — regenerated locally, git-ignored —
+build command in §1). Both are
 in `Cargo.toml` / the canonical command respectively.
+
+**Re-measured 2026-12-18 (current tree, stale profile):** the
++47% figure is NOT what the October profile buys on today's
+engine. Same-tree release binaries (plain vs
+`-Cprofile-use=engine/pgo/merged.profdata`), one deck
+(117D32), random policy, jobs=1, `total_actions` identical
+in every arm (362,730 / 547,519 / 915,869 for the three
+workloads), 30 order-alternated pairs at 2000 games:
+**median paired ratio plain/pgo = 1.05 (~5% faster)**,
+best-case (minimum-time, quiet periods) ratio 1.08;
+17/30 pairs favour PGO. Two earlier interleaved sets gave
+median estimates of 4.6% and 16%. So PGO is still the
+largest single build-config lever available, but it is
+now in the ~5-15% range, not 47%: the profile is from
+2026-10-10 and much of the engine changed since, and LLVM
+discards profile entries for functions whose hash changed.
+Regenerating the profile on the current code is the way to
+recover the rest. The box's noise floor was ±5-10% during
+this measurement (identical-arm sweeps ranged 28.1-32.2 s),
+so treat the exact figure as indicative.
+
+**Re-trained 2026-12-18 - the gain is back to ~40%.** Regenerated
+the profile on the current code (instrumented release `sim_bench`,
+`-Cprofile-generate`, trained on the full deck corpus: 12,670 games
+across all 1,267 decks, random policy, jobs=4, per-PID
+`LLVM_PROFILE_FILE`; merged 11 `.profraw` files with the nightly
+toolchain's `llvm-profdata`), then re-ran the same 30-pair
+order-alternated comparison at 2000 games (deck 117D32, jobs=1,
+`total_actions=362,730` in every arm): **median plain/pgo ratio =
+1.43 (~43% faster), geomean 1.37, 27/30 pairs favour PGO**, with the
+quietest pairs at 1.4-1.6. So the October profile's small gain was
+staleness, not a ceiling: keeping `engine/pgo/merged.profdata` fresh
+after significant engine changes is what preserves the +40-47%
+figure. Confirmed on two more decks the same day (15
+order-alternated pairs each, 1500 games, identical
+`total_actions` per deck): 10003 median ratio 1.51 (14/15),
+11898L 1.43 (15/15), 117D32 1.44 (14/15). The file remains
+git-ignored (`engine/pgo/*.profdata`); regenerate it locally
+with the recipe above. The whole pipeline is committed as
+`engine/pgo/regenerate.ps1` (instrumented build, corpus
+training with per-PID `LLVM_PROFILE_FILE`, `llvm-profdata
+merge`, plain and profile-use builds, then paired
+interleaved measurement with a median plain/PGO ratio and an
+identical-actions check). Verified end to end 2026-12-18 through
+the script: trained on 12,680 games over 1,268 decks, merged a
+3.25 MB profile, did a clean profile-use rebuild, and measured
+10/10 pairs favouring PGO with median ratio 1.407 and
+`identical_actions=True`.
 `target-cpu=native` was measured and rejected (+0.8% — noise;
 the workload is branch-heavy pointer-chasing, not
 vectorizable). Still open: `[profile.bench]` (free, and it is
@@ -823,6 +890,21 @@ that never terminates can hang a real match, not just the
 bench. Workaround for corpus-wide runs:
 `SIM_BENCH_WARMUP_SECS=0`.
 
+**Not reproduced 2026-12-18.** The corpus has since grown to
+1,267 decks, so one warmup pass now takes ~12.5 s and the
+default 10 s budget stops at pass 1, never reaching the
+documented passes 17-23. Forcing the budget up
+(`SIM_BENCH_WARMUP_SECS=300`) ran 33 passes / 167,244 games
+over every deck with per-game timing and a per-iteration
+trace: no game exceeded 250 ms and the worst ITERATION was
+32 ms (4 iterations over 20 ms). The multi-minute stall is
+therefore gone on the current tree (either fixed since
+October or tied to the old corpus); the doc entry is kept
+for the method, not as an open bug. `sim_bench` now prints
+`WARMUP_SLOW` lines for any warmup game over 250 ms and
+supports `SIM_BENCH_WARMUP_REPLAY="pass,deck_index,w"` +
+`SIM_BENCH_ITER_TRACE=1` to isolate one if it ever returns.
+
 ## 5. Closed — do not retry without re-measuring
 
 | idea | recorded result |
@@ -846,6 +928,10 @@ bench. Workaround for corpus-wide runs:
 | `--jobs` plateau is 256, not 128 | **Corrected 2026-10-09.** The high-end sweep (128/256/512/1024/2048) shows the peak is at 256 (844,883 aps), not 128 (795,987); it degrades past that (512 −4%, 1024 −16%, 2048 −11%). The old "flat from 64 to 256" line was measured before the pool landed and is stale. `total_actions=328173` is identical at every setting. |
 | `card_database` refcount contention is the top multithreading cost | **Disproven 2026-10-09 by measurement.** jobs=64 → 779,913 aps, jobs=128 → 879,066 aps (+12%). If contention were the bottleneck, jobs=128 would be *worse* than jobs=64; it is better, and throughput degrades only past the 256 plateau. The "invisible at `--jobs 1`, appears only at the top of the thread range" explanation was wrong — three profiling rounds that mandated `--jobs 1` never saw it because it was never there. The `Box::leak` fix is real but noise-level. |
 | `lto = "thin"` + `codegen-units = 1` | **Measured 2026-10-09: +5.6%** (909,674 / 898,071 / 868,727 aps at jobs=256 vs 844,883 pool-only, `total_actions=328173` byte-identical), but doubles build time (~30s → ~59s) and the full test suite could not be run to completion under LTO here, so it is NOT set in `Cargo.toml` — the measurement is recorded in the `Cargo.toml` comment for whoever wants to re-measure with the 4354/4354-tests gate. **Corrected 2026-12-16:** it WAS landed the same day (see §1 item 2 above; the suite then ran 4364/4364 under LTO) and `engine/Cargo.toml` `[profile.release]` sets `lto = "thin"` + `codegen-units = 1` today. The "NOT set" clause above is superseded. |
+| Duplicate-hand-card memo (`compute_play_cost` + `cannot_play` per card id) | **Null 2026-12-18.** In-process interleaved A/B (`--ab hand_dup_memo`), 10 invocations x 2000 games per deck: median on/off 0.987 on 117D32 and 1.010 on 10003 (per-invocation spread 0.89-1.18), identical actions in every arm. Reverted - do not retry without a new measurement. |
+| Stage/success cost-aura prepass (`--ab cost_aura_prepass`) | **Null 2026-12-18.** Hoisting the hand-independent aura predicates (`ctx.allows`, shape, zone gates) out of the per-hand-card loop into one prepass: 10 in-process interleaved A/B invocations per deck, median on/off 0.981 (117D32) and 0.929 (1276V6), means disagreeing in sign (1.013 and 0.940), identical actions. Reverted. |
+| Profiling only `deck_lists[0]` | **Slow decks share the hotspot (2026-12-18).** `PROFILE_DECK`/`PROFILE_GAMES` now select any deck. 1276V6 (slowest in the sweep) spends ~48% of instrumented time in main-phase generation (hand play 31.8%, cost reduction 4.9%, stage offer 3.3%, area candidates 2.9%) vs the flatter 128YX (hand play 21.5%). Same hotspot family, more concentrated - there is no separate slow-deck target to find. |
+| `ActionParameters` display-field shrink (`Action` 248→160 B) | **Speed-neutral 2026-12-18.** 30 order-alternated pairs: median before/after 0.977, 13/30 wins, identical `total_actions` in all 60 runs. Kept for the 35% memory reduction (console RAM), not as a speed claim. |
 
 ## 6. Parallelism — the largest single result
 

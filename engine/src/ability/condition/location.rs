@@ -605,7 +605,9 @@ impl<'a> ConditionContext<'a> {
                 .collect(),
             Some(ZoneId::Hand) => player.hand.cards.to_vec(),
             Some(ZoneId::Discard) | Some(ZoneId::Waitroom) => player.waitroom.cards.to_vec(),
-            Some(ZoneId::Energy) => player.energy_zone.cards.to_vec(),
+            Some(ZoneId::Energy) | Some(ZoneId::EnergyZone) => {
+                player.energy_zone.cards.to_vec()
+            }
             Some(ZoneId::LiveCardZone) => player.live_card_zone.cards.to_vec(),
             Some(ZoneId::SuccessLiveZone) => player.success_live_card_zone.cards.to_vec(),
             Some(ZoneId::RevealedCards) => self.revealed_cards_scoped(condition),
