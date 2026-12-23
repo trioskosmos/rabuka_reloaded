@@ -1292,15 +1292,18 @@ typedef struct {
    clamp to this. Rust's Selection.cards is a Vec. Was 64. */
 #define RB_ENTRY_SEL_CAP 16
 typedef struct {
-    int card_id;
-    int ability_idx;
-    int cost_paid;
-    int cost;  /* ability cost for pay_cost_all_discard etc. */
-    int effect_started;
-    int completed;
-    int  optional_cost_result;
-    int  cost_paid_index;
-    int  choice_card_no;
+    /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
+       small. Same exactness argument as RbBag; measured queue occupancy is
+       reported in [MEM_PEAK_QUEUE] (2026-12-23 audit). */
+    int16_t card_id;
+    int16_t ability_idx;
+    int16_t cost_paid;
+    int16_t cost;  /* ability cost for pay_cost_all_discard etc. */
+    int16_t effect_started;
+    int16_t completed;
+    int16_t optional_cost_result;
+    int16_t cost_paid_index;
+    int16_t choice_card_no;
     /* Rust's `entry.choice_card_no` is `Option<ChoiceRoute>`, and ChoiceRoute has a
        `Raw(String)` variant (types.rs:55-62) used for dynamic routes — e.g. a
        position_change route that carries the opponent target. An int tag cannot
@@ -1309,8 +1312,8 @@ typedef struct {
            "position_change:opponent:"
        `has_choice_route_raw` distinguishes "no Raw route" from "empty Raw route". */
     char choice_route_raw[64];
-    int  has_choice_route_raw;
-    int  pending_actions_n;
+    int16_t has_choice_route_raw;
+    int16_t pending_actions_n;
     /* owned pending-action snapshots (mirrors Rust entry.pending_actions):
         deep-cloned AbilityEffect trees parked across a pause, executed by
         rb_queue_resume_pending_actions, freed on entry clear. */
@@ -1321,7 +1324,7 @@ typedef struct {
        walk can run an effect while its parked clone still exists). Maintained
        at every site that mutates pending_actions/n. */
     unsigned char pending_actions_ran[RB_ENTRY_PENDING_CAP];
-    int  has_pending_choice;
+    int16_t has_pending_choice;
     /* TOMBSTONE (2026-12-23 RAM audit): `RbChoice pending_choice` (Rust's
        entry.pending_choice) lived here and was 0W/0R in the C tree — the only
        parked choice is `RbAbilityQueue.pending` + `has_pending`, and no site
@@ -1330,10 +1333,10 @@ typedef struct {
        Do NOT re-add a parked RbChoice here without first proving a second
        concurrent prompt needs it; `RbChoice` itself belongs on the queue. */
     char spawn_target[64];     /* resolver spawn_context.target for this entry */
-    int  has_resolver;         /* persistent resolver is attached to this entry */
-    int  triggering_member_id;
-    int  use_limit_recorded;
-    int  optional_moves_all_moved; /* 0=None(unset), 1=Some(true), 2=Some(false)
+    int16_t has_resolver;      /* persistent resolver is attached to this entry */
+    int16_t triggering_member_id;
+    int16_t use_limit_recorded;
+    int16_t optional_moves_all_moved; /* 0=None(unset), 1=Some(true), 2=Some(false)
                                       -- mirrors Rust Option<bool> while keeping
                                       memset's 0 as the DEFAULT "unset";
                                       see draw.c draw_blocked_by_incomplete_placement */
@@ -1346,16 +1349,19 @@ typedef struct {
        (RbAbilityResolver is memset per entry point), so without this persisted
        bit the re-prompt's skip looked like a first-answer decline and dropped
        the reward (parity_under_member awakening_move_1_of_2). */
-    int  deferred_gate_consumed;
+    int16_t deferred_gate_consumed;
     char trigger[32];
     /* Card ids are < RB_MAX_CARD_IDS (4096), so int16_t is exact -- same
        argument as RbBag. Was int[16]: -32 B per entry, x RB_QUEUE_DEPTH. */
     int16_t trigger_moved_cards[16];
-    int  n_trigger_moved_cards;
+    int16_t n_trigger_moved_cards;
 #define RB_COND_CACHE_CAP 8
-    int  cond_cache_keys[RB_COND_CACHE_CAP];
-    int  cond_cache_vals[RB_COND_CACHE_CAP];
-    int  n_cond_cache;
+    /* Keys stay int: they are text-derived hashes (cond_text_cache_key), not
+       card ids, and an int16 truncation made distinct texts collide.
+       Values are just 0/1 verdicts. */
+    int     cond_cache_keys[RB_COND_CACHE_CAP];
+    int16_t cond_cache_vals[RB_COND_CACHE_CAP];
+    int16_t n_cond_cache;
     char player_id[16];
     char choice_player_id[16];
     /* Resolver-owned Selection, part 1: the per-entry `selection.cards`
@@ -1364,7 +1370,7 @@ typedef struct {
        entry's pool (parity_sequential T1: change_state's 572 was moved to the
        deck by ab#1). Loaded/stored by rb_selection_enter. APPENDED. */
     int16_t sel_cards[RB_ENTRY_SEL_CAP]; /* hand/stage slot indices < 512: exact */
-    int  n_sel_cards;
+    int16_t n_sel_cards;
     /* Rust `AbilityQueueEntry.conditional_choice: Option<ConditionalChoice>`'s
        EFFECT variant (position.rs:234-236 parks the conditional_on_optional
        tree on the entry before the pay/skip gate; the answer reads it back at
@@ -1384,7 +1390,7 @@ typedef struct {
        condition needs this snapshot to still see its own event (appearance.rs:
        81-96 `appeared_in_current_batch`). APPENDED. */
     int16_t trigger_appeared_cards[16]; /* ids < 4096: int16_t exact, see above */
-    int  n_trigger_appeared_cards;
+    int16_t n_trigger_appeared_cards;
 } RbQueueEntry;
 
 /* ── TriggerEvent (engine/src/ability/types.rs::TriggerEvent) ────────── */

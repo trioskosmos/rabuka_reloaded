@@ -7,7 +7,7 @@ byte-for-byte what the parity corpus is certified against.
 > ledger ring), C (queue copies) and most of D (16-bit ids, sparse modifier
 > tables, measured capacities) are DONE in the main tree, along with the cheap
 > field shrinkers (F3-F8 in `docs/RAM_AUDIT_2026-12-23.md`). Current measured
-> host footprint: `sizeof(GameState)` = **49 368 B** (pin
+> host footprint: `sizeof(GameState)` = **48 696 B** (pin
 > `tests/test_harness_self.c`), `RbMods` 8 928, `RbAbilityQueue` 9 312,
 > `RbQueueEntry` 528, `RbChoice` 2 096, `Ability` 64, `RbLiveSnapshot` 130,
 > `RbBag` 260, `RbPlayer` 2 900. Capacity constants are

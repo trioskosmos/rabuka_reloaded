@@ -353,8 +353,14 @@ static int failures;
    2026-12-23 (RAM audit D/RbTempEffect packing, -1664 B): the fields are
    int16_t -- card ids < 4096, the resource amounts are int16 in the modifier
    tables, and the enums/counters are tiny. RbTempEffect 152 -> 100 B
-   (x RB_MAX_TEMP_EFFECTS 32); GameState 51032 -> 49368 B. */
-#define RB_GAMESTATE_BYTES_PINNED 49368u
+   (x RB_MAX_TEMP_EFFECTS 32); GameState 51032 -> 49368 B.
+   2026-12-23 (RAM audit D/queue entry scalars, -672 B): RbQueueEntry's
+   scalar fields, the cond-cache VALUES and the list counts are int16_t --
+   card ids < 4096, costs/enums/indices small, counts <= 16. The cond-cache
+   KEYS stay int: they are text-derived hashes, and int16 truncation made
+   distinct texts collide (caught by parity_resolver/target_selection).
+   RbQueueEntry 528 -> 472 B; GameState 49368 -> 48696 B. */
+#define RB_GAMESTATE_BYTES_PINNED 48696u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file
