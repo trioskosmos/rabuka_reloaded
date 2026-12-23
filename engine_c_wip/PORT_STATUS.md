@@ -1448,8 +1448,16 @@ Next: dynamic localization only. Already excluded: the six burn-path sources
 file itself -- zero-initing each, one at a time on a consistent build, fixed
 nothing; `-fanalyzer` is clean on all six. The ABI-mismatch hypothesis is dead
 (a full consistent rebuild with the probe still fails, full zero-init
-passes). Widen the consistent-build zero-init search over the remaining src
-files, name the culprit, pin it with a focused regression, then redo the
-option-list port.
+passes).
+
+ROUND 3 (2026-12-24): the remaining 39 src files were scanned the same way.
+Exactly ONE flips l_burn_1under_10 to PASS: src/ability/effects/move_missing.c.
+Re-confirmed with a fresh consistent build: baseline FAIL, move_missing.c
+zero-init PASS, move_missing.c PATTERN-init FAIL, restored FAIL. The value
+therefore has to be ZERO (a flag/index/count read before its real write), but
+the exact local is not yet named by inspection -- the next step is to
+instrument move_missing.c's functions (rb_move_execute_move_cards_ported,
+rb_move_resolve_source_looked_at, rb_move_ask_optional_move_gate are on the
+burn path) and pin it with a focused regression.
 Until fixed, do NOT re-add the option list: the probe was reverted and the
 tree is green (gate 232/232, pin 48 824 B).
