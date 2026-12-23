@@ -1428,11 +1428,14 @@ Bisected so far:
   `RbChoice` itself fails.
 - No `sizeof(RbChoice)`-bounded copies and no `RbChoice` arrays exist (the
   per-entry `RbChoice` copy was removed earlier as a RAM tombstone).
+- A SIZE THRESHOLD, not any growth: +4 B PASSES, +32 B FAILS (and +128 B
+  fails). A 4-byte growth can be absorbed by frame/alignment padding, so this
+  is consistent with a stack-layout-sensitive read (uninitialized local) --
+  every `RbChoice` local found in choice.c is memset, so the next search is
+  the rest of src/.
 
-Next: the remaining suspects are RbChoice's size per se -- stack depth from
-RbChoice locals (128 B per frame on a deep recursion) or size-dependent
-arithmetic. Instrument `score_mod` around the under-member move in
-`l_burn_1under_10`, and try shrinking the probe (4/8/32 B) to see whether a
-threshold or any growth triggers it.
+Next: bisect 8/16 B to bracket the threshold, and search every translation
+unit for an `RbChoice` local or buffer that is not fully initialised;
+instrument `score_mod` around the under-member move in `l_burn_1under_10`.
 Until fixed, do NOT re-add the option list: the probe was reverted and the
 tree is green (gate 232/232, pin 48 824 B).
