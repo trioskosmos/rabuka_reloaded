@@ -450,6 +450,50 @@ static void case_Z5_four_revealed_no_score(void)
              "%s: four b_heart05 reveals are below '5枚以上'", Z5_CARD);
 }
 
+/* Mix revealed cards that HOLD b_heart05 with ones that do not. The count is
+   of holders (card_count.rs:139-169), not of revealed cards, so 4 holders + 1
+   other must stay below the '5枚以上' gate even though 5 cards were revealed. */
+static int setup_Z5_mixed(int n_holders, int n_other)
+{
+    int me = setup_live(Z5_CARD);
+    if (me < 0) return -1;
+    for (int i = 0; i < n_holders; i++) {
+        int c = mid(&tg, BLADE05_CARD);
+        if (c < 0) return -1;
+        rb_gsc_push_revealed_card(&tg.state, c);
+    }
+    for (int i = 0; i < n_other; i++) {
+        int c = mid(&tg, FILLER);   /* blade_heart b_heart03, not b_heart05 */
+        if (c < 0) return -1;
+        rb_gsc_push_revealed_card(&tg.state, c);
+    }
+    return me;
+}
+
+static void case_Z5_five_revealed_four_holders_no_score(void)
+{
+    int me = setup_Z5_mixed(4, 1);
+    if (me < 0) return;
+    int fired = test_fire_trigger_on_card(&tg, me, TRIG_LIVE_SUCCESS);
+    CHECK_EQ(fired, 1, "%s: the ライブ成功時 ability is queued", Z5_CARD);
+    if (!fired) return;
+    drain(&tg, 15);
+    CHECK_EQ(test_get_score_modifier(&tg, me), 0,
+             "%s: five reveals but only four hold b_heart05 -> no score", Z5_CARD);
+}
+
+static void case_Z5_six_revealed_five_holders_scores(void)
+{
+    int me = setup_Z5_mixed(5, 1);
+    if (me < 0) return;
+    int fired = test_fire_trigger_on_card(&tg, me, TRIG_LIVE_SUCCESS);
+    CHECK_EQ(fired, 1, "%s: the ライブ成功時 ability is queued", Z5_CARD);
+    if (!fired) return;
+    drain(&tg, 15);
+    CHECK_EQ(test_get_score_modifier(&tg, me), 1,
+             "%s: five holders among six reveals -> +1 score", Z5_CARD);
+}
+
 /* -- Z6. PL!S-pb2-040-L: three independent gates -- */
 
 #define Z6_CARD "PL!S-pb2-040-L"
@@ -529,6 +573,8 @@ static void (*const CASE_FNS[])(void) = {
     case_Z4_no_match_no_score,
     case_Z5_five_revealed_scores,
     case_Z5_four_revealed_no_score,
+    case_Z5_five_revealed_four_holders_no_score,
+    case_Z5_six_revealed_five_holders_scores,
     case_Z6_all_gates_two_scores,
     case_Z6_hand_below_one_score,
     case_Z6_no_cyaron_no_score,

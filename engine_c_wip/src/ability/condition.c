@@ -367,6 +367,54 @@ static int count_distinct_heart_types_req(const struct GameState *g, int pl, con
     }
     return distinct;
 }
+/* card_count.rs:139-169 -- in the REVEALED pool, a named heart colour with
+   heart_source "blade" counts CARDS HOLDING that blade heart, not cards and not
+   base hearts: the blade heart is a different pool from base_heart, so the
+   ordinary filter would count printed BASE heart05 cards and pass on the wrong
+   set, silently (PL!-bp8-022-L). Orange additionally has a GRANT path (Snow
+   halation ab#0): a cost<=4 member with no blade heart of its own holds it
+   while the owner's grant flag is live (predicates.rs:995-1011). The old C had
+   no arm at all and fell through to the raw revealed-card count, which is only
+   right when every revealed card happens to hold the wanted heart. */
+static int count_revealed_blade_holders(const struct GameState *g, int pl,
+                                        const Condition *c) {
+    int wanted[RB_MAX_HEARTS];
+    int nw = cond_heart_colors(c, wanted, RB_MAX_HEARTS);
+    if (nw <= 0) return 0;
+    const char *ctype = get_str(c, "card_type");
+    const char *group = cond_first_group_name(c);
+    const CondValue *chv = find_val(c, "characters");
+    const char *names[16];
+    int n_names = 0;
+    if (chv && chv->tag == RB_TAG_ARRAY)
+        for (uint32_t k = 0; k < chv->arr_n && n_names < 16; k++)
+            if (chv->arr[k].tag == RB_TAG_STR && chv->arr[k].s)
+                names[n_names++] = chv->arr[k].s;
+    int count = 0;
+    for (int i = 0; i < g->n_revealed; i++) {
+        int cid = g->revealed_cards[i];
+        if (cid < 0) continue;
+        if (ctype && !card_matches_card_type_filter(cid, ctype)) continue;
+        if (group && !rb_card_matches_group_str(cid, group)) continue;
+        if (n_names > 0 && !rb_card_matches_characters(cid, names, n_names)) continue;
+        Card cc;
+        memset(&cc, 0, sizeof cc);
+        if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+        int holds = 0;
+        int from = cc.num_base;
+        int to = cc.num_base + cc.num_blade;
+        if (to > cc.n_hearts) to = cc.n_hearts;
+        for (int h = from; h < to && !holds; h++)
+            for (int q = 0; q < nw; q++)
+                if ((int)cc.heart_color[h] == wanted[q]) { holds = 1; break; }
+        if (!holds && blade_grant_orange(g, pl, cid, &cc))
+            for (int q = 0; q < nw; q++)
+                if (wanted[q] == RB_HEART_ORANGE) { holds = 1; break; }
+        rb_free_card(&cc);
+        if (holds) count++;
+    }
+    return count;
+}
 /* Forward: the per-slot orientation predicate is defined with the state
    condition far below, but the location count needs it too. */
 static int orientation_matches_state(const struct GameState *g, int pl, int slot, const char *state);
@@ -1256,6 +1304,12 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
        plain card count and three blade-only lives read as "3 types". */
     int unit_is_types = (unit && !strcmp(unit, "types")) &&
                         (!strcmp(loc, "stage") || !strcmp(loc, "revealed_cards"));
+    /* card_count.rs:139: a named heart colour + heart_source "blade" in the
+       revealed pool counts blade-heart HOLDERS (see the helper). */
+    const char *heart_source = get_str(c, "heart_source");
+    int heart_source_blade = (heart_source && !strcmp(heart_source, "blade"));
+    int hc_probe[RB_MAX_HEARTS];
+    int n_hc_probe = cond_heart_colors(c, hc_probe, RB_MAX_HEARTS);
     int actual = 0;
     /* cost_limit / cost_limit_operator filter every counted card
        (card_count.rs:58-71 -> matching_card_ids -> util.rs:1095-1116). */
@@ -1312,6 +1366,8 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
                      ? g->p[0].hand.n + g->p[1].hand.n
                      : g->p[0].energy.n + g->p[1].energy.n;
     else if (unit_is_types) actual = count_distinct_heart_types_req(g, pl, loc, c);
+    else if (!strcmp(loc ? loc : "", "revealed_cards") && heart_source_blade && n_hc_probe > 0)
+        actual = count_revealed_blade_holders(g, pl, c);
     else if (ctype || group) actual = zone_count_filtered_ex(g, pl, loc, ctype, group, exclude_cid, has_cost_limit, cost_limit, cost_op, state, c);
     else if (distinct) actual = count_distinct_in_zone(g, pl, loc);
     else if (exclude_cid >= 0) actual = zone_count_filtered_ex(g, pl, loc, NULL, NULL, exclude_cid, has_cost_limit, cost_limit, cost_op, state, c);
