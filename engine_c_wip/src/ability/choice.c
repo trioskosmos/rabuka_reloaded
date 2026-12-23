@@ -4115,6 +4115,15 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
        NOTE: the pending target cannot be used -- a move prompt copies the
        effect's target ("self"/"opponent") onto it too (move.c:1135-1137). */
     int from_move_prompt = g->queue.resume_move_destination[0] != '\0';
+    /* A change_state target prompt is a SELECT, not a move, whatever a
+       previous move prompt left in the sticky slot. state.c stamps
+       target="change_state" on the choice it raises (state.c:592) and parks the
+       effect for re-execution; the route field cannot separate the two because
+       state.c sets RB_ROUTE_SELECT_CARDS as well. Without this, the pick was
+       dropped as if it were a move and the deferred change_state re-ran with
+       n_sel=0, re-prompting for ever (measured: rb_engine auto-match stalled at
+       turn 6 with mv_dst='discard' left over from another card's move). */
+    int is_change_state_select = !strcmp(g->queue.pending.target, "change_state");
     /* `resume_move_destination` is a STICKY queue slot (move.c:743-747 says so
        outright): an answer that consumed it does not clear it, so the NEXT
        prompt inherits it. Measured on F_q106: kanon's discard-to-hand answer
@@ -4128,7 +4137,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
        flag is a field of the Choice itself (types.rs:122). */
     int is_plain_move_prompt = from_move_prompt && !stage_intent &&
                                g->queue.target_selection_eff == NULL &&
-                               g->queue.pending.route == RB_ROUTE_SELECT_CARDS;
+                               g->queue.pending.route == RB_ROUTE_SELECT_CARDS &&
+                               !is_change_state_select;
     int is_select = (g->queue.pending.card_type[0] != '\0') &&
                     !is_plain_move_prompt; /* proxy for is_select_action */
     if (getenv("RB_MOVE_DEBUG"))
