@@ -1422,14 +1422,17 @@ Bisected so far:
   removed and rebuilt.
 - Same failure with the 128 B at the START of `RbChoice` (before `kind`) as at
   its END, so `RbChoice`'s own internal offsets are not the trigger.
-- Both placements grow `RbChoice` AND shift every `GameState` field after
-  `queue` by 128 B, so those two causes are still undistinguished.
-- No `sizeof(RbChoice)`-bounded copies exist (only unrelated
-  `RbChoiceResult` / `RbChoiceBuilder` allocations); the per-entry `RbChoice`
-  copy was removed earlier as a RAM tombstone.
+- The shifted-neighbour hypotheses are EXCLUDED: 128 B at the very END of
+  `GameState`, at the END of `RbAbilityQueue`, and right AFTER
+  `pending_choice` inside `RbAbilityResolver` all PASS. Only growing
+  `RbChoice` itself fails.
+- No `sizeof(RbChoice)`-bounded copies and no `RbChoice` arrays exist (the
+  per-entry `RbChoice` copy was removed earlier as a RAM tombstone).
 
-Next: add the 128 B to a struct that does NOT precede the burn path's fields
-(or at the very end of `GameState`) to separate "GameState grew" from
-"RbChoice grew"; then instrument `score_mod` around the under-member move.
+Next: the remaining suspects are RbChoice's size per se -- stack depth from
+RbChoice locals (128 B per frame on a deep recursion) or size-dependent
+arithmetic. Instrument `score_mod` around the under-member move in
+`l_burn_1under_10`, and try shrinking the probe (4/8/32 B) to see whether a
+threshold or any growth triggers it.
 Until fixed, do NOT re-add the option list: the probe was reverted and the
 tree is green (gate 232/232, pin 48 824 B).
