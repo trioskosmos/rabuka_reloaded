@@ -57,7 +57,7 @@ size_t rb_lcg_range(RbLcg *rng, size_t n) {
 typedef struct {
     int snapshots, temp_effects, prohibition, prohibition_effects;
     int ability_invalidations, replacement_effects, delayed_gained;
-    int batch_triggered_keys, gained_slots, gained_per, activated;
+    int batch_triggered_keys, gained_slots, gained_per, activated, need_heart_map;
 } RbMemPeaks;
 static RbMemPeaks s_peaks;
 static void peak(int *slot, int v) { if (v > *slot) *slot = v; }
@@ -81,18 +81,22 @@ void rb_mem_note_peaks(const GameState *g) {
     }
     peak(&s_peaks.gained_slots, used);
     peak(&s_peaks.gained_per, per);
+    /* Sparse modifier-map occupancy: the capacity constants (128 slots) were
+       sized from these peaks, so keep measuring them. */
+    peak(&s_peaks.need_heart_map, g->mods.need_heart.n);
 }
 
 __attribute__((destructor)) static void rb_mem_report(void) {
     if (!getenv("RB_MEM_STATS")) return;
     fprintf(stderr, "[MEM_PEAK] snapshots=%d temp_effects=%d prohibition=%d "
             "prohibition_effects=%d invalidations=%d replacements=%d "
-            "delayed=%d batch_keys=%d gained_slots=%d gained_per=%d activated=%d\n",
+            "delayed=%d batch_keys=%d gained_slots=%d gained_per=%d activated=%d "
+            "need_heart_map=%d\n",
             s_peaks.snapshots, s_peaks.temp_effects, s_peaks.prohibition,
             s_peaks.prohibition_effects, s_peaks.ability_invalidations,
             s_peaks.replacement_effects, s_peaks.delayed_gained,
             s_peaks.batch_triggered_keys, s_peaks.gained_slots,
-            s_peaks.gained_per, s_peaks.activated);
+            s_peaks.gained_per, s_peaks.activated, s_peaks.need_heart_map);
 }
 static void bag_push(RbBag *b, int c) { if (b->n < RB_MAX_ZONE) b->cards[b->n++] = c; }
 static int  bag_remove_at(RbBag *b, int i) {

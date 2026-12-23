@@ -243,8 +243,13 @@ static int failures;
    headroom: RB_MAX_TEMP_EFFECTS 32, RB_MAX_ABILITY_INVALIDATIONS 16,
    RB_GAINED_SLOTS 16, RB_MAX_ACTIVATED_THIS_TURN 64. GameState 203272 ->
    174216 B. NOT shrunk, because the measurement says they are full:
-   snapshots 64/64 and prohibition 64/64. */
-#define RB_GAMESTATE_BYTES_PINNED 174216u
+   snapshots 64/64 and prohibition 64/64.
+   2026-12-23 (RAM audit D/snapshot seat): RbLiveSnapshot.member_contributions
+   was [2][RB_STAGE_SIZE] with n_member_contributions[2], but every writer and
+   reader indexes by the snapshot's own performer seat (live.c's enrich loop
+   skips s->player != pl, then touches only [pl]). One seat: RbLiveSnapshot
+   688 -> 544 B, x64 = -9216 B; GameState 174216 -> 165000 B. */
+#define RB_GAMESTATE_BYTES_PINNED 165000u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

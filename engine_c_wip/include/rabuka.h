@@ -1757,8 +1757,13 @@ typedef struct {
      * enrich_from_applications (live.rs:1329). ADDED 2026-10-02: without this
      * field live.c parked the same data in a file-static, so nothing outside
      * live.c could reach it and rb_enrich_from_applications was empty. */
-    RbMemberContribution member_contributions[2][RB_STAGE_SIZE];
-    uint8_t n_member_contributions[2];
+    /* One seat, not two: a snapshot belongs to ONE performer (player above),
+       and every writer/reader indexes by that same seat -- live.c's enrich
+       loop skips `s->player != pl` and then touches only [pl]. The old [2]
+       dimension spent 144 B per snapshot (x64) on a slot nothing could reach.
+       Rust has one Vec per PerformanceSnapshot. */
+    RbMemberContribution member_contributions[RB_STAGE_SIZE];
+    uint8_t n_member_contributions;
 } RbLiveSnapshot;
 
 

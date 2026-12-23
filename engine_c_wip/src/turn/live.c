@@ -533,9 +533,10 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
    is dead in Rust too.)
 
    WHERE THE RESULT GOES — RESOLVED 2026-10-03 (checklist A18). The header now
-   carries `RbLiveSnapshot::member_contributions[2][RB_STAGE_SIZE]` +
-   `n_member_contributions[2]` (rabuka.h:1348-1349), so the data lands on the
-   snapshot the way Rust puts it on PerformanceSnapshot.member_contributions.
+   carries `RbLiveSnapshot::member_contributions[RB_STAGE_SIZE]` +
+   `n_member_contributions` (one seat: a snapshot belongs to one performer),
+   so the data lands on the snapshot the way Rust puts it on
+   PerformanceSnapshot.member_contributions.
    The two file-statics below are kept ONLY as the per-window scratch the builder
    fills: rb_enrich_from_applications copies them onto the snapshot at the
    phases.rs:583 position (inside rb_perform_live, at the push) and computes
@@ -1891,13 +1892,13 @@ void rb_enrich_from_applications(GameState *g) {
         for (int i = 0; i < g->n_snapshots; i++) {
             RbLiveSnapshot *s = &g->snapshots[i];
             if (s->player != pl) continue;
-            s->n_member_contributions[pl] = n;
-            for (int m = 0; m < n; m++) s->member_contributions[pl][m] = s_member_contrib[pl][m];
+            s->n_member_contributions = (uint8_t)n;
+            for (int m = 0; m < n; m++) s->member_contributions[m] = s_member_contrib[pl][m];
             /* live.rs:783-800 — for each member, ability_per_color[c] is the sum
                of every HeartBonus application's amount for that member's colour,
                then transform_delta[c] = bonus_hearts[c].saturating_sub(that). */
             for (int m = 0; m < n; m++) {
-                RbMemberContribution *mc = &s->member_contributions[pl][m];
+                RbMemberContribution *mc = &s->member_contributions[m];
                 int ability_per_color[8] = {0,0,0,0,0,0,0,0};
                 for (int e = 0; e < g->mods.n_trace; e++) {
                     const RbAbilityTraceEntry *te = &g->mods.trace[e];
