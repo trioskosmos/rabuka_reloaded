@@ -313,7 +313,10 @@ typedef struct {
     RbModMap        need_heart;   /* key = card id * 8 + colour (0..7) */
     RbModMap        score;        /* key = card id */
     RbModMap        cost;         /* key = card id */
-    uint8_t         orientation[RB_MAX_CARD_IDS]; /* 0 none, 1 active, 2 wait */
+    /* 2 bits per card: 0 none, 1 active, 2 wait. Values are bounded by the
+       enum, and the only accesses are the accessors below, so 4096 B -> 1024 B
+       (2026-12-23 RAM audit). */
+    uint8_t         orientation[(RB_MAX_CARD_IDS + 3) / 4];
     uint8_t         delayed_cannot_active[RB_MAX_CARD_IDS]; /* remaining turns */
     /* constant-derived attribution (cleared on recalc) */
     RbSparseI16     constant_blade;  /* key = card id, default 0 */
@@ -405,6 +408,20 @@ RbSparseI16     success_zone_score_bonuses;
     int             last_recolour_target_card;
 
 } RbMods;
+
+/* The ONLY way to read/write RbMods.orientation (2 bits per card).
+   Out-of-range ids read as 0 and writes are ignored, matching the old dense
+   array's guarded accessors. */
+static inline int rb_mods_orientation_get(const RbMods *m, int cid) {
+    if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
+    return (m->orientation[cid >> 2] >> ((cid & 3) * 2)) & 3;
+}
+static inline void rb_mods_orientation_set(RbMods *m, int cid, int v) {
+    if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS) return;
+    unsigned sh = (unsigned)(cid & 3) * 2;
+    uint8_t *b = &m->orientation[cid >> 2];
+    *b = (uint8_t)((*b & ~(3u << sh)) | ((unsigned)(v & 3) << sh));
+}
 
 void rb_mods_init(RbMods *m);
 void rb_mods_clear_card(RbMods *m, int card_id);

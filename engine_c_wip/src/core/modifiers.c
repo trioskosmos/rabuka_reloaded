@@ -230,7 +230,7 @@ void rb_mods_clear_card(RbMods *m, int cid) {
     }
     rb_modmap_clear_key(&m->score, cid);
     rb_modmap_clear_key(&m->cost, cid);
-    m->orientation[cid] = 0;
+    rb_mods_orientation_set(m, cid, 0);
     m->delayed_cannot_active[cid] = 0;
     rb_si16_clear_key(&m->constant_blade, cid);
     rb_si16_clear_key(&m->constant_score, cid);
@@ -351,14 +351,15 @@ void rb_mods_set_cost(RbMods *m, int cid, int value) {
 /* ── orientation ── */
 const char *rb_mods_get_orientation(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return NULL;
-    if (m->orientation[cid] == 1) return "active";
-    if (m->orientation[cid] == 2) return "wait";
+    int o = rb_mods_orientation_get(m, cid);
+    if (o == 1) return "active";
+    if (o == 2) return "wait";
     return NULL;
 }
 void rb_mods_set_orientation(RbMods *m, int cid, const char *s) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS || !s) return;
-    if (!strcmp(s, "active")) m->orientation[cid] = 1;
-    else if (!strcmp(s, "wait")) m->orientation[cid] = 2;
+    if (!strcmp(s, "active")) rb_mods_orientation_set(m, cid, 1);
+    else if (!strcmp(s, "wait")) rb_mods_orientation_set(m, cid, 2);
 }
 
 /* ── delayed cannot_active ── */

@@ -1704,9 +1704,10 @@ static uint64_t rb_generate_state_hash(const GameState *g) {
         }
     }
     /* Rust: mods.orientation_modifiers.len(). Fold the C ledger's values. */
-    for (int i = 0; i < RB_MAX_CARD_IDS; i++)
-        if (g->mods.orientation[i])
-            h = rb_hash_mix(h, (uint64_t)i * 3u + g->mods.orientation[i]);
+    for (int i = 0; i < RB_MAX_CARD_IDS; i++) {
+        int o = rb_mods_orientation_get(&g->mods, i);
+        if (o) h = rb_hash_mix(h, (uint64_t)i * 3u + (uint64_t)o);
+    }
     h = rb_hash_mix(h, (uint64_t)g->n_prohibition_effects);
     h = rb_hash_mix(h, (uint64_t)g->n_temp_effects);
     h = rb_hash_mix(h, (uint64_t)g->mulligan_selecting[0]);

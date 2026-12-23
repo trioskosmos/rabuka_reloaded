@@ -278,8 +278,12 @@ static int failures;
    union on GameState (RbPerfNeedHeartUnion, 128 entries). The restore already
    deduped by (card_id, colour) across all snapshots, so this is behaviourally
    identical, no longer loses entries when the ring wraps, and drops 32 x 64
-   entries down to 128 once. GameState 125128 -> 109640 B. */
-#define RB_GAMESTATE_BYTES_PINNED 109640u
+   entries down to 128 once. GameState 125128 -> 109640 B.
+   2026-12-23 (RAM audit D/2-bit orientation, -3072 B): RbMods.orientation was
+   uint8_t[4096] holding only 0/1/2; it is now 2 bits per card (1024 B) behind
+   rb_mods_orientation_get/set (the only access path). RbMods 18304 -> 15232 B;
+   GameState 109640 -> 106568 B. */
+#define RB_GAMESTATE_BYTES_PINNED 106568u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

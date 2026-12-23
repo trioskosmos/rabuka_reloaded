@@ -56,7 +56,7 @@ static void t_n_bp3_004_activation_rest_and_discard_recovers_niji_live(void)
     CHECK(test_has_pending_choice(&game), "1-card hand-discard cost must be prompted");
     CHECK_STR(test_pending_choice_type(&game), "SelectCard", "expected SelectCard discard-cost prompt");
     test_resume_choice(&game, 0);
-    CHECK_EQ(game.state.mods.orientation[me], 2, "this member was rested as part of the cost");
+    CHECK_EQ(rb_mods_orientation_get(&game.state.mods, me), 2, "this member was rested as part of the cost");
     CHECK(test_zone_has_id(&game, 0, "hand", live), "虹ヶ咲 live card retrieved to hand");
 }
 

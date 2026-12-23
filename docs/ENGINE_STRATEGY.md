@@ -380,7 +380,7 @@ What changed since §4 was written:
   pass). Remaining: 16-bit card ids / zone entries (D), wider profile smoke
   coverage, and further `RbMods` work (`RbMods` is 594 648 B = 69% of
   GameState; five heart-colour tables alone are ~459 KB).
-- **RAM (C) continued.** `sizeof(GameState)` is now **109 640 B** host, down
+- **RAM (C) continued.** `sizeof(GameState)` is now **106 568 B** host, down
   from 1 111 192 B at the start of the audit (**-90%**). The latest steps are
   `Ability` 120 -> 64 B, capacities sized from measured `[MEM_PEAK]`
   high-water marks (`RB_MEM_STATS=1` over the full gate + soak): temp effects
