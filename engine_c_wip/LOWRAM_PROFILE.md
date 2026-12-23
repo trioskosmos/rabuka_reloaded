@@ -17,8 +17,11 @@ byte-for-byte what the parity corpus is certified against.
 > the before/after record; see the audit + addenda for the current values.
 > Item C is DONE (queue depth 16 -> 12 on measured high-water 8; the dead
 > per-entry `RbChoice pending_choice` copy removed -> -43 584 B, audit addendum
-> 3). Remaining: D (16-bit ids and zone entries), E (compact-state field
-> census beyond F14), and a full per-target profile smoke test.
+> 3). The profile knobs are exercised by `tools/profile_smoke.sh` (temp-tree
+> build with `-DRB_COMPACT_STATE -DRB_FREED_EFFECT_RING=0`; harness_self +
+> parity_char2 + parity_small_clusters pass). Remaining: D (16-bit ids and zone
+> entries), E (compact-state field census beyond F14), and wider profile smoke
+> coverage.
 
 The C port today is a single memory profile: full state, full rule log, full
 ledger. The Rust engine is not - it has feature-gated "compact" profiles for

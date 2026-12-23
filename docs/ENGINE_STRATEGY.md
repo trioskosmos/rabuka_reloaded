@@ -374,10 +374,12 @@ What changed since §4 was written:
   `RbChoice pending_choice` copy removed (-43 584 B; `RbQueueEntry` 4 448 ->
   816 B). Compile-time knobs: `-DRB_COMPACT_STATE` (60 x 128 rule log) and
   `-DRB_FREED_EFFECT_RING=N` (0 = no ledger). See
-  `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md` addenda 2-3. Remaining: 16-bit
-  card ids / zone entries (D), a per-target profile smoke test, and further
-  `RbMods` work (`RbMods` is 594 648 B = 69% of GameState; five heart-colour
-  tables alone are ~459 KB).
+  `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md` addenda 2-3. Profile knobs are
+  exercised end-to-end by `engine_c_wip/tools/profile_smoke.sh` (temp-tree
+  compact build; `harness_self`, `parity_char2`, `parity_small_clusters`
+  pass). Remaining: 16-bit card ids / zone entries (D), wider profile smoke
+  coverage, and further `RbMods` work (`RbMods` is 594 648 B = 69% of
+  GameState; five heart-colour tables alone are ~459 KB).
 - **Still open from §5:** 5.1 (schema/IR), 5.2 (differential harness), 5.3
   (Rust workspace split), 5.4 (target matrix decision), 5.6 (worktree per
   agent — the three parallel agents used isolated `/tmp` copies instead).

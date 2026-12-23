@@ -15,6 +15,12 @@ tier.
 
 `--with-soak` runs the gate set plus the two soak suites and `coverage_gate`.
 
+Low-RAM profiles have their own smoke path: `bash tools/profile_smoke.sh`
+copies the sources to a temp tree, builds with `-DRB_COMPACT_STATE
+-DRB_FREED_EFFECT_RING=0` (override via `PROFILE_CFLAGS`) and runs
+`harness_self` + two parity suites against that build. It never touches the
+host workspace; pass extra suite stems as arguments to widen it.
+
 Why the split:
 - `match_soak` / `multi_match_soak` play full AI-vs-AI matches (32+ and 20
   matches) — 12-18 s each even on a quiet Ryzen 5 5600H, and they are the tail
