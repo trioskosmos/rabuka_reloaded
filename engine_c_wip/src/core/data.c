@@ -224,7 +224,16 @@ static int load_bytecode(void) {
 
 int rb_load(const char *data_dir) {
     if (load_cards(data_dir) != 0) { fprintf(stderr, "load_cards failed\n"); return -1; }
+#ifdef RB_HEAP_METER
+    /* Only in an RB_HEAP_METER build (see src/core/alloc.c): where the peak is. */
+    fprintf(stderr, "[HEAP] after cards:   live=%zu peak=%zu\n",
+            rb_heap_live_bytes(), rb_heap_peak_bytes());
+#endif
     if (load_strings(data_dir) != 0) { fprintf(stderr, "load_strings failed\n"); return -1; }
+#ifdef RB_HEAP_METER
+    fprintf(stderr, "[HEAP] after strings: live=%zu peak=%zu\n",
+            rb_heap_live_bytes(), rb_heap_peak_bytes());
+#endif
     if (load_bytecode() != 0) { fprintf(stderr, "load_bytecode failed\n"); return -1; }
     rb_card_copy_pool_reset();
     return 0;
@@ -341,6 +350,10 @@ uint32_t rb_card_record_len(uint32_t i) {
     if (i >= g_num_cards) return 0;
     return g_card_off[i + 1] - g_card_off[i];
 }
+/* The accessors below expose card information (section 2): the cost byte is
+ * コスト (2.6), the name index is カード名 (2.3), the ability index is
+ * カードテキスト (2.12) and the unit index is ユニット名 (2.5).
+ */
 /* Tolerant COST read: same record and same byte as rb_decode_card_by_index's
    `out->cost = (r[18] & 8) ? r[19] : 0`, but WITHOUT the heart-layout validation
    that can reject a copy whose alias-resolved record length disagrees with its
@@ -381,6 +394,9 @@ const char *rb_card_string(uint16_t idx) {
     return "";
 }
 
+/* 『X』 in card text names a card whose group name (2.4) or unit name (2.5)
+ * is X -- Rule 2.12.2.
+ */
 /* ── CANONICAL UNIT ACCESSOR (Card::unit, card_binary.rs:175-182) ───────────
    compile_cards.py writes the card's `unit` field at record offset 8 and uses
    0xFFFF as the "absent" marker (cards.json has no `unit` key for 441 of 2,639
@@ -861,6 +877,9 @@ int rb_effect_data_clone(const RbEffectData *source, RbEffectData *out) {
     return 0;
 }
 
+/* The top-level turn split of Rule 7.1.2: 先攻通常フェイズ / 後攻通常フェイズ
+ * (7.3.2.1) and then the live phase (7.8).
+ */
 const char *rb_turn_phase_display(RbTurnPhase phase) {
     switch (phase) {
         case RB_TURNP_NORMAL_FIRST: return "FirstAttackerNormal";
@@ -889,6 +908,12 @@ const char *rb_turn_phase_display(RbTurnPhase phase) {
  * returns false for it (game-over is not inside the live window), and it must
  * survive as long as host code compares against it. */
 
+/* Section 7/8 phase names: RPS and Choose 1st are the pre-game steps of
+ * 6.2.1.4 (one player is chosen at random, then chooses who is first),
+ * Mulligan is 6.2.1.6, Active/Energy/Draw/Main are 7.4/7.5/7.6/7.7,
+ * LiveCardSet is 8.2, Perform is 8.3, and Live Result is the victory
+ * determination of 8.4. RB_PHASE_DONE is C-only (see above).
+ */
 const char *rb_phase_display(RbPhase phase) {
     switch (phase) {
         case RB_PHASE_RPS: return "RPS";
@@ -1015,6 +1040,10 @@ const char *rb_phase_label_jp(int phase) {
     }
 }
 
+/* The *_bonus variants are the additive layer of Rule 9.9.1 (9.9.1.5, with
+ * 9.9.1.5.1 for heart and blade counts); the *_set variants that set a number
+ * and heart_override are the SET layer (9.9.1.4, with 9.9.1.4.1).
+ */
 const char *rb_effect_type_as_str(RbEffectType t) {
     switch (t) {
         case RB_EFFECT_HEART_BONUS: return "heart_bonus";
@@ -1032,6 +1061,10 @@ const char *rb_effect_type_as_str(RbEffectType t) {
     }
 }
 
+/* AbilityZone <-> core ZoneId. Both vocabularies name the zones of section 4;
+ * the reverse lookup below first folds waitroom to discard (4.12),
+ * energy_zone to energy (4.7) and success_zone to success_live_zone (4.10).
+ */
 static const struct {
     RbAbilityZone ability;
     RbZoneId core;
@@ -1083,6 +1116,16 @@ int rb_zone_id_to_ability_zone(RbZoneId z, RbAbilityZone *out_ability_zone) {
     return -1;
 }
 
+/* Zone names, canonical wire spellings. The entries section 4 defines:
+ * stage 4.4, hand 4.11, deck 4.8 (deck_top and deck_bottom are positions
+ * within it, 4.8.2), discard/waitroom 4.12, energy/energy_zone 4.7 (4.7.4:
+ * plain 'energy' means the energy zone's cards), energy_deck 4.9,
+ * live_card_zone 4.6, success_zone/success_live_zone 4.10, under_member
+ * 4.5.5, exclusion_zone 4.13, resolution 4.14. Entries with no section here
+ * -- looked_at, revealed_cards, selected_cards, those_cards, preceding_moved,
+ * recently_moved, empty_area, same_area, live_total -- are engine
+ * pseudo-zones rather than rulebook zones.
+ */
 static const struct {
     RbZoneId id;
     const char *name;
@@ -1145,6 +1188,10 @@ static const struct {
      "resolution" | "resolution_zone"   -> Resolution
    A further alias arm would be a silent mis-decode here exactly as it would be
    in Rust: the string would fall through to the `_ => Unknown` arm. */
+/* Rule sections for the four rows: ステージ = Stage (4.4),
+ * success_live_card_zone = SuccessLiveZone (4.10), under = UnderMember
+ * (4.5.5), resolution_zone = Resolution (4.14).
+ */
 static const struct {
     const char *alias;
     RbZoneId    id;
@@ -1176,6 +1223,9 @@ const char *rb_zone_id_as_str(RbZoneId z) {
     return "unknown";
 }
 
+/* The two pairs that name one physical zone: discard/waitroom are 控え室
+ * (4.12) and energy/energy_zone are エネルギー置き場 (4.7).
+ */
 int rb_zone_equivalent(RbZoneId a, RbZoneId b) {
     return a == b ||
         (a == RB_ZONEID_DISCARD && b == RB_ZONEID_WAITROOM) ||
@@ -1184,6 +1234,10 @@ int rb_zone_equivalent(RbZoneId a, RbZoneId b) {
         (a == RB_ZONEID_ENERGY_ZONE && b == RB_ZONEID_ENERGY);
 }
 
+/* ZoneId::matches_source (types.rs:981-990): a generic 'deck' request matches
+ * the main deck and its top/bottom positions, because all of them are the
+ * deck of Rule 4.8; discard and waitroom are one zone (4.12).
+ */
 int rb_zone_matches_source(RbZoneId zone, const char *source) {
     RbZoneId requested = rb_zone_id_from_str(source);
     switch (requested) {
@@ -1229,6 +1283,10 @@ int rb_zone_matches_dest(RbZoneId zone, const char *dest) {
    five separate `!matches!` clauses) and drifted when a sixth live phase was
    added: the positive sites got updated and the silent negation kept the old
    answer. Use this for BOTH polarities; never re-list the variants. */
+/* The five variants are exactly the sub-phases of the live phase in Rule
+ * 8.1.2: both live-card-set phases (8.2), both performance phases (8.3) and
+ * the live victory determination (8.4).
+ */
 int rb_phase_is_live_phase(int phase) {
     switch (phase) {
         case RB_PHASE_LIVE_SET:
@@ -1299,6 +1357,11 @@ int rb_score_to_i32_rounded(double v) {
     return (int)half_away;
 }
 
+/* These two helpers are the two continuous-effect layers of Rule 9.9.1: a
+ * printed stat plus an additive modifier is the base (9.9.1.1) plus the
+ * additive layer (9.9.1.5), while a SET override standing in for the printed
+ * value is the SET layer (9.9.1.4) followed by the additive one (9.9.1.5).
+ */
 /* effective_stat (constants.rs:87-89) — a PRINTED u8 stat plus its modifier,
    saturating to u8. The `printed + modifier` chain that condition evaluation
    and cost math all spell out. */

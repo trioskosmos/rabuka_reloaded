@@ -16,6 +16,11 @@
 #define RB_TAG_OBJECT    0x08
 #define RB_TAG_OBJVAR    0x09
 
+/* Rule 2.1 (ハートアイコン): 2.1.1.1 names the seven colours
+   桃/赤/黄/緑/青/紫/橙; a player choosing a colour may pick any of those six
+   but not 橙 (2.1.1.4); 2.1.1.2 is the colourless icon and 2.1.1.3 the wildcard
+   treated as one of the six. The DRAW and SCORE icons are the special icons
+   processed by 8.3.13.1 and 8.4.2.1. */
 /* ── Heart colors (compile_cards.py HEART_COLORS) ── */
 typedef enum {
     RB_HEART_PINK = 0, RB_HEART_RED, RB_HEART_YELLOW, RB_HEART_GREEN,
@@ -166,11 +171,22 @@ typedef struct Ability {
 void *rb_malloc(size_t n);
 void  rb_free(void *p);
 char *rb_strdup2(const char *s);
+/* Heap high-water meter (ENGINE_STRATEGY 8.3 item 4). The counters are only
+   moved when the build defines RB_HEAP_METER; without it these read 0. The
+   figure covers rb_malloc/rb_free traffic (the engine's own allocator), not
+   direct libc malloc calls. */
+size_t rb_heap_live_bytes(void);
+size_t rb_heap_peak_bytes(void);
+void   rb_heap_meter_reset(void);
 
 /* ── Constants (engine/src/core/constants.rs) ── */
+/* Rule 4.5.2: three member areas. */
 #define RB_STAGE_SIZE          3
+/* Rule 6.1.1.3: the energy deck is exactly 12 cards. */
 #define RB_MAX_ENERGY_CARDS    12
+/* Rule 8.2.2: up to 3 cards are set from hand in the live card set phase. */
 #define RB_MAX_LIVE_CARDS      3
+/* Rule 10.3.1 / 1.2.1.1: 3 cards in the success live zone wins. */
 #define RB_VICTORY_CARD_COUNT  3
 /* Shared bound for every card array (bags, choice candidate slots, reveal
    pools). MEASURED 2026-12-23 over the full gate + soak corpus with the
@@ -185,6 +201,7 @@ char *rb_strdup2(const char *s);
    further. */
 #define RB_MAX_ZONE            128
 #define RB_MAX_HAND            40
+/* Rule 6.1.1.1: the main deck is exactly 48 member + 12 live = 60 cards. */
 #define RB_MAX_DECK            60
 #define RB_MAX_HEART_COLORS    11
 #define RB_SCORE_WIN           7
@@ -592,11 +609,18 @@ AbilityEffect *rb_effect_deep_clone(const AbilityEffect *e);
 void rb_free_condition(Condition *c);
 
 /* ── Trigger system (mirrors engine/src/triggers.rs) ── */
+/* Rule 9.1.1 splits abilities into 起動能力 (ACTIVATION, 9.1.1.1), 自動能力
+   (AUTO, 9.1.1.2) and 常時能力 (CONSTANT, 9.1.1.3); DEBUT / LIVE_START /
+   LIVE_SUCCESS are the keyword triggers of 11.5 / 11.6 / 11.7, MAIN is the main
+   phase (7.7) and BATON_TOUCH the バトンタッチ event (9.6.2.3.3.1). */
 typedef enum {
     RB_TK_ACTIVATION = 0, RB_TK_AUTO, RB_TK_CONSTANT, RB_TK_DEBUT,
     RB_TK_LIVE_START, RB_TK_LIVE_SUCCESS, RB_TK_MAIN, RB_TK_BATON_TOUCH, RB_TK_COUNT
 } RbTriggerKind;
 
+/* Rule 11: 登場 (11.5), ライブ開始時 (11.6) and ライブ成功時 (11.7) are the
+   keyword triggers; 起動 / 自動 / 常時 are the ability kinds of 9.1.1 and メイン
+   the main phase (7.7). */
 /* Trigger string constants (engine/src/triggers.rs) */
 #define RB_TSTR_ACTIVATION    "起動"
 #define RB_TSTR_AUTO          "自動"
@@ -623,6 +647,9 @@ const char *rb_trigger_zone_label(int is_stage);
 int rb_ability_has_trigger(const Ability *a, RbTriggerKind kind);
 const char *rb_ability_triggerless_text(const Ability *a);
 const char *rb_card_short_label(int card_id);
+/* Rule 11 (キーワードとキーワード能力): TURN1 11.2, TURN2 11.3, DEBUT 11.5,
+   LIVE_START 11.6, LIVE_SUCCESS 11.7, CENTER 11.8, LEFT_SIDE 11.9, RIGHT_SIDE
+   11.10, POSITION_CHANGE 11.11, FORMATION_CHANGE 11.12. */
 typedef enum {
     RB_KW_TURN1 = 0, RB_KW_TURN2, RB_KW_DEBUT, RB_KW_LIVE_START,
     RB_KW_LIVE_SUCCESS, RB_KW_CENTER, RB_KW_LEFT_SIDE, RB_KW_RIGHT_SIDE,
@@ -667,6 +694,11 @@ int rb_decode_card_ability(uint32_t card_idx, int n, Ability *out); /* decode nt
     -DRB_NO_MALLOC (bump arena in src/alloc.c).
     ════════════════════════════════════════════════════════════════════ */
 
+/* Rule 4 (領域): HAND is 4.11 手札, DECK 4.8 メインデッキ置き場, STAGE the
+   ステージ of 4.4 with its メンバーエリア (4.5), DISCARD 4.12 控え室 (waitroom),
+   ENERGY 4.7 エネルギー置き場, LIVE 4.6 ライブカード置き場, SUCCESS 4.10
+   成功ライブカード置き場 and RESOLUTION 4.14 解決領域. The energy deck (4.9) is
+   RbPlayer.energy_deck, not one of these values. */
 typedef enum {
     RB_ZONE_HAND = 0,
     RB_ZONE_DECK,
@@ -682,6 +714,15 @@ typedef enum {
      Replaces free-form zone strings in movement/position events so the engine
      can compare, alias, and serialize zones without heap-allocated strings.
      The wire names match the Rust as_str() mapping (stage/hand/deck/...). */
+/* Rule 4: the physical areas these ids name are 4.4 ステージ (STAGE), 4.11
+   手札 (HAND), 4.8 メインデッキ置き場 (DECK, with DECK_TOP / DECK_BOTTOM as
+   positions in it -- 4.8.2 keeps its order), 4.12 控え室 (DISCARD / WAITROOM),
+   4.7 エネルギー置き場 (ENERGY), 4.9 エネルギーデッキ置き場 (ENERGY_DECK),
+   4.10 成功ライブカード置き場 (SUCCESS_ZONE / SUCCESS_LIVE_ZONE), 4.6
+   ライブカード置き場 (LIVE_CARD_ZONE), 4.13 除外領域 (EXCLUSION_ZONE) and 4.14
+   解決領域 (RESOLUTION); UNDER_MEMBER is the stacking of 4.5.5 and FRONT the
+   正面のエリア of 4.5.7. The rest are engine-internal pseudo-zones (looked at
+   / revealed / selected / those cards / ...) with no rule counterpart. */
 typedef enum {
     RB_ZONEID_STAGE = 0,
     RB_ZONEID_HAND,
@@ -717,6 +758,9 @@ typedef enum {
 /* Ability zone identifier (mirrors engine/src/core/ability/enums.rs::Zone).
    Used only for the from_ability_zone / to_ability_zone conversion functions.
    Discriminant order matches the Rust enum exactly. */
+/* Rule 4.5.2.1: the STAGE_CENTER/LEFT/RIGHT values are the three member areas
+   左サイドエリア / センターエリア / 右サイドエリア; the rest are the same zone
+   names listed above RbZoneId (section 4 areas plus engine pseudo-zones). */
 typedef enum {
     RB_ABILITY_ZONE_HAND = 0,
     RB_ABILITY_ZONE_STAGE,
@@ -766,6 +810,12 @@ typedef enum {
     RB_PLACEMENT_UNDER_CHOSEN_MEMBER
 } RbPlacementTarget;
 
+/* Rule 5 (特定行動) is the rule vocabulary behind several of these verbs: 5.2
+   アクティブにする/ウェイトにする (CHANGE_STATE), 5.4 置く (MOVE_CARDS), 5.5
+   シャッフルする (SHUFFLE), 5.6.1 1枚引く (DRAW_CARD), 5.7 上から見る (LOOK_AT),
+   5.9 を支払う (PAY_ENERGY), 5.10 エネルギーをメンバーの下に置く
+   (PLACE_ENERGY_UNDER_MEMBER); POSITION_CHANGE is 11.11 ポジションチェンジ.
+   The rest are engine verbs with no single rule entry. */
 typedef enum {
     RB_ACTION_DRAW_CARD = 0,
     RB_ACTION_DRAW_UNTIL_COUNT,
@@ -853,6 +903,11 @@ typedef enum {
     RB_ACTION_TRANSFORM_HEART_COLORS
 } RbActionType;
 
+/* Rule 9 gives the rule meaning of several of these: MOVEMENT / HAS_MOVED /
+   NOT_MOVED are the 領域移動誘発 family (9.7.4), APPEARANCE is 登場 (11.5),
+   OPPONENT_LIVE_SUCCESS is ライブ成功時 (11.7), STATE_CHANGE tracks the
+   アクティブ/ウェイト configuration state (4.3.2). The rest are engine-internal
+   condition shapes with no single rule entry. */
 typedef enum {
     RB_CONDTYPE_COMPOUND = 0,
     RB_CONDTYPE_COMPARISON,
@@ -908,6 +963,9 @@ typedef enum {
     RB_STK_PAY_COST_ALL_DISCARD
 } RbSelectTargetKind;
 
+/* Rule 2.2.2: MEMBER_CARD / LIVE_CARD / ENERGY_CARD are the three card types
+   (メンバー 2.2.2.2, ライブ 2.2.2.1, エネルギー 2.2.2.3); OTHER is the engine's
+   catch-all value. */
 typedef enum {
     RB_ECT_MEMBER_CARD = 0,
     RB_ECT_LIVE_CARD,
@@ -915,6 +973,9 @@ typedef enum {
     RB_ECT_OTHER
 } RbEffectCardType;
 
+/* Rule 4.3.2: a card with a configuration state is either アクティブ状態
+   (4.3.2.1) or ウェイト状態 (4.3.2.2); OTHER is an engine value outside
+   4.3.2's two states. */
 typedef enum {
     RB_ES_ACTIVE = 0,
     RB_ES_WAIT,
@@ -956,6 +1017,10 @@ const char *rb_ability_zone_to_str(int z);
 const char *rb_ability_zone_as_str(int z);
 int rb_ability_zone_from_source_str(const char *s);
 
+/* Rule 4 (領域): a zone is a pile of cards (4.1); section 4 defines the ones
+   these bags model -- hand 4.11, main deck 4.8, stage/member areas 4.4/4.5,
+   energy zone 4.7, energy deck 4.9, live card zone 4.6, success live zone 4.10,
+   waitroom 4.12, exclusion zone 4.13, resolution zone 4.14. */
 /* A zone is just a bag of card indices (card_no index into the database).
    Card ids are < RB_MAX_CARD_IDS (4096), so int16_t is exact (Rust uses i16
    card ids in its hot structures). Halves every bag in RbPlayer/GameState:
@@ -970,6 +1035,8 @@ typedef struct {
     so RbHand is a named alias for readability at call sites). */
 typedef RbBag RbHand;
 
+/* Rule 4.5.2: the stage is three member areas (4.5.2.1); cards stacked under a
+   member are its 下にあるカード (4.5.5.1). */
 typedef struct {
     RbBag     hand;
     RbBag     deck;
@@ -990,6 +1057,12 @@ typedef struct {
     int       yell_from_bottom;       /* G8: yell reveal from deck bottom (tracking.rs) */
 } RbPlayer;
 
+/* Rule 7 (ゲームの進行): the first attacker is decided at 6.2.1.4 and the
+   opening hands / mulligan at 6.2.1.5-6.2.1.6 (OPENING, MULLIGAN_*). Each
+   normal phase then runs ACTIVE 7.4, ENERGY 7.5, DRAW 7.6, MAIN 7.7 (7.3.3),
+   followed by the live phase (7.8): LIVE_SET 8.2, PERFORMANCE 8.3, VICTORY
+   8.4. The _SECOND variants are the second attacker's half of 8.2.4 and
+   8.3.2.1. */
 typedef enum {
     RB_PHASE_RPS = 0,
     RB_PHASE_OPENING,     /* draw opening hands + mulligan */
@@ -1014,6 +1087,9 @@ void rb_push_rps_log(struct GameState *g, int p1, int p2, const char *winner_str
 /* ── Turn-phase grouping (mirrors engine/src/core/types.rs::TurnPhase) ──
     Used to classify the broad phase of a turn: first-attacker normal play,
     second-attacker normal play, or the Live/performance phase. */
+/* Rule 7.3.2.1: a normal phase is the 先攻通常フェイズ or the 後攻通常フェイズ
+   (the first/second attacker as turn player); the live phase is 7.8 (section
+   8). */
 typedef enum {
     RB_TURNP_NORMAL_FIRST = 0,
     RB_TURNP_NORMAL_SECOND,
@@ -1021,6 +1097,9 @@ typedef enum {
 } RbTurnPhase;
 
 /* ── Game result (mirrors engine/src/core/types.rs::GameResult) ── */
+/* Rule 1.2 (ゲームの勝敗): 1.2.1.1 awards the win at 3+ success live cards
+   (opponent at 2 or fewer), 1.2.1.2 makes 3+ vs 3+ a draw, and 1.2.3 covers
+   concession. 8.4.13 reassigns first/second attacker each live. */
 typedef enum {
     RB_RESULT_FIRST_ATTACKER_WINS = 0,
     RB_RESULT_SECOND_ATTACKER_WINS,
@@ -1031,6 +1110,8 @@ typedef enum {
 /* ── Ability trigger kinds (mirrors engine/src/core/types.rs::AbilityTrigger) ──
     The trigger verb is still carried as a string on Ability::triggers, but this
     enumeration gives the canonical set of trigger categories the engine knows. */
+/* Rule 11: DEBUT 11.5, LIVE_START 11.6, LIVE_SUCCESS 11.7; ACTIVATION / AUTO /
+   CONSTANT are the 9.1.1 ability kinds. */
 typedef enum {
     RB_TRIGGER_ACTIVATION = 0,
     RB_TRIGGER_DEBUT,
@@ -1044,6 +1125,9 @@ typedef enum {
     Note: the resolver's temporary-effect expiry uses the RB_TEMP_* integer
     constants (see RbTempEffect::dur) which correspond to the first three
     variants; AsLongAs/Unless are conditions, not expiry kinds. */
+/* Rule 9.2.1.2: a 継続効果 lasts for an explicit period ("このゲーム中" when none
+   is given); 8.4.11 expires the turn- and live-scoped ones at the end of the
+   live phase. */
 typedef enum {
     RB_DURATION_LIVE_END = 0,
     RB_DURATION_THIS_TURN,
@@ -1054,6 +1138,9 @@ typedef enum {
 } RbDuration;
 
 /* ── Choice / ability queue (engine/src/ability/choice.rs + ability_queue.rs) ── */
+/* Rule 9.6.3: the cards / players an effect asks for are chosen while it
+   resolves; 9.6.3.1 makes the count mandatory where possible and 9.6.3.1.1
+   allows 0..N for a "～まで選び". */
 typedef enum {
     RB_CHOICE_NONE = 0,
     RB_CHOICE_SELECT_CARD,
@@ -1164,6 +1251,9 @@ typedef enum {
 } RbLookAndSelectStepKind;
 
 /* ── AbilityError codes — mirrors engine/src/ability/types.rs::AbilityError */
+/* The rule reasons behind the common refusals: 9.4.2.3 (a cost that cannot be
+   paid in full is not paid at all) and 9.6.3.1.2 (a selection that cannot reach
+   its required count cannot be played). */
 typedef enum {
     RB_AE_NO_MEMBER_IN_TARGET_AREA = 0,
     RB_AE_AREA_LOCKED,
@@ -1760,6 +1850,8 @@ int rb_perf_need_heart_union_add(struct GameState *g, int card_id, int color,
  * complete type before the enclosing struct. It previously lived ~1170 lines
  * below, which is why RbLiveSnapshot could not carry it and live.c parked the
  * data in a file-static `s_member_contrib[2][RB_STAGE_SIZE]`. */
+/* Rule 8.3.11 / 8.3.15: a member's contribution to the performance -- its
+   blade total (8.3.11) and its heart icons (8.3.15). */
 typedef struct {
     int16_t     source_id;       /* i16 */
     uint8_t     slot;            /* u8::try_from(stage index) */
@@ -1784,6 +1876,9 @@ typedef struct {
      * base_score_total / card_bonus_total / live_spare[]. */
 } RbMemberContribution;
 
+/* Rule 8.3.15-8.3.17: this snapshot records the performance's heart totals
+   (8.3.15), the per-live needed-heart check (2.11 / 8.3.16) and its pass/fail
+   outcome (8.3.17). */
 typedef struct {
     int8_t   player; /* 0/1 */
     uint8_t  turn;
@@ -1881,6 +1976,8 @@ typedef struct {
 } RbLiveSnapshot;
 
 
+/* Rule 9.2.1.2: these are the 継続効果 durations -- 8.4.11 expires the live-end
+   and turn-end ones; a permanent one lasts "このゲーム中". */
 /* A modifier granted by a trigger with a Duration that must be reverted when
    the duration expires. Mirrors engine/src/core/game_state/mod.rs TemporaryEffect.
    dur: 0 = permanent (no expiry), 1 = live_end/during_live (revert at live
@@ -1929,6 +2026,9 @@ typedef struct {
     char revert_text[48];
 } RbTempEffect;
 
+/* Rule 9.2.1.3 / 9.10: a 置換効果 replaces an event instead of performing it;
+   9.10.2 lets the affected player order competing replacements and 9.10.2.3
+   applies each at most once per event. */
 /* Replacement effect (used by GameState at line 819). */
 typedef struct {
     int card_id;
@@ -2822,15 +2922,25 @@ size_t rb_lcg_range(RbLcg *rng, size_t n);
 void rb_mem_note_peaks(const GameState *g);
 
 /* ── Setup ── */
+/* Rule 6 (ゲームの準備): the pre-game steps -- shuffle the main deck and place
+   the energy deck (6.2.1.2-6.2.1.3), decide the first attacker (6.2.1.4), deal 6
+   opening cards (6.2.1.5), mulligan (6.2.1.6) and move the top 3 energy cards to
+   the energy zone (6.2.1.7). */
 int  rb_game_init(GameState *g, const uint32_t *deck0, int n0,
                   const uint32_t *deck1, int n1);
+/* Rule 6.2.1.7: the top 3 cards of the energy deck go to the energy zone. */
 void rb_setup_initial_energy(GameState *g);
 void rb_player_set_energy_deck(GameState *g, int pl, const int *cards, int n);
+/* Rule 7.1.2: a turn runs the 先攻通常フェイズ, the 後攻通常フェイズ and the
+   ライブフェイズ in order. */
 void rb_turn(GameState *g);            /* advance one full turn */
 void rb_print_state(const GameState *g);
 
 /* ── Zone helpers (operate on a player's bags) ── */
+/* Rule 5.6.1: drawing moves the top of the main deck to the hand. */
 int  rb_draw(GameState *g, int pl);                 /* draw 1 to hand */
+/* Rule 7.5.2: the energy phase moves the top of the energy deck to the energy
+   zone. */
 int  rb_draw_energy(GameState *g, int pl);          /* draw 1 to energy zone */
 /* Mirror Player::track_deployment (player.rs) — marks deployment so the
    area cannot be targeted for baton touch this turn. Returns whether found. */
@@ -2992,6 +3102,8 @@ int  rb_condition_tree_group_names(const Condition *c, const char **out, int max
 int  rb_resolve_card_ability_at(const GameState *g, int card_id, int ability_idx,
                                 Ability *out);
 void rb_check_expired_effects(GameState *g, int which);
+/* Rule 7.3.3: normal phases run active -> energy -> draw -> main; 8.1.2 orders
+   the live phase set -> performance -> victory determination. */
 void rb_advance_phase(GameState *g);
 
 /* rb_rules_clear_turn_state is DEFINED in src/ability/effects/rules.c:2500
@@ -3039,13 +3151,26 @@ int  rb_rules_cannot_activate_player(GameState *g, int pl);
 int  rb_rules_cannot_live_player(GameState *g, int pl);
 
 /* ── check_timing + integrity checks (engine/src/turn/actions.rs:check_timing) ── */
+/* Rule 9.5.1/9.5.3: the check timing runs rule processes first, then standby
+   auto abilities (9.5.3.1-9.5.3.3). */
 void rb_check_timing(GameState *g);
+/* Rule 10.3.1: 3+ cards in the success live zone win the game. */
 void rb_check_victory_condition(GameState *g);
+/* Rule 10.5.1: non-live face-up cards in the live zone go to the waitroom. */
 void rb_check_invalid_live_cards(GameState *g, int is_p1);
+/* Rule 10.5.2: non-energy cards in the energy zone go to the waitroom. */
 void rb_check_invalid_energy_cards(GameState *g, int pl);
+/* Rule 10.5.3-10.5.4: orphaned under-cards are recycled (member -> waitroom,
+   energy -> energy deck). */
 void rb_check_orphaned_under_cards(GameState *g, int pl);
+/* Rule 10.6.1: cards left in the resolution zone go to their owner's
+   waitroom. */
 void rb_check_invalid_resolution_zone(GameState *g);
+/* Rule 12.1: an infinite loop; 12.1.1.2 forbids repeating the loop action and
+   12.1.1.3 ends the game in a draw when it cannot be stopped. */
 int  rb_check_permanent_loop(GameState *g);
+/* Rule 10.2: refresh -- the waitroom is shuffled under the main deck when the
+   deck is empty (10.2.2.1), even mid-effect (10.2.1). */
 void rb_player_refresh(GameState *g, int pl);
 
 /* ── Card classification (mirrors Rust Card::is_live / is_energy) ── */
@@ -3081,7 +3206,12 @@ const char *rb_effect_action_by(const AbilityEffect *e);
 const char *rb_effect_picker_any(const AbilityEffect *e);
 int rb_effect_non_stackable_any(const AbilityEffect *e, int *out);
 int rb_card_need_heart_satisfied(const Card *c, const int *need, const int *provided);
+/* Rule 2.11.3 / 8.3.16.1: a needed-heart set is satisfied when every
+   non-colourless note has at least that many hearts of its colour and the total
+   hearts are at least the sum of the notes. */
 int  rb_check_heart_requirement(const int *need, const int *provided);
+/* Rule 8.4.2: the live total score is the sum of the live cards' scores, +1
+   per yell icon (8.4.2.1). */
 int  rb_live_calculate_score(const GameState *g, int pl, int cheer_blade_heart_count,
                               const int *stage_hearts, int constant_total_score_bonus);
 
@@ -3139,11 +3269,15 @@ int  rb_effective_blade(int card_id, RbModifierEntry entry);
 void rb_calc_stage_hearts(const GameState *g, int pl, int out[8]);
 void rb_stage_hearts_pipeline(const GameState *g, int pl, int out[8]);
 void rb_effective_need_heart(const GameState *g, int live_cid, int out[8]);
+/* Rule 8.3: yell (8.3.11), blade-heart check (8.3.13), heart total (8.3.15)
+   and the per-live needed-heart check (8.3.16) that decides success (8.3.17). */
 int  rb_perform_live(GameState *g, int pl);
 int  rb_backtrack_allocate(const int pool[8], const int card_needs[8], int n_cards,
                            int *out_allocs, int max_allocs);
 int  rb_card_ok_with_wildcard(const int filled[8], const int need[8]);
 void rb_apply_deferred_reyell(GameState *g);
+/* Rule 8.4: live scores (8.4.2), winner determination (8.4.6) and the
+   success-zone move (8.4.7) that can flip first attacker (8.4.13). */
 void rb_execute_live_victory_determination(GameState *g);
 void rb_move_live_to_success_and_handle_wins(GameState *g);
 void rb_handle_live_success_choice(GameState *g, int pl, int selected_index);
@@ -3639,15 +3773,22 @@ int  rb_stage_recycle_under_cards(GameState *g, int pl, int area,
                                   int *out_wait, int *n_wait,
                                   int *out_energy, int *n_energy, int max);
 int  rb_stage_can_place_card(const GameState *g, int pl, int card_id);
+/* Rule 11.12: formation change moves every stage member to an area of choice
+   (11.12.1), at most one member per area (11.12.2). */
 int  rb_stage_formation_change(GameState *g, int pl,
                                 const int *from_areas, const int *to_areas, int n);
+/* Rule 6.2.1.4: the pre-game step that decides the first attacker. */
 int  rb_resolve_rps_if_both_chosen(GameState *g);
 
 /* ── Zone bag helpers (engine/src/core/zones.rs: Energy/Live/Hand/Waitroom/...) ── */
 int  rb_has_cannot_baton_touch_protection(int incoming_card_id, int existing_card_id);
 int  rb_energy_can_place_card(const RbPlayer *player, int card_id);
 int  rb_energy_add_card(RbPlayer *player, int card_id);
+/* Rule 5.9.1: paying energy turns that many active energy cards in the energy
+   zone to wait. */
 int  rb_energy_pay(RbPlayer *player, int amount);
+/* Rule 7.4.1: the active phase activates all wait cards in the energy zone and
+   member areas. */
 void rb_energy_activate_all(RbPlayer *player);
 int  rb_energy_active_count(const RbPlayer *player);
 int  rb_energy_deck_draw(GameState *g, int pl);
@@ -4098,6 +4239,8 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
 /* Mirror misc.rs::execute_position_change_with_destination — move the effect's
    member (source_position / target_member card_no / this_member) to `destination`
    ("same_area" = no-op, "front" = mirrored area per Rule 4.5.7). */
+/* Rule 11.11: position change moves the member to a different area; 11.11.2
+   swaps a member already there. */
 int rb_position_change_with_destination(GameState *g, int actor, const AbilityEffect *e,
                                          const char *destination, int host_cid);
 /* selection.area (Rust ability/choice/position.rs:445-452): the area a prior
@@ -4512,6 +4655,11 @@ extern int g_n_wait_immune_members;
  * pass to rb_setup_execute_action, so that function and seven siblings were
  * uncallable BY CONSTRUCTION. src/turn/phase.c had to mirror the candidate
  * structs field-for-field, which is a divergence hazard. They live here now. */
+/* Rule 6.2.1: ROCK/PAPER/SCISSORS_CHOICE and CHOOSE_*_ATTACKER are the
+   first-attacker step (6.2.1.4), MULLIGAN_* the mulligan (6.2.1.6) and
+   ENERGY_CHARGE the initial energy (6.2.1.7); LIVE_CARD_* are the live card set
+   of 8.2, PLAY_MEMBER_TO_STAGE / USE_ABILITY the main phase of 7.7.2 and
+   CONCEDE the concession of 1.2.3. */
 typedef enum {
     RB_SETUP_ACT_PASS = 0, RB_SETUP_ACT_ROCK_CHOICE, RB_SETUP_ACT_PAPER_CHOICE,
     RB_SETUP_ACT_SCISSORS_CHOICE, RB_SETUP_ACT_CHOOSE_FIRST_ATTACKER,
@@ -4668,6 +4816,8 @@ int rb_card_has_draw_icon(const Card *c);
  * second source of truth that can disagree with the phase machine.
  * RB_PHASE_RPS covers the RPS->first-attacker step, with g->rps_winner holding the
  * outcome. The mapping is total: every C phase has a Rust counterpart. */
+/* Rule 7.3.2.1: the two normal phases (先攻通常フェイズ / 後攻通常フェイズ)
+   plus the live phase of 7.8; the active player of each is 7.2.1.1-7.2.1.2. */
 typedef enum {
     RB_GSC_TP_FIRST_ATTACKER_NORMAL = 0,
     RB_GSC_TP_SECOND_ATTACKER_NORMAL,

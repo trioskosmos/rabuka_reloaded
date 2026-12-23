@@ -794,6 +794,9 @@ static void test_named_regressions(void) {
 }
 
 int main(void) {
+#ifdef RB_HEAP_METER
+    rb_heap_meter_reset();
+#endif
     if (rb_load("src") != 0) {
         fprintf(stderr, "FAIL: database load\n");
         return 1;
@@ -805,6 +808,13 @@ int main(void) {
     test_match_soak();
     rb_card_copy_pool_reset();
     test_named_regressions();
+#ifdef RB_HEAP_METER
+    /* RB_HEAP_METER only (see src/core/alloc.c): the rb_malloc high-water of
+       load + 32 soaked matches + the named regressions. Lower bound -- direct
+       libc allocations are not counted. */
+    fprintf(stderr, "[HEAP_PEAK] live=%zu peak=%zu\n",
+            rb_heap_live_bytes(), rb_heap_peak_bytes());
+#endif
     rb_unload();
     if (failures) {
         fprintf(stderr, "FAILED: %d soak check(s)\n", failures);

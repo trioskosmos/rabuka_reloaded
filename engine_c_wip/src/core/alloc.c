@@ -125,6 +125,36 @@ const void *rb_ledger_freed_owner(const AbilityEffect *e) {
     return (r && r->kind == 1) ? r->owner : NULL;
 }
 
+/* ── Heap meter (ENGINE_STRATEGY 8.3 item 4) ─────────────────────────────────
+   Records live bytes handed out by rb_malloc and their HIGH-WATER, so the
+   "heap peak" that every remaining GameState decision is gated on stops being
+   unmeasured. RB_HEAP_METER turns the bookkeeping on; without it the
+   accessors read 0 and the allocator is byte-for-byte the old one.
+
+   The arena branch measures its bump pointer directly (it never reclaims, so
+   the high-water IS the final offset). The malloc branch asks the C runtime
+   for the block size on free: a per-allocation header was rejected because
+   vm.c's effect_free frees with libc free() while rb_effect_free uses
+   rb_free(), and the header would corrupt that documented pairing. Direct
+   libc malloc/free calls (vm.c condition trees) are outside rb_malloc and are
+   therefore NOT counted -- the figure is a lower bound, stated as such in the
+   audit. */
+static size_t s_heap_live, s_heap_peak;
+size_t rb_heap_live_bytes(void) { return s_heap_live; }
+size_t rb_heap_peak_bytes(void) { return s_heap_peak; }
+void rb_heap_meter_reset(void) { s_heap_live = 0; s_heap_peak = 0; }
+
+#ifdef RB_HEAP_METER
+static void meter_add(size_t n) {
+    s_heap_live += n;
+    if (s_heap_live > s_heap_peak) s_heap_peak = s_heap_live;
+}
+static void meter_sub(size_t n) { s_heap_live = s_heap_live >= n ? s_heap_live - n : 0; }
+#else
+#define meter_add(n) ((void)0)
+#define meter_sub(n) ((void)0)
+#endif
+
 #ifdef RB_NO_MALLOC
 /* Bare-metal bump arena: 512 KB static pool, no free(). Swap in per-platform. */
 #define ARENA_SIZE (512u * 1024u)
@@ -136,13 +166,39 @@ void *rb_malloc(size_t n) {
     if (arena_off + n > ARENA_SIZE) return NULL;
     void *p = arena + arena_off;
     arena_off += n;
+    meter_add(n);   /* the arena never reclaims: peak == final bump offset */
     return p;
 }
 void rb_free(void *p) { (void)p; /* no-op */ }
 void rb_alloc_reset(void) { arena_off = 0; }
 #else
-void *rb_malloc(size_t n) { return malloc(n); }
-void rb_free(void *p) { free(p); }
+/* Block size of a live malloc pointer, for the meter's free side. */
+#if defined(RB_HEAP_METER)
+#if defined(__CYGWIN__) || defined(__linux__) || defined(__GLIBC__)
+#include <malloc.h>
+static size_t heap_block_size(void *p) { return malloc_usable_size(p); }
+#elif defined(_WIN32)
+#include <malloc.h>
+static size_t heap_block_size(void *p) { return _msize(p); }
+#else
+/* No size query on this libc: the malloc meter is unavailable here (the
+   arena branch above still measures). */
+#define RB_HEAP_METER_NO_SIZE 1
+#endif
+#endif
+void *rb_malloc(size_t n) {
+    void *p = malloc(n);
+#if defined(RB_HEAP_METER) && !defined(RB_HEAP_METER_NO_SIZE)
+    if (p) meter_add(heap_block_size(p));
+#endif
+    return p;
+}
+void rb_free(void *p) {
+#if defined(RB_HEAP_METER) && !defined(RB_HEAP_METER_NO_SIZE)
+    if (p) meter_sub(heap_block_size(p));
+#endif
+    free(p);
+}
 void rb_alloc_reset(void) {}
 #endif
 
