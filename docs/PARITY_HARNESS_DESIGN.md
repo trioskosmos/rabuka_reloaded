@@ -311,9 +311,25 @@ Fixed (C side, Rust is the oracle):
    live that already left the zone. `03_live_turn` is now identical (12
    records) and gated.
 
+6. **Auto-ability chain script (08_auto_chain) found two more.** The script
+   plays PL!-bp3-012-N (cost 2, ライブ開始時) on turn 1, then opens a live
+   window; both engines raise the auto-ability prompt at the live-set
+   handover, and `answer 0` resolves it. The Rust corpus has direct ordering
+   coverage for this mechanism (`reyell_order_and_combinations_test.rs` and
+   `..._both_orders_test.rs` build the `SelectAutoAbility` ordering prompt,
+   `choice_player_id_routing_test.rs` pins its seat, plus `rule_9_5_3`), so
+   this is a well-trodden but fragile area, not a C-only invention.
+   - `pass` while a choice is pending: Rust rejects it (`error` record, the
+     prompt stays open); C accepts it, advances the phase and drops the
+     pending prompt. That silently loses an auto ability.
+   - after answering the prompt, `p[0].live_hearts[1]` is Rust 1 / C 0, while
+     C's own `[LIVE_ALLOCATION]` line for that window prints a heart01 in the
+     pool -- so inside C the snapshot field and the verdict input disagree.
+   `08_auto_chain` stays out of the gate until these are settled.
+
 Open divergences: none currently recorded by a gated script. Known
-non-faithful areas that still have no script: the auto-ability trigger chain
-(not yet written) and the `b_all` vs `all` heart bucket (section 2).
+non-faithful areas that still have no script: the `b_all` vs `all` heart
+bucket (section 2) and the two above.
 
 
 

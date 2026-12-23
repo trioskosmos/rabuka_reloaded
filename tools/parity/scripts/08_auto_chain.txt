@@ -1,0 +1,14 @@
+# Auto-ability trigger chain: turn 1 plays a member whose ライブ開始時 ability
+# fires when the live window opens; the prompt it raises is answered with
+# `answer 0`. (A `pass` here is the wrong script: Rust refuses it while a
+# choice is pending -- see docs/PARITY_HARNESS_DESIGN.md section 10.)
+rps rock scissors
+attacker first
+mulligan skip
+mulligan skip
+play PL!-bp3-012-N 1
+pass
+pass
+confirm_live
+confirm_live
+answer 0

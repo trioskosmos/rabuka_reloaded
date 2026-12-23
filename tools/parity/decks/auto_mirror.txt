@@ -1,0 +1,11 @@
+# Auto-ability chain mirror deck.
+# Deck file order is the deal order in dump mode (no shuffle). Opening hand:
+#   PL!-bp3-012-N  cost 2, ライブ開始時 ability (played turn 1)
+#   PL!S-bp2-023-L live, ライブ開始時 ability (set at turn 2's live window)
+# Both trigger together, which is the ordering/chain the script answers.
+1 PL!-bp3-012-N
+1 PL!S-bp2-023-L
+4 PL!-sd1-010-SD
+26 PL!-sd1-010-SD
+10 PL!S-bp2-023-L
+12 LL-E-001-SD
