@@ -21,7 +21,8 @@
 #            peaks allow (RB_SI16 slots 16 against a peak of 12; the snapshot
 #            cap is a documented drop-on-overflow policy, not a crash; the
 #            decode-audit probe tables are 245 760 B of .bss and are audit
-#            scratch only -- RAM_AUDIT addendum 5).
+#            scratch only -- RAM_AUDIT addendum 5; the rules side-table pool
+#            is one entry, since a console match owns one GameState).
 #
 # The host tree and its parity corpus keep the default profile; this script
 # never writes to the workspace -- it copies the sources to a temp directory
@@ -45,7 +46,7 @@ else
     ALL_PROFILES=(
         "compact:-DRB_COMPACT_STATE -DRB_FREED_EFFECT_RING=0"
         "tiny:-DRB_TINY_STATE -DRB_FREED_EFFECT_RING=0"
-        "tight:-DRB_COMPACT_STATE -DRB_FREED_EFFECT_RING=256 -DRB_MODS_TRACE_TEXT=64 -DRB_SNAPSHOT_CAP_MAX=64 -DRB_SI16_BITS=4 -DRB_PROBE_DROPPED_CAP=0 -DRB_PROBE_KEYS_CAP=0"
+        "tight:-DRB_COMPACT_STATE -DRB_FREED_EFFECT_RING=256 -DRB_MODS_TRACE_TEXT=64 -DRB_SNAPSHOT_CAP_MAX=64 -DRB_SI16_BITS=4 -DRB_PROBE_DROPPED_CAP=0 -DRB_PROBE_KEYS_CAP=0 -DRB_RULES_STATE_POOL=1"
     )
     PROFILES=()
     for p in "${ALL_PROFILES[@]}"; do

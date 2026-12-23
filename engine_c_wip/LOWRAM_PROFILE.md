@@ -38,7 +38,10 @@ byte-for-byte what the parity corpus is certified against.
 > writers compile out) and the `tight` profile uses it: measured 2026-12-24,
 > `vm.o` `.bss` **270 432 -> 16 448 B** (-253 984 B). `profile_smoke.sh`
 > covers it (`harness_self`, `parity_char2`, `parity_small_clusters` all
-> PASSED in the tight profile).
+> PASSED in the tight profile). `-DRB_RULES_STATE_POOL=N` sizes the per-
+> GameState rules side-table pool (host default 4, for test files holding
+> several games at once; a console match owns one): the tight profile uses 1,
+> measured on `rules.o` `.bss` **27 808 -> 7 040 B** (-20 768 B), smoke green.
 > `tools/profile_smoke.sh` builds a temp-tree profile and runs
 > `harness_self` + `parity_char2` + `parity_small_clusters`.
 > The numbers in §2 below are the original 2026-12-22 baseline, kept for the

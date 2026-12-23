@@ -118,7 +118,13 @@ typedef struct {
     int             n_replacement_body;
 } RbRulesState;
 
-static RbRulesState rb_rules_states[4];
+/* One entry per live GameState. The HOST keeps 4 (test files hold several
+   static TestGames at once); a console build has one game and sets 1 through
+   the profile. #ifndef-gated so the host default is unchanged. */
+#ifndef RB_RULES_STATE_POOL
+#define RB_RULES_STATE_POOL 4
+#endif
+static RbRulesState rb_rules_states[RB_RULES_STATE_POOL];
 static int          rb_rules_n_states = 0;
 
 static RbRulesState *rb_rules_state(GameState *g)
