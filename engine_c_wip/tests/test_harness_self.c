@@ -326,8 +326,12 @@ static int failures;
    snapshots[64] became a heap-grown RbLiveSnapshot* (RB_SNAPSHOT_INIT_CAP 16,
    doubling; RB_SNAPSHOT_CAP_MAX 0 = unbounded like Rust's Vec, a profile can
    cap it). The ring was measured FULL, so history was being dropped; it no
-   longer is. GameState 72424 -> 64120 B. */
-#define RB_GAMESTATE_BYTES_PINNED 64120u
+   longer is. GameState 72424 -> 64120 B.
+   2026-12-23 (RAM audit D/choice description width, -768 B): the three
+   RbChoice description buffers are 256 chars, not 512 -- measured longest
+   pending descriptions over the full gate + soak are 118 (base), 79 (en),
+   114 (ja). GameState 64120 -> 63352 B. */
+#define RB_GAMESTATE_BYTES_PINNED 63352u
 #define RB_MIN_SAFE_LOCALS         14
 
 /* Parse the FIRST `-Wl,--stack,N` out of the Makefile. Returns 0 if the file

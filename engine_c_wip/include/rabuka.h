@@ -1181,9 +1181,12 @@ typedef struct {
     int  count;
     int  allow_skip;
     char target[64];
-    char description[512];
-    char description_en[512];
-    char description_ja[512];
+    /* 256, not 512: measured longest pending descriptions over the full gate +
+       soak corpus are 118 (base), 79 (en), 114 (ja), so 256 is >2x headroom
+       (2026-12-23 [MEM_PEAK_QUEUE]). */
+    char description[256];
+    char description_en[256];
+    char description_ja[256];
     RbChoiceRoute route;
     char filter_group[32];
     /* Candidate SLOT indices, each < RB_MAX_ZONE (512), so int16 is exact.
