@@ -1775,7 +1775,9 @@ typedef struct {
    [MEM_PEAK] from the queue-drain audit hook): 14. 32 keeps 2x headroom.
    Rust is a Vec (unbounded); every push site checks the cap, so an overflow
    drops a temporary effect -- the headroom is deliberate. Was 64. */
+#ifndef RB_MAX_TEMP_EFFECTS
 #define RB_MAX_TEMP_EFFECTS 32
+#endif
 #define RB_TEMP_PERM      0
 #define RB_TEMP_LIVE_END  1
 #define RB_TEMP_TURN_END  2
@@ -1820,7 +1822,9 @@ typedef struct {
 /* Measured peak occupancy over the full gate + soak corpus (2026-12-23):
    1. 16 is 16x headroom over that, and the only push site already refuses
    at the cap (game_state_abilities.c). Rust is a Vec. Was 64. */
+#ifndef RB_MAX_ABILITY_INVALIDATIONS
 #define RB_MAX_ABILITY_INVALIDATIONS 16
+#endif
 typedef struct {
     int card_id;
     char trigger[32];
@@ -1832,13 +1836,19 @@ typedef struct {
    HashMap<i16, Vec<Ability>> and is unbounded; the C store is fixed. Measured
    peak over the full gate + soak corpus (2026-12-23): 2 occupied card slots,
    2 abilities in one slot -- so 16 x 4 is 8x/2x headroom. Was 64 x 4. */
+#ifndef RB_GAINED_SLOTS
 #define RB_GAINED_SLOTS 16
+#endif
+#ifndef RB_GAINED_PER_SLOT
 #define RB_GAINED_PER_SLOT 4
+#endif
 
 /* GameState.cards_activated_this_turn capacity. Rust is a Vec<i16> per-turn
    membership list; measured peak over the full gate + soak corpus is 3
    entries, so 64 is >20x headroom. Was RB_MAX_CARD_IDS (4096). */
+#ifndef RB_MAX_ACTIVATED_THIS_TURN
 #define RB_MAX_ACTIVATED_THIS_TURN 64
+#endif
 
 #define RB_MAX_SNAPSHOTS 64
 /* Rust keeps the moved batch in a Vec with no small cap; the 20-card
