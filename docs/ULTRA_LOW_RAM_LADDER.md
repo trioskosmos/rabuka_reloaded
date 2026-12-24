@@ -1,6 +1,7 @@
-# Ultra-Low-RAM Hardware Ladder & Reality Check (2026-12-24)
+# Ultra-Low-RAM Hardware Ladder & Reality Check (2026-12-24; Genesis update 2026-12-25)
 
-> **Status:** Dated engineering assessment (2026-12-24). Companion to
+> **Status:** Dated engineering assessment (2026-12-24) with a measured
+> **2026-12-25 Genesis breakthrough** appended in §4. Companion to
 > [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) (Parts 4–5),
 > [ENGINE_STRATEGY.md](ENGINE_STRATEGY.md) (§8.5), and
 > [RAM_AUDIT_2026-12-23.md](../engine_c_wip/docs/RAM_AUDIT_2026-12-23.md) (Addendum 7).
@@ -34,7 +35,7 @@ Measured on real 68000 builds (`m68k-amiga-elf-gcc -Os -flto -DRB_PROFILE_EMBEDD
 |---|---|---|---|---|---|
 | **Amiga 500** (512K+512K / Fast) | 68000 @ 7.1 MHz | 512 KB Chip + 512 KB+ Slow/Fast | Floppy (880 KB ADF) / HDF — **no XIP** | Many board/card games; crisp 640×256 2bpp (40 KB Chip) | **Built today** (`platforms/amiga/`). Strict 1 MB needs on-demand `cards.bin` + `DESC_TEXT=0`; stock 512 KB needs hunk overlays because `.text` alone is ~460 KB. |
 | **Sega 32X** | Dual SH-2 @ 23 MHz | **256 KB SDRAM** + 256 KB VRAM | **4 MB Cart ROM (XIP)** | — | **Cleanest sub-1 MB stepping stone.** XIP removes `.text` + blobs from RAM; `sh-elf-gcc` + `m68k-elf-gcc` already installed; `ares`/PicoDrive need no external BIOS. |
-| **Sega Genesis / Neo Geo** | 68000 @ 7.67 / 12 MHz | **64 KB WRAM** + 64 KB VRAM | **4 MB+ Cart ROM (XIP)** | Modular tile frames + cropped 4bpp portraits (~1 KB compressed) | **Stretch target.** Currently ~2.2× over 64 KB (`GameState` 43 KB + `.bss` 67 KB + stack). Needs match-local `uint8_t` IDs + pointer-free ROM IR + ordinal state. |
+| **Sega Genesis / Neo Geo** | 68000 @ 7.67 / 12 MHz | **64 KB WRAM** + 64 KB VRAM | **4 MB+ Cart ROM (XIP)** | Modular tile frames + cropped 4bpp portraits (~1 KB compressed) | **Builds and fits as of 2026-12-25** — see §4. Direct-ROM data + `RB_PROFILE_TIGHT` bring static WRAM to **44.1 KB `.bss` + 52 B `.data`**, leaving ~19.9 KB for heap + stack. Runs a deterministic 300-turn smoke match on VDP; controller input / interactive UI still to do. |
 | **SNES** | 65816 @ 3.58 MHz | 128 KB WRAM + 64 KB VRAM | 4–8 MB Cart ROM (XIP) | *DBZ: Super Saiya Densetsu* | **Poor C11 compiler target** (no upstream GCC/LLVM). |
 | **Game Boy / GBC** | SM83 (8-bit) | 8 KB WRAM (+ 8–32 KB cart SRAM) | Banked ROM (1–4 MB) | *Pokémon TCG*, *Yu-Gi-Oh! DM1/DM2*, *BalatROM* | Full rules plausible **only** with cart SRAM + ground-up engine rewrite (not `engine_c_wip`). |
 | **NES / Famicom** | 6502 @ 1.79 MHz | 2 KB WRAM (+ 8 KB cart WRAM) | Banked PRG/CHR ROM | *DBZ: Kyoushuu! Saiyajin* | Bare 2 KB cannot hold full Loveca rules; needs 8 KB cart WRAM + clean-room rewrite. |
@@ -76,8 +77,9 @@ Board zones are tiny, but Loveca's **1,143 real abilities and Q&A rulings (Q1–
 - The reason static tables are `[4096]` wide is **global template IDs (0..2638) + runtime copy-pool IDs (2639..3425)** used directly as array indices. The real fix is **match-local instance IDs (`uint8_t`, 0..191)** — a 20× reduction, not a ~15% rarity strip.
 
 ### 5. "Genesis is easier than CD-i" is only true *after* the representation rewrite
-- Today's C engine (`GameState` 43 KB + `.bss` 67 KB + heap + stack ≈ 140 KB) **already boots and plays on CD-i and Amiga** because they have 1–2 MB RAM and a filesystem.
-- Genesis has a hard **64 KB** ceiling and zero OS/libc. It is easier *for art/ROM XIP*, but **harder for the current C engine** until match-local IDs + ROM-resident pointer-free IR land.
+- Historically the C engine (`GameState` 43 KB + `.bss` 67 KB + heap + stack ≈ 140 KB) **already booted and played on CD-i and Amiga** because they have 1–2 MB RAM and a filesystem.
+- Genesis has a hard **64 KB** ceiling and zero OS/libc. It is easier *for art/ROM XIP*, but was **harder for the current C engine** until the data representation landed.
+- **SUPERSEDED 2026-12-25 (see §4):** a direct-ROM data path (`RB_ROM_STRINGS`) + `RB_PROFILE_TIGHT` capacity diet got the *unmodified* engine architecture to fit 64 KB WRAM — no match-local `uint8_t` ID refactor and no pointer-free IR rewrite were required. The §3.4 representation argument still bounds the **8-bit** targets, not Genesis.
 
 ### 6. Auto-generating card text from opcodes is not free
 - Generating readable Japanese/English prose for 1,143 nuanced Loveca abilities is essentially what `src/ability/describe.c` already does — and `describe.c` alone costs **~66 KB of `.text`** on 68000. On 8-bit/16-bit, the practical approach is short iconographic summaries or compressed pre-baked strings in banked ROM.
@@ -85,3 +87,49 @@ Board zones are tiny, but Loveca's **1,143 real abilities and Q&A rulings (Q1–
 ### 7. 8-bit C toolchains (`cc65` / `sdcc`) cannot compile `engine_c_wip` as-is
 - `engine_c_wip` relies on 32-bit/64-bit arithmetic, 32-bit pointers, deep call stacks (16–32 KB), and recursive walkers. A 6502 has a **256-byte hardware stack** and slow emulated software stack.
 - Anything below **16/32-bit flat-address GCC targets** (68000 / SH-2 / ARM7 / MIPS) is not a profile flag on `engine_c_wip` — it would be a separate clean-room engine (or a stripped subset of Loveca).
+- **Clarification (2026-12-25):** this "16-bit thing" is **not a blocker for Genesis**. The 68000 *is* a 16/32-bit flat-address GCC target (`m68k-elf-gcc 13.2.0`, already in `engine_c_wip/toolchains/m68k-gcc/`), so Genesis lives on the supported tier. The real Genesis constraint was WRAM representation and static capacity reservations — solved in §4 — not the CPU/compiler tier. NES (6502 / `cc65`) and the 8-bit targets below it remain on the unsupported tier.
+
+---
+
+## 4. Genesis breakthrough (2026-12-25): direct-ROM data + TIGHT capacity diet
+
+The 2026-12-24 assessment above called Genesis a "stretch target, ~2.2× over 64 KB." That was
+closed in two committed waves without touching the host profile or doing a repo-wide ID refactor:
+
+- `6442c0e4` — **direct-ROM data path (`RB_ROM_STRINGS`)**. `tools/gen_genesis_rom_data.py` emits
+  NUL-terminated string/record blobs (`rom_card_strings.bin` 630 KB, `rom_abstr_strings.bin` 865 KB,
+  `rom_card_recs.bin` 88 KB) plus `const uint32_t` offset arrays (`src/core/generated/gen_rom_strings.h`).
+  `data.c` indexes ROM directly — no `malloc`'d pointer arrays, no parsing, no NUL-copy arenas. Reused
+  the pre-baked card→ability runs (`gen_card_ab_cdi.h`) and `flat_isa` guards from `CDI_DISC_DATA`.
+  Fixed `genesis_lib.c heap_init()` (it had `s_heap_brk = s_heap_end = limit`, giving `malloc` zero
+  arena; now `s_heap_brk = start; s_heap_end = limit;`). Static `GameState g;`, 4 MB ROM window,
+  real coalescing free-list allocator over `[__bss_end, __stack_top - 4096)`.
+- `c6f68fa6` — **TIGHT-only capacity diet**. Host byte-identical (`sizeof(GameState) == 48992`, pinned);
+  `RB_PROFILE_TIGHT` overrides sized to measured gate+soak peaks with headroom: `RB_MAX_ZONE` 128→80
+  (largest bag 55, deck 60), `RB_QUEUE_DEPTH` 12→10 (max 8 live entries), `RB_ENTRY_PENDING_CAP`/`SEL_CAP`
+  →4 (peak 2), `RB_USE_TRACK`→12 (peak 9), `RB_MAX_DEFERRED_COSTS`/`REPLACEMENT_EFFECTS`→4,
+  `RB_MODS_TRACE_CAP`→16 (peak 14), plus earlier caps (`RB_MAX_HEARTS` 16, `RB_MAX_TEMP_EFFECTS` 16,
+  `RB_MAX_PROHIBITIONS` 8, `RB_OPP_CAUSE_FIRED_CAP` 64, `RB_COPY_ALIAS_CAP` 256, `SEQ_KEEP_CAP` 16).
+
+### Measured result (m68k-elf-gcc 13.2.0, `-Os -DRB_PROFILE_TIGHT -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0`)
+
+| Section | Location | Size | WRAM cost |
+|---|---|---:|---:|
+| `.text` | cartridge ROM (XIP) | 668,068 B | **0** |
+| `.romdata` (string/record blobs) | cartridge ROM (XIP) | 1,583,564 B | **0** |
+| `.data` | copied ROM→WRAM | 52 B | 52 B |
+| `.bss` (`GameState` 33,116 B + globals/caches) | WRAM, zeroed at boot | 44,112 B | 44,112 B |
+| heap + stack | WRAM | — | ~19.9 KB free |
+
+`.bss` went **105,712 → 50,780 → 44,112 B** (−61,600 B, −58%). Amiga `.bss` fell in step
+(107,640 → 87,212 B). All canonical gates green on both commits: `build_genesis.sh` rc=0,
+clean `build_amiga.sh` rc=0, MSYS2 sweep `228 PASSED, 5 pre-existing REDs`.
+
+### What the ROM actually does (and what it does not)
+- `platforms/genesis/output/rabuka_genesis.md` (4 MB, padded + checksummed) boots in a Genesis
+  emulator, initializes the VDP, loads all card/ability/string data from ROM, and runs a **deterministic
+  300-turn AI-vs-AI match** (`rb_seed(0x1234)`, two 20-card decks), printing `TURN`, `WINNER`, and
+  `GAME OVER` on screen and poking the result into SRAM.
+- **Not yet interactive:** there is no controller input, menu, or card-selection UI — the player
+  watches the deterministic match resolve. Making it human-playable is the next step on top of the
+  now-fitting WRAM budget.

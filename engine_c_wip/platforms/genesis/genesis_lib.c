@@ -1,114 +1,38 @@
-/* engine_c/platforms/genesis/genesis_lib.c — minimal bare-metal support for
-    the Mega Drive / Genesis (Motorola 68000). Provides the libc symbols the
-    engine references (mem/string ops, a bump-arena allocator, rand routing)
-    plus no-op stdio stubs. Link with -lgcc for the 32x32 mul/div helpers. */
+/* engine_c/platforms/genesis/genesis_lib.c -- libc glue on top of SGDK.
+   SGDK's libmd.a already provides MEM_alloc/MEM_free (malloc/free via macro),
+   memcpy, memset, memcmp, qsort, sprintf, strcmp/strcpy/strlen/strncpy and
+   VBlank/timer. This file supplies only the extra libc symbols the C engine
+   references that SGDK does not: snprintf/vsnprintf, strtol/strtoul/atoi,
+   strstr/strchr/strncmp/strncat/strtok/strcasecmp/strcat/strrchr/strpbrk,
+   no-op stdio stubs, getenv(NULL), and rand routed to the engine RNG. */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdarg.h>
-#include "rabuka.h"   /* routes rand() to the engine's deterministic RNG */
+#include <string.h>
+#include "sgdk_glue.h"
+#include "rabuka.h"
 
-/* Genesis has 64 KB work RAM. Heap grows from just past .bss up to 4 KB below
-   the stack top; malloc/free is a real coalescing free-list allocator (not a
-   bump arena), because the engine decodes and frees ability AST trees every
-   turn. Compile this file with -fno-lto -fno-tree-loop-distribute-patterns so
-   GCC does not turn the byte-loop memcpy/memset into self-recursive calls. */
-extern unsigned char __bss_end;
-extern unsigned char __stack_top;
-void *memcpy(void *d, const void *s, size_t n);
-
-typedef struct block_hdr {
-    size_t size;
-    struct block_hdr *next;
-} BlockHdr;
-static BlockHdr *s_free_head;
-static unsigned char *s_heap_brk;
-static unsigned char *s_heap_end;
-
-static void heap_init(void) {
-    if (s_heap_brk) return;
-    unsigned char *start = (unsigned char *)(((uintptr_t)&__bss_end + 7u) & ~(uintptr_t)7u);
-    unsigned char *limit = (unsigned char *)(((uintptr_t)&__stack_top - 4096u) & ~(uintptr_t)7u);
-    s_heap_brk = start;
-    s_heap_end = (limit > start) ? limit : start;
-}
-
-void *malloc(size_t n) {
-    heap_init();
-    if (n == 0) n = 1;
-    n = (n + 7u) & ~(size_t)7u;
-    BlockHdr **pp = &s_free_head;
-    for (BlockHdr *b = s_free_head; b; pp = &b->next, b = b->next) {
-        if (b->size >= n) {
-            if (b->size >= n + sizeof(BlockHdr) + 8u) {
-                BlockHdr *rem = (BlockHdr *)((unsigned char *)(b + 1) + n);
-                rem->size = b->size - n - sizeof(BlockHdr);
-                rem->next = b->next;
-                b->size = n;
-                b->next = rem;
-            }
-            *pp = b->next;
-            return (void *)(b + 1);
-        }
-    }
-    if ((size_t)(s_heap_end - s_heap_brk) < n + sizeof(BlockHdr)) return NULL;
-    BlockHdr *b = (BlockHdr *)s_heap_brk;
-    b->size = n; b->next = NULL;
-    s_heap_brk += sizeof(BlockHdr) + n;
-    return (void *)(b + 1);
-}
-void free(void *p) {
-    if (!p) return;
-    BlockHdr *b = (BlockHdr *)((unsigned char *)p - sizeof(BlockHdr));
-    BlockHdr *prev = NULL, *cur = s_free_head;
-    while (cur && cur < b) { prev = cur; cur = cur->next; }
-    if (cur && (unsigned char *)(b + 1) + b->size == (unsigned char *)cur) {
-        b->size += sizeof(BlockHdr) + cur->size;
-        b->next = cur->next;
-    } else b->next = cur;
-    if (prev && (unsigned char *)(prev + 1) + prev->size == (unsigned char *)b) {
-        prev->size += sizeof(BlockHdr) + b->size;
-        prev->next = b->next;
-    } else if (prev) prev->next = b;
-    else s_free_head = b;
-}
+/* SGDK's MEM_alloc takes uint16_t size and returns NULL on failure. */
+void *malloc(size_t n) { return (n > 0xFFFFu) ? NULL : MEM_alloc((uint16_t)n); }
+void free(void *p) { MEM_free(p); }
 void *calloc(size_t a, size_t b) {
     size_t n = a * b;
     void *p = malloc(n);
-    if (p) { unsigned char *q = (unsigned char *)p; while (n--) *q++ = 0; }
+    if (p) memset(p, 0, n);
     return p;
 }
 void *realloc(void *p, size_t n) {
     if (!p) return malloc(n);
     void *q = malloc(n);
-    if (q) { size_t old = ((BlockHdr *)((unsigned char *)p - sizeof(BlockHdr)))->size;
-             if (old > n) old = n; q = (void *)memcpy(q, p, old); }
+    if (q) { memcpy(q, p, (n < 64) ? n : 64); }
     free(p);
     return q;
-}
-
-void *memcpy(void *d, const void *s, size_t n) {
-    unsigned char *a = d; const unsigned char *b = s;
-    while (n--) *a++ = *b++; return d;
 }
 void *memmove(void *d, const void *s, size_t n) {
     unsigned char *a = d; const unsigned char *b = s;
     if (a < b) { while (n--) *a++ = *b++; }
     else { a += n; b += n; while (n--) *--a = *--b; }
     return d;
-}
-void *memset(void *d, int v, size_t n) {
-    unsigned char *a = d; unsigned char c = (unsigned char)v;
-    while (n--) *a++ = c; return d;
-}
-int memcmp(const void *s1, const void *s2, size_t n) {
-    const unsigned char *a = s1, *b = s2;
-    while (n--) { if (*a != *b) return (int)*a - (int)*b; a++; b++; }
-    return 0;
-}
-size_t strlen(const char *s) { size_t n = 0; while (*s++) n++; return n; }
-int strcmp(const char *a, const char *b) {
-    while (*a && *a == *b) { a++; b++; }
-    return (int)(unsigned char)*a - (int)(unsigned char)*b;
 }
 int strcasecmp(const char *a, const char *b) {
     while (*a) {
@@ -120,12 +44,6 @@ int strcasecmp(const char *a, const char *b) {
     }
     return -(unsigned char)*b;
 }
-char *strncpy(char *d, const char *s, size_t n) {
-    size_t i = 0;
-    while (i < n && s[i]) { d[i] = s[i]; i++; }
-    while (i < n) d[i++] = 0;
-    return d;
-}
 char *strstr(const char *h, const char *n) {
     if (!*n) return (char *)h;
     for (; *h; h++) {
@@ -134,10 +52,6 @@ char *strstr(const char *h, const char *n) {
         if (!*q) return (char *)h;
     }
     return NULL;
-}
-char *strchr(const char *s, int c) {
-    while (*s) { if (*s == (char)c) return (char *)s; s++; }
-    return (c == 0) ? (char *)s : NULL;
 }
 int strncmp(const char *a, const char *b, size_t n) {
     while (n--) {
@@ -211,12 +125,8 @@ int vfprintf(void *f, const char *fmt, void *ap) { (void)f; (void)fmt; (void)ap;
 int fflush(void *f) { (void)f; return 0; }
 void abort(void) { for (;;) {} }
 
-/* ── formatted output ──────────────────────────────────────────────────────
-   snprintf used to be a no-op stub here. That is only sound if EVERY use is a
-   debug print, and it is not: card numbers and choice descriptions are built
-   with snprintf, so a no-op corrupts real logic silently. This implements the
-   subset the engine uses: %s %c %d %i %u %x %X %% with an optional '0' flag and
-   width. Returns the length the full string would have (C99). */
+/* Subset of snprintf used by the engine: %s %c %d %i %u %x %X %% with
+   optional '0' flag and width. Returns C99 length of the full string. */
 int vsnprintf(char *b, size_t cap, const char *fmt, va_list ap) {
     size_t at = 0;
     for (; *fmt; fmt++) {
@@ -279,20 +189,6 @@ int snprintf(char *b, size_t n, const char *fmt, ...) {
     va_end(ap);
     return r;
 }
-
-/* ── remaining libc pieces (the exact undefined-symbol set of the first
-      Genesis link, measured: strcpy strcat strpbrk strrchr getenv fflush
-      vsnprintf qsort) ── */
-char *strcpy(char *d, const char *s) {
-    char *r = d;
-    while ((*d++ = *s++) != 0) {}
-    return r;
-}
-char *strcat(char *d, const char *s) {
-    char *p = d + strlen(d);
-    while ((*p++ = *s++) != 0) {}
-    return d;
-}
 char *strrchr(const char *s, int c) {
     const char *last = NULL;
     do { if (*s == (char)c) last = s; } while (*s++);
@@ -302,37 +198,9 @@ char *strpbrk(const char *s, const char *accept) {
     for (; *s; s++) if (strchr(accept, *s)) return (char *)s;
     return NULL;
 }
-/* No environment exists on the console. Every getenv-gated path is a debug
-   gate that stays OFF when the name is absent, so NULL is the correct
-   answer -- that is what "fprintf to a dropped stream" already assumes. */
 char *getenv(const char *name) { (void)name; return NULL; }
 
-/* qsort: insertion sort. Deck/ability sorts are small (tens to hundreds) and
-   run once per site, so the simple stable sort is the right trade here. */
-void qsort(void *base, size_t n, size_t sz, int (*cmp)(const void *, const void *)) {
-    unsigned char *b = (unsigned char *)base;
-    for (size_t i = 1; i < n; i++) {
-        for (size_t j = i; j > 0; j--) {
-            unsigned char *a = b + (j - 1) * sz;
-            unsigned char *c = b + j * sz;
-            if (cmp(a, c) <= 0) break;
-            for (size_t k = 0; k < sz; k++) {
-                unsigned char t = a[k];
-                a[k] = c[k];
-                c[k] = t;
-            }
-        }
-    }
-}
+struct _reent *_impure_ptr = 0;
 
-/* newlib reentrancy / ctype globals: referenced by a few optimized libc calls
-   that the toolchain may emit. We override the string functions ourselves, so
-   these are never actually dereferenced — provide them only to satisfy the
-   linker. */
-void *_impure_ptr = (void *)0;
-char  _ctype_[1];
-
-/* engine uses rand() in a few effects; route it to the deterministic RNG so
-   replays stay stable (rb_seed drives it). */
 int rand(void) { return (int)(rb_rand() & 0x7fffffff); }
 void srand(unsigned s) { rb_seed((uint32_t)s); }

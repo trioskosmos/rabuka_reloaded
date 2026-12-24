@@ -2,7 +2,7 @@
 # engine_c/platforms/genesis/pad_checksum.py
 # Pad a Genesis ROM binary to a power-of-two size and write the Sega checksum.
 # Checksum = sum of all 16-bit words from 0x200 to end-of-ROM, mod 0x10000,
-# written big-endian at offset 0x1CE.
+# written big-endian at offset 0x18E.
 import sys
 
 def main():
@@ -22,8 +22,8 @@ def main():
     for i in range(0x200, len(data) - 1, 2):
         s += (data[i] << 8) | data[i + 1]
     s &= 0xFFFF
-    data[0x1CE] = (s >> 8) & 0xFF
-    data[0x1CF] = s & 0xFF
+    data[0x18E] = (s >> 8) & 0xFF
+    data[0x18F] = s & 0xFF
     with open(path, "wb") as f:
         f.write(data)
     print("padded to %d bytes, checksum=0x%04X" % (len(data), s))
