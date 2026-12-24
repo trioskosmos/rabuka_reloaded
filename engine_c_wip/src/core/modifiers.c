@@ -2277,6 +2277,35 @@ static void cost_scan_effect(GameState *g, int pl, int cid,
 void rb_recalculate_constant_cost_modifiers(GameState *g) {
     if (!g) return;
 
+    /* Fast pre-check using the 1-byte ability property bitmask: most boards
+       have zero 常時 modify_cost/set_cost cards in either hand or stage. When
+       none exist AND both cost ledgers are empty, skip the 16 KB memset, all
+       bytecode decodes, and both 4,096-card scans. */
+    const uint8_t NEED = (uint8_t)(RB_ABFLAG_CONSTANT | RB_ABFLAG_MOD_COST);
+    int has_any_host = 0;
+    for (int pl = 0; pl < 2 && !has_any_host; pl++) {
+        for (int slot = 0; slot < RB_STAGE_SIZE + RB_MAX_HAND && !has_any_host; slot++) {
+            int cid;
+            if (slot < RB_STAGE_SIZE) {
+                cid = g->p[pl].stage[slot];
+            } else {
+                int h = slot - RB_STAGE_SIZE;
+                if (h >= g->p[pl].hand.n) break;
+                cid = g->p[pl].hand.cards[h];
+            }
+            if (cid < 0) continue;
+            int n_abilities = rb_card_num_abilities((uint32_t)cid);
+            for (int ai = 0; ai < n_abilities; ai++) {
+                if ((rb_card_ability_flags((uint32_t)cid, ai) & NEED) == NEED) {
+                    has_any_host = 1;
+                    break;
+                }
+            }
+        }
+    }
+    if (!has_any_host && g->mods.constant_cost.n == 0 && g->mods.cost.n == 0)
+        return;
+
     /* 2 x RB_MAX_CARD_IDS x i16 = 16 KB: fine on a host, most of the stack of a
        32-bit console (the Saturn port reserves 36 KB in total). Console
        profiles build with RB_SMALL_STACK and keep them static -- the engine is
@@ -2292,27 +2321,30 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
     memset(expected_add, 0, sizeof(expected_add));
     memset(expected_set, 0, sizeof(expected_set));
 
-    for (int pl = 0; pl < 2; pl++) {
-        for (int slot = 0; slot < RB_STAGE_SIZE + RB_MAX_HAND; slot++) {
-            int cid;
-            if (slot < RB_STAGE_SIZE) {
-                cid = g->p[pl].stage[slot];
-            } else {
-                int h = slot - RB_STAGE_SIZE;
-                if (h >= g->p[pl].hand.n) break;
-                cid = g->p[pl].hand.cards[h];
-            }
-            if (cid < 0) continue;
+    if (has_any_host) {
+        for (int pl = 0; pl < 2; pl++) {
+            for (int slot = 0; slot < RB_STAGE_SIZE + RB_MAX_HAND; slot++) {
+                int cid;
+                if (slot < RB_STAGE_SIZE) {
+                    cid = g->p[pl].stage[slot];
+                } else {
+                    int h = slot - RB_STAGE_SIZE;
+                    if (h >= g->p[pl].hand.n) break;
+                    cid = g->p[pl].hand.cards[h];
+                }
+                if (cid < 0) continue;
 
-            int n_abilities = rb_card_num_abilities((uint32_t)cid);
-            for (int ai = 0; ai < n_abilities; ai++) {
-                Ability ab;
-                memset(&ab, 0, sizeof(ab));
-                if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
-                if (rb_ability_matches_trigger(&ab, "常時"))
-                    cost_scan_effect(g, pl, cid, ab.effect, NULL,
-                                     expected_add, expected_set);
-                rb_free_ability(&ab);
+                int n_abilities = rb_card_num_abilities((uint32_t)cid);
+                for (int ai = 0; ai < n_abilities; ai++) {
+                    if ((rb_card_ability_flags((uint32_t)cid, ai) & NEED) != NEED) continue;
+                    Ability ab;
+                    memset(&ab, 0, sizeof(ab));
+                    if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
+                    if (rb_ability_matches_trigger(&ab, "常時"))
+                        cost_scan_effect(g, pl, cid, ab.effect, NULL,
+                                         expected_add, expected_set);
+                    rb_free_ability(&ab);
+                }
             }
         }
     }

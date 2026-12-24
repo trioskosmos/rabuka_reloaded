@@ -829,22 +829,8 @@ int rb_match_advance(GameState *g) {
     return moved || match_progress_signature(g) != before;
 }
 
-int rb_match_choose(GameState *g, int idx) {
-    if (!g) return 0;
-    RbMatchOption rows[RB_MATCH_MAX_OPTIONS];
-    /* Only the payload fields of rows[idx] are read below -- never `label`.
-       Skipping label construction here removes a card decode per option on
-       every AI step (the AI calls rb_match_choose thousands of times per turn). */
-    int prev_no_labels = s_options_without_labels;
-    s_options_without_labels = 1;
-    int n = rb_match_options(g, rows, RB_MATCH_MAX_OPTIONS);
-    s_options_without_labels = prev_no_labels;
-    if (idx < 0 || idx >= n) return 0;
-    const RbMatchOption *row = &rows[idx];
-    MATCH_DEBUG("choose %d/%d: kind=%d type=%d value=%d multi=%d card=%d area=%d\n",
-                idx, n, row->kind, row->action_type, row->value, row->multi,
-                row->card_id, row->stage_area_index);
-
+static int match_execute_row(GameState *g, const RbMatchOption *row) {
+    if (!g || !row) return 0;
     /* Copy the row's payload into the C action struct and dispatch through the
      * ONE C dispatcher (game_setup.c:779 rb_setup_execute_action, the port of
      * game_setup.rs:674 execute_action). Every field is copied; nothing is
@@ -876,6 +862,24 @@ int rb_match_choose(GameState *g, int idx) {
         a.type == RB_SETUP_ACT_SCISSORS_CHOICE)
         return 1;
     return rc;
+}
+
+int rb_match_choose(GameState *g, int idx) {
+    if (!g) return 0;
+    RbMatchOption rows[RB_MATCH_MAX_OPTIONS];
+    /* Only the payload fields of rows[idx] are read below -- never `label`.
+       Skipping label construction here removes a card decode per option on
+       every AI step (the AI calls rb_match_choose thousands of times per turn). */
+    int prev_no_labels = s_options_without_labels;
+    s_options_without_labels = 1;
+    int n = rb_match_options(g, rows, RB_MATCH_MAX_OPTIONS);
+    s_options_without_labels = prev_no_labels;
+    if (idx < 0 || idx >= n) return 0;
+    const RbMatchOption *row = &rows[idx];
+    MATCH_DEBUG("choose %d/%d: kind=%d type=%d value=%d multi=%d card=%d area=%d\n",
+                idx, n, row->kind, row->action_type, row->value, row->multi,
+                row->card_id, row->stage_area_index);
+    return match_execute_row(g, row);
 }
 
 /* -- AI policy --*/
@@ -1020,7 +1024,7 @@ int rb_match_ai_step(GameState *g) {
     int pick = match_ai_pick_action(opts, n);
     if (pick < 0) { MATCH_DEBUG("no pick among n=%d\n", n); return 0; }
     MATCH_DEBUG("ai pick %d/%d type=%d\n", pick, n, opts[pick].action_type);
-    int ok = rb_match_choose(g, pick);
+    int ok = match_execute_row(g, &opts[pick]);
     /* If the chosen row was refused by the executor (e.g., an offered baton
      * play or ability whose cost/condition failed at dispatch time), fall back
      * to another row — preferring Pass — instead of returning 0 and letting the
@@ -1031,7 +1035,7 @@ int rb_match_ai_step(GameState *g) {
         for (int i = 0; i < n; i++) {
             if (i == pick) continue;
             if (opts[i].kind == 0 && opts[i].action_type == RB_SETUP_ACT_PASS) {
-                ok = rb_match_choose(g, i);
+                ok = match_execute_row(g, &opts[i]);
                 break;
             }
         }

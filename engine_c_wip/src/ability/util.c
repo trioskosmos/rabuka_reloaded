@@ -2904,6 +2904,7 @@ static int rb_scan_abilities_for_cost_reduction(uint32_t card_idx,
                                                  int hand_count, int hand_condition_guard) {
     int n_abilities = rb_card_num_abilities(card_idx);
     for (int i = 0; i < n_abilities; i++) {
+        if (!(rb_card_ability_flags(card_idx, i) & RB_ABFLAG_MOD_COST)) continue;
         Ability ab;
         if (!rb_decode_card_ability(card_idx, i, &ab)) continue;
         int r = -1;
@@ -2974,6 +2975,7 @@ int rb_calculate_play_cost_reduction(const GameState *g, int pl, int hand_count,
     {
         int n_abilities = rb_card_num_abilities((uint32_t)card_id);
         for (int i = 0; i < n_abilities; i++) {
+            if (!(rb_card_ability_flags((uint32_t)card_id, i) & RB_ABFLAG_MOD_COST)) continue;
             Ability ab;
             if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
             if (ab.effect) {

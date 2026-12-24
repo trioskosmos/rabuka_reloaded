@@ -485,6 +485,7 @@ static int rb_collect_constant_ids_for(const GameState *g,
         if (cid < 0) continue;
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
+            if (!(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_CONSTANT)) continue;
             Ability ab;
             if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
             if (constant_pair_matches(&ab) && ab.effect) {
@@ -2438,11 +2439,13 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                                 int check_discard_guard, int is_stage) {
     int queued = 0;
     const char *pid = (actor == 0) ? "player1" : "player2";
+    int want_auto = (trigger && !strcmp(trigger, "自動"));
     for (int i = 0; i < n; i++) {
         int cid = ids[i];
         if (cid < 0) continue;
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
+            if (want_auto && !(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_AUTO)) continue;
             Ability ab;
             if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
             /* abilities.rs:471-479 -- the stage scan gates every ability on the
@@ -2980,6 +2983,7 @@ void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_card_id,
         if (watcher_id < 0) continue;
         int nab = rb_card_num_abilities((uint32_t)watcher_id);
         for (int a = 0; a < nab; a++) {
+            if (!(rb_card_ability_flags((uint32_t)watcher_id, a) & RB_ABFLAG_AUTO)) continue;
             Ability ab;
             if (!rb_decode_card_ability((uint32_t)watcher_id, a, &ab)) continue;
             /* abilities.rs:1120-1125 -- 自動 only. */
@@ -3112,6 +3116,7 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
         int cid = P->live.cards[i];
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
+            if (!(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_AUTO)) continue;
             Ability ab;
             if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
             if (!rb_ability_matches_trigger(&ab, "自動")) { rb_free_ability(&ab); continue; }
@@ -4552,6 +4557,7 @@ int rb_collect_constant_hand(const GameState *g, int actor, AbilityEffect *out, 
         if (cid < 0) continue;
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
+            if (!(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_CONSTANT)) continue;
             Ability ab;
             if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
             if (constant_pair_matches(&ab) && ab.effect) {
@@ -4580,6 +4586,7 @@ int rb_collect_live_modifiers(const GameState *g, int actor, AbilityEffect *out,
         if (cid < 0) continue;
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
+            if (!(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_CONSTANT)) continue;
             Ability ab;
             if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
             if (constant_pair_matches(&ab) && ab.effect) {

@@ -987,18 +987,8 @@ int rb_setup_has_double_baton(int card_id) {
     if (card_id < 0) return 0;
     int n_abilities = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n_abilities; i++) {
-        Ability ab;
-        memset(&ab, 0, sizeof(ab));
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
-        int hit = 0;
-        if (ab.effect && ab.effect->action &&
-            !strcmp(ab.effect->action, "play_baton_touch")) {
-            /* `count.unwrap_or(1) > 1`; C spells "absent" as count < 0. */
-            int count = ab.effect->count < 0 ? 1 : ab.effect->count;
-            hit = count > 1;
-        }
-        rb_free_ability(&ab);
-        if (hit) return 1;
+        if (rb_card_ability_flags((uint32_t)card_id, i) & RB_ABFLAG_DOUBLE_BATON)
+            return 1;
     }
     return 0;
 }
@@ -1313,6 +1303,9 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
             int ability_index = (i < n_printed)
                 ? i
                 : RB_GAINED_ABILITY_INDEX_BASE + (i - n_printed);
+            if (i < n_printed &&
+                !(rb_card_ability_flags((uint32_t)card_id, i) & RB_ABFLAG_CAN_ACTIVATE))
+                continue;
             Ability ab;
             memset(&ab, 0, sizeof(ab));
             if (!rb_resolve_card_ability_at(g, card_id, ability_index, &ab)) continue;
@@ -1357,6 +1350,8 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
         int card_id = P->discard.cards[i];
         int n_printed = rb_card_num_abilities((uint32_t)card_id);
         for (int a = 0; a < n_printed && n < max; a++) {
+            if (!(rb_card_ability_flags((uint32_t)card_id, a) & RB_ABFLAG_FROM_DISCARD))
+                continue;
             Ability ab;
             memset(&ab, 0, sizeof(ab));
             if (!rb_resolve_card_ability_at(g, card_id, a, &ab)) continue;

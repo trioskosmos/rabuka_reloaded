@@ -593,6 +593,22 @@ int  rb_load_rom(const unsigned char *cards_blob, long cards_len,
 void rb_unload(void);
 uint32_t rb_num_cards(void);
 uint32_t rb_num_abilities(void);
+uint32_t rb_card_resolve_template_id(uint32_t i);
+
+/* Compact 1-byte per-ability property bitmask (lazy-populated on first decode,
+   ~985 B total) used to skip irrelevant bytecode decodes in hot scans. */
+enum {
+    RB_ABFLAG_KNOWN        = 1u << 0,
+    RB_ABFLAG_CONSTANT     = 1u << 1, /* has 常時 trigger */
+    RB_ABFLAG_MOD_COST     = 1u << 2, /* effect tree contains modify_cost / set_cost */
+    RB_ABFLAG_FROM_DISCARD = 1u << 3, /* activation_condition.location == discard/waitroom */
+    RB_ABFLAG_DOUBLE_BATON = 1u << 4, /* play_baton_touch with count > 1 */
+    RB_ABFLAG_CAN_ACTIVATE = 1u << 5, /* MAIN / ACTIVATION / (AUTO+cost) / BATON_TOUCH */
+    RB_ABFLAG_RESTRICTION  = 1u << 6, /* effect tree contains restriction */
+    RB_ABFLAG_AUTO         = 1u << 7  /* matches 自動 trigger */
+};
+uint8_t rb_ability_flags(uint32_t ability_idx);
+uint8_t rb_card_ability_flags(uint32_t card_idx, int n);
 
 /* Parity dump support (docs/PARITY_HARNESS_DESIGN.md §7): with this on, game
    setup keeps the caller's deck order instead of shuffling, so a Rust and a C

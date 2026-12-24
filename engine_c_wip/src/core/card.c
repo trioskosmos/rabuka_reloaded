@@ -241,6 +241,15 @@ static uint32_t g_pair_cards_n;            /* rb_num_cards() the index is for */
 static const unsigned char *g_pair_rec0;   /* rb_card_record(0) it is for     */
 static int g_pair_ready;
 
+/* Direct O(1) card-template -> pair-run lookup (built once per reload, ~9 KB)
+   so rb_card_num_abilities / rb_decode_card_ability never hash or bsearch. */
+static uint16_t *g_card_ab_first;
+static uint8_t  *g_card_ab_count;
+static uint32_t  g_card_ab_cap;
+
+/* 1-byte lazy property bitmask per ability index (985 B). */
+static uint8_t g_ab_flags[RBKA_NUM_ABILITIES_C];
+
 static uint64_t card_no_hash(const char *s) {
     uint64_t h = 1469598103934665603ULL;
     for (; s && *s; s++) {
@@ -277,6 +286,8 @@ static uint64_t pair_source_fingerprint(void) {
     return f;
 }
 
+static void card_ab_table_build(void);
+
 /* Make the index current for the loaded data. Returns 1 when usable. */
 static int pair_index_ensure(void) {
     if (g_pair_ready && g_pair_cards_n == rb_num_cards() && g_pair_rec0 == rb_card_record(0))
@@ -291,6 +302,7 @@ static int pair_index_ensure(void) {
                     (unsigned)RBKA_NUM_CARD_ABILITY_PAIRS, (unsigned long long)got);
         g_pair_use_rom = 1;
         g_pair_ready = 1;
+        card_ab_table_build();
         return 1;
     }
     if (!g_pair_index_heap)
@@ -310,6 +322,7 @@ static int pair_index_ensure(void) {
             (unsigned)RBKA_NUM_CARD_ABILITY_PAIRS);
     g_pair_use_rom = 0;
     g_pair_ready = 1;
+    card_ab_table_build();
     return 1;
 }
 
@@ -322,12 +335,55 @@ static uint16_t pair_ability_at(uint32_t i) {
     return g_pair_use_rom ? RBKA_PAIR_INDEX_ABILITY[i] : g_pair_index_heap[i].ability;
 }
 
+static void card_ab_table_build(void) {
+    uint32_t nc = g_pair_cards_n;
+    memset(g_ab_flags, 0, sizeof(g_ab_flags));
+    if (nc == 0) return;
+    if (nc > g_card_ab_cap) {
+        free(g_card_ab_first);
+        free(g_card_ab_count);
+        g_card_ab_first = (uint16_t *)malloc(nc * sizeof(uint16_t));
+        g_card_ab_count = (uint8_t *)malloc(nc * sizeof(uint8_t));
+        g_card_ab_cap = (g_card_ab_first && g_card_ab_count) ? nc : 0;
+    }
+    if (!g_card_ab_first || !g_card_ab_count) return;
+    for (uint32_t tid = 0; tid < nc; tid++) {
+        g_card_ab_first[tid] = 0;
+        g_card_ab_count[tid] = 0;
+        const unsigned char *r = rb_card_record(tid);
+        if (!r) continue;
+        uint64_t h = card_no_hash(rb_card_string(le16p(r + 0)));
+        uint32_t lo = 0, hi = (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS;
+        while (lo < hi) {
+            uint32_t mid = lo + (hi - lo) / 2u;
+            if (pair_hash_at(mid) < h) lo = mid + 1u; else hi = mid;
+        }
+        if (lo >= (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS || pair_hash_at(lo) != h) continue;
+        uint32_t end = lo;
+        while (end < (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS && pair_hash_at(end) == h) end++;
+        uint32_t cnt = end - lo;
+        if (cnt > 255u) cnt = 255u;
+        g_card_ab_first[tid] = (uint16_t)lo;
+        g_card_ab_count[tid] = (uint8_t)cnt;
+    }
+}
+
 /* Half-open [first, last) run of entries belonging to card_idx, or 0 when the
    card has no record / no pair. */
 static int card_pair_run(uint32_t card_idx, uint32_t *first, uint32_t *last) {
+    if (!pair_index_ensure()) return 0;
+    if (g_card_ab_first && g_card_ab_count) {
+        uint32_t tid = rb_card_resolve_template_id(card_idx);
+        if (tid >= g_pair_cards_n) return 0;
+        uint8_t cnt = g_card_ab_count[tid];
+        if (!cnt) return 0;
+        uint16_t st = g_card_ab_first[tid];
+        if (first) *first = st;
+        if (last)  *last  = (uint32_t)st + (uint32_t)cnt;
+        return 1;
+    }
     const unsigned char *r = rb_card_record(card_idx);
     if (!r) return 0;
-    if (!pair_index_ensure()) return 0;
     uint64_t h = card_no_hash(rb_card_string(le16p(r + 0)));
     uint32_t lo = 0, hi = (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS;
     while (lo < hi) {                    /* first entry whose hash is >= h */
@@ -341,6 +397,76 @@ static int card_pair_run(uint32_t card_idx, uint32_t *first, uint32_t *last) {
     if (first) *first = start;
     if (last) *last = end;
     return 1;
+}
+
+static void scan_effect_flags(const AbilityEffect *e, uint8_t *flags) {
+    if (!e) return;
+    if (e->action) {
+        if (!strcmp(e->action, "modify_cost") || !strcmp(e->action, "set_cost"))
+            *flags |= RB_ABFLAG_MOD_COST;
+        else if (!strcmp(e->action, "restriction"))
+            *flags |= RB_ABFLAG_RESTRICTION;
+    }
+    for (int i = 0; i < e->n_child; i++)
+        scan_effect_flags(e->child[i], flags);
+    for (int i = 0; i < e->n_options; i++)
+        scan_effect_flags(e->options[i], flags);
+    /* Must stay a superset of rb_find_modify_cost (util.c), which also walks
+       primary/alternative/look/select/followup compound branches. */
+    scan_effect_flags(e->primary_effect, flags);
+    scan_effect_flags(e->alternative_effect, flags);
+    scan_effect_flags(e->look_action, flags);
+    scan_effect_flags(e->select_action, flags);
+    scan_effect_flags(e->followup_action, flags);
+    scan_effect_flags(e->optional_action, flags);
+    scan_effect_flags(e->conditional_action, flags);
+    scan_effect_flags(e->gained_effect, flags);
+    scan_effect_flags(e->resource_on_select, flags);
+    scan_effect_flags(e->opponent_action, flags);
+}
+
+uint8_t rb_ability_flags(uint32_t ability_idx) {
+    if (ability_idx >= (uint32_t)RBKA_NUM_ABILITIES_C) return 0;
+    if (!pair_index_ensure()) return 0;
+    uint8_t f = g_ab_flags[ability_idx];
+    if (f & RB_ABFLAG_KNOWN) return f;
+    f = RB_ABFLAG_KNOWN;
+    Ability ab;
+    if (rb_decode_ability(ability_idx, &ab)) {
+        if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) ||
+            !ab.triggers || !ab.triggers[0] ||
+            strstr(ab.triggers, "constant") || strstr(ab.triggers, "continuous"))
+            f |= RB_ABFLAG_CONSTANT;
+        if (rb_ability_has_trigger(&ab, RB_TK_AUTO) ||
+            (ab.triggers && strstr(ab.triggers, "自動")))
+            f |= RB_ABFLAG_AUTO;
+        if (rb_ability_has_trigger(&ab, RB_TK_MAIN) ||
+            rb_ability_has_trigger(&ab, RB_TK_ACTIVATION) ||
+            (rb_ability_has_trigger(&ab, RB_TK_AUTO) && ab.cost != NULL) ||
+            rb_ability_has_trigger(&ab, RB_TK_BATON_TOUCH))
+            f |= RB_ABFLAG_CAN_ACTIVATE;
+        if (ab.effect) {
+            if (ab.effect->activation_condition) {
+                const char *loc = rb_cond_get_str(ab.effect->activation_condition, "location");
+                if (loc && (!strcmp(loc, "discard") || !strcmp(loc, "waitroom")))
+                    f |= RB_ABFLAG_FROM_DISCARD;
+            }
+            if (ab.effect->action && !strcmp(ab.effect->action, "play_baton_touch")) {
+                int count = ab.effect->count < 0 ? 1 : ab.effect->count;
+                if (count > 1) f |= RB_ABFLAG_DOUBLE_BATON;
+            }
+            scan_effect_flags(ab.effect, &f);
+        }
+        rb_free_ability(&ab);
+    }
+    g_ab_flags[ability_idx] = f;
+    return f;
+}
+
+uint8_t rb_card_ability_flags(uint32_t card_idx, int n) {
+    uint32_t aidx = 0;
+    if (!rb_card_get_ability_idx(card_idx, n, &aidx)) return 0;
+    return rb_ability_flags(aidx);
 }
 
 int rb_card_num_abilities(uint32_t card_idx) {

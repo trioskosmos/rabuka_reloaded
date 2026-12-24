@@ -387,6 +387,9 @@ static uint32_t rb_card_template_id(uint32_t i) {
         i = g_card_alias_plus_one[i] - 1;
     return i;
 }
+uint32_t rb_card_resolve_template_id(uint32_t i) {
+    return rb_card_template_id(i);
+}
 const unsigned char *rb_card_record(uint32_t i) {
     i = rb_card_template_id(i);
     if (i >= g_num_cards) return NULL;
