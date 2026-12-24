@@ -55,37 +55,120 @@ static unsigned char *s_fb;
 static unsigned long  s_pstart;      /* byte offset of first visible line */
 
 /* Palette indices (see cdi_bridge.c s_pal):
-   0 black/transparent, 1 white, 2 yellow, 3 cyan, 4 blue,
+   0 dark blue, 1 white, 2 yellow, 3 cyan, 4 blue,
    5 green, 6 red, 7 light grey. */
 #define COL_TEXT      1
 #define COL_HILITE    2
 #define COL_ACCENT    3
 #define COL_DIM       7
 
+/* Precomputed 4-pixel packed big-endian LUT: s_nib_lut[col][nibble] maps a
+   4-bit glyph nibble (bit 0 = leftmost pixel) to one 32-bit VRAM write. */
+static uint32_t      s_nib_lut[8][16];
+static char          s_row_text[CDI_ROWS][CDI_COLS + 1];
+static unsigned char s_row_col[CDI_ROWS];
+static unsigned char s_row_len[CDI_ROWS];
+static unsigned char s_row_stale[CDI_ROWS];
+static unsigned char s_pending_clear = 0;
+
+static void init_glyph_lut(void)
+{
+    int col, nib;
+    for (col = 0; col < 8; col++) {
+        uint32_t c = (uint32_t)col;
+        for (nib = 0; nib < 16; nib++) {
+            uint32_t w = 0;
+            if (nib & 1) w |= c << 24;
+            if (nib & 2) w |= c << 16;
+            if (nib & 4) w |= c << 8;
+            if (nib & 8) w |= c;
+            s_nib_lut[col][nib] = w;
+        }
+    }
+    for (int r = 0; r < CDI_ROWS; r++) {
+        s_row_text[r][0] = 0;
+        s_row_col[r] = 0xFF;
+        s_row_len[r] = 0;
+        s_row_stale[r] = 0;
+    }
+}
+
+static void blank_cells(int cx_start, int cx_end, int cy)
+{
+    int y, cx;
+    if (cx_start >= cx_end) return;
+    for (y = 0; y < 8; y++) {
+        uint32_t *row32 = (uint32_t *)(s_fb + s_pstart + ((cy * 8 + y) * CDI_FB_W)) + (cx_start * 2);
+        for (cx = cx_start; cx < cx_end; cx++) {
+            *row32++ = 0;
+            *row32++ = 0;
+        }
+    }
+}
+
 static void putc_cell(int cx, int cy, unsigned char c, unsigned char col)
 {
     const unsigned char *glyph;
-    int y, x;
+    const uint32_t *lut;
+    uint32_t *row32;
+    int y;
 
     if (cx < 0 || cx >= CDI_COLS || cy < 0 || cy >= CDI_ROWS) return;
     if (c < 32 || c > 127) c = '?';
     glyph = cdi_font8x8[c - 32];
+    lut = s_nib_lut[col & 7u];
+    row32 = (uint32_t *)(s_fb + s_pstart + ((cy * 8) * CDI_FB_W) + (cx * 8));
     for (y = 0; y < 8; y++) {
         unsigned char bits = glyph[y];
-        unsigned char *row = s_fb + s_pstart + ((cy * 8 + y) * CDI_FB_W) + (cx * 8);
-        for (x = 0; x < 8; x++)
-            row[x] = (bits & (1u << x)) ? col : 0;
+        row32[0] = lut[bits & 0x0Fu];
+        row32[1] = lut[bits >> 4];
+        row32 += CDI_FB_W / 4;
     }
+}
+
+static void flush_stale_rows(void)
+{
+    int r;
+    if (!s_pending_clear) return;
+    for (r = 0; r < CDI_ROWS; r++) {
+        if (s_row_stale[r]) {
+            if (s_row_len[r] > 0) blank_cells(0, s_row_len[r], r);
+            s_row_text[r][0] = 0;
+            s_row_col[r] = 0xFF;
+            s_row_len[r] = 0;
+            s_row_stale[r] = 0;
+        }
+    }
+    s_pending_clear = 0;
 }
 
 static void draw_row(int cy, const char *text, unsigned char col)
 {
-    int cx = 0;
-    if (!text) return;
-    while (*text && cx < CDI_COLS)
-        putc_cell(cx++, cy, (unsigned char)*text++, col);
-    /* Blank the rest of the row so overwritten bands do not leave ghosts. */
-    while (cx < CDI_COLS) putc_cell(cx++, cy, ' ', 0);
+    int cx = 0, old_len;
+    if (cy < 0 || cy >= CDI_ROWS) return;
+    if (!text) text = "";
+    s_row_stale[cy] = 0;
+
+    /* Skip redraw completely if this row already displays the exact same text & color. */
+    if (s_row_col[cy] == col && strncmp(s_row_text[cy], text, CDI_COLS) == 0 &&
+        s_row_text[cy][CDI_COLS] == 0) {
+        return;
+    }
+
+    old_len = s_row_len[cy];
+    while (text[cx] && cx < CDI_COLS) {
+        unsigned char ch = (unsigned char)text[cx];
+        /* Only blit cells that actually changed (or if row color changed). */
+        if (s_row_col[cy] != col || cx >= old_len || (unsigned char)s_row_text[cy][cx] != ch) {
+            putc_cell(cx, cy, ch, col);
+        }
+        s_row_text[cy][cx] = (char)ch;
+        cx++;
+    }
+    s_row_text[cy][cx] = 0;
+    if (cx < old_len) blank_cells(cx, old_len, cy);
+    s_row_len[cy] = (unsigned char)cx;
+    s_row_col[cy] = col;
 }
 
 /* ── NVRAM / host-visible trace (compiled out unless CDI_TRACE/CDI_AUTOPLAY) */
@@ -167,14 +250,12 @@ static int cdi_build_deck(void *ctx, int deck_idx, uint32_t *out, int max)
 
 static void cdi_clear(void *ctx)
 {
-    unsigned int *p;
-    int n;
+    int r;
     (void)ctx;
-    /* Clear visible framebuffer to index 0 (transparent); Plane B holds the
-       opaque backdrop. */
-    p = (unsigned int *)(s_fb + s_pstart);
-    n = (CDI_ROWS * 8 * CDI_FB_W) / 4;
-    while (n--) *p++ = 0;
+    /* Defer clearing until the next poll/yield so menu redraws that immediately
+       overwrite the same rows never flash blank. */
+    for (r = 0; r < CDI_ROWS; r++) s_row_stale[r] = 1;
+    s_pending_clear = 1;
 }
 
 static void cdi_draw_band(void *ctx, RbConsoleBand band, const char *text, int highlight)
@@ -194,30 +275,46 @@ static void cdi_draw_menu_row(void *ctx, int row_idx, const char *text, int high
 }
 
 /* CD-i pointer: pt_coord returns x/y centered at 256 and low button bits
-   (0x01 = Button 1, 0x02 = Button 2, 0x03 = both / Button 3). Map pointer
-   delta from center to D-pad + A/B and OR in RB_BTN_ANY on any button, so
-   console_shell menus work like Saturn. */
+   (0x01 = Button 1, 0x02 = Button 2, 0x03 = both / Button 3). Only re-center
+   once delta crosses the deadzone so small keyboard/mouse steps accumulate
+   instead of being discarded, and hold the active direction across 2 idle
+   polls (matching nobelia's PT_DELAY) so held arrow keys do not stutter. */
+static uint32_t s_dir_hold = 0;
+static int      s_dir_idle = 0;
+
 static uint32_t cdi_poll_held(void *ctx)
 {
-    uint32_t btn, mask = 0;
+    uint32_t btn, dir = 0, mask = 0;
     long x, y;
     (void)ctx;
+    flush_stale_rows();
     cdi_b_poll_ptr();
     btn = (uint32_t)cdi_b_out[4] & 3u;
     x = (long)cdi_b_out[5] - 256;
     y = (long)cdi_b_out[6] - 256;
-    if (y < -4) mask |= RB_BTN_UP;
-    if (y >  4) mask |= RB_BTN_DOWN;
-    if (x < -4) mask |= RB_BTN_LEFT;
-    if (x >  4) mask |= RB_BTN_RIGHT;
+    if (y <= -2) dir |= RB_BTN_UP;
+    if (y >=  2) dir |= RB_BTN_DOWN;
+    if (x <= -2) dir |= RB_BTN_LEFT;
+    if (x >=  2) dir |= RB_BTN_RIGHT;
+    if (dir) {
+        s_dir_hold = dir;
+        s_dir_idle = 0;
+        cdi_b_ptr_center();
+    } else if (s_dir_hold) {
+        if (++s_dir_idle >= 2) {
+            s_dir_hold = 0;
+            s_dir_idle = 0;
+        } else {
+            dir = s_dir_hold;
+        }
+    }
+    mask |= dir;
     if (btn == 3u) {
         mask |= RB_BTN_START | RB_BTN_ANY;              /* Button 3 (1+2) */
     } else {
         if (btn & 0x01u) mask |= RB_BTN_A | RB_BTN_ANY; /* Button 1 */
         if (btn & 0x02u) mask |= RB_BTN_B | RB_BTN_ANY; /* Button 2 */
     }
-    /* Re-center so the next poll yields fresh relative deltas. */
-    if (x || y) cdi_b_ptr_center();
     return mask;
 }
 
@@ -232,6 +329,7 @@ static uint32_t cdi_now_ms(void *ctx)
 static void cdi_yield_frame(void *ctx)
 {
     (void)ctx;
+    flush_stale_rows();
     (void)cdi_b_wait_vbl();
 }
 
@@ -291,7 +389,7 @@ int main(void)
     tracef("video init rc=%d fb=%p pstart=%lu", rc, s_fb, s_pstart);
     if (rc != 0) { tracef("VID FAIL"); goto hang; }
 
-    cdi_clear(NULL);
+    init_glyph_lut();
     draw_row(0, "RABUKA CD-I", COL_HILITE);
     draw_row(12, "LOADING DATA FROM CD", COL_TEXT);
 
