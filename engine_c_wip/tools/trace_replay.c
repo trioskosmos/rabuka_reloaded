@@ -710,19 +710,49 @@ static void eval_check(TestGame *tg, const char *check_line, Tr2Stats *st, const
     }
 }
 
+static int is_identity_pf_for_choice(GameState *g, const RbChoice *ch, const char *pf_csv) {
+    if (!g || !ch || ch->kind != RB_CHOICE_SELECT_CARD || !pf_csv) return 0;
+    int zlen = -1;
+    int pl = (ch->actor == 0 || ch->actor == 1) ? ch->actor : g->active;
+    if (ch->target_player_id[0] && !strcmp(ch->target_player_id, "opponent")) pl ^= 1;
+    const char *z = ch->zone;
+    if (!strcmp(z, "revealed_cards")) zlen = g->n_revealed;
+    else if (!strcmp(z, "live_card_zone")) zlen = g->p[pl].live.n;
+    else if (!strcmp(z, "energy_zone")) zlen = g->p[pl].energy.n;
+    else if (!strcmp(z, "stage")) {
+        int occ = 0;
+        for (int a = 0; a < RB_STAGE_SIZE; a++) if (g->p[pl].stage[a] >= 0) occ++;
+        zlen = (occ == RB_STAGE_SIZE) ? RB_STAGE_SIZE : -1;
+    } else {
+        RbBag *b = zone_bag(g, pl, z);
+        if (b) zlen = b->n;
+    }
+    if (zlen <= 0) return 0;
+    char idbuf[TR2_LINE];
+    int w = 0;
+    for (int i = 0; i < zlen; i++)
+        w += snprintf(idbuf + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0, "%s%d", i ? "," : "", i);
+    return strcmp(pf_csv, idbuf) == 0;
+}
+
 static int compare_s_block(TestGame *tg, char **exp, int n_exp, int is_sync,
                            int since_action, Tr2Stats *st) {
     static char exp_norm[TR2_MAX_BLOCK][TR2_LINE];
     static char act_raw[TR2_MAX_BLOCK][TR2_LINE];
     static char act_norm[TR2_MAX_BLOCK][TR2_LINE];
+    const RbChoice *live_ch = rb_has_pending_choice(&tg->state) ? rb_get_pending_choice(&tg->state) : NULL;
     int ne = 0, na = 0;
     for (int i = 0; i < n_exp && ne < TR2_MAX_BLOCK; i++) {
         normalize_line(exp[i], exp_norm[ne], TR2_LINE, is_sync);
+        if (!strncmp(exp_norm[ne], "PF ", 3) && is_identity_pf_for_choice(&tg->state, live_ch, exp_norm[ne] + 3))
+            exp_norm[ne][0] = 0;
         if (exp_norm[ne][0]) ne++;
     }
     int n_act_raw = dump_live_lines(tg, act_raw, TR2_MAX_BLOCK);
     for (int i = 0; i < n_act_raw && na < TR2_MAX_BLOCK; i++) {
         normalize_line(act_raw[i], act_norm[na], TR2_LINE, is_sync);
+        if (!strncmp(act_norm[na], "PF ", 3) && is_identity_pf_for_choice(&tg->state, live_ch, act_norm[na] + 3))
+            act_norm[na][0] = 0;
         if (act_norm[na][0]) na++;
     }
     qsort(exp_norm, ne, TR2_LINE, cmp_str);
