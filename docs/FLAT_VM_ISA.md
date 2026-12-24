@@ -333,3 +333,33 @@ call back into `rb_execute_effect_ex` / `rb_eval_condition_for_host`. Concretely
    (228 PASSED, 5 pre-existing reds) plus Trace-v2 parity. No new test
    scaffolding "for the sake of it". Commit every green milestone.
 
+### §8 implementation status (checkpoint `36803d53`)
+
+The clean-room §8 stack landed and passed the full C sweep at baseline:
+
+| Piece | File | Role |
+|---|---|---|
+| Compiler | `cards/compile_flat_isa.py` | single authoritative opcode stream from `compile_abilities.compile_all()`; 2-pass assembler with relative `i16` jumps; compiler self-verification of all instruction boundaries + jump targets; strict `elif_keys` whitelist (never silently drops a field) |
+| ROM | `cards/build/flat_isa.bin`, `engine_c_wip/src/core/generated/flat_isa_gen.{h,c}` | `RB_FLAT_ISA_OPS`, `OFFSETS`, `STRS`, `FILTERS`, `FILTER_OFFSETS` |
+| ISA | `engine_c_wip/include/rb_flat_isa.h` | opcodes, ordinals, `0xFFFF` fallback sentinel |
+| Executor | `engine_c_wip/src/ability/flat_isa.c` | `rb_flat_isa_run`, `rb_flat_isa_lowered_count`; 8-slot `int32_t` stack; native primitives only; **zero** `AbilityEffect` / `Condition` / `rb_execute_effect_ex` / `rb_eval_condition_for_host` calls |
+| Boundary | `pca_resolve_entry` (`game_state_abilities.c`) | `(cid, local aidx)` → global `unique_abilities` index via `rb_card_get_ability_idx`; gained abilities (`>= 10000`) and `0xFFFF` fall back to AST; gates/cost/use-limits stay on host |
+| Native primitives | `draw.c`, `misc.c`, `score.c` | `rb_flat_native_draw`, `rb_flat_native_blade`, `rb_flat_native_score_live` — each shares the exact game-rule core with the AST path (`eff_extra`/`sc_extra`/`misc_target_player` made NULL-safe so `resolve_gain_resource_targets` + `apply_blade_resource` run unchanged) |
+
+**Needle: 37 / 1,143 (3.2%)** — 20 `gain_resource(blade)`, 15 `draw_card`,
+2 `modify_score(live_total)`; 2,456 B opcode ROM, 8 `STRS`, 6 `FILTERS` (92 B).
+Full C sweep: `228 PASSED, 5 pre-existing reds` (identical to baseline),
+`make -j6 all` clean with zero warnings in new code.
+
+`flat_isa.c` re-verifies every `filter_id` against its const-ROM record before
+executing `OP_DRAW` (`plain_deck_hand_filter`) so an unexpected key can never be
+silently dropped on the executor side either. Display text is not carried in the
+flat ROM; C's trace `ability_text` is display-only (never on the control path),
+so `""` feeds the trace ring.
+
+Top single blockers (adding one family unlocks N abilities):
+`action:move_cards` +159, `cond:variant:1` +148, `special:conditional` +104,
+`special:per_unit` +65, `cond:variant:3` +47, `action:change_state` +44,
+`action:gain_resource` +43, `cond:variant:4` +43, `cond:variant:2` +42,
+`special:optional` +33, `special:all` +31, `action:select` +27.
+

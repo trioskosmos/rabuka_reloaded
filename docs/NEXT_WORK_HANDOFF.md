@@ -127,7 +127,15 @@ Write `docs/FLAT_VM_ISA.md` specifying:
 > `engine_c_wip/src/ability/flat_vm.c` kept `rb_execute_effect_ex` reachable
 > (zero `.text` reduction) and produced repeated divergence / 73 RED timeouts.
 > Full C sweep back at baseline 228 PASSED / 5 pre-existing reds. **Do not resume
-> the bridge.** The correct next work is §8's single-authoritative-representation
+> the bridge.**
+>
+> **§8 CLEAN-ROOM REDO LANDED (checkpoint `36803d53`):** single authoritative
+> compiler `cards/compile_flat_isa.py`, single native C executor
+> `engine_c_wip/src/ability/flat_isa.c` (no `AbilityEffect`/`Condition`/AST
+> reconstruction), `(cid, local aidx)` → global index at `pca_resolve_entry`,
+> `0xFFFF` fallback. **37 / 1,143** lowered (draw/blade/score), full C sweep
+> `228 PASSED / 5 pre-existing reds`. Next: expand native primitive families by
+> blocker histogram (`docs/FLAT_VM_ISA.md` §8 implementation status). The correct next work is §8's single-authoritative-representation
 > path: compiler emits typed numeric opcodes with relative jumps directly, C VM
 > executes native primitives over `GameState` (no `AbilityEffect`/`Condition`
 > reconstruction, no `rb_execute_effect_ex`), cut the cord per module and measure
