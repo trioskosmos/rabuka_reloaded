@@ -208,8 +208,8 @@ pub fn fire_trigger(
             .unwrap_or_else(|| panic!("card {} lacks a '{trig}' ability", card.card_no));
         (idx, format!("{}_{}", card.card_no, ab.full_text))
     };
-    trace::emit_action(game, format!("A fire_idx {} {}", cid, ab_idx));
     let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
+    trace::emit_action(game, format!("A fire_idx {}@{} {}", card_no, cid, ab_idx));
     let pid = game.state.player1.id.clone();
     game.state.trigger_auto_ability(
         ability_id,
@@ -248,8 +248,8 @@ pub fn fire_trigger_nth(
             .unwrap_or_else(|| panic!("card {} lacks '{trig}' ability #{nth}", card.card_no));
         (idx, format!("{}_{}", card.card_no, ab.full_text))
     };
-    trace::emit_action(game, format!("A fire_idx {} {}", cid, ab_idx));
     let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
+    trace::emit_action(game, format!("A fire_idx {}@{} {}", card_no, cid, ab_idx));
     let pid = game.state.player1.id.clone();
     game.state.trigger_auto_ability(
         ability_id,
