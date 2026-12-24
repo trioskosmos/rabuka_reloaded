@@ -22,10 +22,11 @@ mkdir -p "$BUILD"
 AUTOPLAY=""
 if [ "$1" = "autoplay" ]; then AUTOPLAY="-DCDI_AUTOPLAY"; fi
 
-# Low-RAM console profile (RB_PROFILE_EMBEDDED: compiles out debug getenv,
-# rule_log/debug.c/log.c, stdio fprintf/printf, probes, mods trace text,
-# UAF ledger, and describe.c text) + CDI_DISC_DATA (on-demand card/string load).
-PROFILE="-DRB_PROFILE_EMBEDDED -DCDI_DISC_DATA -DRB_REMOTE=__attribute__((remote)) $AUTOPLAY"
+# Low-RAM console profile: RB_PROFILE_EMBEDDED with English ability descriptions
+# (RB_FEAT_DESC_TEXT=1, RB_FEAT_DESC_JA=0) and compact rule log (RB_FEAT_RULE_LOG=1)
+# enabled so ability text and match log show just like Saturn, while staying
+# under the 495 KB per-bank OS-9 F$Load ceiling.
+PROFILE="-DRB_PROFILE_EMBEDDED -DRB_FEAT_DESC_TEXT=1 -DRB_FEAT_RULE_LOG=1 -DCDI_DISC_DATA -DRB_REMOTE=__attribute__((remote)) $AUTOPLAY"
 CFLAGS="-std=gnu11 -Os -flto=auto -m68000 -fomit-frame-pointer \
  -ffunction-sections -fdata-sections \
  -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-merge-constants \

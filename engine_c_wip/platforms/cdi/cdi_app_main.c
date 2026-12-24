@@ -65,15 +65,20 @@ static unsigned long  s_pstart;      /* byte offset of first visible line */
 /* Precomputed 4-pixel packed big-endian LUT: s_nib_lut[col][nibble] maps a
    4-bit glyph nibble (bit 0 = leftmost pixel) to one 32-bit VRAM write. */
 static uint32_t      s_nib_lut[8][16];
-static char          s_row_text[CDI_ROWS][CDI_COLS + 1];
-static unsigned char s_row_col[CDI_ROWS];
-static unsigned char s_row_len[CDI_ROWS];
-static unsigned char s_row_stale[CDI_ROWS];
-static unsigned char s_pending_clear = 0;
+/* Double-buffered text grid: draw_row() and cdi_clear() only update s_next_*;
+   flush_display() diffs s_next_* against s_cur_* once per frame and blits
+   ONLY the exact cells whose final character or color actually changed. */
+static char          s_cur_text[CDI_ROWS][CDI_COLS + 1];
+static unsigned char s_cur_col[CDI_ROWS];
+static unsigned char s_cur_len[CDI_ROWS];
+static char          s_next_text[CDI_ROWS][CDI_COLS + 1];
+static unsigned char s_next_col[CDI_ROWS];
+static unsigned char s_next_len[CDI_ROWS];
+static unsigned char s_dirty_any = 0;
 
 static void init_glyph_lut(void)
 {
-    int col, nib;
+    int col, nib, r;
     for (col = 0; col < 8; col++) {
         uint32_t c = (uint32_t)col;
         for (nib = 0; nib < 16; nib++) {
@@ -85,12 +90,15 @@ static void init_glyph_lut(void)
             s_nib_lut[col][nib] = w;
         }
     }
-    for (int r = 0; r < CDI_ROWS; r++) {
-        s_row_text[r][0] = 0;
-        s_row_col[r] = 0xFF;
-        s_row_len[r] = 0;
-        s_row_stale[r] = 0;
+    for (r = 0; r < CDI_ROWS; r++) {
+        s_cur_text[r][0] = 0;
+        s_cur_col[r] = 0xFF;
+        s_cur_len[r] = 0;
+        s_next_text[r][0] = 0;
+        s_next_col[r] = 0xFF;
+        s_next_len[r] = 0;
     }
+    s_dirty_any = 0;
 }
 
 static void blank_cells(int cx_start, int cx_end, int cy)
@@ -126,49 +134,47 @@ static void putc_cell(int cx, int cy, unsigned char c, unsigned char col)
     }
 }
 
-static void flush_stale_rows(void)
+static void flush_display(void)
 {
-    int r;
-    if (!s_pending_clear) return;
+    int r, cx;
+    if (!s_dirty_any) return;
+    s_dirty_any = 0;
     for (r = 0; r < CDI_ROWS; r++) {
-        if (s_row_stale[r]) {
-            if (s_row_len[r] > 0) blank_cells(0, s_row_len[r], r);
-            s_row_text[r][0] = 0;
-            s_row_col[r] = 0xFF;
-            s_row_len[r] = 0;
-            s_row_stale[r] = 0;
+        int nlen = s_next_len[r];
+        int clen = s_cur_len[r];
+        unsigned char ncol = s_next_col[r];
+        unsigned char ccol = s_cur_col[r];
+        if (nlen == clen && ncol == ccol &&
+            (nlen == 0 || memcmp(s_next_text[r], s_cur_text[r], (size_t)nlen) == 0)) {
+            continue;
         }
+        for (cx = 0; cx < nlen; cx++) {
+            unsigned char ch = (unsigned char)s_next_text[r][cx];
+            if (ncol != ccol || cx >= clen || (unsigned char)s_cur_text[r][cx] != ch) {
+                putc_cell(cx, r, ch, ncol);
+            }
+            s_cur_text[r][cx] = (char)ch;
+        }
+        s_cur_text[r][nlen] = 0;
+        if (nlen < clen) blank_cells(nlen, clen, r);
+        s_cur_len[r] = (unsigned char)nlen;
+        s_cur_col[r] = ncol;
     }
-    s_pending_clear = 0;
 }
 
 static void draw_row(int cy, const char *text, unsigned char col)
 {
-    int cx = 0, old_len;
+    int cx = 0;
     if (cy < 0 || cy >= CDI_ROWS) return;
     if (!text) text = "";
-    s_row_stale[cy] = 0;
-
-    /* Skip redraw completely if this row already displays the exact same text & color. */
-    if (s_row_col[cy] == col && strncmp(s_row_text[cy], text, CDI_COLS) == 0 &&
-        s_row_text[cy][CDI_COLS] == 0) {
-        return;
-    }
-
-    old_len = s_row_len[cy];
     while (text[cx] && cx < CDI_COLS) {
-        unsigned char ch = (unsigned char)text[cx];
-        /* Only blit cells that actually changed (or if row color changed). */
-        if (s_row_col[cy] != col || cx >= old_len || (unsigned char)s_row_text[cy][cx] != ch) {
-            putc_cell(cx, cy, ch, col);
-        }
-        s_row_text[cy][cx] = (char)ch;
+        s_next_text[cy][cx] = text[cx];
         cx++;
     }
-    s_row_text[cy][cx] = 0;
-    if (cx < old_len) blank_cells(cx, old_len, cy);
-    s_row_len[cy] = (unsigned char)cx;
-    s_row_col[cy] = col;
+    s_next_text[cy][cx] = 0;
+    s_next_len[cy] = (unsigned char)cx;
+    s_next_col[cy] = col;
+    s_dirty_any = 1;
 }
 
 /* ── NVRAM / host-visible trace (compiled out unless CDI_TRACE/CDI_AUTOPLAY) */
@@ -252,10 +258,12 @@ static void cdi_clear(void *ctx)
 {
     int r;
     (void)ctx;
-    /* Defer clearing until the next poll/yield so menu redraws that immediately
-       overwrite the same rows never flash blank. */
-    for (r = 0; r < CDI_ROWS; r++) s_row_stale[r] = 1;
-    s_pending_clear = 1;
+    for (r = 0; r < CDI_ROWS; r++) {
+        s_next_text[r][0] = 0;
+        s_next_len[r] = 0;
+        s_next_col[r] = 0xFF;
+    }
+    s_dirty_any = 1;
 }
 
 static void cdi_draw_band(void *ctx, RbConsoleBand band, const char *text, int highlight)
@@ -287,7 +295,7 @@ static uint32_t cdi_poll_held(void *ctx)
     uint32_t btn, dir = 0, mask = 0;
     long x, y;
     (void)ctx;
-    flush_stale_rows();
+    flush_display();
     cdi_b_poll_ptr();
     btn = (uint32_t)cdi_b_out[4] & 3u;
     x = (long)cdi_b_out[5] - 256;
@@ -329,7 +337,7 @@ static uint32_t cdi_now_ms(void *ctx)
 static void cdi_yield_frame(void *ctx)
 {
     (void)ctx;
-    flush_stale_rows();
+    flush_display();
     (void)cdi_b_wait_vbl();
 }
 
@@ -392,6 +400,7 @@ int main(void)
     init_glyph_lut();
     draw_row(0, "RABUKA CD-I", COL_HILITE);
     draw_row(12, "LOADING DATA FROM CD", COL_TEXT);
+    flush_display();
 
     /* Load card/ability/bytecode/gen_data from /cd (or / fallback). */
     rc = rb_load_cdi("/cd");

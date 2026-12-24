@@ -759,6 +759,9 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     const char *ct, *t, *s, *d, *s_change;
     RbDescBuf gn;
     int c;
+#if !RB_FEAT_DESC_JA
+    ja = 0;
+#endif
 
     if (!e) {
         /* Rust takes &AbilityEffect, so a reference is always present. The C
@@ -1789,6 +1792,9 @@ static void d_cost_into(RbDescBuf *b, const AbilityEffect *cost, int ja);
 static void d_cost_into(RbDescBuf *b, const AbilityEffect *cost, int ja)
 {
     const char *action;
+#if !RB_FEAT_DESC_JA
+    ja = 0;
+#endif
 
     if (!cost) return;
     action = d_action(cost);
@@ -1917,7 +1923,11 @@ char *rb_desc_effect_en(const AbilityEffect *effect) {
 }
 
 char *rb_desc_effect_ja(const AbilityEffect *effect) {
+#if !RB_FEAT_DESC_JA
+    (void)effect; return NULL;
+#else
     return rb_desc_effect(effect, 1);
+#endif
 }
 
 char *rb_desc_cost(const AbilityEffect *cost, int ja) {
@@ -1932,7 +1942,11 @@ char *rb_desc_cost_en(const AbilityEffect *cost) {
 }
 
 char *rb_desc_cost_ja(const AbilityEffect *cost) {
+#if !RB_FEAT_DESC_JA
+    (void)cost; return NULL;
+#else
     return rb_desc_cost(cost, 1);
+#endif
 }
 
 /* describe_sequential_cost (describe.rs:1028-1042): every cost from 0 up to and
@@ -1943,6 +1957,9 @@ static char *d_sequential_cost(const AbilityEffect *const *costs, int n_costs,
                                int choice_index, int ja) {
     RbDescBuf b;
     int i, last;
+#if !RB_FEAT_DESC_JA
+    ja = 0;
+#endif
     if (!costs || n_costs <= 0) {
         dbuf_init(&b);
         return dbuf_take(&b);

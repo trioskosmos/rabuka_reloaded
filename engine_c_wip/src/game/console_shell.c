@@ -320,14 +320,14 @@ static void draw_screen(const RbConsolePlatform *plat, const GameState *gs,
     rb_console_fit_text(plat, rb_match_prompt(gs), line, sizeof(line), cols);
     draw_band(plat, RB_BAND_PROMPT, line, 0);
 
-    for (row = 0; row < opt_rows; row++)
-        draw_band(plat, (RbConsoleBand)(RB_BAND_OPT0 + row), "", 0);
-    draw_band(plat, RB_BAND_PAGE, "", 0);
     draw_band(plat, RB_BAND_MSG, "", 0);
 
     if (n_opts <= 0) {
         draw_band(plat, RB_BAND_OPT0,
                   ai_busy ? " AI THINKING..." : " (no options - advancing)", 0);
+        for (row = 1; row < opt_rows; row++)
+            draw_band(plat, (RbConsoleBand)(RB_BAND_OPT0 + row), "", 0);
+        draw_band(plat, RB_BAND_PAGE, "", 0);
     } else {
         int page = sel / opt_rows;
         int start = page * opt_rows;
@@ -341,10 +341,14 @@ static void draw_screen(const RbConsolePlatform *plat, const GameState *gs,
                      i == sel ? '>' : ' ', i, lbl);
             draw_band(plat, (RbConsoleBand)(RB_BAND_OPT0 + row), line, i == sel);
         }
+        for (; row < opt_rows; row++)
+            draw_band(plat, (RbConsoleBand)(RB_BAND_OPT0 + row), "", 0);
         if (n_opts > opt_rows) {
             snprintf(line, sizeof(line), " page %d/%d", page + 1,
                      (n_opts + opt_rows - 1) / opt_rows);
             draw_band(plat, RB_BAND_PAGE, line, 0);
+        } else {
+            draw_band(plat, RB_BAND_PAGE, "", 0);
         }
     }
 
