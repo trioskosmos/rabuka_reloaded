@@ -546,6 +546,24 @@ impl TestGame {
         }
     }
 
+    pub fn pending_choice_filtered_indices(&self) -> Vec<usize> {
+        match self.pending_choice_view() {
+            PendingChoiceView::Live(Choice::SelectCard {
+                filtered_indices: Some(v),
+                ..
+            }) => v.clone(),
+            PendingChoiceView::Json(pc) => pc["filtered_indices"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_u64().map(|u| u as usize))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn dbg_choice(&self) {
         match self.pending_choice_view() {
             PendingChoiceView::Live(choice) => eprintln!("[CHOICE] {:?}", choice),

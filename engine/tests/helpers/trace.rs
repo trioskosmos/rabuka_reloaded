@@ -33,9 +33,21 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 
-use rabuka_engine::card::HeartColor;
+use rabuka_engine::card::{BladeColor, HeartColor};
 
 use super::TestGame;
+
+fn blade_color_ord(bc: &BladeColor) -> u8 {
+    match bc {
+        BladeColor::Peach => 0,
+        BladeColor::Red => 1,
+        BladeColor::Yellow => 2,
+        BladeColor::Green => 3,
+        BladeColor::Blue => 4,
+        BladeColor::Purple => 5,
+        BladeColor::All => 6,
+    }
+}
 
 pub struct Trace {
     path: Option<String>,
@@ -279,6 +291,9 @@ pub fn canonical_lines(game: &TestGame) -> Vec<String> {
         if c != 0 {
             mods.push(format!("M cost {} {}", id, c));
         }
+        if let Some(bt) = game.state.mods.blade_type_modifiers.get(&id) {
+            mods.push(format!("M btype {} {}", id, blade_color_ord(bt)));
+        }
         for color in 0..8 {
             let h = game
                 .state
@@ -308,6 +323,9 @@ pub fn canonical_lines(game: &TestGame) -> Vec<String> {
     }
     delayed.sort();
     out.extend(delayed);
+    if !game.state.revealed_cards.is_empty() {
+        out.push(format!("REV {}", zone_list(game, &game.state.revealed_cards)));
+    }
     out.push(format!(
         "PH {} {}",
         game.state.current_phase.to_string(),
@@ -319,6 +337,15 @@ pub fn canonical_lines(game: &TestGame) -> Vec<String> {
         Some(t) => format!("{}:{}", t, game.pending_choice_count()),
     };
     out.push(format!("PD {}", pd));
+    let pf = game.pending_choice_filtered_indices();
+    if !pf.is_empty() {
+        let s = pf
+            .iter()
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        out.push(format!("PF {}", s));
+    }
     out
 }
 

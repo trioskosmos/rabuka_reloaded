@@ -215,6 +215,19 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
                     q = strtok(NULL, ",");
                 }
             }
+        } else if (!strcmp(tok[0], "REV") && nt >= 2) {
+            g->n_revealed = 0;
+            if (strcmp(tok[1], "-")) {
+                char *q = strtok(tok[1], ",");
+                int rev_cap = (int)(sizeof(g->revealed_cards) / sizeof(g->revealed_cards[0]));
+                while (q && g->n_revealed < rev_cap) {
+                    int cid = -1;
+                    int r = parse_card_token(tg, q, &cid);
+                    if (r == 1) g->revealed_cards[g->n_revealed++] = cid;
+                    else if (r < 0) st->load_missing++;
+                    q = strtok(NULL, ",");
+                }
+            }
         } else if (!strcmp(tok[0], "E") && nt >= 3) {
             test_set_energy_active(tg, atoi(tok[1]) - 1, atoi(tok[2]));
         } else if (!strcmp(tok[0], "FA") && nt >= 2) {
@@ -272,6 +285,7 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
             if (!strcmp(tok[1], "blade")) rb_mods_add_blade(&g->mods, cid, atoi(tok[3]));
             else if (!strcmp(tok[1], "score")) rb_mods_add_score(&g->mods, cid, atoi(tok[3]));
             else if (!strcmp(tok[1], "cost")) rb_mods_add_cost(&g->mods, cid, atoi(tok[3]));
+            else if (!strcmp(tok[1], "btype")) rb_mods_set_blade_type(&g->mods, cid, atoi(tok[3]));
             else if (!strcmp(tok[1], "heart") && nt >= 5) rb_mods_add_heart(&g->mods, cid, atoi(tok[3]), atoi(tok[4]));
             else if (!strcmp(tok[1], "need") && nt >= 5) rb_mods_add_need_heart(&g->mods, cid, atoi(tok[3]), atoi(tok[4]));
         } else if (!strcmp(tok[0], "DA") && nt >= 3) {
@@ -283,11 +297,12 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     }
 }
 
-/* Strip @rust_id suffixes from Z/ST/U tokens, and (optionally) drop PD lines. */
+/* Strip @rust_id suffixes from Z/ST/U/REV tokens, and (optionally) drop PD/PF lines. */
 static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) {
-    if (drop_pd && !strncmp(src, "PD", 2)) { dst[0] = 0; return; }
+    if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
-    int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) || !strncmp(src, "U ", 2));
+    int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) ||
+                   !strncmp(src, "U ", 2) || !strncmp(src, "REV ", 4));
     for (size_t i = 0; src[i] && w + 1 < cap;) {
         if (is_zone && src[i] == '@') {
             i++;
@@ -445,6 +460,7 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
         if ((v = rb_mods_get_blade(&g->mods, cid)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M blade %d %d", rid, v); nm++; }
         if ((v = rb_mods_get_score(&g->mods, cid)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M score %d %d", rid, v); nm++; }
         if ((v = rb_mods_get_cost(&g->mods, cid)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M cost %d %d", rid, v); nm++; }
+        if ((v = rb_mods_get_blade_type(&g->mods, cid)) >= 0) { snprintf(mlines[nm], sizeof mlines[0], "M btype %d %d", rid, v); nm++; }
         for (int c = 0; c < 8 && nm < 2040; c++) {
             if ((v = rb_mods_get_heart(&g->mods, cid, c)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M heart %d %d %d", rid, c, v); nm++; }
             if ((v = rb_mods_get_need_heart(&g->mods, cid, c)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M need %d %d %d", rid, c, v); nm++; }
@@ -476,12 +492,33 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
         out[n][dl] = 0;
         n++;
     }
+    if (g->n_revealed > 0 && n < max_out) {
+        int w = snprintf(out[n], TR2_LINE, "REV ");
+        for (int i = 0; i < g->n_revealed; i++) {
+            int cid = g->revealed_cards[i];
+            int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+            w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                          "%s%s@%d", i ? "," : "", cid_no(cid), rid);
+        }
+        n++;
+    }
     if (n < max_out) snprintf(out[n++], TR2_LINE, "PH %s %d", rb_phase_display(g->phase), g->turn);
     if (n < max_out) snprintf(out[n++], TR2_LINE, "FA %d", g->first_attacker);
     if (n < max_out) {
         char pdb[256];
         tr2_pd_body(tg, pdb, sizeof pdb);
         snprintf(out[n++], TR2_LINE, "PD %s", pdb);
+    }
+    if (n < max_out && rb_has_pending_choice(g)) {
+        const RbChoice *ch = rb_get_pending_choice(g);
+        if (ch && ch->kind == RB_CHOICE_SELECT_CARD && ch->n_filtered_indices > 0) {
+            int w = snprintf(out[n], TR2_LINE, "PF ");
+            for (int i = 0; i < ch->n_filtered_indices; i++) {
+                w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                              "%s%d", i ? "," : "", ch->filtered_indices[i]);
+            }
+            n++;
+        }
     }
     return n;
 }
