@@ -2248,7 +2248,10 @@ void rb_drain_pending_live_success_choices(GameState *g) {
    rest of the array zero matches Rust's `map_or(0, ..)` for a missing entry. */
 /* Per-card score modifier as int16 (the modifiers themselves are i16 in
    Rust's ModifierEntry), halving the 16 KB table. */
-static int16_t s_score_current[RB_MAX_CARD_IDS];
+#ifndef RB_REMOTE
+#define RB_REMOTE
+#endif
+static RB_REMOTE int16_t s_score_current[RB_MAX_CARD_IDS];
 
 static int live_score_extra_for_side(const GameState *g, int pl) {
     if (!g->live_pre_valid[pl]) return 0;

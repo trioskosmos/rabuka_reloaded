@@ -51,21 +51,37 @@ fi
 CACHE_WIN=$RB_CACHE_WIN
 BIN="$CACHE_DIR/${stem}.exe"
 
-# ONE RUNNER PER SUITE. A suite's evidence is two files written independently
-# (tests/<stem>.log by the verdict tool's own output, verdicts/<stem>.json by the
-# same process), so two drivers running the SAME suite at once can leave a log
-# from one run beside a verdict from the other -- that mismatch was observed
-# once for parity_search_reorder (log PASSED, verdict FAILED) and is the leading
-# explanation for its "intermittent". mkdir is the atomic lock the driver
-# already uses for its build lock.
+# ONE RUNNER PER SUITE, with PID-verified stale-lock reclamation so a killed
+# previous run can NEVER leave behind a lock that silently stalls for 10 min.
 SUITE_LOCK="$CACHE_DIR/.lock_$stem"
 n_lock=0
 while ! mkdir "$SUITE_LOCK" 2>/dev/null; do
+    owner_pid=""
+    [ -f "$SUITE_LOCK/pid" ] && IFS= read -r owner_pid < "$SUITE_LOCK/pid" 2>/dev/null || true
+    if [ -n "$owner_pid" ]; then
+        if ! kill -0 "$owner_pid" 2>/dev/null; then
+            echo "NOTE: reclaimed stale lock for $stem (dead pid=$owner_pid)" >&2
+            rm -rf "$SUITE_LOCK" 2>/dev/null || true
+            continue
+        fi
+    elif [ "$n_lock" -ge 2 ]; then
+        echo "NOTE: reclaimed orphan lock for $stem (no pid file)" >&2
+        rm -rf "$SUITE_LOCK" 2>/dev/null || true
+        continue
+    fi
     n_lock=$((n_lock + 1))
-    [ "$n_lock" -gt 600 ] && break
+    if [ $((n_lock % 10)) -eq 0 ]; then
+        echo "WAITING: $stem lock held by pid=${owner_pid:-?} (${n_lock}s)" >&2
+    fi
+    if [ "$n_lock" -ge 60 ]; then
+        echo "NOTE: force-breaking $stem lock after ${n_lock}s (pid=${owner_pid:-?})" >&2
+        rm -rf "$SUITE_LOCK" 2>/dev/null || true
+        continue
+    fi
     sleep 1
 done
-trap 'rmdir "$SUITE_LOCK" 2>/dev/null' EXIT
+printf '%s\n' "$$" > "$SUITE_LOCK/pid" 2>/dev/null || true
+trap 'rm -rf "$SUITE_LOCK" 2>/dev/null' EXIT
 
 # Heavy compute suites get -O2; everything else -O1 (test TU parse/codegen
 # dominates a fresh sweep and -O1 compiles ~2x faster than -O2).
@@ -76,13 +92,24 @@ esac
 CFLAGS_T="-std=c11 $OPT -Wall -Iinclude -Isrc -Isrc/core/generated"
 
 run_verdict() {
-    ./rb_verdict "$BIN" "$stem" > "tests/$stem.log" 2>&1
-    if grep -q '^PASSED' "tests/$stem.log"; then
+    local tlim=${RB_SUITE_TIMEOUT:-60}
+    case "$stem" in
+        match_soak|multi_match_soak) tlim=${RB_SOAK_TIMEOUT:-300} ;;
+    esac
+    local rc=0
+    if command -v timeout >/dev/null 2>&1; then
+        timeout --kill-after=5 "$tlim" ./rb_verdict "$BIN" "$stem" > "tests/$stem.log" 2>&1 || rc=$?
+    else
+        ./rb_verdict "$BIN" "$stem" > "tests/$stem.log" 2>&1 || rc=$?
+    fi
+    if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+        echo "RED: $stem (TIMEOUT after ${tlim}s -- tests/$stem.log)"
+    elif grep -q '^PASSED' "tests/$stem.log"; then
         :
     elif grep -q '^FAILED' "tests/$stem.log"; then
         echo "RED: $stem (tests/$stem.log)"
     else
-        echo "INCONCLUSIVE: $stem -- NO VERDICT LINE (died on a signal?)"
+        echo "INCONCLUSIVE: $stem -- NO VERDICT LINE (rc=$rc, died on a signal?)"
     fi
     if [ -n "${RB_TIMING:-}" ]; then
         local a=${T0/./} b=${EPOCHREALTIME:-$T0}

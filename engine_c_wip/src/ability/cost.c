@@ -2784,7 +2784,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                 if (on_stage) {
                     const char *ori = rb_mods_get_orientation(&g->mods, self_id);
                     if (!ori || strcmp(ori, "wait") != 0)
-                        rb_mods_set_orientation(&g->mods, self_id, "wait");
+                        rb_set_orientation(g, self_id, "wait");
                 } else {
                     /* activating_card is not trustworthy on the continuation
                        (measured [OPT_WAIT] activating=0 -- not a real card),
@@ -2796,7 +2796,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                                                          0, 0, 0, "active", pos,
                                                          RB_STAGE_SIZE);
                     for (int i = 0; i < n2; i++) {
-                        rb_mods_set_orientation(&g->mods, pos[i], "wait");
+                        rb_set_orientation(g, pos[i], "wait");
                         if (g->n_last_cost_waited_members < RB_MAX_ZONE)
                             g->last_cost_waited_members[g->n_last_cost_waited_members++] =
                                 (int16_t)pos[i];
@@ -2822,7 +2822,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                 if (n <= ccount) {
                     /* handlers.rs:1539-1547 */
                     for (int i = 0; i < n; i++) {
-                        rb_mods_set_orientation(&g->mods, pos[i], "wait");
+                        rb_set_orientation(g, pos[i], "wait");
                         if (g->n_last_cost_waited_members < RB_MAX_ZONE)
                             g->last_cost_waited_members[g->n_last_cost_waited_members++] =
                                 (int16_t)pos[i];
@@ -2899,7 +2899,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                 if (sub && sc && !strcmp(sc, "wait") && eff_bool(sub, "self_cost", 0)) {
                     int self_id = g->activating_card;
                     if (self_id >= 0)
-                        rb_mods_set_orientation(&g->mods, self_id, "wait");
+                        rb_set_orientation(g, self_id, "wait");
                 } else if (!rb_pay_cost(g, actor, sub)) {
                     /* handlers.rs:1600-1602 — a sub-cost that cannot be paid is
                        logged and stepped over; the loop continues. */

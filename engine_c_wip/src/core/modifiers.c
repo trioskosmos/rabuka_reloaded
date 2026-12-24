@@ -3,6 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef RB_REMOTE
+#define RB_REMOTE
+#endif
+
 /* Defined in src/core/game_state_abilities.c; folds Rust
    GameState::fire_opponent_cause_watchers_for_move (abilities.rs:1049-1149).
    include/rabuka.h does not export it, so it is declared with the same extern
@@ -2312,8 +2316,8 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
        single-threaded there, while the host/web build may run games in
        parallel and must keep them per-call. */
 #ifdef RB_SMALL_STACK
-    static int16_t expected_add[RB_MAX_CARD_IDS];
-    static int16_t expected_set[RB_MAX_CARD_IDS];
+    static RB_REMOTE int16_t expected_add[RB_MAX_CARD_IDS];
+    static RB_REMOTE int16_t expected_set[RB_MAX_CARD_IDS];
 #else
     int16_t expected_add[RB_MAX_CARD_IDS];
     int16_t expected_set[RB_MAX_CARD_IDS];

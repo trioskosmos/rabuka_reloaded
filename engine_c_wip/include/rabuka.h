@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include "rb_features.h"
 
 /* ── Tag bytes (mirror engine/src/ability/vm.rs) ── */
 #define RB_TAG_NULL      0x00
@@ -583,6 +584,12 @@ int  rb_load_mem(const unsigned char *cards_blob, long cards_len,
 int  rb_load_streaming(const char *dir,
                        unsigned char *(*read_fn)(const char *path, long *out_len)); /* alt I/O */
 int  rb_load_gen_data(const unsigned char *buf, long len); /* populate offset tables from storage */
+#ifdef CDI_DISC_DATA
+/* CD-i ~1.5 MB target: stream cards.bin + abilities_strings.bin from /cd via
+   POSIX open/lseek/read with an on-demand string cache; bytecode and gen_data
+   offset tables come from embedded blobs. */
+int  rb_load_cdi(const char *data_dir);
+#endif
 #ifdef RB_ROM_STRINGS
 /* ROM-embedded build: cards.bin / abilities_strings.bin live in ROM; the
    caller passes their addresses and rb_load_rom() builds pointer tables that
@@ -1532,6 +1539,25 @@ typedef struct {
        81-96 `appeared_in_current_batch`). APPENDED. */
     int16_t trigger_appeared_cards[16]; /* ids < 4096: int16_t exact, see above */
     int16_t n_trigger_appeared_cards;
+    /* 1 when this entry was enqueued by the generic 自動 scan even though its
+       event condition evaluated FALSE at enqueue time. Rust never sees such
+       entries: its watch_mask / needs_dispatch_prefilter (card/watch.rs,
+       event_bus.rs:443-472) drops them at the scan. The C keeps the entry (the
+       coarse scan has no watch mask and the enqueue-time evaluation is not
+       faithful for every variant -- see queue_zone_abilities' prefilter note),
+       but it is not a real standby ability for the Rule 9.5.3.2 ordering
+       prompt: counting it raised SelectAutoAbility where Rust has none
+       (measured: energy_placed_by_own_effect_gain_blade_test). APPENDED. */
+    int16_t cond_failed_at_enqueue;
+    /* 1 when this entry was minted by queue_mint_dummy_entry (ability_queue.c)
+       as the C's stand-in for Rust's current entry on an inline activation.
+       Rust's dummy has an empty player_id (queue.rs:370-371), so it never
+       matches available_for; the C stamps the ability master's player_id on it
+       for routing, which made it look like a real standby ability to the
+       Rule 9.5.3.2 ordering prompt. An explicit mint flag -- NOT card_id < 0,
+       which also describes legitimate Rust `card_id: None` standby entries
+       (test_rule_9_5_3.c) -- is how the two are told apart. APPENDED. */
+    int16_t is_dummy;
 } RbQueueEntry;
 
 /* ── TriggerEvent (engine/src/ability/types.rs::TriggerEvent) ────────── */
@@ -1645,7 +1671,7 @@ typedef struct { char strings[RB_MAX_CC_STRINGS][64]; int n_strings; } RbFullCho
 typedef struct RbFullChoice {
     RbFullChoiceKind kind;
     char zone[32]; char card_type[32]; int has_card_type; int count;
-    char description[512]; char description_en[512]; char description_ja[512];
+    char description[RB_CHOICE_DESC_MAX]; char description_en[RB_CHOICE_DESC_MAX]; char description_ja[RB_CHOICE_DESC_JA_MAX];
     int  allow_skip; int cost_limit; char cost_limit_op[8]; int has_cost_limit;
     int  cost_total; char cost_total_op[8]; int has_cost_total;
     RbFullChoiceU8Vec cost_values; char group[32];
@@ -2361,6 +2387,14 @@ typedef struct GameState {
     int      n_recently_appeared;
     int      recently_state_changed[RB_MAX_RECENTLY_MOVED]; /* cards whose state changed this turn */
     int      n_recently_state_changed;
+    /* trigger.rs:524-535 -- trigger_instance_count counts the matching
+       from/to transitions in this window (「メンバーがウェイト状態になるたび」
+       creates one standby entry PER matching transition). Rust keeps the
+       RecordedState pair beside the card id; the C window only kept ids, so
+       the count was unavailable. First char of the state string ('a'/'w'/
+       'r'), same encoding as turn_state_changes[r][2]/[3]. */
+    signed char recently_state_changed_from[RB_MAX_RECENTLY_MOVED];
+    signed char recently_state_changed_to[RB_MAX_RECENTLY_MOVED];
     RbBatchMovement batch_movements[16];
     int n_batch_movements;
     RbPositionChangeEvent position_change_events[16];
@@ -3559,8 +3593,13 @@ void rb_log_free_item(RbAbilityLogItem *item);
    Mirrors the Rust `ABILITY_DEBUG` atomic gate: diagnostic traces are compiled
    in permanently (they are part of the engine, per AGENTS.md) but only print
    when tracing is switched on, so a full suite run stays quiet. */
+#if !RB_FEAT_RULE_LOG
+static inline int  rb_ability_debug_enabled(void) { return 0; }
+static inline void rb_ability_debug_set(int enabled) { (void)enabled; }
+#else
 int  rb_ability_debug_enabled(void);
 void rb_ability_debug_set(int enabled);
+#endif
 
 /* ── AbDebug buffered tracer (engine/src/ability/debug.rs: AbDebug) ──
    Per-resolution debug helper that buffers formatted trace lines and flushes
@@ -4975,6 +5014,10 @@ int  rb_gsc_choice_option_count(const RbChoice *ch);
  * rb_gsc_* prototypes. rb_queue_is_entry_available was already here at :1890. */
 void       rb_queue_clear_completed(GameState *g);
 const char *rb_queue_entry_player_id(const GameState *g, int index);
+/* Rule 9.5.3.2 ordering prompt for the generic drain: when `pl` has 2+
+   executable queue entries, raise SelectAutoAbility over them and return 1
+   (defined in src/core/game_state_abilities.c, called from the drain). */
+int        rb_queue_try_auto_order_prompt(GameState *g, int pl);
 
 /* ---- logging: these four ALSO need the rule_log member added above ----
  * CORRECTED 2026-10-03. This took NO GameState*, and that was not a faithful

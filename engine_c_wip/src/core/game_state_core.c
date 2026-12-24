@@ -617,8 +617,12 @@ void rb_set_orientation(GameState *g, int card_id, const char *to) {
         if (g->p[0].stage[s] == card_id) g->p[0].stage_wait[s] = to_wait;
         if (g->p[1].stage[s] == card_id) g->p[1].stage_wait[s] = to_wait;
     }
-    if (g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED)
-        g->recently_state_changed[g->n_recently_state_changed++] = card_id;
+    if (g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED) {
+        int wi = g->n_recently_state_changed++;
+        g->recently_state_changed[wi] = card_id;
+        g->recently_state_changed_from[wi] = from[0];
+        g->recently_state_changed_to[wi] = to[0];
+    }
     if (g->n_turn_state_changes < 64) {
         int row = g->n_turn_state_changes++;
         g->turn_state_changes[row][0] = g->activating_card >= 0 ? g->activating_card : -1;

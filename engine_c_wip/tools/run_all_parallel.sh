@@ -149,20 +149,78 @@ for f in tests/test_*.c; do
 done
 case "$MODE" in gate|withsoak|all) RUN_CG=1 ;; esac
 
+# Clean up any stale .lock_* directories left behind by killed prior runs.
+reclaimed=0
+for ldir in "$CACHE_DIR"/.lock_*; do
+    [ -d "$ldir" ] || continue
+    lpid=""
+    [ -f "$ldir/pid" ] && IFS= read -r lpid < "$ldir/pid" 2>/dev/null || true
+    if [ -z "$lpid" ] || ! kill -0 "$lpid" 2>/dev/null; then
+        rm -rf "$ldir" 2>/dev/null || true
+        reclaimed=$((reclaimed + 1))
+    fi
+done
+if [ "$reclaimed" -gt 0 ]; then
+    say "reclaimed $reclaimed stale suite lock(s) in $CACHE_DIR"
+fi
+
 n_suites=${#LIST[@]}
 say "=== PARALLEL SWEEP ($MODE): $n_suites suites + ${RUN_CG} coverage_gate, $W workers ==="
 OUT=tests/_parallel_sweep.out
 : > "$OUT"
+T_START=$SECONDS
+LAST_PROG=$SECONDS
+LAST_DONE=0
+PROG_DIR="$CACHE_DIR/.prog_$$"
+mkdir -p "$PROG_DIR"
+trap 'rm -rf "$PROG_DIR" 2>/dev/null' EXIT
+
+report_progress() {
+    local now=$SECONDS
+    local done_n=0
+    for pf in "$PROG_DIR"/*; do
+        [ -e "$pf" ] && done_n=$((done_n + 1))
+    done
+    local red_n
+    red_n=$(grep -c '^RED:\|^BUILD RED:\|^INCONCLUSIVE:' "$OUT" 2>/dev/null || true)
+    [ -z "$red_n" ] && red_n=0
+    local active_n
+    active_n=$(jobs -rp | wc -l)
+    if [ "$done_n" -ne "$LAST_DONE" ] || [ $((now - LAST_PROG)) -ge 5 ]; then
+        local stall=""
+        if [ "$done_n" -eq "$LAST_DONE" ] && [ $((now - LAST_PROG)) -ge 15 ]; then
+            stall=" [STALL WARNING: no completions for $((now - LAST_PROG))s]"
+        fi
+        printf '  [%3d/%d | %d red | %d active | %ds]%s\n' \
+            "$done_n" "$n_suites" "$red_n" "$active_n" "$((now - T_START))" "$stall"
+        LAST_DONE=$done_n
+        LAST_PROG=$now
+    fi
+}
+
 for f in "${LIST[@]}"; do
-    sh tools/run_one_suite.sh "$f" >> "$OUT" 2>&1 &
+    stem=${f##*/}; stem=${stem%.c}; stem=${stem#test_}
+    (
+        res=$(sh tools/run_one_suite.sh "$f" 2>&1)
+        printf '%s\n' "$res" >> "$OUT"
+        # Print failures/warnings immediately instead of hiding them until the end.
+        printf '%s\n' "$res" | grep -E '^(RED:|BUILD RED:|INCONCLUSIVE:|NOTE:|WAITING:)' || true
+        : > "$PROG_DIR/$stem"
+    ) &
     while [ "$(jobs -rp | wc -l)" -ge "$W" ]; do
         wait -n 2>/dev/null || break
+        report_progress
     done
+done
+while [ "$(jobs -rp | wc -l)" -gt 0 ]; do
+    wait -n 2>/dev/null || break
+    report_progress
 done
 wait
 # coverage_gate is a meta-test over verdicts/*.json: it only makes sense after
 # the sweep has written fresh verdicts, so it runs last and alone.
 if [ "$RUN_CG" = 1 ]; then
+    say "running coverage_gate..."
     sh tools/run_one_suite.sh tests/test_coverage_gate.c >> "$OUT" 2>&1
     n_suites=$((n_suites + 1))
 fi

@@ -1355,48 +1355,152 @@ static int rb_effect_is_ability_resolution_watcher(const AbilityEffect *e) {
 
 /* ── TAS scan helpers ──────────────────────────────────────────────── */
 
-/* Mirror abilities.rs::trigger_instance_count */
+/* Mirror trigger.rs::trigger_instance_count (§9.7.2.1: how many standby entries
+   one trigger event creates).
+
+   1. state_change_condition with a from/to pair and no temporal look-back:
+      ONE entry PER matching transition in the recently_state_changed window
+      (「メンバーがウェイト状態になるたび、ブレードを得る」 PL!-PR-023-PR pays
+      once per member turned wait, including several turned wait by one
+      effect). Rust trigger.rs:516-544. The C returned 1 for every non-location
+      condition, so a batch that turned two members wait enqueued ONE entry:
+      no SelectAutoAbility ordering prompt where Rust raises one (measured:
+      maki_optional_self_wait_cost_opponent_own_wait_test, PL!-pb1-015-R ab#1
+      matched=2 in batch of 2) and one blade where Rust grants two.
+   2. card_count/location_condition with source "preceding_moved", OR an
+      each_time effect whose condition names a concrete source zone: one entry
+      PER matching moved card (filters card_type / group_names / heart_colors),
+      with the batch-pattern exceptions (count==1 && operator ">=", self_target).
+      Rust trigger.rs:545-613.
+   3. Everything else: 1. */
+static char rb_tstate_char(const char *s) {
+    if (!s) return 'o';
+    if (!strcmp(s, "active")) return 'a';
+    if (!strcmp(s, "wait")) return 'w';
+    if (!strcmp(s, "rest")) return 'r';
+    return 'o';
+}
+
+static const Condition *rb_cond_nested(const Condition *c, const char *key) {
+    if (!c) return NULL;
+    for (uint32_t i = 0; i < c->n_fields; i++) {
+        const CondField *f = &c->fields[i];
+        if (f->key && !strcmp(f->key, key) && f->v.tag == RB_TAG_OBJVAR && f->v.cond)
+            return f->v.cond;
+    }
+    return NULL;
+}
+
 static int rb_trigger_instance_count(const int *moved_cards, int n_moved,
                                      const AbilityEffect *effect,
                                      const GameState *g) {
-    (void)g;
     if (!effect) return 1;
     const Condition *condition = effect->condition;
     if (!condition) return 1;
-    if (condition->variant != RB_COND_LOCATION) return 1;
+
+    /* trigger.rs:516-544 -- state_change_condition from/to pair. Rust's
+       get_from_state/get_to_state fall back to trigger_event. */
+    if (condition->variant == RB_COND_STATE) {
+        const char *from = rb_cond_get_str(condition, "from_state");
+        const char *to   = rb_cond_get_str(condition, "to_state");
+        const char *temporal = rb_cond_get_str(condition, "temporal");
+        if (!from || !*from || !to || !*to) {
+            const Condition *te = rb_cond_nested(condition, "trigger_event");
+            if (te) {
+                if (!from || !*from) from = rb_cond_get_str(te, "from_state");
+                if (!to || !*to)     to   = rb_cond_get_str(te, "to_state");
+                if (!temporal || !*temporal) temporal = rb_cond_get_str(te, "temporal");
+            }
+        }
+        /* Rust: from.is_some_and(match) && to.is_some_and(match) -- BOTH must
+           be present; a one-sided pair counts nothing and falls back to 1.
+           A temporal look-back (「このターン中に…」) counts its own members,
+           not this batch, so it also returns 1 here. */
+        if ((!from || !*from) || (!to || !*to) || (temporal && *temporal)) return 1;
+        char fc = rb_tstate_char(from), tc = rb_tstate_char(to);
+        int matched = 0;
+        for (int i = 0; i < g->n_recently_state_changed; i++) {
+            int cid = g->recently_state_changed[i];
+            if (cid < 0) continue;
+            if (g->recently_state_changed_from[i] != fc) continue;
+            if (g->recently_state_changed_to[i] != tc) continue;
+            int on_stage = 0;
+            for (int pl = 0; pl < 2 && !on_stage; pl++)
+                for (int s = 0; s < RB_STAGE_SIZE; s++)
+                    if (g->p[pl].stage[s] == cid) { on_stage = 1; break; }
+            if (!on_stage) continue;
+            matched++;
+        }
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[TRIGGER_MULT] state_change %s->%s matched=%d in batch of %d\n",
+                    from, to, matched, g->n_recently_state_changed);
+        return matched > 1 ? matched : 1;
+    }
+
+    /* trigger.rs:545-562 -- location branch: preceding_moved, or an each_time
+       effect whose condition names a concrete source zone (per-card). */
+    int is_each_time = 0;
+    for (int i = 0; i < effect->n_extra; i++)
+        if (effect->extra_k[i] && !strcmp(effect->extra_k[i], "trigger_type") &&
+            effect->extra_v[i] && !strcmp(effect->extra_v[i], "each_time"))
+            is_each_time = 1;
     const char *src = rb_cond_get_str(condition, "source");
-    if (!src || strcmp(src, "preceding_moved") != 0) return 1;
+    if (!src || !*src) {
+        const Condition *te = rb_cond_nested(condition, "trigger_event");
+        if (te) src = rb_cond_get_str(te, "source");
+    }
+    int per_card_each_time = is_each_time && src && *src && strcmp(src, "preceding_moved") != 0;
+    if (condition->variant != RB_COND_LOCATION) return 1;
+    if ((!src || strcmp(src, "preceding_moved") != 0) && !per_card_each_time) return 1;
     const char *ct = rb_cond_get_str(condition, "card_type");
     /* heart_colors is a TAG_ARRAY on multi-colour conditions; the old
        TAG_STR-only rb_cond_get_str returned NULL and silently dropped
        the colour filter (audit_fields row 6b). Collect every element. */
     const char *hc_list[8]; int n_hc = 0;
+    const char *gn_list[8]; int n_gn = 0;
     for (uint32_t fi = 0; fi < condition->n_fields; fi++) {
         const CondField *f = &condition->fields[fi];
-        if (!f->key || strcmp(f->key, "heart_colors")) continue;
-        if (f->v.tag == RB_TAG_STR && f->v.s && f->v.s[0] && n_hc < 8)
-            hc_list[n_hc++] = f->v.s;
-        else if (f->v.tag == RB_TAG_ARRAY)
-            for (uint32_t j = 0; j < f->v.arr_n && n_hc < 8; j++)
-                if (f->v.arr[j].tag == RB_TAG_STR && f->v.arr[j].s && f->v.arr[j].s[0])
-                    hc_list[n_hc++] = f->v.arr[j].s;
-        break;
+        if (!f->key) continue;
+        if (!strcmp(f->key, "heart_colors")) {
+            if (f->v.tag == RB_TAG_STR && f->v.s && f->v.s[0] && n_hc < 8)
+                hc_list[n_hc++] = f->v.s;
+            else if (f->v.tag == RB_TAG_ARRAY)
+                for (uint32_t j = 0; j < f->v.arr_n && n_hc < 8; j++)
+                    if (f->v.arr[j].tag == RB_TAG_STR && f->v.arr[j].s && f->v.arr[j].s[0])
+                        hc_list[n_hc++] = f->v.arr[j].s;
+        } else if (!strcmp(f->key, "group_names")) {
+            if (f->v.tag == RB_TAG_STR && f->v.s && f->v.s[0] && n_gn < 8)
+                gn_list[n_gn++] = f->v.s;
+            else if (f->v.tag == RB_TAG_ARRAY)
+                for (uint32_t j = 0; j < f->v.arr_n && n_gn < 8; j++)
+                    if (f->v.arr[j].tag == RB_TAG_STR && f->v.arr[j].s && f->v.arr[j].s[0])
+                        gn_list[n_gn++] = f->v.arr[j].s;
+        }
     }
     int matching = 0;
     for (int i = 0; i < n_moved; i++) {
         int cid = moved_cards[i];
         if (cid < 0) continue;
         if (ct && !rb_card_matches_type(cid, ct)) continue;
+        if (n_gn > 0) {
+            int gok = 0;
+            for (int q = 0; q < n_gn && !gok; q++)
+                if (rb_card_matches_group_str(cid, gn_list[q])) gok = 1;
+            if (!gok) continue;
+        }
         if (n_hc > 0 && !rb_card_matches_heart_colors(cid, hc_list, n_hc)) continue;
         matching++;
     }
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[TRIGGER_MULT] per_card_each_time=%d matched=%d in batch of %d\n",
+                per_card_each_time, matching, n_moved);
     if (matching <= 1) return matching;
     /* abilities.rs:938 -- "count == 1 && operator >=" is a batch pattern. */
     int count = rb_cond_get_int(condition, "count", -1);
     const char *op = rb_cond_get_str(condition, "operator");
-    if (count == 1 && op && !strcmp(op, ">=")) return 1;
+    if (!per_card_each_time && count == 1 && op && !strcmp(op, ">=")) return 1;
     /* abilities.rs:941-942 */
-    if (rb_cond_get_bool(condition, "self_target", 0)) return 1;
+    if (!per_card_each_time && rb_cond_get_bool(condition, "self_target", 0)) return 1;
     return matching;
 }
 
@@ -2448,6 +2552,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
             if (want_auto && !(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_AUTO)) continue;
             Ability ab;
             if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
+            int cond_failed = 0;
             /* abilities.rs:471-479 -- the stage scan gates every ability on the
                card's activation position ("position" on the effect, e.g. a
                centre-only watcher). `is_stage` mirrors the fact that Rust only
@@ -2594,6 +2699,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                     fprintf(stderr, " those=%d\n", g->n_those_cards);
                 }
                 int passes = rb_eval_condition_for_host(g, actor, cid, ab.effect->condition);
+                cond_failed = !passes;
                 g->n_those_cards = saved_those;
                 for (int sv = 0; sv < saved_those && sv < RB_MAX_RECENTLY_MOVED; sv++)
                     g->those_cards[sv] = saved_ids[sv];
@@ -2750,6 +2856,8 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                                 (moved_cards && n_moved > 0) ? moved_cards[0] : -1);
                     rb_build_ability_queue_entry(g, cid, a, "", pid, trigger,
                                                 moved_cards, n_moved, -1);
+                    if (g->queue.n_entries > 0 && cond_failed)
+                        g->queue.entries[g->queue.n_entries - 1].cond_failed_at_enqueue = 1;
                     queued++;
                 }
                 /* MIGRATED (site 2 of 5) — see the note on rb_queue_yell_ability
@@ -4214,6 +4322,12 @@ static int par_available_for(const GameState *g, int pl, int pre_len,
     const char *pid = (pl == 0) ? "p1" : "p2";
     int n = 0;
     for (int i = 0; i < pre_len && i < g->queue.n_entries && n < max; i++) {
+        /* C-only context placeholder (queue_mint_dummy_entry / push_constant_context)
+           carries the ability master's player_id for routing but is no standby
+           ability: Rust's dummy has an empty player_id (queue.rs:370-371) and
+           never matches available_for. Use the mint flag, NOT card_id < 0 --
+           Rust's real standby entries may have card_id == None too. */
+        if (g->queue.entries[i].is_dummy) continue;
         if (!rb_queue_is_entry_available(g, i)) continue;
         const char *owner = rb_queue_entry_player_id(g, i);
         if (!owner) continue;
@@ -4903,6 +5017,77 @@ static void rb_emit_auto_ability_choice(GameState *g, const char *player_id,
     rb_queue_pause_for_auto_ability_choice(g, &ch);
 }
 
+/* Rule 9.5.3.2 ordering prompt for the generic drain (ability_queue.c).
+   The drain walks entries itself and never ran the ordering scan, so two
+   standby entries for one seat that a resume had just enqueued (e.g. two
+   copies of an Auto watcher whose trigger_instance_count multiplicity is 2)
+   were resolved silently in queue order where Rust raises SelectAutoAbility
+   (measured: maki_optional_self_wait_cost_opponent_own_wait_test,
+   maki_debut_pay_cost_opponent_waits_one). Count the entries the drain would
+   still execute for `pl` (not started, not completed, real card) and raise
+   the prompt over them when there are two or more. Returns 1 when a prompt
+   was raised and the drain must stop. */
+int rb_queue_try_auto_order_prompt(GameState *g, int pl) {
+    if (!g || pl < 0 || pl > 1) return 0;
+    /* Rust never evaluates a Rule 9.5.3.2 tie while a choice is open:
+       process_pending_auto_abilities (abilities.rs:1885) begins with
+       `if self.has_pending_choice() { return; }` and process_player_abilities_depth
+       (queue.rs:39) begins with `if !self.ability_queue.is_idle() { break; }`.
+       The C's drain is re-entered mid-resolution (state=3, pending=1) from
+       rb_resolver_clear_choice_state_and_resume while a cost SelectCard is
+       already parked; raising a second SelectAutoAbility there clobbered that
+       prompt and re-prompted forever (measured: parity_cce_gaps a7/a8). */
+    if (g->queue.has_pending || g->queue.state == RB_QUEUE_AWAITING_CHOICE) return 0;
+    const char *short_id = (pl == 0) ? "p1" : "p2";
+    const char *long_id  = (pl == 0) ? "player1" : "player2";
+    int avail[RB_QUEUE_DEPTH];
+    int n = 0;
+    for (int i = 0; i < g->queue.n_entries && n < RB_QUEUE_DEPTH; i++) {
+        const RbQueueEntry *e = &g->queue.entries[i];
+        if (e->completed || e->effect_started) continue;
+        if (e->is_dummy) continue;
+        /* An entry whose COST was just answered is mid-resolution, not a fresh
+           standby: the drain is re-entering it to run the effect it owes
+           (ability_queue.c:2143-2176, "the entry is left OPEN, only stamped
+           cost_paid, so the drain ... resumes this entry and executes the
+           effect exactly once"). Rust's Rule 9.5.3.2 tie-check runs only
+           inside process_player_abilities_depth when the queue is IDLE
+           (queue.rs:39 `if !self.ability_queue.is_idle() { break; }`) --
+           a resumed cost answer goes through resume_queue_with_choice ->
+           FinishPaid -> run_ability_effect on THAT entry first, so the other
+           standby entry never joins it in an ordering prompt. Counting a
+           cost_paid entry here raised a phantom SelectAutoAbility where Rust
+           had the resumed effect's own prompt (measured: q30_multiple_same_
+           name_only_one_buffed, other_same_name_not_buffed,
+           same_name_target_excludes_different_name_and_opponent_instances,
+           two_distinct_groups_no_effect). */
+        if (e->cost_paid) continue;
+        /* Not a real standby ability when Rust's scan would have dropped it
+           (watch mask / prefilter): see the field note in rabuka.h. */
+        if (e->cond_failed_at_enqueue) continue;
+        const char *owner = rb_queue_entry_player_id(g, i);
+        if (!owner) continue;
+        if (strcmp(owner, short_id) && strcmp(owner, long_id)) continue;
+        avail[n++] = i;
+    }
+    if (n < 2) return 0;
+    if (getenv("RB_DRAIN_TRACE")) {
+        fprintf(stderr, "[AUTO_ORDER_PROMPT] pl=%d n=%d", pl, n);
+        for (int k = 0; k < n; k++) {
+            const RbQueueEntry *e = &g->queue.entries[avail[k]];
+            const char *ow = rb_queue_entry_player_id(g, avail[k]);
+            fprintf(stderr, " [#%d cid=%d ab=%d owner=%s started=%d completed=%d condfail=%d]",
+                    avail[k], (int)e->card_id, (int)e->ability_idx,
+                    ow ? ow : "-", (int)e->effect_started, (int)e->completed,
+                    (int)e->cond_failed_at_enqueue);
+        }
+        fprintf(stderr, " qn=%d\n", g->queue.n_entries);
+    }
+    rb_emit_auto_ability_choice(g, short_id, avail, n);
+    g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+    return 1;
+}
+
 int rb_process_player_abilities_depth_full(GameState *g, int pl, int max_depth) {
     if (!g || max_depth <= 0) return 0;
     const char *player_id = (pl == 0) ? "player1" : "player2";
@@ -4915,7 +5100,7 @@ int rb_process_player_abilities_depth_full(GameState *g, int pl, int max_depth) 
         int avail_idx[RB_QUEUE_DEPTH];
         int n_avail = 0;
         for (int i = 0; i < g->queue.n_entries; i++)
-            if (!g->queue.entries[i].completed &&
+            if (!g->queue.entries[i].completed && !g->queue.entries[i].is_dummy &&
                 (g->queue.entries[i].player_id[0] == '\0' ||
                  !strcmp(g->queue.entries[i].player_id, player_id) ||
                  !strcmp(g->queue.entries[i].player_id, (pl == 0) ? "p1" : "p2"))) {

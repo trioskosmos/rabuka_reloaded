@@ -638,6 +638,7 @@ static int queue_mint_dummy_entry(GameState *g, const char *player_id) {
     e->ability_idx = -1;
     e->optional_cost_result = -1;
     e->triggering_member_id = -1;   /* Option::None; 0 is a valid card id */
+    e->is_dummy = 1;
     if (player_id)
         snprintf(e->player_id, sizeof(e->player_id), "%s", player_id);
     g->queue.n_entries++;
@@ -1019,6 +1020,7 @@ void rb_queue_push_constant_context(GameState *g, const char *player_id) {
     e->ability_idx = -1;
     e->optional_cost_result = -1;
     e->triggering_member_id = -1;   /* Option::None; 0 is a valid card id */
+    e->is_dummy = 1;
     if (player_id)
         snprintf(e->player_id, sizeof(e->player_id), "%s", player_id);
     g->queue.n_entries++;
@@ -1937,6 +1939,21 @@ int rb_drain_ability_queue(GameState *g) {
        pass; each entry then resolves by 9.6.2 (cost 9.6.2.3, effect
        9.6.2.4.2). */
     if (!g) return 0;
+    if (getenv("RB_DRAIN_TRACE"))
+        fprintf(stderr, "[DRAIN_ENTER] state=%d n=%d cur=%d pending=%d\n",
+                g->queue.state, g->queue.n_entries, g->queue.cur, g->queue.has_pending);
+    /* Rust never resolves queue entries while a choice is open: every drain
+       entry point (process_pending_auto_abilities / process_player_abilities_depth
+       / resume_queue_with_choice) is gated on has_pending_choice() or is_idle().
+       When Rule 9.5.3.2 has already raised SelectAutoAbility, letting the drain
+       walk the queue anyway resolved the first standby entry, opened its own
+       cost SelectCard on top of the ordering prompt and stamped cost_paid=1 --
+       so answering SelectAutoAbility then skipped that entry's cost entirely
+       (measured: two_copies_on_stage_both_gain_blades and the 5 other traces
+       lost to the v18 has_pending guard). Likewise a drain re-entered mid-cost
+       must not enqueue a phantom ordering prompt over a parked SelectCard
+       (parity_cce_gaps a7/a8). */
+    if (g->queue.has_pending) return 0;
     if (g->queue.state == RB_QUEUE_RESOLVING) return 0;
     if (g->queue.n_entries == 0) {
         rb_queue_set_state(&g->queue, RB_QUEUE_IDLE);
@@ -2005,6 +2022,21 @@ int rb_drain_ability_queue(GameState *g) {
                 continue;
             }
             n_seen++;
+        }
+        /* Rule 9.5.3.2 ordering: if this entry's seat has two or more entries
+           this drain would still execute, the player chooses the order; raise
+           SelectAutoAbility and yield (Rust process_player_abilities_depth
+           tests available_for(player).len() >= 2 before resolving). Without
+           this the drain resolved tied entries silently in queue order. */
+        {
+            int seat = -1;
+            if (e->player_id[0]) {
+                if (!strcmp(e->player_id, "p1") || !strcmp(e->player_id, "player1")) seat = 0;
+                else if (!strcmp(e->player_id, "p2") || !strcmp(e->player_id, "player2")) seat = 1;
+            }
+            if (seat >= 0 && rb_queue_try_auto_order_prompt(g, seat)) {
+                break;
+            }
         }
         /* `g->queue.cur` is NOT republished here. Rust does publish its one
            current entry (queue.rs `cur` / `current_entry()`), but the C drain

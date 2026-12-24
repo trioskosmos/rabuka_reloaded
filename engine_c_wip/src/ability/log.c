@@ -3,6 +3,36 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+#if !RB_FEAT_RULE_LOG
+/* Compiled out by RB_FEAT_RULE_LOG=0 (RB_PROFILE_HEADLESS / RB_PROFILE_EMBEDDED). */
+int  rb_log_dropped_count(void) { return 0; }
+void rb_log_dropped_reset(void) {}
+void rb_log_set_enabled(int enabled) { (void)enabled; }
+void rb_log_push_verdict(const char *text, const char *kind, int passed) { (void)text; (void)kind; (void)passed; }
+int  rb_log_buffer_len(void) { return 0; }
+void rb_log_clear_verdicts(void) {}
+void rb_log_push_verdict_condition(const char *text, const char *condition_type,
+                                   const char *expectation, const char *actual, int passed) {
+    (void)text; (void)condition_type; (void)expectation; (void)actual; (void)passed;
+}
+void rb_log_push_verdict_cost(const char *text, const char *expectation,
+                              const char *actual, int passed, int optional) {
+    (void)text; (void)expectation; (void)actual; (void)passed; (void)optional;
+}
+void rb_log_push_verdict_effect(const char *text, const char *action, const char *details) {
+    (void)text; (void)action; (void)details;
+}
+void rb_log_push_verdict_child(int parent_index, const RbAbilityLogItem *child) {
+    (void)parent_index; (void)child;
+}
+void rb_log_push_verdict_item(const RbAbilityLogItem *item) { (void)item; }
+void rb_log_free_item(RbAbilityLogItem *item) { (void)item; }
+int  rb_log_drain_verdicts(RbAbilityLogItem *out, int max) { (void)out; (void)max; return 0; }
+int  rb_log_drain_verdicts_since(int start_index, RbAbilityLogItem *out, int max) {
+    (void)start_index; (void)out; (void)max; return 0;
+}
+#else
+
 /* ── AbilityLogItem — faithful C translation of engine/src/ability/log.rs ──
    Each verdict is a tagged union mirroring the Rust AbilityLogItem enum, and
    every string field is heap-owned because log.rs:10-35 declares every one of
@@ -342,3 +372,4 @@ int rb_log_drain_verdicts_since(int start_index, RbAbilityLogItem *out, int max)
     g_log_n = start_index + tail; /* == g_log_n - n : everything not drained */
     return n;
 }
+#endif /* RB_FEAT_RULE_LOG */

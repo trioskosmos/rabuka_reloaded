@@ -215,6 +215,42 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+#if !RB_FEAT_DESC_TEXT
+/* Compiled out by RB_FEAT_DESC_TEXT=0 (RB_PROFILE_EMBEDDED). */
+void rb_desc_free(char *s) { rb_free(s); }
+char *rb_desc_effect(const AbilityEffect *e, int ja) { (void)e; (void)ja; return NULL; }
+char *rb_desc_effect_en(const AbilityEffect *e) { (void)e; return NULL; }
+char *rb_desc_effect_ja(const AbilityEffect *e) { (void)e; return NULL; }
+char *rb_desc_cost(const AbilityEffect *c, int ja) { (void)c; (void)ja; return NULL; }
+char *rb_desc_cost_en(const AbilityEffect *c) { (void)c; return NULL; }
+char *rb_desc_cost_ja(const AbilityEffect *c) { (void)c; return NULL; }
+char *rb_desc_sequential_cost(const AbilityEffect *const *c, int n, int idx, int ja) { (void)c; (void)n; (void)idx; (void)ja; return NULL; }
+char *rb_desc_sequential_cost_en(const AbilityEffect *const *c, int n, int idx) { (void)c; (void)n; (void)idx; return NULL; }
+char *rb_desc_sequential_cost_ja(const AbilityEffect *const *c, int n, int idx) { (void)c; (void)n; (void)idx; return NULL; }
+const char *rb_desc_zone_label(const char *z) { return z ? z : ""; }
+const char *rb_desc_zone_label_ja(const char *z) { return z ? z : ""; }
+const char *rb_desc_card_type_label(const char *ct) { return ct ? ct : ""; }
+const char *rb_desc_card_type_label_ja(const char *ct) { return ct ? ct : ""; }
+const char *rb_desc_state_verb(const char *s, int ja) { (void)ja; return s ? s : ""; }
+const char *rb_desc_state_verb_ja(const char *s) { return s ? s : ""; }
+const char *rb_desc_resource_label(const char *r, int ja) { (void)ja; return r ? r : ""; }
+const char *rb_desc_resource_label_ja(const char *r) { return r ? r : ""; }
+const char *rb_desc_duration_label(const char *d, int ja) { (void)ja; return d ? d : ""; }
+const char *rb_desc_duration_label_ja(const char *d) { return d ? d : ""; }
+const char *rb_desc_cond_verdict_type(const Condition *c) { (void)c; return ""; }
+char *rb_desc_cond_expectation(const Condition *c) { (void)c; return NULL; }
+char *rb_desc_cond_actual(const struct GameState *g, int actor, const Condition *c, int passed) {
+    (void)g; (void)actor; (void)c; (void)passed; return NULL;
+}
+int rb_desc_push_cond_verdict(const struct GameState *g, int actor, const Condition *c, int passed) {
+    (void)g; (void)actor; (void)c; (void)passed; return 0;
+}
+void rb_desc_apply_bilingual(RbFullChoice *ch, const AbilityEffect *e, int ja_first) {
+    (void)ch; (void)e; (void)ja_first;
+}
+char *rb_desc_translate_choice_prompt_en_to_ja(const char *en) { (void)en; return NULL; }
+#else
+
 /* ====================================================================
  * Growable string — the C stand-in for Rust's `String`.
  * Allocated through the engine allocator so a no_std build keeps working.
@@ -3167,3 +3203,4 @@ out:
     if (!b.s) return NULL;              /* Rust's None */
     return dbuf_take(&b);
 }
+#endif /* RB_FEAT_DESC_TEXT */

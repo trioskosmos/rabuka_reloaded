@@ -537,10 +537,19 @@ g->active = g->first_attacker;
         }
         rb_trigger_live_start(g, 0);
         rb_trigger_live_start(g, 1);
-        /* LiveCardSet is also an auto-trigger event for both players — mirrors
-            engine/src/turn/phases.rs:644/648 trigger_auto_abilities_for_player. */
-        rb_trigger_auto_abilities(g, 0, "自動");
-        rb_trigger_auto_abilities(g, 1, "自動");
+        /* REMOVED (v18): the two `rb_trigger_auto_abilities(g, 0/1, "自動")`
+           calls that used to sit here claimed to mirror "phases.rs:644/648
+           trigger_auto_abilities_for_player". Current Rust's
+           Phase::LiveCardSetSecondAttacker arm (phases.rs:608-706) calls ONLY
+           trigger_live_start_abilities for both seats and then
+           process_pending_auto_abilities -- there is no 自動 scan at this
+           transition. The extra scan enqueued stage 自動 watchers that Rust
+           never sees (measured: 宮下愛 PL!N-bp3-005-R＋ ab#0 "3回登場したとき"
+           whose condition is a this-turn count, so the coarse C scan enqueued
+           it although it was false, and with the Rule 9.5.3.2 ordering prompt
+           it produced a phantom SelectAutoAbility beside the real ライブ開始時
+           entry: constant_grant_lifecycle_test::
+           ai_grant_expires_through_the_real_live_end_rollover). */
         rb_process_pending_auto_abilities(g);
         /* Mirror engine/src/turn/phases.rs: the LiveStart/LiveCardSet triggers are
            queued above and then RESOLVED here (the Rust TurnEngine both enqueues and

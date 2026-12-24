@@ -8095,6 +8095,9 @@ choice_resume_tail:
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
     } else {
         g->queue.state = RB_QUEUE_IDLE;
+        if (getenv("RB_DRAIN_TRACE"))
+            fprintf(stderr, "[TAIL_ENTER] cur=%d n=%d state=%d\n",
+                    g->queue.cur, g->queue.n_entries, g->queue.state);
         /* The resolution is complete and the keepalive trees below are about to
          * be released. A continuation parked INTO one of them (queue.resume_parent
          * is a raw pointer -- Rust's is an owned Arc) must be retired FIRST, or
@@ -8153,22 +8156,6 @@ choice_resume_tail:
            stale ライブ開始時 entries itself, so no second ordering prompt
            could ever appear (measured: A_T17 choice 2). */
         int resume_cutoff = g->queue.n_entries;
-        if (!tail_first) {
-            rb_drain_ability_queue(g);
-            /* The drain may have started the NEXT entry and parked a prompt
-               from its cost (e.g. LL-bp2-001-R+'s optional any-number hand
-               cost). Rust's process loop yields to the host at that point and
-               keeps the queue intact; falling through to RESUME_COMPLETE and
-               rb_batch_end_cleanup -> rb_queue_clear_completed compacted the
-               entries under the open prompt, so the answer resumed the wrong
-               entry and re-prompted forever (measured: seed 1353449473
-               decks=0/3 first=0, Performance step cap, host 3080 loop). */
-            if (rb_has_pending_choice(g)) {
-                g->queue.state = RB_QUEUE_AWAITING_CHOICE;
-                return 1;
-            }
-            resume_cutoff = g->queue.n_entries;
-        }
         /* The answered resolution is finished: Rust's complete_current() marks
            the entry done (queue.rs:437-451) after the resolver finishes. The C
            left it started-but-uncompleted, so it stayed AVAILABLE and the next
@@ -8183,7 +8170,15 @@ choice_resume_tail:
            g->queue.cur afterwards; when that drain started the NEXT entry (cur
            moved on), the answered entry was never triggered, its use was never
            recorded and it was never completed. Measured: victory road T2, two
-           ライブ開始時 members -- only the second one armed the each_time. */
+           ライブ開始時 members -- only the second one armed the each_time.
+
+           It also has to complete BEFORE the drain now that the drain raises
+           the Rule 9.5.3.2 ordering prompt: an answered entry left
+           started-but-uncompleted was counted by par_available_for as a third
+           option and the prompt re-fired after every answer (measured:
+           maki_debut_pay_cost_opponent_waits_one). Rust completes before
+           process_pending_auto_abilities for every answer, not only the
+           LiveStart tail. */
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
             RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
             if (getenv("RB_MOVE_TRACE"))
@@ -8237,6 +8232,22 @@ choice_resume_tail:
                 }
                 rb_queue_complete_current(g);
             }
+        }
+        if (!tail_first) {
+            rb_drain_ability_queue(g);
+            /* The drain may have started the NEXT entry and parked a prompt
+               from its cost (e.g. LL-bp2-001-R+'s optional any-number hand
+               cost). Rust's process loop yields to the host at that point and
+               keeps the queue intact; falling through to RESUME_COMPLETE and
+               rb_batch_end_cleanup -> rb_queue_clear_completed compacted the
+               entries under the open prompt, so the answer resumed the wrong
+               entry and re-prompted forever (measured: seed 1353449473
+               decks=0/3 first=0, Performance step cap, host 3080 loop). */
+            if (rb_has_pending_choice(g)) {
+                g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+                return 1;
+            }
+            resume_cutoff = g->queue.n_entries;
         }
         /* One drain, AFTER the answered entry is retired when the tail ran
            first: Rust's process loop only continues once complete_current has

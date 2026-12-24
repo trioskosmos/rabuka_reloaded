@@ -308,7 +308,12 @@ instructions, `cdi_main` returned `winner=-1`** (100-turn cap reached, no
 exception/fault) — the exact bare-metal 68000 image running the real engine.
 Run with `bash platforms/cdi/build_and_run.sh --run` from `engine_c_wip`.
 
-**What this does NOT yet do:** boot a Green Book CD-i disc in CeDImu (needs
-CD-RTOS `_os_open`/`_os_read`/`dc_exec`/`pt_coord` traps, an OS-9 module header,
-and licensed CD-i BIOS ROMs). The runner proves the 68000 code and data path
-work; disc packaging + CD-RTOS syscalls remain the next step.
+**What this does NOT yet do:** boot a Green Book CD-i disc and launch an OS-9
+`.APP` under CD-RTOS. The runner proves the 68000 code and data path work;
+disc packaging + CD-RTOS syscalls remain the next step. **Update 2026-12-24
+(later this session):** licensed BIOS ROMs were supplied (`cdibios.zip` +
+`cdimono1.zip`), Same CDi / MAME `cdimono1` boot with them, the OS-9/68000
+`.APP` toolchain is now working (Microware C + `CDI.L`/`CDISYS.L`), and the one
+remaining blocker is the exact Green Book disc-master byte layout. Full current
+state, blocker analysis, and the guide/reference inventory are in
+**[CDI_PLAYABLE_STATUS.md](CDI_PLAYABLE_STATUS.md)**.

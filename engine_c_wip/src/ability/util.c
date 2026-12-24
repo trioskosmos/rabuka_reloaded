@@ -1087,7 +1087,10 @@ static char **g_ident;
 /* Count of identities recorded per card. RB_MAX_IDENT is 8, so one byte is
    exact; this was `int` (2026-12-23 RAM audit), 16 384 B -> 4 096 B on the
    host and on the Dreamcast. */
-static uint8_t g_ident_n[RB_MAX_CARD_IDS];
+#ifndef RB_REMOTE
+#define RB_REMOTE
+#endif
+static RB_REMOTE uint8_t g_ident_n[RB_MAX_CARD_IDS];
 
 /* Forward declarations for mutually-recursive helpers. */
 /* NAMED zone_cards_bag, NOT zone_bag, ON PURPOSE.

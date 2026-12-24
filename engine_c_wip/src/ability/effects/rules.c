@@ -124,7 +124,10 @@ typedef struct {
 #ifndef RB_RULES_STATE_POOL
 #define RB_RULES_STATE_POOL 4
 #endif
-static RbRulesState rb_rules_states[RB_RULES_STATE_POOL];
+#ifndef RB_REMOTE
+#define RB_REMOTE
+#endif
+static RB_REMOTE RbRulesState rb_rules_states[RB_RULES_STATE_POOL];
 static int          rb_rules_n_states = 0;
 
 static RbRulesState *rb_rules_state(GameState *g)
