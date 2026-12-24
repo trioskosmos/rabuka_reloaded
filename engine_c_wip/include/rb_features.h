@@ -13,9 +13,16 @@
  * Individual RB_FEAT_* macros can always be overridden on the command line
  * before this header is included (e.g. -DRB_PROFILE_EMBEDDED -DRB_FEAT_DESC_TEXT=1).
  *
- * Rule: feature gates ONLY remove debug, trace, audit, stdio, and display-text
- * machinery. Gameplay state (movement, appearance, baton-touch, modifiers,
- * rules, choices) is NEVER gated out.
+ * Rule: feature gates ONLY remove debug, trace, audit, stdio, and unused
+ * language/display-text machinery. Gameplay state (movement, appearance,
+ * baton-touch, modifiers, rules, choices) is NEVER gated out.
+ *
+ * Playable console rule ("reduce RAM, keep the game present"): human-playable
+ * embedded builds (such as CD-i) MUST keep RB_FEAT_DESC_TEXT=1 (ability/cost
+ * prompt text) and RB_FEAT_RULE_LOG=1 (in-match event log) enabled, using
+ * RB_FEAT_DESC_JA=0 on ASCII-only targets to strip Japanese strings (~3 KB
+ * total overhead for English descriptions + compact rule log). Reserve
+ * RB_FEAT_DESC_TEXT=0 / RB_FEAT_RULE_LOG=0 for pure headless soak/AI builds.
  * ==========================================================================*/
 #ifndef RABUKA_FEATURES_H
 #define RABUKA_FEATURES_H

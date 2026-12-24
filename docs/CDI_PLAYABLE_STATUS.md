@@ -1,4 +1,4 @@
-# CD-i playable port — current state & controls (2026-12-24, fifth session)
+# CD-i playable port — current state & controls (2026-12-24, sixth session)
 
 Dated snapshot. Goal: make the C engine (`engine_c_wip`) genuinely **playable by a
 human in an emulator** on a Philips CD-i (Mono-I), using the user's BIOS. Companion
@@ -9,60 +9,67 @@ docs: [CDI_FEASIBILITY.md](CDI_FEASIBILITY.md) (RAM/feasibility history),
 
 ## 1. Bottom line — current state
 
-**`rabuka.app` now boots on CD-i OS-9, initializes video, loads all 3,006 cards
-from `/cd/`, and runs the full C engine + shared Saturn/Dreamcast `console_shell.c`.**
+**`rabuka.app` is playable end-to-end on CD-i OS-9 (`cdimono1`): it boots in ~5–6 s
+via `play_cdi.bat`, renders crisp CLUT7 text with zero-flicker updates, displays
+English ability descriptions and the in-match rule log, and accepts both Arrow Keys
+and Mouse input.**
 
-- **Root cause of the previous cyan screen (solved):** OS-9's `F$Load` on Mono-I
-  has a **~495 KB contiguous per-bank ceiling** (measured: 450/475/495 KB boot
-  and paint; 600 KB fails `F$Load`). The previous 723 KB `rabuka.app` was rejected
-  before `main()` ever ran.
-- **How we got under the ceiling (`723 KB -> 460 KB`):**
+- **OS-9 `F$Load` ceiling (`723 KB -> 474.5 KB`, ceiling ~495 KB):**
   1. Moved embedded data tables (`bytecode_blob.c` 112 KB + `gen_data.c` 98 KB)
      out of `.text` onto `/cd/` (`bytecode.bin` + `gen_data.bin`), loaded into
      DVC SYSRAM via `cdi_b_srqcmem()`.
   2. Added compile-time `RB_PROFILE_EMBEDDED` macro elision (`rb_features.h`,
      `rabuka.h`, `debug.c`, `log.c`, `describe.c`) + newlib integer-only
      `sniprintf`/`vsniprintf` (`-9.5 KB`, zero `getenv`/`_vfprintf_r`).
-  3. Enabled `-flto=auto --param lto-partitions=64 --param lto-min-partition=500
+  3. **Playable-game rule ("reduce RAM, keep the game present"):** playable console
+     builds MUST keep `-DRB_FEAT_DESC_TEXT=1` (ability/cost descriptions) and
+     `-DRB_FEAT_RULE_LOG=1` (compact in-match rule log) enabled so the player can
+     actually see abilities and game events — matching Saturn. Gating out Japanese
+     strings in `describe.c` under `!RB_FEAT_DESC_JA` keeps both enabled for only
+     **+3 KB** (`474,464` B total, ~21 KB under the 495 KB OS-9 ceiling).
+  4. Enabled `-flto=auto --param lto-partitions=64 --param lto-min-partition=500
      --param lto-max-partition=3000` (with `-fno-lto` on `cdi_app_main.c`).
-  4. Replaced the 20,000-seek `cards.bin` scan in `rb_load_cdi()` with a 4 KB
-     sequential buffered scan.
-- **Verified trace in headless MAME (`CDI_AUTOPLAY`, `460.9 KB` `rabuka.app`):**
-  ```text
-  LOAD start
-  open /vid=4 /ptr=5
-  video init rc=0 fb=0x60bf0 pstart=7680
-  rb_load_cdi rc=0 cards=3006
-  LOAD ok
-  START ok
-  BEAT t=1 ph=0 w=-1
-  ```
-- **Git hygiene (solved in `1bf5afc6`):** `.gitignore` narrowed from
-  `engine_c_wip/platforms/` to build outputs/BIOS only (`output/`, `bios/`,
-  `__pycache__/`, `cd/*.bin`, plus stray root `/cfg/`, `/nvram/`, `/snap/`).
-  All CD-i, Saturn, and Dreamcast frontend sources — including `play_cdi.bat` —
-  are now tracked in git.
-- **One open visual polish item:** `cdi_bridge.c` single-plane mode displays
-  our dark-blue backdrop (`{11, 32, 72}`) and `cdi_app_main.c` writes the menu
-  glyph pixels into the framebuffer, but CLUT indices `1..7` did not yet render
-  visibly over the backdrop in the headless snapshot — restoring verbatim
-  dual-plane or verifying `cp_clut`/`cp_dadr` in `cdi_bridge.c` is the next
-  visual fix.
+- **Display & rendering fixes (commits `e731341a`, `b290762b`, `39196b4c`):**
+  1. **Cross-ABI `memset` collision in `cdi_bridge.c`:** `m68k-os9-xcc -O=2`
+     optimized `while (i--) *p++ = 0;` into a Microware `-mos9call` register-ABI
+     call to `memset()`, which GNU `ld` silently linked to newlib's stack-ABI
+     `memset()`. Using `volatile u_int *vp` eliminated the synthesized `memset`
+     relocation (verified via `objdump -r`).
+  2. **Single-plane CLUT7 FCT setup:** moved the 8-color palette into Plane A's
+     FCT (`FCT_PAL_START = 12`), passed full instruction counts (`20`/`11`) to
+     `dc_wrfct` so `cp_dprm` is written, disabled Plane B (`ICM_OFF`) and Plane A
+     transparency (`TR_OFF`), fixed `cp_bkcol(BK_LOW, BK_BLUE)` arg order, and
+     set PAL `lineSkip = 0, pixelStart = 0`.
+  3. **Zero-flicker 32-bit rendering:** replaced bit-by-bit `putc_cell()` with a
+     32-bit 4-pixels-at-a-time nibble-LUT blitter (`s_nib_lut[8][16]`), added a
+     double-buffered text grid (`s_next_*` → diff against `s_cur_*` once per
+     frame), and removed `console_shell.c`'s pre-blank of option rows so D-pad
+     movement only touches the 2 changed highlight rows.
+- **Fast loading (`6670046b`):**
+  - Replaced the 2-pass 4 KB `cards.bin` scan in `rb_load_cdi()` with a
+    **single-pass 32 KB buffered scan** (~20 sequential reads, zero backward seek;
+    cut 1× CD load from ~71 s to < 25 s).
+  - `autoboot_play.lua` keeps MAME unthrottled through both BIOS boot and CD data
+    load until frame `2800` right as `SELECT MODE` appears (~5–6 s wall time).
+- **Git hygiene (`1bf5afc6`):** `.gitignore` narrowed from `engine_c_wip/platforms/`
+  to build outputs/BIOS only; all CD-i, Saturn, and Dreamcast frontend sources
+  (including `play_cdi.bat`, `autoboot_play.lua`, and `mame_cfg/cdimono1.cfg`)
+  are tracked in git.
 
 ### How to launch & controls
 
 Double-click **[engine_c_wip/platforms/cdi/play_cdi.bat](../engine_c_wip/platforms/cdi/play_cdi.bat)**
-(launches MAME `cdimono1` with `engine_c_wip/platforms/cdi/output/rabuka.cue`).
+(launches MAME `cdimono1` with `rabuka.cue`, pre-configured `mame_cfg/cdimono1.cfg`,
+and `autoboot_play.lua` auto-skipping the Philips Home menu and CD load).
 
-| Action | CD-i / MAME input |
+| Action | Keyboard / Mouse input (`mame_cfg/cdimono1.cfg`) |
 |---|---|
-| Launch game from Philips Home menu | Move pointer onto **PLAY CD-I** → **Left Click** (Button 1) |
-| Menu / option navigation (Up/Down/Left/Right) | Move mouse/pointer away from center (`±24` threshold, auto-recentered) |
-| Confirm / Select (`RB_BTN_A \| RB_BTN_ANY`) | **Left Click** (CD-i Button 1, `0x8000`) |
-| Back / Skip (`RB_BTN_B \| RB_BTN_ANY`) | **Right Click** (CD-i Button 2, `0x4000`) |
-| AI Takeover / Exit Soak (`RB_BTN_START`) | **Middle Click / Button 3** (`0x2000`) |
+| Menu / option navigation (Up/Down/Left/Right) | **Arrow Keys** (`keydelta=30`) or **Mouse** (`±2` px threshold, 2-frame hold) |
+| Confirm / Select (`RB_BTN_A \| RB_BTN_ANY`) | **`Z`** / **`Enter`** / **`Space`** / **Left Click** (CD-i Button 1, `0x01`) |
+| Back / Skip (`RB_BTN_B \| RB_BTN_ANY`) | **`X`** / **`Backspace`** / **Right Click** (CD-i Button 2, `0x02`) |
+| AI Takeover / Exit Soak (`RB_BTN_START`) | **`C`** / **Middle Click** / **Button 1+2** (CD-i Button 3, `0x03`) |
 | Rebind controls (keyboard/gamepad) | **`Tab`** → *Input Assignments (this system)* |
-| Fast-forward boot / CD load | **`F10`** (toggle MAME speed throttle) |
+| Fast-forward toggle | **`F10`** (toggle MAME speed throttle) |
 | Toggle mouse capture / UI keys | **`Scroll Lock`** (or `Ins`) |
 | Fullscreen / Exit MAME | **`Alt+Enter`** / **`Esc`** |
 
