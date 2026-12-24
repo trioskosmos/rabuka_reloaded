@@ -28,16 +28,17 @@
 # never writes to the workspace -- it copies the sources to a temp directory
 # and builds there (the Makefile puts .o next to .c).
 #
-# Default suites: harness_self (struct/stack pins), parity_char2,
-# parity_small_clusters. Add more as arguments, e.g.:
-#   bash tools/profile_smoke.sh harness_self parity_state_per_card
+# Default suites: harness_self (struct/stack pins), mechanics,
+# artifacts_consistent (C-only invariants that exercise the engine under each
+# low-RAM profile). Add more as arguments, e.g.:
+#   bash tools/profile_smoke.sh harness_self decode_bytecode_shape
 set -u
 ROOT=$(cd "${0%/*}/.." && pwd)
 cd "$ROOT" || exit 1
 
 SUITES=("$@")
 if [ "${#SUITES[@]}" -eq 0 ]; then
-    SUITES=(harness_self parity_char2 parity_small_clusters)
+    SUITES=(harness_self mechanics artifacts_consistent)
 fi
 
 if [ -n "${PROFILE_CFLAGS:-}" ]; then

@@ -7,8 +7,8 @@ Canonical, minimal plan for shrinking the C engine (`engine_c_wip/`) to fit low-
 ## 1. Current Baseline (2026-12-25)
 
 - **Rust oracle:** `6,529 passed, 0 failed` (`CARGO_TARGET_DIR=C:/Users/trios/AppData/Local/Temp/rabuka_target cargo test --tests`).
-- **C parallel sweep:** `228 PASSED, 5 pre-existing reds` (`parity_integration`, `parity_integration_extra`, `parity_jidou_watch`, `parity_small_clusters`, `parity_wave1b`) via `bash tools/run_all_parallel.sh 4` in devkitPro MSYS2.
-- **Trace-v2 corpus (v22):** 5,999 traces — `3,561 PASS / 714 DIVERGED / 408 PARTIAL / 1,316 SETUP_ONLY` (`M btype`, `PF`, `REV`, `fire_idx` with `card_no@rid`, and `activate_idx`). `ops_skipped = 0 / 29,451`; the remaining `408 PARTIAL` are `prompt_blocked` (fixture-`SYNC` prompts with no serialized C ability queue) and the `1,316 SETUP_ONLY` have zero `A` ops (Rust fixture/assert-only tests).
+- **C parallel sweep:** 62 C-only suites (173 redundant `test_parity_*` / `test_ability_coverage_*` Rust ports pruned 2026-12-25; Trace-v2 is the behavioral gate), via `bash tools/run_all_parallel.sh 6` in devkitPro MSYS2.
+- **Trace-v2 corpus (v26b):** 5,999 traces — `4,243 PASS / 753 DIVERGED / 409 PARTIAL / 594 SETUP_ONLY` (`M btype`, `PF`, `REV`, `fire_idx` with `card_no@rid`, `activate_idx`, `SelectPosition` channel translation, and `R recalc` for direct `recalculate_constants()` calls). `ops_skipped = 0`, `actions_ok = 28,630`. The `594 SETUP_ONLY` are pure fixture/JSON tests with zero `A`/`R`/`AR`/`CHECK`/`X` ops. See `docs/TRACE_V2_RECOMPUTE_AND_PRUNING.md`.
 - **Measured Amiga ELF (`platforms/amiga/output/rabuka.elf`):**
   - `.text` **586 KB**, `.rodata` **59 KB** (total **645 KB**)
   - `.bss` **110.9 KB** (`GameState` 43.2 KB + `[4096]` static tables ~35 KB + misc)

@@ -1,8 +1,16 @@
 # Trace-v2: direct-recompute verification & C-suite pruning
 
-Status (2026-12-25): design + implementation in progress. Owner decision:
+Status (2026-12-25): **implemented and committed** (`d3cb4ff0` for the
+`R recalc` op; prune of 173 redundant C suites committed next). Owner decision:
 **Rust is the oracle; make Trace-v2 the behavioral gate; keep only C-specific
 tests in the C sweep.**
+
+Result (v26b, 5,999 traces): `4,243 PASS / 753 DIVERGED / 409 PARTIAL /
+594 SETUP_ONLY`, `ops_skipped = 0`, `actions_ok = 28,630`. The `R recalc` op
+converted 722 previously-unverified traces into genuine C engine checks:
+`687 SETUP_ONLY -> PASS`, `33 SETUP_ONLY -> DIVERGED`, and `19 PASS -> DIVERGED`
+(newly-exposed constant-recompute bugs). The 173 redundant C suites were pruned,
+leaving 62 C-only suites.
 
 ## 1. Why the C sweep is being pruned
 
@@ -85,15 +93,18 @@ edited; the hook is a single env-gated pair of calls.
 
 ## 4. Follow-on work
 
-1. Verify Rust gate (`cargo test --tests`, 6,529 passed) and full Trace-v2 pass
-   (v24): expect `SETUP_ONLY` to drop sharply, `PASS`+`DIVERGED` to rise.
-2. Burn down newly-visible `DIVERGED` (real C rules bugs) via Trace-v2.
+1. ~~Verify Rust gate (`cargo test --tests`, 6,529 passed) and full Trace-v2 pass~~
+   — done: Rust `6,532 passed, 0 failed`; Trace-v2 `v26b` above (protocol bugs
+   in `v24`/`v24b` and an FA-inversion regression in `v25` were fixed en route).
+2. Burn down the 753 `DIVERGED` (real C rules bugs) via Trace-v2, starting with
+   the 52 newly-exposed `R recalc` constant-recompute bugs, then the `Z deck`,
+   `PD`, `E`, and `M blade` clusters.
 3. Consider `R ppaa` for direct `process_pending_auto_abilities()` calls (411
    sites) — more complex because it can resolve abilities / open prompts; only
    if the `R recalc` win justifies it.
-4. Prune the ~173 redundant `test_parity_*` / `test_ability_coverage_*` C suites
-   once Trace-v2 covers their assertions; keep the ~60 C-only suites and repoint
-   `coverage_gate` at Trace-v2 verdicts.
+4. ~~Prune the 173 redundant `test_parity_*` / `test_ability_coverage_*` C suites~~
+   — done: 62 C-only suites remain; `profile_smoke.sh`, `TESTING.md`,
+   `LOWRAM_PROFILE.md`, and `C_PORT_MASTER_PLAN.md` repointed to them.
 
 ## 5. Protocol reference
 

@@ -28,8 +28,8 @@ Commands in the table are relative to `engine_c_wip` inside that MSYS2 login she
 | Tier | What runs | When | Command |
 |------|-----------|------|---------|
 | 0 inner loop | the 1-5 suites covering the code you touched (+ `harness_self` if you touched `rabuka.h`/struct layout) | after every edit | `bash tools/run_all_parallel.sh --only <substr>` or `bash tools/run_one_suite.sh tests/test_<stem>.c` |
-| 1 gate (default) | all 234 suites **except** the two soak suites and `coverage_gate`, then `coverage_gate` last over the fresh verdicts (232 suites total) | before every commit | `bash tools/run_all_parallel.sh 6` |
-| 2 full | gate + `match_soak` + `multi_match_soak` (all 234) | before merges, or after shared movement/queue/trigger/zone changes | `bash tools/run_all_parallel.sh --all 6` |
+| 1 gate (default) | all 62 suites **except** the two soak suites and `coverage_gate`, then `coverage_gate` last over the fresh verdicts (60 suites total) | before every commit | `bash tools/run_all_parallel.sh 6` |
+| 2 full | gate + `match_soak` + `multi_match_soak` (all 62) | before merges, or after shared movement/queue/trigger/zone changes | `bash tools/run_all_parallel.sh --all 6` |
 | soak only | `match_soak` + `multi_match_soak` | on demand / nightly; multi-seed runs via `RB_SOAK_SEED` / `RB_SOAK_SEEDS` | `bash tools/run_all_parallel.sh --only-soak 6` |
 
 `--with-soak` runs the gate set plus the two soak suites and `coverage_gate`.
@@ -37,7 +37,7 @@ Commands in the table are relative to `engine_c_wip` inside that MSYS2 login she
 Low-RAM profiles have their own smoke path: `bash tools/profile_smoke.sh`
 copies the sources to a temp tree, builds with `-DRB_COMPACT_STATE
 -DRB_FREED_EFFECT_RING=0` (override via `PROFILE_CFLAGS`) and runs
-`harness_self` + two parity suites against that build. It never touches the
+`harness_self` + `mechanics` + `artifacts_consistent` against that build. It never touches the
 host workspace; pass extra suite stems as arguments to widen it.
 
 Why the split:
@@ -46,9 +46,16 @@ Why the split:
   of a parallel sweep. They are not needed for every edit.
 - `coverage_gate` is a meta-test over `verdicts/*.json`: it is only meaningful
   after a sweep has written fresh verdicts, so the driver runs it last, alone.
-- `ability_coverage_*` (50 suites) are narrow per-card checks; they are cheap
-  and stay in the gate, but a targeted `--only ability_coverage_` run is fine
-  when only card data changed.
+- **Trace-v2 is the rules/card behavioral gate; the C sweep is C-only
+  invariants.** On 2026-12-25 the 173 hand-ported `test_parity_*` and
+  `test_ability_coverage_*` suites were pruned: they duplicated Rust test
+  assertions and rotted whenever Rust fixed a bug (e.g. `parity_wave1b` C4/C7
+  asserted a phantom cost aura Rust removed in the PLT fix). Trace-v2 replays
+  Rust's own current tests (including the `R recalc` op for direct
+  `recalculate_constants()` calls) and is immune to that drift. See
+  `docs/TRACE_V2_RECOMPUTE_AND_PRUNING.md`. The 62 remaining suites test C-only
+  soundness that Trace-v2 cannot see: card census/destruction, soak stability,
+  decoder/VM, allocator, RAM footprint, harness struct layout, platform glue.
 
 ## How the parallel driver works
 
