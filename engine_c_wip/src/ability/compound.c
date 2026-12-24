@@ -97,7 +97,11 @@ static AbilityEffect clone_effect(const AbilityEffect *src) {
      * slots are tagged with their owning GameState so two states in one
        process cannot reclaim each other's copies.                            */
 
+#ifdef RB_PROFILE_TIGHT
+#define SEQ_KEEP_CAP 16
+#else
 #define SEQ_KEEP_CAP 64
+#endif
 static AbilityEffect *g_seq_keep[SEQ_KEEP_CAP];
 static GameState      *g_seq_keep_owner[SEQ_KEEP_CAP];
 static int            g_seq_keep_pinned[SEQ_KEEP_CAP];

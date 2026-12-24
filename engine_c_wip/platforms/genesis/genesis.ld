@@ -1,10 +1,11 @@
 /* engine_c/platforms/genesis/genesis.ld — Mega Drive / Genesis linker script.
-   2 MB ROM (code + embedded card data) at 0x000000; 64 KB work RAM at 0xFF0000. */
+   4 MB ROM (32 Mbit cart, code + NUL-terminated ROM data) at 0x000000;
+   64 KB work RAM at 0xFF0000. Code and data blobs are XIP from ROM. */
 OUTPUT_FORMAT("elf32-m68k")
 ENTRY(_start)
 
 MEMORY {
-    rom (rx)  : ORIGIN = 0x000000, LENGTH = 0x200000   /* 2 MB */
+    rom (rx)  : ORIGIN = 0x000000, LENGTH = 0x400000   /* 4 MB (32 Mbit) */
     ram (rwx) : ORIGIN = 0xFF0000, LENGTH = 0x010000   /* 64 KB WRAM */
 }
 

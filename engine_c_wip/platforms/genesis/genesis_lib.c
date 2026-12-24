@@ -7,25 +7,70 @@
 #include <stdarg.h>
 #include "rabuka.h"   /* routes rand() to the engine's deterministic RNG */
 
-/* Genesis has 64 KB work RAM; leave room for the stack + static .bss/.data. */
-#define GENESIS_ARENA_SIZE (48u * 1024u)
-static unsigned char genesis_arena[GENESIS_ARENA_SIZE];
-static size_t genesis_off = 0;
+/* Genesis has 64 KB work RAM. Heap grows from just past .bss up to 4 KB below
+   the stack top; malloc/free is a real coalescing free-list allocator (not a
+   bump arena), because the engine decodes and frees ability AST trees every
+   turn. Compile this file with -fno-lto -fno-tree-loop-distribute-patterns so
+   GCC does not turn the byte-loop memcpy/memset into self-recursive calls. */
+extern unsigned char __bss_end;
+extern unsigned char __stack_top;
+void *memcpy(void *d, const void *s, size_t n);
 
-/* Defined here (declared extern in data.c under RB_ROM_STRINGS): RAM pointer
-   arrays that index directly into the ROM-embedded card/ability string blobs. */
-char **g_card_strings_rom = NULL;
-char **g_strings_rom = NULL;
+typedef struct block_hdr {
+    size_t size;
+    struct block_hdr *next;
+} BlockHdr;
+static BlockHdr *s_free_head;
+static unsigned char *s_heap_brk;
+static unsigned char *s_heap_end;
+
+static void heap_init(void) {
+    if (s_heap_brk) return;
+    unsigned char *start = (unsigned char *)(((uintptr_t)&__bss_end + 7u) & ~(uintptr_t)7u);
+    unsigned char *limit = (unsigned char *)(((uintptr_t)&__stack_top - 4096u) & ~(uintptr_t)7u);
+    s_heap_brk = start;
+    s_heap_end = (limit > start) ? limit : start;
+}
 
 void *malloc(size_t n) {
+    heap_init();
     if (n == 0) n = 1;
     n = (n + 7u) & ~(size_t)7u;
-    if (genesis_off + n > GENESIS_ARENA_SIZE) return NULL;
-    void *p = genesis_arena + genesis_off;
-    genesis_off += n;
-    return p;
+    BlockHdr **pp = &s_free_head;
+    for (BlockHdr *b = s_free_head; b; pp = &b->next, b = b->next) {
+        if (b->size >= n) {
+            if (b->size >= n + sizeof(BlockHdr) + 8u) {
+                BlockHdr *rem = (BlockHdr *)((unsigned char *)(b + 1) + n);
+                rem->size = b->size - n - sizeof(BlockHdr);
+                rem->next = b->next;
+                b->size = n;
+                b->next = rem;
+            }
+            *pp = b->next;
+            return (void *)(b + 1);
+        }
+    }
+    if ((size_t)(s_heap_end - s_heap_brk) < n + sizeof(BlockHdr)) return NULL;
+    BlockHdr *b = (BlockHdr *)s_heap_brk;
+    b->size = n; b->next = NULL;
+    s_heap_brk += sizeof(BlockHdr) + n;
+    return (void *)(b + 1);
 }
-void free(void *p) { (void)p; }
+void free(void *p) {
+    if (!p) return;
+    BlockHdr *b = (BlockHdr *)((unsigned char *)p - sizeof(BlockHdr));
+    BlockHdr *prev = NULL, *cur = s_free_head;
+    while (cur && cur < b) { prev = cur; cur = cur->next; }
+    if (cur && (unsigned char *)(b + 1) + b->size == (unsigned char *)cur) {
+        b->size += sizeof(BlockHdr) + cur->size;
+        b->next = cur->next;
+    } else b->next = cur;
+    if (prev && (unsigned char *)(prev + 1) + prev->size == (unsigned char *)b) {
+        prev->size += sizeof(BlockHdr) + b->size;
+        prev->next = b->next;
+    } else if (prev) prev->next = b;
+    else s_free_head = b;
+}
 void *calloc(size_t a, size_t b) {
     size_t n = a * b;
     void *p = malloc(n);
@@ -35,7 +80,10 @@ void *calloc(size_t a, size_t b) {
 void *realloc(void *p, size_t n) {
     if (!p) return malloc(n);
     void *q = malloc(n);
-    return q; /* callers re-read source; old block leaks (one-shot arena) */
+    if (q) { size_t old = ((BlockHdr *)((unsigned char *)p - sizeof(BlockHdr)))->size;
+             if (old > n) old = n; q = (void *)memcpy(q, p, old); }
+    free(p);
+    return q;
 }
 
 void *memcpy(void *d, const void *s, size_t n) {

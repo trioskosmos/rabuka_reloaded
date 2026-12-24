@@ -230,7 +230,7 @@ typedef struct {
    39 360 B .bss table (RAM_AUDIT addendum 5). A loaded string table that is
    NOT the generated one (the unload/reload case the old rebuild guarded) still
    gets the old behaviour: rebuild into a heap copy, allocated only then. */
-#ifdef CDI_DISC_DATA
+#if defined(CDI_DISC_DATA) || defined(RB_ROM_STRINGS)
 #include "gen_card_ab_cdi.h"
 /* Pre-baked direct template->ability runs (8 KB const rodata) replace the
    runtime-sorted 29.5 KB hash index + 9 KB card_ab heap tables. */
@@ -290,12 +290,12 @@ static uint64_t pair_source_fingerprint(void) {
 static void card_ab_table_build(void);
 #endif /* !CDI_DISC_DATA */
 
-/* 1-byte lazy property bitmask per ability index (985 B). */
+/* 1-byte lazy property bitmask per ability index (8 independent flag bits). */
 static uint8_t g_ab_flags[RBKA_NUM_ABILITIES_C];
 
 /* Make the index current for the loaded data. Returns 1 when usable. */
 static int pair_index_ensure(void) {
-#ifdef CDI_DISC_DATA
+#if defined(CDI_DISC_DATA) || defined(RB_ROM_STRINGS)
     /* Direct pre-baked runs need no index build; only rb_ability_flags calls
        this on CDI_DISC_DATA (for its own lazy g_ab_flags table). */
     return rb_num_cards() > 0;
@@ -340,20 +340,20 @@ static int pair_index_ensure(void) {
 
 /* The index is three parallel arrays in ROM and one struct array in the heap
    fallback; these accessors are the single read path for both. */
-#ifndef CDI_DISC_DATA
+#if !defined(CDI_DISC_DATA) && !defined(RB_ROM_STRINGS)
 static uint64_t pair_hash_at(uint32_t i) {
     return g_pair_use_rom ? RBKA_PAIR_INDEX_HASH[i] : g_pair_index_heap[i].hash;
 }
 #endif
 static uint16_t pair_ability_at(uint32_t i) {
-#ifdef CDI_DISC_DATA
+#if defined(CDI_DISC_DATA) || defined(RB_ROM_STRINGS)
     return RBKA_CDI_CARD_AB_LIST[i];
 #else
     return g_pair_use_rom ? RBKA_PAIR_INDEX_ABILITY[i] : g_pair_index_heap[i].ability;
 #endif
 }
 
-#ifndef CDI_DISC_DATA
+#if !defined(CDI_DISC_DATA) && !defined(RB_ROM_STRINGS)
 static void card_ab_table_build(void) {
     uint32_t nc = g_pair_cards_n;
     memset(g_ab_flags, 0, sizeof(g_ab_flags));
@@ -392,7 +392,7 @@ static void card_ab_table_build(void) {
 /* Half-open [first, last) run of entries belonging to card_idx, or 0 when the
    card has no record / no pair. */
 static int card_pair_run(uint32_t card_idx, uint32_t *first, uint32_t *last) {
-#ifdef CDI_DISC_DATA
+#if defined(CDI_DISC_DATA) || defined(RB_ROM_STRINGS)
     uint32_t tid = rb_card_resolve_template_id(card_idx);
     if (tid >= RBKA_CDI_CARD_AB_TEMPLATES) return 0;
     uint16_t v = RBKA_CDI_CARD_AB_RUN[tid];

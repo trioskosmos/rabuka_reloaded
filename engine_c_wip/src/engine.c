@@ -1626,8 +1626,14 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     if (!g) return 0;
     if (hand_idx < 0 || hand_idx >= g->p[pl].hand.n) return 0;
     if (a1 < 0 || a1 >= RB_STAGE_SIZE || a2 < 0 || a2 >= RB_STAGE_SIZE || a1 == a2) return 0;
-    /* phases.rs:1196 — stage_area.unwrap_or(db_areas[0]) */
-    if (place != a1 && place != a2) place = a1;
+    /* phases.rs:1196 / :1899-1901 — stage_area.unwrap_or(db_areas[0]):
+     * every caller already resolved the None default to pair[0], so `place`
+     * is the EXPLICIT landing area and need not be one of the two baton
+     * areas (double_baton with Left+Right touched lands in Center). The old
+     * `place != a1 && place != a2` guard silently moved that Center landing
+     * onto a1 (measured duo_pb2_000_double_aqours_touch_places_one_when_one_-
+     * chosen: ST 1 - DUO - became ST 1 DUO - -). Only clamp out-of-range. */
+    if (place < 0 || place >= RB_STAGE_SIZE) place = a1;
     RbPlayer *P = &g->p[pl];
     int pair[2];
     pair[0] = a1;

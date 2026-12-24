@@ -85,10 +85,21 @@
 #    define S_ABT_CAP 8
 #  endif
 #  ifndef RB_RULES_PROHIB_CAP
-#    define RB_RULES_PROHIB_CAP 16
+#    define RB_RULES_PROHIB_CAP 8
 #  endif
 #  ifndef RB_RULES_PROHIB_WIDTH
 #    define RB_RULES_PROHIB_WIDTH 64
+#  endif
+/* Single-GameState console caps: measured peaks across the full gate+soak are
+   11 heart colors, 14 temp effects, and 3 distinct prohibition strings. */
+#  ifndef RB_MAX_HEARTS
+#    define RB_MAX_HEARTS 16
+#  endif
+#  ifndef RB_MAX_TEMP_EFFECTS
+#    define RB_MAX_TEMP_EFFECTS 16
+#  endif
+#  ifndef RB_MAX_PROHIBITIONS
+#    define RB_MAX_PROHIBITIONS 8
 #  endif
 #endif
 

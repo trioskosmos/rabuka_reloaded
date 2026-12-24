@@ -565,7 +565,9 @@ void rb_mods_trace_push(RbMods *m, int source_card_id, const char *ability_text,
 typedef struct { uint8_t slot; int32_t delta; } RbYellMod;
 
 /* ── Card (decoded from cards.bin) ── */
+#ifndef RB_MAX_HEARTS
 #define RB_MAX_HEARTS 64
+#endif
 typedef struct {
     uint16_t card_no_idx, name_idx, series_idx, group_idx;
     uint16_t unit_idx, img_idx, product_idx, rare_idx, ability_idx;
@@ -2162,8 +2164,12 @@ typedef struct {
    scan for matches. Appends are deduped (rb_prohibition_add /
    rb_prohibition_effect_add), so 16 is >5x the distinct peak. Width 64: the
    longest live entry is 34 chars and the longest a test builds is 61. */
+#ifndef RB_MAX_PROHIBITIONS
 #define RB_MAX_PROHIBITIONS    16
+#endif
+#ifndef RB_PROHIBITION_WIDTH
 #define RB_PROHIBITION_WIDTH   64
+#endif
 
 /* Performance-snapshot history. Rust keeps an unbounded Vec
    (GameState.performance_snapshots). The C used to keep a fixed 64-entry ring

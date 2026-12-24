@@ -14,18 +14,17 @@ if [ ! -x "$TC/m68k-elf-gcc" ]; then
     exit 1
 fi
 
-# Embed the data blobs into the ROM as read-only sections (.romdata).
-# Use bare filenames so objcopy emits the simple _binary_<name>_start symbols
-# that genesis_main.c references.
-cp "$W/src/cards.bin" "$OUT/cards.bin"
-cp "$W/src/abilities_strings.bin" "$OUT/abilities_strings.bin"
+# Generate NUL-terminated ROM string blobs + const u32 offset tables.
+# These are compiled into ROM as read-only .romdata; data.c indexes them
+# directly with zero RAM pointer tables (see src/core/generated/gen_rom_strings.h).
+python3 "$W/tools/gen_genesis_rom_data.py"
 ( cd "$OUT" && \
-  "$TC/m68k-elf-objcopy" -I binary -O elf32-m68k --rename-section .data=.romdata \
-      cards.bin cards_bin.o && \
-  "$TC/m68k-elf-objcopy" -I binary -O elf32-m68k --rename-section .data=.romdata \
-      abilities_strings.bin abstr_bin.o )
+  for name in rom_card_strings rom_abstr_strings rom_card_recs; do \
+    "$TC/m68k-elf-objcopy" -I binary -O elf32-m68k --rename-section .data=.romdata \
+        "$name.bin" "$name.o"; \
+  done )
 
-CFLAGS="-m68000 -std=c11 -Os -Wall -I$W/include -I$W/src -I$W/src/core/generated -ffreestanding -nostdlib -fno-builtin -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-exceptions -fmerge-all-constants -ffunction-sections -fdata-sections -DRB_ROM_STRINGS"
+CFLAGS="-m68000 -std=gnu11 -Os -flto=auto -flto-partition=one -Wall -I$W/include -I$W/src -I$W/src/core/generated -ffreestanding -nostdlib -fno-builtin -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-exceptions -fmerge-all-constants -ffunction-sections -fdata-sections -DRB_ROM_STRINGS -DRB_PROFILE_TIGHT -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0"
 
 # The engine source list. This MIRRORS the host Makefile's SRC list, minus
 # src/main.c (the Genesis entry point is genesis_main.c). It used to be a stale
@@ -43,20 +42,25 @@ for f in $SRC; do
     "$TC/m68k-elf-gcc" $CFLAGS -c -o "$o" "$W/$f"
     OBJ="$OBJ $o"
 done
-# platform objects
+# platform objects (genesis_lib.c is non-LTO so its byte-loop memcpy/memset
+# are not optimized into self-recursive calls by GCC's loop-distribute pass)
 "$TC/m68k-elf-gcc" $CFLAGS -c -o "$OUT/crt0.o"        "$W/platforms/genesis/crt0.S"
-"$TC/m68k-elf-gcc" $CFLAGS -c -o "$OUT/genesis_lib.o"  "$W/platforms/genesis/genesis_lib.c"
+"$TC/m68k-elf-gcc" -m68000 -std=gnu11 -Os -fno-lto -fno-tree-loop-distribute-patterns \
+    -I"$W/include" -I"$W/src" -I"$W/src/core/generated" -ffreestanding -nostdlib -fno-builtin \
+    -DRB_ROM_STRINGS -DRB_PROFILE_TIGHT -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0 \
+    -c -o "$OUT/genesis_lib.o" "$W/platforms/genesis/genesis_lib.c"
 "$TC/m68k-elf-gcc" $CFLAGS -c -o "$OUT/vdp.o"         "$W/platforms/genesis/vdp.c"
 "$TC/m68k-elf-gcc" $CFLAGS -c -o "$OUT/genesis_main.o" "$W/platforms/genesis/genesis_main.c"
 
-"$TC/m68k-elf-gcc" -nostdlib -T"$W/platforms/genesis/genesis.ld" -Wl,--gc-sections \
-    -o "$OUT/rabuka_genesis.elf" $OBJ "$OUT/crt0.o" "$OUT/genesis_lib.o" \
-    "$OUT/vdp.o" "$OUT/genesis_main.o" "$OUT/cards_bin.o" "$OUT/abstr_bin.o" -lgcc
+"$TC/m68k-elf-gcc" -m68000 -nostdlib -T"$W/platforms/genesis/genesis.ld" -Wl,--gc-sections -flto \
+    -o "$OUT/rabuka_genesis.elf" "$OUT/crt0.o" $OBJ "$OUT/genesis_lib.o" \
+    "$OUT/vdp.o" "$OUT/genesis_main.o" \
+    "$OUT/rom_card_strings.o" "$OUT/rom_abstr_strings.o" "$OUT/rom_card_recs.o" -lgcc
 
 "$TC/m68k-elf-objcopy" -O binary "$OUT/rabuka_genesis.elf" "$OUT/rabuka_genesis.bin"
 ls -l "$OUT/rabuka_genesis.bin"
 
-# Pad to 2 MB and write the Sega checksum (sum of 16-bit words from 0x200).
-python3 "$W/platforms/genesis/pad_checksum.py" "$OUT/rabuka_genesis.bin" 0x200000
+# Pad to 4 MB (32 Mbit) and write the Sega checksum (sum of 16-bit words from 0x200).
+python3 "$W/platforms/genesis/pad_checksum.py" "$OUT/rabuka_genesis.bin" 0x400000
 cp "$OUT/rabuka_genesis.bin" "$OUT/rabuka_genesis.md"
 echo "Built: $OUT/rabuka_genesis.bin (.md)"

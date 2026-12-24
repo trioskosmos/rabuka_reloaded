@@ -18,6 +18,15 @@
 #include <fcntl.h>
 #include <unistd.h>
 #endif
+#ifdef RB_ROM_STRINGS
+/* Direct-ROM profile (Genesis): NUL-terminated string blobs and u32 offset
+   arrays are generated const data in ROM (gen_rom_strings.h), so string and
+   card-record lookups are O(1) with ZERO RAM pointer tables or parsing. */
+#include "gen_rom_strings.h"
+extern const unsigned char _binary_rom_card_strings_bin_start[];
+extern const unsigned char _binary_rom_abstr_strings_bin_start[];
+extern const unsigned char _binary_rom_card_recs_bin_start[];
+#endif
 
 #ifdef CDI_DISC_DATA
 extern void *cdi_sysram_alloc(size_t n);
@@ -54,7 +63,41 @@ static unsigned char *g_card_data = NULL;     /* base of card records */
 /* template_id + 1, and template ids are < g_num_cards (well under 65535):
    uint16 halves the 16 KB table with no reachable overflow (the writer below
    rejects template_id >= g_num_cards). */
-static RB_REMOTE uint16_t g_card_alias_plus_one[RB_MAX_CARD_IDS];
+/* Copy-id -> template-id+1 alias map. Template IDs (< g_num_cards) resolve
+   directly, so only created copies need an entry: a 512-slot open-addressed
+   hash table (2 KB .bss) replaces the flat uint16_t[4096] (8 KB .bss). */
+#ifdef RB_PROFILE_TIGHT
+#define RB_COPY_ALIAS_CAP 256
+#else
+#define RB_COPY_ALIAS_CAP 512
+#endif
+typedef struct { uint16_t key, val; } RbCopyAlias;
+static RB_REMOTE RbCopyAlias s_copy_alias[RB_COPY_ALIAS_CAP];
+
+static uint32_t copy_alias_hash(uint32_t copy_id) {
+    return (copy_id * 2654435761u) >> 23;   /* 9 bits for 512 slots */
+}
+static int copy_alias_get(uint32_t copy_id) {
+    uint32_t h = copy_alias_hash(copy_id);
+    for (uint32_t n = 0; n < RB_COPY_ALIAS_CAP; n++) {
+        uint32_t s = (h + n) & (RB_COPY_ALIAS_CAP - 1u);
+        if (s_copy_alias[s].key == 0) return 0;
+        if (s_copy_alias[s].key == copy_id) return s_copy_alias[s].val;
+    }
+    return 0;
+}
+static int copy_alias_set(uint32_t copy_id, uint16_t val) {
+    uint32_t h = copy_alias_hash(copy_id);
+    for (uint32_t n = 0; n < RB_COPY_ALIAS_CAP; n++) {
+        uint32_t s = (h + n) & (RB_COPY_ALIAS_CAP - 1u);
+        if (s_copy_alias[s].key == 0 || s_copy_alias[s].key == copy_id) {
+            s_copy_alias[s].key = (uint16_t)copy_id;
+            s_copy_alias[s].val = val;
+            return 1;
+        }
+    }
+    return 0;
+}
 static uint32_t      g_next_copy_id;
 
 static unsigned char *g_abstr_blob = NULL;    /* abilities_strings.bin */
@@ -189,6 +232,9 @@ const char *rb_get_string(uint32_t idx) {
         if (b <= a) return empty;
         return cdi_cached_string(idx, s_abstr_fd, (long)a, (long)(b - a));
     }
+#elif defined(RB_ROM_STRINGS)
+    if (idx >= RBKA_ROM_ABSTR_STR_COUNT) return empty;
+    return (const char *)(_binary_rom_abstr_strings_bin_start + RBKA_ROM_ABSTR_STR_OFF[idx]);
 #else
     if (g_strings == NULL || idx >= n) return empty;
     return g_strings[idx];
@@ -296,45 +342,20 @@ static int parse_strings(const unsigned char *blob, long len) {
 }
 
 #ifdef RB_ROM_STRINGS
-/* Genesis/ROM build: the card & ability string blobs are embedded in ROM. We
-   build two RAM pointer arrays (g_card_strings_rom, g_strings_rom) that index
-   directly into those blobs — no per-string copy, so the whole game fits in the
-   64 KB work RAM. The engine's parse_cards/parse_strings treat these as the live
-   string tables (see the #ifdef RB_ROM_STRINGS branches above). */
+/* Direct-ROM profile (Genesis): NUL-terminated strings, card records, and u32
+   offset arrays are generated const data in ROM (gen_rom_strings.h + rom_*.bin).
+   rb_get_string / rb_card_string / rb_card_record index straight into ROM with
+   ZERO RAM pointer tables, zero parsing, and zero arena copies. The blob args
+   are kept for API compatibility but ignored. */
 int rb_load_rom(const unsigned char *cards_blob, long cards_len,
                 const unsigned char *abstr_blob, long abstr_len) {
-    /* ── card-name pointer table ── */
-    if (cards_len < 10 || memcmp(cards_blob, "CARD", 4) != 0) return -2;
-    g_num_cards = le16(cards_blob + 4);
-    uint32_t strtab_len = le32(cards_blob + 6);
-    const unsigned char *strtab = cards_blob + 10;
-    const unsigned char *p = strtab;
-    size_t n = 0;
-    while ((long)(p - strtab) < (long)strtab_len) {
-        uint16_t slen = le16(p); p += 2 + slen; n++;
-    }
-    g_card_strings_rom = (char **)malloc((n ? n : 1) * sizeof(char *));
-    if (!g_card_strings_rom) return -7;
-    p = strtab; n = 0;
-    while ((long)(p - strtab) < (long)strtab_len) {
-        uint16_t slen = le16(p); p += 2;
-        g_card_strings_rom[n++] = (char *)p;
-        p += slen;
-    }
-    if (parse_cards(cards_blob, cards_len) != 0) return -2;
-
-    /* ── ability-string pointer table ── */
-    g_abstr_blob = (unsigned char *)abstr_blob;
-    g_abstr_len = abstr_len;
-    uint32_t sn = RBKA_NUM_STRING_OFFSETS ? (RBKA_NUM_STRING_OFFSETS - 1) : 0;
-    g_strings_rom = (char **)malloc((sn ? sn : 1) * sizeof(char *));
-    if (!g_strings_rom) return -8;
-    for (uint32_t i = 0; i < sn; i++)
-        g_strings_rom[i] = (char *)(abstr_blob + g_strings_offsets[i]);
-    if (parse_strings(abstr_blob, abstr_len) != 0) return -3;
-
+    (void)cards_blob; (void)cards_len; (void)abstr_blob; (void)abstr_len;
+    g_num_cards = RBKA_ROM_CARD_REC_COUNT;
+    g_num_card_strings = RBKA_ROM_CARD_STR_COUNT;
+    g_card_data = (unsigned char *)_binary_rom_card_recs_bin_start;
     g_bc = (unsigned char *)RBKA_BYTECODE;   /* ROM-embedded bytecode blob */
     g_bc_len = RBKA_BYTECODE_LEN;
+    rb_card_copy_pool_reset();
     return 0;
 }
 #endif
@@ -617,7 +638,7 @@ void rb_unload(void) {
     g_num_cards = 0;
     g_num_card_strings = 0;
     g_card_data = NULL;
-    memset(g_card_alias_plus_one, 0, sizeof(g_card_alias_plus_one));
+    memset(s_copy_alias, 0, sizeof(s_copy_alias));
     g_next_copy_id = 0;
 }
 
@@ -625,13 +646,12 @@ void rb_unload(void) {
 int rb_register_card_copy(int copy_id, int template_id) {
     if (copy_id <= 0 || copy_id >= RB_MAX_CARD_IDS || template_id < 0 ||
         (uint32_t)template_id >= g_num_cards) return 0;
-    g_card_alias_plus_one[copy_id] = (uint16_t)(template_id + 1);
-    return 1;
+    return copy_alias_set((uint32_t)copy_id, (uint16_t)(template_id + 1));
 }
 
 void rb_card_copy_pool_reset(void)
 {
-    memset(g_card_alias_plus_one, 0, sizeof(g_card_alias_plus_one));
+    memset(s_copy_alias, 0, sizeof(s_copy_alias));
     g_next_copy_id = g_num_cards;
 }
 
@@ -656,8 +676,11 @@ static uint32_t rb_card_template_id(uint32_t i) {
        cannot spin. */
     if (i >= RB_MAX_CARD_IDS) return i;
     int guard = 0;
-    while (i >= g_num_cards && g_card_alias_plus_one[i] && guard++ < 16)
-        i = g_card_alias_plus_one[i] - 1;
+    while (i >= g_num_cards && guard++ < 16) {
+        int v = copy_alias_get(i);
+        if (!v) break;
+        i = (uint32_t)(v - 1);
+    }
     return i;
 }
 uint32_t rb_card_resolve_template_id(uint32_t i) {
@@ -701,6 +724,8 @@ const unsigned char *rb_card_record(uint32_t i) {
     s_rec_tag[slot] = tag;
     s_rec_clk[slot] = ++s_rec_clock;
     return s_rec_cache[slot];
+#elif defined(RB_ROM_STRINGS)
+    return _binary_rom_card_recs_bin_start + RBKA_ROM_CARD_REC_OFF[i];
 #else
     return g_card_data + g_card_off[i];
 #endif
@@ -712,6 +737,8 @@ uint32_t rb_card_record_len(uint32_t i) {
     if (!s_card_rec_tab) return 0;
     return cdi_tab_at(s_card_rec_tab, g_num_cards, i + 1u) -
            cdi_tab_at(s_card_rec_tab, g_num_cards, i);
+#elif defined(RB_ROM_STRINGS)
+    return RBKA_ROM_CARD_REC_OFF[i + 1u] - RBKA_ROM_CARD_REC_OFF[i];
 #else
     return g_card_off[i + 1] - g_card_off[i];
 #endif
@@ -765,6 +792,9 @@ const char *rb_card_string(uint16_t idx) {
         return cdi_cached_string(CDI_CARD_TAG | (uint32_t)idx,
                                  s_cards_fd, (long)(base + 2u), slen);
     }
+#elif defined(RB_ROM_STRINGS)
+    if (idx >= RBKA_ROM_CARD_STR_COUNT) return "";
+    return (const char *)(_binary_rom_card_strings_bin_start + RBKA_ROM_CARD_STR_OFF[idx]);
 #else
     if (g_card_strings && idx < g_num_card_strings) return g_card_strings[idx];
     return "";

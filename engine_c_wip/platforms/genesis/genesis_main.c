@@ -7,11 +7,8 @@
 #include "rabuka.h"
 #include "vdp.h"
 
-/* ROM-embedded data blobs (created by build_genesis.sh via objcopy -b binary). */
-extern const unsigned char _binary_cards_bin_start[];
-extern const unsigned char _binary_cards_bin_end[];
-extern const unsigned char _binary_abilities_strings_bin_start[];
-extern const unsigned char _binary_abilities_strings_bin_end[];
+/* Under RB_ROM_STRINGS, all card/ability/string data is generated const ROM
+   data (gen_rom_strings.h + rom_*.bin) indexed directly — no runtime load. */
 
 /* Decks supplied as card-record indices (same shape as the CD-i smoke test). */
 static const uint32_t deck0[20] = {
@@ -38,11 +35,8 @@ int genesis_main(void) {
     vdp_puts(1, 2, "GENESIS PORT");
     vdp_puts(3, 2, "LOADING DATA");
 
-    long cards_len = (long)(_binary_cards_bin_end - _binary_cards_bin_start);
-    long abstr_len = (long)(_binary_abilities_strings_bin_end - _binary_abilities_strings_bin_start);
-
-    int rc = rb_load_rom(_binary_cards_bin_start, cards_len,
-                         _binary_abilities_strings_bin_start, abstr_len);
+    /* Direct-ROM profile: data tables are compiled into ROM; load is a no-op. */
+    int rc = rb_load_rom(NULL, 0, NULL, 0);
     if (rc != 0) {
         vdp_puts(3, 2, "LOAD FAIL");
         vdp_write_result_word(0, 0xFEEE);
@@ -52,7 +46,7 @@ int genesis_main(void) {
     vdp_puts(3, 2, "DATA OK");
     vdp_puts(4, 2, "RUNNING");
 
-    GameState g;
+    static GameState g;   /* static .bss, not on the 4 KB-reserved stack */
     rb_seed(0x1234);
     rb_game_init(&g, deck0, 20, deck1, 20);
 

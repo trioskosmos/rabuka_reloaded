@@ -49,8 +49,15 @@ extern RbQueueEntry *rb_queue_current_entry_mut(GameState *g);
 #ifndef RB_RULES_PROHIB_WIDTH
 #define RB_RULES_PROHIB_WIDTH 96
 #endif
+#ifdef RB_PROFILE_TIGHT
+/* Single-GameState console profile: a 32-entry wait-immune list and 16 moved
+   cards per snapshot are generous headroom for a 40-card deck. */
+#define RB_RULES_LIST_CAP   16
+#define RB_RULES_MOVED_CAP  12
+#else
 #define RB_RULES_LIST_CAP   32
 #define RB_RULES_MOVED_CAP  16
+#endif
 #define RB_RULES_STR_SZ     64
 
 /* Rust `GameState::wait_immune_members: Vec<(i16, PlayerId)>`. */
@@ -109,7 +116,7 @@ typedef struct {
     int  keep_shuffle_count;
     int  keep_shuffle_selected[RB_RULES_MOVED_CAP];
     int  n_keep_shuffle_selected;
-    int  keep_shuffle_snapshot[2][RB_MAX_ZONE];
+    int  keep_shuffle_snapshot[2][RB_MAX_HAND];
     int  n_keep_shuffle_snapshot[2];
 
     /* selection.rs `self.owner.executing: Option<AbilityEffect>`. */
@@ -1523,9 +1530,9 @@ void rb_rules_execute_both_hand_keep_shuffle_under(GameState *g, int actor,
     if (st->keep_shuffle_phase == 0) {
         st->keep_shuffle_count = count;
         int pl = r_player(actor, "self");
-        st->n_keep_shuffle_snapshot[0] = g->p[pl].hand.n;
+        st->n_keep_shuffle_snapshot[0] = (g->p[pl].hand.n < RB_MAX_HAND) ? g->p[pl].hand.n : RB_MAX_HAND;
         memcpy(st->keep_shuffle_snapshot[0], g->p[pl].hand.cards,
-               sizeof(g->p[pl].hand.cards));
+               (size_t)st->n_keep_shuffle_snapshot[0] * sizeof(g->p[pl].hand.cards[0]));
         st->n_keep_shuffle_selected = 0;
         RbChoice ch;
         r_make_hand_selection_choice(g, actor, "self", count, e, &ch);
@@ -1543,9 +1550,9 @@ void rb_rules_execute_both_hand_keep_shuffle_under(GameState *g, int actor,
                 st->keep_shuffle_snapshot[0], st->n_keep_shuffle_snapshot[0]);
             st->n_keep_shuffle_selected = 0;
             int pl = r_player(actor, "opponent");
-            st->n_keep_shuffle_snapshot[1] = g->p[pl].hand.n;
+            st->n_keep_shuffle_snapshot[1] = (g->p[pl].hand.n < RB_MAX_HAND) ? g->p[pl].hand.n : RB_MAX_HAND;
             memcpy(st->keep_shuffle_snapshot[1], g->p[pl].hand.cards,
-                   sizeof(g->p[pl].hand.cards));
+                   (size_t)st->n_keep_shuffle_snapshot[1] * sizeof(g->p[pl].hand.cards[0]));
             RbChoice ch;
             r_make_hand_selection_choice(g, actor, "opponent", count, e, &ch);
             st->keep_shuffle_phase = 2;

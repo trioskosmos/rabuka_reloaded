@@ -7197,7 +7197,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         rb_drain_ability_queue(g);
         return 1;
     }
-#ifndef CDI_DISC_DATA
+#if !defined(CDI_DISC_DATA) && !defined(RB_ROM_STRINGS)
     if (mode == 99) {
         extern int rb_flat_isa_resume_select(struct GameState *g, int entry_actor,
                                              int host_cid, const int *phys_indices,

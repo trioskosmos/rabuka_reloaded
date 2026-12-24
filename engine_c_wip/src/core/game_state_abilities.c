@@ -3018,7 +3018,7 @@ static int rb_effect_fires_on_opponent_effects(const AbilityEffect *e, int card_
 #if defined(RB_PROFILE_TIGHT)
 /* Single-GameState console profile: stale-turn entries are reclaimed on full
    before any current-turn FIFO drop (see rb_opp_cause_fired_add). */
-#define RB_OPP_CAUSE_FIRED_CAP 128
+#define RB_OPP_CAUSE_FIRED_CAP 64
 #else
 #define RB_OPP_CAUSE_FIRED_CAP 512
 #endif
@@ -4126,7 +4126,7 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
            the printed ROM and fall straight through to the AST path. Gates,
            cost and use-limits above stay on the host (FLAT_VM_ISA.md §6). */
         uint32_t flat_aidx = 0;
-#ifdef CDI_DISC_DATA
+#if defined(CDI_DISC_DATA) || defined(RB_ROM_STRINGS)
         /* Console ROM/disc builds run the single native AST engine only (no
            flat_isa interpreter linked), matching the GBA-model anti-dup plan. */
         if (0) {
