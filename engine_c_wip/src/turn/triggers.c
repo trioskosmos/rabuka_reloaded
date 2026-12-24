@@ -432,11 +432,12 @@ int rb_trigger_live_start(GameState *g, int pl) {
        (test_game.h:169 names the mapping). `g->first_attacker` is the seat
        index of the first attacker (web_server.c:106 reads it for the same
        purpose), so `pl != g->first_attacker` is `!player.is_first_attacker`.
-       Note the call site src/turn/phase.c:174-175 still holds
-       RB_PHASE_LIVE_SET_SECOND at this point (phase.c:186 sets PERFORMANCE
-       afterwards), so from the engine path this guard cannot fire; it is
-       observable on the direct calls the suites make, which is where Rust's
-       phase value is modelled.
+       The call site src/turn/phase.c now stamps RB_PHASE_PERFORMANCE BEFORE
+       rb_trigger_live_start(g,0/1), matching Rust phases.rs:621 (which sets
+       FirstAttackerPerformance at the top of the LiveCardSetSecondAttacker arm,
+       before the eviction and the live-start scans at 690-691). So this guard
+       IS observable from the engine path after Q213 eviction empties the second
+       attacker's live zone.
 
        Rule 11.6.2.1: when the face-up live-card zone held no live card, the
        live-start event does not occur in that live (8.3.6); this guard is the
@@ -2242,6 +2243,7 @@ void rb_recalc_constants(GameState *g) {
             g->activating_card = cid;
             int n = rb_card_num_abilities((uint32_t)cid);
             for (int ai = 0; ai < n; ai++) {
+                if (!(rb_card_ability_flags((uint32_t)cid, ai) & RB_ABFLAG_CONSTANT)) continue;
                 Ability ab;
                 if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
                 if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
@@ -2336,6 +2338,7 @@ void rb_recalc_constants(GameState *g) {
                 if (under_cid < 0) continue;
                 int nab = rb_card_num_abilities((uint32_t)under_cid);
                 for (int a = 0; a < nab; a++) {
+                    if (!(rb_card_ability_flags((uint32_t)under_cid, a) & RB_ABFLAG_CONSTANT)) continue;
                     Ability ab;
                     if (!rb_decode_card_ability((uint32_t)under_cid, a, &ab)) continue;
                     const AbilityEffect *e = ab.effect;

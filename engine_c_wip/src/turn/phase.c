@@ -489,6 +489,20 @@ if (g->phase == RB_PHASE_LIVE_SET) {
         /* Q104: discarding N from the top with fewer than N left refreshes in
            between (rb_draw / the peek helpers do this automatically). */
 g->active = g->first_attacker;
+        /* phases.rs:621 — Rust sets current_phase = FirstAttackerPerformance
+           BEFORE the LiveCardSetSecondAttacker eviction (670-680), the two
+           trigger_live_start_abilities calls (690-691), and
+           process_pending_auto_abilities (692-706). Moving the phase stamp here
+           from after the trigger scan is what makes trigger_scan.rs:298-303's
+           guard observable from the engine path: a non-first-attacker whose live
+           card zone is empty (after Q213 eviction) does NOT scan its
+           ライブ開始時 abilities. Previously C stamped PERFORMANCE only after
+           rb_trigger_live_start(g,0/1), so rb_trigger_live_start's Q72 guard
+           (triggers.c:444) was dead on the engine path and a second attacker
+           with an empty live zone still fired all its live-start autos
+           (choice_player_id_routing_test::
+           both_seats_live_start_abilities_get_distinctly_stamped_prompts). */
+        g->phase=RB_PHASE_PERFORMANCE;
         /* DEFECT FIX - phases.rs:232-233, the FIRST two statements of the
            LiveCardSetSecondAttacker arm, before its check_timing at :240:
              game_state.player1.live_card_set_limit_reduction = 0;
@@ -533,7 +547,6 @@ g->active = g->first_attacker;
            executes within trigger_auto_abilities_for_player). Drain so any pending
            choice surfaces before the test/host resolves it. */
         rb_drain_ability_queue(g);
-        g->phase=RB_PHASE_PERFORMANCE;
         return;
     }
     if(g->phase==RB_PHASE_PERFORMANCE || g->phase==RB_PHASE_PERFORMANCE_SECOND){
