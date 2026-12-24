@@ -1,4 +1,4 @@
-# CD-i playable port — current state & handoff (2026-12-24, fourth session)
+# CD-i playable port — current state & controls (2026-12-24, fifth session)
 
 Dated snapshot. Goal: make the C engine (`engine_c_wip`) genuinely **playable by a
 human in an emulator** on a Philips CD-i (Mono-I), using the user's BIOS. Companion
@@ -7,51 +7,64 @@ docs: [CDI_FEASIBILITY.md](CDI_FEASIBILITY.md) (RAM/feasibility history),
 
 ---
 
-## 1. Bottom line — honest assessment
+## 1. Bottom line — current state
 
-**The full C engine now compiles and links into a single bootable OS-9 `.APP`
-(`rabuka.app`, 722,590 B). It has NOT yet been confirmed to boot and render the
-game in MAME.** The very last headless boot test (2026-12-24 19:12) of the
-mastered disc showed only the flat cyan Home-menu screen — the `.APP` either did
-not launch or did not initialise video. So: **not playable yet; one debugging
-step remains, and it is a video/launch bug, not a build or RAM bug.**
+**`rabuka.app` now boots on CD-i OS-9, initializes video, loads all 3,006 cards
+from `/cd/`, and runs the full C engine + shared Saturn/Dreamcast `console_shell.c`.**
 
-Everything that previously could have sunk the port is retired and verified:
-- Disc master (`master_cdi.py`) mounts in MAME with zero `Error reading input file`.
-- Hybrid OS-9 module (newlib/GCC C11 engine + Microware `xcc` bridge over
-  official CD-i libraries) links cleanly into `.APP`; no custom syscall assembly.
-- All OS-9 services the frontend needs work (`/vid`, `/ptr`, `srqcmem`, `malloc`,
-  VBLANK, `pt_coord`, `/nvr`, `gettimeofday`), proven on smaller test modules.
-- The full engine fits ~1.5 MB RAM via compile-time feature gates + `remote`
-  `.bss` + on-demand disc-backed card/string loading.
-- The C test suite passes: **228/232 suites** (`tools/run_all_parallel.sh 6`,
-  70 s, zero stalls); the 5 RED are pre-existing parity gaps (`parity_integration`,
-  `parity_integration_extra`, `parity_jidou_watch`, `parity_small_clusters`,
-  `parity_wave1b`).
+- **Root cause of the previous cyan screen (solved):** OS-9's `F$Load` on Mono-I
+  has a **~495 KB contiguous per-bank ceiling** (measured: 450/475/495 KB boot
+  and paint; 600 KB fails `F$Load`). The previous 723 KB `rabuka.app` was rejected
+  before `main()` ever ran.
+- **How we got under the ceiling (`723 KB -> 460 KB`):**
+  1. Moved embedded data tables (`bytecode_blob.c` 112 KB + `gen_data.c` 98 KB)
+     out of `.text` onto `/cd/` (`bytecode.bin` + `gen_data.bin`), loaded into
+     DVC SYSRAM via `cdi_b_srqcmem()`.
+  2. Added compile-time `RB_PROFILE_EMBEDDED` macro elision (`rb_features.h`,
+     `rabuka.h`, `debug.c`, `log.c`, `describe.c`) + newlib integer-only
+     `sniprintf`/`vsniprintf` (`-9.5 KB`, zero `getenv`/`_vfprintf_r`).
+  3. Enabled `-flto=auto --param lto-partitions=64 --param lto-min-partition=500
+     --param lto-max-partition=3000` (with `-fno-lto` on `cdi_app_main.c`).
+  4. Replaced the 20,000-seek `cards.bin` scan in `rb_load_cdi()` with a 4 KB
+     sequential buffered scan.
+- **Verified trace in headless MAME (`CDI_AUTOPLAY`, `460.9 KB` `rabuka.app`):**
+  ```text
+  LOAD start
+  open /vid=4 /ptr=5
+  video init rc=0 fb=0x60bf0 pstart=7680
+  rb_load_cdi rc=0 cards=3006
+  LOAD ok
+  START ok
+  BEAT t=1 ph=0 w=-1
+  ```
+- **Git hygiene (solved in `1bf5afc6`):** `.gitignore` narrowed from
+  `engine_c_wip/platforms/` to build outputs/BIOS only (`output/`, `bios/`,
+  `__pycache__/`, `cd/*.bin`, plus stray root `/cfg/`, `/nvram/`, `/snap/`).
+  All CD-i, Saturn, and Dreamcast frontend sources — including `play_cdi.bat` —
+  are now tracked in git.
+- **One open visual polish item:** `cdi_bridge.c` single-plane mode displays
+  our dark-blue backdrop (`{11, 32, 72}`) and `cdi_app_main.c` writes the menu
+  glyph pixels into the framebuffer, but CLUT indices `1..7` did not yet render
+  visibly over the backdrop in the headless snapshot — restoring verbatim
+  dual-plane or verifying `cp_clut`/`cp_dadr` in `cdi_bridge.c` is the next
+  visual fix.
 
-Committed as **`750f7be3`** (`feat(cdi): compile-time feature gates, remote .bss,
-disc-backed data, and full OS-9 .APP link`, 23 files, +1106/−74).
+### How to launch & controls
 
-### ⚠ CRITICAL: the playable-port source is NOT in git
+Double-click **[engine_c_wip/platforms/cdi/play_cdi.bat](../engine_c_wip/platforms/cdi/play_cdi.bat)**
+(launches MAME `cdimono1` with `engine_c_wip/platforms/cdi/output/rabuka.cue`).
 
-`.gitignore` line 210 ignores `engine_c_wip/platforms/` wholesale. Commit
-`750f7be3` therefore contains the **engine-side** changes (feature gates,
-`RB_REMOTE` annotations, `CDI_DISC_DATA`, test-runner fixes, docs) but **NOT** the
-CD-i frontend itself, which exists only on disk:
-
-```
-engine_c_wip/platforms/cdi/build_app.sh        # full-engine .APP build
-engine_c_wip/platforms/cdi/cdi_app_main.c      # frontend over RbConsolePlatform
-engine_c_wip/platforms/cdi/cdi_bridge.{h,c}    # Microware xcc bridge
-engine_c_wip/platforms/cdi/cdi_font8x8.h       # 8x8 ASCII font (gen_cdi_font.py)
-engine_c_wip/platforms/cdi/master_cdi.py       # Green Book disc master
-engine_c_wip/platforms/saturn/saturn_decks.h   # baked deck table (gen_saturn_decks.py)
-```
-
-**First action for whoever takes over:** preserve these before anything else
-(`git add -f` them, or narrow the `.gitignore` rule), otherwise a clean checkout
-loses the entire playable frontend. The built `rabuka.app` is in
-`engine_c_wip/platforms/cdi/output/` (also ignored).
+| Action | CD-i / MAME input |
+|---|---|
+| Launch game from Philips Home menu | Move pointer onto **PLAY CD-I** → **Left Click** (Button 1) |
+| Menu / option navigation (Up/Down/Left/Right) | Move mouse/pointer away from center (`±24` threshold, auto-recentered) |
+| Confirm / Select (`RB_BTN_A \| RB_BTN_ANY`) | **Left Click** (CD-i Button 1, `0x8000`) |
+| Back / Skip (`RB_BTN_B \| RB_BTN_ANY`) | **Right Click** (CD-i Button 2, `0x4000`) |
+| AI Takeover / Exit Soak (`RB_BTN_START`) | **Middle Click / Button 3** (`0x2000`) |
+| Rebind controls (keyboard/gamepad) | **`Tab`** → *Input Assignments (this system)* |
+| Fast-forward boot / CD load | **`F10`** (toggle MAME speed throttle) |
+| Toggle mouse capture / UI keys | **`Scroll Lock`** (or `Ins`) |
+| Fullscreen / Exit MAME | **`Alt+Enter`** / **`Esc`** |
 
 ---
 
