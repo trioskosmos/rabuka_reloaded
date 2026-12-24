@@ -9,6 +9,7 @@
    finalize_formation_change, position_change_with_destination. */
 
 #include "rabuka.h"
+#include "rb_flat_isa.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -51,6 +52,7 @@ void rb_queue_set_choice_route_raw(GameState *g, const char *raw);
 /* ── shared helpers (private fns of misc.rs) ── */
 
 static const char *eff_extra(const AbilityEffect *e, const char *k){
+    if(!e) return NULL;  /* Flat ISA native primitives pass NULL (no AST). */
     for(int i=0;i<e->n_extra;i++)
         if(e->extra_k[i] && !strcmp(e->extra_k[i],k)) return e->extra_v[i];
     return NULL;
@@ -122,7 +124,7 @@ static int s_activating_card = -1;
    Rule 3.1.2.4.1: an effect that names no player is executed by its master --
    the `actor` default below; "opponent" is the only explicit alternative. */
 static int misc_target_player(int actor, const AbilityEffect *e){
-    if(e->target && !strcmp(e->target,"opponent")) return actor ^ 1;
+    if(e && e->target && !strcmp(e->target,"opponent")) return actor ^ 1;
     return actor;
 }
 
@@ -823,7 +825,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
        spread the blades over bystanders too (PL!-PR-025-PR: +2 on a
        bystander). Blade only: the heart color resolution below must still
        run for a heart grant. */
-    if (kind == RB_RES_BLADE && e->condition) {
+    if (kind == RB_RES_BLADE && e && e->condition) {
         const char *mv = rb_cond_get_str(e->condition, "movement");
         if (mv && !strcmp(mv, "baton_touch")) {
             int only[RB_MISC_MAX_TARGETS]; int n_only = 0;
@@ -852,7 +854,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         fprintf(stderr, "[GAIN_TGT] kind=%d final=%d per_unit=%d same_name=%d\n", kind, out->final_count, per_unit, extra_true(e,"same_name"));
 
     int tc       = extra_int(e,"target_count",-1);
-    int distinct = e->distinct_flag || extra_true(e,"distinct");
+    int distinct = (e && e->distinct_flag) || extra_true(e,"distinct");
     int has_sel  = (tc>=0) || distinct;
     int from_sel = extra_true(e,"target_from_selection");
     int multi    = extra_true(e,"multiple_targets");
@@ -890,7 +892,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
        carries a blade filter (card_type / group / characters) or is_all;
        otherwise it is EMPTY (Rust's `else { SmallVec::new() }`), which is what
        lets the SELF fallback below be reachable at all. */
-    const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
+    const char *ctype = (e && e->card_type_field[0]) ? e->card_type_field : NULL;
     const char *group = eff_extra(e,"group_names");
     const char *chars = eff_extra(e,"characters");
     int has_blade_filter = (ctype && *ctype) || (group && *group) || (chars && *chars) ||
@@ -1194,9 +1196,10 @@ static int try_create_target_selection_choice(GameState *g, int actor,
 /* Apply blade modifiers to resolved targets; register revert data if temporary. */
 static void apply_blade_resource(GameState *g, const AbilityEffect *e, int kind,
         int who, const int *targets, int n_targets,
-        int activating, int is_all, int dur, int final_count, int blades_to_add){
+        int activating, int is_all, int dur, int final_count, int blades_to_add,
+        const char *ability_text){
     if(kind != RB_RES_BLADE) return;
-    const char *ctype  = e->card_type_field[0] ? e->card_type_field : NULL;
+    const char *ctype  = (e && e->card_type_field[0]) ? e->card_type_field : NULL;
     const char *group  = eff_extra(e,"group_names");
     const char *chars  = eff_extra(e,"characters");
     const char *pos    = eff_extra(e,"position");
@@ -1207,18 +1210,18 @@ static void apply_blade_resource(GameState *g, const AbilityEffect *e, int kind,
             for(int q=0;q<RB_STAGE_SIZE;q++){
                 int cid=P->stage[q];
                 if(cid==RB_EMPTY_SLOT) continue;
-                grant_blade(g,cid,blades_to_add,e->text);
+                grant_blade(g,cid,blades_to_add,ability_text);
                 push_temporary_effect(g,cid,dur,blades_to_add,NULL);
             }
         } else if(pos){
             int idx=rb_stage_position_index(pos);
             int cid=(idx>=0)?g->p[who].stage[idx]:RB_EMPTY_SLOT;
             if(cid!=RB_EMPTY_SLOT){
-                grant_blade(g,cid,blades_to_add,e->text);
+                grant_blade(g,cid,blades_to_add,ability_text);
                 push_temporary_effect(g,cid,dur,blades_to_add,NULL);
             }
         } else if(extra_int(e,"target_count",-1)<0 && !extra_true(e,"exclude_self")){
-            grant_blade(g,activating,blades_to_add,e->text);
+            grant_blade(g,activating,blades_to_add,ability_text);
             push_temporary_effect(g,activating,dur,blades_to_add,NULL);
         }
         return;
@@ -1230,7 +1233,7 @@ static void apply_blade_resource(GameState *g, const AbilityEffect *e, int kind,
             activating, n_targets, final_count, lim,
             n_targets>0?targets[0]:-1, n_targets>1?targets[1]:-1, is_all);
     for(int i=0;i<lim;i++){
-        grant_blade(g,targets[i],blades_to_add,e->text);
+        grant_blade(g,targets[i],blades_to_add,ability_text);
         push_temporary_effect(g,targets[i],dur,blades_to_add,NULL);
     }
 }
@@ -1615,7 +1618,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
                 t.n_heart, t.n_heart > 0 ? t.heart[0] : -1,
                 g->n_selected_cards > 0 ? g->selected_cards[0] : -1, g->n_selected_cards);
     apply_blade_resource(g,e,kind,who,t.blade,t.n_blade,activating,is_all,dur,
-                          final_count,blades_to_add);
+                          final_count,blades_to_add,e->text);
 
     apply_heart_resource(g,e,kind,who,t.heart,t.n_heart,activating,is_self_target,
                          is_all,dur,is_negative,colors,counts,n_dist,final_count);
@@ -3737,6 +3740,34 @@ int rb_execute_misc_effect_ex(GameState *g, int actor, const RbPlayer *self,
     int r = rb_execute_misc_effect(g, actor, self, e, resolved);
     s_activating_card = -1;
     return r;
+}
+
+/* Flat ISA native primitive: restricted gain_resource(blade) slice — fixed
+ * count 1..127, duration permanent/live_end, no card_type/group/position/
+ * selection/sign/exclude_self modifiers (the compiler enforces this whitelist
+ * on every lowered ability). Calls the SAME numeric core
+ * (resolve_gain_resource_targets + apply_blade_resource) as h_gain_resource
+ * with a NULL AbilityEffect, so there is ONE game-rule implementation and no
+ * divergence. The flat ISA ROM carries no display text; ability_text is
+ * display-only in C (never on the control path), so "" feeds the trace ring. */
+int rb_flat_native_blade(GameState *g, int actor, int host_cid,
+                         int amount, int dur) {
+    if (!g || amount < 1 || amount > 127) return 0;
+    s_activating_card = host_cid;
+    int who = misc_target_player(actor, NULL);
+    int temp_dur = dur == RB_ISA_D_LIVE_END ? RB_TEMP_LIVE_END : RB_TEMP_PERM;
+    GainTargets t;
+    resolve_gain_resource_targets(g, who, NULL, RB_RES_BLADE, amount,
+                                  0, NULL, 0, 0, -1, host_cid, &t);
+    apply_blade_resource(g, NULL, RB_RES_BLADE, who, t.blade, t.n_blade,
+                         host_cid, 0, temp_dur, t.final_count, t.final_count,
+                         "");
+    g->queue.selected_heart_color = -1;
+    rb_rules_set_conditional_choice(g, NULL);
+    if (temp_dur == RB_TEMP_PERM) rb_recalc_constants(g);
+    rule_log_activated(g, host_cid, "[[log_gain_resource]]");
+    s_activating_card = -1;
+    return 1;
 }
 
 /* ─────────────────────── rb_effect_place_energy_under_member_non_optional ──────

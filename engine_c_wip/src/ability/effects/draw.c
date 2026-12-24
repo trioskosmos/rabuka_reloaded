@@ -727,6 +727,19 @@ int rb_execute_draw_wrapper(GameState *g, int actor, AbilityEffect *e, int host_
     return rb_effect_draw_card(g, actor, e, host_cid);
 }
 
+/* Flat ISA native primitive: restricted draw_card slice (deck -> hand, self,
+ * fixed count 1..20, no card_type/group/dynamic/per_unit/optional). Calls the
+ * exact same native core rb_effect_draw_card reaches at draw.c:718-721. */
+int rb_flat_native_draw(GameState *g, int actor, int count) {
+    if (!g || count < 1 || count > 20) return 0;
+    if (draw_blocked_by_incomplete_placement(g)) return 0;
+    int n = rb_draw_cards_for_player(&g->p[actor], (uint8_t)count, "deck", "hand",
+                                     NULL, 0, NULL, NULL, -1);
+    g->last_draw_count = count;
+    draw_push_rule_log(g, "deck", "hand", count);
+    return n;
+}
+
 /* ── execute_select_effect ────────────────────────────────────────────────── */
 
 /* ability_queue.c:619 -- mints a current entry only when `cur` is out of range. */
