@@ -2190,7 +2190,7 @@ static int cost_is_constant_host(const GameState *g, int cid) {
    outer one. */
 static void cost_apply_leaf(GameState *g, int pl, int cid,
                             const AbilityEffect *e, const AbilityEffect *wrapper,
-                            int16_t *expected_add, int16_t *expected_set)
+                            RbSparseI16 *expected_add, RbSparseI16 *expected_set)
 {
     if (!e || !e->action || strcmp(e->action, "modify_cost")) return;
     if (cost_is_ll_bp7_play_cost(e)) return;
@@ -2252,11 +2252,13 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
     const char *op = cost_extra(e, "operation");
     if (!op || !*op) op = "add";
     if (!strcmp(op, "add")) {
-        expected_add[cid] = saturate_modifier((int64_t)expected_add[cid] + value);
+        int16_t cur = rb_si16_get(expected_add, cid, 0);
+        rb_si16_set(expected_add, cid, saturate_modifier((int64_t)cur + value), 0);
     } else if (!strcmp(op, "subtract")) {
-        expected_add[cid] = saturate_modifier((int64_t)expected_add[cid] - value);
+        int16_t cur = rb_si16_get(expected_add, cid, 0);
+        rb_si16_set(expected_add, cid, saturate_modifier((int64_t)cur - value), 0);
     } else if (!strcmp(op, "set")) {
-        expected_set[cid] = saturate_modifier(value);
+        rb_si16_set(expected_set, cid, saturate_modifier(value), 0);
     }
 }
 
@@ -2265,7 +2267,7 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
    nearest Sequential wrapper for each leaf; this carries the same wrapper down. */
 static void cost_scan_effect(GameState *g, int pl, int cid,
                              const AbilityEffect *e, const AbilityEffect *wrapper,
-                             int16_t *expected_add, int16_t *expected_set)
+                             RbSparseI16 *expected_add, RbSparseI16 *expected_set)
 {
     if (!e || !e->action) return;
     if (!strcmp(e->action, "modify_cost")) {
@@ -2310,20 +2312,11 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
     if (!has_any_host && g->mods.constant_cost.n == 0 && g->mods.cost.n == 0)
         return;
 
-    /* 2 x RB_MAX_CARD_IDS x i16 = 16 KB: fine on a host, most of the stack of a
-       32-bit console (the Saturn port reserves 36 KB in total). Console
-       profiles build with RB_SMALL_STACK and keep them static -- the engine is
-       single-threaded there, while the host/web build may run games in
-       parallel and must keep them per-call. */
-#ifdef RB_SMALL_STACK
-    static RB_REMOTE int16_t expected_add[RB_MAX_CARD_IDS];
-    static RB_REMOTE int16_t expected_set[RB_MAX_CARD_IDS];
-#else
-    int16_t expected_add[RB_MAX_CARD_IDS];
-    int16_t expected_set[RB_MAX_CARD_IDS];
-#endif
-    memset(expected_add, 0, sizeof(expected_add));
-    memset(expected_set, 0, sizeof(expected_set));
+    /* Sparse maps (2 x 132 B = 264 B on stack, 0 B .bss; replaced two 8 KB
+       [RB_MAX_CARD_IDS] arrays and two 4,096-entry scans). */
+    RbSparseI16 expected_add, expected_set;
+    rb_si16_clear(&expected_add);
+    rb_si16_clear(&expected_set);
 
     if (has_any_host) {
         for (int pl = 0; pl < 2; pl++) {
@@ -2346,55 +2339,31 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
                     if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
                     if (rb_ability_matches_trigger(&ab, "常時"))
                         cost_scan_effect(g, pl, cid, ab.effect, NULL,
-                                         expected_add, expected_set);
+                                         &expected_add, &expected_set);
                     rb_free_ability(&ab);
                 }
             }
         }
     }
 
-    /* Additive pass — the exact diff-and-commit of Rust modifiers.rs:1633-1642:
-
-           let old_bonuses = core::mem::take(&mut self.mods.constant_cost_bonuses);
-           if old_bonuses != expected {
-               for (cid, old) in &old_bonuses { self.mods.remove_cost_modifier(*cid, *old); }
-               for (&cid, &new_val) in &expected { self.mods.add_cost_modifier(cid, new_val); }
-           }
-           self.mods.constant_cost_bonuses = expected;
-
-       g->mods.constant_cost[cid] is this file's role for
-       `constant_cost_bonuses` (game_modifiers.rs:187, HashMap<i16,i16>) — a
-       per-card ledger of the last committed additive total, NOT the modifier
-       itself. Two things depend on keeping the two apart:
-         · the ADDITIVE withdrawal must be sized by what THIS pass wrote last
-           time, not by mods.cost[cid].add as a whole (other writers share
-           that accumulator);
-         · rb_recalc_constants' own prologue (triggers.c:1338-1346) zeroes
-           this ledger and undoes its deltas before it gets here, because
-           Rust's main constant scan never touches cost at all. So on that
-           path old_add is already 0 and the withdrawal below is a no-op; the
-           net total is identical either way. Do not "simplify" this into a
-           blind re-apply — that is what the previous body did, and it is why
-           stale costs accumulated forever.
-       NOTE for the triggers.c owner (not this file): that prologue withdraws
-       with rb_mods_add_cost(-old), a saturating ADD, where Rust's
-       remove_cost_modifier (game_modifiers.rs:535-542) is a saturating
-       SUBTRACT clamped at 0. Identical whenever the ledger and the
-       accumulator agree; they can diverge by a non-constant writer that
-       added a negative delta (triggers.c:1303), and then Rust floors at 0
-       while the C can go negative. */
-    /* Fast exit when no card on stage or in hand wrote a cost modifier and the
-       previous ledger is already empty (avoids 4,096 hash probes per pass). */
-    int any_add = 0, any_set = 0;
-    for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
-        if (expected_add[cid]) any_add = 1;
-        if (expected_set[cid]) any_set = 1;
-        if (any_add && any_set) break;
-    }
-    if (any_add || g->mods.constant_cost.n) {
-        for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
+    if (expected_add.n || g->mods.constant_cost.n) {
+        int16_t cids[RB_SI16_CAP * 2];
+        int nc = 0;
+        for (unsigned i = 0; i < RB_SI16_CAP; i++) {
+            if (g->mods.constant_cost.s[i].k1)
+                cids[nc++] = (int16_t)(g->mods.constant_cost.s[i].k1 - 1);
+        }
+        for (unsigned i = 0; i < RB_SI16_CAP; i++) {
+            if (!expected_add.s[i].k1) continue;
+            int16_t cid = (int16_t)(expected_add.s[i].k1 - 1);
+            int dup = 0;
+            for (int k = 0; k < nc; k++) if (cids[k] == cid) { dup = 1; break; }
+            if (!dup) cids[nc++] = cid;
+        }
+        for (int k = 0; k < nc; k++) {
+            int cid = cids[k];
             int old_add = rb_si16_get(&g->mods.constant_cost, cid, 0);
-            int new_add = expected_add[cid];
+            int new_add = rb_si16_get(&expected_add, cid, 0);
             if (old_add == new_add) continue;
             if (old_add) rb_mods_remove_cost(&g->mods, cid, old_add);
             if (new_add) rb_mods_add_cost(&g->mods, cid, new_add);
@@ -2402,59 +2371,25 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
         }
     }
 
-    /* Absolute pass. Rust modifiers.rs:1634 + :1643-1650:
-
-           let old_sets = core::mem::take(&mut self.mods.constant_cost_set_bonuses);
-           if old_sets != expected_set {
-               for cid in old_sets.keys() { self.mods.remove_cost_modifier_set(*cid); }
-               for (&cid, &new_val) in &expected_set { self.mods.set_cost_modifier(cid, new_val); }
-           }
-           self.mods.constant_cost_set_bonuses = expected_set;
-
-       The withdrawal arm iterates `old_sets` — the cards a CONSTANT set
-       bonus was last written for — and nothing else, so it is safe to clear
-       exactly those without ever touching a set written by a non-constant
-       path (execute_set_cost / effects/cost.rs). That is the whole reason
-       Rust keeps a SECOND ledger here and RbMods keeps only one.
-
-       KNOWN RESIDUAL, and the field that closes it. RbMods has no
-       constant_cost_set_bonuses (Rust: game_modifiers.rs:188-189,
-       `pub constant_cost_set_bonuses: HashMap<i16, i16>` — separate from
-       constant_cost_bonuses at :187), so there is no record of WHICH cards
-       this pass set, and a stale absolute cost can only be dropped by the
-       host-membership proxy below. Concretely: a 「手札にあるこのメンバーカードの
-       コストはNになる」 whose condition stops passing keeps overriding the
-       card's cost to N for as long as the card is in a hand / stage / energy
-       zone, because cost_is_constant_host is still true. Rust drops it on the
-       very next pass.
-
-       Field shape requested (add beside RbMods::constant_cost, rabuka.h:~250,
-       and next to constant_score/constant_heart):
-           int16_t constant_cost_set[RB_MAX_CARD_IDS];
-       i16 per card id, exactly mirroring the additive ledger above and the
-       Rust HashMap's i16 value; 0 means "this pass set nothing for that card",
-       which is why the additive loop needs no separate presence flag either.
-       Then the loop collapses onto Rust's shape:
-           for cid: old = mods.constant_cost_set[cid];
-                     new = expected_set[cid];
-                     if (old == new) continue;
-                     if (old) rb_mods_clear_cost_set(&mods, cid);
-                     if (new) rb_mods_set_cost(&mods, cid, new);
-                     mods.constant_cost_set[cid] = new;
-       DO NOT clear the new field in rb_mods_clear_card: Rust's
-       clear_all_for_card (game_modifiers.rs:611-628) removes
-       constant_blade/cost/score/heart_bonuses but NOT
-       constant_cost_set_bonuses, so the ledger entry outliving a zone exit is
-       Rust's behaviour, not an omission — and it self-heals on the next
-       recalculate_constants, which rewrites the whole map.
-
-       Until that field exists, the proxy below is the honest stand-in: it
-       never clobbers a non-constant set, and it does drop the set once the
-       card stops being a constant-cost host at all. */
-    if (any_set || g->mods.cost.n) {
-        for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
-            if (expected_set[cid]) {
-                rb_mods_set_cost(&g->mods, cid, expected_set[cid]);
+    if (expected_set.n || g->mods.cost.n) {
+        int16_t cids[RB_SI16_CAP + RB_MODMAP_CAP];
+        int nc = 0;
+        for (unsigned i = 0; i < RB_SI16_CAP; i++) {
+            if (expected_set.s[i].k1)
+                cids[nc++] = (int16_t)(expected_set.s[i].k1 - 1);
+        }
+        for (unsigned i = 0; i < RB_MODMAP_CAP; i++) {
+            if (!g->mods.cost.s[i].k1) continue;
+            int16_t cid = (int16_t)(g->mods.cost.s[i].k1 - 1);
+            int dup = 0;
+            for (int k = 0; k < nc; k++) if (cids[k] == cid) { dup = 1; break; }
+            if (!dup) cids[nc++] = cid;
+        }
+        for (int k = 0; k < nc; k++) {
+            int cid = cids[k];
+            int16_t sv = rb_si16_get(&expected_set, cid, 0);
+            if (sv) {
+                rb_mods_set_cost(&g->mods, cid, sv);
             } else if (rb_mods_get_cost_set(&g->mods, cid) != 0 && !cost_is_constant_host(g, cid)) {
                 rb_mods_clear_cost_set(&g->mods, cid);
             }

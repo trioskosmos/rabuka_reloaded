@@ -153,9 +153,9 @@ static void walk_cond(const Condition *c, const char *shape,
         const CondValue *v = &f->v;
         if (v->tag == RB_TAG_STR)
             check_str(f->key, v->s, "cond-value", cid, ab, &g_bad_values, 1);
-        else if (v->cond)
+        else if ((v->tag == RB_TAG_OBJVAR || v->tag == RB_TAG_OBJECT) && v->cond)
             walk_cond(v->cond, shape, cid, ab, depth + 1);
-        else if (v->arr) {
+        else if (v->tag == RB_TAG_ARRAY && v->arr) {
             for (uint32_t j = 0; j < v->arr_n; j++)
                 if (v->arr[j].tag == RB_TAG_STR)
                     check_str(f->key, v->arr[j].s, "cond-array", cid, ab, &g_bad_values, 1);

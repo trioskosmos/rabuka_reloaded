@@ -119,13 +119,16 @@ static Condition *match_cond(const Condition *c, int variant, const char *key) {
      * PL!N-pb7-022-N's group-filtered state change and PL!N-pb1-004-P+'s
      * `not_moved` entirely, which reads as "the card has no such condition". */
     for (uint32_t i = 0; i < c->n_fields; i++) {
-        Condition *r = match_cond(c->fields[i].v.cond, variant, key);
-        if (r) return r;
-        for (uint32_t j = 0; j < c->fields[i].v.arr_n; j++)
-            if (c->fields[i].v.tag == RB_TAG_ARRAY) {
-                Condition *r2 = match_cond(c->fields[i].v.arr[j].cond, variant, key);
-                if (r2) return r2;
-            }
+        if (c->fields[i].v.tag == RB_TAG_OBJVAR || c->fields[i].v.tag == RB_TAG_OBJECT) {
+            Condition *r = match_cond(c->fields[i].v.cond, variant, key);
+            if (r) return r;
+        } else if (c->fields[i].v.tag == RB_TAG_ARRAY) {
+            for (uint32_t j = 0; j < c->fields[i].v.arr_n; j++)
+                if (c->fields[i].v.arr[j].tag == RB_TAG_OBJVAR || c->fields[i].v.arr[j].tag == RB_TAG_OBJECT) {
+                    Condition *r2 = match_cond(c->fields[i].v.arr[j].cond, variant, key);
+                    if (r2) return r2;
+                }
+        }
     }
     return NULL;
 }
@@ -184,10 +187,12 @@ static void dump_cond(const Condition *c, int depth) {
                 (int)c->fields[i].v.tag);
     fprintf(stderr, "\n");
     for (uint32_t i = 0; i < c->n_fields; i++) {
-        if (c->fields[i].v.cond) dump_cond(c->fields[i].v.cond, depth + 1);
+        if ((c->fields[i].v.tag == RB_TAG_OBJVAR || c->fields[i].v.tag == RB_TAG_OBJECT) && c->fields[i].v.cond)
+            dump_cond(c->fields[i].v.cond, depth + 1);
         if (c->fields[i].v.tag == RB_TAG_ARRAY)
             for (uint32_t j = 0; j < c->fields[i].v.arr_n; j++)
-                if (c->fields[i].v.arr[j].cond) dump_cond(c->fields[i].v.arr[j].cond, depth + 1);
+                if ((c->fields[i].v.arr[j].tag == RB_TAG_OBJVAR || c->fields[i].v.arr[j].tag == RB_TAG_OBJECT) && c->fields[i].v.arr[j].cond)
+                    dump_cond(c->fields[i].v.arr[j].cond, depth + 1);
     }
 }
 

@@ -94,6 +94,9 @@ impl AbilityRef {
             if let Some(a) = slot.get() {
                 return Ok(Arc::clone(a));
             }
+            #[cfg(feature = "flat_vm")]
+            let decoded = Arc::new(crate::ability::vm::get_ability_flat(idx)?);
+            #[cfg(not(feature = "flat_vm"))]
             let decoded = Arc::new(crate::ability::vm::get_ability(idx)?);
             // Lost race is fine: both sides return a valid ability.
             let _ = slot.set(Arc::clone(&decoded));
@@ -102,6 +105,9 @@ impl AbilityRef {
 
         #[cfg(feature = "no_std")]
         {
+            #[cfg(feature = "flat_vm")]
+            return Ok(Arc::new(crate::ability::vm::get_ability_flat(idx)?));
+            #[cfg(not(feature = "flat_vm"))]
             Ok(Arc::new(crate::ability::vm::get_ability(idx)?))
         }
     }

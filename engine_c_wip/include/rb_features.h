@@ -81,6 +81,15 @@
 #  ifndef RB_SMALL_STACK
 #    define RB_SMALL_STACK 1
 #  endif
+#  ifndef S_ABT_CAP
+#    define S_ABT_CAP 8
+#  endif
+#  ifndef RB_RULES_PROHIB_CAP
+#    define RB_RULES_PROHIB_CAP 16
+#  endif
+#  ifndef RB_RULES_PROHIB_WIDTH
+#    define RB_RULES_PROHIB_WIDTH 64
+#  endif
 #endif
 
 /* ── Host defaults (everything ON) ───────────────────────────────────────── */

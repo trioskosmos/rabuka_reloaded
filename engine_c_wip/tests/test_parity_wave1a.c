@@ -610,13 +610,16 @@ static void dump_cond(const char *pfx, const Condition *c, int depth)
         const CondField *f = &c->fields[i];
         if (f->v.tag == RB_TAG_ARRAY) {
             for (uint32_t j = 0; j < f->v.arr_n; j++) {
+                int is_c = (f->v.arr[j].tag == RB_TAG_OBJVAR || f->v.arr[j].tag == RB_TAG_OBJECT);
+                const char *sv = (f->v.arr[j].tag == RB_TAG_STR && f->v.arr[j].s) ? f->v.arr[j].s : "(null)";
                 fprintf(stderr, "%s     %s[%u] tag=%u s=%s cond=%s\n", pfx, f->key, j,
-                        f->v.arr[j].tag, f->v.arr[j].s ? f->v.arr[j].s : "(null)",
-                        f->v.arr[j].cond ? "DECODED" : "NULL");
-                if (f->v.arr[j].cond) dump_cond(pfx, f->v.arr[j].cond, depth + 2);
+                        f->v.arr[j].tag, sv,
+                        (is_c && f->v.arr[j].cond) ? "DECODED" : "NULL");
+                if (is_c && f->v.arr[j].cond) dump_cond(pfx, f->v.arr[j].cond, depth + 2);
             }
         }
-        if (f->v.cond) dump_cond(pfx, f->v.cond, depth + 1);
+        if ((f->v.tag == RB_TAG_OBJVAR || f->v.tag == RB_TAG_OBJECT) && f->v.cond)
+            dump_cond(pfx, f->v.cond, depth + 1);
     }
     fprintf(stderr, "%s  }\n", pfx);
 }

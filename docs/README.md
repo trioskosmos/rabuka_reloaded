@@ -8,6 +8,7 @@ their numbers are old — several are the only record of *why* a rule exists.
 
 | Need | Go to |
 |---|---|
+| **Next Work Handoff (step-by-step runbook for Amiga 500, RAM, Trace-v2, and the Shared Rust+C Flat VM)** | **[NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md)** — start here to pick up the next task with exact files, commands, and done-criteria. |
 | **ML / GPU Training & Evaluation Handoff** | **[HANDOFF_ML.md](../HANDOFF_ML.md)** — start here for `v15`/`v18`, `pair_residual_v2`, benchmarks, and plugging in trained models. |
 | Current defect status | [FINDINGS.md](FINDINGS.md) — the canonical ledger. Everything else defers to it for OPEN/FIXED status. |
 | **C port master plan (debug feature-gating for low RAM, parity, full conversion — the one ordered path)** | [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) — canonical work order for the C port, low-RAM compile-time feature profiles, trace-replay oracle, and full C conversion considerations. Rationale/IR worked examples: [ENGINE_STRATEGY.md](ENGINE_STRATEGY.md); oracle contract: [PARITY_HARNESS_DESIGN.md](PARITY_HARNESS_DESIGN.md); RAM measurements: `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md` |
@@ -27,6 +28,7 @@ their numbers are old — several are the only record of *why* a rule exists.
 | Console ports | [3ds/VISUAL_DESIGN.md](3ds/VISUAL_DESIGN.md), `engine/PORTS.md`, `platforms/gba/output/GBA_PORT_NOTES.md` |
 | CD-i port feasibility (2026-12-24 RAM math, emulators, skeleton state, Rust GBA ROM comparison, peer-era disc-console lessons) | [CDI_FEASIBILITY.md](CDI_FEASIBILITY.md) — dated assessment; note [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) §5.1 still marks CD-i deleted 2026-12-16 |
 | **CD-i playable port — current state & blockers** (toolchain, BIOS, emulators, boot-disc blocker, guide inventory) | [CDI_PLAYABLE_STATUS.md](CDI_PLAYABLE_STATUS.md) — start here for the playable-disc effort |
+| **Ultra-low-RAM hardware ladder & reality check** (Amiga 500 → 32X → Genesis → GB/NES → 2600, and why naive "1–2 KB" estimates break on full Loveca rules) | [ULTRA_LOW_RAM_LADDER.md](ULTRA_LOW_RAM_LADDER.md) |
 
 ## Generated — never hand-edit
 

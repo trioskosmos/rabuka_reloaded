@@ -709,11 +709,12 @@ static int eval_compound(const struct GameState *g, int actor, int host_cid, con
     for (uint32_t i=0;i<v->arr_n;i++) {
         const CondValue *cv = &v->arr[i];
         if (getenv("RB_MOVE_DEBUG")) {
+            const Condition *dbg_c = (cv->tag == RB_TAG_OBJVAR || cv->tag == RB_TAG_OBJECT) ? cv->cond : NULL;
             fprintf(stderr, "[COMPOUND_CHILD] i=%u tag=%u cond=%p", i,
-                    (unsigned)cv->tag, (void *)cv->cond);
-            if (cv->cond)
-                for (uint32_t f = 0; f < cv->cond->n_fields; f++)
-                    fprintf(stderr, " %s", cv->cond->fields[f].key);
+                    (unsigned)cv->tag, (void *)dbg_c);
+            if (dbg_c)
+                for (uint32_t f = 0; f < dbg_c->n_fields; f++)
+                    fprintf(stderr, " %s", dbg_c->fields[f].key);
             fprintf(stderr, "\n");
         }
         if (cv->tag != RB_TAG_OBJVAR || !cv->cond) continue;

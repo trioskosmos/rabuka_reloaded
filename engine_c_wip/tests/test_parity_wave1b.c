@@ -435,10 +435,10 @@ static void scan_cond_keys(const Condition *c, const char *want,
         if (f->v.tag == RB_TAG_ARRAY)
             for (uint32_t j = 0; j < f->v.arr_n; j++) {
                 const CondValue *cv = &f->v.arr[j];
-                if (cv->s && strstr(cv->s, "wait")) (*wait_hits)++;
-                if (cv->cond) scan_cond_keys(cv->cond, want, hits, wait_hits, depth + 1);
+                if (cv->tag == RB_TAG_STR && cv->s && strstr(cv->s, "wait")) (*wait_hits)++;
+                if ((cv->tag == RB_TAG_OBJVAR || cv->tag == RB_TAG_OBJECT) && cv->cond) scan_cond_keys(cv->cond, want, hits, wait_hits, depth + 1);
             }
-        if (f->v.cond) scan_cond_keys(f->v.cond, want, hits, wait_hits, depth + 1);
+        if ((f->v.tag == RB_TAG_OBJVAR || f->v.tag == RB_TAG_OBJECT) && f->v.cond) scan_cond_keys(f->v.cond, want, hits, wait_hits, depth + 1);
     }
 }
 

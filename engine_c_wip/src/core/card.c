@@ -317,7 +317,11 @@ static int pair_index_ensure(void) {
         g_pair_index_heap = (RbPairIndexEntry *)malloc(
             sizeof(RbPairIndexEntry) * (size_t)RBKA_NUM_CARD_ABILITY_PAIRS);
     if (!g_pair_index_heap) { g_pair_ready = 0; return 0; }
+#ifdef CDI_DISC_DATA
     const uint16_t *pairs = g_card_ability_pairs;
+#else
+    const uint16_t *pairs = RBKA_CARD_ABILITY_PAIRS;
+#endif
     for (uint32_t k = 0; k < (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS; k++) {
         g_pair_index_heap[k].hash = card_no_hash(rb_get_string(pairs[2u * k]));
         g_pair_index_heap[k].ability = pairs[2u * k + 1u];

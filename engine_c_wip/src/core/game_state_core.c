@@ -1189,3 +1189,162 @@ void rb_gsc_print_trace_node(const RbAbilityTraceNode *node, int indent) {
     }
     for (int i = 0; i < node->n_children; i++) rb_gsc_print_trace_node(node->children[i], indent + 1);
 }
+
+/* ── rb_game_destroy ─────────────────────────────────────────────────────────
+   Release every heap resource owned by one GameState match before rb_game_init
+   memsets it for the next match. Without this, a 32-match soak grew ~12.8 KB
+   per match (409 KB total) because the queue's owned effect clones, the
+   keep-alive Ability decodes, gained abilities, delayed gained effects and the
+   snapshot/rule-log buffers were all stranded by the memset.
+
+   OWNERSHIP HAZARD: queue continuation pointers (deferred, resume_eff,
+   resume_after_look, target_selection_eff) frequently alias a node INSIDE an
+   activation/entry/cont keep-alive tree, or hold a shallow step-copy from
+   compound.c's g_seq_keep pool (whose children alias the decoded tree).
+   Deep-freeing such an alias is a double free; skipping an owned deep clone is
+   a small leak. So the destructor FIRST builds the full set of known owned
+   roots (for containment checks against the STILL-LIVE trees), decides which
+   ambiguous pointers are independent allocations, and ONLY THEN releases
+   anything. */
+void rb_game_destroy(GameState *g) {
+    if (!g) return;
+
+    extern void rb_free_ability(Ability *a);
+    extern void rb_effect_free(AbilityEffect *e);
+    extern int  rb_effect_tree_contains(const AbilityEffect *root, const AbilityEffect *node);
+    extern void rb_queue_clear(RbAbilityQueue *q);
+    extern void rb_rules_forget(GameState *g);
+    extern int  rb_all_blade_timing_clear(const GameState *g);
+    extern void rb_look_reset_all(void);
+    extern void rb_seq_keep_drop_all(GameState *g);
+    extern int  rb_seq_keep_contains(const GameState *g, const AbilityEffect *e);
+
+    /* Every owned effect tree root, used ONLY for containment checks while
+       everything is still alive. Two kinds of owner: rb_queue_clear owns the
+       queue's deep-clone arrays; rb_free_ability owns the cost/effect roots of
+       every Ability decode; the remaining standalone clones are freed here. */
+    const AbilityEffect *check_roots[320];
+    int n_check_roots = 0;
+#define ADD_CHECK(p) do { \
+    if ((p) && n_check_roots < (int)(sizeof(check_roots) / sizeof(check_roots[0]))) \
+        check_roots[n_check_roots++] = (p); \
+} while (0)
+    for (int i = 0; i < RB_QUEUE_DEPTH; i++) {
+        RbQueueEntry *en = &g->queue.entries[i];
+        for (int j = 0; j < RB_ENTRY_PENDING_CAP; j++)
+            ADD_CHECK(en->pending_actions[j]);
+        ADD_CHECK(en->conditional_choice_effect);
+    }
+    for (int j = 0; j < RB_ENTRY_PENDING_CAP; j++) {
+        ADD_CHECK(g->queue.pending_repeat_actions[j]);
+        ADD_CHECK(g->queue.choice_options[j]);
+    }
+    for (int j = 0; j < RB_MAX_DEFERRED_COSTS; j++)
+        ADD_CHECK(g->queue.pending_deferred_costs[j]);
+    for (int i = 0; i < RB_MAX_DELAYED_GAINED; i++)
+        ADD_CHECK(g->delayed_gained_effects[i].effect);
+    if (g->activation_keepalive_valid) {
+        ADD_CHECK(g->activation_keepalive.cost);
+        ADD_CHECK(g->activation_keepalive.effect);
+    }
+    if (g->cont_keepalive_valid) {
+        ADD_CHECK(g->cont_keepalive.cost);
+        ADD_CHECK(g->cont_keepalive.effect);
+    }
+    for (int i = 0; i < RB_ENTRY_KEEPALIVE_SLOTS; i++)
+        if (g->entry_keepalive_used[i]) {
+            ADD_CHECK(g->entry_keepalive[i].cost);
+            ADD_CHECK(g->entry_keepalive[i].effect);
+        }
+    for (int s = 0; s < RB_GAINED_SLOTS; s++)
+        for (int j = 0; j < RB_GAINED_PER_SLOT; j++) {
+            ADD_CHECK(g->gained_card_abilities[s][j].cost);
+            ADD_CHECK(g->gained_card_abilities[s][j].effect);
+        }
+#undef ADD_CHECK
+
+    /* Ambiguous queue continuation roots + deferred sub-costs, captured before
+       rb_queue_clear memsets the queue. */
+    AbilityEffect *ambig[4] = {
+        g->queue.deferred,
+        g->queue.resume_eff,
+        g->queue.resume_after_look,
+        g->queue.target_selection_eff,
+    };
+    AbilityEffect *def_costs[RB_MAX_DEFERRED_COSTS];
+    for (int i = 0; i < RB_MAX_DEFERRED_COSTS; i++) {
+        def_costs[i] = g->queue.pending_deferred_costs[i];
+        g->queue.pending_deferred_costs[i] = NULL;
+    }
+    g->queue.n_pending_deferred_costs = 0;
+
+    int ambig_skip[4] = { 0, 0, 0, 0 };
+    for (int i = 0; i < 4; i++) {
+        const AbilityEffect *p = ambig[i];
+        if (!p || rb_seq_keep_contains(g, p)) { ambig_skip[i] = 1; continue; }
+        for (int k = 0; k < n_check_roots; k++) {
+            if (check_roots[k] == p || rb_effect_tree_contains(check_roots[k], p)) {
+                ambig_skip[i] = 1;
+                break;
+            }
+        }
+        if (!ambig_skip[i])
+            for (int k = 0; k < i; k++)
+                if (!ambig_skip[k] && ambig[k] == p) { ambig_skip[i] = 1; break; }
+    }
+
+    /* ── Release phase ── */
+
+    /* Owner-keyed file-static side tables (rules.c replacement bodies,
+       compound.c shallow step copies, blade-timing notes, look pools). */
+    rb_rules_forget(g);
+    rb_seq_keep_drop_all(g);
+    rb_all_blade_timing_clear(g);
+    rb_look_reset_all();
+
+    /* Deferred sub-costs: owned deep clones NOT covered by rb_queue_clear. */
+    for (int i = 0; i < RB_MAX_DEFERRED_COSTS; i++)
+        if (def_costs[i]) rb_effect_free(def_costs[i]);
+
+    /* Ability decodes (rb_free_ability is safe on zeroed slots). */
+    if (g->activation_keepalive_valid) rb_free_ability(&g->activation_keepalive);
+    g->activation_keepalive_valid = 0;
+    g->activation_act = NULL;
+    g->activation_next_child = -1;
+    if (g->cont_keepalive_valid) rb_free_ability(&g->cont_keepalive);
+    g->cont_keepalive_valid = 0;
+    for (int i = 0; i < RB_ENTRY_KEEPALIVE_SLOTS; i++) {
+        if (g->entry_keepalive_used[i]) rb_free_ability(&g->entry_keepalive[i]);
+        g->entry_keepalive_used[i] = 0;
+    }
+    g->entry_keepalive_next = 0;
+    for (int s = 0; s < RB_GAINED_SLOTS; s++) {
+        for (int j = 0; j < RB_GAINED_PER_SLOT; j++)
+            rb_free_ability(&g->gained_card_abilities[s][j]);
+        g->gained_card_n[s] = 0;
+        g->gained_card_ids[s] = -1;
+    }
+
+    /* Queue's owned deep-clone arrays (entries[].pending_actions,
+       conditional_choice_effect, pending_repeat_actions, choice_options). */
+    rb_queue_clear(&g->queue);
+    for (int i = 0; i < RB_MAX_DELAYED_GAINED; i++)
+        g->delayed_gained_effects[i].effect = NULL;
+    g->n_delayed_gained_effects = 0;
+
+    /* Independent ambiguous continuation roots (deferred / target_selection_eff
+       deep clones that did not alias any Ability tree). */
+    for (int i = 0; i < 4; i++)
+        if (!ambig_skip[i]) rb_effect_free(ambig[i]);
+
+    /* GameState-owned heap buffers. snapshots came from realloc(), so it pairs
+       with libc free() even under RB_NO_MALLOC; rule_log came from rb_malloc()
+       and pairs with rb_free(). */
+    if (g->snapshots) free(g->snapshots);
+    g->snapshots = NULL;
+    g->n_snapshots = 0;
+    g->cap_snapshots = 0;
+    if (g->rule_log) rb_free(g->rule_log);
+    g->rule_log = NULL;
+    g->n_rule_log = 0;
+}

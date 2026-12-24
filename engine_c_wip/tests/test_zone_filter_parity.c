@@ -113,8 +113,10 @@ static void add_condition_field(Condition *condition, const char *key, uint8_t t
 {
     condition->fields[condition->n_fields].key = (char *)key;
     condition->fields[condition->n_fields].v.tag = tag;
-    condition->fields[condition->n_fields].v.i = integer;
-    condition->fields[condition->n_fields].v.s = (char *)text;
+    if (tag == RB_TAG_I64)
+        condition->fields[condition->n_fields].v.i = integer;
+    else if (tag == RB_TAG_STR || tag == RB_TAG_F64)
+        condition->fields[condition->n_fields].v.s = (char *)text;
     condition->n_fields++;
 }
 

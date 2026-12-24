@@ -2246,22 +2246,18 @@ void rb_drain_pending_live_success_choices(GameState *g) {
    total per card id (mods.score[cid].total(), i.e. rb_mods_get_score); only
    the ids actually in this seat's live zone are ever read back, so leaving the
    rest of the array zero matches Rust's `map_or(0, ..)` for a missing entry. */
-/* Per-card score modifier as int16 (the modifiers themselves are i16 in
-   Rust's ModifierEntry), halving the 16 KB table. */
-#ifndef RB_REMOTE
-#define RB_REMOTE
-#endif
-static RB_REMOTE int16_t s_score_current[RB_MAX_CARD_IDS];
-
+/* Direct delta over the seat's live zone (<= 3 cards), eliminating the old
+   8 KB static int16_t s_score_current[RB_MAX_CARD_IDS] array. */
 static int live_score_extra_for_side(const GameState *g, int pl) {
     if (!g->live_pre_valid[pl]) return 0;
+    int total = 0;
     for (int i = 0; i < g->p[pl].live.n; i++) {
         int cid = g->p[pl].live.cards[i];
         if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
-        s_score_current[cid] = rb_mods_get_score((RbMods *)&g->mods, cid);
+        int cur = rb_mods_get_score((RbMods *)&g->mods, cid);
+        int prv = rb_si16_get(&g->live_pre_score[pl], cid, 0);
+        total += cur - prv;
     }
-    int total = rb_score_delta_since(s_score_current, &g->live_pre_score[pl],
-                                     g->p[pl].live.cards, g->p[pl].live.n);
     return rb_saturate_u8(total);
 }
 

@@ -993,13 +993,14 @@ static int cond_find_int(const Condition *c, const char *key, int *out)
     if (!c) return 0;
     for (uint32_t i = 0; i < c->n_fields; i++) {
         const CondField *f = &c->fields[i];
-        if (f->key && !strcmp(f->key, key)) {
+        if (f->key && !strcmp(f->key, key) && f->v.tag == RB_TAG_I64) {
             *out = (int)f->v.i;
             return 1;
         }
-        if (f->v.cond && cond_find_int(f->v.cond, key, out)) return 1;
-        for (uint32_t j = 0; j < f->v.arr_n; j++)
-            if (f->v.arr[j].cond && cond_find_int(f->v.arr[j].cond, key, out)) return 1;
+        if ((f->v.tag == RB_TAG_OBJVAR || f->v.tag == RB_TAG_OBJECT) && f->v.cond && cond_find_int(f->v.cond, key, out)) return 1;
+        if (f->v.tag == RB_TAG_ARRAY)
+            for (uint32_t j = 0; j < f->v.arr_n; j++)
+                if ((f->v.arr[j].tag == RB_TAG_OBJVAR || f->v.arr[j].tag == RB_TAG_OBJECT) && f->v.arr[j].cond && cond_find_int(f->v.arr[j].cond, key, out)) return 1;
     }
     return 0;
 }
@@ -1008,10 +1009,11 @@ static int cond_find_str(const Condition *c, const char *key, const char **out)
     if (!c) return 0;
     for (uint32_t i = 0; i < c->n_fields; i++) {
         const CondField *f = &c->fields[i];
-        if (f->key && !strcmp(f->key, key) && f->v.s) { *out = f->v.s; return 1; }
-        if (f->v.cond && cond_find_str(f->v.cond, key, out)) return 1;
-        for (uint32_t j = 0; j < f->v.arr_n; j++)
-            if (f->v.arr[j].cond && cond_find_str(f->v.arr[j].cond, key, out)) return 1;
+        if (f->key && !strcmp(f->key, key) && f->v.tag == RB_TAG_STR && f->v.s) { *out = f->v.s; return 1; }
+        if ((f->v.tag == RB_TAG_OBJVAR || f->v.tag == RB_TAG_OBJECT) && f->v.cond && cond_find_str(f->v.cond, key, out)) return 1;
+        if (f->v.tag == RB_TAG_ARRAY)
+            for (uint32_t j = 0; j < f->v.arr_n; j++)
+                if ((f->v.arr[j].tag == RB_TAG_OBJVAR || f->v.arr[j].tag == RB_TAG_OBJECT) && f->v.arr[j].cond && cond_find_str(f->v.arr[j].cond, key, out)) return 1;
     }
     return 0;
 }

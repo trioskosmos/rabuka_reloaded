@@ -1281,8 +1281,8 @@ static int offer_same_unit_cost(GameState *g, int actor, const AbilityEffect *co
        for it, so a hand of unit-less members is eligible exactly as Rust has
        it. rb_card_unit_name is the canonical accessor (core/data.c:364-371):
        `Card.unit_idx` + rb_card_string cannot tell "absent" from index 0xFFFF. */
-    static char unit_names[RB_MAX_HAND][64];
-    static int  unit_counts[RB_MAX_HAND];
+    char    unit_names[24][40];
+    uint8_t unit_counts[24];
     int n_units = 0;
     for (int i = 0; i < P->hand.n; i++) {
         int cid = P->hand.cards[i];
@@ -1292,7 +1292,7 @@ static int offer_same_unit_cost(GameState *g, int actor, const AbilityEffect *co
         for (int k = 0; k < n_units; k++)
             if (!strcmp(unit_names[k], u)) { found = k; break; }
         if (found < 0) {
-            if (n_units >= RB_MAX_HAND) continue;
+            if (n_units >= 24) continue;
             found = n_units++;
             strncpy(unit_names[found], u ? u : "", sizeof(unit_names[0]) - 1);
             unit_names[found][sizeof(unit_names[0]) - 1] = '\0';

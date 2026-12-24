@@ -43,7 +43,12 @@ extern RbQueueEntry *rb_queue_current_entry_mut(GameState *g);
    0. Per-GameState side tables
    ========================================================================== */
 
+#ifndef RB_RULES_PROHIB_CAP
 #define RB_RULES_PROHIB_CAP 48
+#endif
+#ifndef RB_RULES_PROHIB_WIDTH
+#define RB_RULES_PROHIB_WIDTH 96
+#endif
 #define RB_RULES_LIST_CAP   32
 #define RB_RULES_MOVED_CAP  16
 #define RB_RULES_STR_SZ     64
@@ -65,7 +70,7 @@ typedef struct {
     const GameState *owner;
 
     /* --- restriction.rs --- */
-    char delayed_prohibition[RB_RULES_PROHIB_CAP][96];
+    char delayed_prohibition[RB_RULES_PROHIB_CAP][RB_RULES_PROHIB_WIDTH];
     int  n_delayed_prohibition;
     int  cannot_activate_members[2];   /* per player slot */
     int  cannot_live_players[2], cannot_live_turn[2], cannot_activate_turn[2]; /* turn stamp -- see the cannot_live writer below. ONE LINE ON PURPOSE: WARN_AUDIT_BASELINE pins rules.c:215/:261/:895/:1398/:1601 and is keyed on file:line, so a comment block here would turn five pinned diagnostics into NEW ones. */
@@ -162,6 +167,9 @@ void rb_rules_forget(GameState *g)
             rb_effect_free(rb_rules_states[i].owner_executing);
         if (rb_rules_states[i].replacement_source)
             rb_effect_free(rb_rules_states[i].replacement_source);
+        for (int k = 0; k < rb_rules_states[i].n_replacement_body; k++)
+            if (rb_rules_states[i].replacement_body[k].body)
+                rb_effect_free(rb_rules_states[i].replacement_body[k].body);
         memset(&rb_rules_states[i], 0, sizeof(rb_rules_states[i]));
         rb_rules_states[i].count_at_save = -1;
         rb_rules_states[i].choice_repeats_remaining = -1;

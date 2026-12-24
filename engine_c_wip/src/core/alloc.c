@@ -384,9 +384,11 @@ static CondValue *rb_cond_value_clone(const CondValue *src) {
     CondValue *out = (CondValue *)rb_calloc(1, sizeof(*out));
     if (!out) return NULL;
     out->tag = src->tag;
-    out->i = src->i;
-    out->b = src->b;
-    if (src->tag == RB_TAG_STR || src->tag == RB_TAG_F64) {
+    if (src->tag == RB_TAG_I64) {
+        out->i = src->i;
+    } else if (src->tag == RB_TAG_TRUE || src->tag == RB_TAG_FALSE || src->tag == RB_TAG_NULL) {
+        out->b = src->b;
+    } else if (src->tag == RB_TAG_STR || src->tag == RB_TAG_F64) {
         out->s = rb_strdup_heap(src->s);
         if (src->s && !out->s) { rb_free(out); return NULL; }
     } else if (src->tag == RB_TAG_OBJVAR || src->tag == RB_TAG_OBJECT) {

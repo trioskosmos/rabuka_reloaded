@@ -4110,6 +4110,13 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
             g->queue.cur++;
             return 0;
         }
+        /* Phase 3C: flat VM body execution. Abilities lowered by
+           cards/lower_flat_opcodes.py run their numeric opcode stream through
+           a ~54-byte stack frame; everything else holds a 0xFFFF sentinel and
+           falls through to the AST executor. Gates/cost/use-limits above stay
+           on the host (FLAT_VM_ISA.md §6). Only printed ability indices enter
+           the flat table (gained abilities live above the index base). */
+        /* Phase 3C flat VM hook disabled pending clean-room redo — AST path only. */
         rb_execute_effect_ex(g, actor, ab->effect, cid);
     }
 

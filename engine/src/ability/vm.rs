@@ -349,6 +349,37 @@ pub fn get_ability(idx: usize) -> Result<Ability, DecodeError> {
     })
 }
 
+/// Phase 3B flat ordinal bytecode decoder (`cards/compile_flat_vm.py`).
+///
+/// Decodes `FLAT_BYTECODE[flat_offset_of(idx)..]` through the exact same
+/// generated effect/condition decoders as `get_ability`, differing only in the
+/// string/field ordinal table (`BcReader::with_flat`). Used by the equivalence
+/// oracle that proves 1,143/1,143 lossless lowering before any opcode semantics
+/// change (Phase 3C).
+pub fn get_ability_flat(idx: usize) -> Result<Ability, DecodeError> {
+    use super::flat_vm::flat_bytecode_gen as fg;
+    if idx >= fg::NUM_FLAT_ABILITIES {
+        return Err(DecodeError::IndexOutOfRange {
+            idx,
+            max: fg::NUM_FLAT_ABILITIES,
+        });
+    }
+    let start = fg::flat_offset_of(idx);
+    let end = start + fg::FLAT_OFFSET_DELTAS[idx] as usize;
+    if start >= end {
+        return Ok(Ability::default());
+    }
+    let slice = &fg::FLAT_BYTECODE[start..end];
+    let mut bc = BcReader::with_flat(slice, idx);
+    if let Some(ability) = decode_ability(&mut bc) {
+        return Ok(ability);
+    }
+    Err(DecodeError::DecodeFailed {
+        idx,
+        byte_range: (start, end),
+    })
+}
+
 // ── Low-level byte readers (used by BcReader) ──
 
 fn read_u8(c: &mut &[u8]) -> Option<u8> {
@@ -393,11 +424,39 @@ struct BcReader<'a> {
     cursor: &'a [u8],
     /// Ability index being decoded, for decode-audit diagnostics.
     idx: Option<usize>,
+    /// False = legacy `abilities.bin` string table; true = Phase 3B flat
+    /// ordinal bytecode (`flat_bytecode.bin`). Both share the same TLV tags so
+    /// the generated effect/condition decoders work unchanged on either.
+    flat: bool,
 }
 
 impl<'a> BcReader<'a> {
     fn with_idx(data: &'a [u8], idx: usize) -> Self {
-        BcReader { cursor: data, idx: Some(idx) }
+        BcReader { cursor: data, idx: Some(idx), flat: false }
+    }
+
+    /// Phase 3B flat-ordinal reader: string/field indices resolve against
+    /// `flat_bytecode_gen` instead of `abilities_gen`.
+    fn with_flat(data: &'a [u8], idx: usize) -> Self {
+        BcReader { cursor: data, idx: Some(idx), flat: true }
+    }
+
+    #[inline]
+    fn get_str(&self, idx: usize) -> Option<&'a str> {
+        if self.flat {
+            super::flat_vm::flat_bytecode_gen::get_flat_string(idx)
+        } else {
+            get_string(idx)
+        }
+    }
+
+    #[inline]
+    fn get_key(&self, idx: usize) -> Option<&'a str> {
+        if self.flat {
+            super::flat_vm::flat_bytecode_gen::get_flat_key(idx)
+        } else {
+            get_string(idx)
+        }
     }
 
     fn read_u8(&mut self) -> Option<u8> {
@@ -455,7 +514,7 @@ impl<'a> BcReader<'a> {
 
     fn key(&mut self) -> Option<&'a str> {
         let idx = self.read_idx()?;
-        get_string(idx)
+        self.get_key(idx)
     }
 
     /// Read a `TAG_ARRAY` whose elements are each produced by `elem`. Any other
@@ -529,7 +588,7 @@ impl<'a> BcReader<'a> {
             TAG_NULL => None,
             TAG_STR => {
                 let idx = self.read_idx()?;
-                Some(get_string(idx)?.to_string())
+                Some(self.get_str(idx)?.to_string())
             }
             _ => self.bad_tag(),
         }
@@ -541,7 +600,7 @@ impl<'a> BcReader<'a> {
             TAG_NULL => None,
             TAG_STR => {
                 let idx = self.read_idx()?;
-                Some(ArcStr::from(get_string(idx)?))
+                Some(ArcStr::from(self.get_str(idx)?))
             }
             _ => self.bad_tag(),
         }
@@ -553,7 +612,7 @@ impl<'a> BcReader<'a> {
             TAG_NULL => None,
             TAG_STR => {
                 let idx = self.read_idx()?;
-                let s = get_string(idx)?;
+                let s = self.get_str(idx)?;
                 match ZoneId::from_str(s) {
                     Some(z) => Some(z),
                     None => {
@@ -604,7 +663,7 @@ impl<'a> BcReader<'a> {
             TAG_NULL => None,
             TAG_STR => {
                 let idx = self.read_idx()?;
-                crate::card::CardType::from_card_str(get_string(idx)?)
+                crate::card::CardType::from_card_str(self.get_str(idx)?)
             }
             _ => None,
         }
@@ -616,7 +675,7 @@ impl<'a> BcReader<'a> {
             TAG_NULL => None,
             TAG_STR => {
                 let idx = self.read_idx()?;
-                let s = get_string(idx)?;
+                let s = self.get_str(idx)?;
                 match s {
                     ">=" => Some(crate::card::Operator::Gte),
                     "<=" => Some(crate::card::Operator::Lte),
@@ -639,7 +698,7 @@ impl<'a> BcReader<'a> {
                 if idx >= (STRINGS_OFFSETS.len() - 1) {
                     return None;
                 }
-                crate::card::parse_operation(get_string(idx).unwrap_or(""))
+                crate::card::parse_operation(self.get_str(idx).unwrap_or(""))
             }
             _ => None,
         }
@@ -702,7 +761,7 @@ impl<'a> BcReader<'a> {
                     return None;
                 }
                 Some(Box::new(crate::card::DistinctInfo::String(
-                    get_string(idx).unwrap_or("").to_string(),
+                    self.get_str(idx).unwrap_or("").to_string(),
                 )))
             }
             _ => None,
@@ -733,7 +792,7 @@ impl<'a> BcReader<'a> {
                     let mut character = String::new();
                     for _ in 0..count {
                         let kidx = self.read_idx()?;
-                        let kstr = get_string(kidx)?;
+                        let kstr = self.get_key(kidx)?;
                         match kstr {
                             "position" => {
                                 position = self.read_string_value().unwrap_or_default();
@@ -918,7 +977,7 @@ impl<'a> BcReader<'a> {
                     return None;
                 }
                 Some(Box::new(crate::card::PositionInfo::String(
-                    get_string(idx).unwrap_or("").to_string(),
+                    self.get_str(idx).unwrap_or("").to_string(),
                 )))
             }
             TAG_OBJECT | TAG_OBJECT_VARIANT => {
@@ -979,7 +1038,7 @@ impl<'a> BcReader<'a> {
                 if idx >= (STRINGS_OFFSETS.len() - 1) {
                     return None;
                 }
-                Some(Box::new(super::enums::EffectState::from_str(get_string(idx).unwrap_or(""))))
+                Some(Box::new(super::enums::EffectState::from_str(self.get_str(idx).unwrap_or(""))))
             }
             TAG_OBJECT | TAG_OBJECT_VARIANT => {
                 if tag == TAG_OBJECT_VARIANT {
@@ -1011,7 +1070,7 @@ impl<'a> BcReader<'a> {
                 if idx >= (STRINGS_OFFSETS.len() - 1) {
                     return None;
                 }
-                Some(Box::new(match get_string(idx).unwrap_or("") {
+                Some(Box::new(match self.get_str(idx).unwrap_or("") {
                     "card_name" => crate::card::DistinctType::CardName,
                     "true" | "distinct" => crate::card::DistinctType::True,
                     other => {
@@ -1033,7 +1092,7 @@ impl<'a> BcReader<'a> {
                 if idx >= (STRINGS_OFFSETS.len() - 1) {
                     return None;
                 }
-                Some(match get_string(idx).unwrap_or("") {
+                Some(match self.get_str(idx).unwrap_or("") {
                     "has_ability" => AbilityFilter::HasAbility,
                     "has_ability_type" => AbilityFilter::HasAbilityType,
                     "no_ability_type" => AbilityFilter::NoAbilityType,
@@ -1085,7 +1144,7 @@ impl<'a> BcReader<'a> {
             TAG_NULL => None,
             TAG_STR => {
                 let idx = self.read_idx()?;
-                let s = get_string(idx)?;
+                let s = self.get_str(idx)?;
                 match s {
                     "any_order" => Some(crate::card::PlacementOrder::AnyOrder),
                     _ => None,

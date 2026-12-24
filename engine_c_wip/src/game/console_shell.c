@@ -391,6 +391,9 @@ static void run_soak_loop(const RbConsolePlatform *plat, RbConsoleInput *in,
         game_no++;
         deck_n[0] = plat->build_deck(plat->ctx, d0_idx, decks[0], RB_CONSOLE_DECK_CAP);
         deck_n[1] = plat->build_deck(plat->ctx, d1_idx, decks[1], RB_CONSOLE_DECK_CAP);
+        /* rb_match_start -> rb_game_init memsets g; release the previous
+           match's heap trees first so the soak loop stays flat in RAM. */
+        rb_game_destroy(g);
         rb_seed(seed);
         rb_card_copy_pool_reset();
         if (deck_n[0] <= 0 || deck_n[1] <= 0 ||
@@ -517,6 +520,7 @@ restart:
     human_stall = 0;
     done_notified = 0;
     sel = 0;
+    rb_game_destroy(g);
     rb_seed(seed);
     rb_card_copy_pool_reset();
     if (rb_match_start(g, decks[0], deck_n[0], decks[1], deck_n[1]) != 0) {

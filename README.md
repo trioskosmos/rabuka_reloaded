@@ -1,8 +1,8 @@
 # Rabuka Reloaded
 
-A certain school idol collectible card game engine, AI, and web UI — built in Rust and ported to a dozen platforms.
+A certain school idol collectible card game engine, AI, and web UI — built in Rust, with a work-in-progress C port (`engine_c_wip/`) targeting low-RAM retro consoles.
 
-**3,008 cards · 1,143 unique abilities · 6,113 real-card tests · Rust engine + exact/CRN solver AI**
+**3,008 cards · 1,143 unique abilities · 6,500+ Rust tests · Rust oracle engine + WIP C engine + exact/CRN solver AI**
 
 [ML / GPU Handoff](HANDOFF_ML.md) · [Web UI](#web-ui) · [Console Ports](#target-platforms) · [AI Bot](#features) · [Quick Start](#quick-start) · [Docs](#documentation)
 
@@ -20,21 +20,24 @@ A certain school idol collectible card game engine, AI, and web UI — built in 
 
 ## Target Platforms
 
+Modern/mid-RAM platforms run the canonical **Rust** engine. For retro consoles without a usable Rust/LLVM target (SH-2, 68000) or with tight RAM budgets, a **native C port (`engine_c_wip/`)** is slowly coming together — still incomplete and being verified against Rust via differential trace replay ([docs/C_PORT_MASTER_PLAN.md](docs/C_PORT_MASTER_PLAN.md)), but already booting and running matches through a shared `console_shell` on Dreamcast, Saturn, and CD-i.
+
 | Platform | RAM | Status |
 |----------|-----|--------|
-| **PC / Web** (x86-64, aarch64) | unlimited | ✅ Works |
-| **Android** (ARM64 via Termux) | 4GB+ | ✅ Works — native compile, cloudflared tunnel for free multiplayer |
-| **Nintendo 3DS** (ARM11 @ 268MHz) | 128MB | ✅ Works |
-| **PlayStation Portable** (MIPS R4000 @ 333MHz) | 32MB | 🟡 Code complete — font rendering bug |
-| **Nintendo DS** (ARM9 @ 67MHz) | 4MB | 🟡 Boots, loads decks, plays — heap exhaustion on ability activation fixed; needs hardware confirmation |
-| **Game Boy Advance** (ARM7TDMI @ 16MHz) | 288KB | ✅ Works — boots & plays full flow via agb object-text rendering; sprite-VRAM crash fixed |
-| **Sega Dreamcast** (SH-4 @ 200MHz) | 16MB | ✅ **Works — playable** via wasm→C pipeline (rust→wasm32→wasm2c→sh-elf-gcc); full engine, text UI in Flycast. See `platforms/dc/wasm/` |
-| **Sega Saturn** (SH-2 @ 28MHz, dual) | 2MB + 4MB RAM cart | ✅ **Works** via the C engine + Jo Engine (`engine_c_wip/platforms/saturn`); text UI, full AI match in Ymir. Needs a DRAM cartridge for the card data |
-| **WebAssembly** (wasm32 headless) | unlimited | ✅ Works — full no_std engine + bytecode VM; headless AI-vs-AI match harness with C ABI (`platforms/wasm/`) |
+| **PC / Web** (x86-64, aarch64) | unlimited | ✅ Works (Rust) |
+| **Android** (ARM64 via Termux) | 4GB+ | ✅ Works (Rust) — native compile, cloudflared tunnel for free multiplayer |
+| **Nintendo 3DS** (ARM11 @ 268MHz) | 128MB | ✅ Works (Rust) |
+| **PlayStation Portable** (MIPS R4000 @ 333MHz) | 32MB | 🟡 Code complete (Rust) — font rendering bug |
+| **Nintendo DS** (ARM9 @ 67MHz) | 4MB | 🟡 Boots, loads decks, plays (Rust) — heap exhaustion on ability activation fixed; needs hardware confirmation |
+| **Game Boy Advance** (ARM7TDMI @ 16MHz) | 288KB | ✅ Works (Rust) — boots & plays full flow via agb object-text rendering; sprite-VRAM crash fixed |
+| **Sega Dreamcast** (SH-4 @ 200MHz) | 16MB | ✅ **Works — playable** via Rust wasm→C (`platforms/dc/wasm/`) **and** native WIP C port (`engine_c_wip/platforms/dreamcast`, shared `console_shell`) in Flycast |
+| **Sega Saturn** (SH-2 @ 28MHz, dual) | 2MB + 4MB RAM cart | 🟡 **Playable (WIP C engine)** via Jo Engine (`engine_c_wip/platforms/saturn`, shared `console_shell`); Japanese VDP2 font, full AI matches in Ymir. Still requires a 4 MB DRAM cart and inherits C-engine rules gaps |
+| **Philips CD-i** (68000 @ 15.5MHz, Mono-I) | 1MB + DVC SYSRAM | 🟡 **Early WIP (C engine)** via OS-9 (`engine_c_wip/platforms/cdi`, shared `console_shell`); boots, loads all 3,006 cards from `/cd/`, and steps matches in MAME `cdimono1`; video CLUT/plane polish still open ([docs/CDI_PLAYABLE_STATUS.md](docs/CDI_PLAYABLE_STATUS.md)) |
+| **WebAssembly** (wasm32 headless) | unlimited | ✅ Works (Rust) — full no_std engine + bytecode VM; headless AI-vs-AI match harness with C ABI (`platforms/wasm/`) |
 
-**Unlikely to work (no Rust/LLVM target):** SNES (5A22), Mega Drive/Genesis (68000). The Atari Jaguar (m68k) is a native C port under `platforms/jaguar/`, not a Rust target. Portability analysis for 15+ consoles at [engine/PORTS.md](engine/PORTS.md).
+**No Rust/LLVM target (C-only territory):** SNES (5A22), Mega Drive/Genesis (68000, 64 KB — early linker/skeleton under `engine_c_wip/platforms/genesis/`, requires deeper RAM redesign), Atari Jaguar (68000, native C port under `platforms/jaguar/`). Portability analysis for 15+ consoles at [engine/PORTS.md](engine/PORTS.md).
 
-**Removed ports:** the Wii, PlayStation 1 and CD-i platform directories were deleted on 2026-12-16 (see [docs/POST_TECH_DEBT.md](docs/POST_TECH_DEBT.md), Batch A/B4). Their historical notes remain in the docs and git history.
+**Removed Rust ports:** the old Rust Wii, PlayStation 1, and CD-i platform directories were deleted on 2026-12-16 (see [docs/POST_TECH_DEBT.md](docs/POST_TECH_DEBT.md), Batch A/B4); CD-i later returned as a native C port under `engine_c_wip/platforms/cdi/`.
 
 ### Free Multiplayer Hosting (Zero Cost)
 
@@ -107,6 +110,9 @@ rabuka_reloaded/
 │   ├── src/bin/       #   21 binary targets (harness, bot_arena, play_game, etc.)
 │   ├── tests/         #   Integration tests using real card data
 │   └── benches/       #   Criterion benchmarks
+├── engine_c_wip/      # Work-in-progress C11 engine port for retro consoles (SH-2, 68000)
+│   ├── src/           #   C engine core, ability VM, shared console_shell
+│   └── platforms/     #   Dreamcast, Saturn, CD-i, and early Genesis skeleton
 ├── web_ui/            # Vanilla JS web frontend (68 JS files, 11 CSS)
 │   ├── index.html     #   Game board
 │   ├── card_browser.html
@@ -192,6 +198,8 @@ Open items are tracked in the canonical ledger, [docs/FINDINGS.md](docs/FINDINGS
 | Document | Description |
 |----------|-------------|
 | [docs/README.md](docs/README.md) | **Start here for docs.** Index of canonical, generated, historical, and archived documents |
+| [docs/C_PORT_MASTER_PLAN.md](docs/C_PORT_MASTER_PLAN.md) | Canonical C-port plan: Rust-vs-C trace parity, RAM strategy, and console roadmap |
+| [docs/CDI_PLAYABLE_STATUS.md](docs/CDI_PLAYABLE_STATUS.md) | Philips CD-i port status, OS-9 hybrid build, and controls |
 | [engine/PORTS.md](engine/PORTS.md) | 450-line console port feasibility analysis for 15+ consoles |
 | [platforms/gba/output/GBA_PORT_NOTES.md](platforms/gba/output/GBA_PORT_NOTES.md) | GBA port build/toolchain + object-text rendering + VRAM crash fix |
 | [engine/3DS_CROSS_COMPILE_GUIDE.md](engine/3DS_CROSS_COMPILE_GUIDE.md) | 3DS porting guide, plan, and progress |

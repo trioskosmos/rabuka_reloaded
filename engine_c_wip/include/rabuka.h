@@ -31,18 +31,23 @@ typedef enum {
 
 typedef enum { RB_CT_SCHOOL = 0, RB_CT_LIVE, RB_CT_PROMISE } RbCardType;
 
-/* ── Condition tree (decoded from bytecode; generic key/value node) ── */
-#define RB_MAX_COND_FIELD 64
+/* ── Condition tree (decoded from bytecode; generic key/value node) ──
+   Measured 2026-12-24 across all 1,143 abilities: max Condition fields = 14
+   (24 gives >1.7x headroom vs old 64). CondValue is strictly tagged by `tag`,
+   so the payload is a tagged union (12 B on 32-bit vs old 36-40 B). */
+#define RB_MAX_COND_FIELD 24
 #define RB_MAX_COND_ARR   32
 
 typedef struct CondValue {
-    uint8_t tag;
-    int64_t i;
-    int     b;
-    char   *s;
-    struct Condition *cond;        /* for nested condition */
-    struct CondValue *arr;         /* for array of values */
-    uint32_t arr_n;
+    uint8_t  tag;
+    uint16_t arr_n;
+    union {
+        int64_t           i;
+        int               b;
+        char             *s;
+        struct Condition *cond;    /* for nested condition */
+        struct CondValue *arr;     /* for array of values */
+    };
 } CondValue;
 
 typedef struct CondField {
@@ -52,8 +57,8 @@ typedef struct CondField {
 
 typedef struct Condition {
     uint8_t   variant;             /* OBJVAR discriminant (0..19) */
+    uint8_t   n_fields;
     CondField fields[RB_MAX_COND_FIELD];
-    uint32_t  n_fields;
 } Condition;
 
 /* Condition variant  Emirrors the discriminant order of the Rust
@@ -92,9 +97,12 @@ typedef enum {
     RB_COND_UNSUPPORTED
 } RbConditionVariant;
 
-/* ── Ability effect tree (decoded from bytecode) ── */
-#define RB_MAX_CHILD 64
-#define RB_MAX_EXTRA 32
+/* ── Ability effect tree (decoded from bytecode) ──
+   Measured 2026-12-24 across all 1,143 abilities: max child = 4, max options = 3
+   (16 gives 4x headroom vs old 64); max total keys including named fields = 20
+   (24 gives headroom vs old 32). Scalar flags/counts are int16_t. */
+#define RB_MAX_CHILD 16
+#define RB_MAX_EXTRA 24
 
 typedef struct AbilityEffect {
     char *text;
@@ -102,18 +110,11 @@ typedef struct AbilityEffect {
     char *source;
     char *destination;
     char *target;
-    int   count;        /* -1 = none */
-    int   has_condition;
     Condition *condition;/* decoded condition tree (NULL if none) */
-    int   is_optional;
-    int   is_further;
     struct AbilityEffect *child[RB_MAX_CHILD];
-    int   n_child;
     struct AbilityEffect *options[RB_MAX_CHILD];
-    int   n_options;
     char *extra_k[RB_MAX_EXTRA];
     char *extra_v[RB_MAX_EXTRA];
-    int   n_extra;
     /* compound sub-effects — mirror AbilityEffect::compound (ability/types.rs).
        These are decoded from their own wire keys (primary_effect / alternative_effect
        / followup_action / optional_action / conditional_action / result_condition /
@@ -138,13 +139,20 @@ typedef struct AbilityEffect {
        (`condition` is NULL). ADDITIVE field: no existing member's type or order
        changed. Owned by the effect; released in effect_free (vm.c). */
     Condition *activation_condition;
-    int   repeat_limit;                /* repeat_procedure: max ADDITIONAL iterations */
-    int   conditional_flag;            /* effect.compound.conditional */
-    int   conditional_negation;        /* effect.compound.conditional_negation (on_optional) */
-    int   per_unit;                    /* per_unit count (0 = none) */
-    int   per_unit_count;
-    int   cost_reduction_per_group;    /* cost_reduction_per_group (0 = none) */
-    int   distinct_flag;               /* per-unit distinct filter */
+    int16_t count;        /* -1 = none */
+    int16_t has_condition;
+    int16_t is_optional;
+    int16_t is_further;
+    int16_t n_child;
+    int16_t n_options;
+    int16_t n_extra;
+    int16_t repeat_limit;                /* repeat_procedure: max ADDITIONAL iterations */
+    int16_t conditional_flag;            /* effect.compound.conditional */
+    int16_t conditional_negation;        /* effect.compound.conditional_negation (on_optional) */
+    int16_t per_unit;                    /* per_unit count (0 = none) */
+    int16_t per_unit_count;
+    int16_t cost_reduction_per_group;    /* cost_reduction_per_group (0 = none) */
+    int16_t distinct_flag;               /* per-unit distinct filter */
     char  id_field[32];                /* effect id (step output ref key) */
     char  self_target_field[8];        /* "true"/"false" */
     char  card_type_field[24];         /* member_card / live_card / energy_card */
@@ -3017,6 +3025,15 @@ void rb_mem_note_peaks(const GameState *g);
    the energy zone (6.2.1.7). */
 int  rb_game_init(GameState *g, const uint32_t *deck0, int n0,
                   const uint32_t *deck1, int n1);
+/* Release every heap resource owned by a match (effect trees in the queue and
+   keep-alive slots, gained abilities, snapshot/rule-log buffers, and the
+   owner-keyed file-static side tables). Call BEFORE rb_game_init / rb_match_start
+   when reusing a GameState for a second match; rb_game_init memsets g to zero
+   and would otherwise strand every allocation above. Safe to call on a
+   zero-initialised or already-destroyed GameState. The caller owns the
+   GameState storage itself and must NOT reuse g after destruction until it
+   has been re-initialised. */
+void rb_game_destroy(GameState *g);
 /* Rule 6.2.1.7: the top 3 cards of the energy deck go to the energy zone. */
 void rb_setup_initial_energy(GameState *g);
 void rb_player_set_energy_deck(GameState *g, int pl, const int *cards, int n);

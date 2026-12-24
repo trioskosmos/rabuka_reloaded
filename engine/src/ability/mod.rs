@@ -51,3 +51,7 @@ pub mod util;
 pub mod abilities_gen;
 #[cfg(feature = "bytecode_abilities")]
 pub mod vm;
+/// Phase 3B/3C: flat suspendable VM ISA, numeric ordinal bytecode, and the
+/// Rust-first dual-verification executor (docs/FLAT_VM_ISA.md).
+#[cfg(feature = "bytecode_abilities")]
+pub mod flat_vm;

@@ -1859,7 +1859,9 @@ void rb_effect_set_cost_to_use(GameState *g, int actor, AbilityEffect *e, int ho
    each other's notes; prohibition_effects still gets a bounded key so the
    existing note scanners (core/tracking.c, game_state_abilities.c) keep
    seeing that the effect fired. */
+#ifndef S_ABT_CAP
 #define S_ABT_CAP 64
+#endif
 typedef struct {
     const GameState *owner;
     int card_id;

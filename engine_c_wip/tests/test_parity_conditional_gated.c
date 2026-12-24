@@ -477,19 +477,20 @@ static void dump_cond(const Condition *c, int depth)
         const CondField *f = &c->fields[i];
         for (int k = 0; k <= depth; k++) fputs("  ", stderr);
         fprintf(stderr, "%s =", f->key ? f->key : "?");
-        if (f->v.tag == 0 && f->v.s) fprintf(stderr, " '%s'", f->v.s);
-        else if (f->v.tag == 0) fprintf(stderr, " %lld", (long long)f->v.i);
-        if (f->v.arr && f->v.arr_n) {
+        if (f->v.tag == RB_TAG_STR && f->v.s) fprintf(stderr, " '%s'", f->v.s);
+        else if (f->v.tag == RB_TAG_I64) fprintf(stderr, " %lld", (long long)f->v.i);
+        if (f->v.tag == RB_TAG_ARRAY && f->v.arr && f->v.arr_n) {
             fprintf(stderr, " [");
             for (uint32_t k = 0; k < f->v.arr_n && k < 8; k++)
                 fprintf(stderr, "%s'%s'", k ? ", " : "",
-                        f->v.arr[k].s ? f->v.arr[k].s : "?");
+                        (f->v.arr[k].tag == RB_TAG_STR && f->v.arr[k].s) ? f->v.arr[k].s : "?");
             fprintf(stderr, "]");
         }
         fprintf(stderr, "\n");
     }
     for (uint32_t i = 0; i < c->n_fields && i < 24; i++)
-        if (c->fields[i].v.cond) dump_cond(c->fields[i].v.cond, depth + 1);
+        if ((c->fields[i].v.tag == RB_TAG_OBJVAR || c->fields[i].v.tag == RB_TAG_OBJECT) && c->fields[i].v.cond)
+            dump_cond(c->fields[i].v.cond, depth + 1);
 }
 
 static void dump_ability(int card_id, int idx)

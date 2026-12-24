@@ -683,8 +683,12 @@ static int soak_run_case(TestGame *tg, unsigned seed, const SoakCase *c,
     rb_card_copy_pool_reset();
     char why[768];
     SoakStats st;
-    if (!soak_play_match(&tg->state, seed, c->d0, c->d1, c->first, step_cap,
-                         why, sizeof(why), &st)) {
+    int ok = soak_play_match(&tg->state, seed, c->d0, c->d1, c->first, step_cap,
+                             why, sizeof(why), &st);
+    /* Release this match's heap trees before the next test_game_new memsets
+       tg->state (Task 1A: flat heap across all 32 matches). */
+    rb_game_destroy(&tg->state);
+    if (!ok) {
         fprintf(stderr, "FAIL: soak match %s\n", why);
         failures++;
         return 0;
@@ -801,6 +805,7 @@ static void test_named_regressions(void) {
         SoakStats st;
         int ok = soak_play_match(&tg.state, c->seed, c->d0, c->d1, c->first,
                                  SOAK_STEP_CAP, why, sizeof(why), &st);
+        rb_game_destroy(&tg.state);
         char msg[256];
         snprintf(msg, sizeof(msg), "regression: %s", c->what);
         if (!ok) fprintf(stderr, "FAIL: %s -- %s\n", msg, why);

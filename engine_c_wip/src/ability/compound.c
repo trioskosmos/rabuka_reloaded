@@ -180,6 +180,31 @@ static void seq_keep_gc(GameState *g) {
     }
 }
 
+/* Drop every shallow step-copy in the pool belonging to `g`. Called by
+   rb_game_destroy before the GameState is memset: the pool is file-static and
+   keyed by GameState pointer, so without an explicit drop the copies for a
+   finished match survive until the next compound_sequential_impl gc. Only
+   unreachable, unpinned slots can be dropped safely (a live continuation still
+   pointing at one would be a bug in the engine, not something to paper over). */
+void rb_seq_keep_drop_all(GameState *g) {
+    for (int i = 0; i < g_seq_keep_n; ) {
+        if (g_seq_keep_owner[i] == g && !g_seq_keep_pinned[i] && !g_seq_keep_frame[i])
+            seq_keep_drop(i);
+        else
+            i++;
+    }
+}
+
+/* Is `e` one of the pool's shallow step-copies owned by `g`? Used by
+   rb_game_destroy to avoid deep-freeing a pool copy (its children alias the
+   decoded ability tree, so rb_effect_free on it would double-free). */
+int rb_seq_keep_contains(const GameState *g, const AbilityEffect *e) {
+    if (!g || !e) return 0;
+    for (int i = 0; i < g_seq_keep_n; i++)
+        if (g_seq_keep_owner[i] == g && g_seq_keep[i] == e) return 1;
+    return 0;
+}
+
 static AbilityEffect *seq_keep_push(GameState *g, const AbilityEffect *src) {
     seq_keep_gc(g);
     if (g_seq_keep_n >= SEQ_KEEP_CAP) {
