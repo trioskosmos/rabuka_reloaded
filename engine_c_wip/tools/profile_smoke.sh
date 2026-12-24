@@ -29,16 +29,17 @@
 # and builds there (the Makefile puts .o next to .c).
 #
 # Default suites: harness_self (struct/stack pins), mechanics,
-# artifacts_consistent (C-only invariants that exercise the engine under each
-# low-RAM profile). Add more as arguments, e.g.:
-#   bash tools/profile_smoke.sh harness_self decode_bytecode_shape
+# decode_bytecode_shape (C-only invariants that exercise the engine under each
+# low-RAM profile; all self-contained in the temp tree). Add more as arguments,
+# e.g.:
+#   bash tools/profile_smoke.sh harness_self vm_decode
 set -u
 ROOT=$(cd "${0%/*}/.." && pwd)
 cd "$ROOT" || exit 1
 
 SUITES=("$@")
 if [ "${#SUITES[@]}" -eq 0 ]; then
-    SUITES=(harness_self mechanics artifacts_consistent)
+    SUITES=(harness_self mechanics decode_bytecode_shape)
 fi
 
 if [ -n "${PROFILE_CFLAGS:-}" ]; then

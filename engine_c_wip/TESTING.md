@@ -37,7 +37,7 @@ Commands in the table are relative to `engine_c_wip` inside that MSYS2 login she
 Low-RAM profiles have their own smoke path: `bash tools/profile_smoke.sh`
 copies the sources to a temp tree, builds with `-DRB_COMPACT_STATE
 -DRB_FREED_EFFECT_RING=0` (override via `PROFILE_CFLAGS`) and runs
-`harness_self` + `mechanics` + `artifacts_consistent` against that build. It never touches the
+`harness_self` + `mechanics` + `decode_bytecode_shape` against that build. It never touches the
 host workspace; pass extra suite stems as arguments to widen it.
 
 Why the split:
