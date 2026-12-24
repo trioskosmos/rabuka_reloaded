@@ -25,6 +25,7 @@ their numbers are old — several are the only record of *why* a rule exists.
 | Bot solver design & active worklist | [MATH_SOLVER_DESIGN.md](MATH_SOLVER_DESIGN.md), [V15_GAP_WORKLIST.md](V15_GAP_WORKLIST.md), [BOT_STRATEGY.md](BOT_STRATEGY.md) |
 | Web multiplayer / deck sharing | [WEB_MULTIPLAYER_ARCHITECTURE.md](WEB_MULTIPLAYER_ARCHITECTURE.md), [QR_DECK_SHARING.md](QR_DECK_SHARING.md) |
 | Console ports | [3ds/VISUAL_DESIGN.md](3ds/VISUAL_DESIGN.md), `engine/PORTS.md`, `platforms/gba/output/GBA_PORT_NOTES.md` |
+| CD-i port feasibility (2026-12-24 RAM math, emulators, skeleton state, Rust GBA ROM comparison, peer-era disc-console lessons) | [CDI_FEASIBILITY.md](CDI_FEASIBILITY.md) — dated assessment; note [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) §5.1 still marks CD-i deleted 2026-12-16 |
 
 ## Generated — never hand-edit
 

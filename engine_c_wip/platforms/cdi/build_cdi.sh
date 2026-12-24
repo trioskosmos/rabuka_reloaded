@@ -50,7 +50,10 @@ python3 tools/gen_gen_data_bin.py
 # CONTRACT.
 SRC="src/ability/enums.c src/ability/types.c src/ability/vm.c src/ability/condition.c src/ability/choice.c src/ability/ability_queue.c src/ability/dynamic_count.c src/ability/util.c src/ability/cost.c src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c src/ability/effects/ability_effects.c src/ability/effects/custom.c src/ability/effects/move.c src/ability/effects/move_missing.c src/ability/effects/rules.c src/ability/effects/look.c src/ability/effects/state.c src/ability/effects/ability.c src/ability/effects/misc.c src/ability/effects/draw.c src/ability/effects/score.c src/ability/log.c src/ability/debug.c src/ability/abilities_gen.c src/ability/describe.c src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c src/core/card.c src/core/data.c src/core/alloc.c src/core/game_state_core.c src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/tracking.c src/core/zones.c src/bytecode_data.c src/core/generated/bytecode_blob.c src/core/generated/gen_data.c src/core/generated/gen_data_cdi.c src/turn/phase.c src/turn/live.c src/turn/triggers.c src/engine.c"
 OBJ=""
-CFLAGS="-std=c11 -Os -Wall -Iinclude -Isrc -Isrc/core/generated -ffreestanding -nostdlib -m68000 -fno-builtin -D_FORTIFY_SOURCE=0 -ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-exceptions -fmerge-all-constants $HOSTFLAG"
+# Zero the two vm.c probe/audit scratch arrays (default 4096x48 + 1024x48 =
+# 254 KB of .bss) -- pure diagnostics, never gameplay. Stock 1 MB CD-i needs
+# the RAM; see run_cdi_unicorn.py / CDI_FEASIBILITY.md for the measured split.
+CFLAGS="-std=c11 -Os -Wall -Iinclude -Isrc -Isrc/core/generated -ffreestanding -nostdlib -m68000 -fno-builtin -D_FORTIFY_SOURCE=0 -ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-exceptions -fmerge-all-constants -DRB_PROBE_DROPPED_CAP=0 -DRB_PROBE_KEYS_CAP=0 $HOSTFLAG"
 for f in $SRC; do
   o="$OUT/$(echo "$f" | tr '/' '_').o"
   m68k-linux-gnu-gcc $CFLAGS -c -o "$o" "$f"
