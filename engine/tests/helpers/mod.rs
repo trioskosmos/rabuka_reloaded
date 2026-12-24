@@ -312,8 +312,25 @@ pub struct TestGame {
 }
 
 impl TestGame {
+    /// Fixed seed for the per-thread shuffle stream when Trace-v2 is active.
+    ///
+    /// Production play keeps the entropy-seeded stream (`rng.rs` C6: an
+    /// unseeded thread seeds from OS entropy so shuffles are unpredictable).
+    /// Trace mode is different: a trace is a differential-replay artifact, and
+    /// Rust's entropy-seeded shuffle made shuffle-dependent traces flip between
+    /// regenerations (measured v14b→v15: 2 PASS→DIVERGED flips, deck-order-only,
+    /// after a live-result shuffle). Seeding the stream deterministically when
+    /// `RABUKA_TRACE_DIR` is set makes every trace reproducible run-to-run
+    /// WITHOUT touching engine behaviour outside trace mode. Tests that seed
+    /// the RNG themselves still override this afterwards.
+    const TRACE_RNG_SEED: u32 = 0x5EED_2026;
+
     pub fn new(db: Arc<CardDatabase>) -> Self {
         progress();
+        let trace = trace::Trace::new();
+        if trace.live() {
+            rabuka_engine::rng::seed(Self::TRACE_RNG_SEED);
+        }
         let mut p1 = Player::new("p1".into(), "Player 1".into(), true);
         let p2 = Player::new("p2".into(), "Player 2".into(), false);
         p1.is_first_attacker = true;
@@ -340,7 +357,7 @@ impl TestGame {
             state,
             debug_enabled,
             pool_positions: RefCell::new(HashMap::new()),
-            trace: trace::Trace::new(),
+            trace,
             #[cfg(feature = "alloc_tracker")]
             _alloc_guard: rabuka_engine::alloc_counter::start(),
         };

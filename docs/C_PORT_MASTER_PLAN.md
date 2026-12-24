@@ -23,24 +23,29 @@ remain the record of *why* and of raw measurements.
   generates traces, replays in crash-isolated batches, writes `summary.json` +
   `report.md`). Full Rust gate: `CARGO_TARGET_DIR=C:/Users/trios/AppData/Local/Temp/rabuka_target cargo test --tests` = **6 529 passed, 0 failed**.
 
-**Latest measured run (all Rust tests, v16 replayer — 25 832 verified transitions):**
-- Full report: `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\v16c_those_snapshot\report.md`
-- Machine-readable (per-trace rows, diffs, metrics): `...\v16c_those_snapshot\summary.json`
+**Latest measured run (all Rust tests, v17 deterministic trace corpus — 25 842 verified transitions):**
+- Full report: `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\v17_det_traces\report.md`
+- Machine-readable (per-trace rows, diffs, metrics): `...\v17_det_traces\summary.json`
 - Traces (5 999 `.trace` files, reusable via `--skip-cargo --trace-dir <this>`):
-  `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\traces_20261224_154956_6584`
+  `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\traces_det_a`
 - **Replay trap:** `run_rust_trace_parity.py --skip-cargo` does NOT rebuild C unless
   `--build-c` is passed (or `trace_replay.c` itself is newer than `trace_replay.exe`).
   Always pass `--build-c` after editing `engine_c_wip/src/`.
-- **Cross-run noise:** Rust's per-thread RNG is seeded from entropy when a test does
-  not seed it, and Trace-v2 does not record RNG state, so shuffle-dependent traces
-  can flip between regenerations (measured v14b→v15: 2 PASS→DIVERGED flips, both
-  deck-order-only after a live-result shuffle). Compare content-level clusters, not
-  just the raw totals, across regenerations.
+- **Deterministic traces (v17):** trace mode now seeds Rust's per-thread RNG
+  (`TestGame::new` → `rabuka_engine::rng::seed(0x5EED_2026)` when `RABUKA_TRACE_DIR`
+  is set; production play stays entropy-seeded) and `Trace::flush` serialises
+  appends with a process-wide mutex + single `write_all`. Two independent full
+  regenerations produced **5 998 / 5 999 byte-identical trace files**; the one
+  remaining difference is `unknown.trace` (corpus-smoke worker threads have no
+  thread name, so their blocks share one file): identical 30 060-block multiset,
+  only the cross-worker block ORDER varies, and replaying both copies gave
+  identical metrics (`actions_ok=8400 actions_fail=21 sync_ok=8422`). Shuffle
+  flips between regenerations are gone; the old entropy-noise note is retired.
 - Results: 6 529 Rust tests → 5 999 traces, **0 crashes**, 2 808 PASS / 511
   DIVERGED (all on Rust-passing tests) / 915 PARTIAL / 1 765 SETUP_ONLY;
-  `actions_ok = 25 832`, `actions_fail = 976`, `ar_mismatch = 58`,
+  `actions_ok = 25 842`, `actions_fail = 966`, `ar_mismatch = 58`,
   `sync_ok = 19 934` / `sync_bad = 0`, `ops_skipped = 33` of 28 337,
-  `resyncs = 2 520`.
+  `resyncs = 2 510`.
 - Progression: v3 786 DIVERGED → v4 783 → v5 738 → v6 711 → v7 697 →
   v8 667 (play-time cost prompt flow, 30 traces) → v9 664 (unconditional
   LiveVictoryDetermination on pass, 3 traces) → v10 625 (Q213 ungated
@@ -65,7 +70,13 @@ remain the record of *why* and of raw measurements.
   guard; standard-zone self_target selection pins to the activating card like
   Rust `resolve_selection`; inline debut `those_cards` reads the
   `recently_moved` snapshot Rust's debut entry carries. 18 DIVERGED→PASS,
-  0 regressions).
+  0 regressions) → **v17 511** (deterministic trace corpus: trace-gated RNG
+  seed + serialised trace flush; two regenerations byte-identical except the
+  order of independent blocks in `unknown.trace`. Net 0 status flips vs v16:
+  `failed_live_still_resolves_yell_draw_icons` DIVERGED→PASS (old entropy-noise
+  flip) and `score_icon_revealed_by_yell_adds_to_cheer_and_score`
+  PASS→DIVERGED — a deterministic, now-reproducible C divergence that the old
+  shuffle hid).
 - Earlier v3 baseline: `...\all_rust_tests_v3\report.md`, 2 535 PASS / 786
   DIVERGED, `actions_ok = 25 917`, `actions_fail = 1 665`, `ar_mismatch = 151`.
 
@@ -1354,8 +1365,9 @@ fix the 786 known failures on targeted tests before hunting for more bugs.*
   were lost in the C replay. → **v15: 529 DIVERGED / 2 790 PASS / 915 PARTIAL**,
   `sync_bad = 0`, 66 DIVERGED→PASS (energy-placement, `energy_deck`,
   `energy_watch`, `q239` and `q261` clusters), 0 content regressions; the 2
-  PASS→DIVERGED flips are entropy-seeded shuffle order (see cross-run noise note
-  above). Report: `...\rb_trace_parity\v15_sync_state\report.md`.
+  PASS→DIVERGED flips are entropy-seeded shuffle order (the deterministic-trace
+  slice v17 removes that noise; see the v17 entry below). Report:
+  `...\rb_trace_parity\v15_sync_state\report.md`.
 - Baton-play auto-queue parity slice (**v16**):
   - `engine.c` `rb_play_member_ex`: on a baton play, pre-queue this seat's
     movement-triggered 自動 abilities (`rb_queue_trigger_abilities(g, pl,
@@ -1401,7 +1413,30 @@ fix the 786 known failures on targeted tests before hunting for more bugs.*
   (`parity_integration`, `parity_integration_extra`, `parity_jidou_watch`,
   `parity_wave1b`). Report:
   `...\rb_trace_parity\v16c_those_snapshot\report.md`.
-- Remaining after 1d/1e/v15/v16: `PD SelectAutoAbility` on non-play triggers
+- Deterministic trace corpus slice (**v17**, Rust test-helper only, no engine
+  semantics changed; Rust gate re-run: 6 529 passed / 0 failed):
+  - `engine/tests/helpers/mod.rs` `TestGame::new`: when `RABUKA_TRACE_DIR` is
+    set, seed Rust's per-thread shuffle stream to `0x5EED_2026`
+    (`rabuka_engine::rng::seed`). Production play stays entropy-seeded
+    (`rng.rs` C6); tests that seed the RNG themselves still override it.
+  - `engine/tests/helpers/trace.rs` `Trace::flush`: process-wide `Mutex` +
+    single `write_all` so TestGames created on unnamed worker threads
+    (`corpus_smoke_test`'s per-card pool, `game_link_tests`' scoped threads)
+    stop interleaving mid-block in the shared `unknown.trace`.
+  - Verification: two independent full `cargo test --tests` regenerations →
+    5 998 / 5 999 trace files byte-identical; `unknown.trace` differs only in
+    cross-worker block order (identical 30 060-block multiset; replaying both
+    copies gave identical metrics). Replay of the deterministic corpus:
+    PASS 2 808 / DIVERGED 511 / PARTIAL 915 / SETUP_ONLY 1 765,
+    `actions_ok = 25 842`, `actions_fail = 966`, `ar_mismatch = 58`,
+    `sync_bad = 0`, `resyncs = 2 510`. Net 0 status flips vs v16:
+    `failed_live_still_resolves_yell_draw_icons` DIVERGED→PASS (old entropy
+    flip) and `score_icon_revealed_by_yell_adds_to_cheer_and_score`
+    PASS→DIVERGED — now a deterministic, reproducible C divergence (yell
+    reveal/deck-order path) that the old shuffle hid. Traces:
+    `...\rb_trace_parity\traces_det_a`; report:
+    `...\rb_trace_parity\v17_det_traces\report.md`.
+- Remaining after 1d/1e/v15/v16/v17: `PD SelectAutoAbility` on non-play triggers
   (auto / live-start / each_time watchers), `Z deck` / `M blade` diffs in
   full-round walkthroughs, P3.2 items 1–3, 1f coverage widening.
 

@@ -91,8 +91,21 @@ impl Trace {
                 return;
             }
             use std::io::Write;
+            // One block per write, serialised process-wide. Tests that run
+            // TestGames on UNNAMED worker threads (corpus_smoke_test's
+            // per-card pool, game_link_tests' scoped threads) all share the
+            // single `unknown.trace` path; without the lock their appends
+            // interleaved mid-block and the file content differed between
+            // regenerations (measured: 30020 vs 30006 blocks, 44/58 unique
+            // blocks changed). The lock + single write_all keeps every block
+            // whole; only the ORDER of independent blocks across workers can
+            // still vary.
+            static FLUSH_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let mut payload = lines;
+            payload.push('\n');
+            let _guard = FLUSH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
-                let _ = writeln!(f, "{}", lines);
+                let _ = f.write_all(payload.as_bytes());
             }
             self.buf.borrow_mut().clear();
         }

@@ -1690,3 +1690,30 @@ tree is green (gate 232/232, pin 48 824 B).
   Full C gate sweep: **229 PASSED, same 4 pre-existing RED suites**
   (`parity_integration`, `parity_integration_extra`, `parity_jidou_watch`,
   `parity_wave1b`). Report: `...\rb_trace_parity\v16c_those_snapshot\report.md`.
+
+## 2026-12-24: Phase 1 — deterministic trace corpus (v17)
+
+- **Rust test-helper only; no engine semantics changed.** Rust gate re-run after
+  the change: **6 529 passed, 0 failed** (11 targets).
+- `engine/tests/helpers/mod.rs` `TestGame::new`: when `RABUKA_TRACE_DIR` is set,
+  seed Rust's per-thread shuffle stream to `0x5EED_2026`
+  (`rabuka_engine::rng::seed`). Production play stays entropy-seeded
+  (`rng.rs` C6); tests that seed the RNG themselves still override it.
+- `engine/tests/helpers/trace.rs` `Trace::flush`: process-wide `Mutex` + single
+  `write_all` so TestGames created on unnamed worker threads
+  (`corpus_smoke_test`'s per-card pool, `game_link_tests`' scoped threads) stop
+  interleaving mid-block in the shared `unknown.trace`.
+- Verification: two independent full `cargo test --tests` regenerations →
+  **5 998 / 5 999 trace files byte-identical**; `unknown.trace` differs only in
+  cross-worker block order (identical 30 060-block multiset; replaying both
+  copies gave identical metrics `actions_ok=8400 actions_fail=21
+  sync_ok=8422`). Replay of the deterministic corpus (`--skip-cargo --build-c`,
+  traces `...\rb_trace_parity\traces_det_a`): PASS **2 808**, DIVERGED **511**,
+  PARTIAL 915, SETUP_ONLY 1 765; `actions_ok = 25 842`,
+  `actions_fail = 966`, `ar_mismatch = 58`, `sync_bad = 0`, `resyncs = 2 510`.
+- Net 0 status flips vs v16: `failed_live_still_resolves_yell_draw_icons`
+  DIVERGED→PASS (old entropy-noise flip) and
+  `score_icon_revealed_by_yell_adds_to_cheer_and_score` PASS→DIVERGED — now a
+  deterministic, reproducible C divergence (yell reveal/deck-order path) that
+  the old shuffle hid. Report:
+  `...\rb_trace_parity\v17_det_traces\report.md`.
