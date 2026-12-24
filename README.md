@@ -29,6 +29,7 @@ A certain school idol collectible card game engine, AI, and web UI — built in 
 | **Nintendo DS** (ARM9 @ 67MHz) | 4MB | 🟡 Boots, loads decks, plays — heap exhaustion on ability activation fixed; needs hardware confirmation |
 | **Game Boy Advance** (ARM7TDMI @ 16MHz) | 288KB | ✅ Works — boots & plays full flow via agb object-text rendering; sprite-VRAM crash fixed |
 | **Sega Dreamcast** (SH-4 @ 200MHz) | 16MB | ✅ **Works — playable** via wasm→C pipeline (rust→wasm32→wasm2c→sh-elf-gcc); full engine, text UI in Flycast. See `platforms/dc/wasm/` |
+| **Sega Saturn** (SH-2 @ 28MHz, dual) | 2MB + 4MB RAM cart | ✅ **Works** via the C engine + Jo Engine (`engine_c_wip/platforms/saturn`); text UI, full AI match in Ymir. Needs a DRAM cartridge for the card data |
 | **WebAssembly** (wasm32 headless) | unlimited | ✅ Works — full no_std engine + bytecode VM; headless AI-vs-AI match harness with C ABI (`platforms/wasm/`) |
 
 **Unlikely to work (no Rust/LLVM target):** SNES (5A22), Mega Drive/Genesis (68000). The Atari Jaguar (m68k) is a native C port under `platforms/jaguar/`, not a Rust target. Portability analysis for 15+ consoles at [engine/PORTS.md](engine/PORTS.md).

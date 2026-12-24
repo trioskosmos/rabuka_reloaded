@@ -4,11 +4,30 @@ Written 2026-12-23. The canonical serial gate is still `make run-all-tests`;
 this file describes the fast parallel path and which suites belong in which
 tier.
 
+## Shell requirement (Windows host)
+
+Run every `make` / `bash tools/...` command below inside the **devkitPro MSYS2
+login shell**, from `/c/Users/trios/OneDrive/Documents/rabuka_reloaded/engine_c_wip`:
+
+```
+C:/devkitPro/msys2/usr/bin/bash.exe -lc "cd /c/Users/trios/OneDrive/Documents/rabuka_reloaded/engine_c_wip && <command>"
+```
+
+Do NOT run these from Git Bash's bare `bash`/`cc` or PowerShell: devkitPro's gcc
+uses prefix `/opt/devkitpro/msys2/...` and fails with
+`fatal error: stdint.h: No such file or directory` outside its own mount table.
+Inside MSYS2, `/tmp/rb_test_cache` is `C:\devkitPro\msys2\tmp\rb_test_cache` (NOT
+Git Bash's `/tmp`, which is `C:\Users\trios\AppData\Local\Temp`). Executables
+built here need `cygwin1.dll` — run them in this shell or put
+`C:\devkitPro\msys2\usr\bin` on `PATH`. See `AGENTS.md` "C port build & tests".
+
 ## Tiers
+
+Commands in the table are relative to `engine_c_wip` inside that MSYS2 login shell:
 
 | Tier | What runs | When | Command |
 |------|-----------|------|---------|
-| 0 inner loop | the 1-5 suites covering the code you touched (+ `harness_self` if you touched `rabuka.h`/struct layout) | after every edit | `bash tools/run_all_parallel.sh --only <substr>` or `sh tools/run_one_suite.sh tests/test_<stem>.c` |
+| 0 inner loop | the 1-5 suites covering the code you touched (+ `harness_self` if you touched `rabuka.h`/struct layout) | after every edit | `bash tools/run_all_parallel.sh --only <substr>` or `bash tools/run_one_suite.sh tests/test_<stem>.c` |
 | 1 gate (default) | all 234 suites **except** the two soak suites and `coverage_gate`, then `coverage_gate` last over the fresh verdicts (232 suites total) | before every commit | `bash tools/run_all_parallel.sh 6` |
 | 2 full | gate + `match_soak` + `multi_match_soak` (all 234) | before merges, or after shared movement/queue/trigger/zone changes | `bash tools/run_all_parallel.sh --all 6` |
 | soak only | `match_soak` + `multi_match_soak` | on demand / nightly; multi-seed runs via `RB_SOAK_SEED` / `RB_SOAK_SEEDS` | `bash tools/run_all_parallel.sh --only-soak 6` |
@@ -39,7 +58,7 @@ produces false `exit=127` REDs). It calls `tools/run_one_suite.sh` per suite,
 which:
 
 - links the engine **once** as `$RB_TEST_CACHE/rabuka.dll` + `librabuka.a`
-  (`/tmp/rb_test_cache` by default) and links each test against the small
+  (`/tmp/rb_test_cache` in MSYS2 = `C:\devkitPro\msys2\tmp\rb_test_cache` by default) and links each test against the small
   import library (~120 KB exe, not 1.7 MB);
 - caches `<stem>.exe` and rebuilds it only when the test source is newer
   (bash `-nt`, no fork), so an engine `.c` edit rebuilds only the DLL. A

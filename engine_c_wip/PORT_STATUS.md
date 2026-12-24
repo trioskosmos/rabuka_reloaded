@@ -1,5 +1,11 @@
 ﻿# C port status 窶・what was done, what remains
 
+> **ROLE OF THIS FILE (2026-12-24):** chronological journal, newest entries at the
+> bottom. Older "Still open" lines below are frequently fixed later (e.g. Q353) —
+> verify against git log and the C gate. **The single canonical ordered plan is
+> `../docs/C_PORT_MASTER_PLAN.md`** (feature gating for low RAM, trace-replay parity,
+> and full conversion considerations).
+
 Written 2026-12-16. Scope per instruction: (1) make the C engine equivalent to
 the Rust engine for all abilities, (2) ship one platform port that cannot be
 done in Rust. The Jaguar is that port (68000/m68k-elf-gcc; Rust has no stable
@@ -1461,3 +1467,67 @@ rb_move_resolve_source_looked_at, rb_move_ask_optional_move_gate are on the
 burn path) and pin it with a focused regression.
 Until fixed, do NOT re-add the option list: the probe was reverted and the
 tree is green (gate 232/232, pin 48 824 B).
+
+## 2026-12-24: docs consolidated into `docs/C_PORT_MASTER_PLAN.md`
+
+- `docs/C_PORT_MASTER_PLAN.md` is now the single ordered path for the C port.
+  `docs/ENGINE_STRATEGY.md` is the rationale/IR worked-example annex; this file
+  remains the chronological journal.
+- Owner decisions recorded there (§0):
+  - "Gate features" = **compile-time feature flags for debug/display code** (like
+    Rust `headless` / `compact_state` / `debug_conditions` / `compact_all`) so C
+    runs on low-RAM targets — planned as Phase 1 (`rb_features.h`, named profiles).
+  - C test-harness meta-gate remediation (`WIFSIGNALED` exit-status plumbing,
+    `n_assert` verdict counters / `coverage_gate` assertion checks, full-sweep CI
+    mandate, mass `EXPECTED_GAP` triage, `zzprobe_shioriko` removal) is **deferred /
+    NOT wanted**. Cross-engine verification goes through differential trace
+    replay instead of relying on C test verdict accounting.
+  - Full conversion (retiring Rust so C is the only engine) is a future option —
+    considerations and blockers B1–B5 are documented in Part 6, with a decision
+    gate (G1) after feature gating, trace fuzzing and the first typed-IR slices.
+
+## 2026-12-24: Phase 1 progress — play-time cost prompt flow (v8)
+
+- `play_time_cost_reduction_hook` (phases.rs:2160-2399) ported as a real prompt
+  flow: `rb_play_time_cost_hook` (src/turn/phase.c) emits
+  `SelectTarget target="play_time_cost_reduction"` (Yes/No, or the
+  alternative-cost option pair), pauses the play in the existing `ptc_*`
+  GameState fields (`ptc_accepted`, `ptc_sel_set`, `ptc_sel_n`, `ptc_sel[8]`
+  added; GameState 48 824 → 48 864 B, pin updated), and `rb_ptc_reenter`
+  (src/engine.c) re-enters the same placement after
+  `rb_ptc_answer_target` / `rb_ptc_answer_select_card` (WaitStage payment
+  `SelectCard` with `filtered_indices`, per-answer accumulation, Q350
+  `rb_recalc_constants` after waiting). `choice.c` routes both prompts before
+  the normal clear/dispatch; `rb_play_time_cost_hook` runs at the top of
+  `rb_play_member_ex` and `rb_play_double_baton_ex` (before the double-baton
+  arm, matching Rust). Removed the headless `rb_detect_alt_cost` /
+  `rb_complete_play_with_cost` body (kept as a thin wrapper).
+- Full sweep v8: DIVERGED 697 → **667**, PASS 2 624 → **2 654**,
+  `actions_ok` 26 008 → 26 200, `actions_fail` 1 574 → 1 382,
+  `ar_mismatch` 148 → 60, resyncs 3 124 → 2 932; 0 regressions
+  (DIVERGED→PASS 30, all in `pb2_play_time_wait_payment`,
+  `q350_baton_grant_and_wait_payment_stack`,
+  `play_time_optional_prereq_discount`,
+  `play_time_three_named_member_discard_cost_ten`,
+  `shuffle_waitroom_members_optional_play_discount`). Report:
+  `...\rb_trace_parity\v8_ptc\report.md`. All 19 C suites touching
+  `ptc_active` pass.
+
+## 2026-12-24: Phase 1e first slices (v9/v10)
+
+- `rb_advance_phase` RB_PHASE_VICTORY arm now calls
+  `rb_execute_live_victory_determination` unconditionally on pass
+  (phases.rs:718-726), instead of only when `live_victory_pending` was armed
+  by the second performance window. A SYNC-imported Live Result phase left
+  that flag clear and skipped the live-success / live-card sweep. +3 traces
+  (v8 667 → v9 664).
+- Ported `evict_non_live_from_live_slot` (turn/actions/mod.rs:2347-2410) in
+  `src/turn/phase.c` as an UNGATED static helper called for BOTH seats right
+  after the first `rb_check_timing` in the LiveCardSetSecond arm
+  (phases.rs:670-680, Q213), re-running `rb_check_timing` only if a card
+  moved. `rb_check_invalid_live_cards` now delegates to the helper after its
+  face_up gate. Previously C's only eviction was gated on face_up (set later
+  at the top of execute_performance_phase), leaving non-live cards in the
+  live zone one action too long. +39 traces (v9 664 → **v10 625**,
+  PASS 2 696, `ar_mismatch` 60, 0 regressions v8→v10). Report:
+  `...\rb_trace_parity\v10_evict\report.md`.

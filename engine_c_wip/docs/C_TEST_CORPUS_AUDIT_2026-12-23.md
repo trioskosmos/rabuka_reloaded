@@ -1,5 +1,15 @@
 # C test-corpus audit -- is the C port's test suite evidence of card behaviour?
 
+> **ROLE (updated 2026-12-24):** audit of why a green C sweep is only partial
+> evidence — kept for reference. **Owner decision 2026-12-24: the harness/verdict/
+> `EXPECTED_GAP` remediation items below (fork `WIFSIGNALED` exit-status plumbing,
+> `n_assert` in `verdicts/*.json`, `coverage_gate` assertion checks, mass
+> `EXPECTED_GAP` burn-down, deleting `zzprobe_shioriko`) are explicitly DEFERRED and
+> NOT wanted now.** Cross-engine verification is planned via differential trace
+> replay in `docs/C_PORT_MASTER_PLAN.md` Part 2 (which compares real engine state
+> directly and does not rely on these harness verdicts). Do not re-propose the
+> deferred items as top-priority work.
+
 Written 2026-12-23. Read-only audit of `engine_c_wip/tests` against the Rust oracle
 (`engine/`) and the printed card texts. No test or engine file was edited.
 

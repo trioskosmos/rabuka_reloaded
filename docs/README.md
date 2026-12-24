@@ -10,7 +10,7 @@ their numbers are old — several are the only record of *why* a rule exists.
 |---|---|
 | **ML / GPU Training & Evaluation Handoff** | **[HANDOFF_ML.md](../HANDOFF_ML.md)** — start here for `v15`/`v18`, `pair_residual_v2`, benchmarks, and plugging in trained models. |
 | Current defect status | [FINDINGS.md](FINDINGS.md) — the canonical ledger. Everything else defers to it for OPEN/FIXED status. |
-| **Engine direction: what to do next, in order (Rust oracle + C port, RAM, parity)** | [ENGINE_STRATEGY.md](ENGINE_STRATEGY.md) **§8** — the one ordered work list. Evidence: [PARITY_HARNESS_DESIGN.md](PARITY_HARNESS_DESIGN.md), `engine_c_wip/LOWRAM_PROFILE.md`, `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md` |
+| **C port master plan (debug feature-gating for low RAM, parity, full conversion — the one ordered path)** | [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) — canonical work order for the C port, low-RAM compile-time feature profiles, trace-replay oracle, and full C conversion considerations. Rationale/IR worked examples: [ENGINE_STRATEGY.md](ENGINE_STRATEGY.md); oracle contract: [PARITY_HARNESS_DESIGN.md](PARITY_HARNESS_DESIGN.md); RAM measurements: `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md` |
 | Technical-debt backlog | [POST_TECH_DEBT.md](POST_TECH_DEBT.md) — the current programme (2026-12-16), successor to [TECH_DEBT.md](TECH_DEBT.md), which is closed at D202. |
 | Working on tests | [TEST_AUDIT_PLAN.md](TEST_AUDIT_PLAN.md) (policy) + [TEST_AUDIT_BACKLOG.md](TEST_AUDIT_BACKLOG.md) (gaps/queue/history) and [engine/tests/WRITING_TESTS.md](../engine/tests/WRITING_TESTS.md) |
 | Working on card data or the parser pipeline | [ADDING_AN_EXPANSION.md](ADDING_AN_EXPANSION.md) and [cards/ABILITY_DOCUMENTATION.md](../cards/ABILITY_DOCUMENTATION.md) |

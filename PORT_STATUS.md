@@ -1,4 +1,13 @@
 ﻿
+# Moved / superseded pointer
+
+This root file was a stale 4-line Dec 20 fragment. It is not a status ledger.
+
+- **Canonical plan and ordered work list:** `docs/C_PORT_MASTER_PLAN.md`
+- **C port chronological journal:** `engine_c_wip/PORT_STATUS.md`
+
+Historical lines preserved verbatim below:
+
 ### 2026-12-20 (cont. 9): parity_target_player 68 -> 47 result lines
 
 - The c-family walk helper drained the `self_or_opponent` gate it then asserted; it now stops at that gate (the three c-cases were vacuous before).

@@ -1,8 +1,14 @@
 # Engine strategy: Rust vs C, and the big-picture plan
 
-Written 2026-12-23. Status: **partly actioned** — §7 records what was done the
-same day; **§8 is the current, ordered work list** (the one place that says
-what to do next and why). §1–§6 are the reasoning behind it.
+Written 2026-12-23. **ROLE (updated 2026-12-24): rationale and IR worked-example
+annex.** The single canonical ordered path for the C port (low-RAM debug feature
+gating, trace-replay parity, and full conversion considerations) now lives in
+**[C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md)**. §8 below is kept as a dated
+progress log — where its work order differs from `C_PORT_MASTER_PLAN.md`, the
+master plan wins (notably: C test-harness verdict/`EXPECTED_GAP` remediation is
+deferred per owner decision; low-RAM feature gating is now a first-class track).
+§1–§6 remain the reasoning behind Rust-vs-C roles and §6.9–§6.11 the worked IR
+example referenced by the master plan.
 Numbers are point-in-time measurements from the working tree on that date;
 re-measure before relying on them.
 
@@ -424,9 +430,13 @@ What changed since §4 was written:
 
 ## 8. Judgement and consolidated work order (2026-12-23, HEAD `2f0c49ad`)
 
+> **Historical snapshot (superseded as work order on 2026-12-24):** the current
+> order is `docs/C_PORT_MASTER_PLAN.md` Part 7. This section records the 2026-12-23
+> handover order and subsequent progress notes.
+
 This section replaces the scattered "remaining" lists in §5, §7,
 `engine_c_wip/LOWRAM_PROFILE.md` and the RAM audit's ROI lists. Those documents
-keep the evidence; **this is the order**.
+keep the evidence; at the time of writing **this was the order**.
 
 ### 8.1 Where things stand
 

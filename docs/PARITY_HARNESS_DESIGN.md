@@ -1,17 +1,20 @@
 # Parity harness design (ENGINE_STRATEGY §5.2)
 
-Status (updated 2026-12-23, later same day): contract, differ, both engine dump
-modes, a 3-script corpus (`tools/parity/scripts/01_ceremony_pass`,
-`02_two_plays`, `03_live_turn`), PowerShell + POSIX runners and a CI workflow
-(`.github/workflows/parity-tests.yml`, first green Actions run 2026-12-23) exist.
-Whitelist v2 is implemented in BOTH dump modes: per-seat score, per-live
-results (passed / score / required / filled), success-live count, the live
-heart pool and stage hearts/blades after modifiers. `answer <index...>`,
-`skip`, `set_live`, `confirm_live` and `skip_live` now exist on BOTH sides.
-`03_live_turn` runs a whole live turn and currently differs in ONE field --
-waitroom ORDER after the live (open, see section 10); it is not gated until
-that is closed. Growing the corpus is item 3 of the ordered work list in
-`docs/ENGINE_STRATEGY.md` §8.3; §9 below lists the steps.
+Status (updated 2026-12-24): contract, differ, both engine dump modes, and
+**9 corpus scripts** (`01_ceremony_pass` .. `09_activate` in `tools/parity/scripts/`)
+exist. All 9 diff **identical** on both engines today (including `03_live_turn`
+and the `b_all`/`all` heart dialect fixed 2026-12-24). CI workflow
+`.github/workflows/parity-tests.yml` has a green Actions run (51339172641) and
+currently lists **scripts 01–08** (`09_activate` not yet listed in the workflow).
+Whitelist v2 is implemented in BOTH dump modes (per-seat score, per-live results,
+success-live count, live heart pool, stage hearts/blades); `answer`, `skip`,
+`set_live`, `confirm_live`, `skip_live` and `activate` exist on both sides.
+
+Roadmap note (2026-12-24): the canonical forward plan is
+**[C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md)** (Part 2 grows this oracle into
+trace-replay fuzzing with prompt/orientation/standby whitelist fields — OR-1..OR-5).
+This file remains the **protocol/JSON/CLI contract specification**; §9–§10 below
+are a dated log, not the current work order.
 
 Goal: replace the per-bug probes (`patch_tp_fix*.py`, one-off censuses) with a
 standing differential oracle -- the same seed, decks and action script through

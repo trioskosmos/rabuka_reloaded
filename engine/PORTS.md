@@ -1,5 +1,10 @@
  Rabuka Console Port Analysis
 
+> Note (2026-12-24): this is an early portability analysis (pre-bytecode, cites
+> JSON ability structs ~4.5 MB). For the current C-port targets, Rust-vs-C roles,
+> low-RAM feature gating and full conversion plan, see
+> `docs/C_PORT_MASTER_PLAN.md` and `README.md`'s Target Platforms table.
+
 ## How Far Back Can We Go?
 
 The engine is a card game. No physics, no 3D, no real-time constraints.

@@ -1,5 +1,13 @@
 # Low-RAM profile: what limits the C port and the changes needed
 
+> **ROLE (updated 2026-12-24):** historical low-RAM census and knob reference.
+> Forward feature-gating design (`include/rb_features.h`, named profiles) and the
+> ordered plan are in **`../docs/C_PORT_MASTER_PLAN.md` Part 1 and Part 7**.
+> Stale claims in this file, corrected: `RB_TINY_STATE` is **already implemented**
+> (`include/rabuka.h:2180`); PS1 and CD-i platform dirs were **deleted 2026-12-16**;
+> `m68k-elf-gcc` 13.2.0 **is installed** at `toolchains/m68k-gcc/m68k-elf/bin/` and
+> Saturn's Jo Engine provides 32-bit `sh-elf-gcc`.
+
 Status: plan / census. Nothing here changes the host build. The host profile stays
 byte-for-byte what the parity corpus is certified against.
 
@@ -140,9 +148,11 @@ compile-time `RB_COMPACT_STATE` variant (60 x 128) is DONE (audit addendum 2);
 `RB_TINY_STATE` (0 x 1) is still TODO.
 - Host/CI: unchanged (500 x 256).
 - `RB_COMPACT_STATE`: 60 x 128 (Rust keeps 60).
-- Tiny targets (`RB_TINY_STATE`): 0 x 1; `gsc_rule_log_push` compiles to nothing
-  (it is already runtime-gated by `rb_ability_debug_enabled`,
-  `src/core/game_state_core.c:826-828`).
+- Tiny targets (`RB_TINY_STATE`): 0 x 1; `gsc_rule_log_push` compiles to nothing.
+  **[DONE]** `RB_TINY_STATE` is already implemented in `include/rabuka.h:2180`
+  (with `rule_log` heap-on-demand, inline RAM was already 0). Note still true:
+  debug blocks behind runtime `rb_ability_debug_enabled()` still compile their
+  strings in unless feature-gated per `C_PORT_MASTER_PLAN.md` Part 1.
 - A console that shows a log panel must then generate its own lines; the
   Dreamcast profile keeps the full log.
 

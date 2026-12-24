@@ -1,5 +1,11 @@
 # DESIGN AUDIT -- is the engine over-engineered?
 
+> **ROLE (updated 2026-12-24):** complexity audit + J1–J4 judge verdicts (evidence).
+> The refactor and ownership sequence adopted from the judge consensus (named
+> `Option` enums -> single `Selection`/`pending_actions` -> shadow-latch deletion
+> -> `look.c` ownership; NO tagged-union rewrite, KEEP extras bag with key constants)
+> is folded into `docs/C_PORT_MASTER_PLAN.md` Part 3 (P3.2).
+
 Written 2026-12-22 during the C-port parity push. It is a JUDGMENT document, not
 a gate: every claim is tagged
 

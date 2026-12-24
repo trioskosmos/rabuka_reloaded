@@ -1,5 +1,10 @@
 # RAM reduction techniques: this repository and in general
 
+> Note (2026-12-24): the ordered plan for C low-RAM work (compile-time debug feature
+> gating like Rust's Cargo features, profiles, and Genesis representation changes)
+> is now `docs/C_PORT_MASTER_PLAN.md` (Parts 1 and 5). This file is the general
+> measurement/reduction methodology checklist.
+
 Status: working notes, 2026-12-23. The repository-specific numbers are
 MEASURED and their detail lives in `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md`,
 `engine_c_wip/LOWRAM_PROFILE.md` and `docs/ENGINE_STRATEGY.md`. The general
