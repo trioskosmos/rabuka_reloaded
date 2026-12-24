@@ -7004,9 +7004,31 @@ int rb_flat_native_cond1(const struct GameState *g, int actor, int host_cid,
                          const char *group, int has_count, int count,
                          const char *op, int negation, int has_cost_limit,
                          int cost_limit, const char *cost_op,
-                         const char *state, int exclude_self) {
+                         const char *state, int exclude_self, int all_members) {
     if (!g || !loc) return 0;
     int pl = (target_ord == RB_ISA_T_OPPONENT) ? (actor ^ 1) : actor;
+    if (all_members) {
+        /* Mirrors eval_all_members (condition.c:3281-3321): every card in
+           `loc` must match `group`. Vacuously true on empty pool unless
+           `has_count && !op` enforces exact cardinality. */
+        int ids[RB_MAX_ZONE];
+        int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+        if (!strcmp(loc, "revealed_cards") && ctype && *ctype) {
+            int w = 0;
+            for (int i = 0; i < n; i++)
+                if (card_matches_card_type_filter(ids[i], ctype)) ids[w++] = ids[i];
+            n = w;
+        }
+        int r = 1;
+        if (has_count && !op && n != count) {
+            r = 0;
+        } else if (group && *group) {
+            for (int i = 0; i < n; i++) {
+                if (!rb_card_matches_group_str(ids[i], group)) { r = 0; break; }
+            }
+        }
+        return negation ? !r : r;
+    }
     int exclude_cid = -1;
     if (exclude_self) {
         if (g->activating_card >= 0) exclude_cid = g->activating_card;

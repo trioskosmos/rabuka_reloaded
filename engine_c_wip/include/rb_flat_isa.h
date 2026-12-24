@@ -25,8 +25,9 @@
 /* Native action opcodes */
 #define RB_ISA_DRAW           0x10  /* who:u8, count:u8 */
 #define RB_ISA_ADD_MOD        0x11  /* target:u8, stat:u8, amount:i16, dur:u8 */
-#define RB_ISA_ADD_HEART      0x14  /* count:i16, dur:u8, heart_id:u16 */
+#define RB_ISA_ADD_HEART      0x14  /* target:u8, count:i16, dur:u8, heart_id:u16 */
 #define RB_ISA_MOVE           0x15  /* move_id:u16 */
+#define RB_ISA_ENERGY_ACTIVE  0x16  /* who:u8, count:u8 */
 
 /* Actor / target / stat / duration ordinals */
 #define RB_ISA_SELF           0
@@ -36,6 +37,10 @@
 #define RB_ISA_T_BOTH         2
 #define RB_ISA_T_LIVE_TOTAL   3
 #define RB_ISA_T_EITHER       3  /* condition target only (shares ordinal 3) */
+#define RB_ISA_T_ALL          4  /* gain_resource: all stage members */
+#define RB_ISA_T_POS_LEFT     5  /* gain_resource: stage[0] left_side */
+#define RB_ISA_T_POS_CENTER   6  /* gain_resource: stage[1] center */
+#define RB_ISA_T_POS_RIGHT    7  /* gain_resource: stage[2] right_side */
 #define RB_ISA_S_BLADE        0
 #define RB_ISA_S_SCORE        1
 #define RB_ISA_D_PERMANENT    0
@@ -79,6 +84,7 @@
 #define RB_ISA_C1_NEGATION    0x02
 #define RB_ISA_C1_HAS_COST    0x04
 #define RB_ISA_C1_EXCL_SELF   0x08
+#define RB_ISA_C1_ALL_MEMBERS 0x10
 
 /* RbFlatMove.flags bits */
 #define RB_ISA_MV_HAS_COST    0x01

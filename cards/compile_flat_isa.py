@@ -36,8 +36,9 @@ OP_COND_NOT = 0x07     # —                              pop a; push !a
 OP_PUSH_I16 = 0x08     # v:i16                          push constant
 OP_DRAW = 0x10         # who:u8, count:u8               native deck->hand draw
 OP_ADD_MOD = 0x11      # target:u8, stat:u8, amount:i16, dur:u8
-OP_ADD_HEART = 0x14    # count:i16, dur:u8, heart_id:u16
+OP_ADD_HEART = 0x14    # target:u8, count:i16, dur:u8, heart_id:u16
 OP_MOVE = 0x15         # move_id:u16                    native move_cards (+ yield)
+OP_ENERGY_ACTIVE = 0x16 # who:u8, count:u8              native change_state(energy active)
 SENTINEL = b"\xff\xff"
 
 # ── Numeric enum tables (must match rb_flat_isa.h & rabuka.h) ───────────
@@ -90,7 +91,7 @@ def group_id(name):
     return GROUP_ORD[name]
 
 
-def intern_cond1(f):
+def intern_cond1(f, default_loc=None):
     flags = 0
     if "count" in f and f["count"] is not None:
         flags |= 0x01
@@ -100,10 +101,13 @@ def intern_cond1(f):
         flags |= 0x04
     if f.get("exclude_self") is True:
         flags |= 0x08
+    if f.get("all_members") is True:
+        flags |= 0x10
     gn = f.get("group_names")
     gid = group_id(gn[0]) if gn else 0
+    loc = f.get("location") or default_loc
     rec = (
-        ZONE_ENUM[f["location"]],
+        ZONE_ENUM[loc],
         TARGET_ENUM[f.get("target")],
         CTYPE_ENUM[f.get("card_type")],
         OP_ENUM[f.get("operator")],
@@ -160,19 +164,24 @@ def i16(v):
 
 
 # ── Condition compilation ───────────────────────────────────────────────
-NATIVE_COND_VARIANTS = {1}
+NATIVE_COND_VARIANTS = {1, 4}
 
 COND1_ALLOWED = {"location", "target", "card_type", "group_names", "count",
                  "operator", "negation", "cost_limit", "cost_limit_operator",
                  "state", "exclude_self", "text"}
+COND4_ALLOWED = COND1_ALLOWED | {"all_members"}
 COND1_LOCS = {"stage", "hand", "discard", "deck", "energy_zone",
               "live_card_zone", "success_live_card_zone", "revealed_cards"}
 
 
-def cond1_ok(f):
-    if not set(f.keys()) <= COND1_ALLOWED:
+def cond1_ok(f, is_v4=False):
+    allowed = COND4_ALLOWED if is_v4 else COND1_ALLOWED
+    if not set(f.keys()) <= allowed:
         return False
-    if f.get("location") not in COND1_LOCS:
+    loc = f.get("location")
+    if is_v4 and loc is None:
+        loc = "stage"
+    if loc not in COND1_LOCS:
         return False
     if f.get("card_type") not in CTYPE_ENUM or f.get("target") not in TARGET_ENUM:
         return False
@@ -189,11 +198,18 @@ def cond1_ok(f):
     gn = f.get("group_names")
     if gn is not None and (not isinstance(gn, list) or len(gn) != 1 or not isinstance(gn[0], str)):
         return False
+    if is_v4 and gn is None:
+        return False
     neg = f.get("negation")
     if neg is not None and not isinstance(neg, bool):
         return False
     es = f.get("exclude_self")
     if es is not None and not isinstance(es, bool):
+        return False
+    am = f.get("all_members")
+    if am is not None and not isinstance(am, bool):
+        return False
+    if am is True and (cl is not None or f.get("state") is not None or es is True or f.get("target") in ("both", "either")):
         return False
     return True
 
@@ -222,14 +238,17 @@ def lower_cond(c, asm, blockers):
     if variant not in NATIVE_COND_VARIANTS:
         blockers.add("cond:variant:" + str(variant))
         return False
-    if variant == 1 and not cond1_ok(f):
+    if variant == 1 and not cond1_ok(f, is_v4=False):
         blockers.add("cond:variant:1:unsupported")
+        return False
+    if variant == 4 and not cond1_ok(f, is_v4=True):
+        blockers.add("cond:variant:4:unsupported")
         return False
     if "positions_characters" in f:
         blockers.add("cond:positions_characters")
         return False
-    desc_id = intern_cond1(f)
-    asm.emit(bytes([OP_COND_LEAF, variant]) + u16(desc_id))
+    desc_id = intern_cond1(f, default_loc="stage" if variant == 4 else None)
+    asm.emit(bytes([OP_COND_LEAF, 1]) + u16(desc_id))
     return True
 
 
@@ -277,10 +296,12 @@ STRUCTURAL_KEYS = (
     "alternative_condition",
 )
 SPECIAL_KEYS = (
-    "per_unit", "all", "heart_colors_from_selected_card", "target_from_selection",
+    "per_unit", "heart_colors_from_selected_card", "target_from_selection",
     "optional", "dynamic_count", "choice", "choice_options",
     "sequential_cost", "repeat_procedure", "is_further",
 )
+
+POS_TARGET_ORD = {"left_side": 5, "center": 6, "right_side": 7}
 
 
 def try_lower_move(f, elif_keys, asm):
@@ -383,9 +404,14 @@ def lower_effect(e, asm, blockers):
           and f.get("target") in (None, "self")
           and f.get("duration", "permanent") in ("permanent", "live_end")
           and isinstance(f.get("count", 1), int) and 1 <= f.get("count", 1) <= 127
-          and elif_keys <= {"action", "condition", "count", "duration", "resource", "target"}):
+          and f.get("position") in (None, "left_side", "center", "right_side")
+          and f.get("all") in (None, False, True)
+          and not (f.get("all") is True and f.get("position") is not None)
+          and elif_keys <= {"action", "condition", "count", "duration", "resource",
+                            "target", "position", "all"}):
         dur = 1 if f.get("duration") == "live_end" else 0
-        asm.emit(bytes([OP_ADD_MOD, 0, 0]) + i16(f.get("count", 1)) + bytes([dur]))
+        tord = 4 if f.get("all") is True else POS_TARGET_ORD.get(f.get("position"), 0)
+        asm.emit(bytes([OP_ADD_MOD, tord, 0]) + i16(f.get("count", 1)) + bytes([dur]))
     elif (act == "gain_resource" and f.get("resource") == "heart"
           and f.get("target") in (None, "self")
           and f.get("duration", "permanent") in ("permanent", "live_end")
@@ -393,21 +419,35 @@ def lower_effect(e, asm, blockers):
           and isinstance(f.get("heart_colors"), list)
           and 1 <= len(f["heart_colors"]) <= 8
           and all(isinstance(x, str) and x in HEART_ENUM for x in f["heart_colors"])
+          and f.get("position") in (None, "left_side", "center", "right_side")
+          and f.get("all") in (None, False, True)
+          and not (f.get("all") is True and f.get("position") is not None)
           and elif_keys <= {"action", "condition", "count", "duration",
-                            "resource", "target", "heart_colors"}):
+                            "resource", "target", "heart_colors", "position", "all"}):
         dur = 1 if f.get("duration") == "live_end" else 0
+        tord = 4 if f.get("all") is True else POS_TARGET_ORD.get(f.get("position"), 0)
         hid = intern_heart(f["heart_colors"])
-        asm.emit(bytes([OP_ADD_HEART]) + i16(f.get("count", 1))
+        asm.emit(bytes([OP_ADD_HEART, tord]) + i16(f.get("count", 1))
                  + bytes([dur]) + u16(hid))
     elif (act == "modify_score" and f.get("target") == "live_total"
           and f.get("operation", "add") == "add"
           and isinstance(f.get("value", 0), int) and -127 <= f.get("value", 0) <= 127
           and elif_keys <= {"action", "condition", "operation", "target", "value", "position"}):
         asm.emit(bytes([OP_ADD_MOD, 3, 1]) + i16(f.get("value", 0)) + bytes([0]))
+    elif (act == "change_state" and f.get("card_type") == "energy_card"
+          and f.get("state_change") == "active"
+          and f.get("target") in (None, "self")
+          and isinstance(f.get("count", 1), int) and 1 <= f.get("count", 1) <= 20
+          and elif_keys <= {"action", "condition", "card_type", "state_change",
+                            "target", "count", "position"}):
+        asm.emit(bytes([OP_ENERGY_ACTIVE, 0, f.get("count", 1)]))
     elif act == "move_cards" and try_lower_move(f, elif_keys, asm):
         pass
     else:
-        blockers.add("action:" + act)
+        if "all" in f:
+            blockers.add("special:all")
+        else:
+            blockers.add("action:" + act)
         return False
 
     if end_label is not None:
@@ -470,7 +510,8 @@ def main():
     LEN = {
         OP_RET: 1, OP_JMP: 3, OP_JMP_IF_FALSE: 3, OP_JMP_IF_TRUE: 3,
         OP_COND_LEAF: 4, OP_COND_AND: 1, OP_COND_OR: 1, OP_COND_NOT: 1,
-        OP_PUSH_I16: 3, OP_DRAW: 3, OP_ADD_MOD: 6, OP_ADD_HEART: 6, OP_MOVE: 3,
+        OP_PUSH_I16: 3, OP_DRAW: 3, OP_ADD_MOD: 6, OP_ADD_HEART: 7, OP_MOVE: 3,
+        OP_ENERGY_ACTIVE: 3,
     }
     for i in range(len(objs)):
         s, e = offsets[i], offsets[i + 1]
@@ -490,7 +531,7 @@ def main():
             elif op == OP_COND_LEAF:
                 assert struct.unpack_from("<H", stream, pc + 2)[0] < len(COND1_RECS)
             elif op == OP_ADD_HEART:
-                assert struct.unpack_from("<H", stream, pc + 4)[0] < len(HEART_RECS)
+                assert struct.unpack_from("<H", stream, pc + 5)[0] < len(HEART_RECS)
             elif op == OP_MOVE:
                 assert struct.unpack_from("<H", stream, pc + 1)[0] < len(MOVE_RECS)
             pc += LEN[op]

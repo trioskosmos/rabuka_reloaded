@@ -2801,6 +2801,37 @@ const char *rb_heart_color_as_str(int color) {
         default: return "heart00";
     }
 }
+/* §8 Flat ISA native primitive: change_state(energy_card, active, self, count). */
+int rb_flat_native_energy_active(GameState *g, int actor, int count) {
+    if (!g || count < 1 || count > 20) return 0;
+    int who = (actor >= 0 && actor <= 1) ? actor : 0;
+    RbPlayer *P = &g->p[who];
+    int total = P->energy.n;
+    if (total <= 0) return 1;
+    int active = P->energy_active;
+    if (active < 0) active = 0;
+    if (active > total) active = total;
+    int waited = total - active;
+    if (waited <= 0) return 1;
+    int eff = count < waited ? count : waited;
+    int chosen[RB_MAX_ZONE];
+    int chosen_mask[RB_MAX_ZONE];
+    memset(chosen_mask, 0, sizeof chosen_mask);
+    for (int i = 0; i < eff; i++) {
+        int idx = active + i;
+        chosen_mask[idx] = 1;
+        chosen[i] = P->energy.cards[idx];
+        rb_mods_set_orientation(&g->mods, chosen[i], "active");
+    }
+    int rebuilt[RB_MAX_ZONE], nr = 0;
+    for (int i = 0; i < eff; i++) rebuilt[nr++] = chosen[i];
+    for (int i = 0; i < total; i++) if (!chosen_mask[i]) rebuilt[nr++] = P->energy.cards[i];
+    for (int i = 0; i < nr; i++) P->energy.cards[i] = rebuilt[i];
+    P->energy_active = active + eff;
+    if (P->energy_active > total) P->energy_active = total;
+    rb_recalc_constants(g);
+    return 1;
+}
 /* NOTE: rb_parse_heart_color lives in src/ability/util.c (single owner;
    deleted duplicate here 2026-09-14). util.c's version covers the full
    card.rs mapping incl. draw/score/b_all. */

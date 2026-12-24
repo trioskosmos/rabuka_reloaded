@@ -4,15 +4,15 @@
 #include <stdint.h>
 #include "rb_flat_isa.h"
 #define RB_FLAT_ISA_NUM_ABILITIES 1143
-#define RB_FLAT_ISA_BYTES 2737
-#define RB_FLAT_ISA_GROUP_COUNT 15
-#define RB_FLAT_ISA_COND1_COUNT 47
-#define RB_FLAT_ISA_HEART_COUNT 9
+#define RB_FLAT_ISA_BYTES 2908
+#define RB_FLAT_ISA_GROUP_COUNT 19
+#define RB_FLAT_ISA_COND1_COUNT 82
+#define RB_FLAT_ISA_HEART_COUNT 12
 #define RB_FLAT_ISA_MOVE_COUNT 33
 extern const uint8_t RB_FLAT_ISA_OPS[RB_FLAT_ISA_BYTES];
 extern const uint32_t RB_FLAT_ISA_OFFSETS[RB_FLAT_ISA_NUM_ABILITIES + 1];
-extern const char *const RB_FLAT_ISA_GROUPS[15];
-extern const RbFlatCond1 RB_FLAT_ISA_COND1[47];
-extern const RbFlatHeart RB_FLAT_ISA_HEARTS[9];
+extern const char *const RB_FLAT_ISA_GROUPS[19];
+extern const RbFlatCond1 RB_FLAT_ISA_COND1[82];
+extern const RbFlatHeart RB_FLAT_ISA_HEARTS[12];
 extern const RbFlatMove RB_FLAT_ISA_MOVES[33];
 #endif

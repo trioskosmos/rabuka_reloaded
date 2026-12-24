@@ -13,17 +13,19 @@
 
 /* Native primitives over GameState (defined in effects/ & condition.c). */
 int  rb_flat_native_draw(GameState *g, int actor, int count);
-int  rb_flat_native_blade(GameState *g, int actor, int host_cid, int amount, int dur);
+int  rb_flat_native_blade(GameState *g, int actor, int host_cid,
+                          int target_ord, int amount, int dur);
 int  rb_flat_native_heart(GameState *g, int actor, int host_cid,
-                          int count, int dur, const uint8_t *heart_colors,
-                          int n_heart_colors);
+                          int target_ord, int count, int dur,
+                          const uint8_t *heart_colors, int n_heart_colors);
 void rb_flat_native_score_live(GameState *gs, int actor, int delta);
+int  rb_flat_native_energy_active(GameState *g, int actor, int count);
 int  rb_flat_native_cond1(const struct GameState *g, int actor, int host_cid,
                           const char *loc, int target_ord, const char *ctype,
                           const char *group, int has_count, int count,
                           const char *op, int negation, int has_cost_limit,
                           int cost_limit, const char *cost_op,
-                          const char *state, int exclude_self);
+                          const char *state, int exclude_self, int all_members);
 int  rb_flat_native_move(GameState *g, int actor, int host_cid,
                          const RbFlatMove *m, const char *group_str,
                          uint32_t global_aidx, uint32_t next_pc,
@@ -115,11 +117,12 @@ static int run_from(GameState *g, int actor, uint32_t global_aidx,
                 stack[sp++] = rb_flat_native_cond1(
                     g, actor, host_cid, loc, c->target, ctype,
                     group_name(c->group_id),
-                    (c->flags & RB_ISA_C1_HAS_COUNT) ? 1 : 0, c->count, cop,
-                    (c->flags & RB_ISA_C1_NEGATION)  ? 1 : 0,
-                    (c->flags & RB_ISA_C1_HAS_COST)  ? 1 : 0, c->cost_limit,
+                    (c->flags & RB_ISA_C1_HAS_COUNT)   ? 1 : 0, c->count, cop,
+                    (c->flags & RB_ISA_C1_NEGATION)    ? 1 : 0,
+                    (c->flags & RB_ISA_C1_HAS_COST)    ? 1 : 0, c->cost_limit,
                     cost_op, state,
-                    (c->flags & RB_ISA_C1_EXCL_SELF) ? 1 : 0) ? 1 : 0;
+                    (c->flags & RB_ISA_C1_EXCL_SELF)   ? 1 : 0,
+                    (c->flags & RB_ISA_C1_ALL_MEMBERS) ? 1 : 0) ? 1 : 0;
             }
             pc += 4;
             break;
@@ -151,31 +154,39 @@ static int run_from(GameState *g, int actor, uint32_t global_aidx,
             pc += 3;
             break;
         case RB_ISA_ADD_HEART:
-            if (pc + 6 > end) return 0;
+            if (pc + 7 > end) return 0;
             {
-                uint16_t hid = rd_u16(RB_FLAT_ISA_OPS, pc + 4);
+                int target = RB_FLAT_ISA_OPS[pc + 1];
+                uint16_t hid = rd_u16(RB_FLAT_ISA_OPS, pc + 5);
                 if (hid >= RB_FLAT_ISA_HEART_COUNT) return 0;
                 const RbFlatHeart *h = &RB_FLAT_ISA_HEARTS[hid];
-                rb_flat_native_heart(g, actor, host_cid,
-                                     rd_i16(RB_FLAT_ISA_OPS, pc + 1),
-                                     RB_FLAT_ISA_OPS[pc + 3],
+                rb_flat_native_heart(g, actor, host_cid, target,
+                                     rd_i16(RB_FLAT_ISA_OPS, pc + 2),
+                                     RB_FLAT_ISA_OPS[pc + 4],
                                      h->colors, h->n_colors);
             }
-            pc += 6;
+            pc += 7;
             break;
         case RB_ISA_ADD_MOD:
             if (pc + 6 > end) return 0;
             {
                 int target = RB_FLAT_ISA_OPS[pc + 1], stat = RB_FLAT_ISA_OPS[pc + 2];
                 int amount = rd_i16(RB_FLAT_ISA_OPS, pc + 3), dur = RB_FLAT_ISA_OPS[pc + 5];
-                if (target == RB_ISA_T_SELF && stat == RB_ISA_S_BLADE)
-                    rb_flat_native_blade(g, actor, host_cid, amount, dur);
+                if (stat == RB_ISA_S_BLADE &&
+                    (target == RB_ISA_T_SELF || target == RB_ISA_T_ALL ||
+                     (target >= RB_ISA_T_POS_LEFT && target <= RB_ISA_T_POS_RIGHT)))
+                    rb_flat_native_blade(g, actor, host_cid, target, amount, dur);
                 else if (target == RB_ISA_T_LIVE_TOTAL && stat == RB_ISA_S_SCORE)
                     rb_flat_native_score_live(g, actor, amount);
                 else
                     return 0;
             }
             pc += 6;
+            break;
+        case RB_ISA_ENERGY_ACTIVE:
+            if (pc + 3 > end || RB_FLAT_ISA_OPS[pc + 1] != RB_ISA_SELF) return 0;
+            rb_flat_native_energy_active(g, actor, RB_FLAT_ISA_OPS[pc + 2]);
+            pc += 3;
             break;
         case RB_ISA_MOVE:
             if (pc + 3 > end) return 0;
