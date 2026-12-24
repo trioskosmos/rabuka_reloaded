@@ -64,9 +64,8 @@ static unsigned char *s_gen_data_owned = NULL;
    decodes. */
 #ifdef CDI_DISC_DATA
 extern void *cdi_sysram_alloc(size_t n);
-#endif
+#include <unistd.h>
 
-#ifdef CDI_DISC_DATA
 /* Compact string offsets in owned SYSRAM: native uint32 base per 64 entries +
    native uint16 delta. Max 64-entry string span measured = 14,737 B (<65,535).
    Layout inside own: [offset deltas u16][pad to 4][str bases u32][str deltas u16]. */
@@ -74,6 +73,62 @@ extern void *cdi_sysram_alloc(size_t n);
 #define CDI_STR_BASE_OFF   (((size_t)RBKA_NUM_ABILITIES_C * 2u + 3u) & ~(size_t)3u)
 #define CDI_STR_DELTA_OFF  (CDI_STR_BASE_OFF + CDI_STR_BLOCKS * 4u)
 
+/* Direct-from-fd gen_data.bin loader for CDI_DISC_DATA: avoids staging the
+   whole 40,158 B file in a temporary malloc buffer. Reads offset deltas and
+   64-entry string-offset blocks straight into the compact owned table. */
+int rb_load_gen_data_cdi_fd(int fd, long len) {
+    if (fd < 0 || len < RBKA_GEN_DATA_BLOB_BYTES) return -2;
+    size_t nso = (size_t)RBKA_NUM_STRING_OFFSETS;
+    size_t dbytes = (size_t)RBKA_NUM_ABILITIES_C * 2u;
+    size_t own_bytes = CDI_STR_DELTA_OFF + nso * 2u;
+    unsigned char *own = (unsigned char *)cdi_sysram_alloc(own_bytes);
+    if (!own) return -4;
+
+    if (lseek(fd, 0, SEEK_SET) != 0) return -3;
+    size_t got_total = 0;
+    while (got_total < dbytes) {
+        long got = read(fd, own + got_total, dbytes - got_total);
+        if (got <= 0) return -3;
+        got_total += (size_t)got;
+    }
+    uint16_t *d16 = (uint16_t *)own;
+    for (int i = 0; i < RBKA_NUM_ABILITIES_C; i++) {
+        unsigned char *b = own + (size_t)i * 2u;
+        uint16_t lo = b[0], hi = b[1];
+        d16[i] = (uint16_t)(lo | (hi << 8));
+    }
+    g_offset_deltas = d16;
+
+    uint32_t *bases = (uint32_t *)(own + CDI_STR_BASE_OFF);
+    uint16_t *sd = (uint16_t *)(own + CDI_STR_DELTA_OFF);
+    unsigned char chunk[256];
+    for (size_t b = 0; b < CDI_STR_BLOCKS; b++) {
+        size_t base_idx = b * 64u;
+        size_t cnt = (base_idx + 64u <= nso) ? 64u : (nso - base_idx);
+        size_t need = cnt * 4u, have = 0;
+        while (have < need) {
+            long got = read(fd, chunk + have, need - have);
+            if (got <= 0) return -3;
+            have += (size_t)got;
+        }
+        uint32_t v0 = (uint32_t)chunk[0] | ((uint32_t)chunk[1] << 8) |
+                      ((uint32_t)chunk[2] << 16) | ((uint32_t)chunk[3] << 24);
+        bases[b] = v0;
+        for (size_t k = 0; k < cnt; k++) {
+            const unsigned char *q = chunk + k * 4u;
+            uint32_t v = (uint32_t)q[0] | ((uint32_t)q[1] << 8) |
+                         ((uint32_t)q[2] << 16) | ((uint32_t)q[3] << 24);
+            sd[base_idx + k] = (uint16_t)(v - v0);
+        }
+    }
+    s_gen_data_owned = own;
+    g_strings_offsets = NULL;
+    g_card_ability_pairs = NULL;
+    return 0;
+}
+#endif
+
+#ifdef CDI_DISC_DATA
 uint32_t rb_gen_string_off(uint32_t i) {
     if (!s_gen_data_owned || i >= (uint32_t)RBKA_NUM_STRING_OFFSETS) return 0;
     const uint32_t *bases = (const uint32_t *)(s_gen_data_owned + CDI_STR_BASE_OFF);

@@ -21,6 +21,7 @@
 
 #ifdef CDI_DISC_DATA
 extern void *cdi_sysram_alloc(size_t n);
+extern int rb_load_gen_data_cdi_fd(int fd, long len);
 #else
 /* combined bytecode blob defined in bytecode_blob.c */
 extern const unsigned char RBKA_BYTECODE[];
@@ -101,7 +102,7 @@ uint32_t rb_num_abilities(void){ return RBKA_NUM_ABILITIES; }
 #define CDI_STR_CAP     768
 #define CDI_CARD_TAG    0x80000000UL
 #define CDI_REC_SLOTS   64
-#define CDI_REC_CAP     64
+#define CDI_REC_CAP     48   /* max measured card record = 41 B */
 
 static int      s_cards_fd = -1;
 static int      s_abstr_fd = -1;
@@ -398,7 +399,7 @@ int rb_load_mem(const unsigned char *cards_blob, long cards_len,
    OS-9 module itself stays under the 512 KB per-bank F$Load ceiling. */
 int rb_load_cdi(const char *data_dir) {
     char path[256];
-    unsigned char hdr[10], *lentab = NULL, *gdbuf = NULL;
+    unsigned char hdr[10], *lentab = NULL;
     uint32_t strtab_len, nstrings = 0, i;
     long off, gd_len, bc_len;
     int fd;
@@ -496,20 +497,15 @@ int rb_load_cdi(const char *data_dir) {
     s_abstr_fd = open(path, O_RDONLY);
     if (s_abstr_fd < 0) return -6;
 
-    /* Load gen_data.bin (offset tables + card-ability pairs) from disc.
-       rb_load_gen_data() copies the tables into its own private buffer, so
-       our staging buffer is released immediately (was leaked in SYSRAM). */
+    /* gen_data.bin is streamed from fd straight into the compact owned table
+       (no 40 KB staging buffer). File stays on disc. */
     snprintf(path, sizeof(path), "%s/gen_data.bin", data_dir);
     fd = open(path, O_RDONLY);
     if (fd < 0) return -7;
     gd_len = lseek(fd, 0, SEEK_END);
     if (gd_len <= 0 || lseek(fd, 0, SEEK_SET) != 0) { close(fd); return -7; }
-    gdbuf = (unsigned char *)malloc((size_t)gd_len);
-    if (!gdbuf) { close(fd); return -7; }
-    if (read(fd, gdbuf, (size_t)gd_len) != (ssize_t)gd_len) { free(gdbuf); close(fd); return -7; }
+    int gdr = rb_load_gen_data_cdi_fd(fd, gd_len);
     close(fd);
-    int gdr = rb_load_gen_data(gdbuf, gd_len);
-    free(gdbuf);
     if (gdr != 0) return -8;
 
     /* bytecode.bin stays on disc; rb_bc_slice() streams individual ability
