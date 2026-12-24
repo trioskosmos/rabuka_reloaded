@@ -1084,13 +1084,9 @@ int rb_card_at_position(const struct GameState *g, int pl, const char *pos) {
    heap-on-demand shape as the rule log and the freed-effect ring. */
 #define RB_MAX_IDENT 8
 static char **g_ident;
-/* Count of identities recorded per card. RB_MAX_IDENT is 8, so one byte is
-   exact; this was `int` (2026-12-23 RAM audit), 16 384 B -> 4 096 B on the
-   host and on the Dreamcast. */
-#ifndef RB_REMOTE
-#define RB_REMOTE
-#endif
-static RB_REMOTE uint8_t g_ident_n[RB_MAX_CARD_IDS];
+/* Count of identities for card cid is stored in byte 0 of g_ident[cid] (which
+   holds 1 + RB_MAX_IDENT*28 bytes: [count u8][slots...]), removing the static
+   uint8_t[RB_MAX_CARD_IDS] (.bss 4 096 B) count array entirely. */
 
 /* Forward declarations for mutually-recursive helpers. */
 /* NAMED zone_cards_bag, NOT zone_bag, ON PURPOSE.
@@ -3767,15 +3763,19 @@ void rb_set_card_identity(int cid, const char *name) {
         if (!g_ident) return;
         memset(g_ident, 0, sizeof(char *) * RB_MAX_CARD_IDS);
     }
-    if (!g_ident[cid]) g_ident[cid] = (char *)rb_malloc((size_t)RB_MAX_IDENT * 28);
-    char *base = g_ident[cid];
-    if (!base) return;
-    for (int i = 0; i < g_ident_n[cid]; i++)
+    if (!g_ident[cid]) {
+        g_ident[cid] = (char *)rb_malloc(1u + (size_t)RB_MAX_IDENT * 28u);
+        if (!g_ident[cid]) return;
+        ((unsigned char *)g_ident[cid])[0] = 0;
+    }
+    unsigned char *cnt = (unsigned char *)g_ident[cid];
+    char *base = g_ident[cid] + 1;
+    for (int i = 0; i < (int)cnt[0]; i++)
         if (!strcmp(base + (size_t)i * 28, name)) return;
-    if (g_ident_n[cid] < RB_MAX_IDENT) {
-        strncpy(base + (size_t)g_ident_n[cid] * 28, name, 27);
-        base[(size_t)g_ident_n[cid] * 28 + 27] = 0;
-        g_ident_n[cid]++;
+    if (cnt[0] < RB_MAX_IDENT) {
+        strncpy(base + (size_t)cnt[0] * 28, name, 27);
+        base[(size_t)cnt[0] * 28 + 27] = 0;
+        cnt[0]++;
     }
 }
 
@@ -3783,8 +3783,10 @@ int rb_card_matches_identity_str(int card_id, const char *group_name) {
     if (card_id < 0 || card_id >= RB_MAX_CARD_IDS || !group_name) return 0;
     char *gn = norm_str(group_name);
     int match = 0;
-    char *base = g_ident ? g_ident[card_id] : NULL;
-    for (int i = 0; i < g_ident_n[card_id]; i++) {
+    unsigned char *blk = g_ident ? (unsigned char *)g_ident[card_id] : NULL;
+    char *base = blk ? (char *)(blk + 1) : NULL;
+    int n_ident = blk ? (int)blk[0] : 0;
+    for (int i = 0; i < n_ident; i++) {
         char *slot = base ? base + (size_t)i * 28 : NULL;
         char *io = slot ? norm_str(slot) : NULL;
         if ((io && (strstr(io, gn) || strstr(gn, io))) ||

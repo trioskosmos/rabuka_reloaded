@@ -3015,7 +3015,13 @@ static int rb_effect_fires_on_opponent_effects(const AbilityEffect *e, int card_
    guard, not this set. BLOCKED-ON: tests/ — claim needed for that test.
    The 16-slot field vs Rust's spilling SmallVec is a capacity difference, not a
    semantic one, and is adequate for the corpus. */
+#if defined(RB_PROFILE_TIGHT)
+/* Single-GameState console profile: stale-turn entries are reclaimed on full
+   before any current-turn FIFO drop (see rb_opp_cause_fired_add). */
+#define RB_OPP_CAUSE_FIRED_CAP 128
+#else
 #define RB_OPP_CAUSE_FIRED_CAP 512
+#endif
 typedef struct { const GameState *g; int turn; uint64_t key; } RbOppCauseFired;
 static RbOppCauseFired s_opp_cause_fired[RB_OPP_CAUSE_FIRED_CAP];
 static int s_n_opp_cause_fired;

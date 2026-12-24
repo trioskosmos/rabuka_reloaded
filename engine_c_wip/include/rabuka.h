@@ -1347,9 +1347,17 @@ typedef struct {
     /* 256, not 512: measured longest pending descriptions over the full gate +
        soak corpus are 118 (base), 79 (en), 114 (ja), so 256 is >2x headroom
        (2026-12-23 [MEM_PEAK_QUEUE]). */
+#if RB_FEAT_DESC_TEXT
     char description[256];
     char description_en[256];
     char description_ja[256];
+#else
+    /* Display text stripped on low-RAM console builds: [1] keeps member names
+       compiling (all writers bound via sizeof) with 3 B instead of 768 B. */
+    char description[1];
+    char description_en[1];
+    char description_ja[1];
+#endif
     RbChoiceRoute route;
     char filter_group[32];
     /* Candidate SLOT indices, each < RB_MAX_ZONE (128), so int16 is exact.

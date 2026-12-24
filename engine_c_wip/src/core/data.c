@@ -642,6 +642,9 @@ const unsigned char *rb_card_record(uint32_t i) {
         else if (oldest != 0 && s_rec_clk[s] < oldest) { oldest = s_rec_clk[s]; slot = s; }
     }
     if (slot < 0) return NULL;
+    /* Invalidate the evicted tag BEFORE touching bytes so a failed lseek/read
+       can never leave a live tag over partially overwritten contents. */
+    s_rec_tag[slot] = 0;
     long foff = s_rec_base_file_off + (long)g_card_off[i];
     size_t len = (size_t)(g_card_off[i + 1] - g_card_off[i]);
     if (len == 0 || len > CDI_REC_CAP) return NULL;

@@ -18,8 +18,11 @@ mkdir -p "$BUILD" "$DH0/s" "$DH0/c"
 AUTOPLAY=""
 if [ "$1" = "autoplay" ]; then AUTOPLAY="-DAMIGA_AUTOPLAY"; fi
 
-PROFILE="-DRB_PROFILE_EMBEDDED -DRB_FEAT_DESC_TEXT=1 -DRB_FEAT_RULE_LOG=1 -DCDI_DISC_DATA $AUTOPLAY"
-CFLAGS="-std=gnu11 -Os -flto=auto -m68000 -ffreestanding -nostdlib -fomit-frame-pointer \
+# Low-RAM headless RAM profile: EMBEDDED implies HEADLESS/TIGHT (stdio/getenv debug
+# folded out, RULE_LOG=0, RULES_STATE_POOL=1, DESC_JA=0). Keep DESC_TEXT=0 / RULE_LOG=0
+# explicit so a stale cache never re-enables the 768 B prompt text or rule log.
+PROFILE="-DRB_PROFILE_EMBEDDED -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0 -DCDI_DISC_DATA $AUTOPLAY"
+CFLAGS="-std=gnu11 -Os -flto=auto -flto-partition=one -m68000 -ffreestanding -nostdlib -fomit-frame-pointer \
  -ffunction-sections -fdata-sections \
  -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-exceptions \
  -I$W/platforms/amiga/libc_inc -I$W/include -I$W/src -I$W/src/core/generated -I$W/platforms/cdi -I$W/platforms/saturn -I$W/platforms/amiga \
@@ -69,7 +72,7 @@ EOF
 
 # Link ELF with --emit-relocs so elf2hunk produces a clean Amiga Hunk binary.
 LIBGCC="$W/toolchains/m68k-gcc/m68k-elf/lib/gcc/m68k-elf/13.2.0/libgcc.a"
-"$TC/m68k-amiga-elf-gcc.exe" -std=gnu11 -Os -flto=auto -m68000 -nostdlib \
+"$TC/m68k-amiga-elf-gcc.exe" -std=gnu11 -Os -flto=auto -flto-partition=one -m68000 -nostdlib \
     -Wl,--emit-relocs,--gc-sections,-Ttext=0,-e,_start,-Map="$OUT/rabuka.map" \
     -o "$OUT/rabuka.elf" "$BUILD/amiga_crt0.o" $OBJS "$LIBGCC"
 
