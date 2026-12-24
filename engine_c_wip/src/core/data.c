@@ -118,6 +118,19 @@ static uint32_t  s_rec_tag[CDI_REC_SLOTS]; /* template id + 1; 0 = empty */
 static uint32_t  s_rec_clk[CDI_REC_SLOTS];
 static uint32_t  s_rec_clock = 0;
 
+/* Ability bytecode slices: max measured slice is 336 B (avg ~98 B) across
+   all RBKA_NUM_ABILITIES entries. Only one slice is live at a time in both
+   callers (rb_decode_ability and the string-table self-check), so a 16-slot
+   LRU (6 KB) replaces the 109 KiB resident bytecode.bin blob. */
+#define CDI_BC_SLOTS    16
+#define CDI_BC_CAP      384
+static int      s_bc_fd = -1;
+static long     s_bc_file_len = 0;
+static RB_REMOTE unsigned char s_bc_cache[CDI_BC_SLOTS][CDI_BC_CAP];
+static uint32_t s_bc_tag[CDI_BC_SLOTS];    /* ability idx + 1; 0 = empty */
+static uint32_t s_bc_clk[CDI_BC_SLOTS];
+static uint32_t s_bc_clock = 0;
+
 static const char *cdi_cached_string(uint32_t tag, int fd, long off, long len) {
     int slot = -1;
     for (int i = 0; i < CDI_STR_SLOTS; i++) {
@@ -364,7 +377,7 @@ int rb_load_mem(const unsigned char *cards_blob, long cards_len,
    OS-9 module itself stays under the 512 KB per-bank F$Load ceiling. */
 int rb_load_cdi(const char *data_dir) {
     char path[256];
-    unsigned char hdr[10], *lentab = NULL, *gdbuf = NULL, *bcbuf;
+    unsigned char hdr[10], *lentab = NULL, *gdbuf = NULL;
     uint32_t strtab_len, nstrings = 0, i;
     long off, gd_len, bc_len;
     int fd;
@@ -472,18 +485,20 @@ int rb_load_cdi(const char *data_dir) {
     free(gdbuf);
     if (gdr != 0) return -8;
 
-    /* Load bytecode.bin (ability bytecode) from disc into SYSRAM. */
+    /* bytecode.bin stays on disc; rb_bc_slice() streams individual ability
+       slices through s_bc_cache on demand. Keeps one fd open (3 total:
+       cards, abstr, bytecode — well under Amiga's AMIGA_MAX_FDS = 8). */
     snprintf(path, sizeof(path), "%s/bytecode.bin", data_dir);
-    fd = open(path, O_RDONLY);
-    if (fd < 0) return -9;
-    bc_len = lseek(fd, 0, SEEK_END);
-    if (bc_len <= 0 || lseek(fd, 0, SEEK_SET) != 0) { close(fd); return -9; }
-    bcbuf = (unsigned char *)cdi_sysram_alloc((size_t)bc_len);
-    if (!bcbuf) { close(fd); return -9; }
-    if (read(fd, bcbuf, (size_t)bc_len) != (ssize_t)bc_len) { close(fd); return -9; }
-    close(fd);
-    g_bc = bcbuf;
-    g_bc_len = bc_len;
+    s_bc_fd = open(path, O_RDONLY);
+    if (s_bc_fd < 0) return -9;
+    bc_len = lseek(s_bc_fd, 0, SEEK_END);
+    if (bc_len <= 0 || lseek(s_bc_fd, 0, SEEK_SET) != 0) { close(s_bc_fd); s_bc_fd = -1; return -9; }
+    s_bc_file_len = bc_len;
+    memset(s_bc_tag, 0, sizeof(s_bc_tag));
+    memset(s_bc_clk, 0, sizeof(s_bc_clk));
+    s_bc_clock = 0;
+    g_bc = NULL;                 /* not resident on CDI_DISC_DATA */
+    g_bc_len = (uint32_t)bc_len;
 
     rb_card_copy_pool_reset();
     (void)rb_card_num_abilities(0);
@@ -561,6 +576,9 @@ void rb_unload(void) {
     s_card_str_count = 0;
     if (s_cards_fd >= 0) { close(s_cards_fd); s_cards_fd = -1; }
     if (s_abstr_fd >= 0) { close(s_abstr_fd); s_abstr_fd = -1; }
+    if (s_bc_fd >= 0) { close(s_bc_fd); s_bc_fd = -1; }
+    s_bc_file_len = 0;
+    memset(s_bc_tag, 0, sizeof(s_bc_tag));
     memset(s_rec_tag, 0, sizeof(s_rec_tag));
 #endif
     /* g_bc points at the static RBKA_BYTECODE blob; do not free */
@@ -785,6 +803,40 @@ const char *rb_card_unit_name(int card_id) {
    That is one line in a translation unit this batch does not own. */
 const unsigned char *rb_bc_slice(uint32_t idx, uint32_t *out_len) {
     if (out_len) *out_len = 0;
+#ifdef CDI_DISC_DATA
+    if (!g_offset_deltas || s_bc_fd < 0) return NULL;
+    if (idx >= RBKA_NUM_ABILITIES) return NULL;
+    uint32_t len = g_offset_deltas[idx];
+    if (len == 0 || len > CDI_BC_CAP) return NULL; /* empty slice -> default Ability */
+    uint32_t tag = idx + 1u;
+    int slot = -1;
+    uint32_t oldest = 0xFFFFFFFFu;
+    for (int s = 0; s < CDI_BC_SLOTS; s++) {
+        if (s_bc_tag[s] == tag) {
+            s_bc_clk[s] = ++s_bc_clock;
+            if (out_len) *out_len = len;
+            return s_bc_cache[s];
+        }
+        if (s_bc_tag[s] == 0) { slot = s; oldest = 0; }
+        else if (oldest != 0 && s_bc_clk[s] < oldest) { oldest = s_bc_clk[s]; slot = s; }
+    }
+    if (slot < 0) return NULL;
+    s_bc_tag[slot] = 0; /* invalidate BEFORE lseek/read so partial fills are never tagged live */
+    uint32_t start = 0;
+    for (uint32_t i = 0; i < idx; i++) start += g_offset_deltas[i];
+    if (start + len > (uint32_t)s_bc_file_len) return NULL; /* overrun */
+    if (lseek(s_bc_fd, (long)start, SEEK_SET) != (long)start) return NULL;
+    size_t done = 0;
+    while (done < (size_t)len) {
+        ssize_t got = read(s_bc_fd, s_bc_cache[slot] + done, (size_t)len - done);
+        if (got <= 0) return NULL;
+        done += (size_t)got;
+    }
+    s_bc_tag[slot] = tag;
+    s_bc_clk[slot] = ++s_bc_clock;
+    if (out_len) *out_len = len;
+    return s_bc_cache[slot];
+#else
     if (!g_bc || !g_offset_deltas) return NULL;
     if (idx >= RBKA_NUM_ABILITIES) return NULL;
     uint32_t start = 0;
@@ -793,6 +845,7 @@ const unsigned char *rb_bc_slice(uint32_t idx, uint32_t *out_len) {
     if (start + len > g_bc_len) return NULL;   /* vm.rs:285 — overrun */
     if (out_len) *out_len = len;
     return g_bc + start;
+#endif
 }
 
 /* ── THE EXTRAS WRITE PATH: WHICH KEYS CAN EVER BE READ BACK ────────────────
