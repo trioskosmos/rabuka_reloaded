@@ -66,20 +66,62 @@ static unsigned char *s_gen_data_owned = NULL;
 extern void *cdi_sysram_alloc(size_t n);
 #endif
 
+#ifdef CDI_DISC_DATA
+/* Compact string offsets in owned SYSRAM: native uint32 base per 64 entries +
+   native uint16 delta. Max 64-entry string span measured = 14,737 B (<65,535).
+   Layout inside own: [offset deltas u16][pad to 4][str bases u32][str deltas u16]. */
+#define CDI_STR_BLOCKS     (((size_t)RBKA_NUM_STRING_OFFSETS - 1u) / 64u + 1u)
+#define CDI_STR_BASE_OFF   (((size_t)RBKA_NUM_ABILITIES_C * 2u + 3u) & ~(size_t)3u)
+#define CDI_STR_DELTA_OFF  (CDI_STR_BASE_OFF + CDI_STR_BLOCKS * 4u)
+
+uint32_t rb_gen_string_off(uint32_t i) {
+    if (!s_gen_data_owned || i >= (uint32_t)RBKA_NUM_STRING_OFFSETS) return 0;
+    const uint32_t *bases = (const uint32_t *)(s_gen_data_owned + CDI_STR_BASE_OFF);
+    const uint16_t *d = (const uint16_t *)(s_gen_data_owned + CDI_STR_DELTA_OFF);
+    return bases[i >> 6] + d[i];
+}
+#endif
+
 int rb_load_gen_data(const unsigned char *buf, long len) {
     if (!buf || len <= 0) return -1;
     if (len < RBKA_GEN_DATA_BLOB_BYTES) return -2;
 
 #ifdef CDI_DISC_DATA
     /* CDI_DISC_DATA uses pre-baked const card_ability runs (gen_card_ab_cdi.h)
-       and never reads g_card_ability_pairs, so skip keeping + byte-swapping
-       the 9,840 B pairs tail in SYSRAM. gen_data.bin on disc is unchanged. */
-    size_t own_bytes = (size_t)RBKA_NUM_ABILITIES_C * 2u +
-                       (size_t)RBKA_NUM_STRING_OFFSETS * 4u;
+       and never reads g_card_ability_pairs, so skip the 9,840 B pairs tail.
+       String offsets are kept as compact base+delta instead of u32 (saves
+       another ~13.6 KB SYSRAM vs full-width offsets). */
+    size_t own_bytes = CDI_STR_DELTA_OFF + (size_t)RBKA_NUM_STRING_OFFSETS * 2u;
     unsigned char *own = (unsigned char *)cdi_sysram_alloc(own_bytes);
     if (!own) return -4;
-    memcpy(own, buf, own_bytes);
     s_gen_data_owned = own;
+
+    /* offset deltas: RBKA_NUM_ABILITIES_C x u16 LE -> native uint16 */
+    uint16_t *d16 = (uint16_t *)own;
+    for (int i = 0; i < RBKA_NUM_ABILITIES_C; i++) {
+        const unsigned char *q = buf + (size_t)i * 2u;
+        d16[i] = (uint16_t)((uint16_t)q[0] | ((uint16_t)q[1] << 8));
+    }
+    g_offset_deltas = d16;
+
+    /* string offsets: read u32 LE from buf, pack base + uint16 delta (native) */
+    const unsigned char *p = buf + (size_t)RBKA_NUM_ABILITIES_C * 2u;
+    uint32_t *bases = (uint32_t *)(own + CDI_STR_BASE_OFF);
+    uint16_t *sd = (uint16_t *)(own + CDI_STR_DELTA_OFF);
+    for (size_t b = 0; b < CDI_STR_BLOCKS; b++) {
+        const unsigned char *q = p + (b * 64u) * 4u;
+        bases[b] = (uint32_t)q[0] | ((uint32_t)q[1] << 8) |
+                   ((uint32_t)q[2] << 16) | ((uint32_t)q[3] << 24);
+    }
+    for (size_t i = 0; i < (size_t)RBKA_NUM_STRING_OFFSETS; i++) {
+        const unsigned char *q = p + i * 4u;
+        uint32_t v = (uint32_t)q[0] | ((uint32_t)q[1] << 8) |
+                     ((uint32_t)q[2] << 16) | ((uint32_t)q[3] << 24);
+        sd[i] = (uint16_t)(v - bases[i >> 6]);
+    }
+    g_strings_offsets = NULL;   /* readers on CDI_DISC_DATA use rb_gen_string_off */
+    g_card_ability_pairs = NULL;
+    return 0;
 #else
     unsigned char *own = (unsigned char *)malloc((size_t)RBKA_GEN_DATA_BLOB_BYTES);
     if (!own) return -4;
@@ -89,7 +131,6 @@ int rb_load_gen_data(const unsigned char *buf, long len) {
        failed allocation leaves the tables already in use untouched. */
     free(s_gen_data_owned);
     s_gen_data_owned = own;
-#endif
 
     /* offset deltas: RBKA_NUM_ABILITIES_C x uint16, little-endian -> big-endian */
     g_offset_deltas = (uint16_t *)own;
@@ -106,9 +147,6 @@ int rb_load_gen_data(const unsigned char *buf, long len) {
             ((v & 0x0000FF00u) << 8)  | ((v & 0x000000FFu) << 24);
         g_strings_offsets[i] = v;
     }
-#ifdef CDI_DISC_DATA
-    g_card_ability_pairs = NULL;
-#else
     /* card/ability pairs: RBKA_NUM_CARD_ABILITY_PAIRS*2 x uint16, LE -> BE */
     const unsigned char *q = p + (size_t)RBKA_NUM_STRING_OFFSETS * 4u;
     g_card_ability_pairs = (uint16_t *)q;
@@ -116,6 +154,6 @@ int rb_load_gen_data(const unsigned char *buf, long len) {
         uint16_t v = g_card_ability_pairs[i];
         g_card_ability_pairs[i] = (uint16_t)(((v >> 8) & 0xFF) | ((v & 0xFF) << 8));
     }
-#endif
     return 0;
+#endif
 }

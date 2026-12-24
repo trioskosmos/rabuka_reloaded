@@ -105,8 +105,29 @@ uint32_t rb_num_abilities(void){ return RBKA_NUM_ABILITIES; }
 
 static int      s_cards_fd = -1;
 static int      s_abstr_fd = -1;
-static uint32_t *s_card_str_off = NULL;   /* absolute file offset of len prefix */
+/* Compact offsets: uint32 block base per 64 entries + uint16 deltas.
+   Max 64-entry span: 7,849 B (card strtab), 1,996 B (card records) — both
+   far below 65,535. One malloc block: bases at [0..nb), deltas at byte nb*4
+   (4-aligned, m68k word-safe). */
+static uint32_t *s_card_str_tab = NULL;   /* s_card_str_count + 1 entries */
+static uint32_t *s_card_rec_tab = NULL;   /* g_num_cards + 1 entries (rel. to records) */
 static uint32_t  s_card_str_count = 0;
+
+static uint32_t *cdi_pack_u32_table(const uint32_t *vals, uint32_t count) {
+    uint32_t nb = (count >> 6) + 1u;
+    uint32_t *tab = (uint32_t *)malloc(nb * 4u + (size_t)(count + 1u) * 2u);
+    if (!tab) return NULL;
+    uint16_t *d = (uint16_t *)(tab + nb);
+    for (uint32_t b = 0; b < nb; b++) tab[b] = vals[b << 6];
+    for (uint32_t i = 0; i <= count; i++) d[i] = (uint16_t)(vals[i] - tab[i >> 6]);
+    return tab;
+}
+static uint32_t cdi_tab_at(const uint32_t *tab, uint32_t count, uint32_t i) {
+    uint32_t nb = (count >> 6) + 1u;
+    const uint16_t *d = (const uint16_t *)(tab + nb);
+    return tab[i >> 6] + d[i];
+}
+extern uint32_t rb_gen_string_off(uint32_t i);
 static RB_REMOTE char s_str_cache[CDI_STR_SLOTS][CDI_STR_CAP];
 static uint32_t  s_str_tag[CDI_STR_SLOTS];   /* 0 = empty; CDI_CARD_TAG|idx or idx */
 static uint32_t  s_str_clk[CDI_STR_SLOTS];   /* last-use clock for LRU eviction */
@@ -162,8 +183,8 @@ const char *rb_get_string(uint32_t idx) {
 #ifdef CDI_DISC_DATA
     if (s_abstr_fd < 0 || idx >= n) return empty;
     {
-        uint32_t a = g_strings_offsets ? g_strings_offsets[idx] : 0;
-        uint32_t b = g_strings_offsets ? g_strings_offsets[idx + 1] : 0;
+        uint32_t a = rb_gen_string_off(idx);
+        uint32_t b = rb_gen_string_off(idx + 1u);
         if (b <= a) return empty;
         return cdi_cached_string(idx, s_abstr_fd, (long)a, (long)(b - a));
     }
@@ -436,7 +457,9 @@ int rb_load_cdi(const char *data_dir) {
         }
         offs[nstrings] = 10u + strtab_len;
         free(buf);
-        s_card_str_off = offs;
+        s_card_str_tab = cdi_pack_u32_table(offs, nstrings);
+        free(offs);
+        if (!s_card_str_tab) return -3;
     }
     s_card_str_count = nstrings;
     g_num_card_strings = nstrings;
@@ -445,18 +468,22 @@ int rb_load_cdi(const char *data_dir) {
        on disc; rb_card_record() pulls them through s_rec_cache on demand. */
     if (lseek(s_cards_fd, (long)(10u + strtab_len), SEEK_SET) != (long)(10u + strtab_len)) return -3;
     lentab = (unsigned char *)malloc(g_num_cards);
-    g_card_off = (uint32_t *)malloc((g_num_cards + 1u) * sizeof(uint32_t));
-    if (!lentab || !g_card_off) { free(lentab); free(g_card_off); g_card_off = NULL; return -4; }
+    uint32_t *rec_vals = (uint32_t *)malloc((g_num_cards + 1u) * sizeof(uint32_t));
+    if (!lentab || !rec_vals) { free(lentab); free(rec_vals); return -4; }
     if (read(s_cards_fd, lentab, g_num_cards) != (ssize_t)g_num_cards) {
-        free(lentab); free(g_card_off); g_card_off = NULL; return -4;
+        free(lentab); free(rec_vals); return -4;
     }
     off = 0;
     for (i = 0; i < g_num_cards; i++) {
-        g_card_off[i] = (uint32_t)off;
+        rec_vals[i] = (uint32_t)off;
         off += lentab[i];
     }
-    g_card_off[g_num_cards] = (uint32_t)off;
+    rec_vals[g_num_cards] = (uint32_t)off;
     free(lentab);
+    s_card_rec_tab = cdi_pack_u32_table(rec_vals, g_num_cards);
+    free(rec_vals);
+    g_card_off = NULL;   /* host full-width table not used on CDI_DISC_DATA */
+    if (!s_card_rec_tab) return -4;
     g_card_data = NULL;
     s_rec_base_file_off = (long)(10u + strtab_len) + (long)g_num_cards;
     memset(s_rec_tag, 0, sizeof(s_rec_tag));
@@ -572,7 +599,8 @@ void rb_unload(void) {
     if (g_strings) { free(g_strings); g_strings = NULL; }
     if (g_abstr_str_arena) { free(g_abstr_str_arena); g_abstr_str_arena = NULL; }
 #ifdef CDI_DISC_DATA
-    if (s_card_str_off) { free(s_card_str_off); s_card_str_off = NULL; }
+    if (s_card_str_tab) { free(s_card_str_tab); s_card_str_tab = NULL; }
+    if (s_card_rec_tab) { free(s_card_rec_tab); s_card_rec_tab = NULL; }
     s_card_str_count = 0;
     if (s_cards_fd >= 0) { close(s_cards_fd); s_cards_fd = -1; }
     if (s_abstr_fd >= 0) { close(s_abstr_fd); s_abstr_fd = -1; }
@@ -647,7 +675,7 @@ const unsigned char *rb_card_record(uint32_t i) {
        LAST after a complete read so a partially filled slot is never served.
        Callers hold only a handful of live record pointers at once, so the
        least-recently-used slot is always safe to evict. */
-    if (!g_card_off || s_cards_fd < 0) return NULL;
+    if (!s_card_rec_tab || s_cards_fd < 0) return NULL;
     uint32_t tag = i + 1u;
     int slot = -1;
     uint32_t oldest = 0xFFFFFFFFu;
@@ -663,8 +691,9 @@ const unsigned char *rb_card_record(uint32_t i) {
     /* Invalidate the evicted tag BEFORE touching bytes so a failed lseek/read
        can never leave a live tag over partially overwritten contents. */
     s_rec_tag[slot] = 0;
-    long foff = s_rec_base_file_off + (long)g_card_off[i];
-    size_t len = (size_t)(g_card_off[i + 1] - g_card_off[i]);
+    uint32_t roff = cdi_tab_at(s_card_rec_tab, g_num_cards, i);
+    long foff = s_rec_base_file_off + (long)roff;
+    size_t len = (size_t)(cdi_tab_at(s_card_rec_tab, g_num_cards, i + 1u) - roff);
     if (len == 0 || len > CDI_REC_CAP) return NULL;
     if (lseek(s_cards_fd, foff, SEEK_SET) != foff) return NULL;
     size_t done = 0;
@@ -683,7 +712,13 @@ const unsigned char *rb_card_record(uint32_t i) {
 uint32_t rb_card_record_len(uint32_t i) {
     i = rb_card_template_id(i);
     if (i >= g_num_cards) return 0;
+#ifdef CDI_DISC_DATA
+    if (!s_card_rec_tab) return 0;
+    return cdi_tab_at(s_card_rec_tab, g_num_cards, i + 1u) -
+           cdi_tab_at(s_card_rec_tab, g_num_cards, i);
+#else
     return g_card_off[i + 1] - g_card_off[i];
+#endif
 }
 /* The accessors below expose card information (section 2): the cost byte is
  * コスト (2.6), the name index is カード名 (2.3), the ability index is
@@ -726,10 +761,10 @@ const char *rb_card_string(uint16_t idx) {
         table. Clamp to the real size so callers (card_matches_group_str,
         condition evaluators, etc.) never dereference an out-of-bounds slot. */
 #ifdef CDI_DISC_DATA
-    if (s_cards_fd < 0 || idx >= s_card_str_count) return "";
+    if (s_cards_fd < 0 || !s_card_str_tab || idx >= s_card_str_count) return "";
     {
-        uint32_t base = s_card_str_off[idx];
-        uint32_t next = s_card_str_off[idx + 1u];
+        uint32_t base = cdi_tab_at(s_card_str_tab, s_card_str_count, idx);
+        uint32_t next = cdi_tab_at(s_card_str_tab, s_card_str_count, idx + 1u);
         long slen = (next > base + 2u) ? (long)(next - base - 2u) : 0;
         return cdi_cached_string(CDI_CARD_TAG | (uint32_t)idx,
                                  s_cards_fd, (long)(base + 2u), slen);
