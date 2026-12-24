@@ -315,6 +315,42 @@ RbTriggerKind rb_trigger_from_token(const char *s) {
    being placed in the member area (11.5.2 is the keyword's expanded text).
    Rule 9.3.1-9.3.3: an effect can make an ability invalid, which is what the
    rb_ability_is_invalidated gate below tests. */
+/* Count the 登場 abilities rb_trigger_debut would enqueue for `card_id`, using
+   the exact same gates (activation_position, baton_touch condition, invalidated,
+   use limit) without mutating the queue. Used by engine.c to route multi-debut
+   cards through Rust's ordered auto-ability queue while keeping the inline
+   single-debut path intact. */
+int rb_count_debut_abilities(GameState *g, int pl, int card_id) {
+    if (!g || pl < 0 || pl > 1 || card_id < 0) return 0;
+    int area = -1;
+    for (int s = 0; s < RB_STAGE_SIZE; s++)
+        if (g->p[pl].stage[s] == card_id) { area = s; break; }
+    int baton_touch_used = g->baton_touch_used[pl];
+    int n = rb_card_num_abilities((uint32_t)card_id);
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        Ability ab;
+        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
+        if (rb_ability_has_trigger(&ab, RB_TK_DEBUT) &&
+            !rb_ability_is_invalidated(g, card_id, "登場")) {
+            if (area >= 0 &&
+                !rb_check_effect_position(effect_activation_position_any(ab.effect), area)) {
+                rb_free_ability(&ab);
+                continue;
+            }
+            if (!baton_touch_used && effect_condition_baton_touch_trigger(ab.effect)) {
+                rb_free_ability(&ab);
+                continue;
+            }
+            if (!rb_use_limit_reached(&g->queue, card_id, i,
+                                      ab.use_limit < 0 ? 99 : ab.use_limit, g->turn))
+                count++;
+        }
+        rb_free_ability(&ab);
+    }
+    return count;
+}
+
 int rb_trigger_debut(GameState *g, int pl, int card_id) {
     int area = -1;
     if (g && pl >= 0 && pl < 2)

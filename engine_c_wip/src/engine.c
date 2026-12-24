@@ -1382,6 +1382,30 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        whole bundled 「ウェイトにし、手札を1枚控え室に置いてもよい」 cost. */
     int saved_activating = g->activating_card;
     g->activating_card = card;
+    /* Multi-debut cards: Rust enqueues EVERY 登場 ability
+       (trigger_scan.rs:210 -> trigger_auto_ability_by_index) and resolves them
+       through process_pending_auto_abilities (phases.rs:2121), which raises the
+       Rule 9.5.3.2 SelectAutoAbility ordering prompt when 2+ entries are
+       available for the active seat. The inline loop below executes abilities
+       one-by-one and therefore never produced that ordering prompt, so a card
+       with two debut abilities (e.g. PL!S-bp7-003-P＋ 松浦果南) diverged on the
+       very first action after play. Route only the 2+ case through the real
+       queue; single-debut cards keep the inline path that the C suites cover. */
+    extern int rb_count_debut_abilities(GameState *g, int pl, int card_id);
+    if (rb_count_debut_abilities(g, pl, card) >= 2) {
+        g->activating_card = saved_activating;
+        g->current_is_baton = 0;
+        rb_trigger_debut(g, pl, card);
+        rb_fire_auto(g, pl);
+        rb_process_pending_auto_abilities(g);
+        rb_drain_ability_queue(g);
+        rb_recalc_constants(g);
+        rb_mods_clear_cost_set(&g->mods, card);
+        rb_free_card(&c);
+        g->play_depth--;
+        explicit_play_clear();
+        return 1;
+    }
     {
         int n = rb_card_num_abilities((uint32_t)card);
         for (int ai = 0; ai < n; ai++) {

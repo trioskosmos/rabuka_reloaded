@@ -67,6 +67,20 @@ static int s_ability_controller_pl(const GameState *g) {
        the no-entry case above. */
     if (g->queue.entries[cur].card_id < 0)
         return rb_owner_of_card(g, g->activating_card);
+    /* An inline debut/activation resolution has NO queue entry of its own;
+       g->activating_card is the card being resolved, while `cur` can still name
+       a leftover entry from an earlier queued ability. On the legitimate queue
+       path rb_process_current_ability publishes activating_card = entry.card_id,
+       so the two agree; a mismatch therefore means `cur` is stale and its
+       player_id must not be used as this effect's controller. Measured: after
+       Kanan's queued 登場 left a p2 entry behind, Maki's inline 登場
+       「相手は自身のメンバーをウェイトにする」 read controller=p2 instead of
+       the effect's true master p1, so the opponent's wait-immunity check
+       compared immunity owner p2 against controller p2 and skipped (C suite
+       parity_wait_activation::maki_opponent_own_wait_blocked_by_immunity). */
+    if (g->activating_card >= 0 &&
+        g->queue.entries[cur].card_id != g->activating_card)
+        return rb_owner_of_card(g, g->activating_card);
     const char *pid = g->queue.entries[cur].player_id;
     if (!pid || !*pid) return -1;
     if (!strcmp(pid, "p1") || !strcmp(pid, "player1")) return 0;
