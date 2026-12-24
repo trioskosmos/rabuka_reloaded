@@ -180,7 +180,7 @@ pub fn fire_trigger(
 ) {
     use rabuka_engine::core::types::AbilityTrigger as T;
     use rabuka_engine::triggers::TriggerKind;
-    let ability_id = {
+    let (ab_idx, ability_id) = {
         let card = game.db.get_card(cid).unwrap();
         // Exact printed-trigger match first, then a trigger-MASK fallback:
         // combined printed strings ("登場/ライブ成功時") carry several triggers
@@ -188,9 +188,10 @@ pub fn fire_trigger(
         // dispatches on the parsed mask, not the raw string — a helper that
         // only exact-matches can never fire those abilities (idx 679
         // LL-bp8-001-R＋ ab#0 was unreachable from tests for exactly this).
-        let ab = card
+        let (idx, ab) = card
             .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some(trig))
+            .enumerate()
+            .find(|(_, a)| a.triggers.as_deref() == Some(trig))
             .or_else(|| {
                 let kind = match trigger {
                     T::Activation => TriggerKind::Activation,
@@ -200,11 +201,14 @@ pub fn fire_trigger(
                     T::Constant => TriggerKind::Constant,
                     T::Auto => TriggerKind::Auto,
                 };
-                card.resolved_abilities().find(|a| a.has_trigger(kind))
+                card.resolved_abilities()
+                    .enumerate()
+                    .find(|(_, a)| a.has_trigger(kind))
             })
             .unwrap_or_else(|| panic!("card {} lacks a '{trig}' ability", card.card_no));
-        format!("{}_{}", card.card_no, ab.full_text)
+        (idx, format!("{}_{}", card.card_no, ab.full_text))
     };
+    trace::emit_action(game, format!("A fire_idx {} {}", cid, ab_idx));
     let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
     let pid = game.state.player1.id.clone();
     game.state.trigger_auto_ability(
@@ -218,6 +222,7 @@ pub fn fire_trigger(
     );
     game.state.activating_card = Some(cid);
     game.state.process_pending_auto_abilities(&pid);
+    trace::dump_state(game, &game.trace);
 }
 
 /// Fire a card's `nth` ability that carries `trig`.
@@ -233,15 +238,17 @@ pub fn fire_trigger_nth(
     trig: &str,
     nth: usize,
 ) {
-    let ability_id = {
+    let (ab_idx, ability_id) = {
         let card = game.db.get_card(cid).unwrap();
-        let ab = card
+        let (idx, ab) = card
             .resolved_abilities()
-            .filter(|a| a.triggers.as_deref() == Some(trig))
+            .enumerate()
+            .filter(|(_, a)| a.triggers.as_deref() == Some(trig))
             .nth(nth)
             .unwrap_or_else(|| panic!("card {} lacks '{trig}' ability #{nth}", card.card_no));
-        format!("{}_{}", card.card_no, ab.full_text)
+        (idx, format!("{}_{}", card.card_no, ab.full_text))
     };
+    trace::emit_action(game, format!("A fire_idx {} {}", cid, ab_idx));
     let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
     let pid = game.state.player1.id.clone();
     game.state.trigger_auto_ability(
@@ -255,6 +262,7 @@ pub fn fire_trigger_nth(
     );
     game.state.activating_card = Some(cid);
     game.state.process_pending_auto_abilities(&pid);
+    trace::dump_state(game, &game.trace);
 }
 
 /// `fire_trigger` specialised for ライブ開始時 — by far the most common trigger

@@ -8,7 +8,7 @@ Canonical, minimal plan for shrinking the C engine (`engine_c_wip/`) to fit low-
 
 - **Rust oracle:** `6,529 passed, 0 failed` (`CARGO_TARGET_DIR=C:/Users/trios/AppData/Local/Temp/rabuka_target cargo test --tests`).
 - **C parallel sweep:** `228 PASSED, 5 pre-existing reds` (`parity_integration`, `parity_integration_extra`, `parity_jidou_watch`, `parity_small_clusters`, `parity_wave1b`) via `bash tools/run_all_parallel.sh 4` in devkitPro MSYS2.
-- **Trace-v2 corpus (v17):** 5,999 traces — `2,808 PASS / 511 DIVERGED / 915 PARTIAL / 1,765 SETUP_ONLY`.
+- **Trace-v2 corpus (v20):** 5,999 traces — `3,481 PASS / 700 DIVERGED / 502 PARTIAL / 1,316 SETUP_ONLY` (`M btype`, `PF`, `REV`, and `fire_idx` enabled).
 - **Measured Amiga ELF (`platforms/amiga/output/rabuka.elf`):**
   - `.text` **586 KB**, `.rodata` **59 KB** (total **645 KB**)
   - `.bss` **110.9 KB** (`GameState` 43.2 KB + `[4096]` static tables ~35 KB + misc)

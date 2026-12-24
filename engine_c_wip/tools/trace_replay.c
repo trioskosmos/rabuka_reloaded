@@ -585,6 +585,12 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
         a.type = RB_SETUP_ACT_USE_ABILITY;
         a.has_card_id = 1; a.card_id = cid;
         last_c_ok = rb_setup_execute_action(g, &a) ? 1 : 0;
+    } else if (!strcmp(tok[1], "fire_idx")) {
+        if (nt < 4) { *handled = 0; return; }
+        int rid = atoi(tok[2]), ab_idx = atoi(tok[3]);
+        int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+        if (cid < 0 || ab_idx < 0) { *handled = 0; return; }
+        last_c_ok = test_fire_trigger_at_index(tg, cid, ab_idx) ? 1 : 0;
     } else if (!strcmp(tok[1], "activate_idx")) {
         /* C's rb_setup_execute_action USE_ABILITY arm ignores ability_index, so
          * routing a specific index through it could silently run the wrong
