@@ -207,7 +207,16 @@ engine_c_wip/p_*.txt
 engine_c_wip/r_*.txt
 engine_c_wip/t_*.txt
 engine_c_wip/q*_out.txt
-engine_c_wip/platforms/
+# engine_c_wip platform build outputs and BIOS ROMs (keep sources tracked)
+engine_c_wip/platforms/*/output/
+engine_c_wip/platforms/*/bios/
+engine_c_wip/platforms/*/__pycache__/
+engine_c_wip/platforms/*/cd/*.bin
+engine_c_wip/platforms/*/cd/*.BIN
+# MAME runtime state if invoked from repo root
+/cfg/
+/nvram/
+/snap/
 
 # engine_c_wip toolchains
 engine_c_wip/toolchains/

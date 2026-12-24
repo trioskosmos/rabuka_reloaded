@@ -3,27 +3,9 @@
 #include <stdio.h>
 
 #if !RB_FEAT_RULE_LOG
-/* Compiled out by RB_FEAT_RULE_LOG=0 (RB_PROFILE_HEADLESS / RB_PROFILE_EMBEDDED). */
+/* Compiled out by RB_FEAT_RULE_LOG=0 (macros in rabuka.h eliminate call sites). */
 int  rb_abdebug_dropped_count(void) { return 0; }
 void rb_abdebug_dropped_reset(void) {}
-void rb_abdebug_init(RbAbDebug *d) { if (d) d->indent = 0; }
-void rb_abdebug_p(RbAbDebug *d, const char *tag, const char *msg) { (void)d; (void)tag; (void)msg; }
-void rb_abdebug_flush_to_rule_log(RbAbDebug *d) { (void)d; }
-void rb_abdebug_flush_to_structured_log(RbAbDebug *d) { (void)d; }
-void rb_abdebug_ability(RbAbDebug *d, const char *card_name, const char *card_no,
-                        const char *card_id, const Ability *ability) {
-    (void)d; (void)card_name; (void)card_no; (void)card_id; (void)ability;
-}
-void rb_abdebug_condition(RbAbDebug *d, const Condition *cond, int actual,
-                          int threshold, int passed) {
-    (void)d; (void)cond; (void)actual; (void)threshold; (void)passed;
-}
-void rb_abdebug_cost_pay(RbAbDebug *d, const AbilityEffect *cost, int ok) {
-    (void)d; (void)cost; (void)ok;
-}
-void rb_abdebug_effect(RbAbDebug *d, const AbilityEffect *effect) {
-    (void)d; (void)effect;
-}
 #else
 #include <stdatomic.h>
 

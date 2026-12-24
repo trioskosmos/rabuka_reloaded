@@ -37,7 +37,9 @@ const char *rb_effect_position_any(const AbilityEffect *e);
 void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_cid);
 int rb_activation_position_index(const char *p);
 int rb_find_card_stage_position(const GameState *g, int cid);
+#if RB_FEAT_RULE_LOG
 void rb_log_push_verdict(const char *text, const char *kind, int passed);
+#endif
 int rb_log_buffer_len(void);
 void rb_log_clear_verdicts(void);
 /* log.rs:213 — the real signature drains into a caller buffer. The previous

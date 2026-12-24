@@ -1,0 +1,56 @@
+#!/bin/sh
+# engine_c_wip/platforms/dreamcast/build_dreamcast.sh -- cross-build the Sega
+# Dreamcast ELF from the engine_wip C port.
+#
+# The SH-4 toolchain and KallistiOS are not installed on the host; this script
+# runs INSIDE the official KOS toolchain container:
+#
+#   docker run --rm -v "<repo>:/work" -w /work/engine_c_wip/platforms/dreamcast \
+#       kallistios/dc-kos-toolchain:14.2-stable sh build_dreamcast.sh
+#
+# (The container ships sh-elf-gcc 14.2 + KOS at /opt/toolchains/dc/kos.)
+set -e
+# The KOS toolchain container exports the whole KOS environment as Docker ENV
+# (KOS_CC, KOS_CFLAGS, KOS_LDFLAGS, KOS_LIBS, KOS_GENROMFS, KOS_LIB_PATHS, ...);
+# there is no environ.sh to source in it. Refuse to run without it rather than
+# silently building with the wrong compiler.
+: "${KOS_BASE:?run this inside the kallistios/dc-kos-toolchain container (KOS environment not set)}"
+W="$(cd "$(dirname "$0")/../.." && pwd)"
+OUT="$W/platforms/dreamcast/output"
+mkdir -p "$OUT" "$OUT/romdisk"
+
+# ── data: card/ability blobs on a KOS romdisk, mounted at /rd ────────────
+# rb_load("/rd") reads /rd/cards.bin and /rd/abilities_strings.bin; the ability
+# bytecode is compiled in (src/core/generated/bytecode_blob.c).
+cp -f "$W/src/cards.bin" "$OUT/romdisk/cards.bin"
+cp -f "$W/src/abilities_strings.bin" "$OUT/romdisk/abilities_strings.bin"
+# The KOS Makefile.rules romdisk recipe, spelled out so this script needs no
+# Makefile of its own (KOS Makefile.rules:84-92).
+( cd "$OUT" && \
+  "$KOS_GENROMFS" -f romdisk.img -d romdisk -v && \
+  "$KOS_BASE/utils/bin2c/bin2c" romdisk.img romdisk_tmp.c romdisk && \
+  "$KOS_CC" $KOS_CFLAGS -o romdisk_tmp.o -c romdisk_tmp.c && \
+  "$KOS_CC" -o romdisk.o -r romdisk_tmp.o $KOS_LIB_PATHS \
+      -Wl,--whole-archive -lromdiskbase && \
+  rm -f romdisk_tmp.c romdisk_tmp.o )
+
+CFLAGS="-std=gnu11 -O2 -Wall -I$W/include -I$W/src -I$W/src/core/generated $KOS_CFLAGS $KOS_INCLUDES"
+
+# The engine source list: the host library set (Makefile OBJ_LIB) minus the
+# interactive entry points a console shell replaces (main.c) and the test
+# harness / web server, which are not part of a game build.
+SRC="src/ability/enums.c src/ability/types.c src/ability/vm.c src/ability/condition.c src/ability/choice.c src/ability/ability_queue.c src/ability/dynamic_count.c src/ability/util.c src/ability/cost.c src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c src/ability/effects/ability_effects.c src/ability/effects/custom.c src/ability/effects/move.c src/ability/effects/move_missing.c src/ability/effects/rules.c src/ability/effects/look.c src/ability/effects/state.c src/ability/effects/ability.c src/ability/effects/misc.c src/ability/effects/draw.c src/ability/effects/score.c src/ability/log.c src/ability/debug.c src/ability/abilities_gen.c src/ability/describe.c src/ability/choice_renderer.c src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c src/game/match_runner.c src/game/console_shell.c src/core/card.c src/core/data.c src/core/alloc.c src/core/game_state_core.c src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/tracking.c src/core/zones.c src/bytecode_data.c src/core/generated/bytecode_blob.c src/core/generated/gen_data.c src/core/gen_data_rom.c src/turn/phase.c src/turn/live.c src/turn/triggers.c src/engine.c"
+
+OBJ=""
+for f in $SRC; do
+    o="$OUT/$(echo "$f" | tr '/' '_').o"
+    "$KOS_CC" $CFLAGS -c -o "$o" "$W/$f"
+    OBJ="$OBJ $o"
+done
+"$KOS_CC" $CFLAGS -c -o "$OUT/dreamcast_main.o" "$W/platforms/dreamcast/dreamcast_main.c"
+
+"$KOS_CC" -o "$OUT/rabuka_dreamcast.elf" \
+    $OBJ "$OUT/dreamcast_main.o" "$OUT/romdisk.o" \
+    $KOS_LDFLAGS $KOS_LIBS
+"$KOS_OBJCOPY" -O binary "$OUT/rabuka_dreamcast.elf" "$OUT/rabuka_dreamcast.bin"
+ls -l "$OUT/rabuka_dreamcast.elf" "$OUT/rabuka_dreamcast.bin"

@@ -19,9 +19,13 @@
 #include <unistd.h>
 #endif
 
+#ifdef CDI_DISC_DATA
+extern void *cdi_sysram_alloc(size_t n);
+#else
 /* combined bytecode blob defined in bytecode_blob.c */
 extern const unsigned char RBKA_BYTECODE[];
 extern const uint32_t RBKA_BYTECODE_LEN;
+#endif
 
 /* generated tables */
 extern const uint32_t RBKA_NUM_ABILITIES;
@@ -311,6 +315,9 @@ static int load_strings(const char *dir) {
     return parse_strings(g_abstr_blob, g_abstr_len);
 }
 
+#ifdef CDI_DISC_DATA
+static int load_bytecode(void) { return g_bc ? 0 : -1; }
+#else
 /* Read RBKA_BYTECODE_LEN through a pointer so m68k OS-9 elf2mod emits a
    32-bit relocation instead of an unpatchable far move.l (d16,pc). */
 static const uint32_t *volatile s_rbka_bytecode_len_ptr = &RBKA_BYTECODE_LEN;
@@ -321,6 +328,7 @@ static int load_bytecode(void) {
     g_bc_len = *s_rbka_bytecode_len_ptr;
     return 0;
 }
+#endif
 
 int rb_load_mem(const unsigned char *cards_blob, long cards_len,
                 const unsigned char *abstr_blob, long abstr_len) {
@@ -343,17 +351,15 @@ int rb_load_mem(const unsigned char *cards_blob, long cards_len,
 }
 
 #ifdef CDI_DISC_DATA
-/* Load card/ability data from the CD-i filesys (/cd/cards.bin and
-   /cd/abilities_strings.bin). Keeps only g_card_off, the contiguous card
-   records, and the card-string offset table resident; all strings (card and
-   ability) are fetched on demand through the LRU cache above. Bytecode and
-   gen_data offset tables come from the embedded blobs (gen_data_rom.c +
-   gen_data.c + bytecode_blob.c), so no gen_data.bin/bytecode.bin is needed. */
+/* Load card/ability/bytecode/gen_data from the CD-i filesys (/cd/...).
+   Allocates large resident blobs from DVC SYSRAM (cdi_sysram_alloc) so the
+   OS-9 module itself stays under the 512 KB per-bank F$Load ceiling. */
 int rb_load_cdi(const char *data_dir) {
     char path[256];
-    unsigned char hdr[10], *strtab, *lentab, *records;
+    unsigned char hdr[10], *lentab, *records, *gdbuf, *bcbuf;
     uint32_t strtab_len, nstrings = 0, i;
-    long off, n;
+    long off, n, gd_len, bc_len;
+    int fd;
 
     snprintf(path, sizeof(path), "%s/cards.bin", data_dir);
     s_cards_fd = open(path, O_RDONLY);
@@ -363,24 +369,56 @@ int rb_load_cdi(const char *data_dir) {
     strtab_len = le32(hdr + 6);
     if (g_num_cards == 0 || strtab_len == 0) return -2;
 
-    /* strtab: [u16 len][bytes] repeated. Two-pass streaming scan (0 B temp
-       RAM instead of malloc(strtab_len) + malloc(strtab_len*2) = ~1.9 MB!). */
-    for (i = 0; i < strtab_len; ) {
-        unsigned char lh[2];
-        if (lseek(s_cards_fd, (long)(10u + i), SEEK_SET) != (long)(10u + i)) return -3;
-        if (read(s_cards_fd, lh, 2) != 2) return -3;
-        nstrings++;
-        i += 2u + le16(lh);
-    }
-    s_card_str_off = (uint32_t *)malloc((nstrings + 1u) * sizeof(uint32_t));
-    if (!s_card_str_off) return -3;
-    n = 0;
-    for (i = 0; i < strtab_len; ) {
-        unsigned char lh[2];
-        if (lseek(s_cards_fd, (long)(10u + i), SEEK_SET) != (long)(10u + i)) return -3;
-        if (read(s_cards_fd, lh, 2) != 2) return -3;
-        s_card_str_off[n++] = 10u + i;
-        i += 2u + le16(lh);
+    /* strtab: [u16 len][bytes] repeated. Two-pass sequential buffered scan
+       (4 KB buffer -> ~160 reads instead of 20,000 CD-ROM seeks!). */
+    {
+        static unsigned char s_scan_buf[4096];
+        for (int pass = 0; pass < 2; pass++) {
+            uint32_t pos = 0, buf_off = 0, buf_len = 0, idx = 0;
+            if (lseek(s_cards_fd, 10L, SEEK_SET) != 10L) return -3;
+            while (pos < strtab_len) {
+                unsigned char lh[2];
+                for (int b = 0; b < 2; b++) {
+                    if (buf_off >= buf_len) {
+                        uint32_t rem = strtab_len - pos - (uint32_t)b;
+                        size_t want = rem < sizeof(s_scan_buf) ? (size_t)rem : sizeof(s_scan_buf);
+                        ssize_t got = read(s_cards_fd, s_scan_buf, want);
+                        if (got <= 0) return -3;
+                        buf_off = 0;
+                        buf_len = (uint32_t)got;
+                    }
+                    lh[b] = s_scan_buf[buf_off++];
+                }
+                uint16_t slen = le16(lh);
+                if (pass == 0) {
+                    nstrings++;
+                } else {
+                    s_card_str_off[idx++] = 10u + pos;
+                }
+                pos += 2u + slen;
+                /* Advance past slen payload bytes within buffer or by chunked reads. */
+                uint32_t skip = slen;
+                while (skip > 0) {
+                    if (buf_off < buf_len) {
+                        uint32_t avail = buf_len - buf_off;
+                        uint32_t take = skip < avail ? skip : avail;
+                        buf_off += take;
+                        skip -= take;
+                    } else {
+                        uint32_t rem = strtab_len - (pos - skip);
+                        size_t want = rem < sizeof(s_scan_buf) ? (size_t)rem : sizeof(s_scan_buf);
+                        ssize_t got = read(s_cards_fd, s_scan_buf, want);
+                        if (got <= 0) return -3;
+                        buf_off = 0;
+                        buf_len = (uint32_t)got;
+                    }
+                }
+            }
+            if (pass == 0) {
+                s_card_str_off = (uint32_t *)cdi_sysram_alloc((nstrings + 1u) * sizeof(uint32_t));
+                if (!s_card_str_off) return -3;
+            }
+        }
     }
     s_card_str_off[nstrings] = 10u + strtab_len;
     s_card_str_count = nstrings;
@@ -389,7 +427,7 @@ int rb_load_cdi(const char *data_dir) {
 
     /* lentab: g_num_cards length bytes; then records (sum of lengths). */
     lentab = (unsigned char *)malloc(g_num_cards);
-    g_card_off = (uint32_t *)malloc((g_num_cards + 1) * sizeof(uint32_t));
+    g_card_off = (uint32_t *)cdi_sysram_alloc((g_num_cards + 1) * sizeof(uint32_t));
     if (!lentab || !g_card_off) { free(lentab); return -4; }
     if (read(s_cards_fd, lentab, g_num_cards) != (ssize_t)g_num_cards) { free(lentab); return -4; }
     off = 0;
@@ -399,16 +437,40 @@ int rb_load_cdi(const char *data_dir) {
     }
     g_card_off[g_num_cards] = (uint32_t)off;
     free(lentab);
-    records = (unsigned char *)malloc(off ? (size_t)off : 1u);
+    records = (unsigned char *)cdi_sysram_alloc(off ? (size_t)off : 1u);
     if (!records) return -5;
-    if (read(s_cards_fd, records, off) != off) { free(records); return -5; }
+    if (read(s_cards_fd, records, off) != off) return -5;
     g_card_data = records;
 
     snprintf(path, sizeof(path), "%s/abilities_strings.bin", data_dir);
     s_abstr_fd = open(path, O_RDONLY);
     if (s_abstr_fd < 0) return -6;
-    (void)n;
-    if (load_bytecode() != 0) return -7;
+
+    /* Load gen_data.bin (offset tables + card-ability pairs) from disc. */
+    snprintf(path, sizeof(path), "%s/gen_data.bin", data_dir);
+    fd = open(path, O_RDONLY);
+    if (fd < 0) return -7;
+    gd_len = lseek(fd, 0, SEEK_END);
+    if (gd_len <= 0 || lseek(fd, 0, SEEK_SET) != 0) { close(fd); return -7; }
+    gdbuf = (unsigned char *)cdi_sysram_alloc((size_t)gd_len);
+    if (!gdbuf) { close(fd); return -7; }
+    if (read(fd, gdbuf, (size_t)gd_len) != (ssize_t)gd_len) { close(fd); return -7; }
+    close(fd);
+    if (rb_load_gen_data(gdbuf, gd_len) != 0) return -8;
+
+    /* Load bytecode.bin (ability bytecode) from disc into SYSRAM. */
+    snprintf(path, sizeof(path), "%s/bytecode.bin", data_dir);
+    fd = open(path, O_RDONLY);
+    if (fd < 0) return -9;
+    bc_len = lseek(fd, 0, SEEK_END);
+    if (bc_len <= 0 || lseek(fd, 0, SEEK_SET) != 0) { close(fd); return -9; }
+    bcbuf = (unsigned char *)cdi_sysram_alloc((size_t)bc_len);
+    if (!bcbuf) { close(fd); return -9; }
+    if (read(fd, bcbuf, (size_t)bc_len) != (ssize_t)bc_len) { close(fd); return -9; }
+    close(fd);
+    g_bc = bcbuf;
+    g_bc_len = bc_len;
+
     rb_card_copy_pool_reset();
     (void)rb_card_num_abilities(0);
     return 0;

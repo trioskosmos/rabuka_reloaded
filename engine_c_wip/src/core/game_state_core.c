@@ -989,6 +989,7 @@ static void gsc_rule_log_push(const GameState *g, const char *text) {
    callers tree-wide today, so nothing is lost and no suite moves; the point of
    the one-shot warning is that the first future caller hears about it instead
    of shipping a rule log that vanishes. */
+#if RB_FEAT_RULE_LOG
 void rb_gsc_push_rule_log_fmt(GameState *g, const char *fmt, ...) {
     if (!g || !fmt) return;
     char line[RB_GSC_RULE_LOG_LINE_MAX];
@@ -998,6 +999,7 @@ void rb_gsc_push_rule_log_fmt(GameState *g, const char *fmt, ...) {
     va_end(ap);
     gsc_rule_log_push(g, line);
 }
+#endif
 
 /* ── log_entry ─────────────────────────────────────────────────────────────
     Rust: mod.rs:1117-1161. Gated on logging_enabled (gsc_rule_log_push's gate);

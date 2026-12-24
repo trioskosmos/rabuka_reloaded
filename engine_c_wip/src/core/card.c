@@ -230,10 +230,14 @@ typedef struct {
    39 360 B .bss table (RAM_AUDIT addendum 5). A loaded string table that is
    NOT the generated one (the unload/reload case the old rebuild guarded) still
    gets the old behaviour: rebuild into a heap copy, allocated only then. */
+#ifdef CDI_DISC_DATA
+extern uint16_t *g_card_ability_pairs;
+#else
 extern const uint64_t RBKA_PAIR_INDEX_FINGERPRINT;
 extern const uint64_t RBKA_PAIR_INDEX_HASH[];
 extern const uint16_t RBKA_PAIR_INDEX_ABILITY[];
 extern const uint16_t RBKA_PAIR_INDEX_PAIR[];
+#endif
 
 static RbPairIndexEntry *g_pair_index_heap;  /* fallback only; NULL on ROM   */
 static int g_pair_use_rom = 1;
@@ -268,6 +272,7 @@ static int pair_order_cmp(const void *a, const void *b) {
     return x->pair < y->pair ? -1 : (x->pair > y->pair);
 }
 
+#ifndef CDI_DISC_DATA
 /* FNV fold of every pair's (card_no hash, ability index), in ORIGINAL pair
    order. tools/gen_from_rs.py computes the same value; equality proves the
    generated ROM index is exactly what a rebuild from the loaded strings would
@@ -285,6 +290,7 @@ static uint64_t pair_source_fingerprint(void) {
     }
     return f;
 }
+#endif
 
 static void card_ab_table_build(void);
 
@@ -294,6 +300,7 @@ static int pair_index_ensure(void) {
         return 1;
     g_pair_cards_n = rb_num_cards();
     g_pair_rec0 = rb_card_record(0);
+#ifndef CDI_DISC_DATA
     uint64_t got = pair_source_fingerprint();
     /* RB_PAIR_FORCE_HEAP exercises the fallback path; read once per reload. */
     if (!getenv("RB_PAIR_FORCE_HEAP") && got == RBKA_PAIR_INDEX_FINGERPRINT) {
@@ -305,21 +312,25 @@ static int pair_index_ensure(void) {
         card_ab_table_build();
         return 1;
     }
+#endif
     if (!g_pair_index_heap)
         g_pair_index_heap = (RbPairIndexEntry *)malloc(
             sizeof(RbPairIndexEntry) * (size_t)RBKA_NUM_CARD_ABILITY_PAIRS);
     if (!g_pair_index_heap) { g_pair_ready = 0; return 0; }
+    const uint16_t *pairs = g_card_ability_pairs;
     for (uint32_t k = 0; k < (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS; k++) {
-        g_pair_index_heap[k].hash = card_no_hash(get_string(RBKA_CARD_ABILITY_PAIRS[2u * k]));
-        g_pair_index_heap[k].ability = RBKA_CARD_ABILITY_PAIRS[2u * k + 1u];
+        g_pair_index_heap[k].hash = card_no_hash(rb_get_string(pairs[2u * k]));
+        g_pair_index_heap[k].ability = pairs[2u * k + 1u];
         g_pair_index_heap[k].pair = (uint16_t)k;
     }
     qsort(g_pair_index_heap, RBKA_NUM_CARD_ABILITY_PAIRS, sizeof g_pair_index_heap[0],
           pair_order_cmp);
+#ifndef CDI_DISC_DATA
     fprintf(stderr, "[PAIR_INDEX] non-canonical string table (fingerprint=%llx want=%llx)"
                     " -- rebuilt %u entries on the heap\n",
             (unsigned long long)got, (unsigned long long)RBKA_PAIR_INDEX_FINGERPRINT,
             (unsigned)RBKA_NUM_CARD_ABILITY_PAIRS);
+#endif
     g_pair_use_rom = 0;
     g_pair_ready = 1;
     card_ab_table_build();
@@ -329,10 +340,18 @@ static int pair_index_ensure(void) {
 /* The index is three parallel arrays in ROM and one struct array in the heap
    fallback; these accessors are the single read path for both. */
 static uint64_t pair_hash_at(uint32_t i) {
+#ifdef CDI_DISC_DATA
+    return g_pair_index_heap[i].hash;
+#else
     return g_pair_use_rom ? RBKA_PAIR_INDEX_HASH[i] : g_pair_index_heap[i].hash;
+#endif
 }
 static uint16_t pair_ability_at(uint32_t i) {
+#ifdef CDI_DISC_DATA
+    return g_pair_index_heap[i].ability;
+#else
     return g_pair_use_rom ? RBKA_PAIR_INDEX_ABILITY[i] : g_pair_index_heap[i].ability;
+#endif
 }
 
 static void card_ab_table_build(void) {

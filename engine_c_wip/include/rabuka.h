@@ -3523,7 +3523,6 @@ int  rb_execute_modify_yell_count(GameState *g, int actor, AbilityEffect *e);
 int  rb_execute_modify_limit(GameState *g, int actor, AbilityEffect *e);
 int  rb_execute_modify_required_hearts_success(GameState *g, int actor, AbilityEffect *e);
 void rb_log_set_enabled(int enabled);
-void rb_log_push_verdict(const char *text, const char *kind, int passed);
 int  rb_log_buffer_len(void);
 void rb_log_clear_verdicts(void);
 
@@ -3577,6 +3576,15 @@ int  rb_log_drain_verdicts(RbAbilityLogItem *out, int max);
 int  rb_log_drain_verdicts_since(int start_index, RbAbilityLogItem *out, int max);
 
 /* Variant-specific push helpers (mirrors AbilityLogItem variants + children). */
+#if !RB_FEAT_RULE_LOG
+#define rb_log_push_verdict(t, k, p)                  ((void)0)
+#define rb_log_push_verdict_condition(t, ct, e, a, p) ((void)0)
+#define rb_log_push_verdict_cost(t, e, a, p, o)       ((void)0)
+#define rb_log_push_verdict_effect(t, a, d)           ((void)0)
+#define rb_log_push_verdict_child(pi, ch)             ((void)0)
+#define rb_log_push_verdict_item(it)                  ((void)0)
+#else
+void rb_log_push_verdict(const char *text, const char *kind, int passed);
 void rb_log_push_verdict_condition(const char *text, const char *condition_type,
                                    const char *expectation, const char *actual,
                                    int passed);
@@ -3585,6 +3593,7 @@ void rb_log_push_verdict_cost(const char *text, const char *expectation,
 void rb_log_push_verdict_effect(const char *text, const char *action, const char *details);
 void rb_log_push_verdict_child(int parent_index, const RbAbilityLogItem *child);
 void rb_log_push_verdict_item(const RbAbilityLogItem *item);
+#endif
 
 /* Deep-free a drained item (release children heap array). */
 void rb_log_free_item(RbAbilityLogItem *item);
@@ -3610,6 +3619,16 @@ void rb_ability_debug_set(int enabled);
  * `RbAbDebug dbg;` in three places. An opaque forward declaration makes those
  * declarations fail with "storage size isn't known". */
 typedef struct RbAbDebug { int indent; } RbAbDebug;
+#if !RB_FEAT_RULE_LOG
+#define rb_abdebug_init(d)                          ((void)(d))
+#define rb_abdebug_p(d, tag, msg)                   ((void)0)
+#define rb_abdebug_flush_to_rule_log(d)             ((void)0)
+#define rb_abdebug_flush_to_structured_log(d)       ((void)0)
+#define rb_abdebug_ability(d, cn, cno, cid, ab)     ((void)0)
+#define rb_abdebug_condition(d, c, act, thr, pass)  ((void)0)
+#define rb_abdebug_cost_pay(d, cost, ok)            ((void)0)
+#define rb_abdebug_effect(d, eff)                   ((void)0)
+#else
 void rb_abdebug_init(RbAbDebug *d);
 void rb_abdebug_p(RbAbDebug *d, const char *tag, const char *msg);
 void rb_abdebug_flush_to_rule_log(RbAbDebug *d);
@@ -3620,6 +3639,7 @@ void rb_abdebug_condition(RbAbDebug *d, const Condition *cond, int actual,
                           int threshold, int passed);
 void rb_abdebug_cost_pay(RbAbDebug *d, const AbilityEffect *cost, int ok);
 void rb_abdebug_effect(RbAbDebug *d, const AbilityEffect *effect);
+#endif
 
 /* ── Dynamic count resolution (engine/src/ability/dynamic_count.rs) ── */
 int  rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
@@ -5027,7 +5047,11 @@ int        rb_queue_try_auto_order_prompt(GameState *g, int pl);
  * shared sink" was wrong: a sink with no state has nowhere to sink to.
  * Taking GameState* unblocks ~25 existing rb_log_push_verdict(line,"rule_log",1)
  * call sites into one-token swaps. */
+#if !RB_FEAT_RULE_LOG
+#define rb_gsc_push_rule_log_fmt(g, ...) ((void)0)
+#else
 void rb_gsc_push_rule_log_fmt(GameState *g, const char *fmt, ...);
+#endif
 void rb_gsc_log_entry(GameState *g, const char *text, const char *player_label,
                       int source_card_id, const char *source_card_name,
                       const char *category);

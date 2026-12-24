@@ -26,6 +26,11 @@
 uint16_t *g_offset_deltas = NULL;
 uint32_t *g_strings_offsets = NULL;
 uint16_t *g_card_ability_pairs = NULL;
+#ifdef CDI_DISC_DATA
+/* gen_data.c is not linked under CDI_DISC_DATA (saves 98 KB of .text);
+   provide the scalar ability count here. */
+const uint32_t RBKA_NUM_ABILITIES = RBKA_NUM_ABILITIES_C;
+#endif
 
 /* The three pointers above aim into this buffer. It is deliberately NOT the
    buffer the caller handed us: rb_load_streaming() frees that one on the way
@@ -57,10 +62,20 @@ static unsigned char *s_gen_data_owned = NULL;
    walked off the end of the buffer on the assumption that the caller always
    handed over a full blob. It is checked now, against the layout this file
    decodes. */
+#ifdef CDI_DISC_DATA
+extern void *cdi_sysram_alloc(size_t n);
+#endif
+
 int rb_load_gen_data(const unsigned char *buf, long len) {
     if (!buf || len <= 0) return -1;
     if (len < RBKA_GEN_DATA_BLOB_BYTES) return -2;
 
+#ifdef CDI_DISC_DATA
+    unsigned char *own = (unsigned char *)cdi_sysram_alloc((size_t)RBKA_GEN_DATA_BLOB_BYTES);
+    if (!own) return -4;
+    memcpy(own, buf, (size_t)RBKA_GEN_DATA_BLOB_BYTES);
+    s_gen_data_owned = own;
+#else
     unsigned char *own = (unsigned char *)malloc((size_t)RBKA_GEN_DATA_BLOB_BYTES);
     if (!own) return -4;
     memcpy(own, buf, (size_t)RBKA_GEN_DATA_BLOB_BYTES);
@@ -69,6 +84,7 @@ int rb_load_gen_data(const unsigned char *buf, long len) {
        failed allocation leaves the tables already in use untouched. */
     free(s_gen_data_owned);
     s_gen_data_owned = own;
+#endif
 
     /* offset deltas: RBKA_NUM_ABILITIES_C x uint16, little-endian -> big-endian */
     g_offset_deltas = (uint16_t *)own;

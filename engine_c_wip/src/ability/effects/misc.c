@@ -23,7 +23,9 @@ void rb_recalc_constants(GameState *g);
 int  rb_pos_to_area(const char *pos);
 int  rb_stage_position_index(const char *pos);
 void rb_choice_set_route(RbChoice *ch, RbChoiceRoute r);
+#if RB_FEAT_RULE_LOG
 void rb_log_push_verdict(const char *text, const char *kind, int passed);
+#endif
 int  rb_ability_debug_enabled(void);
 
 /* ability_queue.c — the "a resolution always has a current entry" guarantee

@@ -169,6 +169,10 @@
 #    define vfprintf(stream, ...) ((void)0, 0)
 #    define printf(...)           ((void)0, 0)
 #    define fflush(stream)        ((void)0, 0)
+#    ifdef __NEWLIB__
+#      define snprintf            sniprintf
+#      define vsnprintf           vsniprintf
+#    endif
 #  endif
 #  define RB_DIAGF(...) ((void)0)
 #else
