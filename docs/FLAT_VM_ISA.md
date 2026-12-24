@@ -5,15 +5,12 @@
 > 244 u8 key ordinals + 368-string / 7.7 KB closed control vocabulary, split from
 > 4,518 / 819 KB display strings), and `engine/src/ability/flat_vm.rs` +
 > `vm::get_ability_flat` prove 1,143/1,143 lossless decode + 6,529/6,529 Rust
-> tests green with `--features flat_vm`. **Phase 3C started (C executor)** —
-> `cards/lower_flat_opcodes.py` lowers 17 scalar-leaf abilities to native ISA
-> opcodes (`0xFFFF` sentinel for the other 1,126), and
-> `engine_c_wip/src/ability/flat_vm.c` executes them from const ROM via a
-> ~54-byte stack frame, hooked into `pca_resolve_entry` with AST fallback.
-> Full C sweep stays at baseline (228 PASSED, 5 pre-existing reds).
-> **Golden rule:** design, compile, and prove this ISA **in Rust first** against all
-> 6,529 Rust tests (`cargo test --tests`). Never invent a C-only ISA. Port the
-> ~500-line executor to C only once `flat_vm.rs` passes 100% of the suite.
+> tests green with `--features flat_vm`. **Phase 3C bridge abandoned and disabled**
+> (checkpoint `24f3d7c7`): the parallel opcode/payload encoding + AST-rebuilding
+> decoder could never shrink `.text` and produced repeated divergence; see
+> **§8 post-mortem** for what went wrong and the correct single-representation,
+> native-primitive path forward. Full C sweep is back at baseline (228 PASSED,
+> 5 pre-existing reds).
 >
 > **Why this exists:** both Rust and C already compile all 1,143 abilities into
 > `bytecode.bin` (112 KB) and decode on demand — but the bytecode is a serialized
@@ -243,3 +240,96 @@ Two independent levers to 64 KB: (1) lower more ability families to opcodes so
 `condition.c` / `choice.c` / `vm.c` dispatch can be deleted; (2) match-local
 `uint8_t` card IDs (`0..191` + `match_template[192]`) to collapse the `[4096]`
 global tables and shrink `GameState` (§2, `ENGINE_STRATEGY.md` §8.5).
+
+---
+
+## 8. Post-mortem: the Phase 3C "bridge" was the wrong design (2026-12-24)
+
+**Current state (checkpoint `24f3d7c7`):** the Phase 3C bridge is **disabled** —
+`pca_resolve_entry` calls `rb_execute_effect_ex` unconditionally again. Full C
+sweep is back at baseline: `228 PASSED, 5 pre-existing reds`. Phase 3A (ISA) and
+Phase 3B (ordinal bytecode, 1,143/1,143 lossless in Rust) are intact and
+committed. The files `cards/lower_flat_opcodes.py`,
+`engine_c_wip/src/ability/flat_vm.c`, `include/rb_flat_vm.h`, and
+`src/core/generated/flat_opcodes_gen.{h,c}` remain in the tree as **disabled
+scaffolding** — do not build on them.
+
+### What went wrong
+
+`lower_flat_opcodes.py` invented a **second bytecode format** alongside the
+real one: a linear opcode stream with absolute jump targets plus a separate
+numeric "payload" blob (`flat_payloads.bin`). `flat_vm.c` then hand-wrote a
+**second decoder** (`pl_decode_cond`, `prim_exec_leaf`) that reconstructs the
+exact `AbilityEffect` / `Condition` C structs that `vm.c` already builds, and
+delegates to `rb_execute_effect_ex` / `rb_eval_condition_for_host`. A parallel
+dispatch hook in `pca_resolve_entry` chose AST vs VM per ability.
+
+This is a bridge, not a VM, and it is wrong for three compounding reasons:
+
+1. **Zero progress on the actual goal.** Because `flat_vm.c` still calls
+   `rb_execute_effect_ex` and `rb_eval_condition_for_host`, those functions and
+   their entire dependency tree (`condition.c` 120 KB, `choice.c` 87 KB,
+   `effects/*.c`, `vm.c` 43 KB) stay reachable. `--gc-sections` cannot strip a
+   single byte. `.text` stays at 645,808 B no matter how many abilities are
+   "lowered" — the needle on the real metric literally never moves.
+2. **Two representations guarantee divergence.** Every field of the AST has to
+   be reproduced byte-for-byte in the second decoder, and every opcode stream
+   assumption has to hold for all 1,143 abilities. Pushing the needle from
+   17 → 73 → 282 → 364 → 545 successively exposed:
+   - `count` defaults to `-1` in `vm.c::effect_new()`, `0` under `memset`;
+   - `positions_characters` and `RB_TAG_F64` have special decode arms in
+     `vm.c::read_condition_fields` that the mirror missed;
+   - `entry->ability_idx` is a **card-local ability slot** (`0..n_ab-1`), mapped
+     to the global `unique_abilities` index only via `rb_card_get_ability_idx`
+     → `pair_ability_at`; passing it straight to `RB_FLAT_OFFSETS[aidx]` ran
+     the wrong ability on 129 suites;
+   - `sequential` concatenation with `OP_JMP_IF_FALSE u16(0)` absolute targets
+     needs jump relocation on every child stream, else it jumps into the middle
+     of the parent stream and hangs (73 RED/INCONCLUSIVE, mostly 60 s timeouts).
+   Each was patched individually; each was a symptom of maintaining a parallel
+   encoding and decoder. This is why the user called it "fucking around".
+3. **No checkpoint discipline.** None of the Phase 3A/3B/3C work was committed
+   until `24f3d7c7`, so there was no known-good commit to fall back to when the
+   sweep broke. Fixed: commit every green milestone from here on.
+
+### How to actually do it (single authoritative representation, native primitives)
+
+The mistake was adding a second encoding and a second decoder. There must be
+**one** compiler output and **one** executor, with no AST reconstruction and no
+call back into `rb_execute_effect_ex` / `rb_eval_condition_for_host`. Concretely:
+
+1. **One compiler, one authoritative opcode stream.** Extend
+   `cards/compile_flat_vm.py` (the Phase 3B ordinal compiler, already proven
+   1,143/1,143 lossless) to emit typed opcodes **directly** from
+   `cards/abilities.json`, with every operand already a numeric ordinal (zone
+   id, deduplicated filter id, condition variant + numeric fields). Every jump
+   uses **relative offsets or structured end-blocks**, resolved by a real
+   assembler pass at emission — never hand-patched `u16(0)` absolute targets.
+   Delete `lower_flat_opcodes.py`, `flat_payloads.bin`, `flat_opcodes_gen.*`.
+2. **Index space fixed once, at the boundary.** Resolve `(card_id, local_slot)`
+   → global ability id via `rb_card_get_ability_idx` before indexing the flat
+   table; never pass a card-local slot as a global index. (Or key the flat ROM
+   by `(card_id, slot)` directly — but pick one and make it impossible to
+   confuse.)
+3. **Native primitives over `GameState`.** Each opcode handler calls a small
+   direct C function over `GameState` (`rb_draw_cards`, `rb_mods_add_*`,
+   `rb_flat_query`, `rb_flat_condition_eval`, `OP_SELECT` yielding into the
+   existing choice machinery). **No `AbilityEffect`, no `Condition`, no
+   `rb_execute_effect_ex`, no `rb_eval_condition_for_host` are ever constructed
+   from the VM.** This is the cord-cut that makes `--gc-sections` actually
+   delete the AST modules.
+4. **Cut the cord per module and measure `.text`.** Add an
+   `RB_FLAT_VM_ONLY` build where the AST executors have no callers from the VM,
+   so `--gc-sections` strips them. Watch `.text` drop from 645,808 B toward
+   ~30–45 KB as families move to native primitives (`condition.c` → `vm.c` →
+   `choice.c` → `effects/*.c`). Only retire an AST module once its opcode
+   family is complete AND the full C sweep + Trace-v2 parity hold.
+5. **RAM track in parallel, independent of opcode lowering.** Match-local
+   `uint8_t` card IDs (`0..191` + `uint16_t match_template[192]`) collapse the
+   `[4096]` global tables and shrink `GameState` (43,172 B) and `.bss`
+   (110,884 B). Do not wait for 1,143/1,143 opcodes to start this.
+6. **Gates and discipline.** Verify only with the existing gates — full Rust
+   `cargo test --tests` (6,529) and full C `bash tools/run_all_parallel.sh 6`
+   (228 PASSED, 5 pre-existing reds) plus Trace-v2 parity. No new test
+   scaffolding "for the sake of it". Commit every green milestone.
+

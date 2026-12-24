@@ -119,16 +119,19 @@ Write `docs/FLAT_VM_ISA.md` specifying:
 - Add a second pass that lowers supported abilities from `cards/abilities.json` into flat opcodes (`flat_bytecode.bin`), emitting a `0xFFFF` sentinel ("not yet lowered, fall back to old AST") for unsupported ones.
 - Start with the easiest slice (~200–300 abilities): simple `gain_resource`, `draw_card`, `move_cards` with 0–1 simple `location`/`group` condition.
 
-> **DONE (2026-12-24, see `docs/FLAT_VM_ISA.md` §7 for the current status):**
+> **DONE + REDONE (2026-12-24, see `docs/FLAT_VM_ISA.md` §8 — READ THIS FIRST):**
 > Phase 3A ISA frozen; Phase 3B `cards/compile_flat_vm.py` proved 1,143/1,143
 > lossless ordinal decode + 6,529/6,529 Rust tests green under `--features flat_vm`.
-> Phase 3C direction corrected: **Rust stays the oracle; build the executor once
-> in C** (Rust RAM is not the constraint; C must fit Genesis 64 KB).
-> `cards/lower_flat_opcodes.py` + `engine_c_wip/src/ability/flat_vm.c` lowered
-> 17 scalar-leaf abilities to native opcodes with `0xFFFF` fallback; full C
-> sweep unchanged at 228 PASSED / 5 pre-existing reds. Expand lowering family by
-> family, then delete the displaced AST dispatch, and apply match-local
-> `uint8_t` IDs to collapse the `[4096]` tables.
+> Phase 3C **bridge abandoned and disabled** (checkpoint `24f3d7c7`): the parallel
+> opcode/payload encoding in `cards/lower_flat_opcodes.py` + AST-rebuilding
+> `engine_c_wip/src/ability/flat_vm.c` kept `rb_execute_effect_ex` reachable
+> (zero `.text` reduction) and produced repeated divergence / 73 RED timeouts.
+> Full C sweep back at baseline 228 PASSED / 5 pre-existing reds. **Do not resume
+> the bridge.** The correct next work is §8's single-authoritative-representation
+> path: compiler emits typed numeric opcodes with relative jumps directly, C VM
+> executes native primitives over `GameState` (no `AbilityEffect`/`Condition`
+> reconstruction, no `rb_execute_effect_ex`), cut the cord per module and measure
+> `.text`, plus match-local `uint8_t` IDs for RAM. Commit every green milestone.
 
 ### Phase 3C: Rust dual-verification executor (`engine/src/ability/flat_vm.rs`)
 - Implement the ~500-line `flat_vm.rs` executor in Rust.
