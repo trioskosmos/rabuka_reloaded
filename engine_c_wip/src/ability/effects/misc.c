@@ -1243,7 +1243,8 @@ static void apply_heart_resource(GameState *g, const AbilityEffect *e, int kind,
         int who, const int *targets, int n_targets,
         int activating, int is_self_target, int is_all,
         int dur, int is_negative,
-        const int *colors, const int *counts, int n_dist, int final_count){
+        const int *colors, const int *counts, int n_dist, int final_count,
+        const char *ability_text){
     if(kind != RB_RES_HEART) return;
     const char *pos = eff_extra(e,"position");
     int tc = extra_int(e,"target_count",-1);
@@ -1255,24 +1256,24 @@ static void apply_heart_resource(GameState *g, const AbilityEffect *e, int kind,
             int idx=rb_stage_position_index(pos);
             int cid=(idx>=0)?g->p[who].stage[idx]:RB_EMPTY_SLOT;
             if(cid!=RB_EMPTY_SLOT)
-                apply_heart_to_card(g,cid,colors,counts,n_dist,is_negative,dur,e->text);
+                apply_heart_to_card(g,cid,colors,counts,n_dist,is_negative,dur,ability_text);
         } else if(tc<0 && !extra_true(e,"exclude_self")){
             /* resource.rs:1602-1621 -- the self fallback is `blade_targets
                empty && target_count none && !exclude_self`. An effect that
                excludes its own activator never falls back to it, whatever its
                `target` names. */
-            apply_heart_to_card(g,activating,colors,counts,n_dist,is_negative,dur,e->text);
+            apply_heart_to_card(g,activating,colors,counts,n_dist,is_negative,dur,ability_text);
         }
         return;
     }
     if(is_self_target){
-        apply_heart_to_card(g,activating,colors,counts,n_dist,is_negative,dur,e->text);
+        apply_heart_to_card(g,activating,colors,counts,n_dist,is_negative,dur,ability_text);
         return;
     }
     int lim = (is_all || extra_true(e,"multiple_targets")) ? n_targets
             : (final_count < n_targets ? final_count : n_targets);
     for(int i=0;i<lim;i++)
-        apply_heart_to_card(g,targets[i],colors,counts,n_dist,is_negative,dur,e->text);
+        apply_heart_to_card(g,targets[i],colors,counts,n_dist,is_negative,dur,ability_text);
 }
 
 /* Rust `card_matches_characters(&card_db, tid, effect.characters_any())`
@@ -1621,7 +1622,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
                           final_count,blades_to_add,e->text);
 
     apply_heart_resource(g,e,kind,who,t.heart,t.n_heart,activating,is_self_target,
-                         is_all,dur,is_negative,colors,counts,n_dist,final_count);
+                         is_all,dur,is_negative,colors,counts,n_dist,final_count,e->text);
 
     g->queue.selected_heart_color=-1;
     rb_rules_set_conditional_choice(g, NULL);
@@ -3762,6 +3763,50 @@ int rb_flat_native_blade(GameState *g, int actor, int host_cid,
     apply_blade_resource(g, NULL, RB_RES_BLADE, who, t.blade, t.n_blade,
                          host_cid, 0, temp_dur, t.final_count, t.final_count,
                          "");
+    g->queue.selected_heart_color = -1;
+    rb_rules_set_conditional_choice(g, NULL);
+    if (temp_dur == RB_TEMP_PERM) rb_recalc_constants(g);
+    rule_log_activated(g, host_cid, "[[log_gain_resource]]");
+    s_activating_card = -1;
+    return 1;
+}
+
+/* Flat ISA native primitive: restricted gain_resource(heart) slice — fixed
+ * count 1..127, duration permanent/live_end, fixed heart_colors list (CSV),
+ * no card_type/group/position/selection/sign/exclude_self/target_count
+ * (the compiler enforces this whitelist on every lowered ability). Calls the
+ * SAME numeric core (resolve_gain_resource_targets + apply_heart_resource)
+ * as h_gain_resource with a NULL AbilityEffect, so there is ONE game-rule
+ * implementation and no divergence. ability_text is display-only in C. */
+int rb_flat_native_heart(GameState *g, int actor, int host_cid,
+                         int count, int dur, const char *heart_colors_csv) {
+    if (!g || count < 1 || count > 127) return 0;
+    s_activating_card = host_cid;
+    int who = actor;
+    int temp_dur = dur == RB_ISA_D_LIVE_END ? RB_TEMP_LIVE_END : RB_TEMP_PERM;
+    GainTargets t;
+    resolve_gain_resource_targets(g, who, NULL, RB_RES_HEART, count,
+                                  0, NULL, 0, 0, -1, host_cid, &t);
+    int final_count = t.final_count;
+    int colors[8], counts[8];
+    int n_dist = 1;
+    colors[0] = t.heart_color >= 0 ? rb_heart_index(t.heart_color) : RB_HEART_ALL;
+    counts[0] = final_count;
+    int fixed[8];
+    int n_fixed = split_heart_colors(heart_colors_csv, fixed, 8);
+    if (n_fixed > 0 && final_count >= n_fixed) {
+        int per = rb_heart_gain_per_entry(final_count, n_fixed);
+        if (per > 0) {
+            for (int i = 0; i < n_fixed; i++) {
+                colors[i] = rb_heart_index(fixed[i]);
+                counts[i] = per;
+            }
+            n_dist = n_fixed;
+        }
+    }
+    apply_heart_resource(g, NULL, RB_RES_HEART, who, t.heart, t.n_heart,
+                         host_cid, 0, 0, temp_dur, 0,
+                         colors, counts, n_dist, final_count, "");
     g->queue.selected_heart_color = -1;
     rb_rules_set_conditional_choice(g, NULL);
     if (temp_dur == RB_TEMP_PERM) rb_recalc_constants(g);

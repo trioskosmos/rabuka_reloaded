@@ -23,6 +23,8 @@
 /* Native primitives over GameState (defined in effects/ sources, no AST). */
 int rb_flat_native_draw(GameState *g, int actor, int count);
 int rb_flat_native_blade(GameState *g, int actor, int host_cid, int amount, int dur);
+int rb_flat_native_heart(GameState *g, int actor, int host_cid,
+                         int count, int dur, const char *heart_colors_csv);
 void rb_flat_native_score_live(GameState *gs, int actor, int delta);
 int rb_flat_native_cond1(const struct GameState *g, int actor, int host_cid,
                          const char *loc, int target_ord, const char *ctype,
@@ -57,10 +59,13 @@ int rb_flat_isa_lowered_count(void) {
  *   key_ord:u8, tag:u8 (0=int/str_ord, 1=str_id, 2=bool, 3=array), payload.
  * `intern_filter` folds every string into its FLAT_ISA_STRS ordinal before
  * storing, so tag is 0 (u16 value) for those fields in practice. */
+/* Walk one const-ROM filter field. For tag 3 (array), up to arr_max element
+ * ordinals are collected into arr_ords and *arr_n is set (0 if arr_ords NULL). */
 static int filter_next(uint32_t *pos, uint32_t end,
                        uint16_t *key_ord, uint8_t *tag, uint16_t *val,
-                       uint16_t *arr_first) {
+                       uint16_t *arr_ords, int arr_max, int *arr_n) {
     if (*pos + 4 > end) return 0;
+    if (arr_n) *arr_n = 0;
     *key_ord = RB_FLAT_ISA_FILTERS[(*pos)++];
     *tag = RB_FLAT_ISA_FILTERS[(*pos)++];
     if (*tag == 0 || *tag == 1) {
@@ -72,7 +77,7 @@ static int filter_next(uint32_t *pos, uint32_t end,
         if (*pos + 2 > end) return 0;
         int m = rd_u16(RB_FLAT_ISA_FILTERS, *pos);
         *pos += 2;
-        *arr_first = 0;
+        if (m > 8) return 0;
         for (int j = 0; j < m; j++) {
             if (*pos >= end) return 0;
             uint8_t t = RB_FLAT_ISA_FILTERS[(*pos)++];
@@ -83,7 +88,8 @@ static int filter_next(uint32_t *pos, uint32_t end,
             } else if (t == 2) {
                 v = RB_FLAT_ISA_FILTERS[(*pos)++];
             } else return 0;
-            if (j == 0) *arr_first = v;
+            if (arr_ords && j < arr_max) arr_ords[j] = v;
+            if (arr_n) *arr_n = m;
             if (*pos > end) return 0;
         }
         *val = (uint16_t)m;
@@ -112,9 +118,10 @@ static int plain_deck_hand_filter(uint16_t fid) {
     int n = rd_u16(RB_FLAT_ISA_FILTERS, pos);
     pos += 2;
     for (int i = 0; i < n; i++) {
-        uint16_t key_ord, val, arr_first;
+        uint16_t key_ord, val, arr[8];
         uint8_t tag;
-        if (!filter_next(&pos, end, &key_ord, &tag, &val, &arr_first)) return 0;
+        int arr_n = 0;
+        if (!filter_next(&pos, end, &key_ord, &tag, &val, arr, 8, &arr_n)) return 0;
         if (key_ord >= RB_FLAT_ISA_STR_COUNT) return 0;
         const char *key = RB_FLAT_ISA_STRS[key_ord];
         if (!strcmp(key, "source")) {
@@ -156,9 +163,10 @@ static int eval_cond1_filter(GameState *g, int actor, int host_cid, uint16_t fid
     int target = RB_ISA_T_SELF, has_count = 0, count = 1, negation = 0;
     int has_cost_limit = 0, cost_limit = 0, exclude_self = 0;
     for (int i = 0; i < n; i++) {
-        uint16_t key_ord, val, arr_first;
+        uint16_t key_ord, val, arr[8];
         uint8_t tag;
-        if (!filter_next(&pos, end, &key_ord, &tag, &val, &arr_first)) return 0;
+        int arr_n = 0;
+        if (!filter_next(&pos, end, &key_ord, &tag, &val, arr, 8, &arr_n)) return 0;
         if (key_ord >= RB_FLAT_ISA_STR_COUNT) return 0;
         const char *key = RB_FLAT_ISA_STRS[key_ord];
         if (!strcmp(key, "location")) {
@@ -171,8 +179,8 @@ static int eval_cond1_filter(GameState *g, int actor, int host_cid, uint16_t fid
             if (tag != 0) return 0;
             ctype = fstr(val);
         } else if (!strcmp(key, "group_names")) {
-            if (tag != 3 || arr_first >= RB_FLAT_ISA_STR_COUNT) return 0;
-            group = RB_FLAT_ISA_STRS[arr_first];
+            if (tag != 3 || arr_n < 1 || arr[0] >= RB_FLAT_ISA_STR_COUNT) return 0;
+            group = RB_FLAT_ISA_STRS[arr[0]];
         } else if (!strcmp(key, "count")) {
             if (tag != 0) return 0;
             has_count = 1; count = (int16_t)val;
@@ -202,6 +210,52 @@ static int eval_cond1_filter(GameState *g, int actor, int host_cid, uint16_t fid
                                              ctype, group, has_count, count, op,
                                              negation, has_cost_limit, cost_limit,
                                              cost_op, state, exclude_self) : 0;
+}
+
+/* Decode a gain_resource(heart) filter record: verifies only resource="heart",
+ * heart_colors (array of str ordinals), count and duration keys; builds the
+ * comma-joined heart_colors CSV for rb_flat_native_heart (which calls
+ * split_heart_colors exactly as h_gain_resource does). Refuses any other key. */
+static int eval_heart_filter(uint16_t fid, char *csv, size_t csv_cap) {
+    if (fid >= RB_FLAT_ISA_FILTER_COUNT || csv_cap < 2) return 0;
+    uint32_t pos = RB_FLAT_ISA_FILTER_OFFSETS[fid];
+    uint32_t end = RB_FLAT_ISA_FILTER_OFFSETS[fid + 1];
+    if (pos + 2 > end) return 0;
+    int n = rd_u16(RB_FLAT_ISA_FILTERS, pos);
+    pos += 2;
+    csv[0] = '\0';
+    size_t used = 0;
+    int heart_id = str_ordinal("heart");
+    int has_colors = 0;
+    for (int i = 0; i < n; i++) {
+        uint16_t key_ord, val, arr[8];
+        uint8_t tag;
+        int arr_n = 0;
+        if (!filter_next(&pos, end, &key_ord, &tag, &val, arr, 8, &arr_n)) return 0;
+        if (key_ord >= RB_FLAT_ISA_STR_COUNT) return 0;
+        const char *key = RB_FLAT_ISA_STRS[key_ord];
+        if (!strcmp(key, "resource")) {
+            if (tag != 0 || heart_id < 0 || (int)val != heart_id) return 0;
+        } else if (!strcmp(key, "heart_colors")) {
+            if (tag != 3 || arr_n < 1 || arr_n > 8) return 0;
+            for (int j = 0; j < arr_n; j++) {
+                if (arr[j] >= RB_FLAT_ISA_STR_COUNT) return 0;
+                const char *s = RB_FLAT_ISA_STRS[arr[j]];
+                size_t slen = strlen(s);
+                if (used + slen + 2 > csv_cap) return 0;
+                if (used) csv[used++] = ',';
+                memcpy(csv + used, s, slen);
+                used += slen;
+                csv[used] = '\0';
+            }
+            has_colors = 1;
+        } else if (!strcmp(key, "count") || !strcmp(key, "duration")) {
+            if (tag != 0) return 0;
+        } else {
+            return 0;
+        }
+    }
+    return pos == end && has_colors;
 }
 
 int rb_flat_isa_run(GameState *g, int actor, uint32_t global_aidx, int host_cid) {
@@ -273,6 +327,16 @@ int rb_flat_isa_run(GameState *g, int actor, uint32_t global_aidx, int host_cid)
             if (!plain_deck_hand_filter(rd_u16(g_ops, pc + 3))) return 0;
             rb_flat_native_draw(g, actor, g_ops[pc + 2]);
             pc += 5;
+            break;
+        case RB_ISA_ADD_HEART:
+            if (pc + 6 > end) return 0;
+            {
+                char csv[192];
+                if (!eval_heart_filter(rd_u16(g_ops, pc + 4), csv, sizeof csv)) return 0;
+                rb_flat_native_heart(g, actor, host_cid, rd_i16(g_ops, pc + 1),
+                                     g_ops[pc + 3], csv);
+            }
+            pc += 6;
             break;
         case RB_ISA_ADD_MOD:
             if (pc + 6 > end) return 0;

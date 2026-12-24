@@ -52,6 +52,7 @@ OP_DRAW = 0x10         # who:u8, count:u8, filter_id:u16
 OP_ADD_MOD = 0x11      # target:u8, stat:u8, amount:i16, dur:u8
 OP_EXEC_FILTER = 0x12  # action:u8, filter_id:u16       general filter-bearing leaf
 OP_COUNT = 0x13
+OP_ADD_HEART = 0x14    # count:i16, dur:u8, filter_id:u16
 SENTINEL = b"\xff\xff"
 
 # Closed gameplay-string vocabulary (ordinals into FLAT_ISA_STRS).
@@ -355,6 +356,18 @@ def lower_effect(e, asm, blockers):
           and elif_keys <= {"action", "condition", "count", "duration", "resource", "target"}):
         dur = 1 if f.get("duration") == "live_end" else 0
         asm.emit(bytes([OP_ADD_MOD, 0, 0]) + i16(f.get("count", 1)) + bytes([dur]))
+    elif (act == "gain_resource" and f.get("resource") == "heart"
+          and f.get("target") in (None, "self")
+          and f.get("duration", "permanent") in ("permanent", "live_end")
+          and isinstance(f.get("count", 1), int) and 1 <= f.get("count", 1) <= 127
+          and isinstance(f.get("heart_colors"), list)
+          and 1 <= len(f["heart_colors"]) <= 8
+          and all(isinstance(x, str) for x in f["heart_colors"])
+          and elif_keys <= {"action", "condition", "count", "duration",
+                            "resource", "target", "heart_colors"}):
+        dur = 1 if f.get("duration") == "live_end" else 0
+        asm.emit(bytes([OP_ADD_HEART]) + i16(f.get("count", 1))
+                 + bytes([dur]) + u16(intern_filter(f)))
     elif (act == "modify_score" and f.get("target") == "live_total"
           and f.get("operation", "add") == "add"
           and isinstance(f.get("value", 0), int) and -127 <= f.get("value", 0) <= 127
@@ -434,6 +447,7 @@ def main():
             OP_RET: 1, OP_JMP: 3, OP_JMP_IF_FALSE: 3, OP_JMP_IF_TRUE: 3,
             OP_COND_LEAF: 4, OP_COND_AND: 1, OP_COND_OR: 1, OP_COND_NOT: 1,
             OP_PUSH_I16: 3, OP_DRAW: 5, OP_ADD_MOD: 6, OP_EXEC_FILTER: 4,
+            OP_ADD_HEART: 6,
         }
         # Pass 1: collect instruction boundaries and verify decode.
         pc = 0

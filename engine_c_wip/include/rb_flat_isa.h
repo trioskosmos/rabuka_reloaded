@@ -30,6 +30,7 @@
 #define RB_ISA_ADD_MOD        0x11  /* target:u8, stat:u8, amount:i16, dur:u8 */
 #define RB_ISA_EXEC_FILTER    0x12  /* action:u8, filter_id:u16 */
 #define RB_ISA_COUNT          0x13
+#define RB_ISA_ADD_HEART      0x14  /* count:i16, dur:u8, filter_id:u16 */
 
 /* actor ordinals */
 #define RB_ISA_SELF           0
