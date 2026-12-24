@@ -6990,3 +6990,49 @@ static int eval_card_blade(const struct GameState *g, int actor, const Condition
 
 
 
+
+/* ── Flat ISA native condition evaluator (docs/FLAT_VM_ISA.md §8) ─────────
+ *
+ * Restricted RB_COND_LOCATION (variant 1) slice admitted by
+ * cards/compile_flat_isa.py::cond1_ok. Calls the SAME numeric count helpers as
+ * eval_location — zone_count_filtered_ex, count_in_zone, eval_operator —
+ * with NO Condition struct reconstructed and NO rb_eval_condition_for_host.
+ * `target_ord` uses RB_ISA_T_* from rb_flat_isa.h. */
+#include "rb_flat_isa.h"
+int rb_flat_native_cond1(const struct GameState *g, int actor, int host_cid,
+                         const char *loc, int target_ord, const char *ctype,
+                         const char *group, int has_count, int count,
+                         const char *op, int negation, int has_cost_limit,
+                         int cost_limit, const char *cost_op,
+                         const char *state, int exclude_self) {
+    if (!g || !loc) return 0;
+    int pl = (target_ord == RB_ISA_T_OPPONENT) ? (actor ^ 1) : actor;
+    int exclude_cid = -1;
+    if (exclude_self) {
+        if (g->activating_card >= 0) exclude_cid = g->activating_card;
+        else if (host_cid >= 0) exclude_cid = host_cid;
+    }
+    int actual = 0;
+    if (target_ord == RB_ISA_T_BOTH || target_ord == RB_ISA_T_EITHER) {
+        /* eval_location:1425-1444 — both CONCATENATES both seats and counts
+           once; either takes the max of the two seats. */
+        int a0 = zone_count_filtered_ex(g, 0, loc, ctype, group, exclude_cid,
+                                        has_cost_limit, cost_limit, cost_op, state, NULL);
+        int a1 = zone_count_filtered_ex(g, 1, loc, ctype, group, exclude_cid,
+                                        has_cost_limit, cost_limit, cost_op, state, NULL);
+        actual = (target_ord == RB_ISA_T_EITHER) ? ((a0 > a1) ? a0 : a1) : (a0 + a1);
+    } else if (ctype || group || exclude_cid >= 0 || has_cost_limit || state) {
+        actual = zone_count_filtered_ex(g, pl, loc, ctype, group, exclude_cid,
+                                        has_cost_limit, cost_limit, cost_op, state, NULL);
+    } else {
+        actual = count_in_zone(g, pl, loc);
+    }
+    /* eval_location:1561-1562 — absent operator defaults to ">=" (or "=="
+       when threshold is 0). */
+    const char *eff_op = op ? op : (count == 0 ? "==" : ">=");
+    int r = eval_operator(actual, eff_op, count);
+    /* eval_condition_inner_host exemption 4: plain location (no count field)
+       + location="revealed_cards" + nothing revealed skips the negation fold. */
+    int skip_negation = (!has_count && !strcmp(loc, "revealed_cards") && g->n_revealed == 0);
+    return skip_negation ? r : (negation ? !r : r);
+}

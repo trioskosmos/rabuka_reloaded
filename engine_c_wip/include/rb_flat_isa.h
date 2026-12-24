@@ -39,6 +39,7 @@
 #define RB_ISA_T_OPPONENT     1
 #define RB_ISA_T_BOTH         2
 #define RB_ISA_T_LIVE_TOTAL   3
+#define RB_ISA_T_EITHER       3  /* condition target only (shares ordinal 3) */
 #define RB_ISA_S_BLADE        0
 #define RB_ISA_S_SCORE        1
 #define RB_ISA_D_PERMANENT    0

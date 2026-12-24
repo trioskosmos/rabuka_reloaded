@@ -116,6 +116,8 @@ def intern_filter(f):
     for k in FILTER_KEYS:
         if k in f:
             v = f[k]
+            if v is None:
+                continue  # JSON null carries no filter semantics
             if isinstance(v, str):
                 v = str_id(v)
             fields.append((k, scalar_key(v)))
@@ -161,7 +163,44 @@ def intern_filter(f):
 # Native condition variants implemented in flat_isa.c. A condition variant not
 # in this set blocks lowering (never a mid-stream fallback). Grows as native
 # condition evaluators land.
-NATIVE_COND_VARIANTS = set()
+NATIVE_COND_VARIANTS = {1}  # 1 = RB_COND_LOCATION (card_count_condition)
+
+# Strict field whitelist for variant 1. Every allowed field maps to a numeric
+# operand of rb_flat_native_cond1 (condition.c), which calls the SAME
+# zone_count_filtered_ex / count_in_zone / eval_operator core as eval_location —
+# no Condition struct is reconstructed. Any field outside this set blocks
+# lowering (never a silent drop).
+COND1_ALLOWED = {"location", "target", "card_type", "group_names", "count",
+                 "operator", "negation", "cost_limit", "cost_limit_operator",
+                 "state", "exclude_self", "text"}
+COND1_LOCS = {"stage", "hand", "discard", "deck", "energy_zone",
+              "live_card_zone", "success_live_card_zone", "revealed_cards"}
+COND1_CTYPES = {None, "member_card", "live_card", "energy_card", "card"}
+COND1_TARGETS = {None, "self", "opponent", "both", "either"}
+COND1_OPS = {None, ">=", ">", "<=", "<", "==", "="}
+
+
+def cond1_ok(f):
+    if not set(f.keys()) <= COND1_ALLOWED:
+        return False
+    if f.get("location") not in COND1_LOCS:
+        return False
+    if f.get("card_type") not in COND1_CTYPES or f.get("target") not in COND1_TARGETS:
+        return False
+    if f.get("operator") not in COND1_OPS:
+        return False
+    if not isinstance(f.get("count", 1), int) or not (0 <= f.get("count", 1) <= 32767):
+        return False
+    if f.get("cost_limit") is not None and not isinstance(f.get("cost_limit"), int):
+        return False
+    gn = f.get("group_names")
+    if gn is not None and (not isinstance(gn, list) or not gn
+                           or not all(isinstance(x, str) for x in gn)):
+        return False
+    neg = f.get("negation")
+    if neg is not None and not isinstance(neg, bool):
+        return False
+    return True
 
 
 def lower_cond(c, asm, blockers):
@@ -189,6 +228,9 @@ def lower_cond(c, asm, blockers):
         return True
     if variant not in NATIVE_COND_VARIANTS:
         blockers.add("cond:variant:" + str(variant))
+        return False
+    if variant == 1 and not cond1_ok(f):
+        blockers.add("cond:variant:1:unsupported")
         return False
     # Reject the one condition shape vm.c special-cases (flattened string), plus
     # floats — native condition variants don't support them.
@@ -246,7 +288,7 @@ STRUCTURAL_KEYS = (
 )
 SPECIAL_KEYS = (
     "per_unit", "all", "heart_colors_from_selected_card", "target_from_selection",
-    "conditional", "optional", "dynamic_count", "choice", "choice_options",
+    "optional", "dynamic_count", "choice", "choice_options",
     "sequential_cost", "repeat_procedure", "is_further",
 )
 
@@ -257,6 +299,13 @@ def lower_effect(e, asm, blockers):
         return False
     f = e[2]
     act = f.get("action")
+    # `conditional: true` is a marker that the effect's `condition` gates the
+    # whole body — the compiler already emits that guard via lower_cond + JMP_IF_FALSE.
+    # It has no consumer on our lowered shape (no costs/options/choice), so allow
+    # it ONLY when a condition is present and compiled; an orphan flag blocks.
+    if "conditional" in f and "condition" not in f:
+        blockers.add("special:conditional-no-condition")
+        return False
     if not isinstance(act, str):
         blockers.add("eff:no-action")
         return False
@@ -297,19 +346,19 @@ def lower_effect(e, asm, blockers):
           and f.get("destination", "hand") == "hand"
           and f.get("target") in (None, "self")
           and isinstance(f.get("count", 1), int) and 1 <= f.get("count", 1) <= 20
-          and elif_keys <= {"action", "count", "destination", "source", "target"}):
+          and elif_keys <= {"action", "condition", "count", "destination", "source", "target"}):
         asm.emit(bytes([OP_DRAW, 0, f.get("count", 1)]) + u16(intern_filter(f)))
     elif (act == "gain_resource" and f.get("resource") == "blade"
           and f.get("target") in (None, "self")
           and f.get("duration", "permanent") in ("permanent", "live_end")
           and isinstance(f.get("count", 1), int) and 1 <= f.get("count", 1) <= 127
-          and elif_keys <= {"action", "count", "duration", "resource", "target"}):
+          and elif_keys <= {"action", "condition", "count", "duration", "resource", "target"}):
         dur = 1 if f.get("duration") == "live_end" else 0
         asm.emit(bytes([OP_ADD_MOD, 0, 0]) + i16(f.get("count", 1)) + bytes([dur]))
     elif (act == "modify_score" and f.get("target") == "live_total"
           and f.get("operation", "add") == "add"
           and isinstance(f.get("value", 0), int) and -127 <= f.get("value", 0) <= 127
-          and elif_keys <= {"action", "operation", "target", "value"}):
+          and elif_keys <= {"action", "condition", "operation", "target", "value"}):
         asm.emit(bytes([OP_ADD_MOD, 3, 1]) + i16(f.get("value", 0)) + bytes([0]))
     else:
         blockers.add("action:" + act)
