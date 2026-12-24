@@ -329,6 +329,8 @@ fail:
    rejected PL!HS-bp2-026-L no matter how the board was arranged. Flattening
    happens here, at decode time, exactly as the direct condition decoder's
    "positions_characters" arm does. */
+/* `position` values here are the member areas of rules 1.09 §4.5.2.1
+   (left side / center / right side), paired with the character placed there. */
 static int read_positions_characters_value(Rdr *r, CondValue *out) {
     uint32_t n, i;
     if (!rd_len(r, &n)) return 0;
@@ -972,6 +974,9 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             } else { skip_value(r, tag); probe_drop(key, tag); }
             continue;
         }
+        /* `options` are the alternatives a choice effect offers; which one is
+           taken is decided at resolution, per rules 1.09 §9.6.3 (text that
+           says ～選び / ～選ぶ). */
         if (key && strcmp(key, "options") == 0) {
             if (tag == RB_TAG_ARRAY) {
                 uint32_t n; if (rd_len(r, &n)) {
@@ -1195,6 +1200,9 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
          * this branch `continue`s before the scalar tail, so that fallback is
          * already dead and stays dead.) Rust drops the string too, so nothing
          * that Rust can observe is lost. */
+        /* member_card / live_card / energy_card are exactly the three card
+           types of rules 1.09 §2.2.2 (カードタイプ), so any other spelling is
+           Rust's `_ => None` and sets neither the struct field nor the extra. */
         if (key && !strcmp(key, "card_type") && tag == RB_TAG_STR) {
             uint32_t idx;
             if (!rd_idx(r, &idx)) goto fail;
@@ -1285,6 +1293,10 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
         } else if (tag == RB_TAG_ARRAY) {
             char *value = decode_extra_value(r, tag);
             if (!value) return NULL;
+            /* heart_colors are the heart-icon colours of rules 1.09 §2.1.1
+               (2.1.1.1 coloured icons, 2.1.1.2 colourless, 2.1.1.3 all-colour).
+               The mirror below stores a single-colour list under the singular
+               key as well, because some readers ask for `heart_color`. */
             int ok = effect_set_extra(e, key, value);
             if (ok && key && !strcmp(key, "heart_colors") && !strchr(value, ',')) {
                 ok = effect_set_extra(e, "heart_color", value);
@@ -1314,6 +1326,11 @@ static AbilityEffect *decode_effect_value(Rdr *r, uint8_t tag) {
 
 /* ── Keyword decode (mirrors vm.rs keyword_from_str / decode_keywords) ── */
 
+/* The names are the game keywords of rules 1.09 §11, and the Rust enum's
+   comments pin each one's number: Turn1 11.2 (once per turn), Turn2 11.3
+   (twice per turn), Debut 11.5 (appearance), LiveStart 11.6, LiveSuccess
+   11.7, Center 11.8, LeftSide 11.9, RightSide 11.10, PositionChange 11.11,
+   FormationChange 11.12 (engine/src/core/card/data.rs, `enum Keyword`). */
 static const struct { const char *s; RbKeyword kw; } g_kw_map[] = {
     { "Turn1",          RB_KW_TURN1 },
     { "Turn2",          RB_KW_TURN2 },
@@ -1413,6 +1430,9 @@ int rb_decode_ability(uint32_t idx, Ability *out) {
         else if (key && strcmp(key, "is_null") == 0) {
             if (tag == RB_TAG_TRUE) out->is_null = 1; else if (tag == RB_TAG_FALSE) out->is_null = 0; else skip_value(&r, tag);
         }
+        /* `cost` is the ability's cost; paying it, and the rule that an
+           unpayable cost forbids the play entirely, is rules 1.09 §9.4
+           (コストと支払い, 9.4.2.3). */
         else if (key && strcmp(key, "cost") == 0) { out->cost = decode_effect_value(&r, tag); }
         else if (key && strcmp(key, "effect") == 0) { out->effect = decode_effect_value(&r, tag); }
         else if (key && strcmp(key, "keywords") == 0) {
@@ -2967,6 +2987,12 @@ void populate_from_json(void *effect, const void *json_val) {
 
 /* ── Enum wire-string helpers (ported from engine/src/ability/enums.rs) ── */
 
+/* ── Zone wire strings (rules 1.09 §4, 領域) ──
+   The vocabulary is the game's areas: stage 4.4, member areas 4.5, live card
+   zone 4.6, energy zone 4.7, main deck 4.8, energy deck 4.9, success live
+   zone 4.10, hand 4.11, waitroom 4.12, exclusion zone 4.13, resolution 4.14.
+   A name mapping to RB_ZONEID_UNKNOWN is Rust's ZoneId::Unknown fallback, not
+   a rule. */
 /* Zone::to_str — convert RbZoneId to its wire string. */
 const char *rb_zone_to_str(int z) {
     return rb_zone_id_as_str((RbZoneId)z);

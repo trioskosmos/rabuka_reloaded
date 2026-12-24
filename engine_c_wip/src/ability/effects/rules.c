@@ -653,6 +653,9 @@ static int r_has_heart_color_any(int card_id, const char *const *colors, int n)
 
 /* required_hearts.rs:27 execute_modify_required_hearts
    Returns the number of cards modified, or -1 on a rule error. */
+/* Rule 2.11 (必要ハート): this changes the printed need-heart value. A `set`
+   is the 9.9.1.4 override (9.9.1.4.1 names hearts); add/decrease is 9.9.1.5
+   (9.9.1.5.1 names heart counts). */
 int rb_rules_execute_modify_required_hearts(GameState *g, int actor,
                                             const AbilityEffect *e)
 {
@@ -785,6 +788,8 @@ int rb_rules_execute_modify_required_hearts(GameState *g, int actor,
 }
 
 /* required_hearts.rs:116 execute_modify_required_hearts_standard */
+/* Rule 2.11 / 9.9.1.5: a numeric need-heart change is a continuous effect
+   applied to the live cards' required hearts. */
 int rb_rules_execute_modify_required_hearts_standard(GameState *g, int actor,
         const char *operation, int value, const char **heart_colors, int n_colors,
         const char *target, const char *effect_text)
@@ -820,6 +825,7 @@ int rb_rules_execute_modify_required_hearts_standard(GameState *g, int actor,
 }
 
 /* required_hearts.rs:147 execute_modify_required_hearts_success */
+/* Rule 2.11 / 9.9.1.5: the same continuous need-heart change on live cards. */
 int rb_rules_execute_modify_required_hearts_success(GameState *g, int actor,
                                                     const AbilityEffect *e)
 {
@@ -863,6 +869,8 @@ int rb_rules_execute_modify_required_hearts_success(GameState *g, int actor,
 }
 
 /* required_hearts.rs:176 execute_specify_heart_color */
+/* Rule 2.1.1.4: when a player chooses a heart colour, orange is never a legal
+   choice (the Rust twin cites Q190 for excluding the ALL heart too). */
 void rb_rules_execute_specify_heart_color(GameState *g, int actor,
                                           const AbilityEffect *e)
 {
@@ -880,6 +888,8 @@ void rb_rules_execute_specify_heart_color(GameState *g, int actor,
 }
 
 /* required_hearts.rs:192 resolve_gain_heart_color */
+/* Q286 / rule 2.1.1.4: never offer orange (or the wildcard `all` icon) as a
+   choosable heart colour -- `all` is converted at the success check, 8.3.16.1.1. */
 int rb_rules_resolve_gain_heart_color(GameState *g, int count,
                                       const char *const *heart_colors, int n)
 {
@@ -982,6 +992,8 @@ static int r_cost_filter(const AbilityEffect *e, int *ids, int n)
 }
 
 /* cost.rs:25 execute_set_cost */
+/* Rule 9.6.2.3.2: cost-changing effects are applied when the total cost to
+   play is determined; 2.6 defines the printed cost they modify. */
 void rb_rules_execute_set_cost(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return;
@@ -999,6 +1011,8 @@ void rb_rules_execute_set_cost(GameState *g, int actor, const AbilityEffect *e)
 }
 
 /* cost.rs:82 execute_modify_cost */
+/* Rule 9.6.2.3.2: increases/decreases apply to the cost to play (any order
+   when several reductions apply); with a duration it is a 9.9 continuous effect. */
 void rb_rules_execute_modify_cost(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return;
@@ -1080,6 +1094,8 @@ void rb_rules_execute_modify_cost(GameState *g, int actor, const AbilityEffect *
 }
 
 /* cost.rs:328 execute_activation_cost */
+/* Rule 9.4: the cost is the action before the ':' that is paid to play the
+   ability -- this changes what that payment costs. */
 void rb_rules_execute_activation_cost(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return;
@@ -1099,6 +1115,7 @@ void rb_rules_execute_activation_cost(GameState *g, int actor, const AbilityEffe
 }
 
 /* cost.rs:361 execute_set_cost_to_use */
+/* Rule 9.6.2.3: the cost to play is fixed and paid before the ability resolves. */
 int rb_rules_execute_set_cost_to_use(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return 0;
@@ -1114,6 +1131,8 @@ int rb_rules_execute_set_cost_to_use(GameState *g, int actor, const AbilityEffec
    ========================================================================== */
 
 /* target.rs:33 position_limited_targets */
+/* Rule 4.5.2.1: each member area has a fixed name (left/centre/right), so a
+   position constraint keeps only the member in that area. */
 int rb_rules_position_limited_targets(const RbPlayer *player, const char *position,
                                       const int *targets, int n, int *out, int max)
 {
@@ -1131,6 +1150,8 @@ int rb_rules_position_limited_targets(const RbPlayer *player, const char *positi
 }
 
 /* target.rs:54 same_name_targets */
+/* Rule 2.3.2: a card name is what abilities and effects reference when they
+   look for "the same name". */
 int rb_rules_same_name_targets(const int *moved, int n_moved,
                                const int *targets, int n, int *out, int max)
 {
@@ -1202,6 +1223,8 @@ int rb_rules_implicit_heart_target(GameState *g, const AbilityEffect *e,
 /* target.rs:210 try_create_target_selection_choice
    Returns 1 when a choice was created (the caller must stop), 0 otherwise.
    `kind_other` selects the ResourceKind::Other early-out. */
+/* Rule 9.6.3.1: when a number is specified, that many targets must be chosen
+   if possible -- hence the prompt when more than N qualify. */
 int rb_rules_try_create_target_selection_choice(GameState *g, int actor,
         const AbilityEffect *e, int kind_other, const char *resource, int count,
         const char *target, int is_self_target, int per_unit, int exclude_self_id,
@@ -1367,6 +1390,7 @@ int rb_rules_try_create_target_selection_choice(GameState *g, int actor,
 
 /* target.rs:81 handle_both_targets — the recognition half; the existing
    `rb_misc_handle_both_targets` in misc.c runs the self-then-opponent halves. */
+/* Rule 9.8 / Q158: target="both" is handled generically (self, then opponent). */
 int rb_rules_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
 {
     (void)g; (void)actor;
@@ -1390,6 +1414,8 @@ int rb_rules_handle_both_targets(GameState *g, int actor, const AbilityEffect *e
    ========================================================================== */
 
 /* selection.rs:90 execute_select_heart_color */
+/* Q286 / rule 2.1.1.4: a heart colour choice offers only pink/red/yellow/
+   green/blue/purple -- orange can never be chosen. */
 void rb_rules_execute_select_heart_color(GameState *g, int count,
                                          const char *const *heart_colors, int n,
                                          const char *target)
@@ -1424,6 +1450,8 @@ void rb_rules_execute_select_heart_color(GameState *g, int count,
 }
 
 /* selection.rs:294 make_hand_selection_choice */
+/* Rule 9.6.3.1.1 / 1.3.5.1: 「まで」 is an up-to-N choice, so 0 is legal -- that
+   is the allow_skip below. */
 static void r_make_hand_selection_choice(GameState *g, int actor,
                                          const char *player_target, int count,
                                          const AbilityEffect *e, RbChoice *out)
@@ -1444,6 +1472,8 @@ static void r_make_hand_selection_choice(GameState *g, int actor,
 }
 
 /* selection.rs:320 move_non_selected_hand_to_deck_bottom */
+/* Rule 5.5: the instruction shuffles the moved cards; 4.8.2: the main deck is
+   order-managed, so they go to the bottom in the shuffled order. */
 void rb_rules_move_non_selected_hand_to_deck_bottom(GameState *g, int actor,
                                                     const char *player_target,
                                                     const int *hand_snapshot,
@@ -1471,6 +1501,8 @@ void rb_rules_move_non_selected_hand_to_deck_bottom(GameState *g, int actor,
 
 /* selection.rs:244 execute_both_hand_keep_shuffle_under
    Phase 0 self prompt -> phase 1 opponent prompt -> phase 2 done. */
+/* Rule 5.5 / 4.8.2: the non-kept cards are shuffled and put under their
+   owner's deck. */
 void rb_rules_execute_both_hand_keep_shuffle_under(GameState *g, int actor,
                                                    const AbilityEffect *e)
 {
@@ -1521,6 +1553,8 @@ void rb_rules_execute_both_hand_keep_shuffle_under(GameState *g, int actor,
 }
 
 /* selection.rs:118 execute_select_number */
+/* Rule 1.3.5: a chosen number must be a non-negative integer -- no fractions,
+   no negatives. */
 void rb_rules_execute_select_number(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g) return;
@@ -1570,6 +1604,7 @@ void rb_rules_execute_select_number(GameState *g, int actor, const AbilityEffect
 }
 
 /* selection.rs:174 execute_area_select */
+/* Rule 4.5.2.1: the three member areas are left/centre/right. */
 void rb_rules_execute_area_select(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return;
@@ -1714,6 +1749,8 @@ void rb_rules_make_card_effect_data(RbEffectData *out, int card_id, int amount,
 }
 
 /* choice.rs:27 execute_choice */
+/* Rule 9.6.3: a 「～選び」/「～選ぶ」 instruction chooses its target(s) at
+   resolution -- this builds the question, the answer side routes it. */
 int rb_rules_execute_choice(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return 0;
@@ -1892,6 +1929,8 @@ return 1;
  * "STALE", i.e. it manufactures ten records out of a comment. Every line up to
  * here is therefore byte-identical to the pre-patch file. Purely additive;
  * changes no code. */
+/* Rule 1.3.3 / 5.2.1: 「相手の効果によってはウェイトしない」 is a prohibition on
+   the wait instruction, and the prohibition wins. */
 void rb_rules_record_wait_immune_by_effect(GameState *g, const AbilityEffect *e);
 
 /* Same placement rule, same reason: the body is next to the recorder above
@@ -1908,6 +1947,8 @@ void rb_rules_record_cannot_live_by_effect(GameState *g, int actor, const Abilit
 extern int rb_resolve_master_id(const GameState *g);
 
 /* restriction.rs:26 execute_restriction */
+/* Rule 1.3.3: a prohibiting effect always wins over an instruction to act, so
+   each restriction is recorded and consulted before its action is allowed. */
 int rb_rules_execute_restriction(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return 0;
@@ -2013,6 +2054,8 @@ void rb_rules_execute_activation_restriction(GameState *g, int actor,
 }
 
 /* restriction.rs:217 execute_reduce_live_card_set_limit */
+/* Rule 8.2.2: each player may set up to 3 cards as live cards; this lowers the
+   controller's limit (game_setup.c / phase.c read the reduction). */
 void rb_rules_execute_reduce_live_card_set_limit(GameState *g, int actor,
                                                  const AbilityEffect *e)
 {
@@ -2048,6 +2091,8 @@ int rb_rules_execute_modify_limit(GameState *g, int actor, const AbilityEffect *
    ========================================================================== */
 
 /* Rust `Player::refresh()` for the yell path (mirror live.c rb_yell_refresh_deck). */
+/* Rule 10.2.1: refresh runs whenever the deck is empty and the waitroom is not,
+   even mid-draw; 10.2.3: shuffle the waitroom and put it under the deck. */
 static int r_refresh_deck(GameState *g, int pl)
 {
     RbPlayer *p = &g->p[pl];
@@ -2074,6 +2119,7 @@ static int r_refresh_deck(GameState *g, int pl)
    returned. */
 
 /* reyell.rs:27 execute_re_yell */
+/* Rule 8.3.12: a re-yell repeats the yell -- one card per summed blade. */
 void rb_rules_execute_re_yell(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return;
@@ -2097,6 +2143,8 @@ void rb_rules_execute_re_yell(GameState *g, int actor, const AbilityEffect *e)
    The two-step re-yell: count -> repeat draw-and-reveal -> harvest the revealed
    cards' icons through the SAME shared helper as the primary yell -> execute the
    draw icons -> stash the rebuild for the phase code to apply. */
+/* Rules 8.3.12-8.3.15: yell, draw icons (8.3.13.1), blade hearts (8.3.13) and
+   live-owned hearts (8.3.15); 10.2.1: refresh mid-draw. */
 void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return;
@@ -2211,6 +2259,8 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
 }
 
 /* reyell.rs:217 execute_modify_yell_count */
+/* Rule 8.3.11-8.3.12: the yell count is the summed blades of active members,
+   which this modifies before the reveal loop. */
 void rb_rules_execute_modify_yell_count(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return;
@@ -2231,6 +2281,7 @@ void rb_rules_execute_modify_yell_count(GameState *g, int actor, const AbilityEf
    ========================================================================== */
 
 /* replacement.rs:112 register_replacement_effect */
+/* Rule 9.2.1.3 / 9.10: a replacement effect replaces an event with another. */
 int rb_rules_register_replacement_effect(GameState *g, const AbilityEffect *e)
 {
     if (!g || !e) return 0;
@@ -2277,6 +2328,10 @@ static AbilityEffect *replacement_body_of(GameState *g, int reg_idx)
 /* replacement.rs:30 run_replacement_effects
    Returns 1 when the event was replaced, -1 when a choice-based replacement
    pends a prompt (the caller must stop, mirroring Rust's `Err`). */
+/* Rule 9.10.1: the replaced event does not happen; 9.10.2: the affected player
+   orders multiple replacements; 9.10.2.3: each applies at most once per event
+   (applied_this_event); 9.10.3: a choice-based replacement that cannot be
+   chosen cannot apply -- that is the prompt above. */
 int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e || !e->action) return 0;
@@ -2590,6 +2645,8 @@ int rb_rules_is_wait_immune(GameState *g, int member_cid, int waiter_pl)
  * cannot_live bail-out (src/turn/live.c) -- neither of which runs in that
  * frame -- so there is no window in which the bump could re-arm the flag for
  * the turn that just ended. */
+/* Rule 8.3.4.1: this flag is the 「ライブできない」 state -- the performance
+   phase then discards every revealed card and performs no live. */
 void rb_rules_record_cannot_live_by_effect(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return;
@@ -2664,6 +2721,8 @@ int rb_rules_cannot_activate_player(GameState *g, int pl)
    The GameState-side folds the rollover already clears on its own
    (`player_cannot_activate[2]`, `n_cannot_active_cards`) are the live half of
    the same Rust sets and are cleared by phase.c directly, next to this call. */
+/* Rule 8.4.11: these are 'until end of turn' effects, which expire at the end
+   of the turn -- the rollover is where that expiry is enforced. */
 void rb_rules_clear_turn_state(GameState *g)
 {
     if (!g) return;

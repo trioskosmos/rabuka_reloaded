@@ -1,4 +1,8 @@
-/* CardDatabase methods — mirrors engine/src/core/card.rs CardDatabase impl. */
+/* CardDatabase methods — mirrors engine/src/core/card.rs CardDatabase impl.
+
+   Rules side: section 2 (カードの情報) defines every field decoded here --
+   card type 2.2, cost 2.6, blade heart 2.7, blade 2.8, heart 2.9, score 2.10,
+   need heart 2.11, card text 2.12, card number 2.14. */
 #include "rabuka.h"
 #include "gen_data.h"
 #include <stdlib.h>
@@ -36,6 +40,8 @@ const char *rb_card_type_str(int t) {
     }
 }
 
+/* Rule 2.2.2: a card type is exactly one of ライブ (2.2.2.1), メンバー
+   (2.2.2.2) or エネルギー (2.2.2.3) -- these three predicates are that split. */
 int rb_card_is_live(int card_id) {
     const unsigned char *r = rb_card_record((uint32_t)card_id);
     return r != NULL && rb_card_record_len((uint32_t)card_id) >= 25 && card_type_of(r) == 1;
@@ -83,6 +89,9 @@ int rb_card_has_draw_icon(const Card *c) {
 }
 
 int rb_decode_card_by_index(uint32_t i, Card *out) {
+    /* The record's field meanings are the card information of Rule 2: the
+       heart columns are hearts (2.1/2.9) followed by need hearts (2.11), the
+       scalar slots are cost (2.6), blade (2.8) and score (2.10). */
     const unsigned char *r = rb_card_record(i);
     uint32_t len = rb_card_record_len(i);
     if (!r || !out || len < 25) return 0;
@@ -392,6 +401,9 @@ static uint32_t card_no_codepoint(uint32_t cp) {
 }
 
 void rb_card_normalize_no(const char *src, char *out, size_t out_sz) {
+    /* Rule 2.14.2: deck construction refers to cards by card number, so every
+       equivalent spelling (full-width, rarity suffix variants) must normalize
+       to one string. */
     if (!out || !out_sz) return;
     size_t w = 0;
     if (src) {
@@ -454,6 +466,8 @@ void rb_map_series_to_group(const char *series, char *out, size_t out_sz) {
     group must use this instead of rb_card_string(card->group_idx): the raw
     index resolves to "" and every group predicate then matches every card. ── */
 const char *rb_card_group_name(int card_id) {
+    /* Rule 2.4.1: the group name is the name of the idol group the card
+       belongs to (2.4.2 gives its logo notation). */
     if (card_id < 0) return "";
     const unsigned char *r = rb_card_record((uint32_t)card_id);
     if (!r || rb_card_record_len((uint32_t)card_id) < 25) return "";
@@ -678,6 +692,7 @@ const char *rb_location_str(int s) {
    Rust display paths compute for a card label (`Card.name` normalized), so the
    name above used to cite a method that does not exist. ── */
 const char *rb_card_short_label(int card_id) {
+    /* Rule 2.3.1: the card name is the card's own identifier. */
     static char label[64];
     Card c;
     if (!rb_decode_card_by_index((uint32_t)card_id, &c)) return "";
@@ -721,7 +736,10 @@ int rb_ability_has_trigger(const Ability *a, RbTriggerKind kind) {
 /* ── util.rs::has_cannot_baton_touch_protection: any effect of the existing
    card's abilities with restriction_type == cannot_baton_touch, unless the
    incoming card matches exclude_group_names. Recurses into sub-effects
-   (same walk as engine.c effect_has_restriction). ── */
+   (same walk as engine.c effect_has_restriction).
+   Rule 9.6.2.3.3: baton touch is sending the member in the chosen area to the
+   waitroom instead of waiting energy, lowering the cost by that member's cost
+   (9.6.2.3.3.1 names the 'baton touch' event); this restriction forbids it. ── */
 static const char *fx_extra(const AbilityEffect *e, const char *key) {
     if (!e || !key) return NULL;
     for (int i = 0; i < e->n_extra; i++)
@@ -876,6 +894,10 @@ int rb_card_get_card_id(const char *card_no) {
 }
 
 int rb_card_get_card_names(int card_id, char *out, size_t out_sz) {
+    /* Rule 2.3.2.1: a member card whose name contains '&' is treated as
+       having each of those names -- the '&' split below.
+       Q65/Q69/Q81: a multi-name card is referenced by each constituent name
+       (core/card/data.rs:1485 get_card_names). */
     if (!out || !out_sz) return 0;
     out[0] = 0;
     const unsigned char *r = rb_card_record((uint32_t)card_id);
@@ -1309,7 +1331,10 @@ int rb_effect_filter_subset(const AbilityEffect *e, RbCardFilter *out) {
 }
 
 /* CardFilter::from_effect (util/filter.rs:608) -- the UNGATED builder:
- * heart_colors copy unconditionally (filter.rs:655). */
+ * heart_colors copy unconditionally (filter.rs:655).
+ * Q149/Q172: heart-total filters count every colour, granted hearts
+ * included; Q195: original_blade_limit reads the DB blade; Q129: cost
+ * conditions read the modified/current cost. */
 int rb_effect_filter_from_effect(const AbilityEffect *e, RbCardFilter *out) {
     if (!out) return 0;
     memset(out, 0, sizeof(*out));
@@ -1384,6 +1409,9 @@ int rb_card_fires_on_opponent_effects(int card_id) {
     }
     return 0;
 }
+/* Q228: a per-group reduction is subtracted per pay_energy step, clamped at
+   zero -- 海未 bp5-004 pays 4E - groups x 1, down to 0
+   (core/card/effect.rs:752 effective_energy_cost_total). */
 static int effect_energy_total(const AbilityEffect *e, int groups_on_stage) {
     if (!e) return 0;
     if (e->action && !strcmp(e->action, "pay_energy")) {

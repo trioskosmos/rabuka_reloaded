@@ -268,6 +268,9 @@ int rb_resolver_build_choice_select_cards(RbAbilityResolver *self, GameState *g)
     RbChoice choice;
     memset(&choice, 0, sizeof(choice));
     choice.kind = RB_CHOICE_SELECT_CARD;
+    /* Rule 9.6.3.1: when a number to choose is specified, that many targets
+       must be chosen when possible -- the effect's count rides the prompt, and
+       `is_optional` is the 「〜てもよい」 spelling that makes a decline legal. */
     choice.count = effect->count > 0 ? effect->count : 1;
     choice.allow_skip = effect->is_optional;
     if (effect->source) strncpy(choice.zone, effect->source, sizeof(choice.zone) - 1);
@@ -833,7 +836,9 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
         self->has_pending_choice = 1;
         return 0;
     }
-    /* pay_deferred_costs now that player confirmed (choice.rs:176) */
+    /* pay_deferred_costs now that player confirmed (choice.rs:176).
+       Rule 9.4.2.2: a cost made of several actions is paid in text order --
+       these are the binary sub-costs parked ahead of the choice. */
     rb_pay_deferred_costs(gs, gs->queue.actor >= 0 ? gs->queue.actor : 0, NULL);
     if (!should_preserve && !sub_choice) {
         self->has_pending_choice = 0;
@@ -1126,7 +1131,9 @@ int rb_resolver_provide_choice_result(GameState *g, int selected_idx) {
     }
     if (kind == RB_CHOICE_SELECT_CARD && was_skip) {
         if (count==0 && allow_skip) {
-            /* any_number re-prompt skip: cards already moved — resume pending */
+            /* any_number re-prompt skip: cards already moved — resume pending
+               (Rule 9.6.3.1.1: the 「〜まで」 shape ranges from 0, so a skip is
+               a legal completion of the prompt.) */
             return rb_resolver_clear_choice_state_and_resume(&self);
         }
         /* Rust: (Some(SelectCard), Skip) => take_pending_actions, clear, resume_execution */
@@ -1191,7 +1198,11 @@ int rb_resolver_provide_choice_result(GameState *g, int selected_idx) {
 /* ===== choice.rs handle_* methods (mirror AbilityResolver handlers) =====
    Each handler resolves the selected index/string against the pending choice,
    applies the real engine mutation via rb_* helpers, records the chosen target
-   when relevant, then clears the choice state and resumes the queue. */
+   when relevant, then clears the choice state and resumes the queue.
+
+   Rule 9.6.3: an effect that says 「〜選び」/「〜選ぶ」 chooses its targets at
+   resolution time, and 9.6.3.1 and its subrules fix how many must or may be
+   chosen. Each handler below resolves one such choice. */
 
 /* Move `cid` to `dst` for a choice handler — waitroom/discard use the waitroom
     bag, every other zone uses the generic zone placement helper.
@@ -1686,6 +1697,10 @@ static int under_member_reprompt(GameState *g, int actor)
    the hand-selection arm, never recorded the cards and never decremented the
    re-prompt count.
 
+   Rule 4.11.2: the hand is a hidden zone -- only its owner may freely inspect
+   it -- so a hand choice is a reveal only when the flag says the cards are
+   being shown, never merely because the zone is the hand.
+
    The substring test survives only as choice_reveal_is_legacy_text, for the
    producers that still spell reveal semantics into target/zone. */
 static int choice_is_reveal_prompt(const RbChoice *ch)
@@ -1768,7 +1783,9 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
     /* The hand the prompt is ABOUT. `saved_pending.target` names it ("opponent"
      * for PL!S-pb2-006-PP's 「相手は手札を2枚…」), and reading the ACTOR's hand
      * made every pick on an opponent's hand unmappable: n_picked stayed 0 and
-     * the answer died as "required hand selection was empty". */
+     * the answer died as "required hand selection was empty".
+     * Rule 4.11.2: the hand is a hidden zone -- only its owner may freely
+     * inspect it -- so the seat the prompt names is the hand that is read. */
     int pick_pl = actor;
     if (ch->target[0] && !strcmp(ch->target, "opponent")) pick_pl = actor ^ 1;
     int n_ids = rb_zone_cards(g, pick_pl, "hand", ids, RB_MAX_ZONE);
@@ -1867,11 +1884,15 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
     }
 
     /* ── hand SELECTION (choice.rs:1289-1502) ── */
+    /* Rule 9.6.3.1: when a number to choose is specified, that many must be
+       chosen when possible -- a mandatory prompt answered with nothing is an
+       error (Rust's Err), not a zero-card selection. */
     if (n_picked == 0 && !allow_skip && count > 0) return -1;
     if (n_picked > 0 || allow_skip) {
         if (n_picked > 0 && count > 0 && n_picked < count) {
             /* Partial answer: record the picks and re-offer for the rest
-               (choice.rs:1290-1368). */
+               (choice.rs:1290-1368). Rule 9.6.3.1: the remainder is still
+               owed, so the prompt is re-offered rather than finalized. */
             for (int i = 0; i < n_picked; i++) {
                 int cid = ids[picked[i]];
                 int exists = 0;
@@ -2780,7 +2801,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         for (int i=0;i<self->n_moved_cards;i++) g->mods.last_cost_moved_card_ids[i]=self->moved_cards[i];
         g->mods.n_last_cost_moved_card_ids=self->n_moved_cards;
         if (cur>=0) g->queue.entries[cur].cost_paid=1;
-        /* pay deferred sub-costs if any (choice.rs:737 pay_deferred_costs) */
+        /* pay deferred sub-costs if any (choice.rs:737 pay_deferred_costs).
+           Rule 9.4.2.2: a cost made of several actions is paid in text order,
+           so the deferred binary steps settle after the committed part. */
         rb_pay_deferred_costs(g, actor, NULL);
         same_unit_paid_reset();
         return rb_resolver_clear_choice_state_and_resume(self);
@@ -3601,7 +3624,9 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     }
 
     /* choice.rs:1533-1576 — the answer is short of `count`, so accumulate and
-       re-prompt for the remainder.  This is the 3 -> 2 -> 1 re-prompt. */
+       re-prompt for the remainder.  This is the 3 -> 2 -> 1 re-prompt.
+       Rule 9.6.3.1: the specified number is owed until it is reached, so the
+       short answer cannot be finalized. */
     if (n_hand > 0 && count > 0 && n_hand < count) {
         for (int i = 0; i < n_hand; i++) {
             int dup = 0;
@@ -3621,6 +3646,11 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         strncpy(ch.target_player_id, tpid, sizeof(ch.target_player_id) - 1);
         if (g->queue.pending.card_type[0])
             strncpy(ch.card_type, g->queue.pending.card_type, sizeof(ch.card_type) - 1);
+        /* Rule 4.1.2.3 / 4.11.2 (the hand instance): Rust's audit note at
+           select_card.rs:494 says `blind` is prompt text only, and the C is the
+           same -- it labels the prompt and does not hide a matching card from
+           the engine. The hidden-information allowance itself is 9.6.3.1.4,
+           noted at the empty-reveal exit below. */
         snprintf(ch.description, sizeof(ch.description),
                  "Select %d more card(s) from hand%s", remaining, blind ? " (blind)" : "");
         for (int i = 0; i < n_acc && i < RB_MAX_ZONE; i++)
@@ -3657,7 +3687,11 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     /* choice.rs:1602-1604 — push_revealed_card for every revealed id. */
     for (int i = 0; i < n_revealed; i++)
         rb_revealed_push(g, revealed[i], RB_REVEAL_COST);
-    /* choice.rs:1605-1612 — an empty skippable reveal closes the cost. */
+    /* choice.rs:1605-1612 — an empty skippable reveal closes the cost.
+       Rule 9.6.3.1.4 / 4.11.2: a choice needing card information over the
+       hidden hand is never guaranteed a matching card -- the player may treat
+       it as absent -- so an empty reveal is a legal outcome; `allow_skip` is
+       the prompt's own permission to close here. */
     if (n_revealed == 0 && allow_skip && !effect_started) {
         if (cur >= 0 && cur < g->queue.n_entries) {
             g->queue.entries[cur].cost_paid = 1;
@@ -3943,6 +3977,10 @@ void rb_resolver_handle_entry_cost_reveal(RbAbilityResolver *self, GameState *g,
 }
 
 /* ── handle_looked_at_selection (choice.rs:1749) — faithful: select from looked_at pool, handle is_select_action, any_number ── */
+/* Q86 / Q122 (select_card.rs:1136-1149): once the taken cards leave the
+   looked-at pool and the source deck is empty, the refresh happens at the
+   next check timing (Rule 10.2.2.1); a pure look/rearrange on the deck does
+   not refresh until cards actually leave the deck zone. */
 void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *g, const char *selected) {
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
     int actor = g->queue.actor;
@@ -4261,7 +4299,9 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
             /* Rust choice.rs:2018-2020 / stage_discard.rs:213-254 — an empty answer
                takes the pending commands and clears the selection pool (skip of an
                optional target choice). Taking the parked batch is what stops the
-               effect from being re-applied with an empty selection. */
+               effect from being re-applied with an empty selection.
+               Rule 9.6.3.1.3: a target that was not chosen is not selected, and
+               the effects involving it are ignored. */
             if (getenv("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[STAGE_SKIP] target='%s' deferred=%p pend_n=%d n_sel=%d\n",
                         g->queue.pending.target, (void *)g->queue.deferred,
@@ -4845,6 +4885,12 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
         int pickable = 0;
         for (int i = 0; i < n && !pickable; i++)
             pickable = choice_discard_pick_legal(&ctx, ids[i]);
+        /* Rule 9.6.3.1: choosing not to select is not allowed when a target
+           can be selected, so the mandatory empty answer is re-offered rather
+           than resolved. */
+        /* Q123 (stage_discard.rs:679-684): the ability is usable with an empty
+           waiting room, but when at least one live card is there the pick is
+           mandatory -- an empty answer is re-offered, never resolved. */
         if (!any_in_range && !allow_skip && pickable) {
             char en[64];
             snprintf(en, sizeof(en), "Select %d card(s) from the waiting room", pending_count);
@@ -6916,6 +6962,17 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         g->opponent_choice_declined = 1;
     int kind = g->queue.pending.kind;   /* captured BEFORE rb_clear_pending_choice */
     RbChoice saved_pending = g->queue.pending;
+    /* Play-time cost reduction / alternative cost prompts (turn/actions/mod.rs:
+       1099-1205): the Yes/No SelectTarget and the WaitStage payment SelectCard
+       are owned by the paused play, not by an ability entry. Route them to the
+       play-time resume handlers before the normal clear/dispatch. */
+    if (kind == RB_CHOICE_SELECT_TARGET && saved_pending.target[0] &&
+        !strcmp(saved_pending.target, "play_time_cost_reduction")) {
+        return rb_ptc_answer_target(g, selected_idx);
+    }
+    if (kind == RB_CHOICE_SELECT_CARD && g->ptc_active && g->ptc_accepted == 1) {
+        return rb_ptc_answer_select_card(g, selected_indices, n_indices);
+    }
     /* An EMPTY ANSWER is not a DECLINE, and Rust tells them apart by the PROMPT,
        not by the index. build_choice_result (turn/actions/mod.rs:1078-1087) turns
        EVERY SelectCard answer into `CardSelected { indices }` — an answer naming
@@ -6934,6 +6991,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
        (turn/actions/mod.rs:922-947) and for SelectTarget
        (turn/actions/mod.rs:1157-1214); only the two dispatch arms of
        dispatch_choice_result are the ones `CardSelected([])` must NOT reach. */
+    /* Rule 9.6.3.1: for a mandatory prompt an empty answer is not a refusal --
+       the specified number is still owed -- so only a skippable SelectCard
+       declines. */
     int decline = was_skip &&
                   !(kind == RB_CHOICE_SELECT_CARD && !saved_pending.allow_skip);
     /* Inline-path fallback latch for a following conditional_on_optional: a
@@ -8073,6 +8133,17 @@ choice_resume_tail:
                 (rb_trigger_is(e0->trigger, RB_TSTR_LIVE_START) ||
                  rb_trigger_is(e0->trigger, RB_TSTR_LIVE_SUCCESS));
         }
+        /* Was the answered prompt the Rule 9.5.3 ordering tie (SelectAutoAbility)
+           rather than a sub-choice inside the ability? Rust sets the
+           depth_first_cutoff ONLY in resume_auto_ability_choice
+           (turn/actions/mod.rs:1630-1663); a sub-choice answer goes through
+           resume_queue_with_choice -> FinishPaid -> finish_paid_ability ->
+           process_with_completed_key -> process_pending_auto_abilities with no
+           cutoff, so 2+ each_time watchers queued by that resolution DO raise
+           SelectAutoAbility (measured: live_each_time_victory_road T13, two
+           Victory Road copies in the live zone -> SelectAutoAbility:0 after the
+           SelectHeartColor answer). */
+        int answered_auto_order = (saved_pending.kind == RB_CHOICE_SELECT_AUTO_ABILITY);
         /* Rust turn/actions/mod.rs:1630-1663 (resume_auto_ability_choice):
            the cutoff is the queue length BEFORE the answered entry resolves.
            Entries queued past it (each_time watchers fired by this very
@@ -8187,7 +8258,17 @@ choice_resume_tail:
            other answer the historical pre-completion drain above is kept
            verbatim, so no unrelated prompt stream changes. */
         extern void rb_selection_enter(GameState *g, int idx);
-        if (tail_first && !rb_has_pending_choice(g)) {
+        if (tail_first && !rb_has_pending_choice(g) && !answered_auto_order) {
+            /* Sub-choice answer inside a LiveStart/LiveSuccess resolution:
+               Rust's resume_queue_with_choice -> FinishPaid ->
+               finish_paid_ability -> complete_and_scan ->
+               process_with_completed_key -> process_pending_auto_abilities
+               (turn/actions/mod.rs:2123-2173, 1927-1957, 984-988). No
+               depth_first_cutoff is set, so watchers queued by the tail stay
+               in the option pool and 2+ of them raise SelectAutoAbility. */
+            rb_process_pending_auto_abilities(g);
+        }
+        if (tail_first && !rb_has_pending_choice(g) && answered_auto_order) {
             int pid_seat = -1;
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
                 const char *pid = g->queue.entries[g->queue.cur].player_id;
@@ -8329,6 +8410,18 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
        is still paused, not finished (resolver.rs:1161/finish_ability_resolution
        is the only clear). */
     if (g && !rb_has_pending_choice(g)) g->activating_card = saved_activating;
+    /* Rust resume_queue_with_choice tail (actions/mod.rs:2043-2047 and
+       :2169-2173): once the answered choice leaves NO prompt open and a
+       performance window is suspended (pending_performance in Rust, the
+       performance_resume_* save in C — live.c:919), re-enter
+       execute_performance_phase immediately instead of waiting for another
+       host Pass. Without this, a yell that raised SelectAutoAbility stayed in
+       PH Perform (1st) with its revealed yell cards still in the reveal pool
+       and never advanced to Perform (2nd) (PH Perform (2nd) vs (1st) bucket). */
+    if (g && !rb_has_pending_choice(g) && g->performance_resume_pending) {
+        extern void rb_execute_performance_phase(GameState *g, int is_first);
+        rb_execute_performance_phase(g, g->phase == RB_PHASE_PERFORMANCE);
+    }
     return r;
 }
 
@@ -8372,7 +8465,10 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
        it is a legal empty selection, not a skip (handle_select_card takes []).
        The old `allow_skip ? 0 : 1` floor made the jimoai "draw 0 then discard the
        same count" discard prompt ask for ONE card, so a discard happened after
-       a zero draw (parity_jidou_move_yell jimoai_draw_0_no_discard). */
+       a zero draw (parity_jidou_move_yell jimoai_draw_0_no_discard).
+       Rule 9.6.3.1: a specified count is the number of targets that must be
+       chosen when possible. Rule 9.6.3.1.1: a 「〜まで」 prompt is the
+       0-inclusive range, which is the shape allow_skip + count 0 stands for. */
     g->queue.pending.count = count > 0 ? count : 0;
     g->queue.pending.allow_skip = allow_skip;
     if (target) strncpy(g->queue.pending.target, target, sizeof(g->queue.pending.target)-1);

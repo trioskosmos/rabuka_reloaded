@@ -128,6 +128,10 @@ typedef struct {
            int *note_icons_out, int *draw_icons_out);
    and delete r_yell_icons (rules.c:1992-2031) plus its call at rules.c:2129.
    Adding it to include/rabuka.h is the header owner's call, not this file's. */
+/* Rule anchors (cheer.rs:46-54): 8.3.13 tallies the yell-revealed blade
+   hearts, 8.3.13.1 gives one draw per draw icon, 8.3.16.1.1 lets an ALL icon
+   count as any one of the six colours, and 8.4.2.1 adds one to the live total
+   per score icon. */
 int rb_process_yell_revealed_card_icons(const GameState *g,
         int cid, int override_color, int total_hearts[8], int *cheer_count,
         int blade_hearts_out[8], int *note_icons_out, int *draw_icons_out){
@@ -155,6 +159,7 @@ int rb_process_yell_revealed_card_icons(const GameState *g,
         if (effective_color == RB_HEART_DRAW) {
             out.draw_icons += amount;
         } else if (effective_color == RB_HEART_SCORE) {
+            /* Q44: each score icon revealed during the yell adds 1 to the live total. */
             out.note_icons += amount;
             *cheer_count += amount;
         } else if (effective_color == RB_HEART_ALL || effective_color == RB_HEART_ANY) {
@@ -170,7 +175,10 @@ int rb_process_yell_revealed_card_icons(const GameState *g,
             /* Orange (b_heart08): never a blade bucket -- it is not
                colourless and no wildcard may become it -- but rule 2.11.3's
                second condition is a TOTAL-icon count, so it does feed the
-               colourless total (cheer.rs:133-140). */
+               colourless total (cheer.rs:133-140).
+               Q284: an orange heart CAN pay a need-heart cost as part of the
+               total; Q285: an [ALL] icon can never become orange; Q286: a
+               player can never choose orange. */
             total_hearts[0] += amount;
         }
     }
@@ -190,6 +198,10 @@ int rb_process_yell_revealed_card_icons(const GameState *g,
     return 1;
 }
 
+/* Rule 10.2.3: a refresh shuffles the discard and moves it under the main
+   deck, so the yell can keep revealing when the deck runs out.
+   Q104: the refresh happens mid-yell and the yell then continues; Q100: the
+   cards already revealed by the yell are not part of the refreshed deck. */
 static int rb_yell_refresh_deck(GameState *g, int pl)
 {
     if (!g || pl < 0 || pl > 1) return 0;
@@ -235,6 +247,11 @@ static int rb_stage_member_waited(const GameState *g, int pl, int slot)
     return orientation && !strcmp(orientation, "wait");
 }
 
+/* Rule 8.3.11-8.3.13: the yell. 8.3.11 sums the blades of this player's
+   ACTIVE members, 8.3.12 moves that many cards from the top of the main deck
+   into the resolution zone, and 8.3.13 reads their blade hearts.
+   Q40: all yell checks are performed even once the required hearts are
+   already satisfied. */
 static int do_yell(GameState *g, int pl, int yell_cards[RB_MAX_ZONE], int *n_yell,
                    int blade_hearts[8], int *note_icons)
 {
@@ -298,12 +315,16 @@ static int do_yell(GameState *g, int pl, int yell_cards[RB_MAX_ZONE], int *n_yel
                                             note_icons, yb, &ynote, &ydraw);
         draw_icons += ydraw;
     }
+    /* Q42: draws wait until every yell card is revealed. Q43: each draw
+       icon revealed during the yell draws one card. */
     for (int i = 0; i < draw_icons; i++) rb_draw(g, pl);
     return *n_yell;
 }
 
 /* ───────────────────────────── allocation (mirror live.rs compute_allocations) ───────────────────────────── */
 
+/* Rule 2.11: each live card's need is its 必要ハート, read through the current
+   need-heart modifiers; 2.11.3 is the acceptance rule the allocator applies. */
 static void rb_build_card_needs(const GameState *g, int pl, int *needs /*[n][8]*/, int *n_out){
     RbPlayer *P=(RbPlayer*)&g->p[pl];
     int n=0;
@@ -330,6 +351,9 @@ static void rb_compute_future_demand(const int *needs /*[n][8]*/, int n, int *fu
      1a  colored hearts -> specific color req
      3a  surplus colors (demand-aware) -> heart0/any deficit (colorless h00 -> heart0 only)
      4   icon_all (pool[7]) -> color deficits first, then heart0. */
+/* Rule 8.3.16.1: the owned-heart pool must satisfy every live card's need;
+   8.3.16.1.1 lets each icon count as one of the six colours, and 8.3.16.1.2
+   takes what was used out of the owned pool. */
 static void rb_greedy_allocate(int *pool /*[8]*/, const int *needs /*[n][8]*/, int n, const int *future /*[n][8]*/, int *filled /*[n][8]*/){
     for(int i=0;i<n;i++){
         int need[8]; memcpy(need, needs+i*8, 8*sizeof(int));
@@ -442,6 +466,9 @@ int rb_backtrack_allocate(const int pool[8], const int card_needs[8], int n_card
                base + PRE here, then + pX_extra (= current - PRE) by the
                caller. Reading the CURRENT value here and adding the delta
                again double-counts every ライブ成功時 score bonus. */
+/* Rule 8.3.15-8.3.16 (scoring.rs:794): heart calculation and the live success
+   check -- 8.3.15 totals the live-owned hearts, 8.3.16 judges each live card's
+   need (2.11), and 8.4.2 sums the scores of the lives that passed. */
 static int allocate_and_verdict(const GameState *g, int pl, const int total_hearts[8],
                                 int score_bonus, int *out_passed, int *out_score,
                                 int *out_surplus, int *out_per_live,
@@ -601,6 +628,9 @@ static int live_member_is_wait(const GameState *g, int cid) {
     return (o && !strcmp(o, "wait")) ? 1 : 0;
 }
 
+/* Rule 8.3.15: the live-owned hearts are every member's heart icons plus the
+   resolution zone's blade hearts; this builds the member half, one entry per
+   occupied stage slot (live.rs:1844-1915). */
 static int live_build_member_contributions(const GameState *g, int pl,
                                             RbMemberContribution *out, int max_out) {
     if (!g || pl < 0 || pl > 1 || !out || max_out <= 0) return 0;
@@ -729,6 +759,11 @@ static int live_build_member_contributions(const GameState *g, int pl,
    the branch is left absent until it can be correct.
    See PARITY_CHECKLIST.md I2. */
 
+/* Rule 8.3.7-8.3.18: performing the live. 8.3.11-8.3.13 is the yell, 8.3.15
+   totals the live-owned hearts, 8.3.16 checks each live card, 8.3.17 sends the
+   whole live zone to the discard when any card fails, and 8.3.18 closes the
+   performance phase with a check timing. The victory determination of 8.4
+   runs in rb_execute_live_victory_determination below. */
 int rb_perform_live(GameState *g, int pl){
     if (!g || pl < 0 || pl > 1) return 0;
     RbPlayer *P=&g->p[pl];
@@ -764,6 +799,7 @@ int rb_perform_live(GameState *g, int pl){
         }
         g->yell_occurred = 0;
     } else {
+        /* Q32: an empty live-card zone means no yell and no live-card processing. */
         if (P->live.n == 0) {
             /* live.rs:2086 returns early from player_perform_live on an empty
                live zone, but the caller (phases.rs:621-632) STILL calls
@@ -842,6 +878,9 @@ int rb_perform_live(GameState *g, int pl){
            the per-seat cheer count, so every スコア icon revealed by a yell
            contributed to the live total but read back as 0 from
            player1_cheer_blade_heart_count (parity_rules_phases B7 / D2). */
+        /* Rule 8.4.2.1: every score icon revealed by the yell adds 1 to the
+           live total, which is why the yell's note_icons is mirrored into the
+           cheer count here. */
         rb_gsc_set_cheer_count_by_id(g, pl == 0 ? "p1" : "p2", note_icons);
         g->yell_occurred = n_yell > 0;
         /* Rust scans ALL 自動 abilities here with the general event scan
@@ -985,6 +1024,8 @@ int rb_perform_live(GameState *g, int pl){
        pre-score snapshot and the LiveSuccess score revert) now walk this
        snapshot's lives, which is the same list in Rust's model and survives
        the move. */
+    /* Rule 8.3.17: when any live card's need could not be met, every card in
+       the live zone goes to the discard -- the waitroom, in this port. */
     if (!passed) {
         int moved_ids[RB_MAX_LIVE_CARDS];
         int n_moved = 0;
@@ -1165,6 +1206,9 @@ int rb_perform_live(GameState *g, int pl){
    the direct path. `g->live_success[pl]` is reset per turn by
    src/core/tracking.c:56-57, which is what stands in for the `p1_has` guard
    Rust gets from the zone contents. Left as-is deliberately. */
+/* Rule 8.4.6: compare the total scores -- the higher wins, equal scores mean
+   both players win (8.4.6.2), and nobody wins when both live zones are empty
+   (8.4.6.1). */
 void rb_determine_live_winners(const GameState *g, int *p1_won, int *p2_won) {
     int p1_all = g->live_success[0];
     int p2_all = g->live_success[1];
@@ -1216,7 +1260,10 @@ static int live_score_for_card(const GameState *g, int card_id){
     the heart0 bucket, then per-colour deficits coverable by icon_all) AND
     rewrite its score line from the CURRENT score modifiers. Operates
     per-snapshot independently of the victory determination, so it is safe to
-    run from rb_perform_live after each allocation. */
+    run from rb_perform_live after each allocation.
+    Q47/Q48: the verdicts must be populated BEFORE victory determination -- a
+    succeeded live outranks a failed one regardless of score, and can win with
+    total score 0 or less. */
 void rb_populate_live_verdicts(GameState *g){
     if (!g) return;
     for(int si=0; si<g->n_snapshots; si++){
@@ -1553,6 +1600,8 @@ static int rb_latest_snapshot_note_icons(const GameState *g, int pl)
         "Capture pre-trigger score modifiers so we can avoid double-counting:
          calculate_live_score gets the PRE values, and pX_extra carries only
          the delta from LiveSuccess-triggered abilities." */
+/* Rule 8.4.2: a player's live total is the sum of their live cards' scores
+   (8.4.2.1: one more per cheer icon). */
 void rb_compute_pregame_scores(const GameState *g, int p1_extra, int p2_extra,
                                int *p1_score, int *p2_score){
     for (int pl = 0; pl < 2; pl++){
@@ -1659,6 +1708,10 @@ static void live_log_performance_summary(GameState *g) {
     and holds >1 live card, prompt them to choose which one goes to the success
     zone (any card that cannot be placed is filtered out by the caller). Returns
     1 if a choice was emitted. */
+/* Rule 8.4.7: the winner chooses ONE live card to move to the success zone;
+   8.4.7.1: when both players won and two cards are in the live zone, no card
+   moves (`must_skip`). Q125: a card with a printed 常時 cannot_place
+   restriction is not offered. */
 int rb_try_take_success_zone_choice(GameState *g, int won, int must_skip,
                                      int cards_count, const int16_t *cards, int player_pl){
     if(!won || must_skip || cards_count <= 1) return 0;
@@ -1788,6 +1841,9 @@ static const char* get_success_replacement_info(const GameState *g, int card_id)
     card has a success-replacement ability and the player's waitroom holds a
     matching live card, emit a select_cards choice from discard. Returns 1 if a
     choice was emitted. */
+/* Rule 8.4.7: only a LIVE card may be placed in the success zone
+   (resolution.rs:1576). Q213: a member card left in the zone (eviction
+   skipped for a seat) is not a live card and is rejected here too. */
 int rb_try_create_success_replacement_choice(GameState *g, int card_id, int player_pl){
     const char *group_name = get_success_replacement_info(g, card_id);
     if(!group_name || player_pl < 0 || player_pl > 1) return 0;
@@ -1898,6 +1954,8 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
     return 1;
 }
 
+/* Rule 8.4.7-8.4.8: the accepted replacement takes the success-zone slot and
+   the remaining live cards go to the waitroom. */
 void rb_handle_success_replacement_choice(GameState *g, int player_pl,
                                           int original_card_id,
                                           int selected_discard_index,
@@ -2441,6 +2499,9 @@ void rb_move_live_to_success_and_handle_wins(GameState *g) {
    seat picking which live to place) would never have the win recorded, because
    rb_check_timing — the other caller in this port, turn/phase.c:586 — does not
    run again inside a live window. */
+/* Rule 8.4.7: the chosen live card moves to the success zone; 8.4.8: the rest
+   of the live zone goes to the waitroom. Q125: a printed 常時 cannot_place
+   restriction still blocks the placement. */
 void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
     if (!g || pl < 0 || pl > 1) return;
     RbPlayer *P = &g->p[pl];
@@ -2581,6 +2642,10 @@ static void rb_move_to_success_and_update_attacker(GameState *g, int p1_won, int
    header; this is the tree's idiom for such helpers. */
 extern void rb_clear_revealed_cards(GameState *g);
 
+/* Rule 8.4: the live victory determination phase. 8.4.2 sums each seat's live
+   scores (8.4.2.1 adds one per cheer icon), 8.4.6 compares them, 8.4.7 moves
+   the winning card to the success zone, 8.4.8 clears the rest, and 8.4.13
+   re-elects the first attacker. */
 void rb_execute_live_victory_determination(GameState *g) {
     if (!g) return;
     if (getenv("RB_LIVE_TRACE"))
@@ -2632,6 +2697,9 @@ void rb_execute_live_victory_determination(GameState *g) {
     rb_restore_performance_need_heart_modifiers(g);
 
     rb_rebuild_stage_hearts_with_yell(g);
+    /* Q36: ライブ成功時 abilities resolve at determination timing and must see
+       BOTH performances' results -- record each seat's outcome before the
+       trigger block. */
     rb_record_pretrigger_live_results(g);
 
     /* live/resolution.rs:1303 re-snapshots the score baseline on EVERY entry
@@ -2679,6 +2747,8 @@ void rb_execute_live_victory_determination(GameState *g) {
     if (rb_has_pending_choice(g)) return;
 
     rb_populate_live_verdicts(g);
+    /* Q36: delayed ライブ成功時 gains resolve BEFORE the winner is decided, so
+       they land in the owner accumulator compute_pregame_scores reads. */
     rb_process_delayed_gained_effects(g);
 
     int p1_extra = live_score_extra_for_side(g, 0);
@@ -2723,6 +2793,9 @@ void rb_execute_live_victory_determination(GameState *g) {
    waitroom, then drain the remaining live cards to the waitroom. Every card
    that lands in the waitroom is recorded into the file-static batch consumed by
    rb_move_live_to_success_and_handle_wins (Rust returns that Vec). */
+/* Rule 8.4.7: the winner places one live card in the success zone; 8.4.8: the
+   remaining live cards go to the waitroom. Q125: a printed 常時 cannot_place
+   restriction still forbids the success-zone placement. */
 void rb_process_player_live_result(GameState *g, int pl, int won, int must_skip, int can_place) {
     if (!g || pl < 0 || pl > 1) return;
     RbPlayer *P = &g->p[pl];

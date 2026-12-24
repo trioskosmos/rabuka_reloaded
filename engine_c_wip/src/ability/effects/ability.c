@@ -424,6 +424,9 @@ static int gain_duration(const char *duration) {
     return RB_TEMP_PERM;
 }
 
+/* Rule 9.9.1.2: the gain is an ability-granting 継続効果; its score/blade/
+   heart modifiers are the additive layer 9.9.1.5 (hearts/blades 9.9.1.5.1),
+   valid only for the duration the effect states (9.2.1.2). */
 void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
     if (!g || !e) return;
 
@@ -535,6 +538,8 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
 /* src/turn/triggers.c; not surfaced in rabuka.h yet. */
 void rb_clear_live_scoped_state(GameState *g);
 
+/* Rule 9.2.1.2: a 継続効果 is valid only for its stated duration, so the
+   live -> Active rollover expires the live-scoped and turn-scoped ones. */
 void rb_tick_gained(GameState *g){
     if (!g) return;
     rb_check_expired_effects(g, RB_TEMP_LIVE_END);
@@ -592,6 +597,8 @@ void rb_gain_ability_from_source(GameState *g, int actor, AbilityEffect *e, int 
 
 /* Register a persistent trigger suppression in game state. The trigger scan
    also detects suppressors directly on active cards, matching Rust. */
+/* Rule 9.7.2: a 自動能力 becomes 待機状態 only when its 誘発条件 is met; the
+   suppression entry makes the trigger scan treat it as not met. */
 void rb_suppress_ability_trigger(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
     if (!g || !e) return;

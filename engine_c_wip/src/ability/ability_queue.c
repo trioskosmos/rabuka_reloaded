@@ -84,7 +84,20 @@
    each block says so where it is declared. The FSM transitions at the top of
    rb_drain_ability_queue, however, do mirror Rust's `AbilityResolver::drain`
    entry/exit conditions plus QueueState, and they are exercised by
-   test_p1_helpers.c. */
+   test_p1_helpers.c.
+
+   --------------------------------------------------------------------------
+   COMPREHENSIVE RULES this file serves
+   --------------------------------------------------------------------------
+   The queue is where standby auto abilities wait and resolve (Rule 9.7):
+   9.7.2 makes a triggered auto ability standby, 9.7.3 has its master choose
+   one and play it at a check timing (9.5.1), and cancels that standby once
+   after it resolves. Check timing itself is 9.5.3 -- pending rules processing
+   first (9.5.3.1), then standby abilities one at a time, ACTIVE player first
+   (9.5.3.2), then the non-active player (9.5.3.3), until none is left
+   (9.5.3.4); 7.2 defines the active player. Every played ability follows
+   9.6.2: choose (9.6.2.2), pay the cost (9.6.2.3), resolve (9.6.2.4). The
+   per-turn use counters at the bottom are the ターンN回 limits (11.2-11.4). */
 
 /* ── Forward declarations ── */
 
@@ -442,6 +455,9 @@ int rb_queue_start_next(GameState *g) {
     return 0;
 }
 
+/* Retire the entry that just resolved: Rule 9.7.3 cancels one standby of the
+   played auto ability after its resolution, so a completed entry must never be
+   offered again. */
 void rb_queue_complete_current(GameState *g) {
     if (!g) return;
     if (getenv("RB_MOVE_DEBUG"))
@@ -676,7 +692,11 @@ int rb_queue_ensure_current_entry(GameState *g, const char *player_id) {
 /* Resolver-owned Selection: load entry `idx`'s selection into the working pool,
    storing the previously loaded entry's pool first. idx = -1 loads an empty
    pool (the batch-end state). Rust's Selection is a field of the resolver that
-   one entry owns; the C keeps one working pool and swaps it per entry. */
+   one entry owns; the C keeps one working pool and swaps it per entry.
+
+   Rule 9.6.3: the chosen targets belong to the ability being resolved, so the
+   pool must be the resolving entry's -- a later prompt must not inherit an
+   earlier entry's picks. */
 void rb_selection_enter(GameState *g, int idx) {
     if (!g) return;
     int owner = g->queue.sel_owner;
@@ -722,6 +742,13 @@ void rb_queue_restamp_choice_seat(GameState *g) {
              (e->player_id[0] == 'p' && e->player_id[1] == '1') ? "p2" : "p1");
 }
 
+/* Park the resolution on a prompt and stamp the entry that owns it.
+   Rule 9.6.3: when a card or ability says to choose, the choice is made
+   during resolution at the point the instruction appears, so the entry stays
+   open here and the answer resumes it. Rule 3.1.2.4.1: an effect that names
+   no player is executed by its master, which is the universal default seat
+   stamped below; the opponent is only addressed when the choice itself routes
+   to them. */
 void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
     if (!g || !choice) return;
     if (g->queue.state == RB_QUEUE_AWAITING_CHOICE) return;
@@ -842,7 +869,13 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
    boundary, and resolver.c:322-326 (the other setter of that flag) relies on the
    flag existing at all. Without it the auto-ability prompt was taken with no
    snapshot, so a player answering "which standby ability first?" saw a state
-   jump they could not rewind. */
+   jump they could not rewind.
+
+   Rule details: this is the choice of 9.5.3.2 / 9.5.3.3, made by the master
+   of the standby abilities (9.7.3). The active player picks among their own
+   standby abilities first, then the non-active player (7.2 is who that is).
+   9.7.3.1 makes the choice of WHICH one optional but playing it mandatory --
+   except 9.7.3.1.1, where an optional cost may be declined. */
 void rb_queue_pause_for_auto_ability_choice(GameState *g, const RbChoice *choice) {
     if (!g || !choice) return;
     g->queue.snapshot_requested = 1;
@@ -866,7 +899,13 @@ void rb_queue_pause_for_auto_ability_choice(GameState *g, const RbChoice *choice
    non-idle state, which `rb_queue_is_idle` then denies and
    `rb_drain_ability_queue` treats as "already resolving" and refuses to run), and
    a resume issued mid-cost silently advanced the cost phase to the effect phase.
-   Gate on the state, exactly as Rust does. */
+   Gate on the state, exactly as Rust does.
+
+   Rule 9.6.2: once the choices of 9.6.2.2 are answered, the ability resolves
+   (9.6.2.4) -- the RESOLVING transition below. The auto-ability branch returns
+   to IDLE instead, because that prompt selects the next standby ability
+   (9.7.3); it does not resume one. Rust's `_ => {}` is also why a resume cannot
+   re-enter a resolution already in flight. */
 void rb_queue_resume_with_choice(GameState *g) {
     if (!g) return;
     if (g->queue.state != RB_QUEUE_AWAITING_CHOICE) return;  /* Rust's `_ => {}` */
@@ -966,6 +1005,11 @@ void rb_queue_clear_completed(GameState *g) {
     if (g->queue.cur > g->queue.n_entries) g->queue.cur = 0;
 }
 
+/* Temporary entry for evaluating a 常時 ability outside the normal play flow.
+   Rule 9.6.1: a constant ability is never played; it keeps generating its
+   effect. The placeholder gives the master lookup a player to resolve "self"
+   against -- 3.1.2.1: a constant ability's master is the master of the card
+   that has it -- and carries no standby to consume. */
 void rb_queue_push_constant_context(GameState *g, const char *player_id) {
     if (!g || g->queue.n_entries >= RB_QUEUE_DEPTH) return;
     int idx = g->queue.n_entries;
@@ -1068,7 +1112,12 @@ void rb_queue_set_current_entry(GameState *g, int absolute) {
 /* ── Pending actions (mirrors Rust set/save/take_pending_actions + the
     choice.rs:75-146 resume_pending_actions execution loop) ──
     Storage is per-entry owned AbilityEffect clones; the count-only API is kept
-    for ABI compatibility, and the real commands now survive pause/resume. */
+    for ABI compatibility, and the real commands now survive pause/resume.
+
+    Rule 9.6.3: a choice is made during resolution, at the point the
+    instruction appears, so the rest of the effect waits here and resumes from
+    that point. 9.8.1 executes a one-shot effect's instruction once -- resuming
+    must continue the effect, never restart it. */
 
 int rb_queue_has_pending_actions(const GameState *g) {
     if (!g) return 0;
@@ -1647,7 +1696,13 @@ void rb_queue_dump_state(const GameState *g, char *buf, size_t buf_sz) {
    existence, widening the key changes which slot a pair hashes to but not
    which pairs compare equal, so every verdict is identical. card_id < 2^15
    (2639 cards) and ability_idx is masked to 16 bits, so the packed key stays
-   inside a positive int and RB_USE_TRACK is untouched. */
+   inside a positive int and RB_USE_TRACK is untouched.
+
+   Rules: the counter is the ターンN回 limit -- 11.2 (ターン1回: not playable
+   again this turn once played, 11.2.2), 11.3 (ターン2回, 11.3.2) and 11.4
+   (ターン3回, 11.4.2). It resets per turn (use_turn above) because those
+   limits are per turn, and 11.2.3 makes a combined ターン1回/ターン2回
+   ability share one counter. */
 static int rb_use_key(int card_id, int ability_idx) {
     return (card_id << 16) | (ability_idx & 0xFFFF);
 }
@@ -1694,6 +1749,10 @@ int rb_use_count(RbAbilityQueue *q, int card_id, int ability_idx, int cur_turn) 
    Owner lookup
    ========================================================================== */
 
+/* Locate `cid` in a player's zones. Rule 3.1.2: the master of a card is the
+   player whose zone holds it, so finding the zone answers who is acting with
+   it. 3.1.1's physical owner is a separate notion (it decides where a card goes
+   when it moves out of the member/live areas, 4.1.7). */
 int rb_owner_of_card(const GameState *g, int cid) {
     if (!g || cid < 0) return -1;
     const RbBag *zones[6];
@@ -1751,7 +1810,12 @@ int rb_owner_of_card(const GameState *g, int cid) {
    Capacity: the loop below runs at most RB_QUEUE_DEPTH (16) iterations, so
    n_seen can never approach RB_DRAIN_SEEN_CAP. The overflow branch therefore
    ALLOWS the entry rather than refusing it — a memory bound must never be able
-   to drop a first-time trigger. */
+   to drop a first-time trigger.
+
+   Both families are auto abilities -- ライブ開始時 is 11.6.1 and ライブ成功時
+   is 11.7.1 -- so each fired occurrence reaches this drain as a standby entry
+   under 9.7.2, and the dedupe above only ever refuses a DUPLICATE of one
+   occurrence, never a distinct trigger. */
 typedef struct { int card_id; int ability_idx; char player_id[16]; } RbDrainSeen;
 #define RB_DRAIN_SEEN_CAP 128
 
@@ -1865,6 +1929,13 @@ static int drain_position_allows(const GameState *g, const AbilityEffect *eff,
 }
 
 int rb_drain_ability_queue(GameState *g) {
+    /* Rule 9.5.3 is the situation this drain serves: at a check timing, rules
+       processing runs first (9.5.3.1), then standby auto abilities are played
+       one at a time -- the ACTIVE player's first (9.5.3.2), then the
+       non-active player's (9.5.3.3; 7.2) -- until none is left (9.5.3.4).
+       9.7.2 makes a triggered auto ability standby and 9.7.3 plays one per
+       pass; each entry then resolves by 9.6.2 (cost 9.6.2.3, effect
+       9.6.2.4.2). */
     if (!g) return 0;
     if (g->queue.state == RB_QUEUE_RESOLVING) return 0;
     if (g->queue.n_entries == 0) {
@@ -1988,7 +2059,12 @@ int rb_drain_ability_queue(GameState *g) {
            resolver.rs:1338 `self.pay_ability_cost(gs, &ability,
            cost_already_paid, &mut dbg)?`. resolver.rs:1096-1098 skips the
            payment when the entry already carries cost_paid, so the entry is
-           only charged once across the prompt round-trip. */
+           only charged once across the prompt round-trip.
+
+           Rule 9.6.2.3: the cost is determined and paid in full before the
+           effect resolves (9.6.2.4); 9.4.2.2 runs the actions of a
+           multi-action cost in printed order, so a sequential cost that
+           stopped mid-way is not paid. */
         if (ab.cost && !e->cost_paid && !rb_has_pending_choice(g))
             rb_pay_cost(g, actor, ab.cost);
 
@@ -2093,7 +2169,12 @@ int rb_drain_ability_queue(GameState *g) {
            re-derived: the sticky global latch rb_cost_optional_skipped() is
            deliberately NOT consulted here (engine.c:1280-1284 has to
            differential-sample it for exactly that reason). A declined optional
-           cost therefore never reaches the effect. */
+           cost therefore never reaches the effect.
+
+           For an auto ability that is 9.7.3.1.1 (an optional cost may be
+           declined, and then the ability is not played) and 9.7.3.2.1 (its
+           standby is cancelled once) -- hence completed = 1 below rather
+           than a retry. */
         if (e->optional_cost_result == 0) {
             if (getenv("RB_DRAIN_TRACE"))
                 fprintf(stderr, "[QUEUE_OPT_DECLINE] idx=%d cid=%d ab=%d\n",

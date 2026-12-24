@@ -91,6 +91,8 @@ static const char *ae_group_name_first(const char *group_csv, char *buf, size_t 
     return buf;
 }
 
+/* Rule 9.9.1.2: gaining an ability is an ability-granting 継続効果 (9.2.1.2),
+   applied in the 9.9.1 layer order and valid only for its stated duration. */
 int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
                                                 AbilityEffect *effect, int host_cid)
 {
@@ -248,6 +250,8 @@ static int enqueue_matching_ability(GameState *g, int actor, int card_id,
         int match = !trigger || !*trigger ||
                     (ability.triggers && strstr(ability.triggers, trigger));
         if (match) {
+            /* Q273: fire through the normal ability queue so the ability's
+               own cost is paid before its effect resolves. */
             int index = rb_queue_make_entry(g, card_id, i);
             if (index >= 0) {
                 snprintf(g->queue.entries[index].player_id,
@@ -263,6 +267,8 @@ static int enqueue_matching_ability(GameState *g, int actor, int card_id,
     return queued;
 }
 
+/* Rule 9.6.2.4.2: activating an ability resolves it through the normal play
+   procedure (9.6.2), which executes the effect written on the played ability. */
 int rb_translated_execute_activate_ability(GameState *g, int actor,
                                              AbilityEffect *effect, int host_cid)
 {
@@ -304,6 +310,8 @@ int rb_translated_execute_activate_ability(GameState *g, int actor,
     return queued > 0;
 }
 
+/* Rule 9.3.1-9.3.2: an effect may make an ability invalid; the invalidated
+   part still exists as an ability but produces no effect. */
 int rb_translated_execute_invalidate_ability(GameState *g, int actor,
                                               AbilityEffect *effect)
 {
@@ -418,6 +426,8 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
     return success;
 }
 
+/* Rule 9.7.2: a 自動能力 becomes 待機状態 when its 誘発条件 is satisfied;
+   suppressing the trigger keeps it from reaching that step. */
 int rb_translated_execute_suppress_ability_trigger(GameState *g, int actor,
                                                     AbilityEffect *effect)
 {
@@ -444,6 +454,8 @@ static int ae_all_regions_any(const AbilityEffect *effect)
     return v && (!strcmp(v, "true") || !strcmp(v, "1"));
 }
 
+/* Rule 9.9.3: changing a card's identity is a 継続効果 that changes card
+   information and applies as soon as the card is in the affected zone. */
 int rb_translated_execute_set_card_identity_effect(GameState *g, int actor,
                                                     AbilityEffect *effect,
                                                     int host_cid)
@@ -577,6 +589,8 @@ static int copy_source_ability(GameState *g, int target_card, const Ability *sou
  * wrapper only. Collapsing them means the next card that widens any of these
  * fields cannot disagree with itself.
  * ═══════════════════════════════════════════════════════════════════════════ */
+/* Rule 9.9.1.2: the abilities copied from under-cards are granted by a
+   継続効果 and applied in the ability-grant layer of 9.9.1. */
 int rb_ability_gain_from_source_core(GameState *g, int actor,
                                       AbilityEffect *effect, int host_cid)
 {

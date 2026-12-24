@@ -5,6 +5,21 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* RULES THIS FILE TOUCHES (engine/rules/rules_1_09.txt):
+ *
+ *   Rule 2.14.1  card number, illustrator and copyright are grouped as
+ *                付帯条項 -- incidental notations on the card.
+ *   Rule 2.14.2  card numbers are what deck construction refers to; every
+ *                line this parser accepts yields a card number and a copy
+ *                count (rb_parse_deck_line), and rb_normalize_card_no keeps
+ *                one card on one number.
+ *   Rule 6.1.1   each player prepares a main deck and an energy deck before
+ *                the game -- rb_parse_deck_file_ex reads one deck's entries
+ *                for that preparation.
+ *
+ * Rust counterpart: engine/src/game/deck_parser.rs.
+ */
+
 static char *dup_range(const char *start, size_t length)
 {
     char *result = (char *)malloc(length + 1u);
@@ -24,6 +39,11 @@ static char *trim_copy(const char *start, size_t length)
     return dup_range(start, length);
 }
 
+/* Rule 2.14.2: deck construction is keyed by card number, so one card must
+ * normalize to one string. The trailing '+' / '!' (ASCII or fullwidth) is a
+ * rarity printing suffix, not part of the number; deck_parser.rs:261-269
+ * strips the fullwidth forms for the same reason.
+ */
 int rb_normalize_card_no(const char *raw, char *out, size_t out_size)
 {
     const char *start;
@@ -47,6 +67,11 @@ int rb_normalize_card_no(const char *raw, char *out, size_t out_size)
     return length > 0 ? 0 : -1;
 }
 
+/* Copy count for one card number. Rule 6.1.1.2 allows at most 4 copies per
+ * number; this only bounds the value to a uint8 (1-255) -- the construction
+ * limit is a separate check (Rust: deck_builder.rs:31-105), not this text
+ * parser's.
+ */
 static int parse_quantity(const char *text, uint8_t *quantity)
 {
     char *end = NULL;
@@ -80,6 +105,11 @@ static void strip_inline_comment(char *line)
     if (comment) *comment = '\0';
 }
 
+/* One line -> (card number, quantity), the unit Rule 2.14.2 says deck
+ * construction reads. Accepted shapes: "card_no x N", "N x card_no", or a
+ * bare card_no (quantity 1) -- deck_parser.rs:271-296, widened as the block
+ * further down documents.
+ */
 int rb_parse_deck_line(const char *line, char *card_no, size_t card_no_size, uint8_t *quantity)
 {
     char *work;
@@ -319,6 +349,10 @@ static char *rb_deck_basename_without_txt(const char *path)
     return dup_range(base, length);
 }
 
+/* Rule 6.1.1: a deck file is a player's prepared deck list, read back as
+ * (card number, quantity) entries -- Rule 2.14.2 -- one file per deck.
+ * Rust counterpart: deck_parser.rs:139-179 parse_deck_file.
+ */
 RbDeckStatus rb_parse_deck_file_ex(const char *path, RbDeckList *out,
                                    char *error, size_t error_size)
 {
@@ -405,6 +439,10 @@ const char *rb_deck_status_str(RbDeckStatus status)
     }
 }
 
+/* Expands the entries to one card number per copy -- Rule 2.14.2 again --
+ * the flat list DeckBuilder::build_deck_from_database consumes
+ * (deck_builder.rs:110). Rule 6.1.1.2's 4-copy limit is not checked here.
+ */
 int rb_deck_list_to_card_numbers(const RbDeckList *deck, char ***out, size_t *out_count)
 {
     if (!out || !out_count) return -1;

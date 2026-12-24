@@ -119,7 +119,9 @@ static int s_name_eq_ignoring_ws(const char *a, const char *b) {
 }
 
 /* Mirror engine/src/ability/effects/state.rs::AbilityResolver::execute_change_state.
-   Changes member card orientation (wait/active) on the stage. */
+   Changes member card orientation (wait/active) on the stage.
+   Rule 4.3.2: a card's orientation is exactly one of active or wait.
+   Rule 5.2.1: an "activate"/"wait" instruction sets that orientation. */
 void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_cid){
     fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] entry: actor=%d host_cid=%d target=%s count=%d\n", actor, host_cid, e->target ? e->target : "self", e->count);
     /* ── Read effect fields ── */
@@ -242,6 +244,8 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
                 rb_free_card(&sc);
             }
             int matched = fn;
+            /* Q278/Q279: joint-aware distinct-name count -- ordinary cards
+               dedupe by name; a joint card adds one unit per new name. */
             const char *distinct = s_eff_extra(e, "distinct");
             if(distinct && *distinct && strcmp(distinct, "false") && strcmp(distinct, "0")){
                 matched = rb_count_distinct_member_name_units(filt_ids, fn);
@@ -447,6 +451,8 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
         if(!s_state_filter_matches(g, e, cid, card_type_filter, group_filter,
                                    cost_limit, cost_limit_op, blade_limit,
                                    blade_limit_op, exclude_self_id)) continue;
+        /* Q137: 「ウェイトにする」 only targets ACTIVE members (and
+           「アクティブにする」 only wait ones). */
         const char *ori = rb_mods_get_orientation((RbMods*)&g->mods, cid);
         int is_wait = (ori && !strcmp(ori, "wait"));
         int matches_state = 1;
@@ -861,7 +867,9 @@ candidates_ready:
 
 /* Mirror engine/src/ability/effects/state.rs::execute_energy_placement.
    Draws `count` energy cards from the energy deck into the energy zone,
-   optionally activating them when state_change=="active". */
+   optionally activating them when state_change=="active".
+   Rule 4.9.1: the energy deck is in the energy deck zone; Rule 4.7.3:
+   energy-zone cards carry an active/wait orientation, which Rule 5.2.1 sets. */
 void rb_effect_energy_placement(GameState *g, int actor, AbilityEffect *e){
     fprintf(stderr, "DEBUG [ENERGY_PLACEMENT] actor=%d target=%s count=%d\n", actor, e->target ? e->target : "self", e->count);
     const char *st = NULL;
@@ -897,7 +905,11 @@ void rb_effect_energy_state_change(GameState *g, int actor, AbilityEffect *e){
    516-517 computes a per-unit count and hands it to execute_energy_state_change
    (energy.rs:81 `count`); the C computed the per-unit count in
    rb_effect_change_state but then re-entered this function, which re-read the
-   RAW effect.count -- so every 「〜1人につき」 activation activated exactly one. */
+   RAW effect.count -- so every 「〜1人につき」 activation activated exactly one.
+   Rule 4.7.3: energy cards have an active/wait orientation and Rule 5.2.1 is
+   the instruction that sets it. Rule 4.7.2: the energy zone's card order is
+   not managed, so the active-prefix rebuild is an internal representation of
+   the orientation split, not a rules-visible ordering. */
 void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect *e, int count_in){
     if (getenv("RB_STATE_DEBUG")) {
         int who0 = e ? s_who(e->target, actor) : 0;
@@ -1066,7 +1078,10 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_set_cost.
-   Sets a fixed cost modifier on live/member/hand cards, with optional group/character filter. */
+   Sets a fixed cost modifier on live/member/hand cards, with optional group/character filter.
+   Rule 9.6.2.3.2: cost-modifying effects are applied when the total cost to
+   play is determined; Rule 9.9.1.4 places a set-to-value cost effect in the
+   set layer of the continuous-effect order. */
 void rb_effect_set_cost(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
     int value = s_value(e, 0);
@@ -1158,7 +1173,10 @@ void rb_effect_set_blade_type(GameState *g, int actor, AbilityEffect *e, int hos
 
 /* Mirror engine/src/ability/effects/state.rs::execute_set_blade_count.
    Sets the blade modifier on every staged member matching the filter to `value`.
-   Optionally registers a temporary effect for duration-based revert. */
+   Optionally registers a temporary effect for duration-based revert.
+   Rule 2.8.1: blade is the icon count that decides how many cards yell
+   reveals (8.3.11-8.3.12); Rule 9.9.1.4 applies a set-to-value blade effect
+   before Rule 9.9.1.5 applies additive ones. */
 void rb_effect_set_blade_count(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
     int value = s_value(e, -1);
@@ -1226,7 +1244,10 @@ void rb_effect_set_blade_count(GameState *g, int actor, AbilityEffect *e, int ho
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_set_heart_copy_from_under.
-   Copies the hearts of the card just placed under this member onto the member. */
+   Copies the hearts of the card just placed under this member onto the member.
+   Rule 2.9.1: hearts are what the live success check counts; the copy
+   redefines the member's base hearts, the 9.9.1.3 class in stats_pipeline.rs's
+   canonical order. */
 void rb_effect_set_heart_copy_from_under(GameState *g, int actor, AbilityEffect *e, int host_cid){
     int member = -1;
     if(g->n_selected_cards > 0) member = g->selected_cards[0];
@@ -1440,7 +1461,11 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
    expiry clears it (RB_REVERT_ORANGE_GRANT arm in triggers.c). Which
    revealed cards qualify is decided lazily at every read site in Rust
    (process_yell_zone_cards / has_orange_blade_heart); no card list is
-   snapshotted here, exactly as Rust. */
+   snapshotted here, exactly as Rust.
+
+   Rule 2.7.1: blade hearts indicate what the yell process does; Rule 8.3.13
+   checks every resolution-zone card's blade heart, which is where the owner
+   marker is read. Rule 2.1.1.1: orange (橙) is a heart icon colour. */
 void rb_effect_grant_blade_heart(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
     const char *blade_type = s_eff_extra(e, "blade_type");
@@ -1471,7 +1496,10 @@ void rb_effect_grant_blade_heart(GameState *g, int actor, AbilityEffect *e, int 
    last_recolour_* for the follow-up condition. The STANDING conversion
    (heart.rs:389-428, Q353) is registered in RbMods.recolour here and applied
    by the constant pass (rb_recalc_constants); its expiry unwind is still the
-   remaining half. */
+   remaining half.
+
+   Rule 2.9.1: hearts are what the live success check counts; moving N hearts
+   between colours is written as additive heart modifiers, the 9.9.1.5 layer. */
 void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)actor;
     int sources[8]; int n_sources = 0;
@@ -1597,7 +1625,9 @@ void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e,
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_activation_cost.
-   Records a prohibition note "activation_cost_{op}_{value}" for self/opponent. */
+   Records a prohibition note "activation_cost_{op}_{value}" for self/opponent.
+   Rule 9.6.2.3.2: cost-modifying effects are applied when the total cost to
+   play is determined. */
 void rb_effect_activation_cost(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
     const char *op = "increase";
@@ -1630,7 +1660,10 @@ void rb_effect_activation_cost(GameState *g, int actor, AbilityEffect *e, int ho
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_set_card_identity.
-   Rewrites this member's identity to the listed group/unit names. */
+   Rewrites this member's identity to the listed group/unit names.
+   Rule 2.3.1/2.4.1: card name and group name are card information other
+   abilities reference (2.3.2, 2.4.3); rewriting identity changes how those
+   references match (2.4.3.1, 2.12.3). */
 void rb_effect_set_card_identity(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)actor; (void)host_cid;
     const char *id = NULL;
@@ -1698,7 +1731,9 @@ void rb_effect_set_card_identity_all_regions(GameState *g, int actor, AbilityEff
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_reduce_live_card_set_limit.
-   Reduces the player's live card set limit by count. */
+   Reduces the player's live card set limit by count.
+   Rule 8.2.2/8.2.4: a player may set up to 3 cards from hand into the live
+   card zone; this reduces that limit for the effect's master (3.1.2.4). */
 void rb_effect_reduce_live_card_set_limit(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
     int lim = e->count > 0 ? e->count : 1;
@@ -1722,7 +1757,10 @@ void rb_effect_reduce_live_card_set_limit(GameState *g, int actor, AbilityEffect
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_specify_heart_color.
-   Emits a heart-color choice (Q190: ALL/heart00 excluded) and logs the action. */
+   Emits a heart-color choice (Q190: ALL/heart00 excluded) and logs the action.
+   Rule 2.1.1.4: a player choosing a heart colour picks one of pink, red,
+   yellow, green, blue or purple -- orange is not choosable, which is why only
+   heart01..heart06 are offered. */
 void rb_effect_specify_heart_color(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
     int choice = s_eff_extra_true(e, "choice");
@@ -1761,7 +1799,9 @@ void rb_effect_specify_heart_color(GameState *g, int actor, AbilityEffect *e, in
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_set_cost_to_use.
-   Sets the cost-to-use modifier for the activating/selected card. */
+   Sets the cost-to-use modifier for the activating/selected card.
+   Rule 9.6.2.3.2: cost modifiers are applied when the total cost to play is
+   determined. */
 void rb_effect_set_cost_to_use(GameState *g, int actor, AbilityEffect *e, int host_cid){
     int value = s_value(e, 0);
     int cid = g->activating_card >= 0 ? g->activating_card : host_cid;
@@ -1874,7 +1914,10 @@ void rb_effect_all_blade_timing(GameState *g, int actor, AbilityEffect *e, int h
 
 /* Mirror engine/src/ability/effects/state.rs::execute_modify_cost.
    Modifies cost with per-unit scaling, set_from_reference, self_target, group/char
-   filter, and duration-based temporary effect registration. */
+   filter, and duration-based temporary effect registration.
+   Rule 9.6.2.3.2: cost-increasing and cost-reducing effects are applied when
+   the total cost to play is determined, and several reductions may be applied
+   in any order. */
 void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_cid){
     fprintf(stderr, "DEBUG [MOD_COST_ENTRY] op=%s value=%d target=%s\n", s_eff_extra(e,"operation")?s_eff_extra(e,"operation"):"add", s_value(e,0), e->target?e->target:"self");
     const char *op = "add";
@@ -2051,7 +2094,10 @@ void rb_record_movement(GameState *g, int cid){
     }
 }
 
-/* Resolve one player's stage swap — mirrors misc.rs::execute_position_change_with_destination */
+/* Resolve one player's stage swap — mirrors misc.rs::execute_position_change_with_destination
+   Rule 11.11.1: a position change moves a member to another area; Rule
+   11.11.2: when the destination is occupied, the two members swap areas.
+   Rule 4.5.5.3: under-cards move with their member (see the swap helper). */
 static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, int host_cid){
     const char *src_pos = NULL, *dst_pos = NULL, *target_member = NULL;
     for(int i=0;i<e->n_extra;i++){
@@ -2078,6 +2124,8 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
         return;
     }
     if(!strcmp(dst_pos, "same_area")) return;
+    /* Rule 4.5.7: each member area faces one area on the opponent's stage;
+       "front" is that facing area. */
     if(!strcmp(dst_pos, "front") && host_cid >= 0){
         int owner = -1;
         int occupied[RB_STAGE_SIZE];
@@ -2220,6 +2268,8 @@ void rb_resume_position_change(GameState *g, int actor, const AbilityEffect *e, 
 /* One player's half of the rotation — position.rs:1136-1189. Split out so the
    "both" case below can run it twice exactly as Rust's `for tgt in targets` at
    position.rs:1136 does, without recursing back through rb_effect_rotation. */
+/* Rule 4.5.5.3: a member moving to another member area carries its under-cards;
+   the rotation below moves the whole per-area bag with the member. */
 static void rb_effect_rotation_one(GameState *g, int who){
     RbPlayer *P = &g->p[who];
     int snap[RB_STAGE_SIZE], wsnap[RB_STAGE_SIZE];
@@ -2585,7 +2635,11 @@ static int s_state_filter_matches(GameState *g, const AbilityEffect *e, int card
    consolidation: the three copies agree on the shape above, which is what
    tests/test_parity_dead_twins.c pins. Consolidating is not provably safe
    here because two of the three live in translation units this batch does not
-   own (see BLOCKED-ON in the batch report). */
+   own (see BLOCKED-ON in the batch report).
+
+    Rule 2.9.1: a member's hearts are the hearts its player gains for the live
+    success check (8.3.14-8.3.16); Rule 2.9.3: every heart-icon column printed
+    on the member counts. */
 int rb_card_total_hearts(const Card *c) {
     if (!c) return 0;
     int total = 0;
@@ -2607,7 +2661,9 @@ int rb_card_total_hearts(const Card *c) {
    (num_blade>0) or special non-empty; has_all_blade scans the blade section
    for BAll. */
 
-/* Mirror Card::get_score — score.unwrap_or(0). */
+/* Mirror Card::get_score — score.unwrap_or(0).
+   Rule 2.10.1: score is the value a live card yields when the live succeeds;
+   Rule 8.4.2 sums it in the live win/lose check. */
 int rb_card_get_score(const Card *c) {
     if (!c) return 0;
     return c->score;
@@ -2619,7 +2675,11 @@ int rb_card_need_heart_satisfied(const Card *c, const int *need, const int *prov
     return rb_check_heart_requirement(need, provided);
 }
 
-/* Mirror check_heart_requirement (engine/src/core/card.rs). */
+/* Mirror check_heart_requirement (engine/src/core/card.rs).
+   Rule 2.11.3: need hearts are satisfied when every non-wildcard note has at
+   least its colour count and the total provided is at least the sum of all
+   notes; Rule 8.3.16.1.1 lets each all-colour icon stand for one of the six
+   colours. */
 int rb_check_heart_requirement(const int *need, const int *provided) {
     if (!need || !provided) return 0;
     int total_need = 0, total_prov = 0;
@@ -2654,7 +2714,12 @@ int rb_check_heart_requirement(const int *need, const int *provided) {
    The values are the SHARED CARD BLOB's own encoding (compile_cards.py
    HEART_COLORS, card_binary.rs:380-394): 0=Heart00 .. 6=Heart06,
    7=BAll, 8=Draw, 9=Score, 10=All, 11=Orange. Card.heart_color[] stores
-   exactly these, so every function below takes RAW enum values. */
+   exactly these, so every function below takes RAW enum values.
+
+   Rule 2.1.1.1: a heart icon is one of the seven colours; Rule 2.1.1.2: the
+   colourless icon specifies no colour; Rule 2.1.1.3: the "all" icon may be
+   treated as any one of the six colours (8.3.15.1.1); Rule 2.1.1.4: orange is
+   never a colour a player may choose. */
 int rb_heart_color_index(int color) {
     /* heart_color_table! (data.rs:105-122) -- the 8-BUCKET heart space.
        Non-injective by design: BAll/Draw/Score fold to the colourless

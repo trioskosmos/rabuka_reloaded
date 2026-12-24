@@ -125,7 +125,10 @@ int rb_phase_is_live_phase(int phase); /* core/data.c — defined there, not in 
 
 /* Mirrors Phase::is_live_phase (types.rs:1310-1314). Kept as a thin wrapper so
    the mapping is stated once; rb_phase_is_live_phase already encodes exactly
-   this set, so this is a translation of the match, not a second source. */
+   this set, so this is a translation of the match, not a second source.
+
+   Rules 8: the live-phase variants are exactly the phases that run the
+   live phase (live card set 8.2, performance 8.3, live result 8.4). */
 static int gsc_phase_is_live(int phase) {
     switch (phase) {
     case RB_PHASE_LIVE_SET:
@@ -161,7 +164,11 @@ static int gsc_id_is(int seat, const char *id) {
    Rust: `if player1.is_first_attacker { player1 } else { player2 }`.
    The C GameState stores the resolved seats directly in
    g->first_attacker / g->second_attacker, so these are the faithful form of
-   the Rust guard (rb_game_init keeps the two in sync with the RPS winner). */
+   the Rust guard (rb_game_init keeps the two in sync with the RPS winner).
+
+   Rules 7.1.1: each turn names one 先攻プレイヤー and the other 後攻プレイヤー;
+   7.3.2.1 splits the normal phases into 先攻通常フェイズ / 後攻通常フェイズ.
+   6.2.1.4 is where the first player is decided (the RPS winner here). */
 int rb_gsc_first_attacker_index(const GameState *g);
 int rb_gsc_second_attacker_index(const GameState *g);
 int rb_gsc_active_player_index(const GameState *g);
@@ -174,7 +181,11 @@ int rb_gsc_second_attacker_index(const GameState *g) { return g ? g->second_atta
    phases pin the seat explicitly), falling back to current_turn_phase. The C
    port has no stored current_turn_phase field, so the fallback arm derives it
    from the live-phase set (a normal turn phase means g->phase is
-   Active/Energy/Draw/Main, none of which appear in the explicit arms above). */
+   Active/Energy/Draw/Main, none of which appear in the explicit arms above).
+
+   Rules 7.2: in a phase that designates a 手番プレイヤー, that player is the
+   active player (7.2.1.1); in a phase that does not, the 先攻プレイヤー is
+   (7.2.1.2). */
 int rb_gsc_active_player_index(const GameState *g) {
     if (!g) return 0;
     switch (g->phase) {
@@ -209,7 +220,11 @@ int rb_gsc_is_first_turn(const GameState *g) { return g && g->turn == 1; }
    Rust: mod.rs:575-594. The C GameState has no `current_turn_phase` field,
    so it is derived (RB_PHASE_ACTIVE/ENERGY/DRAW/MAIN => normal; the live set
    => Live; everything else => the pre-game phases, which short-circuit to
-   true in the first arm anyway). */
+   true in the first arm anyway).
+
+   Rules 7.4-7.7: Active / Energy / Draw / Main are the four normal-phase
+   steps; 8.2-8.4: live card set, performance and live result are the live
+   phase's steps. */
 RbGscTurnPhase rb_gsc_current_turn_phase(const GameState *g) {
     switch (g ? g->phase : RB_PHASE_ACTIVE) {
     case RB_PHASE_LIVE_SET:
@@ -257,7 +272,11 @@ int rb_gsc_phase_invariant(const GameState *g) {
    Rust: mod.rs:495-573. Pending choices are authoritative (the queue stamps
    who must answer); the phase match is the fallback. The C's stamp is the
    current entry's choice_player_id (rb_get_pending_choice_player_id, choice.c),
-   NOT g->queue.actor, which is the MOVING seat — see choice.c and cluster Q68. */
+   NOT g->queue.actor, which is the MOVING seat — see choice.c and cluster Q68.
+
+   Rules 9.5.2: play timing is given to one specified player; 7.2 names the
+   active player; 1.3.4: when several players must choose at once, the active
+   player chooses first. */
 int rb_gsc_can_player_act(const GameState *g, int player_id) {
     if (!g) return 0;
     if (rb_has_pending_choice(g)) {
@@ -336,7 +355,10 @@ int rb_gsc_can_player_act(const GameState *g, int player_id) {
 
 /* ── opponent_has_performed ────────────────────────────────────────────────
    Rust: mod.rs:459-470. True once the OPPONENT's live is done, so their live
-   zone / need-hearts may be revealed. */
+   zone / need-hearts may be revealed.
+
+   Rules 8.1.2: the live phase runs the 先攻パフォーマンスフェイズ and then the
+   後攻パフォーマンスフェイズ (8.3.2.1), followed by the live result phase (8.4). */
 int rb_gsc_opponent_has_performed(const GameState *g, int my_player_idx) {
     if (!g || (my_player_idx != 0 && my_player_idx != 1)) return 0;
     int opp_idx  = 1 - my_player_idx;
@@ -383,7 +405,10 @@ int rb_gsc_opponent_has_performed(const GameState *g, int my_player_idx) {
    suite; it was a landmine for whoever wired the shorter name. It remains a
    DUPLICATE of the live, correct twin rb_setup_mulligan_owner_index
    (game_setup.c:583-588), which is what the mulligan path actually calls.
-   Do not create a third copy. */
+   Do not create a third copy.
+
+   Rules 6.2.1.6: the mulligan is performed 先攻プレイヤーから順に, one player at
+   a time. */
 int rb_gsc_mulligan_owner_index(const GameState *g) {
     if (!g) return -1;
     if (g->phase == RB_PHASE_MULLIGAN_FIRST)  return g->first_attacker;
@@ -395,7 +420,12 @@ int rb_gsc_mulligan_owner_index(const GameState *g) {
    Rust: mod.rs:416-454. The C GameState has no `game_result` /
    `game_ended` pair; it has `winner` (-1 = ongoing, 0/1 = that seat won,
    2 = draw), which the engine already treats as "game over" when != -1.
-   FirstAttackerWins therefore means winner = the first attacker's seat. */
+   FirstAttackerWins therefore means winner = the first attacker's seat.
+
+   Rules 1.2.3: a player may declare 投了 at any time, loses immediately
+   without waiting for a check timing (9.5.1), and the game ends; 1.2.3.1:
+   no card effect can influence or replace a concession. Rules 1.2.2: when
+   all players lose simultaneously the game is a draw (concede_both). */
 int rb_gsc_game_has_ended(const GameState *g) { return g && g->winner != -1; }
 
 int rb_gsc_reject_if_ended(const GameState *g) {
@@ -455,7 +485,10 @@ const RbPlayer *rb_gsc_try_player_by_id(const GameState *g, const char *id) {
 int rb_gsc_seat_index_by_id(const char *player_id) { return gsc_id_is(0, player_id) ? 0 : 1; }
 
 /* cheer_count_by_id / set — Rust mod.rs:895-909, 944-947. Unknown ids read
-   / write player2, matching the legacy else arms. */
+   / write player2, matching the legacy else arms.
+
+   Rules 8.4.2.1: each yell icon a player has adds 1 to that player's live
+   score, so this tally feeds the score. */
 int rb_gsc_cheer_count_by_id(const GameState *g, const char *player_id) {
     return gsc_id_is(0, player_id) ? g->player1_cheer_blade_heart_count
                                    : g->player2_cheer_blade_heart_count;
@@ -469,7 +502,10 @@ int rb_gsc_seat_cheer_count(const GameState *g, int seat) {
                      : g->player2_cheer_blade_heart_count;
 }
 
-/* score_bonus_by_id / seat_score_bonus — Rust mod.rs:912-918, 953-958. */
+/* score_bonus_by_id / seat_score_bonus — Rust mod.rs:912-918, 953-958.
+
+   Rules 8.4.2: the live score is the sum of the live cards' scores (2.10),
+   which these constant bonuses modify. */
 int rb_gsc_score_bonus_by_id(const GameState *g, const char *player_id) {
     return gsc_id_is(0, player_id) ? g->mods.p1_constant_total_score_bonus
                                    : g->mods.p2_constant_total_score_bonus;
@@ -494,7 +530,11 @@ void rb_gsc_clear_effect_tracking(GameState *g) {
 }
 
 /* ── tracking accessors ─────────────────────────────────────────────────────
-   Rust: mod.rs:987-1035. */
+   Rust: mod.rs:987-1035.
+
+   Rules 4.1.4: a card that moves between zones is a new card in the new
+   zone, so the last-area-move / recently-moved trackers record the move
+   itself rather than relying on the card's old zone state. */
 /* Rust: mod.rs:987-991 — `Option<i16>`, and -1 is the C field's own "no area
    move yet" sentinel (game_state_abilities.c:1544 reads it the same way).
    Returning 0 here would hand a caller card id 0, which is a real card. */
@@ -558,7 +598,10 @@ void rb_gsc_set_recently_moved_cards(GameState *g, const int *cards, int n) {
 
    `to` outside active/wait ("rest") is recorded but not stored: Rust's
    add_orientation_modifier rejects it the same way (modifiers.rs), while the
-   transition still lands in the logs. */
+   transition still lands in the logs.
+
+   Rules 4.3.2: a card's orientation is exactly one of アクティブ状態 / ウェイト
+   状態 (4.3.2.1 / 4.3.2.2), and 4.3.2.3 defaults a newly placed card to active. */
 void rb_set_orientation(GameState *g, int card_id, const char *to) {
     if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS || !to) return;
     const char *cur = rb_mods_get_orientation(&g->mods, card_id);
@@ -585,6 +628,9 @@ void rb_set_orientation(GameState *g, int card_id, const char *to) {
     }
 }
 
+/* Rules 4.7: the energy zone holds energy cards; 7.5.2 is the energy phase's
+   placement. These accessors report the last energy placement (by effect /
+   by player). */
 int rb_gsc_last_energy_placed_by_effect(const GameState *g) {
     /* Rust mod.rs:1369-1373 derives this from the movement batch; the C field
        rabuka.h:1896 was never assigned. Derive it here the same way. */
@@ -608,7 +654,10 @@ int rb_gsc_current_ability_source_card_id(const GameState *g) {
    The C GameState has `revealed_cards` but no `revealed_card_meta`, so the
    side-by-side meta push is reported rather than faked. NOTE: Rust's push
    does NOT clear first — callers that need a fresh list clear it themselves
-   (rb_clear_revealed_cards, core/modifiers.c:591). */
+   (rb_clear_revealed_cards, core/modifiers.c:591).
+
+   Rules 4.2: a revealed card's information becomes 公開状態 (4.2.2); in a
+   private zone the contents are otherwise hidden (4.2.3, 4.1.2.3). */
 void rb_gsc_push_revealed_card(GameState *g, int card_id) {
     if (!g) return;
     /* Raw push (Rust callers pass an explicit RevealType; this helper has no
@@ -619,7 +668,10 @@ void rb_gsc_push_revealed_card(GameState *g, int card_id) {
 
 /* ── player_prefix / player_prefix_id ───────────────────────────────────────
    Rust: mod.rs:1164-1195. Owning card on p1's stage (or under it) -> p1;
-   same for p2; otherwise the ACTIVE player's id. */
+   same for p2; otherwise the ACTIVE player's id.
+
+   Rules 3.1.2: a card's master is the player whose zone holds it; 4.5.5.1:
+   cards stacked under a member are 'under' that member. */
 const char *rb_gsc_player_prefix_id(const GameState *g) {
     if (!g) return "??";
     int cid = g->activating_card;
@@ -636,7 +688,11 @@ const char *rb_gsc_player_prefix_id(const GameState *g) {
 }
 
 /* ── zone_snapshot ──────────────────────────────────────────────────────────
-   Rust: mod.rs:1198-1213 — 7 zones x 2 players, keyed "P1.hand" etc. */
+   Rust: mod.rs:1198-1213 — 7 zones x 2 players, keyed "P1.hand" etc.
+
+   Rules 4.6-4.12: live card place (4.6), energy place (4.7), main deck
+   (4.8), energy deck (4.9), success live (4.10), hand (4.11), waitroom
+   (4.12) are the seven zones counted here. */
 int rb_gsc_zone_snapshot(const GameState *g, RbGscZoneSnapshot *out) {
     if (!g || !out) return 0;
     int k = 0;
@@ -680,7 +736,11 @@ int rb_gsc_zone_is_private(const char *zone) {
 
 /* ── resolve_card / resolve_index_any_player ────────────────────────────────
    Rust: mod.rs:1285-1303. The card NAME is returned only for public zones;
-   a private zone yields the neutral "#<idx>" placeholder. */
+   a private zone yields the neutral "#<idx>" placeholder.
+
+   Rules 4.2.3: a private zone's card contents are hidden, so never print the
+   name; 4.1.2.2: the card COUNT is visible to every player even there, which
+   is why the index itself may appear. */
 static void gsc_resolve_card(const GameState *g, int pl, const char *zone, int idx, char *out, size_t out_sz) {
     char placeholder[32];
     snprintf(placeholder, sizeof(placeholder), "#%d", idx);
@@ -724,7 +784,11 @@ int rb_gsc_resolve_index_any_player(const GameState *g, const char *zone, int id
    RbChoice has no SelectLiveSuccess kind; RB_CHOICE_SELECT_AUTO_ABILITY
    covers both auto-ability and live-success option lists, and
    RB_CHOICE_SELECT_NUMBER is the count-choice prompt, which the C port routes
-   through the same options list. */
+   through the same options list.
+
+   Rules 9.6.3: '～選び' / '～選ぶ' targets are chosen at resolution; 9.6.3.1:
+   when a count is specified, the player must choose that many if able;
+   9.6.3.1.1: '～まで選び' allows 0 to that count. */
 int rb_gsc_choice_offered_labels(const GameState *g, const RbChoice *ch, char *out, size_t out_sz) {
     if (!ch || !out || !out_sz) return 0;
     out[0] = '\0';
@@ -785,7 +849,10 @@ int rb_gsc_choice_offered_labels(const GameState *g, const RbChoice *ch, char *o
 
 /* ── choice_option_count ────────────────────────────────────────────────────
    Rust: mod.rs:1389-1410 — the number of REAL options (what the player picks
-   from), not the label line count, so a 2-option prompt never reports 4. */
+   from), not the label line count, so a 2-option prompt never reports 4.
+
+   Rules 9.6.3.1: how many targets must be chosen; 9.6.3.1.1: the '～まで'
+   upper-bound form. */
 int rb_gsc_choice_option_count(const RbChoice *ch) {
     if (!ch) return 0;
     switch (ch->kind) {
@@ -1016,6 +1083,8 @@ int rb_gsc_snapshot_reserve(GameState *g, int need) {
    the dynamic-effect scans) look for a matching entry, and the same entry twice
    matches exactly the same queries. Keeping the first occurrence preserves
    order and every lookup result. */
+/* Rules 1.3.3: when one effect prohibits an action while another instructs
+   it, the prohibition always wins; these tables are the prohibition set. */
 static int prohibition_append(char (*tab)[RB_PROHIBITION_WIDTH], int *n, int cap,
                               const char *entry) {
     if (!tab || !n || !entry) return 0;
@@ -1047,7 +1116,10 @@ void rb_gsc_push_performance_snapshot(GameState *g, const RbLiveSnapshot *snap) 
 /* ── record_ability_application ─────────────────────────────────────────────
    Rust: mod.rs:1621-1652. Source-tracking for the performance snapshot,
    pushed after a modifier is applied. The C equivalent ring is
-   RbMods.trace (documented in rabuka.h as mirroring AbilityApplication). */
+   RbMods.trace (documented in rabuka.h as mirroring AbilityApplication).
+
+   Rules 9.2.1.2: modifiers are 継続効果 applied for a duration, which is what
+   the trace records per application. */
 void rb_gsc_record_ability_application(GameState *g, int source_card_id,
                                        const char *ability_text, const char *effect_type,
                                        int target_card_id, int heart_color, int amount) {

@@ -368,6 +368,9 @@ int rb_zone_of_str(const char *s, RbZone *out) {
 }
 
 /* ───────────────────────────── draw helpers ───────────────────────────── */
+/* Rule 5.6.1: drawing moves the top card of the main deck to hand;
+   Rule 7.6.2: the turn player draws one card in the draw phase. An empty
+   main deck refreshes first (Rule 10.2.2.1). */
 int rb_draw(GameState *g, int pl) {
     RbPlayer *P = &g->p[pl];
     if (P->deck.n == 0) rb_player_refresh(g, pl);   /* refresh shuffles waitroom in */
@@ -379,6 +382,8 @@ int rb_draw(GameState *g, int pl) {
     bag_push(&P->hand, bag_remove_at(&P->deck, 0));
     return 1;
 }
+/* Rule 7.5.2: the turn player moves the top card of the energy deck into
+   the energy zone. */
 int rb_draw_energy(GameState *g, int pl) {
     RbPlayer *P = &g->p[pl];
     if (P->energy_deck.n == 0) return 0;
@@ -588,7 +593,13 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                     `count` are active (handlers.rs:1544-1605). As an EFFECT the
                     same node ran change_state.rs's auto-select-this-member arm
                     instead, so 「メンバー1人をウェイトにする」 waited the source
-                    and never asked (parity_live_total J3-J8). */
+                    and never asked (parity_live_total J3-J8).
+                    Q137: only an ACTIVE member can be put to wait.
+                    Q144/Q145: an "up to N" cost may be paid short, or with no
+                    eligible target when the cost is optional.
+                    Q183: a change_state cost always targets your OWN stage.
+                    Q257: a mandatory change_state cost is paid even when its
+                    target is gone. */
                  !strcmp(e->child[i]->action, "change_state"))) {
                 /* choice_condition joined 2026-12-21: as an ordinary effect its
                    children were walked ALL AT ONCE (both cost options paid),
@@ -723,6 +734,8 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
     s_exec_depth--;
 }
 
+/* Rule 9.6.2.4.2: resolving a played ability executes the effect written on
+   it. */
 void rb_execute_effect(GameState *g, int actor, AbilityEffect *e) {
     /* Batch-scope recently_moved at the start of each ability resolution
        (mirrors Rust GameState::clear_recently_moved_batch between batches so
@@ -735,6 +748,8 @@ void rb_execute_effect(GameState *g, int actor, AbilityEffect *e) {
 }
 
 /* ───────────────────────────── play / activate ───────────────────────────── */
+/* Rule 9.6.2.1.2.1: an area whose member moved from a non-stage area to
+   the stage this turn cannot be specified for another member play. */
 int rb_card_arrived_this_turn(const GameState *g, int pl, int card_id) {
     if (pl < 0 || pl > 1) return 0;
     for (int i = 0; i < RB_STAGE_SIZE; i++)
@@ -789,6 +804,8 @@ int rb_card_has_restriction(const GameState *g, int incoming_cid, int card_id, c
     }
     return 0;
 }
+/* Rule 5.4.1: a "place in a zone" instruction moves the card to that zone;
+   this is the C's waitroom placement helper. */
 void rb_send_to_waitroom(GameState *g, int pl, int card_id) {
     RbPlayer *P = &g->p[pl];
     if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = card_id;
@@ -802,64 +819,6 @@ int rb_card_is_cannot_active(const GameState *g, int card_id) {
     }
     for (int i = 0; i < g->n_cannot_active_cards; i++)
         if (g->cannot_active_cards[i] == card_id) return 1;
-    return 0;
-}
-
-/* Search an effect tree for a modify_cost action with op "set"; return its value.
-    Mirrors state.rs execute_modify_cost's "set" branch (absolute cost). */
-static int rb_find_set_cost_value(const AbilityEffect *e, int *out) {
-    if (!e) return 0;
-    if (e->action && !strcmp(e->action, "modify_cost")) {
-        const char *op = "add"; int value = 0;
-        for (int i = 0; i < e->n_extra; i++) {
-            if (e->extra_k[i] && !strcmp(e->extra_k[i], "operation") && e->extra_v[i]) op = e->extra_v[i];
-            if (e->extra_k[i] && (strcmp(e->extra_k[i], "value") == 0 || strcmp(e->extra_k[i], "set_value") == 0) && e->extra_v[i])
-                value = atoi(e->extra_v[i]);
-        }
-        if (value == 0 && e->count) value = e->count;
-        if (!strcmp(op, "set")) { *out = value; return 1; }
-        return 0;
-    }
-    for (int i = 0; i < e->n_child; i++)
-        if (rb_find_set_cost_value(e->child[i], out)) return 1;
-    return 0;
-}
-
-/* Detect a play-time alternative cost: a 常時/プレイ時 ability whose effect sets the
-    card's cost to a fixed value (Rust play_time_cost_reduction_hook's alt-cost).
-    Returns the alternative value, or 0 if none.
-    phases.rs:2363-2364 offers the alt cost only when
-    `has_play_time_alt_cost_hand_cards` says the hand can pay it, so detection
-    must apply the same gate: the old body returned 1 on the card alone, and
-    every "no alternative with an incomplete hand" control then saw a prompt. */
-extern int rb_has_play_time_alt_cost_hand_cards(const GameState *g, int card_id);
-extern int rb_play_time_cost_reduction_amount(const GameState *g, int card_id);
-static int rb_detect_alt_cost(GameState *g, int card, int *set_out) {
-    int n = rb_card_num_abilities((uint32_t)card);
-    for (int ai = 0; ai < n; ai++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card, ai, &ab)) continue;
-        int is_pt = 0;
-        if (ab.triggers && (strstr(ab.triggers, "常時") || strstr(ab.triggers, "プレイ時"))) is_pt = 1;
-        int val = 0;
-        if (is_pt && ab.effect && rb_find_set_cost_value(ab.effect, &val)) {
-            rb_free_ability(&ab);
-            if (!rb_has_play_time_alt_cost_hand_cards(g, card)) return 0;
-            *set_out = val;
-            return 1;
-        }
-        rb_free_ability(&ab);
-    }
-    /* Plain play-time reduction (「控え室のメンバーを全部デッキの下に置いてもよい：
-       コストは2減る」, PL!N-bp7-011): phases.rs:2325-2362 arms it whenever the
-       amount exists -- the shuffle of an empty waitroom is legal, so unlike the
-       named-discard shape there is no affordability gate. -1 in *set_out is the
-       hook's "no alternative SET cost" (phase.c rb_play_time_cost_reduction_hook
-       re-entry: `ptc_set < 0 && ptc_base >= 0` is the plain-reduction answer). */
-    if (rb_play_time_cost_reduction_amount(g, card) != (-32768) /* RB_PTC_NONE, phase.c:1145 */) {
-        *set_out = -1;
-        return 1;
-    }
     return 0;
 }
 
@@ -879,6 +838,9 @@ static int effect_is_double_baton(const AbilityEffect *e) {
     return 0;
 }
 
+/* Rule 9.6.2.3.3: a baton touch may replace the member in the specified
+   area. This auto-detected DOUBLE play does it for two areas, and
+   9.6.2.3.3.1 is the resulting baton-touch event. */
 int rb_complete_double_baton(GameState *g, int selected_pair) {
     if (!g || selected_pair < 0) return 0;
     int actor = g->queue.actor;
@@ -906,7 +868,11 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
            if final_cost > 0 { pay final_cost }                   // :1666-1670
        This completion path never touched energy_active, so an auto-detected
        double baton was free (full_round B7). The floored cost mirrors
-       rb_play_double_baton_ex (engine.c) which ports the explicit half. */
+       rb_play_double_baton_ex (engine.c) which ports the explicit half.
+       Q326: the baton discount also applies when the replaced member is
+       waited -- a waited μ's member still grants its bonus. */
+    /* Rule 9.6.2.3: determine the total cost and pay it; Rule 9.6.2.3.3
+       credits the cost of each replaced member for the baton touches. */
     {
         int combined = 0;
         int replaced[2] = { old1, old2 };
@@ -930,6 +896,8 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
             P->energy_active -= final_cost;
         }
     }
+    /* Rule 10.5.3-10.5.4: recycle both replaced members' under-cards by
+       type. */
     for (int u = 0; u < P->under_cards[i1].n; u++)
         rb_send_to_waitroom(g, actor, P->under_cards[i1].cards[u]);
     for (int u = 0; u < P->under_cards[i2].n; u++)
@@ -957,6 +925,7 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
        which it always is by construction -- so every double baton landed in
        the first vacated area instead (full_round B1/B7). */
     if (dst < 0 || dst >= RB_STAGE_SIZE) dst = i1;
+    /* Rule 9.6.2.4.1: the arriving member is placed in the area played into. */
     P->stage[dst] = card;
     P->stage_wait[dst] = 0;
     g->stage_arrived[actor][dst] = 1;
@@ -1032,14 +1001,14 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
  * three requests they feed.
  *
  * One latch, because Rust has a STACK FRAME and the C does not: the play-time
- * cost pause (rb_detect_alt_cost, engine/src/turn/phases.rs:1219-1222) returns
- * out of handle_play_member_to_stage and Rust re-enters it with the SAME
- * arguments (turn/actions/mod.rs:976-982 re-calls handle_play_member_to_stage
- * with Some(play.card_id) / None / Some(play.area) / Some(false)). The C's
- * equivalent re-entry is rb_complete_play_with_cost, which used to call
- * rb_play_member unconditionally — that silently dropped BOTH the explicit
- * baton flag and the explicit double-baton pair. The request is therefore
- * latched here and re-dispatched from there. */
+ * cost prompt (rb_play_time_cost_hook, phase.c, engine/src/turn/phases.rs:
+ * 1931-1939) returns out of handle_play_member_to_stage and Rust re-enters it
+ * with the SAME arguments (turn/actions/mod.rs:976-982 re-calls
+ * handle_play_member_to_stage with Some(play.card_id) / None / Some(play.area)
+ * / Some(false)). The C's equivalent re-entry is rb_ptc_reenter, which
+ * re-dispatches through the same two entry points the first pass used, so the
+ * explicit baton flag and the explicit double-baton pair survive the pause.
+ * The request is therefore latched here. */
 typedef struct {
     int active;              /* 1 while a paused explicit play is outstanding */
     int hand;                /* hand index of the card being played */
@@ -1056,6 +1025,53 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
  * rb_play_member cannot inherit a dead request. */
 static void explicit_play_clear(void) { memset(&s_explicit, 0, sizeof(s_explicit)); }
 
+/* phases.rs:1931-1939 — the hook pauses with the full play request; the C
+ * latches the EXPLICIT part (hand index, landing area, baton flag, pair)
+ * because Rust's re-entry from the action layer re-calls
+ * handle_play_member_to_stage with the same arguments. */
+void rb_ptc_latch_explicit(int hand_idx, int area, int use_baton_touch,
+                           int pair_a, int pair_b) {
+    s_explicit.active = 1;
+    s_explicit.hand = hand_idx;
+    s_explicit.area = area;
+    s_explicit.pair[0] = (pair_a >= 0) ? pair_a : area;
+    s_explicit.pair[1] = pair_b;
+    s_explicit.use_baton_touch = use_baton_touch;
+}
+
+/* Re-enter the paused play once the hook has its answer
+ * (turn/actions/mod.rs:1099-1205 re-calls handle_play_member_to_stage after
+ * complete_current()). The hook runs again in its re-entry phase: it may pause
+ * a second time for the WaitStage payment prompt (return 1), refuse (return 0),
+ * or let the play continue at the adjusted cost. */
+int rb_ptc_reenter(GameState *g) {
+    if (!g || !g->ptc_active) return 0;
+    int pl = g->active;
+    int card = g->ptc_card, hand = g->ptc_hand, area = g->ptc_area;
+    int use_bt = s_explicit.active ? s_explicit.use_baton_touch : 0;
+    int pa = s_explicit.active ? s_explicit.pair[0] : -1;
+    int pb = s_explicit.active ? s_explicit.pair[1] : -1;
+    int hr = rb_play_time_cost_hook(g, pl, card, hand, area, use_bt, pa, pb);
+    if (hr > 0) return 1;   /* paused again: payment SelectCard prompt */
+    if (hr < 0) {           /* Err: refused (e.g. unpaid WaitStage) */
+        g->ptc_active = 0;
+        explicit_play_clear();
+        return 0;
+    }
+    g->ptc_resuming = 1;
+    int placed;
+    if (pb >= 0)
+        placed = rb_play_double_baton_ex(g, pl, hand, pa, pb, area);
+    else
+        placed = rb_play_member_ex(g, pl, hand, area, use_bt);
+    g->ptc_resuming = 0;
+    g->ptc_active = 0;
+    /* phases.rs:2136-2138 — clear the one-time set cost after use. */
+    rb_mods_clear_cost_set(&g->mods, card);
+    if (!placed) explicit_play_clear();
+    return placed;
+}
+
 int rb_play_member(GameState *g, int pl, int hand_idx, int stage_pos) {
     /* Rust's caller for an ordinary Main-phase play passes
      * use_baton_touch: None (actions/mod.rs:312-318 forwards the action's own
@@ -1064,6 +1080,9 @@ int rb_play_member(GameState *g, int pl, int hand_idx, int stage_pos) {
 }
 
 int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use_baton_touch) {
+    /* Rule 9.6.2: the member-play procedure -- specify the card and area
+       (9.6.2.1.2), choose (9.6.2.2), determine and pay the cost (9.6.2.3),
+       then resolve by placing the card (9.6.2.4.1). */
     /* phases.rs:1144 (handle_play_member_to_stage) -- the FIRST statement of every
        member play clears the PLAY-scoped baton fields (modifiers.rs:1442-1447).
        The action-layer caller rb_handle_play_member_to_stage already does it
@@ -1092,6 +1111,20 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     Card c;
     if (!rb_decode_card_by_index((uint32_t)P->hand.cards[hand_idx], &c)) { g->play_depth--; return 0; }
     int cid = P->hand.cards[hand_idx];
+    /* phases.rs:1931-1939 — play_time_cost_reduction_hook runs after the card
+       and area are resolved and BEFORE the double-baton arm. On the first
+       entry it raises the Yes/No prompt (or the alternative-cost prompt) and
+       pauses; rb_ptc_reenter re-enters here with ptc_resuming = 1 after the
+       answer has been taken. */
+    if (!g->ptc_resuming) {
+        int hr = rb_play_time_cost_hook(g, pl, cid, hand_idx, stage_pos,
+                                        use_baton_touch, -1, -1);
+        if (hr != 0) {
+            rb_free_card(&c);
+            g->play_depth--;
+            return hr > 0 ? 1 : 0;
+        }
+    }
     int n = rb_card_num_abilities((uint32_t)cid);
     for (int ai = 0; ai < n; ai++) {
         Ability ab;
@@ -1142,7 +1175,14 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         g->play_depth--;
         return 0;
     }
+    /* Rule 9.6.2.3.3: when a member is played, a member in the specified area
+       may be sent to the waitroom instead of waiting energy; doing so is a
+       baton touch (9.6.2.3.3.1). */
     int is_baton = should_use_baton;   /* player.rs:397-440 */
+    /* Q206: a wait-state member still occupies the area for baton touch.
+       Q219: 常時 cost reduction applies during baton touch, before the baton
+       reduction. Q225/Q235: a &-name card is ONE member and counts under any
+       of its names (core/player.rs:438). */
     int baton_replaced = RB_EMPTY_SLOT;
 
 
@@ -1163,7 +1203,6 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         }
     }
 
-    int base_cost = c.cost;
     /* Rule 9.6.2.3 / phases.rs:1968-1972: the play cost is
        util::compute_play_cost (set-override + 常時 hand reduction + constant
        INCREASE), not `printed + mods.get_cost`. The constant cost map keys an
@@ -1172,7 +1211,11 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        herself and never on the cost-10 Liella! member; payment prices that
        member through calculate_play_cost_reduction (util/cost.rs:334-368),
        which rb_compute_play_cost mirrors. The old expression charged 10 where
-       the Rust charges 8. */
+       the Rust charges 8.
+       Q155: no success-zone cost-increase term -- a 常時 +1 applies only
+       while the card is on stage, not while it is played from hand.
+       Q305: a cost set-override is applied BEFORE the reductions, so the
+       −2 prices the overridden cost, not the printed one. */
     int cost = rb_compute_play_cost(g, pl, cid, 0);
     /* util/cost.rs:358-366 -- the POSITIVE part of the constant cost map is
        added on top (a hand card's 「コストは…1増える」); its NEGATIVE part is
@@ -1191,40 +1234,20 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     cost = rb_compute_play_cost(g, pl, cid, 0);
     if (cost < 0) cost = 0;
     if (is_baton) {
+        /* Rule 9.6.2.3.3: the baton touch reduces the cost to pay by the
+           replaced member's cost. */
         /* Baton: pay only the difference vs the replaced member's cost. */
         Card oldc; rb_decode_card_by_index((uint32_t)P->stage[stage_pos], &oldc);
-        int old_cost = (int)oldc.cost + rb_mods_get_cost(&g->mods, P->stage[stage_pos]);
+        int old_cost = (int)oldc.cost + rb_mods_get_cost(&g->mods, P->stage[stage_pos])
+                     + rb_baton_grant_adjustment(g, P->stage[stage_pos], cid);
         if (old_cost < 0) old_cost = 0;
         cost = cost - old_cost;
         if (cost < 0) cost = 0;
         rb_free_card(&oldc);
     }
-    /* Play-time alternative cost (Rust play_time_cost_reduction_hook): if the card
-        has a 常時/プレイ時 modify_cost(set) alt-cost, pause here and remember the play
-        so the caller answers via rb_complete_play_with_cost (mapped from the
-        transpiled answer_play_choice). Only on the first pass (ptc_resuming==0);
-        the resume re-enters this fn below and simply pays the chosen cost. Cards
-        without such an ability take the unchanged synchronous path. */
-    if (!g->ptc_resuming) {
-        int setv = 0;
-        if (rb_detect_alt_cost(g, cid, &setv)) {
-            g->ptc_active = 1;
-            g->ptc_card = cid; g->ptc_hand = hand_idx; g->ptc_area = stage_pos;
-            g->ptc_set = setv; g->ptc_base = base_cost;
-            /* Latch the EXPLICIT part of the request, which ptc_card/ptc_hand/
-             * ptc_area do not carry. Without this the resume below re-enters as
-             * a plain rb_play_member and the explicit baton flag is dropped
-             * (phases.rs:1219-1222 returns out of the function and
-             * actions/mod.rs:976-982 re-enters it WITH the flag). */
-            s_explicit.active = 1;
-            s_explicit.hand = hand_idx;
-            s_explicit.area = stage_pos;
-            s_explicit.pair[0] = stage_pos;
-            s_explicit.pair[1] = -1;
-            s_explicit.use_baton_touch = use_baton_touch;
-            rb_free_card(&c); g->play_depth--; return 0;
-        }
-    }
+    /* Play-time cost reduction / alternative cost is handled by the hook at
+       the top of this function (phases.rs:1931-1939); on re-entry the hook
+       has already applied the chosen cost before reaching this point. */
     /* Cost gate: member play cost is never optional, so reject if insufficient. */
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[PLAY_COST] pl=%d card=%d cost=%d is_baton=%d old=%d active=%d\n",
@@ -1233,6 +1256,8 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     if (P->energy_active < cost) {
         rb_free_card(&c); g->play_depth--; return 0;
     }
+    /* Rule 5.9.1: paying energy waits active energy cards; the C keeps that
+       pool as the active count. */
     P->energy_active -= cost;
     g->n_recently_moved = 0;
     rb_recalc_constants(g);
@@ -1252,6 +1277,9 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         g->baton_touch_zero_cost = cost == 0;
         g->baton_touch_replaced_member_cost = old_cost;
         g->baton_touch_replaced_member_id = old;
+        /* Rule 10.5.3-10.5.4: when a member leaves the stage, member
+           under-cards go to the waitroom and energy under-cards to the
+           energy deck. */
         /* player.rs:413-436 remove_member_from_stage_with_recycling: MEMBER
            under-cards go to the waitroom, ENERGY under-cards return to the
            energy deck. The old loop sent every under-card (energy included)
@@ -1276,11 +1304,15 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         rb_record_baton_touch(g, pl, card);
         g->baton_touch_arriving_card_id = card;
     }
+    /* Rule 9.6.2.4.1: the played member card is placed in the specified
+       member area. */
     P->stage[stage_pos] = card;
     P->stage_wait[stage_pos] = 0;
     /* phases.rs:1281 (both ordinary and baton paths) — replacement
        appearance rules resolve ONCE, here as the card lands, before any
        ability trigger can observe the orientation. */
+    /* Rule 5.2: the wait instruction sets the card's orientation, applied
+       here as the replacement appearance effect lands. */
     if (rb_mods_replacement_appear_wait_applies(g, card, stage_pos))
         rb_mods_set_orientation(&g->mods, card, "wait");
     g->stage_arrived[pl][stage_pos] = 1;
@@ -1506,6 +1538,17 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         handle_play_member_to_stage → trigger_auto_abilities_for_player. */
     rb_fire_auto(g, pl);
     rb_drain_ability_queue(g);
+    /* phases.rs:2123 — handle_play_member_to_stage tail:
+           game_state.process_pending_auto_abilities(&player_id);
+           game_state.recalculate_constants();
+           ...
+           game_state.mods.remove_cost_modifier_set(card_id);
+       The pre-play recalc at the top of this function runs while the card is
+       still in hand, so zone-gated 常時 cost modifiers (self_target + source
+       stage/hand) only resolve here, after placement and the debut/auto sweep.
+       The set-cost clear (:2137) is LL-bp7-001's one-shot play-time override. */
+    rb_recalc_constants(g);
+    rb_mods_clear_cost_set(&g->mods, card);
     rb_free_card(&c);
     g->play_depth--;
     explicit_play_clear();
@@ -1528,6 +1571,10 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
  *
  * `place` is `stage_area.unwrap_or(db_areas[0])` (phases.rs:1196): which of the
  * two vacated areas the arrival lands in. */
+/* Rule 9.6.2: the same member-play procedure as rb_play_member_ex, for the
+   explicit two-area double baton -- specify both areas (9.6.2.1.2),
+   determine and pay cost (9.6.2.3), place the member (9.6.2.4.1).
+   Rule 9.6.2.3.3 reduces the cost by the members replaced by baton touch. */
 int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, int place) {
     if (!g) return 0;
     if (hand_idx < 0 || hand_idx >= g->p[pl].hand.n) return 0;
@@ -1553,11 +1600,24 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     /* phases.rs:948 card_cost — base cost, no play-time reduction yet. */
     Card c;
     if (!rb_decode_card_by_index((uint32_t)cid, &c)) { g->play_depth--; return 0; }
+    /* phases.rs:1931-1939 — the hook runs before the double-baton arm too. */
+    if (!g->ptc_resuming) {
+        int hr = rb_play_time_cost_hook(g, pl, cid, hand_idx, place, 0, a1, a2);
+        if (hr != 0) {
+            rb_free_card(&c);
+            g->play_depth--;
+            return hr > 0 ? 1 : 0;
+        }
+    }
     int card_cost = (int)c.cost;
 
     /* phases.rs:949-970 — the COMBINED reduction is each replaced member's
      * floored cost, floored_cost = saturate(base + mod).max(1)
-     * (core/constants.rs:116), so a net-zero modifier prices at 1, never 0. */
+     * (core/constants.rs:116), so a net-zero modifier prices at 1, never 0.
+     * Q326: the baton discount also applies when the replaced member is
+     * waited. */
+    /* Rule 9.6.2.3.3: each replaced member's cost reduces the energy to pay
+       for the baton touch. */
     int combined = 0;
     for (int k = 0; k < 2; k++) {
         int existing = P->stage[pair[k]];
@@ -1580,6 +1640,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     final_cost -= combined;
     if (final_cost < 0) final_cost = 0;
     /* phases.rs:994-1000 */
+    /* Rule 9.6.2.3 / 5.9: pay the determined cost by waiting active energy. */
     if (final_cost > 0) {
         if (P->energy_active < final_cost) { rb_free_card(&c); g->play_depth--; return 0; }
         P->energy_active -= final_cost;
@@ -1598,6 +1659,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
      * the LAST one to land is the last card in the waitroom. */
     int replaced[2];
     int n_replaced = 0;
+    /* Rule 10.5.3-10.5.4: recycle the replaced members' under-cards by type. */
     for (int k = 0; k < 2; k++) {
         int existing = P->stage[pair[k]];
         if (existing == RB_EMPTY_SLOT) continue;
@@ -1616,9 +1678,11 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     /* phases.rs:1056-1063 */
     for (int i = hand_idx; i + 1 < P->hand.n; i++) P->hand.cards[i] = P->hand.cards[i + 1];
     P->hand.n--;
+    /* Rule 9.6.2.4.1: place the arriving member in the chosen area. */
     P->stage[place] = cid;
     P->stage_wait[place] = 0;
     g->stage_arrived[pl][place] = 1;
+    /* Rule 9.6.2.3.3.1: the two baton touches raise the baton-touch event. */
     /* phases.rs:1064-1067 — TWO baton touches, both naming the arriving card. */
     rb_record_baton_touch(g, pl, cid);
     rb_record_baton_touch(g, pl, cid);
@@ -1707,6 +1771,9 @@ static int rb_activate_act_depth = 0;
    whatever it allocated. */
 static int activate_resolved_ability(GameState *g, int pl, int card_id,
                                       int ability_index, const Ability *ab) {
+    /* Rule 9.4.2: paying a cost executes the actions written in the cost;
+       Rule 9.4.2.2: multiple cost actions run in text order; Rule 9.4.2.3:
+       a cost that cannot be paid in full cannot be paid at all. */
     /* turn/actions/mod.rs:548-550 — `game_state.activating_card =
        Some(card_id)` is published BEFORE any cost logic, with the comment
        "so self-referential filters resolve to this card", and stays
@@ -1960,6 +2027,8 @@ static int find_gained_activation_index(const GameState *g, int pl, int card_id)
     default `ability_idx` when no 起動 ability exists (e.g. debut-only members),
     and — since this port — to a runtime-GAINED 起動 when no printed 起動 is a
     candidate (turn/actions/mod.rs:544-547 find_gained_activation). */
+/* Rule 7.7.2.1: in the main phase's play timing the turn player may choose
+   one 起動 ability and play it; Rule 9.6.2 gives the play procedure. */
 int rb_activate_card(GameState *g, int pl, int card_id) {
     int any = 0, matched = 0, has_activate = 0;
     int n = rb_card_num_abilities((uint32_t)card_id);
@@ -2069,66 +2138,33 @@ int rb_activate_card(GameState *g, int pl, int card_id) {
     return any;
 }
 
-/* Answer a play paused by rb_detect_alt_cost. On accept, set the cost modifier so
- * the total cost equals the alternative value (Rust set_cost_modifier(card, base-set)),
- * then re-enter the paused play (ptc_resuming=1 so detection is skipped) to pay the
- * chosen cost and place the card. On decline, place at the base cost. Returns the
- * placement result (0 if nothing was pending / placement failed).
- *
- * The re-entry used to be a bare rb_play_member, which is only correct for the
- * ORDINARY play. Rust re-enters handle_play_member_to_stage with the same
- * arguments it was given (actions/mod.rs:976-982), so an explicit
- * use_baton_touch and an explicit double-baton pair both have to survive the
- * pause. They are latched in s_explicit (see rb_play_member_ex) and re-dispatched
- * through the same two entry points the first pass used. */
+/* Answer a play paused by the play-time cost hook. Kept as a thin compatibility
+ * wrapper over the prompt resume routes (rb_ptc_answer_target /
+ * rb_ptc_answer_select_card): accept answers Yes to the Yes/No prompt (and, for
+ * the WaitStage payment prompt, picks the first `count` filtered candidates);
+ * decline answers No. Returns the placement result (0 if nothing was pending /
+ * placement failed). */
+/* Rule 9.6.2.3.2: cost-modifying effects are applied to determine the total
+   play cost. An alternative play cost is one such modifier; once chosen, the
+   play resumes and pays it. */
 int rb_complete_play_with_cost(GameState *g, int pl, int accept) {
-    if (!g->ptc_active) return 0;
-    int card = g->ptc_card, hand = g->ptc_hand, area = g->ptc_area;
-    int set = g->ptc_set, base = g->ptc_base;
-    if (accept) {
-        if (set >= 0 && set != base) {
-            /* phases.rs:2286-2301 -- discard one NAMED member per slot from hand,
-               then `set_cost_modifier(card_id, set_value)`. The old body wrote the
-               modifier (as a DELTA into the set field) and never paid the named
-               discard, so the accepted alternative cost discarded nothing.
-               phases.rs:2296-2299 is an Err when the hand cannot cover it. */
-            extern int rb_discard_play_time_alt_cost(GameState *g, int pl, int played_card_id);
-            if (!rb_discard_play_time_alt_cost(g, pl, card)) return 0;
-            rb_mods_set_cost(&g->mods, card, set);
-        } else if (set < 0) {
-            /* phase.c rb_play_time_cost_reduction_hook re-entry
-               (phases.rs:1332-1355) -- the plain-reduction answer: set the cost
-               to base - reduction and shuffle the waitroom members to the deck
-               bottom (the payment). */
-            extern void rb_shuffle_waitroom_members_to_deck_bottom(GameState *g, int pl);
-            int reduction = rb_play_time_cost_reduction_amount(g, card);
-            if (reduction != (-32768) /* RB_PTC_NONE, phase.c:1145 */) {
-                rb_mods_set_cost(&g->mods, card, base - reduction);
-                rb_shuffle_waitroom_members_to_deck_bottom(g, pl);
-            }
+    (void)pl;
+    if (!g || !g->ptc_active) return 0;
+    if (rb_has_pending_choice(g)) {
+        RbChoice *ch = &g->queue.pending;
+        if (ch->kind == RB_CHOICE_SELECT_TARGET)
+            return rb_ptc_answer_target(g, accept ? 1 : 0);
+        if (ch->kind == RB_CHOICE_SELECT_CARD) {
+            int sel[8];
+            int n = ch->count;
+            if (n > ch->n_filtered_indices) n = ch->n_filtered_indices;
+            if (n > 8) n = 8;
+            if (!accept) n = 0;
+            for (int i = 0; i < n; i++) sel[i] = i;
+            return rb_ptc_answer_select_card(g, sel, n);
         }
     }
-    g->ptc_resuming = 1;
-    int placed;
-    if (s_explicit.active && s_explicit.pair[1] >= 0) {
-        /* Explicit double baton that paused on its play-time cost. Rust returns
-         * from the cost hook FIRST (phases.rs:1219-1222) and only reaches
-         * play_double_baton on re-entry, so the pair is still named here. */
-        placed = rb_play_double_baton_ex(g, pl, s_explicit.hand,
-                                         s_explicit.pair[0], s_explicit.pair[1],
-                                         s_explicit.area);
-    } else {
-        int use_bt = s_explicit.active ? s_explicit.use_baton_touch : 0;
-        placed = rb_play_member_ex(g, pl, hand, area, use_bt);
-    }
-    g->ptc_resuming = 0;
-    g->ptc_active = 0;
-    /* phases.rs:2136-2138 -- clear the one-time set cost after use, or it
-       persists forever (recalculate_constants skips play-time costs), and the
-       NEXT play of the same card would be priced at the old alternative. */
-    rb_mods_clear_cost_set(&g->mods, card);
-    if (!placed) explicit_play_clear();
-    return placed;
+    return 0;
 }
 
 int rb_activate_ability(GameState *g, int pl, int hand_idx) {
@@ -2271,6 +2307,10 @@ int rb_activate_ability(GameState *g, int pl, int hand_idx) {
  * SelectCard with the skip answer. So it is deliberately NOT shipped here: the
  * ask was to remove the second turn machine and make the tested path the only
  * path, and that is done without adding an untested auto-player. */
+/* Rule 7.1.2: a turn is the first attacker's normal phase, the second
+   attacker's normal phase (7.3), then the live phase (7.8). A normal phase
+   runs Active (7.4), Energy (7.5), Draw (7.6) and Main (7.7) in that order
+   (7.3.3). This driver advances one such round. */
 void rb_turn(GameState *g) {
     if (!g || g->winner != -1) return;
 
@@ -2317,6 +2357,8 @@ void rb_turn(GameState *g) {
 /* Main phase action execution (mirrors TurnEngine::execute_main_phase_action).
    action_type: 0=UseAbility, 1=Pass, 2=PlayMember, 3=Rock/Paper/Scissors, etc.
    Returns 0 on success, -1 on error. */
+/* Rule 7.7.2: the main phase play timing offers either one 起動 ability
+   (7.7.2.1) or one member card from hand (7.7.2.2). */
 int rb_execute_main_phase_action(GameState *g, int action_type, int card_id,
                                  int target_player, int target_idx, int target_zone) {
     switch (action_type) {
@@ -2413,6 +2455,7 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
         for (int i = 0; i < RB_STAGE_SIZE; i++) g->p[pl].stage[i] = -1;
         for (int i = 0; i < n; i++) g->p[pl].deck.cards[i] = (int)d[i];
         g->p[pl].deck.n = n;
+        /* Rule 6.2.1.2: each player shuffles their main deck. */
         if (!s_deterministic_deck_order)
             rb_shuffle(g->p[pl].deck.cards, g->p[pl].deck.n);
     }

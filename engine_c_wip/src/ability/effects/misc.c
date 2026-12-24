@@ -116,7 +116,9 @@ static int s_activating_card = -1;
    time a handler asks for its target the string is always one of the two real
    players. The "both" -> self fallback here only mirrors Rust's
    `GameState::resolve_target_player` (core/game_state/abilities.rs:2727-2746),
-   which logs a WARN and returns player1 for "both" as a last resort. */
+   which logs a WARN and returns player1 for "both" as a last resort.
+   Rule 3.1.2.4.1: an effect that names no player is executed by its master --
+   the `actor` default below; "opponent" is the only explicit alternative. */
 static int misc_target_player(int actor, const AbilityEffect *e){
     if(e->target && !strcmp(e->target,"opponent")) return actor ^ 1;
     return actor;
@@ -163,7 +165,11 @@ static void push_prohibition(GameState *g, const char *a, const char *b){
     rb_prohibition_add(g, out);
 }
 
-/* Recently-moved ring. */
+/* Recently-moved ring.
+ *
+ * Rule 9.7.4: a card moving between zones can trigger automatic abilities
+ * (領域移動誘発); this bounded ring is the movement record those triggers, and
+ * effects that reference recently moved cards, read. */
 static void record_movement(GameState *g, int cid){
     if(cid < 0) return;
     if(g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
@@ -219,7 +225,11 @@ static int stage_swap(GameState *g, int who, int from, int to){
     return 1;
 }
 
-/* Duration string → RB_TEMP_* kind. */
+/* Duration string → RB_TEMP_* kind.
+ *
+ * Rule 8.4.11: at the live-win check timing, effects whose deadline is
+ * 'ターンの終わりまで' or 'ライブ終了時まで' cease; `permanent` has no such
+ * deadline. */
 static int effect_duration(const AbilityEffect *e){
     const char *d = eff_extra(e,"duration");
     if(!d || !strcmp(d,"permanent"))      return RB_TEMP_PERM;
@@ -260,7 +270,11 @@ static void push_temporary_effect(GameState *g, int card_id, int dur,
  * RB_EFFECT_BLADE_BONUS saw nothing. That is E13, and the blocker was exactly
  * this signature (see the CROSS-FILE REQUEST recorded at
  * src/core/modifiers.c:404-408). `gs.activating_card.unwrap_or(-1)` is already
- * `g->activating_card` in C, whose absent value is -1. */
+ * `g->activating_card` in C, whose absent value is -1.
+ *
+ * Rule 9.9.1.5.1: a blade-count change is a numeric continuous effect, applied
+ * in the 加減算 step (9.9.1.5) -- which is why it goes through the modifier API
+ * rather than rewriting the card. */
 static void grant_blade(GameState *g, int card_id, int amount,
                         const char *ability_text){
     if(card_id < 0) return;
@@ -287,7 +301,10 @@ static void grant_blade(GameState *g, int card_id, int amount,
  *     }
  *
  * `effect_text` is Rust's own first parameter here, so the C widens the same way
- * rather than reaching for `e->text` at each site. */
+ * rather than reaching for `e->text` at each site.
+ *
+ * Rule 9.9.1.5.1: heart counts are the other numeric continuous effect applied
+ * in the same 加減算 step as blades. */
 static void grant_heart_distribution(GameState *g, const char *ability_text,
                                      int card_id,
                                      const int *colors, const int *counts,
@@ -1057,7 +1074,9 @@ static void resolve_gain_resource_targets(GameState *g, int who,
 int rb_rules_peek_changed_state_members(GameState *g, int *out, int max);
 
 /* Create a target-selection choice when target_count > matching candidates.
-   Returns 1 when a choice was created (caller must stop processing). */
+   Returns 1 when a choice was created (caller must stop processing).
+   Rule 9.6.3: a 「〜選び」/「〜選ぶ」 instruction chooses its targets at that
+   point of resolution; 9.6.3.1: a specified number is chosen when possible. */
 static int try_create_target_selection_choice(GameState *g, int actor,
         const AbilityEffect *e, int kind, int who,
         int is_self_target, int per_unit, int exclude_self_id){
@@ -1356,7 +1375,9 @@ static int h_gain_heart_colors_from_selected_card(GameState *g, int actor,
     return 1;
 }
 
-/* ─────────────────────── h_gain_heart_all_type ───────────────────────────────── */
+/* ─────────────────────── h_gain_heart_all_type ─────────────────────────────────
+   Rule 2.1.1.2 / 8.3.16.1.1: the colourless heart icon is one heart of any
+   chosen colour at the live check, which is the RB_HEART_ALL slot granted here. */
 static int h_gain_heart_all_type(GameState *g, int actor, const AbilityEffect *e){
     int who = misc_target_player(actor,e);
     RbPlayer *P=&g->p[who];
@@ -1604,7 +1625,9 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     return 1;
 }
 
-/* ─────────────────────── h_pay_energy ───────────────────────────────────────── */
+/* ─────────────────────── h_pay_energy ─────────────────────────────────────────
+   Rule 5.9.1: paying energy turns one active energy card in the energy zone to
+   wait per icon; 9.4.3: an energy icon in a cost means exactly that payment. */
 static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
     /* energy.rs:572-578 -- the count: a DynamicCount WINS; otherwise the
        printed energy_count, then count (`count_or(0)`, never floored to 1).
@@ -1671,7 +1694,10 @@ static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
     return 1;
 }
 
-/* ─────────────────────── h_discard_until_count ──────────────────────────────── */
+/* ─────────────────────── h_discard_until_count ────────────────────────────────
+   Rule 9.6.3.1: the specified number must be chosen when possible -- the prompt
+   asks for exactly the excess (hand size - target); 4.11.2/4.12: the cards leave
+   the private hand for the public waitroom. */
 static int both_master(const GameState *g, int actor); /* defined below */
 static int h_discard_until_count(GameState *g, int actor, const AbilityEffect *e){
     int target = extra_int(e,"target_count", e->count>=0 ? e->count : 0);
@@ -1755,6 +1781,8 @@ void rb_rules_record_cannot_live_by_effect(GameState *g, int actor, const Abilit
 
 /* ─────────────────────── h_restriction ────────────────────────────────────────
    Rust restriction.rs:26 execute_restriction.
+   Rule 1.3.3: a prohibition always beats an instruction to act, which is the
+   premise of every arm below (the prohibition list and the cannot_* flags).
 
    THE HANDLER FAMILY IS TRIPLICATED and this file's copy is the one that runs:
      1. misc.c h_restriction           -- LIVE (executor.c:370, triggers.c:1207)
@@ -1903,7 +1931,10 @@ static int h_re_yell(GameState *g, int actor, const AbilityEffect *e){
        〜ライブ終了時まで heart a yell watcher had just granted: MEASURED
        o_sumire_yell_heart06, h6 1 -> 0 inside the same live (MODS_CLEAR_CARD
        cid=3006 right after HEART_POST h6=1). What Rust clears is the OLD YELL:
-       the revealed pool and the performer's cheer buffer. */
+       the revealed pool and the performer's cheer buffer.
+       Rule 8.3.12: a yell moves the top `blade` cards of the main deck into the
+       resolution zone; 8.3.13 reads their blade hearts. The cleared pool and
+       cheer buffer are that yell's state, not stage modifiers. */
     (void)e;
     rb_clear_revealed_cards(g);
     {
@@ -1930,13 +1961,19 @@ static int h_perform_yell(GameState *g, int actor, const AbilityEffect *e){
        icons. The misc table's copy only summed the LIVE zone's blades into
        re_yell_blade_hearts, so a re-yelled Solitude Rain never drew and a
        re-yelled ALL-blade never landed in the wildcard slot. Delegate to the
-       faithful twin instead of keeping a second, partial implementation. */
+       faithful twin instead of keeping a second, partial implementation.
+       Rule 8.3.12: a yell reveals `blade` cards; 8.3.13 processes their blade
+       hearts; 8.3.15.1.1: each wildcard heart icon may be used as one heart of
+       any colour. */
     extern void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect *e);
     rb_rules_execute_perform_yell(g, actor, e);
     return 1;
 }
 
-/* ─────────────────────── h_shuffle ──────────────────────────────────────────── */
+/* ─────────────────────── h_shuffle ────────────────────────────────────────────
+   Rule 5.5: shuffling randomizes the order of the named card group; 5.5.1.2:
+   with 0 or 1 card the order does not change but the shuffle still counts as
+   performed -- hence the early return for a bag shorter than 2. */
 static int h_shuffle(GameState *g, int actor, const AbilityEffect *e){
     const char *zone = e->target && *e->target ? e->target : "deck";
     RbBag *b=NULL;
@@ -1954,7 +1991,10 @@ static int h_shuffle(GameState *g, int actor, const AbilityEffect *e){
     return 1;
 }
 
-/* ─────────────────────── h_reveal (execute_reveal_effect) ───────────────────── */
+/* ─────────────────────── h_reveal (execute_reveal_effect) ─────────────────────
+   Rule 4.2.2: revealed cards are in the public state. For the deck source,
+   Rule 4.8.2 manages its card order and 4.8.3 moves several cards out one at
+   a time -- the pop loop below. */
 static int h_reveal(GameState *g, int actor, const AbilityEffect *e){
     /* multiple_targets_any + source=deck_top → reveal_until_chosen_card path */
     if(extra_true(e,"multiple_targets") && e->source && !strcmp(e->source,"deck_top")){
@@ -2112,7 +2152,10 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
    to that action, so neither copy runs on the corpus today. The deletion is
    about removing the reachable-but-wrong twin, not about corpus behaviour. */
 
-/* ─────────────────────── h_play_baton_touch ─────────────────────────────────── */
+/* ─────────────────────── h_play_baton_touch ───────────────────────────────────
+   Rule 9.6.2.3.3: baton touch replaces the member in the specified area and
+   reduces the cost by that member's cost; 9.6.2.3.3.1: the play then raises the
+   'baton touch' event. The double form below still obeys 9.6.2.1.2.1. */
 static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
     int count = e->count>=1 ? e->count : 1;
     int who = actor;
@@ -2157,7 +2200,11 @@ static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
    member (SelectCard) and park the effect with
    StageSelectIntent::PlaceEnergyDeckUnder (:442-466), answered in choice.c;
    otherwise place `count` cards from the TOP of the energy deck under the
-   single eligible member (:467-477, Bag::draw is index 0). */
+   single eligible member (:467-477, Bag::draw is index 0).
+
+   Rule 5.10.1: an energy card placed under a member moves into that member's
+   area and is stacked under it (4.5.5); Rule 4.9.3: several cards leave the
+   energy deck one at a time, as the loop below does. */
 static int place_energy_deck_under_member(GameState *g, int who,
                                          const AbilityEffect *e, int count)
 {
@@ -2243,6 +2290,9 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
             for(int j=0;j<P->energy_deck.n-1;j++)
                 P->energy_deck.cards[j]=P->energy_deck.cards[j+1];
             P->energy_deck.n--;
+            /* Rule 5.2.1: a wait instruction sets the card's orientation; the
+               active cards are the pile's prefix, so appending past it is the
+               wait state (4.7.3). */
             if(P->energy.n<RB_MAX_ZONE) P->energy.cards[P->energy.n++]=cid;
         }
         return 1;
@@ -2445,6 +2495,8 @@ static int position_destination_prompt(GameState *g, int actor, const AbilityEff
 int rb_selection_area_take(char *out, size_t outsz);
 const AbilityEffect *rb_selection_area_step(void);
 
+/* Rule 11.11: position change moves a member to another area; 11.11.2: if the
+   destination already holds a member, the two exchange areas. */
 static int h_execute_position_change(GameState *g, int actor, const AbilityEffect *e){
     int target_is_both = e->target && !strcmp(e->target,"both");
     const char *trigger_type  = eff_extra(e,"trigger_type");
@@ -2483,7 +2535,10 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
        watcher: the watcher is usually a LIVE card (Dancing stars) that is not on
        stage at all, so looking it up in the stage found nothing and the prompt
        was never raised. resume_host/activating_card stay as the fallback for
-       entries that carry no triggering member (the pre-existing behaviour). */
+       entries that carry no triggering member (the pre-existing behaviour).
+       Q255: the parsed `position` field belongs to the TRIGGER clause and is
+       never read as a source or destination -- the resolver may already have
+       left that area. */
     if(trigger_type && !strcmp(trigger_type,"each_time")){
         int tm = -1;
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
@@ -2791,7 +2846,11 @@ static int h_rotation(GameState *g, int actor, const AbilityEffect *e){
        real player by the time control gets here. That is behaviourally
        equivalent (each pass rotates exactly one stage, same map, same
        bookkeeping) and it is what makes the recursion reachable at all — but it
-       is why `t` below can never be "both". */
+       is why `t` below can never be "both".
+       Rule 11.12.1: moving every stage member to another area is a formation
+       change, and 11.12.2 is why the permutation below keeps one member per
+       area (the per-area flags must travel with their cards for the same
+       reason). */
     int tgt = misc_target_player(actor, e);
     RbPlayer *P=&g->p[tgt];
 
@@ -2865,7 +2924,9 @@ static int h_rotation(GameState *g, int actor, const AbilityEffect *e){
      stamped the seat, and here something always does. Stamping before the pause
      also matches Rust, where store_pending_choice sets the field and THEN calls
      pause_for_choice, whose queue.rs:329 `is_some()` guard sees it and skips the
-     universal default. */
+     universal default.
+    Rule 9.6.2.2: a card or ability that requires a choice has it made while the
+    card is played / the ability resolves -- this handler owns that prompt. */
 static int h_choice(GameState *g, int actor, const AbilityEffect *e){
     /* If already resolving (resume path), skip re-emit */
     if(g->queue.resume_active) return 1;
@@ -2987,6 +3048,9 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
 /* ─────────────────────── rb_effect_pay_cost_all_discard ─────────────────────── */
 int rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect *e){
     if(!g) return 0;
+    /* Rule 9.4.2: paying a cost performs the actions the cost names; each card
+       leaving the hand is the 置く move of Rule 5.4.1 into the waitroom
+       (4.12.1). */
     int who = actor;
     /* A MISSING cost is "self", never a crash.
      *
@@ -3062,7 +3126,10 @@ int rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect 
     return 1;
 }
 
-/* ─────────────────────── rb_effect_gain_surplus_heart ───────────────────────── */
+/* ─────────────────────── rb_effect_gain_surplus_heart ─────────────────────────
+   Rule 8.3.15-8.3.16: ライブ所有ハート (8.3.15) is reduced by what each live
+   card requires (8.3.16.1.2); the remainder is the surplus read here, and a
+   failed live has none (Q259: the heart calculation happens at success timing). */
 void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *e){
     if(!g||!e) return;
     int pl = actor;
@@ -3141,7 +3208,12 @@ void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *
  * choice.c already owns.
  *
  * The `planned_zones` formation skip (:702-707 / :713) and the empty-slot rule
- * (:746-758) were already present and are left exactly as they were. */
+ * (:746-758) were already present and are left exactly as they were.
+ *
+ * Rule 11.11.2: a destination that already holds a member is legal -- the two
+ * members swap -- which is why an occupied slot is not skipped. Rule 11.12.2:
+ * a formation change may not put two members in one area, which is exactly
+ * what the `planned` skip enforces. */
 int rb_misc_position_destinations(const GameState *g, int actor,
                                    const AbilityEffect *e,
                                    int host_cid, const RbFormationSlot *plan,
@@ -3193,7 +3265,10 @@ int rb_misc_position_destinations(const GameState *g, int actor,
         slot when that is free;
      3. last resort: first free slot (dropping it would delete a card).
    Events are recorded for pass-1 moves only, AFTER the stage is written
-   (:933-949). */
+   (:933-949).
+   Rule 11.12.1: formation change moves every stage member to a chosen area;
+   11.12.2 forbids two members in one area, which is why a collision retries the
+   original slot (pass 2) and then any free slot (pass 3) instead of overwriting. */
 int rb_misc_finalize_formation_change(GameState *g, int actor,
                                       const RbFormationSlot *plan, int n_plan){
     if(n_plan==0) return 0;
@@ -3307,6 +3382,9 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
 }
 
 /* ─────────────────────── rb_position_change_with_destination ────────────────── */
+/* Rule 11.11.1: position change moves a member to a different area; 11.11.2:
+   an occupied destination swaps. Rule 4.5.5.3: under-cards move with the
+   member, which is why stage_swap carries under_cards. */
 int rb_position_change_with_destination(GameState *g, int actor,
                                          const AbilityEffect *e,
                                          const char *destination, int host_cid){
@@ -3328,7 +3406,11 @@ int rb_position_change_with_destination(GameState *g, int actor,
      * wrong stage's area. `.front_area()` is the mirror index
      * (RB_STAGE_SIZE-1-idx), which is what the C already computed; only the
      * SOURCE of the index changes. `unwrap_or("left")` is Rust's :981 default
-     * for an activating card that is not on the self stage, and it is kept. */
+     * for an activating card that is not on the self stage, and it is kept.
+     *
+     * Rule 4.5.7 / 4.5.7.1: areas face the opponent's mirrored area (left
+     * faces right, center faces center, right faces left), so "front" is the
+     * mirror index computed below. */
     char front_buf[16];
     const char *dest_use = destination;
     if(!strcmp(destination,"front")){
@@ -3459,7 +3541,10 @@ static AbilityEffect both_variant(const AbilityEffect *e, const char *target){
    answering the prompt in flight). The C parks the ANSWERER in `queue.actor`
    (h_choice:1311-1313, because `choice_maker="opponent"`), so a both-arm that
    trusted the caller's `actor` would read target="self" as the answerer's
-   side. Resolve the master from the entry, falling back to `actor`. */
+   side. Resolve the master from the entry, falling back to `actor`.
+   Rule 3.1.2.3-3.1.2.4: an automatic ability's master is the card that has it
+   (or the effect that produced it), and an effect's master is its ability's
+   master -- the queue entry's player_id. */
 static int both_master(const GameState *g, int actor){
     int cur = g->queue.cur;
     if(cur >= 0 && cur < g->queue.n_entries){
@@ -3652,7 +3737,10 @@ int rb_execute_misc_effect_ex(GameState *g, int actor, const RbPlayer *self,
     return r;
 }
 
-/* ─────────────────────── rb_effect_place_energy_under_member_non_optional ────── */
+/* ─────────────────────── rb_effect_place_energy_under_member_non_optional ──────
+   Rule 5.10.1: an energy card placed under a member moves into that member's
+   area and is stacked there (4.5.5); Rule 4.9.3: several cards leave the
+   energy deck one at a time, as the loops below do. */
 int rb_effect_place_energy_under_member_non_optional(GameState *g, int actor,
                                                       const AbilityEffect *e){
     if(!g||!e) return 0;

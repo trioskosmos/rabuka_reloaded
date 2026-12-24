@@ -243,6 +243,9 @@ void rb_mods_clear_card(RbMods *m, int cid) {
 }
 
 /* ── blade ── */
+/* Rule 2.8: ブレード is the icon count a member reveals during yell (8.3.11).
+   Rule 9.9.1.4→9.9.1.5: a set override is applied before additive deltas, so
+   an entry's total is set + additive (stats_pipeline.rs:85). */
 int rb_mods_get_blade(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
     const RbModifierEntry *e = rb_modmap_get(&m->blade, cid);
@@ -264,6 +267,10 @@ void rb_mods_set_blade(RbMods *m, int cid, int v) {
 }
 
 /* ── heart (color 0..7) ── */
+/* Rule 2.9: ハート is the heart count a player gains, summed as ライブ所有
+   ハート (8.3.15) and checked against each live card's 必要ハート (8.3.16.1).
+   Rule 9.9.1.5: additive heart modifiers apply after set-type effects
+   (9.9.1.4.1 / 9.9.1.5.1 name hearts explicitly). */
 static int modmap_total(const RbModMap *map, int key) {
     const RbModifierEntry *e = rb_modmap_get(map, key);
     return e ? rb_modifier_total_entry(e) : 0;
@@ -272,9 +279,12 @@ int rb_mods_get_heart(RbMods *m, int cid, int color) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
     if (color < 0 || color >= 8) return 0;
     /* Mirrors Rust GameModifiers::get_heart_modifier: Heart00 (index 0, the
-       "colorless"/wildcard heart) is added to every color query. */
+       "colorless"/wildcard heart) is added to every color query EXCEPT when
+       querying Heart00 itself (game_modifiers.rs:1103-1113) — adding it for
+       color == 0 double-counts a colourless buff in ALL_COLORS loops. */
     int v = modmap_total(&m->heart, rb_modkey2(cid, color));
-    v += modmap_total(&m->heart, rb_modkey2(cid, RB_HEART_PINK));
+    if (color != RB_HEART_PINK)
+        v += modmap_total(&m->heart, rb_modkey2(cid, RB_HEART_PINK));
     return v;
 }
 void rb_mods_add_heart(RbMods *m, int cid, int color, int delta) {
@@ -287,6 +297,9 @@ void rb_mods_add_heart(RbMods *m, int cid, int color, int delta) {
 }
 
 /* ── need_heart ── */
+/* Rule 2.11: 必要ハート is the number of hearts required to make the live
+   succeed; 8.3.16.1 compares it against ライブ所有ハート and 2.11.3 defines
+   when a set of hearts satisfies it. */
 int rb_mods_get_need_heart(RbMods *m, int cid, int color) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return 0;
     return modmap_total(&m->need_heart, rb_modkey2(cid, color));
@@ -309,6 +322,7 @@ void rb_mods_set_need_heart(RbMods *m, int cid, int color, int value) {
 }
 
 /* ── score ── */
+/* Rule 2.10: スコア is the value a live card yields when the live succeeds. */
 int rb_mods_get_score(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
     return modmap_total(&m->score, cid);
@@ -329,10 +343,95 @@ void rb_mods_set_score(RbMods *m, int cid, int value) {
 }
 
 /* ── cost ── */
+/* Rule 2.6: コスト is what a member card costs to play; 9.6.2.3 determines
+   the cost and pays it, applying cost-increasing/decreasing effects at
+   9.6.2.3.2. */
 int rb_mods_get_cost(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
     return modmap_total(&m->cost, cid);
 }
+/* Q326 baton-touch-only discount grant — port of util/cost.rs:313-332
+   baton_grant_adjustment (backed by game_state/modifiers.rs:2477-2531
+   expected_baton). Computed on demand from the stage/hand 常時 gain_ability
+   effects of source_id's controller rather than a persistent HashMap, so
+   GameState keeps its pinned 48 824 B size. Only changes the baton discount
+   value; never touches mods.cost (so effective_cost stays the real cost). */
+static int baton_grant_groups_match(const char *csv, int target_cid) {
+    if (!csv || !*csv) return 1; /* Rust: grant.groups.is_empty() => matches */
+    const char *p = csv;
+    while (*p) {
+        while (*p == ',' || *p == ' ') p++;
+        if (!*p) break;
+        const char *comma = strchr(p, ',');
+        size_t len = comma ? (size_t)(comma - p) : strlen(p);
+        char gbuf[64];
+        if (len >= sizeof(gbuf)) len = sizeof(gbuf) - 1;
+        memcpy(gbuf, p, len);
+        gbuf[len] = '\0';
+        if (gbuf[0] && rb_card_matches_group_str(target_cid, gbuf)) return 1;
+        if (!comma) break;
+        p = comma + 1;
+    }
+    return 0;
+}
+
+int rb_baton_grant_adjustment(GameState *g, int source_id, int arriver_id) {
+    if (!g || source_id < 0 || arriver_id < 0) return 0;
+    const char *orient = rb_mods_get_orientation(&g->mods, source_id);
+    if (!orient || strcmp(orient, "wait")) return 0;
+
+    int pl = -1;
+    for (int s = 0; s < RB_STAGE_SIZE; s++)
+        if (g->p[0].stage[s] == source_id) { pl = 0; break; }
+    if (pl < 0)
+        for (int s = 0; s < RB_STAGE_SIZE; s++)
+            if (g->p[1].stage[s] == source_id) { pl = 1; break; }
+    if (pl < 0) return 0;
+
+    int bonus_found = 0;
+    for (int slot = 0; slot < RB_STAGE_SIZE + g->p[pl].hand.n; slot++) {
+        int owner_cid = (slot < RB_STAGE_SIZE)
+                            ? g->p[pl].stage[slot]
+                            : g->p[pl].hand.cards[slot - RB_STAGE_SIZE];
+        if (owner_cid < 0) continue;
+        int n_ab = rb_card_num_abilities((uint32_t)owner_cid);
+        for (int ai = 0; ai < n_ab; ai++) {
+            Ability ab;
+            if (!rb_decode_card_ability((uint32_t)owner_cid, ai, &ab)) continue;
+            int ok = rb_ability_has_trigger(&ab, RB_TK_CONSTANT) &&
+                     !rb_ability_is_invalidated(g, owner_cid, "常時") && ab.effect &&
+                     ab.effect->action &&
+                     !strcmp(ab.effect->action, "gain_ability") &&
+                     ab.effect->gained_effect &&
+                     ab.effect->gained_effect->action &&
+                     !strcmp(ab.effect->gained_effect->action, "play_baton_touch");
+            if (ok && ab.effect->has_condition && ab.effect->condition)
+                ok = rb_eval_condition_for_host_skip_phase(g, pl, owner_cid,
+                                                          ab.effect->condition) != 0;
+            if (ok) {
+                const AbilityEffect *ge = ab.effect->gained_effect;
+                const char *bonus_s = NULL, *groups_s = NULL;
+                for (int x = 0; x < ge->n_extra; x++) {
+                    if (!ge->extra_k[x]) continue;
+                    if (!strcmp(ge->extra_k[x], "baton_discount_bonus"))
+                        bonus_s = ge->extra_v[x];
+                    else if (!strcmp(ge->extra_k[x], "group_names"))
+                        groups_s = ge->extra_v[x];
+                }
+                if (bonus_s && baton_grant_groups_match(groups_s, source_id)) {
+                    bonus_found = atoi(bonus_s);
+                    if (!groups_s || !*groups_s || baton_grant_groups_match(groups_s, arriver_id)) {
+                        rb_free_ability(&ab);
+                        return bonus_found;
+                    }
+                }
+            }
+            rb_free_ability(&ab);
+        }
+    }
+    return 0;
+}
+
 void rb_mods_add_cost(RbMods *m, int cid, int delta) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
     RbModifierEntry *e = rb_modmap_ref(&m->cost, cid);
@@ -349,6 +448,8 @@ void rb_mods_set_cost(RbMods *m, int cid, int value) {
 }
 
 /* ── orientation ── */
+/* Rule 4.3.2: a card's orientation is exactly one of アクティブ状態 or
+   ウェイト状態. */
 const char *rb_mods_get_orientation(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return NULL;
     int o = rb_mods_orientation_get(m, cid);
@@ -363,6 +464,9 @@ void rb_mods_set_orientation(RbMods *m, int cid, const char *s) {
 }
 
 /* ── delayed cannot_active ── */
+/* Rule 1.3.3: a prohibition effect always wins over the action it forbids, so
+   a card under a delayed cannot-active prohibition stays wait even though
+   7.4.1 would set it active in the Active phase. */
 int rb_mods_is_delayed_cannot_active(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
     return rb_mods_delayed_get(m, cid) > 0;
@@ -389,6 +493,8 @@ void rb_mods_tick_delayed_for(RbMods *m, const int *owned, int n_owned) {
    A "set" override is an absolute value that replaces the base value entirely
    (Rust returns Some(set) only when set != 0). The C RbModifierEntry keeps the
    set field separately so the engine can read it directly. */
+/* Rule 9.9.1.4: a set override fixes the value; 9.9.1.4.1 explicitly includes
+   setting the number of hearts or blades. */
 int rb_mods_get_blade_set(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
     const RbModifierEntry *e = rb_modmap_get(&m->blade, cid);
@@ -470,6 +576,10 @@ void rb_mods_remove_cost(RbMods *m, int cid, int delta) {
     if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->cost, cid);
 }
 
+/* Rule 9.9.1.4: 「元々持つハートはNになる」 is a set-type effect that replaces
+   the original hearts (stats_pipeline.rs:13 documents the same layer). */
+/* QA Q195: after an original-value SET, additive modifiers still apply on
+   top (set first, then add). */
 void rb_mods_set_heart_override(RbMods *m, int cid, int color, int count) {
     if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return;
     fprintf(stderr, "[HOVR_SET] cid=%d color=%d count=%d\n", cid, color, count);
@@ -490,6 +600,8 @@ int rb_mods_get_heart_override(RbMods *m, int cid, int *out_count) {
 }
 
 /* ── heart_copy (mirror set_heart_copy / get_heart_copy) ── */
+/* Rule 9.9.1.3: heart_copy re-defines the base hearts, which stats_pipeline.rs
+   :11 classes as the 9.9.1.3 layer. */
 void rb_mods_set_heart_copy(RbMods *m, int target_cid, int source_cid) {
     if (target_cid < 0 || target_cid >= RB_MAX_CARD_IDS) return;
     rb_si16_set(&m->heart_copy, target_cid, (int16_t)source_cid, -1);
@@ -702,6 +814,9 @@ void rb_mods_add_heart_with_trace(RbMods *m, int cid, int color, int delta,
     arithmetically identical, so this is de-duplication, not a behaviour
     change. Saturating vs wrapping is likewise moot: both fields are i16 and
     both are summed in C `int`, which cannot overflow. */
+/* Rule 9.9.1.4→9.9.1.5 (ver.1.09 rules.txt) defines the application order:
+   printed base → set-to-value → add/subtract (filter.rs:270-271), so `total`
+   is set + additive. */
 int rb_modifier_total_entry(const RbModifierEntry *e) {
     if (!e) return 0;
     return (int)e->set + (int)e->add;
@@ -955,6 +1070,8 @@ void rb_clear_card_appearance_tracking(GameState *g) {
 }
 
 /* -- record_baton_touch -- */
+/* Rule 9.6.2.3.3.1: reducing a member's cost by putting a member into the
+   waitroom is called バトンタッチ; this records the event for the turn. */
 void rb_record_baton_touch(GameState *g, int pl, int arriving_card_id) {
     if (!g || pl < 0 || pl >= 2) return;
     if (pl == 0) g->baton_touch_count_p1++;
@@ -1017,6 +1134,9 @@ int rb_batch_has_effect_energy_placement(const GameState *g) {
 }
 
 /* -- record_card_movement -- */
+/* Rule 4.1.4: a card that moves between areas is a new card in the
+   destination area (member area -> member area and live zone -> live zone
+   excepted); this records the move for the batch/turn logs. */
 void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zone, int causer, int target) {
     if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
     rb_moved_this_turn_set(g, card_id);
@@ -1177,6 +1297,8 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
    caller and no prototype in include/rabuka.h (also not this file's) is
    exactly the "exists by name is not parity" shape PROGRESS.md warns about;
    the one caller is the thing that has to be written first. */
+/* Rule 9.6.2.3: a cost is determined and paid when a card or ability is
+   played, which is what makes 「コストを支払う」 a per-turn event. */
 
 /* -- clear_card_movement_tracking --
    Mirror game_state/modifiers.rs:1994-2019
@@ -1532,6 +1654,9 @@ static void mods_push_movement_event(GameState *g, int moved_card_id,
     rb_record_card_movement(g, moved_card_id, src_zone, dst_zone, seat, effect_only);
 }
 
+/* Rule 11.11.1-11.11.2: ポジションチェンジ moves a member to another area and,
+   when the destination is occupied, the member there moves back to the origin
+   area -- the swap recorded here. */
 void rb_record_stage_position_swap(GameState *g, int source_id, int source_index,
                                    int target_id, int target_index) {
     if (!g) return;
@@ -1918,6 +2043,9 @@ void rb_clear_revealed_cards(GameState *g) {
        no per-printed-effect cost arm exists to remove. Cost is owned
        end-to-end by the one diff-and-commit pass below. */
 
+/* Rule 2.6 + 9.6.2.3.2: cost-increasing/decreasing effects are applied when
+   the total cost to play is determined; 9.9.1.4→9.9.1.5 orders set-to-value
+   before add/subtract. */
 /* Typed extra getters (mirror AbilityEffect::{operation,value,location,…}_any) */
 static const char *cost_extra(const AbilityEffect *e, const char *k) {
     if (!e) return NULL;
@@ -2062,6 +2190,37 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
 {
     if (!e || !e->action || strcmp(e->action, "modify_cost")) return;
     if (cost_is_ll_bp7_play_cost(e)) return;
+    /* modifiers.rs:2594 — play-time optional payments (「このカードをプレイする際…」
+       / 「プレイに際し…」) belong to the pre-play payment hook, never to the
+       passive constant cost map. Mirrors util/cost.rs:281 is_play_time_cost. */
+    if (e->text && (strstr(e->text, "プレイする際") || strstr(e->text, "プレイに際し")))
+        return;
+    /* Owner-zone gate for self-referential text (modifiers.rs:2619-2632):
+       「手札にあるこのメンバーカード…」 (source hand) only while `cid` is in hand,
+       「ステージにいるこのメンバー…」 (source stage) only while on stage. */
+    int is_self_target =
+        (e->self_target_field[0] && !strcmp(e->self_target_field, "true")) ||
+        cost_extra_flag(e, "self_target");
+    if (is_self_target) {
+        const char *esrc = e->source ? e->source : cost_extra(e, "source");
+        if (esrc && !strcmp(esrc, "hand")) {
+            int in_hand = 0;
+            for (int h = 0; h < g->p[pl].hand.n; h++)
+                if (g->p[pl].hand.cards[h] == cid) { in_hand = 1; break; }
+            if (!in_hand) return;
+        } else if (esrc && !strcmp(esrc, "stage")) {
+            int on_stage = 0;
+            for (int s = 0; s < RB_STAGE_SIZE; s++)
+                if (g->p[pl].stage[s] == cid) { on_stage = 1; break; }
+            if (!on_stage) return;
+        }
+    }
+    /* modifiers.rs:2652 — aura-shaped discounts carrying `ability_filter`
+       (Chika's 「能力を持たないメンバーカード…コストは1減る」) are priced at
+       payment by calculate_play_cost_reduction / rb_compute_play_cost and
+       MUST NOT also land in the constant map keyed on the ability OWNER
+       (that wrote −1 onto Chika herself, and kept re-applying it). */
+    if (cost_extra(e, "ability_filter")) return;
     /* Rust evaluates effect.condition only here — unlike recalculate_constants
        it does NOT gate on activation_position (modifiers.rs:1187-1190). */
     int cond_met = !e->has_condition || !e->condition ||
@@ -2070,8 +2229,8 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
 
     int value = cost_extra_int(e, "value", 0);
     const AbilityEffect *pu = NULL;
-    if (cost_extra_flag(e, "per_unit")) pu = e;
-    else if (wrapper && cost_extra_flag(wrapper, "per_unit")) pu = wrapper;
+    if (e->per_unit > 0 || cost_extra_flag(e, "per_unit")) pu = e;
+    else if (wrapper && (wrapper->per_unit > 0 || cost_extra_flag(wrapper, "per_unit"))) pu = wrapper;
     if (pu) {
         int count = cost_per_unit_count(g, pl, pu);
         if (cost_extra_flag(pu, "exclude_self") && count > 0) count--;
@@ -2118,8 +2277,18 @@ static void cost_scan_effect(GameState *g, int pl, int cid,
 void rb_recalculate_constant_cost_modifiers(GameState *g) {
     if (!g) return;
 
+    /* 2 x RB_MAX_CARD_IDS x i16 = 16 KB: fine on a host, most of the stack of a
+       32-bit console (the Saturn port reserves 36 KB in total). Console
+       profiles build with RB_SMALL_STACK and keep them static -- the engine is
+       single-threaded there, while the host/web build may run games in
+       parallel and must keep them per-call. */
+#ifdef RB_SMALL_STACK
+    static int16_t expected_add[RB_MAX_CARD_IDS];
+    static int16_t expected_set[RB_MAX_CARD_IDS];
+#else
     int16_t expected_add[RB_MAX_CARD_IDS];
     int16_t expected_set[RB_MAX_CARD_IDS];
+#endif
     memset(expected_add, 0, sizeof(expected_add));
     memset(expected_set, 0, sizeof(expected_set));
 
@@ -2178,13 +2347,23 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
        accumulator agree; they can diverge by a non-constant writer that
        added a negative delta (triggers.c:1303), and then Rust floors at 0
        while the C can go negative. */
+    /* Fast exit when no card on stage or in hand wrote a cost modifier and the
+       previous ledger is already empty (avoids 4,096 hash probes per pass). */
+    int any_add = 0, any_set = 0;
     for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
-        int old_add = rb_si16_get(&g->mods.constant_cost, cid, 0);
-        int new_add = expected_add[cid];
-        if (old_add == new_add) continue;
-        if (old_add) rb_mods_remove_cost(&g->mods, cid, old_add);
-        if (new_add) rb_mods_add_cost(&g->mods, cid, new_add);
-        rb_si16_set(&g->mods.constant_cost, cid, (int16_t)new_add, 0);
+        if (expected_add[cid]) any_add = 1;
+        if (expected_set[cid]) any_set = 1;
+        if (any_add && any_set) break;
+    }
+    if (any_add || g->mods.constant_cost.n) {
+        for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
+            int old_add = rb_si16_get(&g->mods.constant_cost, cid, 0);
+            int new_add = expected_add[cid];
+            if (old_add == new_add) continue;
+            if (old_add) rb_mods_remove_cost(&g->mods, cid, old_add);
+            if (new_add) rb_mods_add_cost(&g->mods, cid, new_add);
+            rb_si16_set(&g->mods.constant_cost, cid, (int16_t)new_add, 0);
+        }
     }
 
     /* Absolute pass. Rust modifiers.rs:1634 + :1643-1650:
@@ -2236,11 +2415,13 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
        Until that field exists, the proxy below is the honest stand-in: it
        never clobbers a non-constant set, and it does drop the set once the
        card stops being a constant-cost host at all. */
-    for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
-        if (expected_set[cid]) {
-            rb_mods_set_cost(&g->mods, cid, expected_set[cid]);
-        } else if (rb_mods_get_cost_set(&g->mods, cid) != 0 && !cost_is_constant_host(g, cid)) {
-            rb_mods_clear_cost_set(&g->mods, cid);
+    if (any_set || g->mods.cost.n) {
+        for (int cid = 0; cid < RB_MAX_CARD_IDS; cid++) {
+            if (expected_set[cid]) {
+                rb_mods_set_cost(&g->mods, cid, expected_set[cid]);
+            } else if (rb_mods_get_cost_set(&g->mods, cid) != 0 && !cost_is_constant_host(g, cid)) {
+                rb_mods_clear_cost_set(&g->mods, cid);
+            }
         }
     }
 }
@@ -2328,6 +2509,9 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
    are UI-only and unobservable here.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* Rule 9.9.1: 常時 abilities are continuous effects, so the blade/heart/score
+   changes they apply follow the 9.9.1.4→9.9.1.5 order; 2.9/2.10/2.11 are the
+   heart/score/need-heart values they modify. */
 /* Walk a comma-joined extra into up to `max` borrowed tokens. Rust's
  * heart_colors_any() and group_names_any() are &[String]/Option<&[String]>
    (card.rs:2031/2037) built by filter_opt_vec_ref_getter!, and the wire form

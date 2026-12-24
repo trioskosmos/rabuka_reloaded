@@ -158,7 +158,12 @@ static int rb_push_owned_entry(GameState *g, int pl, int card_id, int ability_id
    rb_trigger_debut uses (trigger_scan.rs:148 clones the batch into every
    debut entry), and only for abilities the inline loop still owes:
    trigger matches 登場 (or バトンタッチ on a baton play), not invalidated,
-   use limit not reached. Returns the number enqueued. */
+   use limit not reached. Returns the number enqueued.
+
+   Rule 9.7.2: a satisfied trigger condition makes the auto ability standby;
+   9.7.3 then plays ONE standby ability at a time, so each remaining debut
+   ability has to be its own queue entry rather than being folded into the
+   inline resolution. */
 int rb_queue_debut_remaining(GameState *g, int pl, int card_id, int first_idx,
                              int is_baton)
 {
@@ -239,7 +244,11 @@ static int rb_trigger_seen_add(RbTriggerSeen *seen, int *n, int card_id, int abi
 
 /* Mirror triggers.rs:TriggerKind::from_token (triggers.rs:54-75): trim the
     token, match against the wire constants; unknown → RB_TK_COUNT (no kind).
-    Whitespace handling mirrors Rust str::trim on both ends. */
+    Whitespace handling mirrors Rust str::trim on both ends.
+
+    Rule 11 keywords: 登場 is 11.5, ライブ開始時 11.6 and ライブ成功時 11.7;
+    常時 is the constant ability of 9.1.1.3 and 起動 the activated one of
+    9.1.1.1. */
 RbTriggerKind rb_trigger_from_token(const char *s) {
     if (!s) return RB_TK_COUNT;
     while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
@@ -302,6 +311,10 @@ RbTriggerKind rb_trigger_from_token(const char *s) {
    measurement-neutral by construction, exactly as the ライブ開始時 removal was,
    and it stops the C from diverging the day the parser does emit a gained
    登場 ability. */
+/* Rule 11.5.1: 登場 is an auto ability whose trigger condition is a member
+   being placed in the member area (11.5.2 is the keyword's expanded text).
+   Rule 9.3.1-9.3.3: an effect can make an ability invalid, which is what the
+   rb_ability_is_invalidated gate below tests. */
 int rb_trigger_debut(GameState *g, int pl, int card_id) {
     int area = -1;
     if (g && pl >= 0 && pl < 2)
@@ -326,7 +339,10 @@ int rb_trigger_debut(GameState *g, int pl, int card_id) {
                 guarded on `area >= 0` because Rust guards them with
                 `position.is_some_and(..)` -- and because a caller may name a
                 card that is not (yet) a stage member, where the C cannot know
-                an area and must not invent one. */
+                an area and must not invent one.
+
+                The use-limit test that follows is Rule 11.2 (ターン1回), with
+                11.3 / 11.4 for ターン2回 / ターン3回. */
              if (area >= 0 &&
                  !rb_check_effect_position(effect_activation_position_any(ab.effect), area)) {
                  rb_free_ability(&ab);
@@ -352,6 +368,9 @@ int rb_trigger_debut(GameState *g, int pl, int card_id) {
     return queued;
 }
 
+/* Rule 11.6.1: ライブ開始時 is an auto ability whose trigger condition is a
+   live starting; 11.6.2 scopes it to the turn player's performance phase.
+   Mirrors engine/src/turn/trigger_scan.rs::trigger_live_start_abilities. */
 int rb_trigger_live_start(GameState *g, int pl) {
     if (!g || pl < 0 || pl > 1) return 0;
     /* ── Q68: ライブ開始時 IS UNUSABLE FOR A 「ライブできない」 PLAYER ─────────
@@ -417,7 +436,11 @@ int rb_trigger_live_start(GameState *g, int pl) {
        RB_PHASE_LIVE_SET_SECOND at this point (phase.c:186 sets PERFORMANCE
        afterwards), so from the engine path this guard cannot fire; it is
        observable on the direct calls the suites make, which is where Rust's
-       phase value is modelled. */
+       phase value is modelled.
+
+       Rule 11.6.2.1: when the face-up live-card zone held no live card, the
+       live-start event does not occur in that live (8.3.6); this guard is the
+       C's form of that rule. */
     if (g->phase == RB_PHASE_PERFORMANCE && pl != g->first_attacker &&
         g->p[pl].live.n == 0) return 0;
     int queued=0;
@@ -668,6 +691,10 @@ int rb_trigger_live_start(GameState *g, int pl) {
  * difference and it can only make this gate STRICTER than Rust's at the moment
  * live.c:861 calls it; it is stated here so nobody reads the C as matching.
  */
+/* Rule 11.7.1: ライブ成功時 is an auto ability triggered by the live
+   succeeding; 8.4.4 is the point where the 'success' event occurs. The per-card
+   loop below re-derives 8.3.16 -- effective need hearts against the stage
+   hearts. */
 int rb_should_trigger_live_success(const GameState *g, int pl) {
     if (!g) return 0;
     if (pl < 0 || pl > 1) return 0;
@@ -754,6 +781,9 @@ int rb_should_trigger_live_success(const GameState *g, int pl) {
          * all-zero effective requirement is exactly that state and can never
          * fail a >= check, so the arm is reproduced on the folded value. */
         int effective_need[8];
+        /* Q115/Q127 (mod.rs:1036-1049): start from the printed requirement for
+         * every colour, then apply this card's need-heart modifiers -- a
+         * "set to N" effect first, then "+N" additions. */
         rb_effective_need_heart(g, cid, effective_need);
         rb_free_card(&c);
         int any = 0;
@@ -789,6 +819,8 @@ int rb_should_trigger_live_success(const GameState *g, int pl) {
 #define RBLSS_PENDING_MAX 128
 typedef struct { int card_id; int ability_idx; } RbLssPending;
 
+/* Rule 11.7.1 / 11.7.2: ライブ成功時 is an auto ability that fires when your
+   live succeeds (8.4.4). */
 /* Mirror rb_trigger_live_start for the ライブ成功時 (LiveSuccess) trigger, but
    with the scan order and the dedupe set Rust uses for THIS trigger, which
    differ from live-start in both directions:
@@ -979,7 +1011,12 @@ if (rb_push_owned_entry(g, pl, cid, idx, RB_TSTR_LIVE_SUCCESS, NULL, 0)) queued+
 /* Mirror live.rs::drain_pending_live_success_choices. Re-entrantly drain the
    ability queue until it empties or a pending choice surfaces (the host
    resolver resumes and re-drains). Returns 1 if a pending choice was left
-   unresolved (caller should yield to the host), 0 otherwise. */
+   unresolved (caller should yield to the host), 0 otherwise.
+
+   Rule 9.5.3.2 / 9.5.3.3: at a check timing the active player plays and
+   resolves all their standby auto abilities first, then the non-active player
+   (Rust cites both in process_pending_auto_abilities, queue.rs:298/:306); a
+   resolution that asks a question suspends the loop until the host answers. */
 int rb_drain_live_success_choices(GameState *g) {
     if (!g) return 0;
     int guard = 0;
@@ -1165,6 +1202,11 @@ static int constant_gain_targets(const GameState *g, int pl, const AbilityEffect
     return n > cap ? cap : n;
 }
 
+/* Applies one 常時 ability's effect to the modifier tables. Rule 9.1.1.3: a
+   constant ability is in effect the whole time it is valid; Rule 9.9.1 orders
+   its continuous effects -- 9.9.1.2 for ability grants, 9.9.1.4 for SET
+   effects (set_blade_count: 9.9.1.4.1) and 9.9.1.5 for the additive ones
+   (gain_blade / heart: 9.9.1.5.1). */
 static void apply_constant_effect(GameState *g, int pl, int host_cid,
                                   AbilityEffect *e, RbTempEffect *acc,
                                   int16_t *total_p1, int16_t *total_p2) {    if (!e || !e->action) return;
@@ -1974,6 +2016,9 @@ void rb_clear_live_scoped_state(GameState *g) {
     g->n_yell_count_modifiers = 0;
 }
 
+/* Rule 9.2.1.2: a 継続効果 is valid only for its stated duration (or the whole
+   game when none is stated), so an entry whose duration has ended is reverted
+   and compacted out here. */
 void rb_check_expired_effects(GameState *g, int which) {
     int w = g->n_temp_effects;
     int j = 0;
@@ -2071,6 +2116,12 @@ void rb_check_expired_effects(GameState *g, int which) {
     if (gained_changed) rb_recalc_constants(g);
 }
 
+/* Rule 9.9.1: continuous effects are applied in a fixed layer order -- printed
+   base (9.9.1.1), ability grant/loss and valid/invalid (9.9.1.2), then the
+   numeric SET (9.9.1.4) and ADD (9.9.1.5) layers. This pass withdraws its
+   previous ledger and rebuilds every 常時 contribution into those layers;
+   Rule 9.3 is the valid/invalid test each ability passes through
+   rb_ability_is_invalidated. */
 void rb_recalc_constants(GameState *g) {
     if (!g) return;
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
@@ -2093,43 +2144,53 @@ void rb_recalc_constants(GameState *g) {
         extern void rb_rules_constant_wait_immune_clear(GameState *g);
         rb_rules_constant_wait_immune_clear(g);
     }
-    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-        uint16_t k1 = g->mods.constant_blade.s[si].k1;
-        if (!k1) continue;
-        int16_t v = g->mods.constant_blade.s[si].val;
-        if (v) rb_mods_add_blade(&g->mods, (int)k1 - 1, -v);
+    if (g->mods.constant_blade.n) {
+        for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+            uint16_t k1 = g->mods.constant_blade.s[si].k1;
+            if (!k1) continue;
+            int16_t v = g->mods.constant_blade.s[si].val;
+            if (v) rb_mods_add_blade(&g->mods, (int)k1 - 1, -v);
+        }
+        rb_si16_clear(&g->mods.constant_blade);
     }
-    rb_si16_clear(&g->mods.constant_blade);
-    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-        uint16_t k1 = g->mods.constant_score.s[si].k1;
-        if (!k1) continue;
-        int16_t v = g->mods.constant_score.s[si].val;
-        if (v) rb_mods_add_score(&g->mods, (int)k1 - 1, -v);
+    if (g->mods.constant_score.n) {
+        for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+            uint16_t k1 = g->mods.constant_score.s[si].k1;
+            if (!k1) continue;
+            int16_t v = g->mods.constant_score.s[si].val;
+            if (v) rb_mods_add_score(&g->mods, (int)k1 - 1, -v);
+        }
+        rb_si16_clear(&g->mods.constant_score);
     }
-    rb_si16_clear(&g->mods.constant_score);
-    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-        uint16_t k1 = g->mods.constant_cost.s[si].k1;
-        if (!k1) continue;
-        int16_t v = g->mods.constant_cost.s[si].val;
-        if (v) rb_mods_add_cost(&g->mods, (int)k1 - 1, -v);
+    if (g->mods.constant_cost.n) {
+        for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+            uint16_t k1 = g->mods.constant_cost.s[si].k1;
+            if (!k1) continue;
+            int16_t v = g->mods.constant_cost.s[si].val;
+            if (v) rb_mods_add_cost(&g->mods, (int)k1 - 1, -v);
+        }
+        rb_si16_clear(&g->mods.constant_cost);
     }
-    rb_si16_clear(&g->mods.constant_cost);
-    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-        uint16_t k1 = g->mods.constant_heart.s[si].k1;
-        if (!k1) continue;
-        int16_t v = g->mods.constant_heart.s[si].val;
-        int key = (int)k1 - 1;
-        if (v) rb_mods_add_heart(&g->mods, key / 8, key % 8, -v);
+    if (g->mods.constant_heart.n) {
+        for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+            uint16_t k1 = g->mods.constant_heart.s[si].k1;
+            if (!k1) continue;
+            int16_t v = g->mods.constant_heart.s[si].val;
+            int key = (int)k1 - 1;
+            if (v) rb_mods_add_heart(&g->mods, key / 8, key % 8, -v);
+        }
+        rb_si16_clear(&g->mods.constant_heart);
     }
-    rb_si16_clear(&g->mods.constant_heart);
-    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-        uint16_t k1 = g->mods.constant_need_heart.s[si].k1;
-        if (!k1) continue;
-        int16_t v = g->mods.constant_need_heart.s[si].val;
-        int key = (int)k1 - 1;
-        if (v) rb_mods_add_need_heart(&g->mods, key / 8, key % 8, -v);
+    if (g->mods.constant_need_heart.n) {
+        for (unsigned si = 0; si < RB_SI16_CAP; si++) {
+            uint16_t k1 = g->mods.constant_need_heart.s[si].k1;
+            if (!k1) continue;
+            int16_t v = g->mods.constant_need_heart.s[si].val;
+            int key = (int)k1 - 1;
+            if (v) rb_mods_add_need_heart(&g->mods, key / 8, key % 8, -v);
+        }
+        rb_si16_clear(&g->mods.constant_need_heart);
     }
-    rb_si16_clear(&g->mods.constant_need_heart);
 
     for (int pl = 0; pl < 2; pl++) {
         /* STAGE ONLY -- Rust's main constant loop draws its entries from
@@ -2467,7 +2528,12 @@ static const char *effect_activation_position_any(const AbilityEffect *e) {
  * nothing else had to change.
  * ══════════════════════════════════════════════════════════════════════ */
 /* Mirror turn/triggers.rs::trigger_auto_abilities_for_player — delegate to
-   GameState's method, which handles the scan + enqueue. */
+   GameState's method, which handles the scan + enqueue.
+
+   Rule 9.7.2: a satisfied auto-ability trigger condition puts the ability in
+   the standby state; 9.7.2.1 makes one standby instance per repetition, which
+   is the count Rust's trigger_instance_count returns (trigger.rs:491). 9.5.1
+   is the check timing at which standby abilities are played. */
 int rb_trigger_auto_abilities_for_player(GameState *g, int pl) {
     if (!g) return 0;
     /* trigger.rs:457-460 -- `let moved = self.recently_moved_cards().unwrap_or_

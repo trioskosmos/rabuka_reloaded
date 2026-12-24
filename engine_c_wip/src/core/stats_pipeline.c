@@ -58,7 +58,9 @@
 static int sp_heart_index(uint8_t color) {
     /* HeartColor::index() -- ONE definition, shared with the ability effects
        (state.c). Orange comes back as 8 and must be DROPPED by the caller:
-       cheer.rs guards `idx < 8`, so an orange heart never fills a bucket. */
+       cheer.rs guards `idx < 8`, so an orange heart never fills a bucket.
+       Rule 2.1.1.1: orange (橙) is one of the heart icon colours; Rule
+       2.1.1.4: it is never a colour a player may choose. */
     return rb_heart_color_index((int)color);
 }
 
@@ -77,6 +79,9 @@ static void sp_debug_hearts(const char *tag, int card_id, const int hearts[8]) {
             hearts[4], hearts[5], hearts[6], hearts[7]);
 }
 
+/* Rule 2.9.2: hearts are shown by heart icons; Rule 2.9.3: a member's several
+   heart-icon columns are all its hearts, so every base entry is summed into
+   its colour bucket. */
 static void sp_card_base_hearts(int card_id, int out[8]) {
     memset(out, 0, 8 * sizeof(int));
     if (card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
@@ -90,6 +95,8 @@ static void sp_card_base_hearts(int card_id, int out[8]) {
     rb_free_card(&card);
 }
 
+/* Rule 2.11.2/2.11.2.1: need hearts are the heart-note section of a live
+   card; each note is a colour with the required count beneath it. */
 static int sp_card_need_hearts(int card_id, int out[8]) {
     memset(out, 0, 8 * sizeof(int));
     if (card_id < 0 || card_id >= RB_MAX_CARD_IDS) return 0;
@@ -112,13 +119,18 @@ static int sp_card_need_hearts(int card_id, int out[8]) {
 }
 
 /* The Q115/Q127 layering, isolated: per-colour SET first, then additive
-   stacking on top. Rust has this inline inside `effective_need_heart`
+   stacking on top (Q115: apply the set-to-value effect first, then the count
+   adjustment; Q127: a heart0 increase is added on top of the changed hearts).
+   Rust has this inline inside `effective_need_heart`
    (stats_pipeline.rs:221-251) and `need_satisfied` reaches it by CALLING
    `effective_need_heart` rather than repeating the two loops
    (stats_pipeline.rs:264). This helper is that single definition; both C
    entry points below go through it so the two cannot drift apart the way the
    hand-rolled copies did. `mods` == NULL / card out of range is Rust's
-   `need_heart_modifiers.get(&card_id)` returning None. */
+   `need_heart_modifiers.get(&card_id)` returning None.
+
+   Rule 9.9.1.4 applies every set-to-value effect before Rule 9.9.1.5 applies
+   the additive ones, which is the order of the two loops below. */
 static void sp_apply_need_mods(const RbMods *mods, int card_id, int out[8]) {
     if (!mods || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
 
@@ -132,6 +144,8 @@ static void sp_apply_need_mods(const RbMods *mods, int card_id, int out[8]) {
     }
 }
 
+/* Rule 2.11.1: need hearts are what a live must meet to succeed (2.11.3 is
+   the check); this builds the 9.9.1-layered value that check consumes. */
 static int sp_effective_need_heart(const GameState *g, int card_id, int out[8]) {
     if (!sp_card_need_hearts(card_id, out)) return 0;
     if (!g) return 1;
@@ -147,6 +161,11 @@ static int sp_effective_need_heart(const GameState *g, int card_id, int out[8]) 
     return 1;
 }
 
+/* Rule 9.9.1.1: the printed base is the baseline; the heart copy redefines it
+   (9.9.1.3 class) and the colour multiplier converts it; Rule 9.9.1.4:
+   heart_override sets the information outright; Rule 9.9.1.5: additive
+   modifiers are applied on top by the callers (Q195: the set-to-value effect
+   applies first, then the additive one). */
 void rb_member_original_hearts(const RbMods *mods, int card_id, int out[8]) {
     memset(out, 0, 8 * sizeof(int));
     if (card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
@@ -183,6 +202,8 @@ void rb_member_original_hearts(const RbMods *mods, int card_id, int out[8]) {
     }
 }
 
+/* Rule 9.9.1.5.1: adding or subtracting a heart count is the additive layer,
+   applied after every set-to-value effect (Rule 9.9.1.4). */
 void rb_apply_additive_heart_mods(int hearts[8], const RbModifierEntry *mods) {
     if (!mods) return;
     for (int color = 0; color < 8; color++) {
@@ -193,6 +214,8 @@ void rb_apply_additive_heart_mods(int hearts[8], const RbModifierEntry *mods) {
     }
 }
 
+/* Rule 2.8.2: blade is the number of blade icons; Rule 9.9.1.4: a non-zero
+   set replaces the printed blade, otherwise Rule 9.9.1.5 adds the modifier. */
 void rb_effective_blade_parts(RbModifierEntry entry, int printed_blade,
                               int *base, int *additive) {
     if (!base || !additive) return;
@@ -205,6 +228,8 @@ void rb_effective_blade_parts(RbModifierEntry entry, int printed_blade,
     *additive = rb_saturate_u8(rb_modifier_total(entry));
 }
 
+/* Rule 2.9.1: member hearts feed the live success check; base_arr is the
+   9.9.1.1-9.9.1.4 result and bonus_arr the 9.9.1.5 additive modifiers. */
 void rb_member_heart_detail(const RbMods *mods, int card_id,
                             uint8_t base_arr[8], uint8_t bonus_arr[8]) {
     if (!base_arr || !bonus_arr) return;
@@ -229,6 +254,8 @@ void rb_member_heart_detail(const RbMods *mods, int card_id,
     sp_debug_hearts("HEART_DETAIL_BASE", card_id, base);
 }
 
+/* Rule 2.8.2: blade is the number of blade icons; the set/additive split
+   follows the 9.9.1.4/9.9.1.5 layers. */
 int rb_effective_blade(int card_id, RbModifierEntry entry) {
     int printed = 0;
     Card card;
@@ -247,6 +274,8 @@ void rb_effective_need_heart(const GameState *g, int live_cid, int out[8]) {
     sp_debug_hearts("NEED_HEART_PIPELINE", live_cid, out);
 }
 
+/* Rule 8.3.16.1: each live card's need hearts (2.11) are checked against the
+   live owned hearts; Rule 2.11.3 defines when they are satisfied. */
 int rb_need_satisfied(const int base_need[8], const int provided[8],
                       int card_id, const RbMods *mods) {
     if (!base_need) return 1;
@@ -273,6 +302,9 @@ int rb_need_satisfied(const int base_need[8], const int provided[8],
     return result;
 }
 
+/* Rule 8.3.15: the live owned hearts are every member's heart icons plus the
+   blade hearts of the yell cards in the resolution zone; this is the member
+   half, summed slot by slot. */
 void rb_stage_hearts_pipeline(const GameState *g, int pl, int out[8]) {
     if (!out) return;
     memset(out, 0, 8 * sizeof(int));

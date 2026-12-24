@@ -12,7 +12,13 @@ typedef struct {
 /* `structural` is the C dispatcher's own "this handler owns its children" flag
  * (consumed by rb_execute_effect_ex's generic pre-order child walk, engine.c).
  * It is deliberately NOT the same set as the verdict-suppression set below —
- * the two were conflated here until the Rust structural list was ported. */
+ * the two were conflated here until the Rust structural list was ported.
+ *
+ * Rule 9.2.1: an effect is 単発効果, 継続効果 or 置換効果. This table dispatches
+ * one decoded effect node; 9.8.1 is the "execute the indicated action once" the
+ * acting arm performs (9.2.1.1: a one-shot effect executes its instruction and
+ * ends), while a structural action leaves its children to the expansion that
+ * owns them. */
 static const ExecutorEntry executor_table[] = {
     {"draw_card", 0}, {"draw", 0}, {"draw_until_count", 0},
     {"move_cards", 0}, {"discard_card", 0}, {"gain_resource", 0},
@@ -48,7 +54,11 @@ static const ExecutorEntry executor_table[] = {
      * carry effect_steps. Structural only means "the dispatcher does not
      * pre-walk the children" — it does NOT suppress the verdict: the
      * verdict-suppression set is verdict_structural below, exactly as
-     * dispatch.rs:30-38 spells it. */
+     * dispatch.rs:30-38 spells it.
+     *
+     * Rule 9.6.3: choosing a player is a choice made during resolution, at the
+     * point the effect asks for it -- which is why the steps run AFTER the seat
+     * is chosen, through the continuation, and never in the pre-order walk. */
     {"choose_target_player", 1}, {"choose_required_hearts", 0},
     {"pay_cost_all:discard_all", 0},
     {"perform_yell", 0}, {"repeat_procedure", 1}, {"sequential", 1},
@@ -87,7 +97,12 @@ static const ExecutorEntry executor_table[] = {
      *   - count_as_multiple (dispatch.rs:129) is a counting WEIGHT consumed by
      *     GameState::weighted_zone_count (condition/card.rs:2124).
      * Neither consumer exists in C yet; that is tracked by the red tests in
-     * tests/test_audit_actions.c, NOT here. */
+     * tests/test_audit_actions.c, NOT here.
+     *
+     * Rule 9.10.1: a replacement effect is applied INSTEAD of the event when
+     * it occurs (9.10.1.1: the replaced event never happens), so
+     * replacement_appear_wait has no standalone resolution to dispatch -- the
+     * placement path applies it. */
     {"replacement_appear_wait", 0}, {"count_as_multiple", 0},
     /* Real executors (dispatch.rs:150-161): grant_blade_heart records the
      * orange-blade owner marker; transform_heart_colors recolours hearts.
@@ -312,6 +327,8 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
     int result = 1;
 
     if (strcmp(action, "draw_card") == 0 || strcmp(action, "draw") == 0) {
+        /* Rule 5.6.1-5.6.2: a draw moves the top card of the main deck to the
+         * hand, repeated once per card. */
         result = rb_effect_draw_card(g, actor, effect, host_cid);
     } else if (strcmp(action, "draw_until_count") == 0) {
         fprintf(stderr, "[EXECUTOR_DRAW_UNTIL] actor=%d ptr=%p\n", actor, (void *)effect);
@@ -350,10 +367,14 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
     } else if (strcmp(action, "select_cards") == 0) {
         rb_effect_select_cards(g, actor, effect);
     } else if (strcmp(action, "look_and_select") == 0) {
+        /* Rule 9.8.1 / Q85 / Q86: the look-and-select procedure resolves as one
+         * one-shot effect, with the selection a choice inside it (9.6.3). */
         rb_effect_look_and_select(g, actor, effect);
     } else if (strcmp(action, "select_number") == 0) {
         rb_effect_select_number(g, actor, effect);
     } else if (strcmp(action, "look_at") == 0) {
+        /* Rule 5.7.1: 見る only lets the player know the top cards' information;
+         * it moves nothing, which is why the handler just fills the look pool. */
         rb_effect_look_at(g, actor, effect);
     } else if (strcmp(action, "reveal") == 0) {
         rb_effect_reveal(g, actor, effect);
@@ -364,9 +385,14 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
     } else if (strcmp(action, "reveal_until_chosen_card") == 0) {
         rb_effect_reveal_until_chosen_card(g, actor, effect);
     } else if (strcmp(action, "change_state") == 0) {
+        /* Rule 5.2.1: アクティブにする / ウェイトにする sets the card's
+         * orientation to the state the instruction names. */
         rb_effect_change_state(g, actor, effect, host_cid);
     } else if (strcmp(action, "position_change") == 0 ||
                strcmp(action, "rotation") == 0) {
+        /* position_change is Rule 11.11.1-11.11.2: move the member to a
+         * different area, and a member already there swaps into the vacated
+         * area. rotation shares the misc handler. */
         result = execute_misc(g, actor, effect, host_cid);
     } else if (strcmp(action, "gain_resource") == 0 ||
                strcmp(action, "place_energy_under_member") == 0 ||
@@ -385,6 +411,12 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
                   executor never routed it here. */
                strcmp(action, "pay_cost_all:discard_all") == 0 ||
                strcmp(action, "shuffle") == 0) {
+        /* Rule mappings for this group: pay_energy is 5.9.1 (wait one active
+         * energy), place_energy_under_member 5.10.1, shuffle 5.5.1,
+         * play_baton_touch the バトンタッチ reduction of 9.6.2.3.3,
+         * perform_yell / re_yell the エール of 8.3.11-8.3.13, and choice /
+         * choose_target_player / choose_required_hearts are the resolution-time
+         * choices of 9.6.3. */
         result = execute_misc(g, actor, effect, host_cid);
     } else if (strcmp(action, "custom") == 0) {
         /* engine/src/ability/effects/mod.rs:94-97 (prepare_opponent_routing):
@@ -453,26 +485,39 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
         result = 1;
     } else if (strcmp(action, "modify_required_hearts") == 0 ||
                strcmp(action, "modify_required_hearts_success") == 0) {
+        /* Rule 2.11 is the stat being changed (必要ハート); 9.9.1.5 orders the
+         * additive continuous effects that change it. */
         result = strcmp(action, "modify_required_hearts_success") == 0
                      ? rb_execute_modify_required_hearts_success(g, actor, effect)
                      : rb_execute_modify_required_hearts(g, actor, effect);
     } else if (strcmp(action, "modify_required_hearts_global") == 0) {
         result = execute_modify_required_hearts_global(g, actor, effect);
     } else if (strcmp(action, "set_cost") == 0) {
+        /* Rule 9.6.2.3.2: cost-changing effects are applied when the card is
+         * played, to fix the total cost; several reductions may be applied in
+         * any order. set_cost_to_use and modify_cost are the same step. */
         rb_effect_set_cost(g, actor, effect, host_cid);
     } else if (strcmp(action, "set_cost_to_use") == 0) {
         rb_effect_set_cost_to_use(g, actor, effect, host_cid);
     } else if (strcmp(action, "modify_cost") == 0) {
         rb_effect_modify_cost(g, actor, effect, host_cid);
     } else if (strcmp(action, "modify_yell_count") == 0) {
+        /* Rule 8.3.12: a yell reveals cards equal to the total blade count, so
+         * this adjusts how many the next yell reveals. */
         result = rb_execute_modify_yell_count(g, actor, effect);
     } else if (strcmp(action, "set_blade_type") == 0) {
         rb_effect_set_blade_type(g, actor, effect, host_cid);
     } else if (strcmp(action, "set_blade_count") == 0) {
+        /* Rule 9.9.1 orders continuous effects on card information: 9.9.1.4.1
+         * puts a heart/blade count set to a specific number in the "specific
+         * value" step, and 9.9.1.3 the non-numeric changes such as heart type
+         * (set_heart_type below). */
         rb_effect_set_blade_count(g, actor, effect, host_cid);
     } else if (strcmp(action, "set_heart_type") == 0) {
         rb_effect_set_heart_type(g, actor, effect, host_cid);
     } else if (strcmp(action, "specify_heart_color") == 0) {
+        /* Rule 2.1.1.4: a chosen heart color is one of 桃/赤/黄/緑/青/紫 --
+         * orange can never be chosen. */
         rb_effect_specify_heart_color(g, actor, effect, host_cid);
     } else if (strcmp(action, "grant_blade_heart") == 0) {
         rb_effect_grant_blade_heart(g, actor, effect, host_cid);
@@ -504,9 +549,15 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
         /* engine/src/ability/effects/executor.rs:175-178. The table already
          * claimed activation_cost, so the branch was missing and the effect
          * silently resolved to nothing instead of reaching
-         * state.rs::execute_activation_cost. */
+         * state.rs::execute_activation_cost.
+         *
+         * Rule 9.4.1-9.4.2: the cost is the action before the colon, and paying
+         * it means executing that action -- which is what this arm resolves. */
         rb_effect_activation_cost(g, actor, effect, host_cid);
     } else if (strcmp(action, "sequential") == 0) {
+        /* Rule 9.8.1: a sequential effect executes the indicated actions as one
+         * one-shot effect (9.2.1.1). It is structural because
+         * rb_compound_sequential owns the children's execution. */
         rb_compound_sequential(g, actor, effect, host_cid);
     } else if (strcmp(action, "conditional_alternative") == 0) {
         rb_compound_conditional_alternative(g, actor, effect, -1, host_cid);

@@ -1703,10 +1703,16 @@ static uint64_t rb_generate_state_hash(const GameState *g) {
             h = rb_hash_bag(h, &P->under_cards[s]);
         }
     }
-    /* Rust: mods.orientation_modifiers.len(). Fold the C ledger's values. */
-    for (int i = 0; i < RB_MAX_CARD_IDS; i++) {
-        int o = rb_mods_orientation_get(&g->mods, i);
-        if (o) h = rb_hash_mix(h, (uint64_t)i * 3u + (uint64_t)o);
+    /* Rust: mods.orientation_modifiers.len(). Fold the C ledger's values.
+       Skip zero bytes (4 cards per byte) to avoid 4,096 per-card probes. */
+    for (int bi = 0; bi < (RB_MAX_CARD_IDS + 3) / 4; bi++) {
+        uint8_t byte = g->mods.orientation[bi];
+        if (!byte) continue;
+        int base = bi << 2;
+        for (int k = 0; k < 4 && base + k < RB_MAX_CARD_IDS; k++) {
+            int o = (byte >> (k * 2)) & 3;
+            if (o) h = rb_hash_mix(h, (uint64_t)(base + k) * 3u + (uint64_t)o);
+        }
     }
     h = rb_hash_mix(h, (uint64_t)g->n_prohibition_effects);
     h = rb_hash_mix(h, (uint64_t)g->n_temp_effects);

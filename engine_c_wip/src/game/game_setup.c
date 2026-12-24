@@ -219,6 +219,7 @@ const char *rb_setup_deck_build_status_str(int status);
 
 /* ==========================================================================
  * Action vocabulary — game_setup.rs:51-80 (ActionType)
+ * Q16: the RPS winner chooses who goes first, so both choices are variants.
  *
  * The VARIANT LIST is the engine's action vocabulary and is required by the
  * dispatch below, so it is ported verbatim and in Rust declaration order. The
@@ -349,6 +350,8 @@ static int setup_floored_cost(int base, int modifier) {
  * Pre-Game Procedure — game_setup.rs:358 setup_game
  *
  *   Rule 6.2      : Pre-Game Procedure
+ *   Rule 6.2.1.4  : the players decide at random who chooses the first
+ *                   attacker (RockPaperScissors, then ChooseFirstAttacker)
  *   Rule 6.2.1.7  : each player moves the top 3 cards of the energy deck to
  *                   the energy zone
  *   then the game starts at RockPaperScissors.
@@ -385,7 +388,9 @@ int rb_setup_game(GameState *g) {
  *                                                      live_batch_mode)
  *   Rust Phase::LiveVictoryDetermination            → RB_PHASE_VICTORY
  * NOT automatic: Main, Mulligan*, LiveCardSet*, RockPaperScissors,
- * ChooseFirstAttacker — exactly the Rust `matches!` list. */
+ * ChooseFirstAttacker — exactly the Rust `matches!` list.
+ * Rule 7.3.3: a normal phase runs Active (7.4), Energy (7.5), Draw (7.6) and
+ * Main (7.7) in order; the first three resolve without a decision. */
 int rb_setup_is_automatic_phase(const GameState *g) {
     if (!g) return 0;
     switch (g->phase) {
@@ -402,7 +407,8 @@ int rb_setup_is_automatic_phase(const GameState *g) {
 }
 
 /* game_setup.rs:398 is_live_card_set_phase — the user must act, but it is a
- * distinct kind of "must stop" from a normal decision phase. */
+ * distinct kind of "must stop" from a normal decision phase.
+ * Rule 8.2.2 / 8.2.4: one live-card-set window per player. */
 int rb_setup_is_live_card_set_phase(const GameState *g) {
     if (!g) return 0;
     return g->phase == RB_PHASE_LIVE_SET || g->phase == RB_PHASE_LIVE_SET_SECOND;
@@ -434,6 +440,9 @@ void rb_setup_settle_single_player_state(GameState *g) {
 /* game_setup.rs:434 settle_auto — used by platform main loops after executing
  * an action. Same loop as settle_single_player_state PLUS the two pre-game
  * phases (RockPaperScissors / ChooseFirstAttacker).
+ * Rule 9.5.2: play timing is only handed over once the check timing in front
+ * of it has nothing left to resolve; this loop stops exactly where the engine
+ * must wait for input or a pending choice.
  *
  * RB_PHASE_OPENING IS the C spelling of Rust's Phase::ChooseFirstAttacker:
  * src/core/data.c:650 names it "Choose 1st", src/turn/phase.c:458 says so
@@ -462,6 +471,9 @@ void rb_setup_settle_auto(GameState *g) {
 /* ==========================================================================
  * Opening sequence — turn/actions/mod.rs:230 handle_choose_attacker
  * ("set flags, draw 6 each, enter mulligan").
+ * Rule 6.2.1.4: the RPS winner decides which seat is the first attacker.
+ * Rule 6.2.1.5: each player moves the top 6 cards of their main deck to hand.
+ * Rule 6.2.1.6: the mulligan follows, starting with the first attacker.
  *
  * THIS FUNCTION HAS NO C COUNTERPART, and the Rust twin is the ONLY place the
  * opening hands are dealt (GameState::new draws nothing — it just sets
@@ -514,6 +526,8 @@ int rb_setup_choose_attacker(GameState *g, int p1_first) {
 
 /* game_state/mod.rs:788-794 mulligan_owner_index — the seat whose mulligan
  * decision the current mulligan phase belongs to; -1 outside a mulligan phase.
+ * Rule 6.2.1.6: the mulligan runs 先攻プレイヤーから順に (first attacker
+ * first), so MulliganFirstAttacker belongs to the first attacker's seat.
  *
  * THE INVERSION THAT IS NOT ONE (re-checked 2026-10-02, against the Rust
  * regression vectors, not against a test outcome):
@@ -577,6 +591,8 @@ int rb_setup_advance_mulligan_phase(GameState *g) {
 
 /* phases.rs:661 resolve_hand_answer_index — explicit indices win, else look the
  * card id up in the OWNER's hand, else 0. */
+/* Q16: RPS decides first/second. Q17: the first attacker mulligans first.
+ * Q18: one mulligan per player. Q19: the mulligan is optional (skip is legal). */
 int rb_setup_resolve_hand_answer_index(const GameState *g, int owner,
                                        int has_card_id, int card_id,
                                        const int *indices, int n_indices) {
@@ -592,7 +608,8 @@ int rb_setup_resolve_hand_answer_index(const GameState *g, int owner,
 
 /* phases.rs:722 handle_mulligan_selection — toggle a hand index in the
  * mulligan selection. Resolution is against the mulligan OWNER, not
- * active_player(), which is what made the original regression invisible. */
+ * active_player(), which is what made the original regression invisible.
+ * Rule 6.2.1.6: any number of hand cards may be chosen, one toggle each. */
 int rb_setup_handle_mulligan_selection(GameState *g, int has_card_id, int card_id,
                                         const int *indices, int n_indices) {
     if (!g) return 0;
@@ -606,6 +623,8 @@ int rb_setup_handle_mulligan_selection(GameState *g, int has_card_id, int card_i
 
 /* phases.rs:751 handle_mulligan_confirmation — replace the selected cards with
  * the same number of fresh cards FROM THE OWNER'S OWN DECK.
+ * Rule 6.2.1.6: the chosen cards are set aside, the same number is drawn from
+ * the main deck, the set-aside cards return to it, and it is shuffled.
  *
  * Branch by branch:
  *   1. capture the owner BEFORE advancing the phase (the whole point of the
@@ -663,7 +682,9 @@ int rb_setup_handle_mulligan_confirmation(GameState *g, const int *indices, int 
     return removed;
 }
 
-/* phases.rs:801 handle_mulligan_skip — clear the selection, advance the phase. */
+/* phases.rs:801 handle_mulligan_skip — clear the selection, advance the phase.
+ * Rule 6.2.1.6: choosing zero cards is legal, so a skip is the same procedure
+ * with an empty selection. */
 int rb_setup_handle_mulligan_skip(GameState *g) {
     if (!g) return 0;
     setup_clear_selection(g);
@@ -692,6 +713,8 @@ int rb_setup_mulligan_candidates(const GameState *g, RbSetupHandCandidate *out, 
 /* ==========================================================================
  * Action dispatch — game_setup.rs:465 stage_area_from_parameters
  * index wins, else the area name is parsed; None when neither is present.
+ * Rule 9.6.2.1.2: playing a member includes specifying one of your member
+ * areas, which is what this resolves.
  * ==========================================================================*/
 int rb_setup_stage_area_from_parameters(const RbSetupAction *a) {
     if (!a) return -1;
@@ -708,6 +731,8 @@ int rb_setup_stage_area_from_parameters(const RbSetupAction *a) {
  * winner != -1 (plus RB_PHASE_DONE, which rb_advance_phase itself writes on the
  * next pass — phase.c:249 — so conceding to DONE early is the same state Rust
  * reaches one step later, never a different one).
+ * Rule 1.2.3: a player may concede at any time, loses immediately and the
+ * game ends (no check timing, no replacement effects).
  *
  * DELEGATED to rb_gsc_concede (src/core/game_state_core.c:300), which is the
  * line-for-line twin of the Rust body and was previously a second, weaker copy
@@ -758,7 +783,9 @@ static int setup_rps_choice_value(RbSetupActionType t) {
 
 /* actions/mod.rs:206 handle_rps_choice — PVP routes by the session player id,
  * the sandbox path plays P1 then P2 sequentially. C has no pending_rps_player_id
- * field, so the sandbox branch is the faithful one to reproduce. */
+ * field, so the sandbox branch is the faithful one to reproduce.
+ * Rule 6.2.1.4: the players select at random which of them chooses the first
+ * attacker; both seats' picks feed that one decision. */
 static int setup_handle_rps_choice(GameState *g, int choice_value) {
     if (choice_value < 0) return 0;
     if (g->player1_rps_choice < 0) return rb_handle_rps_choice_p1(g, choice_value);
@@ -767,6 +794,9 @@ static int setup_handle_rps_choice(GameState *g, int choice_value) {
 
 /* game_setup.rs:474 execute_action → actions/mod.rs:242
  * execute_main_phase_action_with_ability_index.
+ * Rule 9.6.2: playing a card or ability follows one procedure — specify it
+ * (9.6.2.1), make its choices (9.6.2.2), pay its costs (9.6.2.3), resolve
+ * (9.6.2.4); the main-phase arms below route those steps to their handlers.
  *
  * Returns 1 on success, 0 on failure (Rust Result<(), String>; the C port has no
  * error string channel).
@@ -785,7 +815,9 @@ int rb_setup_execute_action(GameState *g, const RbSetupAction *a) {
     }
 
     /* actions/mod.rs:256-265 — UseAbility is checked INDEPENDENTLY and must
-     * never route through the pending-choice resume. */
+     * never route through the pending-choice resume.
+     * Rule 7.7.2.1: the main-phase play timing is "choose one activated
+     * ability of your cards and play it" — this is that arm. */
     if (a->type == RB_SETUP_ACT_USE_ABILITY) {
         if (rb_has_pending_choice(g)) return 0;
         /* XREQ: rb_execute_main_phase_action (engine.c:1542) has no
@@ -866,6 +898,8 @@ int rb_setup_execute_action(GameState *g, const RbSetupAction *a) {
             return rb_setup_handle_mulligan_skip(g);
 
         case RB_SETUP_ACT_PLAY_MEMBER_TO_STAGE:
+            /* Rule 7.7.2.2 / 9.6.2.1.2: play one member from hand into a
+             * specified member area. */
             return rb_handle_play_member_to_stage(g,
                                                   a->has_card_id ? a->card_id : -1,
                                                   a->card_indices, a->n_card_indices,
@@ -917,6 +951,8 @@ int rb_setup_execute_action_for_player(GameState *g, const RbSetupAction *a, int
 /* game_setup.rs:1540 stage_play_cost — the printed cost of playing `card_id`
  * including its constant cost modifiers (floored_cost), so the baton-touch
  * price agrees with core/player.rs. Returns 0 for a card with no cost.
+ * Q326: the +1 baton bonus applies only to a μ's arriver (the Rust twin takes
+ * arriver_id; this entry point has no arriver parameter).
  *
  * FIDELITY NOTE: Rust's `cost: Option<u8>` cannot distinguish "no cost field"
  * from "cost 0"; the C Card stores a bare uint8_t, so cost == 0 is read as
@@ -1011,7 +1047,11 @@ int rb_setup_double_baton_options(const GameState *g, int pl,
  * `card` there would cost and whether it is legal. An empty area costs the
  * card's full reduced cost; an occupied one is a baton touch priced at the
  * card's cost minus the member it replaces. Returns 1 when any area is
- * available. */
+ * available.
+ * Rule 9.6.2.1.2: the member area is specified by the player, so every area
+ * is priced here.
+ * Rule 9.6.2.3.3: instead of waiting energy, the member already in that area
+ * may be put into the waitroom, reducing the cost by that member's cost. */
 int rb_setup_area_candidates_for(const GameState *g, int pl,
                                  const int stage_card_ids[RB_STAGE_SIZE],
                                  const int baton_protected[RB_STAGE_SIZE],
@@ -1063,7 +1103,11 @@ int rb_setup_area_candidates_for(const GameState *g, int pl,
  * reductions, the three area candidates and the double-baton table. Returns
  * the number of rows written (cards with no available area are still reported
  * with any_area_available == 0 so a caller can tell "unplayable" from
- * "absent", matching the Rust `has_any_available` flag). */
+ * "absent", matching the Rust `has_any_available` flag).
+ * Rule 7.7.2.2: the main-phase play timing lets the turn player choose one
+ * member card in hand and play it.
+ * Rule 9.6.2.3.1-9.6.2.3.2: the price is the card's cost in energy, then
+ * cost-increasing/reducing effects are applied (saturating at 0 here). */
 int rb_setup_play_candidates(const GameState *g, RbSetupPlayCandidate *out, int max) {
     if (!g || !out || max <= 0) return 0;
     int pl = g->active;
@@ -1217,6 +1261,8 @@ static int setup_ability_activates_from_discard(const Ability *ab) {
  * MORE refusal than Rust performs, which is why this is a removal of refusals
  * and why the suite movement it produces has to be read as "the C was refusing
  * abilities Rust offers", not as a regression. */
+/* Q56: a mandatory cost that cannot be paid in full is not offered.
+   Q228: an optional-payment component stays offerable (the player may skip it). */
 static int setup_ability_cost_offered(const GameState *g, int actor,
                                       const Ability *ab, int card_id,
                                       int stage_groups,
@@ -1239,7 +1285,9 @@ static int setup_ability_cost_offered(const GameState *g, int actor,
 /* Both scans at once (stage slots 0..2, then the 控え室). Printed abilities AND
  * runtime-gained ones on the stage (a gained 起動 is a real activation and must
  * be offered on the same terms); printed abilities only in the discard.
- * Returns the number of offers written. */
+ * Returns the number of offers written.
+ * Rule 7.7.2.1: the main-phase play timing is "choose one activated ability
+ * of your cards and play it" — both scans below collect those choices. */
 int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out, int max) {
     if (!g || !out || max <= 0) return 0;
     int pl = g->active;
@@ -1390,7 +1438,10 @@ int rb_setup_live_card_set_max(const GameState *g, int pl) {
 
 /* One row per hand card: `selectable` is false once the limit is reached and
  * the card is not already selected (those rows are withheld entirely by the
- * Rust generator). */
+ * Rust generator).
+ * Rule 8.2.2 / 8.2.4: ANY hand card may be set, not only live cards;
+ * rule 8.3.4 moves every non-live card in the live card area to the waitroom
+ * at the start of the performance phase. */
 int rb_setup_live_card_candidates(const GameState *g, RbSetupHandCandidate *out, int max) {
     if (!g || !out || max <= 0) return 0;
     const RbPlayer *P = &g->p[g->active];
@@ -1413,6 +1464,8 @@ int rb_setup_live_card_candidates(const GameState *g, RbSetupHandCandidate *out,
 
 /* ==========================================================================
  * Deck construction — game_setup.rs:338 build_two_decks.
+ * Rule 6.1.1: each player prepares a main deck and an energy deck before the
+ * game (6.1.1.1: 48 members + 12 live; 6.1.1.3: 12 energy cards).
  *
  * Rust: two DeckBuilder::build_deck_from_database passes, each followed by
  * add_default_energy_cards_from_database, with the per-side error prefixed

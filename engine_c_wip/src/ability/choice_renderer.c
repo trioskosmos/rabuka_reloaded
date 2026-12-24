@@ -109,6 +109,26 @@
  * the orchestrator must add in rabuka.h before a caller can feed this renderer
  * a real prompt.
  */
+/* RULES THIS FILE TOUCHES (engine/rules/rules_1_09.txt):
+ *
+ *   Rule 9.6.3   (目標の選択) a choice is the moment a target is chosen while
+ *                an instruction resolves; this renderer is its presentation.
+ *   Rule 9.6.3.1 when a number of targets is specified, the player must choose
+ *                that many if possible and cannot choose none.
+ *   Rule 9.6.3.1.1
+ *                「～まで選び」 allows 0..N -- the only case where the [Skip]
+ *                row / B is a legal answer (allow_skip).
+ *   Rule 9.6.3.1.3
+ *                no selectable target means the target is not chosen and the
+ *                effect that concerns it is ignored.
+ *   Rule 2.1.1.4 when the prompt is a heart colour, the choices are pink, red,
+ *                yellow, green, blue, purple -- orange cannot be chosen.
+ *   Rule 2.2.2 / 2.6 / 2.8 / 2.9 / 2.10 / 2.11
+ *                the card info the stat line and detail screens display.
+ *
+ * The renderer only DISPLAYS the option list; which options are legal is the
+ * caller's decision (see SCOPE note 5).
+ */
 #include "rabuka.h"
 
 #include <stdio.h>
@@ -817,7 +837,10 @@ static char *rb_rend_heart_str(const Card *c, int from, int len) {
     return rb_rend_buf_take(&b);
 }
 
-/* Single-line stat summary, non-gba variant (platform_ui.rs:420). */
+/* Single-line stat summary, non-gba variant (platform_ui.rs:420).
+ * The fields are the rule-defined card info: Rule 2.2.2 card types, Rule 2.6
+ * cost, Rule 2.8 blade, Rule 2.9 hearts, Rule 2.10 score, Rule 2.11 need
+ * hearts. */
 static char *rb_rend_card_stat_text(const Card *c) {
     RbRendBuf b;
     int type;
@@ -1166,7 +1189,8 @@ int rb_rend_render_card_choice_grid_ex(const RbRendUi *ui, const RbRendUiExt *ex
                                           cards, n_cards);
     }
 
-    /* Add skip option if allowed. */
+    /* Add skip option if allowed. Rule 9.6.3.1.1: only an 「～まで」 choice may
+       be answered with 0 targets; Rule 9.6.3.1 otherwise forbids declining. */
     skip_idx = allow_skip ? n_items : -1;
 
     total_items = n_items + (allow_skip ? 1 : 0);
@@ -1317,7 +1341,11 @@ int rb_rend_render_card_choice_grid_ex(const RbRendUi *ui, const RbRendUiExt *ex
             /* B backs out exactly like the [Skip] row: only when skipping is
              * allowed. On mandatory prompts the press is ignored -- an empty
              * answer is rejected by resume_with_choice, so answering None would
-             * just re-prompt and look like a dead button. */
+             * just re-prompt and look like a dead button.
+             *
+             * Rule 9.6.3.1: when a number is specified, choosing nothing is
+             * not allowed; Rule 9.6.3.1.1 is the 「～まで」 case that permits
+             * 0. */
             if (allow_skip) {
                 rb_rend_reset_vram(&ops);
                 rb_rend_card_info_free(cards, n_cards);
@@ -1808,6 +1836,9 @@ int rb_rend_items_from_choice(RbRendItems *it, const RbChoice *ch,
     if (max_items > RB_MAX_ZONE) max_items = RB_MAX_ZONE;
 
     if (ch->kind == RB_CHOICE_SELECT_HEART_COLOR) {
+        /* Rule 2.1.1.4: a heart-colour choice offers pink, red, yellow,
+           green, blue and purple -- never orange. The options are the
+           caller's; this layer only displays them. */
         int nh = ch->n_heart_options;
         if (nh < 0) nh = 0;
         if (nh > max_items) nh = max_items;
@@ -1823,6 +1854,9 @@ int rb_rend_items_from_choice(RbRendItems *it, const RbChoice *ch,
         return nh;
     }
 
+    /* Rule 9.6.3: the target list is the caller's already-made filter
+       decision (filtered_indices); Rule 4.1.1 makes the zone a per-player
+       zone of the choice's actor. */
     if (ch->kind != RB_CHOICE_SELECT_CARD || !gs || !ch->zone[0]) return -1;
     n_zone = rb_zone_cards(gs, ch->actor, ch->zone, ids, RB_MAX_ZONE);
     if (n_zone <= 0) return -1;

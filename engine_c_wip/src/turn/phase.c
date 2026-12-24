@@ -102,6 +102,7 @@ int rb_setup_handle_mulligan_skip(GameState *g);
  *   does not. rb_play_member (the public 4-arg entry) is unchanged and forwards
  *   here with use_baton_touch = 0. */
 void rb_clear_play_scoped_baton_touch(GameState *g);
+static int evict_non_live_from_live_slot(GameState *g, int seat);
 int  rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos,
                        int use_baton_touch);
 int  rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2,
@@ -154,7 +155,12 @@ int rb_setup_live_card_candidates(const GameState *g, RbSetupHandCandidate *out,
    Two TurnPhases per round: FirstAttackerNormal / SecondAttackerNormal / Live.
    For portability we keep it linear: RPS → Active → Energy → Draw → Main
    executed twice (first then second attacker) before LiveSet → Performance
-   → Victory → rollover. Hosts that don't need mulligan can skip it. */
+   → Victory → rollover. Hosts that don't need mulligan can skip it.
+
+   Rule 7.1.2: a turn is the first normal phase, the second normal phase, then
+   the live phase. Rule 7.3.3: each normal phase runs Active → Energy → Draw →
+   Main. Rule 8.1.2: the live phase runs LiveCardSet → first performance →
+   second performance → live victory determination. */
 
 /* Defined at phase.c:735; activate_wait_members below needs it first. */
 static const char *ptc_effect_extra(const AbilityEffect *e, const char *key);
@@ -218,6 +224,10 @@ static int has_constant_cannot_activate(int card_id) {
     return 0;
 }
 
+/* Rule 7.4.1: the turn player activates every wait card in their own energy
+   zone and member areas. `pl` is that turn player. */
+/* Q135: wait members activate in the Active phase (7.4.1). Q180:
+   cannot_activate_by_effect restrictions do NOT block that natural activation. */
 static void activate_wait_members(GameState *g, int pl) {
     RbPlayer *P=&g->p[pl];
     int owned[RB_MAX_CARD_IDS]; int n_owned=0;
@@ -242,6 +252,8 @@ static void activate_wait_members(GameState *g, int pl) {
     /* phases.rs:488-498 -- only cards in the WAITED region (index >= active)
        are counted: an already-active restricted energy must not be
        deactivated by the Active phase. */
+    /* Q280 (phases.rs:485/:532, player.rs:678): the delayed cannot-active flag
+       survives a later wait, and only the turn player's own cards tick it. */
     int active_now = P->energy_active;
     if (active_now < 0) active_now = 0;
     if (active_now > P->energy.n) active_now = P->energy.n;
@@ -298,7 +310,9 @@ void rb_advance_phase(GameState *g) {
     /* phases.rs:229-238 ChooseFirstAttacker — set the seats, draw 6 each, enter
        MulliganFirstAttacker. Faithful port lives in src/game/game_setup.c
        (rb_setup_choose_attacker, turn/actions/mod.rs:230 handle_choose_attacker);
-       this is the headless auto-pass routing into it. */
+       this is the headless auto-pass routing into it.
+       Rule 6.2.1.4: one player is chosen at random (the RPS above) and decides
+       who is first; Rule 6.2.1.5: each player then draws the opening six. */
     if(g->phase==RB_PHASE_OPENING){
         rb_setup_choose_attacker(g, g->rps_winner != 2);
         return;
@@ -306,12 +320,17 @@ void rb_advance_phase(GameState *g) {
     /* phases.rs:698-711 advance_mulligan_phase. Headless auto-pass takes the
        SKIP path (phases.rs:801 handle_mulligan_skip): no replacement, just clear
        the selection and move on. A host that wants a replacement drives
-       SelectMulligan/ConfirmMulligan through rb_setup_execute_action instead. */
+       SelectMulligan/ConfirmMulligan through rb_setup_execute_action instead.
+       Rule 6.2.1.6: the mulligan runs first attacker first; each player may set
+       aside any number of hand cards, redraw that many and shuffle if any moved. */
     if(g->phase==RB_PHASE_MULLIGAN_FIRST || g->phase==RB_PHASE_MULLIGAN_SECOND){
         rb_setup_handle_mulligan_skip(g);
         return;
     }
 if(g->phase==RB_PHASE_ACTIVE){
+        /* Rule 7.4: the Active phase activates the turn player's wait cards
+           (7.4.1), fires the 'turn start' / 'active phase start' triggers
+           (7.4.2) and closes with a check timing (7.4.3). */
         /* ── THE MISSING ACTIVE-ROLLOVER RESET ──────────────────────────────
            Rust engine/src/turn/phases.rs:98, the FIRST statement of the
            `Phase::Active` arm of `advance_phase`:
@@ -388,24 +407,34 @@ if(g->phase==RB_PHASE_ACTIVE){
              batch run. */
         rb_reset_keyword_tracking(g);
         activate_wait_members(g, g->active);
-        rb_recalc_constants(g);
+        /* rb_check_timing() runs rb_recalc_constants() itself before processing
+           pending auto abilities, so calling it twice here doubled the cost on
+           every Active phase. */
         rb_check_timing(g);
         g->phase=RB_PHASE_ENERGY;
         return;
     }
     if(g->phase==RB_PHASE_ENERGY){
+        /* Rule 7.5.2: the turn player moves the top card of their energy deck
+           into their energy zone. */
         rb_draw_energy(g, g->active);
         g->phase=RB_PHASE_DRAW;
         return;
     }
     if(g->phase==RB_PHASE_DRAW){
+        /* Rule 7.6.2: the turn player draws one card. */
         rb_draw(g, g->active);
-        rb_recalc_constants(g);
+        /* rb_check_timing() runs rb_recalc_constants() itself. */
         rb_check_timing(g);
         g->phase=RB_PHASE_MAIN;
         return;
     }
     if(g->phase==RB_PHASE_MAIN){
+        /* Rule 7.7.2: Main gives the turn player play timing (activate an
+           ability or play a member from hand). Rule 7.3.2.1: the first and
+           second normal phases are separate turn-player passes, which is why
+           the first attacker's Main hands over to the second attacker's
+           Active rather than to the live phase. */
         /* In the two-attacker model, after first attacker's Main we flip
            active to second attacker and re-enter Active. If this was already
            the second attacker, proceed to LiveSet. Mirrors
@@ -432,7 +461,10 @@ if(g->phase==RB_PHASE_ACTIVE){
        which is a DISTINCT value in Rust's Phase enum
        (LiveCardSetSecondAttacker). It is stored here so g->phase holds what
        Rust's Phase holds; from this point the window is identified by the
-       phase value, not by which seat happens to be active. */
+       phase value, not by which seat happens to be active.
+       Rule 8.2.2 / 8.2.4: first attacker, then second attacker, each sets up
+       to three hand cards face down in their live card zone and draws as many. */
+    /* Q72: the live-card-set phase is legal even with no members on stage. */
     if(g->phase==RB_PHASE_LIVE_SET || g->phase==RB_PHASE_LIVE_SET_SECOND){
 if (g->phase == RB_PHASE_LIVE_SET) {
             /* The replacement draw for cards placed in this window is done by
@@ -454,6 +486,8 @@ if (g->phase == RB_PHASE_LIVE_SET) {
             g->phase = RB_PHASE_LIVE_SET_SECOND;
             return;
         }
+        /* Q104: discarding N from the top with fewer than N left refreshes in
+           between (rb_draw / the peek helpers do this automatically). */
 g->active = g->first_attacker;
         /* DEFECT FIX - phases.rs:232-233, the FIRST two statements of the
            LiveCardSetSecondAttacker arm, before its check_timing at :240:
@@ -474,7 +508,19 @@ g->active = g->first_attacker;
            engine/src/turn/phases.rs:222 check_timing at LiveCardSetSecond→FirstPerformance).
            Without this q127_wien leaves_stage_modifier_removed breaks.
            Trigger LiveStart autos for both players, then process them (phases.rs:231-243). */
+        /* Q127: heart-set and global modifiers must be freshly registered here;
+           a set-to-X on one colour must not erase the other colours. */
         rb_check_timing(g);
+        /* phases.rs:670-680 — evict non-live cards from BOTH seats' live zones
+           BEFORE ライブ開始時 abilities read them (Q213). Ungated on face_up;
+           check_timing's gate keeps it a no-op here. Only both seats together
+           avoid the short-circuit bug where a second attacker's member card
+           survived into 8.4.3.2 / 8.4.7. */
+        {
+            int ev = evict_non_live_from_live_slot(g, g->first_attacker);
+            ev |= evict_non_live_from_live_slot(g, g->second_attacker);
+            if (ev) rb_check_timing(g);
+        }
         rb_trigger_live_start(g, 0);
         rb_trigger_live_start(g, 1);
         /* LiveCardSet is also an auto-trigger event for both players — mirrors
@@ -498,7 +544,9 @@ g->active = g->first_attacker;
            FirstAttackerPerformance / SecondAttackerPerformance into
            execute_performance_phase(is_first)). live_batch_mode keeps the two
            windows from settling the round between them (mirrors the Rust pair
-           of phases being separate TurnPhase values). */
+           of phases being separate TurnPhase values).
+           Rule 8.3.2.1: the performance phase runs once per attacker -- first
+           attacker, then second attacker -- as two separate windows. */
         /* Which window this is is read off the STORED phase, not off `active`
            (types.rs:137 / phases.rs:256-265 name four distinct live values:
            LiveCardSetFirstAttacker / LiveCardSetSecondAttacker /
@@ -508,12 +556,16 @@ g->active = g->first_attacker;
         return;
     }
     if(g->phase==RB_PHASE_VICTORY){
-        if(g->live_victory_pending){
-            rb_execute_live_victory_determination(g);
-            fprintf(stderr, "[LIVE_VICTORY_PHASE] resume pending=%d\n", rb_has_pending_choice(g));
-            if(rb_has_pending_choice(g)) return;
-            g->live_victory_pending = 0;
-        }
+        /* phases.rs:718-726 — Rust calls execute_live_victory_determination
+           on EVERY pass in Phase::LiveVictoryDetermination, unconditionally.
+           The C's live_victory_pending flag only defers determination from the
+           second performance window to the next pass; a VICTORY state reached
+           any other way (e.g. a fixture / SYNC import that parks the phase
+           directly) leaves it clear and would otherwise skip the entire
+           live-success / live-card sweep. */
+        rb_execute_live_victory_determination(g);
+        if(rb_has_pending_choice(g)) return;
+        g->live_victory_pending = 0;
         /* victory check + rollover.
            The result fields are a pure re-read of what
            rb_execute_live_victory_determination already recorded
@@ -545,10 +597,13 @@ g->active = g->first_attacker;
            re-elect the winner"). live.c's rb_move_to_success_and_update_attacker performs
            the single, correct election and keys it off the placement itself. */
 
+        /* Rule 10.3.1: a player with 3+ cards in the success live card zone
+           wins the game. */
         for(int pl=0;pl<2;pl++){
             if(g->p[pl].success.n >= RB_VICTORY_CARD_COUNT) g->winner=pl;
             else if(g->p[pl].score >= RB_SCORE_WIN) g->winner=pl;
         }
+        /* Rule 1.2.1.2: both players reaching 3+ at the same time is a draw. */
         if(g->p[0].success.n>=RB_VICTORY_CARD_COUNT && g->p[1].success.n>=RB_VICTORY_CARD_COUNT) g->winner=2;
         if(g->winner!=-1){ g->phase=RB_PHASE_DONE; return; }
         g->turn++;
@@ -661,6 +716,9 @@ cannot_activate_members.clear()      phases.rs:279
                happened the buffer was permanently full and every later
                「このターン…状態が変化した」 style condition stopped being able to
                record anything at all.
+             Q203: 「このターン…アクティブにしていた場合」 spans both main
+               phases and the live, ending exactly here at the rollover -- this
+               is the clear that scopes it.
 
              clear_revealed_cards()              phases.rs:277
                NOT DONE, and it is not an oversight. The C folds Rust's pending
@@ -864,7 +922,14 @@ static int  bag_remove_at_local(RbBag *b, int i) {
 
 void rb_player_refresh(GameState *g, int pl) {
     /* Rust Player::refresh() recomputes cached derived zone state AND, when the
-       deck is empty, shuffles the waitroom (discard) back in. */
+       deck is empty, shuffles the waitroom (discard) back in.
+       Rule 10.2.2.1: refresh runs when the main deck is empty and the waitroom
+       is not. Rule 10.2.3: shuffle the waitroom face down and move all of it to
+       the main deck. */
+    /* QA at Rust Player::refresh: Q53 (refresh when the deck empties),
+       Q85/Q86 (look N, deck < N / == N), Q100/Q101 (yell reveals not yet in
+       the waitroom; deck AND waitroom empty), Q104 (mill N with fewer than N),
+       Q122 (look 3 rearrange, deck == 3). */
     RbPlayer *P = &g->p[pl];
     if (P->deck.n == 0 && P->discard.n > 0) {
         /* Rust Player::refresh (core/player.rs:634-648) shuffles the waitroom and
@@ -896,6 +961,9 @@ void rb_player_refresh(GameState *g, int pl) {
     }
 }
 
+/* Rule 1.2.1.1: 3+ success live cards against an opponent on 2 or fewer wins
+   the game; Rule 1.2.1.2: both players on 3+ at once is a draw. Rule 10.3.1 is
+   the rule process that runs this at every check timing. */
 void rb_check_victory_condition(GameState *g) {
     int p1 = g->p[0].success.n;
     int p2 = g->p[1].success.n;
@@ -909,7 +977,6 @@ void rb_check_victory_condition(GameState *g) {
 }
 
 void rb_check_invalid_live_cards(GameState *g, int is_p1) {
-    RbPlayer *P = is_p1 ? &g->p[0] : &g->p[1];
     /* THE FACE-UP GATE (was missing; Rust turn/actions/mod.rs:1732-1736).
          fn check_invalid_live_cards(game_state: &mut GameState, is_p1: bool) {
              let seat = if is_p1 { 0 } else { 1 };
@@ -935,9 +1002,28 @@ void rb_check_invalid_live_cards(GameState *g, int is_p1) {
        two seat flags are written at live_face_up[0] and [1] here. If the header
        owner reshapes the declaration to `uint8_t live_face_up[2];` (the exact
        patch is reported) this code compiles and behaves identically; the header
-       COMMENT is what needs correcting, not the storage. */
+       COMMENT is what needs correcting, not the storage.
+
+       Rule 10.5.1 is the rule process: outside Main/Live, a FACE-UP non-live
+       card in a live card zone goes to its owner's waitroom (energy cards to
+       the energy deck, 10.5.5). The gate above is the 「表向き」 half of that
+       condition. */
+    /* Q213: a non-live card in a live card zone moves out before ライブ開始時
+       abilities read it -- member to the 控え室, energy to the energy deck. */
     if (!g->live_face_up[is_p1 ? 0 : 1]) return;
-    /* collect indices of non-live cards in the live zone (iterate backwards) */
+    evict_non_live_from_live_slot(g, is_p1 ? 0 : 1);
+}
+
+/* Rust's evict_non_live_from_live_slot (turn/actions/mod.rs:2347-2410), called
+   UNGATED on face_up for BOTH seats at phases.rs:670-676 (LiveCardSetSecond→
+   FirstPerformance), right before the ライブ開始時 trigger. Rule Q213: a member
+   card set into the live zone leaves to the 控え室 BEFORE ライブ開始時 abilities
+   read the zone; check_timing's face_up gate cannot serve this call because
+   face_up is only set at the top of execute_performance_phase, AFTER these
+   triggers. Returns 1 when a card moved so the caller can re-run check_timing. */
+static int evict_non_live_from_live_slot(GameState *g, int seat) {
+    RbPlayer *P = &g->p[seat];
+    int evicted = 0;
     for (int i = P->live.n - 1; i >= 0; i--) {
         int cid = P->live.cards[i];
         if (!rb_card_is_live(cid)) {
@@ -946,11 +1032,14 @@ void rb_check_invalid_live_cards(GameState *g, int is_p1) {
             else                       bag_push_local(&P->discard, c);
             rb_record_card_movement(g, c, RB_ZONEID_LIVE_CARD_ZONE,
                                     rb_card_is_energy(c) ? RB_ZONEID_ENERGY_DECK : RB_ZONEID_WAITROOM,
-                                    is_p1 ? 0 : 1, 0);
+                                    seat, 0);
+            evicted = 1;
         }
     }
+    return evicted;
 }
 
+/* Rule 10.5.2: a non-energy card in an energy zone is moved to the waitroom. */
 void rb_check_invalid_energy_cards(GameState *g, int pl) {
     RbPlayer *P = &g->p[pl];
     for (int i = P->energy.n - 1; i >= 0; i--) {
@@ -1023,7 +1112,10 @@ void rb_check_invalid_resolution_zone(GameState *g) {
        rb_resolution_add_for_owner stores for "owner unknown" lands in the same
        branch (see RB_RESOLUTION_OWNER_UNKNOWN in src/core/zones.c). Iterating
        from the end keeps every `i` equal to the index Rust's forward
-       enumerate() saw, which is what pairs a card with its owner. */
+       enumerate() saw, which is what pairs a card with its owner.
+
+       Rule 10.6.1: a card in the resolution zone that is not being played,
+       resolved or yelled goes to its owner's waitroom. */
     for (int i = g->resolution.n - 1; i >= 0; i--) {
         int owner = (i < g->n_resolution_owners) ? (int)g->resolution_owners[i] : -1;
         if (owner < 0 || owner > 1) owner = g->active;   /* unwrap_or(active) */
@@ -1035,6 +1127,11 @@ void rb_check_invalid_resolution_zone(GameState *g) {
     g->n_resolution_owners = 0;
 }
 
+/* Rule 9.5.1: check timing is the point where rule processes and auto
+   abilities are played; Rule 9.5.3 fixes the order -- all pending rule
+   processes first (9.5.3.1), then the active player's auto abilities
+   (9.5.3.2), then the non-active player's (9.5.3.3). This function is the C's
+   check timing, so every step below is one of those two kinds. */
 void rb_check_timing(GameState *g) {
     /* DEFECT FIX. Rust actions/mod.rs:1632-1638 (check_timing) refreshes in
        FIRST-ATTACKER order, and Player::refresh (core/player.rs:634-648) draws
@@ -1052,7 +1149,9 @@ void rb_check_timing(GameState *g) {
        refreshed p1 then p2 unconditionally, so whenever player 2 was the first
        attacker AND both players had an empty deck with a non-empty waitroom, the
        two shuffles consumed the shared RNG stream in the opposite order and both
-       deck orders came out different from Rust's. */
+       deck orders came out different from Rust's.
+       Rule 10.2.4 states the same order: when both players are due to
+       refresh, the current first attacker refreshes first. */
     if (g->first_attacker == 0) { rb_player_refresh(g, 0); rb_player_refresh(g, 1); }
     else                         { rb_player_refresh(g, 1); rb_player_refresh(g, 0); }
     rb_check_victory_condition(g);
@@ -1361,32 +1460,157 @@ int rb_can_assign_hand_for_alt_cost(const GameState *g, int pl, int exclude_id,
     return rb_backtrack(cands, cand_counts, n_chars, 0, used, &n_used, acc, &n_acc);
 }
 
-/* Locate the 常時 (Constant) modify_cost ability on `card_id` that plays the
-   role of the play-time cost reduction, i.e. the one gated on "all member cards
-   in the discard" (phases.rs:1448-1460). Requiring all + member_card excludes
-   ordinary conditional play-cost abilities. Returns 1 and fills *out (caller
-   frees with rb_free_ability) when such an ability exists. */
-static int ptc_find_reduction_ability(int card_id, Ability *out) {
+/* Condition integer field (Rust Condition::get_count / get_* numeric fields). */
+static int ptc_cond_int(const Condition *c, const char *key, int *out) {
+    if (!c || !key) return 0;
+    for (uint32_t i = 0; i < c->n_fields; i++) {
+        if (!c->fields[i].key || strcmp(c->fields[i].key, key) != 0) continue;
+        if (c->fields[i].v.tag == RB_TAG_I64) {
+            if (out) *out = (int)c->fields[i].v.i;
+            return 1;
+        }
+        if (c->fields[i].v.tag == RB_TAG_STR && c->fields[i].v.s) {
+            if (out) *out = atoi(c->fields[i].v.s);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Rust: cond.get_group_names().and_then(|groups| groups.first().cloned())
+   (phases.rs:2467-2469). The flat decode stores the array as a CSV string or
+   a real array; both shapes carry the first name. */
+static int ptc_cond_group_first(const Condition *c, char *out, size_t cap) {
+    if (out && cap) out[0] = '\0';
+    if (!c || !out || cap == 0) return 0;
+    for (uint32_t i = 0; i < c->n_fields; i++) {
+        if (!c->fields[i].key || strcmp(c->fields[i].key, "group_names") != 0) continue;
+        const CondValue *v = &c->fields[i].v;
+        if (v->tag == RB_TAG_STR && v->s && *v->s) {
+            int w = 0;
+            const char *p = v->s;
+            while (*p == ' ') p++;
+            if (*p == '"') p++;
+            while (*p && *p != ',' && *p != '"' && w < (int)cap - 1) out[w++] = *p++;
+            out[w] = '\0';
+            return w > 0;
+        }
+        if (v->tag == RB_TAG_ARRAY && v->arr && v->arr_n &&
+            v->arr[0].tag == RB_TAG_STR && v->arr[0].s && *v->arr[0].s) {
+            snprintf(out, cap, "%s", v->arr[0].s);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Rust: play_time_reduction_plan (phases.rs:2419-2479).
+   Walks the card's abilities for a 常時 modify_cost SUBTRACT whose text is a
+   play-time cost (「プレイする際」/「プレイに際し」) and conditional on a payment
+   (「そうしたとき」), then classifies the condition:
+     - discard + all + member_card -> ShuffleWaitroom { amount = value }
+     - stage + count != 0          -> WaitStage { amount = value, count,
+                                      distinct_name = (distinct == "card_name"),
+                                      group = group_names[0] }
+   Returns 1 and fills the flat plan when one exists. */
+int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amount,
+                          int *count, int *distinct_name, char *group, int group_cap) {
+    (void)g; /* Rust reads only the card database here too. */
+    if (kind) *kind = RB_PTC_PLAN_NONE;
+    if (amount) *amount = 0;
+    if (count) *count = 0;
+    if (distinct_name) *distinct_name = 0;
+    if (group && group_cap > 0) group[0] = '\0';
     if (card_id < 0) return 0;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n; i++) {
         Ability ab;
         if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
-        int keep = 0;
+        int found = 0;
+        int k = RB_PTC_PLAN_NONE, amt = 0, cnt = 0, dist = 0;
+        char grp[RB_PTC_NAME_MAX] = "";
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
             ab.effect->action && !strcmp(ab.effect->action, "modify_cost")) {
-            const Condition *c = ab.effect->condition;
-            const char *loc = ptc_cond_str(c, "location");
-            const char *ct  = ptc_cond_str(c, "card_type");
-            if (loc && !strcmp(loc, "discard") &&
-                ptc_cond_bool(c, "all") &&
-                ct && !strcmp(ct, "member_card"))
-                keep = 1;
+            const AbilityEffect *e = ab.effect;
+            const char *op = ptc_effect_extra(e, "operation");
+            const char *txt = e->text ? e->text : "";
+            int is_pt = strstr(txt, "プレイする際") || strstr(txt, "プレイに際し");
+            int has_value = ptc_effect_extra(e, "value") != NULL;
+            if (op && !strcmp(op, "subtract") && is_pt &&
+                strstr(txt, "そうしたとき") && has_value && e->condition) {
+                const Condition *c = e->condition;
+                amt = ptc_effect_extra_int(e, "value", 0);
+                const char *loc = ptc_cond_str(c, "location");
+                const char *ct  = ptc_cond_str(c, "card_type");
+                if (loc && !strcmp(loc, "discard") && ptc_cond_bool(c, "all") &&
+                    ct && !strcmp(ct, "member_card")) {
+                    k = RB_PTC_PLAN_SHUFFLE_WAITROOM;
+                    found = 1;
+                } else if (loc && !strcmp(loc, "stage")) {
+                    if (ptc_cond_int(c, "count", &cnt) && cnt != 0) {
+                        const char *dv = ptc_cond_str(c, "distinct");
+                        dist = (dv && !strcmp(dv, "card_name")) ? 1 : 0;
+                        ptc_cond_group_first(c, grp, sizeof(grp));
+                        k = RB_PTC_PLAN_WAIT_STAGE;
+                        found = 1;
+                    }
+                }
+            }
         }
-        if (keep) { *out = ab; return 1; }
         rb_free_ability(&ab);
+        if (found) {
+            if (kind) *kind = k;
+            if (amount) *amount = amt;
+            if (count) *count = cnt;
+            if (distinct_name) *distinct_name = dist;
+            if (group && group_cap > 0) snprintf(group, (size_t)group_cap, "%s", grp);
+            return 1;
+        }
     }
     return 0;
+}
+
+/* Rust: wait_stage_payment_candidates (phases.rs:2488-2525). Stage SLOT
+   indices that may pay a WaitStage reduction: member cards, matching the
+   group filter when present, de-duplicated by card name when 「名前の異なる」.
+   Returns the count written to out_slots. */
+int rb_play_time_wait_stage_candidates(const GameState *g, int pl, int distinct_name,
+                                       const char *group, int *out_slots, int max_out) {
+    if (!g || pl < 0 || pl > 1 || !out_slots || max_out <= 0) return 0;
+    RbPlayer *P = &g->p[pl];
+    char seen[RB_STAGE_SIZE][RB_PTC_NAME_MAX];
+    int n_seen = 0, n = 0;
+    for (int slot = 0; slot < RB_STAGE_SIZE && n < max_out; slot++) {
+        int cid = P->stage[slot];
+        if (cid < 0) continue;
+        if (!rb_card_is_member(cid)) continue;
+        if (group && *group && !rb_card_matches_group_str(cid, group)) continue;
+        if (distinct_name) {
+            Card c;
+            char name[RB_PTC_NAME_MAX] = "";
+            if (rb_card_get_card_by_id(cid, &c)) {
+                snprintf(name, sizeof(name), "%s", c.name ? c.name : "");
+                rb_free_card(&c);
+            }
+            int dup = 0;
+            for (int k = 0; k < n_seen; k++)
+                if (!strcmp(seen[k], name)) { dup = 1; break; }
+            if (dup) continue;
+            if (n_seen < RB_STAGE_SIZE)
+                snprintf(seen[n_seen++], RB_PTC_NAME_MAX, "%s", name);
+        }
+        out_slots[n++] = slot;
+    }
+    return n;
+}
+
+/* Rust: play_time_cost_reduction_amount (phases.rs:1521-1547). Returns the
+   reduction amount, or RB_PTC_NONE when the card has no play-time reduction. */
+int rb_play_time_cost_reduction_amount(const GameState *g, int card_id) {
+    int kind = RB_PTC_PLAN_NONE, amount = 0;
+    if (!rb_play_time_plan_get(g, card_id, &kind, &amount, NULL, NULL, NULL, 0))
+        return RB_PTC_NONE;
+    return amount;
 }
 
 /* Locate the generic play-time alternative cost on `card_id` (phases.rs:1472-1502):
@@ -1423,17 +1647,6 @@ static int ptc_find_alt_cost_ability(int card_id, char names[][RB_PTC_NAME_MAX],
         rb_free_ability(&ab);
     }
     return 0;
-}
-
-/* Rust: play_time_cost_reduction_amount (phases.rs:1521-1547). Returns the
-   reduction amount, or RB_PTC_NONE when the card has no play-time reduction. */
-int rb_play_time_cost_reduction_amount(const GameState *g, int card_id) {
-    (void)g; /* Rust reads only the card database here too. */
-    Ability ab;
-    if (!ptc_find_reduction_ability(card_id, &ab)) return RB_PTC_NONE;
-    int amt = ab.effect && ab.effect->count >= 0 ? ab.effect->count : 0;
-    rb_free_ability(&ab);
-    return amt;
 }
 
 /* Rust: play_time_alt_cost_chars (phases.rs:1556-1586). Writes the required
@@ -1486,15 +1699,24 @@ int rb_discard_play_time_alt_cost(GameState *g, int pl, int played_card_id) {
                                           to_discard, RB_PTC_MAX_CHARS);
     if (n <= 0) return 0;
     RbPlayer *P = &g->p[pl];
+    int removed[RB_PTC_MAX_CHARS];
+    int n_removed = 0;
     for (int i = 0; i < n; i++) {
         int idx = -1;
         for (int j = 0; j < P->hand.n; j++)
             if (P->hand.cards[j] == to_discard[i]) { idx = j; break; }
         if (idx < 0) continue;
         int cid = rb_hand_remove_card(P, idx);
-        if (cid >= 0 && P->discard.n < RB_MAX_ZONE)
+        if (cid >= 0 && P->discard.n < RB_MAX_ZONE) {
             P->discard.cards[P->discard.n++] = cid;
+            if (n_removed < RB_PTC_MAX_CHARS) removed[n_removed++] = cid;
+        }
     }
+    /* phases.rs:2717-2726 — each discarded card records a Hand -> Waitroom
+       movement event with no cause card (effect_only false). */
+    for (int i = 0; i < n_removed; i++)
+        rb_record_card_movement(g, removed[i], RB_ZONEID_HAND, RB_ZONEID_WAITROOM,
+                                pl, 0);
     return 1;
 }
 
@@ -1567,7 +1789,12 @@ void rb_log_turn_start(GameState *g) {
 }
 
 /* ───────────────────────────── handle_set_live_card (phases.rs) ─────────────────────────────
-   Move a card from the active player's hand to the live card zone. */
+   Move a card from the active player's hand to the live card zone.
+   Rule 8.2.2 / 8.2.4: each player sets up to three hand cards FACE DOWN in
+   their live card zone. */
+/* Q213/Q112/Q113 (Rust handle_set_live_card): this one-shot entry deliberately
+   does NOT type-check -- it stages the live-zone states those rulings describe,
+   and rb_check_invalid_live_cards evicts them before ライブ開始時. */
 int rb_handle_set_live_card(GameState *g, int card_id) {
     if (!g || card_id < 0) return 0;
     RbPlayer *P = &g->p[g->active];
@@ -1596,7 +1823,9 @@ int card = rb_hand_remove_card(P, idx);
 
 /* ───────────────────────────── handle_live_card_selection (phases.rs) ─────────────────────────────
    Toggle selection of a live card by index. Enforces the live-card set limit
-   (MAX_LIVE_CARDS minus any limit reduction). */
+   (MAX_LIVE_CARDS minus any limit reduction).
+   Rule 8.2.2 / 8.2.4: the limit is "up to three" hand cards, and ANY hand card
+   qualifies -- non-live cards are evicted later by 8.3.4 (phases.rs:1488-1491). */
 int rb_handle_live_card_selection(GameState *g, int card_id, const int *indices, int n_indices) {
     if (!g) return 0;
     int idx;
@@ -1632,7 +1861,10 @@ int rb_handle_live_card_selection(GameState *g, int card_id, const int *indices,
 
 /* ───────────────────────────── handle_live_card_confirmation (phases.rs) ─────────────────────────────
    Confirm live card selection: move selected cards from hand to live zone,
-   draw replacement cards, then advance phase (or switch active player). */
+   draw replacement cards, then advance phase (or switch active player).
+   Rule 8.2.2 / 8.2.4: place up to three selected hand cards face down, then
+   draw as many as were placed. Rule 10.2.2.1: a replacement draw from an empty
+   deck refreshes from the waitroom first (phases.rs:1543). */
 int rb_handle_live_card_confirmation(GameState *g, const int *indices, int n_indices) {
     if (!g) return 0;
     /* The window is the PHASE, not the active seat (phases.rs:1507 reads
@@ -1699,7 +1931,9 @@ RbPlayer *P = &g->p[g->active];
 }
 
 /* ───────────────────────────── handle_live_card_skip (phases.rs) ─────────────────────────────
-   Skip live card selection for the current player. */
+   Skip live card selection for the current player.
+   Rule 8.2.2 / 8.2.4: setting cards is "up to three", so setting none is legal
+   and the window still hands over (8.2.3 / 8.2.5 check timing). */
 int rb_handle_live_card_skip(GameState *g) {
     if (!g) return 0;
     g->n_selected_cards = 0;
@@ -1717,6 +1951,8 @@ int rb_handle_live_card_skip(GameState *g) {
    Rust: engine/src/turn/phases.rs:1132-1250, dispatched from
    engine/src/turn/actions/mod.rs:309-318 (PlayMemberToStage, which forwards the
    action's own card_id / card_indices / stage_area / use_baton_touch).
+   Rule 7.7.2.2: playing one member card from hand is one of the Main-phase
+   play-timing actions this handler executes.
 
    The previous body was a "simplified port" that opened with
    `(void)indices; (void)n_indices; (void)use_baton_touch;` and delegated
@@ -1747,15 +1983,14 @@ int rb_handle_live_card_skip(GameState *g) {
    rb_play_member_ex, the port of Player::move_card_from_hand_to_stage
    (core/player.rs:344-...).
 
-   ORDERING NOTE — the play-time cost hook is deliberately NOT called here.
-   Rust runs `play_time_cost_reduction_hook` at :1219-1222 and RETURNS from the
-   function when it arms a play, before the double-baton arm at :1227. The C's
-   equivalent hook is rb_detect_alt_cost, which lives inside rb_play_member_ex
-   because it has to re-enter the same placement to pay; so for the double-baton
-   path the hook is reached through rb_complete_play_with_cost's re-dispatch of
-   the latched pair instead of at :1219. The observable order (hook first, then
-   replacement) is preserved; the two are not the same code path because the C
-   has no Rust stack frame to return through. */
+   ORDERING NOTE — Rust runs `play_time_cost_reduction_hook` at :1931-1939 and
+   RETURNS from the function when it arms a play, before the double-baton arm.
+   The C hook is rb_play_time_cost_hook (phase.c, phases.rs:2160-2399), called
+   at the TOP of both rb_play_member_ex and rb_play_double_baton_ex before the
+   double-baton arm and the cost computation, so the observable order (hook
+   first, then replacement) matches Rust; the paused play re-enters through
+   rb_ptc_reenter, which runs the hook's re-entry phase and then the same
+   placement path. */
 int rb_handle_play_member_to_stage(GameState *g, int card_id, const int *indices, int n_indices, int stage_area, int use_baton_touch) {
     if (!g) return 0;
     RbPlayer *P = &g->p[g->active];
@@ -1837,7 +2072,9 @@ int rb_handle_play_member_to_stage(GameState *g, int card_id, const int *indices
 }
 
 /* ───────────────────────────── setup_initial_energy (phases.rs) ─────────────────────────────
-   Draw 3 energy cards for each player at game start. */
+   Draw 3 energy cards for each player at game start.
+   Rule 6.2.1.7: at game start each player moves the top three cards of their
+   energy deck into their energy zone. */
 void rb_setup_initial_energy(GameState *g) {
     if (!g) return;
     for (int i = 0; i < 3; i++) {
@@ -1914,7 +2151,9 @@ void rb_execute_performance_phase(GameState *g, int is_first) {
        survives ライブ開始時 (measured: tests/test_parity_jidou_watch.c Q213
        ハナムスビ). The old comment here claimed the reveal "is the yell inside
        rb_perform_live"; that is the YELL, not the face-up flag, and the flag is
-       separate state the C had no home for until include/rabuka.h:1801. */
+       separate state the C had no home for until include/rabuka.h:1801.
+       Rule 8.3.4: the turn player turns every card in their live card zone
+       face up, then sends each non-live card among them to the waitroom. */
     g->live_face_up[performer] = 1;
 
     /* phases.rs:240/352 — constants must be freshly registered before the
@@ -2003,70 +2242,232 @@ void rb_execute_performance_phase(GameState *g, int is_first) {
     }
 }
 
-/* ── play_time_cost_reduction_hook (phases.rs:1401-1517) ───────────────────────────
-   Two mutually exclusive shapes, detected off the card's 常時 modify_cost
-   abilities:
-     1. a plain reduction -> set the cost to (base - reduction) and shuffle the
-        waitroom members to the deck bottom;
-     2. a generic alt cost -> discard one named member per slot from hand and
-        set the cost to the ability's value.
-   First entry arms the optional choice; re-entry applies the stored answer. The
-   C model keeps the pending play in the ptc_* fields (see the GameState comment:
-   rb_play_member pauses there and rb_complete_play_with_cost finishes it), so
-   this function is the detection + arming half and `ptc_set` is the answer
-   (-1 = declined, >= 0 = accepted alt-cost value). */
-int rb_play_time_cost_reduction_hook(GameState *g, int card_id) {
-    if (!g || card_id < 0) return 0;
-
-    /* phases.rs:1327-1383 — re-entry: the choice was offered and answered. */
-    if (g->ptc_active && g->ptc_card == card_id) {
-        g->ptc_active = 0;
-        if (g->ptc_set >= 0) {
-            /* phases.rs:1356-1378 — alternative cost accepted. */
-            if (!rb_discard_play_time_alt_cost(g, g->active, card_id)) {
-                /* phases.rs:1361-1364 */
-                fprintf(stderr, "[PTC] alt-cost hand cards missing card=%d\n", card_id);
-                return 0;
-            }
-            rb_mods_set_cost(&g->mods, card_id, g->ptc_set);
-        } else if (g->ptc_base >= 0) {
-            /* phases.rs:1332-1355 — plain reduction accepted. */
-            int reduction = rb_play_time_cost_reduction_amount(g, card_id);
-            if (reduction != RB_PTC_NONE) {
-                rb_mods_set_cost(&g->mods, card_id, g->ptc_base - reduction);
-                rb_shuffle_waitroom_members_to_deck_bottom(g, g->active);
-            }
-        }
-        return 1;
-    }
-
+/* ── play_time_cost_reduction_hook (phases.rs:2143-2399) ─────────────────────
+   Faithful port of the three-phase hook:
+     1. First entry (no paused play): if the card's reduction plan is
+        affordable — or, failing that, it has an alternative set cost whose
+        named hand cards are all present — raise the
+        Choice::SelectTarget { target: "play_time_cost_reduction" } prompt and
+        pause the play (ptc_active = 1).
+     2. Re-entry with the Yes/No answer taken:
+          accepted + ShuffleWaitroom -> apply reduction, shuffle waitroom
+                                        members to the deck bottom;
+          accepted + WaitStage       -> first time: raise the SelectCard
+                                        payment prompt and pause again; after
+                                        the selection: wait the picked members,
+                                        recalculate constants, apply reduction;
+          declined / plan None       -> alt cost: discard the named hand cards
+                                        and set the cost modifier.
+     3. One exit for "the play may continue": clear both answer slots.
+   Returns 1 = paused (Rust Ok(Some(play))), 0 = continue (Ok(None)),
+   -1 = refused (Err). The caller (rb_play_member_ex / rb_play_double_baton_ex)
+   maps -1 to a failed play. */
+static void ptc_apply_reduction(GameState *g, int card_id, int amount) {
     Card c;
     int base = 0;
-    if (rb_card_get_card_by_id(card_id, &c)) { base = c.cost; rb_free_card(&c); }
+    if (rb_card_get_card_by_id(card_id, &c)) { base = (int)c.cost; rb_free_card(&c); }
+    rb_mods_set_cost(&g->mods, card_id, base - amount);
+}
 
-    /* phases.rs:1385-1401 — first entry: arm the optional reduction. */
-    if (rb_play_time_cost_reduction_amount(g, card_id) != RB_PTC_NONE) {
-        g->ptc_active = 1;
-        g->ptc_card = card_id;
-        g->ptc_set = -1;
-        g->ptc_base = base;
-        return 1;
+static void ptc_clear_answer(GameState *g) {
+    g->ptc_accepted = -1;
+    g->ptc_sel_set = 0;
+    g->ptc_sel_n = 0;
+}
+
+int rb_play_time_cost_hook(GameState *g, int pl, int card_id, int hand_idx,
+                           int area, int use_baton_touch, int pair_a, int pair_b) {
+    if (!g || card_id < 0) return 0;
+    int kind = RB_PTC_PLAN_NONE, amount = 0, count = 0, distinct_name = 0;
+    char group[RB_PTC_NAME_MAX] = "";
+    int has_plan = rb_play_time_plan_get(g, card_id, &kind, &amount, &count,
+                                         &distinct_name, group, (int)sizeof(group));
+    char alt_chars[512];
+    int alt_set = rb_play_time_alt_cost_chars(g, card_id, alt_chars, (int)sizeof(alt_chars));
+
+    /* phases.rs:2171-2323 — re-entry: the play was paused and answered. */
+    if (g->ptc_active) {
+        g->ptc_active = 0;   /* Rust: play_time_cost_play.take() */
+        int accepted = (g->ptc_accepted == 1);
+        if (accepted) {
+            if (has_plan && kind == RB_PTC_PLAN_SHUFFLE_WAITROOM) {
+                ptc_apply_reduction(g, card_id, amount);
+                rb_shuffle_waitroom_members_to_deck_bottom(g, pl);
+            } else if (has_plan && kind == RB_PTC_PLAN_WAIT_STAGE) {
+                if (!g->ptc_sel_set) {
+                    /* phases.rs:2205-2239 — raise the payment prompt. */
+                    int cands[RB_STAGE_SIZE];
+                    int nc = rb_play_time_wait_stage_candidates(g, pl, distinct_name,
+                                      group[0] ? group : NULL, cands, RB_STAGE_SIZE);
+                    rb_emit_choice(g, pl, RB_CHOICE_SELECT_CARD, "stage", "member_card",
+                                   count, 0, "");
+                    snprintf(g->queue.pending.description,
+                             sizeof(g->queue.pending.description),
+                             "Select %d member(s) to wait as the play cost", count);
+                    snprintf(g->queue.pending.description_ja,
+                             sizeof(g->queue.pending.description_ja),
+                             "プレイ時コストとしてウェイトにするメンバーを%d人選んでください",
+                             count);
+                    g->queue.pending.n_filtered_indices = nc;
+                    for (int k = 0; k < nc && k < RB_MAX_ZONE; k++)
+                        g->queue.pending.filtered_indices[k] = (int16_t)cands[k];
+                    if (group[0])
+                        snprintf(g->queue.pending.filter_group,
+                                 sizeof(g->queue.pending.filter_group), "%s", group);
+                    g->queue.pending.actor = pl;
+                    /* Re-arm the paused play (phases.rs:2238 Ok(Some(play))). */
+                    g->ptc_active = 1;
+                    g->ptc_card = card_id;
+                    g->ptc_hand = hand_idx;
+                    g->ptc_area = area;
+                    return 1;
+                }
+                /* phases.rs:2241-2284 — the selection was answered. */
+                int waited[RB_STAGE_SIZE];
+                int nw = 0;
+                for (int k = 0; k < g->ptc_sel_n; k++) {
+                    int idx = g->ptc_sel[k];
+                    if (idx >= 0 && idx < RB_STAGE_SIZE) {
+                        int cid = g->p[pl].stage[idx];
+                        if (cid >= 0) waited[nw++] = cid;
+                    }
+                }
+                if (nw < count) {
+                    ptc_clear_answer(g);
+                    return -1;   /* phases.rs:2253-2258 Err */
+                }
+                for (int k = 0; k < nw; k++)
+                    rb_set_orientation(g, waited[k], "wait");
+                /* Q350: the payment just waited these members; recalculate so
+                   baton grants see the new orientations. */
+                rb_recalc_constants(g);
+                ptc_apply_reduction(g, card_id, amount);
+            } else if (!has_plan) {
+                /* phases.rs:2285-2315 — play-time alternative cost. */
+                if (alt_set != RB_PTC_NONE) {
+                    if (!rb_discard_play_time_alt_cost(g, pl, card_id)) {
+                        ptc_clear_answer(g);
+                        return -1;   /* phases.rs:2296-2299 Err */
+                    }
+                    rb_mods_set_cost(&g->mods, card_id, alt_set);
+                }
+            }
+        }
+        ptc_clear_answer(g);
+        return 0;   /* phases.rs:2322 Ok(None): the play may continue */
     }
 
-    /* phases.rs:1402-1430 — first entry: arm the alternative cost, but only
-       when the hand can actually pay it. */
-    if (rb_has_play_time_alt_cost_hand_cards(g, card_id)) {
-        char chars[RB_PTC_NAME_MAX * RB_PTC_MAX_CHARS];
-        int set_value = rb_play_time_alt_cost_chars(g, card_id, chars, (int)sizeof(chars));
-        if (set_value != RB_PTC_NONE) {
-            g->ptc_active = 1;
-            g->ptc_card = card_id;
-            g->ptc_set = set_value;
-            g->ptc_base = base;
-            return 1;
+    /* phases.rs:2325-2362 — first entry: affordable reduction plan. */
+    int affordable = 0;
+    if (has_plan) {
+        if (kind == RB_PTC_PLAN_SHUFFLE_WAITROOM) {
+            affordable = 1;
+        } else if (kind == RB_PTC_PLAN_WAIT_STAGE) {
+            int cands[RB_STAGE_SIZE];
+            int nc = rb_play_time_wait_stage_candidates(g, pl, distinct_name,
+                              group[0] ? group : NULL, cands, RB_STAGE_SIZE);
+            affordable = (nc >= count);
         }
     }
-    return 0;
+    int is_alt = 0;
+    if (!affordable) {
+        if (alt_set != RB_PTC_NONE &&
+            rb_has_play_time_alt_cost_hand_cards(g, card_id)) {
+            is_alt = 1;
+        } else {
+            return 0;
+        }
+    }
+    Card c;
+    int base = 0;
+    if (rb_card_get_card_by_id(card_id, &c)) { base = (int)c.cost; rb_free_card(&c); }
+    g->ptc_active = 1;
+    g->ptc_card = card_id;
+    g->ptc_hand = hand_idx;
+    g->ptc_area = area;
+    g->ptc_base = base;
+    g->ptc_set = is_alt ? alt_set : -1;
+    g->ptc_accepted = -1;
+    g->ptc_sel_set = 0;
+    g->ptc_sel_n = 0;
+    rb_ptc_latch_explicit(hand_idx, area, use_baton_touch, pair_a, pair_b);
+    rb_emit_choice(g, pl, RB_CHOICE_SELECT_TARGET, NULL, NULL, 2, 1,
+                   "play_time_cost_reduction");
+    rb_choice_set_description(&g->queue.pending,
+                              is_alt ? "プレイ時コスト軽減を使用しますか？"
+                                     : "Use this card's play-time cost reduction?");
+    return 1;
+}
+
+/* Resume route for the Yes/No prompt (turn/actions/mod.rs:1099-1118):
+   answer 1 = accept, anything else (0 or skip) = decline. */
+static void ptc_close_prompt_queue(GameState *g) {
+    g->queue.resume_mode = 0;
+    g->queue.resume_eff = NULL;
+    g->queue.auto_ability = 0;
+    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+        g->queue.state = RB_QUEUE_RESOLVING;
+    else
+        g->queue.state = RB_QUEUE_IDLE;
+}
+int rb_ptc_answer_target(GameState *g, int option_index) {
+    if (!g || !g->ptc_active) return 0;
+    g->ptc_accepted = (option_index == 1) ? 1 : 0;
+    if (rb_has_pending_choice(g)) rb_clear_pending_choice(g);
+    ptc_close_prompt_queue(g);
+    return rb_ptc_reenter(g);
+}
+
+/* Resume route for the WaitStage payment SelectCard (turn/actions/mod.rs:
+   1125-1205): answers are positions INTO filtered_indices; accumulate one
+   answer per action and re-prompt for the remainder, otherwise resume the
+   play. */
+int rb_ptc_answer_select_card(GameState *g, const int *indices, int n_indices) {
+    if (!g || !g->ptc_active || g->ptc_accepted != 1) return 0;
+    RbChoice *ch = &g->queue.pending;
+    int required = ch->count;
+    int filtered[RB_MAX_ZONE];
+    int nf = ch->n_filtered_indices;
+    if (nf > RB_MAX_ZONE) nf = RB_MAX_ZONE;
+    for (int i = 0; i < nf; i++) filtered[i] = ch->filtered_indices[i];
+    int before = g->ptc_sel_n;
+    for (int k = 0; k < n_indices && k < 64; k++) {
+        int a = indices[k];
+        int phys = a;
+        if (nf > 0 && a >= 0 && a < nf) phys = filtered[a];
+        int dup = 0;
+        for (int j = 0; j < g->ptc_sel_n; j++)
+            if (g->ptc_sel[j] == phys) { dup = 1; break; }
+        if (!dup && g->ptc_sel_n < (int)(sizeof(g->ptc_sel) / sizeof(g->ptc_sel[0])))
+            g->ptc_sel[g->ptc_sel_n++] = phys;
+    }
+    int added = g->ptc_sel_n - before;
+    g->ptc_sel_set = 1;
+    if (added < required) {
+        int remaining = required - added;
+        ch->count = remaining;
+        snprintf(ch->description, sizeof(ch->description),
+                 "Select %d member(s) to wait as the play cost", remaining);
+        snprintf(ch->description_ja, sizeof(ch->description_ja),
+                 "プレイ時コストとしてウェイトにするメンバーを%d人選んでください",
+                 remaining);
+        if (nf > 0) {
+            int w = 0;
+            for (int i = 0; i < nf; i++) {
+                int phys = filtered[i];
+                int used = 0;
+                for (int j = 0; j < g->ptc_sel_n; j++)
+                    if (g->ptc_sel[j] == phys) { used = 1; break; }
+                if (!used && w < RB_MAX_ZONE)
+                    ch->filtered_indices[w++] = (int16_t)phys;
+            }
+            ch->n_filtered_indices = w;
+        }
+        return 1;   /* restore_waiting_choice: prompt stays open */
+    }
+    if (rb_has_pending_choice(g)) rb_clear_pending_choice(g);
+    ptc_close_prompt_queue(g);
+    return rb_ptc_reenter(g);
 }
 
 /* -- rps_choice_name -- */

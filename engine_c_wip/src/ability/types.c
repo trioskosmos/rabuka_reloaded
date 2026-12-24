@@ -177,6 +177,11 @@ int rb_value_ref_is_literal(const RbValueRef *ref) {
 
 /* ── ZoneSnapshot (types.rs:982-1006) ───────────────────────────────── */
 
+/* The snapshot is the section-4 zone COUNTS: hand 4.11, stage 4.4/4.5,
+ * waitroom 4.12, energy 4.7 (active_energy is the active subset, 4.3.2), main
+ * deck 4.8. Rule 4.1.2.2 is why counts suffice: a zone's card count is
+ * visible to every player even in a private zone.
+ */
 RbZoneSnapshot rb_zone_snapshot_make(int hand, int stage, int waitroom,
                                      int energy, int active_energy, int deck) {
     RbZoneSnapshot s;
@@ -349,6 +354,12 @@ int rb_step_state_record_cards(RbStepState *ss, const char *effect_id,
 
 /* ── AbilityError (types.rs:1128-1157) ──────────────────────────────── */
 
+/* The refusals mirror the legality checks of playing a card: a member is
+ * placed into a specified member area (9.6.2.1.2), baton touch needs a member
+ * in that area (9.6.2.3.3), and a cost must be payable in full (9.6.2.3,
+ * energy via 5.9). "Area locked" and "baton touch protection" are card-effect
+ * restrictions, not rulebook ones.
+ */
 void rb_ability_error_format(int err, char *out, size_t out_sz,
                              int p1, int p2, int p3, const char *detail) {
     (void)p1; (void)p2; (void)p3;
@@ -418,6 +429,11 @@ int rb_las_kind_from_str(const char *s, RbLookAndSelectStepKind *out) {
 
 /* ── FullChoice (types.rs::Choice) ──────────────────────────────────── */
 
+/* A choice prompt answered under 9.6.2.2 (choices made while playing a card
+ * or ability) and 9.6.3 (choosing targets). For heart colours, 2.1.1.4 allows
+ * only the six colours 桃/赤/黄/緑/青/紫 -- orange (橙) is never a legal
+ * choice.
+ */
 RbFullChoice *rb_full_choice_new_select_card(const char *zone, const char *description,
                                              int count, int allow_skip) {
     RbFullChoice *ch = (RbFullChoice *)malloc(sizeof(RbFullChoice));
@@ -688,6 +704,12 @@ RbFullChoice *rb_repeat_prompt_choice(void) {
 
 /* ── TriggerEvent (types.rs:13-26) ──────────────────────────────────── */
 
+/* TriggerEvent carries the events auto abilities watch: moved cards are
+ * 領域移動誘発 (9.7.4), appeared cards are 登場 (11.5), and a position change
+ * is ポジションチェンジ (11.11). energy_placed_by_effect is an energy placed
+ * by an effect (5.4, or 5.10 under a member), not the energy phase's own
+ * placement (7.5.2).
+ */
 void rb_trigger_event_init(RbTriggerEvent *e) {
     memset(e, 0, sizeof(*e));
 }
@@ -735,6 +757,10 @@ void rb_effect_spawn_context_init(RbEffectSpawnContext *ctx) {
 
 /* ── ChoiceBuilder (types.rs::ChoiceBuilder → Choice) ───────────────── */
 
+/* ChoiceBuilder assembles a selection prompt (9.6.2.2 / 9.6.3). Its filter
+ * fields name card information from section 2: card_type 2.2, cost 2.6,
+ * group 2.4, characters and name fragments 2.3, heart colours 2.1.
+ */
 RbChoiceBuilder *rb_choice_builder_new(const char *zone, const char *description,
                                        int count, int allow_skip) {
     RbChoiceBuilder *b = (RbChoiceBuilder *)malloc(sizeof(RbChoiceBuilder));
@@ -903,6 +929,10 @@ void rb_arcstr_deserialize(char *s) {
 
 /* ── LookAndSelectStep constructors (types.rs::LookAndSelectStep) ───── */
 
+/* LookAndSelect is the engine's three-step form of "look at the top N cards,
+ * choose ...": look = 上から見る (5.7), select = 選ぶ (9.6.3), finalize =
+ * moving the chosen cards to their destination (5.4).
+ */
 RbLookAndSelectStep rb_look_and_select_step_look(int count, const char *source) {
     RbLookAndSelectStep st;
     memset(&st, 0, sizeof(st));

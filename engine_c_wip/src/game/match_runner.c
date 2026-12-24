@@ -60,6 +60,8 @@
  *   - No non-baton play into an occupied area (game_setup.rs:2483-2533):
  *     Player::is_area_locked has no C twin (0 hits tree-wide), so offering it
  *     could offer an illegal play. Baton touch is still offered.
+ *     (Rust cites Q336 there: the arriver lands first, then the old occupant
+ *     goes to the waitroom -- no transient empty-slot window.)
  *   - No 3DS/link transport (match_runner.rs:386-387, :418-460): offline loop
  *     only, which is all a single-process console shell needs.
  *   - No per-action observation history (game_setup.rs:743-770): the C has no
@@ -155,18 +157,29 @@ static uint64_t match_progress_signature(const GameState *g) {
  * it. */
 static int s_options_without_labels;
 
-/* Card number for an ASCII menu label. The console BIOS font cannot render
- * card NAMES (Japanese UTF-8), so labels use card numbers -- exactly the
- * reason include/match_runner.h:23-24 gives. Falls back to "#id". */
+/* Menu label for a card option. Consoles without a Japanese font (Dreamcast)
+ * show the ASCII card number; the Saturn port has a subsetted UTF-8 VDP2 font
+ * (SATURN_JA_NAMES), so it shows the Japanese card NAME instead. Falls back to
+ * the card number, then "#id". AI path skips label generation entirely. */
 static void match_card_label(int card_id, char *out, size_t cap) {
     if (cap) out[0] = '\0';
     if (s_options_without_labels) return;   /* AI path: labels are never read */
     Card card;
     memset(&card, 0, sizeof(card));
     if (card_id >= 0 && rb_card_get_card_by_id(card_id, &card)) {
+#ifdef SATURN_JA_NAMES
+        const char *nm = card.name;
+        if (nm && nm[0]) snprintf(out, cap, "%s", nm);
+        else {
+            const char *no = rb_card_string(card.card_no_idx);
+            if (no && no[0]) snprintf(out, cap, "%s", no);
+            else            snprintf(out, cap, "#%d", card_id);
+        }
+#else
         const char *no = rb_card_string(card.card_no_idx);
         if (no && no[0]) snprintf(out, cap, "%s", no);
         else            snprintf(out, cap, "#%d", card_id);
+#endif
         rb_free_card(&card);
         return;
     }
@@ -378,6 +391,9 @@ static void match_mulligan_options(const GameState *g, MatchRows *r) {
 /* Live card set -- game_setup.rs:3074-3136 generate_live_card_set_actions:
  * a ConfirmLiveCardSet header then one SelectLiveCard row per hand card, rows
  * past the limit withheld by rb_setup_live_card_candidates itself. */
+/* Rule 8.2.2 / 8.2.4: each player picks up to 3 hand cards, places them face
+ * down in the live card zone and draws as many -- the first player at 8.2.2,
+ * the second player at 8.2.4. */
 static void match_live_set_options(const GameState *g, MatchRows *r) {
     char label[96];
     snprintf(label, sizeof(label), "Confirm live set (P%d)", g->active + 1);
@@ -411,6 +427,9 @@ static void match_live_set_options(const GameState *g, MatchRows *r) {
  * (game_setup.c: rb_setup_play_candidates :1047, rb_setup_ability_candidates
  * :1223), which is exactly the "the rules stay on one side" split phase.c
  * already documents. */
+/* Rule 7.7.2: the main phase gives the turn player a play timing -- activate
+ * one ability of their cards (7.7.2.1) or play one member card from hand
+ * (7.7.2.2); the Pass row declines the timing. */
 static void match_main_options(const GameState *g, MatchRows *r) {
     match_add_phase(r, RB_SETUP_ACT_PASS, "Pass - end main phase");
 
@@ -495,6 +514,9 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
              * (choice.c:7197-7202). Rust's answer is already a real index, so
              * match_runner.rs:199-217 maps before resuming -- same card, one
              * mapping either way. */
+            /* Q359: a multi-name card can appear more than once in
+             * filtered_indices -- each ordinal is a distinct answer, so one row
+             * per ordinal is emitted, never one row per physical card. */
             int reserve = (ch->allow_skip ? 1 : 0) + (ch->count > 1 ? 1 : 0);
             int room = r->max - r->n - reserve;
             if (room < 0) room = 0;
@@ -664,6 +686,8 @@ int rb_match_start(GameState *g, const uint32_t *deck0, int n0,
     return 0;
 }
 
+/* Rule 1.2.1: the game ends the moment either player has won or lost, so a
+ * set winner (or the DONE phase) is the terminal test everything else uses. */
 int rb_match_finished(const GameState *g) {
     return g && (g->winner != -1 || g->phase == RB_PHASE_DONE);
 }
@@ -688,6 +712,9 @@ int rb_match_decision_seat(const GameState *g) {
      *
      * NOTHING ELSE IS SPECIAL-CASED: RockPaperScissors and the mulligan windows
      * go through can_player_act exactly like Rust's routing does. */
+    /* Rule 8.2.2 / 8.2.4: the first player sets live cards first and the
+     * second player second -- the two LIVE_SET windows the phase machine
+     * stores in `active`. */
     if (g->phase == RB_PHASE_LIVE_SET || g->phase == RB_PHASE_LIVE_SET_SECOND)
         return (g->active == 0 || g->active == 1) ? g->active : -1;
     return match_first_can_act(g);
@@ -756,6 +783,9 @@ int rb_match_options(const GameState *g, RbMatchOption *out, int max) {
 
 /* match_runner.rs:648-738 -- advance automatic work until a decision is
  * available or the match ends. Returns 1 if the state moved. */
+/* Rule 7.1.2: a turn runs the first-player normal phase, the second-player
+ * normal phase and the live phase in order; this walks the automatic phases of
+ * that sequence. */
 int rb_match_advance(GameState *g) {
     if (!g || rb_match_finished(g)) return 0;
     if (rb_is_loop_detected(g)) {
@@ -784,7 +814,10 @@ int rb_match_advance(GameState *g) {
     }
     if (!rb_has_pending_choice(g)) {
         RbMatchOption rows[RB_MATCH_MAX_OPTIONS];
+        int prev_no_labels = s_options_without_labels;
+        s_options_without_labels = 1; /* only n is read, never label */
         int n = rb_match_options(g, rows, RB_MATCH_MAX_OPTIONS);
+        s_options_without_labels = prev_no_labels;
         if (n <= 0) {
             /* match_runner.rs:670-675 -- no legal actions: advance one phase
              * and continue. */
@@ -799,7 +832,13 @@ int rb_match_advance(GameState *g) {
 int rb_match_choose(GameState *g, int idx) {
     if (!g) return 0;
     RbMatchOption rows[RB_MATCH_MAX_OPTIONS];
+    /* Only the payload fields of rows[idx] are read below -- never `label`.
+       Skipping label construction here removes a card decode per option on
+       every AI step (the AI calls rb_match_choose thousands of times per turn). */
+    int prev_no_labels = s_options_without_labels;
+    s_options_without_labels = 1;
     int n = rb_match_options(g, rows, RB_MATCH_MAX_OPTIONS);
+    s_options_without_labels = prev_no_labels;
     if (idx < 0 || idx >= n) return 0;
     const RbMatchOption *row = &rows[idx];
     MATCH_DEBUG("choose %d/%d: kind=%d type=%d value=%d multi=%d card=%d area=%d\n",
@@ -949,6 +988,8 @@ static int match_ai_answer_choice(GameState *g) {
 int rb_match_ai_step(GameState *g) {
     if (!g || rb_match_finished(g)) return 0;
     /* match_runner.rs:655-668 -- the head of one loop iteration. */
+    /* Rule 10.3.1: a player with 3+ cards in the success live zone wins by
+     * rule processing; Rule 1.2.1 ends the game at that moment. */
     rb_check_victory_condition(g);
     if (rb_match_finished(g)) return 0;
     if (rb_is_loop_detected(g)) {
@@ -980,13 +1021,24 @@ int rb_match_ai_step(GameState *g) {
     if (pick < 0) { MATCH_DEBUG("no pick among n=%d\n", n); return 0; }
     MATCH_DEBUG("ai pick %d/%d type=%d\n", pick, n, opts[pick].action_type);
     int ok = rb_match_choose(g, pick);
-    /* match_runner.rs:733 reset_loop_detection, then :734 settle_auto. */
-    rb_setup_reset_loop_detection(g);
+    /* If the chosen row was refused by the executor (e.g., an offered baton
+     * play or ability whose cost/condition failed at dispatch time), fall back
+     * to another row — preferring Pass — instead of returning 0 and letting the
+     * AI re-pick the same refused row forever. */
     if (!ok) {
         MATCH_DEBUG("choose refused pick=%d type=%d phase=%d turn=%d\n",
                     pick, opts[pick].action_type, g->phase, g->turn);
-        return 0;
+        for (int i = 0; i < n; i++) {
+            if (i == pick) continue;
+            if (opts[i].kind == 0 && opts[i].action_type == RB_SETUP_ACT_PASS) {
+                ok = rb_match_choose(g, i);
+                break;
+            }
+        }
     }
+    /* match_runner.rs:733 reset_loop_detection, then :734 settle_auto. */
+    rb_setup_reset_loop_detection(g);
+    if (!ok) return 0;
     for (int i = 0; i < 500; i++) {
         if (rb_has_pending_choice(g) || !match_ongoing(g)) break;
         if (!rb_setup_is_automatic_phase(g)) break;

@@ -54,6 +54,23 @@ const char *rb_target_player_as_str(int tp) {
 }
 
 /* ── ActionType helpers ── */
+/* ActionType is the engine's action vocabulary, not the rulebook's, so only
+ * the variants that name a rulebook procedure carry a rule number:
+ *   draw_card / draw_until_count = 引く (5.6)
+ *   change_state = アクティブ/ウェイトにする (5.2)
+ *   look_at = 上から見る (5.7)
+ *   shuffle = シャッフルする (5.5)
+ *   pay_energy = を支払う (5.9)
+ *   place_energy_under_member = （メンバーの）下に置く (5.10)
+ *   position_change = ポジションチェンジ (11.11)
+ *   play_baton_touch = バトンタッチ (9.6.2.3.3)
+ *   perform_yell = エール (8.3.12)
+ *   reduce_live_card_set_limit = ライブカードセットの上限 (8.2.2)
+ * The modify/set/grant actions change card information (2.6-2.11) through
+ * the continuous-effect layers of 9.9.1. Everything else (compound and
+ * conditional execution, restrictions, choice plumbing) is engine structure
+ * with no rulebook counterpart.
+ */
 int rb_action_type_from_str(const char *s) {
     if (!s) return -1;
     if (!strcmp(s, "draw_card")) return RB_ACTION_DRAW_CARD;
@@ -294,6 +311,15 @@ int rb_action_type_default(void) {
 }
 
 /* ── ConditionType helpers ── */
+/* ConditionType is the engine's condition vocabulary. The variants that name
+ * a rule concept:
+ *   appearance_condition = 登場 (11.5)
+ *   opponent_live_success = ライブ成功 (8.4.4, 11.7)
+ *   energy_state_condition = 向き (active/wait) of energy cards (4.3.2, 4.7.3)
+ *   score_threshold_condition = live score total and comparison (8.4.2, 8.4.6)
+ * The rest are engine grouping (and/or/not, complex, otherwise) or
+ * card-specific filters with no single rulebook section.
+ */
 int rb_condition_type_from_str(const char *s) {
     if (!s) return -1;
     if (!strcmp(s, "compound")) return RB_CONDTYPE_COMPOUND;
@@ -372,6 +398,16 @@ const char *rb_condition_type_to_str(int ct) {
 }
 
 /* ── SelectTargetKind helpers ── */
+/* SelectTargetKind names what a SelectTarget choice asks for. The rulebook
+ * procedures among them:
+ *   double_baton_touch = バトンタッチ (9.6.2.3.3)
+ *   apply_replacement = 置換効果 (9.10)
+ *   choose_required_hearts = 必要ハート (2.11)
+ *   heart_color = ハートの色の選択 (2.1.1.4)
+ *   draw_any_number = '（数値）枚まで引く' (5.6.3)
+ *   pay_cost_all:discard_all = コストの支払い (9.4)
+ * The remaining values route engine state and have no rulebook counterpart.
+ */
 int rb_select_target_kind_from_str(const char *s) {
     if (!s) return -1;
     if (!strcmp(s, "choice")) return RB_STK_CHOICE;
@@ -416,6 +452,10 @@ const char *rb_select_target_kind_to_str(int stk) {
 }
 
 /* ── EffectCardType helpers ── */
+/* The three known values are the card types of 2.2.2 -- member_card /
+ * live_card / energy_card (メンバー / ライブ / エネルギー). RB_ECT_OTHER is
+ * the catch-all for any other spelling, which names no card type.
+ */
 int rb_effect_card_type_from_str(const char *s) {
     if (!s) return -1;
     if (!strcmp(s, "member_card")) return RB_ECT_MEMBER_CARD;
@@ -439,6 +479,10 @@ RbEffectCardType rb_effect_card_type_default(void) {
 }
 
 /* ── EffectState helpers ── */
+/* "active" and "wait" are the two 向きを表す状態 of 4.3.2: アクティブ状態
+ * (4.3.2.1) and ウェイト状態 (4.3.2.2). RB_ES_OTHER is the catch-all for
+ * spellings that name neither.
+ */
 int rb_effect_state_from_str(const char *s) {
     if (!s) return -1;
     if (!strcmp(s, "active")) return RB_ES_ACTIVE;
@@ -460,6 +504,17 @@ RbEffectState rb_effect_state_default(void) {
 }
 
 /* ── AbilityZone helpers (RbAbilityZone enum declared in rabuka.h) ── */
+/* AbilityZone is the zone vocabulary card text uses. Entries that name a
+ * rulebook zone (section 4):
+ *   hand 4.11, stage 4.4, center/left/right 4.5.2.1 (メンバーエリア),
+ *   discard/waitroom 4.12, energy/energy_zone 4.7, deck (with deck_top and
+ *   deck_bottom) 4.8, energy_deck 4.9, success_zone/success_live_zone 4.10,
+ *   live_card_zone 4.6, under_member 4.5.5, resolution 4.14,
+ *   exclusion_zone 4.13.
+ * The remaining entries (looked_at, looked_at_remaining, revealed_cards,
+ * selected_cards, those_cards, preceding_moved, recently_moved, empty_area,
+ * same_area, unknown) are engine bookkeeping, not zones the rules define.
+ */
 
 int rb_ability_zone_from_str(const char *s) {
     if (!s) return -1;

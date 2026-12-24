@@ -133,7 +133,9 @@ static int heart_color_matches(int cid, const char *hc) {
    need_heart_color (util.rs:1839-1841) — score.rs:337-343 asks for the FULL
    filter precisely because 絶対的LOVER needs them — and the card_type fallback
    chain (util.rs:1809 -> card.c:824). The two overrides below are the only parts
-   score.rs applies on top of from_effect. */
+   score.rs applies on top of from_effect.
+   Q149: 「ハートの総数」 is the basic-heart count ignoring colour, so the total
+   is part of the per-unit count. */
 static void sc_build_filter(const AbilityEffect *e, RbCardFilter *f, int exclude_self_id) {
     rb_effect_filter_subset(e, f);
     /* score.rs:180 `let group_filter = effect.group_name().map(...)` then
@@ -399,7 +401,8 @@ static int score_per_unit_count(const GameState *gs, int pl, const RbCardFilter 
        (condition.c, Rust card_count.rs:1826-1842). Without a colour filter the
        engine's own surplus counters are the source of truth (score.rs:95-99).
        A colour filter with no snapshot is NOT silently widened to all colours;
-       it fails CLOSED at 0 with the same reasoning as score.rs:66-73. */
+       it fails CLOSED at 0 with the same reasoning as score.rs:66-73.
+       Q174: the official ruling reads surplus hearts from that same snapshot source. */
     if (zone && !strcmp(zone, "surplus_heart")) {
         int colors[8];
         int ncol = sc_parse_colors(per_unit_heart_colors, colors, 8);
@@ -1145,7 +1148,9 @@ void rb_execute_modify_required_hearts_standard(GameState *gs, int actor,
     (void)effect_text;
 }
 
-/* Faithful port of execute_modify_yell_count (score.rs:736-759). */
+/* Faithful port of execute_modify_yell_count (score.rs:736-759).
+   Q111: the delta is registered as data and the required count is derived at
+   read time, so registration order relative to the base does not matter. */
 int rb_execute_modify_yell_count(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
     const char *operation = sc_extra(e, "operation"); if (!operation) operation = "subtract";

@@ -54,6 +54,8 @@ static int cond_heart_count_at_or_all(const struct GameState *g, int pl, int col
 static int cond_total_effective_cost(const struct GameState *g, const int *ids, int n);
 int rb_check_heart_type_all(const struct GameState *g, int actor, const Condition *c, int negation);
 
+/* Rule 2.1.1.1: heart icons are the seven colours pink/red/yellow/green/blue/
+   purple/orange; 2.1.1.2 is the colourless heart and 2.1.1.3 the wildcard. */
 /* Condition-level heart-colour list.
    Rust: `condition.get_heart_colors()` is a `&[String]` (predicates.rs:87-90,
    card.rs:388, card.rs:1527). The flat C decode stores it as an ARRAY of
@@ -172,6 +174,10 @@ static int target_player_idx(int actor, const Condition *c) {
     return actor;
 }
 
+/* Rule 4: each name below is one of the game's areas -- stage/member area
+   4.4-4.5 (under-cards 4.5.5), live card zone 4.6, energy zone 4.7, main deck
+   4.8, energy deck 4.9, success live card zone 4.10, hand 4.11, waitroom
+   4.12, resolution zone 4.14. */
 static int count_in_zone(const struct GameState *g, int pl, const char *loc) {
     if (!loc) return 0;
     const RbPlayer *P = &g->p[pl];
@@ -480,6 +486,11 @@ static int zone_count_filtered_ex(const struct GameState *g, int pl, const char 
            「元々持つハートの数より多いハートを持つメンバー」 counted every
            member of the group instead of only boosted ones
            (comparison.rs:1012-1100 is the pair's body). */
+        /* QA from the same pair's docs: Q195 (a set original blade keeps
+           later +blade effects on top), Q116 (ブレード合計 uses modified
+           values), Q172 (heart totals include ability-granted hearts, not
+           yell blade hearts), Q149 (ハートの総数 = basic hearts, colour
+           ignored). */
         if(match && cond &&
            (!cond_check_original_blade_filter(g, cond, ids[i]) ||
             !cond_check_original_heart_filter(g, cond, ids[i]))) match=0;
@@ -625,6 +636,8 @@ static int dc_assign(const int match[8][RB_MAX_ZONE], const int nm[8],
     return 0;
 }
 
+/* Rule 2.3.2.1: an "&" member card carries each of the separated member
+   names -- the per-child assignment below has to account for that. */
 static int distinct_character_compound(const struct GameState *g, int actor,
                                        const Condition *c)
 {
@@ -735,6 +748,8 @@ static int resource_both_hand_or_energy(const struct GameState *g,
 /* comparison.rs:719-749 get_card_total_hearts: the printed BASE heart total
    plus this card's heart modifiers. A base entry of Heart00 or All is the
    wildcard "HeartTotal::All" (-2 here); an undecodable card is None (-1). */
+/* Rule 2.9: hearts are card information; a card's heart total is its printed
+   icons (2.9.3) with continuous modifiers applied (9.9.1.5.1). */
 static int cond_heart_total(const struct GameState *g, int cid) {
     Card cc;
     if (cid < 0 || !rb_decode_card_by_index((uint32_t)cid, &cc)) return -1;
@@ -1242,6 +1257,8 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
     const char *ctype = get_str(c, "card_type");
     const char *state = get_str(c, "state");
     const char *temporal = get_str(c, "temporal");
+    /* Rule 10.2.2.1: a refresh happens when the main deck is empty and the
+       waitroom holds cards; deck_refreshed_this_turn records it for the turn. */
     if (temporal && !strcmp(temporal, "this_turn") &&
         (!strcmp(loc, "deck") || !strcmp(loc, "main_deck")))
         return g->p[pl].deck_refreshed_this_turn;
@@ -1627,6 +1644,8 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
 /* paid_cost_this_turn (comparison.rs:60-70). 1 node: card 449 ab#0, 南ことり.
    The clause is about the PAYER, so membership is tested on the ACTIVATING card
    and not on anything scanned off the board. */
+/* Rule 9.6.2.3: a played card's or ability's cost is determined and paid
+   (9.6.2.3.1 for a member); this flag records that payment per card. */
 static int eval_paid_cost_this_turn(const struct GameState *g, int host_cid) {
     int payer = g->activating_card;
     if (payer < 0) {
@@ -1639,6 +1658,8 @@ static int eval_paid_cost_this_turn(const struct GameState *g, int host_cid) {
 }
 /* energy_relative (comparison.rs:170-187). 2 nodes: card 1853 ab#0. Counts how
    far AHEAD the opponent is, floored at zero, then compares with count/op. */
+/* Rule 4.7.4: "energy" means the cards in the energy zone, so each side of
+   this comparison is that zone's length. */
 static int eval_relative_energy(const struct GameState *g, int actor, const Condition *c) {
     int me = resolve_target_player(actor, c);
     int opp = me ^ 1;
@@ -1914,6 +1935,8 @@ static int eval_position(const struct GameState *g, int actor, const Condition *
     else ↁEsuccess ⧺ live) and every listed score must be present. Dispatched
     from eval_comparison_inner when no comparison_type=="score" is present
     (variant 2 shared with comparison_condition). */
+/* Rule 2.10: a live card's score is the value it contributes when its live
+   succeeds; `values` lists score values that must all be present. */
 static int eval_both_condition(const struct GameState *g, int actor, const Condition *c) {
     const CondValue *vv = find_val(c, "values");
     if (!vv || vv->tag != RB_TAG_ARRAY || vv->arr_n == 0) return 0;
@@ -2625,6 +2648,9 @@ static int moved_cards_match_cost_limit(const struct GameState *g,
    rather than letting RB_ZONEID_UNKNOWN match everything. */
 static int moves_watched_placement(const RbBatchMovement *m,
                                    const char *want_dest, RbZoneId want_zone) {
+    /* Rule 7.5.2: during the energy phase the turn player moves the top card
+       of the energy deck into the energy zone -- the arrival these watchers
+       filter. */
     int dz_ok;
     if (want_dest[0]) {
         dz_ok = (want_zone != RB_ZONEID_UNKNOWN) &&
@@ -3308,6 +3334,8 @@ static int eval_group(const struct GameState *g, int actor, int host_cid, const 
        μ'sのメンバーがいる」 requires all three areas filled. The group list is
        an OR; `exclude_characters` uses the same normalize-name / card_no test
        as count_group_cards_in_cards. */
+    /* Rule 4.5.2: a player has three member areas, so "all areas" is a
+       three-slot conjunction. */
     if (cond_truthy_field(c, "all_areas") && zone_kind(loc) == ZK_STAGE) {
         const CondValue *ag = find_val(c, "group_names");
         const char *act = get_str(c, "card_type");
@@ -3540,6 +3568,8 @@ static int eval_group(const struct GameState *g, int actor, int host_cid, const 
    group is counted on its own through count_group_cards_in_cards with a
    single-element slice, so `card_type` and `exclude_characters` apply here too
    (the previous body applied neither). */
+/* Rule 2.4.3.1: 『』 in card text names cards of that group -- each listed
+   group is counted on its own here. */
 static int eval_group_multi(const GameState *g, int actor, const Condition *c) {
     const CondValue *gv = find_val(c, "group_names");
     if (!gv || gv->tag != RB_TAG_ARRAY || gv->arr_n <= 1) return -1;
@@ -3644,6 +3674,8 @@ static int pos_char_field(const char *entry, const char *key, char *out, size_t 
     return (*p == '"');
 }
 
+/* Rule 2.3.2.2: a name written in 「」 means a card whose card name CONTAINS
+   it -- the normalized containment compare below is that rule. */
 static int stage_satisfies_positioned_characters(const struct GameState *g, int pl,
                                                  const Condition *c) {
     const CondValue *pc = find_val(c, "positions_characters");
@@ -3695,6 +3727,8 @@ static int eval_appearance_stage(const struct GameState *g, int actor, int host_
     int has_card_type = 0; const char *ct = get_str(c, "card_type"); if (ct) has_card_type = 1;
     int has_card_filters = has_group || has_chars || has_cost_limit || has_card_type;
 
+    /* Rule 9.6.2.3.3.1: sending a member to the waitroom to reduce a member's
+       play cost is a baton touch, and causes the baton-touch event. */
     int baton_trigger = 0; get_bool(c, "baton_touch_trigger", &baton_trigger);
 
     /* Self-trigger guard: no card filters ↁEonly "this member appeared". */
@@ -3924,6 +3958,8 @@ static int eval_appearance(const struct GameState *g, int actor, int host_cid, c
    negation below calls THIS function for its negative polarity instead of
    re-listing the variants. All five values are now genuinely STORED by
    phase.c:131/:151/:172/:1158/:1165, so all five are reachable. */
+/* Rule 8.2-8.4: the live window spans the live card set phases, both
+   performance phases and the victory determination phase. */
 static int phase_in_live(const struct GameState *g) {
     switch (g->phase) {
         case RB_PHASE_LIVE_SET:
@@ -4150,6 +4186,8 @@ static int state_idx(const char *s){
    Mirrors state.rs:evaluate_state_change_condition (primary recently_state_changed
    path; turn-scoped fallbacks approximated by the per-turn tracking set in
    rb_effect_change_state). */
+/* Rule 5.2: activating or waiting a card is the specific action behind a
+   from_state -> to_state transition; 4.3.2 defines the two states. */
 static int eval_state_change(const struct GameState *g, int actor, const Condition *c, const char *from, const char *to) {
     int fi = state_idx(from), ti = state_idx(to);
     int pl = target_player_idx(actor, c);
@@ -4364,6 +4402,8 @@ static int eval_state_change(const struct GameState *g, int actor, const Conditi
    The C engine additionally keeps the per-slot `stage_wait` flag, so a member
    with no explicit orientation modifier falls back to that flag (the two are
    the same fact in Rust, where wait state IS the orientation modifier). */
+/* Rule 4.3.2: a card in a state-bearing zone is either active (4.3.2.1) or
+   wait (4.3.2.2) -- member areas 4.5.4, energy zone 4.7.3. */
 static int orientation_matches_state(const struct GameState *g, int pl, int slot, const char *state) {
     if (!state) return 0;
     const char *om = rb_mods_get_orientation((RbMods*)&g->mods, g->p[pl].stage[slot]);
@@ -4394,6 +4434,7 @@ static int eval_state(const struct GameState *g, int actor, int host_cid, const 
     int pl = target_player_idx(actor, c);
     const RbPlayer *P = &g->p[pl];
 
+    /* Rule 4.7.3: energy-zone cards carry the active/wait placement state. */
     /* energy_state_condition: "active" when active energy count > 0.
        (abilities emit "state":"active" in some dumps; accept both.) */
     if (es && !strcmp(es, "active")) return P->energy_active > 0;
@@ -4502,6 +4543,8 @@ static int collect_stage_costs(const struct GameState *g, int pl, int out[RB_STA
 }
 
 /* Map a stage position string to its stage index (mirror util::card_at_position). */
+/* Rule 4.5.2.1: the three member areas are left side, center, right side, in
+   that physical order (4.5.2.2). */
 static int stage_index_of_position(const char *pos) {
     if (!pos) return -1;
     if (!strcmp(pos, "center"))    return 1;
@@ -4510,6 +4553,8 @@ static int stage_index_of_position(const char *pos) {
     return -1;
 }
 
+/* Rule 8.3.16.1.2: once a live's need hearts are met, the matching hearts are
+   spent from the owned hearts; "no excess" records nothing was left over. */
 static int eval_no_excess(const struct GameState *g, int actor, const Condition *c){
     /* evaluate_no_excess_heart_condition (state.rs:1386-1389) is a THIN call to
        no_excess_heart_flag (state.rs:15-22): resolve the target player, ask
@@ -4579,6 +4624,10 @@ static int eval_ability_filter(const struct GameState *g, int actor, int host_ci
 
     if (!strcmp(filter, "has_ability")) return has_ability;
     if (!strcmp(filter, "no_ability"))  return !has_ability;
+    /* Rule 11.5-11.12: trigger tokens name the keyword events -- 登場 (11.5),
+       ライブ開始時 (11.6), ライブ成功時 (11.7), センター (11.8), 左サイド
+       (11.9), 右サイド (11.10), ポジションチェンジ (11.11),
+       フォーメーションチェンジ (11.12). */
     if (!strcmp(filter, "no_ability_type")) {
         /* card.rs:108-132: SOME card in the scanned zone lacks every listed
            trigger type. Uses starts_with per ability (card.rs:127), not a
@@ -4647,6 +4696,9 @@ static int eval_any_of(const struct GameState *g, int actor, const Condition *c)
     return 0;
 }
 /* ── score_threshold (10) ── */
+/* Rule 8.3.13: after cheer the turn player checks the blade hearts of every
+   card in the resolution zone (8.3.13.1 draws one per icon); the
+   cheer-blade-heart total compared here is that count. */
 static int eval_score(const struct GameState *g, int actor, const Condition *c) {
     /* Mirror state.rs:1150-1161 evaluate_score_threshold_condition. The
      * quantity it compares is the CHEER-BLADE HEART TOTAL for the resolved
@@ -4814,6 +4866,8 @@ static int eval_condition_inner_host(const struct GameState *g, int actor, int h
         case RB_COND_OPPONENT_CHOICE:
             r = eval_opponent_choice(g, actor, c);
             break;
+        /* Rule 8.4.4: a player with cards in its live card zone causes the
+           "live succeeded" event; live_success[] is the per-seat record. */
         case RB_COND_OPPONENT_LIVE_SUCCESS: {
             int owner = host_cid >= 0 ? rb_owner_of_card(g, host_cid) : -1;
             if (owner < 0) owner = actor;
@@ -5071,6 +5125,8 @@ static int cond_heart_type_all_per_card(const struct GameState *g, const Conditi
 }
 /* Card::is_member (card.rs:4298-4300). The C folds CardType into the low two
    bits of type_flags at decode time (core/card.c:101), and 0 is member_card. */
+/* Rule 2.2.2: every card is live, member or energy -- member is the
+   neither-live-nor-energy type this predicate tests. */
 static int cond_card_is_member(const Card *cc) { return (cc->type_flags & 3u) == 0u; }
 
 /* check_original_blade_filter (card.rs:1236-1272). `blade_limit` +
@@ -5184,6 +5240,8 @@ int rb_check_heart_type_all(const struct GameState *g, int actor, const Conditio
    without this the gate collapses to "is any member on stage".
    Only applies to the stage zone; a non-stage (or absent) location returns
    true — Rust reads `Zone::from_str("")` there, which is not Stage. ── */
+/* Rule 2.9.3: a member printing several heart columns owns all of them, so a
+   required colour is satisfied by any stage card printing it. */
 int rb_check_heart_colors(const struct GameState *g, int actor, const Condition *c) {
     const char *loc = get_str(c, "location");
     if (!loc || strcmp(loc, "stage")) return 1;
@@ -5258,6 +5316,8 @@ static int compare_counts_op(const char *op, int actual, int expected) {
 /* Sum of a card's NEED heart section for one colour (need_heart, the third
  * slice). Rust reads card.need_heart for the LiveCardZone/SuccessLiveZone arms
  * of check_aggregate_total, so counting base hearts here was a category error. */
+/* Rule 2.11.2.1: each need-heart note is one colour and its required count;
+   2.11.2.2 requires every note at once. */
 static int card_need_count_of_colour(const Card *cc, int col) {
     int n = 0;
     int from = cc->num_base + cc->num_blade;
@@ -5272,6 +5332,8 @@ static int cond_card_eligible(int cid, const char *ct, const char *grp) {
     if (grp && *grp && !rb_card_matches_group_str(cid, grp)) return 0;
     return 1;
 }
+/* Rule 8.3.15 / 8.3.16: aggregate heart totals are the owned hearts of the
+   stage (member heart icons) or the need hearts of the live/success zones. */
 static int check_aggregate_total_at(const struct GameState *g, int actor, const Condition *c,
                                     const char *loc_override) {
     const char *agg = get_str(c, "aggregate");
@@ -5416,6 +5478,8 @@ int rb_check_aggregate_total(const struct GameState *g, int actor, const Conditi
 
 /* check_phase_gate: mirror engine/src/ability/condition.rs:check_phase_gate.
    Checks whether the condition's phase restriction (if any) is satisfied. */
+/* Rule 7.4 / 7.7: the active and main phases are the non-live phases this
+   gate names; 8.2-8.4 are the live ones (phase_in_live). */
 int rb_check_phase_gate(const struct GameState *g, int actor, const Condition *c, int skip_gate) {
     if (skip_gate) return 1;
     const char *phase = get_str(c, "phase");
@@ -5867,6 +5931,9 @@ static int moved_dest_zone_match(const struct GameState *g, int cid,
        card in the destination ZONE -- a batch event alone is not enough, which
        is exactly what parity_rules_conditions2 B5n and live_card_zone_movement
        assert. */
+    /* QA Q277: for a source+destination watcher, the card must still occupy
+       the destination at resolution time (a mid-mill deck refresh invalidates
+       it). */
     if (!is_new_movement) {
         for (int j = 0; j < g->n_batch_movements; j++) {
             const RbBatchMovement *m = &g->batch_movements[j];
@@ -5959,8 +6026,6 @@ static int resolve_moved_cards_source(const struct GameState *g, int actor, int 
            evaluating its condition at execution time would read 0. */
         int ec = 0;
         const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
-        fprintf(stderr, "[PRE_MOVED_SRC] cur=%d ec=%d recently=%d those=%d res=%d\n",
-                g->queue.cur, ec, g->n_recently_moved, g->n_those_cards, g->n_resolution_moved);
         if (g->n_resolution_moved > 0) {
             /* movement.rs:149-184 -- the Selection relay comes FIRST: the cards
                THIS resolution moved. Without it a debut that played its own
@@ -6393,6 +6458,26 @@ static int get_count_for_condition(const GameState *g, int actor, const Conditio
         return get_count_for_target(g, actor, c, target);
     }
     if (ct && !strcmp(ct, "cost")) {
+        /* card_count.rs:1697-1703 -> count_for_preceding_moved_cost (:1401-1428):
+           a cost comparison with source=preceding_moved / previous_moved_cards
+           reads the MIN effective cost among the matching moved cards (0 when
+           none matched), NOT a zone sum or max. Mari bp7's 「それがコスト10以上の
+           メンバーカードの場合」 uses this to grant heart02+heart05. */
+        const char *msrc = get_str(c, "source");
+        if (msrc && (!strcmp(msrc, "preceding_moved") ||
+                     !strcmp(msrc, "previous_moved_cards"))) {
+            int moved[RB_MAX_ZONE]; int n_moved_pool = 0;
+            resolve_moved_cards_source(g, actor, -1, c, moved, RB_MAX_ZONE, &n_moved_pool);
+            int matched_min = -1;
+            for (int i = 0; i < n_moved_pool; i++) {
+                int cid = moved[i];
+                if (cid < 0) continue;
+                if (!cond_matches_groups_and_type(g, c, cid)) continue;
+                int cost1 = cond_total_effective_cost(g, &cid, 1);
+                if (matched_min < 0 || cost1 < matched_min) matched_min = cost1;
+            }
+            return matched_min < 0 ? 0 : matched_min;
+        }
         /* card.rs:3989-4008 — an ABSENT or `revealed_cards` location sums the
            EFFECTIVE cost of the revealed cards, card_type-filtered. 10 corpus
            nodes carry location revealed_cards; the old body had only a `stage`
@@ -6677,6 +6762,8 @@ static int get_group_card_count(const struct GameState *g, int actor, const Cond
    aggregate added it unchecked, so one heartless member made the running total
    go DOWN. Rust cannot express that state at all, because total_hearts() is a
    u8 that returns 0. */
+/* Rule 2.9 / 2.11: a member's hearts are its printed heart icons, a live
+   card's are its need hearts -- the two sums this chooses between. */
 static int card_total_hearts(const Card *cc) {
     if (cc->num_base > 0) {
         int t = 0;
@@ -6695,6 +6782,9 @@ static int card_total_hearts(const Card *cc) {
    uses, inside check_aggregate_total_at (card.rs:474-505) and
    sum_group_hearts_in_stage (card.rs:3667-3688). */
 
+/* Rule 8.3.16.1: surplus is what remains of the owned hearts once every live
+   card's need hearts are satisfied; 8.3.16.1.1 treats the wildcard as any
+   colour, 8.3.16.1.2 spends the hearts that satisfy each live. */
 static int count_surplus_heart(const struct GameState *g, int actor, const Condition *c, const char *target) {
     int pl = target_player_idx(actor, c);
     if (target && !strcmp(target, "opponent")) pl = actor ^ 1;

@@ -437,6 +437,9 @@ __attribute__((unused)) static const AbilityEffect *rb_on_optional_branch(const 
 
 
 /* ── compound_sequential: faithful port of execute_sequential_effect (compound.rs:66-655) ── */
+/* Rule 9.2.1.1: a single-shot effect executes its instruction during
+   resolution and then ends (Rust sequential.rs:327 cites the same rule).
+   Rule 9.8.1: the indicated action is executed once per instruction. */
 static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect *eff, int host_cid){
     if(!eff) return 0;
     /* Reclaim step copies abandoned by an earlier resolution (declined cost,
@@ -451,6 +454,8 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
     /* clear step_results at top of every sequential */
     g->last_draw_count = 0;
     /* top-level condition gate (compound.rs:116-125) */
+    /* Rule 9.3.2: an effect that is invalid under the stated condition produces
+       no effect (and asks for no choice). */
     if(eff->has_condition && eff->condition){
         int passed = rb_eval_condition_for_host(g,actor,host_cid,eff->condition);
         if(getenv("RB_MOVE_DEBUG"))
@@ -827,6 +832,10 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
     AbilityEffect saved;
     memset(&saved, 0, sizeof saved);
     if (eff) saved = *eff;
+    /* Q343/Q345: a cost WAIVED by 「コストを支払わずに発動させる」 is not a PAID
+       one, so a 「そうしたとき」 consequence must not fire (Q343: an unpayable
+       hand discard draws nothing; Q345: the waived debut skips self-wait and
+       hand discard). */
     int cost_was_paid = 1;
     int cur=g->queue.cur;
     if(cur>=0&&cur<g->queue.n_entries){
@@ -882,6 +891,7 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
             return 1;
         }
     }
+    /* Rule 9.3.2: the followup runs only when the result condition is met. */
     int cond_met = 1;
     if(saved.result_condition) cond_met = rb_eval_condition_for_host(g,actor,host_cid,saved.result_condition);
     if (getenv("RB_MOVE_DEBUG"))
@@ -899,6 +909,10 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
 }
 
 /* ── conditional_on_optional: faithful (compound.rs:883-962) with Q92 energy check ── */
+/* Q217: an "any number" cost paid with 0 cards still counts as PAID, so the
+   conditional branch is the paid branch. */
+/* Rule 9.4.2: an optional cost is paid by executing the actions it names; the
+   pay-or-skip answer is the player's choice (9.6.2.2). */
 int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEffect *eff, int taken, int host_cid){
     (void)host_cid;
     const AbilityEffect *optional_action = eff ? eff->optional_action : NULL;
@@ -1026,6 +1040,8 @@ int rb_compound_choice_action(GameState *g, int actor, const AbilityEffect *eff,
    Rust: if val starts with "heart" or is a Japanese heart-color name, push
    "selected_heart_color:<val>" to gs.prohibition_effects. Then clear the
    pending choice and resume pending actions (drains one pending slot). */
+/* Rule 9.6.2.2: a selection the ability requires (here a heart colour) is made
+   by the player and recorded for later steps. */
 int rb_compound_handle_choice_string_selection(GameState *g, int actor, const char *selected, const char **options, int n_options){
     (void)actor;
     if(!g || !selected) return 0;
@@ -1060,6 +1076,8 @@ int rb_compound_handle_choice_string_selection(GameState *g, int actor, const ch
    in entry.choice_result and resume_draw_ctype (the closest analogue
    to ConditionalChoice::Str — the gain_resource handler reads it from
    selected_heart_color or the effect's own field). */
+/* Rule 9.6.2.2: the value picked by a preceding select step is stored so later
+   comparison conditions can read it. */
 int rb_compound_handle_choice_string_store(GameState *g, int actor, const char *selected, const char **options, int n_options){
     (void)actor;
     if(!g || !selected) return 0;

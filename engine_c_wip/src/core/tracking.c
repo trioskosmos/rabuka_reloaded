@@ -6,6 +6,8 @@
 /* Helpers ported from modifiers.rs / abilities.rs — minimal stubs that mirror
    the Rust clear/reset helpers so tracking.rs can call them. */
 
+/* Rules 9.7.2-9.7.2.1: every satisfied auto-ability trigger puts the ability
+   in standby once per occurrence; this drops those counts. */
 static void rb_clear_auto_ability_trigger_tracking(GameState *g){
     g->n_auto_ability_trigger_counts = 0;
 }
@@ -34,7 +36,11 @@ static void rb_clear_area_placement_tracking(GameState *g){
    「このターン」 spans the whole round, so clearing them here truncated
    first-attacker-window facts before live-start / live-success conditions could
    read them (PL!N-pb1-037-L Q203, PL!N-bp3-005-R＋, PL!HS-bp2-021-L). They are
-   cleared together at the turn rollover (phases.rs:310 → rb_clear_card_movement_tracking). */
+   cleared together at the turn rollover (phases.rs:310 → rb_clear_card_movement_tracking).
+
+   Rules 7.1.1-7.1.2: a turn is the unit the game repeats; it contains both
+   players' normal phases (7.3) and the live phase (7.8), which is why
+   「このターン」 trackers must survive the mid-round Active-phase reset. */
 void rb_reset_keyword_tracking(GameState *g){
     if(!g) return;
     g->n_turn1_abilities_played = 0;
@@ -76,7 +82,11 @@ void rb_reset_keyword_tracking(GameState *g){
    「このターン中にバトンタッチして登場したメンバーが2人以上」
    (PL!HS-bp2-023-L / PL!HS-bp2-025-L) requires two separate baton plays to
    ACCUMULATE. Only the full rb_clear_baton_touch_tracking (via
-   rb_reset_keyword_tracking at the Active-phase boundary) drops those. */
+   rb_reset_keyword_tracking at the Active-phase boundary) drops those.
+
+   Rules 9.6.2.3.3-9.6.2.3.3.1: paying a member's cost by putting one of your
+   members in the designated area into the waitroom is called 'バトンタッチ'
+   and raises that event; 9.6.2.4.1 then puts the played member in the area. */
 void rb_clear_play_scoped_baton_touch(GameState *g){
     if(!g) return;
     g->baton_touch_zero_cost = 0;
@@ -85,6 +95,8 @@ void rb_clear_play_scoped_baton_touch(GameState *g){
     g->baton_touch_arriving_card_id = -1;
 }
 
+/* Rules 8.3.11-8.3.12: the yell count is the sum of the active members'
+   blades; these modifiers adjust it on read rather than mutating the base. */
 void rb_add_yell_count_modifier(GameState *g, uint8_t player_slot, int32_t delta){
     if(g->n_yell_count_modifiers >= (int)(sizeof(g->yell_count_modifiers) / sizeof(g->yell_count_modifiers[0]))) return;
     g->yell_count_modifiers[g->n_yell_count_modifiers].slot = player_slot;
@@ -92,6 +104,8 @@ void rb_add_yell_count_modifier(GameState *g, uint8_t player_slot, int32_t delta
     g->n_yell_count_modifiers++;
 }
 
+/* Rules 8.3.12: the number of cards the yell reveals; the per-seat
+   modify_yell_count deltas registered above are summed here on read. */
 uint8_t rb_effective_cheer_checks_required(const GameState *g, const char *player_id, uint8_t base){
     uint8_t slot = 2;
     if(player_id && !strcmp(player_id, "p1")) slot = 1;
@@ -106,6 +120,10 @@ uint8_t rb_effective_cheer_checks_required(const GameState *g, const char *playe
     return (uint8_t)total;
 }
 
+/* Rules 8.3.11-8.3.14: sum the active members' blades, move that many cards
+   from the main deck to the resolution zone (the yell), handle their blade
+   hearts, then the check timing. 4.14: the resolution zone is a public,
+   order-managed zone. */
 int rb_perform_cheer_check(GameState *g, const char *player_id, uint8_t blade_count){
     if(g->cheer_check_base < 0){
         g->cheer_check_base = blade_count;
@@ -118,6 +136,11 @@ int rb_perform_cheer_check(GameState *g, const char *player_id, uint8_t blade_co
 
     for(int i=0;i<blade_count;i++){
         if(player->deck.n==0 && player->discard.n==0) break;
+        /* Rule 10.2.2.1 (deck empty, waitroom non-empty) + QA Q339: refresh.
+           Q104: running out mid-draw refreshes from the waitroom and the
+           draw continues (tracking.rs:118).
+           Rule 10.2.1: a refresh interrupts the ongoing process and resumes
+           it afterwards; 10.2.3: shuffle the waitroom and move it to the deck. */
         if(player->deck.n==0 && player->discard.n>0){
             rb_shuffle(player->discard.cards, player->discard.n);
             memcpy(player->deck.cards, player->discard.cards,
@@ -175,16 +198,24 @@ int rb_perform_cheer_check(GameState *g, const char *player_id, uint8_t blade_co
                live_card_zone_movement_test.rs:93), and
              * D4 was passing only because it sets g->active = 1, which makes
                both routings coincide. It is still correct after this change;
-               it is just no longer passing by coincidence. */
+               it is just no longer passing by coincidence.
+
+           Rules 8.3.12-8.3.13: the yell and the resolution-zone reads are
+           performed by the 手番プレイヤー, so the cards must be attributed to
+           that seat (4.14: the resolution zone is public and order-managed). */
         rb_resolution_add_for_owner(g, card_id, pl);
         g->cheer_checks_done++;
     }
+    /* Rules 8.3.13-8.3.14: after the blade hearts are processed, the check
+       timing runs; this flag records that the required checks were done. */
     if(g->cheer_checks_done >= g->cheer_checks_required){
         g->cheer_check_completed = 1;
     }
     return 0;
 }
 
+/* Rules 8.3.15-8.3.16.1 + 2.11: the live succeeds only when the ライブ所有ハート
+   satisfy each live card's 必要ハート; -1 means "not satisfied yet". */
 int rb_check_required_hearts(const GameState *g){
     if(g->cheer_checks_done < g->cheer_checks_required){
         return -1;
@@ -192,6 +223,8 @@ int rb_check_required_hearts(const GameState *g){
     return 0;
 }
 
+/* Rules 1.3.3: when an effect prohibits an action at the same time another
+   effect instructs it, the prohibition always wins. */
 int rb_is_action_prohibited(const GameState *g, const char *action){
     if(!action) return 0;
     for(int i=0;i<g->n_prohibition_effects;i++){
@@ -205,7 +238,10 @@ int rb_is_action_prohibited(const GameState *g, const char *action){
 
 /* Mirror modifiers.rs::refresh_yell_sources — recompute each player's
     yell_from_bottom flag from the constant (常時) ModifyYellSource("deck_bottom")
-    abilities on their live-card and success-live-card zones. */
+    abilities on their live-card and success-live-card zones.
+
+   Rules 8.3.12: the yell normally reveals from the top of the main deck; a
+   constant ability (9.1.1.3) can change the source to the bottom. */
 void rb_refresh_yell_sources(GameState *g){
     for (int pl = 0; pl < 2; pl++) {
         g->p[pl].yell_from_bottom = 0;

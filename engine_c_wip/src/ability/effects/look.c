@@ -456,6 +456,9 @@ static int look_target_player(const GameState *g, int actor, const AbilityEffect
     return who;
 }
 
+/* Rule 4.8.2: the main deck is a non-public zone whose card ORDER is
+   managed, so "top" is the first slot of the bag and "bottom" (below) the
+   last. */
 static int look_take_top(RbBag *bag)
 {
     if (!bag || bag->n <= 0) return -1;
@@ -537,10 +540,21 @@ static int look_at_fetch(GameState *g, int actor, AbilityEffect *effect)
     look_pool_reset(pool, who, source);
     pool->from_deck = deck_source;
     if (!strcmp(source, "deck") || !strcmp(source, "deck_top")) {
+        /* Rule 5.7.1: 「メインデッキ置き場を上から（数値）枚見る」 lets the
+           player know the information of those cards; it does not move them
+           to another zone by itself -- the pool is consumed by whatever the
+           ability does next. Rule 4.8.3: several cards moved out of the main
+           deck are moved one at a time (the loop below). */
         int initial = player->deck.n;
         int take = initial < count ? initial : count;
         for (int i = 0; i < take; i++) look_append(pool, look_take_top(&player->deck));
         if (pool->n < count && player->deck.n == 0 && player->discard.n > 0) {
+            /* Rule 10.2.2.2: a "look at N" instruction with fewer than N cards
+               in the main deck triggers a refresh (Rule 10.2.1: it interrupts
+               the instruction, which then continues with the remaining
+               cards).
+               Q85: the official procedure is look at what is there, refresh,
+               then look at the rest. */
             rb_player_refresh(g, who);
             int remaining = count - pool->n;
             take = player->deck.n < remaining ? player->deck.n : remaining;
@@ -608,7 +622,10 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
        card into hand without purging revealed_cards, and the ability's own
        following move_cards source=revealed_cards all=true then took the same
        card again and placed it in discard (soak seed 1353449473 decks=1/0
-       first=0 step=626, card 3011 in p1.hand and p1.discard[12]). */
+       first=0 step=626, card 3011 in p1.hand and p1.discard[12]).
+       Q300: never filter revealed_cards IN PLACE -- the matching indices are
+       computed and handed to the Choice as filtered_indices, so a later
+       「公開した残りのカードを控え室に置く」 leg still sees every card. */
     if (e->source && !strcmp(e->source, "revealed_cards")) {
         int matching[RB_MAX_ZONE];
         int n_matching = 0;
@@ -883,6 +900,9 @@ static int look_select_max_count(const AbilityEffect *sel, int n_selected, int n
 }
 
 /* can_select_more && max_select > selected_count (move/mod.rs:3195-3207). */
+/* Rule 9.6.3.1: a stated number must be selected as far as possible;
+   Rule 9.6.3.1.1: 「～まで」 allows any number from 0 to N -- the two bounds
+   the arithmetic below encodes. */
 static int look_select_wants_more(GameState *g, const AbilityEffect *sel,
                                   int n_selected, int n_remainder)
 {
@@ -1279,8 +1299,12 @@ look_clear_select();
         }
     }
 
+    /* Rule 5.4.1: 「置く」 moves each card into the named zone -- the
+       destination and remainder dispatches below are that move. */
     const char *destination_zone = destination && *destination ? destination : "hand";
     if (!strcmp(destination_zone, "deck") || !strcmp(destination_zone, "deck_top")) {
+        /* Rule 4.8.2: the main deck's order is managed, so putting cards back
+           on top is order-sensitive (the reversal leaves ordered[0] topmost). */
         int ordered[MAX_LOOKED];
         for (int i = 0; i < n_selected; i++) ordered[i] = selected[n_selected - 1 - i];
         look_prepend_cards(&player->deck, ordered, n_selected);
@@ -1321,6 +1345,11 @@ look_clear_select();
        fixes revealed-source duplication belongs on physical-transfer
        primitives (Rust's purge_revealed_snapshot, abilities/mod.rs:763), not
        on the looked-at selection finalize. */
+    /* Q86/Q122 (move/handlers.rs:785-803): refresh timing of this finalize.
+       Taking cards out of the deck-sourced pool can empty the main deck -- the
+       refresh then fires at the next check timing, not here. A rearrangement
+       back onto the deck never refreshes at all, because for refresh purposes
+       the looked-at cards never left the deck zone. */
 const char *remainder_zone = remainder_destination && *remainder_destination
                                      ? remainder_destination
                                      : (discard_remaining != 0 ? "discard" : "deck_top");
@@ -1431,6 +1460,8 @@ void rb_look_resume_move_answer(GameState *g, int owner, const int *indices, int
 {
     if (!g || owner < 0 || owner > 1) return;
     LookPool *pool = &g_look[owner];
+    /* Rule 5.4.1: each picked card is moved into the destination zone once --
+       the revealed copy is removed first so the card cannot exist twice. */
     const char *dst = g->queue.resume_move_destination[0]
                           ? g->queue.resume_move_destination : "waitroom";
     for (int i = 0; i < n_indices; i++) {
@@ -1451,6 +1482,8 @@ void rb_look_resume_move_answer(GameState *g, int owner, const int *indices, int
    `pred` returns true (or the deck empties). Mirrors engine/src/ability/look.rs
    reveal_until — the matched card and everything revealed above it become the
    looked_at pool (gs.looked_at_cards = all_revealed). */
+/* Rule 4.8.2: the main deck is a non-public zone with managed order, so the
+   walk is defined from the top and each shown card is recorded as revealed. */
 static int reveal_until(GameState *g, int who, int (*pred)(const GameState*, int cid))
 {
     RbPlayer *player = &g->p[who];
@@ -1461,6 +1494,8 @@ static int reveal_until(GameState *g, int who, int (*pred)(const GameState*, int
     while (pool->n < MAX_LOOKED) {
         if (player->deck.n == 0) {
             if (refreshed || player->discard.n == 0) break;
+            /* Rule 10.2.2.1: the main deck is empty and the waitroom is not,
+               so the refresh runs mid-instruction (Rule 10.2.1 allows it). */
             rb_player_refresh(g, who);
             refreshed = 1;
             if (player->deck.n == 0) break;
@@ -1619,6 +1654,9 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     if ((!strcmp(source, "hand") || !strcmp(source, "looked_at")) && available > 0 &&
         (is_max || is_optional || count == 0 || count < available || any_cost_reveal)) {
         /* look.rs::offer_reveal_choice (look.rs:222-277) */
+        /* Rule 4.11.2: the hand is a non-public zone that only its owner may
+           inspect freely, so a hand reveal is the instruction that makes the
+           chosen cards visible to the other player. */
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, source, card_type,
                        any_number ? available : count,
                        any_number || is_optional || is_max, NULL);
@@ -1691,6 +1729,8 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     } else if (!strcmp(source, "deck") || !strcmp(source, "deck_top")) {
         /* Peek only — the cards stay on the deck for the conditional
            move_cards to consume (look.rs:356-362).
+           Rule 4.8.2: the main deck is a non-public zone, so showing its top
+           cards does not move them.
            multiple_targets: look.rs reveals ONE card at a time until the
            chosen type/cost filter matches; the matched card leads the pool so
            the following move_cards(looked_at -> hand, count 1) takes it and
@@ -1780,6 +1820,9 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     }
     /* look.rs:375-379 — `blind` only decorates the prompt; the revealed pool
        is recorded either way. */
+    /* Rule 9.6.3.1.4: for a card in a non-public zone, the information needed
+       to select it is not guaranteed -- a blind pick is the prompt shape for
+       exactly that. */
     look_record_revealed(g, card_ids, n_cards);
     /* Only the multiple_targets reveal-until (look.rs execute_reveal_until_*)
        OWNS the revealed cards in gs.looked_at_cards, so only that shape fills
@@ -2360,6 +2403,8 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
         look_discard_unmatched(g, who, e);
         return;
     }
+    /* Q362 (look.rs:174-177): per-unit LookAndSelect scales the LOOK count
+       only -- the take count is never scaled. */
     int count = select_action->count >= 0 ? select_action->count : 1;
     int any_number = look_bool(select_action, "any_number");
     int is_max = look_bool(select_action, "max");

@@ -816,6 +816,25 @@ int test_get_heart_modifier(TestGame *tg, int cid, int color){
 }
 void test_answer_play_cost_choice(TestGame *tg, int accept){
     if (tg->state.ptc_active) {
+        if (rb_has_pending_choice(&tg->state)) {
+            const RbChoice *ch = rb_get_pending_choice(&tg->state);
+            if (ch->kind == RB_CHOICE_SELECT_TARGET) {
+                rb_resume_with_choice(&tg->state, accept ? 1 : 0);
+                return;
+            }
+            if (ch->kind == RB_CHOICE_SELECT_CARD) {
+                /* WaitStage payment prompt: pick the first `count` candidates
+                   (answer positions into filtered_indices). */
+                int sel[8];
+                int n = ch->count;
+                if (!accept) n = 0;
+                if (n > ch->n_filtered_indices) n = ch->n_filtered_indices;
+                if (n > 8) n = 8;
+                for (int i = 0; i < n; i++) sel[i] = i;
+                rb_resume_with_choice_indices(&tg->state, sel, n);
+                return;
+            }
+        }
         rb_complete_play_with_cost(&tg->state, 0, accept);
         return;
     }

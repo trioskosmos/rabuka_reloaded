@@ -1290,6 +1290,9 @@ int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
        which silently turned every "from the top of the deck" effect into a
        bottom mill.  Rejects go back with `cards.push(card)`, which
        is likewise the BOTTOM (append), not index 0. */
+    /* Rule 4.8.3: moving several cards out of the main deck is done one card
+       at a time (this loop), so each take sees the order the previous take
+       left behind. */
     while (remaining > 0 && attempts < count + P->deck.n + 10) {
         /* Q104 / Rule 10.2.1: deck empty mid-draw -> flush the already-taken
            cards into the waitroom, refresh, and continue (mod.rs:902-906). */
@@ -1349,9 +1352,12 @@ int rb_move_resolve_from_deck_bottom(GameState *g, int actor, const AbilityEffec
         !rb_in_activation_cost() && e && e->destination &&
         (!strcmp(e->destination, "discard") || !strcmp(e->destination, "waitroom"));
     int deck_emptied = 0;
+    /* Rule 4.8.3: several cards off the main deck move one at a time. */
     while (n < count) {
         /* Q267 / Rule 10.2.1 (move/source.rs:867-869): a deck-bottom draw from an
            EMPTY deck refreshes from the waitroom first, then continues. */
+        /* Q332: without this refresh a deck-bottom mill drew nothing from an
+           empty deck -- resolve as much as possible. */
         if (P->deck.n == 0 && P->discard.n > 0) rb_player_refresh(g, pl);
         if (P->deck.n == 0) break;
         int card = P->deck.cards[P->deck.n - 1];
@@ -1370,6 +1376,7 @@ int rb_move_resolve_from_energy_deck(GameState *g, int pl, int count, int *out_i
     if (!g || !out_ids) return 0;
     RbPlayer *P = &g->p[pl];
     int n = 0;
+    /* Rule 4.9.3: several cards out of the energy deck move one at a time. */
     while (n < count && P->energy_deck.n > 0) {
         int card = P->energy_deck.cards[0];
         for (int i = 0; i < P->energy_deck.n - 1; i++) P->energy_deck.cards[i] = P->energy_deck.cards[i + 1];
@@ -1406,6 +1413,10 @@ int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int us
      * (which every later placement step reads) and the member leaves with its
      * under-cards recycled. `same_area` does NOT remove it (mod.rs:1035-1038)
      * — the destination repositions it in place instead. */
+    /* Rule 10.5.3-10.5.4: a member that leaves the stage leaves its
+       under-cards behind -- member under-cards go to the waitroom, energy
+       under-cards to the energy deck (rb_player_remove_member_from_stage_
+       with_recycling). */
     if (e && cmf_extra_true(e, "self_cost")) {
         int act = g->activating_card;
         int idx = -1;
@@ -1446,6 +1457,8 @@ int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int us
          * inside the loop over `.rev()`). */
         int n = 0;
         int vacated = -1;
+        /* Rule 10.5.3-10.5.4 -- the same under-card recycling applies to
+           every member taken here. */
         for (int i = mn - 1; i >= 0; i--) {
             int si = idxs[i];
             if (si < 0 || si >= RB_STAGE_SIZE) continue;
@@ -1557,8 +1570,27 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
             if (c <= 0) c = 1;
             limit = c;
         }
-        return drain_under_cards_to_energy_zone_limit(
-            g, pl == 0 ? "player1" : "player2", idx, limit);
+        /* Same contract as the non-prompt tail below: when returning n > 0,
+         * out_ids[0..n-1] must be WRITTEN and each moved card recorded. This
+         * resumed branch used to return the drain count with out_ids untouched,
+         * so rb_move_execute_move_cards_ported read uninitialised ids[i] into
+         * moved[] / finalize_card_movement (P3.0: l_burn_1under_10 failed when
+         * RbChoice grew by >=20 B and flipped with auto-var-init=zero). */
+        int n_to_move = P->under_cards[idx].n;
+        if (limit >= 0 && limit < n_to_move) n_to_move = limit;
+        if (n_to_move > max) n_to_move = max;
+        if (n_to_move > RB_MAX_ZONE) n_to_move = RB_MAX_ZONE;
+        int moved_ids[RB_MAX_ZONE];
+        for (int k = 0; k < n_to_move; k++)
+            moved_ids[k] = P->under_cards[idx].cards[k];
+        if (drain_under_cards_to_energy_zone_limit(
+                g, pl == 0 ? "player1" : "player2", idx, limit) <= 0)
+            return 0;
+        for (int k = 0; k < n_to_move; k++) {
+            out_ids[k] = moved_ids[k];
+            mc_record_movement(g, moved_ids[k]);
+        }
+        return n_to_move;
     }
 
     int candidates[RB_STAGE_SIZE];
@@ -2051,6 +2083,8 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
            three milled cards (measured: got 3 expected 1).
            r < 0: no trigger snapshot was recorded -- Rust falls through to the
            historic discard-pile resolution (source.rs:242-250). */
+        /* Q252 (move/source.rs:244): one card per trigger instance -- the
+           player picks which matching card. */
         int r = rb_move_resolve_from_those_cards(g, actor, e, count, out_ids, max);
         if (r >= 0) return r;
         source = "discard";
@@ -2683,12 +2717,18 @@ int rb_move_place_card_with_stage_choice(
        separate one-shot gate owned by execute_move_cards / execute_selected_cards_from_zone
        (placement.rs:249). Calling it here too could emit a second replacement choice for a
        success-zone destination routed through the stage placement path. */
+    /* Rule 9.6.2.1.2: playing a member designates one of your member areas;
+       9.6.2.4.2.1 applies the same choice when an ability's resolution places
+       a member, and 9.6.2.1.2.1 forbids an area holding a member that arrived
+       from a non-stage zone this turn (stage_arrived). */
     if (!strcmp(destination, "empty_area") || !strcmp(destination, "stage")) {
         int empty_slots[RB_STAGE_SIZE], n_empty = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] == RB_EMPTY_SLOT) empty_slots[n_empty++] = i;
         if (is_max && n_empty < count) return -1;
         int avail[RB_STAGE_SIZE], n_avail = 0;
+        /* Q76: an occupied area is a legal position too (its member is
+           replaced); only an area whose member arrived this turn is excluded. */
         if (allow_occupied_stage) {
             for (int i = 0; i < RB_STAGE_SIZE; i++)
                 if (P->stage[i] == RB_EMPTY_SLOT || !g->stage_arrived[pl][i])
@@ -2777,6 +2817,8 @@ int rb_move_place_card_with_stage_choice(
         }
     }
     int pos_to_use = -1;
+    /* Rule 4.5.5: a card placed "under a member" is stacked beneath that
+       member card; the host choice below picks the member. */
     if (!strcmp(destination, "under_member")) {
         int from_self_displacement = (!source_zone || !strcmp(source_zone, "stage") || source_zone[0] == '\0');
         int n_members = 0;
@@ -3014,6 +3056,9 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
      * (n_batch_movements > 0)" (parity_mill_deck.log:1, :20) and the reason
      * every 「〜が控え室に置かれたとき」 watcher on a milled card stayed silent.
      */
+    /* Rule 4.1.4: a card moved to a new zone is treated as a new card
+       there, so the effects applied in the old zone do not carry over --
+       on_cards_left_zones is that cleanup. */
     for (int i = 0; i < n_moved; i++)
         rb_on_cards_left_zones(g, moved_cards[i]);
     if (state_change && *state_change) {
@@ -3120,6 +3165,8 @@ void rb_move_handle_select_position(GameState *g, int actor, const char *positio
     int pos_idx = position ? rb_stage_position_index(position) : -1;
     /* mod.rs:2377 — `should_lock = source_zone != Zone::Stage.to_str()`, and
        track_deployment is the Rust spelling of stage_arrived. */
+    /* Rule 9.6.2.1.2.1: the tracked deployment keeps this area from being
+       chosen again this turn. */
     int should_lock = (!source_zone || strcmp(source_zone, "stage") != 0);
     int placed = 0;
     if (pos_idx >= 0 && pos_idx < RB_STAGE_SIZE) {
@@ -3158,6 +3205,8 @@ void rb_move_handle_select_position(GameState *g, int actor, const char *positio
     if (placed && state_change && !strcmp(state_change, "wait"))
         P->stage_wait[pos_idx] = 1;
     rb_move_fire_debut_side_effects(g, actor, card_id, target ? target : "self", source_zone);
+    /* Q200/Q201/Q202: a card placed by an effect may use its own debut
+       ability, so that prompt must survive. */
     /* mod.rs:2429-2438 — Rust does NOT clear the choice here, on purpose:
        fire_debut_side_effects may have opened the placed card's OWN 登場 prompt,
        and a blanket clear silently swallowed it. The C resume path already
@@ -3222,6 +3271,8 @@ int rb_move_from_revealed(GameState *g, int actor, const int *indices, int n_ind
 
 /* ── move_from_under_member ──
    Rust: engine/src/ability/effects/move/transport.rs:132-197.
+   Rule 4.5.5.1: the cards taken here are the member's under-cards (member /
+   energy cards stacked beneath it); placing them at dst is Rule 5.4.1.
 
    FAITHFUL, AND THE ORDER IS LOAD-BEARING. Rust is two-phase: it first maps
    EVERY index of the answer to a (stage area, card id) pair, and only then
@@ -3626,6 +3677,8 @@ void rb_move_execute_move_cards(GameState *g, int actor, AbilityEffect *e) {
     /* move/mod.rs:1954-1960 -- place_taken_cards drops the reveal provenance of
      * every card in the batch BEFORE any of them is placed. */
     place_taken_drop_reveal_provenance(g, out_ids, n);
+    /* Rule 5.4.1: a 'place' instruction moves the card to the named zone --
+       the under_member / generic-zone placement below is that move. */
     for (int i = 0; i < n; i++) {
         int cid = out_ids[i];
         find_and_remove_card(P, cid);
@@ -4023,6 +4076,14 @@ static void move_track_looked_at(GameState *g, int cid, const AbilityEffect *e) 
 }
 
 /* ── handle_select_cards_looked_at ── */
+/* Rule 5.7: 見る only informs -- a card that is looked at is not moved by the
+   look itself, so the declined / remainder path below puts it back instead of
+   discarding it. Rule 4.8.3 (multi-card moves out of the main deck happen one
+   card at a time) does not apply here: the cards are already in the looked-at
+   pool, not in the deck. */
+/* Q86/Q122 (move/handlers.rs:785-801): no refresh while looking -- the cards
+   never left the deck; refresh only once the looked-at cards hit discard and
+   the deck empties. */
 void rb_move_handle_select_cards_looked_at(
     GameState *g, int actor, const int *indices, int n_indices,
     const char *ctx_destination, int ctx_discard_remaining) {

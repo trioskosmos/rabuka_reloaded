@@ -357,6 +357,8 @@ void rb_resolver_store_condition_verdict(GameState *g, int actor, const char *co
 }
 
 /* ── resolver.rs::store_pending_choice (dedup + snapshot_requested) ── */
+/* Rule 9.6.2.2 / 9.6.3: a selection required while playing or resolving a
+   card/ability is made by the player; a pending choice parks it. */
 void rb_resolver_store_pending_choice(GameState *g) {
     if (!g) return;
     g->queue.has_pending = 1;
@@ -377,6 +379,8 @@ void rb_resolver_store_pending_choice(GameState *g) {
 }
 
 /* ── resolver.rs::emit_pay_skip_gate ── */
+/* Rule 9.6.2.2: a selection required while playing the ability -- here,
+   whether to pay an optional cost -- is put to the player. */
 void rb_resolver_emit_pay_skip_gate(GameState *g, int actor, const AbilityEffect *e,
                                       const char *description, int optional, const char *route) {
     (void)e;
@@ -407,6 +411,8 @@ static int check_keywords(const GameState *g, const Ability *ability, int activa
     if (!ability || !ability->triggers) return 1;
     const char *trig = ability->triggers;
 
+    /* Rule 11.2 / 11.3: Turn1/Turn2 are per-turn USE LIMITS (Rust routes them
+       through use_limit, resolver.rs:893-899), not turn-number restrictions. */
     /* Turn keywords gate on turn number */
     if (strstr(trig, "Turn1") || strstr(trig, "turn1") || strstr(trig, "1ターン目")) {
         if (g->turn != 1) return 0;
@@ -423,6 +429,8 @@ static int check_keywords(const GameState *g, const Ability *ability, int activa
         if (pos >= 0) card_on_stage = 1;
     }
 
+    /* Rules 11.8-11.10: Center / LeftSide / RightSide abilities apply only
+       while the member is in the matching area. */
     /* Center / LeftSide / RightSide keywords */
     int need_pos = -1; /* -1 = no position keyword found */
     if (strstr(trig, "Center")) need_pos = 1;
@@ -432,6 +440,8 @@ static int check_keywords(const GameState *g, const Ability *ability, int activa
         if (!card_on_stage || pos != need_pos) return 0;
     }
 
+    /* Rule 11.5: Debut is the auto ability triggered by a member being placed
+       in the member area. */
     /* Debut keyword: card must be at the center position on the active player's stage.
        The Rust code uses MemberArea::Center (stage[1]) on the resolver's player. */
     if (strstr(trig, "Debut") || strstr(trig, " debut")) {
@@ -450,6 +460,8 @@ static int check_keywords(const GameState *g, const Ability *ability, int activa
        "RB_PHASE_LIVE_SET minus whatever the second one is": the second
        attacker's window is a real LiveStart window, and dropping it here
        rejected every ライブ開始時 ability owned by the second seat. */
+    /* Rule 11.6: LiveStart triggers at the start of the live in the
+       performance phase (11.6.2; see 8.3.7). */
     if (strstr(trig, "LiveStart") || strstr(trig, "ライブ開始")) {
         if (g->phase != RB_PHASE_LIVE_SET && g->phase != RB_PHASE_LIVE_SET_SECOND) return 0;
     }
@@ -472,17 +484,20 @@ static int check_keywords(const GameState *g, const Ability *ability, int activa
                                      abilities fire INSIDE that call. So the
                                      SECOND attacker's window presents as
                                      RB_PHASE_PERFORMANCE_SECOND. */
+    /* Rule 11.7: LiveSuccess triggers when your live succeeds (11.7.2; 8.4.4). */
     if (strstr(trig, "LiveSuccess") || strstr(trig, "ライブ成功")) {
         if (g->phase != RB_PHASE_PERFORMANCE && g->phase != RB_PHASE_PERFORMANCE_SECOND &&
             g->phase != RB_PHASE_VICTORY) return 0;
     }
 
     /* PositionChange keyword: a position change must have occurred this turn */
+    /* Rule 11.11: PositionChange moves a member to a different area. */
     if (strstr(trig, "PositionChange") || strstr(trig, "position_change")) {
         if (!g->position_change_occurred_this_turn) return 0;
     }
 
     /* FormationChange keyword: a formation change must have occurred this turn */
+    /* Rule 11.12: FormationChange moves every staged member to a chosen area. */
     if (strstr(trig, "FormationChange") || strstr(trig, "formation_change")) {
         if (!g->formation_change_occurred_this_turn) return 0;
     }
@@ -529,6 +544,8 @@ static int check_post_cost_position_keywords(const GameState *g, const Ability *
 }
 
 /* ── resolver.rs::apply_modify_cost_to_ability_cost (faithful subset) ──
+   Rule 9.6.2.3.2: cost-increasing/decreasing effects are applied to determine
+   the total cost to play; Rule 9.4 governs costs and their payment.
    Handles: group_name per-unit reduction on PayEnergy, success_live count reduction on MoveCards.
    Mirrors util::find_modify_cost search inside ability.effect tree. */
 static const AbilityEffect *find_modify_cost_in_effect(const AbilityEffect *eff) {
@@ -738,6 +755,8 @@ const char *rb_resolver_merge_group_names(const char **groups, int n) {
 }
 
 /* ── can_activate_effect (faithful, resolver.rs:278) ──
+   Rule 9.6.2: ability play/resolution procedure; the activation condition and
+   the effect condition decide whether 9.6.2.4 executes the effect.
    Mirrors Rust control flow: activation_condition gate (with position merge),
    condition cache, condition merge (position + group_names), standalone activation_position check.
 */
@@ -848,6 +867,9 @@ int rb_can_activate_effect(const GameState *g, int actor, const AbilityEffect *e
 
     /* ── Standalone activation_position check for effects with no condition (resolver.rs:409-430) ── */
     if (!eff->condition) {
+        /* Q240 (resolver.rs:840): activation_position is checked against the
+           activating card's OWN stage area; no matching area means the effect
+           does not apply. */
         const char *actpos = rb_effect_activation_position(eff);
         if (actpos && actpos[0] && host_cid >= 0) {
             int pos = rb_find_card_stage_position(g, host_cid);
@@ -959,6 +981,8 @@ static void record_ability_use_guarded(GameState *g, int card_id, int ability_id
 }
 
 /* ── resolve_ability orchestrator (resolver.rs:821) ──
+   Rule 9.6.2: the play/resolve procedure for an ability (9.6.2.1 specify,
+   9.6.2.2 choose, 9.6.2.3 determine and pay cost, 9.6.2.4 resolve the effect).
    Faithful C translation: early current_ability set, use_limit guard, keyword gate,
    cost payment with modify_cost folding, pending_choice branch, post-cost keywords,
    optional-cost skip, effect condition, execute_effect, pending_choice handling,
@@ -1086,6 +1110,8 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
         int paid = rb_pay_cost(g, actor, &eff_cost);
         cost_clone_release(&eff_cost, inserted_index);
         if (!paid) {
+            /* Rule 9.4.2.3: if any part of a cost cannot be paid, none of it
+               can be paid. */
             /* resolver.rs:1108 — `dbg.p("RESULT", "COST FAILED: {e}")`. Rust
                formats the Err string its pay_cost returned; C's rb_pay_cost
                returns a bare int, so the SAME literal C already hands

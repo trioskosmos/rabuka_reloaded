@@ -27,6 +27,7 @@ static unsigned char *g_cards_blob = NULL;
 static long          g_cards_len = 0;
 static uint32_t      g_num_cards = 0;
 static char        **g_card_strings = NULL;   /* null-terminated copies */
+static char         *g_card_str_arena = NULL; /* contiguous arena for g_card_strings */
 static uint32_t      g_num_card_strings = 0;  /* entries in g_card_strings */
 static uint32_t     *g_card_off = NULL;       /* (num_cards+1) offsets */
 static unsigned char *g_card_data = NULL;     /* base of card records */
@@ -39,6 +40,7 @@ static uint32_t      g_next_copy_id;
 static unsigned char *g_abstr_blob = NULL;    /* abilities_strings.bin */
 static long           g_abstr_len = 0;
 static char         **g_strings = NULL;       /* null-terminated copies */
+static char          *g_abstr_str_arena = NULL; /* contiguous arena for g_strings */
 
 static unsigned char *g_bc = NULL;            /* concatenated ability bytecode */
 static uint32_t       g_bc_len = 0;
@@ -102,17 +104,29 @@ static int parse_cards(const unsigned char *blob, long len) {
     }
     (void)p;
 #else
-    size_t cap = 256, n = 0;
-    g_card_strings = malloc(cap * sizeof(char *));
+    /* Two-pass contiguous arena: 1 malloc for the pointer table + 1 malloc for
+       all NUL-terminated strings instead of ~6,580 individual mallocs. */
+    size_t n = 0;
+    size_t total_bytes = 0;
     while ((long)(p - strtab) < (long)strtab_len) {
+        uint16_t slen = le16(p);
+        p += 2 + slen;
+        n++;
+        total_bytes += (size_t)slen + 1u;
+    }
+    g_card_strings = (char **)malloc((n ? n : 1u) * sizeof(char *));
+    g_card_str_arena = (char *)malloc(total_bytes ? total_bytes : 1u);
+    if (!g_card_strings || !g_card_str_arena) return -4;
+    p = strtab;
+    char *dst = g_card_str_arena;
+    for (size_t i = 0; i < n; i++) {
         uint16_t slen = le16(p); p += 2;
-        if (n + 1 > cap) { cap *= 2; g_card_strings = realloc(g_card_strings, cap * sizeof(char *)); }
-        char *s = malloc(slen + 1);
-        memcpy(s, p, slen); s[slen] = 0;
-        g_card_strings[n++] = s;
+        memcpy(dst, p, slen);
+        dst[slen] = 0;
+        g_card_strings[i] = dst;
+        dst += (size_t)slen + 1u;
         p += slen;
     }
-    g_card_strings = realloc(g_card_strings, (n ? n : 1) * sizeof(char *));
     g_num_card_strings = (uint32_t)n;
 #endif
 
@@ -138,14 +152,25 @@ static int parse_strings(const unsigned char *blob, long len) {
     /* Pointer array lives in ROM (abstr_ptrs.inc); no arena used. */
     g_strings = g_strings_rom;
 #else
-    g_strings = malloc((n ? n : 1) * sizeof(char *));
+    /* Contiguous NUL-terminated arena: 1 malloc for the pointer table + 1
+       malloc for all strings (~864 KB) instead of ~6,033 individual mallocs.
+       Because every string is copied into g_abstr_str_arena, the caller's raw
+       abstr_blob is not needed after parse_strings() returns. */
+    size_t total_bytes = 0;
+    for (uint32_t i = 0; i < n; i++)
+        total_bytes += (size_t)(g_strings_offsets[i + 1] - g_strings_offsets[i]) + 1u;
+    g_strings = (char **)malloc((n ? n : 1u) * sizeof(char *));
+    g_abstr_str_arena = (char *)malloc(total_bytes ? total_bytes : 1u);
+    if (!g_strings || !g_abstr_str_arena) return -4;
+    char *dst = g_abstr_str_arena;
     for (uint32_t i = 0; i < n; i++) {
         uint32_t a = g_strings_offsets[i];
         uint32_t b = g_strings_offsets[i + 1];
         uint32_t sl = b - a;
-        char *s = malloc(sl + 1);
-        memcpy(s, g_abstr_blob + a, sl); s[sl] = 0;
-        g_strings[i] = s;
+        memcpy(dst, g_abstr_blob + a, sl);
+        dst[sl] = 0;
+        g_strings[i] = dst;
+        dst += (size_t)sl + 1u;
     }
 #endif
     (void)n;
@@ -222,6 +247,26 @@ static int load_bytecode(void) {
     return 0;
 }
 
+int rb_load_mem(const unsigned char *cards_blob, long cards_len,
+                const unsigned char *abstr_blob, long abstr_len) {
+    if (!cards_blob || cards_len <= 0 || !abstr_blob || abstr_len <= 0) return -1;
+    if (parse_cards(cards_blob, cards_len) != 0) return -2;
+    if (parse_strings(abstr_blob, abstr_len) != 0) return -3;
+    /* In non-RB_ROM_STRINGS builds, parse_strings() copied all strings into
+       g_abstr_str_arena with NUL terminators, so the raw abstr_blob is not
+       retained and the caller may free it immediately. */
+#ifndef RB_ROM_STRINGS
+    g_abstr_blob = NULL;
+    g_abstr_len = 0;
+#endif
+    if (load_bytecode() != 0) return -4;
+    rb_card_copy_pool_reset();
+    /* Warm up the card->ability pair index during load instead of stalling on
+       the first turn's Active phase. */
+    (void)rb_card_num_abilities(0);
+    return 0;
+}
+
 int rb_load(const char *data_dir) {
     if (load_cards(data_dir) != 0) { fprintf(stderr, "load_cards failed\n"); return -1; }
 #ifdef RB_HEAP_METER
@@ -283,8 +328,10 @@ void rb_unload(void) {
     free(g_cards_blob); g_cards_blob = NULL;
     free(g_abstr_blob); g_abstr_blob = NULL;
     free(g_card_off);   g_card_off = NULL;
-    if (g_card_strings) { /* leak individual strings on unload is acceptable for now */ free(g_card_strings); g_card_strings = NULL; }
+    if (g_card_strings) { free(g_card_strings); g_card_strings = NULL; }
+    if (g_card_str_arena) { free(g_card_str_arena); g_card_str_arena = NULL; }
     if (g_strings) { free(g_strings); g_strings = NULL; }
+    if (g_abstr_str_arena) { free(g_abstr_str_arena); g_abstr_str_arena = NULL; }
     /* g_bc points at the static RBKA_BYTECODE blob; do not free */
     g_bc = NULL;
     /* g_card_data points INTO g_cards_blob and the blob is freed above, so the

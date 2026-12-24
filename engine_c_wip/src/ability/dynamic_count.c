@@ -11,6 +11,39 @@
    path has no AbilityResolver. Callers that don't have that context pass
    empty slices / 0. */
 
+/* RULES THIS FILE IMPLEMENTS (engine/rules/rules_1_09.txt):
+ *
+ *   Rule 4.1.1  (領域)                every zone belongs to one player unless
+ *                                     the text says otherwise -- the player
+ *                                     index every arm below takes.
+ *   Rule 4.1.6  (領域の参照)           a zone named without its player is the
+ *                                     master's zone: "self" here.
+ *   Rule 3.1.2.2 (起動能力のマスター)  the player who played an activated
+ *                                     ability is its master.
+ *   Rule 1.1.1  (ゲーム人数)           two players, so the opponent is 1 - self.
+ *   Rule 4.4 / 4.5 (ステージ / メンバーエリア)
+ *                                     stage slots are the three member areas
+ *                                     (4.5.2); cards under them are 4.5.5.
+ *   Rule 4.6 / 4.7 / 4.10 / 4.11 / 4.12 / 4.14
+ *                                     the live card zone, energy zone, success
+ *                                     live zone, hand, waitroom and resolution
+ *                                     zone the reference arms count over.
+ *   Rule 2.1 / 2.7 / 2.9 / 2.11       heart icons, blade hearts, member hearts
+ *                                     and live need hearts -- which heart map a
+ *                                     colour test may read.
+ *   Rule 2.10  (スコア)               the score a live adds, summed by
+ *                                     total_live_score.
+ *   Rule 5.6   (引く)                 "draw N" repeats the draw action N times.
+ *   Rule 8.3.12 / 8.3.13              yell reveals the top of the main deck into
+ *                                     the resolution zone -- the pool
+ *                                     rb_revealed_count mirrors.
+ *   Rule 8.4.2 (ライブ勝敗判定)        a player's live total is the sum of the
+ *                                     scores in their live card zone.
+ *   Rule 9.4   (コストと支払い)        the cost batch a per-unit 「つ」 /
+ *                                     「discard」 clause counts.
+ *   Rule 9.6.3 (目標の選択)           the selected card a dynamic count reads is
+ *                                     a target chosen at resolution.
+ */
 #include "rabuka.h"
 #include <string.h>
 #include <stdlib.h>
@@ -24,13 +57,18 @@ static int rb_revealed_count(const struct GameState *g, int owner);
 /* Determine which player is "self" for a DynamicCount arm that uses
    resolve_target_player("self"). The C port collapses the concept to
    the player whose turn it is (g->active), equivalent to Rust's
-   resolve_target_player("self") for normal play. */
+   resolve_target_player("self") for normal play.
+
+   Rule 4.1.6 resolves a zone reference with no named player to the master's
+   zone, and Rule 3.1.2.2 makes the player who played an activated ability its
+   master -- the two rules "self" stands for. */
 static int rb_dc_self_player(const struct GameState *g)
 {
     return (g && g->active >= 0) ? g->active : 0;
 }
 
-/* Determine which player is "opponent". */
+/* Determine which player is "opponent". Rule 1.1.1: the game is played by
+   two players, so the opponent is the other one. */
 static int rb_dc_opponent_player(const struct GameState *g, int self_pl)
 {
     (void)g;
@@ -59,6 +97,9 @@ static int rb_dc_owner_from_card(const struct GameState *g, int owner_card, int 
 
 /* ── stage member count helper ─────────────────────────────────────────── */
 
+/* Members on stage: Rule 4.4 makes the stage the union of a player's member
+   areas, Rule 4.5.2 gives each player three, and Rule 4.5.6 makes a bare
+   'member' a card in a member area. Empty slots are not cards. */
 static int rb_stage_member_count(const RbPlayer *P)
 {
     int c = 0;
@@ -88,6 +129,8 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
     if (!reference_text) {
         /* fall through to count_type default */
     } else if (!strcmp(reference_text, "selected_card_score")) {
+        /* Rule 9.6.3: the selected card is a target chosen while the
+           instruction resolves; Rule 2.10 gives its score. */
         if (n_selected > 0) {
             int cid = selected[0];
             Card c;
@@ -101,7 +144,11 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
            多い色1つの数」: the largest count among the REAL colours
            (heart01-06) of the selected stage member's printed base hearts.
            Colourless (heart00) and the wildcard/blade/draw/score icons are
-           not colours and never win the max. */
+           not colours and never win the max.
+
+           Rule 2.1.1.1 lists the seven heart colours, Rule 2.1.1.2 is the
+           colourless icon, and Rule 2.9.3 says a member owns every colour and
+           count it prints. */
         int cid = (n_selected > 0) ? selected[0] : -1;
         count = 0;
         Card cc;
@@ -117,6 +164,8 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
             fprintf(stderr, "[DYN_SEL_MAX] selected=%d max=%d\n", cid, count);
     } else if (!strcmp(reference_text, "previous_moved_cards") ||
                !strcmp(reference_text, "previous_move")) {
+        /* Q345/Q343: a waived or skipped cost moved nothing, so
+           「これにより置いた枚数分」 is 0 -- never the outer ability's discarded card. */
         if (getenv("RB_MOVE_DEBUG"))
             fprintf(stderr, "[DYN_PREV] n_moved=%d recently=%d last_discard=%d\n",
                     n_moved, g->n_recently_moved, g->mods.last_cost_discard_count);
@@ -127,6 +176,8 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         else
             count = g->mods.last_cost_discard_count;
     } else if (!strcmp(reference_text, "previous_draw")) {
+        /* Rule 5.6 (引く): "draw N" is the draw-one action repeated N times,
+           which is the N this arm carries forward. */
         if (last_draw_count > 0)
             count = last_draw_count;
         else if (g->n_recently_moved > 0)
@@ -141,6 +192,8 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         const RbPlayer *P = &g->p[self_pl];
         count = rb_stage_member_count(P);
     } else if (!strcmp(reference_text, "energy_difference")) {
+        /* Rule 4.7 (エネルギー置き場): a player's energy is the cards in
+           their energy zone, and Rule 4.7.4 makes a bare 'energy' read it. */
         int threshold = 0;
         if (base_reference) {
             char *end = NULL;
@@ -156,7 +209,10 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         /* Mirror engine/src/ability/dynamic_count.rs:325-343: the parser
          * canonicalises 「10から自分の手札の枚数を引いた数」 to this token with
          * base_reference="10". SATURATING, because a hand of 10+ is legal and
-         * must look at nothing rather than underflow. */
+         * must look at nothing rather than underflow.
+         *
+         * Rule 4.11 (手札): the hand is the per-player private zone whose
+         * size is being subtracted. */
         int base = 0;
         if (base_reference) {
             char *end = NULL;
@@ -168,6 +224,8 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         int n = base - g->p[self_pl].hand.n;
         count = n < 0 ? 0 : n;
     } else if (!strcmp(reference_text, "success_pile_count_difference")) {
+        /* Rule 4.10 (成功ライブカード置き場): the two success piles. Rule
+           1.2.1.1 makes their sizes the win condition (3+ against 2-). */
         int own_pl   = rb_dc_owner_from_card(g, host_cid, owner_on_p1);
         int other_pl = 1 - own_pl;
         const RbPlayer *own   = &g->p[own_pl];
@@ -175,6 +233,7 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         int diff = other->success.n - own->success.n;
         count = diff < 0 ? 0 : diff;
     } else if (!strcmp(reference_text, "these_waitroom_placed_count")) {
+        /* Rule 4.12 (控え室): the waitroom the placed cards land in. */
         if (getenv("RB_MOVE_DEBUG"))
             fprintf(stderr, "[DYN_WR] recently_moved=%d n_moved=%d\n", g->n_recently_moved, n_moved);
         if (g->n_recently_moved > 0)
@@ -182,6 +241,8 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         else
             count = n_moved;
     } else if (!strcmp(reference_text, "total_live_score")) {
+        /* Rule 2.10 (スコア) is what each live adds, and Rule 8.4.2 sums the
+           scores of the cards in the live card zone (4.6). */
         int self_pl = rb_dc_self_player(g);
         const RbPlayer *P = &g->p[self_pl];
         for (int i = 0; i < P->live.n; i++) {
@@ -214,7 +275,10 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
            ウェイト状態のメンバーの数まで」 under-counted and the
            abilities.json:3426 虹ヶ咲 select asked for too few cards. Accept
            either — precisely condition.c's orientation_matches_state
-           resolution of the same pair. */
+           resolution of the same pair.
+
+           Rule 4.3.2 defines the two orientation states (active / wait), and
+           Rule 4.3.2.2 is the wait state this arm counts. */
         int self_pl  = rb_dc_self_player(g);
         int opp_pl   = rb_dc_opponent_player(g, self_pl);
         const RbPlayer *P = &g->p[opp_pl];
@@ -229,6 +293,8 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
                     P->stage_wait[0], P->stage_wait[1], P->stage_wait[2],
                     count, g->active);
     } else if (!strcmp(reference_text, "waitroom_count_below_base")) {
+        /* Rule 4.12 (控え室): the waitroom is the public, unordered zone
+           counted here. */
         int threshold = 0;
         if (base_reference) {
             char *end = NULL;
@@ -244,6 +310,8 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         /* Rust (dynamic_count.rs:136-144): the activating card's stage
            *index* is used, and when the card is not on the stage the index
            falls back to 1 (center)  Eit does NOT widen to every member. */
+        /* Rule 4.5.5 / 4.5.5.1: cards stacked under a member are its
+           'under' member/energy cards. */
         int self_pl = rb_dc_self_player(g);
         const RbPlayer *P = &g->p[self_pl];
         int area = -1;
@@ -322,7 +390,10 @@ static const char *dc_group_first(const char *csv, char *buf, size_t bufsz)
    here as aliases; Rust sends them down the same `_ => return None` arm. No
    corpus effect carries one as its per_unit_type (measured over
    cards/abilities.json: 人 26 / 枚 32 / discard 9 / つ 2 / card 1 /
-   heart_colors 1 / group_name 1 / energy_deck 1 / absent 2). */
+   heart_colors 1 / group_name 1 / energy_deck 1 / absent 2).
+
+   The zone names are Section 4's: stage 4.4, hand 4.11, under-member cards
+   4.5.5, waitroom 4.12, live card zone 4.6, success live zone 4.10. */
 static const char *dc_per_unit_zone(const char *unit, const char *card_type)
 {
     if (!unit) return NULL;
@@ -353,7 +424,11 @@ static const char *dc_per_unit_zone(const char *unit, const char *card_type)
    so the blade span is skipped. The `count > 0` test is load-bearing: the C
    decode keeps every (colour,count) byte pair (core/card.c:110-117) while
    Rust's HeartMap only ever holds colours whose count was non-zero
-   (card_binary.rs:335-337 parse_hearts). */
+   (card_binary.rs:335-337 parse_hearts).
+
+   Rule 2.9 (member hearts) and Rule 2.11 (live need hearts) are the two
+   heart maps read here; Rule 2.7 blade hearts are a yell-time resource
+   (8.3.13), not a heart for this test. */
 static int dc_card_has_base_or_need(int cid, int col)
 {
     Card c;
@@ -382,7 +457,10 @@ static int dc_card_has_base_or_need(int cid, int col)
    zone count filtered by `heart_colors` also admitted cards that print no heart
    of that colour but REQUIRE one — 54 corpus effects carry both `per_unit` and
    `heart_colors` with a zone per_unit_type (the 55th, per_unit_type
-   "heart_colors", is the OR site above and keeps that helper). */
+   "heart_colors", is the OR site above and keeps that helper).
+
+   Rule 2.9 (member hearts) vs Rule 2.11 (live need hearts): the base map is
+   the member's own hearts, the need map is the live card's requirement. */
 static int dc_card_has_base_first(int cid, int col)
 {
     Card c;
@@ -426,7 +504,8 @@ static unsigned dc_color_mask(const char *list)
 }
 
 /* util.rs:2637-2661 — per_unit_type "heart_colors" counts the DISTINCT heart
-   colours carried by the STAGE members the filter admits, not the members. */
+   colours carried by the STAGE members the filter admits, not the members.
+   Rule 2.1.1.1 defines the seven heart colours a heart icon can stand for. */
 static int dc_distinct_heart_colors(const GameState *g, int pl,
                                     const RbCardFilter *f, const char *heart_colors)
 {
@@ -584,7 +663,10 @@ static int dc_per_unit_units(const struct GameState *g, int pl, int host_cid,
        computes `matching_count / per_unit_count` and multiplies (score.rs:241,
        score.rs:423, resource.rs:624). RbMods now carries the field
        (rabuka.h; game_modifiers.rs:352), filled by the energy cost payment
-       (payment.rs:402). */
+       (payment.rs:402).
+
+       Rule 9.4.1 defines that cost (the actions before ':'), and Rule 9.4.2
+       makes paying it the execution of those actions. */
     if (put && !strcmp(put, "\xE3\x81\xA4")) return g->mods.last_cost_energy_count;   /* つ */
     if (loc && !strcmp(loc, "\xE3\x81\xA4")) return g->mods.last_cost_energy_count;   /* つ */
 
@@ -594,7 +676,10 @@ static int dc_per_unit_units(const struct GameState *g, int pl, int host_cid,
        fallback. util.rs:2562-2563 states the rule outright: "they should count
        only cards moved by the current cost/effect batch, not the full
        waitroom". Counting `P->discard` instead scales every 「このコストで控え室
-       に置いた…」 clause off every card that ever reached the waitroom. */
+       に置いた…」 clause off every card that ever reached the waitroom.
+
+        Rule 9.4.2: paying a cost executes its actions, so the cards moved by
+        the payment are the batch counted here. */
     if (put && !strcmp(put, "discard"))
         return rb_resolve_discard_per_unit_count(g, g->mods.last_cost_discard_count,
                                                  card_type, f.has_group ? f.group : NULL);
@@ -761,6 +846,11 @@ int rb_effect_count(const struct GameState *g, int actor, int host_cid, const Ab
         main_deck / energy_deck / live_card_zone / success_live_card_zone /
         resolution_zone.
 
+   Rule 8.3.12 (エール) is where the pool comes from: the top card of the
+   main deck moves to the resolution zone once per blade, and Rule 8.3.13
+   reads the blade hearts of the cards sitting there. Rule 4.14 makes the
+   resolution zone shared by both players, so the pool is global and is
+   filtered per owner below.
    BOTH steps are live. Step 1 became reachable when the producer landed in
    src/turn/live.c (the twin of turn/phases.rs:405-408); the "does not maintain
    a separate cheer pool" note that used to sit here was the missing twin. */
@@ -791,6 +881,10 @@ int rb_revealed_count(const struct GameState *g, int owner)
     const RbPlayer *P = &g->p[owner];
     int count = 0;
 
+    /* Each bag tested below is a zone Section 4 defines: hand 4.11, waitroom
+       4.12, stage 4.4/4.5, under-cards 4.5.5, energy zone 4.7, main deck 4.8,
+       energy deck 4.9, live card zone 4.6, success live zone 4.10, and the
+       shared resolution zone 4.14. */
     for (int i = 0; i < g->n_revealed; i++) {
         int cid = g->revealed_cards[i];
         int in  = 0;

@@ -28,6 +28,8 @@ RbPlayer *rb_resolve_target_player_mut(GameState *g, const char *target);
 
 /* ── Internal helpers ─────────────────────────────────────────────────────── */
 
+/* Rule 4.8.4: text that simply says 'deck' refers to the main deck -- all the
+   aliases below name that one zone (deck_top/deck_bottom are its two ends). */
 static int draw_is_deck_source(const char *source) {
     return source &&
         (!strcmp(source, "deck") || !strcmp(source, "deck_top") ||
@@ -71,7 +73,10 @@ static int draw_count_zone_cards(const RbPlayer *player, const char *source) {
      util.rs:2441-2444  Zone::EnergyDeck             -> energy_deck.cards.push(card)
    Taking the bottom-insert path for "deck_bottom" put the card on the TOP of the
    deck (index 0 is the top, because the C deck bag is top-index-0 like Rust's
-   main_deck.cards), and "energy_deck" fell through to the hand catch-all. */
+   main_deck.cards), and "energy_deck" fell through to the hand catch-all.
+
+   Rule 5.4.1: a 'place in zone' instruction moves the card to the named zone;
+   every destination arm below is that zone move. */
 static int draw_place_in_zone_g(GameState *g_of_player, RbPlayer *player, int card,
                                 const char *destination) {
     if (destination && !strcmp(destination, "deck_bottom")) {
@@ -200,7 +205,9 @@ static int draw_heart_colors(const AbilityEffect *e, char out[][24], int max) {
 /* Mirrors util::card_matches_type (engine/src/ability/util.rs:506-527):
    only "live_card" / "member_card" / "energy_card" filter; every other value
    (and None) accepts the card. `member_card` is CardType::Member, NOT
-   "neither live nor energy" — those predicates differ for any other card type. */
+   "neither live nor energy" — those predicates differ for any other card type.
+   Rule 2.2.2: a card type is exactly one of live / member / energy -- the three
+   values this filter accepts. */
 static int draw_card_matches_type(int card, const char *card_type) {
     if (!card_type) return 1;
     if (!strcmp(card_type, "live_card"))   return rb_card_is_live(card);
@@ -254,7 +261,8 @@ static void draw_push_rule_log(const GameState *g, const char *source,
 /* Mirrors util::calculate_per_unit_multiplier's stage_count closure
    (util.rs:2284-2297): occupied stage slots, filtered by orientation. A card
    with NO orientation modifier only matches state == "active"
-   (`orientation.map_or(state == "active", |o| o == state)`). */
+   (`orientation.map_or(state == "active", |o| o == state)`).
+   Rule 4.3.2: a card's orientation state is exactly one of active / wait. */
 static int draw_stage_count_with_state(const GameState *g, const RbPlayer *P,
                                        const char *state) {
     int c = 0;
@@ -293,6 +301,13 @@ static int draw_per_unit_multiplier(const GameState *g, const RbPlayer *P,
 }
 
 /* ── Core draw (mirrors draw.rs::draw_cards_for_player) ──────────────────── */
+
+/* Rule 5.6.1: a 'draw 1' instruction moves the top card of the main deck to the
+   specified player's hand; Rule 5.6.2: 'draw N' repeats that action N times --
+   the loop below. Rule 4.8.2: the main deck is a non-public zone and its card
+   order is managed, so the top card is index 0 of the bag. Rule 4.8.3: when
+   several cards leave the main deck, they are moved one at a time (one loop
+   iteration each). */
 
 int rb_draw_cards_for_player(RbPlayer *player, uint8_t count, const char *source,
                              const char *destination, const char *card_type_filter,
@@ -333,7 +348,10 @@ int rb_draw_cards_for_player(RbPlayer *player, uint8_t count, const char *source
                 /* Q104 / Rule 10.2.1: deck empty mid-draw -> player.refresh()
                    (player.rs:634-648): shuffle the waitroom, append it UNDER the
                    deck. draw.rs:73-77 then clears the consecutive-reject counter
-                   and continues, so a refresh restarts the revolution bound. */
+                   and continues, so a refresh restarts the revolution bound.
+                   Rule 10.2.2.1: the trigger is an empty main deck with a
+                   non-empty waitroom; Rule 10.2.3: the waitroom is shuffled and
+                   moved under the existing main deck cards. */
                 if (player->discard.n > 0) {
                     for (int i = 0; i < player->discard.n; i++)
                         player->deck.cards[player->deck.n++] = player->discard.cards[i];
@@ -445,7 +463,11 @@ static int draw_effect_target_player(const AbilityEffect *e, int actor) {
    Mirrors AbilityResolver::execute_draw_wrapper + execute_draw.
    All count resolution (static / dynamic / zero-special), per_unit,
    target both/self/opponent, optional pay-skip gate, and card_type filter
-   are handled here. */
+   are handled here.
+
+   Rule 5.6: drawing takes the top card of the main deck to hand (5.6.1) and
+   repeats it per card (5.6.2); the source/destination fields below widen that
+   to other zones. */
 
 /* gates.rs:206-222 incomplete_placement_gate (Q118) -- inside an accepted
    conditional_on_optional placement the answering entry carries
@@ -614,6 +636,8 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
         return 0;
     }
 
+    /* Rule 5.6.3: 「（数値）枚まで引く」 -- draw one card at a time, and the
+       player may stop early (5.6.3.2); a limit of 0 or less ends it (5.6.3.1). */
     /* any_number: Rust emits a choice; headless draws everything available */
     if (is_any_number) {
         int tgt = draw_effect_target_player(e, actor);
@@ -888,7 +912,9 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
            success zone (`name_fragments` cannot carry them), and the flag is
            also the per-unit gate: an EMPTY success zone means zero units and
            no selection at all. The C had no arm, so PL!S-cl1-012-CL offered
-           every Aqours live (or, with a card_type filter, the wrong set). */
+           every Aqours live (or, with a card_type filter, the wrong set).
+           Rule 4.10.1: the success live card zone holds the live cards that
+           succeeded during the game. */
         if (draw_extra(e, "same_name_from_success_zone") &&
             (!strcmp(draw_extra(e, "same_name_from_success_zone"), "true") ||
              !strcmp(draw_extra(e, "same_name_from_success_zone"), "1"))) {
@@ -1035,7 +1061,9 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
 }
 
-/* ── C6 keep-N-shuffle-rest (draw.rs::execute_both_hand_keep_shuffle_under) ── */
+/* ── C6 keep-N-shuffle-rest (draw.rs::execute_both_hand_keep_shuffle_under) ──
+   Rule 5.5.1: the non-kept cards are shuffled as a card group before they are
+   placed under their owner's deck (both players' halves do this). */
 
 void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
                                              AbilityEffect *e, int host_cid) {
@@ -1212,7 +1240,9 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
      * execute_draw ends with step_state.last_draw_count = final_count, i.e. the
        REQUESTED count, not the number of cards the deck could actually supply;
      * the destination gate is on the destination zone, so a non-Hand destination
-       makes the whole effect a no-op. */
+       makes the whole effect a no-op.
+   Rule 5.6: each card of the top-up is an ordinary draw (5.6.1, card by card),
+   so the refresh rule 10.2 applies mid-top-up exactly as in any other draw. */
 
 /* target_count lives on the effect filter in Rust (`effect.target_count_any()`).
    The C bytecode decoder stores unmodelled filter scalars in extra_k/extra_v, so
@@ -1285,7 +1315,12 @@ void rb_effect_draw_until_count(GameState *g, int actor, AbilityEffect *e) {
 /* ── execute_select_heart_color (mirrors draw.rs::execute_select_heart_color) ──
    Dedupes heart_colors; if exactly one remains (and not heart_selection), fixes
    it directly into queue.selected_heart_color; otherwise emits a
-   RB_CHOICE_SELECT_HEART_COLOR choice. */
+   RB_CHOICE_SELECT_HEART_COLOR choice.
+
+   Rule 2.1.1.4: when a player chooses a heart colour, the choosable set is
+   pink, red, yellow, green, blue and purple -- orange cannot be chosen.
+   Q286: neither orange nor the wildcard `all` icon is choosable -- `all` is
+   converted by Rule 8.3.16.1.1 rather than chosen. */
 
 void rb_effect_select_heart_color(GameState *g, int actor, int count,
                                   const char **heart_colors, int n_colors,
@@ -1357,7 +1392,10 @@ void rb_effect_select_number(GameState *g, int actor, AbilityEffect *e) {
 }
 
 /* ── execute_area_select (mirrors draw.rs::execute_area_select) ──────────────
-   Offer left/center/right, excluding the activating card's current stage position. */
+   Offer left/center/right, excluding the activating card's current stage position.
+
+   Rule 4.5.2.1: the three member areas are the left side area, the center area
+   and the right side area -- the left/center/right options below. */
 
 void rb_effect_area_select(GameState *g, int actor, AbilityEffect *e, int host_cid) {
     if (!g || !e) return;
@@ -1394,7 +1432,10 @@ void rb_effect_area_select(GameState *g, int actor, AbilityEffect *e, int host_c
 
 /* ── resolve_gain_heart_color (mirrors draw.rs::resolve_gain_heart_color) ────
    Returns a fixed heart color index, or -1 if a choice was emitted / not a
-   heart resource / caller should distribute. */
+   heart resource / caller should distribute.
+
+   Rule 2.1.1.4: a heart-colour choice may only offer pink, red, yellow, green,
+   blue or purple; orange is never choosable. */
 
 int rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
                                 const char *resource, int count,

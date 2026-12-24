@@ -283,6 +283,8 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
 
     /* 1) Deck reordering: placement_order=any_order -> move_cards
      *    looked_at -> deck_top (dispatch.rs:245-256). */
+    /* Rule 9.2.1.1: the routed move_cards is a 単発効果, which executes its
+       indicated instruction once (9.8.1). */
     const char *order = custom_extra(effect, "placement_order");
     if (order && !strcmp(order, "any_order")) {
         /* `let mut routed = effect.clone();` -- the FULL effect, so the routed
@@ -302,6 +304,8 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
 
     /* 2) Complex conditional scoring / gain_ability: has duration
      *    (dispatch.rs:259-274). */
+    /* Rule 9.2.1.2 / 9.9.1.2: a duration marks this as a 継続効果; the gained
+       ability is applied in the ability-grant layer of 9.9.1. */
     const char *duration = custom_extra(effect, "duration");
     if (duration && *duration) {
         /* Rust passes `text` explicitly; rb_gain_ability reads it off the effect,

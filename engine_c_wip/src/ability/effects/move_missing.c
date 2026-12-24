@@ -112,6 +112,8 @@ static int move_port_same_area(GameState *g, int pl, int cid, int area) {
 /* Rust move_cards.rs:1567-1578 parse_effect_deck_pos — the wire `position` is a
    1-based deck slot; it maps to a 0-based index, and an unparsable/absent value
    means "no position". */
+/* Rule 4.8.2: the main deck's order is managed, so a position is an index into
+   that order. */
 static int cmf_effect_deck_pos(const AbilityEffect *e) {
     const char *v = cmf_extra(e, "position");
     if (!v || !*v) return -1;
@@ -181,6 +183,9 @@ int rb_dedupe_by_normalized_name(const int *items, int n, int *out, int max);
  * in Rust that is implicit (one global `gs.looked_at_cards`), in C it selects
  * which g_look[] pool rb_order_prompt_begin fills and which deck the answer
  * handler inserts into. */
+/* Rule 4.1.3 / 4.8.2: the main deck's order is managed; 4.1.5: when several
+ * cards are placed in one zone at once, the player the zone belongs to decides
+ * their order -- this prompt is that decision. */
 static int cmf_zone_is_deck_dest(const char *destination) {
     if (!destination) return 0;
     return !strcmp(destination, "deck") ||
@@ -306,6 +311,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
        lost before the placement reads it (full_round B1/B7: the deploy from
        the waitroom prompted for a position although Rust places it straight
        back into the other baton-passed area). */
+/* Rule 9.6.2.3.3.1: baton touch is the event that vacated that area. */
     int vacated_at_entry = g->baton_last_vacated_area[pl];
 
     /* Rust move_cards.rs:1976-1982 — 「メンバーのいないエリアに」 is a no-op when the
@@ -335,6 +341,10 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
        nothing reports "the cost was not paid"; inside an all-or-nothing optional
        placement it also marks the move incomplete so the trailing
        「そうしたとき」 consequence is skipped. */
+/* Rule 9.7.3.1.1: an optional cost may be declined, and then the auto
+   ability is not played. */
+    /* Q118 (move/mod.rs:719-733): an armed all-or-nothing placement that found
+       nothing and offered no choice is incomplete -- 「そうしたとき」 must not fire. */
     if (n <= 0) {
         /* Inline-path fallback latch: a following conditional_on_optional
            branches on whether this optional step happened (0 = no, 1 = yes on
@@ -446,6 +456,8 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
            e_kibiriver_no_kasumi_in_revealed: [MCARD] n=4, discard.n=1). */
         if (source_is_relay && strcmp(source, "revealed_cards") != 0)
             move_port_remove_any(g, pl, cid);
+        /* Rule 9.10: the success-zone placement may be replaced by a
+           registered replacement effect. */
         if (rb_move_maybe_prompt_success_replacement(g, pl, cid, destination, e->target)) return;
         int placed = 0;
         if (!strcmp(destination, "same_area")) {
@@ -488,6 +500,8 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
                (live_success_under_member_count_score_test.rs:150-170). Skip the
                re-append and keep the drain's wait orientation
                (rb_mods_clear_card below would drop it). */
+/* Rule 4.5.5: under-cards belong to the member area -- one physical card,
+   already moved by the drain, so no second append. */
             moved[nm++] = cid;
             continue;
         } else {
@@ -502,6 +516,9 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
                                   !strcmp(source, "those_cards") ? "discard" : source, -1);
             continue;
         }
+        /* Rule 4.1.4: on a zone change the card is new in the destination and
+           effects from the old zone do not carry over (member area -> member
+           area is the exception). */
         rb_mods_clear_card(&g->mods, cid);
         /* Rust's move_cards (utility.rs:244) calls purge_revealed_snapshot
          * after every physical transfer: once this card has been re-homed,
@@ -522,15 +539,21 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
         /* Movement-triggered 自動 watchers over this batch (ren ab#1).
            finalize recorded recently_moved above; arm the scan now. The
            scan existed with zero engine callers before this hook. */
+/* Rule 9.7.4: a zone move is an 領域移動誘発 trigger event. */
         rb_trigger_auto_abilities_for_movement(g, actor);
     /* Rust move_cards.rs:2316-2321 — the debut side effects are fired by
        finalize_card_movement itself, and only for Zone::Stage. Firing them here
        as well double-counted every 「登場」 for a `stage` destination. */
+/* Rule 11.5.2: 登場 is the auto ability triggered by a member being placed
+   into the member area. */
 }
 
 int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e);
 int rb_move_resolve_cost_limit_reference(const GameState *g, const AbilityEffect *e);
 
+/* Rule 5.7: 見る only informs -- looking does not move the cards; the take is
+   the separate instruction. Rule 9.6.3.1.1: the optional prompt below is an
+   up-to-N take. */
 int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, int use_p2,
                                       int count, int *out_ids, int max) {
     if (!g || !e || !out_ids || max <= 0 || actor < 0 || actor > 1) return 0;
@@ -646,6 +669,8 @@ static void remove_card_from_any_zone(RbPlayer *P, int *last_vacated, int cid) {
 }
 */
 
+/* Rule 9.7.3.1.1: an auto ability's optional cost may be declined, and then
+   the ability is not played. */
 int rb_move_ask_optional_move_gate(GameState *g, int actor, AbilityEffect *e,
                                     const char *source_zone_str,
                                     const char *desc_en, const char *desc_ja) {

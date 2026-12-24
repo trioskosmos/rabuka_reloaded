@@ -507,6 +507,7 @@ int  rb_mods_get_score(RbMods *m, int card_id);
 void rb_mods_add_score(RbMods *m, int card_id, int delta);
 void rb_mods_set_score(RbMods *m, int card_id, int value);
 int  rb_mods_get_cost(RbMods *m, int card_id);
+int  rb_baton_grant_adjustment(struct GameState *g, int source_id, int arriver_id);
 void rb_mods_add_cost(RbMods *m, int card_id, int delta);
 void rb_mods_set_cost(RbMods *m, int card_id, int value);
 const char *rb_mods_get_orientation(RbMods *m, int card_id);
@@ -577,6 +578,8 @@ typedef struct {
 
 /* ── Lifecycle ── */
 int  rb_load(const char *data_dir);   /* load cards.bin + abilities_strings.bin */
+int  rb_load_mem(const unsigned char *cards_blob, long cards_len,
+                 const unsigned char *abstr_blob, long abstr_len); /* load from in-memory blobs (CD/romdisk/etc.) */
 int  rb_load_streaming(const char *dir,
                        unsigned char *(*read_fn)(const char *path, long *out_len)); /* alt I/O */
 int  rb_load_gen_data(const unsigned char *buf, long len); /* populate offset tables from storage */
@@ -2596,18 +2599,30 @@ typedef struct GameState {
     int      keep_shuffle_under_snapshot_n[2];
     int      keep_shuffle_under_selected[RB_MAX_HAND];
     int      keep_shuffle_under_selected_n;
-    /* Play-time alternative cost (Rust play_time_cost_reduction_hook): when a
-        card with a 常時/プレイ時 modify_cost(set) alt-cost is played, rb_play_member
-        pauses here and stores the pending play; rb_complete_play_with_cost then
-        finishes it at the chosen cost. Not used by cards without such an ability,
-        so the synchronous play path is unaffected. */
-    int      ptc_active;     /* a play is paused awaiting the alt-cost answer */
-    int      ptc_resuming;   /* rb_play_member is completing a paused play */
+    /* Play-time cost reduction / alternative cost (Rust
+        play_time_cost_reduction_hook, phases.rs:2143-2399):
+          ptc_active            <=> game_state.play_time_cost_play.is_some()
+                                    (a play is paused on the Yes/No prompt or,
+                                    for the WaitStage plan, the payment prompt)
+          ptc_card/hand/area    the paused PlayTimeCostPlay
+          ptc_set/ptc_base      the alternative SET cost (or -1) / printed base
+          ptc_accepted          game_state.play_time_cost_reduction_accepted:
+                                -1 = None, 0 = Some(false), 1 = Some(true)
+          ptc_sel_set/ptc_sel_n/ptc_sel[]
+                                game_state.play_time_cost_selection:
+                                Some(Vec<stage slot indices>) when ptc_sel_set
+    */
+    int      ptc_active;
+    int      ptc_resuming;   /* legacy: set while re-entering a paused play */
     int      ptc_card;       /* card id being played */
     int      ptc_hand;       /* hand index of the card */
     int      ptc_area;       /* target stage area */
-    int      ptc_set;        /* alternative cost value (accept) */
-    int      ptc_base;       /* base cost (decline) */
+    int      ptc_set;        /* alternative cost value (accept), -1 = none */
+    int      ptc_base;       /* printed base cost */
+    int      ptc_accepted;   /* -1 unanswered, 0 declined, 1 accepted */
+    int      ptc_sel_set;    /* play_time_cost_selection.is_some() */
+    int      ptc_sel_n;      /* picked stage slots */
+    int      ptc_sel[8];
     /* ── gained_card_abilities (mirrors GameState.gained_card_abilities:
         HashMap<i16, Vec<Ability>>). Runtime-gained abilities (「…を得る」effects)
         keyed by card_id. Stored as a flat array of (card_id, Ability) pairs with
@@ -3074,6 +3089,24 @@ int rb_execute_main_phase_action(GameState *g, int action_type, int card_id,
  * declaration that outlives that body is a way back to it. */
 int  rb_play_member(GameState *g, int pl, int hand_idx, int stage_pos); /* to stage */
 int  rb_complete_play_with_cost(GameState *g, int pl, int accept); /* answer a paused play-time alt-cost */
+/* Play-time cost reduction prompt flow (phases.rs:2143-2399):
+   rb_ptc_answer_target / rb_ptc_answer_select_card are the resume routes for
+   the "play_time_cost_reduction" SelectTarget and the WaitStage SelectCard
+   payment prompt (turn/actions/mod.rs:1099-1205). */
+#define RB_PTC_PLAN_NONE            0
+#define RB_PTC_PLAN_SHUFFLE_WAITROOM 1
+#define RB_PTC_PLAN_WAIT_STAGE      2
+int  rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amount,
+                           int *count, int *distinct_name, char *group, int group_cap);
+int  rb_play_time_wait_stage_candidates(const GameState *g, int pl, int distinct_name,
+                                        const char *group, int *out_slots, int max_out);
+int  rb_ptc_answer_target(GameState *g, int option_index);
+int  rb_ptc_answer_select_card(GameState *g, const int *indices, int n_indices);
+int  rb_ptc_reenter(GameState *g);
+int  rb_play_time_cost_hook(GameState *g, int pl, int card_id, int hand_idx,
+                            int area, int use_baton_touch, int pair_a, int pair_b);
+void rb_ptc_latch_explicit(int hand_idx, int area, int use_baton_touch,
+                           int pair_a, int pair_b);
 int  rb_activate_ability(GameState *g, int pl, int hand_idx);
 int  rb_activate_card(GameState *g, int pl, int card_id); /* run the card's 起動 (Activate) ability: cost + effect */
 /* Baton-touch support (replace an occupied stage member). */
@@ -3195,6 +3228,8 @@ void rb_check_invalid_resolution_zone(GameState *g);
 int  rb_check_permanent_loop(GameState *g);
 /* Rule 10.2: refresh -- the waitroom is shuffled under the main deck when the
    deck is empty (10.2.2.1), even mid-effect (10.2.1). */
+/* QA Q53/Q85/Q86/Q100/Q101/Q104/Q122: look/mill/draw procedures continue across
+   the refresh; yell reveals not yet in the waitroom are not shuffled back. */
 void rb_player_refresh(GameState *g, int pl);
 
 /* ── Card classification (mirrors Rust Card::is_live / is_energy) ── */
@@ -3212,6 +3247,8 @@ void rb_map_series_to_group(const char *series, char *out, size_t out_sz); /* ma
 int  rb_card_equivalent_rarity(const char *rarity, char *out, size_t out_sz);
 
 /* ── Card impl methods (mirror engine/src/core/card.rs Card impl block) ── */
+/* Q149/Q172 for rb_card_total_hearts: basic member hearts plus ability-granted
+   hearts, never yell blade hearts. */
 int rb_card_total_hearts(const Card *c);
 int rb_card_has_blade_heart(const Card *c);
 int rb_card_has_blade_heart_strict(const Card *c);
@@ -3331,6 +3368,8 @@ void rb_finalize_snapshot_fields(GameState *g, int p1_won, int p2_won,
                                  int p1_score, int p2_score);
 /* Mirror live.rs::compute_surplus_and_flags — per-color surplus into each
     snapshot and the GameState no-excess / surplus-count flags. */
+/* QA Q142/Q259: surplus exists only for successful lives; required hearts are
+   judged only at live-success timing. */
 void rb_compute_surplus_and_flags(GameState *g, int p1_won, int p2_won);
 /* Effects  Everb handlers */
 void rb_effect_move_cards(GameState *g, int actor, AbilityEffect *e);
@@ -3416,6 +3455,8 @@ void rb_effect_energy_state_change(GameState *g, int actor, AbilityEffect *e);
    caller (change_state.rs:516-517 feeds the per-unit count into
    execute_energy_state_change, energy.rs:81 `count`). The 3-arg form keeps
    reading effect.count for the callers that have no per-unit step. */
+/* QA Q167: resolve as much as possible when fewer state-matching candidates
+   than requested exist. */
 void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect *e, int count);
 void rb_util_push_temporary_effect(GameState *g, const char *effect_type,
                                    const char *duration, const char *target_player_id,
@@ -3884,6 +3925,7 @@ int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost);
    pay_ability_cost -> adjusted_cost_after_modify). The inline activation path
    (engine.c) used the raw cost, so 「成功ライブカード1枚につき…コストを1減らす」
    never reduced anything there. Same fold as pca_resolve_entry. */
+/* QA Q228: the per-group energy reduction is part of the activation cost. */
 int rb_pay_cost_adjusted(GameState *g, int actor, Ability *ab);
 /* Whether the ability's effect tree carries a modify_cost node. */
 int rb_effect_has_modify_cost(const AbilityEffect *effect);
@@ -3970,10 +4012,14 @@ int rb_compound_route_branch(const GameState *g, int actor, const AbilityEffect 
 int rb_compound_conditional_alternative(GameState *g, int actor,
                                           const AbilityEffect *eff, int branch, int host_cid);
 /* Mirror compound.rs::execute_conditional_on_result. */
+/* QA Q343/Q345: a waived cost is not a paid one, so a follow-up gated on the
+   cost being paid does not fire. */
 int rb_compound_conditional_on_result(GameState *g, int actor,
                                         const AbilityEffect *eff, int host_cid);
 /* Mirror compound.rs::execute_conditional_on_optional. `taken`: -1 = no result yet
    (emit choice, headless auto-skips), 0 = not paid, 1 = paid. */
+/* QA Q92/Q217: an optional cost is paid in full or not at all; an "any number"
+   cost paid with 0 cards still counts as paid. */
 int rb_compound_conditional_on_optional(GameState *g, int actor,
                                           const AbilityEffect *eff, int taken, int host_cid);
 int rb_compound_choice_string(const AbilityEffect *eff, const char *choice);
@@ -4992,6 +5038,8 @@ void rb_fmt_player_id(const char *id, char *out, size_t sz);
  * which is the wrong twin. It is strictly weaker, so switching removes refusals:
  * expect movement. It also belongs in turn/actions/mod.rs:558-564 (after
  * activating_card is published, before hand->waitroom). */
+/* QA Q56: a cost paid only partially is not paid; an unpayable mandatory cost
+   refuses the activation. */
 int rb_validate_mandatory_cost(const GameState *g, int actor,
                                const AbilityEffect *cost, int activating_card);
 

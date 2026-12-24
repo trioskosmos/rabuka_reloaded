@@ -822,6 +822,8 @@ static int cost_arm_resume(GameState *g) {
 }
 
 /* ── execute_move_cards (simple zone transfer for cost payment) ── */
+/* Rule 4.12: the "waitroom"/"discard" destination below is 控え室, the public
+   zone for used cards (4.12.1); its card order is not managed (4.12.2). */
 static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost) {
     const char *src = cost->source ? cost->source : "";
     const char *dst = cost->destination ? cost->destination : "discard";
@@ -1038,6 +1040,8 @@ static const int16_t *cost_zone_cards(const RbPlayer *P, const char *src, int *n
    P1's own 3021 cost validated against P2's hand at offer time (tpl=1) and
    P1's at pay time (tpl=0), so the AI was offered an activation it could not
    pay. Falls back to the ambient resolution when the card is not located. */
+/* Rule 9.4.2.1: a cost can be paid only with that player's resources, which
+   is why the seat below comes from the activating card's owner. */
 static int cost_resolve_player_seat(const GameState *g, const char *target,
                                     int activating_card, int actor) {
     if (!target || !*target) target = "self";
@@ -1129,6 +1133,9 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
                                                     group_names, exclude_self,
                                                     self_cost, 0, "active", aid,
                                                     pos, RB_STAGE_SIZE);
+            /* Q137 (handlers.rs:451/472): "put to wait" means active -> wait;
+               an already-waited member is not a candidate, and no candidate
+               means the cost cannot be paid. */
             if (n == 0) return 0;
         }
         return 1;
@@ -1136,6 +1143,8 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
     return 1;
 }
 
+/* Rule 9.4.2.3: a cost that cannot be paid in full is not paid at all, so
+   one unpayable sub-cost refuses the whole cost. */
 static int validate_cost(const GameState *g, int actor, const AbilityEffect *cost) {
     if (!cost) return 1;
     if (cost_is_sequential(cost)) {
@@ -1169,6 +1178,8 @@ static int validate_cost(const GameState *g, int actor, const AbilityEffect *cos
      engine/src/game/game_setup.rs:2295  (discard 起動 offer)
      engine/src/turn/actions/mod.rs:559   (activate_ability, before the card
                                           leaves hand) */
+/* Rule 9.4.2.3 / Q56: a mandatory cost that cannot be paid in full refuses
+   the activation outright instead of fizzling after a partial payment. */
 static int validate_mandatory_cost(const GameState *g, int actor,
                                    const AbilityEffect *cost,
                                    int activating_card) {
@@ -1196,6 +1207,9 @@ static int validate_mandatory_cost(const GameState *g, int actor,
    accepted with 0 energy, energy deck still consumed).
    Walks the cost tree exactly like validate_mandatory_cost: optional /
    any-number / max legs resolve to pay-zero-or-skip and never refuse. */
+/* Rule 5.9: paying {E} waits that many ACTIVE energy cards, so affordability
+   is an active-count check; Rule 9.4.2.3: an energy cost that cannot be paid
+   in full refuses the activation. */
 int rb_check_mandatory_activation_cost(const GameState *g, int actor,
                                        const AbilityEffect *cost) {
     if (!g || !cost) return 1;
@@ -1216,6 +1230,9 @@ int rb_check_mandatory_activation_cost(const GameState *g, int actor,
            affordability must price the REDUCED cost (card/effect.rs:1467-1474
            effective_energy_cost_total). Without this a 1-group 海未 activation
            costing 3 was refused at 3 energy. */
+        /* Q228 (resolver.rs:1694): the per-group energy reduction is part of
+           the activation cost, so affordability is judged on the reduced
+           amount. */
         if (cost->cost_reduction_per_group > 0) {
             int groups = rb_distinct_stage_groups(g, actor);
             int reduced = rb_effective_activation_cost_for(g, actor, cost, groups);
@@ -1956,6 +1973,8 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
      * cannot make the C write a state Rust cannot. */
     if (strcmp(state_change, "wait") != 0) return 1;
 
+    /* Rule 9.4.2.3: the wait cost is payable only in full -- no active
+       candidate means it cannot be paid at all (Rust returns Err here). */
     /* Mandatory cost: resolve all eligible candidates */
     int pos[RB_STAGE_SIZE];
     int n = get_change_state_candidates(g, tpl, target, card_type,
@@ -1981,6 +2000,9 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
             g->last_cost_waited_members[g->n_last_cost_waited_members++] = (int16_t)cid;
         }
     } else {
+        /* Rule 9.6.3: the prompt chooses the cost's targets; Rule 9.6.3.1:
+           with the number specified, exactly `count` must be chosen (this
+           branch is reached only when more than `count` candidates exist). */
         /* Emit select_cards choice for player to pick exactly `count` members */
         char desc[128];
         char desc_ja[128];
@@ -2152,6 +2174,9 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
     /* ChangeState */
     if (cost_is_change_state(cost)) return pay_cost_change_state(g, actor, cost);
 
+    /* Rule 5.9 / Rule 9.4.2 / Q215: paying N energy waits N ACTIVE energy
+       cards, and Rule 9.4.2.3 makes an unpayable energy cost impossible --
+       an optional one auto-skips, it never half-pays. */
     /* PayEnergy */
     if (cost_is_energy(cost)) {
         int energy = eff_energy_count(cost, 0);
@@ -2226,6 +2251,7 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
         /* Baton touch zero cost */
         if (g->baton_touch_zero_cost && energy > 0) return 1;
 
+        /* Rule 5.9.1 / 5.9.1.1: one energy icon waits one active energy card. */
         /* Actual payment */
         if (energy > 0) rb_energy_pay(P, energy);
         rb_recalc_constants(g);
@@ -2408,6 +2434,8 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
         return 1;
     }
 
+    /* Rule 5.10: placing an energy card under a member moves it into that
+       member's area and stacks it beneath the member (5.10.1 / 4.5.5). */
     /* PlaceEnergyUnderMember */
     if (cost_is_place_energy_under_member(cost)) {
         return execute_place_energy_under_member_non_optional(g, actor, cost);
@@ -2428,6 +2456,8 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
    classifies a 2-of-2 hand discard as Exact and would discard silently. */
 static int s_cost_depth;
 int rb_in_cost_payment(void) { return s_cost_depth > 0; }
+/* Rule 9.4.2: paying a cost means executing the actions it names; Rule
+   9.4.2.2: several actions are executed in the order the text gives them. */
 int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost) {
     if (!cost) return 1;
     s_cost_optional_skipped = 0;
@@ -2573,6 +2603,8 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
 
     if (!pay) {
         /* ── SKIP path ── */
+        /* Rule 9.4.2.2 (Rust skip_optional_cost, handlers.rs:2162-2167): a
+           skipped optional cost drops its deferred binary sub-costs. */
         /* handlers.rs:1373-1394 — cost_paid=true, optional_cost_result=false,
            effect_started=false: the POST_COST optional_cost_skip_gate stops the
            resolution, so the ability's effect never starts. */
@@ -2610,6 +2642,8 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
     g->queue.has_pending = 0;
 
     /* Pending energy payment from any_number select */
+    /* Rule 5.9 / Rule 9.4.2.3: the prepaid energy is waited only when the
+       whole amount is still active; otherwise the cost settles as declined. */
     if (s_pending_energy_payment > 0) {
         int ep = s_pending_energy_payment;
         s_pending_energy_payment = 0;
@@ -3085,6 +3119,10 @@ int rb_pay_cost_change_state(GameState *g, int actor, const AbilityEffect *cost,
    cost_reduction / per_unit_cost_reduction / play_cost_reduction_matches).
    ════════════════════════════════════════════════════════════════════ */
 
+/* Rule 9.6.2.3.2: cost-modifying effects are applied on top of the printed
+   cost to determine the total cost of playing the card (multiple reductions
+   may be applied in any order). */
+
 static const char *cr_eff_extra(const AbilityEffect *e, const char *k) {
     if (!e) return NULL;
     for (int i = 0; i < e->n_extra; i++)
@@ -3391,6 +3429,8 @@ int rb_compute_play_cost(const GameState *g, int actor, int card_id,
        never touches the deploy cost, and an in-hand copy carries no modifier;
        it applies to the STAGED member's cost, where the constant pass records
        it in mods (read by the baton credit, phases.rs:1955-1964). */
+    /* Q305 (util/cost.rs:343): a set-override is the cost later reductions
+       price against, so it is applied BEFORE the reduction. */
     Card card;
     if (!rb_decode_card_by_index((uint32_t)card_id, &card)) return 0;
     int base_cost = card.cost;
