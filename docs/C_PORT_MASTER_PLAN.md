@@ -59,3 +59,17 @@ Run `py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --build-c --
 - **No piecemeal Flat ISA lowering (20 abilities at a time):** saves 0 bytes of RAM and 0 bytes of `.text` until 1,143/1,143 are done, and duplicates the entire TCG rules engine.
 - **No Rust-on-Saturn (`wasm2c` spike permanently withdrawn):** Saturn uses native C.
 - **No C test-harness meta-gate/maintenance work** (`WIFSIGNALED` plumbing, `verdicts/*.json` schema churn, `EXPECTED_GAP` mass burn-down).
+
+---
+
+## 5. General Code Health / Maintenance Debt (Non-Priority)
+
+Recurring patterns observed across `engine_c_wip/src/` (and a few upstream parser quirks) to clean up opportunistically during maintenance:
+
+1. **Linear `extra_k[]`/`extra_v[]` `strcmp` scans & duplicated helpers:** `s_eff_extra` (`state.c`), `draw_extra` (`draw.c`), `eff_extra` (`misc.c`), `cmf_extra` (`move.c`), `look_extra` (`look.c`), and `choice_eff_extra` (`choice.c`) are 6 copies of the same linear string-map scan, repeatedly parsing `"true"`/`"1"` booleans and bilingual strings (`"purple"` vs `"紫ブレード"`).
+2. **Unconditional card decode + `snprintf` for disabled logs:** handlers (e.g. `state.c:rb_effect_set_blade_type`) decode full `Card` structs just to format `rule_log` strings, and hundreds of `fprintf(stderr, ...)` / `getenv("RB_*")` debug blocks compile into release builds.
+3. **Oversized `RB_MAX_ZONE` (512) stack/heap scratch buffers:** functions declare `int zids[RB_MAX_ZONE]` (2 KB each) even when scanning 3-slot zones (`stage`, `success`), and `draw.c:941` permanently leaks a 48 KB static `unit_names[RB_MAX_ZONE][96]` allocation for a zone capped at 3 cards.
+4. **String-tagged runtime dispatch:** temporary-effect expiry checks `strncmp(effect_type, "set_blade_type:", 15)` (`util.c:3643`) and choice reprompts inspect English `description` substrings (`CHOICE_COST_REPROMPT_TAG`) even where numeric enums already exist.
+5. **Global mutable selection/resume side-channels:** `g->selected_cards[]`, `g->queue.resume_mode`, and `keepalive` rings substitute for per-entry state, making nested/interleaved triggers fragile and requiring deep-cloning `AbilityEffect` trees.
+6. **Upstream parser text/alias bloat (`abilities.json`):** `sequential` steps duplicate the full Japanese `text` on every child node, and fields mix aliases (`"discard"`/`"waitroom"`, `"energy"`/`"energy_zone"`, `"purple"`/`"黄ブレード"`). Normalizing at compile time removes runtime alias checks in both engines.
+
