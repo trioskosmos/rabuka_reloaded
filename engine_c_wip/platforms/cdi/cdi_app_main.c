@@ -193,25 +193,29 @@ static void cdi_draw_menu_row(void *ctx, int row_idx, const char *text, int high
     draw_row(menu_y[row_idx], text, highlight ? COL_HILITE : COL_TEXT);
 }
 
-/* CD-i pointer: pt_coord returns x/y in ~0..511 with center 256 and button
-   bits (0x8000 = Button 1). Map pointer delta from center to D-pad + A/B and
-   OR in RB_BTN_ANY on any button, so console_shell menus work like Saturn. */
+/* CD-i pointer: pt_coord returns x/y centered at 256 and low button bits
+   (0x01 = Button 1, 0x02 = Button 2, 0x03 = both / Button 3). Map pointer
+   delta from center to D-pad + A/B and OR in RB_BTN_ANY on any button, so
+   console_shell menus work like Saturn. */
 static uint32_t cdi_poll_held(void *ctx)
 {
     uint32_t btn, mask = 0;
     long x, y;
     (void)ctx;
     cdi_b_poll_ptr();
-    btn = (uint32_t)cdi_b_out[4];
+    btn = (uint32_t)cdi_b_out[4] & 3u;
     x = (long)cdi_b_out[5] - 256;
     y = (long)cdi_b_out[6] - 256;
-    if (y < -24) mask |= RB_BTN_UP;
-    if (y >  24) mask |= RB_BTN_DOWN;
-    if (x < -24) mask |= RB_BTN_LEFT;
-    if (x >  24) mask |= RB_BTN_RIGHT;
-    if (btn & 0x8000u) mask |= RB_BTN_A | RB_BTN_ANY;   /* Button 1 */
-    if (btn & 0x4000u) mask |= RB_BTN_B | RB_BTN_ANY;   /* Button 2 */
-    if (btn & 0x2000u) mask |= RB_BTN_START;
+    if (y < -4) mask |= RB_BTN_UP;
+    if (y >  4) mask |= RB_BTN_DOWN;
+    if (x < -4) mask |= RB_BTN_LEFT;
+    if (x >  4) mask |= RB_BTN_RIGHT;
+    if (btn == 3u) {
+        mask |= RB_BTN_START | RB_BTN_ANY;              /* Button 3 (1+2) */
+    } else {
+        if (btn & 0x01u) mask |= RB_BTN_A | RB_BTN_ANY; /* Button 1 */
+        if (btn & 0x02u) mask |= RB_BTN_B | RB_BTN_ANY; /* Button 2 */
+    }
     /* Re-center so the next poll yields fresh relative deltas. */
     if (x || y) cdi_b_ptr_center();
     return mask;
@@ -280,6 +284,7 @@ int main(void)
 
     cdi_b_in[0] = (unsigned long)vfd;
     cdi_b_in[1] = (unsigned long)pfd;
+    cdi_b_ptr_center();
     rc = cdi_b_video_init();
     s_fb = (unsigned char *)cdi_b_out[0];
     s_pstart = cdi_b_out[1];

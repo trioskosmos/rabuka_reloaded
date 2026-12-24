@@ -25,12 +25,6 @@ static u_int s_fctBuffer[160];
 static u_int s_pixelStart;
 static u_int s_lineSkip;
 static u_char *s_paCursor;
-static u_char *s_pbBackground;
-
-/* cdi-debugcontrol/src/main.c palette macros */
-#define LCT_ROW_START 2
-#define cl_row(i) ((((i) >> 2) << 1) + LCT_ROW_START)
-#define cl_col(i) (((i) & 3) + 1)
 
 static void setIcf(int a, int b)
 {
@@ -38,61 +32,7 @@ static void setIcf(int a, int b)
     dc_wrli(s_vp, s_lctB, 0, 7, cp_icf(PB, b));
 }
 
-/* cdi-debugcontrol/src/video.c:setupPlaneA() */
-static void setupPlaneA(void)
-{
-    s_fctA = dc_crfct(s_vp, PA, 160, 0);
-    s_lctA = dc_crlct(s_vp, PA, 280 * 2 + 2, 0);
-    dc_nop(s_vp, s_lctA, 0, 0, 280 * 2 + 2, 8);
-    dc_flnk(s_vp, s_fctA, s_lctA, 0);
-
-    s_fctBuffer[0] = cp_icm(ICM_CLUT7, ICM_CLUT7, NM_1, EV_OFF, CS_A);
-    s_fctBuffer[1] = cp_tci(MIX_OFF, TR_OFF, TR_OFF);
-    s_fctBuffer[2] = cp_po(PR_AB);
-    s_fctBuffer[3] = cp_bkcol(BK_BLACK, BK_LOW);
-    s_fctBuffer[4] = cp_tcol(PA, 0, 0, 0);
-    s_fctBuffer[5] = cp_mcol(PA, 0, 0, 0);
-    s_fctBuffer[6] = cp_yuv(PA, 16, 128, 128);
-    s_fctBuffer[7] = cp_phld(PA, PH_OFF, 1);
-    s_fctBuffer[8] = cp_icf(PA, ICF_MIN);
-    s_fctBuffer[9] = cp_matte(0, MO_END, MF_MF0, ICF_MAX, 0);
-    s_fctBuffer[10] = cp_dprm(RMS_NORMAL, PRF_X2, BP_NORMAL);
-    s_fctBuffer[11] = cp_cbnk(0);
-    s_fctBuffer[12] = cp_clut(0,  11,  32,  72); /* 0: dark blue backdrop */
-    s_fctBuffer[13] = cp_clut(1, 255, 255, 255); /* 1: white text */
-    s_fctBuffer[14] = cp_clut(2, 255, 220,  60); /* 2: yellow highlight */
-    s_fctBuffer[15] = cp_clut(3,  80, 220, 230); /* 3: cyan accent */
-    s_fctBuffer[16] = cp_clut(4,  11,  94, 216); /* 4: blue */
-    s_fctBuffer[17] = cp_clut(5,  90, 230, 110); /* 5: green */
-    s_fctBuffer[18] = cp_clut(6, 180,  32,  42); /* 6: red */
-    s_fctBuffer[19] = cp_clut(7, 192, 203, 220); /* 7: light grey */
-    dc_wrfct(s_vp, s_fctA, 0, 20, s_fctBuffer);
-}
-
-/* cdi-debugcontrol/src/video.c:setupPlaneB() */
-static void setupPlaneB(void)
-{
-    s_fctB = dc_crfct(s_vp, PB, 160, 0);
-    s_lctB = dc_crlct(s_vp, PB, 280 * 2 + 2, 0);
-    dc_nop(s_vp, s_lctB, 0, 0, 280 * 2 + 2, 8);
-    dc_flnk(s_vp, s_fctB, s_lctB, 0);
-
-    s_fctBuffer[0] = cp_sig();
-    s_fctBuffer[1] = cp_nop();
-    s_fctBuffer[2] = cp_nop();
-    s_fctBuffer[3] = cp_nop();
-    s_fctBuffer[4] = cp_tcol(PB, 0, 0, 0);
-    s_fctBuffer[5] = cp_mcol(PB, 0, 0, 0);
-    s_fctBuffer[6] = cp_yuv(PB, 16, 128, 128);
-    s_fctBuffer[7] = cp_phld(PB, PH_OFF, 1);
-    s_fctBuffer[8] = cp_icf(PB, ICF_MIN);
-    s_fctBuffer[9] = cp_nop();
-    s_fctBuffer[10] = cp_dprm(RMS_NORMAL, PRF_X2, BP_NORMAL);
-    dc_wrfct(s_vp, s_fctB, 0, 10, s_fctBuffer);
-}
-
-/* Palette indices 0..7 for the CLUT7 framebuffer. Follows documented
-   cp_clut(index, r, g, b) with cp_cbnk(0) = colors 0-63 of plane A. */
+/* Palette indices 0..7 for the CLUT7 framebuffer (Plane A, bank 0). */
 static const unsigned char s_pal[8][3] = {
     { 11,  32,  72},   /* 0: dark blue opaque backdrop (no Plane B needed) */
     {255, 255, 255},   /* 1: white text */
@@ -104,19 +44,68 @@ static const unsigned char s_pal[8][3] = {
     {192, 203, 220}    /* 7: light grey */
 };
 
+#define FCT_PAL_START 12
+
+/* Single-plane CLUT7 setup on Plane A (Plane B disabled). */
+static void setupPlaneA(void)
+{
+    int i;
+    s_fctA = dc_crfct(s_vp, PA, 160, 0);
+    s_lctA = dc_crlct(s_vp, PA, 280 * 2 + 2, 0);
+    dc_nop(s_vp, s_lctA, 0, 0, 280 * 2 + 2, 8);
+    dc_flnk(s_vp, s_fctA, s_lctA, 0);
+
+    s_fctBuffer[0]  = cp_icm(ICM_CLUT7, ICM_OFF, NM_1, EV_OFF, CS_A);
+    s_fctBuffer[1]  = cp_tci(MIX_OFF, TR_OFF, TR_OFF);
+    s_fctBuffer[2]  = cp_po(PR_AB);
+    s_fctBuffer[3]  = cp_bkcol(BK_LOW, BK_BLUE);
+    s_fctBuffer[4]  = cp_tcol(PA, 0, 0, 0);
+    s_fctBuffer[5]  = cp_mcol(PA, 0, 0, 0);
+    s_fctBuffer[6]  = cp_yuv(PA, 16, 128, 128);
+    s_fctBuffer[7]  = cp_phld(PA, PH_OFF, 1);
+    s_fctBuffer[8]  = cp_icf(PA, ICF_MIN);
+    s_fctBuffer[9]  = cp_matte(0, MO_END, MF_MF0, ICF_MAX, 0);
+    s_fctBuffer[10] = cp_dprm(RMS_NORMAL, PRF_X2, BP_NORMAL);
+    s_fctBuffer[11] = cp_cbnk(0);
+    for (i = 0; i < 8; i++) {
+        s_fctBuffer[FCT_PAL_START + i] = cp_clut(i, s_pal[i][0], s_pal[i][1], s_pal[i][2]);
+    }
+    dc_wrfct(s_vp, s_fctA, 0, FCT_PAL_START + 8, s_fctBuffer);
+}
+
+/* cdi-debugcontrol/src/video.c:setupPlaneB() (kept for cp_sig VBLANK event) */
+static void setupPlaneB(void)
+{
+    s_fctB = dc_crfct(s_vp, PB, 160, 0);
+    s_lctB = dc_crlct(s_vp, PB, 280 * 2 + 2, 0);
+    dc_nop(s_vp, s_lctB, 0, 0, 280 * 2 + 2, 8);
+    dc_flnk(s_vp, s_fctB, s_lctB, 0);
+
+    s_fctBuffer[0]  = cp_sig();
+    s_fctBuffer[1]  = cp_nop();
+    s_fctBuffer[2]  = cp_nop();
+    s_fctBuffer[3]  = cp_nop();
+    s_fctBuffer[4]  = cp_tcol(PB, 0, 0, 0);
+    s_fctBuffer[5]  = cp_mcol(PB, 0, 0, 0);
+    s_fctBuffer[6]  = cp_yuv(PB, 16, 128, 128);
+    s_fctBuffer[7]  = cp_phld(PB, PH_OFF, 1);
+    s_fctBuffer[8]  = cp_icf(PB, ICF_MIN);
+    s_fctBuffer[9]  = cp_nop();
+    s_fctBuffer[10] = cp_dprm(RMS_NORMAL, PRF_X2, BP_NORMAL);
+    dc_wrfct(s_vp, s_fctB, 0, 11, s_fctBuffer);
+}
+
 int cdi_b_video_init(void)
 {
     int i;
-    u_int *p;
 
     s_vp = (int)cdi_b_in[0];
     if (s_vp <= 0) return -1;
 
-    /* NTSC TV on cdimono1: 384x240, 20-line top overscan.
-       cdi-debugcontrol/src/video.c:initVideo(), videoMode == 1. */
+    /* PAL 384x280 on cdimono1 (lineSkip = 0, pixelStart = 0). */
     dc_setcmp(s_vp, 0);
-    s_lineSkip = 20;
-    s_pixelStart = s_lineSkip * 384;
+    s_lineSkip = 0;
+    s_pixelStart = 0;
     dc_intl(s_vp, 0);
     gc_hide(s_vp);
 
@@ -124,31 +113,20 @@ int cdi_b_video_init(void)
     setupPlaneB();
     dc_exec(s_vp, s_fctA, s_fctB);
 
-    /* Single-plane opaque CLUT7 framebuffer (saves 108,544 B vs allocating
-       a second Plane B framebuffer just for a solid backdrop). */
+    /* Single-plane CLUT7 in VIDEO1 (Bank 0): rabuka.app occupies Bank 1
+       (VIDEO2, 460 KB of 512 KB), so VIDEO2 cannot hold a 108 KB Plane B. */
     setIcf(ICF_MIN, ICF_MIN);
     s_paCursor = (u_char *)srqcmem(108544, VIDEO1);
-    s_pbBackground = 0;
     if (s_paCursor == (u_char *)-1 || s_paCursor == 0) return -2;
 
-    /* cdi-debugcontrol/src/main.c:initProgram() -- fill 8 rows of SET CLUT BANK
-       and write CLUT entries at cl_row(i), cl_col(i) into Plane A LCT. */
-    for (i = 0; i < 8; i++) {
-        dc_wrli(s_vp, s_lctA, 2 * i + LCT_ROW_START, 0, cp_cbnk(0));
-    }
-    for (i = 0; i < 32; i++) {
-        u_int c;
-        if (i < 8) c = cp_clut(i, s_pal[i][0], s_pal[i][1], s_pal[i][2]);
-        else       c = cp_clut(i, 255, 255, 255);
-        dc_wrli(s_vp, s_lctA, cl_row(i), cl_col(i), c);
+    /* Clear Plane A to index 0 (volatile prevents xcc from synthesizing a
+       Microware-ABI memset() call that would collide with newlib's stack-ABI memset). */
+    {
+        volatile u_int *vp = (volatile u_int *)s_paCursor;
+        i = 108544 / 4;
+        while (i--) *vp++ = 0;
     }
 
-    /* Clear Plane A framebuffer to index 0 (dark blue backdrop). */
-    p = (u_int *)s_paCursor;
-    i = 108544 / 4;
-    while (i--) *p++ = 0;
-
-    /* Display line start pointer for Plane A; keep Plane B disabled (ICF_MIN). */
     dc_wrli(s_vp, s_lctA, 0, 0, cp_dadr((int)s_paCursor + (int)s_pixelStart));
     setIcf(ICF_MAX, ICF_MIN);
 
@@ -165,8 +143,7 @@ void cdi_b_set_pal(void)
     if (s_vp <= 0 || idx < 0 || idx > 7) return;
     {
         u_int c = cp_clut(idx, (int)cdi_b_in[3], (int)cdi_b_in[4], (int)cdi_b_in[5]);
-        dc_wrli(s_vp, s_lctA, cl_row(idx), cl_col(idx), c);
-        dc_wrli(s_vp, s_lctB, cl_row(idx), cl_col(idx), c);
+        dc_wrfct(s_vp, s_fctA, FCT_PAL_START + idx, 1, &c);
     }
 }
 
