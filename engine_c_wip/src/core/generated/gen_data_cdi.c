@@ -71,9 +71,14 @@ int rb_load_gen_data(const unsigned char *buf, long len) {
     if (len < RBKA_GEN_DATA_BLOB_BYTES) return -2;
 
 #ifdef CDI_DISC_DATA
-    unsigned char *own = (unsigned char *)cdi_sysram_alloc((size_t)RBKA_GEN_DATA_BLOB_BYTES);
+    /* CDI_DISC_DATA uses pre-baked const card_ability runs (gen_card_ab_cdi.h)
+       and never reads g_card_ability_pairs, so skip keeping + byte-swapping
+       the 9,840 B pairs tail in SYSRAM. gen_data.bin on disc is unchanged. */
+    size_t own_bytes = (size_t)RBKA_NUM_ABILITIES_C * 2u +
+                       (size_t)RBKA_NUM_STRING_OFFSETS * 4u;
+    unsigned char *own = (unsigned char *)cdi_sysram_alloc(own_bytes);
     if (!own) return -4;
-    memcpy(own, buf, (size_t)RBKA_GEN_DATA_BLOB_BYTES);
+    memcpy(own, buf, own_bytes);
     s_gen_data_owned = own;
 #else
     unsigned char *own = (unsigned char *)malloc((size_t)RBKA_GEN_DATA_BLOB_BYTES);
@@ -101,6 +106,9 @@ int rb_load_gen_data(const unsigned char *buf, long len) {
             ((v & 0x0000FF00u) << 8)  | ((v & 0x000000FFu) << 24);
         g_strings_offsets[i] = v;
     }
+#ifdef CDI_DISC_DATA
+    g_card_ability_pairs = NULL;
+#else
     /* card/ability pairs: RBKA_NUM_CARD_ABILITY_PAIRS*2 x uint16, LE -> BE */
     const unsigned char *q = p + (size_t)RBKA_NUM_STRING_OFFSETS * 4u;
     g_card_ability_pairs = (uint16_t *)q;
@@ -108,5 +116,6 @@ int rb_load_gen_data(const unsigned char *buf, long len) {
         uint16_t v = g_card_ability_pairs[i];
         g_card_ability_pairs[i] = (uint16_t)(((v >> 8) & 0xFF) | ((v & 0xFF) << 8));
     }
+#endif
     return 0;
 }

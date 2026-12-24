@@ -231,14 +231,14 @@ typedef struct {
    NOT the generated one (the unload/reload case the old rebuild guarded) still
    gets the old behaviour: rebuild into a heap copy, allocated only then. */
 #ifdef CDI_DISC_DATA
-extern uint16_t *g_card_ability_pairs;
+#include "gen_card_ab_cdi.h"
+/* Pre-baked direct template->ability runs (8 KB const rodata) replace the
+   runtime-sorted 29.5 KB hash index + 9 KB card_ab heap tables. */
 #else
 extern const uint64_t RBKA_PAIR_INDEX_FINGERPRINT;
 extern const uint64_t RBKA_PAIR_INDEX_HASH[];
 extern const uint16_t RBKA_PAIR_INDEX_ABILITY[];
 extern const uint16_t RBKA_PAIR_INDEX_PAIR[];
-#endif
-
 static RbPairIndexEntry *g_pair_index_heap;  /* fallback only; NULL on ROM   */
 static int g_pair_use_rom = 1;
 static uint32_t g_pair_cards_n;            /* rb_num_cards() the index is for */
@@ -250,9 +250,6 @@ static int g_pair_ready;
 static uint16_t *g_card_ab_first;
 static uint8_t  *g_card_ab_count;
 static uint32_t  g_card_ab_cap;
-
-/* 1-byte lazy property bitmask per ability index (985 B). */
-static uint8_t g_ab_flags[RBKA_NUM_ABILITIES_C];
 
 static uint64_t card_no_hash(const char *s) {
     uint64_t h = 1469598103934665603ULL;
@@ -272,7 +269,6 @@ static int pair_order_cmp(const void *a, const void *b) {
     return x->pair < y->pair ? -1 : (x->pair > y->pair);
 }
 
-#ifndef CDI_DISC_DATA
 /* FNV fold of every pair's (card_no hash, ability index), in ORIGINAL pair
    order. tools/gen_from_rs.py computes the same value; equality proves the
    generated ROM index is exactly what a rebuild from the loaded strings would
@@ -290,24 +286,24 @@ static uint64_t pair_source_fingerprint(void) {
     }
     return f;
 }
-#endif
 
 static void card_ab_table_build(void);
+#endif /* !CDI_DISC_DATA */
+
+/* 1-byte lazy property bitmask per ability index (985 B). */
+static uint8_t g_ab_flags[RBKA_NUM_ABILITIES_C];
 
 /* Make the index current for the loaded data. Returns 1 when usable. */
 static int pair_index_ensure(void) {
 #ifdef CDI_DISC_DATA
-    /* rb_card_record() is served from an LRU cache here, so record 0's pointer
-       address changes as slots rotate. Compare only the loaded card count. */
-    if (g_pair_ready && g_pair_cards_n == rb_num_cards())
-        return 1;
+    /* Direct pre-baked runs need no index build; only rb_ability_flags calls
+       this on CDI_DISC_DATA (for its own lazy g_ab_flags table). */
+    return rb_num_cards() > 0;
 #else
     if (g_pair_ready && g_pair_cards_n == rb_num_cards() && g_pair_rec0 == rb_card_record(0))
         return 1;
-#endif
     g_pair_cards_n = rb_num_cards();
     g_pair_rec0 = rb_card_record(0);
-#ifndef CDI_DISC_DATA
     uint64_t got = pair_source_fingerprint();
     /* RB_PAIR_FORCE_HEAP exercises the fallback path; read once per reload. */
     if (!getenv("RB_PAIR_FORCE_HEAP") && got == RBKA_PAIR_INDEX_FINGERPRINT) {
@@ -319,16 +315,11 @@ static int pair_index_ensure(void) {
         card_ab_table_build();
         return 1;
     }
-#endif
     if (!g_pair_index_heap)
         g_pair_index_heap = (RbPairIndexEntry *)malloc(
             sizeof(RbPairIndexEntry) * (size_t)RBKA_NUM_CARD_ABILITY_PAIRS);
     if (!g_pair_index_heap) { g_pair_ready = 0; return 0; }
-#ifdef CDI_DISC_DATA
-    const uint16_t *pairs = g_card_ability_pairs;
-#else
     const uint16_t *pairs = RBKA_CARD_ABILITY_PAIRS;
-#endif
     for (uint32_t k = 0; k < (uint32_t)RBKA_NUM_CARD_ABILITY_PAIRS; k++) {
         g_pair_index_heap[k].hash = card_no_hash(rb_get_string(pairs[2u * k]));
         g_pair_index_heap[k].ability = pairs[2u * k + 1u];
@@ -336,35 +327,33 @@ static int pair_index_ensure(void) {
     }
     qsort(g_pair_index_heap, RBKA_NUM_CARD_ABILITY_PAIRS, sizeof g_pair_index_heap[0],
           pair_order_cmp);
-#ifndef CDI_DISC_DATA
     fprintf(stderr, "[PAIR_INDEX] non-canonical string table (fingerprint=%llx want=%llx)"
                     " -- rebuilt %u entries on the heap\n",
             (unsigned long long)got, (unsigned long long)RBKA_PAIR_INDEX_FINGERPRINT,
             (unsigned)RBKA_NUM_CARD_ABILITY_PAIRS);
-#endif
     g_pair_use_rom = 0;
     g_pair_ready = 1;
     card_ab_table_build();
     return 1;
+#endif
 }
 
 /* The index is three parallel arrays in ROM and one struct array in the heap
    fallback; these accessors are the single read path for both. */
+#ifndef CDI_DISC_DATA
 static uint64_t pair_hash_at(uint32_t i) {
-#ifdef CDI_DISC_DATA
-    return g_pair_index_heap[i].hash;
-#else
     return g_pair_use_rom ? RBKA_PAIR_INDEX_HASH[i] : g_pair_index_heap[i].hash;
-#endif
 }
+#endif
 static uint16_t pair_ability_at(uint32_t i) {
 #ifdef CDI_DISC_DATA
-    return g_pair_index_heap[i].ability;
+    return RBKA_CDI_CARD_AB_LIST[i];
 #else
     return g_pair_use_rom ? RBKA_PAIR_INDEX_ABILITY[i] : g_pair_index_heap[i].ability;
 #endif
 }
 
+#ifndef CDI_DISC_DATA
 static void card_ab_table_build(void) {
     uint32_t nc = g_pair_cards_n;
     memset(g_ab_flags, 0, sizeof(g_ab_flags));
@@ -398,9 +387,21 @@ static void card_ab_table_build(void) {
     }
 }
 
+#endif /* !CDI_DISC_DATA */
+
 /* Half-open [first, last) run of entries belonging to card_idx, or 0 when the
    card has no record / no pair. */
 static int card_pair_run(uint32_t card_idx, uint32_t *first, uint32_t *last) {
+#ifdef CDI_DISC_DATA
+    uint32_t tid = rb_card_resolve_template_id(card_idx);
+    if (tid >= RBKA_CDI_CARD_AB_TEMPLATES) return 0;
+    uint16_t v = RBKA_CDI_CARD_AB_RUN[tid];
+    uint32_t cnt = (uint32_t)(v & 0xFu);
+    if (!cnt) return 0;
+    if (first) *first = (uint32_t)(v >> 4);
+    if (last)  *last  = (uint32_t)(v >> 4) + cnt;
+    return 1;
+#else
     if (!pair_index_ensure()) return 0;
     if (g_card_ab_first && g_card_ab_count) {
         uint32_t tid = rb_card_resolve_template_id(card_idx);
@@ -427,6 +428,7 @@ static int card_pair_run(uint32_t card_idx, uint32_t *first, uint32_t *last) {
     if (first) *first = start;
     if (last) *last = end;
     return 1;
+#endif
 }
 
 static void scan_effect_flags(const AbilityEffect *e, uint8_t *flags) {
