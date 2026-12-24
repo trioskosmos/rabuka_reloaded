@@ -1,0 +1,923 @@
+/* trace_replay.c -- Trace-v2 Rust/C differential replay runner.
+ *
+ * Consumes traces emitted by `engine/tests/helpers/trace.rs` when
+ * `RABUKA_TRACE_DIR` is set (see run_rust_trace_parity.py for batch use).
+ *
+ * Unlike tests/replay.c (Option-D v1), this runner NEVER overwrites C's live
+ * state with Rust's expected state before comparing an action result:
+ *   - `SYNC` + `S` block : fixture / untracked test mutation. C IMPORTS the
+ *     block, dumps its own state, and checks the round-trip (`sync_ok` /
+ *     `sync_bad`). Never counted as a verified engine step.
+ *   - `A ...` op(s) followed by `S` block : C EXECUTES each op on its live C
+ *     state via production C entry points (rb_setup_execute_action,
+ *     rb_resume_with_choice*, rb_play_double_baton_ex, ...), dumps its OWN
+ *     canonical state, and compares it against Rust's post-action block.
+ *     Divergences are counted in `actions_fail` and reported as DIFF lines.
+ *     After a recorded divergence (or after a skipped/unexecutable op that
+ *     poisoned the step) C resyncs to Rust's expected block so later,
+ *     independent steps in the same test keep producing signal; every such
+ *     resync is counted (`resyncs`) and skipped steps are counted separately
+ *     (`ops_skipped`, `blocked_steps`) so a trace with unexecuted ops can never
+ *     be reported as PASS.
+ *   - `AR <ok|err>` : compares whether C's last action succeeded against
+ *     whether Rust's returned Ok(()) (`ar_mismatch`).
+ *   - `X <spec>` / `CHECK ...` : evaluated live on C (`checks_ok`/`checks_fail`).
+ *
+ * Per-trace status (printed on one `RESULT` line per trace file, always exit 0
+ * per trace so a batch process can continue):
+ *   PASS        >=1 verified engine action block, zero diffs, zero skips.
+ *   DIVERGED    any post-action state diff, AR mismatch, sync round-trip diff,
+ *               or failed C-side CHECK.
+ *   PARTIAL     no diffs, but >=1 skipped/unexecutable op or poisoned block.
+ *   SETUP_ONLY  no diffs and no verified action blocks (fixture-only trace).
+ *
+ * Build (from engine_c_wip, against the shared test DLL/import lib):
+ *   cc -std=c11 -O1 -Iinclude -Isrc -Isrc/core/generated \
+ *      tools/trace_replay.c /tmp/rb_test_cache/librabuka.a \
+ *      -Wl,--stack,33554432 -o /tmp/rb_test_cache/trace_replay.exe
+ */
+#include "rabuka.h"
+#include "test_game.h"
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Defined in engine.c / match_runner.c without a header prototype. */
+int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, int place);
+int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out, int max);
+
+#define TR2_LINE 16384
+#define TR2_MAX_LINES 400000
+#define TR2_MAX_BLOCK 1024
+#define TR2_MAX_RUST_ID 32768
+#define TR2_MAX_DIFF_PER_FILE 40
+
+static char *xstrdup(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *p = (char *)malloc(n);
+    if (p) memcpy(p, s, n);
+    return p;
+}
+
+typedef struct {
+    char path[512];
+    int actions_ok;
+    int actions_fail;
+    int ar_mismatch;
+    int ar_checks;
+    int sync_ok;
+    int sync_bad;
+    int checks_ok;
+    int checks_fail;
+    int idle_bad;
+    int ops;
+    int ops_skipped;
+    int blocked_steps;
+    int prompt_blocked;
+    int resyncs;
+    int load_missing;
+    int diffs_printed;
+} Tr2Stats;
+
+static int c_of_rust[TR2_MAX_RUST_ID];
+static int rust_of_c[RB_MAX_CARD_IDS];
+static char card_no_cache[RB_MAX_CARD_IDS][64];
+static char last_a[TR2_LINE] = "(initial)";
+static char last_xspec[TR2_LINE] = "";
+static int last_c_ok = 1;
+static int verbose_flag = 0;
+
+static void reset_maps(void) {
+    for (int i = 0; i < TR2_MAX_RUST_ID; i++) c_of_rust[i] = -1;
+    for (int i = 0; i < RB_MAX_CARD_IDS; i++) rust_of_c[i] = -1;
+}
+
+static const char *cid_no(int cid) {
+    if (cid < 0 || cid >= RB_MAX_CARD_IDS) return "?";
+    if (card_no_cache[cid][0]) return card_no_cache[cid];
+    Card c;
+    if (!rb_decode_card_by_index((uint32_t)cid, &c)) {
+        snprintf(card_no_cache[cid], sizeof card_no_cache[cid], "#%d", cid);
+        return card_no_cache[cid];
+    }
+    const char *s = rb_card_string(c.card_no_idx);
+    snprintf(card_no_cache[cid], sizeof card_no_cache[cid], "%s", s ? s : "?");
+    rb_free_card(&c);
+    return card_no_cache[cid];
+}
+
+/* Resolve rust_id -> C instance id (creating a distinct C card copy on first
+ * sight). card_no_hint is required the first time a rust_id is seen. */
+static int ensure_cid(TestGame *tg, int rid, const char *card_no_hint) {
+    if (rid < 0 || rid >= TR2_MAX_RUST_ID) return -1;
+    if (c_of_rust[rid] >= 0) return c_of_rust[rid];
+    if (!card_no_hint || !card_no_hint[0] || card_no_hint[0] == '#') return -1;
+    int cid = test_new_id(tg, card_no_hint);
+    if (cid < 0) cid = rb_find_card_by_no(card_no_hint);
+    if (cid < 0 || cid >= RB_MAX_CARD_IDS) return -1;
+    c_of_rust[rid] = cid;
+    rust_of_c[cid] = rid;
+    return cid;
+}
+
+/* Parse a token of the form card_no@rust_id (or "-" for empty). */
+static int parse_card_token(TestGame *tg, const char *tok, int *out_cid) {
+    if (!tok || !strcmp(tok, "-") || !tok[0]) return 0;
+    const char *at = strrchr(tok, '@');
+    if (!at) return 0;
+    char no[128];
+    size_t len = (size_t)(at - tok);
+    if (len >= sizeof no) len = sizeof no - 1;
+    memcpy(no, tok, len);
+    no[len] = 0;
+    int rid = atoi(at + 1);
+    int cid = ensure_cid(tg, rid, no);
+    if (cid < 0) return -1;
+    *out_cid = cid;
+    return 1;
+}
+
+static RbBag *zone_bag(GameState *g, int pl, const char *name) {
+    if (pl < 0 || pl > 1) return NULL;
+    RbPlayer *P = &g->p[pl];
+    if (!strcmp(name, "hand")) return &P->hand;
+    if (!strcmp(name, "deck")) return &P->deck;
+    if (!strcmp(name, "waitroom") || !strcmp(name, "discard")) return &P->discard;
+    if (!strcmp(name, "live")) return &P->live;
+    if (!strcmp(name, "success")) return &P->success;
+    if (!strcmp(name, "energy")) return &P->energy;
+    return NULL;
+}
+
+static int active_seat_of(const GameState *g) {
+    int idx = rb_gsc_active_player_index(g);
+    if (idx == 0 || idx == 1) return idx;
+    return (g->first_attacker == 1) ? 1 : 0;
+}
+
+static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
+    /* Full per-state reset (including ability queue, choice routing, mods and
+     * rules side tables) WITHOUT touching the monotonic card-copy pool: all
+     * rust_id -> C id assignments stay valid and distinct. */
+    test_game_new(tg);
+    GameState *g = &tg->state;
+
+    for (int i = 0; i < n; i++) {
+        char buf[TR2_LINE];
+        snprintf(buf, sizeof buf, "%s", lines[i]);
+        char *tok[16];
+        int nt = 0;
+        char *p = strtok(buf, " \t");
+        while (p && nt < 16) { tok[nt++] = p; p = strtok(NULL, " \t"); }
+        if (!nt) continue;
+        if (!strcmp(tok[0], "Z") && nt >= 3) {
+            int pl = atoi(tok[1]) - 1;
+            RbBag *b = zone_bag(g, pl, tok[2]);
+            if (!b) continue;
+            b->n = 0;
+            if (nt >= 4 && strcmp(tok[3], "-")) {
+                char *q = strtok(tok[3], ",");
+                while (q && b->n < RB_MAX_ZONE) {
+                    int cid = -1;
+                    int r = parse_card_token(tg, q, &cid);
+                    if (r == 1) b->cards[b->n++] = cid;
+                    else if (r < 0) st->load_missing++;
+                    q = strtok(NULL, ",");
+                }
+            }
+        } else if (!strcmp(tok[0], "ST") && nt >= 5) {
+            int pl = atoi(tok[1]) - 1;
+            if (pl < 0 || pl > 1) continue;
+            for (int a = 0; a < 3; a++) {
+                int cid = -1;
+                int r = parse_card_token(tg, tok[2 + a], &cid);
+                if (r == 1) { g->p[pl].stage[a] = cid; g->p[pl].stage_wait[a] = 0; }
+                else {
+                    g->p[pl].stage[a] = -1;
+                    g->p[pl].stage_wait[a] = 0;
+                    if (r < 0) st->load_missing++;
+                }
+            }
+        } else if (!strcmp(tok[0], "U") && nt >= 4) {
+            int pl = atoi(tok[1]) - 1, a = atoi(tok[2]);
+            if (pl < 0 || pl > 1 || a < 0 || a >= RB_STAGE_SIZE) continue;
+            RbBag *b = &g->p[pl].under_cards[a];
+            b->n = 0;
+            if (strcmp(tok[3], "-")) {
+                char *q = strtok(tok[3], ",");
+                while (q && b->n < RB_MAX_ZONE) {
+                    int cid = -1;
+                    int r = parse_card_token(tg, q, &cid);
+                    if (r == 1) b->cards[b->n++] = cid;
+                    else if (r < 0) st->load_missing++;
+                    q = strtok(NULL, ",");
+                }
+            }
+        } else if (!strcmp(tok[0], "E") && nt >= 3) {
+            test_set_energy_active(tg, atoi(tok[1]) - 1, atoi(tok[2]));
+        } else if (!strcmp(tok[0], "FA") && nt >= 2) {
+            int fa = atoi(tok[1]) ? 1 : 0;
+            g->first_attacker = fa;
+            g->second_attacker = fa ^ 1;
+        } else if (!strcmp(tok[0], "PH") && nt >= 2) {
+            /* Raw line is "PH <display phase (may contain spaces)> <turn>". */
+            const char *body = lines[i] + 3;
+            const char *last_sp = strrchr(body, ' ');
+            if (last_sp) {
+                char phname[128];
+                size_t len = (size_t)(last_sp - body);
+                if (len >= sizeof phname) len = sizeof phname - 1;
+                memcpy(phname, body, len);
+                phname[len] = 0;
+                int turn = atoi(last_sp + 1);
+                /* NOTE: RbPhase enum order puts MULLIGAN_*, LIVE_SET_SECOND and
+                 * PERFORMANCE_SECOND AFTER RB_PHASE_DONE, so scan to the max
+                 * enum value (and stop when rb_phase_display goes blank). */
+                for (int ph = 0; ph <= RB_PHASE_PERFORMANCE_SECOND; ph++) {
+                    const char *disp = rb_phase_display((RbPhase)ph);
+                    if (disp && !strcmp(disp, phname)) { g->phase = (RbPhase)ph; break; }
+                }
+                g->turn = turn;
+            }
+        }
+    }
+    g->active = active_seat_of(g);
+
+    /* Pass 2: orientations and modifiers (mods were zeroed by test_game_new,
+     * and M lines carry absolute totals). */
+    for (int i = 0; i < n; i++) {
+        char buf[TR2_LINE];
+        snprintf(buf, sizeof buf, "%s", lines[i]);
+        char *tok[16];
+        int nt = 0;
+        char *p = strtok(buf, " \t");
+        while (p && nt < 16) { tok[nt++] = p; p = strtok(NULL, " \t"); }
+        if (nt < 3) continue;
+        if (!strcmp(tok[0], "O")) {
+            int rid = atoi(tok[1]);
+            int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+            if (cid >= 0) {
+                rb_mods_set_orientation(&g->mods, cid, tok[2]);
+                for (int pl = 0; pl < 2; pl++)
+                    for (int a = 0; a < RB_STAGE_SIZE; a++)
+                        if (g->p[pl].stage[a] == cid)
+                            g->p[pl].stage_wait[a] = !strcmp(tok[2], "wait");
+            }
+        } else if (!strcmp(tok[0], "M") && nt >= 4) {
+            int rid = atoi(tok[2]);
+            int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+            if (cid < 0) continue;
+            if (!strcmp(tok[1], "blade")) rb_mods_add_blade(&g->mods, cid, atoi(tok[3]));
+            else if (!strcmp(tok[1], "score")) rb_mods_add_score(&g->mods, cid, atoi(tok[3]));
+            else if (!strcmp(tok[1], "cost")) rb_mods_add_cost(&g->mods, cid, atoi(tok[3]));
+            else if (!strcmp(tok[1], "heart") && nt >= 5) rb_mods_add_heart(&g->mods, cid, atoi(tok[3]), atoi(tok[4]));
+            else if (!strcmp(tok[1], "need") && nt >= 5) rb_mods_add_need_heart(&g->mods, cid, atoi(tok[3]), atoi(tok[4]));
+        }
+    }
+}
+
+/* Strip @rust_id suffixes from Z/ST/U tokens, and (optionally) drop PD lines. */
+static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) {
+    if (drop_pd && !strncmp(src, "PD", 2)) { dst[0] = 0; return; }
+    size_t w = 0;
+    int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) || !strncmp(src, "U ", 2));
+    for (size_t i = 0; src[i] && w + 1 < cap;) {
+        if (is_zone && src[i] == '@') {
+            i++;
+            while (src[i] && src[i] != ',' && src[i] != ' ') i++;
+            continue;
+        }
+        dst[w++] = src[i++];
+    }
+    dst[w] = 0;
+    /* Trim trailing spaces left behind (e.g. "Z 1 hand " -> "Z 1 hand"). */
+    while (w > 0 && dst[w - 1] == ' ') dst[--w] = 0;
+}
+
+static int cmp_str(const void *a, const void *b) {
+    return strcmp((const char *)a, (const char *)b);
+}
+
+/* Canonical PD body matching Rust's choice_type() + pending_choice_count()
+ * (engine/tests/helpers/choices.rs):
+ *   - Rust's execute_select_number raises Choice::SelectTarget{target:"choice_string"}
+ *     (selection.rs:161-167), never a "SelectNumber" variant. C parks it as
+ *     RB_CHOICE_SELECT_NUMBER; label it by Rust's Choice variant.
+ *   - C's Rule 8.4.7 live-success prompt shares RB_CHOICE_SELECT_AUTO_ABILITY
+ *     with n_auto_options == 0 (match_runner.c:333-339); Rust labels it
+ *     SelectLiveSuccess.
+ */
+static void tr2_pd_body(TestGame *tg, char *live, size_t cap) {
+    if (!rb_has_pending_choice(&tg->state)) {
+        snprintf(live, cap, "none");
+        return;
+    }
+    const RbChoice *c = rb_get_pending_choice(&tg->state);
+    if (c && c->kind == RB_CHOICE_SELECT_NUMBER) {
+        snprintf(live, cap, "SelectTarget:0");
+        return;
+    }
+    if (c && c->kind == RB_CHOICE_SELECT_AUTO_ABILITY && c->n_auto_options == 0) {
+        snprintf(live, cap, "SelectLiveSuccess:0");
+        return;
+    }
+    const char *t = test_pending_choice_type(tg);
+    int cnt = (c && c->kind == RB_CHOICE_SELECT_CARD) ? c->count : 0;
+    snprintf(live, cap, "%s:%d", (t && *t) ? t : "Unknown", cnt);
+}
+
+/* Does C's live pending prompt match Rust's PD line? Used after load_block()
+ * (SYNC imports and resyncs do NOT serialize the ability queue / open prompt):
+ * if they differ, subsequent select/resume steps lack C's matching prompt
+ * context and must be counted as prompt_blocked rather than C action diffs. */
+static int prompt_matches_live(TestGame *tg, char **blk, int nb) {
+    const char *exp_pd = NULL;
+    for (int i = 0; i < nb; i++) {
+        if (!strncmp(blk[i], "PD ", 3)) { exp_pd = blk[i] + 3; break; }
+    }
+    if (!exp_pd) return 1;
+    char live[256];
+    tr2_pd_body(tg, live, sizeof live);
+    return strcmp(live, exp_pd) == 0;
+}
+
+static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
+    GameState *g = &tg->state;
+    int n = 0;
+    static const char *zn[6] = {"hand", "deck", "waitroom", "live", "success", "energy"};
+    for (int pl = 0; pl < 2 && n < max_out; pl++) {
+        RbBag *bags[6] = { &g->p[pl].hand, &g->p[pl].deck, &g->p[pl].discard,
+                           &g->p[pl].live, &g->p[pl].success, &g->p[pl].energy };
+        for (int z = 0; z < 6 && n < max_out; z++) {
+            int w = snprintf(out[n], TR2_LINE, "Z %d %s ", pl + 1, zn[z]);
+            RbBag *b = bags[z];
+            if (b->n == 0) { snprintf(out[n] + w, TR2_LINE - w, "-"); n++; continue; }
+            for (int i = 0; i < b->n; i++) {
+                int cid = b->cards[i];
+                int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+                w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0, "%s%s@%d", i ? "," : "", cid_no(cid), rid);
+            }
+            if (w >= TR2_LINE) { fprintf(stderr, "FATAL: TR2_LINE overflow on zone dump (%d bytes, n=%d)\n", w, b->n); abort(); }
+            n++;
+        }
+        if (n < max_out) snprintf(out[n++], TR2_LINE, "E %d %d", pl + 1, g->p[pl].energy_active);
+        int w = snprintf(out[n], TR2_LINE, "ST %d", pl + 1);
+        for (int a = 0; a < RB_STAGE_SIZE; a++) {
+            int cid = g->p[pl].stage[a];
+            int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+            if (cid < 0) w += snprintf(out[n] + w, TR2_LINE - w, " -");
+            else w += snprintf(out[n] + w, TR2_LINE - w, " %s@%d", cid_no(cid), rid);
+        }
+        n++;
+        for (int a = 0; a < RB_STAGE_SIZE && n < max_out; a++) {
+            RbBag *u = &g->p[pl].under_cards[a];
+            if (u->n > 0) {
+                w = snprintf(out[n], TR2_LINE, "U %d %d ", pl + 1, a);
+                for (int i = 0; i < u->n; i++) {
+                    int cid = u->cards[i];
+                    int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+                    w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0, "%s%s@%d", i ? "," : "", cid_no(cid), rid);
+                }
+                if (w >= TR2_LINE) { fprintf(stderr, "FATAL: TR2_LINE overflow on under dump (%d bytes)\n", w); abort(); }
+                n++;
+            }
+        }
+        for (int a = 0; a < RB_STAGE_SIZE && n < max_out; a++) {
+            int cid = g->p[pl].stage[a];
+            if (cid >= 0) {
+                const char *o = rb_mods_get_orientation(&g->mods, cid);
+                if (o && *o) {
+                    int rid = (cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+                    snprintf(out[n], TR2_LINE, "O %d %s", rid, o);
+                    n++;
+                }
+            }
+        }
+    }
+    /* M lines: absolute totals on cards in listed zones, keyed by rust_id,
+     * sorted by formatted string on both sides. */
+    char mlines[2048][160];
+    int nm = 0;
+    int seen_cid[RB_MAX_CARD_IDS / 32 + 1];
+    memset(seen_cid, 0, sizeof seen_cid);
+    int ids[4096], nids = 0;
+    for (int pl = 0; pl < 2; pl++) {
+        RbBag *bags[6] = { &g->p[pl].hand, &g->p[pl].deck, &g->p[pl].discard,
+                           &g->p[pl].live, &g->p[pl].success, &g->p[pl].energy };
+        for (int z = 0; z < 6; z++) {
+            RbBag *b = bags[z];
+            for (int i = 0; i < b->n; i++) {
+                int cid = b->cards[i];
+                if (cid >= 0 && cid < RB_MAX_CARD_IDS && !(seen_cid[cid >> 5] & (1 << (cid & 31)))) {
+                    seen_cid[cid >> 5] |= (1 << (cid & 31));
+                    if (nids < 4096) ids[nids++] = cid;
+                }
+            }
+        }
+        for (int a = 0; a < RB_STAGE_SIZE; a++) {
+            int stage_cid = g->p[pl].stage[a];
+            int cand[RB_MAX_ZONE + 1];
+            int nc = 0;
+            if (stage_cid >= 0) cand[nc++] = stage_cid;
+            for (int i = 0; i < g->p[pl].under_cards[a].n; i++) cand[nc++] = g->p[pl].under_cards[a].cards[i];
+            for (int k = 0; k < nc; k++) {
+                int cid = cand[k];
+                if (cid >= 0 && cid < RB_MAX_CARD_IDS && !(seen_cid[cid >> 5] & (1 << (cid & 31)))) {
+                    seen_cid[cid >> 5] |= (1 << (cid & 31));
+                    if (nids < 4096) ids[nids++] = cid;
+                }
+            }
+        }
+    }
+    for (int i = 0; i < nids && nm < 2048; i++) {
+        int cid = ids[i];
+        int rid = (cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+        int v;
+        if ((v = rb_mods_get_blade(&g->mods, cid)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M blade %d %d", rid, v); nm++; }
+        if ((v = rb_mods_get_score(&g->mods, cid)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M score %d %d", rid, v); nm++; }
+        if ((v = rb_mods_get_cost(&g->mods, cid)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M cost %d %d", rid, v); nm++; }
+        for (int c = 0; c < 8 && nm < 2040; c++) {
+            if ((v = rb_mods_get_heart(&g->mods, cid, c)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M heart %d %d %d", rid, c, v); nm++; }
+            if ((v = rb_mods_get_need_heart(&g->mods, cid, c)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M need %d %d %d", rid, c, v); nm++; }
+        }
+    }
+    qsort(mlines, nm, sizeof mlines[0], cmp_str);
+    for (int i = 0; i < nm && n < max_out; i++) {
+        size_t ml = strlen(mlines[i]);
+        if (ml >= TR2_LINE) ml = TR2_LINE - 1;
+        memcpy(out[n], mlines[i], ml);
+        out[n][ml] = 0;
+        n++;
+    }
+    if (n < max_out) snprintf(out[n++], TR2_LINE, "PH %s %d", rb_phase_display(g->phase), g->turn);
+    if (n < max_out) snprintf(out[n++], TR2_LINE, "FA %d", g->first_attacker);
+    if (n < max_out) {
+        char pdb[256];
+        tr2_pd_body(tg, pdb, sizeof pdb);
+        snprintf(out[n++], TR2_LINE, "PD %s", pdb);
+    }
+    return n;
+}
+
+static int find_hand_index(const GameState *g, int pl, int cid) {
+    if (pl < 0 || pl > 1) return -1;
+    for (int i = 0; i < g->p[pl].hand.n; i++) if (g->p[pl].hand.cards[i] == cid) return i;
+    return -1;
+}
+
+static int parse_int_csv(const char *s, int *out, int max) {
+    int n = 0;
+    if (!s || !strcmp(s, "-") || !*s) return 0;
+    char buf[256];
+    snprintf(buf, sizeof buf, "%s", s);
+    for (char *p = strtok(buf, ","); p && n < max; p = strtok(NULL, ",")) out[n++] = atoi(p);
+    return n;
+}
+
+static void exec_a(TestGame *tg, const char *line, int *handled) {
+    char buf[TR2_LINE];
+    snprintf(buf, sizeof buf, "%s", line);
+    char *tok[16];
+    int nt = 0;
+    char *p = strtok(buf, " \t");
+    while (p && nt < 16) { tok[nt++] = p; p = strtok(NULL, " \t"); }
+    *handled = 1;
+    last_c_ok = 1;
+    if (nt < 2) { *handled = 0; return; }
+    GameState *g = &tg->state;
+
+    if (!strcmp(tok[1], "play") || !strcmp(tok[1], "play_nb")) {
+        if (nt < 5) { *handled = 0; return; }
+        int rid = atoi(tok[2]);
+        int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+        int area = atoi(tok[3]), seat = atoi(tok[4]);
+        if (cid < 0 || seat < 0 || seat > 1) { *handled = 0; return; }
+        g->active = seat;
+        RbSetupAction a;
+        memset(&a, 0, sizeof a);
+        a.type = RB_SETUP_ACT_PLAY_MEMBER_TO_STAGE;
+        a.has_card_id = 1; a.card_id = cid;
+        a.has_stage_area_index = 1; a.stage_area_index = area;
+        a.use_baton_touch = 0;
+        a.n_card_indices = 0;
+        last_c_ok = rb_setup_execute_action(g, &a) ? 1 : 0;
+    } else if (!strcmp(tok[1], "play_double")) {
+        if (nt < 7) { *handled = 0; return; }
+        int rid = atoi(tok[2]);
+        int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+        int a1 = atoi(tok[3]), a2 = atoi(tok[4]), land = atoi(tok[5]), seat = atoi(tok[6]);
+        int hi = find_hand_index(g, seat, cid);
+        if (cid < 0 || hi < 0 || seat < 0 || seat > 1) { *handled = 0; return; }
+        g->active = seat;
+        last_c_ok = rb_play_double_baton_ex(g, seat, hi, a1, a2, land) ? 1 : 0;
+    } else if (!strcmp(tok[1], "activate")) {
+        if (nt < 4) { *handled = 0; return; }
+        int rid = atoi(tok[2]), seat = atoi(tok[3]);
+        int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+        if (cid < 0 || seat < 0 || seat > 1) { *handled = 0; return; }
+        g->active = seat;
+        RbSetupAction a;
+        memset(&a, 0, sizeof a);
+        a.type = RB_SETUP_ACT_USE_ABILITY;
+        a.has_card_id = 1; a.card_id = cid;
+        last_c_ok = rb_setup_execute_action(g, &a) ? 1 : 0;
+    } else if (!strcmp(tok[1], "activate_idx")) {
+        /* C's rb_setup_execute_action USE_ABILITY arm ignores ability_index, so
+         * routing a specific index through it could silently run the wrong
+         * ability. Report honestly as unimplemented (PARTIAL, never PASS). */
+        *handled = 0;
+    } else if (!strcmp(tok[1], "setlive")) {
+        if (nt < 4) { *handled = 0; return; }
+        int rid = atoi(tok[2]), seat = atoi(tok[3]);
+        int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+        if (cid < 0 || seat < 0 || seat > 1) { *handled = 0; return; }
+        g->active = seat;
+        RbSetupAction a;
+        memset(&a, 0, sizeof a);
+        a.has_card_id = 1; a.card_id = cid;
+        /* Rust TestGame::set_live_card runs ActionType::SetLiveCard, which
+         * dispatches to handle_set_live_card (moves the card hand -> live zone
+         * directly). SELECT_LIVE_CARD is a different action: it only toggles
+         * selected_cards[] and is confirmed later by CONFIRM_LIVE_CARD_SET. */
+        a.type = RB_SETUP_ACT_SET_LIVE_CARD;
+        last_c_ok = rb_setup_execute_action(g, &a) ? 1 : 0;
+    } else if (!strcmp(tok[1], "pass")) {
+        int seat = nt >= 3 ? atoi(tok[2]) : g->active;
+        if (seat == 0 || seat == 1) g->active = seat;
+        RbSetupAction a;
+        memset(&a, 0, sizeof a);
+        a.type = RB_SETUP_ACT_PASS;
+        last_c_ok = rb_setup_execute_action(g, &a) ? 1 : 0;
+    } else if (!strcmp(tok[1], "select")) {
+        int idx[64];
+        int n = (nt >= 3) ? parse_int_csv(tok[2], idx, 64) : 0;
+        int r;
+        const RbChoice *ch = rb_get_pending_choice(g);
+        if (!ch) {
+            r = rb_resume_with_choice(g, -1);
+        } else if (ch->kind == RB_CHOICE_SELECT_AUTO_ABILITY && ch->n_auto_options > 0) {
+            /* Rust select_indices passes card_id=None, and build_choice_result_
+             * select_auto_ability reads ONLY card_id (unwrap_or(0)). */
+            r = rb_resume_with_choice(g, 0);
+        } else if (ch->kind == RB_CHOICE_SELECT_CARD) {
+            if (n > 0) r = rb_resume_with_choice_indices(g, idx, n);
+            else r = rb_resume_with_choice(g, -1);
+        } else {
+            if (n == 1) r = rb_resume_with_choice(g, idx[0]);
+            else if (n > 1) r = rb_resume_with_choice_indices(g, idx, n);
+            else r = rb_resume_with_choice(g, -1);
+        }
+        last_c_ok = (r >= 0) ? 1 : 0;
+    } else if (!strcmp(tok[1], "resume")) {
+        const char *sel = nt >= 3 ? tok[2] : "-";
+        const char *csv = nt >= 4 ? tok[3] : "-";
+        int idx[64];
+        int n = parse_int_csv(csv, idx, 64);
+        int r;
+        const RbChoice *ch = rb_get_pending_choice(g);
+        if (ch && ch->kind == RB_CHOICE_SELECT_AUTO_ABILITY && ch->n_auto_options > 0) {
+            /* SelectAutoAbility ignores card_indices in Rust; card_id None -> 0. */
+            int opt = strcmp(sel, "-") ? atoi(sel) : 0;
+            r = rb_resume_with_choice(g, opt);
+        } else if (n > 0) r = rb_resume_with_choice_indices(g, idx, n);
+        else if (strcmp(sel, "-")) r = rb_resume_with_choice(g, atoi(sel));
+        else r = rb_resume_with_choice(g, -1);
+        last_c_ok = (r >= 0) ? 1 : 0;
+    } else if (!strcmp(tok[1], "drain")) {
+        /* Mirror Rust drain_auto_ability_choices: while SelectAutoAbility,
+         * answer select_indices(&[]) (decline path). */
+        int guard = 0;
+        last_c_ok = 1;
+        while (rb_has_pending_choice(g) && guard++ < 1000) {
+            const char *ty = test_pending_choice_type(tg);
+            if (ty && !strcmp(ty, "SelectAutoAbility")) {
+                rb_resume_with_choice(g, -1);
+            } else break;
+        }
+    } else {
+        *handled = 0;
+    }
+}
+
+static void eval_check(TestGame *tg, const char *check_line, Tr2Stats *st, const char *trace_path) {
+    char buf[TR2_LINE], xb[TR2_LINE];
+    snprintf(buf, sizeof buf, "%s", check_line);
+    snprintf(xb, sizeof xb, "%s", last_xspec);
+    char *xt[16], *ct[32];
+    int xnt = 0, cnt = 0;
+    for (char *p = strtok(xb, " \t"); p && xnt < 16; p = strtok(NULL, " \t")) xt[xnt++] = p;
+    for (char *p = strtok(buf, " \t"); p && cnt < 32; p = strtok(NULL, " \t")) ct[cnt++] = p;
+    if (cnt < 5 || xnt < 1) return;
+    const char *expected = ct[cnt - 1];
+    char actual[256] = "?";
+    GameState *g = &tg->state;
+    if (!strcmp(xt[0], "hand") && xnt >= 2) {
+        int pl = atoi(xt[1]) - 1;
+        if (pl >= 0 && pl <= 1) snprintf(actual, sizeof actual, "%d", g->p[pl].hand.n);
+    } else if (!strcmp(xt[0], "energy") && xnt >= 2) {
+        int pl = atoi(xt[1]) - 1;
+        if (pl >= 0 && pl <= 1) snprintf(actual, sizeof actual, "%d", g->p[pl].energy_active);
+    } else if (!strcmp(xt[0], "blade") && xnt >= 2) {
+        int rid = atoi(xt[1]);
+        int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+        if (cid >= 0) snprintf(actual, sizeof actual, "%d", test_get_blade_modifier(tg, cid));
+    } else if (!strcmp(xt[0], "stage") && xnt >= 3) {
+        int pl = atoi(xt[1]) - 1, a = atoi(xt[2]);
+        if (pl >= 0 && pl <= 1 && a >= 0 && a < RB_STAGE_SIZE) {
+            int cid = g->p[pl].stage[a];
+            if (cid < 0) snprintf(actual, sizeof actual, "null");
+            else {
+                int rid = (cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+                snprintf(actual, sizeof actual, "%d", rid);
+            }
+        }
+    } else if (!strcmp(xt[0], "pending")) {
+        const char *t = test_pending_choice_type(tg);
+        snprintf(actual, sizeof actual, "%s", (t && *t) ? t : "none");
+    }
+    if (!strcmp(actual, expected)) st->checks_ok++;
+    else {
+        st->checks_fail++;
+        if (st->diffs_printed < TR2_MAX_DIFF_PER_FILE || verbose_flag) {
+            printf("DIFF\t%s\tCHECK %s spec='%s' c_actual=%s expected=%s\n",
+                   trace_path, ct[1], last_xspec, actual, expected);
+            st->diffs_printed++;
+        }
+    }
+}
+
+static int compare_s_block(TestGame *tg, char **exp, int n_exp, int is_sync,
+                           int since_action, Tr2Stats *st) {
+    static char exp_norm[TR2_MAX_BLOCK][TR2_LINE];
+    static char act_raw[TR2_MAX_BLOCK][TR2_LINE];
+    static char act_norm[TR2_MAX_BLOCK][TR2_LINE];
+    int ne = 0, na = 0;
+    for (int i = 0; i < n_exp && ne < TR2_MAX_BLOCK; i++) {
+        normalize_line(exp[i], exp_norm[ne], TR2_LINE, is_sync);
+        if (exp_norm[ne][0]) ne++;
+    }
+    int n_act_raw = dump_live_lines(tg, act_raw, TR2_MAX_BLOCK);
+    for (int i = 0; i < n_act_raw && na < TR2_MAX_BLOCK; i++) {
+        normalize_line(act_raw[i], act_norm[na], TR2_LINE, is_sync);
+        if (act_norm[na][0]) na++;
+    }
+    qsort(exp_norm, ne, TR2_LINE, cmp_str);
+    qsort(act_norm, na, TR2_LINE, cmp_str);
+
+    int eq = (ne == na);
+    int first_diff = -1;
+    int m = (ne < na) ? ne : na;
+    for (int i = 0; i < m; i++) {
+        if (strcmp(exp_norm[i], act_norm[i])) { eq = 0; if (first_diff < 0) first_diff = i; break; }
+    }
+    if (eq) {
+        if (first_diff < 0 && ne != na) { eq = 0; first_diff = 0; }
+    }
+    if (eq) {
+        if (is_sync) st->sync_ok++;
+        else if (since_action) st->actions_ok++;
+        return 0;
+    }
+
+    if (is_sync) st->sync_bad++;
+    else if (since_action) st->actions_fail++;
+    else st->idle_bad++;
+
+    int budget = verbose_flag ? 50 : 8;
+    if ((st->diffs_printed < TR2_MAX_DIFF_PER_FILE || verbose_flag) && budget > 0) {
+        printf("DIFF\t%s\t%s block (exp_lines=%d got_lines=%d) after %s\n",
+               st->path, is_sync ? "SYNC round-trip FAIL" : "state MISMATCH", ne, na, last_a);
+        int shown = 0;
+        int i = (first_diff >= 0) ? (first_diff - 3) : 0;
+        if (i < 0) i = 0;
+        for (; i < m && shown < budget; i++) {
+            if (strcmp(exp_norm[i], act_norm[i])) {
+                printf("DIFF\t%s\t  expected: %s\nDIFF\t%s\t  got:      %s\n", st->path, exp_norm[i], st->path, act_norm[i]);
+                shown++;
+            }
+        }
+        /* Also show the tail excess when one side has extra lines. */
+        int mx = (ne > na) ? ne : na;
+        for (int k = m; k < mx && shown < budget; k++) {
+            if (k < ne) printf("DIFF\t%s\t  expected only: %s\n", st->path, exp_norm[k]);
+            else printf("DIFF\t%s\t  got only:      %s\n", st->path, act_norm[k]);
+            shown++;
+        }
+        st->diffs_printed += shown + 1;
+    }
+    return 1;
+}
+
+/* Returns 1 when every line of the file was produced (used by caller; exit
+ * status is always 0 so a crash is distinguishable from a clean report). */
+static void run_trace_file(const char *path, int resync) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        printf("RESULT\t%s\tCRASH_OPEN\tactions_ok=0 actions_fail=0 ar_mismatch=0 sync_ok=0 sync_bad=0 checks_ok=0 checks_fail=0 ops=0 ops_skipped=1 blocked_steps=0 resyncs=0\n", path);
+        fflush(stdout);
+        return;
+    }
+    static char *lines[TR2_MAX_LINES];
+    int nlines = 0;
+    char tmp[TR2_LINE];
+    while (fgets(tmp, sizeof tmp, f) && nlines < TR2_MAX_LINES) {
+        tmp[strcspn(tmp, "\r\n")] = 0;
+        size_t l = strlen(tmp);
+        while (l > 0 && tmp[l - 1] == ' ') tmp[--l] = 0;
+        lines[nlines] = xstrdup(tmp);
+        nlines++;
+    }
+    fclose(f);
+
+    test_card_copy_pool_reset();
+    reset_maps();
+    static TestGame tg;
+    test_game_new(&tg);
+    memset(card_no_cache, 0, sizeof card_no_cache);
+    last_a[0] = 0; snprintf(last_a, sizeof last_a, "(initial)");
+    last_xspec[0] = 0;
+    last_c_ok = 1;
+
+    Tr2Stats st;
+    memset(&st, 0, sizeof st);
+    snprintf(st.path, sizeof st.path, "%s", path);
+
+    int expect_block = 0;      /* an A op was seen since the last S block */
+    int sync_next_block = 0;   /* the next S block belongs to a SYNC marker */
+    int poison_since_s = 0;    /* an unexecuted op happened since last S */
+    int ar_valid = 0;          /* last A op actually executed unpoisoned */
+    int prompt_missing = 0;    /* C lacks Rust's open prompt (post-SYNC/resync) */
+
+    for (int i = 0; i < nlines; i++) {
+        const char *s = lines[i];
+        while (*s == ' ' || *s == '\t') s++;
+        if (!*s || *s == '#') continue;
+        if (!strcmp(s, "V 2")) {
+            /* A trace file is appended per thread and may contain several
+             * sequential TestGame lifetimes (# test ... / V 2 headers).
+             * Each TestGame owns a fresh i16 ID namespace, so drop all
+             * rust_id -> cid mappings and return C copies to the pool. */
+            test_card_copy_pool_reset();
+            reset_maps();
+            memset(card_no_cache, 0, sizeof card_no_cache);
+            test_game_new(&tg);
+            last_a[0] = 0; snprintf(last_a, sizeof last_a, "(initial)");
+            last_xspec[0] = 0;
+            last_c_ok = 1;
+            ar_valid = 0;
+            prompt_missing = 0;
+            expect_block = 0;
+            sync_next_block = 0;
+            poison_since_s = 0;
+            continue;
+        }
+
+        if (!strcmp(s, "SYNC")) {
+            sync_next_block = 1;
+            continue;
+        }
+        if (s[0] == 'S' && (s[1] == 0 || s[1] == ' ' || s[1] == '\t')) {
+            int lo = i + 1, hi = lo;
+            while (hi < nlines) {
+                const char *t = lines[hi];
+                while (*t == ' ' || *t == '\t') t++;
+                if (!*t || *t == '#') { hi++; continue; }
+                if ((t[0] == 'S' && (!t[1] || t[1] == ' ' || t[1] == '\t'))
+                    || !strncmp(t, "A ", 2) || !strcmp(t, "A")
+                    || !strcmp(t, "SYNC") || !strcmp(t, "V 2")
+                    || !strncmp(t, "AR ", 3)
+                    || !strncmp(t, "X ", 2) || !strncmp(t, "CHECK ", 6)) break;
+                hi++;
+            }
+            char *blk[TR2_MAX_BLOCK];
+            int nb = 0;
+            for (int k = lo; k < hi && nb < TR2_MAX_BLOCK; k++) {
+                const char *t = lines[k];
+                while (*t == ' ' || *t == '\t') t++;
+                if (*t && *t != '#') blk[nb++] = (char *)t;
+            }
+            if (sync_next_block) {
+                load_block(&tg, blk, nb, &st);
+                compare_s_block(&tg, blk, nb, 1, 0, &st);
+                prompt_missing = !prompt_matches_live(&tg, blk, nb);
+                sync_next_block = 0;
+                expect_block = 0;
+                poison_since_s = 0;
+            } else {
+                if (poison_since_s) {
+                    st.blocked_steps++;
+                    /* Unexecuted op: never judge or count a pass; resync to Rust's state. */
+                    if (resync) { load_block(&tg, blk, nb, &st); st.resyncs++; prompt_missing = !prompt_matches_live(&tg, blk, nb); }
+                } else if (expect_block && prompt_missing) {
+                    /* Rust's prompt came from an untraced fixture action imported
+                     * via SYNC; C has no matching open prompt to answer. Count
+                     * honestly as blocked (PARTIAL), never as C pass or C fail. */
+                    st.blocked_steps++;
+                    st.prompt_blocked++;
+                    if (resync) { load_block(&tg, blk, nb, &st); st.resyncs++; prompt_missing = !prompt_matches_live(&tg, blk, nb); }
+                } else {
+                    int mismatched = compare_s_block(&tg, blk, nb, 0, expect_block, &st);
+                    /* Only resync after action-block failures (an idle checkpoint that
+                     * mismatches is resynced too so it cannot cascade). */
+                    if (mismatched && resync) { load_block(&tg, blk, nb, &st); st.resyncs++; }
+                    if (prompt_missing) prompt_missing = !prompt_matches_live(&tg, blk, nb);
+                }
+                expect_block = 0;
+                poison_since_s = 0;
+            }
+            i = hi - 1;
+            continue;
+        }
+        if (!strncmp(s, "A ", 2) || !strcmp(s, "A")) {
+            int handled = 0;
+            int prior_poison = poison_since_s;
+            snprintf(last_a, sizeof last_a, "%s", s);
+            exec_a(&tg, s, &handled);
+            st.ops++;
+            expect_block = 1;
+            ar_valid = (handled && !prior_poison);
+            if (!handled) {
+                st.ops_skipped++;
+                poison_since_s = 1;
+            }
+        } else if (!strncmp(s, "AR ", 3)) {
+            int exp_ok = !strcmp(s + 3, "ok");
+            if (ar_valid) {
+                st.ar_checks++;
+            }
+            if (ar_valid && exp_ok != last_c_ok) {
+                st.ar_mismatch++;
+                if (st.diffs_printed < TR2_MAX_DIFF_PER_FILE || verbose_flag) {
+                    printf("DIFF\t%s\tAR mismatch after %s: rust_ok=%d c_ok=%d\n", path, last_a, exp_ok, last_c_ok);
+                    st.diffs_printed++;
+                }
+            }
+            ar_valid = 0;
+        } else if (!strncmp(s, "X ", 2)) {
+            snprintf(last_xspec, sizeof last_xspec, "%s", s + 2);
+        } else if (!strncmp(s, "CHECK ", 6)) {
+            eval_check(&tg, s, &st, path);
+        }
+    }
+
+    for (int i = 0; i < nlines; i++) free(lines[i]);
+
+    const char *status;
+    int bad = st.actions_fail + st.ar_mismatch + st.sync_bad + st.checks_fail + st.idle_bad;
+    if (bad > 0) status = "DIVERGED";
+    else if (st.ops_skipped > 0 || st.blocked_steps > 0 || st.load_missing > 0) status = "PARTIAL";
+    else if (st.actions_ok == 0) status = "SETUP_ONLY";
+    else status = "PASS";
+
+    printf("RESULT\t%s\t%s\tactions_ok=%d actions_fail=%d ar_mismatch=%d sync_ok=%d sync_bad=%d "
+           "checks_ok=%d checks_fail=%d ops=%d ops_skipped=%d blocked_steps=%d resyncs=%d load_missing=%d prompt_blocked=%d\n",
+           path, status, st.actions_ok, st.actions_fail, st.ar_mismatch, st.sync_ok, st.sync_bad,
+           st.checks_ok, st.checks_fail, st.ops, st.ops_skipped, st.blocked_steps, st.resyncs, st.load_missing, st.prompt_blocked);
+    fflush(stdout);
+}
+
+int main(int argc, char **argv) {
+    int resync = 1;
+    const char *manifest = NULL;
+    const char *data_dir = NULL;
+    char **paths = NULL;
+    int npaths = 0, cap_paths = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) verbose_flag = 1;
+        else if (!strcmp(argv[i], "--no-resync")) resync = 0;
+        else if (!strcmp(argv[i], "--data-dir") && i + 1 < argc) data_dir = argv[++i];
+        else if (!strcmp(argv[i], "--manifest") && i + 1 < argc) manifest = argv[++i];
+        else {
+            if (npaths == cap_paths) { cap_paths = cap_paths ? cap_paths * 2 : 64; paths = realloc(paths, cap_paths * sizeof(char *)); }
+            paths[npaths++] = argv[i];
+        }
+    }
+    if (manifest) {
+        FILE *mf = fopen(manifest, "r");
+        if (!mf) { fprintf(stderr, "cannot open manifest %s\n", manifest); return 2; }
+        char line[1024];
+        while (fgets(line, sizeof line, mf)) {
+            line[strcspn(line, "\r\n")] = 0;
+            if (!line[0]) continue;
+            if (npaths == cap_paths) { cap_paths = cap_paths ? cap_paths * 2 : 64; paths = realloc(paths, cap_paths * sizeof(char *)); }
+            paths[npaths++] = xstrdup(line);
+        }
+        fclose(mf);
+    }
+    if (npaths == 0) { fprintf(stderr, "usage: trace_replay [--verbose] [--no-resync] [--data-dir DIR] <trace>... | --manifest FILE\n"); return 2; }
+    /* Card database must be loaded once before any card lookup (otherwise
+     * g_cards_blob is NULL and rb_find_card_by_no returns -1 for everything). */
+    int loaded = -1;
+    if (data_dir) loaded = rb_load(data_dir);
+    if (loaded != 0) loaded = rb_load("src");
+    if (loaded != 0) loaded = rb_load("../cards/build");
+    if (loaded != 0) loaded = rb_load("engine_c_wip/src");
+    if (loaded != 0) loaded = rb_load("cards/build");
+    if (loaded != 0) {
+        fprintf(stderr, "FATAL: rb_load failed to load card database (run from engine_c_wip or pass --data-dir)\n");
+        return 3;
+    }
+    for (int i = 0; i < npaths; i++) run_trace_file(paths[i], resync);
+    return 0;
+}

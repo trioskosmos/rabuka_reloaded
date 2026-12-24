@@ -350,6 +350,7 @@ impl TestGame {
                 .unwrap_or("unknown")
                 .to_string();
             game.trace.emit(format!("# test {}", t));
+            game.trace.emit("V 2".to_string());
             trace::dump_state(&game, &game.trace);
         }
         game
@@ -431,8 +432,18 @@ impl TestGame {
         area: MemberArea,
     ) -> Result<(), String> {
         self.set_active_side(side);
+        let label = if self.trace.live() {
+            Some(format!(
+                "A play {} {} {}",
+                card_id,
+                area.to_index(),
+                trace::active_seat(self)
+            ))
+        } else {
+            None
+        };
         self.run_main_action(
-            None,
+            label,
             &ActionType::PlayMemberToStage,
             Some(card_id),
             Some(area),
@@ -442,8 +453,17 @@ impl TestGame {
 
     pub fn activate_ability_for(&mut self, side: Side, stage_card_id: i16) -> Result<(), String> {
         self.set_active_side(side);
+        let label = if self.trace.live() {
+            Some(format!(
+                "A activate {} {}",
+                stage_card_id,
+                trace::active_seat(self)
+            ))
+        } else {
+            None
+        };
         self.run_main_action(
-            None,
+            label,
             &ActionType::UseAbility,
             Some(stage_card_id),
             None,
@@ -485,7 +505,7 @@ impl TestGame {
     ) -> Result<(), String> {
         if let Some(label) = trace_label {
             if self.trace.live() {
-                self.trace.emit(label);
+                trace::emit_action(self, label);
             }
         }
         let r = if let Some(idx) = ability_index {
@@ -512,6 +532,9 @@ impl TestGame {
             )
         };
         trace::dump_state(self, &self.trace);
+        if self.trace.live() {
+            trace::emit_result(self, r.is_ok());
+        }
         r
     }
 
@@ -552,15 +575,28 @@ impl TestGame {
     /// + 10.5.1): pays full cost, places the new member on stage, and sends the
     /// old occupant to the waitroom by rule action with no transient empty slot.
     pub fn play_to_stage_no_baton(&mut self, card_id: i16, area: MemberArea) {
-        TurnEngine::execute_main_phase_action(
+        if self.trace.live() {
+            let label = format!(
+                "A play_nb {} {} {}",
+                card_id,
+                area.to_index(),
+                trace::active_seat(self)
+            );
+            trace::emit_action(self, label);
+        }
+        let r = TurnEngine::execute_main_phase_action(
             &mut self.state,
             &ActionType::PlayMemberToStage,
             Some(card_id),
             None,
             Some(area),
             Some(false),
-        )
-        .expect("play_to_stage_no_baton failed");
+        );
+        trace::dump_state(self, &self.trace);
+        if self.trace.live() {
+            trace::emit_result(self, r.is_ok());
+        }
+        r.expect("play_to_stage_no_baton failed");
     }
 
     /// Play a member as a TWO-member baton touch, replacing the members in `area_a` and
@@ -580,15 +616,30 @@ impl TestGame {
         land_in: MemberArea,
     ) {
         let indices = vec![area_a.to_index(), area_b.to_index()];
-        TurnEngine::execute_main_phase_action(
+        if self.trace.live() {
+            let label = format!(
+                "A play_double {} {} {} {} {}",
+                card_id,
+                area_a.to_index(),
+                area_b.to_index(),
+                land_in.to_index(),
+                trace::active_seat(self)
+            );
+            trace::emit_action(self, label);
+        }
+        let r = TurnEngine::execute_main_phase_action(
             &mut self.state,
             &ActionType::PlayMemberToStage,
             Some(card_id),
             Some(indices.into()),
             Some(land_in),
             Some(false),
-        )
-        .expect("play_to_stage_double_baton failed");
+        );
+        trace::dump_state(self, &self.trace);
+        if self.trace.live() {
+            trace::emit_result(self, r.is_ok());
+        }
+        r.expect("play_to_stage_double_baton failed");
     }
 
     /// The card currently in `area` of OUR stage, if it is not the card being played.
@@ -606,9 +657,10 @@ impl TestGame {
         // unconditionally was pure waste on normal runs.
         let label = if self.trace.live() {
             Some(format!(
-                "A play {} {}",
-                trace::ref_of(self, card_id),
-                area.to_index()
+                "A play {} {} {}",
+                card_id,
+                area.to_index(),
+                trace::active_seat(self)
             ))
         } else {
             None
@@ -630,8 +682,9 @@ impl TestGame {
     pub fn try_activate_ability(&mut self, stage_card_id: i16) -> Result<(), String> {
         let label = if self.trace.live() {
             Some(format!(
-                "A activate {}",
-                trace::ref_of(self, stage_card_id)
+                "A activate {} {}",
+                stage_card_id,
+                trace::active_seat(self)
             ))
         } else {
             None
@@ -657,9 +710,10 @@ impl TestGame {
     ) -> Result<(), String> {
         let label = if self.trace.live() {
             Some(format!(
-                "A activate_idx {} {}",
-                trace::ref_of(self, stage_card_id),
-                ability_index
+                "A activate_idx {} {} {}",
+                stage_card_id,
+                ability_index,
+                trace::active_seat(self)
             ))
         } else {
             None
@@ -675,7 +729,7 @@ impl TestGame {
 
     pub fn set_live_card(&mut self, card_id: i16) {
         let label = if self.trace.live() {
-            Some(format!("A setlive {}", trace::ref_of(self, card_id)))
+            Some(format!("A setlive {} {}", card_id, trace::active_seat(self)))
         } else {
             None
         };
@@ -690,7 +744,8 @@ impl TestGame {
     }
 
     pub fn pass(&mut self) {
-        self.run_main_action(Some("A pass".to_string()), &ActionType::Pass, None, None, None)
+        let label = format!("A pass {}", trace::active_seat(self));
+        self.run_main_action(Some(label), &ActionType::Pass, None, None, None)
             .expect("pass failed");
     }
 

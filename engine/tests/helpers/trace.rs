@@ -1,25 +1,37 @@
-//! Option-D execution tracer for C parity replay.
+//! Option-D v2 execution tracer for C parity replay.
 //!
 //! Env-gated: set `RABUKA_TRACE_DIR` to a directory; each `TestGame` appends
-//! to `<dir>/<test-name>.trace` (libtest thread name, sanitized). Unset =
-//! zero overhead, existing tests untouched.
+//! to `<dir>/<test-name>.trace` on drop (libtest thread name, sanitized).
+//! Unset = zero overhead, existing tests untouched.
 //!
-//! The trace is a runnable script AND the oracle at once. Both sides print
-//! byte-identical streams; `diff` (ignoring `#` lines) is the parity check:
-//! - `A <op>` action lines, echoed verbatim by the C runner on execute.
-//! - `S` state blocks (card_no-canonical, occurrence refs `card_no#k`).
-//!   The C runner LOADs `S` blocks with `PD none` (resync) and verifies the
-//!   `PD` line of pending ones (resolver internals are engine behavior and
-//!   must be reproduced, not imported).
-//! - `CHECK <n> <pass|FAIL> <actual> <expected>` from hooked assert helpers.
+//! Protocol (consumed by `engine_c_wip/tools/trace_replay.c`):
+//! - `V 2` — format marker, emitted per `TestGame` instance.
+//! - `SYNC` followed by `S` ... canonical block ... : fixture/untracked state.
+//!   Emitted at `TestGame::new`, and whenever the canonical state changed
+//!   OUTSIDE a traced `A` action since the last snapshot (direct `game.state`
+//!   pokes, fixture helpers, `fire_trigger`, `set_active_side`, etc.). The C
+//!   runner IMPORTS a `SYNC` block and checks the round-trip dump — it is
+//!   counted as `sync`, NEVER as a verified engine transition.
+//! - `A <op> ...` — an engine action executed by Rust on its live state.
+//!   Before emitting `A`, `emit_action` runs the dirty check above so C's
+//!   starting state is guaranteed to equal Rust's pre-action state. The C
+//!   runner EXECUTES the op on its live C state and compares its OWN live
+//!   canonical dump against the following `S` block WITHOUT loading it.
+//! - `AR <ok|err>` — optional action-result line (whether Rust's engine call
+//!   returned `Ok(())` or `Err`). C compares its own accept/refuse result.
+//! - `X <spec>` + `CHECK <n> <pass|FAIL> <actual> <expected>` — hooked asserts.
 //!
-//! Occurrence order (FIXED, must match replay.c `trace_resolve` exactly):
-//! p1stage0..2, p2stage0..2, p1hand, p2hand, p1deck, p2deck, p1waitroom,
-//! p2waitroom, p1live, p2live, p1success, p2success, p1energy, p2energy,
-//! p1under0..2, p2under0..2. Empty stage slots (`-1`) are skipped.
+//! Canonical card tokens:
+//! - `Z`/`ST`/`U` carry `card_no@<rust_id>` (`-` for empty slot / empty zone).
+//! - `O` and `M` are keyed by `<rust_id>` (Rust's raw `i16` card id), which is
+//!   stable as a card moves between zones (unlike `card_no#k` occurrence refs).
+//! - Comparison in the C runner sorts the block's lines before comparing, so
+//!   intra-block line ordering (`O`, `M`, `U`) is irrelevant.
+//! - `PH` uses `Phase::to_string()` (identical to C `rb_phase_display`).
+//! - `FA <0|1>` records whether P1 (`0`) or P2 (`1`) is first attacker.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rabuka_engine::card::HeartColor;
 
@@ -30,6 +42,8 @@ pub struct Trace {
     buf: RefCell<Vec<String>>,
     check_n: Cell<usize>,
     quiet: Cell<bool>,
+    since_action: Cell<bool>,
+    last_fp: RefCell<Vec<String>>,
 }
 
 impl Trace {
@@ -50,6 +64,8 @@ impl Trace {
             buf: RefCell::new(Vec::new()),
             check_n: Cell::new(0),
             quiet: Cell::new(false),
+            since_action: Cell::new(false),
+            last_fp: RefCell::new(Vec::new()),
         }
     }
 
@@ -74,91 +90,32 @@ impl Trace {
             if lines.is_empty() {
                 return;
             }
-            let prev = std::fs::read_to_string(p).unwrap_or_default();
-            let mut s = prev;
-            if !s.is_empty() && !s.ends_with('\n') {
-                s.push('\n');
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+                let _ = writeln!(f, "{}", lines);
             }
-            s.push_str(&lines);
-            s.push('\n');
-            let _ = std::fs::write(p, s);
             self.buf.borrow_mut().clear();
         }
     }
 }
 
-/// (card_no, occurrence) enumeration in the FIXED zone order. Returns
-/// id -> "card_no#k" for every card currently in a listed zone.
-fn occurrences(game: &TestGame) -> HashMap<i16, String> {
-    let mut out: HashMap<i16, String> = HashMap::new();
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    let mut put = |id: i16, no: String| {
-        if id < 0 || out.contains_key(&id) {
-            return;
-        }
-        let k = counts.get(&no).copied().unwrap_or(0);
-        counts.insert(no.clone(), k + 1);
-        out.insert(id, format!("{}#{}", no, k));
-    };
-    let no = |game: &TestGame, id: i16| {
-        game.db
-            .get_card(id)
-            .map(|c| c.card_no.to_string())
-            .unwrap_or_else(|| format!("#{}", id))
-    };
-    for a in 0..3 {
-        put(game.state.player1.stage.stage[a], no(game, game.state.player1.stage.stage[a]));
+/// Seat index (0 = P1, 1 = P2) of Rust's current `active_player()`.
+pub fn active_seat(game: &TestGame) -> usize {
+    let p = game.state.active_player() as *const rabuka_engine::player::Player;
+    if std::ptr::eq(p, &game.state.player1 as *const _) {
+        0
+    } else {
+        1
     }
-    for a in 0..3 {
-        put(game.state.player2.stage.stage[a], no(game, game.state.player2.stage.stage[a]));
+}
+
+/// Seat index (0 = P1, 1 = P2) of the first attacker (`is_first_attacker`).
+pub fn first_attacker_seat(game: &TestGame) -> usize {
+    if game.state.player1.is_first_attacker {
+        0
+    } else {
+        1
     }
-    for id in game.state.player1.hand.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for id in game.state.player2.hand.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for id in game.state.player1.main_deck.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for id in game.state.player2.main_deck.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for id in game.state.player1.waitroom.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for id in game.state.player2.waitroom.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for id in game.state.player1.live_card_zone.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for id in game.state.player2.live_card_zone.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for id in game.state.player1.success_live_card_zone.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for id in game.state.player2.success_live_card_zone.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for id in game.state.player1.energy_zone.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for id in game.state.player2.energy_zone.cards.iter().copied() {
-        put(id, no(game, id));
-    }
-    for a in 0..3 {
-        for id in game.state.player1.stage.get_under_cards(area_of(a)).iter().copied() {
-            put(id, no(game, id));
-        }
-    }
-    for a in 0..3 {
-        for id in game.state.player2.stage.get_under_cards(area_of(a)).iter().copied() {
-            put(id, no(game, id));
-        }
-    }
-    out
 }
 
 fn area_of(a: usize) -> rabuka_engine::zones::MemberArea {
@@ -178,129 +135,130 @@ fn heart_variant(i: usize) -> HeartColor {
         4 => HeartColor::Heart04,
         5 => HeartColor::Heart05,
         6 => HeartColor::Heart06,
-        _ => HeartColor::BAll,
+        // Slot 7 is the all-heart (icon_all) bucket, HeartColor::index() == 7
+        // (core/card/data.rs heart_color_table: All => 7). It was BAll, whose
+        // bucket holds blade-heart wildcards and is never written by a
+        // gain_resource heart grant, so every `M heart <id> 7 <n>` line was
+        // silently absent from the oracle while the C dump printed it.
+        _ => HeartColor::All,
     }
 }
 
-fn phase_c_name(disp: &str) -> &str {
-    match disp {
-        "Main" => "Main",
-        "Active" => "Active",
-        "Energy" => "Energy",
-        "Draw" => "Draw",
-        "RPS" => "RPS",
-        "LiveCardSet (1st)" | "LiveCardSet (2nd)" => "LiveCardSet",
-        "Perform (1st)" | "Perform (2nd)" => "Performance",
-        "Live Result" => "Victory",
-        _ => "Opening",
+fn card_token(game: &TestGame, id: i16) -> String {
+    if id < 0 {
+        return "-".to_string();
     }
-}
-
-/// `card_no#k` ref for a copy id, or `#id` if the id is in no listed zone.
-pub fn ref_of(game: &TestGame, id: i16) -> String {
-    occurrences(game)
-        .get(&id)
-        .cloned()
-        .unwrap_or_else(|| format!("#{}", id))
+    let no = game
+        .db
+        .get_card(id)
+        .map(|c| c.card_no.to_string())
+        .unwrap_or_else(|| format!("#{}", id));
+    format!("{}@{}", no, id)
 }
 
 fn zone_list(game: &TestGame, ids: &[i16]) -> String {
+    if ids.is_empty() {
+        return "-".to_string();
+    }
     ids.iter()
-        .map(|id| {
-            game.db
-                .get_card(*id)
-                .map(|c| c.card_no.to_string())
-                .unwrap_or_else(|| format!("#{}", id))
-        })
+        .map(|id| card_token(game, *id))
         .collect::<Vec<_>>()
         .join(",")
 }
 
-/// Emit a full canonical state block (`S` + section lines).
-pub fn dump_state(game: &TestGame, tr: &Trace) {
-    if !tr.live() {
-        return;
-    }
-    let occ = occurrences(game);
-    tr.emit("S".to_string());
+/// Canonical state block body (lines after `S`, ending with `PD` / `FA`).
+pub fn canonical_lines(game: &TestGame) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
     let p = [&game.state.player1, &game.state.player2];
     for (pi, pl) in p.iter().enumerate() {
         let n = pi + 1;
-        tr.emit(format!("Z {} hand {}", n, zone_list(game, &pl.hand.cards)));
-        tr.emit(format!("Z {} deck {}", n, zone_list(game, &pl.main_deck.cards)));
-        tr.emit(format!(
+        out.push(format!("Z {} hand {}", n, zone_list(game, &pl.hand.cards)));
+        out.push(format!("Z {} deck {}", n, zone_list(game, &pl.main_deck.cards)));
+        out.push(format!(
             "Z {} waitroom {}",
             n,
             zone_list(game, &pl.waitroom.cards)
         ));
-        tr.emit(format!(
+        out.push(format!(
             "Z {} live {}",
             n,
             zone_list(game, &pl.live_card_zone.cards)
         ));
-        tr.emit(format!(
+        out.push(format!(
             "Z {} success {}",
             n,
             zone_list(game, &pl.success_live_card_zone.cards)
         ));
-        tr.emit(format!(
+        out.push(format!(
             "Z {} energy {}",
             n,
             zone_list(game, &pl.energy_zone.cards)
         ));
-        tr.emit(format!("E {} {}", n, pl.energy_zone.active_count()));
+        out.push(format!("E {} {}", n, pl.energy_zone.active_count()));
         let st: Vec<String> = (0..3)
-            .map(|a| {
-                let id = pl.stage.stage[a];
-                if id < 0 {
-                    "-".to_string()
-                } else {
-                    game.db
-                        .get_card(id)
-                        .map(|c| c.card_no.to_string())
-                        .unwrap_or_else(|| format!("#{}", id))
-                }
-            })
+            .map(|a| card_token(game, pl.stage.stage[a]))
             .collect();
-        tr.emit(format!("ST {} {} {} {}", n, st[0], st[1], st[2]));
+        out.push(format!("ST {} {} {} {}", n, st[0], st[1], st[2]));
         for a in 0..3 {
             let u: Vec<i16> = pl.stage.get_under_cards(area_of(a)).to_vec();
             if !u.is_empty() {
-                tr.emit(format!("U {} {} {}", n, a, zone_list(game, &u)));
+                out.push(format!("U {} {} {}", n, a, zone_list(game, &u)));
             }
         }
         for a in 0..3 {
             let id = pl.stage.stage[a];
             if id >= 0 {
                 if let Some(o) = game.state.mods.get_orientation_modifier(id) {
-                    tr.emit(format!(
-                        "O {} {}",
-                        occ.get(&id).cloned().unwrap_or_else(|| format!("#{}", id)),
-                        o
-                    ));
+                    out.push(format!("O {} {}", id, o));
                 }
             }
         }
     }
-    // Mods: absolute totals, sorted by (kind, ref, color) for determinism.
-    // The value is `i16` — the engine's modifier width — so this mirrors the
-    // trace it is printing rather than widening it on the way in.
-    let mut mods: Vec<(String, String, i32, i16)> = Vec::new();
-    let mut ids: Vec<i16> = occ.keys().copied().collect();
+    // Mods: absolute totals on cards in listed zones, keyed by rust_id, sorted
+    // lexicographically as formatted strings (matches C qsort strcmp).
+    let mut ids: Vec<i16> = Vec::new();
+    let mut seen: HashSet<i16> = HashSet::new();
+    let mut add_id = |id: i16| {
+        if id >= 0 && seen.insert(id) {
+            ids.push(id);
+        }
+    };
+    for pl in p.iter() {
+        for &id in &pl.stage.stage {
+            add_id(id);
+        }
+        for id in pl
+            .hand
+            .cards
+            .iter()
+            .chain(pl.main_deck.cards.iter())
+            .chain(pl.waitroom.cards.iter())
+            .chain(pl.live_card_zone.cards.iter())
+            .chain(pl.success_live_card_zone.cards.iter())
+            .chain(pl.energy_zone.cards.iter())
+        {
+            add_id(*id);
+        }
+        for a in 0..3 {
+            for &id in pl.stage.get_under_cards(area_of(a)).iter() {
+                add_id(id);
+            }
+        }
+    }
     ids.sort();
+    let mut mods: Vec<String> = Vec::new();
     for id in ids {
-        let r = &occ[&id];
         let b = game.state.mods.get_blade_modifier(id);
         if b != 0 {
-            mods.push(("blade".into(), r.clone(), -1, b));
+            mods.push(format!("M blade {} {}", id, b));
         }
         let s = game.state.mods.get_score_modifier(id);
         if s != 0 {
-            mods.push(("score".into(), r.clone(), -1, s));
+            mods.push(format!("M score {} {}", id, s));
         }
         let c = game.state.mods.get_cost_modifier(id);
         if c != 0 {
-            mods.push(("cost".into(), r.clone(), -1, c));
+            mods.push(format!("M cost {} {}", id, c));
         }
         for color in 0..8 {
             let h = game
@@ -308,42 +266,93 @@ pub fn dump_state(game: &TestGame, tr: &Trace) {
                 .mods
                 .get_heart_modifier(id, heart_variant(color));
             if h != 0 {
-                mods.push(("heart".into(), r.clone(), color as i32, h));
+                mods.push(format!("M heart {} {} {}", id, color, h));
             }
             let nh = game
                 .state
                 .mods
                 .get_need_heart_modifier(id, heart_variant(color));
             if nh != 0 {
-                mods.push(("need".into(), r.clone(), color as i32, nh));
+                mods.push(format!("M need {} {} {}", id, color, nh));
             }
         }
     }
     mods.sort();
-    for (kind, r, color, v) in mods {
-        if color >= 0 {
-            tr.emit(format!("M {} {} {} {}", kind, r, color, v));
-        } else {
-            tr.emit(format!("M {} {} {}", kind, r, v));
-        }
-    }
-    tr.emit(format!(
+    out.extend(mods);
+    out.push(format!(
         "PH {} {}",
-        phase_c_name(&game.state.current_phase.to_string()),
+        game.state.current_phase.to_string(),
         game.state.turn_number
     ));
+    out.push(format!("FA {}", first_attacker_seat(game)));
     let pd = match game.pending_choice_type() {
         None => "none".to_string(),
         Some(t) => format!("{}:{}", t, game.pending_choice_count()),
     };
-    tr.emit(format!("PD {}", pd));
+    out.push(format!("PD {}", pd));
+    out
+}
+
+fn emit_s_block(tr: &Trace, lines: &[String]) {
+    tr.emit("S".to_string());
+    for l in lines {
+        tr.emit(l.clone());
+    }
+}
+
+/// Emit a state dump. If no traced action is in flight (`since_action` false)
+/// and the state changed since the last snapshot, prefix with `SYNC` so the C
+/// runner treats it as fixture/untracked setup to import rather than a
+/// verified engine step. Consecutive identical idle dumps are still emitted
+/// as plain `S` checkpoints (C verifies them live without importing).
+pub fn dump_state(game: &TestGame, tr: &Trace) {
+    if !tr.live() || tr.quiet.get() {
+        return;
+    }
+    let lines = canonical_lines(game);
+    let changed = lines != *tr.last_fp.borrow();
+    if !tr.since_action.get() && changed {
+        tr.emit("SYNC".to_string());
+    }
+    emit_s_block(tr, &lines);
+    tr.last_fp.replace(lines);
+    tr.since_action.set(false);
+}
+
+/// Emit an engine-action op (`A ...`) preceded by a `SYNC` snapshot iff
+/// untracked mutations happened since the last snapshot.
+pub fn emit_action(game: &TestGame, label: String) {
+    if !game.trace.live() || game.trace.quiet.get() {
+        return;
+    }
+    let lines = canonical_lines(game);
+    if lines != *game.trace.last_fp.borrow() {
+        game.trace.emit("SYNC".to_string());
+        emit_s_block(&game.trace, &lines);
+        game.trace.last_fp.replace(lines);
+    }
+    game.trace.emit(label);
+    game.trace.since_action.set(true);
+}
+
+/// Record whether Rust's engine action returned `Ok(())` or `Err(_)`.
+pub fn emit_result(game: &TestGame, ok: bool) {
+    if !game.trace.live() || game.trace.quiet.get() {
+        return;
+    }
+    game.trace.emit(format!("AR {}", if ok { "ok" } else { "err" }));
+}
+
+/// Legacy occurrence label — kept for diagnostic strings only; returns the
+/// rust raw id string so `X` specs resolve by instance id in C.
+pub fn ref_of(game: &TestGame, id: i16) -> String {
+    let _ = game;
+    format!("{}", id)
 }
 
 /// Emit an `X` spec line plus a `CHECK` line for a hooked assert helper.
-/// The C runner evaluates the `X` spec on its live state and prints its own
-/// `CHECK` with the same sequence number, so `diff` compares them directly.
 pub fn check(tr: &Trace, spec: String, actual: String, expected: String) {
-    if !tr.live() {
+    if !tr.live() || tr.quiet.get() {
         return;
     }
     let n = tr.check_n.get() + 1;

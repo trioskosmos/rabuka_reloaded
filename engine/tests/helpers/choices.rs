@@ -173,17 +173,24 @@ impl TestGame {
         self.trace_selection(indices);
         let r = self.resume_indices(indices);
         trace::dump_state(self, &self.trace);
+        if self.trace.live() {
+            trace::emit_result(self, r.is_ok());
+        }
         r
     }
 
     fn trace_selection(&self, indices: &[usize]) {
         if self.trace.live() {
-            let s = indices
-                .iter()
-                .map(|i| i.to_string())
-                .collect::<Vec<_>>()
-                .join(",");
-            self.trace.emit(format!("A select {}", s));
+            let s = if indices.is_empty() {
+                "-".to_string()
+            } else {
+                indices
+                    .iter()
+                    .map(|i| i.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            trace::emit_action(self, format!("A select {}", s));
         }
     }
 
@@ -280,7 +287,6 @@ impl TestGame {
 
     pub fn select_choice_option(&mut self, idx: usize) {
         self.resume_traced(
-            format!("A selopt {}", idx),
             Some(idx as i16),
             None,
             "select_choice_option failed",
@@ -288,21 +294,37 @@ impl TestGame {
     }
 
     /// ONE traced-resume core for scalar answers: trace + resume + dump.
-    /// `select_option`, `select_choice_option` and `select_generated` differ
-    /// only in label and payload.
+    /// Emits `A resume <selected_or_-> <indices_csv_or_->` carrying the exact
+    /// `(card_id, card_indices)` pair handed to `TurnEngine::resume_with_choice`
+    /// so the C runner can route it identically for `select_option` and
+    /// `select_generated` (no unimplemented `selgen` op).
     fn resume_traced(
         &mut self,
-        label: String,
         selected: Option<i16>,
         indices: Option<smallvec::SmallVec<[usize; 2]>>,
         expect_msg: &str,
     ) {
         super::progress();
         if self.trace.live() {
-            self.trace.emit(label);
+            let sel_s = selected
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "-".to_string());
+            let idx_s = match indices.as_deref() {
+                None | Some([]) => "-".to_string(),
+                Some(v) => v
+                    .iter()
+                    .map(|i| i.to_string())
+                    .collect::<Vec<_>>()
+                    .join(","),
+            };
+            trace::emit_action(self, format!("A resume {} {}", sel_s, idx_s));
         }
-        TurnEngine::resume_with_choice(&mut self.state, selected, indices).expect(expect_msg);
+        let r = TurnEngine::resume_with_choice(&mut self.state, selected, indices);
         trace::dump_state(self, &self.trace);
+        if self.trace.live() {
+            trace::emit_result(self, r.is_ok());
+        }
+        r.expect(expect_msg);
     }
 
     pub fn select_energy_from_zone(&mut self, count: usize) {
@@ -376,7 +398,6 @@ impl TestGame {
 
     pub fn select_option(&mut self, option_index: i16) {
         self.resume_traced(
-            format!("A selopt {}", option_index),
             Some(option_index),
             None,
             "select_option failed",
@@ -408,7 +429,6 @@ impl TestGame {
         );
         let action = &matching[nth];
         self.resume_traced(
-            format!("A selgen {}", nth),
             action.parameters.as_ref().and_then(|p| p.card_id),
             action
                 .parameters
@@ -436,6 +456,9 @@ impl TestGame {
     }
 
     pub fn drain_auto_ability_choices(&mut self) {
+        if self.trace.live() {
+            trace::emit_action(self, "A drain".to_string());
+        }
         self.trace.set_quiet(true);
         while let Some(choice) = self.state.get_pending_choice() {
             match choice {
@@ -447,7 +470,6 @@ impl TestGame {
         }
         self.trace.set_quiet(false);
         if self.trace.live() {
-            self.trace.emit("A drain".to_string());
             trace::dump_state(self, &self.trace);
         }
     }
