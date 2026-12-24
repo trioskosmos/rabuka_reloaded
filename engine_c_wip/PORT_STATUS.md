@@ -1619,3 +1619,28 @@ tree is green (gate 232/232, pin 48 824 B).
   Full C gate sweep: **229 PASSED, 4 RED** — the same 4 pre-existing RED suites
   (`parity_integration`, `parity_integration_extra`, `parity_jidou_watch`,
   `parity_wave1b`), `console_shell`/`harness_self`/`parity_q68_cannot_live` green.
+- **Phase 1 — Trace-v2 canonical state: `energy_deck` + delayed cannot-active (v15):**
+  The canonical `S` block omitted the energy deck and the delayed-active
+  counters, so any state set up before a `SYNC` (or created by an untraced
+  setup step) was dropped on import into C. Extended both sides:
+  - `engine/tests/helpers/trace.rs::canonical_lines`: emits
+    `Z <seat> energy_deck <cards>` after the energy line and sorted
+    `DA <rust_id> <turns>` lines from `mods.delayed_cannot_active`
+    (`turns > 0`); chains `energy_deck.cards` into the modifier id scan.
+  - `engine_c_wip/tools/trace_replay.c`: `zone_bag` accepts `energy_deck`;
+    `load_block` pass 2 imports `DA` via `rb_mods_add_delayed_cannot_active`;
+    `dump_live_lines` widened to 7 zones and dumps `DA` via
+    `rb_mods_delayed_get` over `RB_MAX_CARD_IDS` (sorted, rust id).
+  Result (fresh full trace regeneration + `--build-c`): PASS 2 726 →
+  **2 790**, DIVERGED 594 → **529**, PARTIAL 914 → **915**, SETUP_ONLY
+  1 765; `sync_bad = 0`, 0 crashes; 66 DIVERGED → PASS (energy-placement,
+  `energy_deck`, `energy_watch`, `q239`/`q261` clusters; canaries
+  `seat2_rin_places_active_energy_for_seat2_not_seat1`,
+  `live_success_placed_energy_skips_next_active_phase_wwd_pl_sp_bp7_027_l`).
+  Two PASS → DIVERGED flips (`debut_reveal_until_live_q73_deck_has_live_card_after_refresh`,
+  `failed_live_still_resolves_yell_draw_icons`) are both deck-order-only after
+  a live-result shuffle: Rust's per-thread RNG is entropy-seeded when a test
+  does not seed it and Trace-v2 records no RNG state, so shuffle-dependent
+  traces are not reproducible across regenerations. Report:
+  `...\rb_trace_parity\v15_sync_state\report.md`; traces:
+  `...\rb_trace_parity\traces_20261224_154956_6584`.

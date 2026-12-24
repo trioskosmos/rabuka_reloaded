@@ -194,6 +194,11 @@ pub fn canonical_lines(game: &TestGame) -> Vec<String> {
             n,
             zone_list(game, &pl.energy_zone.cards)
         ));
+        out.push(format!(
+            "Z {} energy_deck {}",
+            n,
+            zone_list(game, &pl.energy_deck.cards)
+        ));
         out.push(format!("E {} {}", n, pl.energy_zone.active_count()));
         let st: Vec<String> = (0..3)
             .map(|a| card_token(game, pl.stage.stage[a]))
@@ -236,6 +241,7 @@ pub fn canonical_lines(game: &TestGame) -> Vec<String> {
             .chain(pl.live_card_zone.cards.iter())
             .chain(pl.success_live_card_zone.cards.iter())
             .chain(pl.energy_zone.cards.iter())
+            .chain(pl.energy_deck.cards.iter())
         {
             add_id(*id);
         }
@@ -279,6 +285,16 @@ pub fn canonical_lines(game: &TestGame) -> Vec<String> {
     }
     mods.sort();
     out.extend(mods);
+    // Delayed cannot-active counters (mods.delayed_cannot_active): a
+    // per-card prohibition that is otherwise invisible to SYNC import.
+    let mut delayed: Vec<String> = Vec::new();
+    for (&id, &turns) in game.state.mods.delayed_cannot_active.iter() {
+        if turns > 0 {
+            delayed.push(format!("DA {} {}", id, turns));
+        }
+    }
+    delayed.sort();
+    out.extend(delayed);
     out.push(format!(
         "PH {} {}",
         game.state.current_phase.to_string(),

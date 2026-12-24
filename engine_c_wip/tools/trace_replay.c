@@ -147,6 +147,7 @@ static RbBag *zone_bag(GameState *g, int pl, const char *name) {
     if (!strcmp(name, "live")) return &P->live;
     if (!strcmp(name, "success")) return &P->success;
     if (!strcmp(name, "energy")) return &P->energy;
+    if (!strcmp(name, "energy_deck")) return &P->energy_deck;
     return NULL;
 }
 
@@ -273,6 +274,11 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
             else if (!strcmp(tok[1], "cost")) rb_mods_add_cost(&g->mods, cid, atoi(tok[3]));
             else if (!strcmp(tok[1], "heart") && nt >= 5) rb_mods_add_heart(&g->mods, cid, atoi(tok[3]), atoi(tok[4]));
             else if (!strcmp(tok[1], "need") && nt >= 5) rb_mods_add_need_heart(&g->mods, cid, atoi(tok[3]), atoi(tok[4]));
+        } else if (!strcmp(tok[0], "DA") && nt >= 3) {
+            /* Delayed cannot-active counter (mods.delayed_cannot_active). */
+            int rid = atoi(tok[1]);
+            int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+            if (cid >= 0) rb_mods_add_delayed_cannot_active(&g->mods, cid, (uint8_t)atoi(tok[2]));
         }
     }
 }
@@ -345,11 +351,12 @@ static int prompt_matches_live(TestGame *tg, char **blk, int nb) {
 static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
     GameState *g = &tg->state;
     int n = 0;
-    static const char *zn[6] = {"hand", "deck", "waitroom", "live", "success", "energy"};
+    static const char *zn[7] = {"hand", "deck", "waitroom", "live", "success", "energy", "energy_deck"};
     for (int pl = 0; pl < 2 && n < max_out; pl++) {
-        RbBag *bags[6] = { &g->p[pl].hand, &g->p[pl].deck, &g->p[pl].discard,
-                           &g->p[pl].live, &g->p[pl].success, &g->p[pl].energy };
-        for (int z = 0; z < 6 && n < max_out; z++) {
+        RbBag *bags[7] = { &g->p[pl].hand, &g->p[pl].deck, &g->p[pl].discard,
+                           &g->p[pl].live, &g->p[pl].success, &g->p[pl].energy,
+                           &g->p[pl].energy_deck };
+        for (int z = 0; z < 7 && n < max_out; z++) {
             int w = snprintf(out[n], TR2_LINE, "Z %d %s ", pl + 1, zn[z]);
             RbBag *b = bags[z];
             if (b->n == 0) { snprintf(out[n] + w, TR2_LINE - w, "-"); n++; continue; }
@@ -403,9 +410,10 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
     memset(seen_cid, 0, sizeof seen_cid);
     int ids[4096], nids = 0;
     for (int pl = 0; pl < 2; pl++) {
-        RbBag *bags[6] = { &g->p[pl].hand, &g->p[pl].deck, &g->p[pl].discard,
-                           &g->p[pl].live, &g->p[pl].success, &g->p[pl].energy };
-        for (int z = 0; z < 6; z++) {
+        RbBag *bags[7] = { &g->p[pl].hand, &g->p[pl].deck, &g->p[pl].discard,
+                           &g->p[pl].live, &g->p[pl].success, &g->p[pl].energy,
+                           &g->p[pl].energy_deck };
+        for (int z = 0; z < 7; z++) {
             RbBag *b = bags[z];
             for (int i = 0; i < b->n; i++) {
                 int cid = b->cards[i];
@@ -448,6 +456,24 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
         if (ml >= TR2_LINE) ml = TR2_LINE - 1;
         memcpy(out[n], mlines[i], ml);
         out[n][ml] = 0;
+        n++;
+    }
+    /* DA lines: delayed cannot-active counters (Rust mods.delayed_cannot_active). */
+    char dalines[512][64];
+    int nda = 0;
+    for (int cid = 0; cid < RB_MAX_CARD_IDS && nda < 512; cid++) {
+        int turns = rb_mods_delayed_get(&g->mods, cid);
+        if (turns <= 0) continue;
+        int rid = rust_of_c[cid];
+        snprintf(dalines[nda], sizeof dalines[0], "DA %d %d", rid, turns);
+        nda++;
+    }
+    qsort(dalines, nda, sizeof dalines[0], cmp_str);
+    for (int i = 0; i < nda && n < max_out; i++) {
+        size_t dl = strlen(dalines[i]);
+        if (dl >= TR2_LINE) dl = TR2_LINE - 1;
+        memcpy(out[n], dalines[i], dl);
+        out[n][dl] = 0;
         n++;
     }
     if (n < max_out) snprintf(out[n++], TR2_LINE, "PH %s %d", rb_phase_display(g->phase), g->turn);
