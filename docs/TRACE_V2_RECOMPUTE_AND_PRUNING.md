@@ -106,6 +106,26 @@ edited; the hook is a single env-gated pair of calls.
    — done: 62 C-only suites remain; `profile_smoke.sh`, `TESTING.md`,
    `LOWRAM_PROFILE.md`, and `C_PORT_MASTER_PLAN.md` repointed to them.
 
+## 4b. Diagnostic: `MV`/`PC` canonical lines (trialed, reverted 2026-12-25)
+
+The 57 `R recalc` divergences were hypothesized to come from hidden turn-scoped
+`GameState` fields (`cards_moved_this_turn`, `position_change_occurred_this_turn`)
+that Rust tests poke directly and that `SYNC` cannot import. Trial (`v27_mv_pc`)
+added `MV <sorted rust_ids>` and `PC 0|1` lines to `canonical_lines_of` (Rust)
+and `dump`/`load_block` (C), so `R recalc` ran on C state with matching movement
+bookkeeping.
+
+Result: **0 of the 57 `R recalc` divergences resolved** (all 56 still have the
+same `M` modifier mismatch), while **1,413 `PASS → DIVERGED`** appeared (848
+purely `MV`-line diffs). Root cause: C's `rb_record_card_movement` folds Rust's
+`push_movement_event_inner` (which pushes `moved_card_id` to
+`cards_moved_this_turn` at `modifiers.rs:3293`) *and* `record_card_movement`, so
+C and Rust disagree on the exact membership of `cards_moved_this_turn` on
+1,413 traces even when visible state agrees. Aligning that bitmask with Rust's
+7 write sites is a C engine project, not a trace harness fix, and does not help
+the `R recalc` cluster. Reverted; the `M` mismatches in the `R recalc` cluster
+are genuine C constant-recompute bugs to burn down directly.
+
 ## 5. Protocol reference
 
 `R recalc` in a `.trace` file:
