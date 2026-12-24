@@ -297,6 +297,69 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     }
 }
 
+/* Seed the `constant_*` withdraw ledgers from the committed M totals currently
+ * in `g->mods`, for `R recalc`. load_block() imports absolute canonical M values
+ * into the committed totals while leaving `constant_*` empty, but
+ * rb_recalc_constants() withdraws `constant_*` before reapplying the fresh scan.
+ * Walking the same card set as dump_live_lines() and copying each committed
+ * value into the corresponding constant ledger makes the pass idempotent on an
+ * imported state (withdraw old -> 0, apply fresh -> new). */
+static void seed_constant_ledgers_from_committed(GameState *g) {
+    RbSparseI16 *cb = &g->mods.constant_blade;
+    RbSparseI16 *cs = &g->mods.constant_score;
+    RbSparseI16 *cc = &g->mods.constant_cost;
+    RbSparseI16 *ch = &g->mods.constant_heart;
+    RbSparseI16 *cn = &g->mods.constant_need_heart;
+    rb_si16_clear(cb);
+    rb_si16_clear(cs);
+    rb_si16_clear(cc);
+    rb_si16_clear(ch);
+    rb_si16_clear(cn);
+    int seen_cid[RB_MAX_CARD_IDS / 32 + 1];
+    memset(seen_cid, 0, sizeof seen_cid);
+    int ids[4096], nids = 0;
+    for (int pl = 0; pl < 2; pl++) {
+        RbBag *bags[7] = { &g->p[pl].hand, &g->p[pl].deck, &g->p[pl].discard,
+                           &g->p[pl].live, &g->p[pl].success, &g->p[pl].energy,
+                           &g->p[pl].energy_deck };
+        for (int z = 0; z < 7; z++) {
+            RbBag *b = bags[z];
+            for (int i = 0; i < b->n; i++) {
+                int cid = b->cards[i];
+                if (cid >= 0 && cid < RB_MAX_CARD_IDS && !(seen_cid[cid >> 5] & (1 << (cid & 31)))) {
+                    seen_cid[cid >> 5] |= (1 << (cid & 31));
+                    if (nids < 4096) ids[nids++] = cid;
+                }
+            }
+        }
+        for (int a = 0; a < RB_STAGE_SIZE; a++) {
+            int stage_cid = g->p[pl].stage[a];
+            int cand[RB_MAX_ZONE + 1];
+            int nc = 0;
+            if (stage_cid >= 0) cand[nc++] = stage_cid;
+            for (int i = 0; i < g->p[pl].under_cards[a].n; i++) cand[nc++] = g->p[pl].under_cards[a].cards[i];
+            for (int k = 0; k < nc; k++) {
+                int cid = cand[k];
+                if (cid >= 0 && cid < RB_MAX_CARD_IDS && !(seen_cid[cid >> 5] & (1 << (cid & 31)))) {
+                    seen_cid[cid >> 5] |= (1 << (cid & 31));
+                    if (nids < 4096) ids[nids++] = cid;
+                }
+            }
+        }
+    }
+    for (int i = 0; i < nids; i++) {
+        int cid = ids[i];
+        int16_t v;
+        if ((v = (int16_t)rb_mods_get_blade(&g->mods, cid)) != 0) rb_si16_set(cb, cid, v, 0);
+        if ((v = (int16_t)rb_mods_get_score(&g->mods, cid)) != 0) rb_si16_set(cs, cid, v, 0);
+        if ((v = (int16_t)rb_mods_get_cost(&g->mods, cid)) != 0) rb_si16_set(cc, cid, v, 0);
+        for (int c = 0; c < 8; c++) {
+            if ((v = (int16_t)rb_mods_get_heart(&g->mods, cid, c)) != 0) rb_si16_set(ch, cid * 8 + c, v, 0);
+            if ((v = (int16_t)rb_mods_get_need_heart(&g->mods, cid, c)) != 0) rb_si16_set(cn, cid * 8 + c, v, 0);
+        }
+    }
+}
+
 /* Strip @rust_id suffixes from Z/ST/U/REV tokens, and (optionally) drop PD/PF lines. */
 static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) {
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
@@ -930,6 +993,7 @@ static void run_trace_file(const char *path, int resync) {
                 if (!*t || *t == '#') { hi++; continue; }
                 if ((t[0] == 'S' && (!t[1] || t[1] == ' ' || t[1] == '\t'))
                     || !strncmp(t, "A ", 2) || !strcmp(t, "A")
+                    || !strcmp(t, "R recalc")
                     || !strcmp(t, "SYNC") || !strcmp(t, "V 2")
                     || !strncmp(t, "AR ", 3)
                     || !strncmp(t, "X ", 2) || !strncmp(t, "CHECK ", 6)) break;
@@ -986,6 +1050,27 @@ static void run_trace_file(const char *path, int resync) {
                 st.ops_skipped++;
                 poison_since_s = 1;
             }
+        } else if (!strcmp(s, "R recalc")) {
+            /* Trace-v2 direct-recompute op. Rust calls
+             * `game.state.recalculate_constants()` directly (no `A` op) in
+             * ~800 unit tests; the Rust hook emits `SYNC` + `S <pre>` +
+             * `R recalc` + `S <post>`. The SYNC already imported Rust's
+             * pre-recalc canonical state into C, so run C's OWN constant pass
+             * and let the following `S` block verify C's live dump against
+             * Rust's post-recalc state — a genuine engine transition instead
+             * of a fixture import (SETUP_ONLY).
+             *
+             * load_block() zeroes `constant_*` ledgers and imports absolute M
+             * totals into the committed mods. rb_recalc_constants() is a
+             * withdraw-then-reapply over `constant_*`, so seed those ledgers
+             * from the committed M values first; otherwise the old constants
+             * would be double-counted. */
+            seed_constant_ledgers_from_committed(&tg.state);
+            rb_recalc_constants(&tg.state);
+            st.ops++;
+            expect_block = 1;
+            ar_valid = 0;
+            snprintf(last_a, sizeof last_a, "%s", s);
         } else if (!strncmp(s, "AR ", 3)) {
             int exp_ok = !strcmp(s + 3, "ok");
             if (ar_valid) {

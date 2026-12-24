@@ -9,7 +9,31 @@ thread_local! {
     /// and rule/structured logging on the searching thread only, without
     /// affecting real game turns or concurrent web requests.
     static SEARCH_QUIET_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+
+    /// Trace-v2 hook for direct `GameState` recompute calls. When
+    /// `RABUKA_TRACE_DIR` is set, `TestGame::new` installs a callback here so
+    /// `recalculate_constants()` (called directly on `GameState` by ~800 Rust
+    /// unit tests with no `A` op) emits a verifiable `R recalc` transition for
+    /// the C replayer instead of being swallowed as fixture `SYNC`. Unset =
+    /// one `Cell` read per recompute, zero behaviour change.
+    pub static TRACE_RECOMPUTE_HOOK:
+        std::cell::RefCell<Option<fn(&crate::core::game_state::GameState, &'static str)>> =
+        const { std::cell::RefCell::new(None) };
 }
+
+/// Fire the Trace-v2 recompute hook (no-op outside trace mode).
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_recompute(state: &crate::core::game_state::GameState, phase: &'static str) {
+    TRACE_RECOMPUTE_HOOK.with(|h| {
+        if let Some(cb) = *h.borrow() {
+            cb(state, phase);
+        }
+    });
+}
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_recompute(_state: &crate::core::game_state::GameState, _phase: &'static str) {}
 
 /// RAII guard that suppresses action-display formatting and engine logging on
 /// the current thread while a bot runs internal lookahead simulations.

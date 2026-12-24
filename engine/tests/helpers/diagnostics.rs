@@ -77,6 +77,7 @@ pub fn ability_verdicts(game: &mut TestGame, player: &str) -> String {
 
 impl Drop for TestGame {
     fn drop(&mut self) {
+        super::trace::clear_recompute_hook();
         self.trace.flush();
         if self.debug_enabled {
             AbDebug::flush_to_rule_log(&mut self.state.rule_log);

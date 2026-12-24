@@ -32,8 +32,12 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
 
-use rabuka_engine::card::{BladeColor, HeartColor};
+use rabuka_engine::ability::types::Choice;
+use rabuka_engine::card::{BladeColor, CardDatabase, HeartColor};
+use rabuka_engine::core::game_state::GameState;
 
 use super::TestGame;
 
@@ -49,6 +53,13 @@ fn blade_color_ord(bc: &BladeColor) -> u8 {
     }
 }
 
+thread_local! {
+    /// The active `TestGame`'s Trace on this thread, so the engine-side
+    /// `recalculate_constants()` hook (which receives only `&GameState`) can
+    /// emit into the same buffer. Set in `Trace::new`, cleared in `Drop`.
+    pub(crate) static ACTIVE_TRACE: RefCell<Option<Rc<Trace>>> = const { RefCell::new(None) };
+}
+
 pub struct Trace {
     path: Option<String>,
     buf: RefCell<Vec<String>>,
@@ -56,10 +67,13 @@ pub struct Trace {
     quiet: Cell<bool>,
     since_action: Cell<bool>,
     last_fp: RefCell<Vec<String>>,
+    /// Depth of direct `recalculate_constants()` calls currently in flight,
+    /// so a nested recompute does not emit a second `R recalc` op.
+    recalc_depth: Cell<u32>,
 }
 
 impl Trace {
-    pub fn new() -> Self {
+    pub fn new() -> Rc<Self> {
         let path = std::env::var("RABUKA_TRACE_DIR").ok().map(|d| {
             let t = std::thread::current()
                 .name()
@@ -71,14 +85,20 @@ impl Trace {
                 .collect();
             format!("{}/{}.trace", d.trim_end_matches('/'), safe)
         });
-        Self {
+        let tr = Rc::new(Self {
             path,
             buf: RefCell::new(Vec::new()),
             check_n: Cell::new(0),
             quiet: Cell::new(false),
             since_action: Cell::new(false),
             last_fp: RefCell::new(Vec::new()),
+            recalc_depth: Cell::new(0),
+        });
+        if tr.path.is_some() {
+            install_recompute_hook();
         }
+        ACTIVE_TRACE.with(|a| a.replace(Some(Rc::clone(&tr))));
+        tr
     }
 
     pub fn live(&self) -> bool {
@@ -136,7 +156,13 @@ pub fn active_seat(game: &TestGame) -> usize {
 
 /// Seat index (0 = P1, 1 = P2) of the first attacker (`is_first_attacker`).
 pub fn first_attacker_seat(game: &TestGame) -> usize {
-    if game.state.player1.is_first_attacker {
+    first_attacker_seat_of(&game.state)
+}
+
+/// Same as `first_attacker_seat`, driven by `&GameState` alone (used by
+/// `canonical_lines_of` inside the recompute hook).
+pub fn first_attacker_seat_of(state: &GameState) -> usize {
+    if state.player1.is_first_attacker {
         0
     } else {
         1
@@ -169,76 +195,82 @@ fn heart_variant(i: usize) -> HeartColor {
     }
 }
 
-fn card_token(game: &TestGame, id: i16) -> String {
+fn card_token(db: &CardDatabase, id: i16) -> String {
     if id < 0 {
         return "-".to_string();
     }
-    let no = game
-        .db
+    let no = db
         .get_card(id)
         .map(|c| c.card_no.to_string())
         .unwrap_or_else(|| format!("#{}", id));
     format!("{}@{}", no, id)
 }
 
-fn zone_list(game: &TestGame, ids: &[i16]) -> String {
+fn zone_list(db: &CardDatabase, ids: &[i16]) -> String {
     if ids.is_empty() {
         return "-".to_string();
     }
     ids.iter()
-        .map(|id| card_token(game, *id))
+        .map(|id| card_token(db, *id))
         .collect::<Vec<_>>()
         .join(",")
 }
 
 /// Canonical state block body (lines after `S`, ending with `PD` / `FA`).
 pub fn canonical_lines(game: &TestGame) -> Vec<String> {
+    canonical_lines_of(&game.db, &game.state)
+}
+
+/// Same canonical block as `canonical_lines`, driven directly from a `GameState`
+/// + `CardDatabase`. Used by the Trace-v2 recompute hook, which fires from
+/// inside `GameState::recalculate_constants()` where no `TestGame` is in hand.
+pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let p = [&game.state.player1, &game.state.player2];
+    let p = [&state.player1, &state.player2];
     for (pi, pl) in p.iter().enumerate() {
         let n = pi + 1;
-        out.push(format!("Z {} hand {}", n, zone_list(game, &pl.hand.cards)));
-        out.push(format!("Z {} deck {}", n, zone_list(game, &pl.main_deck.cards)));
+        out.push(format!("Z {} hand {}", n, zone_list(db, &pl.hand.cards)));
+        out.push(format!("Z {} deck {}", n, zone_list(db, &pl.main_deck.cards)));
         out.push(format!(
             "Z {} waitroom {}",
             n,
-            zone_list(game, &pl.waitroom.cards)
+            zone_list(db, &pl.waitroom.cards)
         ));
         out.push(format!(
             "Z {} live {}",
             n,
-            zone_list(game, &pl.live_card_zone.cards)
+            zone_list(db, &pl.live_card_zone.cards)
         ));
         out.push(format!(
             "Z {} success {}",
             n,
-            zone_list(game, &pl.success_live_card_zone.cards)
+            zone_list(db, &pl.success_live_card_zone.cards)
         ));
         out.push(format!(
             "Z {} energy {}",
             n,
-            zone_list(game, &pl.energy_zone.cards)
+            zone_list(db, &pl.energy_zone.cards)
         ));
         out.push(format!(
             "Z {} energy_deck {}",
             n,
-            zone_list(game, &pl.energy_deck.cards)
+            zone_list(db, &pl.energy_deck.cards)
         ));
         out.push(format!("E {} {}", n, pl.energy_zone.active_count()));
         let st: Vec<String> = (0..3)
-            .map(|a| card_token(game, pl.stage.stage[a]))
+            .map(|a| card_token(db, pl.stage.stage[a]))
             .collect();
         out.push(format!("ST {} {} {} {}", n, st[0], st[1], st[2]));
         for a in 0..3 {
             let u: Vec<i16> = pl.stage.get_under_cards(area_of(a)).to_vec();
             if !u.is_empty() {
-                out.push(format!("U {} {} {}", n, a, zone_list(game, &u)));
+                out.push(format!("U {} {} {}", n, a, zone_list(db, &u)));
             }
         }
         for a in 0..3 {
             let id = pl.stage.stage[a];
             if id >= 0 {
-                if let Some(o) = game.state.mods.get_orientation_modifier(id) {
+                if let Some(o) = state.mods.get_orientation_modifier(id) {
                     out.push(format!("O {} {}", id, o));
                 }
             }
@@ -279,33 +311,27 @@ pub fn canonical_lines(game: &TestGame) -> Vec<String> {
     ids.sort();
     let mut mods: Vec<String> = Vec::new();
     for id in ids {
-        let b = game.state.mods.get_blade_modifier(id);
+        let b = state.mods.get_blade_modifier(id);
         if b != 0 {
             mods.push(format!("M blade {} {}", id, b));
         }
-        let s = game.state.mods.get_score_modifier(id);
+        let s = state.mods.get_score_modifier(id);
         if s != 0 {
             mods.push(format!("M score {} {}", id, s));
         }
-        let c = game.state.mods.get_cost_modifier(id);
+        let c = state.mods.get_cost_modifier(id);
         if c != 0 {
             mods.push(format!("M cost {} {}", id, c));
         }
-        if let Some(bt) = game.state.mods.blade_type_modifiers.get(&id) {
+        if let Some(bt) = state.mods.blade_type_modifiers.get(&id) {
             mods.push(format!("M btype {} {}", id, blade_color_ord(bt)));
         }
         for color in 0..8 {
-            let h = game
-                .state
-                .mods
-                .get_heart_modifier(id, heart_variant(color));
+            let h = state.mods.get_heart_modifier(id, heart_variant(color));
             if h != 0 {
                 mods.push(format!("M heart {} {} {}", id, color, h));
             }
-            let nh = game
-                .state
-                .mods
-                .get_need_heart_modifier(id, heart_variant(color));
+            let nh = state.mods.get_need_heart_modifier(id, heart_variant(color));
             if nh != 0 {
                 mods.push(format!("M need {} {} {}", id, color, nh));
             }
@@ -316,28 +342,54 @@ pub fn canonical_lines(game: &TestGame) -> Vec<String> {
     // Delayed cannot-active counters (mods.delayed_cannot_active): a
     // per-card prohibition that is otherwise invisible to SYNC import.
     let mut delayed: Vec<String> = Vec::new();
-    for (&id, &turns) in game.state.mods.delayed_cannot_active.iter() {
+    for (&id, &turns) in state.mods.delayed_cannot_active.iter() {
         if turns > 0 {
             delayed.push(format!("DA {} {}", id, turns));
         }
     }
     delayed.sort();
     out.extend(delayed);
-    if !game.state.revealed_cards.is_empty() {
-        out.push(format!("REV {}", zone_list(game, &game.state.revealed_cards)));
+    if !state.revealed_cards.is_empty() {
+        out.push(format!("REV {}", zone_list(db, &state.revealed_cards)));
     }
     out.push(format!(
         "PH {} {}",
-        game.state.current_phase.to_string(),
-        game.state.turn_number
+        state.current_phase.to_string(),
+        state.turn_number
     ));
-    out.push(format!("FA {}", first_attacker_seat(game)));
-    let pd = match game.pending_choice_type() {
-        None => "none".to_string(),
-        Some(t) => format!("{}:{}", t, game.pending_choice_count()),
-    };
+    out.push(format!("FA {}", first_attacker_seat_of(state)));
+    // Pending choice (PD/PF) — derive from `state` exactly as
+    // TestGame::pending_choice_view does, so the hook needs no TestGame.
+    let (pd, pf): (String, Vec<usize>) =
+        if let Some(choice) = state.ability_queue.is_waiting_for_choice() {
+            let cnt = match choice {
+                Choice::SelectCard { count, .. } => *count,
+                _ => 0,
+            };
+            let filt = match choice {
+                Choice::SelectCard {
+                    filtered_indices: Some(v),
+                    ..
+                } => v.clone(),
+                _ => Vec::new(),
+            };
+            (format!("{}:{}", super::choices::choice_type(choice), cnt), filt)
+        } else if let Some(pc) = state.get_pending_choice_json() {
+            let ty = pc["choice_type"].as_str().unwrap_or("Unknown");
+            let cnt = pc["count"].as_u64().map_or(0, |c| c as usize);
+            let filt = pc["filtered_indices"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_u64().map(|u| u as usize))
+                        .collect()
+                })
+                .unwrap_or_default();
+            (format!("{}:{}", ty, cnt), filt)
+        } else {
+            ("none".to_string(), Vec::new())
+        };
     out.push(format!("PD {}", pd));
-    let pf = game.pending_choice_filtered_indices();
     if !pf.is_empty() {
         let s = pf
             .iter()
@@ -416,4 +468,75 @@ pub fn check(tr: &Trace, spec: String, actual: String, expected: String) {
     tr.emit(format!("X {}", spec));
     let verdict = if actual == expected { "pass" } else { "FAIL" };
     tr.emit(format!("CHECK {} {} {} {}", n, verdict, actual, expected));
+}
+
+/// Trace-v2 hook for direct `GameState::recalculate_constants()` calls.
+///
+/// Installed on the thread by `Trace::new` when `RABUKA_TRACE_DIR` is set.
+/// ~800 Rust unit tests poke `game.state` and call `recalculate_constants()`
+/// directly with no `A` op, so their traces previously had zero verified engine
+/// transitions (`SETUP_ONLY`). On enter we emit a `SYNC` pre-snapshot (if dirty)
+/// plus an `R recalc` op; on exit we emit the post-recalc `S` block. The C
+/// replayer executes its OWN `rb_recalc_constants()` on the imported state and
+/// verifies its canonical dump against Rust's post block — turning those tests
+/// into real C-vs-Rust engine checks.
+///
+/// Suppressed when a traced `A` action is in flight (`since_action`): those
+/// recomputes are part of action resolution and already covered by the action's
+/// post `S` block. Nested recomputes are collapsed by `recalc_depth`.
+pub fn recompute_hook(state: &GameState, phase: &'static str) {
+    let tr = match ACTIVE_TRACE.with(|a| a.borrow().as_ref().map(Rc::clone)) {
+        Some(t) => t,
+        None => return,
+    };
+    if !tr.live() || tr.quiet.get() {
+        return;
+    }
+    if phase == "recalc_enter" {
+        // Suppress recomputes that are part of an in-flight traced `A` action:
+        // those are already covered by the action's post `S` block.
+        if tr.since_action.get() {
+            return;
+        }
+        if tr.recalc_depth.get() > 0 {
+            tr.recalc_depth.set(tr.recalc_depth.get() + 1);
+            return;
+        }
+        tr.recalc_depth.set(1);
+        let lines = canonical_lines_of(&state.card_database, state);
+        if lines != *tr.last_fp.borrow() {
+            tr.emit("SYNC".to_string());
+            emit_s_block(&tr, &lines);
+            tr.last_fp.replace(lines);
+        }
+        tr.emit("R recalc".to_string());
+        tr.since_action.set(true);
+    } else if phase == "recalc_exit" {
+        let d = tr.recalc_depth.get();
+        if d == 0 {
+            return;
+        }
+        if d > 1 {
+            tr.recalc_depth.set(d - 1);
+            return;
+        }
+        tr.recalc_depth.set(0);
+        let lines = canonical_lines_of(&state.card_database, state);
+        emit_s_block(&tr, &lines);
+        tr.last_fp.replace(lines);
+        tr.since_action.set(false);
+    }
+}
+
+/// Install the recompute hook on this thread (called from `Trace::new` when
+/// tracing is live). Cleared by `clear_recompute_hook` in `TestGame::drop`.
+pub fn install_recompute_hook() {
+    rabuka_engine::core::runtime_flags::TRACE_RECOMPUTE_HOOK
+        .with(|h| *h.borrow_mut() = Some(recompute_hook));
+}
+
+pub fn clear_recompute_hook() {
+    rabuka_engine::core::runtime_flags::TRACE_RECOMPUTE_HOOK
+        .with(|h| *h.borrow_mut() = None);
+    ACTIVE_TRACE.with(|a| a.replace(None));
 }

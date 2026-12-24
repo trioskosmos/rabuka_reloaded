@@ -314,7 +314,7 @@ pub struct TestGame {
     pub state: GameState,
     debug_enabled: bool,
     pool_positions: RefCell<HashMap<i16, usize>>,
-    trace: trace::Trace,
+    trace: std::rc::Rc<trace::Trace>,
     #[cfg(feature = "alloc_tracker")]
     _alloc_guard: Option<rabuka_engine::alloc_counter::AllocGuard>,
 }

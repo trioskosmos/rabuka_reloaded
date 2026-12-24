@@ -2163,6 +2163,7 @@ fn commit_constant_results(
     }
 
     pub fn recalculate_constants(&mut self) {
+        crate::core::runtime_flags::trace_recompute(self, "recalc_enter");
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("recalculate_constants");
         #[cfg(feature = "alloc_tracker")]
@@ -2363,6 +2364,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         tdbg!("RC:14b SUCCESS_ZONE_DONE");
         self.refresh_yell_sources();
         self.delayed_gained_effects = acc.exp_delayed_gained_effects;
+        crate::core::runtime_flags::trace_recompute(self, "recalc_exit");
     }
 
     /// G8: set each player's yell source from 常時 yell_source_modifier live cards
