@@ -3779,7 +3779,8 @@ int rb_flat_native_blade(GameState *g, int actor, int host_cid,
  * as h_gain_resource with a NULL AbilityEffect, so there is ONE game-rule
  * implementation and no divergence. ability_text is display-only in C. */
 int rb_flat_native_heart(GameState *g, int actor, int host_cid,
-                         int count, int dur, const char *heart_colors_csv) {
+                         int count, int dur, const uint8_t *heart_colors,
+                         int n_heart_colors) {
     if (!g || count < 1 || count > 127) return 0;
     s_activating_card = host_cid;
     int who = actor;
@@ -3792,13 +3793,13 @@ int rb_flat_native_heart(GameState *g, int actor, int host_cid,
     int n_dist = 1;
     colors[0] = t.heart_color >= 0 ? rb_heart_index(t.heart_color) : RB_HEART_ALL;
     counts[0] = final_count;
-    int fixed[8];
-    int n_fixed = split_heart_colors(heart_colors_csv, fixed, 8);
+    int n_fixed = (heart_colors && n_heart_colors > 0)
+                  ? (n_heart_colors > 8 ? 8 : n_heart_colors) : 0;
     if (n_fixed > 0 && final_count >= n_fixed) {
         int per = rb_heart_gain_per_entry(final_count, n_fixed);
         if (per > 0) {
             for (int i = 0; i < n_fixed; i++) {
-                colors[i] = rb_heart_index(fixed[i]);
+                colors[i] = rb_heart_index((int)heart_colors[i]);
                 counts[i] = per;
             }
             n_dist = n_fixed;

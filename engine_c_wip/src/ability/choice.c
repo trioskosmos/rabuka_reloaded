@@ -7197,6 +7197,32 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         rb_drain_ability_queue(g);
         return 1;
     }
+    if (mode == 99) {
+        extern int rb_flat_isa_resume_select(struct GameState *g, int entry_actor,
+                                             int host_cid, const int *phys_indices,
+                                             int n_phys);
+        int mapped[RB_MAX_ZONE], n_mapped = 0;
+        if (!was_skip) {
+            for (int i = 0; i < n_indices; i++) {
+                int mi = map_choice_index(&saved_pending, selected_indices[i]);
+                if (mi >= 0 && n_mapped < RB_MAX_ZONE) mapped[n_mapped++] = mi;
+            }
+        }
+        rb_flat_isa_resume_select(g, entry_actor, host, mapped, n_mapped);
+        if (rb_has_pending_choice(g)) {
+            g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+        } else {
+            if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+                RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
+                if (ce->effect_started && !ce->completed &&
+                    !rb_queue_has_pending_actions(g))
+                    rb_queue_complete_current(g);
+            }
+            g->queue.state = RB_QUEUE_IDLE;
+            rb_drain_ability_queue(g);
+        }
+        return 1;
+    }
     if (mode == 6) {
         rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
     } else if (mode == 2) {

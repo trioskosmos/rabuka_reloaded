@@ -2,14 +2,17 @@
 #ifndef RB_FLAT_ISA_GEN_H
 #define RB_FLAT_ISA_GEN_H
 #include <stdint.h>
+#include "rb_flat_isa.h"
 #define RB_FLAT_ISA_NUM_ABILITIES 1143
-#define RB_FLAT_ISA_BYTES 2610
-#define RB_FLAT_ISA_STR_COUNT 50
-#define RB_FLAT_ISA_FILTER_COUNT 62
-#define RB_FLAT_ISA_FILTER_BYTES 1240
+#define RB_FLAT_ISA_BYTES 2737
+#define RB_FLAT_ISA_GROUP_COUNT 15
+#define RB_FLAT_ISA_COND1_COUNT 47
+#define RB_FLAT_ISA_HEART_COUNT 9
+#define RB_FLAT_ISA_MOVE_COUNT 33
 extern const uint8_t RB_FLAT_ISA_OPS[RB_FLAT_ISA_BYTES];
 extern const uint32_t RB_FLAT_ISA_OFFSETS[RB_FLAT_ISA_NUM_ABILITIES + 1];
-extern const char *const RB_FLAT_ISA_STRS[RB_FLAT_ISA_STR_COUNT];
-extern const uint8_t RB_FLAT_ISA_FILTERS[RB_FLAT_ISA_FILTER_BYTES];
-extern const uint32_t RB_FLAT_ISA_FILTER_OFFSETS[RB_FLAT_ISA_FILTER_COUNT + 1];
+extern const char *const RB_FLAT_ISA_GROUPS[15];
+extern const RbFlatCond1 RB_FLAT_ISA_COND1[47];
+extern const RbFlatHeart RB_FLAT_ISA_HEARTS[9];
+extern const RbFlatMove RB_FLAT_ISA_MOVES[33];
 #endif
