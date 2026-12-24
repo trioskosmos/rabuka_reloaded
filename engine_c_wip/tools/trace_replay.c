@@ -597,10 +597,20 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
         if (cid < 0 || ab_idx < 0) { *handled = 0; return; }
         last_c_ok = test_fire_trigger_at_index(tg, cid, ab_idx) ? 1 : 0;
     } else if (!strcmp(tok[1], "activate_idx")) {
-        /* C's rb_setup_execute_action USE_ABILITY arm ignores ability_index, so
-         * routing a specific index through it could silently run the wrong
-         * ability. Report honestly as unimplemented (PARTIAL, never PASS). */
-        *handled = 0;
+        /* A activate_idx <card_id> <ability_index> <seat> — Rust
+         * try_activate_ability_index -> UseAbility with ability_index=Some(idx).
+         * NOTE field order: tok[3] is ability_index, tok[4] is seat. */
+        if (nt < 5) { *handled = 0; return; }
+        int rid = atoi(tok[2]), ab_idx = atoi(tok[3]), seat = atoi(tok[4]);
+        int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+        if (cid < 0 || ab_idx < 0 || seat < 0 || seat > 1) { *handled = 0; return; }
+        g->active = seat;
+        RbSetupAction a;
+        memset(&a, 0, sizeof a);
+        a.type = RB_SETUP_ACT_USE_ABILITY;
+        a.has_card_id = 1; a.card_id = cid;
+        a.has_ability_index = 1; a.ability_index = ab_idx;
+        last_c_ok = rb_setup_execute_action(g, &a) ? 1 : 0;
     } else if (!strcmp(tok[1], "setlive")) {
         if (nt < 4) { *handled = 0; return; }
         int rid = atoi(tok[2]), seat = atoi(tok[3]);

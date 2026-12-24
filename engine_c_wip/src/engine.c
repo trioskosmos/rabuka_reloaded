@@ -2075,11 +2075,17 @@ static int find_gained_activation_index(const GameState *g, int pl, int card_id)
     and — since this port — to a runtime-GAINED 起動 when no printed 起動 is a
     candidate (turn/actions/mod.rs:544-547 find_gained_activation). */
 /* Rule 7.7.2.1: in the main phase's play timing the turn player may choose
-   one 起動 ability and play it; Rule 9.6.2 gives the play procedure. */
-int rb_activate_card(GameState *g, int pl, int card_id) {
+   one 起動 ability and play it; Rule 9.6.2 gives the play procedure.
+   `ability_index < 0` = legacy "first activatable 起動" (Rust
+   execute_main_phase_action with ability_index=None); `>= 0` = Rust
+   handle_use_ability with requested_ability_index=Some(idx): only that printed
+   index (or that gained slot past RB_GAINED_ABILITY_INDEX_BASE) is eligible,
+   and the default-ability fallback never runs (turn/actions/mod.rs:510-558). */
+int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
     int any = 0, matched = 0, has_activate = 0;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int a = 0; a < n; a++) {
+        if (ability_index >= 0 && a != ability_index) continue;
         uint32_t aidx;
         if (!rb_card_get_ability_idx((uint32_t)card_id, a, &aidx)) continue;
         Ability ab;
@@ -2142,8 +2148,13 @@ int rb_activate_card(GameState *g, int pl, int card_id) {
        runs on EVERY card, not only one that printed 起動 abilities: a gained
        起動 is exactly the case where the printed list has none, which is why
        this arm used to be unreachable. */
-    if (matched == 0) {
+    if (matched == 0 && (ability_index < 0 ||
+                         ability_index >= RB_GAINED_ABILITY_INDEX_BASE)) {
         int gidx = find_gained_activation_index(g, pl, card_id);
+        /* Rust find_gained_activation (turn/actions/mod.rs:400-440): requested
+           index past GAINED_ABILITY_INDEX_BASE selects exactly that gained slot. */
+        if (ability_index >= RB_GAINED_ABILITY_INDEX_BASE &&
+            gidx != ability_index - RB_GAINED_ABILITY_INDEX_BASE) gidx = -1;
         if (gidx >= 0) {
             Ability gab;
             if (rb_resolve_card_ability_at(g, card_id,
@@ -2171,7 +2182,7 @@ int rb_activate_card(GameState *g, int pl, int card_id) {
        card that HAS 起動 abilities which the use-limit gate turned down —
        otherwise a refused second 起動 silently re-runs the card's default
        ability and grants its effect all over again. */
-    if (matched == 0 && !has_activate) {
+    if (matched == 0 && !has_activate && ability_index < 0) {
         /* Fallback: single default ability (debut/auto-only members). */
         Card c;
         if (rb_decode_card_by_index((uint32_t)card_id, &c)) {
@@ -2183,6 +2194,10 @@ int rb_activate_card(GameState *g, int pl, int card_id) {
         }
     }
     return any;
+}
+
+int rb_activate_card(GameState *g, int pl, int card_id) {
+    return rb_activate_card_ex(g, pl, card_id, -1);
 }
 
 /* Answer a play paused by the play-time cost hook. Kept as a thin compatibility

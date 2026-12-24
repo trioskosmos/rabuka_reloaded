@@ -820,22 +820,15 @@ int rb_setup_execute_action(GameState *g, const RbSetupAction *a) {
      * ability of your cards and play it" — this is that arm. */
     if (a->type == RB_SETUP_ACT_USE_ABILITY) {
         if (rb_has_pending_choice(g)) return 0;
-        /* XREQ: rb_execute_main_phase_action (engine.c:1542) has no
-         * ability_index / card_indices / stage_area / use_baton_touch parameter,
-         * so a gained-ability activation (RB_GAINED_ABILITY_INDEX_BASE + n)
-         * cannot be routed yet. card_id alone reaches handle_use_ability's
-         * find_gained_activation fallback. */
-        /* SUCCESS IS > 0, NOT == 0. rb_execute_main_phase_action's UseAbility
-         * arm returns rb_activate_card, whose documented contract is
-         * "1 = the activation ran, 0 = refused" (engine.c:1685-1690), and the
-         * Rust twin game_setup.rs:694-702 returns Ok(()) when it ran. The old
-         * `== 0` therefore reported a SUCCESSFUL activation as a failure --
-         * every caller (rb_setup_execute_action_for_player and, before this,
-         * nothing at all) saw the inverse. -1 (unsupported) stays a failure,
-         * which `> 0` keeps. */
-        return rb_execute_main_phase_action(g, 0,
-                                            a->has_card_id ? a->card_id : -1,
-                                            g->active, -1, -1) > 0;
+        /* SUCCESS IS > 0, NOT == 0. rb_activate_card_ex's documented contract
+         * is "1 = the activation ran, 0 = refused" (engine.c:1685-1690), and
+         * the Rust twin game_setup.rs:694-702 returns Ok(()) when it ran.
+         * ability_index >= 0 mirrors Rust's execute_main_phase_action_with_
+         * ability_index -> handle_use_ability requested_ability_index=Some(idx):
+         * only that printed/gained index is eligible (turn/actions/mod.rs:511). */
+        return rb_activate_card_ex(g, g->active,
+                                   a->has_card_id ? a->card_id : -1,
+                                   a->has_ability_index ? a->ability_index : -1) > 0;
     }
 
     /* actions/mod.rs:267-271 — any other action while a choice is pending is
