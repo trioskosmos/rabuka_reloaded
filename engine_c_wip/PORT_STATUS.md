@@ -905,8 +905,11 @@ MIRROR ($TEMP/rb_mirror2), not yet ported:
 
 Measured in $TEMP/rb_mirror2, then ported; full tree sweep (tree_full1) = 119 PASSED / 62 RED, zero new red vs sweep_final28.
 
-- bility_queue.c drain: publish cur = i around the effect execution and restore it when the effect completes (Rust resolves the entry it published, queue.rs current_entry()). The second REN copy used to read the FIRST copy's optional_cost_result (probe: cur=0 entry_v=1 fallback=0 result=1) and auto-accepted its optional cost. en_two_copies_one_pays now passes.
-- game_state_abilities.c: new b_batch_end_cleanup (clear completed entries, just-completed guard + snapshot, batch-triggered keys) is the fully-drained tail of b_process_pending_auto_abilities (queue.rs:241-250) and is also called by the answer path in choice.c after its final drain. Without it the one-batch guard outlived the batch: Q233's second discard scanned with a matching snapshot / dup=1 and never re-enqueued. Re-entering the whole process scan instead regressed parity_look_reveal (measured), so the answer path calls the cleanup only.
+- bility_queue.c drain: publish cur = i around the effect execution and restore it when the effect completes (Rust resolves the entry it published, queue.rs current_entry()). The second REN copy used to read the FIRST copy's optional_cost_result (probe: cur=0 entry_v=1 fallback=0 result=1) and auto-accepted its optional cost. 
+en_two_copies_one_pays now passes.
+- game_state_abilities.c: new 
+b_batch_end_cleanup (clear completed entries, just-completed guard + snapshot, batch-triggered keys) is the fully-drained tail of 
+b_process_pending_auto_abilities (queue.rs:241-250) and is also called by the answer path in choice.c after its final drain. Without it the one-batch guard outlived the batch: Q233's second discard scanned with a matching snapshot / dup=1 and never re-enqueued. Re-entering the whole process scan instead regressed parity_look_reveal (measured), so the answer path calls the cleanup only.
 ### 2026-12-21: revealed_cards dispatch + bp4_004 driver (tree gate tree_full2 = 119/62, zero new red)
 
 - move.c rb_move_resolve_cards_from_source: the inline revealed_cards arm was a copy of resolve_source_revealed_cards; move/source.rs:224-225 dispatches to resolve_from_revealed_cards, whose ported C twin was dead. Delegating to it applies the effect filter (card_type/group/cost/character) and the post-drain sweeps. parity_mill_deck bp2_021b/d now pass (bp2_021b used to move a non-live filler under a 「ライブカードを1枚まで」 move).
@@ -1565,3 +1568,54 @@ tree is green (gate 232/232, pin 48 824 B).
   canary `kanan_bp7_both_debut_abilities_in_queue_from_start` now PASS. Full
   C suite: 228 PASSED, same 4 pre-existing RED suites, 0 new. Report:
   `...\rb_trace_parity\v12_final\report.md`.
+
+## 2026-12-24: Perf/console slices + Phase 1b live-start gate parity (v13/v14)
+
+- **Ability flags + O(1) card ability table + AI row reuse (v13, perf-only):**
+  `card.c` lazy 1-byte `RB_ABFLAG_*` bitmask per ability (`rb_ability_flags`,
+  `rb_card_ability_flags`; `scan_effect_flags` walks all compound fields and
+  `options[]` so `modify_cost` inside compound branches is flagged) plus O(1)
+  template→pair-run lookup (`g_card_ab_first`/`g_card_ab_count`, exported
+  `rb_card_resolve_template_id`). Hot scans in `modifiers.c`, `util.c`,
+  `game_state_abilities.c`, `game_setup.c` consult the flags before decoding
+  bytecode. `match_runner.c` extracted `match_execute_row` so `rb_match_ai_step`
+  executes the already-computed option row instead of re-running
+  `rb_match_choose`/`rb_match_options`. Full Trace-v2 replay (`v13_ability_flags`)
+  vs `v12_final`: **0 changed rows** (2 723 PASS / 598 DIVERGED).
+- **Shared console shell:** `src/game/console_shell.c` + `include/console_shell.h`
+  (menu loop, UTF-8 cell fitting + ASCII `'?'` sanitize with unsigned-char
+  handling, D-pad repeat, board draw, AI bursts, rematch, SOAK). Wired into
+  `Makefile` `SRC`/`OBJ_LIB`, covered by `tests/test_console_shell.c`
+  (23 checks incl. full VS AI match + rematch + SOAK loop). Saturn
+  `sh-elf-gcc` cross-build clean (`platforms/saturn` is gitignored locally).
+- **CD-i freestanding support:** `platforms/cdi/cdi_lib.c` gained `qsort`
+  (non-recursive heapsort, used by `card.c` pair-index build and
+  `game_setup.c` deck sort), real `vsnprintf`/`snprintf` (needed by
+  `rb_load_streaming` to build card paths), `strrchr`/`strpbrk`/`strncmp`/
+  `strcpy`/`strcat`/`strncat`, and `build_cdi.sh` sets
+  `-DRB_PROBE_DROPPED_CAP=0 -DRB_PROBE_KEYS_CAP=0` to drop ~254 KB of probe
+  scratch `.bss` for stock 1 MB CD-i targets. Dated assessment in
+  `docs/CDI_FEASIBILITY.md` (not an active work order).
+- **Phase 1b — live-start scan gates match Rust (v14):**
+  `rb_trigger_live_start` (`src/turn/triggers.c`) removed the C-only Q68
+  `rb_rules_cannot_live_player` early return (`cannot_live` remains enforced
+  at the yell in `live.c:646`, matching Rust `trigger_scan.rs:265-340` +
+  `live.rs`) and scoped `live_start` suppression (Butterfly Wing) to stage
+  members only (`position.is_some()`, trigger_scan.rs:333-338), not live-zone
+  cards. Result vs v13: PASS 2 723 → **2 726**, DIVERGED 598 → **594**,
+  PARTIAL 913 → **914**; `actions_ok` 26 393 → **26 397**, `actions_fail`
+  1 189 → **1 185**, `ar_mismatch` 60 (unchanged), `sync_bad` 0, 0 crashes.
+  3 traces DIVERGED → PASS (`q195_existing_modifier_stacks_on_set_value`,
+  `special_color_no_score_when_moved_liella_left_center`,
+  `special_color_set_blades_and_score_twin_in_one_live`); 1 trace
+  (`blade_set_then_additive_stacks_through_real_cards`) DIVERGED → PARTIAL with
+  `diffs = []` and `actions_fail = 0`. **0 regressions.**
+  `tests/test_parity_q68_cannot_live.c` sections 3–4 updated to pin Rust's
+  contract (and directly assert the per-turn latch used by `live.c`).
+  Report: `...\rb_trace_parity\v14b_ls_gates\report.md`.
+  Tooling trap found: `run_rust_trace_parity.py --skip-cargo` skips C rebuild
+  unless `--build-c` is passed — an early v14 run replayed a stale DLL and
+  showed 0 row changes.
+  Full C gate sweep: **229 PASSED, 4 RED** — the same 4 pre-existing RED suites
+  (`parity_integration`, `parity_integration_extra`, `parity_jidou_watch`,
+  `parity_wave1b`), `console_shell`/`harness_self`/`parity_q68_cannot_live` green.

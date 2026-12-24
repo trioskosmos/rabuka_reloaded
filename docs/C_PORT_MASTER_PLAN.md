@@ -23,25 +23,32 @@ remain the record of *why* and of raw measurements.
   generates traces, replays in crash-isolated batches, writes `summary.json` +
   `report.md`). Full Rust gate: `CARGO_TARGET_DIR=C:/Users/trios/AppData/Local/Temp/rabuka_target cargo test --tests` = **6 529 passed, 0 failed**.
 
-**Latest measured run (all Rust tests, v12 replayer — 26 393 verified transitions):**
-- Full report: `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\v12_final\report.md`
-- Machine-readable (per-trace rows, diffs, metrics): `...\v12_final\summary.json`
+**Latest measured run (all Rust tests, v14 replayer — 26 397 verified transitions):**
+- Full report: `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\v14b_ls_gates\report.md`
+- Machine-readable (per-trace rows, diffs, metrics): `...\v14b_ls_gates\summary.json`
 - Traces (5 999 `.trace` files, reusable via `--skip-cargo --trace-dir <this>`):
   `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\traces_20261224_v7_allheart`
-- Results: 6 529 Rust tests → 5 999 traces, **0 crashes**, 2 723 PASS / 598
-  DIVERGED (all on Rust-passing tests) / 913 PARTIAL / 1 765 SETUP_ONLY;
-  `actions_ok = 26 393`, `actions_fail = 1 189`, `ar_mismatch = 60`,
+- **Replay trap:** `run_rust_trace_parity.py --skip-cargo` does NOT rebuild C unless
+  `--build-c` is passed (or `trace_replay.c` itself is newer than `trace_replay.exe`).
+  Always pass `--build-c` after editing `engine_c_wip/src/`.
+- Results: 6 529 Rust tests → 5 999 traces, **0 crashes**, 2 726 PASS / 594
+  DIVERGED (all on Rust-passing tests) / 914 PARTIAL / 1 765 SETUP_ONLY;
+  `actions_ok = 26 397`, `actions_fail = 1 185`, `ar_mismatch = 60`,
   `sync_ok = 20 708` / `sync_bad = 0`, `ops_skipped = 33` of 29 111,
-  `resyncs = 2 738`.
+  `resyncs = 2 734`.
 - Progression: v3 786 DIVERGED → v4 783 → v5 738 → v6 711 → v7 697 →
   v8 667 (play-time cost prompt flow, 30 traces) → v9 664 (unconditional
   LiveVictoryDetermination on pass, 3 traces) → v10 625 (Q213 ungated
   `evict_non_live_from_live_slot` for both seats at LiveCardSetSecond→
   FirstPerformance, 39 traces) → v11 615 (stamp `FirstAttackerPerformance`
   before the live-start trigger scan so the Q72 empty-live-zone guard fires on
-  the engine path, 10 traces) → **v12 598** (queue 2+ debut abilities for the
-  Rule 9.5.3.2 `SelectAutoAbility` ordering prompt, 17 traces). 0 regressions
-  across v8→v12.
+  the engine path, 10 traces) → v12 598 (queue 2+ debut abilities for the
+  Rule 9.5.3.2 `SelectAutoAbility` ordering prompt, 17 traces) → v13 598
+  (ability property flags + O(1) card ability table + AI single-enumeration
+  refactor, perf-only, 0 row changes) → **v14 594** (live-start scan gates
+  aligned to Rust `trigger_scan.rs:265-340`: drop C-only `cannot_live` gate and
+  limit Butterfly Wing `live_start` suppression to stage members only, 4
+  traces). 0 regressions across v8→v14.
 - Earlier v3 baseline: `...\all_rust_tests_v3\report.md`, 2 535 PASS / 786
   DIVERGED, `actions_ok = 25 917`, `actions_fail = 1 665`, `ar_mismatch = 151`.
 
@@ -61,7 +68,7 @@ remain the record of *why* and of raw measurements.
 `all_rust_tests_v3\report.md` in order: replayer sanity check → high-fanout
 mechanical rule fixes → P3.0 → prompt/continuation refactor pulled from P3.2 →
 residual `Z`/`AR` burn-down). Re-run
-`py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --trace-dir <traces dir> --limit 0 --out <new report dir>`
+`py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --build-c --trace-dir <traces dir> --limit 0 --out <new report dir>`
 (~1 m 26 s, no Rust rebuild needed) after each fix to measure progress.
 
 ---
@@ -1294,9 +1301,38 @@ fix the 786 known failures on targeted tests before hunting for more bugs.*
   `player_id`. Cleared 17 traces incl. canary
   `kanan_bp7_both_debut_abilities_in_queue_from_start`, 0 reg. Full C suite
   228 PASSED, same 4 pre-existing RED suites). 0 regressions v8→v12.
-- Remaining after 1d/1e: `PD SelectAutoAbility` on non-play triggers (auto /
-  live-start / each_time watchers), `E N N` / `Z deck` / `M blade` diffs in
-  full-round walkthroughs, P3.2 items 1–3, 1f coverage widening.
+- Perf + console slice (**v13**): 1-byte lazy `RB_ABFLAG_*` ability property
+  bitmask + O(1) card-template→ability-pair table (`card.c`, `modifiers.c`,
+  `util.c`, `game_setup.c`, `game_state_abilities.c`) and `match_execute_row`
+  refactor in `match_runner.c` so `rb_match_ai_step` executes its chosen option
+  row without re-enumerating `rb_match_options`. Identical parity (2 723 PASS /
+  598 DIVERGED, 0 changed rows). Also landed shared console UI shell
+  `src/game/console_shell.c` + `include/console_shell.h` + host suite
+  `tests/test_console_shell.c` (used by Saturn and Dreamcast drivers; also
+  cross-built cleanly for Saturn SH-ELF).
+- 1b live-start gate slice (**v14**): `rb_trigger_live_start` in
+  `src/turn/triggers.c` dropped the deliberate C-only `cannot_live` early
+  return and narrowed `rb_is_trigger_suppressed(..., "live_start")` to skip
+  ONLY stage members, matching Rust `trigger_scan.rs:265-340` (live-zone live
+  cards such as Special Color still fire under Butterfly Wing). Cleared
+  `q195_existing_modifier_stacks_on_set_value` and both
+  `special_color_*_in_one_live` / `special_color_no_score_*` canaries, plus
+  `blade_set_then_additive_stacks_through_real_cards` moved DIVERGED → PARTIAL
+  with `diffs = []` and 8/8 actions ok. → **v14: 594 DIVERGED / 2 726 PASS /
+  914 PARTIAL**, `actions_ok = 26 397`, 0 regressions v8→v14. Report:
+  `...\rb_trace_parity\v14b_ls_gates\report.md`. Updated
+  `test_parity_q68_cannot_live.c` sections 3–4 to pin the Rust contract (scan
+  fires; `cannot_live` enforced at the live in `live.c`). Replayer note:
+  `--skip-cargo` alone does NOT rebuild C — pass `--build-c`.
+- Remaining after 1d/1e: `E N N` active-energy diffs (top cluster ~59 traces,
+  e.g. `live_success_placed_energy_skips_next_active_phase_wwd_pl_sp_bp7_027_l`
+  where C gives `E 1 1` instead of `E 1 0` after `A pass 0` — live-success
+  placed energy skipping next active phase energy recovery), `PD
+  SelectAutoAbility` on non-play triggers (auto / live-start / each_time
+  watchers), `Z deck` / `M blade` diffs in full-round walkthroughs, P3.2 items
+  1–3, 1f coverage widening. Full C gate sweep at v14: **229 PASSED, same 4
+  pre-existing RED suites** (incl. new `console_shell` and updated
+  `parity_q68_cannot_live`).
 
 - Done when: `DIVERGED` (on Rust-passing traces) is driven to near-zero (or
   explicitly triaged to zero unexplained engine diffs), `ar_mismatch = 0`, and

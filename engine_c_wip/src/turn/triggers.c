@@ -409,49 +409,22 @@ int rb_trigger_debut(GameState *g, int pl, int card_id) {
    Mirrors engine/src/turn/trigger_scan.rs::trigger_live_start_abilities. */
 int rb_trigger_live_start(GameState *g, int pl) {
     if (!g || pl < 0 || pl > 1) return 0;
-    /* ── Q68: ライブ開始時 IS UNUSABLE FOR A 「ライブできない」 PLAYER ─────────
-       THIS GATE IS A DELIBERATE DIVERGENCE FROM RUST, and the card text is what
-       both sides are measured against.
+    /* Rust trigger_scan.rs:265-340 (trigger_live_start_abilities) has NO
+       cannot_live_players gate: Rust reads `cannot_live_players` later inside
+       the yell (live.rs, where C's live.c:646 still reads it) and fires the
+       ライブ開始時 scan regardless. The old Q68 early return here claimed no
+       compiled Rust test adjudicated that divergence; Trace-v2 proved they do
+       (q195_existing_modifier_stacks_on_set_value: lone center Liella's own
+       常時 cannot_live condition suppressed Special Color's live-card
+       ライブ開始時 set_blade_count(3) here while Rust fired it). Keep the scan
+       faithful to Rust and let the live/yell site handle ライブできない.
 
-       cards/cards.json, FAQ Q68 (2025.02.07), on PL!HS-bp2-014-N /
-       PL!SP-bp1-001-P / PL!SP-bp1-001-R:
-         「『ライブできない』状態のプレイヤーは、ライブカードセットフェイズで
-           ライブカード置き場に手札のカードを裏向きで置くことはできますが、
-           パフォーマンスフェイズで表向きにしたカードの中にライブカードが
-           あったとしても、そのライブカードを含めて控え室に置きます。その結果、
-           ライブカード置き場にライブカードが置かれていないため、ライブは行われません。
-           （ライブ開始時の能力は使えず、エールも行いません）」
-       Three requirements, and this gate is (b) of them: the abilities are
-       UNUSABLE. Rust does not honour it -- engine/src/turn/trigger_scan.rs:186-212
-       `trigger_live_start_abilities` gates only on is_trigger_suppressed (:195)
-       and, for the second attacker, on an empty live-card zone (:207-212), and
-       never consults `cannot_live_players` anywhere in the file. Rust reads that
-       set for the first time at phases.rs:351, i.e. AFTER this scan (phases.rs:
-       245-246) and inside the yell, where live.rs:2053-2055 discards the live
-       cards. So Rust fires a cannot_live player's ライブ開始時 and then throws
-       their live cards away. No compiled Rust test adjudicates it:
-       engine/tests/.../pvp_room_test.rs is the only oracle for the sibling
-       field and does not compile (build.rs:90 EXCLUDED_MODULES).
-
-       The C does not inherit that. The writer (rules.c:1922-1925) and the
-       per-turn fold (rules.c rb_rules_cannot_live_player) are already in place,
-       so this is the one line that makes the set load-bearing.
-
-       Placement: before the suppression test, because both are side-effect-free
-       early returns and Rust's order between them is unobservable. It is NOT
-       placed after the empty-live-zone guard, which is Rust's own last gate. */
-    if (rb_rules_cannot_live_player(g, pl)) {
-        if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[LIVE_START_GATE] pl=%d blocked=cannot_live phase=%d live_n=%d\n",
-                    pl, g->phase, g->p[pl].live.n);
-        return 0;
-    }
-    if (rb_is_trigger_suppressed(g, pl, "live_start")) {
-        if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[LIVE_START_GATE] pl=%d blocked=suppressed phase=%d live_n=%d\n",
-                    pl, g->phase, g->p[pl].live.n);
-        return 0;
-    }
+       Butterfly Wing (trigger_scan.rs:285-292, :333-338) suppresses ONLY stage
+       members' live-start abilities (`if stage_live_start_suppressed &&
+       position.is_some() { continue; }`), NOT live cards in the live zone
+       (Special Color's set-blade must still fire). Do not early-return on
+       suppression; skip only the stage loop below. */
+    int stage_ls_suppressed = rb_is_trigger_suppressed(g, pl, "live_start");
     /* Rust trigger_scan.rs:202-212 --
          let player = ...;
          if game_state.current_phase == Phase::FirstAttackerPerformance
@@ -560,6 +533,7 @@ int rb_trigger_live_start(GameState *g, int pl) {
     }
     /* Stage members — mirrors Rust's scan of player.stage. */
     for(int s=0;s<RB_STAGE_SIZE;s++){
+        if (stage_ls_suppressed) continue; /* trigger_scan.rs:333-338 position.is_some() */
         int cid=g->p[pl].stage[s];
         if(cid==RB_EMPTY_SLOT) continue;
         int n = rb_card_num_abilities((uint32_t)cid);

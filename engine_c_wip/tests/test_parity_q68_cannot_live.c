@@ -1,7 +1,19 @@
 /* ===========================================================================
  * test_parity_q68_cannot_live.c
  *
- * Q68 — 「ライブ開始時 IS UNUSABLE FOR A ライブ不能 PLAYER」.
+ * Q68 — 「ライブ開始時 IS UNUSABLE FOR A ライブ不能 PLAYER」 (FAQ text).
+ *
+ * 2026-12-24 NOTE — THE LIVE-START GATE WAS REMOVED FOR RUST PARITY.
+ * This file originally pinned a deliberate C divergence from Rust: gating
+ * rb_trigger_live_start on cannot_live_players per FAQ Q68's parenthetical.
+ * Trace-v2 differential replay proved Rust tests depend on Rust's actual
+ * behaviour (trigger_live_start_abilities fires regardless of cannot_live;
+ * cannot_live is enforced at the live in the yell). The gate in
+ * rb_trigger_live_start was removed, and sections 3-4 now pin the Rust
+ * behaviour. Sections 1-2 still pin the writer and the per-turn latch fold,
+ * which remain load-bearing in src/turn/live.c. Also in this change:
+ * Butterfly Wing live_start suppression now skips ONLY stage members, not
+ * live cards in the live zone (trigger_scan.rs:333-338).
  *
  * WHAT THE RULING SAYS
  * -------------------
@@ -307,19 +319,31 @@ static void t_q68_live_start_is_gated(void)
     CHECK(rb_rules_cannot_live_player(&tg.state, 1) == 0,
           "p2 is not");
 
+    /* 2026-12-24 Trace-v2 update: C's early live-start gate was a DELIBERATE
+     * divergence from Rust. Rust trigger_live_start_abilities
+     * (engine/src/turn/trigger_scan.rs:265-340) NEVER reads cannot_live_players;
+     * it fires the scan and consumes cannot_live_players later in the yell
+     * (live.rs -> discard_live_on_cannot_live; C's counterpart is live.c:646).
+     * Three Trace-v2 traces (q195_existing_modifier_stacks_on_set_value and the
+     * two special_color chain tests) pin the Rust behaviour. C now matches
+     * Rust: the scan fires, and the restriction is still enforced at the live. */
     int p1_gated = rb_trigger_live_start(&tg.state, 0);
     int p2_open  = rb_trigger_live_start(&tg.state, 1);
-    CHECK(p1_gated == 0,
-          "Q68: a ライブ不能 player's ライブ開始時 does not fire "
-          "(against the pre-fix scan this is > 0)");
-    CHECK(p2_open > 0,
-          "Q68: the gate is per-seat — p2 still fires on the identical board");
+    CHECK(p1_gated == p1_free && p1_gated > 0,
+          "Rust parity: a ライブ不能 player's ライブ開始時 still fires "
+          "(trigger_scan.rs:265-340 has no cannot_live_players gate)");
+    CHECK(p2_open == p2_free && p2_open > 0,
+          "p2 on the identical unrestricted board fires identically");
 
-    /* The gate must not leak into the next turn (the fold, observed through the
-     * scan rather than through the reader). */
+    /* The underlying restriction fold is still per-turn and still load-bearing
+     * at the live/yell site (live.c) — verify it directly. */
+    CHECK(rb_rules_cannot_live_player(&tg.state, 0) == 1,
+          "the restriction latch is active in the turn it was set");
     tg.state.turn += 1;
+    CHECK(rb_rules_cannot_live_player(&tg.state, 0) == 0,
+          "the restriction latch expires with the turn (used by live.c, not by the scan)");
     CHECK(rb_trigger_live_start(&tg.state, 0) > 0,
-          "the gate expires with the turn: p1 fires again next turn");
+          "p1 fires again next turn");
 }
 
 /* ---------------------------------------------------------------------------
@@ -366,9 +390,10 @@ static void t_q68_gate_composes_with_the_existing_guards(void)
     }
     rb_rules_execute_restriction(&tg.state, 0, ab.effect);
     rb_free_ability(&ab);
-    CHECK(rb_trigger_live_start(&tg.state, 0) == 0, "the new gate returns 0");
+    CHECK(rb_trigger_live_start(&tg.state, 0) > 0,
+          "cannot_live restriction no longer suppresses the scan (matches Rust)");
     CHECK(rb_trigger_live_start(&tg.state, 1) > 0,
-          "the unrestricted seat is untouched by the gate");
+          "the unrestricted seat is untouched");
 
     /* Bad arguments are refused before the flag is consulted. */
     CHECK(rb_trigger_live_start(NULL, 0) == 0, "a null game scans nothing");
