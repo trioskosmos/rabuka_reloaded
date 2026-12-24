@@ -296,8 +296,15 @@ static void card_ab_table_build(void);
 
 /* Make the index current for the loaded data. Returns 1 when usable. */
 static int pair_index_ensure(void) {
+#ifdef CDI_DISC_DATA
+    /* rb_card_record() is served from an LRU cache here, so record 0's pointer
+       address changes as slots rotate. Compare only the loaded card count. */
+    if (g_pair_ready && g_pair_cards_n == rb_num_cards())
+        return 1;
+#else
     if (g_pair_ready && g_pair_cards_n == rb_num_cards() && g_pair_rec0 == rb_card_record(0))
         return 1;
+#endif
     g_pair_cards_n = rb_num_cards();
     g_pair_rec0 = rb_card_record(0);
 #ifndef CDI_DISC_DATA

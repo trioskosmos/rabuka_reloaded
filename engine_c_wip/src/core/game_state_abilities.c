@@ -4120,9 +4120,15 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
            the printed ROM and fall straight through to the AST path. Gates,
            cost and use-limits above stay on the host (FLAT_VM_ISA.md §6). */
         uint32_t flat_aidx = 0;
+#ifdef CDI_DISC_DATA
+        /* Console ROM/disc builds run the single native AST engine only (no
+           flat_isa interpreter linked), matching the GBA-model anti-dup plan. */
+        if (0) {
+#else
         if (aidx >= 0 && aidx < RB_GAINED_ABILITY_INDEX_BASE
             && rb_card_get_ability_idx((uint32_t)cid, aidx, &flat_aidx)
             && rb_flat_isa_run(g, actor, flat_aidx, cid)) {
+#endif
             /* native opcode stream executed — no AST */
         } else {
             rb_execute_effect_ex(g, actor, ab->effect, cid);
