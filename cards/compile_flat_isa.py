@@ -96,13 +96,14 @@ FILTER_KEYS = (
     "position", "unit", "exclude_self", "distinct", "any_number",
     "same_name", "card_property", "characters", "location", "duration",
     "resource", "operation", "operator", "value", "count",
+    "negation", "state",
 )
 
 
 def scalar_key(v):
     """Hashable canonical form for one filter field value."""
     if isinstance(v, list):
-        return tuple(scalar_key(x) for x in v)
+        return ("arr", tuple(scalar_key(x) for x in v))
     if isinstance(v, tuple) and v and v[0] == "obj":
         return ("obj", v[1], tuple(sorted((k, scalar_key(x)) for k, x in v[2].items())))
     if isinstance(v, float):
@@ -112,33 +113,29 @@ def scalar_key(v):
 
 def intern_filter(f):
     """Canonicalize all non-control fields of an effect/condition into one
-    fixed-layout numeric filter record. Never returns None."""
+    fixed-layout numeric filter record. Never returns None.
+    Value tags: 0=int, 1=str_id, 2=bool, 3=arr."""
     fields = []
     for k in FILTER_KEYS:
         if k in f:
             v = f[k]
             if v is None:
                 continue  # JSON null carries no filter semantics
-            if isinstance(v, str):
-                v = str_id(v)
             fields.append((k, scalar_key(v)))
     rec = tuple(fields)
     if rec not in FILTER_ORD:
-        # Encode as u16 count + (key_ord:u8, value-tag + payload) — but this is
-        # const ROM data, decoded ONCE into a compact numeric RcFilter at startup,
-        # NEVER back into an AbilityEffect. Value tags: 0=int,1=str_id,2=bool,3=arr.
         out = bytearray()
         out.extend(u16(len(rec)))
         for k, v in rec:
             out.extend(u8(str_id(k)))
             if isinstance(v, str):
-                out.extend(u8(1) + u16(str_id(v)))  # str value (rare)
+                out.extend(u8(1) + u16(str_id(v)))
             elif isinstance(v, bool):
                 out.extend(u8(2) + u8(1 if v else 0))
             elif isinstance(v, int):
                 out.extend(u8(0) + u16(v & 0xFFFF))
-            elif isinstance(v, tuple):
-                tup = v[1] if len(v) > 1 else ()
+            elif isinstance(v, tuple) and v and v[0] == "arr":
+                tup = v[1]
                 out.extend(u8(3) + u16(len(tup)))
                 for x in tup:
                     if isinstance(x, str):
@@ -148,9 +145,9 @@ def intern_filter(f):
                     elif isinstance(x, int):
                         out.extend(u8(0) + u16(x & 0xFFFF))
                     else:
-                        out.extend(u8(0) + u16(0))
+                        raise ValueError(f"unsupported array element {x!r} in key {k}")
             else:
-                out.extend(u8(0) + u16(0))
+                raise ValueError(f"unsupported filter value {v!r} in key {k}")
         FILTER_ORD[rec] = len(FILTERS)
         FILTERS.append(bytes(out))
     return FILTER_ORD[rec]
@@ -195,8 +192,8 @@ def cond1_ok(f):
     if f.get("cost_limit") is not None and not isinstance(f.get("cost_limit"), int):
         return False
     gn = f.get("group_names")
-    if gn is not None and (not isinstance(gn, list) or not gn
-                           or not all(isinstance(x, str) for x in gn)):
+    if gn is not None and (not isinstance(gn, list) or len(gn) != 1
+                           or not isinstance(gn[0], str)):
         return False
     neg = f.get("negation")
     if neg is not None and not isinstance(neg, bool):
@@ -332,7 +329,7 @@ def lower_effect(e, asm, blockers):
     # bridge's core failure mode). Display/host-gate keys are safe on the body
     # because the host already consumed them before dispatching the effect.
     DISPLAY_OR_HOST = {"text", "quoted_text", "parenthetical",
-                       "activation_position", "position"}
+                       "activation_position"}
     elif_keys = set(f.keys()) - DISPLAY_OR_HOST
 
     if act == "sequential":
@@ -347,7 +344,7 @@ def lower_effect(e, asm, blockers):
           and f.get("destination", "hand") == "hand"
           and f.get("target") in (None, "self")
           and isinstance(f.get("count", 1), int) and 1 <= f.get("count", 1) <= 20
-          and elif_keys <= {"action", "condition", "count", "destination", "source", "target"}):
+          and elif_keys <= {"action", "condition", "count", "destination", "source", "target", "position"}):
         asm.emit(bytes([OP_DRAW, 0, f.get("count", 1)]) + u16(intern_filter(f)))
     elif (act == "gain_resource" and f.get("resource") == "blade"
           and f.get("target") in (None, "self")
@@ -371,7 +368,7 @@ def lower_effect(e, asm, blockers):
     elif (act == "modify_score" and f.get("target") == "live_total"
           and f.get("operation", "add") == "add"
           and isinstance(f.get("value", 0), int) and -127 <= f.get("value", 0) <= 127
-          and elif_keys <= {"action", "condition", "operation", "target", "value"}):
+          and elif_keys <= {"action", "condition", "operation", "target", "value", "position"}):
         asm.emit(bytes([OP_ADD_MOD, 3, 1]) + i16(f.get("value", 0)) + bytes([0]))
     else:
         blockers.add("action:" + act)

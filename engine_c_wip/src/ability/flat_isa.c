@@ -56,22 +56,22 @@ int rb_flat_isa_lowered_count(void) {
 
 /* Const-ROM filter record walk (compiler's canonical encoding in
  * `intern_filter`): u16 field count, then per field
- *   key_ord:u8, tag:u8 (0=int/str_ord, 1=str_id, 2=bool, 3=array), payload.
- * `intern_filter` folds every string into its FLAT_ISA_STRS ordinal before
- * storing, so tag is 0 (u16 value) for those fields in practice. */
-/* Walk one const-ROM filter field. For tag 3 (array), up to arr_max element
- * ordinals are collected into arr_ords and *arr_n is set (0 if arr_ords NULL). */
+ *   key_ord:u8, tag:u8 (0=int, 1=str_id, 2=bool, 3=array), payload.
+ * For tag 3 (array), up to arr_max element ordinals are collected into
+ * arr_ords and *arr_n is set (0 if arr_ords NULL). */
 static int filter_next(uint32_t *pos, uint32_t end,
                        uint16_t *key_ord, uint8_t *tag, uint16_t *val,
                        uint16_t *arr_ords, int arr_max, int *arr_n) {
-    if (*pos + 4 > end) return 0;
+    if (*pos + 3 > end) return 0;
     if (arr_n) *arr_n = 0;
     *key_ord = RB_FLAT_ISA_FILTERS[(*pos)++];
     *tag = RB_FLAT_ISA_FILTERS[(*pos)++];
     if (*tag == 0 || *tag == 1) {
+        if (*pos + 2 > end) return 0;
         *val = rd_u16(RB_FLAT_ISA_FILTERS, *pos);
         *pos += 2;
     } else if (*tag == 2) {
+        if (*pos + 1 > end) return 0;
         *val = RB_FLAT_ISA_FILTERS[(*pos)++];
     } else if (*tag == 3) {
         if (*pos + 2 > end) return 0;
@@ -83,15 +83,16 @@ static int filter_next(uint32_t *pos, uint32_t end,
             uint8_t t = RB_FLAT_ISA_FILTERS[(*pos)++];
             uint16_t v = 0;
             if (t == 0 || t == 1) {
+                if (*pos + 2 > end) return 0;
                 v = rd_u16(RB_FLAT_ISA_FILTERS, *pos);
                 *pos += 2;
             } else if (t == 2) {
+                if (*pos + 1 > end) return 0;
                 v = RB_FLAT_ISA_FILTERS[(*pos)++];
             } else return 0;
             if (arr_ords && j < arr_max) arr_ords[j] = v;
-            if (arr_n) *arr_n = m;
-            if (*pos > end) return 0;
         }
+        if (arr_n) *arr_n = m;
         *val = (uint16_t)m;
     } else {
         return 0;
@@ -106,11 +107,13 @@ static int str_ordinal(const char *s) {
 }
 
 /* The native draw primitive only implements deck -> hand, self, fixed count,
- * no card_type/group/etc. Verify the filter_id carries ONLY those keys so an
- * unexpected field can never be silently dropped. */
+ * no card_type/group/etc. (`position` on draw_card is a host gate already
+ * checked by rb_can_activate_effect). Verify the filter_id carries ONLY those
+ * keys so an unexpected field can never be silently dropped. */
 static int plain_deck_hand_filter(uint16_t fid) {
     int deck_id = str_ordinal("deck");
     int hand_id = str_ordinal("hand");
+    int self_id = str_ordinal("self");
     if (fid >= RB_FLAT_ISA_FILTER_COUNT || deck_id < 0 || hand_id < 0) return 0;
     uint32_t pos = RB_FLAT_ISA_FILTER_OFFSETS[fid];
     uint32_t end = RB_FLAT_ISA_FILTER_OFFSETS[fid + 1];
@@ -125,9 +128,13 @@ static int plain_deck_hand_filter(uint16_t fid) {
         if (key_ord >= RB_FLAT_ISA_STR_COUNT) return 0;
         const char *key = RB_FLAT_ISA_STRS[key_ord];
         if (!strcmp(key, "source")) {
-            if (tag != 0 || (int)val != deck_id) return 0;
+            if (tag != 1 || (int)val != deck_id) return 0;
         } else if (!strcmp(key, "destination")) {
-            if (tag != 0 || (int)val != hand_id) return 0;
+            if (tag != 1 || (int)val != hand_id) return 0;
+        } else if (!strcmp(key, "target")) {
+            if (tag != 1 || self_id < 0 || (int)val != self_id) return 0;
+        } else if (!strcmp(key, "position")) {
+            if (tag != 1) return 0;
         } else if (!strcmp(key, "count")) {
             if (tag != 0) return 0;
         } else {
@@ -149,10 +156,11 @@ static int cond1_target_ord(const char *t) {
 
 /* Decode a variant-1 condition filter record into numeric operands and call
  * rb_flat_native_cond1 (condition.c), which shares eval_location's count core.
- * Every key is pinned by cond1_ok; an unexpected key/tag refuses (returns 0)
- * rather than silently dropping a field. */
-static int eval_cond1_filter(GameState *g, int actor, int host_cid, uint16_t fid) {
-    if (fid >= RB_FLAT_ISA_FILTER_COUNT) return 0;
+ * Returns 1 on valid decode (writing boolean result to *out_res), 0 on malformed
+ * or unexpected key so the VM refuses rather than pushing a fake FALSE. */
+static int eval_cond1_filter(GameState *g, int actor, int host_cid,
+                             uint16_t fid, int *out_res) {
+    if (fid >= RB_FLAT_ISA_FILTER_COUNT || !out_res) return 0;
     uint32_t pos = RB_FLAT_ISA_FILTER_OFFSETS[fid];
     uint32_t end = RB_FLAT_ISA_FILTER_OFFSETS[fid + 1];
     if (pos + 2 > end) return 0;
@@ -170,22 +178,22 @@ static int eval_cond1_filter(GameState *g, int actor, int host_cid, uint16_t fid
         if (key_ord >= RB_FLAT_ISA_STR_COUNT) return 0;
         const char *key = RB_FLAT_ISA_STRS[key_ord];
         if (!strcmp(key, "location")) {
-            if (tag != 0) return 0;
+            if (tag != 1) return 0;
             loc = fstr(val);
         } else if (!strcmp(key, "target")) {
-            if (tag != 0) return 0;
+            if (tag != 1) return 0;
             target = cond1_target_ord(fstr(val));
         } else if (!strcmp(key, "card_type")) {
-            if (tag != 0) return 0;
+            if (tag != 1) return 0;
             ctype = fstr(val);
         } else if (!strcmp(key, "group_names")) {
-            if (tag != 3 || arr_n < 1 || arr[0] >= RB_FLAT_ISA_STR_COUNT) return 0;
+            if (tag != 3 || arr_n != 1 || arr[0] >= RB_FLAT_ISA_STR_COUNT) return 0;
             group = RB_FLAT_ISA_STRS[arr[0]];
         } else if (!strcmp(key, "count")) {
             if (tag != 0) return 0;
             has_count = 1; count = (int16_t)val;
         } else if (!strcmp(key, "operator")) {
-            if (tag != 0) return 0;
+            if (tag != 1) return 0;
             op = fstr(val);
         } else if (!strcmp(key, "negation")) {
             if (tag != 2) return 0;
@@ -194,10 +202,10 @@ static int eval_cond1_filter(GameState *g, int actor, int host_cid, uint16_t fid
             if (tag != 0) return 0;
             has_cost_limit = 1; cost_limit = (int16_t)val;
         } else if (!strcmp(key, "cost_limit_operator")) {
-            if (tag != 0) return 0;
+            if (tag != 1) return 0;
             cost_op = fstr(val);
         } else if (!strcmp(key, "state")) {
-            if (tag != 0) return 0;
+            if (tag != 1) return 0;
             state = fstr(val);
         } else if (!strcmp(key, "exclude_self")) {
             if (tag != 2) return 0;
@@ -206,16 +214,17 @@ static int eval_cond1_filter(GameState *g, int actor, int host_cid, uint16_t fid
             return 0;  /* unexpected key: refuse */
         }
     }
-    return pos == end ? rb_flat_native_cond1(g, actor, host_cid, loc, target,
-                                             ctype, group, has_count, count, op,
-                                             negation, has_cost_limit, cost_limit,
-                                             cost_op, state, exclude_self) : 0;
+    if (pos != end) return 0;
+    *out_res = rb_flat_native_cond1(g, actor, host_cid, loc, target,
+                                    ctype, group, has_count, count, op,
+                                    negation, has_cost_limit, cost_limit,
+                                    cost_op, state, exclude_self) ? 1 : 0;
+    return 1;
 }
 
 /* Decode a gain_resource(heart) filter record: verifies only resource="heart",
- * heart_colors (array of str ordinals), count and duration keys; builds the
- * comma-joined heart_colors CSV for rb_flat_native_heart (which calls
- * split_heart_colors exactly as h_gain_resource does). Refuses any other key. */
+ * heart_colors (array of str ordinals), count, duration, target="self". Builds
+ * the comma-joined heart_colors CSV for rb_flat_native_heart. Refuses any other key. */
 static int eval_heart_filter(uint16_t fid, char *csv, size_t csv_cap) {
     if (fid >= RB_FLAT_ISA_FILTER_COUNT || csv_cap < 2) return 0;
     uint32_t pos = RB_FLAT_ISA_FILTER_OFFSETS[fid];
@@ -226,6 +235,7 @@ static int eval_heart_filter(uint16_t fid, char *csv, size_t csv_cap) {
     csv[0] = '\0';
     size_t used = 0;
     int heart_id = str_ordinal("heart");
+    int self_id = str_ordinal("self");
     int has_colors = 0;
     for (int i = 0; i < n; i++) {
         uint16_t key_ord, val, arr[8];
@@ -235,7 +245,9 @@ static int eval_heart_filter(uint16_t fid, char *csv, size_t csv_cap) {
         if (key_ord >= RB_FLAT_ISA_STR_COUNT) return 0;
         const char *key = RB_FLAT_ISA_STRS[key_ord];
         if (!strcmp(key, "resource")) {
-            if (tag != 0 || heart_id < 0 || (int)val != heart_id) return 0;
+            if (tag != 1 || heart_id < 0 || (int)val != heart_id) return 0;
+        } else if (!strcmp(key, "target")) {
+            if (tag != 1 || self_id < 0 || (int)val != self_id) return 0;
         } else if (!strcmp(key, "heart_colors")) {
             if (tag != 3 || arr_n < 1 || arr_n > 8) return 0;
             for (int j = 0; j < arr_n; j++) {
@@ -249,8 +261,10 @@ static int eval_heart_filter(uint16_t fid, char *csv, size_t csv_cap) {
                 csv[used] = '\0';
             }
             has_colors = 1;
-        } else if (!strcmp(key, "count") || !strcmp(key, "duration")) {
+        } else if (!strcmp(key, "count")) {
             if (tag != 0) return 0;
+        } else if (!strcmp(key, "duration")) {
+            if (tag != 1) return 0;
         } else {
             return 0;
         }
@@ -293,8 +307,11 @@ int rb_flat_isa_run(GameState *g, int actor, uint32_t global_aidx, int host_cid)
         case RB_ISA_COND_LEAF:
             if (pc + 4 > end || sp >= 8) return 0;
             if (g_ops[pc + 1] == 1) {
-                stack[sp++] = eval_cond1_filter(g, actor, host_cid,
-                                                rd_u16(g_ops, pc + 2)) ? 1 : 0;
+                int res = 0;
+                if (!eval_cond1_filter(g, actor, host_cid,
+                                       rd_u16(g_ops, pc + 2), &res))
+                    return 0;
+                stack[sp++] = res;
                 pc += 4;
                 break;
             }
