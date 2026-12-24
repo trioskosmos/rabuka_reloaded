@@ -101,6 +101,34 @@
 #  ifndef RB_MAX_PROHIBITIONS
 #    define RB_MAX_PROHIBITIONS 8
 #  endif
+/* Single-GameState / queue / stack-array capacity diet for 64 KB WRAM targets.
+   Every value below is >= the measured peak over the full gate+soak corpus
+   (documented at each definition in rabuka.h) with headroom retained; the host
+   profile keeps the original defaults and stays byte-identical. */
+#  ifndef RB_MAX_ZONE
+#    define RB_MAX_ZONE 80          /* measured largest bag 55, deck 60 */
+#  endif
+#  ifndef RB_QUEUE_DEPTH
+#    define RB_QUEUE_DEPTH 10       /* measured max 8 live entries */
+#  endif
+#  ifndef RB_ENTRY_PENDING_CAP
+#    define RB_ENTRY_PENDING_CAP 4  /* measured peak 2 owned clones */
+#  endif
+#  ifndef RB_ENTRY_SEL_CAP
+#    define RB_ENTRY_SEL_CAP 4      /* measured n_sel_cards peak 2 */
+#  endif
+#  ifndef RB_USE_TRACK
+#    define RB_USE_TRACK 12         /* measured n_uses peak 9 */
+#  endif
+#  ifndef RB_MAX_DEFERRED_COSTS
+#    define RB_MAX_DEFERRED_COSTS 4 /* measured peak 1 */
+#  endif
+#  ifndef RB_MODS_TRACE_CAP
+#    define RB_MODS_TRACE_CAP 16    /* measured n_trace peak 14 */
+#  endif
+#  ifndef RB_MAX_REPLACEMENT_EFFECTS
+#    define RB_MAX_REPLACEMENT_EFFECTS 4 /* measured peak 0 */
+#  endif
 #endif
 
 /* ── Host defaults (everything ON) ───────────────────────────────────────── */

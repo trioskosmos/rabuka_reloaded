@@ -208,7 +208,9 @@ void   rb_heap_meter_reset(void);
    was a STACK ESCAPE in look.c (sel_override parked into resume_eff), fixed
    2026-12-23 -- not a capacity requirement. Re-measure before lowering
    further. */
+#ifndef RB_MAX_ZONE
 #define RB_MAX_ZONE            128
+#endif
 #define RB_MAX_HAND            40
 /* Rule 6.1.1.1: the main deck is exactly 48 member + 12 live = 60 cards. */
 #define RB_MAX_DECK            60
@@ -1450,13 +1452,17 @@ typedef struct {
 } RbChoice;
 
 /* ── Queue entry (mirrors engine/src/ability/ability_queue.rs::AbilityQueueEntry) ── */
+#ifndef RB_ENTRY_PENDING_CAP
 #define RB_ENTRY_PENDING_CAP 8
+#endif
 /* Capacity of RbQueueEntry.sel_cards (the per-entry Selection.cards). Matches
    RB_MAX_RECENTLY_MOVED's value; defined here because the entry precedes it. */
 /* Measured peak n_sel_cards over the full gate + soak corpus (2026-12-23
    [MEM_PEAK_QUEUE]): 2. 16 keeps 8x headroom; the load/store sites already
    clamp to this. Rust's Selection.cards is a Vec. Was 64. */
+#ifndef RB_ENTRY_SEL_CAP
 #define RB_ENTRY_SEL_CAP 16
+#endif
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
        small. Same exactness argument as RbBag; measured queue occupancy is
@@ -1729,9 +1735,13 @@ typedef struct RbChoiceBuilder {
 
 /* Measured peak n_uses over the full gate + soak corpus (2026-12-23
    [MEM_PEAK_QUEUE]): 9. 32 keeps 3.5x headroom. Was 256. */
+#ifndef RB_USE_TRACK
 #define RB_USE_TRACK  32
+#endif
 /* Measured peak n_pending_deferred_costs: 1. 16 keeps 16x headroom. */
+#ifndef RB_MAX_DEFERRED_COSTS
 #define RB_MAX_DEFERRED_COSTS 16
+#endif
 
 typedef struct {
     RbChoice pending;
@@ -2548,7 +2558,9 @@ typedef struct GameState {
     int      n_prohibition_effects;
     /* Measured peak 0 over the full gate + soak corpus (2026-12-23 [MEM_PEAK]),
        so 16 entries (1 280 B) is ample. Was 32. */
+#ifndef RB_MAX_REPLACEMENT_EFFECTS
 #define RB_MAX_REPLACEMENT_EFFECTS 16
+#endif
     RbReplacementEffect replacement_effects[RB_MAX_REPLACEMENT_EFFECTS]; /* mirrors Rust replacement_effects */
     int      n_replacement_effects;
     /* ── tracking.rs (ported) ── */
