@@ -665,7 +665,38 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
             int opt = strcmp(sel, "-") ? atoi(sel) : 0;
             r = rb_resume_with_choice(g, opt);
         } else if (n > 0) r = rb_resume_with_choice_indices(g, idx, n);
-        else if (strcmp(sel, "-")) r = rb_resume_with_choice(g, atoi(sel));
+        else if (strcmp(sel, "-")) {
+            int ans = atoi(sel);
+            /* Rust build_choice_result_select_position (turn/actions/mod.rs:1443):
+             * the card_id channel (A resume <sel> -) is the GLOBAL slot
+             * (0=left, 1=center, 2=right), while C's answer path takes an
+             * ORDINAL into the offered position CSV in ch->target (e.g.
+             * "center,right_side" when left is occupied). Translate global
+             * slot -> ordinal before calling C, or `select_option(1)` (center)
+             * lands in right_side. */
+            if (ch && ch->kind == RB_CHOICE_SELECT_POSITION && ans >= 0 && ans <= 2 &&
+                ch->target[0]) {
+                const char *want = ans == 0 ? "left" : (ans == 1 ? "center" : "right");
+                const char *p = ch->target;
+                int ord = -1;
+                for (int k = 0; p && *p; k++) {
+                    const char *comma = strchr(p, ',');
+                    int len = comma ? (int)(comma - p) : (int)strlen(p);
+                    while (len > 0 && (*p == ' ' || *p == '\t')) { p++; len--; }
+                    while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t')) len--;
+                    char tokname[32];
+                    if (len >= (int)sizeof tokname) len = (int)sizeof tokname - 1;
+                    memcpy(tokname, p, (size_t)len); tokname[len] = 0;
+                    if (!strcmp(tokname, "left_side")) strcpy(tokname, "left");
+                    else if (!strcmp(tokname, "right_side")) strcpy(tokname, "right");
+                    if (!strcmp(tokname, want)) { ord = k; break; }
+                    if (!comma) break;
+                    p = comma + 1;
+                }
+                if (ord >= 0) ans = ord;
+            }
+            r = rb_resume_with_choice(g, ans);
+        }
         else r = rb_resume_with_choice(g, -1);
         last_c_ok = (r >= 0) ? 1 : 0;
     } else if (!strcmp(tok[1], "drain")) {
