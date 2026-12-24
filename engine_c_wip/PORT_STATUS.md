@@ -1531,3 +1531,37 @@ tree is green (gate 232/232, pin 48 824 B).
   live zone one action too long. +39 traces (v9 664 → **v10 625**,
   PASS 2 696, `ar_mismatch` 60, 0 regressions v8→v10). Report:
   `...\rb_trace_parity\v10_evict\report.md`.
+
+## 2026-12-24: Phase 1e/1d queue slices (v11/v12)
+
+- **v11 — stamp FirstAttackerPerformance before live-start trigger scan**
+  (`77c89c3d`): `src/turn/phase.c` now sets `g->phase = RB_PHASE_PERFORMANCE`
+  at the top of the LiveCardSetSecond arm (right after
+  `g->active = g->first_attacker`), matching Rust phases.rs:621 which sets
+  `current_phase = FirstAttackerPerformance` BEFORE the eviction (670-680) and
+  the two `trigger_live_start_abilities` calls (690-691). Previously C stamped
+  PERFORMANCE after `rb_trigger_live_start(g,0/1)`, so the Q72 empty-live-zone
+  guard in `triggers.c:444` (Rust trigger_scan.rs:298-303) was dead from the
+  engine path and the second attacker with an empty live zone still fired all
+  its `ライブ開始時` autos. Updated the stale comment in triggers.c. +10 traces
+  (v10 625 → **v11 615**, 0 regressions); canary
+  `both_seats_live_start_abilities_get_distinctly_stamped_prompts` now PASS.
+  Report: `...\rb_trace_parity\v11_phase_stamp_all\report.md`.
+- **v12 — queue multi-debut abilities for SelectAutoAbility ordering**
+  (`52ac087b`): Rust phases.rs:2107-2121 enqueues EVERY 登場 ability via
+  `trigger_debut_abilities` and resolves them through
+  `process_pending_auto_abilities`, raising Rule 9.5.3.2's
+  `SelectAutoAbility` ordering prompt when 2+ entries are available. C ran
+  the first debut inline and never emitted that prompt. Added
+  `rb_count_debut_abilities` in `src/turn/triggers.c` (same gates as
+  `rb_trigger_debut`, no queue mutation) and routed the 2+ case in
+  `rb_play_member_ex` (`src/engine.c`) through `rb_trigger_debut` +
+  `rb_process_pending_auto_abilities`; single-debut cards keep the inline
+  path. Also fixed `s_ability_controller_pl` in `src/ability/effects/state.c`
+  to prefer `rb_owner_of_card(g, g->activating_card)` when the current queue
+  entry's card_id does not own an in-flight inline resolution (a leftover
+  entry's p2 stamp otherwise mis-read the effect controller). +17 traces
+  (v11 615 → **v12 598**, PASS 2 723, `ar_mismatch` 60, 0 regressions v8→v12);
+  canary `kanan_bp7_both_debut_abilities_in_queue_from_start` now PASS. Full
+  C suite: 228 PASSED, same 4 pre-existing RED suites, 0 new. Report:
+  `...\rb_trace_parity\v12_final\report.md`.

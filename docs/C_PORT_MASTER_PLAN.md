@@ -23,21 +23,25 @@ remain the record of *why* and of raw measurements.
   generates traces, replays in crash-isolated batches, writes `summary.json` +
   `report.md`). Full Rust gate: `CARGO_TARGET_DIR=C:/Users/trios/AppData/Local/Temp/rabuka_target cargo test --tests` = **6 529 passed, 0 failed**.
 
-**Latest measured run (all Rust tests, v10 replayer — 26 296 verified transitions):**
-- Full report: `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\v10_evict\report.md`
-- Machine-readable (per-trace rows, diffs, metrics): `...\v10_evict\summary.json`
+**Latest measured run (all Rust tests, v12 replayer — 26 393 verified transitions):**
+- Full report: `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\v12_final\report.md`
+- Machine-readable (per-trace rows, diffs, metrics): `...\v12_final\summary.json`
 - Traces (5 999 `.trace` files, reusable via `--skip-cargo --trace-dir <this>`):
   `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\traces_20261224_v7_allheart`
-- Results: 6 529 Rust tests → 5 999 traces, **0 crashes**, 2 696 PASS / 625
+- Results: 6 529 Rust tests → 5 999 traces, **0 crashes**, 2 723 PASS / 598
   DIVERGED (all on Rust-passing tests) / 913 PARTIAL / 1 765 SETUP_ONLY;
-  `actions_ok = 26 296`, `actions_fail = 1 286`, `ar_mismatch = 60`,
+  `actions_ok = 26 393`, `actions_fail = 1 189`, `ar_mismatch = 60`,
   `sync_ok = 20 708` / `sync_bad = 0`, `ops_skipped = 33` of 29 111,
-  `resyncs = 2 835`.
+  `resyncs = 2 738`.
 - Progression: v3 786 DIVERGED → v4 783 → v5 738 → v6 711 → v7 697 →
   v8 667 (play-time cost prompt flow, 30 traces) → v9 664 (unconditional
-  LiveVictoryDetermination on pass, 3 traces) → **v10 625** (Q213 ungated
+  LiveVictoryDetermination on pass, 3 traces) → v10 625 (Q213 ungated
   `evict_non_live_from_live_slot` for both seats at LiveCardSetSecond→
-  FirstPerformance, 39 traces). 0 regressions across v8→v10.
+  FirstPerformance, 39 traces) → v11 615 (stamp `FirstAttackerPerformance`
+  before the live-start trigger scan so the Q72 empty-live-zone guard fires on
+  the engine path, 10 traces) → **v12 598** (queue 2+ debut abilities for the
+  Rule 9.5.3.2 `SelectAutoAbility` ordering prompt, 17 traces). 0 regressions
+  across v8→v12.
 - Earlier v3 baseline: `...\all_rust_tests_v3\report.md`, 2 535 PASS / 786
   DIVERGED, `actions_ok = 25 917`, `actions_fail = 1 665`, `ar_mismatch = 151`.
 
@@ -857,8 +861,9 @@ Rationale and full worked example: `docs/ENGINE_STRATEGY.md` §6 (especially
 
 | Target | RAM | Status today | Next step on C |
 |---|---:|---|---|
-| **Saturn** (SH-2 28 MHz) | 2 MB work + 4 MB DRAM cart | Native C playable in Ymir; ASCII only, no audio, AI slow (200 steps/frame cap), requires DRAM cart | Closest C product win — §5.3 path: measure real link map/heap (existing `RB_TINY_STATE`/`RB_COMPACT_STATE`; optional Part 1 FG flags only if needed) -> drop DRAM cart via CD streaming -> Japanese font -> bot/UI polish |
-| **Jaguar** (68000 + GPU/DSP) | 2 MB | Native C port; GPU text presentation open | Re-measure m68k link map (with 47 KB `GameState` instead of old 1.1 MB, 2 MB should be comfortable) -> finish GPU text presentation (optional Part 1 FG profile if binary size needs it) |
+| **Saturn** (SH-2 28 MHz) | 2 MB work + 4 MB DRAM cart | Native C playable in Ymir with **subsetted Japanese UTF-8 VDP2 font**, **shared `console_shell`** (PVP / VS AI / SOAK), `rb_load_mem()` (no `RB_ROM_STRINGS`), and O(1) ability table + `RB_ABFLAG_*` bitmask (4×–7× AI speedup); no audio, requires DRAM cart, boot CD load is several seconds, SOAK hits ~1.6 MB due to missing `GameState` destructor | Closest C product win — §5.3 path: add `rb_game_destroy()` to stop multi-match heap growth -> pre-bake compact `CARDS.BIN` (strip URLs) + pre-baked card-ability index for fast boot -> drop DRAM cart via CD streaming -> audio/UI polish |
+| **Dreamcast (C)** (SH-4 200 MHz) | 16 MB | Native C port refactored onto shared `console_shell` (`engine_c_wip/platforms/dreamcast/dreamcast_main.c`, ~210 lines of KOS/bfont/VMU glue) alongside the existing Rust `wasm2c` build | Shared shell keeps C DC in sync for free whenever `console_shell.c` improves |
+| **Jaguar** (68000 + GPU/DSP) | 2 MB | Native C port; GPU text presentation open | Re-measure m68k link map (with 48 KB `GameState` instead of old 1.1 MB, 2 MB should be comfortable) -> finish GPU text presentation (optional Part 1 FG profile if binary size needs it) |
 | **Genesis** (68000 7.6 MHz) | 64 KB | Skeleton + linker script (`genesis.ld`: 2 MB ROM XIP for `.text`/`.rodata`/`.romdata`, 64 KB RAM for `.data`/`.bss`/stack/heap) | Stretch target. Needs **representation change**, not flags alone — §5.4. Do **after** Part 4 IR + match-local IDs + trace fuzzer |
 
 ### 5.2 Rust-on-Saturn re-test: REMOVED (do not re-propose)
@@ -953,6 +958,40 @@ and **Part 4 numeric-ordinal IR** (or at least Zone + typed op structs for a sub
 5. **Whole-image proof:** link with `m68k-elf-gcc` (`genesis.ld`) under `-Os` and
    verify `.data + .bss + heap_watermark + stack_watermark <= 65 536 B` while playing
    a scripted full match in an emulator against trace-replay checkpoints.
+
+### 5.5 Shared console shell & next console target research (2026-12-24)
+
+**Modular console shell (`include/console_shell.h` + `src/game/console_shell.c`):**
+Both Saturn and Dreamcast now share one platform-neutral UI/match-loop driver
+(`RbConsolePlatform` vtable: ~150–250 lines of hardware glue per console for
+display, pad polling, millisecond clock, deck table, and optional backup-RAM/VMU
+hooks). New console ports automatically inherit PVP, VS AI, SOAK, paginated
+menus, 400 ms / 80 ms D-pad auto-repeat, UTF-8/ASCII text fitting, and stall
+recovery.
+
+**Saturn lessons that shape the next target:**
+- `rb_load_mem()` (contiguous NUL-terminated string arenas) replaces
+  `RB_ROM_STRINGS` on raw `.bin` files — `ABSTR.BIN` has 0 NUL bytes, which
+  previously caused `pair_source_fingerprint()` to hash ~1.7 GB on Turn 1 Active.
+- O(1) card-to-ability table (~9 KB) + 985-byte lazy `RB_ABFLAG_*` bitmask +
+  eliminating double `rb_match_options()` in `rb_match_ai_step()` cut host soak
+  step time **4×–7×** (`0.68 -> 0.07–0.17 ms/step`).
+- Two remaining Saturn pain points to fix in shared engine code: (1) adding
+  `rb_game_destroy()` so SOAK stops retaining ~87 KB/match (~1.6 MB peak), and
+  (2) stripping unused URL/display fields + pre-baking the card-ability table so
+  initial CD load is much faster.
+
+**Next console target evaluation (C engine + `console_shell`):**
+
+| Priority | Console | CPU / RAM / Media | Why it fits (or doesn't) | Toolchain & Emulator | Est. Effort |
+|---|---|---|---|---|---|
+| **#1** | **Nintendo 64 (N64)** | 93.75 MHz MIPS R4300i (64-bit), **4 MB RAM** (8 MB Expansion Pak), **64 MB cart ROM** | **Best overall next console.** No stable Rust N64 target, so C is genuinely required. 3.3× faster CPU than Saturn with native 64-bit multiply (instant FNV-1a), 4–8 MB RAM fits the full engine + blobs cleanly, and cart ROM DMA (~5–20 MB/s) gives near-instant boot compared to 2× CD-ROM. `console_shell.c` drops straight into a ~150-line libdragon driver. | **libdragon** (`mips64-elf-gcc`, Docker/MSYS2) + **ares / RMG** | 1–2 days |
+| **#2 (tie)** | **GameCube / Wii** | 486 / 729 MHz PowerPC, **24 / 88 MB RAM**, disc / SD | **Fastest bring-up on this machine.** `C:\devkitPro` is already installed (`devkitPPC` + `libogc` gives console, pad, and DVD/SD out of the box), huge RAM/CPU headroom, no Rust `ppc32` std target. | **devkitPPC** + `libogc` + **Dolphin** | ~1 day |
+| **#2 (tie)** | **PlayStation 2 (PS2)** | 294 MHz MIPS R5900, **32 MB RAM**, DVD/ISO | Huge RAM/CPU headroom, no Rust target, `console_shell.c` drops straight in. | **ps2dev / ps2sdk** (Docker) + **PCSX2** | 1–2 days |
+| **#3** | **PlayStation 1 (PS1)** | 33.9 MHz MIPS R3000A, **2 MB RAM** (no expansion cart), CD-ROM | **Best 2 MB-class target.** Directly shares the CD-streaming + `rb_game_destroy()` work needed to drop Saturn's 4 MB DRAM cart requirement (§5.3). Do right after Saturn CD streaming lands. | **PSn00bSDK** + **DuckStation** | 3–5 days (after CD streaming) |
+| **Finish** | **Atari Jaguar** | 13.3 MHz 68000 + GPU, **2 MB RAM**, 4–6 MB cart ROM | Already links and boots in BigPEmu (`platforms/jaguar/c`, `m68k-elf-gcc` installed); only GPU 1bpp text presentation remains. Good "finish what's started" milestone, but slower CPU and harder video hardware than N64/GC. | `m68k-elf-gcc` (installed) + **BigPEmu** | 2–3 days |
+
+**Recommendation:** Hit **Nintendo 64 (libdragon)** next for the highest retro-console payoff (authentic non-Rust target, fast 64-bit CPU, instant cart loads, fits 4–8 MB RAM with zero streaming hacks), or **GameCube (devkitPPC)** if you want a 1-day proof of `console_shell.c` portability using the existing `C:\devkitPro` install. Pair **PS1 (PSn00bSDK)** with Saturn's §5.3 CD-streaming milestone once `rb_game_destroy()` is in place.
 
 ---
 
@@ -1241,10 +1280,23 @@ fix the 786 known failures on targeted tests before hunting for more bugs.*
   670-680, Q213; `check_timing`'s face_up gate stays for its own path. Cleared
   39 traces incl. `dia_sd1_optional_draw_pay_then_deck_top` and
   `tie_at_two_successes_blocks_third_placement`). 0 regressions v8→v10.
-- Remaining after 1d/1e: `SelectAutoAbility:0` vs `SelectCard:1` on debut
-  (23, C resolves debut abilities inline instead of queuing them — the P3.2
-  queue refactor), `PD`/`Z` diffs in full-round walkthroughs, P3.2 items 1–3,
-  1f coverage widening.
+- 1e/1d queue slices: **v11 615** (`src/turn/phase.c` now stamps
+  `RB_PHASE_PERFORMANCE` BEFORE `rb_trigger_live_start(g,0/1)`, matching Rust
+  phases.rs:621; this makes `triggers.c` Q72's guard live from the engine path
+  so a non-first-attacker with an empty live zone after Q213 eviction skips its
+  `ライブ開始時` scan. Cleared 10 traces incl. canary
+  `both_seats_live_start_abilities_get_distinctly_stamped_prompts`, 0 reg.) →
+  **v12 598** (`rb_count_debut_abilities` in `triggers.c` + `rb_play_member_ex`
+  route 2+ debut abilities through `rb_trigger_debut` /
+  `rb_process_pending_auto_abilities` instead of inline execution, raising
+  Rule 9.5.3.2's `SelectAutoAbility` ordering prompt; `s_ability_controller_pl`
+  in `state.c` prefers `activating_card`'s owner over a stale queue entry's
+  `player_id`. Cleared 17 traces incl. canary
+  `kanan_bp7_both_debut_abilities_in_queue_from_start`, 0 reg. Full C suite
+  228 PASSED, same 4 pre-existing RED suites). 0 regressions v8→v12.
+- Remaining after 1d/1e: `PD SelectAutoAbility` on non-play triggers (auto /
+  live-start / each_time watchers), `E N N` / `Z deck` / `M blade` diffs in
+  full-round walkthroughs, P3.2 items 1–3, 1f coverage widening.
 
 - Done when: `DIVERGED` (on Rust-passing traces) is driven to near-zero (or
   explicitly triaged to zero unexplained engine diffs), `ar_mismatch = 0`, and
