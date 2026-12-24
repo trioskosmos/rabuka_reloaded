@@ -1644,3 +1644,49 @@ tree is green (gate 232/232, pin 48 824 B).
   traces are not reproducible across regenerations. Report:
   `...\rb_trace_parity\v15_sync_state\report.md`; traces:
   `...\rb_trace_parity\traces_20261224_154956_6584`.
+
+## 2026-12-24: Phase 1 — baton-play auto-queue parity (v16)
+
+- **Baton play auto-queue (`engine.c` `rb_play_member_ex`):** on a baton play
+  C now pre-queues this seat's movement-triggered 自動 abilities
+  (`rb_queue_trigger_abilities(g, pl, "自動")`, NOT drained) BEFORE the debut,
+  matching Rust `phases.rs:2047-2121` (`trigger_auto_abilities_for_player` →
+  `trigger_debut_abilities` → rescan → `process_pending_auto_abilities`). When
+  `ndebut + pre_autos >= 2` the play runs through the real queue
+  (`rb_trigger_debut` + rescan + `rb_process_pending_auto_abilities` +
+  `rb_drain_ability_queue`) so the Rule 9.5.3.2 `SelectAutoAbility` ordering
+  prompt is raised; single-entry plays keep the inline debut path (its
+  post-debut `rb_fire_auto` drains the pre-queued autos).
+- **Baton-touch watcher enqueue (`game_state_abilities.c` `queue_zone_abilities`):**
+  the stale-discard guard (`trigger_event.location == "discard"` and card not
+  in waitroom → skip a stage card) is bypassed for `movement == "baton_touch"`
+  conditions. Rust's `evaluate_baton_touch_condition` has no such check (the
+  legacy polling scanner that did was removed, `trigger.rs:480-483`), so the
+  guard dropped every displaced member's バトンタッチ watcher (`PL!SP-bp7-001-R`
+  ab#1, `PL!HS-sd1-001-SD` ab#0, …) at enqueue time.
+- **Standard-zone self_target pinning (`move.c`):** `cmf_is_self_target` now
+  mirrors Rust `effect.is_self_target()` (`self_target == true &&
+  under_self != true`, `effect.rs:1638-1654`), and
+  `rb_move_take_cards_from_standard_zone` dropped the C-only "only pin when the
+  activating card is in the source zone" fallback: Rust
+  `selection.rs:196-198` → `util/selection.rs:96-100` always retains only
+  candidates equal to `activating_card` when both are present, so an absent
+  activating card yields an EMPTY candidate list (Skip). Fixed the regression
+  `baton_displaced_self_as_arriver_not_displaced` (the arriving kanon's own
+  baton-touch self-target move grabbed the displaced filler).
+- **Inline debut `those_cards` snapshot (`move.c` `rb_move_resolve_from_those_cards`):**
+  the inline debut loop creates no queue entry, so `rb_entry_trigger_moved_cards`
+  was empty and `those_cards` fell through to the discard pile. For the inline
+  debut (`play_depth > 0`, no current entry) the pool now reads the live
+  `recently_moved` batch the inline loop took before the debut — Rust's
+  `trigger_debut_abilities` passes `recently_moved_cards()` as the entry's
+  `trigger_moved_cards` (`trigger_scan.rs:209`). Fixed hazuki `PL!SP-pb2-005`
+  ab#0 (`play_baton_touch` → `those_cards` → `under_member`).
+- Result (`--skip-cargo --build-c`, same traces dir): PASS 2 790 → **2 808**,
+  DIVERGED 529 → **511**, PARTIAL 915, SETUP_ONLY 1 765; `sync_bad = 0`,
+  0 crashes; `actions_ok` 25 788 → **25 832**, `actions_fail` 1 020 → **976**,
+  `ar_mismatch` 58. 18 DIVERGED → PASS (`baton_touch`, hanaho/hanabiko,
+  leaves_stage, q356 kosuzu, miyamiya clusters), 0 regressions vs v15.
+  Full C gate sweep: **229 PASSED, same 4 pre-existing RED suites**
+  (`parity_integration`, `parity_integration_extra`, `parity_jidou_watch`,
+  `parity_wave1b`). Report: `...\rb_trace_parity\v16c_those_snapshot\report.md`.

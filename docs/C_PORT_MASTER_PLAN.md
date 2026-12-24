@@ -23,9 +23,9 @@ remain the record of *why* and of raw measurements.
   generates traces, replays in crash-isolated batches, writes `summary.json` +
   `report.md`). Full Rust gate: `CARGO_TARGET_DIR=C:/Users/trios/AppData/Local/Temp/rabuka_target cargo test --tests` = **6 529 passed, 0 failed**.
 
-**Latest measured run (all Rust tests, v15 replayer — 25 788 verified transitions):**
-- Full report: `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\v15_sync_state\report.md`
-- Machine-readable (per-trace rows, diffs, metrics): `...\v15_sync_state\summary.json`
+**Latest measured run (all Rust tests, v16 replayer — 25 832 verified transitions):**
+- Full report: `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\v16c_those_snapshot\report.md`
+- Machine-readable (per-trace rows, diffs, metrics): `...\v16c_those_snapshot\summary.json`
 - Traces (5 999 `.trace` files, reusable via `--skip-cargo --trace-dir <this>`):
   `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\traces_20261224_154956_6584`
 - **Replay trap:** `run_rust_trace_parity.py --skip-cargo` does NOT rebuild C unless
@@ -36,11 +36,11 @@ remain the record of *why* and of raw measurements.
   can flip between regenerations (measured v14b→v15: 2 PASS→DIVERGED flips, both
   deck-order-only after a live-result shuffle). Compare content-level clusters, not
   just the raw totals, across regenerations.
-- Results: 6 529 Rust tests → 5 999 traces, **0 crashes**, 2 790 PASS / 529
+- Results: 6 529 Rust tests → 5 999 traces, **0 crashes**, 2 808 PASS / 511
   DIVERGED (all on Rust-passing tests) / 915 PARTIAL / 1 765 SETUP_ONLY;
-  `actions_ok = 25 788`, `actions_fail = 1 020`, `ar_mismatch = 58`,
+  `actions_ok = 25 832`, `actions_fail = 976`, `ar_mismatch = 58`,
   `sync_ok = 19 934` / `sync_bad = 0`, `ops_skipped = 33` of 28 337,
-  `resyncs = 2 569`.
+  `resyncs = 2 520`.
 - Progression: v3 786 DIVERGED → v4 783 → v5 738 → v6 711 → v7 697 →
   v8 667 (play-time cost prompt flow, 30 traces) → v9 664 (unconditional
   LiveVictoryDetermination on pass, 3 traces) → v10 625 (Q213 ungated
@@ -58,7 +58,14 @@ remain the record of *why* and of raw measurements.
   counters on both sides — `trace.rs::canonical_lines` + `trace_replay.c`
   import/dump; energy placements from `energy_deck` and WWD delayed-active
   states now survive SYNC. 66 DIVERGED→PASS incl. the energy-placement and
-  `energy_deck` clusters, 0 sync_bad).
+  `energy_deck` clusters, 0 sync_bad) → **v16 511** (baton-play auto-queue
+  parity: C now pre-queues baton movement 自動 abilities before the debut and
+  routes 2+ entry plays through the real auto queue so `SelectAutoAbility`
+  ordering fires; baton_touch watchers no longer dropped by the stale-discard
+  guard; standard-zone self_target selection pins to the activating card like
+  Rust `resolve_selection`; inline debut `those_cards` reads the
+  `recently_moved` snapshot Rust's debut entry carries. 18 DIVERGED→PASS,
+  0 regressions).
 - Earlier v3 baseline: `...\all_rust_tests_v3\report.md`, 2 535 PASS / 786
   DIVERGED, `actions_ok = 25 917`, `actions_fail = 1 665`, `ar_mismatch = 151`.
 
@@ -1349,15 +1356,54 @@ fix the 786 known failures on targeted tests before hunting for more bugs.*
   `energy_watch`, `q239` and `q261` clusters), 0 content regressions; the 2
   PASS→DIVERGED flips are entropy-seeded shuffle order (see cross-run noise note
   above). Report: `...\rb_trace_parity\v15_sync_state\report.md`.
-- Remaining after 1d/1e/v15: `PD SelectAutoAbility` on baton plays (Rust
-  `trigger_baton_touch_abilities` enqueues stage members' `BatonTouch` abilities
-  + the arriving card's debut → 2+ queue entries → `SelectAutoAbility:0`; C
-  executes single-debut inline and never enqueues the stage baton-touch
-  abilities), `PD SelectAutoAbility` on non-play triggers (auto / live-start /
-  each_time watchers), `Z deck` / `M blade` diffs in full-round walkthroughs,
-  P3.2 items 1–3, 1f coverage widening. Full C gate sweep at v14: **229 PASSED,
-  same 4 pre-existing RED suites** (incl. new `console_shell` and updated
-  `parity_q68_cannot_live`).
+- Baton-play auto-queue parity slice (**v16**):
+  - `engine.c` `rb_play_member_ex`: on a baton play, pre-queue this seat's
+    movement-triggered 自動 abilities (`rb_queue_trigger_abilities(g, pl,
+    "自動")`, undrained) BEFORE the debut, mirroring Rust `phases.rs:2047-2121`
+    (`trigger_auto_abilities_for_player` → `trigger_debut_abilities` → rescan →
+    `process_pending_auto_abilities`). When `ndebut + pre_autos >= 2` the play
+    goes through the real queue (`rb_trigger_debut` + rescan +
+    `rb_process_pending_auto_abilities` + `rb_drain_ability_queue`) so the
+    Rule 9.5.3.2 `SelectAutoAbility` ordering prompt is raised; single-entry
+    plays keep the inline debut path (whose post-debut `rb_fire_auto` drains
+    the pre-queued autos).
+  - `game_state_abilities.c` `queue_zone_abilities`: the stale-discard guard
+    (`trigger_event.location == "discard"` + card not in waitroom → skip stage
+    card) no longer applies to `movement == "baton_touch"` conditions. Rust's
+    `evaluate_baton_touch_condition` has no such check (the legacy Rust polling
+    scanner that did was removed, `trigger.rs:480-483`), so the guard dropped
+    every displaced member's `バトンタッチ` watcher (e.g. `PL!SP-bp7-001-R`
+    ab#1, `PL!HS-sd1-001-SD` ab#0) at enqueue time.
+  - `move.c`: `cmf_is_self_target` now mirrors Rust `effect.is_self_target()`
+    (`self_target == true && under_self != true`, `effect.rs:1638-1654`), and
+    `rb_move_take_cards_from_standard_zone` dropped the C-only
+    "only pin when the activating card is in the source zone" fallback —
+    Rust `selection.rs:196-198` → `util/selection.rs:96-100` always retains
+    only candidates equal to `activating_card` when both are present, so an
+    absent activating card yields an EMPTY candidate list (Skip). Fixed the
+    regression `baton_displaced_self_as_arriver_not_displaced` (arriving
+    kanon's own baton-touch self-target move grabbed the displaced filler).
+  - `move.c` `rb_move_resolve_from_those_cards`: the inline debut path creates
+    no queue entry, so `rb_entry_trigger_moved_cards` was empty and
+    `those_cards` fell through to the discard pile. For the inline debut
+    (`play_depth > 0`, no current entry) the pool now reads the live
+    `recently_moved` batch the inline loop took before the debut — Rust's
+    `trigger_debut_abilities` passes `recently_moved_cards()` as the entry's
+    `trigger_moved_cards` (`trigger_scan.rs:209`). Fixed hazuki
+    `PL!SP-pb2-005` ab#0 (`play_baton_touch` → `those_cards` → `under_member`).
+  Result: PASS 2 790 → **2 808**, DIVERGED 529 → **511**, PARTIAL 915,
+  SETUP_ONLY 1 765, `sync_bad = 0`, `actions_ok = 25 832`,
+  `actions_fail = 976`, `ar_mismatch = 58`; 18 DIVERGED→PASS (baton_touch,
+  hanaho/hanabiko, leaves_stage, q356 kosuzu, miyamiya clusters), 0
+  regressions vs v15 (the two intermediate hazuki PASS→DIVERGED flips of the
+  self_target pin change were fixed by the `those_cards` snapshot slice before
+  commit). Full C gate sweep: **229 PASSED, same 4 pre-existing RED suites**
+  (`parity_integration`, `parity_integration_extra`, `parity_jidou_watch`,
+  `parity_wave1b`). Report:
+  `...\rb_trace_parity\v16c_those_snapshot\report.md`.
+- Remaining after 1d/1e/v15/v16: `PD SelectAutoAbility` on non-play triggers
+  (auto / live-start / each_time watchers), `Z deck` / `M blade` diffs in
+  full-round walkthroughs, P3.2 items 1–3, 1f coverage widening.
 
 - Done when: `DIVERGED` (on Rust-passing traces) is driven to near-zero (or
   explicitly triaged to zero unexplained engine diffs), `ar_mismatch = 0`, and

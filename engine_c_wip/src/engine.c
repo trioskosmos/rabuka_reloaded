@@ -1389,14 +1389,37 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        available for the active seat. The inline loop below executes abilities
        one-by-one and therefore never produced that ordering prompt, so a card
        with two debut abilities (e.g. PL!S-bp7-003-P＋ 松浦果南) diverged on the
-       very first action after play. Route only the 2+ case through the real
-       queue; single-debut cards keep the inline path that the C suites cover. */
+       very first action after play. Route the 2+ case (multi-debut, or baton
+       movement-auto + debut) through the real queue; single-entry plays keep
+       the inline path that the C suites cover. */
     extern int rb_count_debut_abilities(GameState *g, int pl, int card_id);
-    if (rb_count_debut_abilities(g, pl, card) >= 2) {
+    int ndebut = rb_count_debut_abilities(g, pl, card);
+    /* phases.rs:2047-2121 — on a BATON play Rust FIRST queues the movement-
+       triggered 自動 abilities of this seat (2076 trigger_auto_abilities_for_player,
+       which is what picks up a displaced member's バトンタッチ watcher such as
+       PL!SP-bp7-001-R's "put this card under the arriving member", and any
+       stage member's バトンタッチ watcher), THEN queues the arriving card's
+       登場 abilities (2107), scans again (2115), and only then calls
+       process_pending_auto_abilities (2121) — which raises the Rule 9.5.3.2
+       SelectAutoAbility ordering prompt whenever 2+ entries are available.
+       The C ran the debut inline and scanned/drained the autos afterwards, so
+       the queue never held both at once and the prompt never appeared (top
+       PD SelectAutoAbility divergence cluster). Queue the movement autos here
+       WITHOUT draining; the inline path below keeps them queued and the
+       post-debut rb_fire_auto drains them (its per-batch key dedupe keeps the
+       re-scan from double-enqueueing). */
+    int pre_autos = 0;
+    if (is_baton)
+        pre_autos = rb_queue_trigger_abilities(g, pl, "自動");
+    if (ndebut + pre_autos >= 2) {
         g->activating_card = saved_activating;
         g->current_is_baton = 0;
         rb_trigger_debut(g, pl, card);
-        rb_fire_auto(g, pl);
+        /* phases.rs:2115 — the post-debut auto scan (already done above on a
+           baton play; on a non-baton play this is the only scan, and Rust
+           runs it AFTER trigger_debut_abilities, so the debut entries keep
+           their queue positions ahead of any appearance-triggered auto). */
+        rb_queue_trigger_abilities(g, pl, "自動");
         rb_process_pending_auto_abilities(g);
         rb_drain_ability_queue(g);
         rb_recalc_constants(g);

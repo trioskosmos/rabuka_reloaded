@@ -2518,8 +2518,25 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
 
                Reachability of (a) and (b) on the shipped bytecode is the
                W-A8-discard row of tools/audit_w_gate.c -- measured, not assumed. */
+            /* movement=="baton_touch" is NOT a location requirement: the
+               `trigger_event.location: "discard"` on 「このメンバーがステージ
+               から控え室に置かれたとき、バトンタッチしていた場合」 marks the
+               replaced member, and Rust's evaluate_baton_touch_condition
+               (movement.rs:869-1088) never asks whether the ACTIVATING card is
+               in the waitroom (only the replaced member, :966-988). The legacy
+               Rust polling scanner's `is_stale_discard_condition` this guard
+               mirrors has since been removed (trigger.rs:480-483), so applying
+               it here dropped every stage member's baton-touch watcher at
+               enqueue time (measured: PL!HS-sd1-001-SD's 自動 watcher never
+               entered the queue on a baton play, so the Rust trace's
+               Rule 9.5.3.2 SelectAutoAbility prompt over it + the arriving
+               debut never appeared in C). */
             if (check_discard_guard && ab.effect && ab.effect->condition) {
                 const Condition *dc = ab.effect->condition;
+                const char *dmv = rb_cond_get_str(dc, "movement");
+                if (dmv && !strcmp(dmv, "baton_touch")) {
+                    /* not a stale-discard shape — see above */
+                } else {
                 const char *dloc = rb_cond_get_str(dc, "location");
                 if (!dloc) dloc = rb_cond_get_str(rb_cond_get_obj(dc, "trigger_event"), "location");
                 const char *dsrc = rb_cond_get_str(dc, "source");
@@ -2539,6 +2556,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                         if (!in_discard) { rb_free_ability(&ab); continue; }
                     }
                 }
+                } /* end non-baton_touch discard guard */
             }
             if (ab.effect && ab.effect->has_condition && ab.effect->condition
                 && rb_condition_is_event_based(ab.effect->condition)) {

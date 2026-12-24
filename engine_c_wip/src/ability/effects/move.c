@@ -130,9 +130,13 @@ static int cmf_extra_true(const AbilityEffect *e, const char *k) {
     return v && (!strcmp(v, "true") || !strcmp(v, "1"));
 }
 /* selection.rs:71 `effect.is_self_target()` — the ONLY writer of the prompt's
- * target_player_id besides action_by (selection.rs:40-43). */
+ * target_player_id besides action_by (selection.rs:40-43). Mirrors
+ * effect.rs:1638-1654 `placement_target()`: `under_self == true` wins over
+ * `self_target == true`, so `is_self_target()` is false when both are set. */
 static int cmf_is_self_target(const AbilityEffect *e) {
-    return e && e->self_target_field[0] && !strcmp(e->self_target_field, "true");
+    if (!e || !e->self_target_field[0] || strcmp(e->self_target_field, "true"))
+        return 0;
+    return !cmf_extra_true(e, "under_self");
 }
 
 /* The C home of Rust `self.selection.moved_cards` (the resolver-local list of
@@ -1788,21 +1792,19 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     int cards[RB_MAX_ZONE];
     int n = rb_zone_cards(g, pl, zone_name, cards, RB_MAX_ZONE);
     int filtered[RB_MAX_ZONE];
-    /* self_target restricts the candidates to the activating card ONLY when
-       that card is actually in the source zone -- that is the 「このカード」
-       selection the C convention expresses. When it is not (a step that moves
-       OTHER cards but places them under the self member, e.g. O1's
-       those_cards -> under_member with self_target), requiring it empties the
-       list: measured [TAKE_ZONE] zone='discard' n=1 nf=0 self_tgt=1. Rust's
-       matching_card_ids has no self-target filter at all (self_target is a
-       PLACEMENT flag, selection.rs:71). */
+    /* selection.rs:196-198 -> util/selection.rs:96-100: Rust passes
+       `effect.is_self_target()` and `activating_card_id` (= gs.activating_card)
+       to resolve_selection, which retains ONLY candidates equal to the
+       activating card whenever both are present (activating_card None skips
+       the pin — util.c:2691 has the same `activating_card >= 0` guard). There
+       is no "only when the activating card is in the zone" fallback: when the
+       activating card is absent from the source zone the candidate list is
+       EMPTY and classify_selection returns Skip. Measured on
+       baton_displaced_self_as_arriver_not_displaced: the ARRIVING member's own
+       baton_touch_trigger self_target move (source discard) fired while that
+       member sat on stage (not in the waitroom), and the old fallback let it
+       grab the displaced filler (3018) and place it under itself. */
     int self_only = cmf_is_self_target(e);
-    if (self_only) {
-        int act_in_zone = 0;
-        for (int i = 0; i < n; i++)
-            if (cards[i] == g->activating_card) { act_in_zone = 1; break; }
-        if (!act_in_zone) self_only = 0;
-    }
     int nf = rb_get_selection_indices_filter(cards, n, &f, self_only,
                                               g->activating_card, filtered, RB_MAX_ZONE);
     int nf_after_filter = nf;
@@ -2463,8 +2465,31 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
         pool = snap_ids; n_trigger = n;
     }
     else if (g->n_those_cards > 0) { pool = g->those_cards; n_trigger = g->n_those_cards; }
-    fprintf(stderr, "[THOSE_SRC] snap_n=%d those_n=%d first=%d cur=%d n_entries=%d\n",
-            n_snap, g->n_those_cards, pool ? pool[0] : -1, g->queue.cur, g->queue.n_entries);
+    else if (g->play_depth > 0 &&
+             (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) &&
+             g->n_recently_moved > 0) {
+        /* INLINE DEBUT RESOLUTION (engine.c rb_play_member_ex). Rust runs every
+           登場 ability as a queue entry whose `trigger_moved_cards` is the
+           `recently_moved_cards()` snapshot taken by trigger_debut_abilities
+           (trigger_scan.rs:209 -> trigger_auto_ability_by_index :969). The
+           C's inline debut loop creates NO entry, so rb_entry_trigger_moved_cards
+           is empty even though the snapshot exists — read the live batch the
+           inline loop took right before the debut (engine.c:1351-1353).
+           Measured hazuki baton touch (PL!SP-pb2-005 ab#0: sequential
+           play_baton_touch then move_cards those_cards -> under_member):
+           snap_n=0 those_n=0 fell through to the discard-pile fallback, whose
+           self_target pin (activating = hazuki, not in discard) emptied the
+           candidate list and the displaced Liella! member stayed in the
+           waitroom. Rust resolves those_cards from the trigger snapshot and
+           places it under hazuki. Gated on play_depth>0 so an inline 起動
+           resolution (no entry, play_depth 0) keeps Rust's "no snapshot ->
+           discard fallback" behaviour. */
+        pool = g->recently_moved;
+        n_trigger = g->n_recently_moved;
+    }
+    fprintf(stderr, "[THOSE_SRC] snap_n=%d those_n=%d first=%d cur=%d n_entries=%d rm_n=%d\n",
+            n_snap, g->n_those_cards, pool ? pool[0] : -1, g->queue.cur,
+            g->queue.n_entries, g->n_recently_moved);
     if (!pool) return -1;
 
     const char *ctype = cmf_card_type(e);
