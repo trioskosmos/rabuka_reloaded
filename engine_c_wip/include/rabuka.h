@@ -3795,8 +3795,13 @@ void rb_clear_revealed_cards(GameState *g);
    main_deck. Module-static flags (sizeof(GameState) stays pinned). */
 void rb_deck_refresh_mark_pending(int seat);
 void rb_deck_refresh_pending_reset(void);
+int  rb_deck_refresh_take_pending(int seat);
 void rb_prune_yell_reveals_after_deck_refresh(GameState *g, int seat);
-void rb_collect_pending_player_events(GameState *g);
+/* Harvest Player::refresh pending flags: prune stale yell reveals and dispatch
+   the pure-push DeckRefreshed event watchers (event_bus.rs:65-76, :256-391).
+   Returns the number of watcher entries enqueued. */
+int  rb_collect_pending_player_events(GameState *g);
+int  rb_dispatch_deck_refreshed(GameState *g, int owner_seat);
 int  rb_get_selection_indices(const int *cards, int n, const char *card_type,
                               const char *group, int self_target_only,
                               int activating_card, int *out_idxs, int max);

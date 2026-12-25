@@ -9737,7 +9737,32 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         int idx = g->queue.cur;
         g->queue.state = RB_QUEUE_RESOLVING;
+        /* turn/actions/mod.rs:1637-1652 (resume_auto_ability_choice): Rust
+           TAKES the global recently-moved batch before resolving the promoted
+           entry and only puts it back when the resolution itself moved
+           nothing (`recently_moved_typed.is_none()`). The entry carries its
+           own trigger_moved_cards snapshot, so hiding the batch is free for
+           it — but leaving a stale batch in place let downstream readers
+           consume it: the restriction handler's delayed cannot_activate
+           "those cards" fallback keyed DA on the DeckRefreshed deck batch
+           seeded at the previous performance scan instead of falling back to
+           the activating card (measured: live_success_energy_advantage
+           PL!SP-bp7-007-P, DA 8109 vs expected DA 27225). */
+        int saved_moved[RB_MAX_RECENTLY_MOVED];
+        int saved_n_moved = g->n_recently_moved;
+        if (saved_n_moved > RB_MAX_RECENTLY_MOVED) saved_n_moved = RB_MAX_RECENTLY_MOVED;
+        for (int sv = 0; sv < saved_n_moved; sv++) saved_moved[sv] = g->recently_moved[sv];
+        char saved_from[RB_TE_ZONE_SZ];
+        snprintf(saved_from, sizeof saved_from, "%s", g->recently_moved_from_zone);
+        g->n_recently_moved = 0;
+        g->recently_moved_from_zone[0] = 0;
         rb_process_current_ability(g);
+        if (g->n_recently_moved == 0) {
+            g->n_recently_moved = saved_n_moved;
+            for (int sv = 0; sv < saved_n_moved; sv++) g->recently_moved[sv] = saved_moved[sv];
+            snprintf(g->recently_moved_from_zone, sizeof g->recently_moved_from_zone,
+                     "%s", saved_from);
+        }
         /* complete_current(): the scan loop in rb_process_player_abilities
            marks each resolved entry completed itself (game_state_abilities.c
            :3913). Without the same mark here the next scan re-finds the

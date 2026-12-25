@@ -1538,13 +1538,14 @@ void rb_prune_yell_reveals_after_deck_refresh(GameState *g, int seat) {
     }
 }
 
-void rb_collect_pending_player_events(GameState *g) {
-    if (!g) return;
-    for (int seat = 0; seat < 2; seat++) {
-        if (!s_deck_refresh_pending[seat]) continue;
-        s_deck_refresh_pending[seat] = 0u;
-        rb_prune_yell_reveals_after_deck_refresh(g, seat);
-    }
+/* Consume the pending-refresh flag for `seat` (1 = a refresh happened since
+   the last flush). rb_collect_pending_player_events (game_state_abilities.c)
+   pairs this with the prune and the DeckRefreshed event dispatch. */
+int rb_deck_refresh_take_pending(int seat) {
+    if (seat != 0 && seat != 1) return 0;
+    int was = s_deck_refresh_pending[seat] != 0u;
+    s_deck_refresh_pending[seat] = 0u;
+    return was;
 }
 
 /* -- remove_revealed_card --

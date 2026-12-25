@@ -2641,6 +2641,272 @@ int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl) {
     return queued;
 }
 
+/* ── DeckRefreshed pure-push event (event_bus.rs:256-391) ────────────────────
+   Rust Player::refresh sets deck_refresh_pending_event; collect_pending_player_
+   events emits GameEvent::DeckRefreshed{owner_seat}; flush_events dispatches it
+   to dispatch_deck_refreshed, which
+     (1) seeds the owner's refreshed deck as the recently-moved batch when the
+         current batch does not already intersect it (Q355: a refresh is a
+         waitroom->deck placement for every card it moved),
+     (2) scans the owner's STAGE for 自動 abilities whose watch event is
+         DeckRefreshed, or (when the batch was not already set) a discard->deck
+         ZoneChange placement watcher, and enqueues them.
+   The C had no twin: the generic scans only guard DeckRefreshed watchers OUT
+   (game_state_abilities.c queue_zone_abilities), so PL!HS-bp8-001-R's
+   「控え室にあるカードがデッキに置かれたとき」 +3 blade never fired on any
+   refresh (q339 cluster). */
+
+/* WatchMask bits — core/card/watch.rs:18-41. */
+#define RB_WATCH_PLACED           (1u << 0)
+#define RB_WATCH_DECK_REFRESHED   (1u << 1)
+#define RB_WATCH_ZONE_CHANGE      (1u << 2)
+#define RB_WATCH_AREA_MOVED       (1u << 3)
+#define RB_WATCH_YELL_REVEALED    (1u << 4)
+#define RB_WATCH_BATON_TOUCH      (1u << 5)
+#define RB_WATCH_APPEARANCE       (1u << 6)
+#define RB_WATCH_ENERGY_PLACED    (1u << 7)
+#define RB_WATCH_STATE_CHANGED    (1u << 8)
+#define RB_WATCH_ABILITY_RESOLVED (1u << 9)
+#define RB_WATCH_LIVE_SUCCESS     (1u << 10)
+#define RB_WATCH_STATE_INVARIANT  (1u << 11)
+
+/* trigger_event.event_type (Condition::get_trigger_event().event_type). */
+static const char *rb_cond_te_type(const Condition *c) {
+    const Condition *te = rb_cond_get_obj(c, "trigger_event");
+    return te ? rb_cond_get_str(te, "type") : NULL;
+}
+
+/* Condition::get_source(): common "source", else trigger_event.source. */
+static const char *rb_cond_source_any(const Condition *c) {
+    const char *s = rb_cond_get_str(c, "source");
+    if (s && s[0]) return s;
+    const Condition *te = rb_cond_get_obj(c, "trigger_event");
+    if (te) {
+        s = rb_cond_get_str(te, "source");
+        if (s && s[0]) return s;
+    }
+    return NULL;
+}
+
+/* Condition::get_destination(): common "destination", else trigger_event one. */
+static const char *rb_cond_dest_any(const Condition *c) {
+    const char *s = rb_cond_get_str(c, "destination");
+    if (s && s[0]) return s;
+    const Condition *te = rb_cond_get_obj(c, "trigger_event");
+    if (te) {
+        s = rb_cond_get_str(te, "destination");
+        if (s && s[0]) return s;
+    }
+    return NULL;
+}
+
+/* Condition::get_locations() — raw length (0 when absent). */
+static int rb_cond_locations_len(const Condition *c) {
+    if (!c) return 0;
+    for (uint32_t i = 0; i < c->n_fields; i++) {
+        const CondField *f = &c->fields[i];
+        if (!f->key || strcmp(f->key, "locations")) continue;
+        if (f->v.tag == RB_TAG_ARRAY) return (int)f->v.arr_n;
+        if (f->v.tag == RB_TAG_STR && f->v.s && f->v.s[0]) return 1;
+        return 0;
+    }
+    return 0;
+}
+
+/* Condition::get_locations()[idx] as a string, NULL when absent. */
+static const char *rb_cond_locations_at(const Condition *c, int idx) {
+    if (!c || idx < 0) return NULL;
+    for (uint32_t i = 0; i < c->n_fields; i++) {
+        const CondField *f = &c->fields[i];
+        if (!f->key || strcmp(f->key, "locations")) continue;
+        if (f->v.tag == RB_TAG_ARRAY) {
+            if (idx < (int)f->v.arr_n && f->v.arr[idx].tag == RB_TAG_STR)
+                return f->v.arr[idx].s;
+            return NULL;
+        }
+        if (f->v.tag == RB_TAG_STR && f->v.s) return idx == 0 ? f->v.s : NULL;
+        return NULL;
+    }
+    return NULL;
+}
+
+/* Port of core/card/watch.rs::collect_condition_watch_mask (rules 1-11 in the
+   same order, with the same early returns for 1-3 and the compound recursion
+   first). */
+static unsigned rb_cond_watch_mask(const Condition *cond) {
+    if (!cond) return 0;
+    unsigned mask = 0;
+    if (cond->variant == RB_COND_COMPOUND) {
+        for (uint32_t i = 0; i < cond->n_fields; i++) {
+            const CondField *f = &cond->fields[i];
+            if (!f->key || strcmp(f->key, "conditions")) continue;
+            if (f->v.tag == RB_TAG_ARRAY) {
+                for (uint32_t j = 0; j < f->v.arr_n; j++)
+                    if (f->v.arr[j].tag == RB_TAG_OBJVAR && f->v.arr[j].cond)
+                        mask |= rb_cond_watch_mask(f->v.arr[j].cond);
+            } else if (f->v.tag == RB_TAG_OBJVAR && f->v.cond) {
+                mask |= rb_cond_watch_mask(f->v.cond);
+            }
+        }
+    }
+    const char *text = rb_cond_get_str(cond, "text");
+    if (text && strstr(text, "能力が解決"))
+        return mask | RB_WATCH_ABILITY_RESOLVED;
+    const char *loc = rb_cond_get_str(cond, "location");
+    const char *mov = rb_cond_get_str(cond, "movement");
+    const char *te_type = rb_cond_te_type(cond);
+    uint8_t variant = cond->variant;
+    /* 1. Placed in success live card zone. */
+    if (loc && (!strcmp(loc, "success_live_zone") || !strcmp(loc, "success_live_card_zone")))
+        return mask | RB_WATCH_PLACED;
+    /* 2. Owner's deck refreshed (LocationCondition + location deck + リフレッシュ). */
+    if (variant == RB_COND_LOCATION && loc && !strcmp(loc, "deck") &&
+        text && strstr(text, "リフレッシュ"))
+        return mask | RB_WATCH_DECK_REFRESHED;
+    /* 3. True state-based invariant. */
+    if (variant == RB_COND_GROUP &&
+        rb_cond_get_bool(cond, "negation", 0) &&
+        rb_cond_get_bool(cond, "exclude_self", 0) &&
+        loc && !strcmp(loc, "stage"))
+        return mask | RB_WATCH_STATE_INVARIANT;
+    /* 4. Yell revealed. */
+    if (mov && !strcmp(mov, "moves") && loc && !strcmp(loc, "revealed_cards"))
+        mask |= RB_WATCH_ZONE_CHANGE;
+    else if ((loc && !strcmp(loc, "revealed_cards")) || rb_cond_get_bool(cond, "yell_trigger", 0))
+        mask |= RB_WATCH_YELL_REVEALED;
+    /* 5. Baton touch. */
+    if ((te_type && !strcmp(te_type, "baton_touch")) || (mov && !strcmp(mov, "baton_touch")))
+        mask |= RB_WATCH_BATON_TOUCH;
+    /* 6. Energy placed. */
+    if (te_type && !strcmp(te_type, "energy_placed"))
+        mask |= RB_WATCH_ENERGY_PLACED;
+    /* 7. Area move. */
+    if ((te_type && !strcmp(te_type, "area_move") &&
+         !(loc && !strcmp(loc, "revealed_cards"))) ||
+        (mov && !strcmp(mov, "position_change")))
+        mask |= RB_WATCH_AREA_MOVED;
+    /* 8. State change. */
+    if (variant == RB_COND_STATE || (te_type && !strcmp(te_type, "state_change")))
+        mask |= RB_WATCH_STATE_CHANGED;
+    /* 9. Appearance. */
+    if (variant == RB_COND_APPEARANCE ||
+        (te_type && (!strcmp(te_type, "appearance") || !strcmp(te_type, "temporal_count"))))
+        mask |= RB_WATCH_APPEARANCE;
+    /* 10. Live success. */
+    if ((mov && !strcmp(mov, "live_success")) ||
+        (te_type && !strcmp(te_type, "live_success")) ||
+        (text && (strstr(text, "ライブが成功") || strstr(text, "ライブに成功"))))
+        mask |= RB_WATCH_LIVE_SUCCESS;
+    /* 11. Zone change. */
+    const char *src = rb_cond_source_any(cond);
+    if ((te_type && !strcmp(te_type, "zone_change")) ||
+        rb_cond_locations_len(cond) >= 2 ||
+        (src && !strcmp(src, "preceding_moved")) ||
+        (loc && !strcmp(loc, "live_card_zone") && mov && !strcmp(mov, "moved")) ||
+        (loc && !strcmp(loc, "energy_zone") && mov && !strcmp(mov, "moves") &&
+         !(te_type && !strcmp(te_type, "energy_placed"))))
+        mask |= RB_WATCH_ZONE_CHANGE;
+    return mask;
+}
+
+int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
+    if (!g || (owner_seat != 0 && owner_seat != 1)) return 0;
+    RbPlayer *P = &g->p[owner_seat];
+    const char *player_id = owner_seat == 0 ? "p1" : "p2";
+    int owner_deck[RB_MAX_ZONE];
+    int n_deck = P->deck.n;
+    if (n_deck > RB_MAX_ZONE) n_deck = RB_MAX_ZONE;
+    for (int i = 0; i < n_deck; i++) owner_deck[i] = P->deck.cards[i];
+    int batch_already_set = 0;
+    for (int i = 0; i < g->n_recently_moved && !batch_already_set; i++) {
+        int cid = g->recently_moved[i];
+        for (int k = 0; k < n_deck; k++)
+            if (owner_deck[k] == cid) { batch_already_set = 1; break; }
+    }
+    if (!batch_already_set && n_deck > 0) {
+        int k = n_deck > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : n_deck;
+        g->n_recently_moved = 0;
+        for (int i = 0; i < k; i++) g->recently_moved[g->n_recently_moved++] = owner_deck[i];
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[Q355] DeckRefreshed owner_seat=%d seeding discard->deck batch n=%d\n",
+                    owner_seat, g->n_recently_moved);
+    }
+    int queued = 0;
+    for (int slot = 0; slot < RB_STAGE_SIZE; slot++) {
+        int cid = P->stage[slot];
+        if (cid < 0) continue;
+        int nab = rb_card_num_abilities((uint32_t)cid);
+        for (int a = 0; a < nab; a++) {
+            Ability ab;
+            if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
+            if (!rb_ability_matches_trigger(&ab, "自動") ||
+                !ab.effect || !ab.effect->condition) {
+                rb_free_ability(&ab);
+                continue;
+            }
+            unsigned mask = rb_cond_watch_mask(ab.effect->condition);
+            int is_refresh_watcher = (mask == RB_WATCH_DECK_REFRESHED);
+            int is_placement_watcher = 0;
+            if (!batch_already_set && mask == RB_WATCH_ZONE_CHANGE) {
+                const Condition *c = ab.effect->condition;
+                const char *from = rb_cond_source_any(c);
+                if (!from) from = rb_cond_locations_at(c, 0);
+                const char *to = rb_cond_dest_any(c);
+                if (!to) to = rb_cond_locations_at(c, 1);
+                if (from && !strcmp(from, "discard") && to && !strcmp(to, "deck"))
+                    is_placement_watcher = 1;
+            }
+            if (!is_refresh_watcher && !is_placement_watcher) {
+                rb_free_ability(&ab);
+                continue;
+            }
+            if (!rb_check_effect_position(qz_activation_position(ab.effect), slot)) {
+                rb_free_ability(&ab);
+                continue;
+            }
+            int limit = ab.use_limit < 0 ? 99 : ab.use_limit;
+            if (rb_use_limit_reached(&g->queue, cid, a, limit, g->turn)) {
+                rb_free_ability(&ab);
+                continue;
+            }
+            if (is_placement_watcher) {
+                int num_key = (cid << 16) | a;
+                if (!rb_claim_batch_slot(g, num_key, -1, 0)) {
+                    rb_free_ability(&ab);
+                    continue;
+                }
+            }
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr,
+                        "[EVENT_BUS] DeckRefreshed owner=%d card=%d ab=%d refresh=%d placement=%d\n",
+                        owner_seat, cid, a, is_refresh_watcher, is_placement_watcher);
+            if (!rb_ability_is_invalidated(g, cid, "自動")) {
+                const int *moved = is_placement_watcher ? owner_deck : NULL;
+                int nm = is_placement_watcher ? n_deck : 0;
+                rb_build_ability_queue_entry(g, cid, a, "", player_id, "自動", moved, nm, -1);
+                queued++;
+            }
+            rb_free_ability(&ab);
+        }
+    }
+    return queued;
+}
+
+/* event_bus.rs:65-76 collect_pending_player_events + the flush dispatch: for
+   each seat whose Player::refresh ran since the last flush, prune stale yell
+   reveals and dispatch its DeckRefreshed event watchers. Returns enqueued
+   entries. */
+int rb_collect_pending_player_events(GameState *g) {
+    if (!g) return 0;
+    int enqueued = 0;
+    for (int seat = 0; seat < 2; seat++) {
+        if (!rb_deck_refresh_take_pending(seat)) continue;
+        rb_prune_yell_reveals_after_deck_refresh(g, seat);
+        enqueued += rb_dispatch_deck_refreshed(g, seat);
+    }
+    return enqueued;
+}
+
 static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int n,
                                 const char *trigger, const int *moved_cards, int n_moved,
                                 int position_change, int energy_placed,
@@ -3450,8 +3716,11 @@ int rb_trigger_auto_abilities_for_player_with_event(GameState *g, int pl,
     /* event_bus.rs:580 -> flush_events_with_mask (:128-129) ->
        collect_pending_player_events (:65-76): a deck refresh marked by
        Player::refresh since the last scan is harvested here, pruning stale
-       yell reveals that were shuffled back into main_deck. */
-    rb_collect_pending_player_events(g);
+       yell reveals that were shuffled back into main_deck and dispatching the
+       DeckRefreshed pure-push watchers. `pushed` is kept apart from the scan's
+       own count because Rust captures `queued_before` AFTER the flush
+       (event_bus.rs:582) for the deck_emptied_by_effect check below. */
+    int pushed = rb_collect_pending_player_events(g);
     const RbPlayer *P = &g->p[pl];
     int queued = 0;
     queued += queue_zone_abilities(g, pl, P->stage, RB_STAGE_SIZE, "自動",
@@ -3479,7 +3748,7 @@ int rb_trigger_auto_abilities_for_player_with_event(GameState *g, int pl,
         }
         g->deck_emptied_by_effect = 0;
     }
-    return queued;
+    return pushed + queued;
 }
 
 int rb_trigger_auto_abilities_for_movement(GameState *g, int pl) {
@@ -3533,8 +3802,8 @@ int rb_trigger_auto_abilities(GameState *g, int actor, const char *trigger) {
     /* Rust dispatch_event_scan (event_bus.rs:574-580) flushes pending player
        events before scanning; the string-trigger scan is the C twin used at
        the performance-phase scan sites (rb_execute_performance_phase). */
-    rb_collect_pending_player_events(g);
-    int queued = rb_queue_trigger_abilities(g, actor, trigger);
+    int queued = rb_collect_pending_player_events(g);
+    queued += rb_queue_trigger_abilities(g, actor, trigger);
     if (queued > 0) rb_drain_ability_queue(g);
     /* Rust abilities.rs:1917-1921 -- "the re-scan guard's scope is ONE batch.
        Once drained, the key must not survive into the next player action, or it
