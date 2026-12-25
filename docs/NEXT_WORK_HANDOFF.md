@@ -2,6 +2,16 @@
 
 Active step-by-step runbook for the C port (`engine_c_wip/`). Full rationale: [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md).
 
+> **Active work (2026-12-25, HEAD `08648356`):** Trace-v2 Rust trace parity
+> burn-down is the current task — `4,298 PASS / 698 DIVERGED / 409 PARTIAL /
+> 594 SETUP_ONLY`, `CRASH 0`, net +55 PASS since `cfe94292`. Full ledger,
+> Rust→C mappings, and the exact next divergence clusters are in
+> [TRACE_V2_RECOMPUTE_AND_PRUNING.md §6](TRACE_V2_RECOMPUTE_AND_PRUNING.md#6-burn-down-wrap-up-2026-12-25-afternoon-head-08648356).
+> A **final Genesis ROM rebuild is pending** (current `.bin` predates `65a32c84`
+> and `08648356`). The 4 RAM-ladder tasks below remain the owner-set priorities
+> once parity work settles. Genesis ability crash + PvP console choice bugs are
+> fixed and committed (`cedc2010`, `cfe94292`).
+
 ---
 
 ## Mandatory Environment Rules

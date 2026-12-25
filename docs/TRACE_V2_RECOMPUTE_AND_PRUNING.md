@@ -143,3 +143,81 @@ C imports the `SYNC` block (round-trip `sync_ok`), executes `R recalc` on its
 live state, then verifies its own dump against the post `S` block
 (`actions_ok` / `actions_fail`). Status becomes `PASS` when `actions_ok > 0` and
 no diffs/skips/blocks.
+
+---
+
+## 6. Burn-down wrap-up (2026-12-25 afternoon, HEAD `08648356`)
+
+Canonical corpus: `traces_20261225_033515_38484` (5,999 no-MV Rust traces).
+Run with `--skip-cargo --build-c` from `engine_c_wip` via `py -3
+tools/run_rust_trace_parity.py`; full sweep takes ~45 s. Every commit below
+passed `tools/run_all_parallel.sh 4` (`60 PASSED, 0 RED/INCONCLUSIVE`) before
+committing. Gate: `CARGO_TARGET_DIR=C:/Users/trios/AppData/Local/Temp/rabuka_target
+cargo test --tests` (6,529 passed, 0 failed; never `cargo check`/`cargo build`).
+
+### 6.1 Progress ledger (v28b baseline → v43)
+
+| Ver | Commit | PASS | DIVERGED | Δ PASS | Root cause / fix |
+|---|---|---:|---:|---:|---|
+| v28b | `cfe94292` | 4,243 | 753 | — | baseline (console choice fixes landed here) |
+| v31 | `6efe6f79` | 4,257 | 739 | +14 | `under_member` deck-order prompt + standalone `not_moved` per-card gate (`activating_card_id` + `!has_card_moved_this_turn`) |
+| v32 | — | 4,262 | 734 | +5 | `gain_ability` immediate score only from structured `gained_effect`/`+N` text (not `e->count`) |
+| v33→v36 | `a574bf75` | 4,272 | 724 | +10 | `copy_cost_card_ability` / `self_gained` / `cost_waived` + `CountSource::WaivedZero` (Q341–Q346); fixed Q343 draw fall-through |
+| v37 | `e9b1e289` | 4,273 | 723 | +1 | preserve `ability_invalidations` across fixture `SYNC` import in `trace_replay.c` (`load_block`) |
+| v38 | — | 4,277 | 719 | +4 | optional all-move prompt (`can_skip` even when `is_all`) |
+| v40 | `afdac50e` | 4,278 | 718 | +1 | moved-pool `group_names` filter + single writer for movement records (`rb_move_finalize_card_movement`) |
+| v41b | `2330f6e4` | 4,279 | 717 | +1 | per-card choice repeats (`PL!-pb2-016-P＋/R`); fixed UAF/SIGABRT from freeing `selected` while still in `choice_options[]` |
+| v42 | `65a32c84` | 4,283 | 713 | +4 | `member_with_energy_under` draw multiplier (group filter + ≥1 energy under) |
+| v43 | `08648356` | **4,298** | **698** | **+15** | second-attacker live-zone hand refill on `Pass` (`refill_live_zone_hand("SA")`) |
+
+Current: `4,298 PASS / 698 DIVERGED / 409 PARTIAL / 594 SETUP_ONLY`,
+`CRASH 0`, `actions_ok ~28.8k`, `resyncs ~2.4k`. Net **+55 PASS / −55 DIVERGED**
+since v28b.
+
+### 6.2 Pattern that worked (reuse this)
+
+Every fix is a direct Rust-oracle → C-twin port. Read the exact Rust function,
+find the C twin, port the missing arm/guard, verify with a full 5,999-trace
+sweep + `git diff` transition check (gains vs regressions), then the host sweep,
+then commit. Reusable helpers already in C: `rb_card_matches_any_group`,
+`rb_card_is_energy`, `rb_card_matches_group_str`, `rb_draw`, `rb_resolve_target_player_mut`.
+
+Key Rust→C mappings established:
+- `ability/choice/target.rs:91-106` ↔ `src/ability/choice.c::rb_resolver_handle_select_target`
+- `ability/effects/choice.rs:231-239` + `effects/rules.c` `choice_repeats_remaining` ↔ `choice.c::h_choice` + `rules.c::rb_rules_set_choice_repeats` / `rb_rules_consume_choice_repeat`
+- `ability/util/per_unit.rs::CountSource::MemberWithEnergyUnder` ↔ `src/ability/effects/draw.c::draw_per_unit_multiplier`
+- `turn/actions/mod.rs:216-224::refill_live_zone_hand` ↔ `src/game/game_setup.c::RB_SETUP_ACT_PASS`
+- `core/game_state_abilities.c::ability_invalidations` preserved in `tools/trace_replay.c::load_block`
+
+### 6.3 Next steps (in priority order)
+
+1. **Continue the 698-trace burn-down.** Top normalized clusters (v43):
+   - 34× `state MISMATCH (exp 21 / got 22) | PD none` — C grants an effect Rust
+     refuses. Small repros: `stay_does_not_score_when_the_nijigasaki_member_costs_less_than_nine`
+     (`A fire_idx PL!N-bp8-030-L@16686 1`, C emits `M score 16686 1`, Rust none),
+     `ranju_activate_no_energy_refused_no_draw_no_heart` (C emits `M heart 15282 1 1`),
+     `per_unit_member_cost_reduction_q249` (C emits `M cost -2/-4/-6`),
+     `forced_self_wait_excludes_immune_q275` (C emits `O 21582 wait`).
+     Investigation was **mid-flight** on `PL!N-bp8-030-L` (STAY live card, ab#1)
+     when wrap-up was requested — look up its `condition` in `cards/abilities.json`
+     vs C's condition gate; likely a condition/eligibility guard not ported.
+   - 28× `PD SelectCard:N (exp 22 / got 21)` and 24× `E N N` (energy count),
+   - 21× `PD SelectAutoAbility:N`, 19–18× `PD SelectTarget:N` / `PD SelectCard:N`,
+   - 16× `M blade N N`, 15× `PH Perform/Main`, 12× `REV ...`, 12× `M score`.
+   - By module: `gain` 77, `compound` 57, `state` 46, `recover` 39, `draw` 36,
+     `score` 36, `trigger_paths` 32, `look_select` 30, `choice` 27.
+2. **Final Genesis ROM rebuild is PENDING.** `output/rabuka_genesis.bin` (4,194,304 B,
+   checksum `0xEB02`, built 15:40) includes `2330f6e4` but **predates**
+   `65a32c84` and `08648356`. Rebuild after the next engine change settles:
+   ```bash
+   C:/devkitPro/msys2/usr/bin/bash.exe -lc 'cd /c/Users/trios/OneDrive/Documents/rabuka_reloaded/engine_c_wip/platforms/genesis && bash build_genesis.sh'
+   ```
+   Gate: `Stack frame audit: max=872 B, budget=1024 B` + padded to 4,194,304 B.
+   Optionally re-run interactive/Mednafen PvP Toujou vs Kidou confirmation on the final ROM.
+3. **Project RAM-ladder priorities remain** (see `NEXT_WORK_HANDOFF.md` + `C_PORT_MASTER_PLAN.md`,
+   owner-set 2026-12-25): `rb_game_destroy()`, 16 KB LRU / deck-only `cards.bin`,
+   match-local `uint8_t` card IDs + numeric `RbChoice` + delete `[4096]` `.bss` tables,
+   gate `fprintf`/`getenv` behind `#ifdef RB_DEBUG_LOG` + delete dual-engine `flat_isa`.
+   Do **not** spend cycles on piecemeal Flat ISA lowering or Rust-on-Saturn (`wasm2c`).
+4. **Commit every green milestone.**
+
