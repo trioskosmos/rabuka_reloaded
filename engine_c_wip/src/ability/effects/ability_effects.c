@@ -137,7 +137,19 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
                     gi->extra_k[i]?gi->extra_k[i]:"-",
                     gi->extra_v[i]?gi->extra_v[i]:"-");
     }
-    if (effect->source && strcmp(effect->source, "stage") == 0 &&
+    /* ability_ops.rs:57-65 — `gained_names_stage_members`: when the GRANTED
+       ability text itself names stage members (「自分のステージにいる『μ's』の
+       メンバーは、【ブレード】を得る」), the stage/group vocabulary belongs to
+       the gained 常時, NOT to the granting effect's recipient selection. The
+       real subject is the activating card, so NO stage-member prompt may open.
+       Without this gate PL!-pb2-005-PP's debut raised a phantom SelectCard:1
+       (PF 1,2, target='gain_ability_targets') and granted nothing. */
+    const char *gained_text = effect_extra(effect, "ability_gain");
+    int gained_names_stage_members = gained_text &&
+        strstr(gained_text, "\xE3\x82\xB9\xE3\x83\x86\xE3\x83\xBC\xE3\x82\xB8") &&
+        strstr(gained_text, "\xE3\x83\xA1\xE3\x83\xB3\xE3\x83\x90\xE3\x83\xBC");
+    if (!gained_names_stage_members &&
+        effect->source && strcmp(effect->source, "stage") == 0 &&
         effect->card_type_field[0] && !strcmp(effect->card_type_field, "member_card") &&
         g->n_selected_cards == 0) {
         const char *group = effect_extra(effect, "group_names");

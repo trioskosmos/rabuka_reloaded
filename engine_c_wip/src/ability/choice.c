@@ -9390,6 +9390,12 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
         g->queue.actor = actor;
     }
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;   /* QueueState FSM (engine/src/ability/queue.rs) */
+    if (getenv("RB_CHOICE_DEBUG")) {
+        fprintf(stderr, "[EMIT_CHOICE] kind=%d zone='%s' ct='%s' target='%s' count=%d nf=%d actor=%d\n",
+                (int)g->queue.pending.kind, g->queue.pending.zone,
+                g->queue.pending.card_type, g->queue.pending.target,
+                g->queue.pending.count, g->queue.pending.n_filtered_indices, actor);
+    }
 }
 
 /* ── Type helpers (ported from engine/src/ability/types.rs) ── */
