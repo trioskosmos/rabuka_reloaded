@@ -4053,6 +4053,12 @@ int  rb_energy_add_card(RbPlayer *player, int card_id);
 /* Rule 5.9.1: paying energy turns that many active energy cards in the energy
    zone to wait. */
 int  rb_energy_pay(RbPlayer *player, int amount);
+/* Rust EnergyZone::remove_at / pop_back (core/zones.rs:1110-1122, :992-999):
+   removing an energy card decrements active_energy_count iff the removed index
+   sits inside the active prefix [0, energy_active), checked BEFORE removal. */
+int  rb_energy_remove_at(RbPlayer *player, int idx);
+int  rb_energy_remove_card(RbPlayer *player, int card_id);
+int  rb_energy_pop_back(RbPlayer *player);
 /* Rule 7.4.1: the active phase activates all wait cards in the energy zone and
    member areas. */
 void rb_energy_activate_all(RbPlayer *player);

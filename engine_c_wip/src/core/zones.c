@@ -637,6 +637,35 @@ int rb_energy_pay(RbPlayer *player, int amount){
     return -1;
 }
 
+/* Rust EnergyZone::remove_at (core/zones.rs:1110-1122): the active counter
+   drops only when an ACTIVE card (the positional prefix) leaves. */
+int rb_energy_remove_at(RbPlayer *player, int idx){
+    if(!player || idx < 0 || idx >= player->energy.n) return -1;
+    int cid = player->energy.cards[idx];
+    if (idx < player->energy_active) player->energy_active--;
+    for (int k = idx; k < player->energy.n - 1; k++)
+        player->energy.cards[k] = player->energy.cards[k + 1];
+    player->energy.n--;
+    if (player->energy_active > player->energy.n)
+        player->energy_active = player->energy.n;
+    if (player->energy_active < 0) player->energy_active = 0;
+    return cid;
+}
+
+int rb_energy_remove_card(RbPlayer *player, int card_id){
+    if(!player) return -1;
+    for (int i = 0; i < player->energy.n; i++)
+        if (player->energy.cards[i] == card_id)
+            return rb_energy_remove_at(player, i);
+    return -1;
+}
+
+/* Rust EnergyZone::pop_back (core/zones.rs:992-999). */
+int rb_energy_pop_back(RbPlayer *player){
+    if(!player || player->energy.n <= 0) return -1;
+    return rb_energy_remove_at(player, player->energy.n - 1);
+}
+
 void rb_energy_activate_all(RbPlayer *player){
     if(!player) return;
     player->energy_active = player->energy.n;

@@ -1454,6 +1454,11 @@ int rb_remove_card_from_zone(GameState *g, int pl, int card_id, const char *zone
     if (!strcmp(zone, "deck_top") || !strcmp(zone, "deck_bottom") ||
         !strcmp(zone, "energy_deck"))
         return 0;
+    if (!strcmp(zone, "energy") || !strcmp(zone, "energy_zone")) {
+        for (int i = 0; i < P->energy.n; i++)
+            if (P->energy.cards[i] == card_id) { rb_energy_remove_at(P, i); return 1; }
+        return 0;
+    }
     RbBag *b = zone_cards_bag(P, zone);
     if (!b) return 0;
     for (int i = 0; i < b->n; i++)

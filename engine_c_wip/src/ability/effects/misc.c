@@ -4019,7 +4019,8 @@ int rb_effect_place_energy_under_member_non_optional(GameState *g, int actor,
     int moved=0;
     if(P->stage[area]<0) return 0;
     while(moved<n && P->energy.n>0){
-        int cid=P->energy.cards[--P->energy.n];
+        int cid=rb_energy_pop_back(P);
+        if(cid<0) break;
         if(P->under_cards[area].n<RB_MAX_ZONE)
             P->under_cards[area].cards[P->under_cards[area].n++]=cid;
         moved++;

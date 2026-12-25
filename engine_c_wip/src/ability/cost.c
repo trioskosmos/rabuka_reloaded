@@ -1019,6 +1019,15 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
                     for (int k = 0; k + 1 < src_bag->n; k++)
                         src_bag->cards[k] = src_bag->cards[k + 1];
                     src_bag->n--;
+                } else if (src_bag == &P->energy) {
+                    /* EnergyZone::pop_back (zones.rs:992-999): the active
+                       count drops when the popped card sat in the active
+                       prefix. A raw `--energy.n` left energy_active stale,
+                       so after paying 「エネルギー置き場のN枚をエネルギー
+                       デッキに置く」 the E dump stayed at the pre-payment
+                       count (sp_bp7_007: expected E 1 2, got 4). */
+                    cid = rb_energy_pop_back(P);
+                    if (cid < 0) break;
                 } else {
                     cid = src_bag->cards[--src_bag->n];
                 }
@@ -2462,13 +2471,16 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
         RbPlayer *P = &g->p[tpl];
         if ((int)P->energy.n < count) return 0;
         for (int i = 0; i < count; i++) {
-            if (P->energy.n > 0) {
-                int cid = P->energy.cards[--P->energy.n];
-                if (P->energy_deck.n < RB_MAX_ZONE)
-                    P->energy_deck.cards[P->energy_deck.n++] = cid;
-            }
+            /* handlers.rs:1896-1907 — Rust removes the tail via
+               EnergyZone::remove_at(tail), which decrements the active count
+               only for a card in the active prefix. The C popped raw and
+               blindly subtracted `count`, over-dropping when waited energy
+               was present. */
+            int cid = rb_energy_pop_back(P);
+            if (cid < 0) break;
+            if (P->energy_deck.n < RB_MAX_ZONE)
+                P->energy_deck.cards[P->energy_deck.n++] = cid;
         }
-        rb_energy_sub_active(P, count);
         return 1;
     }
 

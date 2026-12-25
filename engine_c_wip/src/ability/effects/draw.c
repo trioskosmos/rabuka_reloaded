@@ -412,10 +412,8 @@ int rb_draw_cards_for_player(RbPlayer *player, uint8_t count, const char *source
             else
                 break;
         } else if (from_energy) {
-            if (player->energy.n > 0)
-                card = player->energy.cards[--player->energy.n];
-            else
-                break;
+            card = rb_energy_pop_back(player);
+            if (card < 0) break;
         } else if (from_success) {
             if (player->success.n > 0)
                 card = player->success.cards[--player->success.n];

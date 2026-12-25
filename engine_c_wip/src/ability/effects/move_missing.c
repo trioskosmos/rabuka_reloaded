@@ -71,8 +71,7 @@ static int move_port_remove_any(GameState *g, int pl, int cid) {
         P->deck.n--; return 1;
     }
     for (int i = 0; i < P->energy.n; i++) if (P->energy.cards[i] == cid) {
-        for (int k = i; k < P->energy.n - 1; k++) P->energy.cards[k] = P->energy.cards[k + 1];
-        P->energy.n--; return 1;
+        rb_energy_remove_at(P, i); return 1;
     }
     for (int i = 0; i < P->live.n; i++) if (P->live.cards[i] == cid) {
         for (int k = i; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];

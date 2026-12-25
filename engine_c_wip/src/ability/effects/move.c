@@ -470,7 +470,7 @@ static int find_and_remove_card(RbPlayer *P, int cid){
     for(int i=0;i<P->hand.n;i++) if(P->hand.cards[i]==cid){ for(int k=i;k<P->hand.n-1;k++) P->hand.cards[k]=P->hand.cards[k+1]; P->hand.n--; return 1; }
     for(int i=0;i<P->deck.n;i++) if(P->deck.cards[i]==cid){ for(int k=i;k<P->deck.n-1;k++) P->deck.cards[k]=P->deck.cards[k+1]; P->deck.n--; return 1; }
     for(int i=0;i<P->discard.n;i++) if(P->discard.cards[i]==cid){ for(int k=i;k<P->discard.n-1;k++) P->discard.cards[k]=P->discard.cards[k+1]; P->discard.n--; return 1; }
-    for(int i=0;i<P->energy.n;i++) if(P->energy.cards[i]==cid){ for(int k=i;k<P->energy.n-1;k++) P->energy.cards[k]=P->energy.cards[k+1]; P->energy.n--; return 1; }
+    for(int i=0;i<P->energy.n;i++) if(P->energy.cards[i]==cid){ rb_energy_remove_at(P, i); return 1; }
     for(int i=0;i<P->live.n;i++) if(P->live.cards[i]==cid){ for(int k=i;k<P->live.n-1;k++) P->live.cards[k]=P->live.cards[k+1]; P->live.n--; return 1; }
     for(int i=0;i<P->success.n;i++) if(P->success.cards[i]==cid){ for(int k=i;k<P->success.n-1;k++) P->success.cards[k]=P->success.cards[k+1]; P->success.n--; return 1; }
     return 0;
@@ -606,8 +606,7 @@ static void remove_card_from_any_zone(RbPlayer *P, int *last_vacated, int cid) {
         return;
     }
     for (i = 0; i < P->energy.n; i++) if (P->energy.cards[i] == cid) {
-        for (int k = i; k < P->energy.n - 1; k++) P->energy.cards[k] = P->energy.cards[k + 1];
-        P->energy.n--; return;
+        rb_energy_remove_at(P, i); return;
     }
     for (i = 0; i < P->live.n; i++) if (P->live.cards[i] == cid) {
         for (int k = i; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
@@ -2322,8 +2321,8 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
         if (!strcmp(dst, "energy_deck")) {
             int n = 0;
             while (n < count && P->energy.n > 0) {
-                int card = P->energy.cards[--P->energy.n];
-                P->energy_active = P->energy_active > 0 ? P->energy_active - 1 : 0;
+                int card = rb_energy_pop_back(P);
+                if (card < 0) break;
                 if (n < max) out_ids[n++] = card;
             }
             return n;
