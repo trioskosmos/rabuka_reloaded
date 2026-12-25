@@ -3020,6 +3020,13 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
             }
             if (ab.effect && rb_effect_is_ability_resolution_watcher(ab.effect))
                 { rb_free_ability(&ab); continue; }
+            /* event_bus.rs:395-397 — PURE_PUSH bits (PlacedInSuccessZone,
+               DeckRefreshed) are excluded from active_event_mask, so a moved-
+               cards scan can never enqueue them. Without this, milling
+               PL!-bp8-021-L from deck to discard armed its look-4 prompt
+               (nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live). */
+            if (ab.effect && rb_cond_success_zone_pure_push(ab.effect->condition))
+                { rb_free_ability(&ab); continue; }
             if (ab.effect && ab.effect->has_condition && ab.effect->condition) {
                 if (ab.effect->condition->variant == RB_COND_APPEARANCE)
                     { rb_free_ability(&ab); continue; }
