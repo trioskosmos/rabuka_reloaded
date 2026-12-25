@@ -279,13 +279,51 @@ static int draw_stage_count_with_state(const GameState *g, const RbPlayer *P,
     return c;
 }
 
+/* Mirrors util/per_unit.rs::CountSource::MemberWithEnergyUnder:
+   stage members (non-empty slots) whose group matches ANY name in the
+   comma-joined group_names extra, with at least one ENERGY card under.
+   `state_filter` is ignored by this arm (per_unit.rs:104). */
+static int draw_member_with_energy_under(const RbPlayer *P, const char *group_csv) {
+    char gbuf[64];
+    const char *names[4];
+    int nnames = 0;
+    if (group_csv && *group_csv) {
+        strncpy(gbuf, group_csv, sizeof(gbuf) - 1);
+        gbuf[sizeof(gbuf) - 1] = '\0';
+        char *p = gbuf;
+        while (*p && nnames < 4) {
+            names[nnames++] = p;
+            char *comma = strchr(p, ',');
+            if (!comma) break;
+            *comma = '\0';
+            p = comma + 1;
+        }
+    }
+    int n = 0;
+    for (int s = 0; s < RB_STAGE_SIZE; s++) {
+        int cid = P->stage[s];
+        if (cid == RB_EMPTY_SLOT) continue;
+        if (!rb_card_matches_any_group(cid, names, nnames)) continue;
+        int has_energy = 0;
+        for (int j = 0; j < P->under_cards[s].n; j++) {
+            if (rb_card_is_energy(P->under_cards[s].cards[j])) { has_energy = 1; break; }
+        }
+        if (has_energy) n++;
+    }
+    return n;
+}
+
 /* Mirrors util::calculate_per_unit_multiplier (util.rs:2274-2313). */
 static int draw_per_unit_multiplier(const GameState *g, const RbPlayer *P,
-                                    const char *per_unit_type, const char *state) {
+                                    const char *per_unit_type, const char *state,
+                                    const char *group_csv) {
     if (!per_unit_type) return 1;
     if (!strcmp(per_unit_type, "member") || !strcmp(per_unit_type, "人") ||
         !strcmp(per_unit_type, "members"))
         return draw_stage_count_with_state(g, P, state);
+    if (!strcmp(per_unit_type, "member_with_energy_under") ||
+        !strcmp(per_unit_type, "energy_under_member"))
+        return draw_member_with_energy_under(P, group_csv);
     if (!strcmp(per_unit_type, "hand") || !strcmp(per_unit_type, "card") ||
         !strcmp(per_unit_type, "枚"))
         return P->hand.n;
@@ -615,7 +653,8 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
             RbPlayer *resolved = rb_resolve_target_player_mut(g, e->target);
             if (resolved) pu_target = (int)(resolved - g->p);
             multiplier = draw_per_unit_multiplier(g, &g->p[pu_target], per_unit_type,
-                                                  draw_extra(e, "state"));
+                                                  draw_extra(e, "state"),
+                                                  draw_extra(e, "group_names"));
         }
         int pc = per_unit_count > 0 ? per_unit_count : 1;
         final_count = final_count * multiplier * pc;
