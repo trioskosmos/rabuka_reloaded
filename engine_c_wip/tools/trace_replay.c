@@ -1063,6 +1063,12 @@ static void run_trace_file(const char *path, int resync) {
             reset_maps();
             memset(card_no_cache, 0, sizeof card_no_cache);
             test_game_new(&tg);
+            /* helpers/mod.rs:334-341 — TestGame::new seeds Rust's thread-local
+               xorshift32 with TRACE_RNG_SEED (0x5EED_2026) when trace mode is
+               live. `V 2` opens a fresh TestGame lifetime, so mirror the seed
+               here; otherwise every trace in a manifest inherits the drifted
+               stream from the previous trace (or rng_state=0 on the first). */
+            rb_seed(0x5EED2026u);
             last_a[0] = 0; snprintf(last_a, sizeof last_a, "(initial)");
             last_xspec[0] = 0;
             last_c_ok = 1;
