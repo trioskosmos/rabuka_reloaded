@@ -198,7 +198,13 @@ static int cmf_zone_is_order_eligible_source(const char *source,
     if (!source || !*source) return 0;
     if (!strcmp(source, "discard") ||
         !strcmp(source, "selected_cards") ||
-        !strcmp(source, "hand")) return 1;
+        !strcmp(source, "hand") ||
+        /* mod.rs:277-279 — PL!S-pb2-001-PP ab#1: under-member live cards
+         * placed on the deck in any order (「好きな順番でデッキの上に置く」).
+         * rb_move_resolve_cards_from_source already removed them from the
+         * under_cards bag, so the relay removal below must NOT run for this
+         * source (it is not in the relay set). */
+        !strcmp(source, "under_member")) return 1;
     /* LookedAt is eligible ONLY with an explicit 「〜すべて〜」; `all_any` is
      * `effect.all_any()`, which vm.c stores in the extras table. */
     if (!strcmp(source, "looked_at")) return extra_true(e, "all");

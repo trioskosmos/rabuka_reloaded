@@ -3220,7 +3220,16 @@ static int eval_movement(const struct GameState *g, int actor, int host_cid, con
     if (mv && (!strcmp(mv,"has_moved") || !strcmp(mv,"hasMoved") || !strcmp(mv,"has_moved_stage"))) {
         return has_any ? 1 : 0;
     }
-    if (mv && (!strcmp(mv,"not_moved") || !strcmp(mv,"notMoved"))) return has_any ? 0 : 1;
+    /* movement.rs:1315-1318 — standalone "not_moved"/"notmoved" is the
+       PER-CARD "this activating card has not moved this turn" test, NOT the
+       global recently_moved ring. PL!N-pb1-004-R ab#0 (常時: 「このターンに
+       このメンバーが移動していないかぎり、ブレード2を得る」) was denied its
+       2 blades on deployment because ANY card moving (even the opponent's)
+       flipped has_any and made this arm false. The C twin of
+       has_card_moved_this_turn is card_moved_this_turn(g, act_cid), with
+       Rust's None => true when there is no activating card. */
+    if (mv && (!strcmp(mv,"not_moved") || !strcmp(mv,"notMoved") || !strcmp(mv,"notmoved")))
+        return (act_cid < 0) ? 1 : !card_moved_this_turn(g, act_cid);
     return has_any ? 1 : 0;
 }
 

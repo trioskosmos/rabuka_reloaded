@@ -6052,6 +6052,14 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
         P->deck.cards[0] = s_order_cards[i];
         P->deck.n++;
     }
+    /* choice.rs/target.rs:449 `self.selection.moved_cards.extend(ordered)`.
+     * The C carrier of Selection.moved_cards is g->resolution_moved. The blade
+     * leg of PL!S-pb2-001-PP ab#1 reads it via per_unit_source=previous_moved_cards
+     * ("1 blade per card placed"), so without this append the order prompt
+     * placed the cards but granted 0 blades. */
+    for (int i = 0; i < s_order_n; i++)
+        if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
+            g->resolution_moved[g->n_resolution_moved++] = s_order_cards[i];
     s_order_n = 0;
     s_order_player = -1;
     s_order_actor = -1;

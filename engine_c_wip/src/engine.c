@@ -1353,11 +1353,16 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         g->recently_moved[g->n_recently_moved++] = baton_replaced;
     if (is_baton && baton_replaced >= 0)
         rb_moved_this_turn_set(g, baton_replaced);
-    /* Rust record_card_movement records the ARRIVING card too -- the play is a
-       hand->stage move -- and cards_moved_this_turn is what the per-unit
-       appeared_or_moved_this_turn filter reads (score.rs:833-846 /
-       modifiers.rs:2973-3007). Only the displaced card was marked here. */
-    rb_moved_this_turn_set(g, card);
+    /* A normal hand->stage play is an APPEARANCE, not a movement event in Rust:
+       phases.rs:2093 calls record_card_appearance(card_id, "hand"), and neither
+       phases.rs nor player.rs calls record_card_movement for the arriving card.
+       cards_moved_this_turn is pushed only by push_movement_event / position
+       swaps, so marking the arriving card here made the 常時 not_moved gate
+       (PL!N-pb1-004-R ab#0: 「このターンにこのメンバーが移動していないかぎり
+       ブレード2を得る」) fail on the very turn it deploys. The per-unit
+       appeared_or_moved_this_turn filter reads cards_appeared_this_turn (set by
+       rb_record_card_appearance above) OR cards_moved_this_turn, so appearance
+       clauses still see the card without the false movement mark. */
     if (is_baton) g->baton_last_vacated_area[pl] = stage_pos;
 
     /* Fire ALL debut / baton abilities on the played card. Mirrors Rust's
