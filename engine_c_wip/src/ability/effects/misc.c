@@ -3140,6 +3140,15 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
         }
     }
     rb_queue_pause_for_choice(g, &g->queue.pending);
+    /* choice.rs:231-239 — 「『X』のカード1枚につき、以下から1つを選ぶ」
+       (PL!-pb2-016-P＋/R) stores the number of FURTHER offerings on the queue
+       entry before the first prompt resolves, so the per-card choice repeats
+       once per qualifying card (「同じ選択肢を2回以上選んでもよい」). */
+    {
+        extern int rb_rules_per_card_choice_repeats(GameState *g, int actor, const AbilityEffect *e);
+        extern void rb_rules_set_choice_repeats(GameState *g, int n);
+        rb_rules_set_choice_repeats(g, rb_rules_per_card_choice_repeats(g, actor, e));
+    }
     g->queue.actor = who;
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_CONDITIONAL_CHOICE);
     g->queue.resume_mode  = 0;

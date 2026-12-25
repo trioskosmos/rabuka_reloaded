@@ -5618,18 +5618,26 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
             rb_resolver_clear_choice_state(self);
             return;
         }
+        /* choice/target.rs:91-106 — 「『X』のカード1枚につき、以下から1つを選ぶ」
+           (PL!-pb2-016-P＋/R) owes one further offering per qualifying card.
+           On those repeats Rust restores the FULL option list (「同じ選択肢を
+           2回以上選んでもよい」), so the picked option is NOT removed here. */
+        extern int rb_rules_consume_choice_repeat(GameState *g);
+        int per_card_repeat = rb_rules_consume_choice_repeat(g);
         AbilityEffect *selected = g->queue.choice_options[idx];
-        for (int i = idx; i + 1 < g->queue.choice_options_n; i++)
-            g->queue.choice_options[i] = g->queue.choice_options[i + 1];
-        g->queue.choice_options_n--;
-        g->queue.choice_options[g->queue.choice_options_n] = NULL;
+        if (!per_card_repeat) {
+            for (int i = idx; i + 1 < g->queue.choice_options_n; i++)
+                g->queue.choice_options[i] = g->queue.choice_options[i + 1];
+            g->queue.choice_options_n--;
+            g->queue.choice_options[g->queue.choice_options_n] = NULL;
+        }
         self->conditional_choice = idx;
         self->has_pending_choice = 0;
         rb_clear_pending_choice(g);
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
             g->queue.entries[g->queue.cur].effect_started = 1;
         int reprompt = g->queue.choice_reprompt_pending;
-        if (!reprompt) {
+        if (!reprompt && !per_card_repeat) {
             for (int i = 0; i < g->queue.choice_options_n; i++) {
                 rb_effect_free(g->queue.choice_options[i]);
                 g->queue.choice_options[i] = NULL;
@@ -5696,7 +5704,20 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
             if (g->queue.resume_host < 0)
                 g->queue.resume_host = host;
         }
-        rb_effect_free(selected);
+        /* On a per-card repeat the FULL option list (including `selected`)
+           stays live for the next offering, so `selected` must NOT be freed
+           here; it is freed once the final offering removes it above. */
+        if (!per_card_repeat) rb_effect_free(selected);
+        if (!rb_has_pending_choice(g) && per_card_repeat) {
+            /* choice/target.rs:95-106 — re-offer the FULL option list for the
+               next qualifying card, once the selected branch has resolved. */
+            if (g->queue.choice_options_n > 0) {
+                emit_choice_reprompt(g);
+            } else {
+                clear_choice_options(g);
+            }
+            return;
+        }
         if (!rb_has_pending_choice(g) && reprompt) {
             if (g->queue.choice_options_n > 0) {
                 emit_choice_reprompt(g);

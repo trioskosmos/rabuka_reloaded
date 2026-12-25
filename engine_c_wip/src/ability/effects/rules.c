@@ -3167,6 +3167,12 @@ int rb_rules_consume_choice_repeat(GameState *g)
     return 0;
 }
 
+void rb_rules_set_choice_repeats(GameState *g, int n)
+{
+    if (!g) return;
+    rb_rules_state(g)->choice_repeats_remaining = n;
+}
+
 void rb_rules_note_keep_shuffle_selected(GameState *g, const int *positions, int n)
 {
     if (!g) return;
