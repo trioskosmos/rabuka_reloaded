@@ -461,6 +461,15 @@ static void tr2_pd_body(TestGame *tg, char *live, size_t cap) {
         snprintf(live, cap, "SelectLiveSuccess:0");
         return;
     }
+    /* rb_try_take_success_zone_choice (live.c) parks Rust's
+       Choice::SelectLiveSuccess as RB_CHOICE_SELECT_CARD with
+       target="select_live_success" so zone/target answer dispatch reaches
+       rb_handle_live_success_choice; label it by Rust's Choice variant. */
+    if (c && c->kind == RB_CHOICE_SELECT_CARD &&
+        !strcmp(c->target, "select_live_success")) {
+        snprintf(live, cap, "SelectLiveSuccess:0");
+        return;
+    }
     const char *t = test_pending_choice_type(tg);
     int cnt = (c && c->kind == RB_CHOICE_SELECT_CARD) ? c->count : 0;
     snprintf(live, cap, "%s:%d", (t && *t) ? t : "Unknown", cnt);
@@ -782,6 +791,9 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
             /* Rust select_indices passes card_id=None, and build_choice_result_
              * select_auto_ability reads ONLY card_id (unwrap_or(0)). */
             r = rb_resume_with_choice(g, 0);
+        } else if (ch->kind == RB_CHOICE_SELECT_CARD &&
+                   !strcmp(ch->target, "select_live_success")) {
+            r = rb_resume_with_choice(g, n > 0 ? idx[0] : 0);
         } else if (ch->kind == RB_CHOICE_SELECT_CARD) {
             if (n > 0) r = rb_resume_with_choice_indices(g, idx, n);
             else r = rb_resume_with_choice(g, -1);
@@ -802,6 +814,12 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
             /* SelectAutoAbility ignores card_indices in Rust; card_id None -> 0. */
             int opt = strcmp(sel, "-") ? atoi(sel) : 0;
             r = rb_resume_with_choice(g, opt);
+        } else if (ch && ch->kind == RB_CHOICE_SELECT_CARD &&
+                   !strcmp(ch->target, "select_live_success")) {
+            /* Rust's SelectLiveSuccess answer carries a global live-zone index
+               on the card_id channel (A resume <sel> -); C's answer path reads
+               it as the selected string for rb_handle_live_success_choice. */
+            r = rb_resume_with_choice(g, strcmp(sel, "-") ? atoi(sel) : 0);
         } else if (n > 0) r = rb_resume_with_choice_indices(g, idx, n);
         else if (strcmp(sel, "-")) {
             int ans = atoi(sel);

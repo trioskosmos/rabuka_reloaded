@@ -15,6 +15,13 @@ void rb_enrich_from_applications(GameState *g);
  * Neither is static in modifiers.c, so no change there is required. */
 void rb_evaluate_success_zone_constant_abilities(GameState *g);
 void rb_restore_performance_need_heart_modifiers(GameState *g);
+/* Defined in src/core/game_state_abilities.c — the pure-push
+   GameEvent::PlacedInSuccessZone dispatcher (event_bus.rs:183-250). */
+int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl);
+/* Defined in src/core/modifiers.c; declared here too so the post-live-placement
+   cleanup can clear the reveal pool BEFORE flushing pure-push events, exactly
+   as Rust's cleanup_and_trigger_post_live_placement_autos does. */
+extern void rb_clear_revealed_cards(GameState *g);
 
 
 /* src/ability/ability_queue.c:184. include/rabuka.h exports the `const`
@@ -2380,6 +2387,7 @@ void rb_merge_late_score_apps(GameState *g) {
    which the single caller drains immediately afterwards. */
 static int s_moved_to_waitroom[RB_MAX_RECENTLY_MOVED];
 static int  s_n_moved_to_waitroom;
+static int  s_n_placed_success;
 
 static void rb_moved_record(int cid) {
     if (cid < 0) return;
@@ -2399,6 +2407,7 @@ static void rb_set_recently_moved_batch(GameState *g, const int *cards, int n) {
 void rb_move_live_to_success_and_handle_wins(GameState *g) {
     if (!g) return;
     s_n_moved_to_waitroom = 0;
+    s_n_placed_success = 0;
     int p1_must_skip = g->p1_live_won && g->p2_live_won && g->p[0].success.n >= 2;
     int p2_must_skip = g->p1_live_won && g->p2_live_won && g->p[1].success.n >= 2;
     if (rb_try_take_success_zone_choice(g, g->p1_live_won, p1_must_skip,
@@ -2436,11 +2445,18 @@ void rb_move_live_to_success_and_handle_wins(GameState *g) {
        that watches a live card leaving to the 控え室 (a 移動時 gate on the live
        zone, an opponent cause watcher) could ever fire off the live-success
        placement. */
-    if (s_n_moved_to_waitroom > 0) {
-        rb_set_recently_moved_batch(g, s_moved_to_waitroom, s_n_moved_to_waitroom);
-        fprintf(stderr, "[LIVE_WAITROOM_BATCH] n=%d\n", s_n_moved_to_waitroom);
-        rb_trigger_auto_abilities_for_player(g, 0);
-        rb_trigger_auto_abilities_for_player(g, 1);
+    /* live/resolution.rs:1781-1798 — cleanup_and_trigger_post_live_placement_autos
+       sweeps the yell/resolution reveal pool BEFORE flush_events() and the
+       post-placement auto drain. Doing it only at the end of LVD skipped the
+       clear whenever a pure-push watcher paused on a choice (Q330 positive). */
+    rb_clear_revealed_cards(g);
+    if (s_n_moved_to_waitroom > 0 || s_n_placed_success > 0) {
+        if (s_n_moved_to_waitroom > 0) {
+            rb_set_recently_moved_batch(g, s_moved_to_waitroom, s_n_moved_to_waitroom);
+            fprintf(stderr, "[LIVE_WAITROOM_BATCH] n=%d\n", s_n_moved_to_waitroom);
+            rb_trigger_auto_abilities_for_player(g, 0);
+            rb_trigger_auto_abilities_for_player(g, 1);
+        }
         rb_process_pending_auto_abilities(g);
     }
 }
@@ -2534,8 +2550,18 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
         P->live.n--;
         rb_waitroom_add(P, cid);
     }
+    /* actions/mod.rs:963-972 + resolution.rs:1786 — cleanup_and_trigger_post_live_
+       placement_autos clears the reveal pool BEFORE flushing the pure-push event
+       and draining the post-placement autos. */
+    rb_clear_revealed_cards(g);
+    /* live/resolution.rs:2014 — GameEvent::PlacedInSuccessZone is pushed only
+       when the card actually reached success_live_card_zone (`placeable`). */
+    if (can_place) rb_dispatch_placed_in_success_zone(g, card_id, pl);
     /* live.rs:1814 */
     rb_check_victory_condition(g);
+    /* actions/mod.rs:963-972 — cleanup_and_trigger_post_live_placement_autos
+       drains the pure-push event before the answer returns. */
+    if (can_place && !rb_gsc_game_has_ended(g)) rb_process_pending_auto_abilities(g);
 }
 
 /* Mirror live.rs::resolve_live_success_extras' per-seat block
@@ -2813,6 +2839,11 @@ void rb_process_player_live_result(GameState *g, int pl, int won, int must_skip,
         P->live.n--;
         if (can_place && P->success.n < RB_MAX_ZONE) {
             rb_success_add(P, card_id);
+            /* live/resolution.rs:1751, :1760 — flush_events() runs AFTER both
+               seats' process_player_live_result, so the placed card is already
+               in success_live_card_zone when the pure-push watcher evaluates
+               its condition. */
+            s_n_placed_success += rb_dispatch_placed_in_success_zone(g, card_id, pl);
         } else {
             rb_waitroom_add(P, card_id);
             rb_moved_record(card_id);

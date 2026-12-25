@@ -2559,6 +2559,88 @@ static const Condition *rb_cond_get_obj(const Condition *c, const char *key) {
     return NULL;
 }
 
+/* Mirror engine/src/core/card/watch.rs::collect_condition_watch_mask step 1
+   (WatchMask::PLACED_IN_SUCCESS_ZONE). For the shipped database the only
+   condition with this location is PL!-bp8-021-L's 「このカードが成功ライブ
+   カード置き場に置かれたとき…」, classified as the pure-push
+   WatchEvent::PlacedInSuccessZone (bits == 1, event_bus.rs:264-265). Pure-push
+   bits are excluded from active_event_mask (event_bus.rs:395-397), so the
+   generic TAS scan MUST NOT enqueue it; only an explicit
+   GameEvent::PlacedInSuccessZone at actual success-zone placement may. */
+static int rb_cond_success_zone_pure_push(const Condition *c) {
+    if (!c) return 0;
+    if (c->variant == RB_COND_COMPOUND) {
+        for (int i = 0; i < c->n_fields; i++) {
+            if (c->fields[i].v.tag == RB_TAG_OBJVAR && c->fields[i].v.cond &&
+                rb_cond_success_zone_pure_push(c->fields[i].v.cond))
+                return 1;
+        }
+        return 0;
+    }
+    const char *loc = rb_cond_get_str(c, "location");
+    if (!loc) loc = rb_cond_get_str(rb_cond_get_obj(c, "trigger_event"), "location");
+    return loc && !strcmp(loc, "success_live_card_zone");
+}
+
+/* Mirror GameState::dispatch_placed_in_success_zone (event_bus.rs:183-250),
+   called from flush_events() at the three GameEvent::PlacedInSuccessZone push
+   sites in turn/live/resolution.rs (:1751, :1760, :2014). The condition is
+   evaluated with activating_card = cid and moved = [cid]; only abilities whose
+   watch_event is PlacedInSuccessZone are eligible. */
+int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl) {
+    if (!g || cid < 0 || pl < 0 || pl > 1) return 0;
+    const RbPlayer *P = &g->p[pl];
+    int in_success = 0;
+    for (int i = 0; i < P->success.n; i++)
+        if (P->success.cards[i] == cid) { in_success = 1; break; }
+    if (!in_success) {
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[EVENT_BUS] PlacedInSuccessZone cid=%d no longer in success zone — skip\n", cid);
+        return 0;
+    }
+    int nab = rb_card_num_abilities((uint32_t)cid);
+    int queued = 0;
+    for (int a = 0; a < nab; a++) {
+        Ability ab;
+        if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
+        if (!rb_ability_matches_trigger(&ab, "自動") ||
+            !ab.effect || !ab.effect->condition ||
+            !rb_cond_success_zone_pure_push(ab.effect->condition)) {
+            rb_free_ability(&ab);
+            continue;
+        }
+        int limit = ab.use_limit < 0 ? 99 : ab.use_limit;
+        if (rb_use_limit_reached(&g->queue, cid, a, limit, g->turn)) {
+            rb_free_ability(&ab);
+            continue;
+        }
+        int saved_act = g->activating_card;
+        int saved_those = g->n_those_cards;
+        int saved_ids[RB_MAX_RECENTLY_MOVED];
+        for (int sv = 0; sv < saved_those && sv < RB_MAX_RECENTLY_MOVED; sv++)
+            saved_ids[sv] = g->those_cards[sv];
+        g->activating_card = cid;
+        g->those_cards[0] = cid;
+        g->n_those_cards = 1;
+        int passes = rb_eval_condition_for_host(g, pl, cid, ab.effect->condition);
+        g->activating_card = saved_act;
+        g->n_those_cards = saved_those;
+        for (int sv = 0; sv < saved_those && sv < RB_MAX_RECENTLY_MOVED; sv++)
+            g->those_cards[sv] = saved_ids[sv];
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[EVENT_BUS] PlacedInSuccessZone cid=%d ab=%d pl=%d passes=%d\n",
+                    cid, a, pl, passes);
+        if (passes) {
+            int moved[1] = { cid };
+            rb_build_ability_queue_entry(g, cid, a, "", (pl == 0) ? "p1" : "p2",
+                                         "自動", moved, 1, -1);
+            queued++;
+        }
+        rb_free_ability(&ab);
+    }
+    return queued;
+}
+
 static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int n,
                                 const char *trigger, const int *moved_cards, int n_moved,
                                 int position_change, int energy_placed,
@@ -2588,10 +2670,15 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 rb_free_ability(&ab);
                 continue;
             }
-            if (getenv("RB_MOVE_DEBUG"))
-                fprintf(stderr, "[QZ_CARD] cid=%d ab=%d trig='%s' want='%s' match=%d\n",
-                        cid, a, ab.triggers ? ab.triggers : "-", trigger,
+            if (getenv("RB_MOVE_DEBUG")) {
+                Card qz_card;
+                const char *qz_no = rb_decode_card_by_index((uint32_t)cid, &qz_card)
+                                    ? rb_card_string(qz_card.card_no_idx) : "?";
+                if (qz_card.card_no_idx) rb_free_card(&qz_card);
+                fprintf(stderr, "[QZ_CARD] cid=%d no=%s ab=%d trig='%s' want='%s' match=%d\n",
+                        cid, qz_no ? qz_no : "?", a, ab.triggers ? ab.triggers : "-", trigger,
                         rb_ability_matches_trigger(&ab, trigger));
+            }
             if (!rb_ability_matches_trigger(&ab, trigger) ||
                 rb_ability_is_invalidated(g, cid, trigger)) {
                 rb_free_ability(&ab);
@@ -2802,6 +2889,16 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                         rb_free_ability(&ab);
                         continue;
                     }
+                }
+                /* event_bus.rs:183-250 + :395-397 — a success_live_card_zone
+                   condition is a PURE-PUSH PlacedInSuccessZone watcher, absent
+                   from active_event_mask. Without this guard the live-zone scan
+                   at phases.rs:1050 enqueued 奇跡 while the card was still in
+                   the live zone (success count 0), raising its look-4 prompt
+                   before the live verdict existed (Q330: 4 traces). */
+                if (rb_cond_success_zone_pure_push(ab.effect->condition)) {
+                    rb_free_ability(&ab);
+                    continue;
                 }
                 /* Heuristic guard: each_time + energy_zone comparison */
                 if (ab.effect->n_extra > 0) {
