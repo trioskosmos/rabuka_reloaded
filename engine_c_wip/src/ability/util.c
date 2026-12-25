@@ -693,7 +693,6 @@ int rb_card_matches_group_str(int card_id, const char *group_name) {
        records when the ability has actually fired. */
     if (!match) match = card_identity_ability_matches(card_id, gn);
     if (!match) match = rb_card_matches_identity_str(card_id, group_name);
-
     rb_free_card(&c);
     rb_free(gn);
     return match;

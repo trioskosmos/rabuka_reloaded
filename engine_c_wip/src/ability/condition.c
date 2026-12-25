@@ -879,6 +879,16 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
            kosuzu's "all 3 milled are members" gate pass with a live card
            among the three (3 moved == count 3). */
         const char *mct = get_str(c, "card_type");
+        /* movement.rs:227-229 / :552-553 — moved_card_passes filters the moved
+           pool by group_names[0] (group_names.first()). Fanfare PL!HS-bp6-031-L
+           asks 「これにより『みらくらぱーく！』のカードを15枚以上デッキの下に
+           置いた場合」: without this filter C counted all 19 waitroom cards
+           (14 みらくら + 5 fillers) and granted 3 blades on the 14<15 gate. */
+        const char *mgroup = NULL;
+        const CondValue *mgv = find_val(c, "group_names");
+        if (mgv && mgv->tag == RB_TAG_ARRAY && mgv->arr_n > 0 &&
+            mgv->arr[0].tag == RB_TAG_STR) mgroup = mgv->arr[0].s;
+        if (!mgroup) mgroup = get_str(c, "group");
         int mhc[RB_MAX_HEARTS]; int nmhc = cond_heart_colors(c, mhc, RB_MAX_HEARTS);
         const CondValue *mchv = find_val(c, "characters");
         const char *mnames[16]; int n_mnames = 0;
@@ -901,6 +911,7 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
                check, so it counts as one matching moved card. */
             if (cid < 0) { matched++; continue; }
             if (mct && *mct && !card_matches_card_type_filter(cid, mct)) continue;
+            if (mgroup && *mgroup && !rb_card_matches_group_str(cid, mgroup)) continue;
             if (nmhc > 0) {
                 /* heart filter via per-colour membership on the printed set */
                 Card cc;

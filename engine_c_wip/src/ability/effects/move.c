@@ -1934,9 +1934,13 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
             prompt_count = nf;
             break;
         }
-        if (can_skip && !is_all && nf > 0) {
-            /* mod.rs:77 — 「〜均可」 with EXACTLY `count` available: the choice
-             * is still raised, offering exactly that many. */
+        if (can_skip && nf > 0) {
+            /* selection.rs:203-211 — 「〜してもよい」 (can_skip) offers the
+             * skip EVEN when the move takes everything (is_all): the player
+             * may decline an optional all-move, so Rust raises SelectCard with
+             * all `indices.len()` candidates instead of resolving silently.
+             * C's old `!is_all` guard made PL!HS-bp6-031-L empty the waitroom
+             * onto the deck bottom with no prompt at all. */
             prompt_count = nf;
             break;
         }

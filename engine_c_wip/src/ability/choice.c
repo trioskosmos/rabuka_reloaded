@@ -5145,9 +5145,13 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
         if (!seen && g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
             g->selected_cards[g->n_selected_cards++] = cid;
     }
-    if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++] = cid;
-    /* Rust Selection.moved_cards, appended by atomic_take_for_transfer. */
-    if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED) g->resolution_moved[g->n_resolution_moved++] = cid;
+    /* rb_move_finalize_card_movement above already called
+       rb_record_card_movement, which is the single writer of both
+       g->recently_moved and g->resolution_moved (Rust's
+       Selection.moved_cards / cards_moved_this_turn). Appending again here
+       listed every card TWICE, so Fanfare PL!HS-bp6-031-L's
+       「『みらくらぱーく！』のカードを15枚以上」 counted 14 mirakura as 28
+       and granted 3 blades on the 14<15 gate. */
     return 1;
 }
 
