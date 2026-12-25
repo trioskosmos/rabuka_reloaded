@@ -573,11 +573,10 @@ static const AbilityEffect *find_modify_cost_in_effect(const AbilityEffect *eff)
     if (eff->select_action) { const AbilityEffect *f = find_modify_cost_in_effect(eff->select_action); if (f) return f; }
     return NULL;
 }
-static AbilityEffect clone_cost(const AbilityEffect *c) {
-    AbilityEffect out; memset(&out, 0, sizeof(out));
-    if (!c) return out;
-    out = *c; /* shallow clone; extra strings are shared (read-only) */
-    return out;
+static void clone_cost_into(const AbilityEffect *c, AbilityEffect *out) {
+    memset(out, 0, sizeof(*out));
+    if (!c) return;
+    *out = *c; /* shallow clone; extra strings are shared (read-only) */
 }
 
 /* resolver.rs::per_unit_reduction (1191-1193) — ONE definition of the
@@ -690,18 +689,17 @@ static void apply_per_unit_cost_reduction(GameState *g, AbilityEffect *cost,
     }
 }
 
-static AbilityEffect apply_modify_cost_to_ability_cost(GameState *g, const AbilityEffect *cost, const Ability *ability, int *inserted_index) {
-    AbilityEffect res = clone_cost(cost);
+static void apply_modify_cost_to_ability_cost_into(GameState *g, const AbilityEffect *cost, const Ability *ability, int *inserted_index, AbilityEffect *out) {
+    clone_cost_into(cost, out);
     if (inserted_index) *inserted_index = -1;
-    if (!ability || !ability->effect) return res;
+    if (!ability || !ability->effect) return;
     const AbilityEffect *mod = find_modify_cost_in_effect(ability->effect);
-    if (!mod) return res;
+    if (!mod) return;
     const char *op = eff_extra(mod, "operation");
     const char *per_unit = eff_extra(mod, "per_unit");
-    if (!op || strcmp(op, "subtract") != 0) return res;
-    if (!per_unit || strcmp(per_unit, "true") != 0) return res;
-    apply_per_unit_cost_reduction(g, &res, mod, inserted_index);
-    return res;
+    if (!op || strcmp(op, "subtract") != 0) return;
+    if (!per_unit || strcmp(per_unit, "true") != 0) return;
+    apply_per_unit_cost_reduction(g, out, mod, inserted_index);
 }
 
 /* In-place twin of apply_modify_cost_to_ability_cost for callers that OWN the
@@ -1118,9 +1116,20 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
     /* ── pay cost (Rust line 899-926) ── */
     if (!cost_already_paid && ab->cost) {
         int inserted_index = -1;
-        AbilityEffect eff_cost = apply_modify_cost_to_ability_cost(g, ab->cost, ab, &inserted_index);
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(AbilityEffect, eff_cost_heap);
+        if (!eff_cost_heap) { g_current_ability_valid = 0; return 0; }
+        apply_modify_cost_to_ability_cost_into(g, ab->cost, ab, &inserted_index, eff_cost_heap);
+#define eff_cost (*eff_cost_heap)
+#else
+        AbilityEffect eff_cost;
+        apply_modify_cost_to_ability_cost_into(g, ab->cost, ab, &inserted_index, &eff_cost);
+#endif
         int paid = rb_pay_cost(g, actor, &eff_cost);
         cost_clone_release(&eff_cost, inserted_index);
+#ifdef RB_PROFILE_TIGHT
+#undef eff_cost
+#endif
         if (!paid) {
             /* Rule 9.4.2.3: if any part of a cost cannot be paid, none of it
                can be paid. */

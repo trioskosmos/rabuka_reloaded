@@ -23,6 +23,10 @@ static GameState g;
 static RbMatchOption opts[RB_MATCH_MAX_OPTIONS];
 /* Per-row DJB2 shadow hash: skips VDP_drawText on unchanged rows (zero flicker). */
 static uint32_t s_row_hash[28];
+/* Set when the stack/heap guard canary was ever touched. */
+static int s_canary_bad = 0;
+static uint32_t s_canary_min_sp = 0;
+static uint16_t s_canary_min_free = 0;
 
 static uint32_t row_hash(const char *s, size_t n, int highlight) {
     uint32_t h = 5381u ^ (uint32_t)(highlight ? 0xA55Au : 0u);
@@ -93,14 +97,25 @@ static int gen_band_row(RbConsoleBand band) {
     }
 }
 
+static void gen_stack_check(void) {
+    uint32_t hits = 0;
+    int bad = rb_stack_canary_check(SYS_getStackPointer(), MEM_getFree(),
+                                    &s_canary_min_sp, &s_canary_min_free, &hits);
+    if (bad && !s_canary_bad) {
+        s_canary_bad = 1;
+        SRAM_enable();
+        SRAM_writeByte(6, 0xBA);   /* stack/heap guard tripped */
+        SRAM_writeByte(7, (uint8_t)(hits & 0xFFu));
+    }
+}
+
 static void gen_draw_diag(void) {
     char dbg[41];
-    int s0 = g.p[0].stage[0];
-    int n_ab = (s0 >= 0) ? rb_card_num_abilities((uint32_t)s0) : -1;
-    unsigned fl = (s0 >= 0 && n_ab > 0) ? (unsigned)rb_card_ability_flags((uint32_t)s0, 0) : 0u;
-    snprintf(dbg, sizeof(dbg), "F:%uB Q:%d P:%d S0:%d/%d/%02X",
-             (unsigned)MEM_getFree(), g.queue.n_entries, g.queue.has_pending,
-             s0, n_ab, fl);
+    snprintf(dbg, sizeof(dbg), "F:%uB M:%uB SP:%08lX %c%s",
+             (unsigned)MEM_getFree(), (unsigned)s_canary_min_free,
+             (unsigned long)s_canary_min_sp,
+             s_canary_bad ? '!' : 'O',
+             s_canary_bad ? " OVF" : "K");
     gen_draw_row(26, 0, dbg, 0);
 }
 
@@ -141,6 +156,7 @@ static uint32_t gen_now_ms(void *ctx) {
 
 static void gen_yield_frame(void *ctx) {
     (void)ctx;
+    gen_stack_check();
     SYS_doVBlankProcess();
 }
 
@@ -157,6 +173,7 @@ int main(int hardReset) {
     (void)hardReset;
 
     JOY_init();
+    rb_stack_canary_init();
     VDP_drawText("RABUKA ENGINE / GENESIS", 0, 0);
 
     /* Direct-ROM profile: data tables are compiled into ROM; load is a no-op. */

@@ -454,7 +454,13 @@ static int collect_stage_candidates(const GameState *g, int who,
     /* same_name (target.rs:54-74 same_name_targets): keep only stage members
        whose NAME matches a card moved as cost. No moved card -> empty. */
     int same_name = extra_true(e, "same_name");
-    const char *ref_names[RB_MAX_RECENTLY_MOVED]; int n_ref = 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(const char *, ref_names, RB_MAX_RECENTLY_MOVED);
+    if (!ref_names) return 0;
+#else
+    const char *ref_names[RB_MAX_RECENTLY_MOVED];
+#endif
+    int n_ref = 0;
     if (same_name) {
         const int *moved_src = g->recently_moved;
         int n_moved_src = g->n_recently_moved;
@@ -690,7 +696,15 @@ static int calculate_gain_multiplier(const GameState *g, int who,
            Shizuku instances counting all six under-cards (got 6 expected 3). */
         int host = s_activating_card;
         if(host < 0) host = g->activating_card;
-        int pool[RB_MAX_ZONE]; int np = 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, pool, RB_MAX_ZONE);
+        RB_TIGHT_HEAP_ARRAY(int, kept, RB_MAX_ZONE);
+        if (!pool || !kept) return base_count;
+#else
+        int pool[RB_MAX_ZONE];
+        int kept[RB_MAX_ZONE];
+#endif
+        int np = 0;
         if(host >= 0){
             for(int sl=0; sl<RB_STAGE_SIZE; sl++)
                 if(g->p[who].stage[sl]==host){
@@ -707,7 +721,7 @@ static int calculate_gain_multiplier(const GameState *g, int who,
         const char *ugr = eff_extra(e,"group_names");
         const char *ucp = eff_extra(e,"card_property");
         const char *uneg = eff_extra(e,"negation");
-        int kept[RB_MAX_ZONE]; int nk = 0;
+        int nk = 0;
         for(int i=0;i<np;i++){
             int cid = pool[i];
             if(uct && *uct && !card_matches_card_type_filter(cid, uct)) continue;
@@ -737,7 +751,12 @@ static int calculate_gain_multiplier(const GameState *g, int who,
                name no single card already has. */
             matching = rb_count_distinct_member_name_units(kept, nk);
         } else if(rb_distinct_should_dedupe(dt)){
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, deduped, RB_MAX_ZONE);
+            if (!deduped) return base_count;
+#else
             int deduped[RB_MAX_ZONE];
+#endif
             nk = rb_apply_distinct_filter(kept, nk, dt, deduped, RB_MAX_ZONE);
             matching = nk;
         } else {
@@ -846,7 +865,13 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     if (kind == RB_RES_BLADE && e && e->condition) {
         const char *mv = rb_cond_get_str(e->condition, "movement");
         if (mv && !strcmp(mv, "baton_touch")) {
-            int only[RB_MISC_MAX_TARGETS]; int n_only = 0;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, only, RB_MISC_MAX_TARGETS);
+            if (!only) return;
+#else
+            int only[RB_MISC_MAX_TARGETS];
+#endif
+            int n_only = 0;
             if (misc_cond_bool(e->condition, "baton_touch_trigger", 0)) {
                 for (int i = 0; i < g->n_baton_touch_arriving_card_ids &&
                                 n_only < RB_MISC_MAX_TARGETS; i++)
@@ -905,7 +930,12 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         if (moved) sel_valid = 0;
     }
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, cand, RB_MISC_MAX_TARGETS);
+    if (!cand) return;
+#else
     int cand[RB_MISC_MAX_TARGETS];
+#endif
     /* resource.rs:2304-2319 -- all_candidates is collected ONLY when the effect
        carries a blade filter (card_type / group / characters) or is_all;
        otherwise it is EMPTY (Rust's `else { SmallVec::new() }`), which is what
@@ -1119,7 +1149,12 @@ static int try_create_target_selection_choice(GameState *g, int actor,
        records those change_state members identifies the relay exactly. */
     int nsel_eff = g->n_selected_cards;
     if (nsel_eff > 0) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, changed, 64);
+        if (!changed) return 0;
+#else
         int changed[64];
+#endif
         int nch = rb_rules_peek_changed_state_members(g, changed, 64);
         if (nch > 0) {
             int all_relay = 1;
@@ -1133,7 +1168,12 @@ static int try_create_target_selection_choice(GameState *g, int actor,
         }
     }
     if(!(nsel_eff==0 || distinct)) return 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, cand, RB_MISC_MAX_TARGETS);
+    if (!cand) return 0;
+#else
     int cand[RB_MISC_MAX_TARGETS];
+#endif
     int nc = collect_stage_candidates(g,who,e,exclude_self_id,
                                       nsel_eff>0 && !extra_true(e,"same_name"),
                                       cand, RB_MISC_MAX_TARGETS);
@@ -1197,9 +1237,14 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     /* target.rs:364 `.group(effect.group_name().map(|s| s.to_string()))` — ONE
        name, `group_names.first()`. The candidate scan just above is the
        any-of-list shape; the value stamped onto the Choice is not. */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(char, grpbuf, 128);
+    if (!grpbuf) return 0;
+#else
     char grpbuf[128];
+#endif
     const char *group = misc_group_name_first(eff_extra(e, "group_names"),
-                                              grpbuf, sizeof grpbuf);
+                                              grpbuf, 128);
     if(group) strncpy(g->queue.pending.filter_group, group, sizeof(g->queue.pending.filter_group)-1);
     g->queue.pending.filter_heart = -1;
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
@@ -1550,7 +1595,13 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
                                           per_unit,exclude_self_id))
         return 1;
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(GainTargets, t_heap);
+    if (!t_heap) return 0;
+#define t (*t_heap)
+#else
     GainTargets t;
+#endif
     resolve_gain_resource_targets(g,who,e,kind,count,per_unit,per_unit_type,
                                   is_all,is_self_target,exclude_self_id,
                                   activating,&t);
@@ -1646,6 +1697,9 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     rb_rules_set_conditional_choice(g, NULL);
     if(dur==RB_TEMP_PERM) rb_recalc_constants(g);
     rule_log_activated(g,activating,"[[log_gain_resource]]");
+#ifdef RB_PROFILE_TIGHT
+#undef t
+#endif
     return 1;
 }
 
@@ -2436,7 +2490,7 @@ static int h_rotation(GameState *g, int actor, const AbilityEffect *e);
 static int h_execute_position_change(GameState *g, int actor, const AbilityEffect *e);
 /* Defined below with handle_both_targets; the target="both" arm of
    execute_position_change needs the same faithful retargeting clone. */
-static AbilityEffect both_variant(const AbilityEffect *e, const char *target);
+static void both_variant_into(const AbilityEffect *e, const char *target, AbilityEffect *out);
 
 /* The position-destination prompt emitter for the THREE arms of
    execute_position_change that share one shape.
@@ -2640,7 +2694,12 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
      * (position.rs:250), which is condition.rs:94's `activating_card_id` — the
      * host is NOT the right reference and is not used here at all. */
     if(target_member && !strcmp(target_member,"select")){
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_2D(char, valid, 8, 24);
+        if (!valid) return 0;
+#else
         char valid[8][24];
+#endif
         int enc[8];
         int nv = 0;
         int has_explicit_target = (e->target && *e->target);
@@ -2729,12 +2788,26 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
        not observable, and matching Rust's order is the safe choice. */
     if(target_is_both){
         int had_choice_before = g->queue.has_pending;
-        AbilityEffect for_opponent = both_variant(e, "opponent");
-        h_execute_position_change(g, actor, &for_opponent);
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(AbilityEffect, for_opponent);
+        if (!for_opponent) return 1;
+#else
+        AbilityEffect for_opponent_buf;
+        AbilityEffect *for_opponent = &for_opponent_buf;
+#endif
+        both_variant_into(e, "opponent", for_opponent);
+        h_execute_position_change(g, actor, for_opponent);
         /* position.rs:301-315: the self arm runs immediately when the opponent
            pass raised nothing, and is otherwise PARKED as a pending action to
            run after that answer arrives. */
-        AbilityEffect for_self = both_variant(e, "self");
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(AbilityEffect, for_self);
+        if (!for_self) return 1;
+#else
+        AbilityEffect for_self_buf;
+        AbilityEffect *for_self = &for_self_buf;
+#endif
+        both_variant_into(e, "self", for_self);
         if(g->queue.has_pending && !had_choice_before){
             AbilityEffect *actions[RB_ENTRY_PENDING_CAP];
             int n=0, cur=g->queue.cur;
@@ -2749,12 +2822,12 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
                 }
                 en->pending_actions_n=0;
             }
-            if(n<RB_ENTRY_PENDING_CAP) actions[n++]=rb_effect_deep_clone(&for_self);
+            if(n<RB_ENTRY_PENDING_CAP) actions[n++]=rb_effect_deep_clone(for_self);
             rb_queue_store_pending_actions(g, actions, n);
             for(int i=0;i<n;i++) rb_effect_free(actions[i]);
             return 1;
         }
-        h_execute_position_change(g, actor, &for_self);
+        h_execute_position_change(g, actor, for_self);
         return 1;
     }
     /* multiple_targets + position → rotation */
@@ -2880,7 +2953,12 @@ static int h_rotation(GameState *g, int actor, const AbilityEffect *e){
 
     /* Snapshot current stage */
     int snap_cards[RB_STAGE_SIZE];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbBag, snap_under, RB_STAGE_SIZE);
+    if (!snap_under) return 0;
+#else
     RbBag snap_under[RB_STAGE_SIZE];
+#endif
     int snap_wait[RB_STAGE_SIZE];
     int snap_arrived[RB_STAGE_SIZE];
     for(int i=0;i<RB_STAGE_SIZE;i++){
@@ -3297,7 +3375,12 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
                                       const RbFormationSlot *plan, int n_plan){
     if(n_plan==0) return 0;
     RbPlayer *P=&g->p[actor];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbBag, old_under, RB_STAGE_SIZE);
+    if (!old_under) return 0;
+#else
     RbBag   old_under[RB_STAGE_SIZE];
+#endif
     /* deployed_this_turn is per CARD in Rust (core/player.rs:200) and per AREA in
        the C (rabuka.h:1747); a formation change moves cards between areas, so
        the flag has to be permuted with them or the per-area storage diverges.
@@ -3315,7 +3398,12 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
         old_wait[q]=P->stage_wait[q];
     }
     int new_stage[RB_STAGE_SIZE];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbBag, new_under, RB_STAGE_SIZE);
+    if (!new_under) return 0;
+#else
     RbBag   new_under[RB_STAGE_SIZE];
+#endif
     int     new_arrived[RB_STAGE_SIZE];
     int     new_wait[RB_STAGE_SIZE];
     for(int q=0;q<RB_STAGE_SIZE;q++){
@@ -3550,13 +3638,15 @@ int rb_position_change_with_destination(GameState *g, int actor,
    cards/abilities.json pairs action=play_baton_touch with target="both" (the
    only "both" effects are position_change x2, restriction x2,
    discard_until_count x1 and gain_resource x1). */
-static AbilityEffect both_variant(const AbilityEffect *e, const char *target){
-    AbilityEffect c = *e;
-    c.target = (char *)target;
+/* Writes the arm clone INTO *out instead of returning AbilityEffect by value:
+   a 488-byte return value costs a hidden stack temp in every caller, and
+   h_execute_position_change holds two arms at once (976 B on m68k). */
+static void both_variant_into(const AbilityEffect *e, const char *target, AbilityEffect *out){
+    *out = *e;
+    out->target = (char *)target;
     for (int i = 0; i < e->n_extra; i++)
         if (e->extra_k[i] && !strcmp(e->extra_k[i], "action_by"))
-            c.extra_v[i] = (char *)target;
-    return c;
+            out->extra_v[i] = (char *)target;
 }
 
 /* The player index "self" is measured FROM (Rust's `resolve_target_player`,
@@ -3691,8 +3781,18 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
        常時 twice (live total +2 instead of the printed +1). */
     if(eff_extra(e, "picker") && !strcmp(eff_extra(e, "picker"), "most_hearts")) return 0;
 
-    AbilityEffect for_self     = both_variant(e, "self");
-    AbilityEffect for_opponent = both_variant(e, "opponent");
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(AbilityEffect, for_self);
+    RB_TIGHT_HEAP_VAR(AbilityEffect, for_opponent);
+    if (!for_self || !for_opponent) return 1;
+#else
+    AbilityEffect for_self_buf;
+    AbilityEffect *for_self = &for_self_buf;
+    AbilityEffect for_opponent_buf;
+    AbilityEffect *for_opponent = &for_opponent_buf;
+#endif
+    both_variant_into(e, "self", for_self);
+    both_variant_into(e, "opponent", for_opponent);
     /* master FIRST, from whatever entry already exists: that IS
        `ability_master_id()` (abilities.rs:2675-2702), and it is also what
        names the entry minted just below, so the two cannot disagree. */
@@ -3713,7 +3813,7 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
     rb_queue_ensure_current_entry(g, master == 0 ? "p1" : "p2");
 
     int had_choice_before = g->queue.has_pending;
-    both_dispatch_arm(g, master, &for_self);
+    both_dispatch_arm(g, master, for_self);
 
     /* If the self arm opened a NEW choice, the opponent arm is deferred until
        that answer arrives (misc.rs:281-291): keep the already-parked actions
@@ -3734,7 +3834,7 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
             en->pending_actions_n = 0;
         }
         if(n < RB_ENTRY_PENDING_CAP){
-            actions[n++] = rb_effect_deep_clone(&for_opponent);
+            actions[n++] = rb_effect_deep_clone(for_opponent);
         }
         /* target.rs:135-137 — the spawn context becomes "opponent" as part of
            arming the deferred run, BEFORE the park. Nothing reads spawn_target
@@ -3748,7 +3848,7 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
         return 1;
     }
 
-    both_dispatch_arm(g, master, &for_opponent);
+    both_dispatch_arm(g, master, for_opponent);
     return 1;
 }
 

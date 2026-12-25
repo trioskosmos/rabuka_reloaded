@@ -2877,7 +2877,13 @@ Condition *build_unsupported(const ConditionLocals *l) {
 Condition *decode_condition_direct(Rdr *r, uint8_t variant) {
     uint32_t count;
     if (!rd_len(r, &count)) return NULL;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(ConditionLocals, l_heap);
+    if (!l_heap) return NULL;
+#define l (*l_heap)
+#else
     ConditionLocals l;
+#endif
     memset(&l, 0, sizeof(l));
     for (uint32_t i = 0; i < count; i++) {
         uint32_t kidx; if (!rd_idx(r, &kidx)) return NULL;
@@ -2918,6 +2924,9 @@ Condition *decode_condition_direct(Rdr *r, uint8_t variant) {
             return NULL;
         }
     }
+#ifdef RB_PROFILE_TIGHT
+#undef l
+#endif
 }
 
 /* ── build_filter (ported from effect_decoder_gen.rs) ──

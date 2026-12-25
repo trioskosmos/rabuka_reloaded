@@ -249,7 +249,12 @@ static RbDistinctType cost_distinct_type(const AbilityEffect *e) {
    exported) so the three spellings stay in ONE place. */
 static int cost_dedupe_indices_by_name(const RbPlayer *P, const int *idx, int n,
                                        int *out, int max) {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(uint32_t, seen, RB_MAX_HAND);
+    if (!seen) return 0;
+#else
     uint32_t seen[RB_MAX_HAND];
+#endif
     int  nseen = 0;
     int  m = 0;
     for (int i = 0; i < n && m < max; i++) {
@@ -259,8 +264,13 @@ static int cost_dedupe_indices_by_name(const RbPlayer *P, const int *idx, int n,
             Card c;
             if (rb_decode_card_by_index((uint32_t)P->hand.cards[k], &c)) {
                 if (c.name) {
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_ARRAY(char, nm, 256);
+                    if (!nm) { rb_free_card(&c); continue; }
+#else
                     char nm[256];
-                    rb_card_normalize_name(c.name, nm, sizeof nm);
+#endif
+                    rb_card_normalize_name(c.name, nm, 256);
                     uint32_t h = 2166136261u;
                     for (const unsigned char *p = (const unsigned char *)nm; *p; p++)
                         h = (h ^ (uint32_t)*p) * 16777619u;
@@ -1316,8 +1326,14 @@ static int offer_same_unit_cost(GameState *g, int actor, const AbilityEffect *co
        for it, so a hand of unit-less members is eligible exactly as Rust has
        it. rb_card_unit_name is the canonical accessor (core/data.c:364-371):
        `Card.unit_idx` + rb_card_string cannot tell "absent" from index 0xFFFF. */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(char, unit_names, 24, 40);
+    RB_TIGHT_HEAP_ARRAY(uint8_t, unit_counts, 24);
+    if (!unit_names || !unit_counts) return 0;
+#else
     char    unit_names[24][40];
     uint8_t unit_counts[24];
+#endif
     int n_units = 0;
     for (int i = 0; i < P->hand.n; i++) {
         int cid = P->hand.cards[i];
@@ -1335,7 +1351,12 @@ static int offer_same_unit_cost(GameState *g, int actor, const AbilityEffect *co
         }
         unit_counts[found]++;
     }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, eligible, RB_MAX_ZONE);
+    if (!eligible) return 0;
+#else
     int eligible[RB_MAX_ZONE];
+#endif
     int n_eligible = 0;
     for (int i = 0; i < P->hand.n && n_eligible < RB_MAX_ZONE; i++) {
         int cid = P->hand.cards[i];
@@ -1599,13 +1620,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
             free(gate_filter);
         }
 #else
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_VAR(RbCardFilter, gate_filter_heap);
-        if (!gate_filter_heap) return 0;
-#define gate_filter (*gate_filter_heap)
-#else
         RbCardFilter gate_filter;
-#endif
         rb_effect_filter_subset(cost, &gate_filter);
         /* rb_count_matching_filter returns n when has_filter is 0, so a
            filterless optional zone cost still counts every card. */
@@ -1628,16 +1643,18 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                                "Put members from stage to waitroom (or skip)?",
                                1, "OptionalCost");
         } else {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(char, desc, 128);
+            if (!desc) return 1;
+#else
             char desc[128];
-            snprintf(desc, sizeof desc,
+#endif
+            snprintf(desc, 128,
                      "Put %d card(s) from the waiting room to %s (or skip)?",
                      count, cost->destination ? cost->destination : "discard");
             emit_pay_skip_gate(g, actor, cost, desc, 1, "OptionalCost");
         }
         return 1;
-#ifdef RB_PROFILE_TIGHT
-#undef gate_filter
-#endif
     }
 
     /* handlers.rs:1577-1590 / move/selection.rs:269-283 -- the MOVE EXECUTOR's
@@ -1714,8 +1731,14 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         int n_matching = 0;
 
         if (is_same_group_name) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(const char *, group_names_buf, 32);
+            RB_TIGHT_HEAP_ARRAY(int, group_counts, 32);
+            if (!group_names_buf || !group_counts) return 0;
+#else
             const char *group_names_buf[32];
             int group_counts[32];
+#endif
             int n_groups = 0;
             /* The STORED group field is empty for every card in cards.bin; the
                engine's `card.group` is DERIVED from the series and exposed by
@@ -1832,8 +1855,13 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         char desc[256];
         char desc_ja[256];
 #endif
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(char, filter_desc, 128);
+        if (!filter_desc) return 0;
+#else
         char filter_desc[128];
-        cost_filter_desc(cost, 0, filter_desc, sizeof filter_desc);
+#endif
+        cost_filter_desc(cost, 0, filter_desc, 128);
         /* handlers.rs:575-578 — only a hand->waitroom/discard cost announces
            the destination; every other shape prints no suffix. */
         const char *dest_opt = cost->destination;
@@ -1850,8 +1878,13 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                      effective_count, cost_card_plural(effective_count),
                      filter_desc, dest_str, is_optional ? " (or skip)" : "");
         }
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(char, filter_desc_ja, 128);
+        if (!filter_desc_ja) return 0;
+#else
         char filter_desc_ja[128];
-        cost_filter_desc(cost, 1, filter_desc_ja, sizeof filter_desc_ja);
+#endif
+        cost_filter_desc(cost, 1, filter_desc_ja, 128);
         if (is_any_number)
             snprintf(desc_ja, 256,
                      "手札から任意枚控え室に置く%s（スキップ可）", filter_desc_ja);

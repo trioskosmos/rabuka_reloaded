@@ -28,7 +28,7 @@ TCINC="$W/toolchains/m68k-gcc/m68k-elf"
 # Engine sources use standard <stdint.h>/<stdio.h>/<stdarg.h> etc.; SGDK's own
 # gcc has no newlib, so borrow the headers from the m68k-elf toolchain. Link
 # still uses SGDK's libmd.a for the actual runtime symbols.
-CFLAGS="-DSGDK_GCC -m68000 -O2 -fno-builtin -ffunction-sections -fdata-sections -fomit-frame-pointer -fms-extensions -B$BIN -I$W/include -I$W/src -I$W/src/core/generated -I$OUT -isystem $SGDK/inc -isystem $TCINC/m68k-elf/include -isystem $TCINC/lib/gcc/m68k-elf/13.2.0/include -DRB_ROM_STRINGS -DRB_PROFILE_TIGHT -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0 -DRB_FREED_EFFECT_RING=0"
+CFLAGS="-DSGDK_GCC -m68000 -O2 -fno-builtin -ffunction-sections -fdata-sections -fomit-frame-pointer -fms-extensions -fstack-usage -B$BIN -I$W/include -I$W/src -I$W/src/core/generated -I$OUT -isystem $SGDK/inc -isystem $TCINC/m68k-elf/include -isystem $TCINC/lib/gcc/m68k-elf/13.2.0/include -DRB_ROM_STRINGS -DRB_PROFILE_TIGHT -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0 -DRB_FREED_EFFECT_RING=0"
 
 # 1. NUL-terminated ROM string blobs + const u32 offset tables (engine data).
 python3 "$W_POSIX/tools/gen_genesis_rom_data.py"
@@ -63,14 +63,62 @@ for f in $SRC; do
     OBJ="$OBJ $o"
 done
 
+# 3b. Frame budget gate: post-diet every static m68k frame is < 900 B; fail
+#     the build if a regression reintroduces a multi-KB stack frame.
+FRAME_LIMIT=1024
+MAX_FRAME=$(awk -F'\t' 'NR==1 || $2+0 > m { m = $2+0 } END { print m+0 }' "$OUT"/src_*.su)
+echo "Stack frame audit: max=${MAX_FRAME} B, budget=${FRAME_LIMIT} B"
+if [ "$MAX_FRAME" -gt "$FRAME_LIMIT" ]; then
+    echo "ERROR: static frame exceeds ${FRAME_LIMIT} B:" >&2
+    awk -F'\t' -v lim="$FRAME_LIMIT" '$2+0 > lim { print $0 }' "$OUT"/src_*.su >&2
+    exit 1
+fi
+
 # 4. Platform glue + thin shared-shell driver + SGDK memory.c with 6 KB stack
 #    (SGDK's prebuilt libmd.a bakes STACK_SIZE=0x0A00 = 2.5 KB, placing the
 #    heap-end sentinel too close to SP for C engine call chains).
 "$CC" $CFLAGS -c -o "$OUT/genesis_lib.o" "$W/platforms/genesis/genesis_lib.c"
 "$CC" $CFLAGS -c -o "$OUT/genesis_main.o" "$W/platforms/genesis/genesis_main.c"
-sed -e 's/#include "memory.h"/#include "memory.h"\n#undef STACK_SIZE\n#undef MEMORY_HIGH\n#define STACK_SIZE 0x1E00\n#define MEMORY_HIGH (0xE1000000 - STACK_SIZE)/' \
+sed -e 's/#include "memory.h"/#include "memory.h"\n#undef STACK_SIZE\n#undef MEMORY_HIGH\n#define STACK_SIZE 0x1E00\n#define MEMORY_HIGH (0xE1000000 - STACK_SIZE - 0x0200)/' \
     -e 's/needPack = TRUE;/\/* needPack deferred until pack() on miss *\//' \
     "$SGDK/src/memory.c" > "$OUT/memory.c"
+# Stack/heap guard band: 512 B canary between heapEnd (MEMORY_HIGH) and the
+# stack ceiling (0xE1000000 - STACK_SIZE). Initialised at the start of main()
+# and checked every yielded frame; any corruption is reported to VDP + SRAM.
+cat >> "$OUT/memory.c" <<'EOF'
+
+#define RB_CANARY_WORD 0xAA55AA55u
+#define RB_STACK_CEIL  (0xE1000000u - STACK_SIZE)
+static u32 s_rb_canary_min_sp = 0xFFFFFFFFu;
+static u16 s_rb_canary_min_free = 0xFFFFu;
+static u32 s_rb_canary_hits = 0u;
+
+void rb_stack_canary_init(void) {
+    u32 *p = (u32 *)MEMORY_HIGH;
+    u32 *end = (u32 *)RB_STACK_CEIL;
+    while (p < end) *p++ = RB_CANARY_WORD;
+    s_rb_canary_min_sp = 0xFFFFFFFFu;
+    s_rb_canary_min_free = 0xFFFFu;
+    s_rb_canary_hits = 0u;
+}
+
+int rb_stack_canary_check(u32 sp, u16 free_bytes,
+                          u32 *out_min_sp, u16 *out_min_free, u32 *out_hits) {
+    if (sp < s_rb_canary_min_sp) s_rb_canary_min_sp = sp;
+    if (free_bytes < s_rb_canary_min_free) s_rb_canary_min_free = free_bytes;
+    const u32 *p = (const u32 *)MEMORY_HIGH;
+    const u32 *end = (const u32 *)RB_STACK_CEIL;
+    int bad = 0;
+    while (p < end) {
+        if (*p != RB_CANARY_WORD) { bad = 1; s_rb_canary_hits++; break; }
+        p++;
+    }
+    if (out_min_sp) *out_min_sp = s_rb_canary_min_sp;
+    if (out_min_free) *out_min_free = s_rb_canary_min_free;
+    if (out_hits) *out_hits = s_rb_canary_hits;
+    return bad;
+}
+EOF
 "$CC" -DSGDK_GCC -m68000 -Os -fno-builtin -ffunction-sections -fdata-sections \
     -fomit-frame-pointer -fms-extensions -B"$BIN" -isystem "$SGDK/inc" -isystem "$SGDK/res" \
     -c -o "$OUT/memory.o" "$OUT/memory.c"

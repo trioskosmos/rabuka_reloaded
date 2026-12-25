@@ -2114,11 +2114,18 @@ static int cost_per_unit_count(const GameState *g, int pl, const AbilityEffect *
        existing under_member arm below does. */
     const char *agg = cost_extra(e, "per_unit_aggregate");
     if (agg && !strcmp(agg, "distinct_cost")) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, under, RB_STAGE_SIZE * 16);
+        RB_TIGHT_HEAP_ARRAY(int, host, RB_STAGE_SIZE * 16);
+        RB_TIGHT_HEAP_ARRAY(int, seen, RB_STAGE_SIZE * 16);
+        if (!under || !host || !seen) return 0;
+#else
         int under[RB_STAGE_SIZE * 16];
         int host[RB_STAGE_SIZE * 16];
+        int seen[RB_STAGE_SIZE * 16];
+#endif
         int m = rb_stage_under_cards_with_hosts(&g->p[pl], under, host,
                                                  RB_STAGE_SIZE * 16);
-        int seen[RB_STAGE_SIZE * 16];
         int n_seen = 0;
         for (int i = 0; i < m; i++) {
             if (!rb_card_is_member(under[i])) continue;
@@ -2150,8 +2157,14 @@ static int cost_per_unit_count(const GameState *g, int pl, const AbilityEffect *
         return n;
     }
     if (!strcmp(count_zone, "under_member")) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, under, RB_STAGE_SIZE * 16);
+        RB_TIGHT_HEAP_ARRAY(int, host, RB_STAGE_SIZE * 16);
+        if (!under || !host) return 0;
+#else
         int under[RB_STAGE_SIZE * 16];
         int host[RB_STAGE_SIZE * 16];
+#endif
         int m = rb_stage_under_cards_with_hosts(&g->p[pl], under, host,
                                                  RB_STAGE_SIZE * 16);
         if (!group || !*group) return m;
@@ -2160,7 +2173,12 @@ static int cost_per_unit_count(const GameState *g, int pl, const AbilityEffect *
             if (rb_card_matches_group_str(under[i], group)) n++;
         return n;
     }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+    if (!ids) return 0;
+#else
     int ids[RB_MAX_ZONE];
+#endif
     return rb_zone_cards(g, pl, count_zone, ids, RB_MAX_ZONE);
 }
 

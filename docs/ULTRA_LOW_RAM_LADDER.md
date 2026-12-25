@@ -27,6 +27,11 @@ Measured on real 68000 builds (`m68k-amiga-elf-gcc -Os -flto -DRB_PROFILE_EMBEDD
 | Read-only data blobs | **1.74 MB** | `cards.bin` (729 KB) + `abilities_strings.bin` (858 KB) + `bytecode.bin` (112 KB) + `gen_data.bin` (40 KB) |
 | Stack | **16–32 KB** | Recursive condition/effect walkers + choice resume |
 
+> **2026-12-25 Genesis update:** the TIGHT + stack-diet + guard-band work below brings the
+> Genesis build to **48,916 B static WRAM** (`.data` 132 B + `.bss` 48,784 B), a
+> **1,024 B static frame budget** (max measured **872 B**), and a **512 B canary guard** on a
+> 7,680 B `STACK_SIZE`; see **§6.6** for full measured verification.
+
 ---
 
 ## 2. The hardware ladder below CD-i (1 MB)
@@ -35,7 +40,7 @@ Measured on real 68000 builds (`m68k-amiga-elf-gcc -Os -flto -DRB_PROFILE_EMBEDD
 |---|---|---|---|---|---|
 | **Amiga 500** (512K+512K / Fast) | 68000 @ 7.1 MHz | 512 KB Chip + 512 KB+ Slow/Fast | Floppy (880 KB ADF) / HDF — **no XIP** | Many board/card games; crisp 640×256 2bpp (40 KB Chip) | **Built today** (`platforms/amiga/`). Strict 1 MB needs on-demand `cards.bin` + `DESC_TEXT=0`; stock 512 KB needs hunk overlays because `.text` alone is ~460 KB. |
 | **Sega 32X** | Dual SH-2 @ 23 MHz | **256 KB SDRAM** + 256 KB VRAM | **4 MB Cart ROM (XIP)** | — | **Cleanest sub-1 MB stepping stone.** XIP removes `.text` + blobs from RAM; `sh-elf-gcc` + `m68k-elf-gcc` already installed; `ares`/PicoDrive need no external BIOS. |
-| **Sega Genesis / Neo Geo** | 68000 @ 7.67 / 12 MHz | **64 KB WRAM** + 64 KB VRAM | **4 MB+ Cart ROM (XIP)** | Modular tile frames + cropped 4bpp portraits (~1 KB compressed) | **Interactive SGDK port builds & runs** — see §4–§6. Direct-ROM data + `RB_PROFILE_TIGHT` + ABI/stack diet bring static WRAM down to ~49.8 KB. Note: `STACK_SIZE` in SGDK is **only the heap ceiling**, not a reserved stack — the initial interactive build left just **7,168 B** above `MEMORY_HIGH` and **8,016 B** of heap, so abilities overflowed the stack into live heap (§6 root cause and fix). |
+| **Sega Genesis / Neo Geo** | 68000 @ 7.67 / 12 MHz | **64 KB WRAM** + 64 KB VRAM | **4 MB+ Cart ROM (XIP)** | Modular tile frames + cropped 4bpp portraits (~1 KB compressed) | **Interactive SGDK port builds & runs** — see §4–§6. Direct-ROM data + `RB_PROFILE_TIGHT` + ABI/stack diet bring static WRAM down to **48,916 B** (~48.9 KB). Note: `STACK_SIZE` in SGDK is **only the heap ceiling**, not a reserved stack — the initial interactive build left just **7,168 B** above `MEMORY_HIGH` and **8,016 B** of heap, so abilities overflowed the stack into live heap (§6 root cause and fix). |
 | **SNES** | 65816 @ 3.58 MHz | 128 KB WRAM + 64 KB VRAM | 4–8 MB Cart ROM (XIP) | *DBZ: Super Saiya Densetsu* | **Poor C11 compiler target** (no upstream GCC/LLVM). |
 | **Game Boy / GBC** | SM83 (8-bit) | 8 KB WRAM (+ 8–32 KB cart SRAM) | Banked ROM (1–4 MB) | *Pokémon TCG*, *Yu-Gi-Oh! DM1/DM2*, *BalatROM* | Full rules plausible **only** with cart SRAM + ground-up engine rewrite (not `engine_c_wip`). |
 | **NES / Famicom** | 6502 @ 1.79 MHz | 2 KB WRAM (+ 8 KB cart WRAM) | Banked PRG/CHR ROM | *DBZ: Kyoushuu! Saiyajin* | Bare 2 KB cannot hold full Loveca rules; needs 8 KB cart WRAM + clean-room rewrite. |
@@ -351,4 +356,74 @@ capable of exceeding 7 KiB once outer executor, drain, and compound-sequential f
 - **Build-time stack-frame budget check:** emit `-fstack-usage` during `build_genesis.sh` and fail
   the build on unexpected large static frames, and speed up `genesis_lib.c` `memcpy`/`memset` with
   word/long copies on even-aligned pointers.
+
+### 6.6 Implemented measures and verified result (2026-12-25)
+
+Every `RB_PROFILE_TIGHT` path is guarded by `RB_TIGHT_HEAP_VAR`, `RB_TIGHT_HEAP_COPY`,
+`RB_TIGHT_HEAP_ARRAY`, and `RB_TIGHT_HEAP_2D` macros in `rabuka.h` that use GCC
+`__attribute__((cleanup(...)))` to heap-allocate large locals and free them on *every* scope exit
+(`return`, `break`, `continue`, `goto`), with `#define f (*f_heap)` / `#undef f` bridging non-TIGHT
+host paths so `sizeof(GameState)` stays pinned at `RB_GAMESTATE_BYTES_PINNED = 48,992 B`.
+By-value 488 B `AbilityEffect` returns were eliminated with `..._into(..., AbilityEffect *out)`
+variants (`both_variant_into`, `clone_cost_into`, `apply_modify_cost_to_ability_cost_into`,
+`clone_effect_into`). The conversions cover `misc.c`, `resolver.c`, `data.c`, `util.c`, `move.c`,
+`move_missing.c`, `state.c`, `compound.c`, `choice.c`, `condition.c`, `rules.c`, `score.c`,
+`ability_effects.c`, `game_state_core.c`, `modifiers.c`, and `match_runner.c`.
+
+**Measured static frames (`-fstack-usage`, all 49 engine sources):**
+
+| Metric | Before diet | After diet |
+|---|---:|---:|
+| Largest static frame | **6,132 B** (`rb_resume_with_choice_indices_impl`); 5,340 B `look_filter_matches`, 4,816 B `rb_execute_modify_score` | **872 B** (`eval_appearance_stage.isra`) |
+| Build-time frame budget (`FRAME_LIMIT`) | none | **1,024 B** (hard fail on exceed) |
+
+Top remaining frames (all dynamic/bounded, all ≤ 872 B):
+`eval_appearance_stage.isra` 872, `eval_location.part.0` 836, `eval_comparison_inner` 828,
+`rb_rules_execute_modify_cost` 824, `rb_resolver_handle_revealed_cards_selection` 796,
+`rb_generate_action_candidates` 792, `rb_play_time_cost_hook` 776, `get_count_for_condition` 768,
+`rb_execute_modify_score` / `rb_effect_reveal` / `rb_effect_draw_card` 756 B.
+
+**Guard-band layout (staged `memory.c`, `sgdk_glue.h`):**
+
+```
+0xE1000000  RB_GEN_TOP           top of WRAM
+0xE0FFFE00  boot SP              __stack - USER_STACK_LENGTH
+0xE0FFE200  RB_GEN_STACK_CEIL    top of SGDK STACK_SIZE (0x1E00 = 7,680 B)
+            [512 B canary band = 0xAA55AA55, RB_GEN_GUARD_SIZE = 0x0200]
+0xE0FFE000  MEMORY_HIGH = RB_GEN_HEAP_TOP   heap ceiling
+0xE0FFBF14  _bend                            ~7.4 KB live heap below canary
+```
+
+`rb_stack_canary_init()` fills the 512 B band with `0xAA55AA55`; `rb_stack_canary_check()` scans
+it every yielded frame (`gen_yield_frame`), tracks min-SP / min-free, and on first violation writes
+`0xBA` + hit count to SRAM bytes 6–7 and lights `! OVF` on VDP diag row 26 (`F:… M:… SP:… OK/OVF`).
+`genesis_lib.c` `memcpy`/`memset` now widen even-aligned runs to `uint32_t`/`uint16_t`.
+
+**Final ROM (`build_genesis.sh`, `-O2 -DRB_ROM_STRINGS -DRB_PROFILE_TIGHT
+-DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0 -DRB_FREED_EFFECT_RING=0`):**
+
+| Section | Size | WRAM cost |
+|---|---:|---:|
+| `.text` + `.rodata` (XIP cartridge ROM) | 2,588,644 B | **0** |
+| `.data` | 132 B | 132 B |
+| `.bss` | 48,784 B | 48,784 B |
+| ROM image padded | 4,194,304 B, checksum `0x3D9A` | — |
+
+**Verification (all green):**
+- `build_genesis.sh` rc=0, `Stack frame audit: max=872 B, budget=1024 B`, checksum `0x3D9A`.
+- **Mednafen 30-match auto-AI soak** on a diagnostic ROM built from the identical engine objects +
+  staged `memory.o` + active per-step canary check: **`done=0x55`** (all 30 matches completed),
+  `canary_bad=0x00`, `hits=0`, `min_free=924 B`, `min_sp=0xE0FFFB90` (>1.6 KB above the stack
+  ceiling), exception marker `0x300=0x00` (no Illegal Instruction / Line-1010 / address error).
+  SRAM byte mapping on 68000 is `b[2*k+1]` (SGDK `SRAM_writeByte` writes to odd SRAM bytes).
+- Host C gates: `tools/profile_smoke.sh` **ALL 3 PROFILES × 3 SUITES PASSED**;
+  `tools/run_all_parallel.sh 4` **60 PASSED, 0 RED/INCONCLUSIVE** (includes
+  `RB_GAMESTATE_BYTES_PINNED` exact layout check).
+- Remaining build warnings (`RB_SETUP_MAX_DOUBLE_BATON` redefinition, two `const`-discard) are
+  pre-existing and non-fatal.
+
+**Outcome:** the black-screen → colour-change crash is eliminated — ability activations no longer
+overflow the stack into the heap, the canary guard never trips across a full soak, and ~1.6 KB of
+stack headroom plus ~924 B of free heap remain at the worst measured point.
+
 

@@ -523,10 +523,20 @@ int rb_stage_formation_change(GameState *g, int pl,
 
     int   old_stage[RB_STAGE_SIZE];
     int   old_wait[RB_STAGE_SIZE];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbBag, old_under, RB_STAGE_SIZE);
+    if (!old_under) return -1;
+#else
     RbBag old_under[RB_STAGE_SIZE];
+#endif
     int   new_stage[RB_STAGE_SIZE];
     int   new_wait[RB_STAGE_SIZE];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbBag, new_under, RB_STAGE_SIZE);
+    if (!new_under) return -1;
+#else
     RbBag new_under[RB_STAGE_SIZE];
+#endif
     for(int a=0;a<RB_STAGE_SIZE;a++){
         old_stage[a] = stage[a];
         old_wait[a]  = swait[a];

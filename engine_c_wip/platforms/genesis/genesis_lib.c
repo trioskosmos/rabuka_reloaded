@@ -74,15 +74,40 @@ char *strchr(const char *s, int c) {
     for (; *s; s++) if (*s == ch) return (char *)s;
     return ch == '\0' ? (char *)s : NULL;
 }
+/* 68000 word/long-aligned fast paths. The 68000 bus faults on odd-address word
+   or long accesses, so only widen when the pointer is even. Engine struct
+   zeroings (RbCardFilter 2 KB, AbilityEffect 488 B) and SGDK heap blocks are
+   even-aligned, so this cuts byte-loop cost ~4x on a 7.67 MHz 68000. */
 void *memcpy(void *d, const void *s, size_t n) {
     unsigned char *a = (unsigned char *)d;
     const unsigned char *b = (const unsigned char *)s;
+    if ((((uintptr_t)a | (uintptr_t)b) & 1u) == 0u) {
+        while (n >= 4) {
+            *(uint32_t *)a = *(const uint32_t *)b;
+            a += 4; b += 4; n -= 4;
+        }
+        if (n >= 2) {
+            *(uint16_t *)a = *(const uint16_t *)b;
+            a += 2; b += 2; n -= 2;
+        }
+    }
     while (n--) *a++ = *b++;
     return d;
 }
 void *memset(void *d, int c, size_t n) {
     unsigned char *a = (unsigned char *)d;
     unsigned char v = (unsigned char)c;
+    if (((uintptr_t)a & 1u) == 0u) {
+        uint32_t v4 = (uint32_t)v * 0x01010101UL;
+        while (n >= 4) {
+            *(uint32_t *)a = v4;
+            a += 4; n -= 4;
+        }
+        if (n >= 2) {
+            *(uint16_t *)a = (uint16_t)(v * 0x0101u);
+            a += 2; n -= 2;
+        }
+    }
     while (n--) *a++ = v;
     return d;
 }

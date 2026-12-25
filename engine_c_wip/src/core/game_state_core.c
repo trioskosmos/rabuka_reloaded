@@ -1013,8 +1013,15 @@ void rb_gsc_push_rule_log_fmt(GameState *g, const char *fmt, ...) {
 void rb_gsc_log_entry(GameState *g, const char *text, const char *player_label, int source_card_id,
                       const char *source_card_name, const char *category) {
     if (!g || !text) return;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(char, line, 768);
+    if (!line) return;
+    const size_t line_sz = 768;
+#else
     char line[768];
-    snprintf(line, sizeof(line), "[T%d %s] %s | event=%s source=%d card=%s",
+    const size_t line_sz = sizeof(line);
+#endif
+    snprintf(line, line_sz, "[T%d %s] %s | event=%s source=%d card=%s",
              g->turn, rb_phase_name(g->phase), text,
              category ? category : "", source_card_id,
              source_card_name ? source_card_name : "None");
@@ -1059,8 +1066,15 @@ void rb_gsc_push_choice_resolved(const GameState *g, const RbChoice *ch,
                                  const char *chosen, int skipped) {
     if (!g || !ch) return;
     int offered = rb_gsc_choice_option_count(ch);
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(char, line, 768);
+    if (!line) return;
+    const size_t line_sz = 768;
+#else
     char line[768];
-    snprintf(line, sizeof(line),
+    const size_t line_sz = sizeof(line);
+#endif
+    snprintf(line, line_sz,
              "[choice] resolved: offered %d option(s), picked %s",
              offered, skipped ? "skip" : (chosen ? chosen : ""));
     gsc_rule_log_push(g, line);
@@ -1229,10 +1243,17 @@ void rb_game_destroy(GameState *g) {
        everything is still alive. Two kinds of owner: rb_queue_clear owns the
        queue's deep-clone arrays; rb_free_ability owns the cost/effect roots of
        every Ability decode; the remaining standalone clones are freed here. */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(const AbilityEffect *, check_roots, 320);
+    if (!check_roots) return;
+    const int check_roots_cap = 320;
+#else
     const AbilityEffect *check_roots[320];
+    const int check_roots_cap = (int)(sizeof(check_roots) / sizeof(check_roots[0]));
+#endif
     int n_check_roots = 0;
 #define ADD_CHECK(p) do { \
-    if ((p) && n_check_roots < (int)(sizeof(check_roots) / sizeof(check_roots[0]))) \
+    if ((p) && n_check_roots < check_roots_cap) \
         check_roots[n_check_roots++] = (p); \
 } while (0)
     for (int i = 0; i < RB_QUEUE_DEPTH; i++) {

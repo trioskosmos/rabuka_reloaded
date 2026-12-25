@@ -985,22 +985,30 @@ typedef struct {
 static int sc_claim_distinct_name(ScPerUnitFilter *f, int cid) {
     Card c;
     if (!rb_decode_card_by_index((uint32_t)cid, &c)) return 0;   /* :105-107 */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(char, key, 192);
+    RB_TIGHT_HEAP_ARRAY(char, names, 512);
+    if (!key || !names) { rb_free_card(&c); return 0; }
+    const size_t key_sz = 192, names_sz = 512;
+#else
     char key[192];
-    key[0] = 0;
     char names[512];
-    int n_names = rb_card_get_card_names(cid, names, sizeof names);
+    const size_t key_sz = sizeof(key), names_sz = sizeof(names);
+#endif
+    key[0] = 0;
+    int n_names = rb_card_get_card_names(cid, names, names_sz);
     if (n_names > 0 && names[0]) {
         size_t w = 0;
         const char *p = names;
-        for (int i = 0; i < n_names && p < names + sizeof names; i++) {
-            if (i && w + 1 < sizeof key) key[w++] = '|';   /* names.join("|") */
+        for (int i = 0; i < n_names && p < names + names_sz; i++) {
+            if (i && w + 1 < key_sz) key[w++] = '|';   /* names.join("|") */
             size_t l = strlen(p);
-            if (w + l >= sizeof key) l = sizeof key - w - 1;
+            if (w + l >= key_sz) l = key_sz - w - 1;
             memcpy(key + w, p, l); w += l; key[w] = 0;
             p += l + 1;
         }
     } else {
-        rb_card_normalize_name(c.name ? c.name : "", key, sizeof key);
+        rb_card_normalize_name(c.name ? c.name : "", key, key_sz);
     }
     rb_free_card(&c);
     if (getenv("RB_MOVE_DEBUG"))

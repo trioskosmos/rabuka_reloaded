@@ -1833,7 +1833,12 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
     int has_cost = rb_queue_current_cost_action(g, cost_act, sizeof(cost_act));
     if (!effect_started && has_cost && !strcmp(cost_act, "reveal")) return 0;
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+    if (!ids) return 0;
+#else
     int ids[RB_MAX_ZONE];
+#endif
     /* The hand the prompt is ABOUT. `saved_pending.target` names it ("opponent"
      * for PL!S-pb2-006-PP's 「相手は手札を2枚…」), and reading the ACTOR's hand
      * made every pick on an opponent's hand unmappable: n_picked stayed 0 and
@@ -1845,7 +1850,12 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
     int n_ids = rb_zone_cards(g, pick_pl, "hand", ids, RB_MAX_ZONE);
     /* ctx.mfi already applied by the caller; drop out-of-range and duplicate
        positions the way Rust's `.get(idx)` / `moved_cards.push` pair does. */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, picked, RB_MAX_ZONE);
+    if (!picked) return 0;
+#else
     int picked[RB_MAX_ZONE];
+#endif
     int n_picked = 0;
     for (int i = 0; i < n_indices; i++) {
         /* The answer is a position in the OFFERED set. Rust resolves it with
@@ -1919,16 +1929,28 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
         /* Rule 9.4.2.3 — a fixed-count cost must be paid in full. */
         if (count > 0 && self->n_moved_cards < count) {
             int remaining = count - self->n_moved_cards;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(char, en, 80);
+            RB_TIGHT_HEAP_ARRAY(char, ja, 80);
+            if (!en || !ja) return 1;
+#else
             char en[80]; char ja[80];
-            snprintf(en, sizeof(en), "Select %d more card(s) from hand for cost", remaining);
-            snprintf(ja, sizeof(ja), "コストとして手札からさらに%d枚選択", remaining);
+#endif
+            snprintf(en, 80, "Select %d more card(s) from hand for cost", remaining);
+            snprintf(ja, 80, "コストとして手札からさらに%d枚選択", remaining);
             choice_build_reprompt(g, actor, "hand", remaining, en, ja, 0, NULL, 0);
             return 1;
         }
         if (count == 0 && allow_skip && g->p[actor].hand.n > 0) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(char, en, 80);
+            RB_TIGHT_HEAP_ARRAY(char, ja, 80);
+            if (!en || !ja) return 1;
+#else
             char en[80]; char ja[80];
-            snprintf(en, sizeof(en), "Select more card(s) from hand for cost (or skip to finish)");
-            snprintf(ja, sizeof(ja), "コストとして手札からさらに選択（スキップで終了）");
+#endif
+            snprintf(en, 80, "Select more card(s) from hand for cost (or skip to finish)");
+            snprintf(ja, 80, "コストとして手札からさらに選択（スキップで終了）");
             choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, NULL, 0);
             return 1;
         }
@@ -1956,13 +1978,25 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                     self->selected_cards[self->n_selected_cards++] = cid;
             }
             int remaining = count - n_picked;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(char, en, 80);
+            RB_TIGHT_HEAP_ARRAY(char, ja, 80);
+            if (!en || !ja) return 1;
+#else
             char en[80]; char ja[80];
-            snprintf(en, sizeof(en), "Select %d more card(s) from hand", remaining);
-            snprintf(ja, sizeof(ja), "手札からさらに%d枚選択", remaining);
+#endif
+            snprintf(en, 80, "Select %d more card(s) from hand", remaining);
+            snprintf(ja, 80, "手札からさらに%d枚選択", remaining);
             /* choice.rs:1334-1347 `fi`: the candidates are the hand positions NOT
                already picked on earlier rounds, or the same card is offered and
                picked twice. */
-            int avail[RB_MAX_ZONE], avail_n = 0;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, avail, RB_MAX_ZONE);
+            if (!avail) return 1;
+#else
+            int avail[RB_MAX_ZONE];
+#endif
+            int avail_n = 0;
             for (int i = 0; i < n_ids; i++) {
                 int dup = 0;
                 for (int j = 0; j < self->n_selected_cards; j++)
@@ -1984,11 +2018,23 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                 n_ch_chars ? ch_chars : NULL, n_ch_chars,
                 ch->target_player_id[0] ? ch->target_player_id : NULL);
             if (rb_has_pending_choice(g)) return 1;   /* a sub-choice took over */
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(char, en, 96);
+            RB_TIGHT_HEAP_ARRAY(char, ja, 96);
+            if (!en || !ja) return 1;
+#else
             char en[96]; char ja[96];
-            snprintf(en, sizeof(en), "Select more card(s) from hand (or skip to finish)");
-            snprintf(ja, sizeof(ja), "手札からさらに選択（スキップで終了）");
+#endif
+            snprintf(en, 96, "Select more card(s) from hand (or skip to finish)");
+            snprintf(ja, 96, "手札からさらに選択（スキップで終了）");
             /* choice.rs:1409-1420 `fi`: the still-legal, not-yet-picked positions. */
-            int avail[RB_MAX_ZONE], avail_n = 0;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, avail, RB_MAX_ZONE);
+            if (!avail) return 1;
+#else
+            int avail[RB_MAX_ZONE];
+#endif
+            int avail_n = 0;
             for (int i = 0; i < n_ids; i++) {
                 if (!choice_discard_pick_legal(ch, ids[i])) continue;
                 int dup = 0;
@@ -2105,13 +2151,22 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         /* select_card.rs:877-959 handle_revealed_cards_selection moves EVERY
            mapped index (`ctx.mfi(&ctx.indices)`); the single-index fallback
            only ever applied one. `sel` is already mfi-mapped by the caller. */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbSelectionContext, ctx2_heap);
+        if (!ctx2_heap) return 1;
+#define ctx2 (*ctx2_heap)
+#else
         RbSelectionContext ctx2;
+#endif
         memset(&ctx2, 0, sizeof ctx2);
         ctx2.n = n_sel;
         for (int i = 0; i < n_sel && i < RB_MAX_ZONE; i++) ctx2.indices[i] = sel[i];
         ctx2.count = ch->count;
         ctx2.allow_skip = ch->allow_skip;
         rb_resolver_handle_revealed_cards_selection(self, g, &ctx2, NULL);
+#ifdef RB_PROFILE_TIGHT
+#undef ctx2
+#endif
         return 1;
     }
 
@@ -2135,8 +2190,13 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
             }
             int energy_left = g->p[actor].energy_active;
             if (energy_left > 0) {
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(char, en, 80);
+                if (!en) return 1;
+#else
                 char en[80];
-                snprintf(en, sizeof(en),
+#endif
+                snprintf(en, 80,
                          "Select energy card to pay (active: %d). Skip when done", energy_left);
                 choice_build_reprompt(g, actor, "energy", 0, en, en, 1, NULL, 0);
                 return 1;
@@ -2148,7 +2208,12 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         /* energy_state_change: every named card joins the selection and the
            outstanding count drops by the size of the ANSWER, not by one. */
         if (target && !strcmp(target, "energy_state_change")) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
+            if (!cids) return 1;
+#else
             int cids[RB_MAX_ZONE];
+#endif
             int nc = choice_resolve_zone_ids(g, actor, "energy", sel, n_sel,
                                              cids, RB_MAX_ZONE);
             for (int i = 0; i < nc; i++) {
@@ -2189,13 +2254,21 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
            from indices[0] alone (`int eidx[1] = { idx };`), so a two-card pick
            placed one card and removed one from the zone. */
         if (target && !strcmp(target, "under_member")) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, eids, RB_MAX_ZONE);
+            RB_TIGHT_HEAP_ARRAY(int, batch, RB_MAX_ZONE);
+            if (!eids || !batch) return 1;
+#else
             int eids[RB_MAX_ZONE];
+#endif
             int en = rb_zone_cards(g, actor, "energy", eids, RB_MAX_ZONE);
             /* Snapshot the picked IDs BEFORE the call: the function removes the
                cards from the zone, so eids is stale afterwards. Rust's
                `self.selection.moved_cards = cids.into()` is the batch, in
                selection order. */
+#ifndef RB_PROFILE_TIGHT
             int batch[RB_MAX_ZONE];
+#endif
             int nb = 0;
             for (int i = 0; i < n_sel && nb < RB_MAX_ZONE; i++)
                 if (sel[i] >= 0 && sel[i] < en) batch[nb++] = eids[sel[i]];
@@ -2211,7 +2284,12 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         }
         /* default energy destination (the waitroom): one send per named card. */
         {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
+            if (!cids) return 1;
+#else
             int cids[RB_MAX_ZONE];
+#endif
             int nc = choice_resolve_zone_ids(g, actor, "energy", sel, n_sel,
                                              cids, RB_MAX_ZONE);
             for (int i = 0; i < nc; i++) {
@@ -2225,7 +2303,12 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     }
 
     if (!strcmp(zone, "deck")) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
+        if (!cids) return 1;
+#else
         int cids[RB_MAX_ZONE];
+#endif
         int nc = choice_resolve_zone_ids(g, actor, "deck", sel, n_sel, cids, RB_MAX_ZONE);
         const char *dst = target ? target : "hand";
         for (int i = 0; i < nc; i++) {
@@ -2238,7 +2321,12 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     }
 
     if (!strcmp(zone, "energy_deck")) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
+        if (!cids) return 1;
+#else
         int cids[RB_MAX_ZONE];
+#endif
         int nc = choice_resolve_zone_ids(g, actor, "energy_deck", sel, n_sel, cids, RB_MAX_ZONE);
         const char *dst = g->queue.resume_move_destination[0]
                             ? g->queue.resume_move_destination : "energy_zone";
@@ -2260,7 +2348,12 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     if (!strcmp(zone, "under_member")) {
         /* The C's under-member bag is three per-area lists, flattened in area
            order — the same order the single-index arm reads. */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, flat, RB_MAX_ZONE);
+        if (!flat) return 1;
+#else
         int flat[RB_MAX_ZONE];
+#endif
         int n = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             for (int j = 0; j < g->p[actor].under_cards[i].n; j++)
@@ -2273,14 +2366,24 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
                           ? g->queue.resume_move_destination : "energy_deck";
             const char *tgt = g->queue.pending.target_player_id[0]
                           ? g->queue.pending.target_player_id : "self";
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, picked, RB_MAX_ZONE);
+            if (!picked) return 1;
+#else
             int picked[RB_MAX_ZONE];
+#endif
             int np = 0;
             for (int i = 0; i < n_sel; i++) {
                 int idx = sel[i];
                 if (idx < 0 || idx >= n) continue;
                 picked[np++] = idx;
             }
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, pick_cid, RB_MAX_ZONE);
+            if (!pick_cid) return 1;
+#else
             int pick_cid[RB_MAX_ZONE];
+#endif
             for (int i = 0; i < np; i++) pick_cid[i] = flat[picked[i]];
             int nm = np > 0 ? rb_move_from_under_member(g, actor, picked, np, NULL, dst, tgt) : 0;
             for (int i = 0; i < nm && i < np; i++) {
@@ -2410,7 +2513,12 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         /* `select_live_success` is a single-seat verdict question, not a card
            pick; leave it to the single-index handler. */
         if (target && !strcmp(target, "select_live_success")) return 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
+        if (!cids) return 1;
+#else
         int cids[RB_MAX_ZONE];
+#endif
         int nc = choice_resolve_zone_ids(g, actor, "live", sel, n_sel, cids, RB_MAX_ZONE);
         for (int i = 0; i < nc; i++) {
             int cid = cids[i];
@@ -2433,7 +2541,12 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     if (!strcmp(zone, "selected_cards")) {
         /* choice.rs:1134-1136 `narrow_selected_pool(indices)` — keep exactly
            the named cards, in the order they were named. */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, keep, RB_MAX_ZONE);
+        if (!keep) return 1;
+#else
         int keep[RB_MAX_ZONE];
+#endif
         int nk = 0;
         for (int i = 0; i < n_sel && nk < RB_MAX_ZONE; i++) {
             int idx = sel[i];
@@ -2539,7 +2652,12 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                                  g->queue.pending.n_cost_values > 0);
     if (is_reveal_text || is_cost_reveal || is_cost_values_prompt) {
         if (!was_skip) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+            if (!ids) return 1;
+#else
             int ids[RB_MAX_ZONE];
+#endif
             int n = rb_zone_cards(g, actor, zone, ids, RB_MAX_ZONE);
             if (idx >= 0 && idx < n) {
                 int cid = ids[idx];
@@ -2612,7 +2730,12 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                     cost_count, allow_skip, is_any_number, self->n_moved_cards, idx,
                     was_skip, g->queue.cur);
         if (!was_skip) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+            if (!ids) return 1;
+#else
             int ids[RB_MAX_ZONE];
+#endif
             int n = rb_zone_cards(g, actor, "hand", ids, RB_MAX_ZONE);
             if (getenv("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[HCOST_ZONE] actor=%d n=%d idx=%d cur=%d n_entries=%d\n",
@@ -2733,9 +2856,15 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                      * test is intersected with the indices the PREVIOUS prompt
                      * offered: that is the validation the player was just shown,
                      * and it is what keeps a different-unit card (lily) out. */
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_ARRAY(int, hand_ids, RB_MAX_ZONE);
+                    RB_TIGHT_HEAP_ARRAY(int, same_unit_idxs, RB_MAX_ZONE);
+                    if (!hand_ids || !same_unit_idxs) return 1;
+#else
                     int hand_ids[RB_MAX_ZONE];
-                    int n_hand = rb_zone_cards(g, actor, "hand", hand_ids, RB_MAX_ZONE);
                     int same_unit_idxs[RB_MAX_ZONE];
+#endif
+                    int n_hand = rb_zone_cards(g, actor, "hand", hand_ids, RB_MAX_ZONE);
                     int n_same = 0;
                     int had_filter = (g->queue.pending.n_filtered_indices > 0);
                     for (int i = 0; i < n_hand && n_same < RB_MAX_ZONE; i++) {
@@ -2758,9 +2887,16 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                         same_unit_paid_reset();
                         return rb_resolver_clear_choice_state_and_resume(self);
                     }
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_ARRAY(char, en, 80);
+                    if (!en) return 1;
+                    snprintf(en, 80,
+                             "Select %d more card(s) with the same unit name", remaining);
+#else
                     char en[80];
                     snprintf(en, sizeof(en),
                              "Select %d more card(s) with the same unit name", remaining);
+#endif
                     /* Rust passes the ja string here too (choice.rs:854);
                      * choice_build_reprompt ignores it ((void)ja, :1349), so the
                      * English text is passed twice, as the energy arm does. */
@@ -2805,9 +2941,17 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                     fprintf(stderr, "[HCOST_CAP] moved=%d cap=%d hand=%d\n",
                             g->n_resolution_moved, cost_max_cap, hand_n);
                 if (g->n_resolution_moved < cost_max_cap) {
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_ARRAY(char, en, 64);
+                    RB_TIGHT_HEAP_ARRAY(char, ja, 64);
+                    if (!en || !ja) return 1;
+                    snprintf(en,64,"Select more card(s) from hand for cost (or skip to finish)");
+                    snprintf(ja,64,"コストとして手札からさらに選択（スキップで終了）");
+#else
                     char en[64]; char ja[64];
                     snprintf(en,sizeof(en),"Select more card(s) from hand for cost (or skip to finish)");
                     snprintf(ja,sizeof(ja),"コストとして手札からさらに選択（スキップで終了）");
+#endif
                     choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, NULL, 0);
                     return 0;
                 }
@@ -2822,9 +2966,17 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             int remaining = cost_count - self->n_moved_cards;
             int hand_n = g->p[actor].hand.n;
             if (hand_n == 0) { same_unit_paid_reset(); return -1; } /* cannot pay */
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(char, en, 64);
+            RB_TIGHT_HEAP_ARRAY(char, ja, 64);
+            if (!en || !ja) return 1;
+            snprintf(en,64,"Select %d more card(s) from hand for cost", remaining);
+            snprintf(ja,64,"コストとして手札からさらに%d枚選択", remaining);
+#else
             char en[64]; char ja[64];
             snprintf(en,sizeof(en),"Select %d more card(s) from hand for cost", remaining);
             snprintf(ja,sizeof(ja),"コストとして手札からさらに%d枚選択", remaining);
+#endif
             /* B2 / choice.rs:775-806 — this arm is NOT unfiltered when the cost
              * carries same_unit_name. Rust derives `same_unit_filter` from the
              * FIRST already-paid card's unit and intersects it with
@@ -2843,11 +2995,21 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
              * UNFILTERED, so that case passes NULL too — see below. */
             const AbilityEffect *fcost = rb_entry_cost(g);
             int fc_same_unit = choice_cost_flag(fcost, "same_unit_name", 0);
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, fc_idxs, RB_MAX_ZONE);
+            if (!fc_idxs) return 1;
+#else
             int fc_idxs[RB_MAX_ZONE];
+#endif
             int fc_n = 0;
             if (fc_same_unit && self->n_moved_cards > 0) {
                 const char *fu = rb_card_unit_name(self->moved_cards[0]);
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(int, hand_ids, RB_MAX_ZONE);
+                if (!hand_ids) return 1;
+#else
                 int hand_ids[RB_MAX_ZONE];
+#endif
                 int nh = rb_zone_cards(g, actor, "hand", hand_ids, RB_MAX_ZONE);
                 for (int i = 0; i < nh && fc_n < RB_MAX_ZONE; i++) {
                     const char *u = rb_card_unit_name(hand_ids[i]);
@@ -2915,7 +3077,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             if (maxv && (!strcmp(maxv, "true") || !strcmp(maxv, "1")))
                 cap_left = rb_cost_energy_count_any(ecap) - g->mods.last_cost_energy_count;
             if (!was_skip && energy_left>0 && cap_left>0) {
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(char, en, 80);
+                if (!en) return 1;
+                snprintf(en,80,"Select energy card to pay (active: %d). Skip when done",energy_left);
+#else
                 char en[80]; snprintf(en,sizeof(en),"Select energy card to pay (active: %d). Skip when done",energy_left);
+#endif
                 choice_build_reprompt(g, actor, "energy", 0, en, en, 1, NULL,0);
                 /* Keep the COST route on the re-prompt: payment.rs re-enters
                    handle_energy_cost_payment for every further payment while
@@ -2969,7 +3137,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     }
     if (!strcmp(zone,"deck")) {
         if (!was_skip) {
-            int ids[RB_MAX_ZONE]; int n=rb_zone_cards(g, actor,"deck",ids,RB_MAX_ZONE);
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+            if (!ids) return 0;
+#else
+            int ids[RB_MAX_ZONE];
+#endif
+            int n=rb_zone_cards(g, actor,"deck",ids,RB_MAX_ZONE);
             if(idx>=0 && idx<n){ int cid=ids[idx]; rb_choice_send_to_dst(g, actor,cid, g->queue.pending.target[0]?g->queue.pending.target:"hand"); if(self->n_moved_cards<RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++]=cid; }
         }
         rb_resolver_handle_selection_epilogue(self, g); return 0;
@@ -3020,7 +3194,12 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     }
     if (!strcmp(zone,"energy_deck")) {
         if (!was_skip) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+            if (!ids) return 0;
+#else
             int ids[RB_MAX_ZONE];
+#endif
             int n = rb_zone_cards(g, actor, "energy_deck", ids, RB_MAX_ZONE);
             if (idx >= 0 && idx < n) {
                 int cid = ids[idx];
@@ -3042,7 +3221,12 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     if (!strcmp(zone,"energy")) {
         if (target && !strcmp(target, "energy_state_change")) {
             if (was_skip) return 0;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+            if (!ids) return 0;
+#else
             int ids[RB_MAX_ZONE];
+#endif
             int n = rb_zone_cards(g, actor, "energy", ids, RB_MAX_ZONE);
             if (idx < 0 || idx >= n) return 0;
             int cid = ids[idx];
@@ -3090,7 +3274,12 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 rb_resolver_clear_choice_state_and_resume(self);
                 return 0;
             }
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, eids, RB_MAX_ZONE);
+            if (!eids) return 0;
+#else
             int eids[RB_MAX_ZONE];
+#endif
             int en = rb_zone_cards(g, actor, "energy", eids, RB_MAX_ZONE);
             if (idx >= en) { rb_resolver_handle_selection_epilogue(self, g); return 0; }
             int eidx[1] = { idx };
@@ -3121,7 +3310,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             return 0;
         }
         if (!was_skip) {
-            int ids[RB_MAX_ZONE]; int n=rb_zone_cards(g, actor,"energy",ids,RB_MAX_ZONE);
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+            if (!ids) return 0;
+#else
+            int ids[RB_MAX_ZONE];
+#endif
+            int n=rb_zone_cards(g, actor,"energy",ids,RB_MAX_ZONE);
             if(idx>=0 && idx<n){
                 int cid=ids[idx];
                 /* choice.rs:1116-1123 hands the Choice's own destination to
@@ -3151,7 +3346,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             if (target && !strcmp(target, "select_live_success")) {
                 rb_handle_live_success_choice(g, actor, idx);
             } else {
-                int ids[RB_MAX_ZONE]; int n=rb_zone_cards(g, actor,"live",ids,RB_MAX_ZONE);
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+                if (!ids) return 0;
+#else
+                int ids[RB_MAX_ZONE];
+#endif
+                int n=rb_zone_cards(g, actor,"live",ids,RB_MAX_ZONE);
                 if(idx>=0 && idx<n){ int cid=ids[idx]; if(self->n_selected_cards<RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++]=cid; /* remove from live zone */ for(int i=idx;i<g->p[actor].live.n-1;i++) g->p[actor].live.cards[i]=g->p[actor].live.cards[i+1]; if(g->p[actor].live.n>0) g->p[actor].live.n--; }
             }
         }
@@ -3184,7 +3385,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         if (g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
         if (g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
         if (!was_skip) {
-            int ids[RB_MAX_ZONE]; int n=0; for(int i=0;i<3;i++) for(int j=0;j<g->p[actor].under_cards[i].n;j++) ids[n++]=g->p[actor].under_cards[i].cards[j];
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+            if (!ids) return 0;
+#else
+            int ids[RB_MAX_ZONE];
+#endif
+            int n=0; for(int i=0;i<3;i++) for(int j=0;j<g->p[actor].under_cards[i].n;j++) ids[n++]=g->p[actor].under_cards[i].cards[j];
             if(idx>=0 && idx<n){
                 /* stage_discard.rs:92-161 handle_under_member_zone +
                    transport.rs:370-447: the card is REMOVED from the under
@@ -3235,7 +3442,12 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     }
     /* fallback */
     if (!was_skip) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+        if (!ids) return 1;
+#else
         int ids[RB_MAX_ZONE];
+#endif
         int n = rb_zone_cards(g, actor, zone, ids, RB_MAX_ZONE);
         if (idx >= 0 && idx < n) {
             int cid = ids[idx];
@@ -5076,7 +5288,13 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
            answer joins `selection.cards`, then the count decides between the
            re-prompt and finalize_choice. */
         if (!is_skip) {
-            int ids[RB_MAX_ZONE]; int n = rb_zone_cards(g, actor, "waitroom", ids, RB_MAX_ZONE);
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+            if (!ids) return;
+#else
+            int ids[RB_MAX_ZONE];
+#endif
+            int n = rb_zone_cards(g, actor, "waitroom", ids, RB_MAX_ZONE);
             for (int a = 0; a < n_sel; a++) {
                 int mapped = sel[a];
                 if (mapped < 0 || mapped >= n) continue;
@@ -5088,13 +5306,24 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
             if (pending_count>0 && selected_so_far < pending_count) {
                 int remaining = pending_count - selected_so_far;
                 int wait_n = rb_zone_cards(g, actor, "waitroom", ids, RB_MAX_ZONE);
-                int out[RB_MAX_ZONE]; int out_n=0;
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
+                if (!out) return;
+#else
+                int out[RB_MAX_ZONE];
+#endif
+                int out_n=0;
                 for(int i=0;i<wait_n && out_n<RB_MAX_ZONE;i++){
                     int dup=0; for(int j=0;j<self->n_selected_cards;j++) if(self->selected_cards[j]==ids[i]) dup=1;
                     if(!dup) out[out_n++]=i;
                 }
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(char, en, 80);
+                if (!en) return;
+#else
                 char en[80];
-                snprintf(en,sizeof(en),"Select %d more card(s) from discard from %d remaining", remaining, out_n);
+#endif
+                snprintf(en,80,"Select %d more card(s) from discard from %d remaining", remaining, out_n);
                 /* choice.rs:2380-2395 `build_reprompt(ctx, ..)` + 2393
                    `.with_filtered_indices(fi)`: Rust carries the ANSWERED prompt's
                    own seat, budget, card_type and group into the re-offer AND keeps
@@ -5136,7 +5365,12 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
         const char *sc   = choice_effect_state_change(g);    /* G3 */
         const char *tpid = ctx.target_player_id[0] ? ctx.target_player_id
                        : (ctx.target[0] ? ctx.target : "self");
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+        if (!ids) return;
+#else
         int ids[RB_MAX_ZONE];
+#endif
         int n = rb_zone_cards(g, seat, "waitroom", ids, RB_MAX_ZONE);
 
         /* choice.rs:2401-2431 — an empty pick must NEVER satisfy a MANDATORY
@@ -5188,7 +5422,12 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
          * placed exactly one card. Every named card is resolved against the
          * waitroom snapshot FIRST (the moves below shrink it), and a pick the
          * prompt's own filter rejects is not a legal answer. */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, picked, RB_MAX_ZONE);
+        if (!picked) return;
+#else
         int picked[RB_MAX_ZONE];
+#endif
         int mapped = 0;
         if (!is_skip) {
             for (int a = 0; a < n_sel && mapped < RB_MAX_ZONE; a++) {
@@ -5216,12 +5455,23 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
             if (self->sub_choice_created) {
                 self->sub_choice_created = 0;
                 if (remaining > 0) {
-                    int out[RB_MAX_ZONE], rem = -1;
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
+                    if (!out) return;
+#else
+                    int out[RB_MAX_ZONE];
+#endif
+                    int rem = -1;
                     int out_n = choice_filter_discard_by_budget(self, g, seat,
                                     ctx.cost_total, ctx.cost_total_op, out, RB_MAX_ZONE, &rem);
                     if (out_n > 0 || allow_skip) {
+#ifdef RB_PROFILE_TIGHT
+                        RB_TIGHT_HEAP_ARRAY(char, en, 96);
+                        if (!en) return;
+#else
                         char en[96];
-                        snprintf(en, sizeof(en), "Select %d more card(s) from discard%s",
+#endif
+                        snprintf(en, 96, "Select %d more card(s) from discard%s",
                                  remaining, allow_skip ? " (or skip to finish)" : "");
                         /* choice.rs:2507-2523 parks this as `awaiting.reprompt`
                          * and leaves the pending actions alone. */
@@ -5235,11 +5485,22 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
             }
             /* choice.rs:2528-2574 — the budget-filtered re-prompt. */
             {
-                int out[RB_MAX_ZONE], rem = -1;
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
+                if (!out) return;
+#else
+                int out[RB_MAX_ZONE];
+#endif
+                int rem = -1;
                 int out_n = choice_filter_discard_by_budget(self, g, seat,
                                 ctx.cost_total, ctx.cost_total_op, out, RB_MAX_ZONE, &rem);
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(char, en, 96);
+                if (!en) return;
+#else
                 char en[96];
-                snprintf(en, sizeof(en), "Select %d more card(s) from discard%s",
+#endif
+                snprintf(en, 96, "Select %d more card(s) from discard%s",
                          remaining, allow_skip ? " (or skip to finish)" : "");
                 choice_build_discard_reprompt(g, &ctx, seat, remaining, en, allow_skip, out, out_n);
                 if (rem >= 0) g->queue.pending.cost_total = rem;
@@ -7565,7 +7826,13 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         extern int rb_flat_isa_resume_select(struct GameState *g, int entry_actor,
                                              int host_cid, const int *phys_indices,
                                              int n_phys);
-        int mapped[RB_MAX_ZONE], n_mapped = 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, mapped, RB_MAX_ZONE);
+        if (!mapped) return 1;
+#else
+        int mapped[RB_MAX_ZONE];
+#endif
+        int n_mapped = 0;
         if (!was_skip) {
             for (int i = 0; i < n_indices; i++) {
                 int mi = map_choice_index(&saved_pending, selected_indices[i]);
@@ -7763,7 +8030,13 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                (mirrors Rust compound.rs:514 set_optional(None)): effect-level
                routing (distinct dedupe, card_type filter, destination) is
                preserved instead of the reduced low-level draw. */
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_COPY(AbilityEffect, eff_copy_heap, eff);
+            if (!eff_copy_heap) return 0;
+#define eff_copy (*eff_copy_heap)
+#else
             AbilityEffect eff_copy = *eff;
+#endif
             eff_copy.is_optional = 0;
             rb_effect_draw_card(g, actor, &eff_copy, host);
             /* The pause parked the optional draw itself (optional stripped) as
@@ -7774,6 +8047,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                +2 for one paid draw). A ran-flag mark does not work here: the
                owned-batch consumer resets the flags as it takes the batch. */
             rb_queue_drop_pending_action_like(g, &eff_copy);
+#ifdef RB_PROFILE_TIGHT
+#undef eff_copy
+#endif
         } else if (paid) {
             int n = 0;
             int t = g->queue.resume_draw_target;

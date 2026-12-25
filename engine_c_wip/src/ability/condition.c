@@ -865,7 +865,12 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
          !strcmp(movement_source, "previous_moved_cards"));
     int new_movement = movement_destination && !old_movement;
     if (old_movement || new_movement) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, moved_ids, RB_MAX_ZONE);
+        if (!moved_ids) return 0;
+#else
         int moved_ids[RB_MAX_ZONE];
+#endif
         int moved_n = 0;
         resolve_moved_cards_source(g, actor, host_cid, c, moved_ids, RB_MAX_ZONE, &moved_n);
         /* card_count.rs:1568-1590 (get_count_for_condition moved arm):
@@ -882,7 +887,12 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
                 if (mchv->arr[k].tag == RB_TAG_STR && mchv->arr[k].s)
                     mnames[n_mnames++] = mchv->arr[k].s;
         int matched = 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, matched_ids, RB_MAX_ZONE);
+        if (!matched_ids) return 0;
+#else
         int matched_ids[RB_MAX_ZONE];
+#endif
         int matched_n = 0;
         for (int i = 0; i < moved_n; i++) {
             int cid = moved_ids[i];
@@ -1130,7 +1140,12 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
         const CondValue *pgv = find_val(c, "group_names");
         if (pgv && pgv->tag == RB_TAG_ARRAY && pgv->arr_n > 0 && pgv->arr[0].tag == RB_TAG_STR)
             pgrp = pgv->arr[0].s;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, pids, RB_MAX_ZONE);
+        if (!pids) return 0;
+#else
         int pids[RB_MAX_ZONE];
+#endif
         int pn = zone_ids(g, target_player_idx(actor, c), loc, pids, RB_MAX_ZONE);
         int plcl = 0, has_plcl = get_i(c, "cost_limit", &plcl);
         const char *plcop = get_str(c, "cost_limit_operator");
@@ -1409,7 +1424,12 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
         } else {
         /* Unfiltered count still honours count_as_multiple weights
            (card_count.rs:41-52 routes every path through count_zone_filtered). */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, wids, RB_MAX_ZONE);
+        if (!wids) return 0;
+#else
         int wids[RB_MAX_ZONE];
+#endif
         int wn = zone_ids(g, pl, loc, wids, RB_MAX_ZONE);
         if (wn > 0) {
             actual = 0;
@@ -1473,7 +1493,12 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
             if (!rb_decode_card_by_index((uint32_t)sel, &sc)) return 0;
             want_name = sc.name_idx;
             rb_free_card(&sc);
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+            if (!ids) return 0;
+#else
             int ids[RB_MAX_ZONE];
+#endif
             int n_ids = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
             int matching = 0;
             for (int i = 0; i < n_ids; i++) {
@@ -1527,7 +1552,12 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
         int has00 = 0;
         for (int k = 0; k < nhc; k++) if (hc[k] == RB_HEART_PINK) has00 = 1;
         if (nhc > 0 && !has00) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, rids, RB_MAX_ZONE);
+            if (!rids) return 0;
+#else
             int rids[RB_MAX_ZONE];
+#endif
             int rn = zone_ids(g, pl, loc, rids, RB_MAX_ZONE);
             const CondValue *rchv = find_val(c, "characters");
             const char *rnames[16]; int rn_names = 0;
@@ -5388,7 +5418,13 @@ static int check_aggregate_total_at(const struct GameState *g, int actor, const 
                            !strcmp(loc, "success_live_card_zone") || !strcmp(loc, "success_live_zone"))) {
             /* card.rs:507-535: sum NEED hearts over BOTH the live and the
              * success live zone regardless of which one `location` names. */
-            int ids[RB_MAX_ZONE * 2]; int n = 0;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE * 2);
+            if (!ids) return 0;
+#else
+            int ids[RB_MAX_ZONE * 2];
+#endif
+            int n = 0;
             for (int i = 0; i < P->live.n; i++) ids[n++] = P->live.cards[i];
             for (int i = 0; i < P->success.n; i++) ids[n++] = P->success.cards[i];
             int per_colour[8]; memset(per_colour, 0, sizeof per_colour);
@@ -5763,7 +5799,13 @@ static int check_distinct_names(const struct GameState *g, int actor, const Cond
     /* Rust card.rs:584-599: a zone outside the listed set is not a distinctness
        question at all and returns true. */
     if (!loc) return 1;
-    int ids[RB_MAX_ZONE]; int n = 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+    if (!ids) return 1;
+#else
+    int ids[RB_MAX_ZONE];
+#endif
+    int n = 0;
     if (!strcmp(loc, "stage")) n = zone_ids(g, pl, "stage", ids, RB_MAX_ZONE);
     else if (!strcmp(loc, "hand")) n = zone_ids(g, pl, "hand", ids, RB_MAX_ZONE);
     else if (!strcmp(loc, "discard") || !strcmp(loc, "waitroom")) n = zone_ids(g, pl, "discard", ids, RB_MAX_ZONE);
@@ -5784,7 +5826,13 @@ static int check_distinct_names(const struct GameState *g, int actor, const Cond
     const CondValue *dv = find_val(c, "distinct");
     if (dv && dv->tag == RB_TAG_STR && dv->s) dtype = dv->s;
     if (!strcmp(dtype, "cost")) {
-        int seen[256] = {0}; int nd = 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, seen, 256);
+        if (!seen) return 1;
+#else
+        int seen[256] = {0};
+#endif
+        int nd = 0;
         for (int i = 0; i < n; i++) {
             if (group && !rb_card_matches_group_str(ids[i], group)) continue;
             Card cc; if (!rb_decode_card_by_index((uint32_t)ids[i], &cc)) continue;
@@ -5804,7 +5852,13 @@ static int check_distinct_names(const struct GameState *g, int actor, const Cond
            right source; cards whose derived group is empty are skipped, not
            counted (card.rs:634). With a `count`, the gate is seen.len() >= n;
            without one, seen.len() == cards.len() (a collision-free pool). */
-        const char *seen[64]; int nseen = 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(const char *, seen, 64);
+        if (!seen) return 1;
+#else
+        const char *seen[64];
+#endif
+        int nseen = 0;
         for (int i = 0; i < n; i++) {
             if (ids[i] < 0) continue;
             if (group && !rb_card_matches_group_str(ids[i], group)) continue;
@@ -5820,7 +5874,13 @@ static int check_distinct_names(const struct GameState *g, int actor, const Cond
     /* card_name distinct: DISTINCT card names. Rust card.rs:600-603 first
        narrows the pool to the named group, then card.rs:640-658 dedupes; the
        C port counted the whole zone, ignoring the group. */
-    int filtered[RB_MAX_ZONE]; int nf = 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, filtered, RB_MAX_ZONE);
+    if (!filtered) return 1;
+#else
+    int filtered[RB_MAX_ZONE];
+#endif
+    int nf = 0;
     for (int i = 0; i < n; i++) {
         if (ids[i] < 0) continue;
         if (group && !rb_card_matches_group_str(ids[i], group)) continue;

@@ -364,8 +364,15 @@ int rb_load_rom(const unsigned char *cards_blob, long cards_len,
 
 /* ── load cards.bin ── */
 static int load_cards(const char *dir) {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(char, path, 1024);
+    if (!path) return -1;
+    const size_t path_sz = 1024;
+#else
     char path[1024];
-    snprintf(path, sizeof(path), "%s/cards.bin", dir);
+    const size_t path_sz = sizeof(path);
+#endif
+    snprintf(path, path_sz, "%s/cards.bin", dir);
     g_cards_blob = read_file(path, &g_cards_len);
     if (!g_cards_blob) return -1;
     if (rb_ability_debug_enabled()) fprintf(stderr, "[dbg] cards.bin loaded len=%ld\n", g_cards_len);
@@ -374,8 +381,15 @@ static int load_cards(const char *dir) {
 
 /* ── load abilities_strings.bin + build null-terminated copies ── */
 static int load_strings(const char *dir) {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(char, path, 1024);
+    if (!path) return -1;
+    const size_t path_sz = 1024;
+#else
     char path[1024];
-    snprintf(path, sizeof(path), "%s/abilities_strings.bin", dir);
+    const size_t path_sz = sizeof(path);
+#endif
+    snprintf(path, path_sz, "%s/abilities_strings.bin", dir);
     g_abstr_blob = read_file(path, &g_abstr_len);
     if (!g_abstr_blob) return -1;
     return parse_strings(g_abstr_blob, g_abstr_len);
@@ -575,28 +589,35 @@ int rb_load_streaming(const char *dir,
        When read_fn is provided we read both data blobs through it and parse
        them in place — no fopen, no host filesystem required. */
     if (read_fn) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(char, path, 1024);
+        if (!path) return -1;
+        const size_t path_sz = 1024;
+#else
         char path[1024];
+        const size_t path_sz = sizeof(path);
+#endif
         long n = 0;
         unsigned char *buf;
-        snprintf(path, sizeof(path), "%s/cards.bin", dir);
+        snprintf(path, path_sz, "%s/cards.bin", dir);
         buf = read_fn(path, &n);
         if (!buf) return -1;
         if (parse_cards(buf, n) != 0) { free(buf); return -2; }
         free(buf);
-        snprintf(path, sizeof(path), "%s/abilities_strings.bin", dir);
+        snprintf(path, path_sz, "%s/abilities_strings.bin", dir);
         buf = read_fn(path, &n);
         if (!buf) return -1;
         if (parse_strings(buf, n) != 0) { free(buf); return -3; }
         free(buf);
         /* Ability bytecode: stream it from storage too (don't embed 90+ KB in
            the ROM image). Keep the buffer live — g_bc points at it. */
-        snprintf(path, sizeof(path), "%s/bytecode.bin", dir);
+        snprintf(path, path_sz, "%s/bytecode.bin", dir);
         buf = read_fn(path, &n);
         if (!buf) return -4;
         g_bc = buf;        /* owned, live for the match */
         g_bc_len = (uint32_t)n;
         /* Offset tables: stream from storage too (don't embed ~24 KB). */
-        snprintf(path, sizeof(path), "%s/gen_data.bin", dir);
+        snprintf(path, path_sz, "%s/gen_data.bin", dir);
         buf = read_fn(path, &n);
         if (!buf) return -5;
         if (rb_load_gen_data(buf, n) != 0) { free(buf); return -6; }

@@ -198,7 +198,12 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
         }
     }
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, targets, RB_MAX_RECENTLY_MOVED);
+    if (!targets) return 0;
+#else
     int targets[RB_MAX_RECENTLY_MOVED];
+#endif
     int target_count = 0;
     const char *picker = effect_extra(effect, "picker");
     if (picker && !strcmp(picker, "most_hearts") && g->n_selected_cards == 0) {
@@ -289,7 +294,12 @@ int rb_translated_execute_activate_ability(GameState *g, int actor,
         }
         return 1;
     }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, selected, RB_MAX_RECENTLY_MOVED);
+    if (!selected) return 0;
+#else
     int selected[RB_MAX_RECENTLY_MOVED];
+#endif
     int selected_count = 0;
     /* Rust (ability_effects.rs:153-165): only "previous_selected" fans out over
      * the selected cards and only "cost_card" contributes a single card; any

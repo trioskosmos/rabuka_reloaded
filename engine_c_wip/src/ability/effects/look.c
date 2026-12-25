@@ -1032,7 +1032,12 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
            tail moved an EMPTY selection: measured Q118 H1 (opponent's pick
            never reached the final move) and bp4_004 (the two picked
            Nijigasaki members never reached the deck top). */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+        if (!ids) return;
+#else
         int ids[RB_MAX_ZONE];
+#endif
         /* Same seat the producer scanned: the prompt's target_player_id when it
            names one (stamped by rb_effect_select_effect), else the owner. */
         int seat = owner;
@@ -1090,7 +1095,13 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
            consumed by the first (measured D_ginko_decline: the opponent's
            member was rested after a decline). */
         if (want > 0 && g->n_selected_cards < want && n_indices > 0) {
-            int rem[RB_MAX_ZONE]; int n_rem = 0;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, rem, RB_MAX_ZONE);
+            if (!rem) return;
+#else
+            int rem[RB_MAX_ZONE];
+#endif
+            int n_rem = 0;
             for (int i = 0; i < zn && n_rem < RB_MAX_ZONE; i++) {
                 int cid = ids[i];
                 if (g->queue.pending.card_type[0] &&
@@ -1139,8 +1150,14 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
         }
         return;
     }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, selected_flags, MAX_LOOKED);
+    RB_TIGHT_HEAP_ARRAY(int, selected, MAX_LOOKED);
+    if (!selected_flags || !selected) return;
+#else
     int selected_flags[MAX_LOOKED] = {0};
     int selected[MAX_LOOKED];
+#endif
     int n_selected = 0;
     /* A PLAIN `select` (not `look_and_select`) only RECORDS the pick: Rust's
        handle_select_card appends the chosen ids to selection.cards, and the
@@ -1211,7 +1228,12 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
             rb_look_note_reveal_taken(selected[i]);
         }
     }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, remainder, MAX_LOOKED);
+    if (!remainder) return;
+#else
     int remainder[MAX_LOOKED];
+#endif
     int n_remainder = 0;
     for (int i = 0; i < pool->n; i++)
         if (!selected_flags[i]) remainder[n_remainder++] = pool->cards[i];
@@ -1224,7 +1246,12 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
         if (!strcmp(pool->origin, "deck_bottom")) {
             look_append_cards(&player->deck, remainder, n_remainder);
         } else if (!strcmp(pool->origin, "deck") || !strcmp(pool->origin, "deck_top")) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ordered, MAX_LOOKED);
+            if (!ordered) return;
+#else
             int ordered[MAX_LOOKED];
+#endif
             for (int i = 0; i < n_remainder; i++) ordered[i] = remainder[n_remainder - 1 - i];
             look_prepend_cards(&player->deck, ordered, n_remainder);
         } else if (!strcmp(pool->origin, "hand")) {
@@ -1314,7 +1341,12 @@ look_clear_select();
     if (!strcmp(destination_zone, "deck") || !strcmp(destination_zone, "deck_top")) {
         /* Rule 4.8.2: the main deck's order is managed, so putting cards back
            on top is order-sensitive (the reversal leaves ordered[0] topmost). */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, ordered, MAX_LOOKED);
+        if (!ordered) return;
+#else
         int ordered[MAX_LOOKED];
+#endif
         for (int i = 0; i < n_selected; i++) ordered[i] = selected[n_selected - 1 - i];
         look_prepend_cards(&player->deck, ordered, n_selected);
     } else if (!strcmp(destination_zone, "deck_bottom")) {
@@ -1387,7 +1419,12 @@ const char *remainder_zone = remainder_destination && *remainder_destination
            remainder existed, so after taking the only eligible card it asked
            again and the next blind pick took a filtered-out one
            (parity_look_and_filter a_kanata_takes_eligible). */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, filtered, MAX_LOOKED);
+        if (!filtered) return;
+#else
         int filtered[MAX_LOOKED];
+#endif
         int n_filtered = 0;
         for (int i = 0; i < n_remainder; i++)
             if (look_select_matches(g, sel, remainder[i])) filtered[n_filtered++] = i;
@@ -1411,7 +1448,12 @@ const char *remainder_zone = remainder_destination && *remainder_destination
         return;
     }
     if (!strcmp(remainder_zone, "deck") || !strcmp(remainder_zone, "deck_top")) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, ordered, MAX_LOOKED);
+        if (!ordered) return;
+#else
         int ordered[MAX_LOOKED];
+#endif
         for (int i = 0; i < n_remainder; i++) ordered[i] = remainder[n_remainder - 1 - i];
         look_prepend_cards(&player->deck, ordered, n_remainder);
     } else if (!strcmp(remainder_zone, "deck_bottom")) {
@@ -1990,8 +2032,19 @@ static const char *look_filter_card_type(const AbilityEffect *effect)
 static int look_group_list_matches(int cid, const char *group_list)
 {
     const char *tokens[16];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(char, buffer, 512);
+    if (!buffer) return 0;
+#else
     char buffer[512];
-    int n = look_split_list(group_list, tokens, 16, buffer, sizeof(buffer));
+#endif
+    int n = look_split_list(group_list, tokens, 16, buffer,
+#ifdef RB_PROFILE_TIGHT
+                            512
+#else
+                            sizeof(buffer)
+#endif
+                            );
     if (n <= 0) return 1;
     for (int i = 0; i < n; i++)
         if (rb_card_matches_group_str(cid, tokens[i])) return 1;
@@ -2105,9 +2158,14 @@ static int look_parse_or_ability_filters(const char *json, LookAbilityBranch *ou
            closing brace is the end of every field we care about. */
         const char *end = strchr(obj, '}');
         if (!end) break;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(char, body, 768);
+        if (!body) return n;
+#else
         char body[768];
+#endif
         size_t len = (size_t)(end - obj);
-        if (len >= sizeof(body)) len = sizeof(body) - 1;
+        if (len >= 768) len = 768 - 1;
         memcpy(body, obj, len);
         body[len] = 0;
         const char *af = look_json_field(body, "ability_filter");
@@ -2119,9 +2177,14 @@ static int look_parse_or_ability_filters(const char *json, LookAbilityBranch *ou
             const char *lb = ta ? strchr(ta, '[') : NULL;
             const char *rb = lb ? strchr(lb, ']') : NULL;
             if (lb && rb && rb > lb + 1) {
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(char, list, 256);
+                if (!list) return n;
+#else
                 char list[256];
+#endif
                 size_t ll = (size_t)(rb - lb - 1);
-                if (ll >= sizeof(list)) ll = sizeof(list) - 1;
+                if (ll >= 256) ll = 256 - 1;
                 memcpy(list, lb + 1, ll);
                 list[ll] = 0;
                 const char *toks[4];
@@ -2129,8 +2192,13 @@ static int look_parse_or_ability_filters(const char *json, LookAbilityBranch *ou
                                                 b->trigger_store[0], sizeof(b->trigger_store[0]));
                 if (b->n_triggers > 1) {
                     /* look_split_list tokenises one buffer; re-point the rest. */
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_ARRAY(char, all, 256);
+                    if (!all) return n;
+#else
                     char all[256];
-                    snprintf(all, sizeof(all), "%s", list);
+#endif
+                    snprintf(all, 256, "%s", list);
                     char *cursor = all;
                     for (int i = 0; i < b->n_triggers && i < 4; i++) {
                         char *comma = strchr(cursor, ',');
@@ -2207,11 +2275,14 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
     if (heart && *heart) {
         const char *colors[8];
 #ifdef RB_PROFILE_TIGHT
-        char buffer[128];
+        RB_TIGHT_HEAP_ARRAY(char, buffer, 128);
+        if (!buffer) return 0;
+        const size_t buffer_sz = 128;
 #else
         char buffer[192];
+        const size_t buffer_sz = sizeof(buffer);
 #endif
-        int n_colors = look_split_list(heart, colors, 8, buffer, sizeof(buffer));
+        int n_colors = look_split_list(heart, colors, 8, buffer, buffer_sz);
         for (int i = 0; i < n_colors && i < 8; i++)
             look_copy_unquoted(f.heart_colors[i], sizeof f.heart_colors[i], colors[i]);
         f.n_heart_colors = n_colors;
@@ -2226,11 +2297,14 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
     if (characters && *characters) {
         const char *names[8];
 #ifdef RB_PROFILE_TIGHT
-        char buffer[128];
+        RB_TIGHT_HEAP_ARRAY(char, buffer, 128);
+        if (!buffer) return 0;
+        const size_t buffer_sz = 128;
 #else
         char buffer[256];
+        const size_t buffer_sz = sizeof(buffer);
 #endif
-        int n_names = look_split_list(characters, names, 8, buffer, sizeof(buffer));
+        int n_names = look_split_list(characters, names, 8, buffer, buffer_sz);
         if (n_names > 0 && !rb_card_matches_characters(cid, names, n_names)) return 0;
     }
 
@@ -2248,24 +2322,35 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
     const char *ability_filter = look_extra(effect, "ability_filter");
     if (ability_filter && *ability_filter) {
         const char *triggers[4];
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_2D(char, trigger_store, 4, 48);
+        if (!trigger_store) return 0;
+#else
         char trigger_store[4][48];
+#endif
         int n_triggers = 0;
         const char *trig_list = look_extra(effect, "ability_filter_triggers");
         if (trig_list && *trig_list) {
 #ifdef RB_PROFILE_TIGHT
-            char buffer[128];
+            RB_TIGHT_HEAP_ARRAY(char, buffer, 128);
+            if (!buffer) return 0;
+            const size_t buffer_sz = 128;
 #else
             char buffer[256];
+            const size_t buffer_sz = sizeof(buffer);
 #endif
             const char *toks[4];
-            n_triggers = look_split_list(trig_list, toks, 4, buffer, sizeof(buffer));
+            n_triggers = look_split_list(trig_list, toks, 4, buffer, buffer_sz);
             if (n_triggers > 1) {
 #ifdef RB_PROFILE_TIGHT
-                char all[128];
+                RB_TIGHT_HEAP_ARRAY(char, all, 128);
+                if (!all) return 0;
+                const size_t all_sz = 128;
 #else
                 char all[256];
+                const size_t all_sz = sizeof(all);
 #endif
-                snprintf(all, sizeof(all), "%s", trig_list);
+                snprintf(all, all_sz, "%s", trig_list);
                 char *cursor = all;
                 for (int i = 0; i < n_triggers && i < 4; i++) {
                     char *comma = strchr(cursor, ',');

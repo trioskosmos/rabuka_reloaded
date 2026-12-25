@@ -1164,7 +1164,14 @@ static void rb_move_prompt_fill_filtered(GameState *g, int actor, const char *zo
     int pl = actor;
     if (e && e->target && !strcmp(e->target, "opponent")) pl = actor ^ 1;
     if (pl < 0 || pl > 1) pl = 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, cards, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_2D(char, groups, 8, 64);
+    if (!cards || !groups) return;
+#else
     int cards[RB_MAX_ZONE];
+    char groups[8][64];
+#endif
     int n = rb_zone_cards(g, pl, zone, cards, RB_MAX_ZONE);
     if (n <= 0) return;
 #ifdef RB_PROFILE_TIGHT
@@ -1184,7 +1191,6 @@ static void rb_move_prompt_fill_filtered(GameState *g, int actor, const char *zo
     int nf = rb_get_selection_indices_filter(cards, n, &f, cmf_is_self_target(e),
                                              g->activating_card, idxs, RB_MAX_ZONE);
     if (nf > RB_MAX_ZONE) nf = RB_MAX_ZONE;
-    char groups[8][64];
     int nsg = move_collect_stage_group_exclusions(g, pl, zone, e, groups, 8);
     if (nsg > 0) nf = move_exclude_stage_groups(cards, idxs, nf, groups, nsg);
     { const char *gn = cmf_extra(e, "group_names");
@@ -2387,7 +2393,12 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
     const char *neg = cmf_extra(e, "negation");
     filter.negation = neg && !strcmp(neg, "true");
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, matched_idx, RB_MAX_ZONE);
+    if (!matched_idx) return 0;
+#else
     int matched_idx[RB_MAX_ZONE];
+#endif
     int nm = rb_matching_indices_filter(&filter, g->revealed_cards, g->n_revealed,
                                        matched_idx, RB_MAX_ZONE);
     /* source.rs:426-428 -- cost_limit_min / cost_limit_max are the range
@@ -2400,7 +2411,13 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
         if (clmin || clmax) {
             int lo = clmin ? atoi(clmin) : -1;
             int hi = clmax ? atoi(clmax) : -1;
-            int keep[RB_MAX_ZONE]; int nk = 0;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, keep, RB_MAX_ZONE);
+            if (!keep) return 0;
+#else
+            int keep[RB_MAX_ZONE];
+#endif
+            int nk = 0;
             for (int i = 0; i < nm; i++) {
                 Card c;
                 if (!rb_decode_card_by_index((uint32_t)g->revealed_cards[matched_idx[i]], &c)) continue;
@@ -2442,7 +2459,12 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
         return 0;
     }
     int actual_take = take_count < nm ? take_count : nm;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, taken, RB_MAX_ZONE);
+    if (!taken) return 0;
+#else
     int taken[RB_MAX_ZONE];
+#endif
     int nt = 0;
     /* source.rs:500-508 -- `matching[..actual_take]` in REVERSE index order, so
        each removal keeps the earlier indices valid. It used to take
@@ -2597,7 +2619,14 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
     const char *dst = e->destination ? e->destination : "";
     int optional = e->is_optional;
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, all_matching, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, filtered, RB_MAX_ZONE);
+    if (!all_matching || !filtered) return -1;
+#else
     int all_matching[RB_MAX_ZONE];
+    int filtered[RB_MAX_ZONE];
+#endif
     int nm = 0;
     for (int i = 0; i < n_trigger && nm < RB_MAX_ZONE; i++) {
         int cid = pool[i];
@@ -2629,7 +2658,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
        indices), so a pre-existing matching card in the waitroom is never
        offered (Q221). */
     RbPlayer *P = &g->p[actor];
-    int filtered[RB_MAX_ZONE], nf = 0;
+    int nf = 0;
     for (int i = 0; i < P->discard.n && nf < RB_MAX_ZONE; i++)
         for (int k = 0; k < nm; k++)
             if (P->discard.cards[i] == all_matching[k]) { filtered[nf++] = i; break; }
@@ -2792,7 +2821,13 @@ int rb_move_resolve_source_revealed_cards(GameState *g, int actor, AbilityEffect
     const char *ctp = cmf_card_type(e);
     if (ctp) strncpy(filter.card_type, ctp, sizeof(filter.card_type) - 1);
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, matching, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, taken, RB_MAX_ZONE);
+    if (!matching || !taken) return 0;
+#else
     int matching[RB_MAX_ZONE];
+#endif
     int nm = 0;
     for (int i = 0; i < n_pool && nm < max; i++) {
         int cid = pool[i];
@@ -2805,7 +2840,9 @@ int rb_move_resolve_source_revealed_cards(GameState *g, int actor, AbilityEffect
         return 0;
     }
     int actual_take = take_count < nm ? take_count : nm;
+#ifndef RB_PROFILE_TIGHT
     int taken[RB_MAX_ZONE];
+#endif
     int nt = 0;
     if (n_cheer > 0) {
         /* mod.rs:1591-1593 -- mem::take the buffer and retain the ids out of the
@@ -4439,7 +4476,12 @@ int rb_flat_native_move(GameState *g, int actor, int host_cid,
         else { seats[0] = actor; ns = 1; }
         for (int s = 0; s < ns; s++) {
             int pl = seats[s];
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+            if (!ids) return 1;
+#else
             int ids[RB_MAX_ZONE];
+#endif
             int nm = rb_move_resolve_from_energy_deck(g, pl, m->count, ids, RB_MAX_ZONE);
             for (int i = 0; i < nm; i++)
                 rb_place_card_in_zone(g, pl, ids[i], dst, -1);
@@ -4452,7 +4494,14 @@ int rb_flat_native_move(GameState *g, int actor, int host_cid,
     /* Slice 2: discard -> hand / deck_top / deck_bottom (self, numeric suspend/resume) */
     if (m->src_zone == RB_ISA_Z_DISCARD && m->target == RB_ISA_T_SELF) {
         int pl = (actor >= 0 && actor <= 1) ? actor : 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, cards, RB_MAX_ZONE);
+        RB_TIGHT_HEAP_ARRAY(int, filtered, RB_MAX_ZONE);
+        if (!cards || !filtered) return 0;
+#else
         int cards[RB_MAX_ZONE];
+        int filtered[RB_MAX_ZONE];
+#endif
         int n = rb_zone_cards(g, pl, src, cards, RB_MAX_ZONE);
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
@@ -4471,7 +4520,6 @@ int rb_flat_native_move(GameState *g, int actor, int host_cid,
             if (cop) strncpy(f.cost_op, cop, sizeof f.cost_op - 1);
         }
         f.has_filter = (ctype != NULL) || f.has_cost_limit;
-        int filtered[RB_MAX_ZONE];
         int nf = rb_get_selection_indices_filter(cards, n, &f, 0, host_cid,
                                                  filtered, RB_MAX_ZONE);
         if (group_str && group_str[0])
@@ -4484,7 +4532,12 @@ int rb_flat_native_move(GameState *g, int actor, int host_cid,
             if (can_skip && nf > 0) {
                 prompt_count = nf;
             } else {
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(int, moved, RB_MAX_ZONE);
+                if (!moved) return 1;
+#else
                 int moved[RB_MAX_ZONE];
+#endif
                 for (int i = 0; i < nf; i++) moved[i] = cards[filtered[i]];
                 rb_zone_remove_at_indices(g, pl, src, filtered, nf);
                 for (int i = 0; i < nf; i++)
@@ -4543,9 +4596,17 @@ void rb_flat_native_move_resume(GameState *g, int actor,
     const char *dst = flat_zone_str(m->dst_zone);
     if (!src || !dst) return;
     int pl = (actor >= 0 && actor <= 1) ? actor : 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, cards, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, idxs, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, moved, RB_MAX_ZONE);
+    if (!cards || !idxs || !moved) return;
+#else
     int cards[RB_MAX_ZONE];
+    int idxs[RB_MAX_ZONE], moved[RB_MAX_ZONE];
+#endif
     int n = rb_zone_cards(g, pl, src, cards, RB_MAX_ZONE);
-    int idxs[RB_MAX_ZONE], moved[RB_MAX_ZONE], nm = 0;
+    int nm = 0;
     for (int i = 0; i < n_phys && nm < RB_MAX_ZONE; i++) {
         int idx = phys_indices[i];
         if (idx >= 0 && idx < n) {

@@ -44,11 +44,12 @@ static void eff_set_extra(AbilityEffect *e, const char *key, const char *val) {
     }
     if (e->n_extra < RB_MAX_EXTRA) { e->extra_k[e->n_extra]=rb_strdup2(key); e->extra_v[e->n_extra]=rb_strdup2(val); e->n_extra++; }
 }
-/* shallow clone helper (mirrors Rust action.clone()) */
-static AbilityEffect clone_effect(const AbilityEffect *src) {
-    AbilityEffect out; memset(&out,0,sizeof(out));
-    if (src) out = *src;
-    return out;
+/* shallow clone helper (mirrors Rust action.clone()) — writes into the caller's
+   slot instead of returning the 488-byte AbilityEffect by value, which kept a
+   hidden return temp on the stack of every inlined caller. */
+static void clone_effect_into(const AbilityEffect *src, AbilityEffect *out) {
+    memset(out, 0, sizeof(*out));
+    if (src) *out = *src;
 }
 
 /* ── sequential-step keep-alive pool ───────────────────────────────────────
@@ -219,7 +220,7 @@ static AbilityEffect *seq_keep_push(GameState *g, const AbilityEffect *src) {
         if (g_seq_keep_n >= SEQ_KEEP_CAP) seq_keep_drop(0);
     }
     AbilityEffect *slot = (AbilityEffect *)malloc(sizeof(AbilityEffect));
-    *slot = clone_effect(src);     /* SHALLOW — mirrors action.clone() */
+    clone_effect_into(src, slot);     /* SHALLOW — mirrors action.clone() */
     {
         extern void rb_ledger_effect_alloc(const AbilityEffect *e);
         rb_ledger_effect_alloc(slot);
@@ -858,9 +859,17 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
        re-entry parked a move_cards "finish" instead of the conditional and the
        follow-up change_state wait was lost. Capture the shallow copy up front
        and read every field from it after the recursion. */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(AbilityEffect, saved_heap);
+    if (!saved_heap) return 0;
+#define saved (*saved_heap)
+    memset(saved_heap, 0, sizeof *saved_heap);
+    if (eff) *saved_heap = *eff;
+#else
     AbilityEffect saved;
     memset(&saved, 0, sizeof saved);
     if (eff) saved = *eff;
+#endif
     /* Q343/Q345: a cost WAIVED by 「コストを支払わずに発動させる」 is not a PAID
        one, so a 「そうしたとき」 consequence must not fire (Q343: an unpayable
        hand discard draws nothing; Q345: the waived debut skips self-wait and
@@ -892,7 +901,14 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
                entry reported one pending action and owned none, so both the
                result gate and the followup were dropped (ren ab#1's recover,
                q242's retrieve+blade+2). */
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(AbilityEffect, finish_heap);
+            if (!finish_heap) return 0;
+#define finish (*finish_heap)
+            *finish_heap = saved;   /* the pre-recursion copy, NOT eff */
+#else
             AbilityEffect finish = saved;   /* the pre-recursion copy, NOT eff */
+#endif
             finish.primary_effect = NULL;
             finish.condition = NULL;
             AbilityEffect *rest[1];
@@ -917,6 +933,9 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
             if (getenv("RB_TRACE_PENDING") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                 fprintf(stderr, "[COND_ON_REST] after: list=%d\n",
                         g->queue.entries[g->queue.cur].pending_actions_n);
+#ifdef RB_PROFILE_TIGHT
+#undef finish
+#endif
             return 1;
         }
     }
@@ -934,6 +953,9 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
         rb_execute_effect_ex(g,actor,(AbilityEffect*)saved.followup_action,host_cid);
     }
     if(g->queue.cur>=0&&g->queue.cur<g->queue.n_entries) g->queue.entries[g->queue.cur].optional_cost_result = -1; /* clear conditional_choice analogue */
+#ifdef RB_PROFILE_TIGHT
+#undef saved
+#endif
     return 1;
 }
 

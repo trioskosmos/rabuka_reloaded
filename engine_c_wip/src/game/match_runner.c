@@ -379,7 +379,12 @@ static void match_mulligan_options(const GameState *g, MatchRows *r) {
     char label[96];
     snprintf(label, sizeof(label), "Confirm mulligan (P%d)", owner >= 0 ? owner + 1 : 1);
     match_add_phase(r, RB_SETUP_ACT_CONFIRM_MULLIGAN, label);
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbSetupHandCandidate, rows, RB_MAX_HAND);
+    if (!rows) return;
+#else
     RbSetupHandCandidate rows[RB_MAX_HAND];
+#endif
     int n = rb_setup_mulligan_candidates(g, rows, RB_MAX_HAND);
     for (int i = 0; i < n; i++) {
         char no[48];
@@ -409,7 +414,12 @@ static void match_live_set_options(const GameState *g, MatchRows *r) {
     char label[96];
     snprintf(label, sizeof(label), "Confirm live set (P%d)", g->active + 1);
     match_add_phase(r, RB_SETUP_ACT_CONFIRM_LIVE_CARD_SET, label);
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbSetupHandCandidate, rows, RB_MAX_HAND);
+    if (!rows) return;
+#else
     RbSetupHandCandidate rows[RB_MAX_HAND];
+#endif
     int n = rb_setup_live_card_candidates(g, rows, RB_MAX_HAND);
     for (int i = 0; i < n; i++) {
         char no[48];
@@ -902,8 +912,14 @@ int rb_match_start(GameState *g, const uint32_t *deck0, int n0,
                    const uint32_t *deck1, int n1) {
     if (!g || !deck0 || !deck1 || n0 <= 0 || n1 <= 0) return -1;
     if (n0 > RB_MAX_DECK || n1 > RB_MAX_DECK) return -1;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids0, RB_MAX_DECK);
+    RB_TIGHT_HEAP_ARRAY(int, ids1, RB_MAX_DECK);
+    if (!ids0 || !ids1) return -1;
+#else
     int ids0[RB_MAX_DECK];
     int ids1[RB_MAX_DECK];
+#endif
     for (int i = 0; i < n0; i++) ids0[i] = (int)deck0[i];
     for (int i = 0; i < n1; i++) ids1[i] = (int)deck1[i];
 
@@ -924,8 +940,16 @@ int rb_match_start(GameState *g, const uint32_t *deck0, int n0,
      * uses (game_setup.rs:1838-1899), which is what rb_match_run_ai /
      * rb_match_choose below do. rb_setup_choose_attacker is never pre-called
      * (header rule). */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbBuiltDeck, built0_heap);
+    RB_TIGHT_HEAP_VAR(RbBuiltDeck, built1_heap);
+    if (!built0_heap || !built1_heap) return -1;
+#define built0 (*built0_heap)
+#define built1 (*built1_heap)
+#else
     RbBuiltDeck built0;
     RbBuiltDeck built1;
+#endif
     memset(&built0, 0, sizeof(built0));
     memset(&built1, 0, sizeof(built1));
     int rc = rb_build_deck_from_card_ids(ids0, (size_t)n0, NULL, 0, &built0);
@@ -948,6 +972,10 @@ int rb_match_start(GameState *g, const uint32_t *deck0, int n0,
     }
     MATCH_DEBUG("start: phase=%d RPS choices p1=%d p2=%d\n",
                 g->phase, g->player1_rps_choice, g->player2_rps_choice);
+#ifdef RB_PROFILE_TIGHT
+#undef built0
+#undef built1
+#endif
     return 0;
 }
 

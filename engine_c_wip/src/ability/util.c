@@ -962,11 +962,19 @@ int rb_card_matches_name_fragments(int card_id, const char **fragments, int n) {
     if (!rb_decode_card_by_index((uint32_t)card_id, &c)) return 0;
     int r = 1;
     if (c.name) {
+#ifdef RB_PROFILE_TIGHT
+        char norm_card[128];
+#else
         char norm_card[512];
+#endif
         rb_card_normalize_name(c.name, norm_card, sizeof norm_card);
         for (int k = 0; k < n; k++) {
             if (!fragments[k]) continue;
+#ifdef RB_PROFILE_TIGHT
+            char norm_frag[128];
+#else
             char norm_frag[256];
+#endif
             rb_card_normalize_name(fragments[k], norm_frag, sizeof norm_frag);
             if (!strstr(norm_card, norm_frag)) { r = 0; break; }
         }
@@ -982,11 +990,19 @@ int rb_card_matches_name_constraint(int card_id, const char *name_constraint) {
     if (!name_constraint) return 1;
     Card c;
     if (!rb_decode_card_by_index((uint32_t)card_id, &c)) return 0;
+#ifdef RB_PROFILE_TIGHT
+    char cons[128];
+#else
     char cons[256];
+#endif
     rb_norm_ws(name_constraint, cons, sizeof cons);
     int r = 0;
     if (c.name) {
+#ifdef RB_PROFILE_TIGHT
+        char nm[128];
+#else
         char nm[256];
+#endif
         rb_norm_ws(c.name, nm, sizeof nm);
         const char *p = nm;
         while (*p) {
@@ -997,7 +1013,11 @@ int rb_card_matches_name_constraint(int card_id, const char *name_constraint) {
                     (unsigned char)q[2] == 0x86) { sep = q; break; }
             }
             size_t len = sep ? (size_t)(sep - p) : strlen(p);
+#ifdef RB_PROFILE_TIGHT
+            char tok[128];
+#else
             char tok[256];
+#endif
             if (len >= sizeof tok) len = sizeof tok - 1;
             memcpy(tok, p, len); tok[len] = '\0';
             if (!strcmp(tok, cons)) { r = 1; break; }
@@ -2459,16 +2479,18 @@ int rb_count_distinct_member_name_units(const int *cards, int n) {
        133 864 B, and it is reached from production condition paths
        (condition.c:5682/:5754, misc.c:710, state.c:244). */
 #ifdef RB_PROFILE_TIGHT
-    uint32_t seen[RB_MAX_ZONE];
+    RB_TIGHT_HEAP_ARRAY(uint32_t, seen, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, joints, RB_MAX_ZONE);
+    if (!seen || !joints) return 0;
 #else
     static char (*seen)[256];
     if (!seen) {
         seen = (char (*)[256])rb_malloc(sizeof(char[256]) * RB_MAX_ZONE);
         if (!seen) return 0;
     }
+    int  joints[RB_MAX_ZONE];
 #endif
     int  nseen = 0;
-    int  joints[RB_MAX_ZONE];
     int  njoints = 0;
     for (int i = 0; i < n && i < RB_MAX_ZONE; i++) {
         Card c;
@@ -2553,9 +2575,10 @@ int rb_filter_distinct(const int *cards, int n, const char *card_type,
        caller would inherit a guaranteed overflow. Single-threaded, no self
        re-entry. */
 #ifdef RB_PROFILE_TIGHT
-    uint32_t seen[RB_MAX_ZONE];
+    RB_TIGHT_HEAP_ARRAY(uint32_t, seen, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, idxs, RB_MAX_ZONE);
     RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
-    if (!f_heap) return 0;
+    if (!seen || !idxs || !f_heap) return 0;
 #define f (*f_heap)
 #else
     static char (*seen)[256];
@@ -2564,12 +2587,12 @@ int rb_filter_distinct(const int *cards, int n, const char *card_type,
         if (!seen) return 0;
     }
     RbCardFilter f;
+    int idxs[RB_MAX_ZONE];
 #endif
     memset(&f, 0, sizeof f);
     if (card_type) strncpy(f.card_type, card_type, sizeof f.card_type - 1);
     if (group)     strncpy(f.group, group, sizeof f.group - 1);
     f.has_filter = (card_type && card_type[0]) || (group && group[0]);
-    int idxs[RB_MAX_ZONE];
     int mn = rb_matching_indices_filter(&f, cards, n, idxs, RB_MAX_ZONE);
     if (!rb_distinct_should_dedupe(distinct)) {
         int m = 0;
@@ -2634,15 +2657,22 @@ int rb_count_matching_distinct(const int *cards, int n, const char *card_type,
     f.has_filter = (card_type && card_type[0]) || (group && group[0]);
     if (!rb_distinct_should_dedupe(distinct))
         return rb_count_matching_filter(&f, cards, n);
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, matching, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, deduped, RB_MAX_ZONE);
+    if (!matching || !ids || !deduped) return 0;
+#else
     int matching[RB_MAX_ZONE];
-    int mn = rb_matching_indices_filter(&f, cards, n, matching, RB_MAX_ZONE);
     int ids[RB_MAX_ZONE];
+    int deduped[RB_MAX_ZONE];
+#endif
+    int mn = rb_matching_indices_filter(&f, cards, n, matching, RB_MAX_ZONE);
     for (int i = 0; i < mn; i++) ids[i] = cards[matching[i]];
     int r;
     if (distinct == RB_DISTINCT_CARDNAME) {
         r = rb_count_distinct_member_name_units(ids, mn);
     } else {
-        int deduped[RB_MAX_ZONE];
         r = rb_apply_distinct_filter(ids, mn, distinct, deduped, RB_MAX_ZONE);
     }
 #ifdef RB_PROFILE_TIGHT
@@ -2689,7 +2719,12 @@ int rb_matching_ids_filtered(const RbCardFilter *f, const int *cards, int n,
     }
     if (rb_distinct_should_dedupe(distinct)) {
         /* 2. dedupe by name. */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, deduped, RB_MAX_ZONE);
+        if (!deduped) return 0;
+#else
         int deduped[RB_MAX_ZONE];
+#endif
         int dn = rb_apply_distinct_filter(out, m, distinct, deduped, RB_MAX_ZONE);
         if (dn > max) dn = max;
         memcpy(out, deduped, sizeof(int) * (size_t)dn);
@@ -2697,7 +2732,8 @@ int rb_matching_ids_filtered(const RbCardFilter *f, const int *cards, int n,
         /* 3. additionally exclude by excluded card NAME. */
         if (n_exclude > 0) {
 #ifdef RB_PROFILE_TIGHT
-            uint32_t excl_h[RB_MAX_ZONE];
+            RB_TIGHT_HEAP_ARRAY(uint32_t, excl_h, RB_MAX_ZONE);
+            if (!excl_h) { if (target_count > 0 && m > target_count) m = target_count; return m; }
             int n_excl_names = 0;
             for (int e = 0; e < n_exclude && n_excl_names < RB_MAX_ZONE; e++) {
                 Card c;
@@ -3319,9 +3355,15 @@ static int per_unit_score_sum(const GameState *g, int pl, const char *per_unit_t
                               int host_card_id) {
     const char *zone = per_unit_zone_name(per_unit_type, f);
     if (!zone) return 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, kept, RB_MAX_ZONE);
+    if (!ids || !kept) return 0;
+#else
     int ids[RB_MAX_ZONE];
-    int n = per_unit_zone_cards(g, pl, zone, state_filter, host_card_id, ids, RB_MAX_ZONE);
     int kept[RB_MAX_ZONE];
+#endif
+    int n = per_unit_zone_cards(g, pl, zone, state_filter, host_card_id, ids, RB_MAX_ZONE);
     int m = rb_matching_ids(f, ids, n, kept, RB_MAX_ZONE);
     long total = 0;
     for (int i = 0; i < m; i++) {
@@ -3350,11 +3392,18 @@ static int per_unit_score_sum(const GameState *g, int pl, const char *per_unit_t
    same per_unit_zone_cards the tally path uses. */
 static int per_unit_distinct_cost(const GameState *g, int pl, const char *zone,
                                   const RbCardFilter *f, int host_card_id) {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, kept, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, seen, RB_MAX_ZONE);
+    if (!ids || !kept || !seen) return 0;
+#else
     int ids[RB_MAX_ZONE];
-    int n = per_unit_zone_cards(g, pl, zone, NULL, host_card_id, ids, RB_MAX_ZONE);
     int kept[RB_MAX_ZONE];
-    int m = rb_matching_ids(f, ids, n, kept, RB_MAX_ZONE);
     int seen[RB_MAX_ZONE];
+#endif
+    int n = per_unit_zone_cards(g, pl, zone, NULL, host_card_id, ids, RB_MAX_ZONE);
+    int m = rb_matching_ids(f, ids, n, kept, RB_MAX_ZONE);
     int n_seen = 0;
     for (int i = 0; i < m; i++) {
         Card c;
@@ -3417,7 +3466,13 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
     {
         const char *src = eff_extra(effect, "exclude_by_name_source");
         if (src && *src) {
-            int ids[RB_MAX_ZONE]; int n_ids = 0;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+            if (!ids) return 0;
+#else
+            int ids[RB_MAX_ZONE];
+#endif
+            int n_ids = 0;
             if (!strcmp(src, "selected")) {
                 for (int i = 0; i < g->n_selected_cards && n_ids < RB_MAX_ZONE; i++)
                     ids[n_ids++] = g->selected_cards[i];
@@ -3428,8 +3483,13 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
                     ids[n_ids++] = g->those_cards[i];
             }
             for (int i = 0; i < n_ids && f.n_exclude_names < 8; i++) {
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(char, names, 192);
+                if (!names) return 0;
+#else
                 char names[192];
-                int nn = rb_card_get_card_names(ids[i], names, sizeof names);
+#endif
+                int nn = rb_card_get_card_names(ids[i], names, 192);
                 /* filter.rs:778-791 -- a DUO counts as ONE canonical
                    constituent, never the compound name. */
                 const char *nm = nn > 0 ? names : NULL;
@@ -3469,8 +3529,13 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
                 if (member_only &&
                     (rb_card_is_live(cid) || rb_card_is_energy(cid))) continue;
                 if (groups && *groups) {
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_ARRAY(char, buf, 192);
+                    if (!buf) return 0;
+#else
                     char buf[192];
-                    snprintf(buf, sizeof buf, "%s", groups);
+#endif
+                    snprintf(buf, 192, "%s", groups);
                     int ok = 0;
                     for (char *tok = strtok(buf, ","); tok && !ok; tok = strtok(NULL, ",")) {
                         while (*tok == ' ') tok++;

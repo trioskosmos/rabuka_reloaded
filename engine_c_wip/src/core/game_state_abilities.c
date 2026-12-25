@@ -2468,8 +2468,13 @@ void rb_trigger_auto_ability(GameState *g, const char *ability_id,
                trigger match and the invalidation gate. */
             if (!rb_ability_matches_trigger(gab, trigger_type ? trigger_type : "自動")) continue;
             if (rb_ability_is_invalidated(g, cid, trigger_type ? trigger_type : "自動")) continue;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(char, expected_id, 1024);
+            if (!expected_id) return;
+#else
             char expected_id[1024];
-            snprintf(expected_id, sizeof(expected_id), "%s_gained_%d", card_no, gidx);
+#endif
+            snprintf(expected_id, 1024, "%s_gained_%d", card_no, gidx);
             if (strcmp(expected_id, ability_id) == 0) {
                 /* abilities.rs:1361-1375 (enqueue_gained_ability) routes the
                    matched gained ability through the SAME builder as the

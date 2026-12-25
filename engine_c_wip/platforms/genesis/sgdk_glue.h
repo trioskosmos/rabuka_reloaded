@@ -31,5 +31,23 @@ void    SRAM_writeByte(uint32_t offset, uint8_t val);
 void   *MEM_alloc(uint16_t size);
 void    MEM_free(void *ptr);
 uint16_t MEM_getFree(void);
+uint32_t SYS_getStackPointer(void);
+
+/* Stack/heap guard shared by staged memory.c and genesis_main.c.
+   Boot SP = 0xE1000000 - 0x200 = 0xE0FFFE00. We lower SGDK's heapEnd
+   (MEMORY_HIGH) by GUARD_SIZE below the stack ceiling and fill that band with
+   a canary word; a stack frame crossing into it corrupts the canary before it
+   can scribble the highest live heap blocks. */
+#define RB_GEN_TOP        0xE1000000u
+#define RB_GEN_STACK_SIZE 0x1E00u
+#define RB_GEN_GUARD_SIZE 0x0200u
+#define RB_GEN_STACK_CEIL (RB_GEN_TOP - RB_GEN_STACK_SIZE)
+#define RB_GEN_HEAP_TOP   (RB_GEN_STACK_CEIL - RB_GEN_GUARD_SIZE)
+#define RB_GEN_CANARY     0xAA55AA55u
+
+void rb_stack_canary_init(void);
+int  rb_stack_canary_check(uint32_t sp, uint16_t free_bytes,
+                           uint32_t *out_min_sp, uint16_t *out_min_free,
+                           uint32_t *out_hits);
 
 #endif

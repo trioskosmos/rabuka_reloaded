@@ -219,14 +219,21 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
             count = (n_units / (per_cnt > 0 ? per_cnt : 1)) * (count > 0 ? count : 1);
         } else {
             const char *location = s_eff_extra(e, "location");
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, zone_ids, RB_MAX_ZONE);
+            RB_TIGHT_HEAP_ARRAY(int, filt_ids, RB_MAX_ZONE);
+            if (!zone_ids || !filt_ids) return;
+#else
             int zone_ids[RB_MAX_ZONE];
+            int filt_ids[RB_MAX_ZONE];
+#endif
             int zn = 0;
             if (location && *location)
                 zn = rb_zone_cards(g, who, location, zone_ids, RB_MAX_ZONE);
             else
                 for (int q = 0; q < RB_STAGE_SIZE; q++)
                     if (g->p[who].stage[q] != RB_EMPTY_SLOT) zone_ids[zn++] = g->p[who].stage[q];
-            int filt_ids[RB_MAX_ZONE]; int fn = 0;
+            int fn = 0;
             for(int i=0;i<zn;i++)
                 if(s_state_filter_matches(g, e, zone_ids[i], NULL, group_filter,
                                            cost_limit, cost_limit_op, -1, NULL,
@@ -1138,7 +1145,13 @@ void rb_effect_set_cost(GameState *g, int actor, AbilityEffect *e, int host_cid)
     int value = s_value(e, 0);
     int who = s_who(e->target, actor);
     RbPlayer *P = &g->p[who];
-    int ids[RB_MAX_ZONE]; int n = 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+    if (!ids) return;
+#else
+    int ids[RB_MAX_ZONE];
+#endif
+    int n = 0;
     const char *ct = e->card_type_field;
     if(ct && !strcmp(ct, "live_card")){
         for(int i=0;i<P->live.n;i++) ids[n++] = P->live.cards[i];
@@ -1156,7 +1169,13 @@ void rb_effect_set_cost(GameState *g, int actor, AbilityEffect *e, int host_cid)
        exclude_group_names / characters / exclude_characters is present; an
        exclude-only shape is a filter on its own. */
     if(s_filter_requested(e)){
-        int fids[RB_MAX_ZONE]; int fn = 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, fids, RB_MAX_ZONE);
+        if (!fids) return;
+#else
+        int fids[RB_MAX_ZONE];
+#endif
+        int fn = 0;
         for(int i=0;i<n;i++)
             if(s_pass_filter(ids[i], grp, chars) &&
                !s_excluded_group(ids[i], e) && !s_excluded_chars(ids[i], e)) fids[fn++] = ids[i];
@@ -2011,7 +2030,13 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
         }
     }
 
-    int ids[RB_MAX_ZONE]; int n = 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+    if (!ids) return;
+#else
+    int ids[RB_MAX_ZONE];
+#endif
+    int n = 0;
     const char *ct = e->card_type_field;
     /* state.rs:1699-1720 — is_hand_cost is tested FIRST, so a hand-scoped
        modifier wins over card_type ("手札にあるこのカードのコストは…"). */
@@ -2026,7 +2051,13 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
     /* state.rs:1722-1726 — exclude_group_names / exclude_characters alone
        already select filter_subset(). */
     if(s_filter_requested(e)){
-        int fids[RB_MAX_ZONE]; int fn = 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, fids, RB_MAX_ZONE);
+        if (!fids) return;
+#else
+        int fids[RB_MAX_ZONE];
+#endif
+        int fn = 0;
         for(int i=0;i<n;i++)
             if(s_pass_filter(ids[i], grp, chars) &&
                !s_excluded_group(ids[i], e) && !s_excluded_chars(ids[i], e)) fids[fn++] = ids[i];
@@ -2035,7 +2066,13 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
     }
 
     if(e->self_target_field[0] && !strcmp(e->self_target_field,"true") && host_cid >= 0){
-        int fids[RB_MAX_ZONE]; int fn = 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, fids, RB_MAX_ZONE);
+        if (!fids) return;
+#else
+        int fids[RB_MAX_ZONE];
+#endif
+        int fn = 0;
         for(int i=0;i<n;i++) if(ids[i] == host_cid) fids[fn++] = ids[i];
         n = fn;
         for(int i=0;i<n;i++) ids[i] = fids[i];
@@ -2053,7 +2090,13 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
        !(e->self_target_field[0] && !strcmp(e->self_target_field,"true")) &&
        strcmp(op, "set_from_reference") &&
        !per_unit && (grp || chars) && g->n_selected_cards > 0){
-        int keep[RB_MAX_ZONE]; int nk = 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, keep, RB_MAX_ZONE);
+        if (!keep) return;
+#else
+        int keep[RB_MAX_ZONE];
+#endif
+        int nk = 0;
         for(int i=0;i<n;i++){
             int in_sel = 0;
             for(int q=0;q<g->n_selected_cards;q++)
@@ -2849,16 +2892,25 @@ int rb_flat_native_energy_active(GameState *g, int actor, int count) {
     int waited = total - active;
     if (waited <= 0) return 1;
     int eff = count < waited ? count : waited;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, chosen, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, chosen_mask, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, rebuilt, RB_MAX_ZONE);
+    if (!chosen || !chosen_mask || !rebuilt) return 0;
+    memset(chosen_mask, 0, (size_t)RB_MAX_ZONE * sizeof(int));
+#else
     int chosen[RB_MAX_ZONE];
     int chosen_mask[RB_MAX_ZONE];
     memset(chosen_mask, 0, sizeof chosen_mask);
+    int rebuilt[RB_MAX_ZONE];
+#endif
     for (int i = 0; i < eff; i++) {
         int idx = active + i;
         chosen_mask[idx] = 1;
         chosen[i] = P->energy.cards[idx];
         rb_mods_set_orientation(&g->mods, chosen[i], "active");
     }
-    int rebuilt[RB_MAX_ZONE], nr = 0;
+    int nr = 0;
     for (int i = 0; i < eff; i++) rebuilt[nr++] = chosen[i];
     for (int i = 0; i < total; i++) if (!chosen_mask[i]) rebuilt[nr++] = P->energy.cards[i];
     for (int i = 0; i < nr; i++) P->energy.cards[i] = rebuilt[i];

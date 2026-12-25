@@ -325,7 +325,12 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
         if (!any_empty) return;
     }
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+    if (!ids) return;
+#else
     int ids[RB_MAX_ZONE];
+#endif
     int n = rb_move_resolve_cards_from_source(g, actor, e, raw_count, ids, RB_MAX_ZONE);
     fprintf(stderr, "[MCARD] actor=%d pl=%d source='%s' dest='%s' raw=%d n=%d first=%d target='%s' pending=%d\n",
             actor, pl, source, destination, raw_count, n, n > 0 ? ids[0] : -1,
@@ -376,7 +381,12 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     /* Rust move_cards.rs:2030-2037 — distinct card-name filter; if the deduped
        take is short of `count` the whole move is dropped. */
     if (cmf_distinct_dedupe(e)) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, deduped, RB_MAX_ZONE);
+        if (!deduped) return;
+#else
         int deduped[RB_MAX_ZONE];
+#endif
         int dn = rb_dedupe_by_normalized_name(ids, n, deduped, RB_MAX_ZONE);
         if (dn < place_count && raw_count > 0) return;
         for (int i = 0; i < dn; i++) ids[i] = deduped[i];
@@ -434,7 +444,12 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (g->p[pl].stage[i] == RB_EMPTY_SLOT) { any_empty = 1; break; }
         if (!any_empty) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, staged, RB_MAX_ZONE);
+            if (!staged) return;
+#else
             int staged[RB_MAX_ZONE];
+#endif
             for (int i = 0; i < n; i++) { rb_waitroom_add(&g->p[pl], ids[i]); staged[i] = ids[i]; }
             rb_move_finalize_card_movement(g, actor, staged, n, destination, source,
                                            state, e->target);
@@ -442,7 +457,12 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
         }
     }
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, moved, RB_MAX_ZONE);
+    if (!moved) return;
+#else
     int moved[RB_MAX_ZONE];
+#endif
     int nm = 0;
     for (int i = 0; i < n; i++) {
         int cid = ids[i];
@@ -558,7 +578,14 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
                                       int count, int *out_ids, int max) {
     if (!g || !e || !out_ids || max <= 0 || actor < 0 || actor > 1) return 0;
     int pl = use_p2 ? 1 : 0;
-    int cards[RB_MAX_ZONE], matching[RB_MAX_ZONE], nm = 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, cards, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, matching, RB_MAX_ZONE);
+    if (!cards || !matching) return 0;
+#else
+    int cards[RB_MAX_ZONE], matching[RB_MAX_ZONE];
+#endif
+    int nm = 0;
     int n = rb_looked_at_pool(pl, cards, RB_MAX_ZONE);
     int is_all = e->count < 0;
     for (int i = 0; i < e->n_extra; i++)
