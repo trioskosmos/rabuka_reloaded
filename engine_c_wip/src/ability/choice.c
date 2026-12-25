@@ -5077,6 +5077,49 @@ static int choice_discard_pick_legal(const RbChoice *ch, int cid)
  * below is the belt to util.c's braces; both are needed because the other two
  * rb_choice_send_to_dst destinations (under_member, an unresolvable zone name)
  * can still fail. */
+/* move/handlers.rs:451-488 + move/mod.rs:259-356 — before moving a batch
+   selected out of the waitroom, `execute_selected_cards_from_zone` calls
+   `maybe_prompt_deck_order` with the owning effect's DeckOrderHint. When the
+   effect carries placement_order=any_order and the batch has >1 card to a
+   deck destination, Rust removes the cards from the source and parks a
+   `SelectTarget { target: "order" }` prompt instead of placing them in
+   selection order. C's rb_move_maybe_prompt_deck_order is the twin; build the
+   effect view it reads from the discard-selection answer's own destination. */
+/* Set at the top of rb_resume_with_choice_indices_internal from the captured
+   resume_eff. Rust's pay_cost_move_cards (COST half) never calls
+   maybe_prompt_deck_order; only execute_selected_cards_from_zone (EFFECT half)
+   does. The C executes both halves through rb_move_prompt_card_selection, so
+   this one-bit provenance tag is what keeps cost-driven discard selections
+   (riko pb2-002) from raising a phantom order prompt. */
+static int s_discard_prompt_from_cost;
+static int s_discard_prompt_any_order;
+
+static int choice_discard_maybe_prompt_deck_order(RbAbilityResolver *self,
+                                                  GameState *g, int seat,
+                                                  const int *picked, int n_picked,
+                                                  const char *dst) {
+    if (!g || !dst || n_picked <= 1 || s_discard_prompt_from_cost ||
+        !s_discard_prompt_any_order) return 0;
+    extern int rb_move_maybe_prompt_deck_order(GameState *g, int actor,
+                                               const AbilityEffect *e,
+                                               const int *taken, int n_taken);
+    AbilityEffect order_view;
+    memset(&order_view, 0, sizeof(order_view));
+    order_view.source = (char *)"discard";
+    order_view.destination = (char *)dst;
+    order_view.extra_k[0] = (char *)"placement_order";
+    order_view.extra_v[0] = (char *)"any_order";
+    order_view.n_extra = 1;
+    /* The C helper's relay-source removal only covers selected_cards /
+       those_cards / recently_moved / preceding_moved, so "discard" leaves the
+       cards in the waitroom until we remove them here (Rust :482). */
+    if (!rb_move_maybe_prompt_deck_order(g, seat, &order_view, picked, n_picked))
+        return 0;
+    for (int i = 0; i < n_picked; i++) rb_waitroom_remove_card(&g->p[seat], picked[i]);
+    if (self) self->sub_choice_created = 1;
+    return 1;
+}
+
 static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int seat,
                                     int cid, const char *dst, const char *state_change,
                                     const char *target)
@@ -5483,6 +5526,8 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
              * execute_selected_cards_from_zone as one batch), then re-offer for
              * the remainder out of the BUDGET-filtered remainder of the TARGET
              * seat's waitroom. */
+            if (choice_discard_maybe_prompt_deck_order(self, g, seat, picked, mapped, dst))
+                return;
             for (int a = 0; a < mapped; a++) choice_discard_move_card(self, g, seat, picked[a], dst, sc, tpid);
             int remaining = pending_count - mapped;
             if (self->sub_choice_created) {
@@ -5543,6 +5588,8 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
 
         /* COMPLETE (or empty) pick — choice.rs:2581-2611. */
         if (mapped > 0) {
+            if (choice_discard_maybe_prompt_deck_order(self, g, seat, picked, mapped, dst))
+                return;
             for (int a = 0; a < mapped; a++) {
                 int done = choice_discard_move_card(self, g, seat, picked[a], dst, sc, tpid);
                 fprintf(stderr, "[DISCARD_MOVE] selected=%d of %d available=%d moved=%d destination=%s "
@@ -7620,6 +7667,19 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     int mode = g->queue.resume_mode;
     int is_select = g->queue.resume_is_select;
     AbilityEffect *eff = g->queue.resume_eff;
+    s_discard_prompt_from_cost = eff && g->activation_act &&
+        g->activation_act->n_child >= 2 &&
+        g->activation_act->child[0] == eff;
+    /* DeckOrderHint::of(effect) in move/mod.rs:25-30 reads
+       `effect.placement_order_any()`, which is `AnyOrder` only when the wire
+       effect actually carries placement_order=any_order. A discard selection
+       from a `shuffle: true, all: true` effect (Mirakura, Fanfare) has no
+       placement_order, so Rust parks no order prompt; checking the answered
+       effect's own extras keeps C from synthesizing one. */
+    {
+        const char *po = choice_effect_extra(eff, "placement_order");
+        s_discard_prompt_any_order = (po && !strcmp(po, "any_order")) ? 1 : 0;
+    }
     int host = g->queue.resume_host;
     int replacement_actor = g->queue.resume_actor;
     /* Capture the deferred effect BEFORE clearing the queue (clearing nulls it). */
