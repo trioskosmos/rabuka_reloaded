@@ -5070,23 +5070,15 @@ static int choice_discard_pick_legal(const RbChoice *ch, int cid)
                                         ch->cost_limit_op[0] ? ch->cost_limit_op : "<="))
             return 0;
     }
-    /* Rust's `ctx.cost_total` is an `Option<u8>`; the C's RbChoice cannot
-     * represent None distinctly from Some(0) because rb_emit_choice zeroes the
-     * whole struct and the producer only writes the field when the ability
-     * carries the extra (move.c:510-517). So "0 with no operator" is the ABSENT
-     * case, and reading it as a budget of 0 rejects every card in the zone. */
-    if ((ch->cost_total > 0 || ch->cost_total_op[0]) && ch->cost_total >= 0) {
-        Card c;
-        if (rb_decode_card_by_index((uint32_t)cid, &c)) {
-            int ok = 1;
-            char op = ch->cost_total_op[0] ? ch->cost_total_op[0] : '=';
-            if (op == '>') ok = c.cost >  ch->cost_total;
-            else if (op == '<') ok = c.cost < ch->cost_total;
-            else if (op == '=') ok = c.cost == ch->cost_total;
-            rb_free_card(&c);
-            if (!ok) return 0;
-        }
-    }
+    /* cost_total is a BUDGET applied when building the candidate list and
+       reprompts (Rust stage_discard.rs:520-554 filter_discard_by_budget), NOT
+       a per-card re-validation on the answer. Rust's handle_discard_selection
+       takes `_validate_card` and ignores it, and execute_selected_cards_from_zone
+       builds a SelectionFilter (move/handlers.rs:407-421) with cost_limit but
+       no cost_total. Re-checking a single card's cost against cost_total with
+       only the operator's FIRST char ('<' from "<=") rejected a cost-4 card
+       under "合計が4以下" (deploy_single_cost4_ok: [DISCARD_PICK_REJECTED]
+       cid=3009 idx=1), so the deploy never happened. */
     if (ch->filter_group[0] && !rb_card_matches_group_str(cid, ch->filter_group)) return 0;
     if (ch->n_characters > 0) {
         const char *names[16];
@@ -5155,10 +5147,26 @@ static int choice_discard_maybe_prompt_deck_order(RbAbilityResolver *self,
     return 1;
 }
 
+static void choice_build_discard_reprompt(GameState *g, const RbChoice *ctx, int seat,
+                                          int remaining, const char *en, int allow_skip,
+                                          const int *fi, int n_fi);
+static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g, int seat,
+                                           int cost_total, const char *cost_total_op,
+                                           int *out, int max_out, int *out_remaining);
+
+/* Rust's `self.awaiting.reprompt` (choice/stage_discard.rs:826): a deferred
+   SelectCard reprompt parked behind an open sub-choice (here SelectPosition).
+   C's resolver is stack-allocated per answer, so the deferred reprompt lives
+   here and is reset from rb_queue_clear / test_game_new. */
+static RbChoice s_discard_def_reprompt;
+static int s_discard_def_reprompt_active;
+void rb_discard_def_reprompt_clear(void) { s_discard_def_reprompt_active = 0; }
+
 static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int seat,
                                     int cid, const char *dst, const char *state_change,
                                     const char *target)
 {
+    RbChoice orig_pending = g->queue.pending;
     rb_waitroom_remove_card(&g->p[seat], cid);
     /* Rust: execute_selected_cards_from_zone dispatches a Stage / EmptyArea /
        SameArea destination through execute_stage_placement_choices
@@ -5170,14 +5178,14 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
     int is_stage_dst = dst && (!strcmp(dst, "stage") ||
                                !strcmp(dst, "empty_area") ||
                                !strcmp(dst, "same_area"));
-    /* A budgeted cost selection (cost_total set) keeps the direct placement:
-       its answer path owns the budget re-prompt (choice_filter_discard_by_budget),
-       and parking a SelectPosition in front of it loses the running budget
-       (deploy_multi D19 / deploy_recover: the re-prompt came back with the
-       ORIGINAL 4 instead of the remaining 2). The unbudgeted deploy has no such
-       continuation, and there the position choice is Rust's. */
-    int budgeted = (g->queue.pending.cost_total > 0 ||
-                    g->queue.pending.cost_total_op[0]);
+    /* Rust does NOT exempt budgeted placements from SelectPosition: the
+       remainder reprompt is parked in `self.awaiting.reprompt`
+       (stage_discard.rs:770-828) and only surfaces AFTER the SelectPosition
+       answer places the card. The old direct-placement shortcut lost
+       SelectPosition entirely for 2枚まで (deploy_single_cost4_ok); the
+       deferred reprompt slot above carries the remaining budget instead. */
+    int budgeted = (orig_pending.cost_total > 0 ||
+                    orig_pending.cost_total_op[0]);
     /* move/handlers.rs:614-631: a deck_top_or_bottom destination does NOT
        place the card -- it parks it in the taken state and raises the
        top-or-bottom choice, marking the resolver's sub-choice so the answer
@@ -5193,7 +5201,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
         if (self) self->sub_choice_created = 1;
         return 1;
     }
-    if (is_stage_dst && !budgeted) {
+    if (is_stage_dst) {
         extern int rb_move_place_card_with_stage_choice(GameState *g, int actor,
                 int host_cid, const char *player_target, int card_id,
                 const char *destination, int vacated_area, int is_max, int count,
@@ -5204,6 +5212,45 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                     g, seat, -1, target, cid, dst, vac, 0, 1,
                     state_change, -1, "discard", 0, 0);
         if (r == 1) {              /* prompt parked; the answer places the card */
+            if (budgeted) {
+                /* Build the deferred reprompt now (outcomes computed against
+                   the budget-filtered remainder, including this card's cost),
+                   then restore the SelectPosition prompt as the live one. */
+                int seen = 0;
+                for (int i = 0; i < g->n_selected_cards; i++)
+                    if (g->selected_cards[i] == cid) { seen = 1; break; }
+                if (!seen && g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
+                    g->selected_cards[g->n_selected_cards++] = cid;
+                int out[RB_MAX_ZONE];
+                int rem = -1;
+                int out_n = choice_filter_discard_by_budget(
+                    self, g, seat, orig_pending.cost_total,
+                    orig_pending.cost_total_op, out, RB_MAX_ZONE, &rem);
+                int remaining = orig_pending.count - 1;
+                if (remaining < 0) remaining = 0;
+                int allow_skip = orig_pending.allow_skip;
+                if (out_n > 0 || allow_skip) {
+                    char en[96];
+                    snprintf(en, 96, "Select %d more card(s) from discard%s",
+                             remaining, allow_skip ? " (or skip to finish)" : "");
+                    RbChoice pos_prompt = g->queue.pending;
+                    choice_build_discard_reprompt(g, &orig_pending, seat,
+                                                 remaining, en, allow_skip, out, out_n);
+                    s_discard_def_reprompt = g->queue.pending;
+                    if (rem >= 0) {
+                        s_discard_def_reprompt.cost_total = rem;
+                        strncpy(s_discard_def_reprompt.cost_total_op, "<=",
+                                sizeof(s_discard_def_reprompt.cost_total_op) - 1);
+                    }
+                    s_discard_def_reprompt_active = 1;
+                    g->queue.pending = pos_prompt;
+                    g->queue.has_pending = 1;
+                    g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+                    if (getenv("RB_MOVE_DEBUG"))
+                        fprintf(stderr, "[DEF_REPROMPT] stashed budget=%d rem_cards=%d fi=%d\n",
+                                rem, remaining, out_n);
+                }
+            }
             if (self) self->sub_choice_created = 1;
             return 1;
         }
@@ -5377,6 +5424,7 @@ static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g
    placed ONE card and the other three stayed in the waitroom). */
 static void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                                              const int *sel, int n_sel) {
+    s_discard_def_reprompt_active = 0;
     char selbuf[32];
     if (n_sel > 0) snprintf(selbuf, sizeof(selbuf), "%d", sel[0]);
     else selbuf[0] = '\0';
@@ -5567,6 +5615,10 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
             int remaining = pending_count - mapped;
             if (self->sub_choice_created) {
                 self->sub_choice_created = 0;
+                /* Budgeted stage placement already stashed its deferred
+                   reprompt in s_discard_def_reprompt; leave the live
+                   SelectPosition prompt untouched. */
+                if (s_discard_def_reprompt_active) return;
                 if (remaining > 0) {
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
@@ -7651,6 +7703,20 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
     const char *state_change = g->queue.resume_move_state[0] ? g->queue.resume_move_state : NULL;
     rb_move_handle_select_position(g, actor, choice_stage_position_name(saved, answer_idx),
                                    host, target, src_zone, state_change);
+    /* Rust stage_discard.rs:826 `self.awaiting.reprompt`: once the position
+       sub-choice has placed the card (and nothing deeper is pending), surface
+       the deferred budget-filtered reprompt instead of continuing the tail. */
+    if (!rb_has_pending_choice(g) && s_discard_def_reprompt_active) {
+        s_discard_def_reprompt_active = 0;
+        g->queue.pending = s_discard_def_reprompt;
+        g->queue.has_pending = 1;
+        g->queue.actor = s_discard_def_reprompt.actor;
+        g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[DEF_REPROMPT] surfaced count=%d cost_total=%d\n",
+                    s_discard_def_reprompt.count, s_discard_def_reprompt.cost_total);
+        return;
+    }
     /* handle_select_position returns into provide_choice_result, which then
        runs resume_pending_actions (choice.rs:108-126) — Rust's ONE consumer of
        the parked tail. rb_move_handle_select_position fires the placed card's
