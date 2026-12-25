@@ -850,10 +850,15 @@ int rb_perform_live(GameState *g, int pl){
         g->re_yell_occurred = 0;
         g->re_yell_note_icons = 0;
         memset(g->re_yell_blade_hearts, 0, sizeof(g->re_yell_blade_hearts));
-        rb_clear_revealed_cards(g);
+        /* Rust never calls clear_revealed_cards inside a performer's yell
+           (only at Main->Live transition phases.rs:593, re_yell reyell.rs:55,
+           and after LVD cleanup resolution.rs:1789 / phases.rs:730; see
+           condition/card.rs:156 "`clear_revealed_cards` runs only after LVD").
+           `revealed_cards` is a single global pool shared by BOTH performers'
+           yells — clearing it here made P2's yell drop P1's revealed cards. */
         do_yell(g, pl, yell_cards, &n_yell, blade_hearts, &note_icons);
         for (int i = 0; i < n_yell && i < RB_MAX_REVEALED_CARDS; i++)
-            rb_revealed_push(g, yell_cards[i], RB_REVEAL_YELL);
+            rb_revealed_push_owner(g, yell_cards[i], RB_REVEAL_YELL, pl);
         /* phases.rs:405-408 -- the PERFORMER's cheer buffer, a second list
          * holding the same ids:
          *
@@ -1073,6 +1078,11 @@ int rb_perform_live(GameState *g, int pl){
     for (int j = 0; j < g->n_revealed; j++) {
         int k = rb_revealed_kind_at(g, j);
         if (k == RB_REVEAL_ABILITY || k == RB_REVEAL_COST) continue;
+        /* phases.rs:826-830 `owned`: meta.owner.is_none_or(|o| o == performer_seat).
+           The global pool keeps BOTH performers' yell cards until post-LVD;
+           P1's yell cards must NOT be swept into P2's waitroom here. */
+        int ro = rb_revealed_owner_at(g, j);
+        if (ro >= 0 && ro != pl) continue;
         if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = g->revealed_cards[j];
     }
     if (g->live_batch_mode) {
@@ -2295,12 +2305,14 @@ void rb_process_delayed_gained_effects(GameState *g) {
     if (!g || g->n_delayed_gained_effects == 0) return;
     int saved_revealed[RB_MAX_REVEALED_CARDS];
     unsigned char saved_revealed_kind[RB_REVEAL_KIND_BYTES];
+    signed char saved_revealed_owner[RB_MAX_REVEALED_CARDS];
     int saved_revealed_n = g->n_revealed;
     int saved_activating = g->activating_card;
     for (int i = 0; i < saved_revealed_n && i < RB_MAX_REVEALED_CARDS; i++) {
         saved_revealed[i] = g->revealed_cards[i];
     }
     memcpy(saved_revealed_kind, g->revealed_kind, sizeof saved_revealed_kind);
+    rb_revealed_owner_save(saved_revealed_owner, saved_revealed_n);
 
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
         RbDelayedGainedEffect *delayed = &g->delayed_gained_effects[i];
@@ -2322,7 +2334,8 @@ void rb_process_delayed_gained_effects(GameState *g) {
 
         rb_clear_revealed_cards(g);
         for (int j = 0; j < snapshot->n_yell_cards && j < RB_MAX_REVEALED_CARDS; j++) {
-            rb_revealed_push(g, snapshot->yell_cards[j], RB_REVEAL_YELL);
+            rb_revealed_push_owner(g, snapshot->yell_cards[j], RB_REVEAL_YELL,
+                                  snapshot->player);
         }
         g->activating_card = delayed->card_id;
         rb_execute_effect_ex(g, owner, delayed->effect, delayed->card_id);
@@ -2334,6 +2347,7 @@ void rb_process_delayed_gained_effects(GameState *g) {
         g->revealed_cards[i] = saved_revealed[i];
     }
     memcpy(g->revealed_kind, saved_revealed_kind, sizeof saved_revealed_kind);
+    rb_revealed_owner_restore(saved_revealed_owner, saved_revealed_n);
     g->activating_card = saved_activating;
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
         rb_effect_free(g->delayed_gained_effects[i].effect);

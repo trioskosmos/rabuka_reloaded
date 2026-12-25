@@ -2429,7 +2429,10 @@ void rb_rules_execute_re_yell(GameState *g, int actor, const AbilityEffect *e)
         for (int i = 0; i < n; i++) rb_mods_clear_card(&g->mods, cids[i]);
     }
     /* Clear the old yell cards so perform_yell's new cards replace them.
-       initial_yell_revealed_cards was already saved in the phase code. */
+       initial_yell_revealed_cards was already saved in the phase code.
+       reyell.rs:53-55: materialize true-limbo replaced originals into their
+       owner's waitroom BEFORE clearing the reveal pool. */
+    rb_materialize_limbo_revealed(g);
     rb_clear_revealed_cards(g);
     g->yell_occurred = 1;
     r_prohibition(g, "re_yell");
@@ -2531,7 +2534,7 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
         int cid = p->deck.cards[0];
         for (int j = 1; j < p->deck.n; j++) p->deck.cards[j - 1] = p->deck.cards[j];
         p->deck.n--;
-        rb_revealed_push(g, cid, RB_REVEAL_YELL);
+        rb_revealed_push_owner(g, cid, RB_REVEAL_YELL, pl);
         if (n_all < all_drawn_cap)
             all_drawn[n_all++] = cid;
     }

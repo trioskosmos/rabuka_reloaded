@@ -1413,10 +1413,41 @@ static void rb_rk_set(GameState *g, int idx, int kind) {
         (((unsigned)kind & 3u) << shift));
 }
 
-void rb_revealed_push(GameState *g, int card_id, int kind) {
+/* Index-aligned with revealed_cards[] alongside revealed_kind[]: stores
+   owner + 1 (0 = Rust None, 1 = seat 0, 2 = seat 1) so zero-init and memset(0)
+   both mean None. Kept module-static so sizeof(GameState) stays pinned; the
+   only temporary pool swap (live.c rb_process_delayed_gained_effects) saves
+   and restores it via rb_revealed_owner_save/restore. */
+static unsigned char s_revealed_owner_plus1[RB_MAX_REVEALED_CARDS];
+
+void rb_revealed_push_owner(GameState *g, int card_id, int kind, int owner) {
     if (!g || g->n_revealed < 0 || g->n_revealed >= RB_MAX_REVEALED_CARDS) return;
     rb_rk_set(g, g->n_revealed, kind);
+    s_revealed_owner_plus1[g->n_revealed] =
+        (owner == 0 || owner == 1) ? (unsigned char)(owner + 1) : 0u;
     g->revealed_cards[g->n_revealed++] = card_id;
+}
+
+void rb_revealed_push(GameState *g, int card_id, int kind) {
+    rb_revealed_push_owner(g, card_id, kind, -1);
+}
+
+int rb_revealed_owner_at(const GameState *g, int idx) {
+    if (!g || idx < 0 || idx >= g->n_revealed) return -1;
+    unsigned char v = s_revealed_owner_plus1[idx];
+    return v ? (int)v - 1 : -1;
+}
+
+void rb_revealed_owner_save(signed char *dst, int n) {
+    if (!dst || n <= 0) return;
+    for (int i = 0; i < n && i < RB_MAX_REVEALED_CARDS; i++)
+        dst[i] = (signed char)s_revealed_owner_plus1[i];
+}
+
+void rb_revealed_owner_restore(const signed char *src, int n) {
+    if (!src || n <= 0) return;
+    for (int i = 0; i < n && i < RB_MAX_REVEALED_CARDS; i++)
+        s_revealed_owner_plus1[i] = (unsigned char)src[i];
 }
 
 int rb_revealed_kind_at(const GameState *g, int idx) {
@@ -1439,7 +1470,9 @@ int rb_revealed_remove_at(GameState *g, int idx) {
     for (int j = idx; j + 1 < g->n_revealed; j++) {
         g->revealed_cards[j] = g->revealed_cards[j + 1];
         rb_rk_set(g, j, rb_rk_get(g, j + 1));
+        s_revealed_owner_plus1[j] = s_revealed_owner_plus1[j + 1];
     }
+    s_revealed_owner_plus1[g->n_revealed - 1] = 0u;
     g->n_revealed--;
     rb_rk_set(g, g->n_revealed, RB_REVEAL_UNTRACKED);
     return cid;
@@ -2008,6 +2041,27 @@ void rb_clear_revealed_cards(GameState *g) {
     if (!g) return;
     g->n_revealed = 0;
     memset(g->revealed_kind, 0, sizeof g->revealed_kind);
+    memset(s_revealed_owner_plus1, 0, sizeof s_revealed_owner_plus1);
+}
+
+/* Mirror modifiers.rs:3598 materialize_limbo_revealed: non-in-place revealed
+   cards that are no longer in any physical zone (still held in limbo, e.g. a
+   replaced yell batch) are placed into their owner's waitroom BEFORE the
+   reveal pool is cleared. Ownerless (None) entries fail closed and are not
+   materialized. */
+void rb_materialize_limbo_revealed(GameState *g) {
+    if (!g) return;
+    for (int idx = 0; idx < g->n_revealed; idx++) {
+        int k = rb_revealed_kind_at(g, idx);
+        if (k == RB_REVEAL_ABILITY || k == RB_REVEAL_COST) continue;
+        int cid = g->revealed_cards[idx];
+        if (rb_card_in_any_physical_zone(g, cid)) continue;
+        int seat = rb_revealed_owner_at(g, idx);
+        if (seat != 0 && seat != 1) continue;
+        RbPlayer *P = &g->p[seat];
+        if (P->discard.n < RB_MAX_ZONE)
+            P->discard.cards[P->discard.n++] = cid;
+    }
 }
 
 /* ══════════════════════ constant cost modifiers ══════════════════════

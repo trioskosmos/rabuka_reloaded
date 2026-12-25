@@ -3777,6 +3777,11 @@ int  rb_remove_card_from_physical_zones(GameState *g, int card_id,
    Every push, splice and clear must go through these so revealed_cards[] and
    revealed_kind[] stay index-aligned. */
 void rb_revealed_push(GameState *g, int card_id, int kind);
+void rb_revealed_push_owner(GameState *g, int card_id, int kind, int owner);
+int  rb_revealed_owner_at(const GameState *g, int idx);
+void rb_revealed_owner_save(signed char *dst, int n);
+void rb_revealed_owner_restore(const signed char *src, int n);
+void rb_materialize_limbo_revealed(GameState *g);
 int  rb_revealed_kind_at(const GameState *g, int idx);
 int  rb_revealed_is_yell_at(const GameState *g, int idx);
 int  rb_revealed_remove_at(GameState *g, int idx);
