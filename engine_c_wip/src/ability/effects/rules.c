@@ -2390,10 +2390,17 @@ int rb_rules_execute_modify_limit(GameState *g, int actor, const AbilityEffect *
 /* Rust `Player::refresh()` for the yell path (mirror live.c rb_yell_refresh_deck). */
 /* Rule 10.2.1: refresh runs whenever the deck is empty and the waitroom is not,
    even mid-draw; 10.2.3: shuffle the waitroom and put it under the deck. */
-static int r_refresh_deck(GameState *g, int pl)
+static int r_refresh_deck_collect(GameState *g, int pl, int *out, int *n_out, int cap)
 {
     RbPlayer *p = &g->p[pl];
     if (p->deck.n > 0 || p->discard.n == 0) return 0;
+    /* reyell.rs:180-184 / :197-203: record the waitroom ids BEFORE the
+       refresh, then publish them as waitroom->main_deck movement events
+       (:206-208) so a refresh is visible to the batch/conditions. */
+    if (out && n_out) {
+        for (int i = 0; i < p->discard.n && *n_out < cap; i++)
+            out[(*n_out)++] = p->discard.cards[i];
+    }
     rb_shuffle(p->discard.cards, p->discard.n);
     int count = p->discard.n;
     if (count > RB_MAX_ZONE - p->deck.n) count = RB_MAX_ZONE - p->deck.n;
@@ -2402,6 +2409,11 @@ static int r_refresh_deck(GameState *g, int pl)
     p->deck_refreshed_this_turn = 1;
     rb_deck_refresh_mark_pending(pl);
     return count > 0;
+}
+
+static int r_refresh_deck(GameState *g, int pl)
+{
+    return r_refresh_deck_collect(g, pl, NULL, NULL, 0);
 }
 
 /* Rust `live.rs::process_yell_revealed_card_icons` used to be re-implemented here
@@ -2527,10 +2539,13 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
         fprintf(stderr, "[PERFORM_YELL] actor=%d pl=%d count=%d deck=%d mode=%s reveal=%d\n",
                 actor, pl, count, g->p[pl].deck.n, is_replace ? "replace" : "add",
                 cards_to_reveal);
+    int refreshed[RB_MAX_ZONE];
+    int n_refreshed = 0;
     for (int k = 0; k < cards_to_reveal; k++) {
         RbPlayer *p = &g->p[pl];
         /* Q104 / Rule 10.2.1: refresh from the waitroom mid-draw. */
-        if (p->deck.n == 0 && p->discard.n > 0) r_refresh_deck(g, pl);
+        if (p->deck.n == 0 && p->discard.n > 0)
+            r_refresh_deck_collect(g, pl, refreshed, &n_refreshed, RB_MAX_ZONE);
         if (p->deck.n == 0) break;
         int cid = p->deck.cards[0];
         for (int j = 1; j < p->deck.n; j++) p->deck.cards[j - 1] = p->deck.cards[j];
@@ -2539,6 +2554,15 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
         if (n_all < all_drawn_cap)
             all_drawn[n_all++] = cid;
     }
+    /* reyell.rs:194-203 exact-empty boundary (mirrors reveal_yell_cards): the
+       last re-yell card emptied the deck — refresh now, while the drawn
+       cards are still in limbo, not after they land. */
+    if (cards_to_reveal > 0 && g->p[pl].deck.n == 0 && g->p[pl].discard.n > 0)
+        r_refresh_deck_collect(g, pl, refreshed, &n_refreshed, RB_MAX_ZONE);
+    /* reyell.rs:205-208: record waitroom -> main_deck refresh movement
+       events. */
+    for (int i = 0; i < n_refreshed; i++)
+        rb_record_card_movement(g, refreshed[i], RB_ZONEID_WAITROOM, RB_ZONEID_DECK, pl, 0);
 
     /* Rule 8.3.12 / 8.3.15.1.1: process the re-yelled cards' blade-heart and
        special-heart icons through the same shared helper as the primary yell
@@ -2556,7 +2580,18 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
                                             &draw_icons);
         draw_total += draw_icons;
     }
-    for (int i = 0; i < draw_total; i++) rb_draw(g, pl);
+    for (int i = 0; i < draw_total; i++) {
+        /* reyell.rs:283-301: draw icons refresh mid-draw (Q104) and record
+           the moved ids as waitroom->main_deck movement events too. */
+        if (g->p[pl].deck.n == 0 && g->p[pl].discard.n > 0) {
+            int before = n_refreshed;
+            r_refresh_deck_collect(g, pl, refreshed, &n_refreshed, RB_MAX_ZONE);
+            for (int k = before; k < n_refreshed; k++)
+                rb_record_card_movement(g, refreshed[k], RB_ZONEID_WAITROOM,
+                                        RB_ZONEID_DECK, pl, 0);
+        }
+        rb_draw(g, pl);
+    }
 
     for (int i = 0; i < 8; i++) g->re_yell_blade_hearts[i] = total_hearts[i];
     g->re_yell_note_icons = cheer;

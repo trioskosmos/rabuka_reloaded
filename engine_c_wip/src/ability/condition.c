@@ -5985,6 +5985,61 @@ static int eval_multi_location(const struct GameState *g, int actor, int host_ci
     const char *op = get_str(c, "operator");
     int thr = 1; get_i(c, "count", &thr);
     int pl = target_player_idx(actor, c);
+    /* location.rs:1265-1293 -- 「AにあるカードがBに置かれた」 two-zone
+       PLACEMENT shape: the parser encodes it as `location: A` plus
+       `locations: [A, B]` with no count / distinct / any_location /
+       self_target marker. The union-count fallback below then asks "how many
+       cards are in discard ∪ deck", which is ~always >= 1 for any real deck —
+       so 花帆 PL!HS-bp8-001-R ab#1 read as permanently true and fired on
+       every scan pass with nothing having moved (official QA Q339: it fires
+       on an actual REFRESH, i.e. on an actual move). 「置かれた」 is past
+       tense about a placement: true only when a card of THIS batch actually
+       sits in the destination zone of the condition's owner
+       (any_moved_card_in_zone, location.rs:1219-1245). */
+    if (locs->arr_n == 2 &&
+        find_val(c, "count") == NULL &&
+        !cond_distinct_is_set(c) &&
+        locs->arr[0].tag == RB_TAG_STR && locs->arr[1].tag == RB_TAG_STR &&
+        locs->arr[0].s && locs->arr[1].s) {
+        int self_tgt0 = 0, any_loc0 = 0;
+        get_bool(c, "self_target", &self_tgt0);
+        get_bool(c, "any_location", &any_loc0);
+        const char *cloc = get_str(c, "location");
+        if (!self_tgt0 && !any_loc0 && cloc && !strcmp(cloc, locs->arr[0].s)) {
+            int zone_cards_buf[RB_MAX_ZONE];
+            int ncards = zone_ids(g, pl, locs->arr[1].s, zone_cards_buf, RB_MAX_ZONE);
+            if (ncards == 0) return 0;
+            int batch_ids[RB_MAX_ZONE];
+            int nb = 0;
+            /* Batch precedence as in any_moved_card_in_zone: the ctx batch
+               (those_cards, published by the scan) first, then the entry's
+               enqueue snapshot, then the live global batch; a missing batch
+               means "nothing moved" = FALSE. */
+            if (g->n_those_cards > 0) {
+                nb = g->n_those_cards;
+                for (int i = 0; i < nb && i < RB_MAX_ZONE; i++)
+                    batch_ids[i] = g->those_cards[i];
+            } else {
+                int ec = 0;
+                const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
+                if (ev && ec > 0) {
+                    nb = ec;
+                    for (int i = 0; i < nb && i < RB_MAX_ZONE; i++)
+                        batch_ids[i] = ev[i];
+                } else if (g->n_recently_moved > 0) {
+                    nb = g->n_recently_moved;
+                    for (int i = 0; i < nb && i < RB_MAX_ZONE; i++)
+                        batch_ids[i] = g->recently_moved[i];
+                } else {
+                    return 0;
+                }
+            }
+            for (int i = 0; i < nb; i++)
+                for (int j = 0; j < ncards; j++)
+                    if (batch_ids[i] == zone_cards_buf[j]) return 1;
+            return 0;
+        }
+    }
     /* location.rs:1298-1309 -- 「AかB」 disjunction: with self_target and
        any_location the activating card qualifies from EITHER named zone.
        Without it the code assumed the 「AをBに」 move shape and checked only

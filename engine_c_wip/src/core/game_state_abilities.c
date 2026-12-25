@@ -2809,6 +2809,107 @@ static unsigned rb_cond_watch_mask(const Condition *cond) {
     return mask;
 }
 
+/* Rust GameState::cards_moved_this_turn.is_empty() — the C twin is a packed
+   bitset (rabuka.h moved_this_turn[]), so emptiness is a scan over the bits. */
+static int rb_moved_this_turn_any(const GameState *g) {
+    for (size_t i = 0; i < sizeof(g->moved_this_turn); i++)
+        if (g->moved_this_turn[i]) return 1;
+    return 0;
+}
+
+/* Mirror GameState::active_event_mask (event_bus.rs:398-439): the event
+   families live for THIS scan. `n_moved` is the scan's batch, captured before
+   the pure-push flush exactly as trigger.rs:457-460 does.
+
+   Pure-push bits (PLACED_IN_SUCCESS_ZONE, DECK_REFRESHED) are deliberately
+   ABSENT: dispatch_game_event returns WatchMask::EMPTY for both
+   (event_bus.rs:154-172), so a pure-push watcher is never armed by the
+   generic 自動 scan — only by its own GameEvent dispatch
+   (rb_dispatch_placed_in_success_zone / rb_dispatch_deck_refreshed).
+
+   QA Q355 distractor (q355_opponent_refresh_does_not_grant): during P1's
+   performance the pending DeckRefreshed of P2 (from P2's draw-phase refresh)
+   is flushed; that seeds recently_moved with P2's deck but adds NO mask bit.
+   With an empty scan batch ZONE_CHANGE is therefore inactive and 花帆's
+   placement watcher is skipped — without this gate the C evaluated the
+   condition against the freshly seeded batch and granted 3 blades. */
+static unsigned rb_active_event_mask(const GameState *g, int n_moved) {
+    unsigned mask = RB_WATCH_STATE_INVARIANT;
+    if (n_moved > 0 || g->n_batch_movements > 0) mask |= RB_WATCH_ZONE_CHANGE;
+    if (g->yell_occurred || g->re_yell_occurred || g->n_revealed > 0)
+        mask |= RB_WATCH_YELL_REVEALED;
+    if (g->n_recently_state_changed > 0) mask |= RB_WATCH_STATE_CHANGED;
+    if (g->n_recently_appeared > 0 || g->n_cards_appeared_this_turn > 0 ||
+        g->debut_count_this_turn[0] > 0 || g->debut_count_this_turn[1] > 0)
+        mask |= RB_WATCH_APPEARANCE;
+    if (g->baton_touch_replaced_member_id >= 0 ||
+        g->baton_touch_arriving_card_id >= 0 ||
+        g->baton_touch_count_p1 > 0 || g->baton_touch_count_p2 > 0)
+        mask |= RB_WATCH_BATON_TOUCH;
+    if (g->n_turn_area_movements > 0 || rb_moved_this_turn_any(g) || n_moved > 0)
+        mask |= RB_WATCH_AREA_MOVED;
+    if (g->n_batch_movements > 0 || n_moved > 0) mask |= RB_WATCH_ENERGY_PLACED;
+    if (g->live_success[0] || g->live_success[1]) mask |= RB_WATCH_LIVE_SUCCESS;
+    return mask;
+}
+
+/* Compound-child arm of needs_dispatch_prefilter (event_bus.rs:457-471). */
+static int rb_cond_child_prefilters(const Condition *ch) {
+    if (!ch) return 0;
+    if (ch->variant == RB_COND_STATE) return 1;
+    if (ch->variant == RB_COND_LOCATION) {
+        /* Require an explicit `location` key: pure source/destination
+           placement conditions (no `location`, e.g. DIVE! PL!N-bp4-026-L's
+           discard->hand child) fail prefilter eval mid-chain in C when an
+           inner draw scan has already replaced recently_moved. */
+        const char *cl = rb_cond_get_str(ch, "location");
+        if (cl && strcmp(cl, "revealed_cards") != 0) return 1;
+    }
+    const char *mv = rb_cond_get_str(ch, "movement");
+    if (mv && (!strcmp(mv, "moved") || !strcmp(mv, "moves") ||
+               !strcmp(mv, "position_change") || !strcmp(mv, "baton_touch") ||
+               !strcmp(mv, "live_success")))
+        return 1;
+    return 0;
+}
+
+/* Mirror GameState::needs_dispatch_prefilter (event_bus.rs:443-473): during
+   the 自動 scan the condition is evaluated with the scan's moved batch and the
+   ability is skipped when it fails (scan_cond_skip, :611-639). Covers the
+   five event-family masks, the Location (non revealed_cards) shape, and a
+   Compound with a State / Location / movement child.
+
+   Without the Compound/AREA_MOVED arm, a compound area-move watcher whose
+   condition is FALSE at the scan (e.g. 花帆's/PL!SP-pb2-028-N's 「エリアを
+   移動したとき」 while only a deck->discard move happened) was still
+   enqueued with passes=0; it later resolved against the post-swap batch and
+   fired a second time (area_move stress step1/step3: energy 8 vs 6). */
+static int rb_needs_dispatch_prefilter(unsigned wmask, const Condition *cond) {
+    if (wmask & (RB_WATCH_AREA_MOVED | RB_WATCH_BATON_TOUCH | RB_WATCH_ENERGY_PLACED |
+                 RB_WATCH_STATE_CHANGED | RB_WATCH_LIVE_SUCCESS))
+        return 1;
+    if (cond && cond->variant == RB_COND_LOCATION) {
+        const char *loc = rb_cond_get_str(cond, "location");
+        if (!loc || strcmp(loc, "revealed_cards") != 0) return 1;
+    }
+    if (cond && cond->variant == RB_COND_COMPOUND) {
+        for (uint32_t i = 0; i < cond->n_fields; i++) {
+            const CondField *f = &cond->fields[i];
+            if (!f->key || strcmp(f->key, "conditions")) continue;
+            if (f->v.tag == RB_TAG_ARRAY) {
+                for (uint32_t j = 0; j < f->v.arr_n; j++) {
+                    if (f->v.arr[j].tag != RB_TAG_OBJVAR) continue;
+                    if (rb_cond_child_prefilters(f->v.arr[j].cond)) return 1;
+                }
+            } else if (f->v.tag == RB_TAG_OBJVAR &&
+                       rb_cond_child_prefilters(f->v.cond)) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
     if (!g || (owner_seat != 0 && owner_seat != 1)) return 0;
     RbPlayer *P = &g->p[owner_seat];
@@ -2914,6 +3015,10 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
     int queued = 0;
     const char *pid = (actor == 0) ? "player1" : "player2";
     int want_auto = (trigger && !strcmp(trigger, "自動"));
+    /* event_bus.rs:583/661 -- dispatch_event_scan only considers 自動
+       abilities whose WatchMask intersects active_event_mask; everything else
+       is skipped before its condition is ever evaluated. */
+    unsigned active_mask = want_auto ? rb_active_event_mask(g, n_moved) : ~0u;
     for (int i = 0; i < n; i++) {
         int cid = ids[i];
         if (cid < 0) continue;
@@ -2949,6 +3054,18 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 rb_ability_is_invalidated(g, cid, trigger)) {
                 rb_free_ability(&ab);
                 continue;
+            }
+            /* event_bus.rs:661/:737 -- a 自動 ability whose watch family is not
+               live in this batch is skipped outright (see rb_active_event_mask). */
+            if (want_auto && ab.effect && ab.effect->condition) {
+                unsigned wmask = rb_cond_watch_mask(ab.effect->condition);
+                if ((wmask & active_mask) == 0) {
+                    if (getenv("RB_MOVE_DEBUG"))
+                        fprintf(stderr, "[QZ_MASK] cid=%d ab=%d wmask=0x%x active=0x%x skip\n",
+                                cid, a, wmask, active_mask);
+                    rb_free_ability(&ab);
+                    continue;
+                }
             }
             if (ab.effect && rb_effect_is_ability_resolution_watcher(ab.effect))
                 { rb_free_ability(&ab); continue; }
@@ -3022,6 +3139,17 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 const char *dsrc = rb_cond_get_str(dc, "source");
                 if (dloc && !strcmp(dloc, "discard") && dsrc && !strcmp(dsrc, "preceding_moved"))
                     dloc = NULL;   /* abilities.rs:487 -- never stale */
+                /* trigger.rs (removed is_stale_discard_condition): a TWO-ZONE
+                   clause is a placement watcher, not a state check on this
+                   card. 「自分の控え室にあるカードがデッキに置かれたとき」
+                   (花帆 PL!HS-bp8-001-R ab#1, QA Q339) carries
+                   `location: discard` because that is the SOURCE of the move,
+                   and `locations: ["discard","deck"]` — the watched card is
+                   some OTHER card going discard -> deck, so a member sitting
+                   on stage can satisfy it. Reading `location` alone classified
+                   it as stale and it never entered the queue at all. */
+                if (rb_cond_locations_len(dc) >= 2)
+                    dloc = NULL;
                 if (dloc && !strcmp(dloc, "discard")) {
                     const char *ct = rb_cond_get_str(dc, "card_type");
                     const char *target = rb_cond_get_str(dc, "target");
@@ -3125,14 +3253,9 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                    movement scan while the transition had not happened yet,
                    and the real state-change scan then saw dup=1 and dropped
                    the draw (parity_jidou_state B_real_swap...). */
-                int prefilter = (ab.effect->condition->variant == RB_COND_MOVEMENT ||
-                                 ab.effect->condition->variant == RB_COND_STATE);
-                if (!prefilter &&
-                    ab.effect->condition->variant == RB_COND_LOCATION) {
-                    const char *ploc = rb_cond_get_str(ab.effect->condition, "location");
-                    if (!ploc || strcmp(ploc, "revealed_cards") != 0)
-                        prefilter = 1;
-                }
+                int prefilter = rb_needs_dispatch_prefilter(
+                    rb_cond_watch_mask(ab.effect->condition),
+                    ab.effect->condition);
                 if (!passes && prefilter) {
                     rb_free_ability(&ab);
                     continue;
@@ -3754,7 +3877,13 @@ int rb_trigger_auto_abilities_for_player_with_event(GameState *g, int pl,
 int rb_trigger_auto_abilities_for_movement(GameState *g, int pl) {
     if (!g) return 0;
     int n = g->n_recently_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : g->n_recently_moved;
-    int q = rb_trigger_auto_abilities_for_player_with_event(g, pl, g->recently_moved, n,
+    /* Copy: the flush inside with_event may re-seed g->recently_moved; Rust's
+       `moved` Vec (trigger.rs:464-466) is taken before dispatch. */
+    /* Copy: the flush inside with_event may re-seed g->recently_moved; Rust's
+       `moved` Vec (trigger.rs:464-466) is taken before dispatch. */
+    int batch[RB_MAX_RECENTLY_MOVED];
+    for (int i = 0; i < n; i++) batch[i] = g->recently_moved[i];
+    int q = rb_trigger_auto_abilities_for_player_with_event(g, pl, batch, n,
                                                            g->position_change_occurred_this_turn, 0);
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[MOVE_TRIGGER] pl=%d queued=%d n_moved=%d pce_flag=%d entries=%d\n",

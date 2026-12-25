@@ -2604,9 +2604,15 @@ int rb_trigger_auto_abilities_for_player(GameState *g, int pl) {
        default();` then dispatch with THAT batch. The C passed NULL/0, so every
        entry enqueued by the generic scan lost its trigger_moved_cards snapshot
        and a 「それらのカード」 / those_cards continuation had no pool
-       (trigger_paths Riko: [SNAP_STAMP] n=0 while the condition saw [1848]). */
+       (trigger_paths Riko: [SNAP_STAMP] n=0 while the condition saw [1848]).
+       The batch is COPIED before the call: dispatch_event_scan flushes
+       pending player events first (event_bus.rs:580), and a DeckRefreshed
+       flush re-seeds g->recently_moved — Rust's `moved` Vec was taken before
+       the flush and is unaffected by it. */
     int n = g->n_recently_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : g->n_recently_moved;
-    return rb_trigger_auto_abilities_for_player_with_event(g, pl, g->recently_moved, n, 0, 0);
+    int batch[RB_MAX_RECENTLY_MOVED];
+    for (int i = 0; i < n; i++) batch[i] = g->recently_moved[i];
+    return rb_trigger_auto_abilities_for_player_with_event(g, pl, batch, n, 0, 0);
 }
 
 /* Map a raw trigger text to its canonical English key.

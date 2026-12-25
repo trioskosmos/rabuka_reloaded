@@ -209,11 +209,21 @@ int rb_process_yell_revealed_card_icons(const GameState *g,
    deck, so the yell can keep revealing when the deck runs out.
    Q104: the refresh happens mid-yell and the yell then continues; Q100: the
    cards already revealed by the yell are not part of the refreshed deck. */
-static int rb_yell_refresh_deck(GameState *g, int pl)
+static int rb_yell_refresh_deck_collect(GameState *g, int pl,
+                                        int *out, int *n_out, int cap)
 {
     if (!g || pl < 0 || pl > 1) return 0;
     RbPlayer *player = &g->p[pl];
     if (player->deck.n > 0 || player->discard.n == 0) return 0;
+    /* QA Q339 (cheer.rs:360-364 / :383-389): Rust extends `refreshed` with
+       the waitroom ids BEFORE player.refresh(); the caller publishes that
+       list as the recently-moved batch so a waitroom->deck watcher sees the
+       refresh as the movement it is. Collect before the shuffle so the ids
+       are the same set Rust records. */
+    if (out && n_out) {
+        for (int i = 0; i < player->discard.n && *n_out < cap; i++)
+            out[(*n_out)++] = player->discard.cards[i];
+    }
     rb_shuffle(player->discard.cards, player->discard.n);
     int count = player->discard.n;
     if (count > RB_MAX_ZONE - player->deck.n) count = RB_MAX_ZONE - player->deck.n;
@@ -231,6 +241,11 @@ static int rb_yell_refresh_deck(GameState *g, int pl)
     player->deck_refreshed_this_turn = 1;
     rb_deck_refresh_mark_pending(pl);
     return count > 0;
+}
+
+static int rb_yell_refresh_deck(GameState *g, int pl)
+{
+    return rb_yell_refresh_deck_collect(g, pl, NULL, NULL, 0);
 }
 
 static int rb_yell_count_delta(const GameState *g, int pl)
@@ -261,7 +276,8 @@ static int rb_stage_member_waited(const GameState *g, int pl, int slot)
    Q40: all yell checks are performed even once the required hearts are
    already satisfied. */
 static int do_yell(GameState *g, int pl, int yell_cards[RB_MAX_ZONE], int *n_yell,
-                   int blade_hearts[8], int *note_icons)
+                   int blade_hearts[8], int *note_icons,
+                   int *refreshed, int *n_refreshed)
 {
     if (!g || pl < 0 || pl > 1 || !yell_cards || !n_yell || !blade_hearts || !note_icons)
         return 0;
@@ -302,14 +318,14 @@ static int do_yell(GameState *g, int pl, int yell_cards[RB_MAX_ZONE], int *n_yel
     for (int i = 0; i < total_needed && *n_yell < RB_MAX_ZONE; i++) {
         int card_id = -1;
         if (from_bottom) {
-            rb_yell_refresh_deck(g, pl);
+            rb_yell_refresh_deck_collect(g, pl, refreshed, n_refreshed, RB_MAX_ZONE);
             if (player->deck.n > 0) card_id = player->deck.cards[--player->deck.n];
         } else if (from_discard) {
             if (player->discard.n > 0) card_id = player->discard.cards[--player->discard.n];
         } else if (from_hand) {
             if (player->hand.n > 0) card_id = player->hand.cards[--player->hand.n];
         } else {
-            rb_yell_refresh_deck(g, pl);
+            rb_yell_refresh_deck_collect(g, pl, refreshed, n_refreshed, RB_MAX_ZONE);
             if (player->deck.n > 0) {
                 card_id = player->deck.cards[0];
                 for (int j = 1; j < player->deck.n; j++) player->deck.cards[j - 1] = player->deck.cards[j];
@@ -323,9 +339,25 @@ static int do_yell(GameState *g, int pl, int yell_cards[RB_MAX_ZONE], int *n_yel
                                             note_icons, yb, &ynote, &ydraw);
         draw_icons += ydraw;
     }
+    /* cheer.rs:375-389 exact-empty boundary: the last yell card emptied the
+       deck. Rule 10.2.2.1 refresh fires the moment the deck empties — the
+       yell cards are still in the resolution zone (they drain to the waitroom
+       only in check_live_success), so the refresh shuffles only the pre-yell
+       waitroom. Without this, the next check_timing refresh (after the drain)
+       sweeps the yell cards themselves back into the deck (measured:
+       yell_exact_empty_refresh_excludes_yell_card, deck=3/waitroom=2 vs
+       deck=0/waitroom=5). */
+    if (total_needed > 0 && player->deck.n == 0 && player->discard.n > 0)
+        rb_yell_refresh_deck_collect(g, pl, refreshed, n_refreshed, RB_MAX_ZONE);
     /* Q42: draws wait until every yell card is revealed. Q43: each draw
-       icon revealed during the yell draws one card. */
-    for (int i = 0; i < draw_icons; i++) rb_draw(g, pl);
+       icon revealed during the yell draws one card. cheer.rs:441-457
+       draw_for_yell_icons refreshes mid-draw per Q104 and records the moved
+       ids like the reveal refresh above. */
+    for (int i = 0; i < draw_icons; i++) {
+        if (player->deck.n == 0 && player->discard.n > 0)
+            rb_yell_refresh_deck_collect(g, pl, refreshed, n_refreshed, RB_MAX_ZONE);
+        rb_draw(g, pl);
+    }
     return *n_yell;
 }
 
@@ -857,7 +889,10 @@ int rb_perform_live(GameState *g, int pl){
            condition/card.rs:156 "`clear_revealed_cards` runs only after LVD").
            `revealed_cards` is a single global pool shared by BOTH performers'
            yells — clearing it here made P2's yell drop P1's revealed cards. */
-        do_yell(g, pl, yell_cards, &n_yell, blade_hearts, &note_icons);
+        int yell_refreshed[RB_MAX_ZONE];
+        int n_yell_refreshed = 0;
+        do_yell(g, pl, yell_cards, &n_yell, blade_hearts, &note_icons,
+                yell_refreshed, &n_yell_refreshed);
         for (int i = 0; i < n_yell && i < RB_MAX_REVEALED_CARDS; i++)
             rb_revealed_push_owner(g, yell_cards[i], RB_REVEAL_YELL, pl);
         /* phases.rs:405-408 -- the PERFORMER's cheer buffer, a second list
@@ -903,6 +938,20 @@ int rb_perform_live(GameState *g, int pl){
            live total, which is why the yell's note_icons is mirrored into the
            cheer count here. */
         rb_gsc_set_cheer_count_by_id(g, pl == 0 ? "p1" : "p2", note_icons);
+        /* phases.rs:1039-1044: the yell's refresh movements become the
+           recently-moved batch before the 8.3.14 auto scan, so a
+           「控え室にあるカードがデッキに置かれたとき」 watcher fires off the
+           refresh (QA Q339). `moved_live_card_ids` is empty at this point —
+           it is only filled by the failed-live path later — and
+           set_recently_moved_batch(batch, None) leaves the from-zone label
+           untouched. */
+        if (n_yell_refreshed > 0) {
+            int k = n_yell_refreshed > RB_MAX_RECENTLY_MOVED
+                        ? RB_MAX_RECENTLY_MOVED : n_yell_refreshed;
+            g->n_recently_moved = 0;
+            for (int i = 0; i < k; i++)
+                g->recently_moved[g->n_recently_moved++] = yell_refreshed[i];
+        }
         g->yell_occurred = n_yell > 0;
         /* Rust scans ALL 自動 abilities here with the general event scan
            (turn/phases.rs:869 `trigger_auto_abilities_for_player(&pending.
