@@ -349,6 +349,27 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
     }
     delayed.sort();
     out.extend(delayed);
+    // Turn-scoped movement ledger: `temporal_condition` / `has_moved` reads
+    // `cards_moved_this_turn` and `position_change_occurred_this_turn`, which
+    // tests can poke directly before `recalculate_constants()`. Without a
+    // canonical line the C replayer cannot know a member moved this turn, so
+    // hand-cost discounts such as Kinako PL!SP-bp5-017-N were missed on
+    // `R recalc` blocks even though Rust's post-state expected them.
+    if state.position_change_occurred_this_turn || !state.cards_moved_this_turn.is_empty() {
+        let mut moved: Vec<i16> = state.cards_moved_this_turn.to_vec();
+        moved.sort_unstable();
+        moved.dedup();
+        let ids = if moved.is_empty() {
+            "-".to_string()
+        } else {
+            moved.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",")
+        };
+        out.push(format!(
+            "TM {} {}",
+            if state.position_change_occurred_this_turn { 1 } else { 0 },
+            ids
+        ));
+    }
     if !state.revealed_cards.is_empty() {
         out.push(format!("REV {}", zone_list(db, &state.revealed_cards)));
     }

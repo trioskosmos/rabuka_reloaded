@@ -4228,6 +4228,39 @@ static int eval_temporal(const struct GameState *g, int actor, int host_cid, con
                          * lets this clause FAIL as well as pass. */
                         return 0;
                     }
+                    /* state.rs:121-128 — nested value wins over the outer one
+                       even when it is explicitly false. Booleans are tagged
+                       RB_TAG_TRUE/RB_TAG_FALSE, so get_bool (not get_str). */
+                    int ns_v = 0, os_v = 0, ne_v = 0, oe_v = 0;
+                    int has_ns = get_bool(nested, "self_target", &ns_v);
+                    int has_os = get_bool(c, "self_target", &os_v);
+                    int has_ne = get_bool(nested, "exclude_self", &ne_v);
+                    int has_oe = get_bool(c, "exclude_self", &oe_v);
+                    int nested_self = has_ns ? ns_v : os_v;
+                    int nested_excl = has_ne ? ne_v : oe_v;
+                    /* state.rs:167-183 — 「このメンバーが…移動」: the subject is
+                       the activating member itself (or the queue's triggering
+                       member), NEVER any other stage member. */
+                    if (nested_self) {
+                        int subject = -1;
+                        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                            subject = g->queue.entries[g->queue.cur].triggering_member_id;
+                        if (subject < 0) subject = host_cid;
+                        if (subject < 0) return 0;
+                        return card_moved_this_turn(g, subject);
+                    }
+                    /* state.rs:184-211 — 「ほかのメンバーが…移動」: any OTHER
+                       stage member of the resolved player that moved this turn
+                       and passes the nested-then-outer group filter. */
+                    if (nested_excl) {
+                        for (int q = 0; q < RB_STAGE_SIZE; q++) {
+                            int cid = g->p[who].stage[q];
+                            if (cid < 0 || cid == host_cid) continue;
+                            if (!card_moved_this_turn(g, cid)) continue;
+                            if (cond_group_filter_ok(cid, gsrc)) return 1;
+                        }
+                        return 0;
+                    }
                     if (g->position_change_occurred_this_turn) {
                         /* state.rs:151-176 — any own-stage member that moved this
                          * turn AND passes the nested-then-outer group filter. */

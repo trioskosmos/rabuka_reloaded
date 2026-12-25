@@ -158,6 +158,7 @@ static int active_seat_of(const GameState *g) {
 }
 
 static void seed_constant_ledgers_from_committed(GameState *g);
+static int parse_int_csv(const char *s, int *out, int max);
 
 static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     /* Full per-state reset (including ability queue, choice routing, mods and
@@ -325,6 +326,15 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
             int rid = atoi(tok[1]);
             int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
             if (cid >= 0) rb_mods_add_delayed_cannot_active(&g->mods, cid, (uint8_t)atoi(tok[2]));
+        } else if (!strcmp(tok[0], "TM") && nt >= 3) {
+            /* Turn movement ledger (temporal_condition/has_moved). */
+            g->position_change_occurred_this_turn = atoi(tok[1]) ? 1 : 0;
+            int rids[64];
+            int nr = parse_int_csv(tok[2], rids, 64);
+            for (int i = 0; i < nr; i++) {
+                int cid = (rids[i] >= 0 && rids[i] < TR2_MAX_RUST_ID) ? c_of_rust[rids[i]] : -1;
+                if (cid >= 0 && cid < RB_MAX_CARD_IDS) rb_moved_this_turn_set(g, cid);
+            }
         }
     }
     /* Restore wait immunity AFTER the canonical block has been imported, so
@@ -410,6 +420,12 @@ static void seed_constant_ledgers_from_committed(GameState *g) {
 
 /* Strip @rust_id suffixes from Z/ST/U/REV tokens, and (optionally) drop PD/PF lines. */
 static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) {
+    /* TM carries Rust's hidden turn-movement ledger for fixture SYNC import
+       (load_block pass 2). C's `moved_this_turn` bitset does not yet match
+       Rust's `cards_moved_this_turn` event log on every action, so comparing
+       TM on action blocks would turn a pure bookkeeping difference into a
+       false state divergence. Imported, but excluded from S-block equality. */
+    if (!strncmp(src, "TM ", 3)) { dst[0] = 0; return; }
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
     int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) ||
@@ -429,6 +445,10 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
 
 static int cmp_str(const void *a, const void *b) {
     return strcmp((const char *)a, (const char *)b);
+}
+static int cmp_int(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
 }
 
 /* Canonical PD body matching Rust's choice_type() + pending_choice_count()
@@ -602,6 +622,26 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
         memcpy(out[n], dalines[i], dl);
         out[n][dl] = 0;
         n++;
+    }
+    /* TM: turn movement ledger (mirrors canonical_lines_of in trace.rs). */
+    if (n < max_out) {
+        int mrids[128], nmr = 0;
+        for (int cid = 0; cid < RB_MAX_CARD_IDS && nmr < 128; cid++) {
+            if (!rb_moved_this_turn_get(g, cid)) continue;
+            int rid = rust_of_c[cid];
+            if (rid >= 0) mrids[nmr++] = rid;
+        }
+        if (g->position_change_occurred_this_turn || nmr > 0) {
+            qsort(mrids, (size_t)nmr, sizeof mrids[0], cmp_int);
+            int w = snprintf(out[n], TR2_LINE, "TM %d ", g->position_change_occurred_this_turn ? 1 : 0);
+            if (nmr == 0) {
+                snprintf(out[n] + w, TR2_LINE - (size_t)w, "-");
+            } else {
+                for (int i = 0; i < nmr && w < TR2_LINE; i++)
+                    w += snprintf(out[n] + w, (size_t)(TR2_LINE - w), "%s%d", i ? "," : "", mrids[i]);
+            }
+            n++;
+        }
     }
     if (g->n_revealed > 0 && n < max_out) {
         int w = snprintf(out[n], TR2_LINE, "REV ");
