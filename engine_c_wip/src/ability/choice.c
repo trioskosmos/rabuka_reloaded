@@ -892,6 +892,13 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
             if (!sub_choice) rb_resolver_resume_pending_actions(self);
             break;
     }
+    /* choice.rs:277-286 — a SequentialCost that yielded mid-payment
+       (cost_paid_index < n_child) must pay its remaining sub-costs BEFORE
+       the entry is marked cost_paid. */
+    if (!sub_choice && !rb_has_pending_choice(gs) && !self->has_pending_choice) {
+        extern int rb_finish_sequential_cost(GameState *g);
+        rb_finish_sequential_cost(gs);
+    }
     if (!sub_choice && !rb_has_pending_choice(gs) && !self->has_pending_choice) {
         RbQueueEntry *e = (gs->queue.cur >=0 && gs->queue.cur < gs->queue.n_entries) ? &gs->queue.entries[gs->queue.cur] : NULL;
         if (e && !e->cost_paid && !e->effect_started) e->cost_paid = 1;
@@ -2487,7 +2494,11 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         int cost_intent = rb_cost_take_stage_select_intent();
         if (cost_intent && n_cards > 0) {
             for (int i = 0; i < n_cards; i++) {
-                rb_mods_set_orientation(&g->mods, cards[i], "wait");
+                /* Go through rb_set_orientation (not the bare mods writer):
+                   Rust's add_orientation_modifier publishes the state-change
+                   event that wait-transition watchers read (Eri PL!-PR-023-PR
+                   ab#0's blade), which the C records here. */
+                rb_set_orientation(g, cards[i], "wait");
                 if (g->n_last_cost_waited_members < RB_STAGE_SIZE)
                     g->last_cost_waited_members[g->n_last_cost_waited_members++] =
                         (int16_t)cards[i];
@@ -2495,6 +2506,11 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         }
         fprintf(stderr, "[STAGE_SELECT_MULTI] n=%d cards=%d target=%s\n", n_sel, n_cards,
                 ch->target[0] ? ch->target : "(none)");
+        /* choice.rs:277-286 — this stage pick can be only the FIRST leg of a
+           SequentialCost (e.g. Eri PL!-PR-023-PR ab#1's 「メンバー1人を
+           ウェイトにし、手札を1枚控え室に置く」). Pay the remaining legs
+           BEFORE resuming the effect; a leg that opens its own prompt leaves
+           has_pending = 1 and stops the drain below. */
         /* choice.rs:2293 — every arm ends in `Ok(())`, and the answer path then runs
            `handle_selection_epilogue`, whose first move is to clear the prompt. The
            single-index stage twin spells that `rb_resolver_clear_choice_state_and_resume`
@@ -4749,7 +4765,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                           ? g->queue.entries[cur_i].effect_started : 0;
         if (n_waited > 0 && !eff_started) {
             for (int i = 0; i < n_waited; i++) {
-                rb_mods_set_orientation(&g->mods, waited[i], "wait");
+                rb_set_orientation(g, waited[i], "wait");
                 if (g->n_last_cost_waited_members < RB_STAGE_SIZE)
                     g->last_cost_waited_members[g->n_last_cost_waited_members++] =
                         (int16_t)waited[i];
@@ -8557,6 +8573,16 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                 rb_effect_free(target_selection_eff);
                 g->queue.target_selection_eff = NULL;
             }
+            /* choice.rs:277-286 finish_sequential_cost — answering the FIRST
+               leg of a half-paid SequentialCost (e.g. Eri PL!-PR-023-PR ab#1's
+               「メンバー1人をウェイトにし、手札を1枚控え室に置く」) must pay
+               the remaining legs BEFORE the deferred effect runs. Without
+               this the trailing hand-discard leg was skipped (3 kidou tests). */
+            if (!was_skip) {
+                extern int rb_finish_sequential_cost(GameState *g);
+                rb_finish_sequential_cost(g);
+                if (rb_has_pending_choice(g) && def) g->queue.deferred = def;
+            }
             if (!was_skip && def && !rev && !cost_hand && !rb_has_pending_choice(g)) {
                 fprintf(stderr, "[RESUME_EXEC] def=%p action=%s is_cost=%d host=%d entry_actor=%d activating=%d pid='%s' cpid='%s'\n",
                         (void *)def, def->action ? def->action : "-", is_cost, host, entry_actor,
@@ -8656,6 +8682,15 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                    empty batch cannot change a caller that needs the fallback. */
                 if (rb_queue_take_pending_actions(g) > 0)
                     cont = NULL;
+            }
+            /* choice.rs:277-286 finish_sequential_cost — on the FIRST leg of a
+               half-paid SequentialCost, pay the remaining sub-costs BEFORE
+               the sibling continuation runs the ability's effect (Eri
+               PL!-PR-023-PR ab#1's trailing hand discard). A leg that opens
+               its own prompt sets has_pending and suppresses cont below. */
+            if (!was_skip) {
+                extern int rb_finish_sequential_cost(GameState *g);
+                rb_finish_sequential_cost(g);
             }
             if (!rb_has_pending_choice(g)) {
                 if (getenv("RB_TRACE_PENDING"))
@@ -9493,7 +9528,7 @@ void rb_resolver_handle_energy_zone_selection(GameState *g, int actor, const int
     } else {
         for (int i = 0; i < n_removed; i++) {
             rb_mods_clear_card(&g->mods, removed[i]);
-            rb_mods_set_orientation(&g->mods, removed[i], "wait");
+            rb_set_orientation(g, removed[i], "wait");
         }
     }
 }

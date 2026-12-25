@@ -25,6 +25,23 @@ static int s_pending_energy_payment;
 static int s_stage_select_intent;
 static int s_conditional_choice;
 
+/* Half-paid SequentialCost cursor. Rust keeps the queue entry (and its
+   cost_paid_index) alive across a mid-cost choice; C's inline activation path
+   can clear n_entries to 0 when the prompt opens (measured: [FINISH_SEQ_COST]
+   cur=0 n=0 on Eri PL!-PR-023-PR ab#1), so the outstanding sub-costs must be
+   owned here until the choice epilogue resumes them. Cleared by
+   rb_seq_cost_clear() on queue reset / new test game. */
+static AbilityEffect *s_seq_cost_resume;
+static int s_seq_cost_index;
+
+void rb_seq_cost_clear(void) {
+    if (s_seq_cost_resume) {
+        rb_effect_free(s_seq_cost_resume);
+        s_seq_cost_resume = NULL;
+    }
+    s_seq_cost_index = 0;
+}
+
 /* ── C6: the reader `s_stage_select_intent` never had ──────────────────────
  *
  * MEASURED before this change (bash tools/zz_refs.sh s_stage_select_intent):
@@ -2189,7 +2206,8 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
 }
 
 /* ── pay_cost_inner ── */
-static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
+static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cost,
+                               int start_idx_override) {
     if (!cost) return 1;
 
     /* handlers.rs:974-975 —
@@ -2219,7 +2237,9 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
     /* Rule 9.4.2 / Q234: SequentialCost — validate all, then pay in order */
     if (cost_is_sequential(cost)) {
         int start_idx = 0;
-        {
+        if (start_idx_override >= 0) {
+            start_idx = start_idx_override;
+        } else {
             int cur = g->queue.cur;
             if (cur >= 0 && cur < g->queue.n_entries)
                 start_idx = g->queue.entries[cur].cost_paid_index;
@@ -2257,7 +2277,7 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
                 fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d DEFERRED\n",
                         i, sub->action ? sub->action : "-", sub->is_optional);
             } else {
-                int ok = pay_cost_inner(g, actor, sub);
+                int ok = pay_cost_inner_from(g, actor, sub, -1);
                 fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d ok=%d pending=%d\n",
                         i, sub->action ? sub->action : "-", sub->is_optional, ok,
                         g->queue.has_pending);
@@ -2273,7 +2293,17 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
                 (void)pending;
                 had_binary_auto_pay = 0;
             }
-            if (g->queue.has_pending) return 1;
+            if (g->queue.has_pending) {
+                /* The entry may be cleared before the answer arrives; own the
+                   remaining sequential legs so the choice epilogue can pay
+                   them (Rust finalize_choice -> finish_sequential_cost). */
+                if (i + 1 < cost->n_child) {
+                    rb_seq_cost_clear();
+                    s_seq_cost_resume = rb_effect_deep_clone((AbilityEffect *)cost);
+                    s_seq_cost_index = i + 1;
+                }
+                return 1;
+            }
         }
         return 1;
     }
@@ -2611,6 +2641,28 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
         return execute_place_energy_under_member_non_optional(g, actor, cost);
     }
 
+    return 1;
+}
+
+static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
+    return pay_cost_inner_from(g, actor, cost, -1);
+}
+
+/* Rust ability/choice/mod.rs:189-198 finish_sequential_cost, called by
+   finalize_choice (:284-286) BEFORE the entry is marked cost_paid. When a
+   SequentialCost yielded mid-payment, pay the outstanding sub-costs from the
+   cursor; a sub-cost that opens its own prompt re-arms the cursor. */
+int rb_finish_sequential_cost(GameState *g) {
+    if (!g || !s_seq_cost_resume) return 0;
+    AbilityEffect *cost = s_seq_cost_resume;
+    int idx = s_seq_cost_index;
+    s_seq_cost_resume = NULL;
+    s_seq_cost_index = 0;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[FINISH_SEQ_COST] idx=%d n=%d\n", idx, cost->n_child);
+    int actor = g->queue.actor >= 0 ? g->queue.actor : 0;
+    pay_cost_inner_from(g, actor, cost, idx);
+    rb_effect_free(cost);
     return 1;
 }
 

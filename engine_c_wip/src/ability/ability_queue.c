@@ -176,6 +176,8 @@ void rb_queue_clear(RbAbilityQueue *q) {
        selection.cards) alongside the queue so a new game/choice starts clean. */
     extern void rb_reveal_picked_clear(void);
     rb_reveal_picked_clear();
+    extern void rb_seq_cost_clear(void);
+    rb_seq_cost_clear();
     q->choice_entry = -1;
 }
 
