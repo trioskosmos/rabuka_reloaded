@@ -1953,8 +1953,25 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
             prompt_count = nf;
             break;
         }
-        rb_zone_remove_at_indices(g, pl, zone_name, filtered, nf);
-        for (int i = 0; i < nf && i < max; i++) out_ids[i] = cards[filtered[i]];
+        /* selection.rs:210 + util/selection.rs:131-137 — `zone_remove_at_indices`
+           sorts indices DESCENDING and collects `remove_at(i)` in that order,
+           returning the removed cards in descending source-index order.
+           Callers then walk `taken` in that order: `deck_bottom` appends it
+           (so deck tail ends up in descending source order), while `deck_top`
+           inserts each at index 0 (restoring ascending source order on top).
+           Writing `out_ids` in ascending order broke every non-prompted
+           multi-card take to deck_bottom (e.g. PL!HS-bp8-012-N). */
+        {
+            int sorted_f[RB_MAX_ZONE];
+            for (int i = 0; i < nf && i < RB_MAX_ZONE; i++) sorted_f[i] = filtered[i];
+            for (int i = 0; i < nf - 1; i++)
+                for (int j = i + 1; j < nf; j++)
+                    if (sorted_f[j] > sorted_f[i]) {
+                        int t = sorted_f[i]; sorted_f[i] = sorted_f[j]; sorted_f[j] = t;
+                    }
+            rb_zone_remove_at_indices(g, pl, zone_name, filtered, nf);
+            for (int i = 0; i < nf && i < max; i++) out_ids[i] = cards[sorted_f[i]];
+        }
         return nf;
     case 2:  /* Prompt */
         prompt_count = count;
