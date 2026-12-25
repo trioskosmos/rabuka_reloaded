@@ -283,6 +283,31 @@ static int match_add_skip(MatchRows *r, const char *label) {
 
 /* game_setup.rs:1087-1244 select_card_candidates, count only: resolve the
  * requesting seat, then count the cards of the named zone. */
+/* Resolve the seat whose zone a SelectCard prompt offers, matching the answer
+ * path (rb_resolver_handle_select_card). The prompt's target_player_id is
+ * authoritative when it names a seat ("p1"/"p2") or a relative target
+ * ("self"/"opponent"); when it is empty (the common shape for a debut/activation
+ * hand select), the engine answers against g->queue.actor, not hardcoded p1.
+ * Using pl=0 here made every p2-driven select display p1's hand cards (and
+ * "#-1" for ordinals past p1's hand), so the player could not see what they
+ * were picking. */
+extern int rb_resolve_master_id(const GameState *g);
+
+static int match_select_card_seat(const GameState *g, const RbChoice *ch) {
+    if (ch->target_player_id[0] == 'p' &&
+        (ch->target_player_id[1] == '1' || ch->target_player_id[1] == '2'))
+        return ch->target_player_id[1] - '1';
+    if (ch->target_player_id[0] == 's' || ch->target_player_id[0] == 'o')
+        return rb_resolve_target_player(g, ch->target_player_id);
+    if (g && (g->queue.actor == 0 || g->queue.actor == 1))
+        return g->queue.actor;
+    if (g) {
+        int master = rb_resolve_master_id(g);
+        if (master >= 0) return master;
+    }
+    return 0;
+}
+
 static int match_select_card_candidate_count(const GameState *g, const RbChoice *ch) {
     if (!g || !ch) return 0;
     if (ch->n_filtered_indices > 0) return ch->n_filtered_indices;
@@ -310,6 +335,17 @@ static int match_select_card_candidate_count(const GameState *g, const RbChoice 
  * carry their candidate list in filtered_indices (choice.c:5574-5597). */
 static int match_target_option_count(const GameState *g, const RbChoice *ch) {
     if (!g || !ch) return 0;
+    /* ConditionalChoice::Effects (RB_ROUTE_CONDITIONAL_CHOICE, e.g. the
+     * LL-PR-004-PR live_start "what do you like?" question) stores its answer
+     * effects in g->queue.choice_options[0..choice_options_n]. Rust's
+     * Choice::SelectTarget carries `options: Some(vec![...])` whose len() is
+     * the real answer count; the C mirror is choice_options_n. Without this,
+     * a 3-answer choice fell through to the 2-item yes/no fallback, so only
+     * options 0 and 1 were offered/answered and option 2 was unreachable. */
+    if (g->queue.choice_options_n > 0 &&
+        (ch->route == RB_ROUTE_CONDITIONAL_CHOICE ||
+         (ch->target[0] && !strcmp(ch->target, "choice"))))
+        return g->queue.choice_options_n;
     if (ch->n_filtered_indices > 0) return ch->n_filtered_indices;
     if (ch->target[0] && !strcmp(ch->target, "order")) {
         int ids[RB_MAX_ZONE];
@@ -776,10 +812,7 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
                CARD ID for others (the look pool, discard scans). Resolve it
                position-first and only read it as an id when the zone could not
                be resolved at all. */
-            int pl = 0;
-            if (ch->target_player_id[0] == 'p' &&
-                (ch->target_player_id[1] == '1' || ch->target_player_id[1] == '2'))
-                pl = ch->target_player_id[1] - '1';
+            int pl = match_select_card_seat(g, ch);
             int zone_ids[RB_MAX_ZONE];
             int n_zone = 0;
             if (ch->zone[0] && strcmp(ch->zone, "looked_at"))
@@ -1490,10 +1523,7 @@ int rb_match_option_card_id(const GameState *g, const RbMatchOption *opt) {
             int i = opt->value;
             if (i >= 0 && i < ch->n_filtered_indices) {
                 int pos = ch->filtered_indices[i];
-                int pl = 0;
-                if (ch->target_player_id[0] == 'p' &&
-                    (ch->target_player_id[1] == '1' || ch->target_player_id[1] == '2'))
-                    pl = ch->target_player_id[1] - '1';
+                int pl = match_select_card_seat(g, ch);
                 int zone_ids[RB_MAX_ZONE];
                 int n_zone = 0;
                 if (ch->zone[0] && strcmp(ch->zone, "looked_at"))
