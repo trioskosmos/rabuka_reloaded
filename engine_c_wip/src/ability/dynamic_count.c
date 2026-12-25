@@ -165,16 +165,22 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
     } else if (!strcmp(reference_text, "previous_moved_cards") ||
                !strcmp(reference_text, "previous_move")) {
         /* Q345/Q343: a waived or skipped cost moved nothing, so
-           「これにより置いた枚数分」 is 0 -- never the outer ability's discarded card. */
-        if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[DYN_PREV] n_moved=%d recently=%d last_discard=%d\n",
-                    n_moved, g->n_recently_moved, g->mods.last_cost_discard_count);
-        if (n_moved > 0)
-            count = n_moved;
-        else if (g->n_recently_moved > 0)
-            count = g->n_recently_moved;
-        else
-            count = g->mods.last_cost_discard_count;
+           「これにより置いた枚数分」 is 0 -- never the outer ability's discarded card.
+           dynamic_count.rs:24-27 / per_unit.rs:161 CountSource::WaivedZero. */
+        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries &&
+            g->queue.entries[g->queue.cur].cost_waived) {
+            count = 0;
+        } else {
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[DYN_PREV] n_moved=%d recently=%d last_discard=%d\n",
+                        n_moved, g->n_recently_moved, g->mods.last_cost_discard_count);
+            if (n_moved > 0)
+                count = n_moved;
+            else if (g->n_recently_moved > 0)
+                count = g->n_recently_moved;
+            else
+                count = g->mods.last_cost_discard_count;
+        }
     } else if (!strcmp(reference_text, "previous_draw")) {
         /* Rule 5.6 (引く): "draw N" is the draw-one action repeated N times,
            which is the N this arm carries forward. */

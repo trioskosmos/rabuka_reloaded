@@ -1470,6 +1470,10 @@ typedef struct {
     int16_t card_id;
     int16_t ability_idx;
     int16_t cost_paid;
+    /* Rust AbilityQueueEntry.cost_waived (queue.rs:99): 「コストを支払わずに
+       発動させる」 marks the entry waived without paying, leaving cost_paid
+       false so conditional_on (Q343) still sees "no cost was paid". */
+    int16_t cost_waived;
     int16_t cost;  /* ability cost for pay_cost_all_discard etc. */
     int16_t effect_started;
     int16_t completed;

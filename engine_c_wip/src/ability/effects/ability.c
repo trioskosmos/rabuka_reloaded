@@ -427,8 +427,45 @@ static int gain_duration(const char *duration) {
 /* Rule 9.9.1.2: the gain is an ability-granting 継続効果; its score/blade/
    heart modifiers are the additive layer 9.9.1.5 (hearts/blades 9.9.1.5.1),
    valid only for the duration the effect states (9.2.1.2). */
+/* ability_ops.rs:211-282 copy_cost_card_ability — 「このメンバーは、そのカード
+   が持つ【登場】能力1つを得る」(PL!HS-bp8-004-R＋ ab#1) registers a COPY of the
+   printed ability on the card that paid the activation cost, selected by
+   ability_gain_trigger. The copy belongs to the GAINING member. */
+static void rb_copy_cost_card_ability(GameState *g, int actor, AbilityEffect *e) {
+    const char *trigger = gain_extra(e, "ability_gain_trigger");
+    if (!trigger || !*trigger) return;
+    int source_id = g->n_recently_moved > 0
+                        ? g->recently_moved[g->n_recently_moved - 1] : -1;
+    if (source_id < 0) return;
+    int target = g->activating_card >= 0 ? g->activating_card : -1;
+    if (target < 0) {
+        target = gain_target(g, actor, e);
+    }
+    if (target < 0) return;
+    int n = rb_card_num_abilities((uint32_t)source_id);
+    for (int ai = 0; ai < n; ai++) {
+        Ability ab;
+        memset(&ab, 0, sizeof(ab));
+        if (!rb_decode_card_ability((uint32_t)source_id, ai, &ab)) continue;
+        if (ab.triggers && strstr(ab.triggers, trigger)) {
+            rb_register_gained_ability(g, target, &ab);
+            rb_free_ability(&ab);
+            return;
+        }
+        rb_free_ability(&ab);
+    }
+}
+
 void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
     if (!g || !e) return;
+
+    /* ability_ops.rs:178-181 — a textual gain of "the card's 登場 ability"
+       has no structured gained_effect; copy the cost card's printed ability. */
+    const char *ag_text = gain_extra(e, "ability_gain");
+    if (!e->gained_effect && ag_text && strstr(ag_text, "そのカードが持つ")) {
+        rb_copy_cost_card_ability(g, actor, e);
+        return;
+    }
 
     if (e->gained_effect) {
         int target_actor = actor;
@@ -483,7 +520,26 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
     }
     if (target == -1 && P->hand.n > 0) target = P->hand.cards[0];
     if (target == -1) return;
-    int score = gain_value(e);
+    /* ability_ops.rs:865-885 / :930-937 — a gain_ability with no structured
+       gained_effect applies NO immediate score modifier. The old
+       `gain_value(e)` fell back to e->count (the NUMBER of abilities gained,
+       typically 1), so every textual gain_ability such as 百生吟子
+       PL!HS-bp8-004-R＋ ab#1's 「このメンバーは、そのカードが持つ【登場】能力
+       1つを得る」 handed itself +1 score (Q345: got M score 11043 1, expected
+       none). Only an explicit `value` extra or a "+N"/"＋N" in the ability
+       text is a score amount, matching Rust's fallback for legacy cards. */
+    int score = 0;
+    if (gain_extra(e, "value")) score = atoi(gain_extra(e, "value"));
+    else if (e->text) {
+        const char *plus = strchr(e->text, '+');
+        if (!plus) plus = strstr(e->text, "\xef\xbc\x8b"); /* fullwidth ＋ */
+        if (plus) {
+            plus++;
+            int n = 0;
+            while (*plus >= '0' && *plus <= '9') { n = n * 10 + (*plus - '0'); plus++; }
+            score = n;
+        }
+    }
     int blade = gain_extra(e, "blade") ? atoi(gain_extra(e, "blade")) : 0;
     int heart = gain_extra(e, "heart") ? atoi(gain_extra(e, "heart")) : 0;
     int need = gain_extra(e, "need_heart") ? atoi(gain_extra(e, "need_heart")) : 0;

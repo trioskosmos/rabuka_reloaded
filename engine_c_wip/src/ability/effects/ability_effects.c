@@ -285,6 +285,33 @@ int rb_translated_execute_activate_ability(GameState *g, int actor,
     if (!g || !effect) return 0;
     const char *source_card = effect_extra(effect, "source_card");
     const char *target_trigger = effect_extra(effect, "target_trigger");
+    /* ability_ops.rs:396-399 / :478-630 — 「その【登場】能力をコストを支払わずに
+       発動させる」: fire the most recently gained <target_trigger> ability on
+       the activating (gaining) member, marked cost_waived so its cost is
+       skipped without setting cost_paid (Q345 / Q343 / Q342). */
+    if (source_card && !strcmp(source_card, "self_gained")) {
+        int gainer = g->activating_card;
+        if (gainer < 0) return 0;
+        int ng = rb_card_num_gained_abilities(g, gainer);
+        int gidx = -1;
+        for (int k = ng - 1; k >= 0; k--) {
+            const Ability *ga = rb_card_gained_ability(g, gainer, k);
+            if (ga && (!target_trigger || !*target_trigger ||
+                       (ga->triggers && strstr(ga->triggers, target_trigger)))) {
+                gidx = k; break;
+            }
+        }
+        if (gidx < 0) return 0;
+        int aidx = RB_GAINED_ABILITY_INDEX_BASE + gidx;
+        int qidx = rb_queue_enqueue(g, gainer, aidx, aidx,
+                                    actor == 0 ? "p1" : "p2", NULL);
+        if (qidx < 0) return 0;
+        g->queue.entries[qidx].cost_waived = 1;
+        extern void rb_consume_gained_ability_triggers(GameState *g, int card_id, int gidx);
+        rb_consume_gained_ability_triggers(g, gainer, gidx);
+        translated_log(g, actor, "[[log_activated_ability]]");
+        return 1;
+    }
     if (!target_trigger || !*target_trigger) {
         int target = g->activating_card >= 0 ? g->activating_card : host_cid;
         if (target >= 0) {

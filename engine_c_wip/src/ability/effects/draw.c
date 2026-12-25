@@ -542,10 +542,13 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
     if (e->count < 0) {
         final_count = rb_effect_count(g, actor, host_cid, e, g->last_draw_count);
     } else if (e->count == 0) {
-        /* Rust: resolver.moved_cards, then gs.recently_moved_cards, then last_cost_discard_count.
-           C tracks n_recently_moved (mirrors gs.recently_moved_cards); no
-           resolver-level moved_cards transient field — use n_recently_moved. */
-        if (g->n_recently_moved > 0)
+        /* Rust dynamic_count.rs:24-27 / per_unit.rs:161 CountSource::WaivedZero:
+           with cost_waived, 「これにより置いた枚数分」 is 0 — never the 起動's
+           own cost discard (Q343: 大沢瑠璃乃 draws nothing). */
+        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries &&
+            g->queue.entries[g->queue.cur].cost_waived) {
+            final_count = 0;
+        } else if (g->n_recently_moved > 0)
             final_count = g->n_recently_moved;
         else
             final_count = g->mods.last_cost_discard_count;

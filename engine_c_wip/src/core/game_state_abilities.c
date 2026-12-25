@@ -394,6 +394,18 @@ const Ability *rb_card_gained_ability(const GameState *g, int card_id, int index
    printed ability") rather than an error. src/ability/ability_queue.c:872 is
    the load-bearing caller and still uses the printed-only decoder; see the
    report. */
+/* ability_ops.rs:594-612 (Q342) — once a gained ability has been fired through
+   「その【登場】能力をコストを支払わずに発動させる」, clear its automatic triggers
+   so the same stored copy cannot fire a second time (e.g. a card printed
+   登場/ライブ開始時 must not re-fire at live start). */
+void rb_consume_gained_ability_triggers(GameState *g, int card_id, int gidx) {
+    if (!g || card_id < 0 || gidx < 0) return;
+    int s = find_gained_slot(g, (uint32_t)card_id);
+    if (s < 0 || gidx >= g->gained_card_n[s]) return;
+    Ability *ab = &g->gained_card_abilities[s][gidx];
+    if (ab->triggers) { rb_free(ab->triggers); ab->triggers = NULL; }
+}
+
 int rb_resolve_card_ability_at(const GameState *g, int card_id, int ability_idx,
                                Ability *out) {
     if (!g || !out || card_id < 0) return 0;

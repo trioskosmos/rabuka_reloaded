@@ -2102,7 +2102,9 @@ int rb_drain_ability_queue(GameState *g) {
            effect resolves (9.6.2.4); 9.4.2.2 runs the actions of a
            multi-action cost in printed order, so a sequential cost that
            stopped mid-way is not paid. */
-        if (ab.cost && !e->cost_paid && !rb_has_pending_choice(g))
+        /* resolver.rs:1279-1285 — cost_waived returns Ok(()) BEFORE pay_cost,
+           leaving cost_paid false so conditional_on (Q343) sees no payment. */
+        if (ab.cost && !e->cost_paid && !e->cost_waived && !rb_has_pending_choice(g))
             rb_pay_cost(g, actor, ab.cost);
 
         /* resolver.rs:1341-1344 `let cost_already_paid = gs.ability_queue
@@ -2226,7 +2228,7 @@ int rb_drain_ability_queue(GameState *g) {
         }
         /* resolver.rs:1357-1362: mark the cost paid when it auto-resolved
            WITHOUT opening a prompt. */
-        if (!e->cost_paid && ab.cost) e->cost_paid = 1;
+        if (!e->cost_paid && ab.cost && !e->cost_waived) e->cost_paid = 1;
 
         /* ── EFFECT ──────────────────────────────────────────────────────────
            resolver.rs:1370 `self.run_ability_effect(...)`.

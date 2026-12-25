@@ -880,7 +880,8 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
         RbQueueEntry *e=&g->queue.entries[cur];
         int has_cost = (e->card_id>=0);
         /* check optional_cost_result / cost_paid / ability.cost existence */
-        if(e->optional_cost_result==0) cost_was_paid=0;
+        if(e->cost_waived) cost_was_paid=0;
+        else if(e->optional_cost_result==0) cost_was_paid=0;
         else if(!e->cost_paid){
             /* if entry has cost but not paid, check if ability had cost */
             // assume paid if no cost
