@@ -1416,15 +1416,59 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     int pre_autos = 0;
     if (is_baton)
         pre_autos = rb_queue_trigger_abilities(g, pl, "自動");
-    if (ndebut + pre_autos >= 2) {
+    /* phases.rs:2107-2121 runs the post-debut auto scan BEFORE
+       process_pending_auto_abilities. C's inline debut path instead resolved
+       the debut (and opened its cost prompt) before the tail rb_fire_auto
+       scan, so a one-debut + one-auto batch never held both entries at once
+       and never raised the Rule 9.5.3.2 SelectAutoAbility prompt (Miyata
+       PL!N-sd1-002-SD + 宮下 愛's this_turn Auto is the canonical case:
+       expected PD SelectAutoAbility:0, got PD SelectCard:1).
+       Probe the post-debut auto scan WITHOUT keeping its entries or claimed
+       batch keys, then route through the real queue when the combined batch
+       has 2+ entries. rb_build_ability_queue_entry only appends zeroed
+       entries and rb_batch_key_record only appends ints, so a tail rollback
+       restores the exact pre-probe state. */
+    int probe_entries = g->queue.n_entries;
+    int probe_keys = g->n_batch_triggered_keys;
+    rb_queue_trigger_abilities(g, pl, "自動");
+    /* Rust's event_bus prefilter only admits abilities whose condition passed
+       at scan time; C deliberately enqueues a `cond_failed_at_enqueue`
+       placeholder so the drain can re-check a live condition. Counting those
+       placeholders would raise a SelectAutoAbility prompt Rust never raises
+       (measured: energy_placed_by_own_effect_gain_blade_test). */
+    int post_autos = 0;
+    for (int i = probe_entries; i < g->queue.n_entries; i++)
+        if (!g->queue.entries[i].cond_failed_at_enqueue) post_autos++;
+    int n_probe_entries = g->queue.n_entries - probe_entries;
+    int take_queue = (ndebut + pre_autos + post_autos >= 2);
+    if (!take_queue) {
+        for (int i = probe_entries; i < g->queue.n_entries; i++)
+            memset(&g->queue.entries[i], 0, sizeof(g->queue.entries[i]));
+        g->queue.n_entries = probe_entries;
+        g->n_batch_triggered_keys = probe_keys;
+    }
+    if (take_queue) {
         g->activating_card = saved_activating;
         g->current_is_baton = 0;
+        /* Keep the probe's claimed batch keys: rolling them back let the
+           post-debut drain re-scan re-enqueue the same watcher, producing a
+           spurious 2-entry SelectAutoAbility prompt (measured:
+           play_time_named_discard_many_duplicates_still_finds_assignment). */
+        int debut_start = g->queue.n_entries;
         rb_trigger_debut(g, pl, card);
-        /* phases.rs:2115 — the post-debut auto scan (already done above on a
-           baton play; on a non-baton play this is the only scan, and Rust
-           runs it AFTER trigger_debut_abilities, so the debut entries keep
-           their queue positions ahead of any appearance-triggered auto). */
-        rb_queue_trigger_abilities(g, pl, "自動");
+        int n_debut = g->queue.n_entries - debut_start;
+        /* phases.rs:2107-2115 enqueues the arriving card's 登場 abilities
+           BEFORE the appearance-triggered 自動 scan, so debut entries lead
+           the ordering options. Rotate the debut entries ahead of the
+           probe's auto entries; no prompt or external index exists yet. */
+        for (int k = 0; k < n_debut && n_probe_entries > 0; k++) {
+            RbQueueEntry tmp = g->queue.entries[debut_start + k];
+            int n_shift = debut_start + k - probe_entries;
+            memmove(&g->queue.entries[probe_entries + k + 1],
+                    &g->queue.entries[probe_entries + k],
+                    (size_t)n_shift * sizeof(RbQueueEntry));
+            g->queue.entries[probe_entries + k] = tmp;
+        }
         rb_process_pending_auto_abilities(g);
         rb_drain_ability_queue(g);
         rb_recalc_constants(g);
