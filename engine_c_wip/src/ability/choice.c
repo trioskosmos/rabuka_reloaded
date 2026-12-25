@@ -901,7 +901,22 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
     }
     if (!sub_choice && !rb_has_pending_choice(gs) && !self->has_pending_choice) {
         RbQueueEntry *e = (gs->queue.cur >=0 && gs->queue.cur < gs->queue.n_entries) ? &gs->queue.entries[gs->queue.cur] : NULL;
-        if (e && !e->cost_paid && !e->effect_started) e->cost_paid = 1;
+        if (e && !e->cost_paid && !e->effect_started) {
+            /* An inline activation's prompt can park on cur=0 while entries[0]
+               is a standby auto watcher for a DIFFERENT card (q338: host 3011
+               vs entries[0].card_id 3010). Marking that unrelated entry
+               cost_paid made rb_queue_try_auto_order_prompt skip it and
+               silently resolve two tied abilities with no SelectAutoAbility
+               ordering prompt. */
+            int rw_host = gs->queue.resume_host;
+            if (rw_host >= 0 && e->card_id >= 0 && rw_host != e->card_id) {
+                if (getenv("RB_DRAIN_TRACE"))
+                    fprintf(stderr, "[FINALIZE_COST_PAID_SKIP] cur=%d cid=%d ab=%d host=%d\n",
+                            gs->queue.cur, (int)e->card_id, (int)e->ability_idx, rw_host);
+            } else {
+                e->cost_paid = 1;
+            }
+        }
     }
     return 0;
 }
@@ -9629,6 +9644,8 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
         rb_queue_clear_completed(g);
         return;
     }
+    char player_id[32];
+    snprintf(player_id, sizeof player_id, "%s", g->queue.pending.target_player_id);
     if (target != cur) {
         RbQueueEntry tmp = g->queue.entries[cur];
         g->queue.entries[cur] = g->queue.entries[target];
@@ -9636,6 +9653,14 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
     }
     g->queue.auto_ability = 0;
     rb_clear_pending_choice(g);
+    /* turn/actions/mod.rs:1630-1663 (resume_auto_ability_choice): set the
+       depth-first cutoff BEFORE resolving the promoted entry so watchers it
+       enqueues are drained depth-first ahead of the stale same-player entries.
+       Without it, resolving Hime's 登場 in q338 immediately re-raised
+       SelectAutoAbility over all 4 stale Kosuzu watchers, whereas Rust first
+       resolved the NEWLY enqueued Kosuzu watcher (which took Kosuzu off stage)
+       and only then re-prompted over the remaining 3. */
+    int cutoff = g->queue.n_entries;
     /* actions/mod.rs:1235-1245 -- after promoting the chosen entry Rust runs
        `start_next()` then `process_current_ability()`, i.e. it RESOLVES the
        promoted entry before returning to the scan. The C only swapped the
@@ -9656,7 +9681,31 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
             g->queue.entries[idx].completed = 1;
     }
     if (g->queue.has_pending) return;   /* the promoted entry opened a prompt */
+    /* turn/actions/mod.rs:1673-1701 (drain_stale_auto_entries): entries >= cutoff
+       queued by the just-resolved ability run now, stopping at the first prompt
+       or after 50 iterations. */
     g->queue.state = RB_QUEUE_IDLE;
+    for (int it = 0; it < 50 && !rb_has_pending_choice(g) &&
+                    g->queue.state == RB_QUEUE_IDLE; it++) {
+        int new_idx = -1;
+        for (int i = cutoff; i < g->queue.n_entries; i++) {
+            if (!rb_queue_is_entry_available(g, i)) continue;
+            const char *ow = rb_queue_entry_player_id(g, i);
+            if (player_id[0] && ow &&
+                ((player_id[1] == '2' ? 1 : 0) != (ow[1] == '2' ? 1 : 0)))
+                continue;
+            new_idx = i;
+            break;
+        }
+        if (new_idx < 0) break;
+        g->queue.cur = (uint8_t)new_idx;
+        g->queue.state = RB_QUEUE_IDLE;
+        rb_process_current_ability(g);
+        if (!g->queue.has_pending && new_idx < g->queue.n_entries)
+            g->queue.entries[new_idx].completed = 1;
+        if (g->queue.has_pending) return;
+        g->queue.state = RB_QUEUE_IDLE;
+    }
     rb_process_pending_auto_abilities(g);
     if (!rb_has_pending_choice(g)) rb_drain_ability_queue(g);
 }

@@ -5216,6 +5216,10 @@ int rb_queue_try_auto_order_prompt(GameState *g, int pl) {
         const RbQueueEntry *e = &g->queue.entries[i];
         if (e->completed || e->effect_started) continue;
         if (e->is_dummy) continue;
+        if ((e->cost_paid || e->cond_failed_at_enqueue) && getenv("RB_DRAIN_TRACE"))
+            fprintf(stderr, "[AUTO_ORDER_SKIP] idx=%d cid=%d ab=%d cost_paid=%d condfail=%d\n",
+                    i, (int)e->card_id, (int)e->ability_idx,
+                    (int)e->cost_paid, (int)e->cond_failed_at_enqueue);
         /* An entry whose COST was just answered is mid-resolution, not a fresh
            standby: the drain is re-entering it to run the effect it owes
            (ability_queue.c:2143-2176, "the entry is left OPEN, only stamped
