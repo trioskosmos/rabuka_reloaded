@@ -1907,24 +1907,16 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
            up-to-N cost whose count lives in `max` must keep re-asking. */
         pending->max_count = (is_any_number && cost->count > 0) ? cost->count : 0;
         pending->route = RB_ROUTE_SELECT_CARDS;
-        /* handlers.rs:596-626 hands the cost's filter to the Choice, and
-           Choice.filtered_indices is the OFFERED set: the answer is a position
-           in it, resolved by ctx.mfi (choice/mod.rs:62-66, payment.rs:172).
-           The C published only filter_group / cost_limit / characters, so the
-           answer side had no table to map through and treated the answer as a
-           RAW hand position -- a filtered 「手札の『μ's』のカードを1枚」 cost
-           accepted any card at index 0. matching_indices is exactly the set
-           this prompt offers (built above), so it becomes the table. */
-        if (n_matching > 0) {
-            int nn = n_matching;
-            if (nn > (int)(sizeof(pending->filtered_indices) /
-                           sizeof(pending->filtered_indices[0])))
-                nn = (int)(sizeof(pending->filtered_indices) /
-                           sizeof(pending->filtered_indices[0]));
-            for (int i = 0; i < nn; i++)
-                pending->filtered_indices[i] = matching_indices[i];
-            pending->n_filtered_indices = nn;
-        }
+        /* handlers.rs:1134-1138 + :1170 — `filtered_indices` is Some ONLY for
+           `is_same_group_name`; every other hand move-card cost carries
+           `None` and applies its card_type/group/cost_limit/characters filter
+           at answer time over the RAW hand. Publishing matching_indices here
+           narrowed the C's index space to matching cards, which surfaced as a
+           spurious `PF` canonical line where Rust emitted none (26+
+           `PH Perform (1st) 1` vs `PF 0` divergences after A pass 1) and made
+           answer indices map to the wrong hand card when non-matching cards
+           preceded a match. The is_same_group_name arm below is the sole
+           publisher, exactly as in Rust. */
         strncpy(pending->description, desc, sizeof(pending->description) - 1);
         /* handlers.rs:614-626 builds the JA prompt from the SAME
            cost_filter_desc_ja whose twin this file previously lacked, and
