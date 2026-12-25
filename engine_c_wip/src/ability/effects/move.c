@@ -3322,7 +3322,29 @@ void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
             : -1);
     if (pl >= 0 && pl < 2)
         g->debut_count_this_turn[pl]++;
-    rb_trigger_debut(g, pl, card_id);
+    /* move/mod.rs:1031-1045 — `suppress_debut` rides on the CURRENT queue
+       entry's top-level effect (PL!HS-bp8-021-L みらくりえーしょん sets
+       `suppress_debut_ability: true` on the outer `conditional_on_optional`,
+       not on the nested deploy leg). It suppresses ONLY the placed card's own
+       登場 abilities; appearance tracking, debut_count, and the ally-debut
+       cascade below still run. */
+    int suppress_debut = 0;
+    if (g) {
+        int cur = rb_queue_current_entry(g);
+        if (cur >= 0 && cur < g->queue.n_entries) {
+            Ability ab;
+            if (rb_decode_card_ability((uint32_t)g->queue.entries[cur].card_id,
+                                       g->queue.entries[cur].ability_idx, &ab) == 1) {
+                suppress_debut = cmf_extra_true(ab.effect, "suppress_debut_ability");
+                rb_free_ability(&ab);
+            }
+        }
+    }
+    if (!suppress_debut)
+        rb_trigger_debut(g, pl, card_id);
+    else if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[DEBUT_SUPPRESS] card=%d pl=%d suppressed by current entry\n",
+                card_id, pl);
     rb_trigger_auto_abilities(g, pl, "自動");
     rb_process_pending_auto_abilities(g);
 }
