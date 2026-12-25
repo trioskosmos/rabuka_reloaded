@@ -854,10 +854,20 @@ int rb_setup_execute_action(GameState *g, const RbSetupAction *a) {
 
     switch (a->type) {
         case RB_SETUP_ACT_PASS:
-            /* Rust: LiveCardSetFirst/Second refill the hand from the live zone
-             * before moving on; the C rb_advance_phase LIVE_SET arm performs
-             * exactly that refill, and the second window is folded into the same
-             * phase, so one advance is the faithful C equivalent. */
+            /* Rust actions/mod.rs:216-224: Pass in LiveCardSetFirstAttacker
+             * calls refill_live_zone_hand("FA") then advances; Pass in
+             * LiveCardSetSecondAttacker calls refill_live_zone_hand("SA")
+             * (draw active_player's live_card_zone.cards.len() cards) BEFORE
+             * advance_phase. The C rb_advance_phase LIVE_SET arm performs the
+             * FA refill, but nothing performed the SA refill, so passing the
+             * second live-card-set window drew one card too few per live card
+             * placed (measured: butterfly_suppresses_only_the_owners_live_start_members
+             * expected p2 hand 2 / got 1). */
+            if (g->phase == RB_PHASE_LIVE_SET_SECOND) {
+                RbPlayer *P = &g->p[g->active];
+                int placed = P->live.n;
+                for (int i = 0; i < placed; i++) rb_draw(g, g->active);
+            }
             rb_advance_phase(g);
             return 1;
 
