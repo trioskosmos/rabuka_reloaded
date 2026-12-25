@@ -947,6 +947,50 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
                     src_bag->cards[src_bag->n - 1] = t;
                 }
             }
+            /* move/mod.rs:734-743 + :259-356 — the DIRECT-TAKE path calls
+               maybe_prompt_deck_order with DeckOrderHint::of(effect) BEFORE
+               moving the taken cards. A fixed-count discard->deck_bottom cost
+               with placement_order=any_order (PL!N-bp3-009-R＋, where the
+               waitroom holds exactly `count` eligible cards and no selection
+               prompt is opened) parks a SelectTarget{target:"order"} prompt
+               instead of dropping the cards in bag order. Rust's
+               `util::zone_remove_at_indices` sorts the exact indices descending
+               before `remove_at` (selection.rs:136-142), so `taken` (and thus
+               `maybe_prompt_deck_order`'s `order_pool`) is reverse bag order.
+               C's loop below also pops from the end, so build the prompt pool
+               from the tail in descending index order. */
+            {
+                const char *po = eff_extra(cost, "placement_order");
+                int any_num = eff_bool(cost, "any_number", 0);
+                int deck_dst = !strcmp(dst, "deck") || !strcmp(dst, "deck_top") ||
+                               !strcmp(dst, "deck_bottom");
+                int discard_src = !strcmp(src, "discard") || !strcmp(src, "waitroom");
+                if (po && !strcmp(po, "any_order") && !any_num && deck_dst &&
+                    discard_src && count > 1 && src_bag->n >= count) {
+                    int taken[RB_MAX_ZONE];
+                    int n_taken = 0;
+                    for (int i = src_bag->n - 1;
+                         i >= src_bag->n - count && n_taken < RB_MAX_ZONE; i--)
+                        taken[n_taken++] = src_bag->cards[i];
+                    AbilityEffect view;
+                    memset(&view, 0, sizeof(view));
+                    view.source = (char *)"discard";
+                    view.destination = (char *)dst;
+                    view.extra_k[0] = (char *)"placement_order";
+                    view.extra_v[0] = (char *)"any_order";
+                    view.n_extra = 1;
+                    extern int rb_move_maybe_prompt_deck_order(GameState *g, int actor,
+                                                               const AbilityEffect *e,
+                                                               const int *taken,
+                                                               int n_taken);
+                    if (rb_move_maybe_prompt_deck_order(g, actor, &view, taken, n_taken)) {
+                        /* Rust took the cards out of the source before the
+                           prompt; the answer places them on the deck. */
+                        src_bag->n -= count;
+                        return 0;
+                    }
+                }
+            }
             while (moved < count && src_bag->n > 0) {
                 int cid;
                 if (src_bag == &P->deck) {

@@ -5085,21 +5085,25 @@ static int choice_discard_pick_legal(const RbChoice *ch, int cid)
    `SelectTarget { target: "order" }` prompt instead of placing them in
    selection order. C's rb_move_maybe_prompt_deck_order is the twin; build the
    effect view it reads from the discard-selection answer's own destination. */
-/* Set at the top of rb_resume_with_choice_indices_internal from the captured
-   resume_eff. Rust's pay_cost_move_cards (COST half) never calls
-   maybe_prompt_deck_order; only execute_selected_cards_from_zone (EFFECT half)
-   does. The C executes both halves through rb_move_prompt_card_selection, so
-   this one-bit provenance tag is what keeps cost-driven discard selections
-   (riko pb2-002) from raising a phantom order prompt. */
-static int s_discard_prompt_from_cost;
-static int s_discard_prompt_any_order;
+/* DeckOrderHint::of(effect) in move/mod.rs:25-30 is read from the effect that
+   OWNS THE PROMPT, not from whatever queue pointer happens to be live when the
+   answer arrives. Rust's execute_selected_cards_from_zone (handlers.rs:451-488)
+   asks maybe_prompt_deck_order with that hint; C's discard-selection answer has
+   no effect tree (it may be freed by then, and cost prompts never reach
+   rb_resume_with_choice_indices_impl), so the two prompt producers stamp this
+   one-bit hint when the prompt is created: rb_emit_choice clears it and
+   rb_choice_set_discard_order_any sets it. The `any_number` exclusion mirrors
+   the is_select_action cost path (riko pb2-002), where Rust accumulates picks
+   and writes them one at a time, so taken.len() never exceeds 1 and no order
+   prompt is raised even though the cost carries placement_order=any_order. */
+static int s_choice_discard_order_any;
+void rb_choice_set_discard_order_any(int v) { s_choice_discard_order_any = v ? 1 : 0; }
 
 static int choice_discard_maybe_prompt_deck_order(RbAbilityResolver *self,
                                                   GameState *g, int seat,
                                                   const int *picked, int n_picked,
                                                   const char *dst) {
-    if (!g || !dst || n_picked <= 1 || s_discard_prompt_from_cost ||
-        !s_discard_prompt_any_order) return 0;
+    if (!g || !dst || n_picked <= 1 || !s_choice_discard_order_any) return 0;
     extern int rb_move_maybe_prompt_deck_order(GameState *g, int actor,
                                                const AbilityEffect *e,
                                                const int *taken, int n_taken);
@@ -6056,6 +6060,13 @@ static int s_order_cards[RB_MAX_ZONE];
 static int s_order_n;
 static int s_order_player = -1;
 static int s_order_actor = -1;
+/* Rust's ExecutionContext::LookAndSelect{Finalize{destination}} carries the
+   real deck destination into handle_order_selection (target.rs:371-383,
+   :431-441): deck_bottom APPENDS `ordered` in order, deck/deck_top inserts at
+   the front in reverse. The prompt producers stamp this before calling
+   rb_order_prompt_begin. */
+static int s_order_to_bottom;
+void rb_order_prompt_set_to_bottom(int v) { s_order_to_bottom = v ? 1 : 0; }
 
 static void order_emit_prompt(GameState *g, int pl, int actor, int n_pool);
 
@@ -6147,11 +6158,19 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ORDER_ANS] pl=%d idx=%ld pool_n=%d s_order_n=%d deck_n=%d\n",
                 pl, idx, n, s_order_n, P->deck.n);
-    for (int i = s_order_n - 1; i >= 0; i--) {
-        if (P->deck.n >= RB_MAX_ZONE) break;
-        for (int k = P->deck.n; k >= 1; k--) P->deck.cards[k] = P->deck.cards[k - 1];
-        P->deck.cards[0] = s_order_cards[i];
-        P->deck.n++;
+    if (s_order_to_bottom) {
+        /* target.rs:431-436 — append in the order the player named. */
+        for (int i = 0; i < s_order_n; i++) {
+            if (P->deck.n >= RB_MAX_ZONE) break;
+            P->deck.cards[P->deck.n++] = s_order_cards[i];
+        }
+    } else {
+        for (int i = s_order_n - 1; i >= 0; i--) {
+            if (P->deck.n >= RB_MAX_ZONE) break;
+            for (int k = P->deck.n; k >= 1; k--) P->deck.cards[k] = P->deck.cards[k - 1];
+            P->deck.cards[0] = s_order_cards[i];
+            P->deck.n++;
+        }
     }
     /* choice.rs/target.rs:449 `self.selection.moved_cards.extend(ordered)`.
      * The C carrier of Selection.moved_cards is g->resolution_moved. The blade
@@ -6164,6 +6183,7 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
     s_order_n = 0;
     s_order_player = -1;
     s_order_actor = -1;
+    s_order_to_bottom = 0;
     return 0;
 }
 
@@ -7667,19 +7687,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     int mode = g->queue.resume_mode;
     int is_select = g->queue.resume_is_select;
     AbilityEffect *eff = g->queue.resume_eff;
-    s_discard_prompt_from_cost = eff && g->activation_act &&
-        g->activation_act->n_child >= 2 &&
-        g->activation_act->child[0] == eff;
-    /* DeckOrderHint::of(effect) in move/mod.rs:25-30 reads
-       `effect.placement_order_any()`, which is `AnyOrder` only when the wire
-       effect actually carries placement_order=any_order. A discard selection
-       from a `shuffle: true, all: true` effect (Mirakura, Fanfare) has no
-       placement_order, so Rust parks no order prompt; checking the answered
-       effect's own extras keeps C from synthesizing one. */
-    {
-        const char *po = choice_effect_extra(eff, "placement_order");
-        s_discard_prompt_any_order = (po && !strcmp(po, "any_order")) ? 1 : 0;
-    }
     int host = g->queue.resume_host;
     int replacement_actor = g->queue.resume_actor;
     /* Capture the deferred effect BEFORE clearing the queue (clearing nulls it). */
@@ -9284,6 +9291,7 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
     if (g->queue.state == RB_QUEUE_AWAITING_CHOICE && !g->queue.has_pending)
         g->queue.state = RB_QUEUE_IDLE;
     memset(&g->queue.pending, 0, sizeof(g->queue.pending));
+    s_choice_discard_order_any = 0;
     g->queue.pending.kind = kind;
     if (zone) strncpy(g->queue.pending.zone, zone, sizeof(g->queue.pending.zone)-1);
     if (card_type) strncpy(g->queue.pending.card_type, card_type, sizeof(g->queue.pending.card_type)-1);

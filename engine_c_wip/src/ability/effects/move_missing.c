@@ -225,6 +225,8 @@ int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect
     const char *po = cmf_extra(e, "placement_order");
     if (!po || strcmp(po, "any_order") != 0) return 0;
     /* `order_pool.reverse()` for a Hand source (Rust mod.rs:1906-1908). */
+    extern void rb_order_prompt_set_to_bottom(int v);
+    rb_order_prompt_set_to_bottom(!strcmp(e->destination, "deck_bottom"));
     if (rb_order_prompt_begin(g, actor, taken, n_taken,
                              !strcmp(source, "hand") ? 1 : 0)) {
         /* Rust removes the taken cards from the source BEFORE this prompt:
