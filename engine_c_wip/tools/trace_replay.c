@@ -160,9 +160,26 @@ static int active_seat_of(const GameState *g) {
 static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     /* Full per-state reset (including ability queue, choice routing, mods and
      * rules side tables) WITHOUT touching the monotonic card-copy pool: all
-     * rust_id -> C id assignments stay valid and distinct. */
+     * rust_id -> C id assignments stay valid and distinct.
+     *
+     * ability_invalidations is untracked semantic state (not in canonical_lines),
+     * yet Rust's GameState keeps it across fixture SYNCs. test_game_new() would
+     * wipe it, so a live-end invalidation registered before a fixture poke
+     * (e.g. Kanon's 登場 silencing 米女メイ's ライブ開始時, then stage_energy()
+     * emitting SYNC at LiveCardSetSecondAttacker) would be lost and the silenced
+     * ability would fire. Preserve the invalidation ledger across the import. */
+    RbAbilityInvalidation inv_save[RB_MAX_ABILITY_INVALIDATIONS];
+    int n_inv_save = tg->state.n_ability_invalidations;
+    if (n_inv_save > 0)
+        memcpy(inv_save, tg->state.ability_invalidations,
+               (size_t)n_inv_save * sizeof(inv_save[0]));
     test_game_new(tg);
     GameState *g = &tg->state;
+    if (n_inv_save > 0) {
+        g->n_ability_invalidations = n_inv_save;
+        memcpy(g->ability_invalidations, inv_save,
+               (size_t)n_inv_save * sizeof(inv_save[0]));
+    }
 
     for (int i = 0; i < n; i++) {
         char buf[TR2_LINE];
