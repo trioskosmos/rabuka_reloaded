@@ -3056,6 +3056,60 @@ void rb_rules_clear_turn_state(GameState *g)
     st->cannot_activate_turn[1] = -1;
 }
 
+/* Save/restore the two wait-immunity ledgers across a full GameState reset
+ * (trace_replay.c::load_block's fixture SYNC import). Rust's
+ * `wait_immune_members` / `constant_wait_immune_members` live on GameState and
+ * survive a fixture poke; C keeps them in rules.c's static RbRulesState, so
+ * `test_game_new()` would silently wipe an immunity that C itself recorded in
+ * an earlier traced `A` op (forced_self_wait_q275_*). Only entries whose member
+ * is still staged for the recorded owner are restored, so a genuinely new
+ * TestGame sharing the same GameState address cannot inherit stale immunity. */
+int rb_rules_wait_immune_save(const GameState *g, int *member_ids, int *owner_pl, int cap)
+{
+    if (!g || !member_ids || !owner_pl || cap <= 0) return 0;
+    RbRulesState *st = rb_rules_state((GameState *)g);
+    int n = 0;
+    for (int i = 0; i < st->n_wait_immune && n < cap; i++) {
+        member_ids[n] = st->wait_immune[i].member_id;
+        owner_pl[n] = st->wait_immune[i].owner_pl;
+        n++;
+    }
+    for (int i = 0; i < st->n_constant_wait_immune && n < cap; i++) {
+        member_ids[n] = st->constant_wait_immune[i].member_id;
+        owner_pl[n] = st->constant_wait_immune[i].owner_pl | 0x100; /* constant half */
+        n++;
+    }
+    return n;
+}
+
+void rb_rules_wait_immune_restore(GameState *g, const int *member_ids, const int *owner_pl, int n)
+{
+    if (!g || !member_ids || !owner_pl || n <= 0) return;
+    RbRulesState *st = rb_rules_state(g);
+    st->n_wait_immune = 0;
+    st->n_constant_wait_immune = 0;
+    for (int i = 0; i < n; i++) {
+        int cid = member_ids[i];
+        int owner = owner_pl[i] & 0xFF;
+        int constant = (owner_pl[i] & 0x100) != 0;
+        if (owner < 0 || owner > 1 || cid < 0) continue;
+        int staged = 0;
+        for (int a = 0; a < RB_STAGE_SIZE; a++)
+            if (g->p[owner].stage[a] == cid) { staged = 1; break; }
+        if (!staged) continue;
+        RbRulesWaitImmune *dst = constant ? st->constant_wait_immune : st->wait_immune;
+        int *cnt = constant ? &st->n_constant_wait_immune : &st->n_wait_immune;
+        int dup = 0;
+        for (int k = 0; k < *cnt; k++)
+            if (dst[k].member_id == cid && dst[k].owner_pl == owner) { dup = 1; break; }
+        if (!dup && *cnt < RB_RULES_LIST_CAP) {
+            dst[*cnt].member_id = cid;
+            dst[*cnt].owner_pl = owner;
+            (*cnt)++;
+        }
+    }
+}
+
 int rb_rules_n_delayed_prohibitions(GameState *g)
 {
     return g ? rb_rules_state(g)->n_delayed_prohibition : 0;

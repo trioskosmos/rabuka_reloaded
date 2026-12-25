@@ -3292,6 +3292,12 @@ void rb_advance_phase(GameState *g);
  * n_cannot_active_cards, n_prohibition_effects) are cleared by phase.c
  * itself, on either side of the call. */
 void rb_rules_clear_turn_state(GameState *g);
+/* Preserve C's rules-side wait-immunity ledgers across a full GameState reset
+ * (trace_replay's fixture SYNC import), mirroring Rust's GameState-resident
+ * wait_immune_members / constant_wait_immune_members. The `owner_pl` slots of
+ * the save array carry bit 0x100 for the constant half. */
+int  rb_rules_wait_immune_save(const GameState *g, int *member_ids, int *owner_pl, int cap);
+void rb_rules_wait_immune_restore(GameState *g, const int *member_ids, const int *owner_pl, int n);
 
 /* The two readers this clear exists for. They are declared HERE for the
  * first time: both were defined in rules.c (rb_rules_cannot_activate_player

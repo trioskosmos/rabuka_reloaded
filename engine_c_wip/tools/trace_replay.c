@@ -173,6 +173,20 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     if (n_inv_save > 0)
         memcpy(inv_save, tg->state.ability_invalidations,
                (size_t)n_inv_save * sizeof(inv_save[0]));
+    /* Wait immunity (Rust GameState::wait_immune_members) lives in rules.c's
+     * file-static RbRulesState on the C side; test_game_new() would wipe an
+     * immunity C recorded in an earlier traced action before a fixture SYNC.
+     * Save and restore it alongside ability_invalidations. */
+    int wi_ids[64], wi_owner[64];
+    int n_wi = rb_rules_wait_immune_save(&tg->state, wi_ids, wi_owner, 64);
+    /* The card-copy pool is monotonic across load_block(): a SYNC re-import
+     * gives the same rust_id a NEW C id. Translate to rust_id before the reset
+     * and back to the new C id afterwards, so immunity survives on the right
+     * card instance rather than a stale C slot. */
+    for (int i = 0; i < n_wi; i++) {
+        int cid = wi_ids[i];
+        wi_ids[i] = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+    }
     test_game_new(tg);
     GameState *g = &tg->state;
     if (n_inv_save > 0) {
@@ -180,7 +194,6 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
         memcpy(g->ability_invalidations, inv_save,
                (size_t)n_inv_save * sizeof(inv_save[0]));
     }
-
     for (int i = 0; i < n; i++) {
         char buf[TR2_LINE];
         snprintf(buf, sizeof buf, "%s", lines[i]);
@@ -311,6 +324,15 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
             int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
             if (cid >= 0) rb_mods_add_delayed_cannot_active(&g->mods, cid, (uint8_t)atoi(tok[2]));
         }
+    }
+    /* Restore wait immunity AFTER the canonical block has been imported, so
+     * the staged-member check sees the block's actual stage layout. */
+    if (n_wi > 0) {
+        for (int i = 0; i < n_wi; i++) {
+            int rid = wi_ids[i];
+            wi_ids[i] = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+        }
+        rb_rules_wait_immune_restore(g, wi_ids, wi_owner, n_wi);
     }
 }
 

@@ -896,6 +896,18 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
             for (uint32_t k = 0; k < mchv->arr_n && n_mnames < 16; k++)
                 if (mchv->arr[k].tag == RB_TAG_STR && mchv->arr[k].s)
                     mnames[n_mnames++] = mchv->arr[k].s;
+        /* movement.rs:195-202, 559-581 — `moved_card_passes` applies
+           card_property (HasBladeHeart / NoBladeHeart) and printed cost_limit
+           (default ">=") per candidate. Without these, STAY ab#1's
+           「それらの中にコスト9以上のブレードハートを持たない『虹ヶ咲』の
+           メンバーカードがある場合」 matched ANY moved 虹ヶ咲 member. */
+        const char *mprop = get_str(c, "card_property");
+        int mneg = 0; get_bool(c, "negation", &mneg);
+        int wants_bh = mprop && !strcmp(mprop, "has_blade_heart");
+        int wants_no_bh = mprop && !strcmp(mprop, "no_blade_heart");
+        int mcl = 0, has_mcl = get_i(c, "cost_limit", &mcl);
+        const char *mclop = get_str(c, "cost_limit_operator");
+        if (!mclop) mclop = ">=";
         int matched = 0;
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, matched_ids, RB_MAX_ZONE);
@@ -912,6 +924,20 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
             if (cid < 0) { matched++; continue; }
             if (mct && *mct && !card_matches_card_type_filter(cid, mct)) continue;
             if (mgroup && *mgroup && !rb_card_matches_group_str(cid, mgroup)) continue;
+            if ((mprop && *mprop) || has_mcl) {
+                Card cc;
+                const Card *pc = rb_decode_card_by_index((uint32_t)cid, &cc) ? &cc : NULL;
+                int ok = 1;
+                if (mprop && *mprop)
+                    ok = rb_check_card_property(mprop, wants_no_bh ? 0 : mneg, pc);
+                if (ok && has_mcl) {
+                    /* movement.rs:570-578 — printed DB cost, NOT modified cost. */
+                    int printed = pc ? pc->cost : 0;
+                    ok = rb_compare_counts(mclop, printed, mcl);
+                }
+                if (pc) rb_free_card(&cc);
+                if (!ok) continue;
+            }
             if (nmhc > 0) {
                 /* heart filter via per-colour membership on the printed set */
                 Card cc;
@@ -6757,6 +6783,66 @@ static int sum_group_filtered_zone(const int16_t *cards, int n, const char *ct,
     }
     return total;
 }
+/* Mirror Condition::filter_subset + matching_card_ids' card_property/negation
+   re-application (core/card/condition.rs:1436-1463, ability/condition/
+   card_count.rs:1005-1032). Used by get_group_card_count's preceding-moved
+   arm, whose earlier count_group_cards_in_cards twin only checked group,
+   card_type and exclude_characters: it silently ignored cost_limit,
+   cost_limit_operator and card_property, so 「それらの中にコスト9以上の
+   ブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合」
+   (PL!N-bp8-030-L Stay ab#1) scored +1 off ANY moved 虹ヶ咲 member. */
+static void cond_group_moved_build_filter(const Condition *c, const char *ct,
+                                          const char *group_name, RbCardFilter *f) {
+    memset(f, 0, sizeof *f);
+    const char *fct = ct ? ct : get_str(c, "card_type");
+    if (fct && *fct) snprintf(f->card_type, sizeof f->card_type, "%s", fct);
+    if (group_name && *group_name) {
+        snprintf(f->group, sizeof f->group, "%s", group_name);
+        f->has_group = 1;
+    }
+    int cl = 0;
+    if (get_i(c, "cost_limit", &cl)) {
+        f->has_cost_limit = 1;
+        f->cost_limit = cl;
+        const char *cop = get_str(c, "cost_limit_operator");
+        if (!cop) cop = get_str(c, "operator");
+        if (cop && *cop) snprintf(f->cost_op, sizeof f->cost_op, "%s", cop);
+    }
+    /* Condition::filter_subset carries these four CSV-joined list fields. */
+    const char *keys[4] = { "characters", "exclude_characters",
+                            "exclude_group_names", "card_names" };
+    char *dst[4] = { f->characters, f->exclude_characters,
+                     f->exclude_group_names, NULL };
+    for (int k = 0; k < 4; k++) {
+        const CondValue *v = find_val(c, keys[k]);
+        if (!v || v->tag != RB_TAG_ARRAY || v->arr_n == 0) continue;
+        if (k == 3) {
+            uint32_t j = 0;
+            for (uint32_t i = 0; i < v->arr_n && j < 8; i++)
+                if (v->arr[i].tag == RB_TAG_STR && v->arr[i].s && *v->arr[i].s)
+                    snprintf(f->name_fragments[j++], sizeof f->name_fragments[0], "%s", v->arr[i].s);
+            f->n_name_fragments = (int)j;
+        } else {
+            size_t off = 0, cap = (k < 2) ? sizeof f->characters : sizeof f->exclude_group_names;
+            char *buf = dst[k];
+            for (uint32_t i = 0; i < v->arr_n && off + 1 < cap; i++) {
+                if (v->arr[i].tag != RB_TAG_STR || !v->arr[i].s || !*v->arr[i].s) continue;
+                if (off) buf[off++] = ',';
+                for (const char *s = v->arr[i].s; *s && off + 1 < cap; s++) buf[off++] = *s;
+            }
+            buf[off] = '\0';
+            if (k == 0) f->has_characters = (off > 0);
+            if (k == 1) f->has_exclude_characters = (off > 0);
+        }
+    }
+    const char *cp = get_str(c, "card_property");
+    if (cp && *cp) {
+        snprintf(f->card_property, sizeof f->card_property, "%s", cp);
+        int neg = 0;
+        if (get_bool(c, "negation", &neg)) f->negation = neg;
+    }
+}
+
 /* ── get_group_card_count: card.rs:4333-4433, whole ──
    The card set this produces is NOT this branch's `zone_ids` scan, and that is
    the whole reason the count could not be bolted on before: it has an
@@ -6793,7 +6879,7 @@ static int get_group_card_count(const struct GameState *g, int actor, const Cond
        is written out rather than compared against one literal. */
     const char *src = get_str(c, "source");
     if (src && (!strcmp(src, "preceding_moved") || !strcmp(src, "previous_moved_cards"))) {
-        int16_t moved[RB_MAX_ZONE]; int n = 0;
+        int moved[RB_MAX_ZONE]; int n = 0;
         int ec = 0;
         const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
         if (ev && ec > 0 && g->n_recently_moved == 0) {
@@ -6802,7 +6888,17 @@ static int get_group_card_count(const struct GameState *g, int actor, const Cond
             for (int i = 0; i < g->n_recently_moved && i < RB_MAX_ZONE; i++)
                 moved[n++] = g->recently_moved[i];
         }
-        return count_group_cards_in_cards(moved, n, group_name, ct, exc);
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbCardFilter, f);
+        RbCardFilter *fp = f;
+#else
+        RbCardFilter f_local;
+        RbCardFilter *fp = &f_local;
+#endif
+        if (!fp) return 0;
+        cond_group_moved_build_filter(c, ct, group_name, fp);
+        (void)exc;
+        return rb_count_matching_filter(fp, moved, n);
     }
 
     /* card.rs:4390-4399 — two or more `locations` are summed zone by zone. */
