@@ -132,6 +132,11 @@ int test_utf8_roundtrip(const char *path, const char *s)
 void test_game_new(TestGame *tg){
     memset(tg,0,sizeof(*tg));
     rb_look_reset_all();
+    /* choice.c's reveal-pick accumulator (Rust's per-resolver
+       selection.cards) is a file static; rb_queue_clear is not called here,
+       so reset it explicitly to keep independent traces isolated. */
+    extern void rb_reveal_picked_clear(void);
+    rb_reveal_picked_clear();
     /* The rules side tables (src/ability/effects/rules.c:113) are keyed by the
        GameState POINTER, and a suite reuses one static TestGame for many
        independent cases -- so a per-turn latch such as cannot_live_players

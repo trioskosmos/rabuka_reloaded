@@ -1708,9 +1708,18 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
         /* Rule 4.11.2: the hand is a non-public zone that only its owner may
            inspect freely, so a hand reveal is the instruction that makes the
            chosen cards visible to the other player. */
+        /* cost/handlers.rs:1988-2039 pay_cost_reveal: a reveal COST without an
+           explicit count opens `Choice::select_cards(source, 0, ..., true)` —
+           count 0 with allow_skip (any number), never count 1. On the inline
+           activation path this leaf is executed as an ordinary effect by
+           engine.c:610 (only sequential_cost / choice_condition / change_state
+           are routed through rb_pay_cost), so rb_effect_count's default of 1
+           was emitted as `PD SelectCard:1` where Rust expects `:0`, and the
+           answer path then rejected any-number selections. Mirror Rust's
+           explicit-count predicate here for that cost leaf. */
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, source, card_type,
-                       any_number ? available : count,
-                       any_number || is_optional || is_max, NULL);
+                       any_number ? available : (any_cost_reveal ? 0 : count),
+                       any_number || is_optional || is_max || any_cost_reveal, NULL);
     g->queue.resume_look_owner = who;
     rb_queue_pause_for_choice(g, &g->queue.pending);
         g->queue.pending.is_reveal = 1;

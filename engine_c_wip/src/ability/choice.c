@@ -3936,6 +3936,17 @@ static void choice_reveal_target_label(const GameState *g, const char *tpid, int
    choice.rs:1566-1571 and reads back at 1578-1582.  Hand POSITIONS (not card
    ids) are kept, because that is what Rust accumulates and what
    `resolve_indices_to_ids` consumes. */
+/* Rust's AbilityResolver::selection.cards carries the accumulated hand
+   positions across the any-number reveal re-prompt chain, kept SEPARATE from
+   Choice.filtered_indices (which holds the remaining offered positions). The
+   C resolver is stack-allocated per answer, so the accumulator lives here
+   (the same pattern as s_pos_plan for formation changes). Reset from
+   rb_queue_clear via rb_reveal_picked_clear so a new game/choice never inherits
+   stale picks. */
+static int s_reveal_picked[RB_MAX_HAND];
+static int s_n_reveal_picked;
+void rb_reveal_picked_clear(void) { s_n_reveal_picked = 0; }
+
 void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
                                          const RbSelectionContext *ctx, const char *selected) {
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
@@ -3971,8 +3982,14 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
 #endif
     int n_acc = 0;
     memset(acc, 0, RB_MAX_ZONE * sizeof(int));
-    for (int i = 0; i < g->queue.pending.n_filtered_indices && n_acc < RB_MAX_ZONE; i++)
-        acc[n_acc++] = g->queue.pending.filtered_indices[i];
+    /* select_card.rs:740-744 -- all_indices starts from the resolver's
+       accumulated picks (selection.cards), NOT from the prompt's
+       filtered_indices. For the any-number re-prompt, filtered_indices holds
+       the REMAINING offered positions, so seeding acc from it made the second
+       answer treat every unpicked card as already revealed (chisato cost
+       Q129: expected PF 2,3,4 after the second pick, got PF 0). */
+    for (int i = 0; i < s_n_reveal_picked && n_acc < RB_MAX_ZONE; i++)
+        acc[n_acc++] = s_reveal_picked[i];
 
     /* hand_positions = this answer's hand positions (choice.rs:1520-1531):
        count==0 (any_number) maps the display index through the prompt's
@@ -4016,6 +4033,10 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             if (!dup && n_acc < RB_MAX_ZONE) acc[n_acc++] = hand_pos[i];
         }
         int remaining = count - n_hand;
+        /* select_card.rs:696-704 -- the short-answer arm appends the picked
+           positions to `selection.cards` before the remainder prompt. */
+        s_n_reveal_picked = n_acc < RB_MAX_HAND ? n_acc : RB_MAX_HAND;
+        for (int i = 0; i < s_n_reveal_picked; i++) s_reveal_picked[i] = acc[i];
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
         if (!ch_heap) return;
@@ -4103,6 +4124,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             g->queue.entries[cur].cost_paid = 1;
             g->queue.entries[cur].optional_cost_result = 0;
         }
+        s_n_reveal_picked = 0;
         rb_resolver_clear_choice_state_and_resume(self);
         return;
     }
@@ -4175,6 +4197,12 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
                     sizeof(ch.description) - 1);
             for (int i = 0; i < n_remaining; i++) ch.filtered_indices[i] = remaining_pos[i];
             ch.n_filtered_indices = n_remaining;
+            /* select_card.rs:817-821 -- `selection.cards` becomes all_pos
+               (the accumulated picks) while `filtered_indices` carries the
+               REMAINING offered positions. Persist that split for the next
+               answer so the picks are not confused with the offers. */
+            s_n_reveal_picked = n_all < RB_MAX_HAND ? n_all : RB_MAX_HAND;
+            for (int i = 0; i < s_n_reveal_picked; i++) s_reveal_picked[i] = all_pos[i];
             g->queue.pending = ch;
             g->queue.has_pending = 1;
             g->queue.actor = actor;
@@ -4186,6 +4214,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         }
     }
     /* choice.rs:1674-1683 — clear + resume. */
+    s_n_reveal_picked = 0;
     rb_resolver_clear_choice_state_and_resume(self);
 #ifdef RB_PROFILE_TIGHT
 #undef remaining_pos

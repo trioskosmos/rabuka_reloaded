@@ -172,6 +172,10 @@ void rb_queue_clear(RbAbilityQueue *q) {
     /* 0 is a REAL entry index, so the "none" sentinel must be written after the
        memset, never left to it. */
     q->sel_owner = -1;
+    /* Reset the choice.c reveal-pick accumulator (Rust's per-resolver
+       selection.cards) alongside the queue so a new game/choice starts clean. */
+    extern void rb_reveal_picked_clear(void);
+    rb_reveal_picked_clear();
     q->choice_entry = -1;
 }
 
