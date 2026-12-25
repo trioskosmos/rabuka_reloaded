@@ -157,6 +157,8 @@ static int active_seat_of(const GameState *g) {
     return (g->first_attacker == 1) ? 1 : 0;
 }
 
+static void seed_constant_ledgers_from_committed(GameState *g);
+
 static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     /* Full per-state reset (including ability queue, choice routing, mods and
      * rules side tables) WITHOUT touching the monotonic card-copy pool: all
@@ -334,6 +336,13 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
         }
         rb_rules_wait_immune_restore(g, wi_ids, wi_owner, n_wi);
     }
+    /* Seed only the computed constant-cost portion from the imported board.
+     * Canonical M lines carry absolute committed totals (constant + one-shot),
+     * while C's rb_recalc_constants() withdraws `constant_cost` before
+     * reapplying the fresh scan. Seeding from committed totals would mistake
+     * one-shot cost modifiers for constants and erase them on the next recalc;
+     * computing the expected constant scan keeps only the true constant share. */
+    rb_seed_constant_cost_ledger(g);
 }
 
 /* Seed the `constant_*` withdraw ledgers from the committed M totals currently

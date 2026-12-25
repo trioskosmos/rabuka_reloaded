@@ -3299,6 +3299,12 @@ void rb_rules_clear_turn_state(GameState *g);
 int  rb_rules_wait_immune_save(const GameState *g, int *member_ids, int *owner_pl, int cap);
 void rb_rules_wait_immune_restore(GameState *g, const int *member_ids, const int *owner_pl, int n);
 
+/* Trace-replay import helper: seed `mods.constant_cost` from the stage/hand
+   常時 modify_cost scan of an imported board, without touching committed
+   `mods.cost`. Needed because canonical M lines import absolute totals while
+   rb_recalc_constants() withdraws `constant_cost` before reapplying its scan. */
+void rb_seed_constant_cost_ledger(GameState *g);
+
 /* The two readers this clear exists for. They are declared HERE for the
  * first time: both were defined in rules.c (rb_rules_cannot_activate_player
  * at :2451, rb_rules_cannot_live_player at :2441) and called from

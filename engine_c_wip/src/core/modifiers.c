@@ -2298,13 +2298,12 @@ static void cost_scan_effect(GameState *g, int pl, int cid,
     }
 }
 
-void rb_recalculate_constant_cost_modifiers(GameState *g) {
-    if (!g) return;
-
-    /* Fast pre-check using the 1-byte ability property bitmask: most boards
-       have zero 常時 modify_cost/set_cost cards in either hand or stage. When
-       none exist AND both cost ledgers are empty, skip the 16 KB memset, all
-       bytecode decodes, and both 4,096-card scans. */
+/* Scan stage + hand 常時 modify_cost effects and collect the expected constant
+   add/set maps. Returns 1 when any stage/hand card carries a 常時 modify_cost
+   ability (the bitmask pre-check used to skip decoding on ordinary boards). */
+static int cost_scan_board(GameState *g, RbSparseI16 *expected_add,
+                           RbSparseI16 *expected_set)
+{
     const uint8_t NEED = (uint8_t)(RB_ABFLAG_CONSTANT | RB_ABFLAG_MOD_COST);
     int has_any_host = 0;
     for (int pl = 0; pl < 2 && !has_any_host; pl++) {
@@ -2327,42 +2326,73 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
             }
         }
     }
-    if (!has_any_host && g->mods.constant_cost.n == 0 && g->mods.cost.n == 0)
-        return;
+    rb_si16_clear(expected_add);
+    rb_si16_clear(expected_set);
+    if (!has_any_host) return 0;
+
+    for (int pl = 0; pl < 2; pl++) {
+        for (int slot = 0; slot < RB_STAGE_SIZE + RB_MAX_HAND; slot++) {
+            int cid;
+            if (slot < RB_STAGE_SIZE) {
+                cid = g->p[pl].stage[slot];
+            } else {
+                int h = slot - RB_STAGE_SIZE;
+                if (h >= g->p[pl].hand.n) break;
+                cid = g->p[pl].hand.cards[h];
+            }
+            if (cid < 0) continue;
+
+            int n_abilities = rb_card_num_abilities((uint32_t)cid);
+            for (int ai = 0; ai < n_abilities; ai++) {
+                if ((rb_card_ability_flags((uint32_t)cid, ai) & NEED) != NEED) continue;
+                Ability ab;
+                memset(&ab, 0, sizeof(ab));
+                if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
+                if (rb_ability_matches_trigger(&ab, "常時"))
+                    cost_scan_effect(g, pl, cid, ab.effect, NULL,
+                                     expected_add, expected_set);
+                rb_free_ability(&ab);
+            }
+        }
+    }
+    return 1;
+}
+
+/* Trace-replay import helper: when a canonical block is loaded, committed M
+   totals are imported directly while `constant_cost` is zeroed by the reset.
+   rb_recalc_constants() withdraws `constant_cost` before reapplying its scan,
+   so seed that ledger with exactly the constant share the current board
+   produces. Seeding from committed totals instead would mistake one-shot cost
+   modifiers for constants and erase them on the first recalc. */
+void rb_seed_constant_cost_ledger(GameState *g) {
+    if (!g) return;
+    RbSparseI16 expected_add, expected_set;
+    cost_scan_board(g, &expected_add, &expected_set);
+    rb_si16_clear(&g->mods.constant_cost);
+    /* Only claim constant ownership where the imported committed total is
+       EXACTLY the stage/hand constant scan. A mismatch means the imported
+       state also carries a one-shot/temporary cost delta that Rust's
+       constant_cost ledger does not own; seeding such a card would make the
+       next rb_recalc_constants() withdraw the temporary part with it. */
+    for (unsigned i = 0; i < RB_SI16_CAP; i++) {
+        uint16_t k1 = expected_add.s[i].k1;
+        if (!k1) continue;
+        int cid = (int)(k1 - 1);
+        if (rb_mods_get_cost(&g->mods, cid) != expected_add.s[i].val) continue;
+        if (rb_mods_get_cost_set(&g->mods, cid) != 0) continue;
+        rb_si16_set(&g->mods.constant_cost, cid, expected_add.s[i].val, 0);
+    }
+}
+
+void rb_recalculate_constant_cost_modifiers(GameState *g) {
+    if (!g) return;
 
     /* Sparse maps (2 x 132 B = 264 B on stack, 0 B .bss; replaced two 8 KB
        [RB_MAX_CARD_IDS] arrays and two 4,096-entry scans). */
     RbSparseI16 expected_add, expected_set;
-    rb_si16_clear(&expected_add);
-    rb_si16_clear(&expected_set);
-
-    if (has_any_host) {
-        for (int pl = 0; pl < 2; pl++) {
-            for (int slot = 0; slot < RB_STAGE_SIZE + RB_MAX_HAND; slot++) {
-                int cid;
-                if (slot < RB_STAGE_SIZE) {
-                    cid = g->p[pl].stage[slot];
-                } else {
-                    int h = slot - RB_STAGE_SIZE;
-                    if (h >= g->p[pl].hand.n) break;
-                    cid = g->p[pl].hand.cards[h];
-                }
-                if (cid < 0) continue;
-
-                int n_abilities = rb_card_num_abilities((uint32_t)cid);
-                for (int ai = 0; ai < n_abilities; ai++) {
-                    if ((rb_card_ability_flags((uint32_t)cid, ai) & NEED) != NEED) continue;
-                    Ability ab;
-                    memset(&ab, 0, sizeof(ab));
-                    if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
-                    if (rb_ability_matches_trigger(&ab, "常時"))
-                        cost_scan_effect(g, pl, cid, ab.effect, NULL,
-                                         &expected_add, &expected_set);
-                    rb_free_ability(&ab);
-                }
-            }
-        }
-    }
+    int has_any_host = cost_scan_board(g, &expected_add, &expected_set);
+    if (!has_any_host && g->mods.constant_cost.n == 0 && g->mods.cost.n == 0)
+        return;
 
     if (expected_add.n || g->mods.constant_cost.n) {
         int16_t cids[RB_SI16_CAP * 2];
