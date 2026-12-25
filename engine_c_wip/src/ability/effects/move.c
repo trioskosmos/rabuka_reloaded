@@ -1962,7 +1962,12 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
            Writing `out_ids` in ascending order broke every non-prompted
            multi-card take to deck_bottom (e.g. PL!HS-bp8-012-N). */
         {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, sorted_f, RB_MAX_ZONE);
+            if (!sorted_f) return 0;
+#else
             int sorted_f[RB_MAX_ZONE];
+#endif
             for (int i = 0; i < nf && i < RB_MAX_ZONE; i++) sorted_f[i] = filtered[i];
             for (int i = 0; i < nf - 1; i++)
                 for (int j = i + 1; j < nf; j++)

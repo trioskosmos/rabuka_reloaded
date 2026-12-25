@@ -191,29 +191,30 @@ Key Rust→C mappings established:
 
 ### 6.3 Next steps (in priority order)
 
-1. **Continue the 698-trace burn-down.** Top normalized clusters (v43):
-   - 34× `state MISMATCH (exp 21 / got 22) | PD none` — C grants an effect Rust
-     refuses. Small repros: `stay_does_not_score_when_the_nijigasaki_member_costs_less_than_nine`
-     (`A fire_idx PL!N-bp8-030-L@16686 1`, C emits `M score 16686 1`, Rust none),
-     `ranju_activate_no_energy_refused_no_draw_no_heart` (C emits `M heart 15282 1 1`),
-     `per_unit_member_cost_reduction_q249` (C emits `M cost -2/-4/-6`),
-     `forced_self_wait_excludes_immune_q275` (C emits `O 21582 wait`).
-     Investigation was **mid-flight** on `PL!N-bp8-030-L` (STAY live card, ab#1)
-     when wrap-up was requested — look up its `condition` in `cards/abilities.json`
-     vs C's condition gate; likely a condition/eligibility guard not ported.
-   - 28× `PD SelectCard:N (exp 22 / got 21)` and 24× `E N N` (energy count),
-   - 21× `PD SelectAutoAbility:N`, 19–18× `PD SelectTarget:N` / `PD SelectCard:N`,
-   - 16× `M blade N N`, 15× `PH Perform/Main`, 12× `REV ...`, 12× `M score`.
-   - By module: `gain` 77, `compound` 57, `state` 46, `recover` 39, `draw` 36,
-     `score` 36, `trigger_paths` 32, `look_select` 30, `choice` 27.
-2. **Final Genesis ROM rebuild is PENDING.** `output/rabuka_genesis.bin` (4,194,304 B,
-   checksum `0xEB02`, built 15:40) includes `2330f6e4` but **predates**
-   `65a32c84` and `08648356`. Rebuild after the next engine change settles:
-   ```bash
-   C:/devkitPro/msys2/usr/bin/bash.exe -lc 'cd /c/Users/trios/OneDrive/Documents/rabuka_reloaded/engine_c_wip/platforms/genesis && bash build_genesis.sh'
-   ```
-   Gate: `Stack frame audit: max=872 B, budget=1024 B` + padded to 4,194,304 B.
-   Optionally re-run interactive/Mednafen PvP Toujou vs Kidou confirmation on the final ROM.
+1. **Continue the burn-down (2026-12-26 update: `4,402 PASS / 593 DIVERGED / 410
+   PARTIAL / 594 SETUP_ONLY`, `CRASH 0`).** Since v43 the mid-flight STAY item
+   was fixed; `560ef040` then added yell refresh batch / exact-empty refresh /
+   event-mask scan gate (`+7 PASS, 0 losses` over `7306160c`'s `4,395`). Top
+   current divergence field-pair clusters:
+   - 45× `expected PD none / got M blade N N` — C emits a blade modifier line
+     where Rust shows a prompt (line-shift / early constant grant). Ex:
+     `kanan_grants_only_at_exactly_two_members_not_at_one_and_not_at_three`.
+   - 40× `M heart N N N` heart modifier diff; 30× `Z N deck ...` order diff;
+     29× `expected PD none / got M heart N N N` (ex:
+     `rin_grants_heart01_while_a_lilywhite_live_is_there_and_not_for_a_member`).
+   - 26× `PD SelectCard:N vs PD none`, 26× `E N N`, 24× `PD none vs SelectCard:N`,
+     20× `M blade`, 16× `SelectAutoAbility vs PD none`, 15× `M score vs PD none`.
+   - By module: `gain` 120, `state` 45, `compound` 40, `recover` 33,
+     `look_select` 27, `draw` 26, `integration` 25, `cost_mod` 22.
+2. **Genesis ROM rebuild is DONE (2026-12-26).** `platforms/genesis/output/
+   rabuka_genesis.bin` (4,194,304 B, checksum `0x2DF7`), stack frame audit
+   `max=968 B, budget=1024 B`. Fixed two Genesis `RB_PROFILE_TIGHT` stack
+   exceeders introduced since `2330f6e4` by wrapping oversized locals in
+   `RB_TIGHT_HEAP_*`: `choice_discard_move_card` (2,988 B → under budget; two
+   stack `RbChoice` copies + `int[RB_MAX_ZONE]`) and
+   `rb_move_take_cards_from_standard_zone` (1,032 B; `sorted_f` array).
+   Optionally re-run interactive/Mednafen PvP Toujou vs Kidou confirmation on
+   this ROM.
 3. **Project RAM-ladder priorities remain** (see `NEXT_WORK_HANDOFF.md` + `C_PORT_MASTER_PLAN.md`,
    owner-set 2026-12-25): `rb_game_destroy()`, 16 KB LRU / deck-only `cards.bin`,
    match-local `uint8_t` card IDs + numeric `RbChoice` + delete `[4096]` `.bss` tables,

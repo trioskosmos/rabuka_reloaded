@@ -2,15 +2,17 @@
 
 Active step-by-step runbook for the C port (`engine_c_wip/`). Full rationale: [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md).
 
-> **Active work (2026-12-25, HEAD `08648356`):** Trace-v2 Rust trace parity
-> burn-down is the current task — `4,298 PASS / 698 DIVERGED / 409 PARTIAL /
-> 594 SETUP_ONLY`, `CRASH 0`, net +55 PASS since `cfe94292`. Full ledger,
-> Rust→C mappings, and the exact next divergence clusters are in
-> [TRACE_V2_RECOMPUTE_AND_PRUNING.md §6](TRACE_V2_RECOMPUTE_AND_PRUNING.md#6-burn-down-wrap-up-2026-12-25-afternoon-head-08648356).
-> A **final Genesis ROM rebuild is pending** (current `.bin` predates `65a32c84`
-> and `08648356`). The 4 RAM-ladder tasks below remain the owner-set priorities
-> once parity work settles. Genesis ability crash + PvP console choice bugs are
-> fixed and committed (`cedc2010`, `cfe94292`).
+> **Active work (2026-12-26, HEAD `560ef040`+):** Trace-v2 Rust trace parity
+> burn-down is still the active runbook task — `4,402 PASS / 593 DIVERGED /
+> 410 PARTIAL / 594 SETUP_ONLY`, `CRASH 0` (net +159 PASS since `cfe94292`).
+> Canonical corpus `traces_20261225_033515_38484`; top remaining clusters are
+> now mostly `R recalc` state mismatches and full-round `A pass`/`A select`
+> prompt diffs (see [TRACE_V2_RECOMPUTE_AND_PRUNING.md §6](TRACE_V2_RECOMPUTE_AND_PRUNING.md)).
+> **Genesis ROM rebuild is DONE** (`platforms/genesis/output/rabuka_genesis.bin`,
+> 4,194,304 B, checksum `0x2DF7`, stack frame audit `max=968 B / budget=1024 B`
+> after moving oversized `RbChoice`/`int[RB_MAX_ZONE]` locals under
+> `RB_PROFILE_TIGHT` heap macros). The 4 RAM-ladder tasks below remain the
+> owner-set priorities once parity work settles.
 
 ---
 

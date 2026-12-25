@@ -5166,7 +5166,13 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                                     int cid, const char *dst, const char *state_change,
                                     const char *target)
 {
-    RbChoice orig_pending = g->queue.pending;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_COPY(RbChoice, orig_p, &g->queue.pending);
+    if (!orig_p) return 0;
+#else
+    RbChoice orig_local = g->queue.pending;
+    RbChoice *orig_p = &orig_local;
+#endif
     rb_waitroom_remove_card(&g->p[seat], cid);
     /* Rust: execute_selected_cards_from_zone dispatches a Stage / EmptyArea /
        SameArea destination through execute_stage_placement_choices
@@ -5184,8 +5190,8 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
        answer places the card. The old direct-placement shortcut lost
        SelectPosition entirely for 2枚まで (deploy_single_cost4_ok); the
        deferred reprompt slot above carries the remaining budget instead. */
-    int budgeted = (orig_pending.cost_total > 0 ||
-                    orig_pending.cost_total_op[0]);
+    int budgeted = (orig_p->cost_total > 0 ||
+                    orig_p->cost_total_op[0]);
     /* move/handlers.rs:614-631: a deck_top_or_bottom destination does NOT
        place the card -- it parks it in the taken state and raises the
        top-or-bottom choice, marking the resolver's sub-choice so the answer
@@ -5221,20 +5227,32 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                     if (g->selected_cards[i] == cid) { seen = 1; break; }
                 if (!seen && g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
                     g->selected_cards[g->n_selected_cards++] = cid;
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
+                if (!out) return 1;
+#else
                 int out[RB_MAX_ZONE];
+#endif
                 int rem = -1;
                 int out_n = choice_filter_discard_by_budget(
-                    self, g, seat, orig_pending.cost_total,
-                    orig_pending.cost_total_op, out, RB_MAX_ZONE, &rem);
-                int remaining = orig_pending.count - 1;
+                    self, g, seat, orig_p->cost_total,
+                    orig_p->cost_total_op, out, RB_MAX_ZONE, &rem);
+                int remaining = orig_p->count - 1;
                 if (remaining < 0) remaining = 0;
-                int allow_skip = orig_pending.allow_skip;
+                int allow_skip = orig_p->allow_skip;
                 if (out_n > 0 || allow_skip) {
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_ARRAY(char, en, 96);
+                    RB_TIGHT_HEAP_COPY(RbChoice, pos_p, &g->queue.pending);
+                    if (!en || !pos_p) return 1;
+#else
                     char en[96];
+                    RbChoice pos_local = g->queue.pending;
+                    RbChoice *pos_p = &pos_local;
+#endif
                     snprintf(en, 96, "Select %d more card(s) from discard%s",
                              remaining, allow_skip ? " (or skip to finish)" : "");
-                    RbChoice pos_prompt = g->queue.pending;
-                    choice_build_discard_reprompt(g, &orig_pending, seat,
+                    choice_build_discard_reprompt(g, orig_p, seat,
                                                  remaining, en, allow_skip, out, out_n);
                     s_discard_def_reprompt = g->queue.pending;
                     if (rem >= 0) {
@@ -5243,7 +5261,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                                 sizeof(s_discard_def_reprompt.cost_total_op) - 1);
                     }
                     s_discard_def_reprompt_active = 1;
-                    g->queue.pending = pos_prompt;
+                    g->queue.pending = *pos_p;
                     g->queue.has_pending = 1;
                     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
                     if (getenv("RB_MOVE_DEBUG"))
