@@ -1,14 +1,17 @@
 #!/bin/sh
 # engine_c_wip/platforms/dreamcast/build_dreamcast.sh -- cross-build the Sega
-# Dreamcast ELF from the engine_wip C port.
+# Dreamcast ELF (+ self-bootable .cdi) from the engine_c_wip C port.
 #
 # The SH-4 toolchain and KallistiOS are not installed on the host; this script
 # runs INSIDE the official KOS toolchain container:
 #
-#   docker run --rm -v "<repo>:/work" -w /work/engine_c_wip/platforms/dreamcast \
-#       kallistios/dc-kos-toolchain:14.2-stable sh build_dreamcast.sh
+#   docker run --rm -v "<repo>:/work" \
+#       kallistios/dc-kos-toolchain:14.2-stable \
+#       sh /work/engine_c_wip/platforms/dreamcast/build_dreamcast.sh
 #
-# (The container ships sh-elf-gcc 14.2 + KOS at /opt/toolchains/dc/kos.)
+# (The container ships sh-elf-gcc 14.2 + KOS at /opt/toolchains/dc/kos and
+# mkdcdisc at /opt/toolchains/dc/bin/mkdcdisc.) Set -w from the host only if
+# your Docker accepts a Windows working directory; the script cds itself.
 set -e
 # The KOS toolchain container exports the whole KOS environment as Docker ENV
 # (KOS_CC, KOS_CFLAGS, KOS_LDFLAGS, KOS_LIBS, KOS_GENROMFS, KOS_LIB_PATHS, ...);
@@ -34,11 +37,17 @@ cp -f "$W/src/abilities_strings.bin" "$OUT/romdisk/abilities_strings.bin"
       -Wl,--whole-archive -lromdiskbase && \
   rm -f romdisk_tmp.c romdisk_tmp.o )
 
-CFLAGS="-std=gnu11 -O2 -Wall -I$W/include -I$W/src -I$W/src/core/generated $KOS_CFLAGS $KOS_INCLUDES"
+# Dreamcast has 16 MB RAM + a 2x CD-ROM: keep the playable profile (English
+# ability descriptions + compact in-match rule log), not the 64 KB WRAM diet.
+# The single native AST engine only: no flat_isa interpreter is linked (same
+# as CD-i / Genesis) so the dual-engine strings in choice.c stay compiled out.
+CFLAGS="-std=gnu11 -O2 -Wall -I$W/include -I$W/src -I$W/src/core/generated $KOS_CFLAGS $KOS_INCLUDES -DRB_FEAT_DESC_JA=0 -DRB_FREED_EFFECT_RING=0 -DRB_NO_FLAT_ISA"
 
 # The engine source list: the host library set (Makefile OBJ_LIB) minus the
 # interactive entry points a console shell replaces (main.c) and the test
-# harness / web server, which are not part of a game build.
+# harness / web server, which are not part of a game build. flat_isa.c and
+# flat_isa_gen.c are deliberately absent: the console profile runs the single
+# native AST engine (the same as the CD-i/Genesis console builds).
 SRC="src/ability/enums.c src/ability/types.c src/ability/vm.c src/ability/condition.c src/ability/choice.c src/ability/ability_queue.c src/ability/dynamic_count.c src/ability/util.c src/ability/cost.c src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c src/ability/effects/ability_effects.c src/ability/effects/custom.c src/ability/effects/move.c src/ability/effects/move_missing.c src/ability/effects/rules.c src/ability/effects/look.c src/ability/effects/state.c src/ability/effects/ability.c src/ability/effects/misc.c src/ability/effects/draw.c src/ability/effects/score.c src/ability/log.c src/ability/debug.c src/ability/abilities_gen.c src/ability/describe.c src/ability/choice_renderer.c src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c src/game/match_runner.c src/game/console_shell.c src/core/card.c src/core/data.c src/core/alloc.c src/core/game_state_core.c src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/tracking.c src/core/zones.c src/bytecode_data.c src/core/generated/bytecode_blob.c src/core/generated/gen_data.c src/core/gen_data_rom.c src/turn/phase.c src/turn/live.c src/turn/triggers.c src/engine.c"
 
 OBJ=""
@@ -53,4 +62,16 @@ done
     $OBJ "$OUT/dreamcast_main.o" "$OUT/romdisk.o" \
     $KOS_LDFLAGS $KOS_LIBS
 "$KOS_OBJCOPY" -O binary "$OUT/rabuka_dreamcast.elf" "$OUT/rabuka_dreamcast.bin"
+"$KOS_SIZE" "$OUT/rabuka_dreamcast.elf"
+
+# ── self-bootable DiscJuggler image (1ST_READ.BIN + boot loader) ──────────
+# mkdcdisc turns the KOS ELF into a .cdi that boots in Flycast / on hardware
+# without a BIOS. The romdisk is embedded in the ELF, so the ELF is the only
+# payload. -N skips the default 700+ MB data-track padding (a ~5 MB disc).
+if [ -x "${KOS_MKDCDISC:-/opt/toolchains/dc/bin/mkdcdisc}" ]; then
+    "$KOS_MKDCDISC" -q -N -e "$OUT/rabuka_dreamcast.elf" \
+        -n "RABUKA DREAMCAST" -a "rabuka_reloaded" \
+        -o "$OUT/rabuka_dreamcast.cdi"
+    ls -l "$OUT/rabuka_dreamcast.cdi"
+fi
 ls -l "$OUT/rabuka_dreamcast.elf" "$OUT/rabuka_dreamcast.bin"

@@ -62,6 +62,7 @@ def main():
 
     gd = open(os.path.join(ROOT, "src", "core", "generated", "gen_data.c"), encoding="utf-8", errors="replace").read()
     soff = grab("RBKA_STRINGS_OFFSETS", gd)
+    ab_deltas = grab("RBKA_OFFSET_DELTAS", gd)
     ab = open(os.path.join(ROOT, "src", "abilities_strings.bin"), "rb").read()
 
     card_blob = b"".join(s + b"\0" for s in cstrs)
@@ -75,6 +76,9 @@ def main():
     r_off = [0]
     for l in lend:
         r_off.append(r_off[-1] + l)
+    bc_off = [0]
+    for d in ab_deltas:
+        bc_off.append(bc_off[-1] + d)
 
     open(os.path.join(OUT, "rom_card_strings.bin"), "wb").write(card_blob)
     open(os.path.join(OUT, "rom_abstr_strings.bin"), "wb").write(astr_blob)
@@ -86,9 +90,11 @@ def main():
         f.write(f"#define RBKA_ROM_CARD_STR_COUNT {len(cstrs)}u\n")
         f.write(f"#define RBKA_ROM_ABSTR_STR_COUNT {len(soff) - 1}u\n")
         f.write(f"#define RBKA_ROM_CARD_REC_COUNT {nc}u\n")
+        f.write(f"#define RBKA_ROM_AB_COUNT {len(ab_deltas)}u\n")
         write_u32_table(f, "RBKA_ROM_CARD_STR_OFF", c_off)
         write_u32_table(f, "RBKA_ROM_ABSTR_STR_OFF", a_off)
         write_u32_table(f, "RBKA_ROM_CARD_REC_OFF", r_off)
+        write_u32_table(f, "RBKA_ROM_AB_OFF", bc_off)
         f.write("#endif\n")
 
     print(f"card strings: {len(cstrs)} -> {len(card_blob)} B")

@@ -312,6 +312,57 @@ static void test_run_ai_seat_routing(void) {
     CHECK(rb_match_finished(g), "the any-seat driver finishes the match");
 }
 
+/* Case 4 -- choice labels are descriptive, not "Option N" placeholders.
+ * The Rust engine renders each choice option with its real meaning (effect
+ * description, " / "-split option text, Yes/No, Draw N, area name, card name).
+ * The console shell's rb_match_options must do the same: a player staring at
+ * "Option 0" / "Option 1" cannot tell what a conditional-choice prompt asks.
+ * Labels are UI-only, so this test also guards that no generic placeholder
+ * survives while the AI still drives the exact same answer payloads. */
+static void test_choice_labels_are_descriptive(void) {
+    uint32_t deck[DECK_CAP];
+    int n = build_pinned_deck(deck, DECK_CAP);
+    CHECK(n > 0, "labels deck resolves every card number");
+    if (n <= 0) return;
+
+    static TestGame tg;
+    test_game_new(&tg);
+    GameState *g = &tg.state;
+    rb_seed(0x5EA7u);
+    CHECK_EQ(rb_match_start(g, deck, n, deck, n), 0, "labels match starts");
+
+    int prompts = 0, rows = 0, generic = 0, effect_labels = 0, prompt_fallbacks = 0;
+    for (int step = 0; step < MATCH_STEP_CAP && !rb_match_finished(g); step++) {
+        if (rb_has_pending_choice(g)) {
+            const RbChoice *ch = rb_get_pending_choice(g);
+            const char *prompt = rb_match_prompt(g);
+            RbMatchOption opts[RB_MATCH_MAX_OPTIONS];
+            int nr = rb_match_options(g, opts, RB_MATCH_MAX_OPTIONS);
+            prompts++;
+            if (!strcmp(prompt, "Choice") &&
+                ch && ch->kind == RB_CHOICE_SELECT_CARD &&
+                ch->description_en[0] == '\0' && ch->description[0] == '\0')
+                prompt_fallbacks++;
+            for (int i = 0; i < nr; i++) {
+                rows++;
+                const char *l = opts[i].label;
+                if (strstr(l, "Option ") || strstr(l, "Resolve option") ||
+                    !strcmp(l, "Answer 0"))
+                    generic++;
+                if (strstr(l, "Gain ") || strstr(l, "Change position") ||
+                    strstr(l, "Draw ") || strstr(l, "Move to ") ||
+                    strstr(l, "Yes") || strstr(l, "No"))
+                    effect_labels++;
+            }
+        }
+        if (!rb_match_ai_step(g)) break;
+    }
+    CHECK(prompts > 0, "labels match raised prompts");
+    CHECK_EQ(generic, 0, "no generic 'Option N' placeholder labels in a full match");
+    CHECK(effect_labels > 0, "at least one choice row carries a descriptive label");
+    CHECK_EQ(prompt_fallbacks, 0, "empty SelectCard descriptions get a zone/count prompt");
+}
+
 int main(void) {
     if (rb_load("src") != 0) {
         fprintf(stderr, "FAIL: database load\n");
@@ -323,6 +374,8 @@ int main(void) {
     test_run_ai_takes_many_decisions_per_turn();
     rb_card_copy_pool_reset();
     test_run_ai_seat_routing();
+    rb_card_copy_pool_reset();
+    test_choice_labels_are_descriptive();
     rb_unload();
     if (failures) {
         fprintf(stderr, "FAILED: %d match runner check(s)\n", failures);

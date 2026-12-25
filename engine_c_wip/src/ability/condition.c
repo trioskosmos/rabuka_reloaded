@@ -644,7 +644,13 @@ static int distinct_character_compound(const struct GameState *g, int actor,
     const CondValue *v = find_val(c, "conditions");
     if (!v || v->tag != RB_TAG_ARRAY || v->arr_n == 0 || v->arr_n > 8) return -1;
     int nchild = (int)v->arr_n;
-    int match[8][RB_MAX_ZONE]; int nm[8];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(int, match, 8, RB_MAX_ZONE);
+    if (!match) return -1;
+#else
+    int match[8][RB_MAX_ZONE];
+#endif
+    int nm[8];
     for (int i = 0; i < nchild; i++) {
         const Condition *ch = v->arr[i].cond;
         if (!ch || ch->variant != RB_COND_LOCATION) return -1;
@@ -1590,7 +1596,7 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
             const char *tgt2 = get_str(c, "target");
             int scan_both = tgt2 && !strcmp(tgt2, "both");
             const char *st = get_str(c, "state");
-            char seen[18][192]; int nseen = 0; int dup = 0;
+            uint32_t seen[18]; int nseen = 0; int dup = 0;
             for (int s = 0; s < RB_STAGE_SIZE * 2 && !dup; s++) {
                 int sl = s % RB_STAGE_SIZE;
                 int sp = (s < RB_STAGE_SIZE) ? base_pl : (1 - base_pl);
@@ -1604,10 +1610,13 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
                 int ncnt = rb_card_get_card_names(cid, names, sizeof names);
                 const char *nm = names;
                 for (int k = 0; k < ncnt; k++) {
+                    uint32_t h = 2166136261u;
+                    for (const unsigned char *p = (const unsigned char *)nm; *p; p++)
+                        h = (h ^ (uint32_t)*p) * 16777619u;
                     for (int q = 0; q < nseen; q++)
-                        if (!strcmp(seen[q], nm)) { dup = 1; break; }
+                        if (seen[q] == h) { dup = 1; break; }
                     if (dup) break;
-                    if (nseen < 18) snprintf(seen[nseen++], sizeof seen[0], "%s", nm);
+                    if (nseen < 18) seen[nseen++] = h;
                     nm += strlen(nm) + 1;
                 }
             }

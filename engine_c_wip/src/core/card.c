@@ -134,14 +134,25 @@ int rb_decode_card_by_index(uint32_t i, Card *out) {
         out->has_special = out->special_count != 0;
     }
     const char *nm = rb_card_string(out->name_idx);
+#ifdef RB_ROM_STRINGS
+    /* Direct pointer into cartridge ROM: zero heap traffic per card decode.
+       Only rb_decode_card_by_index populates Card.name, so rb_free_card knows
+       it is never heap-owned in this profile. */
+    out->name = (char *)(nm ? nm : "");
+#else
     out->name = rb_strdup2(nm ? nm : "");
+#endif
     out->ability = NULL; /* decoded lazily via rb_decode_card_ability */
     return 1;
 }
 
 void rb_free_card(Card *c) {
     if (!c) return;
+#ifdef RB_ROM_STRINGS
+    c->name = NULL;   /* ROM string, not owned */
+#else
     if (c->name) { rb_free(c->name); c->name = NULL; }
+#endif
     if (c->ability) { rb_free_ability(c->ability); rb_free(c->ability); c->ability = NULL; }
 }
 
@@ -395,11 +406,11 @@ static int card_pair_run(uint32_t card_idx, uint32_t *first, uint32_t *last) {
 #if defined(CDI_DISC_DATA) || defined(RB_ROM_STRINGS)
     uint32_t tid = rb_card_resolve_template_id(card_idx);
     if (tid >= RBKA_CDI_CARD_AB_TEMPLATES) return 0;
-    uint16_t v = RBKA_CDI_CARD_AB_RUN[tid];
-    uint32_t cnt = (uint32_t)(v & 0xFu);
+    uint32_t cnt = (uint32_t)RBKA_CDI_CARD_AB_COUNT[tid];
     if (!cnt) return 0;
-    if (first) *first = (uint32_t)(v >> 4);
-    if (last)  *last  = (uint32_t)(v >> 4) + cnt;
+    uint32_t st = (uint32_t)RBKA_CDI_CARD_AB_FIRST[tid];
+    if (first) *first = st;
+    if (last)  *last  = st + cnt;
     return 1;
 #else
     if (!pair_index_ensure()) return 0;
@@ -1185,7 +1196,7 @@ static void card_filter_list(const char *src, char *dst, size_t elem, int max, i
    a branch runs from its '{' to the '}' that closes its nested "$fields" object
    — every field a branch owns lives inside that object, so the fragment is
    self-contained and the matcher never has to look at the array again. */
-static void card_filter_or_branches(const char *src, char dst[][192], int max, int *count) {
+static void card_filter_or_branches(const char *src, char dst[][RB_CF_OR_STR], int max, int *count) {
     *count = 0;
     if (!src || !*src || !dst || max <= 0) return;
     const char *p = src;

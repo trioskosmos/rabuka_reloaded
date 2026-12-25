@@ -157,6 +157,17 @@ static uint64_t match_progress_signature(const GameState *g) {
  * it. */
 static int s_options_without_labels;
 
+/* Optional caller-provided scratch buffer (e.g. static .bss opts[] in
+ * console_shell.c) so rb_match_ai_step / rb_match_choose never place
+ * RbMatchOption[RB_MATCH_MAX_OPTIONS] on the stack. */
+static RbMatchOption *s_scratch_opts;
+static int s_scratch_cap;
+
+void rb_match_set_scratch(RbMatchOption *buf, int cap) {
+    s_scratch_opts = (buf && cap > 0) ? buf : NULL;
+    s_scratch_cap = (buf && cap > 0) ? cap : 0;
+}
+
 /* Menu label for a card option. Consoles without a Japanese font (Dreamcast)
  * show the ASCII card number; the Saturn port has a subsetted UTF-8 VDP2 font
  * (SATURN_JA_NAMES), so it shows the Japanese card NAME instead. Falls back to
@@ -433,72 +444,300 @@ static void match_live_set_options(const GameState *g, MatchRows *r) {
 static void match_main_options(const GameState *g, MatchRows *r) {
     match_add_phase(r, RB_SETUP_ACT_PASS, "Pass - end main phase");
 
-    RbSetupPlayCandidate plays[RB_MAX_HAND];
-    int n_plays = rb_setup_play_candidates(g, plays, RB_MAX_HAND);
-    for (int i = 0; i < n_plays; i++) {
-        const RbSetupPlayCandidate *row = &plays[i];
-        if (!row->any_area_available) continue;
-        char no[48];
-        match_card_label(row->card_id, no, sizeof(no));
-        for (int area = 0; area < RB_STAGE_SIZE; area++) {
-            if (!row->areas[area].available) continue;
-            RbMatchOption *out = match_new_row(r);
-            if (!out) return;
-            out->kind = 0;
-            out->action_type = RB_SETUP_ACT_PLAY_MEMBER_TO_STAGE;
-            out->has_card_id = 1;
-            out->card_id = row->card_id;
-            out->has_stage_area = 1;
-            out->stage_area_index = area;
-            out->use_baton_touch = row->areas[area].is_baton_touch ? 1 : 0;
-            snprintf(out->label, sizeof(out->label), "Play %s -> %s (E%d%s)", no,
-                     match_area_name(area), row->areas[area].cost,
-                     row->areas[area].is_baton_touch ? " baton" : "");
-        }
-        for (int p = 0; p < row->n_pairs; p++) {
-            const RbSetupDoubleBatonOption *pair = &row->pairs[p];
-            RbMatchOption *out = match_new_row(r);
-            if (!out) return;
-            out->kind = 0;
-            out->action_type = RB_SETUP_ACT_PLAY_MEMBER_TO_STAGE;
-            out->has_card_id = 1;
-            out->card_id = row->card_id;
-            out->card_indices[0] = pair->area_index[0];
-            out->card_indices[1] = pair->area_index[1];
-            out->n_card_indices = 2;
-            out->has_stage_area = 1;
-            out->stage_area_index = pair->placement_area;
-            out->use_baton_touch = -1;
-            snprintf(out->label, sizeof(out->label), "Play %s (%s+%s -> %s, E%d)", no,
-                     match_area_name(pair->area_index[0]),
-                     match_area_name(pair->area_index[1]),
-                     match_area_name(pair->placement_area), pair->cost);
+    /* Emit stage/discard Ability activations BEFORE hand Play rows so they are
+       always visible on Page 1 and can never be crowded out when a large hand
+       fills RB_MATCH_MAX_OPTIONS. */
+    int offer_cap = r->max - r->n;
+    if (offer_cap > RB_MAX_HAND * RB_STAGE_SIZE) offer_cap = RB_MAX_HAND * RB_STAGE_SIZE;
+    if (offer_cap > 0) {
+        RbSetupAbilityCandidate *offers = (RbSetupAbilityCandidate *)malloc((size_t)offer_cap * sizeof(*offers));
+        if (offers) {
+            int n_offers = rb_setup_ability_candidates(g, offers, offer_cap);
+            for (int i = 0; i < n_offers; i++) {
+                RbMatchOption *out = match_new_row(r);
+                if (!out) { free(offers); return; }
+                out->kind = 0;
+                out->action_type = RB_SETUP_ACT_USE_ABILITY;
+                out->has_card_id = 1;
+                out->card_id = offers[i].card_id;
+                out->has_ability_index = 1;
+                out->ability_index = offers[i].ability_index;
+                if (!s_options_without_labels) {
+                    char no[48];
+                    match_card_label(offers[i].card_id, no, sizeof(no));
+                    snprintf(out->label, sizeof(out->label), "Ability %s#%d (%s, E%d)", no,
+                             offers[i].ability_index, offers[i].from_stage ? "stage" : "discard",
+                             offers[i].effective_cost);
+                }
+            }
+            free(offers);
         }
     }
 
-    RbSetupAbilityCandidate offers[RB_MAX_HAND * RB_STAGE_SIZE];
-    int n_offers = rb_setup_ability_candidates(g, offers, RB_MAX_HAND * RB_STAGE_SIZE);
-    for (int i = 0; i < n_offers; i++) {
-        char no[48];
-        match_card_label(offers[i].card_id, no, sizeof(no));
-        RbMatchOption *out = match_new_row(r);
-        if (!out) return;
-        out->kind = 0;
-        out->action_type = RB_SETUP_ACT_USE_ABILITY;
-        out->has_card_id = 1;
-        out->card_id = offers[i].card_id;
-        out->has_ability_index = 1;
-        out->ability_index = offers[i].ability_index;
-        snprintf(out->label, sizeof(out->label), "Ability %s#%d (%s, E%d)", no,
-                 offers[i].ability_index, offers[i].from_stage ? "stage" : "discard",
-                 offers[i].effective_cost);
+    int hand_n = (g->active == 0 || g->active == 1) ? g->p[g->active].hand.n : 0;
+    if (hand_n > RB_MAX_HAND) hand_n = RB_MAX_HAND;
+    if (hand_n > 0 && r->n < r->max) {
+        RbSetupPlayCandidate *plays = (RbSetupPlayCandidate *)malloc((size_t)hand_n * sizeof(*plays));
+        if (plays) {
+            int n_plays = rb_setup_play_candidates(g, plays, hand_n);
+            for (int i = 0; i < n_plays; i++) {
+                const RbSetupPlayCandidate *row = &plays[i];
+                if (!row->any_area_available) continue;
+                char no[48];
+                if (!s_options_without_labels)
+                    match_card_label(row->card_id, no, sizeof(no));
+                for (int area = 0; area < RB_STAGE_SIZE; area++) {
+                    if (!row->areas[area].available) continue;
+                    RbMatchOption *out = match_new_row(r);
+                    if (!out) { free(plays); return; }
+                    out->kind = 0;
+                    out->action_type = RB_SETUP_ACT_PLAY_MEMBER_TO_STAGE;
+                    out->has_card_id = 1;
+                    out->card_id = row->card_id;
+                    out->has_stage_area = 1;
+                    out->stage_area_index = area;
+                    out->use_baton_touch = row->areas[area].is_baton_touch ? 1 : 0;
+                    if (!s_options_without_labels)
+                        snprintf(out->label, sizeof(out->label), "Play %s -> %s (E%d%s)", no,
+                                 match_area_name(area), row->areas[area].cost,
+                                 row->areas[area].is_baton_touch ? " baton" : "");
+                }
+                for (int p = 0; p < row->n_pairs; p++) {
+                    const RbSetupDoubleBatonOption *pair = &row->pairs[p];
+                    RbMatchOption *out = match_new_row(r);
+                    if (!out) { free(plays); return; }
+                    out->kind = 0;
+                    out->action_type = RB_SETUP_ACT_PLAY_MEMBER_TO_STAGE;
+                    out->has_card_id = 1;
+                    out->card_id = row->card_id;
+                    out->card_indices[0] = pair->area_index[0];
+                    out->card_indices[1] = pair->area_index[1];
+                    out->n_card_indices = 2;
+                    out->has_stage_area = 1;
+                    out->stage_area_index = pair->placement_area;
+                    out->use_baton_touch = -1;
+                    if (!s_options_without_labels)
+                        snprintf(out->label, sizeof(out->label), "Play %s (%s+%s -> %s, E%d)", no,
+                                 match_area_name(pair->area_index[0]),
+                                 match_area_name(pair->area_index[1]),
+                                 match_area_name(pair->placement_area), pair->cost);
+                }
+            }
+            free(plays);
+        }
     }
 }
 
 /* -- Pending-choice rows --
  * game_setup.rs:1246-1836 generate_pending_choice_actions. The rows carry the
  * answer on the two resume channels; the engine's own handler maps them (see
- * CHOICE_RENDERING.md section "Answer encoding summary"). */
+ * CHOICE_RENDERING.md section "Answer encoding summary").
+ *
+ * LABELS ARE UI-ONLY. Every row's answer value / indices are unchanged from the
+ * original contract -- the AI policy and the engine's answer path never read a
+ * label, so enriching the text cannot shift gameplay parity by one bit. The
+ * whole label layer short-circuits on `s_options_without_labels`, which
+ * rb_match_choose sets on every AI step. */
+
+/* Rust game_setup.rs:664 last_number: the last run of ASCII digits, not just
+ * the last digit ("Draw up to 10 cards" -> 10, not 0). */
+static int match_last_number(const char *s, int defval) {
+    if (!s || !*s) return defval;
+    size_t len = strlen(s);
+    size_t end = len;
+    while (end > 0 && (s[end - 1] < '0' || s[end - 1] > '9')) end--;
+    if (end == 0) return defval;
+    size_t start = end;
+    while (start > 0 && s[start - 1] >= '0' && s[start - 1] <= '9') start--;
+    long v = strtol(s + start, NULL, 10);
+    return v > 0 && v < 100000 ? (int)v : defval;
+}
+
+/* Copy printable ASCII from `src` into `out`, expanding `{{icon.png|Label}}`
+ * markup to its display text (the part after '|') and replacing non-ASCII
+ * bytes with '?'. Console BIOS fonts are ASCII-only; ability descriptions
+ * from rb_desc_effect_en can contain icon markup or UTF-8 punctuation. */
+static void match_ascii_label(const char *src, char *out, size_t cap) {
+    if (!cap) return;
+    out[0] = '\0';
+    if (!src) return;
+    size_t used = 0;
+    const unsigned char *p = (const unsigned char *)src;
+    while (*p && used + 1 < cap) {
+        if (p[0] == '{' && p[1] == '{') {
+            const unsigned char *bar = (const unsigned char *)strchr((const char *)p, '|');
+            const unsigned char *close = (const unsigned char *)strstr((const char *)p, "}}");
+            if (bar && close && bar < close) {
+                p = bar + 1;
+                continue;   /* emit the display text up to }} */
+            }
+            if (close) { p = close + 2; continue; }
+        }
+        if (p[0] == '}' && p[1] == '}') { p += 2; continue; }
+        unsigned char c = p[0];
+        if (c >= 32 && c < 127) {
+            out[used++] = (char)c;
+        } else if (c >= 0x80) {
+            out[used++] = '?';
+        }
+        p++;
+    }
+    out[used] = '\0';
+}
+
+/* Extract the idx-th " / "-delimited option of a bilingual choice description
+ * (game_setup.rs:1450-1500 Choice rendering), trimming outer spaces. */
+static int match_split_delim(const char *s, const char *sep, int idx,
+                             char *out, size_t cap) {
+    if (!s || !*s || !sep || !*sep || !out || !cap || idx < 0) return 0;
+    size_t slen = strlen(sep);
+    const char *p = s;
+    for (int i = 0; ; i++) {
+        const char *hit = strstr(p, sep);
+        size_t len = hit ? (size_t)(hit - p) : strlen(p);
+        if (i == idx) {
+            while (len > 0 && (*p == ' ' || *p == '\t')) { p++; len--; }
+            while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t')) len--;
+            if (!len || len >= cap) return 0;
+            memcpy(out, p, len);
+            out[len] = '\0';
+            return 1;
+        }
+        if (!hit) return 0;
+        p = hit + slen;
+    }
+}
+
+static const char *match_area_full(int area) {
+    switch (area) {
+        case 0: return "Left";
+        case 1: return "Center";
+        case 2: return "Right";
+        default: return "?";
+    }
+}
+
+/* Rich label for one SelectTarget option, mirroring Rust's
+ * game_setup.rs:1250-1560. Returns 1 when it produced a descriptive label;
+ * 0 lets the caller fall back to its own (heart_options / characters) text. */
+static int match_target_label(const GameState *g, const RbChoice *ch, int stk,
+                              int i, int n_opts, char *out, size_t cap) {
+    if (s_options_without_labels || !ch || !out || !cap) return 0;
+    const char *prompt = ch->description_en[0] ? ch->description_en : ch->description;
+    char part[96];
+    int pay_gate = (stk == RB_STK_PAY_OPTIONAL_COST_SKIP_OPTIONAL_COST ||
+                    ch->route == RB_ROUTE_OPTIONAL_COST);
+
+    if (pay_gate) {
+        if (i == 0) {
+            /* game_setup.rs:1258-1290: the pay row carries the gate's own
+               description ("Pay optional cost"), the skip row declines it. */
+            if (prompt[0] && !strstr(prompt, " / ") && strlen(prompt) + 1 <= cap)
+                snprintf(out, cap, "%s", prompt);
+            else
+                snprintf(out, cap, "Yes (pay)");
+            return 1;
+        }
+        return 0;
+    }
+    if (stk == RB_STK_PAY_COST_ALL_DISCARD) {
+        if (i == 0) {
+            snprintf(out, cap, "%.*s", (int)(cap - 1),
+                     prompt[0] ? prompt : "Discard all hand");
+            return 1;
+        }
+        return 0;
+    }
+    if (stk == RB_STK_CHOICE) {
+        /* ConditionalChoice::Effects (the common shape): the queue's parked
+           option effects carry the exact English description Rust's
+           act.display_desc_for(lang) / menu_select_detailed renders. This is
+           what turns the bare "Option 0" / "Option 1" pair into real choices. */
+        if (g && g->queue.choice_options_n > 0 && i < g->queue.choice_options_n &&
+            g->queue.choice_options[i]) {
+            AbilityEffect *opt = g->queue.choice_options[i];
+            char *en = rb_desc_effect_en(opt);
+            const char *src = (en && en[0]) ? en : opt->text;
+            if (src && src[0]) {
+                match_ascii_label(src, out, cap);
+                if (out[0]) { rb_desc_free(en); return 1; }
+            }
+            rb_desc_free(en);
+        }
+        /* The bilingual " / "-split shape (game_setup.rs:1450-1500) and
+           rules.c:1889's joined answers string. */
+        if (match_split_delim(prompt, " / ", i, part, sizeof part)) {
+            snprintf(out, cap, "%s", part);
+            return 1;
+        }
+        return 0;
+    }
+    if (stk == RB_STK_CHOICE_STRING) {
+        /* rules.c:1916 builds "Choose one: A, B, C"; invert it here. */
+        if (match_split_delim(prompt, ", ", i, part, sizeof part)) {
+            if (i == 0) {
+                const char *colon = strchr(part, ':');
+                if (colon) {
+                    const char *q = colon + 1;
+                    while (*q == ' ') q++;
+                    if (*q) snprintf(out, cap, "%s", q);
+                    else return 0;
+                    return 1;
+                }
+            }
+            snprintf(out, cap, "%s", part);
+            return 1;
+        }
+        return 0;
+    }
+    if (stk == RB_STK_PRIMARY_ALTERNATIVE) {
+        snprintf(out, cap, "%s: %s", i == 0 ? "Primary" : "Alternative",
+                 prompt[0] ? prompt : (i == 0 ? "effect" : "effect"));
+        return 1;
+    }
+    if (stk == RB_STK_APPLY_REPLACEMENT) {
+        snprintf(out, cap, "%s", i == 0 ? "Apply replacement" : "Don't apply");
+        return 1;
+    }
+    if (stk == RB_STK_DRAW_ANY_NUMBER) {
+        int max_n = match_last_number(prompt, 5);
+        int n = i <= max_n ? i : 0;
+        snprintf(out, cap, n == 0 ? "Draw 0 (skip)" : "Draw %d", n);
+        return 1;
+    }
+    if (stk == RB_STK_ORDER) {
+        snprintf(out, cap, "Move card %d to top", i + 1);
+        return 1;
+    }
+    if (stk == RB_STK_POSITION_DESTINATION || !strcmp(ch->target, "area_select") ||
+        !strcmp(ch->target, "position_change")) {
+        /* game_setup.rs:1315-1401: bare area name or "Source -> Target". */
+        const char *from = NULL;
+        const char *at = strstr(prompt, "currently at ");
+        if (at) {
+            match_split_delim(at + 13, ")", 0, part, sizeof part);
+            if (part[0]) from = part;
+        }
+        const char *to = match_area_full(ch->n_filtered_indices > i
+                                         ? ch->filtered_indices[i] : i);
+        if (from && strcmp(from, "Choose which member to move"))
+            snprintf(out, cap, "%.40s -> %s", from, to);
+        else
+            snprintf(out, cap, "Move to %s", to);
+        return 1;
+    }
+    if ((stk == RB_STK_CHOOSE_REQUIRED_HEARTS || stk == RB_STK_HEART_COLOR ||
+         ch->kind == RB_CHOICE_SELECT_HEART_COLOR) && i < ch->n_heart_options) {
+        snprintf(out, cap, "%s", ch->heart_options[i]);
+        return 1;
+    }
+    if (n_opts == 2) {
+        /* Rust's yes_no_pair / make_choice_pair fallback. */
+        snprintf(out, cap, "%s", i == 0 ? "Yes" : "No");
+        return 1;
+    }
+    return 0;
+}
 
 static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRows *r) {
     char label[96];
@@ -564,28 +803,39 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
             int room = r->max - r->n - reserve;
             if (room < 0) room = 0;
             int shown = n_opts < room ? n_opts : room;
-            /* A pay/skip gate is a YES/NO question: "Option 0" + "Skip"
-               hid what the answer means. The gate's own row pays the cost,
-               the skip row declines it (cost.c emit_pay_skip_gate). */
-            int pay_gate = (ch->route == RB_ROUTE_OPTIONAL_COST);
+            int stk = ch->target[0] ? rb_select_target_kind_from_str(ch->target) : -1;
+            int pay_gate = (stk == RB_STK_PAY_OPTIONAL_COST_SKIP_OPTIONAL_COST ||
+                            ch->route == RB_ROUTE_OPTIONAL_COST);
             for (int i = 0; i < shown; i++) {
-                const char *name = NULL;
-                if (i < ch->n_heart_options) name = ch->heart_options[i];
-                else if (i < ch->n_characters) name = ch->characters[i];
-                if (pay_gate)            snprintf(label, sizeof(label), "Yes (pay)");
-                else if (name && name[0]) snprintf(label, sizeof(label), "%d: %s", i, name);
-                else                     snprintf(label, sizeof(label), "Option %d", i);
+                label[0] = '\0';
+                if (!s_options_without_labels &&
+                    match_target_label(g, ch, stk, i, n_opts, label, sizeof label)) {
+                    /* rich Rust-equivalent label */
+                } else if (i < ch->n_heart_options && ch->heart_options[i][0])
+                    snprintf(label, sizeof(label), "%s", ch->heart_options[i]);
+                else if (i < ch->n_characters && ch->characters[i][0])
+                    snprintf(label, sizeof(label), "%s", ch->characters[i]);
+                else
+                    snprintf(label, sizeof(label), "Option %d", i);
                 match_add_answer(r, RB_SETUP_ACT_CHOICE_OPTION, i, NULL, 0, label);
             }
-            if (ch->allow_skip) match_add_skip(r, pay_gate ? "No (skip)" : "Skip");
+            const char *skip_label = "Skip";
+            if (pay_gate) skip_label = "No (skip)";
+            else if (stk == RB_STK_POSITION_DESTINATION) skip_label = "Skip (don't change position)";
+            if (ch->allow_skip) match_add_skip(r, skip_label);
             break;
         }
         case RB_CHOICE_SELECT_HEART_COLOR: {
             int shown = n_opts < r->max - r->n ? n_opts : r->max - r->n;
             for (int i = 0; i < shown; i++) {
-                snprintf(label, sizeof(label), "Heart %d%s%s", i,
-                         i < ch->n_heart_options ? ": " : "",
-                         i < ch->n_heart_options ? ch->heart_options[i] : "");
+                if (!s_options_without_labels &&
+                    match_target_label(g, ch, RB_STK_HEART_COLOR, i, n_opts,
+                                       label, sizeof label)) {
+                    /* color name from heart_options */
+                } else if (i < ch->n_heart_options && ch->heart_options[i][0])
+                    snprintf(label, sizeof(label), "%s", ch->heart_options[i]);
+                else
+                    snprintf(label, sizeof(label), "Heart %d", i);
                 match_add_answer(r, RB_SETUP_ACT_CHOICE_OPTION, i, NULL, 0, label);
             }
             break;
@@ -593,8 +843,7 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
         case RB_CHOICE_SELECT_NUMBER: {
             int shown = n_opts < r->max - r->n ? n_opts : r->max - r->n;
             for (int i = 0; i < shown; i++) {
-                if (i >= ch->count) snprintf(label, sizeof(label), "67");
-                else                snprintf(label, sizeof(label), "Number %d", i + 1);
+                snprintf(label, sizeof(label), "%d", i < ch->count ? i + 1 : 67);
                 match_add_answer(r, RB_SETUP_ACT_CHOICE_DECISION, i, NULL, 0, label);
             }
             break;
@@ -602,8 +851,8 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
         case RB_CHOICE_SELECT_POSITION: {
             int shown = n_opts < r->max - r->n ? n_opts : r->max - r->n;
             for (int i = 0; i < shown; i++) {
-                snprintf(label, sizeof(label), "Position %s", match_area_name(
-                    ch->n_filtered_indices > 0 ? ch->filtered_indices[i] : i));
+                int area = ch->n_filtered_indices > i ? ch->filtered_indices[i] : i;
+                snprintf(label, sizeof(label), "Place at %s", match_area_full(area));
                 match_add_answer(r, RB_SETUP_ACT_CHOICE_POSITION, i, NULL, 0, label);
             }
             break;
@@ -613,8 +862,24 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
                 int shown = ch->n_auto_options < r->max - r->n
                           ? ch->n_auto_options : r->max - r->n;
                 for (int i = 0; i < shown; i++) {
-                    snprintf(label, sizeof(label), "Resolve option %d (queue %d)", i,
-                             ch->auto_option_queue_index[i]);
+                    int qidx = ch->auto_option_queue_index[i];
+                    label[0] = '\0';
+                    if (!s_options_without_labels && g && qidx >= 0 &&
+                        qidx < g->queue.n_entries &&
+                        g->queue.entries[qidx].card_id >= 0) {
+                        char no[48];
+                        match_card_label(g->queue.entries[qidx].card_id, no, sizeof no);
+                        if (no[0]) snprintf(label, sizeof(label), "%s", no);
+                    }
+                    if (!label[0] && i < ch->n_characters && ch->characters[i][0]) {
+                        /* rb_emit_auto_ability_choice stores "<card>: <prompt>"
+                           here; only use it when the leading card name is ASCII
+                           (Japanese names would turn into "???"). */
+                        match_ascii_label(ch->characters[i], label, sizeof label);
+                        if (label[0] == '?') label[0] = '\0';
+                    }
+                    if (!label[0])
+                        snprintf(label, sizeof(label), "Resolve auto ability %d", i + 1);
                     match_add_answer(r, RB_SETUP_ACT_CHOICE_OPTION, i, NULL, 0, label);
                 }
             } else {
@@ -732,6 +997,27 @@ const char *rb_match_prompt(const GameState *g) {
              * language.rs English table for prompt bodies). */
             if (ch->description_en[0]) return ch->description_en;
             if (ch->description[0]) return ch->description;
+            /* Many SelectCard prompts leave the description empty; name the
+               zone and count so the header is not a bare "Choice" above the
+               numbered card rows (mirrors the described prompts' wording). */
+            if (ch->kind == RB_CHOICE_SELECT_CARD) {
+                static char prompt_buf[96];
+                const char *zone = ch->zone[0] ? rb_desc_zone_label(ch->zone) : "hand";
+                snprintf(prompt_buf, sizeof prompt_buf, "Select %d card(s) from %s",
+                         ch->count > 0 ? ch->count : 1, zone);
+                return prompt_buf;
+            }
+            /* ConditionalChoice::Effects prompts carry no description in the
+               C, but the queued option effects do (rules.c:1881-1900,
+               misc.c:3024). Name what the player is actually choosing so the
+               header is not a bare "Choice" above descriptive option rows. */
+            if (ch->kind == RB_CHOICE_SELECT_TARGET &&
+                ch->target[0] && !strcmp(ch->target, "choice") &&
+                g && g->queue.choice_options_n > 0)
+                return "Choose an effect";
+            if (ch->kind == RB_CHOICE_SELECT_TARGET &&
+                ch->target[0] && !strcmp(ch->target, "choice_string"))
+                return "Choose one";
         }
         return "Choice";
     }
@@ -813,10 +1099,10 @@ int rb_match_advance(GameState *g) {
         return 1;
     }
     if (!rb_has_pending_choice(g)) {
-        RbMatchOption rows[RB_MATCH_MAX_OPTIONS];
+        RbMatchOption one;
         int prev_no_labels = s_options_without_labels;
         s_options_without_labels = 1; /* only n is read, never label */
-        int n = rb_match_options(g, rows, RB_MATCH_MAX_OPTIONS);
+        int n = rb_match_options(g, &one, 1);
         s_options_without_labels = prev_no_labels;
         if (n <= 0) {
             /* match_runner.rs:670-675 -- no legal actions: advance one phase
@@ -864,22 +1150,43 @@ static int match_execute_row(GameState *g, const RbMatchOption *row) {
     return rc;
 }
 
+int rb_match_execute_option(GameState *g, const RbMatchOption *opt) {
+    if (!g || !opt) return 0;
+    MATCH_DEBUG("exec: kind=%d type=%d value=%d multi=%d card=%d area=%d\n",
+                opt->kind, opt->action_type, opt->value, opt->multi,
+                opt->card_id, opt->stage_area_index);
+    return match_execute_row(g, opt);
+}
+
 int rb_match_choose(GameState *g, int idx) {
     if (!g) return 0;
-    RbMatchOption rows[RB_MATCH_MAX_OPTIONS];
+    int cap = RB_MATCH_MAX_OPTIONS;
+    RbMatchOption *rows = s_scratch_opts;
+    int owned = 0;
+    if (rows) {
+        if (s_scratch_cap < cap) cap = s_scratch_cap;
+    } else {
+        rows = (RbMatchOption *)malloc((size_t)cap * sizeof(*rows));
+        if (!rows) return 0;
+        owned = 1;
+    }
     /* Only the payload fields of rows[idx] are read below -- never `label`.
        Skipping label construction here removes a card decode per option on
        every AI step (the AI calls rb_match_choose thousands of times per turn). */
     int prev_no_labels = s_options_without_labels;
     s_options_without_labels = 1;
-    int n = rb_match_options(g, rows, RB_MATCH_MAX_OPTIONS);
+    int n = rb_match_options(g, rows, cap);
     s_options_without_labels = prev_no_labels;
-    if (idx < 0 || idx >= n) return 0;
-    const RbMatchOption *row = &rows[idx];
+    if (idx < 0 || idx >= n) {
+        if (owned) free(rows);
+        return 0;
+    }
+    RbMatchOption chosen = rows[idx];
+    if (owned) free(rows);
     MATCH_DEBUG("choose %d/%d: kind=%d type=%d value=%d multi=%d card=%d area=%d\n",
-                idx, n, row->kind, row->action_type, row->value, row->multi,
-                row->card_id, row->stage_area_index);
-    return match_execute_row(g, row);
+                idx, n, chosen.kind, chosen.action_type, chosen.value, chosen.multi,
+                chosen.card_id, chosen.stage_area_index);
+    return match_execute_row(g, &chosen);
 }
 
 /* -- AI policy --*/
@@ -1012,33 +1319,53 @@ int rb_match_ai_step(GameState *g) {
         rb_setup_reset_loop_detection(g);
         return ok;
     }
-    RbMatchOption opts[RB_MATCH_MAX_OPTIONS];
+    int cap = RB_MATCH_MAX_OPTIONS;
+    RbMatchOption *opts = s_scratch_opts;
+    int owned = 0;
+    if (opts) {
+        if (s_scratch_cap < cap) cap = s_scratch_cap;
+    } else {
+        opts = (RbMatchOption *)malloc((size_t)cap * sizeof(*opts));
+        if (!opts) return 0;
+        owned = 1;
+    }
     s_options_without_labels = 1;
-    int n = rb_match_options(g, opts, RB_MATCH_MAX_OPTIONS);
+    int n = rb_match_options(g, opts, cap);
     s_options_without_labels = 0;
     if (n <= 0) {
+        if (owned) free(opts);
         int adv = rb_match_advance(g);
         if (!adv) MATCH_DEBUG("advance refused phase=%d turn=%d\n", g->phase, g->turn);
         return adv;
     }
     int pick = match_ai_pick_action(opts, n);
-    if (pick < 0) { MATCH_DEBUG("no pick among n=%d\n", n); return 0; }
+    if (pick < 0) {
+        if (owned) free(opts);
+        MATCH_DEBUG("no pick among n=%d\n", n);
+        return 0;
+    }
     MATCH_DEBUG("ai pick %d/%d type=%d\n", pick, n, opts[pick].action_type);
-    int ok = match_execute_row(g, &opts[pick]);
+    RbMatchOption picked_row = opts[pick];
+    RbMatchOption pass_row;
+    int has_pass = 0;
+    for (int i = 0; i < n; i++) {
+        if (i == pick) continue;
+        if (opts[i].kind == 0 && opts[i].action_type == RB_SETUP_ACT_PASS) {
+            pass_row = opts[i];
+            has_pass = 1;
+            break;
+        }
+    }
+    if (owned) free(opts);
+    int ok = match_execute_row(g, &picked_row);
     /* If the chosen row was refused by the executor (e.g., an offered baton
      * play or ability whose cost/condition failed at dispatch time), fall back
      * to another row — preferring Pass — instead of returning 0 and letting the
      * AI re-pick the same refused row forever. */
     if (!ok) {
         MATCH_DEBUG("choose refused pick=%d type=%d phase=%d turn=%d\n",
-                    pick, opts[pick].action_type, g->phase, g->turn);
-        for (int i = 0; i < n; i++) {
-            if (i == pick) continue;
-            if (opts[i].kind == 0 && opts[i].action_type == RB_SETUP_ACT_PASS) {
-                ok = match_execute_row(g, &opts[i]);
-                break;
-            }
-        }
+                    pick, picked_row.action_type, g->phase, g->turn);
+        if (has_pass) ok = match_execute_row(g, &pass_row);
     }
     /* match_runner.rs:733 reset_loop_detection, then :734 settle_auto. */
     rb_setup_reset_loop_detection(g);
@@ -1119,4 +1446,36 @@ int rb_match_run_ai_seat(GameState *g, int seat, int max_steps) {
 int rb_match_run_ai_until_human(GameState *g, int max_steps) {
     /* The human is seat 0 (player 1); the AI answers everything else. */
     return rb_match_run_ai_seat(g, 1, max_steps);
+}
+
+int rb_match_option_card_id(const GameState *g, const RbMatchOption *opt) {
+    if (!g || !opt) return -1;
+    /* Phase rows (Play / Use ability / mulligan / live set) carry card_id. */
+    if (opt->kind == 0 && opt->has_card_id && opt->card_id >= 0)
+        return opt->card_id;
+    /* SelectCard answer rows carry the ordinal in value; resolve it through
+       filtered_indices and the prompt's zone exactly as match_choice_options
+       does (position-first, card id only when the zone cannot be resolved). */
+    if (opt->kind == 1 && rb_has_pending_choice(g)) {
+        const RbChoice *ch = rb_get_pending_choice(g);
+        if (ch && ch->kind == RB_CHOICE_SELECT_CARD) {
+            int i = opt->value;
+            if (i >= 0 && i < ch->n_filtered_indices) {
+                int pos = ch->filtered_indices[i];
+                int pl = 0;
+                if (ch->target_player_id[0] == 'p' &&
+                    (ch->target_player_id[1] == '1' || ch->target_player_id[1] == '2'))
+                    pl = ch->target_player_id[1] - '1';
+                int zone_ids[RB_MAX_ZONE];
+                int n_zone = 0;
+                if (ch->zone[0] && strcmp(ch->zone, "looked_at"))
+                    n_zone = rb_zone_card_ids(g, pl, ch->zone, zone_ids, RB_MAX_ZONE);
+                if (pos >= 0) {
+                    if (pos < n_zone)     return zone_ids[pos];
+                    if (n_zone == 0)      return pos;   /* already a card id */
+                }
+            }
+        }
+    }
+    return -1;
 }

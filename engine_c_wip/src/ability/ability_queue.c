@@ -1818,8 +1818,13 @@ int rb_owner_of_card(const GameState *g, int cid) {
    is 11.7.1 -- so each fired occurrence reaches this drain as a standby entry
    under 9.7.2, and the dedupe above only ever refuses a DUPLICATE of one
    occurrence, never a distinct trigger. */
+#ifdef RB_PROFILE_TIGHT
+typedef struct { int16_t card_id; int16_t ability_idx; char player_id[4]; } RbDrainSeen;
+#define RB_DRAIN_SEEN_CAP 32
+#else
 typedef struct { int card_id; int ability_idx; char player_id[16]; } RbDrainSeen;
 #define RB_DRAIN_SEEN_CAP 128
+#endif
 
 static int rb_drain_seen_add(RbDrainSeen *seen, int n, const char *player_id,
                              int card_id, int ability_idx) {

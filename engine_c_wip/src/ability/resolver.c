@@ -388,7 +388,14 @@ void rb_resolver_emit_pay_skip_gate(GameState *g, int actor, const AbilityEffect
     (void)e;
     if (!g || !description) return;
     /* Rust: self.pending_choice = Some(Choice::SelectTarget{ target=PAY_SKIP_TARGET, ... }) + route -> queue.current_entry.choice_card_no */
-    RbChoice ch; memset(&ch, 0, sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+    RbChoice ch;
+#endif
+    memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_TARGET;
     strncpy(ch.target, "pay_optional_cost:skip_optional_cost", sizeof(ch.target)-1);
     strncpy(ch.description, description, sizeof(ch.description)-1);
@@ -406,6 +413,9 @@ void rb_resolver_emit_pay_skip_gate(GameState *g, int actor, const AbilityEffect
         (void)route;
     }
     rb_resolver_store_pending_choice(g);
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 /* ── resolver.rs::check_keywords (faithful) ── */
@@ -1362,13 +1372,23 @@ int rb_resolve_ability(GameState *g, int actor, const Ability *ab, int ability_i
 #define RB_RESOLVER_DRAIN_CAP 64
 void rb_resolver_drain_verdicts(GameState *g) {
     (void)g;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbAbilityLogItem, items, RB_RESOLVER_DRAIN_CAP);
+    if (!items) return;
+#else
     RbAbilityLogItem items[RB_RESOLVER_DRAIN_CAP];
+#endif
     int n = rb_log_drain_verdicts(items, RB_RESOLVER_DRAIN_CAP);
     for (int i = 0; i < n; i++) rb_log_free_item(&items[i]);
 }
 void rb_resolver_drain_verdicts_since(GameState *g, int snapshot) {
     (void)g;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbAbilityLogItem, items, RB_RESOLVER_DRAIN_CAP);
+    if (!items) return;
+#else
     RbAbilityLogItem items[RB_RESOLVER_DRAIN_CAP];
+#endif
     int n = rb_log_drain_verdicts_since(snapshot, items, RB_RESOLVER_DRAIN_CAP);
     for (int i = 0; i < n; i++) rb_log_free_item(&items[i]);
 }

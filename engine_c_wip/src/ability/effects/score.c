@@ -45,6 +45,24 @@ static int sc_is_true(const char *v) {
     return v && (!strcmp(v, "true") || !strcmp(v, "1"));
 }
 
+#ifdef RB_PROFILE_TIGHT
+static uint32_t sc_fnv1a32(const char *s) {
+    uint32_t h = 2166136261u;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++)
+        h = (h ^ (uint32_t)*p) * 16777619u;
+    return h;
+}
+/* Measured database maxima: single group name < 32 B; raw card name <= 104 B;
+   whitespace-stripped rb_card_get_card_names <= 93 B; identities CSV <= 68 B. */
+#define SC_GN_SZ 64
+#define SC_NM_SZ 128
+#define SC_ID_SZ 128
+#else
+#define SC_GN_SZ 256
+#define SC_NM_SZ 512
+#define SC_ID_SZ 512
+#endif
+
 /* The host card currently resolving: score.rs reads gs.activating_card for the
    per-unit count pool and self.activating_card_id for the self_target
    recipient test. Both are the same card in the C queue model. */
@@ -171,11 +189,18 @@ static int sc_series_matches_group(const char *series, const char *group) {
         /* each series line is judged on its own so multi-series joint cards do
            not match through a bare ラブライブ！ line */
         const char *p = series;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(char, line, 512);
+        if (!line) return 0;
+        const size_t line_cap = 512;
+#else
+        char line[512];
+        const size_t line_cap = sizeof line;
+#endif
         while (*p) {
             const char *nl = strchr(p, '\n');
             size_t len = nl ? (size_t)(nl - p) : strlen(p);
-            char line[512];
-            if (len < sizeof line) {
+            if (len < line_cap) {
                 memcpy(line, p, len); line[len] = 0;
                 if (strstr(line, "ラブライブ！") &&
                     !strstr(line, "サンシャイン") && !strstr(line, "虹ヶ咲") &&
@@ -221,7 +246,7 @@ static int sc_norm_group(const char *s, char *out, size_t out_sz) {
    util.c (reported separately). */
 static int sc_card_matches_group(int cid, const char *group_name) {
     if (!group_name) return 1;
-    char gn[256];
+    char gn[SC_GN_SZ];
     sc_norm_group(group_name, gn, sizeof gn);
 
     Card c;
@@ -234,30 +259,30 @@ static int sc_card_matches_group(int cid, const char *group_name) {
     int match = 0;
     if (!strcmp(unit, gn)) match = 1;
     if (!match && (strstr(unit, "！") || strstr(unit, "µ"))) {
-        char un[256];
+        char un[SC_GN_SZ];
         sc_norm_group(unit, un, sizeof un);
         if (!strcmp(un, gn)) match = 1;
     }
     if (!match && grp && !strcmp(grp, group_name)) match = 1;
 
-    char names[512];
+    char names[SC_NM_SZ];
     names[0] = 0;
     if (!match && c.name) {
         snprintf(names, sizeof names, "%s", c.name);
         if (strstr(names, gn)) match = 1;
     }
     if (!match && (strstr(names, "！") || strstr(names, "µ"))) {
-        char nn[512];
+        char nn[SC_NM_SZ];
         sc_norm_group(names, nn, sizeof nn);
         if (strstr(nn, gn)) match = 1;
     }
     if (!match) {
-        char extra[512];
+        char extra[SC_NM_SZ];
         extra[0] = 0;
         if (rb_card_get_card_names(cid, extra, sizeof extra) && extra[0]) {
             if (strstr(extra, gn)) match = 1;
             else if (strstr(extra, "！") || strstr(extra, "µ")) {
-                char en[512];
+                char en[SC_NM_SZ];
                 sc_norm_group(extra, en, sizeof en);
                 if (strstr(en, gn)) match = 1;
             }
@@ -277,13 +302,13 @@ static int sc_card_matches_group(int cid, const char *group_name) {
                 const char *ids = sc_extra(eff, "identities");
                 if (!ids) ids = sc_extra(eff, "identity");
                 if (ids) {
-                    char buf[512];
+                    char buf[SC_ID_SZ];
                     snprintf(buf, sizeof buf, "%s", ids);
                     char *tok = strtok(buf, ",、 []\"'");
                     while (tok) {
                         if (!strcmp(tok, gn)) { match = 1; break; }
                         if ((strstr(tok, "！") || strstr(tok, "µ"))) {
-                            char tn[256];
+                            char tn[SC_GN_SZ];
                             sc_norm_group(tok, tn, sizeof tn);
                             if (!strcmp(tn, gn)) { match = 1; break; }
                         }
@@ -355,6 +380,32 @@ static int sc_zone_cards(const RbPlayer *P, const char *zone, int *out, int max)
 
 /* util.rs:2398 apply_distinct_filter — duplicate names collapse to one unit. */
 static int sc_apply_distinct(int *ids, int n) {
+#ifdef RB_PROFILE_TIGHT
+    /* FNV-1a hashes on stack (320 B) instead of a 7,680 B heap string table:
+       that table never fit in the Genesis heap, failed every call, and forced
+       SGDK MEM_pack() on every subsequent miss. Same hash-dedupe shape as
+       ScPerUnitFilter.seen below. */
+    uint32_t seen_h[RB_MAX_ZONE];
+    int nseen = 0, kept = 0;
+    for (int i = 0; i < n; i++) {
+        Card c;
+        char key[96];
+        if (rb_decode_card_by_index((uint32_t)ids[i], &c)) {
+            rb_card_normalize_name(c.name ? c.name : "", key, sizeof key);
+            rb_free_card(&c);
+        } else {
+            key[0] = 0;
+        }
+        uint32_t h = sc_fnv1a32(key);
+        int dup = 0;
+        for (int s = 0; s < nseen; s++)
+            if (seen_h[s] == h) { dup = 1; break; }
+        if (dup) continue;
+        if (nseen < RB_MAX_ZONE) seen_h[nseen++] = h;
+        ids[kept++] = ids[i];
+    }
+    return kept;
+#else
     /* 48 KB scratch, HEAP and allocated once (2026-12-23 RAM audit): as a
        local it made this frame 49 472 B, above the Dreamcast's whole 32 KiB
        KOS main-thread stack. Single-threaded, no self re-entry. */
@@ -384,6 +435,7 @@ static int sc_apply_distinct(int *ids, int n) {
         ids[kept++] = ids[i];
     }
     return kept;
+#endif
 }
 
 /* util.rs:2305-2429 resolve_per_unit_count, restricted to the feature set a
@@ -648,7 +700,13 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
     int owner = rb_target_player_index(resolved_target, master);
     if (owner < 0) owner = 0;
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, sf_heap);
+    if (!sf_heap) return 0;
+#define sf (*sf_heap)
+#else
     RbCardFilter sf;
+#endif
     sc_build_filter(e, &sf, exclude_self_id);
 
     /* ── live_total (score.rs:60-184) ─────────────────────────────────── */
@@ -733,10 +791,11 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
 
     /* ── per-card modifiers (score.rs:185-395) ─────────────────────────── */
     /* score.rs:209-211 — negation and card_property describe the per-unit
-       COUNT predicate, never which cards receive the modifier. */
-    RbCardFilter tsf = sf;
-    tsf.negation = 0;
-
+       COUNT predicate, never which cards receive the modifier. Reuse one
+       filter buffer with negation temporarily cleared instead of duplicating
+       a 2,072 B struct on the stack (or an extra heap block). Note sf.negation
+       must stay intact during score_per_unit_count above — tsf was only used
+       for the candidate/recipient matching below. */
     int final_value = value;
     if (per_unit) {
         const char *zone = sc_per_unit_zone(e);
@@ -752,7 +811,9 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
                     zone ? zone : "-", matching_count, units, final_value);
     }
 
-    /* score.rs:254-284 — candidate pool. */
+    /* score.rs:254-284 — candidate pool (negation cleared from here on, as tsf). */
+    int saved_sf_negation = sf.negation;
+    sf.negation = 0;
     int cand[RB_MAX_ZONE];
     int ncand = 0;
     const RbPlayer *P = &gs->p[owner];
@@ -766,12 +827,12 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
            (parity_live_total2 039 controls: computed +2, recipients []). */
         int act0 = sc_host(gs);
         if (act0 >= 0) cand[ncand++] = act0;
-    } else if (tsf.card_type[0] && !strcmp(tsf.card_type, "member_card")) {
+    } else if (sf.card_type[0] && !strcmp(sf.card_type, "member_card")) {
         ncand = sc_zone_cards(P, "stage", cand, RB_MAX_ZONE);
         {
             int w = 0;
             for (int i = 0; i < ncand; i++)
-                if (sc_matches(&tsf, cand[i]))
+                if (sc_matches(&sf, cand[i]))
                     cand[w++] = cand[i];
             ncand = w;
         }
@@ -813,10 +874,11 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
            only candidate. The id equality is the whole recipient predicate.
            The old order ran sc_matches first, which is why the pool held
            act=536 yet nr stayed 0. */
-        if (!self_target && !sc_matches(&tsf, cid)) continue;
+        if (!self_target && !sc_matches(&sf, cid)) continue;
         if (self_target && (act < 0 || cid != act)) continue;
         recv[nr++] = cid;
     }
+    sf.negation = saved_sf_negation;
     if (getenv("RB_MOVE_DEBUG") && per_unit)
         fprintf(stderr, "[SCORE_PU_RECV] act=%d self_t=%d ncand=%d nr=%d\n",
                 act, self_target, ncand, nr);
@@ -832,6 +894,9 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
     int is_set = !strcmp(op, "set");
     for (int i = 0; i < nr; i++)
         sc_apply_to_card(gs, e, recv[i], delta, has_floor, is_set);
+#ifdef RB_PROFILE_TIGHT
+#undef sf
+#endif
     return 0;
 }
 
@@ -907,7 +972,11 @@ typedef struct {
     const char *group;
     const char *timing_condition;
     const int  *exc; int n_exc;
+#ifdef RB_PROFILE_TIGHT
+    uint32_t seen[64];                 /* FNV-1a 32-bit hash (256 B vs 12 KB) */
+#else
     char seen[64][192];
+#endif
     int n_seen;
 } ScPerUnitFilter;
 
@@ -936,12 +1005,21 @@ static int sc_claim_distinct_name(ScPerUnitFilter *f, int cid) {
     rb_free_card(&c);
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[DISTINCT] cid=%d key='%s' n_seen=%d\n", cid, key, f->n_seen);
+#ifdef RB_PROFILE_TIGHT
+    uint32_t h = 2166136261u;
+    for (const unsigned char *p = (const unsigned char *)key; *p; p++)
+        h = (h ^ (uint32_t)*p) * 16777619u;
+    for (int i = 0; i < f->n_seen; i++)
+        if (f->seen[i] == h) return 0;
+    if (f->n_seen < 64) f->seen[f->n_seen++] = h;
+#else
     for (int i = 0; i < f->n_seen; i++)
         if (!strcmp(f->seen[i], key)) return 0;
     if (f->n_seen < 64) {
         snprintf(f->seen[f->n_seen], sizeof f->seen[0], "%s", key);
         f->n_seen++;
     }
+#endif
     return 1;
 }
 
@@ -1007,6 +1085,15 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
     int pl = rb_target_player_index(target, actor == 0 ? "p1" : "p2");
     if (pl < 0) pl = actor;
     const RbPlayer *P = &gs->p[pl];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, zone_cards_heap, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, card_ids_heap, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, recv_heap, RB_MAX_ZONE);
+    if (!zone_cards_heap || !card_ids_heap || !recv_heap) return -1;
+#define zone_cards zone_cards_heap
+#define card_ids card_ids_heap
+#define recv recv_heap
+#endif
 
     /* ── per_unit: recompute value from matching units ── */
     /* required_hearts.rs:67-73 -- the unit criteria are resolved ONCE and both
@@ -1064,7 +1151,10 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
             /* required_hearts.rs:103-113 + score.rs:36-50 `per_unit_source_cards`
                -- success zone / live zone, and the STAGE for every other spelling
                (including no location at all). */
-            int zone_cards[RB_MAX_ZONE]; int nz = 0;
+#ifndef RB_PROFILE_TIGHT
+            int zone_cards[RB_MAX_ZONE];
+#endif
+            int nz = 0;
             if (location && (!strcmp(location, "success_live_zone") || !strcmp(location, "success_live_card_zone"))) {
                 for (int i = 0; i < P->success.n; i++) zone_cards[nz++] = P->success.cards[i];
             } else if (location && (!strcmp(location, "live_card_zone") || !strcmp(location, "live_zone"))) {
@@ -1086,7 +1176,10 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
        activating card sits in success_live_card_zone). ── */
     int in_success = 0;
     if (act >= 0) for (int i = 0; i < P->success.n; i++) if (P->success.cards[i] == act) { in_success = 1; break; }
-    int card_ids[RB_MAX_ZONE]; int nids = 0;
+#ifndef RB_PROFILE_TIGHT
+    int card_ids[RB_MAX_ZONE];
+#endif
+    int nids = 0;
     if (self_target && in_success) {
         for (int i = 0; i < P->live.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->live.cards[i];
         for (int i = 0; i < P->success.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->success.cards[i];
@@ -1095,7 +1188,10 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
     }
 
     /* Filter by self_target / group / original score. */
-    int recv[RB_MAX_ZONE]; int nr = 0;
+#ifndef RB_PROFILE_TIGHT
+    int recv[RB_MAX_ZONE];
+#endif
+    int nr = 0;
     for (int i = 0; i < nids && nr < RB_MAX_ZONE; i++) {
         int cid = card_ids[i];
         /* required_hearts.rs:152-157 -- `if let Some(act) = gs.activating_card`
@@ -1141,6 +1237,11 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
         }
     }
     return 0;
+#ifdef RB_PROFILE_TIGHT
+#undef zone_cards
+#undef card_ids
+#undef recv
+#endif
 }
 
 /* Faithful port of execute_modify_required_hearts_standard (score.rs:686-734). */

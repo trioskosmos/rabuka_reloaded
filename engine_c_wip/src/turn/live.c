@@ -494,25 +494,33 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
                 pl, n, all_pass, pool[0], pool[1], pool[2], pool[3], pool[4], pool[5], pool[6], pool[7],
                 filled[0], filled[1], filled[2], filled[3], filled[4], filled[5], filled[6], filled[7]);
     if (!all_pass && n > 0) {
-        int backtrack_allocs[RB_MAX_LIVE_CARDS * 8 * 255];
-        int max_allocs = (int)(sizeof(backtrack_allocs) / sizeof(backtrack_allocs[0]));
-        memset(backtrack_allocs, -1, sizeof(backtrack_allocs));
-        if (rb_backtrack_allocate(total_hearts, (const int *)needs, n,
-                                   backtrack_allocs, max_allocs)) {
-            memset(filled, 0, sizeof(filled));
-            int used = 0;
-            while (used < max_allocs && backtrack_allocs[used] >= 0) {
-                int entry = backtrack_allocs[used++];
-                int card = entry / 8;
-                int color = entry % 8;
-                if (card >= 0 && card < n && color >= 0 && color < 8)
-                    filled[card * 8 + color]++;
+        int max_allocs =
+#ifdef RB_PROFILE_TIGHT
+            256;
+#else
+            RB_MAX_LIVE_CARDS * 8 * 255;
+#endif
+        int *backtrack_allocs = (int *)malloc((size_t)max_allocs * sizeof(int));
+        if (backtrack_allocs) {
+            memset(backtrack_allocs, -1, (size_t)max_allocs * sizeof(int));
+            if (rb_backtrack_allocate(total_hearts, (const int *)needs, n,
+                                       backtrack_allocs, max_allocs)) {
+                memset(filled, 0, sizeof(filled));
+                int used = 0;
+                while (used < max_allocs && backtrack_allocs[used] >= 0) {
+                    int entry = backtrack_allocs[used++];
+                    int card = entry / 8;
+                    int color = entry % 8;
+                    if (card >= 0 && card < n && color >= 0 && color < 8)
+                        filled[card * 8 + color]++;
+                }
+                if (used > 0) {
+                    all_pass = rb_allocations_pass(filled, needs, n) ? 1 : 0;
+                    fprintf(stderr, "[LIVE_ALLOCATION_BACKTRACK] pl=%d entries=%d pass=%d\n",
+                            pl, used, all_pass);
+                }
             }
-            if (used > 0) {
-                all_pass = rb_allocations_pass(filled, needs, n) ? 1 : 0;
-                fprintf(stderr, "[LIVE_ALLOCATION_BACKTRACK] pl=%d entries=%d pass=%d\n",
-                        pl, used, all_pass);
-            }
+            free(backtrack_allocs);
         }
     }
     fprintf(stderr, "[LIVE_ALLOCATION] pl=%d lives=%d hearts=[%d,%d,%d,%d,%d,%d,%d,%d]\n",

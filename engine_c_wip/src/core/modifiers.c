@@ -2770,9 +2770,16 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
        (PL!-pb2-038-L) is one disjunction, and the live-card half holds the card
        currently performing. */
     enum { SZ_MAX_ENTRIES = 256 };
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ent_cid, SZ_MAX_ENTRIES);
+    RB_TIGHT_HEAP_ARRAY(int, ent_pl, SZ_MAX_ENTRIES);
+    RB_TIGHT_HEAP_ARRAY(int, ent_ai, SZ_MAX_ENTRIES);
+    if (!ent_cid || !ent_pl || !ent_ai) return;
+#else
     int ent_cid[SZ_MAX_ENTRIES];
     int ent_pl[SZ_MAX_ENTRIES];
     int ent_ai[SZ_MAX_ENTRIES];
+#endif
     int n_ent = 0;
 
     for (int pl = 0; pl < 2; pl++) {

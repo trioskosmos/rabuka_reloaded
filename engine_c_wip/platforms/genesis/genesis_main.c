@@ -9,6 +9,7 @@
    (gen_rom_strings.h + rom_*.bin) indexed directly -- no runtime load. */
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include "sgdk_glue.h"
 
@@ -20,6 +21,33 @@
 /* Static .bss (never the stack). */
 static GameState g;
 static RbMatchOption opts[RB_MATCH_MAX_OPTIONS];
+/* Per-row DJB2 shadow hash: skips VDP_drawText on unchanged rows (zero flicker). */
+static uint32_t s_row_hash[28];
+
+static uint32_t row_hash(const char *s, size_t n, int highlight) {
+    uint32_t h = 5381u ^ (uint32_t)(highlight ? 0xA55Au : 0u);
+    for (size_t i = 0; i < n; i++)
+        h = ((h << 5) + h) ^ (unsigned char)s[i];
+    return h ? h : 1u;
+}
+
+static void gen_draw_row(int row, int col, const char *text, int highlight) {
+    if (row < 0 || row >= 28) return;
+    int width = 40 - col;
+    if (width <= 0) return;
+    char buf[41];
+    size_t n = text ? strlen(text) : 0;
+    if (n > (size_t)width) n = (size_t)width;
+    if (n) memcpy(buf, text, n);
+    if (n < (size_t)width) memset(buf + n, ' ', (size_t)width - n);
+    buf[width] = '\0';
+    uint32_t h = row_hash(buf, (size_t)width, highlight);
+    if (s_row_hash[row] == h) return;
+    s_row_hash[row] = h;
+    VDP_setTextPalette(highlight ? PAL1 : PAL0);
+    VDP_drawText(buf, (uint16_t)col, (uint16_t)row);
+    VDP_setTextPalette(PAL0);
+}
 
 /* ── RbConsolePlatform callbacks ────────────────────────────────────────── */
 
@@ -35,6 +63,7 @@ static int gen_build_deck(void *ctx, int deck_idx, uint32_t *out, int max) {
 
 static void gen_clear(void *ctx) {
     (void)ctx;
+    memset(s_row_hash, 0, sizeof(s_row_hash));
     VDP_clearTextArea(0, 0, 40, 28);
 }
 
@@ -64,14 +93,22 @@ static int gen_band_row(RbConsoleBand band) {
     }
 }
 
+static void gen_draw_diag(void) {
+    char dbg[41];
+    int s0 = g.p[0].stage[0];
+    int n_ab = (s0 >= 0) ? rb_card_num_abilities((uint32_t)s0) : -1;
+    unsigned fl = (s0 >= 0 && n_ab > 0) ? (unsigned)rb_card_ability_flags((uint32_t)s0, 0) : 0u;
+    snprintf(dbg, sizeof(dbg), "F:%uB Q:%d P:%d S0:%d/%d/%02X",
+             (unsigned)MEM_getFree(), g.queue.n_entries, g.queue.has_pending,
+             s0, n_ab, fl);
+    gen_draw_row(26, 0, dbg, 0);
+}
+
 static void gen_draw_band(void *ctx, RbConsoleBand band, const char *text, int highlight) {
     int row = gen_band_row(band);
     (void)ctx;
-    if (row >= 0) {
-        VDP_setTextPalette(highlight ? PAL1 : PAL0);
-        VDP_drawText(text, 0, (uint16_t)row);
-        VDP_setTextPalette(PAL0);
-    }
+    if (row >= 0) gen_draw_row(row, 0, text, highlight);
+    if (band == RB_BAND_HEADER) gen_draw_diag();
 }
 
 /* Mode / deck-select menus use 9 rows spread across the screen. */
@@ -79,9 +116,7 @@ static void gen_draw_menu_row(void *ctx, int row_idx, const char *text, int high
     static const signed char menu_row[9] = { 0, 3, 6, 8, 10, 12, 14, 16, 20 };
     (void)ctx;
     if (row_idx < 0 || row_idx >= 9) return;
-    VDP_setTextPalette(highlight ? PAL1 : PAL0);
-    VDP_drawText(text, 2, (uint16_t)menu_row[row_idx]);
-    VDP_setTextPalette(PAL0);
+    gen_draw_row(menu_row[row_idx], 2, text, highlight);
 }
 
 static uint32_t gen_poll_held(void *ctx) {
@@ -142,7 +177,7 @@ int main(int hardReset) {
     plat.use_ja_names = 0;       /* ASCII card numbers (SGDK Latin font) */
     plat.enable_mode_menu = 1;   /* PVP / VS AI / SOAK */
     plat.autoplay = 0;           /* show menus, let the player drive */
-    plat.ai_burst_steps = 64;
+    plat.ai_burst_steps = 1;     /* yield & redraw each AI step on 7.67 MHz 68000 */
     plat.clear_on_redraw = 0;
     plat.num_decks = GEN_NUM_DECKS;
     plat.first_soak_deck = 2;    /* first 2 decks are test decks */

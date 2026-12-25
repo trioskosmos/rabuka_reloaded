@@ -1103,7 +1103,13 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                 if (!dup) rem[n_rem++] = i;
             }
             if (n_rem > 0) {
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_COPY(RbChoice, saved_heap, &g->queue.pending);
+                if (!saved_heap) return;
+#define saved (*saved_heap)
+#else
                 RbChoice saved = g->queue.pending;
+#endif
                 rb_emit_choice(g, owner, RB_CHOICE_SELECT_CARD, saved.zone,
                                saved.card_type[0] ? saved.card_type : NULL,
                                want - g->n_selected_cards, saved.allow_skip, NULL);
@@ -1126,6 +1132,9 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                 np->n_filtered_indices = n_rem;
                 for (int i = 0; i < n_rem; i++) np->filtered_indices[i] = rem[i];
                 return;
+#ifdef RB_PROFILE_TIGHT
+#undef saved
+#endif
             }
         }
         return;
@@ -1865,18 +1874,28 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
                 e->action ? e->action : "-", nt,
                 look_extra(e, "or_card_types") ? look_extra(e, "or_card_types") : "-");
         if (nt > 0) {
-            RbChoice ch; memset(&ch, 0, sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+            RbChoice ch;
+#endif
+            memset(&ch, 0, sizeof(ch));
             ch.kind = RB_CHOICE_SELECT_TARGET;
             snprintf(ch.target, sizeof(ch.target), "or_card_types");
             ch.count = 1;
             for (int i = 0; i < nt && i < 8; i++)
-                snprintf(ch.heart_options[i], 24, "%s", types[i]);
+                snprintf(ch.heart_options[i], sizeof ch.heart_options[i], "%s", types[i]);
             ch.n_heart_options = nt;
             snprintf(ch.description, sizeof(ch.description), "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
             g->queue.resume_eff = e;
             g_look_or_gate_issued = 1;
             return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
         }
     }
     const char *source = e->source ? e->source : "hand";
@@ -2149,7 +2168,13 @@ static int look_parse_or_ability_filters(const char *json, LookAbilityBranch *ou
 static int look_filter_matches(const GameState *g, const AbilityEffect *effect, int cid)
 {
     if (!effect) return 1;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return 0;
+#define f (*f_heap)
+#else
     RbCardFilter f;
+#endif
     rb_effect_filter_subset(effect, &f);
 
     /* util.rs:1821-1825 + check_group (util.rs:1484-1499) keep BOTH `group`
@@ -2181,7 +2206,11 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
     f.n_heart_colors = 0;
     if (heart && *heart) {
         const char *colors[8];
+#ifdef RB_PROFILE_TIGHT
+        char buffer[128];
+#else
         char buffer[192];
+#endif
         int n_colors = look_split_list(heart, colors, 8, buffer, sizeof(buffer));
         for (int i = 0; i < n_colors && i < 8; i++)
             look_copy_unquoted(f.heart_colors[i], sizeof f.heart_colors[i], colors[i]);
@@ -2196,7 +2225,11 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
     const char *characters = look_extra(effect, "characters");
     if (characters && *characters) {
         const char *names[8];
+#ifdef RB_PROFILE_TIGHT
+        char buffer[128];
+#else
         char buffer[256];
+#endif
         int n_names = look_split_list(characters, names, 8, buffer, sizeof(buffer));
         if (n_names > 0 && !rb_card_matches_characters(cid, names, n_names)) return 0;
     }
@@ -2219,11 +2252,19 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
         int n_triggers = 0;
         const char *trig_list = look_extra(effect, "ability_filter_triggers");
         if (trig_list && *trig_list) {
+#ifdef RB_PROFILE_TIGHT
+            char buffer[128];
+#else
             char buffer[256];
+#endif
             const char *toks[4];
             n_triggers = look_split_list(trig_list, toks, 4, buffer, sizeof(buffer));
             if (n_triggers > 1) {
+#ifdef RB_PROFILE_TIGHT
+                char all[128];
+#else
                 char all[256];
+#endif
                 snprintf(all, sizeof(all), "%s", trig_list);
                 char *cursor = all;
                 for (int i = 0; i < n_triggers && i < 4; i++) {
@@ -2238,7 +2279,12 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
         }
         if (!look_ability_filter_passes(cid, ability_filter, triggers, n_triggers, 0)) return 0;
     }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(LookAbilityBranch, branches, 8);
+    if (!branches) return 0;
+#else
     LookAbilityBranch branches[8];
+#endif
     int n_branches = look_parse_or_ability_filters(look_extra(effect, "or_ability_filters"),
                                                    branches, 8);
     if (n_branches > 0) {
@@ -2286,6 +2332,9 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
         fprintf(stderr, "[LOOK_FILTER] cid=%d ok=%d ct='%s' cost=%d/%d blade=%d/%d grp=%d chars=%d\n",
                 cid, ok, f.card_type, f.has_cost_limit, f.cost_limit,
                 f.has_blade_limit, f.blade_limit, f.has_group, f.has_characters);
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
     return ok;
 }
 
@@ -2351,7 +2400,14 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
         const char *types[8]; char tbuf[128];
         int nt = look_or_card_types(select_action, types, 8, tbuf, sizeof tbuf);
         if (nt > 0) {
-            RbChoice ch; memset(&ch, 0, sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+            RbChoice ch;
+#endif
+            memset(&ch, 0, sizeof(ch));
             ch.kind = RB_CHOICE_SELECT_TARGET;
             snprintf(ch.target, sizeof(ch.target), "or_card_types");
             ch.count = 1;
@@ -2363,6 +2419,9 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
             g_look_or_parent = e;
             g->queue.resume_eff = e;
             return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
         }
     }
     /* The answer decides the type filter; apply it to a shallow copy so the

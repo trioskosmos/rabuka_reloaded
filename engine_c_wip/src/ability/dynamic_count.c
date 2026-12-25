@@ -642,7 +642,13 @@ static int dc_per_unit_units(const struct GameState *g, int pl, int host_cid,
     /* look.rs:978 `util::CardFilter::from_effect(effect)` — the FULL filter,
        not the minimal subset. card.c's builder keeps group_names whole, so the
        `.first()` split has to be applied on top (card.rs:2462). */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return 0;
+#define f (*f_heap)
+#else
     RbCardFilter f;
+#endif
     rb_effect_filter_subset(e, &f);
     if (f.has_group && f.group[0]) {
         char gbuf[128];
@@ -749,6 +755,9 @@ static int dc_per_unit_units(const struct GameState *g, int pl, int host_cid,
         return 1;
     }
     return dc_count_filtered(ids, n, &f, heart_colors);
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
 }
 
 /* Resolve an effect's repeat/draw count: return the static `count` if set,

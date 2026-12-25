@@ -584,9 +584,18 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
                A5: a μ's member was drawn for). */
             int disc;
             if (g->n_recently_moved > 0) {
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_VAR(RbCardFilter, pf_heap);
+                if (!pf_heap) return 0;
+#define pf (*pf_heap)
+#else
                 RbCardFilter pf;
+#endif
                 rb_effect_filter_subset(e, &pf);
                 disc = rb_count_matching_filter(&pf, g->recently_moved, g->n_recently_moved);
+#ifdef RB_PROFILE_TIGHT
+#undef pf
+#endif
             } else {
                 disc = g->mods.last_cost_discard_count;
             }
@@ -801,7 +810,14 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
         char *tok = strtok(buf, ",");
         while (tok && nt < 8) { types[nt++] = tok; tok = strtok(NULL, ","); }
         if (nt > 0) {
-            RbChoice ch; memset(&ch, 0, sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+            RbChoice ch;
+#endif
+            memset(&ch, 0, sizeof(ch));
             ch.kind = RB_CHOICE_SELECT_TARGET;
             snprintf(ch.target, sizeof(ch.target), "or_card_types");
             ch.count = 1;
@@ -812,6 +828,9 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             rb_queue_pause_for_choice(g, &ch);
             g->queue.resume_eff = e;
             return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
         }
     }
 
@@ -847,7 +866,13 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     int n_sel_stage = 0;
     /* Candidate positions in the scanned zone for every NON-stage source;
        written into `pending` after rb_emit_choice, which memsets it. */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, sel_pos_heap, RB_MAX_ZONE);
+    if (!sel_pos_heap) return;
+#define sel_pos sel_pos_heap
+#else
     int sel_pos[RB_MAX_ZONE];
+#endif
     int n_sel_pos = 0;
     /* Dynamic count (look.rs:742-750: `effect.count.or_else(||
        resolve_dynamic_count(...)).unwrap_or(1)`). The generic select used to
@@ -895,12 +920,26 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             int t = rb_resolve_target_player(g, e->target ? e->target : "self");
             if (t >= 0) sel_seat = t;
         }
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, zids_heap, RB_MAX_ZONE);
+        RB_TIGHT_HEAP_ARRAY(int, out_heap, RB_MAX_ZONE);
+        if (!zids_heap || !out_heap) return;
+#define zids zids_heap
+#define out out_heap
+#else
         int zids[RB_MAX_ZONE];
-        int zn = rb_zone_cards(g, sel_seat, scan_src, zids, RB_MAX_ZONE);
         int out[RB_MAX_ZONE];
+#endif
+        int zn = rb_zone_cards(g, sel_seat, scan_src, zids, RB_MAX_ZONE);
         int nm = 0;
         if (zn > 0) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbCardFilter, sf_heap);
+            if (!sf_heap) return;
+#define sf (*sf_heap)
+#else
             RbCardFilter sf;
+#endif
             rb_effect_filter_subset(e, &sf);
             nm = rb_matching_ids(&sf, zids, zn, out, RB_MAX_ZONE);
             /* look.rs:848-851 -- `exclude_selected` drops cards already in this
@@ -919,6 +958,9 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
                 }
                 nm = w;
             }
+#ifdef RB_PROFILE_TIGHT
+#undef sf
+#endif
         }
         /* selection.rs execute_select -- `same_name_from_success_zone`
            derives the names at RESOLUTION time from the 『Aqours』 lives in the
@@ -936,6 +978,39 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
                53 880 B, above the Dreamcast's whole 32 KiB KOS main-thread
                stack. It is live only across the decode calls below, none of
                which can re-enter this function. */
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(uint32_t, unit_h_heap, RB_MAX_ZONE);
+            if (!unit_h_heap) return;
+            int n_units = 0;
+            const RbPlayer *SP = &g->p[sel_seat];
+            for (int i = 0; i < SP->success.n && n_units < RB_MAX_ZONE; i++) {
+                int cid = SP->success.cards[i];
+                if (!rb_card_is_live(cid)) continue;
+                if (!rb_card_matches_group_str(cid, "Aqours")) continue;
+                Card cc;
+                if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+                char nbuf[128];
+                rb_card_normalize_name(cc.name ? cc.name : "", nbuf, sizeof nbuf);
+                uint32_t h = 2166136261u;
+                for (const char *s = nbuf; *s; s++) { h ^= (unsigned char)*s; h *= 16777619u; }
+                unit_h_heap[n_units++] = h;
+                rb_free_card(&cc);
+            }
+            int w = 0;
+            for (int i = 0; i < nm; i++) {
+                int cid = out[i];
+                if (!rb_card_is_live(cid)) continue;
+                Card cc;
+                if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+                char key[128];
+                rb_card_normalize_name(cc.name ? cc.name : "", key, sizeof key);
+                rb_free_card(&cc);
+                uint32_t kh = 2166136261u;
+                for (const char *s = key; *s; s++) { kh ^= (unsigned char)*s; kh *= 16777619u; }
+                for (int u = 0; u < n_units; u++)
+                    if (kh == unit_h_heap[u]) { out[w++] = cid; break; }
+            }
+#else
             static char (*unit_names)[96];
             if (!unit_names)
                 unit_names = (char (*)[96])rb_malloc(sizeof(char[96]) * RB_MAX_ZONE);
@@ -965,6 +1040,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
                 for (int u = 0; u < n_units; u++)
                     if (!strcmp(key, unit_names[u])) { out[w++] = cid; break; }
             }
+#endif
             nm = w;
         }
         if (nm == 0) return;
@@ -1009,6 +1085,10 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
                 for (int q = 0; q < zn; q++)
                     if (zids[q] == out[i]) { sel_pos[n_sel_pos++] = q; break; }
     }
+#ifdef RB_PROFILE_TIGHT
+#undef zids
+#undef out
+#endif
     rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
     /* selection.rs:39-43 -- Rust stamps the prompt's seat from `action_by`:
        an `action_by: opponent` select is ANSWERED by the opponent
@@ -1072,6 +1152,9 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     g->queue.resume_eff = e;
     g->queue.resume_actor = actor;
     g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
+#ifdef RB_PROFILE_TIGHT
+#undef sel_pos
+#endif
 }
 
 /* ── C6 keep-N-shuffle-rest (draw.rs::execute_both_hand_keep_shuffle_under) ──

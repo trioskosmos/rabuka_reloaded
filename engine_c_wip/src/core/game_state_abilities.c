@@ -962,7 +962,11 @@ static int rb_requires_this_move(const Condition *c, int card_id,
    (src/ability/ability_queue.c:957 and :993): a key this file never recorded
    leaves the snapshot untrusted and the predicate falls back to Rust's
    legacy-caution arm (true = veto), which is the pre-existing behaviour. */
+#ifdef RB_PROFILE_TIGHT
+#define RB_JUST_COMPLETED_SLOTS 2
+#else
 #define RB_JUST_COMPLETED_SLOTS 8
+#endif
 typedef struct {
     const GameState *g;
     int turn;
@@ -4126,7 +4130,7 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
            the printed ROM and fall straight through to the AST path. Gates,
            cost and use-limits above stay on the host (FLAT_VM_ISA.md §6). */
         uint32_t flat_aidx = 0;
-#if defined(CDI_DISC_DATA) || defined(RB_ROM_STRINGS)
+#if defined(CDI_DISC_DATA) || defined(RB_ROM_STRINGS) || defined(RB_NO_FLAT_ISA)
         /* Console ROM/disc builds run the single native AST engine only (no
            flat_isa interpreter linked), matching the GBA-model anti-dup plan. */
         if (0) {
@@ -4957,10 +4961,18 @@ static void rb_emit_auto_ability_choice(GameState *g, const char *player_id,
     if (!g || !idxs || n < 2) return;
     if (n > RB_MAX_AUTO_ABILITY_OPTIONS) n = RB_MAX_AUTO_ABILITY_OPTIONS;
 
+#ifndef RB_PROFILE_TIGHT
     AutoAbilityOption opts[RB_MAX_AUTO_ABILITY_OPTIONS];
     memset(opts, 0, sizeof opts);
+#endif
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
     RbChoice ch;
+#endif
     memset(&ch, 0, sizeof ch);
     ch.kind       = RB_CHOICE_SELECT_AUTO_ABILITY;
     ch.actor      = (player_id[1] == '2') ? 1 : 0;
@@ -4975,7 +4987,13 @@ static void rb_emit_auto_ability_choice(GameState *g, const char *player_id,
     int n_opts = 0;
     for (int i = 0; i < n; i++) {
         const RbQueueEntry *e = &g->queue.entries[idxs[i]];
+#ifdef RB_PROFILE_TIGHT
+        AutoAbilityOption o_single;
+        memset(&o_single, 0, sizeof o_single);
+        AutoAbilityOption *o = &o_single;
+#else
         AutoAbilityOption *o = &opts[n_opts];
+#endif
         int cid = e->card_id;
 
         /* Rust reads the card_name from the SAME database read the menu uses, and
@@ -5043,6 +5061,9 @@ static void rb_emit_auto_ability_choice(GameState *g, const char *player_id,
 
     g->queue.cur = 0;
     rb_queue_pause_for_auto_ability_choice(g, &ch);
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 /* Rule 9.5.3.2 ordering prompt for the generic drain (ability_queue.c).

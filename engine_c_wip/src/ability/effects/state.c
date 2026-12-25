@@ -972,7 +972,22 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     }
     int exclude_self = s_eff_extra_true(e, "exclude_self") ? g->activating_card : -1;
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, state_idx_heap, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, chosen_heap, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, chosen_mask_heap, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, selected_state_heap, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, rebuilt_heap, RB_MAX_ZONE);
+    if (!state_idx_heap || !chosen_heap || !chosen_mask_heap ||
+        !selected_state_heap || !rebuilt_heap) return;
+#define state_idx state_idx_heap
+#define chosen chosen_heap
+#define chosen_mask chosen_mask_heap
+#define selected_state selected_state_heap
+#define rebuilt rebuilt_heap
+#else
     int state_idx[RB_MAX_ZONE];
+#endif
     int nstate = 0;
     for(int i=0; i<total; i++){
         int is_activate = i >= active;
@@ -1029,11 +1044,13 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
         return;
     }
 
+#ifndef RB_PROFILE_TIGHT
     int chosen[RB_MAX_ZONE];
     int chosen_mask[RB_MAX_ZONE];
     int selected_state[RB_MAX_ZONE];
+#endif
     int nselected = 0;
-    memset(chosen_mask, 0, sizeof(chosen_mask));
+    memset(chosen_mask, 0, RB_MAX_ZONE * sizeof(int));
     for(int s=0;s<g->n_selected_cards && nselected<RB_MAX_ZONE;s++)
         for(int i=0;i<nstate;i++)
             if(P->energy.cards[state_idx[i]] == g->selected_cards[s]) {
@@ -1051,7 +1068,9 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     }
     if(eff <= 0) return;
 
+#ifndef RB_PROFILE_TIGHT
     int rebuilt[RB_MAX_ZONE];
+#endif
     int nrebuilt = 0;
     if(is_active){
         for(int i=0; i<eff; i++) if(chosen[i] >= 0) rebuilt[nrebuilt++] = chosen[i];
@@ -1100,6 +1119,13 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
             rb_trigger_auto_abilities_for_player(g, 1);
             g->state_change_triggering = 0;
         }
+#ifdef RB_PROFILE_TIGHT
+#undef state_idx
+#undef chosen
+#undef chosen_mask
+#undef selected_state
+#undef rebuilt
+#endif
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_set_cost.
@@ -2605,7 +2631,13 @@ static int s_state_filter_matches(GameState *g, const AbilityEffect *e, int card
                                   int exclude_self_id) {
     (void)g;
     if (card_id < 0 || card_id == exclude_self_id) return 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, filter_heap);
+    if (!filter_heap) return 0;
+#define filter (*filter_heap)
+#else
     RbCardFilter filter;
+#endif
     rb_effect_filter_subset(e, &filter);
     /* The caller decides card_type / group / cost_limit / blade_limit for this
        scan (state.rs:318-325 rebuilds CardFilter::default() and fills those
@@ -2642,6 +2674,9 @@ static int s_state_filter_matches(GameState *g, const AbilityEffect *e, int card
     if (!rb_matching_ids(&filter, ids, 1, ids, 1)) return 0;
     if (s_excluded_group(card_id, e) || s_excluded_chars(card_id, e)) return 0;
     return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef filter
+#endif
 }
 
 /* ── Ported from engine/src/core/card.rs (Card impl block) ──────────────── */

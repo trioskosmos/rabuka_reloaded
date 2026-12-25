@@ -137,10 +137,14 @@ typedef struct {
     int prompt_draws;
     int opt_draws;
     int matches_done;
+    int rps_confirmed;
     int soak_done;
     int menu_draws_after_soak;
     int match_turns[8];
     int saw_stage_cards;
+    int saw_result_counts; /* result screen printed P1/P2 success/wait */
+    int saw_result_winner; /* result screen printed the winner line */
+    int saw_ability_preview; /* message band carried an ability description */
     uint32_t press;        /* pending one-frame button press */
     uint32_t release_gap;  /* force a zero frame after a press */
     int step;              /* scripted step cursor */
@@ -169,8 +173,19 @@ static void mock_draw_band(void *ctx, RbConsoleBand band, const char *text, int 
     MockShell *m = (MockShell *)ctx;
     (void)highlight;
     m->band_draws++;
-    if (band == RB_BAND_PROMPT && text && text[0]) m->prompt_draws++;
-    if (band >= RB_BAND_OPT0 && band <= RB_BAND_OPT5 && text && text[0]) m->opt_draws++;
+    if (band == RB_BAND_PROMPT && text && text[0]) {
+        m->prompt_draws++;
+        if (strstr(text, "WINS") || !strcmp(text, "DRAW")) m->saw_result_winner = 1;
+    }
+    if (band >= RB_BAND_OPT0 && band <= RB_BAND_OPT5 && text && text[0]) {
+        m->opt_draws++;
+        if (strstr(text, "success:") && strstr(text, "wait:")) m->saw_result_counts = 1;
+    }
+    if (band == RB_BAND_MSG && text && text[0] &&
+        (strstr(text, "Draw ") || strstr(text, "Gain ") || strstr(text, "Place ") ||
+         strstr(text, "Move ") || strstr(text, "Change ") || strstr(text, "Put ") ||
+         strstr(text, "card")))
+        m->saw_ability_preview = 1;
     if (band == RB_BAND_P1_STAGE && text && strstr(text, "ST: ") && !strstr(text, "(empty)"))
         m->saw_stage_cards = 1;
 }
@@ -247,6 +262,9 @@ static void test_full_match_and_rematch(GameState *g, RbMatchOption *opts) {
     CHECK(m.matches_done >= 2, "two full matches completed through rematch (incl. AI takeover)");
     CHECK(m.match_turns[0] >= 2 && m.match_turns[1] >= 2, "matches reached real multi-turn play");
     CHECK(m.saw_stage_cards, "stage cards appeared on rendered stage band");
+    CHECK(m.saw_result_winner, "result screen printed winner line");
+    CHECK(m.saw_result_counts, "result screen printed P1/P2 success and wait counts");
+    CHECK(m.saw_ability_preview, "highlighted option row showed ability preview");
 }
 
 static uint32_t script_poll(void *ctx) {
@@ -260,7 +278,19 @@ static uint32_t script_poll(void *ctx) {
         m->step = 3; m->press = RB_BTN_DOWN; /* pick deck index 1 */
     } else if (m->deck_menu_seen && m->step == 3) {
         m->step = 4; m->press = RB_BTN_A;
-    } else if (m->step == 4 && m->frames > 120) {
+    } else if (m->step == 4 && m->frames > 40 && m->frames < 220) {
+        /* Confirm the opening RPS prompt (row 0) to reach the human main
+           phase, then walk the cursor onto card-bearing rows so the
+           highlighted-row ability preview fires (row 0 is "Pass"). */
+        if (m->opt_draws > 0 && !m->press && !m->release_gap) {
+            if (!m->rps_confirmed) {
+                m->rps_confirmed = 1;
+                m->press = RB_BTN_A;
+            } else {
+                m->press = RB_BTN_DOWN;
+            }
+        }
+    } else if (m->step == 4 && m->frames >= 220) {
         /* Toggle P1 auto (START) so AI finishes the match. */
         m->step = 5; m->press = RB_BTN_START;
     } else if (m->matches_done == 1 && m->step == 5) {
@@ -292,6 +322,8 @@ static void test_autoplay_utf8(GameState *g, RbMatchOption *opts) {
     CHECK(!m.mode_menu_seen, "autoplay skips mode menu");
     CHECK(m.matches_done >= 1, "autoplay completed a full AI-vs-AI match");
     CHECK(m.match_turns[0] >= 2, "autoplay match reached multi-turn play");
+    CHECK(m.saw_result_winner, "autoplay result screen printed winner line");
+    CHECK(m.saw_result_counts, "autoplay result screen printed P1/P2 counts");
 }
 
 static uint32_t autoplay_poll(void *ctx) {

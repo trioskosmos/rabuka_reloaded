@@ -3014,8 +3014,11 @@ const char *rb_zone_as_str(int z) {
 static uint32_t g_decode_fallback_count = 0;
 /* One BIT per ability: the only reader asks "did ability i ever fall back?"
    (rb_decode_fallback_abilities below), so a per-ability counter was 16 384 B
-   of .bss for one bit of information each. 512 B instead. */
+   of .bss for one bit of information each. 512 B instead.
+   On 64 KB TIGHT consoles this is diagnostic-only .bss and is omitted. */
+#ifndef RB_PROFILE_TIGHT
 static uint8_t g_decode_fallback_abilities[(RB_DECODE_AUDIT_MAX + 7) / 8] = {0};
+#endif
 
 void rb_note_decode_fallback(int ability, const char *field, const char *value) {
     /* vm.rs:100-111 — the counter bump is only half of the contract. Rust also
@@ -3025,9 +3028,13 @@ void rb_note_decode_fallback(int ability, const char *field, const char *value) 
        `value` on the floor with (void) casts, leaving no way to find the gap.
        ability < 0 is Rust's None (bc.idx is Option<usize>). */
     uint32_t n = ++g_decode_fallback_count;
+#ifndef RB_PROFILE_TIGHT
     if (ability >= 0 && ability < RB_DECODE_AUDIT_MAX) {
         g_decode_fallback_abilities[ability >> 3] |= (uint8_t)(1u << (ability & 7));
     }
+#else
+    (void)ability;
+#endif
     fprintf(stderr, "[decode_audit] fallback #%u (ability %s%d): %s = \"%s\"\n",
             n, ability < 0 ? "None, " : "", ability,
             field ? field : "<null>", value ? value : "");
@@ -3040,6 +3047,10 @@ uint32_t rb_decode_fallback_count(void) {
 /* vm.rs:119-125 collects (0..NUM_ABILITIES.min(DECODE_AUDIT_MAX)), so indices at
    or past NUM_ABILITIES are never reported even if a stale counter survived. */
 int rb_decode_fallback_abilities(uint32_t *out, int max) {
+#ifdef RB_PROFILE_TIGHT
+    (void)out; (void)max;
+    return 0;
+#else
     uint32_t limit = RBKA_NUM_ABILITIES;
     if (limit > RB_DECODE_AUDIT_MAX) limit = RB_DECODE_AUDIT_MAX;
     int n = 0;
@@ -3049,6 +3060,7 @@ int rb_decode_fallback_abilities(uint32_t *out, int max) {
         }
     }
     return n;
+#endif
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

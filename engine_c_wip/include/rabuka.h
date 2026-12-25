@@ -2479,7 +2479,12 @@ typedef struct GameState {
        turn_state_changes). Set when a member's orientation actually flips during
        rb_effect_change_state; cleared at turn rollover. from/to are orientation
         indices (0=active/none,1=wait) keyed by card id. */
+#ifdef RB_PROFILE_TIGHT
+    /* Card ids < 4096 and states 0/1 fit int16_t; accessed by scalar index only. */
+    int16_t  turn_state_changes[64][4];
+#else
     int      turn_state_changes[64][4]; /* [activating_card, target_card, from_state[0], to_state[0]] */
+#endif
     int      n_turn_state_changes;
     /* 1 bit per card each: the values are only 0 (active/none) or 1 (wait).
        Was int8_t[RB_MAX_CARD_IDS] each (8192 B); now 512 B each. Access ONLY
@@ -3779,34 +3784,54 @@ int     rb_member_area_from_tag(uint8_t tag); /* 1→0,2→1,3→2; -1 if invali
 
 #define RB_MAX_MATCH_OUT 512
 
+#ifdef RB_PROFILE_TIGHT
+#define RB_CF_STR_S     32
+#define RB_CF_STR_M     28
+#define RB_CF_CHAR_BUF  96
+#define RB_CF_HEART_STR 12
+#define RB_CF_TRIG_STR  20
+#define RB_CF_OR_CNT    2
+#define RB_CF_OR_STR    96
+#define RB_CF_PROP_STR  24
+#else
+#define RB_CF_STR_S     64
+#define RB_CF_STR_M     64
+#define RB_CF_CHAR_BUF  256
+#define RB_CF_HEART_STR 24
+#define RB_CF_TRIG_STR  32
+#define RB_CF_OR_CNT    4
+#define RB_CF_OR_STR    192
+#define RB_CF_PROP_STR  64
+#endif
+
 /* Filter struct for matching_ids / constant_per_unit_units (mirrors CardFilter).
    Only the fields needed by the C port are represented; None/unspecified = match anything. */
 typedef struct {
     char  card_type[32];
-    char  group[64];
+    char  group[RB_CF_STR_S];
     int   has_group;
     int   cost_limit;
     char  cost_op[8];
     int   has_cost_limit;
-    char  characters[256];
+    char  characters[RB_CF_CHAR_BUF];
     int   has_characters;
-    char  exclude_characters[256];
+    char  exclude_characters[RB_CF_CHAR_BUF];
     int   has_exclude_characters;
-    char  heart_colors[8][24];
+    char  heart_colors[8][RB_CF_HEART_STR];
     int   n_heart_colors;
     int   require_all_heart_colors;
     int   heart_color_count;
     int   need_heart_total;
     char  need_heart_operator[8];
-    char  need_heart_color[24];
+    char  need_heart_color[RB_CF_HEART_STR];
     int   has_need_heart_total;
-    char  name_fragments[8][64];
+    char  name_fragments[8][RB_CF_STR_M];
     int   n_name_fragments;
     int   original_blade_limit;
     char  original_blade_op[8];
     int   has_original_blade;
     char  ability_filter[32];
-    char  ability_filter_triggers[8][32];
+    char  ability_filter_triggers[8][RB_CF_TRIG_STR];
     int   n_ability_filter_triggers;
     int   negation;
     int   exclude_self_id;
@@ -3833,9 +3858,9 @@ typedef struct {
      * These land so the one true filter builder can carry them; look.c, score.c
      * and move.c each hand-roll a partial build of exactly these and should be
      * reduced to a call once populated. */
-    char  or_ability_filters[4][192];
+    char  or_ability_filters[RB_CF_OR_CNT][RB_CF_OR_STR];
     int   n_or_ability_filters;
-    char  card_property[64];
+    char  card_property[RB_CF_PROP_STR];
     /* ── CardFilter carriers Rust has and C had NO member for ─────────────────
      * util.rs READS all six (has_filter at :1459-1498, the matching terms at
      * :1518/:1531/:1744/:1790) and card_filter_from_effect CANNOT populate them
@@ -3851,18 +3876,54 @@ typedef struct {
      */
     int   original_heart_total;
     char  original_heart_operator[8];
-    char  exclude_group_names[64];
+    char  exclude_group_names[RB_CF_STR_S];
     int   cost_limit_min;
     int   cost_limit_max;
     int   has_cost_limit_min;
     int   has_cost_limit_max;
-    char  groups[8][64];
+    char  groups[8][RB_CF_STR_S];
     int   n_groups;
     int   exclude_cards[RB_MAX_ZONE];
     int   n_exclude_cards;
-    char  exclude_names[8][64];
+    char  exclude_names[8][RB_CF_STR_M];
     int   n_exclude_names;
 } RbCardFilter;
+
+/* ── TIGHT-only auto-freed heap temporaries (68000 stack-frame diet) ─────────
+   Uses GCC's cleanup attribute so storage is freed on EVERY exit from the
+   enclosing scope (return / break / continue / goto) without per-return free
+   calls. Pair with a block-local `#define var (*var_heap)` ... `#undef var` so
+   the body keeps its original syntax and non-TIGHT builds keep plain stack
+   objects (and identical layout/sizes). */
+#ifdef RB_PROFILE_TIGHT
+#include <stdlib.h>
+#include <string.h>
+static inline void rb_tight_cleanup_free_ptr(void *var_addr) {
+    void **pp = (void **)var_addr;
+    if (*pp) free(*pp);
+    *pp = NULL;
+}
+static inline void *rb_tight_alloc_zeroed(size_t n) {
+    return calloc(1, n);
+}
+static inline void *rb_tight_copy_buf(size_t n, const void *src) {
+    void *p = malloc(n);
+    if (p && src) memcpy(p, src, n);
+    return p;
+}
+#define RB_TIGHT_HEAP_VAR(TYPE, name) \
+    TYPE *name __attribute__((cleanup(rb_tight_cleanup_free_ptr))) = \
+        (TYPE *)rb_tight_alloc_zeroed(sizeof(TYPE))
+#define RB_TIGHT_HEAP_COPY(TYPE, name, src) \
+    TYPE *name __attribute__((cleanup(rb_tight_cleanup_free_ptr))) = \
+        (TYPE *)rb_tight_copy_buf(sizeof(TYPE), (src))
+#define RB_TIGHT_HEAP_ARRAY(TYPE, name, count_expr) \
+    TYPE *name __attribute__((cleanup(rb_tight_cleanup_free_ptr))) = \
+        (TYPE *)rb_tight_alloc_zeroed((size_t)(count_expr) * sizeof(TYPE))
+#define RB_TIGHT_HEAP_2D(TYPE, name, rows_expr, cols) \
+    TYPE (*name)[cols] __attribute__((cleanup(rb_tight_cleanup_free_ptr))) = \
+        (TYPE (*)[cols])rb_tight_alloc_zeroed((size_t)(rows_expr) * (size_t)(cols) * sizeof(TYPE))
+#endif
 
 int rb_effect_filter_subset(const AbilityEffect *e, RbCardFilter *out);
 int rb_effect_filter_from_effect(const AbilityEffect *e, RbCardFilter *out);

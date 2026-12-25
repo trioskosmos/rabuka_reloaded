@@ -68,7 +68,11 @@ typedef enum {
 
 #define RB_CONSOLE_MAX_LOG_ROWS 5
 #define RB_CONSOLE_MAX_OPT_ROWS 6
+#ifdef RB_PROFILE_TIGHT
+#define RB_CONSOLE_DECK_CAP     64
+#else
 #define RB_CONSOLE_DECK_CAP     96
+#endif
 
 typedef struct {
     uint32_t prev;

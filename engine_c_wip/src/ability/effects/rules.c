@@ -622,13 +622,24 @@ static int r_per_unit_units(GameState *g, int actor, const AbilityEffect *e, int
     r_per_unit_filter(e, g->activating_card, &f);
     RbRulesOriginalScore os;
     r_original_score_filter(e, &os);
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, cf_heap);
+    if (!cf_heap) return 0;
+#define cf (*cf_heap)
+#else
     RbCardFilter cf;
+#endif
     int has_cf = rb_effect_filter_subset(e, &cf) && cf.has_filter;
     const char *state = r_extra(e, "state");
 
     int survivors[RB_MAX_ZONE];
     int n_surv = 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(char, seen, RB_RULES_MOVED_CAP, 96);
+    if (!seen) return 0;
+#else
     char seen[RB_RULES_MOVED_CAP][96];
+#endif
     int n_seen = 0;
     int tmp[1];
     for (int i = 0; i < n; i++) {
@@ -656,6 +667,9 @@ static int r_per_unit_units(GameState *g, int actor, const AbilityEffect *e, int
     (void)hearts;
     return r_capped_units(sum, e->per_unit_count > 0 ? e->per_unit_count : 1,
                           rb_effect_repeat_limit_any(e));
+#ifdef RB_PROFILE_TIGHT
+#undef cf
+#endif
 }
 
 /* Does the card carry at least one of the listed heart colours? */
@@ -892,7 +906,13 @@ int rb_rules_execute_modify_required_hearts_success(GameState *g, int actor,
 void rb_rules_execute_specify_heart_color(GameState *g, int actor,
                                           const AbilityEffect *e)
 {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
     RbChoice ch;
+#endif
     memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_TARGET;
     snprintf(ch.target, sizeof(ch.target), "heart_color");
@@ -903,6 +923,9 @@ void rb_rules_execute_specify_heart_color(GameState *g, int actor,
                                          "ハートの色を選択");
     rb_queue_pause_for_choice(g, &ch);
     r_log_effect(g, actor, "log_specify_heart_color", "%s", e ? e->text : "");
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 /* required_hearts.rs:192 resolve_gain_heart_color */
@@ -936,24 +959,39 @@ int rb_rules_resolve_gain_heart_color(GameState *g, int count,
             if (!strcmp(uniq[k], heart_colors[i])) { dup = 1; break; }
         if (!dup && nu < 8) snprintf(uniq[nu++], 24, "%s", heart_colors[i]);
     }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return 0;
+#define ch (*ch_heap)
+#else
     RbChoice ch;
+#endif
     memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_HEART_COLOR;
     ch.count = count;
-    for (int i = 0; i < nu; i++) snprintf(ch.heart_options[i], 24, "%s", uniq[i]);
+    for (int i = 0; i < nu; i++) snprintf(ch.heart_options[i], sizeof ch.heart_options[i], "%s", uniq[i]);
     ch.n_heart_options = nu;
     rb_choice_set_description(&ch, "Choose a heart color");
     rb_choice_set_bilingual_descriptions(&ch, "Choose a heart color",
                                          "ハートの色を選択");
     rb_queue_pause_for_choice(g, &ch);
     return 0;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 /* required_hearts.rs:207 execute_choose_required_hearts */
 int rb_rules_execute_choose_required_hearts(GameState *g, int actor,
                                             const AbilityEffect *e)
 {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return 0;
+#define ch (*ch_heap)
+#else
     RbChoice ch;
+#endif
     memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_TARGET;
     snprintf(ch.target, sizeof(ch.target), "choose_required_hearts");
@@ -965,6 +1003,9 @@ int rb_rules_execute_choose_required_hearts(GameState *g, int actor,
     rb_queue_pause_for_choice(g, &ch);
     r_log_effect(g, actor, "log_choose_required_hearts", "%s", e ? e->text : "");
     return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 /* ==========================================================================
@@ -1001,12 +1042,23 @@ static int r_cost_targets(const GameState *g, int pl, const AbilityEffect *e,
 static int r_cost_filter(const AbilityEffect *e, int *ids, int n)
 {
     if (!r_filter_applies(e)) return n;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, cf_heap);
+    if (!cf_heap) return n;
+#define cf (*cf_heap)
+    RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
+    if (!out) return n;
+#else
     RbCardFilter cf;
-    if (!rb_effect_filter_subset(e, &cf) || !cf.has_filter) return n;
     int out[RB_MAX_ZONE];
+#endif
+    if (!rb_effect_filter_subset(e, &cf) || !cf.has_filter) return n;
     int m = rb_matching_ids(&cf, ids, n, out, RB_MAX_ZONE);
     memcpy(ids, out, (size_t)m * sizeof(int));
     return m;
+#ifdef RB_PROFILE_TIGHT
+#undef cf
+#endif
 }
 
 /* cost.rs:25 execute_set_cost */
@@ -1265,7 +1317,13 @@ int rb_rules_try_create_target_selection_choice(GameState *g, int actor,
     for (int s = 0; s < RB_STAGE_SIZE; s++)
         if (g->p[pl].stage[s] >= 0) stage_ids[n_stage++] = g->p[pl].stage[s];
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, prelim_heap);
+    if (!prelim_heap) return 0;
+#define prelim (*prelim_heap)
+#else
     RbCardFilter prelim;
+#endif
     rb_effect_filter_subset(e, &prelim);
     prelim.exclude_self_id = exclude_self_id;
     prelim.has_exclude_self = exclude_self_id >= 0;
@@ -1381,7 +1439,13 @@ int rb_rules_try_create_target_selection_choice(GameState *g, int actor,
         rb_effect_free(saved);
     }
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return 0;
+#define ch (*ch_heap)
+#else
     RbChoice ch;
+#endif
     memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_CARD;
     snprintf(ch.zone, sizeof(ch.zone), "stage");
@@ -1404,6 +1468,10 @@ int rb_rules_try_create_target_selection_choice(GameState *g, int actor,
     rb_queue_pause_for_choice(g, &ch);
     st->sub_choice_created = 1;
     return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#undef prelim
+#endif
 }
 
 /* target.rs:81 handle_both_targets — the recognition half; the existing
@@ -1455,16 +1523,25 @@ void rb_rules_execute_select_heart_color(GameState *g, int count,
         g->queue.selected_heart_color = (int)rb_parse_heart_color(uniq[0]);
         return;
     }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
     RbChoice ch;
+#endif
     memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_HEART_COLOR;
     ch.count = count;
-    for (int i = 0; i < nu; i++) snprintf(ch.heart_options[i], 24, "%s", uniq[i]);
+    for (int i = 0; i < nu; i++) snprintf(ch.heart_options[i], sizeof ch.heart_options[i], "%s", uniq[i]);
     ch.n_heart_options = nu;
     rb_choice_set_description(&ch, "Choose a heart color");
     rb_choice_set_bilingual_descriptions(&ch, "Choose a heart color",
                                          "ハートの色を選択");
     rb_queue_pause_for_choice(g, &ch);
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 /* selection.rs:294 make_hand_selection_choice */
@@ -1534,11 +1611,20 @@ void rb_rules_execute_both_hand_keep_shuffle_under(GameState *g, int actor,
         memcpy(st->keep_shuffle_snapshot[0], g->p[pl].hand.cards,
                (size_t)st->n_keep_shuffle_snapshot[0] * sizeof(g->p[pl].hand.cards[0]));
         st->n_keep_shuffle_selected = 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+        if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
         RbChoice ch;
+#endif
         r_make_hand_selection_choice(g, actor, "self", count, e, &ch);
         st->keep_shuffle_phase = 1;
         rb_queue_pause_for_choice(g, &ch);
         return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
     }
     if (st->keep_shuffle_phase == 1) {
         /* Phase 1 is normally advanced by the choice handler, which moves self's
@@ -1553,10 +1639,19 @@ void rb_rules_execute_both_hand_keep_shuffle_under(GameState *g, int actor,
             st->n_keep_shuffle_snapshot[1] = (g->p[pl].hand.n < RB_MAX_HAND) ? g->p[pl].hand.n : RB_MAX_HAND;
             memcpy(st->keep_shuffle_snapshot[1], g->p[pl].hand.cards,
                    (size_t)st->n_keep_shuffle_snapshot[1] * sizeof(g->p[pl].hand.cards[0]));
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbChoice, ch2_heap);
+            if (!ch2_heap) return;
+#define ch (*ch2_heap)
+#else
             RbChoice ch;
+#endif
             r_make_hand_selection_choice(g, actor, "opponent", count, e, &ch);
             st->keep_shuffle_phase = 2;
             rb_queue_pause_for_choice(g, &ch);
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
         }
         return;
     }
@@ -1606,7 +1701,13 @@ void rb_rules_execute_select_number(GameState *g, int actor, const AbilityEffect
     RbQueueEntry *en = rb_queue_current_entry_mut(g);
     if (en) { en->choice_card_no = -1; en->has_choice_route_raw = 0; }
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
     RbChoice ch;
+#endif
     memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_TARGET;
     snprintf(ch.target, sizeof(ch.target), "choice_string");
@@ -1619,6 +1720,9 @@ void rb_rules_execute_select_number(GameState *g, int actor, const AbilityEffect
     rb_choice_set_bilingual_descriptions(&ch, en_desc, ja_desc);
     rb_queue_pause_for_choice(g, &ch);
     r_log_effect(g, actor, "log_number_select", "%s", "");
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 /* selection.rs:174 execute_area_select */
@@ -1637,7 +1741,13 @@ void rb_rules_execute_area_select(GameState *g, int actor, const AbilityEffect *
         valid[n++] = POS[i];
     }
     if (n == 0) return;   /* Rust: Ok(()) with no choice */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
     RbChoice ch;
+#endif
     memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_TARGET;
     snprintf(ch.target, sizeof(ch.target), "area_select");
@@ -1652,6 +1762,9 @@ void rb_rules_execute_area_select(GameState *g, int actor, const AbilityEffect *
     snprintf(ja_desc, sizeof(ja_desc), "エリアを選択 [%s]", opts);
     rb_choice_set_bilingual_descriptions(&ch, en_desc, ja_desc);
     rb_queue_pause_for_choice(g, &ch);
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 /* selection.rs:211 execute_choose_target_player
@@ -1665,11 +1778,21 @@ void rb_rules_execute_choose_target_player(GameState *g, int actor,
     if (st->owner_executing) { rb_effect_free(st->owner_executing); st->owner_executing = NULL; }
     st->owner_executing = rb_effect_deep_clone(e);
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(char, opts, 16, 64);
+    if (!opts) return;
+#else
     char opts[16][64];
+#endif
     int n = 0;
     const char *src = r_extra(e, "choice_options");
     if (src) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_2D(char, tmp, 16, 64);
+        if (!tmp) return;
+#else
         char tmp[16][64];
+#endif
         n = r_split(src, &tmp[0][0], 64, 16);
         for (int i = 0; i < n; i++) snprintf(opts[i], 64, "%s", tmp[i]);
     } else {
@@ -1682,7 +1805,13 @@ void rb_rules_execute_choose_target_player(GameState *g, int actor,
         if (i) strncat(opt_list, ", ", sizeof(opt_list) - strlen(opt_list) - 1);
         strncat(opt_list, opts[i], sizeof(opt_list) - strlen(opt_list) - 1);
     }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
     RbChoice ch;
+#endif
     memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_TARGET;
     snprintf(ch.target, sizeof(ch.target), "self_or_opponent");
@@ -1693,6 +1822,9 @@ void rb_rules_execute_choose_target_player(GameState *g, int actor,
     rb_choice_set_bilingual_descriptions(&ch, en_desc, ja_desc);
     rb_queue_pause_for_choice(g, &ch);
     r_log_effect(g, actor, "log_choose_target_player", "%s", "ターゲットプレイヤー選択");
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 /* selection.rs:27 execute_select_effect */
@@ -1741,12 +1873,21 @@ int rb_rules_per_card_choice_repeats(GameState *g, int actor, const AbilityEffec
     if (!r_extra_bool(e, "per_unit", 0) && !e->per_unit) return 0;
     int pl = r_player(actor, rb_effect_target_name(e));
     const char *zone = r_either(e, "location", "per_unit_type");
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, cf_heap);
+    if (!cf_heap) return 0;
+#define cf (*cf_heap)
+#else
     RbCardFilter cf;
+#endif
     rb_effect_filter_subset(e, &cf);
     int qualifying = rb_resolve_per_unit_count(g, pl, zone, cf.card_type,
                                                cf.has_group ? cf.group : NULL,
                                                r_extra(e, "state"),
                                                g->activating_card);
+#ifdef RB_PROFILE_TIGHT
+#undef cf
+#endif
     int per = e->per_unit_count > 0 ? e->per_unit_count : 1;
     if (per < 1) per = 1;
     int offerings = qualifying / per;
@@ -1805,7 +1946,12 @@ return 1;
 }
     }
     if (choice_options && st->has_conditional_choice) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_2D(char, tmp, 32, 64);
+        if (!tmp) return 0;
+#else
         char tmp[32][64];
+#endif
         int n_alt = r_split(choice_options, &tmp[0][0], 64, 32);
         for (int i = 0; i < n_alt; i++)
             if (!strcmp(tmp[i], st->conditional_choice)) return 1;  /* informational */
@@ -1889,7 +2035,13 @@ return 1;
             if (i) strncat(desc, " / ", sizeof(desc) - strlen(desc) - 1);
             strncat(desc, one, sizeof(desc) - strlen(desc) - 1);
         }
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+        if (!ch_heap) return 0;
+#define ch (*ch_heap)
+#else
         RbChoice ch;
+#endif
         memset(&ch, 0, sizeof(ch));
         ch.kind = RB_CHOICE_SELECT_TARGET;
         snprintf(ch.target, sizeof(ch.target), "choice");
@@ -1899,15 +2051,29 @@ return 1;
         rb_choice_set_bilingual_descriptions(&ch, desc, ja);
         rb_queue_pause_for_choice(g, &ch);
         st->choice_repeats_remaining = rb_rules_per_card_choice_repeats(g, actor, e);
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
     } else if (choice_options) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_2D(char, tmp, 32, 64);
+        if (!tmp) return 0;
+#else
         char tmp[32][64];
+#endif
         int n_alt = r_split(choice_options, &tmp[0][0], 64, 32);
         char joined[160] = {0};
         for (int i = 0; i < n_alt; i++) {
             if (i) strncat(joined, ", ", sizeof(joined) - strlen(joined) - 1);
             strncat(joined, tmp[i], sizeof(joined) - strlen(joined) - 1);
         }
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbChoice, ch2_heap);
+        if (!ch2_heap) return 0;
+#define ch (*ch2_heap)
+#else
         RbChoice ch;
+#endif
         memset(&ch, 0, sizeof(ch));
         ch.kind = RB_CHOICE_SELECT_TARGET;
         snprintf(ch.target, sizeof(ch.target), "choice_string");
@@ -1917,8 +2083,17 @@ return 1;
         snprintf(ja_desc, sizeof(ja_desc), "選択: %s", joined);
         rb_choice_set_bilingual_descriptions(&ch, en_desc, ja_desc);
         rb_queue_pause_for_choice(g, &ch);
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
     } else if (choice_type) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbChoice, ch3_heap);
+        if (!ch3_heap) return 0;
+#define ch (*ch3_heap)
+#else
         RbChoice ch;
+#endif
         memset(&ch, 0, sizeof(ch));
         ch.kind = RB_CHOICE_SELECT_TARGET;
         snprintf(ch.target, sizeof(ch.target), "choice");
@@ -1929,6 +2104,9 @@ return 1;
         rb_choice_set_bilingual_descriptions(&ch, en_desc, ja_desc);
         rb_queue_pause_for_choice(g, &ch);
     }
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
     return 1;
 }
 
@@ -2387,7 +2565,13 @@ int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffec
             st->replacement_index = idx;
             if (st->replacement_source) rb_effect_free(st->replacement_source);
             st->replacement_source = rb_effect_deep_clone(e);
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            if (!ch_heap) return -1;
+#define ch (*ch_heap)
+#else
             RbChoice ch;
+#endif
             memset(&ch, 0, sizeof(ch));
             ch.kind = RB_CHOICE_SELECT_TARGET;
             snprintf(ch.target, sizeof(ch.target), "apply_replacement");
@@ -2400,6 +2584,9 @@ int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffec
             rb_choice_set_bilingual_descriptions(&ch, en_desc, ja_desc);
             rb_queue_pause_for_choice(g, &ch);
             return -1;   /* pending choice: the caller must stop */
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
         }
         r_mark_replacement_applied(g, idx);                        /* :89 */
         if (n_mand < RB_RULES_LIST_CAP) mandatory[n_mand++] = idx;
@@ -2563,7 +2750,13 @@ void rb_rules_record_constant_wait_immune(GameState *g, const AbilityEffect *e,
     int protected_ids[RB_STAGE_SIZE];
     int n_protected = 0;
     if (narrowing) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+        if (!f_heap) return;
+#define f (*f_heap)
+#else
         RbCardFilter f;
+#endif
         rb_effect_filter_subset(e, &f);
         int ids[RB_STAGE_SIZE];
         int n_ids = 0;
@@ -2571,6 +2764,9 @@ void rb_rules_record_constant_wait_immune(GameState *g, const AbilityEffect *e,
             if (g->p[owner_pl].stage[s] != RB_EMPTY_SLOT)
                 ids[n_ids++] = g->p[owner_pl].stage[s];
         n_protected = rb_matching_ids(&f, ids, n_ids, protected_ids, RB_STAGE_SIZE);
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
     } else if (host_cid >= 0) {
         protected_ids[n_protected++] = host_cid;
     }

@@ -161,7 +161,12 @@ static int choice_card_matches_group_csv(int card_id, const char *group_csv)
 {
     if (!group_csv || !*group_csv) return 1;
     const char *names[16];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(char, groups, 16, 64);
+    if (!groups) return 0;
+#else
     char groups[16][64];
+#endif
     int ng = 0;
     const char *p = group_csv;
     while (*p && ng < 16) {
@@ -265,7 +270,13 @@ int rb_resolver_build_choice_select_cards(RbAbilityResolver *self, GameState *g)
     if (!self || !g) return -1;
     const AbilityEffect *effect = self->current_effect ? self->current_effect : rb_entry_effect(g);
     if (!effect) return -1;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, choice_heap);
+    if (!choice_heap) return -1;
+#define choice (*choice_heap)
+#else
     RbChoice choice;
+#endif
     memset(&choice, 0, sizeof(choice));
     choice.kind = RB_CHOICE_SELECT_CARD;
     /* Rule 9.6.3.1: when a number to choose is specified, that many targets
@@ -318,6 +329,9 @@ int rb_resolver_build_choice_select_cards(RbAbilityResolver *self, GameState *g)
     self->pending_choice = choice;
     self->has_pending_choice = 1;
     return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef choice
+#endif
 }
 
 int rb_resolver_card_name(GameState *g, int id, char *out, int outsz)
@@ -785,11 +799,21 @@ int rb_resolver_resume_pending_actions(RbAbilityResolver *self) {
     if (self->n_pending_deferred_costs > 0 && !rb_has_pending_choice(gs) && !self->has_pending_choice) {
         rb_queue_set_pending_actions(gs, 1);
         self->n_pending_deferred_costs--;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbChoice, rc_heap);
+        if (!rc_heap) return 0;
+#define rc (*rc_heap)
+#else
         RbChoice rc; memset(&rc,0,sizeof(rc));
+#endif
+        memset(&rc,0,sizeof(rc));
         rc.kind = RB_CHOICE_SELECT_TARGET;
         strncpy(rc.target, "repeat", sizeof(rc.target)-1);
         strncpy(rc.description, "Repeat?", sizeof(rc.description)-1);
         gs->queue.pending = rc; gs->queue.has_pending = 1;
+#ifdef RB_PROFILE_TIGHT
+#undef rc
+#endif
     }
     /* choice/mod.rs:161-171 -- the repeat feeder. The old body above parked a
        COUNT with no effect pointers behind it and used the target "repeat",
@@ -1113,7 +1137,14 @@ static void choice_store_area_select(RbAbilityResolver *self, GameState *g,
 /* --- provide_choice_result (choice.rs:267) : dispatch pending choice --- */
 int rb_resolver_provide_choice_result(GameState *g, int selected_idx) {
     if (!g || !g->queue.has_pending) return 0;
-    RbAbilityResolver self; memset(&self, 0, sizeof(self));
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbAbilityResolver, self_heap);
+    if (!self_heap) return 0;
+#define self (*self_heap)
+#else
+    RbAbilityResolver self;
+#endif
+    memset(&self, 0, sizeof(self));
     self.gs = g; self.actor = g->queue.actor; self.host_cid = g->queue.resume_host;
     self.pending_choice = g->queue.pending;
     self.has_pending_choice = 1;
@@ -1193,6 +1224,9 @@ int rb_resolver_provide_choice_result(GameState *g, int selected_idx) {
     /* fallback: delegate to real engine */
     rb_resume_with_choice(g, selected_idx);
     return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef self
+#endif
 }
 
 /* ===== choice.rs handle_* methods (mirror AbilityResolver handlers) =====
@@ -1257,7 +1291,14 @@ int rb_resolver_build_reprompt_full(RbAbilityResolver *self, GameState *g, const
                                      int allow_skip, const int *filtered, int n_filtered,
                                      const char *tpid, int cost_total, const char *cost_total_op) {
     if (!self || !g) return -1;
-    RbChoice ch; memset(&ch,0,sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return -1;
+#define ch (*ch_heap)
+#else
+    RbChoice ch;
+#endif
+    memset(&ch,0,sizeof(ch));
     ch.kind=RB_CHOICE_SELECT_CARD;
     strncpy(ch.zone, zone?zone:"hand", sizeof(ch.zone)-1);
     ch.count=count; ch.allow_skip=allow_skip;
@@ -1284,6 +1325,9 @@ int rb_resolver_build_reprompt_full(RbAbilityResolver *self, GameState *g, const
     g->queue.pending=ch; g->queue.has_pending=1; g->queue.actor=self->actor;
     self->has_pending_reprompt=1; self->has_pending_reprompt_choice=1;
     return 0;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 /* extra-flag reader with the same "true"/"1" spelling cost.c's eff_bool uses */
@@ -1604,7 +1648,14 @@ static int rb_queue_current_cost_action(GameState *g, char *out_act, int outlen)
 static void choice_build_reprompt(GameState *g, int actor, const char *zone, int remaining,
                                    const char *en, const char *ja, int allow_skip,
                                    const int *filtered, int n_filtered) {
-    RbChoice ch; memset(&ch, 0, sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+    RbChoice ch;
+#endif
+    memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_CARD;
     strncpy(ch.zone, zone ? zone : "hand", sizeof(ch.zone)-1);
     ch.count = remaining > 0 ? remaining : 0;
@@ -1632,6 +1683,9 @@ static void choice_build_reprompt(GameState *g, int actor, const char *zone, int
     g->queue.has_pending = 1;
     g->queue.actor = actor;
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 static int map_choice_index(const RbChoice *choice, int index)
@@ -2425,6 +2479,12 @@ static void same_unit_paid_reset(void)
 
 int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const char *selected) {
     if (!g || !g->queue.has_pending) return -1;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbSelectionContext, sel_ctx_heap);
+    if (!sel_ctx_heap) return -1;
+#define rctx (*sel_ctx_heap)
+#define ctx2 (*sel_ctx_heap)
+#endif
     int actor = g->queue.actor;
     int idx = selected ? atoi(selected) : -1;
     idx = map_choice_index(&g->queue.pending, idx);
@@ -2456,7 +2516,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
            filtered_indices (choice.rs:1520-1531), while the display-index
            mapping `idx` above already applied is the count==0 any_number arm
            the handler performs itself. */
+#ifndef RB_PROFILE_TIGHT
         RbSelectionContext rctx; memset(&rctx, 0, sizeof(rctx));
+#endif
         rctx.count = g->queue.pending.count;
         rctx.allow_skip = allow_skip;
         rctx.is_reveal = g->queue.pending.is_reveal;
@@ -2890,7 +2952,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     }
     /* zone dispatch — mirrors choice.rs:863-1049 match Zone::from_str */
     if (!strcmp(zone,"hand")) {
+#ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
+#endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip; ctx2.is_reveal = g->queue.pending.is_reveal;
         if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
         if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
@@ -2911,7 +2975,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         rb_resolver_handle_selection_epilogue(self, g); return 0;
     }
     if (!strcmp(zone,"discard") || !strcmp(zone,"waitroom")) {
+#ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
+#endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip;
         if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
         if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
@@ -2924,7 +2990,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         rb_resolver_handle_discard_selection(self,g,was_skip?NULL:idxbuf); return 0;
     }
     if (!strcmp(zone,"looked_at")) {
+#ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
+#endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip; ctx2.is_reveal = g->queue.pending.is_reveal;
         if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
         if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
@@ -2936,7 +3004,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         rb_resolver_handle_looked_at_selection(self,g,was_skip?NULL:idxbuf); return 0;
     }
     if (!strcmp(zone,"revealed_cards")) {
+#ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
+#endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip;
         if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
         if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
@@ -3088,7 +3158,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         rb_resolver_handle_selection_epilogue(self,g); return 0;
     }
     if (!strcmp(zone,"stage")) {
+#ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
+#endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip;
         if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
         if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
@@ -3100,7 +3172,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         rb_resolver_handle_stage_selection(self,g,&ctx2,was_skip?NULL:idxbuf); return 0;
     }
     if (!strcmp(zone,"under_member")) {
+#ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
+#endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip; ctx2.is_reveal = g->queue.pending.is_reveal;
         if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
         if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
@@ -3146,7 +3220,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         rb_resolver_handle_selection_epilogue(self,g); return 0;
     }
     if (!strcmp(zone,"success_live_zone") || !strcmp(zone,"success")) {
+#ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
+#endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip;
         if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
         if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
@@ -3168,6 +3244,10 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         }
     }
     return rb_resolver_clear_choice_state_and_resume(self);
+#ifdef RB_PROFILE_TIGHT
+#undef rctx
+#undef ctx2
+#endif
 }
 
 /* ── handle_hand_selection (choice.rs:1083) — faithful ──
@@ -3200,11 +3280,21 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             int available = snapshot_n - g->keep_shuffle_under_selected_n;
             if (!is_skip && need>0 && available>0) {
                 char en[64]; snprintf(en,sizeof(en),"Select up to %d more card(s) from hand to keep", need);
-                RbChoice ch; memset(&ch,0,sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+                if (!ch_heap) return 0;
+#define ch (*ch_heap)
+#else
+                RbChoice ch;
+#endif
+                memset(&ch,0,sizeof(ch));
                 ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
                 ch.count=need; ch.allow_skip=1; strncpy(ch.description,en,sizeof(ch.description)-1);
                 g->queue.pending=ch; g->queue.has_pending=1; g->queue.actor=actor_pending;
                 return 0;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
             }
             /* move self non-selected to deck bottom using snapshot (choice.rs:1151) */
             RbPlayer *P = &g->p[actor_pending];
@@ -3232,11 +3322,21 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             int pick = count_needed; if(pick>opp_len) pick=opp_len;
             g->keep_shuffle_under_phase=2;
             self->spawn_target = 1; self->spawn_target_set=1;
-            RbChoice ch; memset(&ch,0,sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            if (!ch_heap) return 0;
+#define ch (*ch_heap)
+#else
+            RbChoice ch;
+#endif
+            memset(&ch,0,sizeof(ch));
             ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
             ch.count=pick; ch.allow_skip=1; snprintf(ch.description,sizeof(ch.description),"Select up to %d card(s) to keep", count_needed);
             g->queue.pending=ch; g->queue.has_pending=1; g->queue.actor=actor_pending ^ 1;
             return 0;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
         }
         if (phase == 2) {
             /* phase 2: move opponent non-selected using snapshot[1] (choice.rs:1176-1204) */
@@ -3308,7 +3408,13 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
     int is_any_number = (g->queue.pending.count == 0 && allow_skip);
     if (is_skip && !allow_skip && pending_count>0) return -1;
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids_heap, RB_MAX_ZONE);
+    if (!ids_heap) return -1;
+#define ids ids_heap
+#else
     int ids[RB_MAX_ZONE];
+#endif
     /* The hand belongs to the prompt's TARGET seat, not to whoever answers:
        select_card.rs:534/:560/:597/:611 resolve every hand read through
        ctx.target_player_id (selection.rs:39-43 fills it from the effect's
@@ -3345,7 +3451,14 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
         snprintf(ja, sizeof(ja), "手札からさらに%d枚選択", remaining);
         /* choice.rs:1334-1347 `fi`: the candidates are the hand positions NOT
            already in `all_hand_idxs`. */
-        int avail[RB_MAX_ZONE], avail_n = 0;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, avail_heap, RB_MAX_ZONE);
+        if (!avail_heap) return 0;
+#define avail avail_heap
+#else
+        int avail[RB_MAX_ZONE];
+#endif
+        int avail_n = 0;
         for (int i = 0; i < n; i++) {
             int dup = 0;
             for (int j = 0; j < self->n_selected_cards; j++)
@@ -3353,6 +3466,9 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             if (!dup && avail_n < RB_MAX_ZONE) avail[avail_n++] = i;
         }
         choice_build_reprompt(g, actor_pending, "hand", remaining, en, ja, 0, avail, avail_n);
+#ifdef RB_PROFILE_TIGHT
+#undef avail
+#endif
         return 0;
     }
 
@@ -3390,7 +3506,14 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
         {
             /* choice.rs:1396-1426 build_reprompt(.., count=0, allow_skip=true,
                fi = the hand positions still passing the prompt's filter). */
-            int out[RB_MAX_ZONE], out_n = 0;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, out_heap, RB_MAX_ZONE);
+            if (!out_heap) return 0;
+#define out out_heap
+#else
+            int out[RB_MAX_ZONE];
+#endif
+            int out_n = 0;
             for (int i = 0; i < n; i++) {
                 if (!choice_discard_pick_legal(&g->queue.pending, ids[i])) continue;
                 int dup = 0;
@@ -3406,6 +3529,9 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             snprintf(en, sizeof(en), "Select more card(s) from hand (or skip to finish)");
             snprintf(ja, sizeof(ja), "手札からさらに選択（スキップで終了）");
             choice_build_reprompt(g, actor_pending, "hand", 0, en, ja, 1, out, out_n);
+#ifdef RB_PROFILE_TIGHT
+#undef out
+#endif
             return 0;
         }
         self->n_selected_cards = 0;
@@ -3417,7 +3543,13 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
        missing: the executor is what lifts the cards out of the hand and places
        them in the destination zone. */
     {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, all_idxs_heap, RB_MAX_ZONE);
+        if (!all_idxs_heap) return 0;
+#define all_idxs all_idxs_heap
+#else
         int all_idxs[RB_MAX_ZONE];
+#endif
         int n_all = 0;
         if (picked_here) all_idxs[n_all++] = mapped;
         /* select_card.rs:589-605 -- Rust merges the accumulator into this
@@ -3435,7 +3567,13 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
            accumulator entry at most once -- the C analogue of per-instance
            identity. A position already in all_idxs (the pick itself) consumes
            nothing, so the entry moves to the next copy instead. */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, acc_used_heap, RB_MAX_RECENTLY_MOVED);
+        if (!acc_used_heap) return 0;
+#define acc_used acc_used_heap
+#else
         int acc_used[RB_MAX_RECENTLY_MOVED];
+#endif
         int n_acc_used = 0;
         for (int h = 0; h < n && n_all < RB_MAX_ZONE; h++) {
             int acc_pos = -1;
@@ -3453,6 +3591,9 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             all_idxs[n_all++] = h;
             acc_used[n_acc_used++] = acc_pos;
         }
+#ifdef RB_PROFILE_TIGHT
+#undef acc_used
+#endif
         fprintf(stderr, "[HAND_ARM] mapped=%d picked_here=%d skip=%d pending_count=%d raw_count=%d n=%d n_all=%d acc=%d zone='%s'\n",
                 mapped, picked_here, is_skip, pending_count, g->queue.pending.count, n, n_all,
                 g->n_selected_cards, g->queue.pending.zone);
@@ -3460,7 +3601,13 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             /* choice.rs:1475-1482 `selected_hand_ids` is snapshotted BEFORE the
                move, so the keep_selected assignment below names the cards this
                answer chose rather than whatever survived the filters. */
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, selected_hand_ids_heap, RB_MAX_ZONE);
+            if (!selected_hand_ids_heap) return 0;
+#define selected_hand_ids selected_hand_ids_heap
+#else
             int selected_hand_ids[RB_MAX_ZONE];
+#endif
             for (int i = 0; i < n_all; i++) selected_hand_ids[i] = ids[all_idxs[i]];
             const char *chars[16];
             int n_chars = choice_characters_arg(&g->queue.pending, chars, 16);
@@ -3528,6 +3675,11 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
         }
     }
     return rb_resolver_handle_selection_epilogue(self, g), 0;
+#ifdef RB_PROFILE_TIGHT
+#undef selected_hand_ids
+#undef all_idxs
+#undef ids
+#endif
 }
 
 /* ── effect_uses_selected_cards (cost.c:150, mirroring util.rs) ────────────
@@ -3575,8 +3727,12 @@ static void choice_reveal_target_label(const GameState *g, const char *tpid, int
 void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
                                          const RbSelectionContext *ctx, const char *selected) {
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
+#ifdef RB_PROFILE_TIGHT
+    (void)ctx;
+#else
     RbSelectionContext local;
     if (!ctx) { memset(&local, 0, sizeof(local)); ctx = &local; }
+#endif
     int actor = g->queue.actor;
     int cur = g->queue.cur;
     int effect_started = (cur >= 0 && cur < RB_QUEUE_DEPTH)
@@ -3594,16 +3750,30 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     if (who < 0) who = actor;
 
     /* self.selected_cards carried from the previous answers (choice.rs:1566) */
-    int acc[RB_MAX_ZONE]; int n_acc = 0;
-    memset(acc, 0, sizeof(acc));
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, acc_heap, RB_MAX_ZONE);
+    if (!acc_heap) { rb_resolver_clear_choice_state_and_resume(self); return; }
+#define acc acc_heap
+#else
+    int acc[RB_MAX_ZONE];
+#endif
+    int n_acc = 0;
+    memset(acc, 0, RB_MAX_ZONE * sizeof(int));
     for (int i = 0; i < g->queue.pending.n_filtered_indices && n_acc < RB_MAX_ZONE; i++)
         acc[n_acc++] = g->queue.pending.filtered_indices[i];
 
     /* hand_positions = this answer's hand positions (choice.rs:1520-1531):
        count==0 (any_number) maps the display index through the prompt's
        filtered_indices, count>0 uses the answer's raw positions. */
-    int hand_pos[RB_MAX_ZONE]; int n_hand = 0;
-    memset(hand_pos, 0, sizeof(hand_pos));
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, hand_pos_heap, RB_MAX_ZONE);
+    if (!hand_pos_heap) { rb_resolver_clear_choice_state_and_resume(self); return; }
+#define hand_pos hand_pos_heap
+#else
+    int hand_pos[RB_MAX_ZONE];
+#endif
+    int n_hand = 0;
+    memset(hand_pos, 0, RB_MAX_ZONE * sizeof(int));
     if (count == 0 && g->queue.pending.n_filtered_indices > 0) {
         if (ans) {
             /* Every index of the answer, each mapped through the prompt's
@@ -3634,7 +3804,14 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             if (!dup && n_acc < RB_MAX_ZONE) acc[n_acc++] = hand_pos[i];
         }
         int remaining = count - n_hand;
-        RbChoice ch; memset(&ch, 0, sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+        if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+        RbChoice ch;
+#endif
+        memset(&ch, 0, sizeof(ch));
         ch.kind = RB_CHOICE_SELECT_CARD;
         ch.count = remaining;
         ch.allow_skip = 0;
@@ -3661,12 +3838,22 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         g->queue.actor = actor;
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
         return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
     }
 
     /* choice.rs:1578-1598 — all_indices = the accumulated picks followed by
        this answer's, then resolve them against the TARGET player's hand. */
-    int all_pos[RB_MAX_ZONE]; int n_all = 0;
-    memset(all_pos, 0, sizeof(all_pos));
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, all_pos_heap, RB_MAX_ZONE);
+    if (!all_pos_heap) { rb_resolver_clear_choice_state_and_resume(self); return; }
+#define all_pos all_pos_heap
+#else
+    int all_pos[RB_MAX_ZONE];
+#endif
+    int n_all = 0;
+    memset(all_pos, 0, RB_MAX_ZONE * sizeof(int));
     for (int i = 0; i < n_acc; i++) all_pos[n_all++] = acc[i];
     for (int i = 0; i < n_hand; i++) {
         int dup = 0;
@@ -3676,8 +3863,15 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     int hand_n = g->p[who].hand.n;
     const int *to_reveal = (count == 0) ? hand_pos : all_pos;
     int n_to_reveal = (count == 0) ? n_hand : n_all;
-    int revealed[RB_MAX_ZONE]; int n_revealed = 0;
-    memset(revealed, 0, sizeof(revealed));
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, revealed_heap, RB_MAX_ZONE);
+    if (!revealed_heap) { rb_resolver_clear_choice_state_and_resume(self); return; }
+#define revealed revealed_heap
+#else
+    int revealed[RB_MAX_ZONE];
+#endif
+    int n_revealed = 0;
+    memset(revealed, 0, RB_MAX_ZONE * sizeof(int));
     for (int i = 0; i < n_to_reveal; i++) {
         int pos = to_reveal[i];
         if (pos < 0 || pos >= hand_n) continue;
@@ -3732,15 +3926,29 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
        positions (not the accumulated ones), so the count==0 mapping above
        resolves the display index to a hand position. */
     if (count == 0 && allow_skip && !effect_started && n_all > 0) {
-        int remaining_pos[RB_MAX_ZONE]; int n_remaining = 0;
-        memset(remaining_pos, 0, sizeof(remaining_pos));
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, remaining_pos_heap, RB_MAX_ZONE);
+        if (!remaining_pos_heap) { rb_resolver_clear_choice_state_and_resume(self); return; }
+#define remaining_pos remaining_pos_heap
+#else
+        int remaining_pos[RB_MAX_ZONE];
+#endif
+        int n_remaining = 0;
+        memset(remaining_pos, 0, RB_MAX_ZONE * sizeof(int));
         for (int i = 0; i < hand_n; i++) {
             int taken = 0;
             for (int j = 0; j < n_all; j++) if (all_pos[j] == i) { taken = 1; break; }
             if (!taken && n_remaining < RB_MAX_ZONE) remaining_pos[n_remaining++] = i;
         }
         if (n_remaining > 0) {
-            RbChoice ch; memset(&ch, 0, sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+            RbChoice ch;
+#endif
+            memset(&ch, 0, sizeof(ch));
             ch.kind = RB_CHOICE_SELECT_CARD;
             ch.count = 0;
             ch.allow_skip = 1;
@@ -3760,10 +3968,20 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             g->queue.actor = actor;
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
             return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
         }
     }
     /* choice.rs:1674-1683 — clear + resume. */
     rb_resolver_clear_choice_state_and_resume(self);
+#ifdef RB_PROFILE_TIGHT
+#undef remaining_pos
+#undef acc
+#undef hand_pos
+#undef all_pos
+#undef revealed
+#endif
 }
 
 /* Physical-source removal for revealed_cards picks lives in util.c
@@ -3958,17 +4176,37 @@ void rb_resolver_handle_entry_cost_reveal(RbAbilityResolver *self, GameState *g,
         if (cur>=0) g->queue.entries[cur].optional_cost_result=1;
         if (is_any && g->n_revealed < n) {
             /* any_number re-prompt for reveal */
-            RbChoice ch; memset(&ch,0,sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+            RbChoice ch;
+#endif
+            memset(&ch,0,sizeof(ch));
             ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
             ch.count=0; ch.allow_skip=1; strncpy(ch.target,"reveal",sizeof(ch.target)-1);
             g->queue.pending=ch; g->queue.has_pending=1; return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
         }
         if (!is_any && self->n_selected_cards < cost_count) {
             int rem = cost_count - self->n_selected_cards;
-            RbChoice ch; memset(&ch,0,sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbChoice, ch2_heap);
+            if (!ch2_heap) return;
+#define ch (*ch2_heap)
+#else
+            RbChoice ch;
+#endif
+            memset(&ch,0,sizeof(ch));
             ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
             ch.count=rem; ch.allow_skip=0; strncpy(ch.target,"reveal",sizeof(ch.target)-1);
             g->queue.pending=ch; g->queue.has_pending=1; return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
         }
     } else if (idx < 0 && g->queue.pending.allow_skip) {
         if (cur>=0) g->queue.entries[cur].optional_cost_result=0;
@@ -3998,15 +4236,35 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
             if (is_any) {
                 /* re-prompt if more cards remain */
                 if ((int)self->n_selected_cards < n) {
-                    RbChoice ch; memset(&ch,0,sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+                    if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+                    RbChoice ch;
+#endif
+                    memset(&ch,0,sizeof(ch));
                     ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"looked_at",sizeof(ch.zone)-1);
                     ch.count=0; ch.allow_skip=1; g->queue.pending=ch; g->queue.has_pending=1; return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
                 }
             } else if (total > 0 && (int)self->n_selected_cards < total) {
                 int rem = total - self->n_selected_cards;
-                RbChoice ch; memset(&ch,0,sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+                if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+                RbChoice ch;
+#endif
+                memset(&ch,0,sizeof(ch));
                 ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"looked_at",sizeof(ch.zone)-1);
                 ch.count=rem; ch.allow_skip=0; g->queue.pending=ch; g->queue.has_pending=1; return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
             }
             /* move looked_at cards to revealed for later handling */
             for (int i=0;i<self->n_selected_cards;i++) rb_revealed_push(g, self->selected_cards[i], RB_REVEAL_ABILITY);
@@ -4692,7 +4950,13 @@ static void choice_build_discard_reprompt(GameState *g, const RbChoice *ctx, int
                                           int remaining, const char *en, int allow_skip,
                                           const int *fi, int n_fi)
 {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_COPY(RbChoice, ch_heap, ctx);
+    if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
     RbChoice ch = *ctx;                 /* keep zone / description / filters / cost_total */
+#endif
     ch.kind = RB_CHOICE_SELECT_CARD;
     if (!ch.zone[0]) strncpy(ch.zone, "discard", sizeof(ch.zone) - 1);
     ch.count = remaining > 0 ? remaining : 0;
@@ -4714,6 +4978,9 @@ static void choice_build_discard_reprompt(GameState *g, const RbChoice *ctx, int
     g->queue.has_pending = 1;
     g->queue.actor = seat;
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
 }
 
 /* choice.rs:2290-2324 `filter_discard_by_budget` — the re-prompt's candidate
@@ -4838,9 +5105,16 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
                    multi-pick could never make progress. choice_build_discard_reprompt
                    is the same builder the non-select_action arm below uses and it
                    copies `*ctx`, so the filters survive with the list. */
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_COPY(RbChoice, ctx_heap, &g->queue.pending);
+                if (!ctx_heap) return;
+                choice_build_discard_reprompt(g, ctx_heap, choice_effect_target_seat(g, actor),
+                                              remaining, en, 0, out, out_n);
+#else
                 RbChoice ctx = g->queue.pending;
                 choice_build_discard_reprompt(g, &ctx, choice_effect_target_seat(g, actor),
                                               remaining, en, 0, out, out_n);
+#endif
                 return;
             }
         }
@@ -4850,7 +5124,13 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
         /* non-select_action — choice.rs:2395-2612. SEAT, DESTINATION, FILTER and
          * FINALIZER are all threaded the way Rust threads them; see the block
          * comment above the helpers. */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_COPY(RbChoice, ctx_heap, &g->queue.pending);
+        if (!ctx_heap) return;
+#define ctx (*ctx_heap)
+#else
         RbChoice ctx = g->queue.pending;          /* the prompt as it was answered */
+#endif
         int seat    = choice_effect_target_seat(g, actor);   /* G6 */
         const char *dst  = choice_effect_destination(g);
         const char *sc   = choice_effect_state_change(g);    /* G3 */
@@ -4985,6 +5265,9 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
             if (self->sub_choice_created) return;
         }
         rb_resolver_handle_selection_epilogue(self, g);
+#ifdef RB_PROFILE_TIGHT
+#undef ctx
+#endif
     }
 }
 
@@ -5210,7 +5493,6 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         return;
     }
     if (!strcmp(tgt, "double_baton_touch")) {
-        RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g; tmp.actor=g->queue.actor;
         rb_resolver_handle_double_baton_touch(g, sel);
         return;
     }
@@ -5392,8 +5674,13 @@ void rb_resolver_handle_draw_any_number(GameState *g, const char *selected) {
         }
     }
     /* continue pending sequential actions (choice.rs:2610 resume_pending_actions) */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
+    if (tmp_heap) { tmp_heap->gs = g; tmp_heap->actor = pl; rb_resolver_clear_choice_state(tmp_heap); }
+#else
     RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g; tmp.actor=pl;
     rb_resolver_clear_choice_state(&tmp);
+#endif
     rb_drain_ability_queue(g);
 }
 
@@ -5533,8 +5820,13 @@ void rb_resolver_handle_order_selection(GameState *g, const char *selected) {
      * (choice.rs:2994-2998). */
     if (r < 0) return;
     if (r == 1) return;                 /* re-armed over the shrunken pool */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
+    if (tmp_heap) { tmp_heap->gs = g; rb_resolver_clear_choice_state_and_resume(tmp_heap); }
+#else
     RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g;
     rb_resolver_clear_choice_state_and_resume(&tmp);
+#endif
 }
 
 /* ── handle_position_change_choice (choice.rs:2652) — faithful: skip, ChoiceRoute::Raw parsing, formation plan, position_change execution ── */
@@ -5764,7 +6056,13 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
             rb_resolver_clear_choice_state_and_resume(self);
             return 0;
         }
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+        if (!ch_heap) return 0;
+#define ch (*ch_heap)
+#else
         RbChoice ch;
+#endif
         memset(&ch, 0, sizeof(ch));
         ch.kind = RB_CHOICE_SELECT_TARGET;
         ch.count = n_cands;
@@ -5778,6 +6076,9 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         g->queue.pending = ch;
         g->queue.has_pending = 1;
         return 0;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
     }
     /* Formation plan (choice/position.rs:155-247): one destination per stage
        member, each area claimable once, all swaps applied as one batch at the
@@ -5861,7 +6162,13 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                     snprintf(raw2, sizeof raw2, "position_change:%s:%d",
                              target_str, s_pos_plan[next].member_id);
                     pos_set_route(g, raw2);
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_VAR(RbChoice, ch2_heap);
+                    if (!ch2_heap) return 0;
+#define ch (*ch2_heap)
+#else
                     RbChoice ch;
+#endif
                     memset(&ch, 0, sizeof(ch));
                     ch.kind = RB_CHOICE_SELECT_TARGET;
                     ch.count = na;
@@ -5880,6 +6187,9 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                     g->queue.pending = ch;
                     g->queue.has_pending = 1;
                     return 0;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
                 }
             }
             /* All assigned, or no legal destination left for the next member:
@@ -6011,8 +6321,13 @@ void rb_resolver_handle_position_destination(RbAbilityResolver *self, GameState 
     /* validate destination area 0..2 */
     if (idx < 0 || idx >= RB_STAGE_SIZE) {
         /* invalid destination: skip */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
+        if (tmp_heap) { tmp_heap->gs = g; rb_resolver_clear_choice_state(tmp_heap); }
+#else
         RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g;
         rb_resolver_clear_choice_state(&tmp);
+#endif
         rb_drain_ability_queue(g);
         return;
     }
@@ -6047,16 +6362,26 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
     /* choice 0 = first area, 1 = second area, -1 = skip */
     if (choice < 0) {
         /* skip: no second baton */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
+        if (tmp_heap) { tmp_heap->gs = g; rb_resolver_clear_choice_state(tmp_heap); }
+#else
         RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g;
         rb_resolver_clear_choice_state(&tmp);
+#endif
         rb_drain_ability_queue(g);
         return;
     }
     if (choice >= 0) {
         rb_complete_double_baton(g, choice);
     }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp2_heap);
+    if (tmp2_heap) { tmp2_heap->gs = g; rb_resolver_clear_choice_state(tmp2_heap); }
+#else
     RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g;
     rb_resolver_clear_choice_state(&tmp);
+#endif
     rb_drain_ability_queue(g);
 }
 
@@ -6084,8 +6409,13 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
     int cur = g->queue.cur;
     /* 1. Rust clear_choice_state: prompt + conditional_choice, then (2) stamps. */
     {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
+        if (tmp_heap) { tmp_heap->gs = g; rb_resolver_clear_choice_state(tmp_heap); }
+#else
         RbAbilityResolver tmp; memset(&tmp, 0, sizeof(tmp)); tmp.gs = g;
         rb_resolver_clear_choice_state(&tmp);
+#endif
     }
     if (cur < 0 || cur >= g->queue.n_entries) {
         rb_drain_ability_queue(g);
@@ -6200,11 +6530,21 @@ void rb_resolver_handle_heart_color_selection(RbAbilityResolver *self, GameState
         int total = g->queue.pending.count;
         if (total > 1 && self->n_selected_cards < total) {
             int rem = total - self->n_selected_cards;
-            RbChoice ch; memset(&ch,0,sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+            RbChoice ch;
+#endif
+            memset(&ch,0,sizeof(ch));
             ch.kind=RB_CHOICE_SELECT_HEART_COLOR; ch.count=rem; ch.allow_skip=g->queue.pending.allow_skip;
             for(int i=0;i<g->queue.pending.n_heart_options && i<8;i++) strncpy(ch.heart_options[i], g->queue.pending.heart_options[i], sizeof(ch.heart_options[i])-1);
             ch.n_heart_options=g->queue.pending.n_heart_options;
             g->queue.pending=ch; g->queue.has_pending=1; return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
         }
     } else if (g->queue.pending.allow_skip) {
         g->queue.selected_heart_color = -1;
@@ -6283,11 +6623,21 @@ void rb_resolver_handle_heart_selection(RbAbilityResolver *self, GameState *g, i
     /* if more colors remain and re-prompt needed (count > applied), set pending */
     if (to_apply < count) {
         int rem = count - to_apply;
-        RbChoice ch; memset(&ch,0,sizeof(ch));
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+        if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+        RbChoice ch;
+#endif
+        memset(&ch,0,sizeof(ch));
         ch.kind=RB_CHOICE_SELECT_HEART_COLOR; ch.count=rem; ch.allow_skip=0;
         for(int i=to_apply;i<n_colors && i<8;i++) strncpy(ch.heart_options[i-to_apply], colors[i], sizeof(ch.heart_options[0])-1);
         ch.n_heart_options = n_colors - to_apply;
         g->queue.pending=ch; g->queue.has_pending=1; return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
     }
     rb_resolver_clear_choice_state_and_resume(self);
 }
@@ -6961,7 +7311,13 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     if (was_skip && g->queue.pending.actor == 1)
         g->opponent_choice_declined = 1;
     int kind = g->queue.pending.kind;   /* captured BEFORE rb_clear_pending_choice */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_COPY(RbChoice, saved_pending_heap, &g->queue.pending);
+    if (!saved_pending_heap) return 0;
+#define saved_pending (*saved_pending_heap)
+#else
     RbChoice saved_pending = g->queue.pending;
+#endif
     /* Play-time cost reduction / alternative cost prompts (turn/actions/mod.rs:
        1099-1205): the Yes/No SelectTarget and the WaitStage payment SelectCard
        are owned by the paused play, not by an ability entry. Route them to the
@@ -7001,7 +7357,14 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
        entry). Set before the continuation runs so the conditional reads it. */
     if (decline && kind == RB_CHOICE_SELECT_CARD && saved_pending.allow_skip)
         g->queue.last_optional_cost_result = 2;
-    RbAbilityResolver self; memset(&self, 0, sizeof(self));
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbAbilityResolver, self_heap);
+    if (!self_heap) return 0;
+#define self (*self_heap)
+#else
+    RbAbilityResolver self;
+#endif
+    memset(&self, 0, sizeof(self));
     self.gs = g; self.actor = actor; self.host_cid = host;
     {
         int n_ans = (selected_indices && n_indices > 0) ? n_indices : 0;
@@ -7197,7 +7560,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         rb_drain_ability_queue(g);
         return 1;
     }
-#if !defined(CDI_DISC_DATA) && !defined(RB_ROM_STRINGS)
+#if !defined(CDI_DISC_DATA) && !defined(RB_ROM_STRINGS) && !defined(RB_NO_FLAT_ISA)
     if (mode == 99) {
         extern int rb_flat_isa_resume_select(struct GameState *g, int entry_actor,
                                              int host_cid, const int *phys_indices,
@@ -7234,7 +7597,13 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         int discard_remaining = discard_text
                                     ? (!strcmp(discard_text, "true") || !strcmp(discard_text, "1"))
                                     : -1;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, mapped_heap, RB_MAX_ZONE);
+        if (!mapped_heap) return -1;
+#define mapped mapped_heap
+#else
         int mapped[RB_MAX_ZONE];
+#endif
         int n_mapped = 0;
         for (int i = 0; i < n_indices; i++) {
             int mapped_index = map_choice_index(&saved_pending, selected_indices[i]);
@@ -7281,6 +7650,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             rb_resolver_continue_siblings_cf(g, entry_actor, host, cont, cont_from,
                 (cont && cont->conditional_flag && g->n_selected_cards == sel_before_arm)
                     ? 1 : -1);
+#ifdef RB_PROFILE_TIGHT
+#undef mapped
+#endif
     } else if (mode == 1) {
         /* mode==1 is the C's standing slot for "a position answer", and it is
            shared by two DIFFERENT Rust contexts: Rule 4.5.5's stage swap
@@ -7304,7 +7676,14 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             if (seat < 0 || seat > 1) seat = 0;
             const char *src = g->queue.resume_draw_source[0]
                                   ? g->queue.resume_draw_source : "hand";
-            int batch[RB_MAX_ZONE]; int nb = 0;
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, batch_heap, RB_MAX_ZONE);
+            if (!batch_heap) return -1;
+#define batch batch_heap
+#else
+            int batch[RB_MAX_ZONE];
+#endif
+            int nb = 0;
             for (int i = 0; i < saved_pending.n_filtered_indices && nb < RB_MAX_ZONE; i++)
                 batch[nb++] = saved_pending.filtered_indices[i];
             if (nb == 0 && host >= 0) batch[nb++] = host;
@@ -7337,6 +7716,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     }
                 }
             }
+#ifdef RB_PROFILE_TIGHT
+#undef batch
+#endif
             /* position.rs:408-423 + :552-559: an OPTIONAL effect's use_limit is
                spent when the placement answer arrives ("skip" spends nothing).
                The gate is not re-derived: a key for a limit-less printed ability
@@ -7476,7 +7858,13 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         if (!was_skip) { snprintf(selbuf, sizeof(selbuf), "%d", selected_idx); selected = selbuf; }
         /* The full answer, mapped through the choice's filtered_indices exactly
            like the mode==2 (select) arm above and like Rust's ctx.mfi. */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, sel_multi_heap, RB_MAX_ZONE);
+        if (!sel_multi_heap) return -1;
+#define sel_multi sel_multi_heap
+#else
         int sel_multi[RB_MAX_ZONE];
+#endif
         int n_sel_multi = 0;
         for (int i = 0; i < n_indices; i++) {
             int mi = (selected_indices && selected_indices[i] >= 0)
@@ -8378,6 +8766,11 @@ choice_resume_tail:
         rb_batch_end_cleanup(g);
     }
     return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef self
+#undef saved_pending
+#undef sel_multi
+#endif
 }
 
 extern void rb_selection_enter(GameState *g, int idx);
@@ -8544,9 +8937,15 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
            overwriting it with the seat whose turn it is reroutes the answer, so
            the emitter's value is restored after the pause. */
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_COPY(RbChoice, ch_heap, &g->queue.pending);
+        ch_heap->actor = actor;
+        rb_queue_pause_for_choice(g, ch_heap);
+#else
         RbChoice ch = g->queue.pending;
         ch.actor = actor;  /* ensure actor is set for queue entry routing */
         rb_queue_pause_for_choice(g, &ch);
+#endif
         g->queue.actor = actor;
     }
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;   /* QueueState FSM (engine/src/ability/queue.rs) */

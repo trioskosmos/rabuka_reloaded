@@ -249,7 +249,7 @@ static RbDistinctType cost_distinct_type(const AbilityEffect *e) {
    exported) so the three spellings stay in ONE place. */
 static int cost_dedupe_indices_by_name(const RbPlayer *P, const int *idx, int n,
                                        int *out, int max) {
-    char seen[RB_MAX_HAND][256];
+    uint32_t seen[RB_MAX_HAND];
     int  nseen = 0;
     int  m = 0;
     for (int i = 0; i < n && m < max; i++) {
@@ -261,17 +261,14 @@ static int cost_dedupe_indices_by_name(const RbPlayer *P, const int *idx, int n,
                 if (c.name) {
                     char nm[256];
                     rb_card_normalize_name(c.name, nm, sizeof nm);
+                    uint32_t h = 2166136261u;
+                    for (const unsigned char *p = (const unsigned char *)nm; *p; p++)
+                        h = (h ^ (uint32_t)*p) * 16777619u;
                     int dup = 0;
                     for (int s = 0; s < nseen; s++)
-                        if (!strcmp(seen[s], nm)) { dup = 1; break; }
+                        if (seen[s] == h) { dup = 1; break; }
                     if (dup) keep = 0;
-                    else if (nseen < RB_MAX_HAND) {
-                        size_t l = strlen(nm);
-                        if (l >= sizeof seen[0]) l = sizeof seen[0] - 1;
-                        memcpy(seen[nseen], nm, l);
-                        seen[nseen][l] = '\0';
-                        nseen++;
-                    }
+                    else if (nseen < RB_MAX_HAND) seen[nseen++] = h;
                 }
                 rb_free_card(&c);
             }
@@ -381,7 +378,12 @@ static int split_csv(const char *s, char out[][64], int max) {
 /* ── group / character matchers ── */
 static int card_matches_any_group(int card_id, const char *group_csv) {
     if (!group_csv || !*group_csv) return 1;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(char, groups, 16, 64);
+    if (!groups) return 0;
+#else
     char groups[16][64];
+#endif
     int ng = split_csv(group_csv, groups, 16);
     for (int i = 0; i < ng; i++)
         if (rb_card_matches_group_str(card_id, groups[i])) return 1;
@@ -389,7 +391,12 @@ static int card_matches_any_group(int card_id, const char *group_csv) {
 }
 static int card_matches_any_character(int card_id, const char *chars_csv) {
     if (!chars_csv || !*chars_csv) return 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(char, chars, 16, 64);
+    if (!chars) return 0;
+#else
     char chars[16][64];
+#endif
     int nc = split_csv(chars_csv, chars, 16);
     const char *names[16];
     for (int i = 0; i < nc; i++) names[i] = chars[i];
@@ -509,7 +516,12 @@ static void cost_join_csv(char *out, size_t outsz, const char *csv, const char *
    the Japanese prompt this same function also builds was missing entirely.
    Emits "" when the cost carries no filter at all (handlers.rs:138 / :165). */
 static void cost_filter_desc(const AbilityEffect *cost, int ja, char *out, size_t outsz) {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(char, parts, 8, 128);
+    if (!parts) { if (out && outsz) out[0] = '\0'; return; }
+#else
     char parts[8][192];
+#endif
     int np = 0;
     const char *ct = cost_card_type_any(cost);
     if (ct && *ct && np < 8) {
@@ -734,9 +746,17 @@ static void cost_publish_pending(GameState *g, int actor) {
     g->queue.resume_look_owner = -1;
     g->queue.resume_after_look = NULL;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_COPY(RbChoice, ch_heap, &g->queue.pending);
+        if (ch_heap) {
+            ch_heap->actor = actor;
+            rb_queue_pause_for_choice(g, ch_heap);
+        }
+#else
         RbChoice ch = g->queue.pending;
         ch.actor = actor;
         rb_queue_pause_for_choice(g, &ch);
+#endif
         g->queue.actor = actor;
     }
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
@@ -1071,7 +1091,13 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         if (!cards) return 1;
         /* Filter-aware: 「『Liella!』のカードを1枚」 is unpayable when the hand
            holds cards but none match the cost filter (handlers.rs:215-222). */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+        if (!f_heap) return 0;
+#define f (*f_heap)
+#else
         RbCardFilter f;
+#endif
         rb_effect_filter_subset(cost, &f);
         int available = cost_count_matching(&f, cards, n_cards);
         /* handlers.rs:404-414 -- a deck-sourced mill draws on the REFRESH pool:
@@ -1097,6 +1123,9 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         /* Rule 9.4.2.3 / Q56: costs must be paid in full. */
         if (available < count) return 0;
         return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
     }
     if (cost_is_energy_condition(cost)) {
         int count = cost->count > 0 ? cost->count : 1;
@@ -1267,7 +1296,13 @@ static int offer_same_unit_cost(GameState *g, int actor, const AbilityEffect *co
     int tpl = (tp >= 0) ? tp : actor;
     const RbPlayer *P = &g->p[tpl];
     const char *card_type = cost_card_type_any(cost);
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, filter_heap);
+    if (!filter_heap) return 0;
+#define filter (*filter_heap)
+#else
     RbCardFilter filter;
+#endif
     rb_effect_filter_subset(cost, &filter);
     /* handlers.rs:662 `filter.card_type = card_type_owned.as_deref()` —
        the cost's own card_type REPLACES the one filter_subset derived. */
@@ -1340,6 +1375,9 @@ static int offer_same_unit_cost(GameState *g, int actor, const AbilityEffect *co
     g->queue.has_pending = 1;
     cost_publish_pending(g, actor);
     return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef filter
+#endif
 }
 
 /* ── check_zone_cost_availability (handlers.rs:715-776) ───────────────────────
@@ -1365,7 +1403,13 @@ static int check_zone_cost_availability(GameState *g, int actor,
     int tpl = (tp >= 0) ? tp : actor;
     const RbPlayer *P = &g->p[tpl];
     const char *card_type = cost_card_type_any(cost);
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, filter_heap);
+    if (!filter_heap) return 0;
+#define filter (*filter_heap)
+#else
     RbCardFilter filter;
+#endif
     rb_effect_filter_subset(cost, &filter);
     /* handlers.rs:727-728 — the cost's own card_type and cost_limit replace
        whatever filter_subset derived. */
@@ -1419,6 +1463,9 @@ static int check_zone_cost_availability(GameState *g, int actor,
     cards = cost_zone_cards(P, "waitroom", &n_cards);
     int waitroom_matching = cards ? cost_count_matching(&filter, cards, n_cards) : 0;
     return matching + waitroom_matching >= count;
+#ifdef RB_PROFILE_TIGHT
+#undef filter
+#endif
 }
 
 /* ── pay_cost_move_cards ── */
@@ -1529,7 +1576,12 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
            all: the player was never offered the choice and the gated reward
            fired whether or not anything was paid. */
         int is_stage = !strcmp(source, "stage");
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+        if (!ids) return 0;
+#else
         int ids[RB_MAX_ZONE];
+#endif
         int n_ids = 0;
         if (is_stage) {
             for (int i = 0; i < RB_STAGE_SIZE; i++)
@@ -1538,11 +1590,27 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
             for (int i = 0; i < P->discard.n && n_ids < RB_MAX_ZONE; i++)
                 ids[n_ids++] = P->discard.cards[i];
         }
+        int matching = 0;
+#ifdef RB_PROFILE_TIGHT
+        RbCardFilter *gate_filter = (RbCardFilter *)malloc(sizeof(*gate_filter));
+        if (gate_filter) {
+            rb_effect_filter_subset(cost, gate_filter);
+            matching = rb_count_matching_filter(gate_filter, ids, n_ids);
+            free(gate_filter);
+        }
+#else
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbCardFilter, gate_filter_heap);
+        if (!gate_filter_heap) return 0;
+#define gate_filter (*gate_filter_heap)
+#else
         RbCardFilter gate_filter;
+#endif
         rb_effect_filter_subset(cost, &gate_filter);
         /* rb_count_matching_filter returns n when has_filter is 0, so a
            filterless optional zone cost still counts every card. */
-        int matching = rb_count_matching_filter(&gate_filter, ids, n_ids);
+        matching = rb_count_matching_filter(&gate_filter, ids, n_ids);
+#endif
         if (matching < count) {
             return cost_auto_decline(g);
         }
@@ -1567,6 +1635,9 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
             emit_pay_skip_gate(g, actor, cost, desc, 1, "OptionalCost");
         }
         return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef gate_filter
+#endif
     }
 
     /* handlers.rs:1577-1590 / move/selection.rs:269-283 -- the MOVE EXECUTOR's
@@ -1634,11 +1705,16 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
     if (is_from_hand && !hand_self_cost) {
         int is_same_group_name = eff_extra(cost, "group_reference") &&
                                   !strcmp(eff_extra(cost, "group_reference"), "same_group_name");
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, matching_indices, RB_MAX_HAND);
+        if (!matching_indices) return 0;
+#else
         int matching_indices[RB_MAX_HAND];
+#endif
         int n_matching = 0;
 
         if (is_same_group_name) {
-            char group_names_buf[32][64];
+            const char *group_names_buf[32];
             int group_counts[32];
             int n_groups = 0;
             /* The STORED group field is empty for every card in cards.bin; the
@@ -1653,8 +1729,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                     if (!strcmp(group_names_buf[g], gn)) { found = g; break; }
                 if (found < 0) {
                     found = n_groups++;
-                    strncpy(group_names_buf[found], gn, sizeof(group_names_buf[0]) - 1);
-                    group_names_buf[found][sizeof(group_names_buf[0]) - 1] = '\0';
+                    group_names_buf[found] = gn;
                     group_counts[found] = 0;
                 }
                 group_counts[found]++;
@@ -1712,7 +1787,12 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
          * costs carry distinct" counted only TOP-LEVEL costs; the nodes live on
          * the abilities' costs and the count over all decoded cost nodes is 2. */
         if (rb_distinct_should_dedupe(cost_distinct_type(cost)) && n_matching > 1) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, deduped, RB_MAX_HAND);
+            if (!deduped) return 0;
+#else
             int deduped[RB_MAX_HAND];
+#endif
             int n_deduped = cost_dedupe_indices_by_name(P, matching_indices,
                                                         n_matching, deduped,
                                                         RB_MAX_HAND);
@@ -1744,8 +1824,14 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         int effective_count = is_any_number ? 0 : count;
         int max_str = is_any_number ? (eff_bool(cost, "max", 0) ? (count < n_matching ? count : n_matching) : n_matching) : n_matching;
 
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(char, desc, 256);
+        RB_TIGHT_HEAP_ARRAY(char, desc_ja, 256);
+        if (!desc || !desc_ja) return 0;
+#else
         char desc[256];
         char desc_ja[256];
+#endif
         char filter_desc[128];
         cost_filter_desc(cost, 0, filter_desc, sizeof filter_desc);
         /* handlers.rs:575-578 — only a hand->waitroom/discard cost announces
@@ -1755,11 +1841,11 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
             (!strcmp(dest_opt, "discard") || !strcmp(dest_opt, "waitroom"));
         const char *dest_str = is_hand_to_waitroom ? " to waitroom" : "";
         if (is_any_number) {
-            snprintf(desc, sizeof(desc),
+            snprintf(desc, 256,
                      "Select any number of %s%s from hand (0-%d)%s (or skip)",
                      cost_card_plural(max_str), filter_desc, max_str, dest_str);
         } else {
-            snprintf(desc, sizeof(desc),
+            snprintf(desc, 256,
                      "Select %d %s%s%s%s",
                      effective_count, cost_card_plural(effective_count),
                      filter_desc, dest_str, is_optional ? " (or skip)" : "");
@@ -1767,10 +1853,10 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         char filter_desc_ja[128];
         cost_filter_desc(cost, 1, filter_desc_ja, sizeof filter_desc_ja);
         if (is_any_number)
-            snprintf(desc_ja, sizeof(desc_ja),
+            snprintf(desc_ja, 256,
                      "手札から任意枚控え室に置く%s（スキップ可）", filter_desc_ja);
         else
-            snprintf(desc_ja, sizeof(desc_ja), "手札から%d枚%s控え室に置く%s",
+            snprintf(desc_ja, 256, "手札から%d枚%s控え室に置く%s",
                      effective_count, filter_desc_ja,
                      is_optional ? "（スキップ可）" : "");
 
@@ -1845,9 +1931,14 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
             }
             const char *chars = eff_extra(cost, "characters");
             if (chars && *chars) {
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(char, cbuf, 256);
+                if (!cbuf) return 0;
+#else
                 char cbuf[256];
-                strncpy(cbuf, chars, sizeof(cbuf) - 1);
-                cbuf[sizeof(cbuf) - 1] = '\0';
+#endif
+                strncpy(cbuf, chars, 256 - 1);
+                cbuf[256 - 1] = '\0';
                 char *tok = strtok(cbuf, ",");
                 while (tok && pending->n_characters < 16) {
                     strncpy(pending->characters[pending->n_characters], tok,
@@ -2127,7 +2218,12 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
         if (s_cost_parked) rb_effect_free(s_cost_parked);
         s_cost_parked = rb_effect_deep_clone((AbilityEffect *)cost);
         s_cost_choice_armed = 1;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_2D(char, opts, 8, 128);
+        if (!opts) return 0;
+#else
         char opts[8][128];
+#endif
         int n_opts = 0;
         for (int i = 0; i < cost->n_child && n_opts < 8; i++) {
             if (cost->child[i] && cost->child[i]->text) {
@@ -2872,7 +2968,13 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                の下に置いてもよい」 moved nothing (parity_sequential D1: "the two
                cost members moved in (got 0 expected 2)") while still marking
                the cost paid and letting the gated reward run. */
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_COPY(AbilityEffect, committed_heap, cost);
+            if (!committed_heap) return 0;
+#define committed (*committed_heap)
+#else
             AbilityEffect committed = *cost;
+#endif
             committed.is_optional = 0;
             /* The extra_kv "optional" is a SECOND spelling h_pay_energy reads
                (effects/misc.c); point it at a false literal if present, so the
@@ -2888,6 +2990,9 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
             }
             rb_record_cost_paid(g);
             return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef committed
+#endif
         }
 
         /* handlers.rs:1592-1607 — sequential_cost sub-costs, paid after the
@@ -3293,7 +3398,12 @@ static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int tar
                 const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, id);
                 if (!ori || strcmp(ori, "wait") != 0) continue;
                 if (groups && *groups) {
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_2D(char, buf, 16, 64);
+                    if (!buf) continue;
+#else
                     char buf[16][64];
+#endif
                     int n = split_csv(groups, buf, 16);
                     int any = 0;
                     for (int k = 0; k < n; k++)

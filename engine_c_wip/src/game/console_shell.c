@@ -167,10 +167,14 @@ static void draw_menu_line(const RbConsolePlatform *plat, int row_idx,
 static int run_mode_menu(const RbConsolePlatform *plat, RbConsoleInput *in) {
     int sel = 0;
     int dirty = 1;
+    int cleared = 0;
 
     for (;;) {
         if (dirty) {
-            if (plat->clear) plat->clear(plat->ctx);
+            if ((!cleared || plat->clear_on_redraw) && plat->clear) {
+                plat->clear(plat->ctx);
+                cleared = 1;
+            }
             draw_menu_line(plat, 0, plat->title ? plat->title : "RABUKA", 0);
             draw_menu_line(plat, 1,
                 plat->use_ja_names ? "SELECT MODE / モード選択" : "SELECT MODE", 0);
@@ -196,6 +200,7 @@ static int run_deck_menu(const RbConsolePlatform *plat, RbConsoleInput *in,
                          const char *title) {
     int sel = 0;
     int dirty = 1;
+    int last_page = -1;
     int page_rows = plat->opt_rows > 0 ? plat->opt_rows : 5;
     if (page_rows > RB_CONSOLE_MAX_OPT_ROWS) page_rows = RB_CONSOLE_MAX_OPT_ROWS;
     int n_decks = plat->num_decks > 0 ? plat->num_decks : 1;
@@ -207,7 +212,10 @@ static int run_deck_menu(const RbConsolePlatform *plat, RbConsoleInput *in,
             int end = start + page_rows;
             if (end > n_decks) end = n_decks;
 
-            if (plat->clear) plat->clear(plat->ctx);
+            if ((page != last_page || plat->clear_on_redraw) && plat->clear) {
+                plat->clear(plat->ctx);
+                last_page = page;
+            }
             draw_menu_line(plat, 0, plat->title ? plat->title : "RABUKA", 0);
             draw_menu_line(plat, 1, title ? title : "SELECT YOUR DECK", 0);
             for (int i = start; i < end; i++) {
@@ -272,6 +280,73 @@ static void draw_player(const RbConsolePlatform *plat, RbConsoleBand stat_band,
     draw_band(plat, stage_band, st, 0);
 }
 
+/* One-line English ability preview for the highlighted option row, mirroring
+ * Rust's choice_renderer.rs:288-297 ("first wrapped line of the selected card's
+ * ability") and menu.rs menu_select_detailed. Uses rb_desc_effect_en on the
+ * card's first ability (or the row's ability_index for UseAbility rows), so it
+ * is ASCII-clean and costs one decode per cursor move, not per frame. Draws
+ * into RB_BAND_MSG, which is idle during normal play. */
+static void draw_option_preview(const RbConsolePlatform *plat, const GameState *g,
+                                const RbMatchOption *o, int n_opts, int sel) {
+#if RB_FEAT_DESC_TEXT
+    if (!plat || !g || !o || n_opts <= 0 || sel < 0 || sel >= n_opts) return;
+    int cid = rb_match_option_card_id(g, &o[sel]);
+    if (cid < 0) return;
+    int ab_idx = (o[sel].kind == 0 && o[sel].has_ability_index &&
+                  o[sel].ability_index >= 0) ? o[sel].ability_index : 0;
+    Ability ab;
+    memset(&ab, 0, sizeof(ab));
+    if (!rb_decode_card_ability((uint32_t)cid, ab_idx, &ab)) return;
+    char *en = ab.effect ? rb_desc_effect_en(ab.effect) : NULL;
+    const char *src = (en && en[0]) ? en : ab.full_text;
+    if (src && src[0]) {
+        int cols = plat->cols > 0 ? plat->cols : 40;
+        if (cols > 80) cols = 80;
+        char line[192];
+        rb_console_fit_text(plat, src, line, sizeof(line), cols);
+        if (line[0]) draw_band(plat, RB_BAND_MSG, line, 0);
+    }
+    rb_desc_free(en);
+    rb_free_ability(&ab);
+#else
+    (void)plat; (void)g; (void)o; (void)n_opts; (void)sel;
+#endif
+}
+
+/* Redraw only the option rows and page counter (fast path for UP/DOWN cursor). */
+static void draw_options_only(const RbConsolePlatform *plat, const GameState *g,
+                              const RbMatchOption *o, int n_opts, int sel) {
+    char line[192];
+    int cols = plat->cols > 0 ? plat->cols : 40;
+    int opt_rows = plat->opt_rows > 0 ? plat->opt_rows : 5;
+    int row;
+    if (opt_rows > RB_CONSOLE_MAX_OPT_ROWS) opt_rows = RB_CONSOLE_MAX_OPT_ROWS;
+    if (cols > 80) cols = 80;
+    if (n_opts <= 0) return;
+    int page = sel / opt_rows;
+    int start = page * opt_rows;
+    int end = start + opt_rows;
+    if (end > n_opts) end = n_opts;
+    for (row = 0; row < opt_rows && start + row < end; row++) {
+        int i = start + row;
+        char lbl[160];
+        rb_console_fit_text(plat, o[i].label, lbl, sizeof(lbl), cols - 4);
+        snprintf(line, sizeof(line), "%c%-2d %s",
+                 i == sel ? '>' : ' ', i, lbl);
+        draw_band(plat, (RbConsoleBand)(RB_BAND_OPT0 + row), line, i == sel);
+    }
+    for (; row < opt_rows; row++)
+        draw_band(plat, (RbConsoleBand)(RB_BAND_OPT0 + row), "", 0);
+    if (n_opts > opt_rows) {
+        snprintf(line, sizeof(line), " page %d/%d", page + 1,
+                 (n_opts + opt_rows - 1) / opt_rows);
+        draw_band(plat, RB_BAND_PAGE, line, 0);
+    } else {
+        draw_band(plat, RB_BAND_PAGE, "", 0);
+    }
+    draw_option_preview(plat, g, o, n_opts, sel);
+}
+
 static void draw_screen(const RbConsolePlatform *plat, const GameState *gs,
                         const RbMatchOption *o, int n_opts, int sel,
                         int ai_p1, int pvp, int ai_busy) {
@@ -321,6 +396,7 @@ static void draw_screen(const RbConsolePlatform *plat, const GameState *gs,
     draw_band(plat, RB_BAND_PROMPT, line, 0);
 
     draw_band(plat, RB_BAND_MSG, "", 0);
+    draw_option_preview(plat, gs, o, n_opts, sel);
 
     if (n_opts <= 0) {
         draw_band(plat, RB_BAND_OPT0,
@@ -366,11 +442,49 @@ static void draw_screen(const RbConsolePlatform *plat, const GameState *gs,
     draw_band(plat, RB_BAND_FOOT, line, 0);
 }
 
+/* Result screen, mirroring Rust's menu.rs:182 show_result: the winner enum
+ * (FirstAttackerWins / SecondAttackerWins / Draw) plus each player's success
+ * and waitroom counts. Reuses the prompt/option/msg bands that are idle once
+ * the match is finished, so no platform driver needs a new band. */
+static void draw_result(const RbConsolePlatform *plat, const GameState *g,
+                        int ai_p1, int pvp) {
+    char line[192];
+    int cols = plat->cols > 0 ? plat->cols : 40;
+    if (cols > 80) cols = 80;
+
+    draw_screen(plat, g, NULL, 0, 0, ai_p1, pvp, 0);
+
+    const char *result;
+    if (g->winner == 2)
+        result = "DRAW";
+    else if (g->winner == 0)
+        result = (g->first_attacker == 0) ? "P1 WINS (FIRST ATTACKER)"
+                                          : "P1 WINS (SECOND ATTACKER)";
+    else if (g->winner == 1)
+        result = (g->first_attacker == 1) ? "P2 WINS (FIRST ATTACKER)"
+                                          : "P2 WINS (SECOND ATTACKER)";
+    else
+        result = "GAME OVER";
+    rb_console_fit_text(plat, result, line, sizeof(line), cols);
+    draw_band(plat, RB_BAND_PROMPT, line, 0);
+
+    snprintf(line, sizeof(line), "P1 success:%d wait:%d",
+             g->p[0].success.n, g->p[0].discard.n);
+    draw_band(plat, RB_BAND_OPT0, line, 0);
+    snprintf(line, sizeof(line), "P2 success:%d wait:%d",
+             g->p[1].success.n, g->p[1].discard.n);
+    draw_band(plat, RB_BAND_OPT1, line, 0);
+    draw_band(plat, RB_BAND_MSG, " A: new match  B: change decks", 0);
+}
+
 /* ── AI soak loop ────────────────────────────────────────────────────────── */
+
+/* Shared deck build buffer (off-stack for 64 KB WRAM targets). */
+static uint32_t s_shell_decks[2][RB_CONSOLE_DECK_CAP];
 
 static void run_soak_loop(const RbConsolePlatform *plat, RbConsoleInput *in,
                           GameState *g) {
-    uint32_t decks[2][RB_CONSOLE_DECK_CAP];
+    uint32_t (*decks)[RB_CONSOLE_DECK_CAP] = s_shell_decks;
     int deck_n[2];
     int game_no = 0;
     int p1_wins = 0, p2_wins = 0, draws = 0, stalls = 0, start_fails = 0;
@@ -475,7 +589,7 @@ static void select_mode_and_decks(const RbConsolePlatform *plat,
 void rb_console_run(const RbConsolePlatform *plat, GameState *g,
                     RbMatchOption *opts) {
     RbConsoleInput in;
-    uint32_t decks[2][RB_CONSOLE_DECK_CAP];
+    uint32_t (*decks)[RB_CONSOLE_DECK_CAP] = s_shell_decks;
     int deck_n[2];
     int pvp = 0;
     int ai_p1 = plat->autoplay ? 1 : 0;
@@ -492,6 +606,7 @@ void rb_console_run(const RbConsolePlatform *plat, GameState *g,
     int ai_burst = plat->ai_burst_steps > 0 ? plat->ai_burst_steps : 64;
 
     memset(&in, 0, sizeof(in));
+    rb_match_set_scratch(opts, RB_MATCH_MAX_OPTIONS);
 
     select_mode_and_decks(plat, &in, g, &pvp, &chosen, &chosen2);
 
@@ -563,11 +678,16 @@ restart:
                 dirty = 1;
             }
             if (dirty) {
-                draw_screen(plat, g, opts, 0, 0, ai_p1, pvp, 0);
-                draw_band(plat, RB_BAND_MSG, " A: new match", 0);
+                draw_result(plat, g, ai_p1, pvp);
                 dirty = 0;
             }
             if (just & RB_BTN_A) { seed += 0x1000u; goto restart; }
+            if (just & RB_BTN_B) {
+                select_mode_and_decks(plat, &in, g, &pvp, &chosen, &chosen2);
+                deck_n[0] = plat->build_deck(plat->ctx, chosen, decks[0], RB_CONSOLE_DECK_CAP);
+                deck_n[1] = plat->build_deck(plat->ctx, chosen2, decks[1], RB_CONSOLE_DECK_CAP);
+                if (deck_n[0] > 0 && deck_n[1] > 0) goto restart;
+            }
             if (plat->yield_frame) plat->yield_frame(plat->ctx);
             continue;
         }
@@ -668,12 +788,25 @@ restart:
             dirty = 0;
         }
 
-        if (just & RB_BTN_UP)        { sel = (sel + n_opts - 1) % n_opts; dirty = 1; }
-        else if (just & RB_BTN_DOWN) { sel = (sel + 1) % n_opts; dirty = 1; }
-        else if (just & RB_BTN_A)    { rb_match_choose(g, sel); sel = 0; dirty = 1; }
-        else if (just & RB_BTN_B) {
+        if (just & RB_BTN_UP) {
+            sel = (sel + n_opts - 1) % n_opts;
+            if (plat->clear_on_redraw)
+                draw_screen(plat, g, opts, n_opts, sel, ai_p1, pvp, 0);
+            else
+                draw_options_only(plat, g, opts, n_opts, sel);
+        } else if (just & RB_BTN_DOWN) {
+            sel = (sel + 1) % n_opts;
+            if (plat->clear_on_redraw)
+                draw_screen(plat, g, opts, n_opts, sel, ai_p1, pvp, 0);
+            else
+                draw_options_only(plat, g, opts, n_opts, sel);
+        } else if (just & RB_BTN_A) {
+            rb_match_execute_option(g, &opts[sel]);
+            sel = 0;
+            dirty = 1;
+        } else if (just & RB_BTN_B) {
             for (int i = 0; i < n_opts; i++)
-                if (opts[i].kind == 2) { rb_match_choose(g, i); dirty = 1; break; }
+                if (opts[i].kind == 2) { rb_match_execute_option(g, &opts[i]); dirty = 1; break; }
         }
 
         if (plat->yield_frame) plat->yield_frame(plat->ctx);

@@ -426,7 +426,7 @@ int main(void)
 #else
     plat.autoplay = 0;
 #endif
-    plat.ai_burst_steps = 64;
+    plat.ai_burst_steps = 2;
     plat.clear_on_redraw = 0;
     plat.num_decks = SAT_NUM_DECKS;
     plat.first_soak_deck = SAT_NUM_DECKS > 2 ? 2 : 0;

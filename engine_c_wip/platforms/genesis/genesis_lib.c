@@ -23,10 +23,77 @@ void *calloc(size_t a, size_t b) {
 }
 void *realloc(void *p, size_t n) {
     if (!p) return malloc(n);
+    if (n == 0) { free(p); return NULL; }
+    /* SGDK MEM_alloc stores (block_bytes | 1) in the u16 immediately before p. */
+    uint16_t old_blk = ((const uint16_t *)p)[-1] & (uint16_t)~1u;
+    size_t old_sz = (old_blk >= 2u) ? (size_t)(old_blk - 2u) : 0u;
     void *q = malloc(n);
-    if (q) { memcpy(q, p, (n < 64) ? n : 64); }
+    if (!q) return NULL;
+    size_t cp = (old_sz < n) ? old_sz : n;
+    if (cp) memcpy(q, p, cp);
     free(p);
     return q;
+}
+/* Standard C11 32-bit-ABI string/memory functions.
+   CRITICAL: SGDK's libmd.a compiles strcmp() returning s8 (only sets d0.b,
+   leaving garbage in the upper 24 bits of d0!) and strlen() returning u16
+   (garbage in upper 16 bits of d0!). Because engine sources include standard
+   <string.h> expecting 32-bit int/size_t returns, every strcmp()==0 and
+   strlen() call in the engine breaks if resolved from libmd.a. Defining them
+   here (linked BEFORE libmd.a) satisfies both SGDK and standard C11 callers. */
+size_t strlen(const char *s) {
+    const char *p = s;
+    while (*p) p++;
+    return (size_t)(p - s);
+}
+int strcmp(const char *a, const char *b) {
+    const unsigned char *p = (const unsigned char *)a;
+    const unsigned char *q = (const unsigned char *)b;
+    while (*p && *p == *q) { p++; q++; }
+    return (int)*p - (int)*q;
+}
+char *strcpy(char *d, const char *s) {
+    char *r = d;
+    while ((*d++ = *s++)) {}
+    return r;
+}
+char *strncpy(char *d, const char *s, size_t n) {
+    char *r = d;
+    while (n && *s) { *d++ = *s++; n--; }
+    while (n--) *d++ = '\0';
+    return r;
+}
+char *strcat(char *d, const char *s) {
+    char *p = d;
+    while (*p) p++;
+    while ((*p++ = *s++)) {}
+    return d;
+}
+char *strchr(const char *s, int c) {
+    char ch = (char)c;
+    for (; *s; s++) if (*s == ch) return (char *)s;
+    return ch == '\0' ? (char *)s : NULL;
+}
+void *memcpy(void *d, const void *s, size_t n) {
+    unsigned char *a = (unsigned char *)d;
+    const unsigned char *b = (const unsigned char *)s;
+    while (n--) *a++ = *b++;
+    return d;
+}
+void *memset(void *d, int c, size_t n) {
+    unsigned char *a = (unsigned char *)d;
+    unsigned char v = (unsigned char)c;
+    while (n--) *a++ = v;
+    return d;
+}
+int memcmp(const void *a, const void *b, size_t n) {
+    const unsigned char *p = (const unsigned char *)a;
+    const unsigned char *q = (const unsigned char *)b;
+    while (n--) {
+        if (*p != *q) return (int)*p - (int)*q;
+        p++; q++;
+    }
+    return 0;
 }
 void *memmove(void *d, const void *s, size_t n) {
     unsigned char *a = d; const unsigned char *b = s;
@@ -126,7 +193,8 @@ int fflush(void *f) { (void)f; return 0; }
 void abort(void) { for (;;) {} }
 
 /* Subset of snprintf used by the engine: %s %c %d %i %u %x %X %% with
-   optional '0' flag and width. Returns C99 length of the full string. */
+   optional '-', '0' flags, width, '.precision', and 'l'/'z' length modifiers.
+   Returns C99 length of the full string. */
 int vsnprintf(char *b, size_t cap, const char *fmt, va_list ap) {
     size_t at = 0;
     for (; *fmt; fmt++) {
@@ -136,47 +204,82 @@ int vsnprintf(char *b, size_t cap, const char *fmt, va_list ap) {
             continue;
         }
         fmt++;
-        int zero = 0, width = 0;
-        if (*fmt == '0') { zero = 1; fmt++; }
+        int left = 0, zero = 0, width = 0, prec = -1;
+        while (*fmt == '-' || *fmt == '0' || *fmt == ' ' || *fmt == '+') {
+            if (*fmt == '-') left = 1;
+            else if (*fmt == '0') zero = 1;
+            fmt++;
+        }
+        if (left) zero = 0;
         while (*fmt >= '0' && *fmt <= '9') { width = width * 10 + (*fmt - '0'); fmt++; }
-        char tmp[16];
+        if (*fmt == '.') {
+            fmt++;
+            prec = 0;
+            while (*fmt >= '0' && *fmt <= '9') { prec = prec * 10 + (*fmt - '0'); fmt++; }
+        }
+        int is_long = 0;
+        while (*fmt == 'l' || *fmt == 'z' || *fmt == 'h') {
+            if (*fmt == 'l' || *fmt == 'z') is_long = 1;
+            fmt++;
+        }
+        if (!*fmt) break;
+        char tmp[24];
         const char *s = tmp;
         size_t len = 0;
         if (*fmt == 's') {
             s = va_arg(ap, const char *);
             if (!s) s = "(null)";
             len = strlen(s);
+            if (prec >= 0 && (size_t)prec < len) len = (size_t)prec;
         } else if (*fmt == 'c') {
             tmp[0] = (char)va_arg(ap, int);
             len = 1;
         } else if (*fmt == '%') {
             tmp[0] = '%';
             len = 1;
-        } else if (*fmt == 'd' || *fmt == 'i' || *fmt == 'u' || *fmt == 'x' || *fmt == 'X') {
-            unsigned v;
+        } else if (*fmt == 'd' || *fmt == 'i' || *fmt == 'u' || *fmt == 'x' || *fmt == 'X' || *fmt == 'p') {
+            unsigned long v;
+            int neg = 0;
             if (*fmt == 'd' || *fmt == 'i') {
-                int sv = va_arg(ap, int);
-                v = (sv < 0) ? (unsigned)(-(long)sv) : (unsigned)sv;
-                if (sv < 0) tmp[len++] = '-';
+                long sv = is_long ? va_arg(ap, long) : (long)va_arg(ap, int);
+                if (sv < 0) { neg = 1; v = (unsigned long)(-sv); }
+                else v = (unsigned long)sv;
+            } else if (*fmt == 'p') {
+                v = (unsigned long)va_arg(ap, void *);
             } else {
-                v = va_arg(ap, unsigned);
+                v = is_long ? va_arg(ap, unsigned long) : (unsigned long)va_arg(ap, unsigned);
             }
-            char dig[12];
+            char dig[16];
             int nd = 0;
-            int base = (*fmt == 'x' || *fmt == 'X') ? 16 : 10;
+            int base = (*fmt == 'x' || *fmt == 'X' || *fmt == 'p') ? 16 : 10;
             const char *hex = (*fmt == 'X') ? "0123456789ABCDEF" : "0123456789abcdef";
             if (v == 0) dig[nd++] = '0';
-            while (v) { dig[nd++] = hex[v % (unsigned)base]; v /= (unsigned)base; }
+            while (v) { dig[nd++] = hex[v % (unsigned long)base]; v /= (unsigned long)base; }
+            if (neg) tmp[len++] = '-';
             while (nd) tmp[len++] = dig[--nd];
+        } else {
+            tmp[0] = '%';
+            tmp[1] = *fmt;
+            len = 2;
         }
-        while ((int)len < width) {
-            if (at + 1 < cap) b[at] = zero ? '0' : ' ';
-            at++;
-            width--;
+        int pad = width - (int)len;
+        if (!left) {
+            while (pad > 0) {
+                if (at + 1 < cap) b[at] = zero ? '0' : ' ';
+                at++;
+                pad--;
+            }
         }
         for (size_t i = 0; i < len; i++) {
             if (at + 1 < cap) b[at] = s[i];
             at++;
+        }
+        if (left) {
+            while (pad > 0) {
+                if (at + 1 < cap) b[at] = ' ';
+                at++;
+                pad--;
+            }
         }
     }
     if (cap) b[at < cap ? at : cap - 1] = 0;

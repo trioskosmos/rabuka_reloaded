@@ -628,7 +628,13 @@ static int calculate_gain_multiplier(const GameState *g, int who,
        the host's under-cards, and both granted nothing. */
     if(eff_extra(e,"per_unit_source") &&
        !strcmp(eff_extra(e,"per_unit_source"),"previous_moved_cards")){
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbCardFilter, pf_heap);
+        if (!pf_heap) return base_count;
+#define pf (*pf_heap)
+#else
         RbCardFilter pf;
+#endif
         rb_effect_filter_subset(e, &pf);
         if(eff_extra(e,"position")) pf.card_type[0] = 0;
         int n = rb_count_matching_filter(&pf, g->resolution_moved, g->n_resolution_moved);
@@ -643,6 +649,9 @@ static int calculate_gain_multiplier(const GameState *g, int who,
             fprintf(stderr, "[GAIN_PREVMOVED] moved=%d matched=%d units=%d base=%d\n",
                     g->n_resolution_moved, n, units, base);
         return units * base;
+#ifdef RB_PROFILE_TIGHT
+#undef pf
+#endif
     }
     /* per_unit.rs:845-858 `per_unit_zone`: "card" and "hand" are the HAND zone
        (a 「手札2枚につき」 per-unit clause decodes per_unit_type="card"). The C
@@ -746,12 +755,21 @@ static int calculate_gain_multiplier(const GameState *g, int who,
                negation counted every replaced member (full_round A1/A2).
                rb_effect_filter_subset is CardFilter::from_effect and
                rb_count_matching_filter is its matcher. */
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbCardFilter, pf2_heap);
+            if (!pf2_heap) return base_count;
+#define pf (*pf2_heap)
+#else
             RbCardFilter pf;
+#endif
             rb_effect_filter_subset(e, &pf);
             matching = rb_count_matching_filter(&pf, g->recently_moved, g->n_recently_moved);
         } else {
             matching = g->mods.last_cost_discard_count;
         }
+#ifdef RB_PROFILE_TIGHT
+#undef pf
+#endif
     } else if(per_unit_type && !strcmp(per_unit_type,"energy_deck")){
         matching = g->n_recently_moved;
     }

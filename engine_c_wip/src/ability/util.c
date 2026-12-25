@@ -61,37 +61,37 @@ int rb_card_has_draw_icon(const Card *c);
    is used by external callers. They must stay in sync. */
 typedef struct {
     char  card_type[32];
-    char  group[64];
+    char  group[RB_CF_STR_S];
     int   has_group;
     int   cost_limit;
     char  cost_op[8];
     int   has_cost_limit;
-    char  characters[256];
+    char  characters[RB_CF_CHAR_BUF];
     int   has_characters;
-    char  exclude_characters[256];
+    char  exclude_characters[RB_CF_CHAR_BUF];
     int   has_exclude_characters;
-    char  heart_colors[8][24];
+    char  heart_colors[8][RB_CF_HEART_STR];
     int   n_heart_colors;
     int   require_all_heart_colors;
     int   heart_color_count;
     int   need_heart_total;
     char  need_heart_operator[8];
-    char  need_heart_color[24];
+    char  need_heart_color[RB_CF_HEART_STR];
     int   has_need_heart_total;
-    char  name_fragments[8][64];
+    char  name_fragments[8][RB_CF_STR_M];
     int   n_name_fragments;
     int   original_blade_limit;
     char  original_blade_op[8];
     int   has_original_blade;
     char  ability_filter[32];
-    char  ability_filter_triggers[8][32];
+    char  ability_filter_triggers[8][RB_CF_TRIG_STR];
     int   n_ability_filter_triggers;
-    /* util.rs:1102 card_property — 64 to match rabuka.h's public member. */
-    char  card_property[64];
+    /* util.rs:1102 card_property — matches rabuka.h's public member. */
+    char  card_property[RB_CF_PROP_STR];
     int   has_card_property;
     /* util.rs:1110 or_ability_filters: Vec<AbilityFilterBranch>, one JSON branch
        object per slot (see card.c's card_filter_or_branches). */
-    char  or_ability_filters[4][192];
+    char  or_ability_filters[RB_CF_OR_CNT][RB_CF_OR_STR];
     int   n_or_ability_filters;
     int   negation;            /* Rust util.rs:1105 negation — negates card_property */
     int   exclude_self_id;
@@ -126,8 +126,8 @@ typedef struct {
     int   original_heart_total;
     char  original_heart_operator[8];
     int   has_original_heart_total;
-    char  exclude_group_names[64];
-    char  groups[8][64];
+    char  exclude_group_names[RB_CF_STR_S];
+    char  groups[8][RB_CF_STR_S];
     int   n_groups;
     int   cost_limit_min;
     int   has_cost_limit_min;
@@ -135,7 +135,7 @@ typedef struct {
     int   has_cost_limit_max;
     int   exclude_cards[RB_MAX_ZONE];
     int   n_exclude_cards;
-    char  exclude_names[8][64];
+    char  exclude_names[8][RB_CF_STR_M];
     int   n_exclude_names;
 } LocalCardFilter;
 
@@ -199,6 +199,25 @@ static void rb_norm_ws(const char *s, char *out, size_t outsz) {
     }
     out[j] = '\0';
 }
+
+#ifdef RB_PROFILE_TIGHT
+/* FNV-1a over normalized name strings: replaces the lazy 32 KB `seen[128][256]`
+   tables, which can never fit a tight ~12 KB RAM heap (and whose `malloc` simply
+   failed on Genesis, silently disabling name dedupe). Collision odds at <=128
+   live names are ~2e-6. */
+static uint32_t ut_fnv1a32(const char *s) {
+    uint32_t h = 2166136261u;
+    while (*s) { h ^= (unsigned char)*s++; h *= 16777619u; }
+    return h;
+}
+#define UT_NM_BUF   128
+#define UT_DN_NM    128
+#define UT_CSV_BUF  160
+#else
+#define UT_NM_BUF   1024
+#define UT_DN_NM    256
+#define UT_CSV_BUF  256
+#endif
 
 /* case-insensitive equality (portable, no strcasecmp dependency). */
 static int str_ieq(const char *a, const char *b) {
@@ -435,12 +454,19 @@ int rb_orientation_matches_state(const char *orientation, const char *state) {
 static int rb_card_series_matches_group(const char *series, const char *group) {
     if (!series || !group) return 0;
     if (!strcmp(group, "μ's")) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(char, line, 1024);
+        if (!line) return 0;
+        const size_t line_cap = 1024;
+#else
+        char line[1024];
+        const size_t line_cap = sizeof(line);
+#endif
         const char *p = series;
         while (*p) {
             const char *nl = strchr(p, '\n');
             size_t len = nl ? (size_t)(nl - p) : strlen(p);
-            char line[1024];
-            if (len >= sizeof(line)) len = sizeof(line) - 1;
+            if (len >= line_cap) len = line_cap - 1;
             memcpy(line, p, len);
             line[len] = '\0';
             if (strstr(line, "ラブライブ！") &&
@@ -644,7 +670,7 @@ int rb_card_matches_group_str(int card_id, const char *group_name) {
     /* util.rs:700-701 — any of the card's names contains gn, with the same
        ！/µ normalized fallback. Names are '&'/U+FF06 separated. */
     if (!match) {
-        char names[1024];
+        char names[UT_NM_BUF];
         names[0] = '\0';
         int n_names = rb_card_get_card_names(card_id, names, sizeof names);
         const char *p = names;
@@ -761,7 +787,7 @@ int rb_card_matches_effect_group(const AbilityEffect *e, int card_id,
    matched a query spanning the separator (「A&B」 matched a joint card 「A&B&C」). */
 int rb_card_matches_characters(int card_id, const char **names, int n) {
     if (n <= 0) return 1;
-    char card_names[1024];
+    char card_names[UT_NM_BUF];
     card_names[0] = '\0';
     int n_card_names = rb_card_get_card_names(card_id, card_names, sizeof card_names);
     int r = 0;
@@ -774,11 +800,11 @@ int rb_card_matches_characters(int card_id, const char **names, int n) {
                Searching the literal "A,B,C" matched nothing: LL-bp3-001-R's
                three-character joint cost was refused, and a result_condition
                naming two characters accepted neither/both wrongly. */
-            char buf[256];
+            char buf[UT_CSV_BUF];
             strncpy(buf, names[k], sizeof buf - 1);
             buf[sizeof buf - 1] = '\0';
             for (char *tok = strtok(buf, ","); tok && !r; tok = strtok(NULL, ",")) {
-                char norm_name[256];
+                char norm_name[UT_CSV_BUF];
                 rb_card_normalize_name(tok, norm_name, sizeof norm_name);
                 if (strstr(p, norm_name)) r = 1;
             }
@@ -1846,7 +1872,7 @@ static int local_group_csv_any(int card_id, const char *csv) {
 }
 
 /* Same `.any()`, over the array form RbCardFilter.groups / exclude_names use. */
-static int local_group_array_any(int card_id, const char (*names)[64], int n) {
+static int local_group_array_any(int card_id, const char (*names)[RB_CF_STR_S], int n) {
     for (int i = 0; i < n && i < 8; i++)
         if (names[i][0] && rb_card_matches_group_str(card_id, names[i])) return 1;
     return 0;
@@ -2125,112 +2151,87 @@ static int card_filter_matches_card(const LocalCardFilter *f, int card_id) {
    filter has nothing set, in which case every card matches (Rust: an
    all-None CardFilter rejects nothing). */
 static int local_filter_from_public(const RbCardFilter *rf, LocalCardFilter *out) {
-    LocalCardFilter f;
-    memset(&f, 0, sizeof f);
+    if (!out) return 0;
+    memset(out, 0, sizeof *out);
     if (!rf) return 0;
-    if (rf->card_type[0])    strncpy(f.card_type, rf->card_type, sizeof f.card_type - 1);
-    if (rf->group[0])        { strncpy(f.group, rf->group, sizeof f.group - 1); f.has_group = 1; }
-    if (rf->has_cost_limit)  { f.cost_limit = rf->cost_limit;
-                                if (rf->cost_op[0]) strncpy(f.cost_op, rf->cost_op, sizeof f.cost_op - 1);
-                                f.has_cost_limit = 1; }
-    /* util.rs:1474-1476: `characters` is a LIST matched by card_matches_characters.
-       RbCardFilter carries it as one comma-joined string, so a consumer that
-       cannot express the list (look.c, move.c) clears `has_characters` and
-       decides the list itself. Gating the copy on `rf->characters[0]` alone
-       ignored that clear and re-enabled the single-name filter, which then
-       rejected EVERY card (the CSV never equals one name): the bp4 joint
-       card's look-and-select filtered its whole pool to zero. */
-    if (rf->has_characters && rf->characters[0])   { strncpy(f.characters, rf->characters, sizeof f.characters - 1); f.has_characters = 1; }
-    if (rf->has_exclude_characters && rf->exclude_characters[0]) { strncpy(f.exclude_characters, rf->exclude_characters, sizeof f.exclude_characters - 1); f.has_exclude_characters = 1; }
+    if (rf->card_type[0])    strncpy(out->card_type, rf->card_type, sizeof out->card_type - 1);
+    if (rf->group[0])        { strncpy(out->group, rf->group, sizeof out->group - 1); out->has_group = 1; }
+    if (rf->has_cost_limit)  { out->cost_limit = rf->cost_limit;
+                                if (rf->cost_op[0]) strncpy(out->cost_op, rf->cost_op, sizeof out->cost_op - 1);
+                                out->has_cost_limit = 1; }
+    if (rf->has_characters && rf->characters[0])   { strncpy(out->characters, rf->characters, sizeof out->characters - 1); out->has_characters = 1; }
+    if (rf->has_exclude_characters && rf->exclude_characters[0]) { strncpy(out->exclude_characters, rf->exclude_characters, sizeof out->exclude_characters - 1); out->has_exclude_characters = 1; }
     for (int i = 0; i < rf->n_heart_colors && i < 8; i++)
-        strncpy(f.heart_colors[i], rf->heart_colors[i], sizeof f.heart_colors[i] - 1);
-    f.n_heart_colors = rf->n_heart_colors;
-    f.require_all_heart_colors = rf->require_all_heart_colors;
-    f.heart_color_count = rf->heart_color_count;
+        strncpy(out->heart_colors[i], rf->heart_colors[i], sizeof out->heart_colors[i] - 1);
+    out->n_heart_colors = rf->n_heart_colors;
+    out->require_all_heart_colors = rf->require_all_heart_colors;
+    out->heart_color_count = rf->heart_color_count;
     if (rf->has_need_heart_total) {
-        f.need_heart_total = rf->need_heart_total;
-        if (rf->need_heart_operator[0]) strncpy(f.need_heart_operator, rf->need_heart_operator, sizeof f.need_heart_operator - 1);
-        if (rf->need_heart_color[0]) strncpy(f.need_heart_color, rf->need_heart_color, sizeof f.need_heart_color - 1);
-        f.has_need_heart_total = 1;
+        out->need_heart_total = rf->need_heart_total;
+        if (rf->need_heart_operator[0]) strncpy(out->need_heart_operator, rf->need_heart_operator, sizeof out->need_heart_operator - 1);
+        if (rf->need_heart_color[0]) strncpy(out->need_heart_color, rf->need_heart_color, sizeof out->need_heart_color - 1);
+        out->has_need_heart_total = 1;
     }
     for (int i = 0; i < rf->n_name_fragments && i < 8; i++)
-        strncpy(f.name_fragments[i], rf->name_fragments[i], sizeof f.name_fragments[i] - 1);
-    f.n_name_fragments = rf->n_name_fragments;
+        strncpy(out->name_fragments[i], rf->name_fragments[i], sizeof out->name_fragments[i] - 1);
+    out->n_name_fragments = rf->n_name_fragments;
     if (rf->has_original_blade) {
-        f.original_blade_limit = rf->original_blade_limit;
-        if (rf->original_blade_op[0]) strncpy(f.original_blade_op, rf->original_blade_op, sizeof f.original_blade_op - 1);
-        f.has_original_blade = 1;
+        out->original_blade_limit = rf->original_blade_limit;
+        if (rf->original_blade_op[0]) strncpy(out->original_blade_op, rf->original_blade_op, sizeof out->original_blade_op - 1);
+        out->has_original_blade = 1;
     }
     if (rf->ability_filter[0]) {
-        strncpy(f.ability_filter, rf->ability_filter, sizeof f.ability_filter - 1);
+        strncpy(out->ability_filter, rf->ability_filter, sizeof out->ability_filter - 1);
         for (int i = 0; i < rf->n_ability_filter_triggers && i < 8; i++)
-            strncpy(f.ability_filter_triggers[i], rf->ability_filter_triggers[i],
-                    sizeof f.ability_filter_triggers[i] - 1);
-        f.n_ability_filter_triggers = rf->n_ability_filter_triggers;
+            strncpy(out->ability_filter_triggers[i], rf->ability_filter_triggers[i],
+                    sizeof out->ability_filter_triggers[i] - 1);
+        out->n_ability_filter_triggers = rf->n_ability_filter_triggers;
     }
-    f.negation = rf->negation;
-    /* util.rs:1882 card_property: effect.card_property_any() — the member is
-       unconditional in rabuka.h now, so this is a plain copy (see the header
-       comment at the top of this file for why RF_CARD_PROPERTY is gone). */
+    out->negation = rf->negation;
     {
         const char *cp = rf->card_property;
-        if (cp && *cp) { strncpy(f.card_property, cp, sizeof f.card_property - 1); f.has_card_property = 1; }
+        if (cp && *cp) { strncpy(out->card_property, cp, sizeof out->card_property - 1); out->has_card_property = 1; }
     }
-    /* util.rs:1881 or_ability_filters: effect.or_ability_filters_any() — copied
-       verbatim per branch; local_or_branch_parse reads the keys back out at
-       match time so the wire shape stays the single source of truth. */
     for (int i = 0; i < rf->n_or_ability_filters
-                    && i < (int)(sizeof(f.or_ability_filters) / sizeof(f.or_ability_filters[0])); i++)
-        strncpy(f.or_ability_filters[i], rf->or_ability_filters[i],
-                sizeof f.or_ability_filters[i] - 1);
-    f.n_or_ability_filters = rf->n_or_ability_filters;
-    if (f.n_or_ability_filters >
-        (int)(sizeof(f.or_ability_filters) / sizeof(f.or_ability_filters[0])))
-        f.n_or_ability_filters = (int)(sizeof(f.or_ability_filters) / sizeof(f.or_ability_filters[0]));
-    if (rf->has_exclude_self) { f.exclude_self_id = rf->exclude_self_id; f.has_exclude_self = 1; }
-    if (rf->has_cost_total) { f.cost_total = rf->cost_total;
-                               if (rf->cost_total_op[0]) strncpy(f.cost_total_op, rf->cost_total_op, sizeof f.cost_total_op - 1);
-                               f.has_cost_total = 1; }
-    for (int i = 0; i < rf->n_cost_values && i < 16; i++) f.cost_values[i] = rf->cost_values[i];
-    f.n_cost_values = rf->n_cost_values;
-    f.has_blade_limit = rf->has_blade_limit;
-    f.blade_limit = rf->blade_limit;
-    if (rf->blade_op[0]) strncpy(f.blade_op, rf->blade_op, sizeof f.blade_op - 1);
-    f.distinct = rf->distinct;
-    /* ── The six H1 carriers. They are copied here for the first time: until
-     *    now RbCardFilter carried them and local_filter_matches never looked at
-     *    any of them, so a producer that populated one changed nothing. */
-    /* util.rs:1356-1357 / :1906-1907 — total from the `heart_total_limit` wire
-       key, operator from `heart_total_operator` with Rust's "<=" default
-       applied by the matcher. Presence is read off the operator string because
-       Rust guarantees the operator is Some whenever the total is (`.or(...)`). */
+                    && i < (int)(sizeof(out->or_ability_filters) / sizeof(out->or_ability_filters[0])); i++)
+        strncpy(out->or_ability_filters[i], rf->or_ability_filters[i],
+                sizeof out->or_ability_filters[i] - 1);
+    out->n_or_ability_filters = rf->n_or_ability_filters;
+    if (out->n_or_ability_filters >
+        (int)(sizeof(out->or_ability_filters) / sizeof(out->or_ability_filters[0])))
+        out->n_or_ability_filters = (int)(sizeof(out->or_ability_filters) / sizeof(out->or_ability_filters[0]));
+    if (rf->has_exclude_self) { out->exclude_self_id = rf->exclude_self_id; out->has_exclude_self = 1; }
+    if (rf->has_cost_total) { out->cost_total = rf->cost_total;
+                               if (rf->cost_total_op[0]) strncpy(out->cost_total_op, rf->cost_total_op, sizeof out->cost_total_op - 1);
+                               out->has_cost_total = 1; }
+    for (int i = 0; i < rf->n_cost_values && i < 16; i++) out->cost_values[i] = rf->cost_values[i];
+    out->n_cost_values = rf->n_cost_values;
+    out->has_blade_limit = rf->has_blade_limit;
+    out->blade_limit = rf->blade_limit;
+    if (rf->blade_op[0]) strncpy(out->blade_op, rf->blade_op, sizeof out->blade_op - 1);
+    out->distinct = rf->distinct;
     if (rf->original_heart_operator[0]) {
-        f.original_heart_total = rf->original_heart_total;
-        strncpy(f.original_heart_operator, rf->original_heart_operator,
-                sizeof f.original_heart_operator - 1);
-        f.has_original_heart_total = 1;
+        out->original_heart_total = rf->original_heart_total;
+        strncpy(out->original_heart_operator, rf->original_heart_operator,
+                sizeof out->original_heart_operator - 1);
+        out->has_original_heart_total = 1;
     }
     if (rf->exclude_group_names[0])
-        strncpy(f.exclude_group_names, rf->exclude_group_names,
-                sizeof f.exclude_group_names - 1);
+        strncpy(out->exclude_group_names, rf->exclude_group_names,
+                sizeof out->exclude_group_names - 1);
     for (int i = 0; i < rf->n_groups && i < 8; i++)
-        strncpy(f.groups[i], rf->groups[i], sizeof f.groups[i] - 1);
-    f.n_groups = rf->n_groups > 8 ? 8 : rf->n_groups;
-    f.cost_limit_min = rf->cost_limit_min;
-    f.has_cost_limit_min = rf->has_cost_limit_min;
-    f.cost_limit_max = rf->cost_limit_max;
-    f.has_cost_limit_max = rf->has_cost_limit_max;
-    /* util.rs:1489-1496 — exclude_cards is `Option<&[i16]>`; Rust rejects on
-       exact id equality, so the whole RB_MAX_ZONE window is carried. */
+        strncpy(out->groups[i], rf->groups[i], sizeof out->groups[i] - 1);
+    out->n_groups = rf->n_groups > 8 ? 8 : rf->n_groups;
+    out->cost_limit_min = rf->cost_limit_min;
+    out->has_cost_limit_min = rf->has_cost_limit_min;
+    out->cost_limit_max = rf->cost_limit_max;
+    out->has_cost_limit_max = rf->has_cost_limit_max;
     for (int i = 0; i < rf->n_exclude_cards && i < RB_MAX_ZONE; i++)
-        f.exclude_cards[i] = rf->exclude_cards[i];
-    f.n_exclude_cards = rf->n_exclude_cards > RB_MAX_ZONE ? RB_MAX_ZONE : rf->n_exclude_cards;
-    /* util.rs:1498-1513 — exclude_names compares whitespace-stripped names for
-       EQUALITY, which is str_eq_ignoring_ws in the matcher. */
+        out->exclude_cards[i] = rf->exclude_cards[i];
+    out->n_exclude_cards = rf->n_exclude_cards > RB_MAX_ZONE ? RB_MAX_ZONE : rf->n_exclude_cards;
     for (int i = 0; i < rf->n_exclude_names && i < 8; i++)
-        strncpy(f.exclude_names[i], rf->exclude_names[i], sizeof f.exclude_names[i] - 1);
-    f.n_exclude_names = rf->n_exclude_names > 8 ? 8 : rf->n_exclude_names;
-    *out = f;
+        strncpy(out->exclude_names[i], rf->exclude_names[i], sizeof out->exclude_names[i] - 1);
+    out->n_exclude_names = rf->n_exclude_names > 8 ? 8 : rf->n_exclude_names;
     return 1;
 }
 
@@ -2241,15 +2242,23 @@ static int local_filter_from_public(const RbCardFilter *rf, LocalCardFilter *out
    [A, B, A] into [0, 0]. */
 int rb_matching_indices_filter(const RbCardFilter *rf, const int *cards, int n, int *out_idx, int max) {
     if (!cards || !out_idx) return 0;
-    LocalCardFilter f;
-    if (!local_filter_from_public(rf, &f)) {
-        int r = 0;
-        for (int i = 0; i < n && r < max; i++) out_idx[r++] = i;
-        return r;
-    }
+#ifdef RB_PROFILE_TIGHT
+    LocalCardFilter *fp = (LocalCardFilter *)malloc(sizeof(*fp));
+    if (!fp) return 0;
+#else
+    LocalCardFilter f_local;
+    LocalCardFilter *fp = &f_local;
+#endif
     int r = 0;
-    for (int i = 0; i < n && r < max; i++)
-        if (card_filter_matches(&f, cards[i], 1)) out_idx[r++] = i;
+    if (!local_filter_from_public(rf, fp)) {
+        for (int i = 0; i < n && r < max; i++) out_idx[r++] = i;
+    } else {
+        for (int i = 0; i < n && r < max; i++)
+            if (card_filter_matches(fp, cards[i], 1)) out_idx[r++] = i;
+    }
+#ifdef RB_PROFILE_TIGHT
+    free(fp);
+#endif
     return r;
 }
 
@@ -2294,16 +2303,24 @@ int rb_matching_indices_filter(const RbCardFilter *rf, const int *cards, int n, 
  * correct — it is exactly Rust's all-None CardFilter. */
 int rb_matching_ids(const RbCardFilter *rf, const int *cards, int n, int *out, int max) {
     if (!cards || !out) return 0;
-    LocalCardFilter f;
-    if (!local_filter_from_public(rf, &f)) {
-        int m = 0;
-        for (int i = 0; i < n && m < max; i++) out[m++] = cards[i];
-        return m;
-    }
+#ifdef RB_PROFILE_TIGHT
+    LocalCardFilter *fp = (LocalCardFilter *)malloc(sizeof(*fp));
+    if (!fp) return 0;
+#else
+    LocalCardFilter f_local;
+    LocalCardFilter *fp = &f_local;
+#endif
     int m = 0;
-    for (int i = 0; i < n && m < max; i++) {
-        if (card_filter_matches(&f, cards[i], 1)) out[m++] = cards[i];
+    if (!local_filter_from_public(rf, fp)) {
+        for (int i = 0; i < n && m < max; i++) out[m++] = cards[i];
+    } else {
+        for (int i = 0; i < n && m < max; i++) {
+            if (card_filter_matches(fp, cards[i], 1)) out[m++] = cards[i];
+        }
     }
+#ifdef RB_PROFILE_TIGHT
+    free(fp);
+#endif
     return m;
 }
 
@@ -2317,22 +2334,40 @@ int rb_count_matching_filter(const RbCardFilter *f, const int *cards, int n) {
 /* Legacy matching_indices (card_type + group only, backward compatible). */
 int rb_matching_indices(const int *cards, int n, const char *card_type,
                         const char *group, int *out_idx, int max) {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return 0;
+#define f (*f_heap)
+#else
     RbCardFilter f;
+#endif
     memset(&f, 0, sizeof f);
     if (card_type) strncpy(f.card_type, card_type, sizeof f.card_type - 1);
     if (group)     strncpy(f.group, group, sizeof f.group - 1);
     f.has_filter = (card_type && card_type[0]) || (group && group[0]);
     return rb_matching_indices_filter(&f, cards, n, out_idx, max);
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
 }
 
 /* Legacy count_matching (card_type + group only). */
 int rb_count_matching(const int *cards, int n, const char *card_type, const char *group) {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return 0;
+#define f (*f_heap)
+#else
     RbCardFilter f;
+#endif
     memset(&f, 0, sizeof f);
     if (card_type) strncpy(f.card_type, card_type, sizeof f.card_type - 1);
     if (group)     strncpy(f.group, group, sizeof f.group - 1);
     f.has_filter = (card_type && card_type[0]) || (group && group[0]);
     return rb_count_matching_filter(&f, cards, n);
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
 }
 
 /* ── Distinct filtering ────────────────────────────────────────────────── */
@@ -2345,6 +2380,9 @@ int rb_distinct_should_dedupe(RbDistinctType d) {
 /* Mirror util.rs::dedupe_by_normalized_name. */
 int rb_dedupe_by_normalized_name(const int *items, int n, int *out, int max) {
     if (!items || !out) return 0;
+#ifdef RB_PROFILE_TIGHT
+    uint32_t seen[RB_MAX_ZONE];
+#else
     /* 128 KB scratch, HEAP and allocated once (2026-12-23 RAM audit). As a
        local it made this function's frame 131 560 B -- four times the whole
        32 KiB KOS main-thread stack the Dreamcast target runs on -- and it is
@@ -2361,6 +2399,7 @@ int rb_dedupe_by_normalized_name(const int *items, int n, int *out, int max) {
             return m;
         }
     }
+#endif
     int  nseen = 0;
     int  m = 0;
     for (int i = 0; i < n; i++) {
@@ -2369,9 +2408,18 @@ int rb_dedupe_by_normalized_name(const int *items, int n, int *out, int max) {
         int found = 0;
         if (rb_decode_card_by_index((uint32_t)cid, &c)) {
             if (c.name) {
-                char nm[256];
+                char nm[UT_DN_NM];
                 rb_norm_ws(c.name, nm, sizeof nm);
                 int dup = 0;
+#ifdef RB_PROFILE_TIGHT
+                uint32_t h = ut_fnv1a32(nm);
+                for (int s = 0; s < nseen; s++)
+                    if (seen[s] == h) { dup = 1; break; }
+                if (!dup) {
+                    if (nseen < RB_MAX_ZONE) seen[nseen++] = h;
+                    found = 1;
+                }
+#else
                 for (int s = 0; s < nseen; s++)
                     if (!strcmp(seen[s], nm)) { dup = 1; break; }
                 if (!dup) {
@@ -2380,6 +2428,7 @@ int rb_dedupe_by_normalized_name(const int *items, int n, int *out, int max) {
                     }
                     found = 1;
                 }
+#endif
             } else {
                 found = 1;
             }
@@ -2409,11 +2458,15 @@ int rb_count_distinct_member_name_units(const int *cards, int n) {
        rb_dedupe_by_normalized_name above: as a local it made this frame
        133 864 B, and it is reached from production condition paths
        (condition.c:5682/:5754, misc.c:710, state.c:244). */
+#ifdef RB_PROFILE_TIGHT
+    uint32_t seen[RB_MAX_ZONE];
+#else
     static char (*seen)[256];
     if (!seen) {
         seen = (char (*)[256])rb_malloc(sizeof(char[256]) * RB_MAX_ZONE);
         if (!seen) return 0;
     }
+#endif
     int  nseen = 0;
     int  joints[RB_MAX_ZONE];
     int  njoints = 0;
@@ -2421,17 +2474,24 @@ int rb_count_distinct_member_name_units(const int *cards, int n) {
         Card c;
         if (!rb_decode_card_by_index((uint32_t)cards[i], &c)) continue;
         if (c.name) {
-            char nm[256];
+            char nm[UT_DN_NM];
             rb_norm_ws(c.name, nm, sizeof nm);
             if (strchr(nm, '&')) {
                 if (njoints < RB_MAX_ZONE) joints[njoints++] = cards[i];
             } else {
                 int dup = 0;
+#ifdef RB_PROFILE_TIGHT
+                uint32_t h = ut_fnv1a32(nm);
+                for (int s = 0; s < nseen; s++)
+                    if (seen[s] == h) { dup = 1; break; }
+                if (!dup && nseen < RB_MAX_ZONE) seen[nseen++] = h;
+#else
                 for (int s = 0; s < nseen; s++)
                     if (!strcmp(seen[s], nm)) { dup = 1; break; }
                 if (!dup && nseen < RB_MAX_ZONE) {
                     strncpy(seen[nseen], nm, 255); seen[nseen][255] = 0; nseen++;
                 }
+#endif
             }
         }
         rb_free_card(&c);
@@ -2441,17 +2501,26 @@ int rb_count_distinct_member_name_units(const int *cards, int n) {
         Card c;
         if (!rb_decode_card_by_index((uint32_t)joints[j], &c)) continue;
         if (c.name) {
-            char nm[256];
+            char nm[UT_DN_NM];
             rb_norm_ws(c.name, nm, sizeof nm);
             int has_new = 0;
             const char *p = nm;
             while (*p) {
                 const char *sep = strchr(p, '&');
                 size_t len = sep ? (size_t)(sep - p) : strlen(p);
-                char tok[256];
+                char tok[UT_DN_NM];
                 if (len >= sizeof tok) len = sizeof tok - 1;
                 memcpy(tok, p, len); tok[len] = '\0';
                 int in_set = 0;
+#ifdef RB_PROFILE_TIGHT
+                uint32_t h = ut_fnv1a32(tok);
+                for (int s = 0; s < nseen; s++)
+                    if (seen[s] == h) { in_set = 1; break; }
+                if (!in_set) {
+                    if (nseen < RB_MAX_ZONE) seen[nseen++] = h;
+                    has_new = 1;
+                }
+#else
                 for (int s = 0; s < nseen; s++)
                     if (!strcmp(seen[s], tok)) { in_set = 1; break; }
                 if (!in_set) {
@@ -2460,6 +2529,7 @@ int rb_count_distinct_member_name_units(const int *cards, int n) {
                     }
                     has_new = 1;
                 }
+#endif
                 p = sep ? sep + 1 : p + strlen(p);
             }
             if (has_new) count++;
@@ -2482,12 +2552,19 @@ int rb_filter_distinct(const int *cards, int n, const char *card_type,
        frame is the whole 32 KiB Dreamcast stack times four, so any future
        caller would inherit a guaranteed overflow. Single-threaded, no self
        re-entry. */
+#ifdef RB_PROFILE_TIGHT
+    uint32_t seen[RB_MAX_ZONE];
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return 0;
+#define f (*f_heap)
+#else
     static char (*seen)[256];
     if (!seen) {
         seen = (char (*)[256])rb_malloc(sizeof(char[256]) * RB_MAX_ZONE);
         if (!seen) return 0;
     }
     RbCardFilter f;
+#endif
     memset(&f, 0, sizeof f);
     if (card_type) strncpy(f.card_type, card_type, sizeof f.card_type - 1);
     if (group)     strncpy(f.group, group, sizeof f.group - 1);
@@ -2508,14 +2585,21 @@ int rb_filter_distinct(const int *cards, int n, const char *card_type,
         int keep;
         if (rb_decode_card_by_index((uint32_t)cid, &c)) {
             if (c.name) {
-                char nm[256];
+                char nm[UT_DN_NM];
                 rb_norm_ws(c.name, nm, sizeof nm);
                 int dup = 0;
+#ifdef RB_PROFILE_TIGHT
+                uint32_t h = ut_fnv1a32(nm);
+                for (int s = 0; s < nseen; s++)
+                    if (seen[s] == h) { dup = 1; break; }
+                if (!dup && nseen < RB_MAX_ZONE) seen[nseen++] = h;
+#else
                 for (int s = 0; s < nseen; s++)
                     if (!strcmp(seen[s], nm)) { dup = 1; break; }
                 if (!dup && nseen < RB_MAX_ZONE) {
                     strncpy(seen[nseen], nm, 255); seen[nseen][255] = 0; nseen++;
                 }
+#endif
                 keep = !dup;
             } else {
                 keep = 1;
@@ -2526,6 +2610,9 @@ int rb_filter_distinct(const int *cards, int n, const char *card_type,
         }
         if (keep) out_idx[m++] = idxs[i];
     }
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
     return m;
 }
 
@@ -2534,7 +2621,13 @@ int rb_filter_distinct(const int *cards, int n, const char *card_type,
    name not already present as a single-name card. */
 int rb_count_matching_distinct(const int *cards, int n, const char *card_type,
                                const char *group, RbDistinctType distinct) {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return 0;
+#define f (*f_heap)
+#else
     RbCardFilter f;
+#endif
     memset(&f, 0, sizeof f);
     if (card_type) strncpy(f.card_type, card_type, sizeof f.card_type - 1);
     if (group)     strncpy(f.group, group, sizeof f.group - 1);
@@ -2545,10 +2638,17 @@ int rb_count_matching_distinct(const int *cards, int n, const char *card_type,
     int mn = rb_matching_indices_filter(&f, cards, n, matching, RB_MAX_ZONE);
     int ids[RB_MAX_ZONE];
     for (int i = 0; i < mn; i++) ids[i] = cards[matching[i]];
-    if (distinct == RB_DISTINCT_CARDNAME)
-        return rb_count_distinct_member_name_units(ids, mn);
-    int deduped[RB_MAX_ZONE];
-    return rb_apply_distinct_filter(ids, mn, distinct, deduped, RB_MAX_ZONE);
+    int r;
+    if (distinct == RB_DISTINCT_CARDNAME) {
+        r = rb_count_distinct_member_name_units(ids, mn);
+    } else {
+        int deduped[RB_MAX_ZONE];
+        r = rb_apply_distinct_filter(ids, mn, distinct, deduped, RB_MAX_ZONE);
+    }
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
+    return r;
 }
 
 /* ── Candidate pool / selection helpers ────────────────────────────────── */
@@ -2596,6 +2696,40 @@ int rb_matching_ids_filtered(const RbCardFilter *f, const int *cards, int n,
         m = dn;
         /* 3. additionally exclude by excluded card NAME. */
         if (n_exclude > 0) {
+#ifdef RB_PROFILE_TIGHT
+            uint32_t excl_h[RB_MAX_ZONE];
+            int n_excl_names = 0;
+            for (int e = 0; e < n_exclude && n_excl_names < RB_MAX_ZONE; e++) {
+                Card c;
+                if (rb_decode_card_by_index((uint32_t)exclude_ids[e], &c)) {
+                    if (c.name) {
+                        char enm[UT_DN_NM];
+                        rb_norm_ws(c.name, enm, sizeof enm);
+                        excl_h[n_excl_names++] = ut_fnv1a32(enm);
+                    }
+                    rb_free_card(&c);
+                }
+            }
+            if (n_excl_names > 0) {
+                int w = 0;
+                for (int i = 0; i < m; i++) {
+                    Card c;
+                    int drop = 0;
+                    if (rb_decode_card_by_index((uint32_t)out[i], &c)) {
+                        if (c.name) {
+                            char nm[UT_DN_NM];
+                            rb_norm_ws(c.name, nm, sizeof nm);
+                            uint32_t h = ut_fnv1a32(nm);
+                            for (int s = 0; s < n_excl_names; s++)
+                                if (h == excl_h[s]) { drop = 1; break; }
+                        }
+                        rb_free_card(&c);
+                    }
+                    if (!drop) out[w++] = out[i];
+                }
+                m = w;
+            }
+#else
             /* 128 KB scratch, HEAP and allocated once (2026-12-23 RAM audit):
                as a local it made this frame 133 600 B. Single-threaded, no
                self re-entry. */
@@ -2633,6 +2767,7 @@ int rb_matching_ids_filtered(const RbCardFilter *f, const int *cards, int n,
                 }
                 m = w;
             }
+#endif
         }
     }
     if (target_count > 0 && m > target_count) m = target_count;
@@ -2653,13 +2788,22 @@ int rb_classify_selection(const int *idxs, int n, int count, int is_all) {
 int rb_get_selection_indices(const int *cards, int n, const char *card_type,
                              const char *group, int self_target_only,
                              int activating_card, int *out_idx, int max) {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return 0;
+#define f (*f_heap)
+#else
     RbCardFilter f;
+#endif
     memset(&f, 0, sizeof f);
     if (card_type) strncpy(f.card_type, card_type, sizeof f.card_type - 1);
     if (group)     strncpy(f.group, group, sizeof f.group - 1);
     f.has_filter = (card_type && card_type[0]) || (group && group[0]);
     return rb_get_selection_indices_filter(cards, n, &f, self_target_only,
                                             activating_card, out_idx, max);
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
 }
 
 /* New: RbCardFilter-based get_selection_indices (full filter support). */
@@ -2701,13 +2845,22 @@ int rb_get_selection_indices_filter(const int *cards, int n, const RbCardFilter 
 int rb_resolve_selection(const int *cards, int n, const char *card_type,
                          const char *group, int count, int is_all,
                          int self_target_only, int activating_card) {
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return 0;
+#define f (*f_heap)
+#else
     RbCardFilter f;
+#endif
     memset(&f, 0, sizeof f);
     if (card_type) strncpy(f.card_type, card_type, sizeof f.card_type - 1);
     if (group)     strncpy(f.group, group, sizeof f.group - 1);
     f.has_filter = (card_type && card_type[0]) || (group && group[0]);
     return rb_resolve_selection_filter(cards, n, &f, count, is_all,
                                         self_target_only, activating_card);
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
 }
 
 /* New: RbCardFilter-based resolve_selection (full filter support). */
@@ -3248,7 +3401,13 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
        reads `card_type_field` before the extra and takes `.first()` of
        group_names (util.rs:1821-1824), so those two facts stop being
        hand-maintained here. */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return 0;
+#define f (*f_heap)
+#else
     RbCardFilter f;
+#endif
     rb_effect_filter_subset(effect, &f);
     /* filter.rs:722-808 resolve_excluded_names_with_selection -- the C filter
        builder has no GameState, so `exclude_by_name_source` is resolved HERE,
@@ -3397,6 +3556,9 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
         int cap = effect->count;
         if (units > cap) units = cap;
     }
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
     return units;
 }
 
@@ -3486,12 +3648,21 @@ int rb_resolve_per_unit_count(const GameState *g, int pl, const char *per_unit_t
     if (!strcmp(per_unit_type, "waitroom"))      per_unit_type = "discard";
     else if (!strcmp(per_unit_type, "under"))    per_unit_type = "under_member";
     else if (!strcmp(per_unit_type, "live"))      per_unit_type = "live_card_zone";
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return 0;
+#define f (*f_heap)
+#else
     RbCardFilter f;
+#endif
     memset(&f, 0, sizeof f);
     if (card_type) strncpy(f.card_type, card_type, sizeof f.card_type - 1);
     if (group)     strncpy(f.group, group, sizeof f.group - 1);
     f.has_filter = (card_type && card_type[0]) || (group && group[0]);
     return per_unit_count_filtered(g, pl, per_unit_type, &f, state_filter, host_card_id);
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
 }
 
 /* Mirror util.rs::resolve_discard_per_unit_count.
@@ -3515,6 +3686,9 @@ int rb_resolve_discard_per_unit_count(const GameState *g, int last_discard_count
 /* Mirror util.rs::max_distinct_names — simplified greedy in C. */
 int rb_max_distinct_names(const int *cards, int n) {
     if (n <= 0) return 0;
+#ifdef RB_PROFILE_TIGHT
+    uint32_t seen[RB_MAX_ZONE];
+#else
     /* 128 KB scratch, HEAP and allocated once (2026-12-23 RAM audit): as a
        local it made this frame 131 552 B. Only the test harness calls it
        today; the fix is for the same reason as rb_filter_distinct above.
@@ -3524,14 +3698,21 @@ int rb_max_distinct_names(const int *cards, int n) {
         seen = (char (*)[256])rb_malloc(sizeof(char[256]) * RB_MAX_ZONE);
         if (!seen) return 0;
     }
+#endif
     int  nseen = 0;
     for (int i = 0; i < n && i < RB_MAX_ZONE; i++) {
         Card c;
         if (!rb_decode_card_by_index((uint32_t)cards[i], &c)) continue;
         if (c.name) {
-            char nm[256];
+            char nm[UT_DN_NM];
             rb_norm_ws(c.name, nm, sizeof nm);
             int dup = 0;
+#ifdef RB_PROFILE_TIGHT
+            uint32_t h = ut_fnv1a32(nm);
+            for (int s = 0; s < nseen; s++)
+                if (seen[s] == h) { dup = 1; break; }
+            if (!dup && nseen < RB_MAX_ZONE) seen[nseen++] = h;
+#else
             for (int s = 0; s < nseen; s++)
                 if (!strcmp(seen[s], nm)) { dup = 1; break; }
             if (!dup) {
@@ -3539,6 +3720,7 @@ int rb_max_distinct_names(const int *cards, int n) {
                     strncpy(seen[nseen], nm, 255); seen[nseen][255] = 0; nseen++;
                 }
             }
+#endif
         }
         rb_free_card(&c);
     }

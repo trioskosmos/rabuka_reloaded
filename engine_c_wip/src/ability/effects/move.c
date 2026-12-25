@@ -332,7 +332,12 @@ static int move_split_csv(const char *s, char out[][64], int max){
 /* Pass if the CSV is empty or the card matches ANY of its entries. */
 static int move_card_matches_group_csv(int card_idx, const char *group_csv){
     if(!group_csv||!*group_csv) return 1;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(char, groups, 16, 64);
+    if(!groups) return 0;
+#else
     char groups[16][64];
+#endif
     int ng=move_split_csv(group_csv,groups,16);
     const char *names[16];
     for(int i=0;i<ng;i++) names[i]=groups[i];
@@ -351,7 +356,13 @@ static int move_card_matches_group_csv(int card_idx, const char *group_csv){
  * matcher. Each term the central pair still cannot carry is listed below with
  * the Rust line that says so; none of them re-implements a central term. */
 static int card_matches_filter(int card_idx, AbilityEffect *e){
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return 0;
+#define f (*f_heap)
+#else
     RbCardFilter f;
+#endif
     rb_effect_filter_subset(e, &f);
 
     /* util.rs:1327-1332 — `current_blade_limit` is deliberately NOT a
@@ -444,6 +455,9 @@ static int card_matches_filter(int card_idx, AbilityEffect *e){
         if (!passes) return 0;
     }
     return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
 }
 
 /* ── zone helpers ── */
@@ -659,7 +673,13 @@ int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
         if (!is_all_move && !e->card_type_field[0] && or_ans &&
             !card_matches_card_type_filter(cid, or_ans)) return 0;
     }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_COPY(AbilityEffect, filter_heap, e);
+    if (!filter_heap) return 0;
+#define filter (*filter_heap)
+#else
     AbilityEffect filter = *e;
+#endif
     filter.n_extra = 0;
     for (int i = 0; i < e->n_extra; i++) {
         const char *key = e->extra_k[i];
@@ -678,6 +698,9 @@ int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
     const char *op = cmf_extra(e, "cost_limit_operator");
     if (!op) op = cmf_extra(e, "cost_operator");
     return limit < 0 || rb_card_matches_cost_limit(cid, limit, op ? op : "<=");
+#ifdef RB_PROFILE_TIGHT
+#undef filter
+#endif
 }
 
 /* ── zone_label helper ── */
@@ -888,7 +911,11 @@ static void move_build_standard_zone_filter(GameState *g, const char *zone_name,
     }
     if (from_hand_or_discard && frag_raw && frag_raw[0]) {
         /* CSV split into the fixed name_fragments array. */
+#ifdef RB_PROFILE_TIGHT
+        char buf[160];
+#else
         char buf[256];
+#endif
         strncpy(buf, frag_raw, sizeof buf - 1);
         buf[sizeof buf - 1] = '\0';
         char *tok = strtok(buf, ",");
@@ -915,7 +942,12 @@ static void move_build_standard_zone_filter(GameState *g, const char *zone_name,
                 for (int i = 0; i < ns && nf < 8; i++) {
                     Card cc;
                     if (!rb_decode_card_by_index((uint32_t)src[i], &cc)) continue;
-                    char norm[512]; norm[0] = '\0';
+#ifdef RB_PROFILE_TIGHT
+                    char norm[128];
+#else
+                    char norm[512];
+#endif
+                    norm[0] = '\0';
                     if (cc.name) rb_card_normalize_name(cc.name, norm, sizeof norm);
                     rb_free_card(&cc);
                     char *p = norm;
@@ -1031,7 +1063,12 @@ static int move_collect_stage_group_exclusions(GameState *g, int pl,
 static int move_apply_effect_groups(const int *cards, int *idxs, int n,
                                      const char *group_csv) {
     if (!group_csv || !group_csv[0] || n <= 0) return n;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(char, groups, 16, 64);
+    if (!groups) return n;
+#else
     char groups[16][64];
+#endif
     int ng = move_split_csv(group_csv, groups, 16);
     if (ng <= 0) return n;
     const char *names[16];
@@ -1130,9 +1167,20 @@ static void rb_move_prompt_fill_filtered(GameState *g, int actor, const char *zo
     int cards[RB_MAX_ZONE];
     int n = rb_zone_cards(g, pl, zone, cards, RB_MAX_ZONE);
     if (n <= 0) return;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+    if (!f_heap) return;
+#define f (*f_heap)
+#else
     RbCardFilter f;
+#endif
     move_build_standard_zone_filter(g, zone, e, &f);
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, idxs, RB_MAX_ZONE);
+    if (!idxs) return;
+#else
     int idxs[RB_MAX_ZONE];
+#endif
     int nf = rb_get_selection_indices_filter(cards, n, &f, cmf_is_self_target(e),
                                              g->activating_card, idxs, RB_MAX_ZONE);
     if (nf > RB_MAX_ZONE) nf = RB_MAX_ZONE;
@@ -1144,6 +1192,9 @@ static void rb_move_prompt_fill_filtered(GameState *g, int actor, const char *zo
     if (nf <= 0) return;
     g->queue.pending.n_filtered_indices = nf;
     for (int i = 0; i < nf; i++) g->queue.pending.filtered_indices[i] = idxs[i];
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
 }
 
 /* ── prompt_card_selection ── */
@@ -1244,13 +1295,22 @@ int rb_move_gate_optional_source(GameState *g, int actor, const AbilityEffect *e
        where Rust mills 4). */
     {
         extern void rb_park_optional_cost(const AbilityEffect *cost);
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_COPY(AbilityEffect, committed_heap, e);
+        if (!committed_heap) return 0;
+#define committed (*committed_heap)
+#else
         AbilityEffect committed = *e;
+#endif
         committed.is_optional = 0;
         static const char k_false[] = "false";
         for (int i = 0; i < committed.n_extra; i++)
             if (committed.extra_k[i] && !strcmp(committed.extra_k[i], "optional"))
                 committed.extra_v[i] = (char *)k_false;
         rb_park_optional_cost(&committed);
+#ifdef RB_PROFILE_TIGHT
+#undef committed
+#endif
     }
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, count > 0 ? count : 1, 1, "pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
@@ -1443,15 +1503,24 @@ int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int us
     /* mod.rs:1044-1071 — build the filter, then resolve the selection over the
      * RAW stage array (Rust indexes `&player.stage.stage`, so a returned index
      * IS a stage position, which is what the answer handler reads back). */
-    RbCardFilter f;
-    move_build_stage_filter(g, e, &f);
+#ifdef RB_PROFILE_TIGHT
+    RbCardFilter *fp = (RbCardFilter *)malloc(sizeof(*fp));
+    if (!fp) return 0;
+#else
+    RbCardFilter f_local;
+    RbCardFilter *fp = &f_local;
+#endif
+    move_build_stage_filter(g, e, fp);
 
     int stage_ids[RB_STAGE_SIZE];
     for (int i = 0; i < RB_STAGE_SIZE; i++) stage_ids[i] = P->stage[i];
     int idxs[RB_STAGE_SIZE];
-    int mn = rb_get_selection_indices_filter(stage_ids, RB_STAGE_SIZE, &f,
+    int mn = rb_get_selection_indices_filter(stage_ids, RB_STAGE_SIZE, fp,
                                              cmf_is_self_target(e),
                                              g->activating_card, idxs, RB_STAGE_SIZE);
+#ifdef RB_PROFILE_TIGHT
+    free(fp);
+#endif
     int is_all = e && cmf_extra_true(e, "all");
     int outcome = rb_classify_selection(idxs, mn, count < 0 ? 0 : count, is_all);
 
@@ -1775,8 +1844,14 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
      * bottom rebuilds the IDENTICAL filter instead of leaving
      * filtered_indices empty (selection.rs:6-14 hands the prompt both the
      * filter and the candidate list, so both come from one description). */
-    RbCardFilter f;
-    move_build_standard_zone_filter(g, zone_name, e, &f);
+#ifdef RB_PROFILE_TIGHT
+    RbCardFilter *fp = (RbCardFilter *)malloc(sizeof(*fp));
+    if (!fp) return 0;
+#else
+    RbCardFilter f_local;
+    RbCardFilter *fp = &f_local;
+#endif
+    move_build_standard_zone_filter(g, zone_name, e, fp);
 
     /* mod.rs:1301-1333 — group_reference "different_group_names" on a discard
      * move excludes every discard card whose group matches ANY stage member's
@@ -1789,26 +1864,21 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     int nsg = move_collect_stage_group_exclusions(g, pl, zone_name, e, stage_groups, 8);
 
     /* mod.rs:66-84 — the body proper. */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, cards, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, filtered, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, base_ids, RB_MAX_ZONE);
+    if (!cards || !filtered || !base_ids) { free(fp); return 0; }
+#else
     int cards[RB_MAX_ZONE];
-    int n = rb_zone_cards(g, pl, zone_name, cards, RB_MAX_ZONE);
     int filtered[RB_MAX_ZONE];
-    /* selection.rs:196-198 -> util/selection.rs:96-100: Rust passes
-       `effect.is_self_target()` and `activating_card_id` (= gs.activating_card)
-       to resolve_selection, which retains ONLY candidates equal to the
-       activating card whenever both are present (activating_card None skips
-       the pin — util.c:2691 has the same `activating_card >= 0` guard). There
-       is no "only when the activating card is in the zone" fallback: when the
-       activating card is absent from the source zone the candidate list is
-       EMPTY and classify_selection returns Skip. Measured on
-       baton_displaced_self_as_arriver_not_displaced: the ARRIVING member's own
-       baton_touch_trigger self_target move (source discard) fired while that
-       member sat on stage (not in the waitroom), and the old fallback let it
-       grab the displaced filler (3018) and place it under itself. */
+    int base_ids[RB_MAX_ZONE];
+#endif
+    int n = rb_zone_cards(g, pl, zone_name, cards, RB_MAX_ZONE);
     int self_only = cmf_is_self_target(e);
-    int nf = rb_get_selection_indices_filter(cards, n, &f, self_only,
+    int nf = rb_get_selection_indices_filter(cards, n, fp, self_only,
                                               g->activating_card, filtered, RB_MAX_ZONE);
     int nf_after_filter = nf;
-    int base_ids[RB_MAX_ZONE];
     for (int i = 0; i < nf; i++) base_ids[i] = cards[filtered[i]];
     if (nsg > 0)
         nf = move_exclude_stage_groups(cards, filtered, nf, stage_groups, nsg);
@@ -1833,8 +1903,11 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     fprintf(stderr, "[TAKE_ZONE] zone='%s' count=%d can_skip=%d is_all=%d n=%d nf=%d outcome=%d act=%d self_tgt=%d in_cost=%d f{ct='%s' grp='%s'(%d) cl=%d/%s(%d) excl=%d(%d) dist=%d any=%d}\n",
             zone_name, count, can_skip, is_all, n, nf, outcome, g->activating_card,
             cmf_is_self_target(e), rb_in_cost_payment(),
-            f.card_type, f.group, f.has_group, f.cost_limit, f.cost_op, f.has_cost_limit,
-            f.exclude_self_id, f.has_exclude_self, f.distinct, f.has_filter);
+            fp->card_type, fp->group, fp->has_group, fp->cost_limit, fp->cost_op, fp->has_cost_limit,
+            fp->exclude_self_id, fp->has_exclude_self, fp->distinct, fp->has_filter);
+#ifdef RB_PROFILE_TIGHT
+    free(fp);
+#endif
     int prompt_count = 0;
     /* Rust pays a HAND cost by always opening a SelectCard (cost/handlers.rs
        :1154-1172), even when every hand card must be discarded -- its twin
@@ -1990,7 +2063,13 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
                                                   const char *source_zone_str,
                                                   const char *desc_en, const char *desc_ja);
         extern void rb_park_optional_cost(const AbilityEffect *cost);
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_COPY(AbilityEffect, committed_heap, e);
+        if (!committed_heap) return 0;
+#define committed (*committed_heap)
+#else
         AbilityEffect committed = *e;
+#endif
         committed.is_optional = 0;
         if (rb_move_ask_optional_move_gate(g, actor, e, "energy",
                 "Move an energy card from the energy zone to the energy deck?",
@@ -1998,6 +2077,9 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
             rb_park_optional_cost(&committed);
             return 0;
         }
+#ifdef RB_PROFILE_TIGHT
+#undef committed
+#endif
     }
 
     if (!strcmp(source, "recently_moved")) {
@@ -2100,10 +2182,19 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
            member it sacrificed; the unfiltered copy deployed the COST card
            from the discard and left the sacrificed member to the first free
            slot (measured: stage[0] held the fodder, the partner did not). */
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+        if (!f_heap) return 0;
+#define f (*f_heap)
+#else
         RbCardFilter f;
+#endif
         rb_effect_filter_subset(e, &f);
         int n = rb_matching_ids(&f, g->recently_moved, g->n_recently_moved,
                                 out_ids, max);
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
         return n;
     }
     if (!strcmp(source, "under_member")) {
@@ -2252,7 +2343,13 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
     if (!g || !out_ids) return 0;
     int take_count = is_all ? g->n_revealed : (count < g->n_revealed ? count : g->n_revealed);
     int can_skip = is_max || e->is_optional;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, filter_heap);
+    if (!filter_heap) return 0;
+#define filter (*filter_heap)
+#else
     RbCardFilter filter;
+#endif
     memset(&filter, 0, sizeof(filter));
     const char *cl = cmf_extra(e, "cost_limit");
     if (cl) { filter.has_cost_limit = 1; filter.cost_limit = atoi(cl); }
@@ -2441,6 +2538,9 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
     }
     for (int i = 0; i < nt && i < max; i++) out_ids[i] = taken[i];
     return nt;
+#ifdef RB_PROFILE_TIGHT
+#undef filter
+#endif
 }
 
 /* ── resolve_from_those_cards ──
@@ -2670,7 +2770,13 @@ int rb_move_resolve_source_revealed_cards(GameState *g, int actor, AbilityEffect
 
     int take_count = is_all ? n_pool : (count < n_pool ? count : n_pool);
     int can_skip = is_max || e->is_optional;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbCardFilter, filter_heap);
+    if (!filter_heap) return 0;
+#define filter (*filter_heap)
+#else
     RbCardFilter filter;
+#endif
     memset(&filter, 0, sizeof(filter));
     const char *cl = cmf_extra(e, "cost_limit");
     if (cl) { filter.has_cost_limit = 1; filter.cost_limit = atoi(cl); }
@@ -2722,6 +2828,9 @@ int rb_move_resolve_source_revealed_cards(GameState *g, int actor, AbilityEffect
     }
     for (int i = 0; i < nt && i < max; i++) out_ids[i] = taken[i];
     return nt;
+#ifdef RB_PROFILE_TIGHT
+#undef filter
+#endif
 }
 
 /* ── place_card_with_stage_choice ── */
@@ -3790,9 +3899,18 @@ void rb_move_execute_move_cards_both(GameState *g, int actor, AbilityEffect *e) 
                  sizeof(g->queue.entries[cur].spawn_target), "%s", "opponent");
     }
     /* move_cards.rs:3422-3425 — OPPONENT FIRST. */
+#ifdef RB_PROFILE_TIGHT
+    {
+        RB_TIGHT_HEAP_COPY(AbilityEffect, opp_heap, e);
+        if (!opp_heap) return;
+        opp_heap->target = (char *)"opponent";
+        rb_move_execute_move_cards_ported(g, actor, opp_heap);
+    }
+#else
     AbilityEffect opp_eff = *e;
     opp_eff.target = (char *)"opponent";
     rb_move_execute_move_cards_ported(g, actor, &opp_eff);
+#endif
     if (cur >= 0 && cur < g->queue.n_entries)
         snprintf(g->queue.entries[cur].spawn_target,
                  sizeof(g->queue.entries[cur].spawn_target), "%s", saved_spawn);
@@ -3802,16 +3920,33 @@ void rb_move_execute_move_cards_both(GameState *g, int actor, AbilityEffect *e) 
      * self clone (set_pending_actions(vec![self_eff])), it does not append, so
      * rb_queue_store_pending_actions' clear-then-store is the right twin. */
     if (rb_has_pending_choice(g)) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_COPY(AbilityEffect, self_heap, e);
+        if (!self_heap) return;
+        self_heap->target = (char *)"self";
+        AbilityEffect *parked[1] = { self_heap };
+        rb_queue_store_pending_actions(g, parked, 1);
+#else
         AbilityEffect self_eff = *e;
         self_eff.target = (char *)"self";
         AbilityEffect *parked[1] = { &self_eff };
         rb_queue_store_pending_actions(g, parked, 1);
+#endif
         return;
     }
     /* move_cards.rs:3436-3441 — no choice raised, so self runs now. */
+#ifdef RB_PROFILE_TIGHT
+    {
+        RB_TIGHT_HEAP_COPY(AbilityEffect, self_heap, e);
+        if (!self_heap) return;
+        self_heap->target = (char *)"self";
+        rb_move_execute_move_cards_ported(g, actor, self_heap);
+    }
+#else
     AbilityEffect self_eff = *e;
     self_eff.target = (char *)"self";
     rb_move_execute_move_cards_ported(g, actor, &self_eff);
+#endif
 }
 
 /* ── execute_selected_cards_from_zone ── */
@@ -3876,9 +4011,15 @@ void rb_move_execute_selected_cards_from_zone(
     fprintf(stderr, "[SEL_FROM_ZONE] actor=%d target='%s' pl=%d zone='%s' n_indices=%d dest='%s'\n",
             actor, target, pl, zone, n_indices, destination);
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, filtered, RB_MAX_RECENTLY_MOVED);
+    RB_TIGHT_HEAP_ARRAY(int, cards, RB_MAX_ZONE);
+    if (!filtered || !cards) return;
+#else
     int filtered[RB_MAX_RECENTLY_MOVED];
-    int nf = 0;
     int cards[RB_MAX_ZONE];
+#endif
+    int nf = 0;
     int nc = rb_zone_cards(g, pl, zone, cards, RB_MAX_ZONE);
     for (int i = 0; i < n_indices && nf < RB_MAX_RECENTLY_MOVED; i++) {
         int idx = indices[i];
@@ -3901,7 +4042,12 @@ void rb_move_execute_selected_cards_from_zone(
         filtered[nf++] = idx;
     }
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, card_ids, RB_MAX_RECENTLY_MOVED);
+    if (!card_ids) return;
+#else
     int card_ids[RB_MAX_RECENTLY_MOVED];
+#endif
     int n_ids = rb_resolve_indices_to_ids(g, pl, zone, filtered, nf, card_ids);
     fprintf(stderr, "[SEL_FROM_ZONE] nf=%d n_ids=%d first=%d ct='%s' cl=%d grp='%s'\n",
             nf, n_ids, n_ids > 0 ? card_ids[0] : -1,
@@ -3915,14 +4061,23 @@ void rb_move_execute_selected_cards_from_zone(
        indices high-to-low and rb_order_prompt_begin reverses back to prompt
        order (handlers.rs:452-458). */
     if (g->queue.resume_move_order_any) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(AbilityEffect, order_view_heap);
+        RB_TIGHT_HEAP_ARRAY(int, order_idx, RB_MAX_RECENTLY_MOVED);
+        RB_TIGHT_HEAP_ARRAY(int, order_ids, RB_MAX_RECENTLY_MOVED);
+        if (!order_view_heap || !order_idx || !order_ids) return;
+#define order_view (*order_view_heap)
+#else
         AbilityEffect order_view;
+        int order_idx[RB_MAX_RECENTLY_MOVED];
+        int order_ids[RB_MAX_RECENTLY_MOVED];
+#endif
         memset(&order_view, 0, sizeof(order_view));
         order_view.destination = (char *)destination;
         order_view.source = (char *)zone;
         order_view.extra_k[0] = (char *)"placement_order";
         order_view.extra_v[0] = (char *)"any_order";
         order_view.n_extra = 1;
-        int order_idx[RB_MAX_RECENTLY_MOVED];
         int n_order = nf < RB_MAX_RECENTLY_MOVED ? nf : RB_MAX_RECENTLY_MOVED;
         for (int i = 0; i < n_order; i++) order_idx[i] = filtered[i];
         if (!strcmp(zone, "hand")) {
@@ -3932,12 +4087,14 @@ void rb_move_execute_selected_cards_from_zone(
                         int t = order_idx[i]; order_idx[i] = order_idx[k]; order_idx[k] = t;
                     }
         }
-        int order_ids[RB_MAX_RECENTLY_MOVED];
         int n_order_ids = rb_resolve_indices_to_ids(g, pl, zone, order_idx, n_order, order_ids);
         if (rb_move_maybe_prompt_deck_order(g, pl, &order_view, order_ids, n_order_ids)) {
             rb_zone_remove_at_indices(g, pl, zone, filtered, nf);
             return;
         }
+#ifdef RB_PROFILE_TIGHT
+#undef order_view
+#endif
     }
 
     int dest_is_stage = !strcmp(destination, "stage") || !strcmp(destination, "empty_area") || !strcmp(destination, "same_area");
@@ -3953,11 +4110,21 @@ void rb_move_execute_selected_cards_from_zone(
     /* move_cards.rs:2023 — pos_to_use is resolved once for the batch. */
     int um_pos = dest_is_under_member ? rb_move_under_member_pos(g, pl) : -1;
 
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, moved, RB_MAX_RECENTLY_MOVED);
+    if (!moved) return;
+#else
     int moved[RB_MAX_RECENTLY_MOVED];
+#endif
     int nm = 0;
 
     if (dest_is_stage && !source_is_deck) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, out_ids, RB_MAX_RECENTLY_MOVED);
+        if (!out_ids) return;
+#else
         int out_ids[RB_MAX_RECENTLY_MOVED];
+#endif
         /* The effect's own allow_occupied_stage rides through to the placement:
            a deploy that may land on an occupied slot (PL!SP-sd1-002-SD
            「既にメンバーがいるエリアにも登場できる」) has to OFFER it, which the
@@ -4287,7 +4454,13 @@ int rb_flat_native_move(GameState *g, int actor, int host_cid,
         int pl = (actor >= 0 && actor <= 1) ? actor : 0;
         int cards[RB_MAX_ZONE];
         int n = rb_zone_cards(g, pl, src, cards, RB_MAX_ZONE);
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+        if (!f_heap) return 0;
+#define f (*f_heap)
+#else
         RbCardFilter f;
+#endif
         memset(&f, 0, sizeof f);
         const char *ctype = flat_ctype_str(m->card_type);
         if (ctype) strncpy(f.card_type, ctype, sizeof f.card_type - 1);
@@ -4354,6 +4527,9 @@ int rb_flat_native_move(GameState *g, int actor, int host_cid,
         g->queue.resume_draw_target = (int)next_pc;
         g->queue.resume_draw_self_id = (int)move_id;
         return 1;
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
     }
 
     return 0;

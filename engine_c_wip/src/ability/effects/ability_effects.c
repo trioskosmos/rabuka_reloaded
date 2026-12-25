@@ -62,7 +62,12 @@ static int ae_group_matches_csv_any(int cid, const char *group_csv)
 {
     if (!group_csv || !*group_csv) return 1;
     const char *names[16];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(char, store, 16, 64);
+    if (!store) return 0;
+#else
     char store[16][64];
+#endif
     int n = 0;
     const char *p = group_csv;
     while (*p && n < 16) {

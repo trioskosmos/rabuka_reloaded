@@ -75,7 +75,9 @@ typedef struct { uint16_t key, val; } RbCopyAlias;
 static RB_REMOTE RbCopyAlias s_copy_alias[RB_COPY_ALIAS_CAP];
 
 static uint32_t copy_alias_hash(uint32_t copy_id) {
-    return (copy_id * 2654435761u) >> 23;   /* 9 bits for 512 slots */
+    /* Copy IDs are sequential (g_num_cards..g_num_cards+N); XOR-fold avoids a
+       software 32-bit multiply (__mulsi3) on 68000 on every card lookup. */
+    return (copy_id ^ (copy_id >> 8)) & (RB_COPY_ALIAS_CAP - 1u);
 }
 static int copy_alias_get(uint32_t copy_id) {
     uint32_t h = copy_alias_hash(copy_id);
@@ -897,6 +899,13 @@ const unsigned char *rb_bc_slice(uint32_t idx, uint32_t *out_len) {
     s_bc_clk[slot] = ++s_bc_clock;
     if (out_len) *out_len = len;
     return s_bc_cache[slot];
+#elif defined(RB_ROM_STRINGS)
+    if (!g_bc || idx >= RBKA_ROM_AB_COUNT) return NULL;
+    uint32_t start = RBKA_ROM_AB_OFF[idx];
+    uint32_t len = RBKA_ROM_AB_OFF[idx + 1] - start;
+    if (start + len > g_bc_len) return NULL;
+    if (out_len) *out_len = len;
+    return g_bc + start;
 #else
     if (!g_bc || !g_offset_deltas) return NULL;
     if (idx >= RBKA_NUM_ABILITIES) return NULL;

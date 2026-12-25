@@ -1029,8 +1029,15 @@ void rb_gsc_log_entry(GameState *g, const char *text, const char *player_label, 
 void rb_gsc_push_choice_offered(const GameState *g, const RbChoice *ch) {
     if (!g || !ch) return;
     int opts = rb_gsc_choice_option_count(ch);
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(char, labels, 1024);
+    RB_TIGHT_HEAP_ARRAY(char, line, 1792);
+    if (!labels || !line) return;
+#else
     char labels[1024];
-    rb_gsc_choice_offered_labels(g, ch, labels, sizeof(labels));
+    char line[1792];
+#endif
+    rb_gsc_choice_offered_labels(g, ch, labels, 1024);
     /* Sized to the worst case the format can produce, so this intermediate is never
    the bottleneck: "[T" + int (11) + " " + phase_name + "] Choice offered: " +
    description (char[512], so 511) + " | options=" + int (11) + " skip_allowed="
@@ -1040,8 +1047,7 @@ void rb_gsc_push_choice_offered(const GameState *g, const RbChoice *ch) {
    `rule_log[...][RB_GSC_RULE_LOG_LINE_MAX]`, so everything past that was dropped
    anyway -- but "harmless because a later buffer is smaller" is not a reason to
    leave a truncating intermediate in the middle of a formatter. */
-char line[1792];
-    snprintf(line, sizeof(line),
+    snprintf(line, 1792,
              "[T%d %s] Choice offered: %s | options=%d skip_allowed=%d source=%d\n%s",
              g->turn, rb_phase_name(g->phase),
              ch->description[0] ? ch->description : labels, opts,

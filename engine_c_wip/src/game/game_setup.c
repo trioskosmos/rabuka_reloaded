@@ -1403,7 +1403,12 @@ int rb_setup_for_each_ability_candidate(
                 int stage_slot, int base_cost, int effective_cost),
     void *ctx) {
     if (!g || !sink) return 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbSetupAbilityCandidate, offers, RB_SETUP_MAX_ABILITIES);
+    if (!offers) return 0;
+#else
     RbSetupAbilityCandidate offers[RB_SETUP_MAX_ABILITIES];
+#endif
     int n = rb_setup_ability_candidates(g, offers, RB_SETUP_MAX_ABILITIES);
     if (n > RB_SETUP_MAX_ABILITIES) n = RB_SETUP_MAX_ABILITIES;
     for (int i = 0; i < n; i++)

@@ -11,6 +11,7 @@ ROOT="$(cd "$W/.." && pwd)"
 SGDK="$ROOT/research/SGDK"
 OUT="$W/platforms/genesis/output"
 mkdir -p "$OUT"
+W_POSIX="$W"
 # SGDK's MinGW gcc needs Windows-style paths (C:/...), not MSYS /c/... .
 W="$(cygpath -m "$W")"
 SGDK="$(cygpath -m "$SGDK")"
@@ -27,10 +28,10 @@ TCINC="$W/toolchains/m68k-gcc/m68k-elf"
 # Engine sources use standard <stdint.h>/<stdio.h>/<stdarg.h> etc.; SGDK's own
 # gcc has no newlib, so borrow the headers from the m68k-elf toolchain. Link
 # still uses SGDK's libmd.a for the actual runtime symbols.
-CFLAGS="-DSGDK_GCC -m68000 -Os -fno-builtin -ffunction-sections -fdata-sections -fomit-frame-pointer -fms-extensions -B$BIN -I$W/include -I$W/src -I$W/src/core/generated -I$OUT -isystem $SGDK/inc -isystem $TCINC/m68k-elf/include -isystem $TCINC/lib/gcc/m68k-elf/13.2.0/include -DRB_ROM_STRINGS -DRB_PROFILE_TIGHT -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0"
+CFLAGS="-DSGDK_GCC -m68000 -O2 -fno-builtin -ffunction-sections -fdata-sections -fomit-frame-pointer -fms-extensions -B$BIN -I$W/include -I$W/src -I$W/src/core/generated -I$OUT -isystem $SGDK/inc -isystem $TCINC/m68k-elf/include -isystem $TCINC/lib/gcc/m68k-elf/13.2.0/include -DRB_ROM_STRINGS -DRB_PROFILE_TIGHT -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0 -DRB_FREED_EFFECT_RING=0"
 
 # 1. NUL-terminated ROM string blobs + const u32 offset tables (engine data).
-python3 "$W/tools/gen_genesis_rom_data.py"
+python3 "$W_POSIX/tools/gen_genesis_rom_data.py"
 ( cd "$OUT" && \
   for name in rom_card_strings rom_abstr_strings rom_card_recs; do \
     "$OBJCOPY" -I binary -O elf32-m68k --rename-section .data=.rodata \
@@ -62,18 +63,26 @@ for f in $SRC; do
     OBJ="$OBJ $o"
 done
 
-# 4. Platform glue + thin shared-shell driver.
+# 4. Platform glue + thin shared-shell driver + SGDK memory.c with 6 KB stack
+#    (SGDK's prebuilt libmd.a bakes STACK_SIZE=0x0A00 = 2.5 KB, placing the
+#    heap-end sentinel too close to SP for C engine call chains).
 "$CC" $CFLAGS -c -o "$OUT/genesis_lib.o" "$W/platforms/genesis/genesis_lib.c"
 "$CC" $CFLAGS -c -o "$OUT/genesis_main.o" "$W/platforms/genesis/genesis_main.c"
+sed -e 's/#include "memory.h"/#include "memory.h"\n#undef STACK_SIZE\n#undef MEMORY_HIGH\n#define STACK_SIZE 0x1E00\n#define MEMORY_HIGH (0xE1000000 - STACK_SIZE)/' \
+    -e 's/needPack = TRUE;/\/* needPack deferred until pack() on miss *\//' \
+    "$SGDK/src/memory.c" > "$OUT/memory.c"
+"$CC" -DSGDK_GCC -m68000 -Os -fno-builtin -ffunction-sections -fdata-sections \
+    -fomit-frame-pointer -fms-extensions -B"$BIN" -isystem "$SGDK/inc" -isystem "$SGDK/res" \
+    -c -o "$OUT/memory.o" "$OUT/memory.c"
 
-# 5. Link with SGDK's linker script and libmd.a.
+# 5. Link with SGDK's linker script and libmd.a (memory.o overrides libmd.a's).
 "$CC" -m68000 -B$BIN -n -T"$SGDK/md.ld" -nostdlib \
     -o "$OUT/rabuka_genesis.elf" "$OUT/sega.o" $OBJ \
-    "$OUT/genesis_lib.o" "$OUT/genesis_main.o" \
+    "$OUT/genesis_lib.o" "$OUT/genesis_main.o" "$OUT/memory.o" \
     "$OUT/rom_card_strings.o" "$OUT/rom_abstr_strings.o" "$OUT/rom_card_recs.o" \
-    "$SGDK/lib/libmd.a" "$SGDK/lib/libgcc.a" -Wl,--gc-sections -flto -flto=auto
+    "$SGDK/lib/libmd.a" "$SGDK/lib/libgcc.a" -Wl,--allow-multiple-definition,--gc-sections -flto -flto=auto
 
 "$OBJCOPY" -O binary "$OUT/rabuka_genesis.elf" "$OUT/rabuka_genesis.bin"
-python3 "$W/platforms/genesis/pad_checksum.py" "$OUT/rabuka_genesis.bin" 0x400000
+python3 "$W_POSIX/platforms/genesis/pad_checksum.py" "$OUT/rabuka_genesis.bin" 0x400000
 cp "$OUT/rabuka_genesis.bin" "$OUT/rabuka_genesis.md"
 echo "Built: $OUT/rabuka_genesis.bin (.md)"

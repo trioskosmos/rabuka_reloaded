@@ -230,10 +230,10 @@ static int has_constant_cannot_activate(int card_id) {
    cannot_activate_by_effect restrictions do NOT block that natural activation. */
 static void activate_wait_members(GameState *g, int pl) {
     RbPlayer *P=&g->p[pl];
-    int owned[RB_MAX_CARD_IDS]; int n_owned=0;
+    int owned[RB_STAGE_SIZE + RB_MAX_ZONE]; int n_owned=0;
     /* collect owned card ids for delayed tick */
     for(int s=0;s<RB_STAGE_SIZE;s++) if(P->stage[s]!=RB_EMPTY_SLOT) owned[n_owned++]=P->stage[s];
-    for(int i=0;i<P->energy.n;i++) owned[n_owned++]=P->energy.cards[i];
+    for(int i=0;i<P->energy.n && n_owned < RB_STAGE_SIZE + RB_MAX_ZONE;i++) owned[n_owned++]=P->energy.cards[i];
     for(int q=0;q<RB_STAGE_SIZE;q++) if(P->stage[q]!=RB_EMPTY_SLOT &&
         (P->stage_wait[q] || (rb_mods_get_orientation(&g->mods, P->stage[q]) &&
                              !strcmp(rb_mods_get_orientation(&g->mods, P->stage[q]), "wait")))) {
@@ -1448,7 +1448,12 @@ int rb_find_distinct_assignment_k(const GameState *g, int pl, int exclude_id,
                                  const char *const *chars, int n_chars,
                                  int *out, int out_cap) {
     if (!g || !out || out_cap < n_chars) return 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(int, cands, RB_PTC_MAX_CHARS, RB_MAX_HAND);
+    if (!cands) return 0;
+#else
     int cands[RB_PTC_MAX_CHARS][RB_MAX_HAND];
+#endif
     int cand_counts[RB_PTC_MAX_CHARS];
     if (!rb_build_alt_cost_candidates(g, pl, exclude_id, chars, n_chars,
                                       cands, cand_counts))
@@ -1472,7 +1477,12 @@ int rb_has_distinct_assignment_k(const GameState *g, int pl, int exclude_id,
 int rb_can_assign_hand_for_alt_cost(const GameState *g, int pl, int exclude_id,
                                     const char *const *chars, int n_chars) {
     if (!g || pl < 0 || pl > 1) return 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(int, cands, RB_PTC_MAX_CHARS, RB_MAX_HAND);
+    if (!cands) return 0;
+#else
     int cands[RB_PTC_MAX_CHARS][RB_MAX_HAND];
+#endif
     int cand_counts[RB_PTC_MAX_CHARS];
     if (!rb_build_alt_cost_candidates(g, pl, exclude_id, chars, n_chars,
                                       cands, cand_counts))
@@ -2786,7 +2796,18 @@ RbGeneratedActionList rb_generate_action_candidates(const GameState *state) {
      *      (game_setup.rs:1768) and the builder repeats it (game_setup.c:1095).
      * Rust emits one Action per AVAILABLE AREA (game_setup.rs:1883-1990) and
      * each carries the full three-area table, which is the row shape kept here. */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbSetupPlayCandidate, rows_heap, RB_MAX_HAND);
+    if (!rows_heap) {
+        rb_free(actions);
+        result.actions = NULL;
+        result.count = 0;
+        return result;
+    }
+#define rows rows_heap
+#else
     RbSetupPlayCandidate rows[RB_MAX_HAND];
+#endif
     int n_rows = rb_setup_play_candidates(state, rows, RB_MAX_HAND);
     for (int r = 0; r < n_rows; r++) {
         if (!rows[r].any_area_available) continue;
@@ -2815,6 +2836,9 @@ RbGeneratedActionList rb_generate_action_candidates(const GameState *state) {
         }
     }
     } /* end !is_action_prohibited("play_member") */
+#ifdef RB_PROFILE_TIGHT
+#undef rows
+#endif
 
     /* ── Main-phase activation offers (game_setup.rs:2078-2348) ────────────
      * Rust appends these AFTER the play-member block: the stage scan first

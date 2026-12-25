@@ -918,9 +918,17 @@ int rb_trigger_live_success(GameState *g, int pl) {
                 g->p[pl].live.n);
 
     const RbPlayer *P = &g->p[pl];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(RbTriggerSeen, seen, RB_TRIGGER_SEEN_MAX);
+    RB_TIGHT_HEAP_ARRAY(RbLssPending, pending, RBLSS_PENDING_MAX);
+    if (!seen || !pending) return 0;
+#else
     RbTriggerSeen seen[RB_TRIGGER_SEEN_MAX];
+#endif
     int n_seen = 0;
+#ifndef RB_PROFILE_TIGHT
     RbLssPending pending[RBLSS_PENDING_MAX];
+#endif
     int n_pending = 0;
 
     /* zone 0 == stage (position = Some(area)), zone 1 == live-card zone
@@ -1460,7 +1468,13 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 if (is_all && !is_front) {
                     const char *u = cextra(e, "requires_under_card");
                     int need_under = u && (!strcmp(u, "true") || !strcmp(u, "1"));
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+                    if (!f_heap) return;
+#define f (*f_heap)
+#else
                     RbCardFilter f;
+#endif
                     rb_effect_filter_subset(e, &f);
                     int seats[2];
                     int n_seats = 0;
@@ -1491,6 +1505,9 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                             if(acc) acc->blade+=cnt;
                         }
                     }
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
                     return;
                 }
             }
@@ -1553,7 +1570,13 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 const char *a = cextra(e, "all");
                 int is_all = a && (!strcmp(a, "true") || !strcmp(a, "1"));
                 if (is_all) {
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+                    if (!f_heap) return;
+#define f (*f_heap)
+#else
                     RbCardFilter f;
+#endif
                     rb_effect_filter_subset(e, &f);
                     int seats[2];
                     int n_seats = 0;
@@ -1574,6 +1597,9 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                             recipients[n_rec++] = mid;
                         }
                     }
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
                 } else {
                     recipients[n_rec++] = tgt_cid;
                 }
@@ -1649,7 +1675,15 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
            live_card_zone chained with success_live_card_zone; otherwise the
            live-card zone alone. */
         const RbPlayer *TP = &g->p[t_pl];
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, cand_heap, RB_MAX_ZONE * 2);
+        RB_TIGHT_HEAP_ARRAY(int, keep_heap, RB_MAX_ZONE * 2);
+        if (!cand_heap || !keep_heap) return;
+#define cand cand_heap
+#define keep keep_heap
+#else
         int cand[RB_MAX_ZONE * 2];
+#endif
         int ncand = 0;
         if (!is_global) {
             const char *stv = cextra(e, "self_target");
@@ -1688,7 +1722,9 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             grp = cextra_first_entry(e, "group_names");
             const char *stv = cextra(e, "self_target");
             int self_target = stv && !strcmp(stv, "true");
+#ifndef RB_PROFILE_TIGHT
             int keep[RB_MAX_ZONE * 2];
+#endif
             int nkeep = 0;
             for (int i = 0; i < ncand; i++) {
                 int cid = cand[i];
@@ -1709,6 +1745,9 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             ncand = nkeep;
             for (int i = 0; i < ncand; i++) cand[i] = keep[i];
         }
+#ifdef RB_PROFILE_TIGHT
+#undef keep
+#endif
 
         /* required_hearts.rs:182-186 / modifiers.rs:1223-1228 -- the plural
            colour list, defaulting to the Heart00 key when it is absent. */
@@ -1744,6 +1783,9 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 if(acc) acc->need_heart[col]+=(int16_t)delta;
             }
         }
+#ifdef RB_PROFILE_TIGHT
+#undef cand
+#endif
     } else if (!strcmp(e->action,"set_cost") || !strcmp(e->action,"set_cost_to_use")) {
         int cnt=e->count>=0?e->count:1;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"value")) cnt=atoi(e->extra_v[i]);
@@ -1946,8 +1988,14 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
            same by handing each child a shallow copy stamped with the wrapper's
            per-unit fields when it has none of its own. Extras are borrowed
            pointers valid for the duration of this call. */
-        AbilityEffect inherited;
         AbilityEffect *use = ch;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(AbilityEffect, inherited_heap);
+        if (!inherited_heap) continue;
+#define inherited (*inherited_heap)
+#else
+        AbilityEffect inherited;
+#endif
         if (ch && e->action && !strcmp(e->action, "sequential") &&
             ceff_per_unit(e) && !ceff_per_unit(ch)) {
             inherited = *ch;
@@ -1976,6 +2024,9 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             use = &inherited;
         }
         apply_constant_effect(g, pl, host_cid, use, acc, total_p1, total_p2);
+#ifdef RB_PROFILE_TIGHT
+#undef inherited
+#endif
     }
 }
 

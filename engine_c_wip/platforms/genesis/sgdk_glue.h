@@ -30,5 +30,6 @@ void    SRAM_enable(void);
 void    SRAM_writeByte(uint32_t offset, uint8_t val);
 void   *MEM_alloc(uint16_t size);
 void    MEM_free(void *ptr);
+uint16_t MEM_getFree(void);
 
 #endif

@@ -33,6 +33,11 @@
    use_baton_touch and ability_index (game_setup.rs:681-693), so all six must
    survive from the generator to the executor. */
 #define RB_MATCH_MAX_INDICES 8
+#ifdef RB_PROFILE_TIGHT
+#define RB_MATCH_LABEL_CAP 44
+#else
+#define RB_MATCH_LABEL_CAP 96
+#endif
 typedef struct {
     int  kind;          /* 0 = phase action, 1 = prompt answer, 2 = skip/decline */
     int  action_type;   /* RbSetupActionType for kind 0 */
@@ -49,10 +54,19 @@ typedef struct {
 
     int  value;         /* answer value for kind 1/2 (index the engine takes) */
     int  multi;         /* 1 = answer via rb_resume_with_choice_indices */
-    char label[96];     /* ASCII menu label */
+    char label[RB_MATCH_LABEL_CAP];     /* ASCII menu label */
 } RbMatchOption;
 
+#ifdef RB_PROFILE_TIGHT
+#define RB_MATCH_MAX_OPTIONS 24
+#else
 #define RB_MATCH_MAX_OPTIONS 32
+#endif
+
+/* Optional: register a caller-owned scratch buffer (e.g. static .bss on low-RAM
+ * consoles) so rb_match_ai_step / rb_match_choose never place RbMatchOption[]
+ * on the call stack. Pass NULL to revert to default allocation. */
+void rb_match_set_scratch(RbMatchOption *buf, int cap);
 
 /* Start a fresh match from two decks given as card-record indices.
  *
@@ -94,6 +108,11 @@ int rb_match_advance(GameState *g);
  * Returns 1 when the state advanced, 0 when the row was rejected. */
 int rb_match_choose(GameState *g, int idx);
 
+/* Execute an already-built RbMatchOption directly without re-running
+ * rb_match_options(). Used by console_shell.c when the caller already has
+ * opts[sel] in hand (cuts human-input latency in half on slow CPUs). */
+int rb_match_execute_option(GameState *g, const RbMatchOption *opt);
+
 /* AI policy (Rust ai_pick_action / ai_handle_choice): pick and execute one
  * decision for whichever seat is acting. Returns 1 if it acted. */
 int rb_match_ai_step(GameState *g);
@@ -104,6 +123,13 @@ int rb_match_ai_step(GameState *g);
  * Seat routing is rb_match_decision_seat's, so this covers the whole ceremony.
  * Returns the steps taken. */
 int rb_match_run_ai_seat(GameState *g, int seat, int max_steps);
+
+/* Card represented by one row of rb_match_options(), or -1 when the row does
+ * not name a card. Console shells use this to show an ability-preview line for
+ * the highlighted row (mirroring Rust's choice_renderer.rs:288-297). For a
+ * SelectCard answer row the ordinal is resolved through filtered_indices and
+ * the prompt's zone just as match_choice_options does. */
+int rb_match_option_card_id(const GameState *g, const RbMatchOption *opt);
 
 /* Convenience: rb_match_run_ai_seat(g, 1, max_steps) -- the human is seat 0. */
 int rb_match_run_ai_until_human(GameState *g, int max_steps);

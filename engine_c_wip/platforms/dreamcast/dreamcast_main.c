@@ -206,7 +206,7 @@ int main(int argc, char **argv) {
     plat.use_ja_names = 0;
     plat.enable_mode_menu = 1;
     plat.autoplay = 0;
-    plat.ai_burst_steps = 20000;
+    plat.ai_burst_steps = 16;
     plat.clear_on_redraw = 0;
     plat.num_decks = DC_NUM_DECKS;
     plat.first_soak_deck = 0;
