@@ -157,8 +157,56 @@ static int active_seat_of(const GameState *g) {
     return (g->first_attacker == 1) ? 1 : 0;
 }
 
-static void seed_constant_ledgers_from_committed(GameState *g);
 static int parse_int_csv(const char *s, int *out, int max);
+
+/* Import one `CL <tag> <entries>` line (Rust's hidden constant-ownership
+ * ledgers). Entries are comma-separated `<cid>:<val>` or `<cid>:<color>:<val>`,
+ * keyed by rust_id; translate to C ids through c_of_rust and ADD into the
+ * target ledger (CL N merges Rust's two need-heart sources). `CL X` is the
+ * constant cost-set ledger, which C tracks via cost_is_constant_host(). */
+static void import_cl_line(GameState *g, const char *tag, const char *s) {
+    if (!g || !tag || !s || !*s || !strcmp(s, "-")) return;
+    if (!strcmp(tag, "T") || !strcmp(tag, "R")) {
+        int a = 0, b = 0;
+        if (sscanf(s, "%d %d", &a, &b) == 2) {
+            if (!strcmp(tag, "T")) {
+                g->mods.p1_constant_total_score_bonus = (int16_t)a;
+                g->mods.p2_constant_total_score_bonus = (int16_t)b;
+            } else {
+                g->mods.p1_success_zone_score_ref_bonus = (int16_t)a;
+                g->mods.p2_success_zone_score_ref_bonus = (int16_t)b;
+            }
+        }
+        return;
+    }
+    RbSparseI16 *target = NULL;
+    int per_color = 0;
+    if (!strcmp(tag, "B")) target = &g->mods.constant_blade;
+    else if (!strcmp(tag, "C")) target = &g->mods.constant_cost;
+    else if (!strcmp(tag, "S")) target = &g->mods.constant_score;
+    else if (!strcmp(tag, "H")) { target = &g->mods.constant_heart; per_color = 1; }
+    else if (!strcmp(tag, "N")) { target = &g->mods.constant_need_heart; per_color = 1; }
+    else if (!strcmp(tag, "ZB")) target = &g->mods.success_zone_blade_bonuses;
+    else if (!strcmp(tag, "ZS")) target = &g->mods.success_zone_score_bonuses;
+    else if (!strcmp(tag, "ZH")) { target = &g->mods.success_zone_heart_bonuses; per_color = 1; }
+    else return; /* X: constant cost-set ledger, no C counterpart */
+    char buf[TR2_LINE];
+    snprintf(buf, sizeof buf, "%s", s);
+    char *q = strtok(buf, ",");
+    while (q) {
+        int rid = 0, color = 0, val = 0;
+        int nf = per_color ? sscanf(q, "%d:%d:%d", &rid, &color, &val)
+                           : sscanf(q, "%d:%d", &rid, &val);
+        if (nf == (per_color ? 3 : 2) && rid >= 0 && rid < TR2_MAX_RUST_ID && val != 0) {
+            int cid = c_of_rust[rid];
+            if (cid >= 0 && cid < RB_MAX_CARD_IDS) {
+                int key = per_color ? (cid * 8 + color) : cid;
+                rb_si16_add(target, key, (int16_t)val, 0);
+            }
+        }
+        q = strtok(NULL, ",");
+    }
+}
 
 static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     /* Full per-state reset (including ability queue, choice routing, mods and
@@ -335,6 +383,8 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
                 int cid = (rids[i] >= 0 && rids[i] < TR2_MAX_RUST_ID) ? c_of_rust[rids[i]] : -1;
                 if (cid >= 0 && cid < RB_MAX_CARD_IDS) rb_moved_this_turn_set(g, cid);
             }
+        } else if (!strcmp(tok[0], "CL") && nt >= 3) {
+            import_cl_line(g, tok[1], tok[2]);
         }
     }
     /* Restore wait immunity AFTER the canonical block has been imported, so
@@ -346,76 +396,9 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
         }
         rb_rules_wait_immune_restore(g, wi_ids, wi_owner, n_wi);
     }
-    /* Seed only the computed constant-cost portion from the imported board.
-     * Canonical M lines carry absolute committed totals (constant + one-shot),
-     * while C's rb_recalc_constants() withdraws `constant_cost` before
-     * reapplying the fresh scan. Seeding from committed totals would mistake
-     * one-shot cost modifiers for constants and erase them on the next recalc;
-     * computing the expected constant scan keeps only the true constant share. */
-    rb_seed_constant_cost_ledger(g);
-}
-
-/* Seed the `constant_*` withdraw ledgers from the committed M totals currently
- * in `g->mods`, for `R recalc`. load_block() imports absolute canonical M values
- * into the committed totals while leaving `constant_*` empty, but
- * rb_recalc_constants() withdraws `constant_*` before reapplying the fresh scan.
- * Walking the same card set as dump_live_lines() and copying each committed
- * value into the corresponding constant ledger makes the pass idempotent on an
- * imported state (withdraw old -> 0, apply fresh -> new). */
-static void seed_constant_ledgers_from_committed(GameState *g) {
-    RbSparseI16 *cb = &g->mods.constant_blade;
-    RbSparseI16 *cs = &g->mods.constant_score;
-    RbSparseI16 *cc = &g->mods.constant_cost;
-    RbSparseI16 *ch = &g->mods.constant_heart;
-    RbSparseI16 *cn = &g->mods.constant_need_heart;
-    rb_si16_clear(cb);
-    rb_si16_clear(cs);
-    rb_si16_clear(cc);
-    rb_si16_clear(ch);
-    rb_si16_clear(cn);
-    int seen_cid[RB_MAX_CARD_IDS / 32 + 1];
-    memset(seen_cid, 0, sizeof seen_cid);
-    int ids[4096], nids = 0;
-    for (int pl = 0; pl < 2; pl++) {
-        RbBag *bags[7] = { &g->p[pl].hand, &g->p[pl].deck, &g->p[pl].discard,
-                           &g->p[pl].live, &g->p[pl].success, &g->p[pl].energy,
-                           &g->p[pl].energy_deck };
-        for (int z = 0; z < 7; z++) {
-            RbBag *b = bags[z];
-            for (int i = 0; i < b->n; i++) {
-                int cid = b->cards[i];
-                if (cid >= 0 && cid < RB_MAX_CARD_IDS && !(seen_cid[cid >> 5] & (1 << (cid & 31)))) {
-                    seen_cid[cid >> 5] |= (1 << (cid & 31));
-                    if (nids < 4096) ids[nids++] = cid;
-                }
-            }
-        }
-        for (int a = 0; a < RB_STAGE_SIZE; a++) {
-            int stage_cid = g->p[pl].stage[a];
-            int cand[RB_MAX_ZONE + 1];
-            int nc = 0;
-            if (stage_cid >= 0) cand[nc++] = stage_cid;
-            for (int i = 0; i < g->p[pl].under_cards[a].n; i++) cand[nc++] = g->p[pl].under_cards[a].cards[i];
-            for (int k = 0; k < nc; k++) {
-                int cid = cand[k];
-                if (cid >= 0 && cid < RB_MAX_CARD_IDS && !(seen_cid[cid >> 5] & (1 << (cid & 31)))) {
-                    seen_cid[cid >> 5] |= (1 << (cid & 31));
-                    if (nids < 4096) ids[nids++] = cid;
-                }
-            }
-        }
-    }
-    for (int i = 0; i < nids; i++) {
-        int cid = ids[i];
-        int16_t v;
-        if ((v = (int16_t)rb_mods_get_blade(&g->mods, cid)) != 0) rb_si16_set(cb, cid, v, 0);
-        if ((v = (int16_t)rb_mods_get_score(&g->mods, cid)) != 0) rb_si16_set(cs, cid, v, 0);
-        if ((v = (int16_t)rb_mods_get_cost(&g->mods, cid)) != 0) rb_si16_set(cc, cid, v, 0);
-        for (int c = 0; c < 8; c++) {
-            if ((v = (int16_t)rb_mods_get_heart(&g->mods, cid, c)) != 0) rb_si16_set(ch, cid * 8 + c, v, 0);
-            if ((v = (int16_t)rb_mods_get_need_heart(&g->mods, cid, c)) != 0) rb_si16_set(cn, cid * 8 + c, v, 0);
-        }
-    }
+    /* Hidden constant-ownership ledgers (`CL` lines) were imported above.
+     * No heuristic seeding from committed M totals: that cannot distinguish
+     * constant-owned modifiers from live_end/one-shot grants. */
 }
 
 /* Strip @rust_id suffixes from Z/ST/U/REV tokens, and (optionally) drop PD/PF lines. */
@@ -426,6 +409,10 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
        TM on action blocks would turn a pure bookkeeping difference into a
        false state divergence. Imported, but excluded from S-block equality. */
     if (!strncmp(src, "TM ", 3)) { dst[0] = 0; return; }
+    /* CL carries Rust's hidden constant-ownership ledgers for SYNC import
+       (import_cl_line). C's ledger shapes are not 1:1 with Rust's, so CL is
+       excluded from S-block equality just like TM. */
+    if (!strncmp(src, "CL ", 3)) { dst[0] = 0; return; }
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
     int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) ||
@@ -1148,12 +1135,12 @@ static void run_trace_file(const char *path, int resync) {
              * Rust's post-recalc state — a genuine engine transition instead
              * of a fixture import (SETUP_ONLY).
              *
-             * load_block() zeroes `constant_*` ledgers and imports absolute M
-             * totals into the committed mods. rb_recalc_constants() is a
-             * withdraw-then-reapply over `constant_*`, so seed those ledgers
-             * from the committed M values first; otherwise the old constants
-             * would be double-counted. */
-            seed_constant_ledgers_from_committed(&tg.state);
+             * load_block() imports Rust's hidden constant-ownership ledgers
+             * verbatim from the `CL` lines of the SYNC block, alongside the
+             * absolute committed M totals. No heuristic seeding is needed:
+             * rb_recalc_constants() withdraws exactly what Rust owns and
+             * reapplies the fresh scan, so temporary grants survive and stale
+             * constants are withdrawn. */
             rb_recalc_constants(&tg.state);
             st.ops++;
             expect_block = 1;

@@ -17,6 +17,12 @@
 //!   starting state is guaranteed to equal Rust's pre-action state. The C
 //!   runner EXECUTES the op on its live C state and compares its OWN live
 //!   canonical dump against the following `S` block WITHOUT loading it.
+//! - `CL <tag> <entries>` — hidden constant-ownership ledgers (`mods.constant_*`
+//!   and `mods.success_zone_*_bonuses`), emitted alongside `M` lines and
+//!   imported by C on `SYNC` but excluded from S-block equality. Without them
+//!   C cannot distinguish a constant-owned modifier (withdrawn on the next
+//!   `recalculate_constants()`) from a temporary/one-shot grant that must
+//!   survive, nor withdraw a stale constant whose source left the stage.
 //! - `AR <ok|err>` — optional action-result line (whether Rust's engine call
 //!   returned `Ok(())` or `Err`). C compares its own accept/refuse result.
 //! - `X <spec>` + `CHECK <n> <pass|FAIL> <actual> <expected>` — hooked asserts.
@@ -36,7 +42,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rabuka_engine::ability::types::Choice;
-use rabuka_engine::card::{BladeColor, CardDatabase, HeartColor};
+use rabuka_engine::card::{parse_heart_color, BladeColor, CardDatabase, HeartColor};
 use rabuka_engine::core::game_state::GameState;
 
 use super::TestGame;
@@ -339,6 +345,80 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
     }
     mods.sort();
     out.extend(mods);
+    // Hidden constant-ownership ledgers. Canonical `M` lines carry only
+    // absolute committed modifier totals, while `recalculate_constants()` is a
+    // diff over `mods.constant_*` — withdrawing only what Rust itself owns.
+    // A SYNC import into C cannot otherwise tell a constant-owned modifier
+    // from a temporary grant (e.g. ライブ終了時 blade), nor tell a stale
+    // constant that must be withdrawn when its source leaves the stage from a
+    // one-shot grant that must survive. `CL` serializes the hidden ownership
+    // state verbatim; the C runner imports it on SYNC and excludes `CL` lines
+    // from canonical S-block equality.
+    {
+        let m = &state.mods;
+        let mut cl: Vec<String> = Vec::new();
+        let mut emit_i16_map = |tag: &str, map: &HashMap<i16, i16>| {
+            let mut entries: Vec<String> = map
+                .iter()
+                .filter(|(_, &v)| v != 0)
+                .map(|(&id, &v)| format!("{}:{}", id, v))
+                .collect();
+            entries.sort();
+            if !entries.is_empty() {
+                cl.push(format!("CL {} {}", tag, entries.join(",")));
+            }
+        };
+        emit_i16_map("B", &m.constant_blade_bonuses);
+        emit_i16_map("C", &m.constant_cost_bonuses);
+        emit_i16_map("X", &m.constant_cost_set_bonuses);
+        emit_i16_map("S", &m.constant_score_bonuses);
+        emit_i16_map("ZB", &m.success_zone_blade_bonuses);
+        emit_i16_map("ZS", &m.success_zone_score_bonuses);
+        let mut emit_heart_map = |tag: &str, map: &HashMap<i16, HashMap<String, i16>>| {
+            let mut entries: Vec<String> = Vec::new();
+            for (&id, cols) in map {
+                for (cs, &v) in cols {
+                    if v != 0 {
+                        entries.push(format!("{}:{}:{}", id, parse_heart_color(cs).index(), v));
+                    }
+                }
+            }
+            entries.sort();
+            if !entries.is_empty() {
+                cl.push(format!("CL {} {}", tag, entries.join(",")));
+            }
+        };
+        emit_heart_map("H", &m.constant_heart_bonuses);
+        emit_heart_map("ZH", &m.success_zone_heart_bonuses);
+        let mut need: Vec<String> = Vec::new();
+        for &(cid, ref cs, val) in m
+            .constant_global_need_heart
+            .iter()
+            .chain(m.constant_stage_need_heart.iter())
+        {
+            if val != 0 {
+                need.push(format!("{}:{}:{}", cid, parse_heart_color(cs).index(), val));
+            }
+        }
+        need.sort();
+        if !need.is_empty() {
+            cl.push(format!("CL N {}", need.join(",")));
+        }
+        if m.p1_constant_total_score_bonus != 0 || m.p2_constant_total_score_bonus != 0 {
+            cl.push(format!(
+                "CL T {} {}",
+                m.p1_constant_total_score_bonus, m.p2_constant_total_score_bonus
+            ));
+        }
+        if m.p1_success_zone_score_ref_bonus != 0 || m.p2_success_zone_score_ref_bonus != 0 {
+            cl.push(format!(
+                "CL R {} {}",
+                m.p1_success_zone_score_ref_bonus, m.p2_success_zone_score_ref_bonus
+            ));
+        }
+        cl.sort();
+        out.extend(cl);
+    }
     // Delayed cannot-active counters (mods.delayed_cannot_active): a
     // per-card prohibition that is otherwise invisible to SYNC import.
     let mut delayed: Vec<String> = Vec::new();
