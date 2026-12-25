@@ -229,6 +229,7 @@ static int rb_yell_refresh_deck(GameState *g, int pl)
         player->discard.n = remaining;
     }
     player->deck_refreshed_this_turn = 1;
+    rb_deck_refresh_mark_pending(pl);
     return count > 0;
 }
 

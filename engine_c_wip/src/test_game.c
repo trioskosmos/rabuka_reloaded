@@ -132,6 +132,9 @@ int test_utf8_roundtrip(const char *path, const char *s)
 void test_game_new(TestGame *tg){
     memset(tg,0,sizeof(*tg));
     rb_look_reset_all();
+    /* Module-static deck-refresh pending flags (modifiers.c): a fresh game
+       must not inherit a refresh marker from the previous fixture/trace. */
+    rb_deck_refresh_pending_reset();
     /* choice.c's reveal-pick accumulator (Rust's per-resolver
        selection.cards) is a file static; rb_queue_clear is not called here,
        so reset it explicitly to keep independent traces isolated. */

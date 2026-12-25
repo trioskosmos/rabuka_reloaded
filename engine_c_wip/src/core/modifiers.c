@@ -1494,6 +1494,59 @@ void rb_revealed_remove_all(GameState *g, int card_id) {
     }
 }
 
+/* -- deck-refresh pending event + prune_yell_reveals_after_deck_refresh --
+   Rust Player::refresh (core/player.rs:798-799) sets
+   `deck_refresh_pending_event = true`; GameState::collect_pending_player_events
+   (abilities/event_bus.rs:65-76) harvests it at the next flush_events and calls
+   prune_yell_reveals_after_deck_refresh (event_bus.rs:83-124), which drops
+   revealed_cards/meta entries where meta.owner == seat && reveal_type in
+   {Yell, ReYell} && the card is NOT in waitroom && IS in main_deck — a yell
+   card that drained to the waitroom and was then shuffled back into the deck
+   must not remain selectable as "revealed" (it would be duplicated out of the
+   deck by a later move-from-revealed ability). Module-static so sizeof(
+   GameState) stays pinned; reset in rb_game_init. */
+static unsigned char s_deck_refresh_pending[2];
+
+void rb_deck_refresh_mark_pending(int seat) {
+    if (seat == 0 || seat == 1) s_deck_refresh_pending[seat] = 1u;
+}
+
+void rb_deck_refresh_pending_reset(void) {
+    s_deck_refresh_pending[0] = 0u;
+    s_deck_refresh_pending[1] = 0u;
+}
+
+void rb_prune_yell_reveals_after_deck_refresh(GameState *g, int seat) {
+    if (!g || (seat != 0 && seat != 1)) return;
+    if (g->n_revealed <= 0) return;
+    const RbPlayer *P = &g->p[seat];
+    for (int i = g->n_revealed - 1; i >= 0; i--) {
+        int cid = g->revealed_cards[i];
+        /* Raw kind (no yell_occurred fallback): Rust requires meta to exist,
+           so an UNTRACKED entry without meta is never pruned. */
+        if (rb_rk_get(g, i) != RB_REVEAL_YELL) continue;
+        if (rb_revealed_owner_at(g, i) != seat) continue;
+        int in_waitroom = 0;
+        for (int k = 0; k < P->discard.n; k++)
+            if (P->discard.cards[k] == cid) { in_waitroom = 1; break; }
+        if (in_waitroom) continue;
+        int in_deck = 0;
+        for (int k = 0; k < P->deck.n; k++)
+            if (P->deck.cards[k] == cid) { in_deck = 1; break; }
+        if (!in_deck) continue;
+        rb_revealed_remove_at(g, i);
+    }
+}
+
+void rb_collect_pending_player_events(GameState *g) {
+    if (!g) return;
+    for (int seat = 0; seat < 2; seat++) {
+        if (!s_deck_refresh_pending[seat]) continue;
+        s_deck_refresh_pending[seat] = 0u;
+        rb_prune_yell_reveals_after_deck_refresh(g, seat);
+    }
+}
+
 /* -- remove_revealed_card --
    Mirrors modifiers.rs:3503-3511 — remove the FIRST matching entry only.
    The previous body stripped every occurrence, so a card id revealed twice

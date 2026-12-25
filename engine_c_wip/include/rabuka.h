@@ -3086,7 +3086,7 @@ int  rb_draw_energy(GameState *g, int pl);          /* draw 1 to energy zone */
 /* Mirror Player::track_deployment (player.rs) — marks deployment so the
    area cannot be targeted for baton touch this turn. Returns whether found. */
 int  rb_zone_track_deployment(GameState *g, int pl, int card_id);
-int  rb_draw_cards_for_player(RbPlayer *player, uint8_t count, const char *source,
+int  rb_draw_cards_for_player(RbPlayer *player, int seat, uint8_t count, const char *source,
                              const char *destination, const char *card_type_filter,
                              int is_any_number, void *distinct, void *card_db, int self_target_id);
 /* Faithful port of draw.rs:execute_draw_wrapper + execute_draw. Mirrors the
@@ -3788,6 +3788,15 @@ int  rb_revealed_remove_at(GameState *g, int idx);
 void rb_revealed_remove(GameState *g, int card_id);
 void rb_revealed_remove_all(GameState *g, int card_id);
 void rb_clear_revealed_cards(GameState *g);
+/* Rust Player::refresh() sets `deck_refresh_pending_event` (player.rs:799);
+   GameState::collect_pending_player_events (event_bus.rs:65-76) harvests it at
+   the next flush and calls prune_yell_reveals_after_deck_refresh (event_bus.rs:
+   83-124), dropping stale yell/reyell entries for cards that are now back in
+   main_deck. Module-static flags (sizeof(GameState) stays pinned). */
+void rb_deck_refresh_mark_pending(int seat);
+void rb_deck_refresh_pending_reset(void);
+void rb_prune_yell_reveals_after_deck_refresh(GameState *g, int seat);
+void rb_collect_pending_player_events(GameState *g);
 int  rb_get_selection_indices(const int *cards, int n, const char *card_type,
                               const char *group, int self_target_only,
                               int activating_card, int *out_idxs, int max);

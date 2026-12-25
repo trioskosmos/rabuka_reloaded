@@ -3447,6 +3447,11 @@ int rb_trigger_auto_abilities_for_player_with_event(GameState *g, int pl,
                                                      const int *moved_cards, int n_moved,
                                                      int position_change, int energy_placed) {
     if (!g || pl < 0 || pl > 1) return 0;
+    /* event_bus.rs:580 -> flush_events_with_mask (:128-129) ->
+       collect_pending_player_events (:65-76): a deck refresh marked by
+       Player::refresh since the last scan is harvested here, pruning stale
+       yell reveals that were shuffled back into main_deck. */
+    rb_collect_pending_player_events(g);
     const RbPlayer *P = &g->p[pl];
     int queued = 0;
     queued += queue_zone_abilities(g, pl, P->stage, RB_STAGE_SIZE, "自動",
@@ -3525,6 +3530,10 @@ void rb_trigger_auto_abilities_for_movement_current(GameState *g) {
 /* ── Trigger auto abilities (queue + drain) ─────────────────────────── */
 
 int rb_trigger_auto_abilities(GameState *g, int actor, const char *trigger) {
+    /* Rust dispatch_event_scan (event_bus.rs:574-580) flushes pending player
+       events before scanning; the string-trigger scan is the C twin used at
+       the performance-phase scan sites (rb_execute_performance_phase). */
+    rb_collect_pending_player_events(g);
     int queued = rb_queue_trigger_abilities(g, actor, trigger);
     if (queued > 0) rb_drain_ability_queue(g);
     /* Rust abilities.rs:1917-1921 -- "the re-scan guard's scope is ONE batch.

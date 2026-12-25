@@ -3236,6 +3236,7 @@ static const char *per_unit_zone_name(const char *per_unit_type, const RbCardFil
         return (f && f->card_type[0] && !strcmp(f->card_type, "member_card"))
                    ? "under_member" : "hand";
     if (!strcmp(per_unit_type, "discard")) return "discard";
+    if (!strcmp(per_unit_type, "revealed_cards")) return "revealed_cards";
     if (!strcmp(per_unit_type, "live_card_zone")) return "live";
     if (!strcmp(per_unit_type, "success_live_zone") ||
         !strcmp(per_unit_type, "success_live_card_zone"))
@@ -3279,6 +3280,19 @@ static int per_unit_zone_cards(const GameState *g, int pl, const char *zone,
                 if (!rb_orientation_matches_state(ori, state_filter)) continue;
             }
             ids[n++] = cid;
+        }
+        return n;
+    }
+    if (!strcmp(zone, "revealed_cards")) {
+        /* util.rs revealed_cards_of / revealed_cards_for_seat: the per-unit
+           clause scopes the reveal pool to the TARGET seat (owner-tagged) and
+           drops unrecorded owners fail-closed. `rb_zone_cards` returns the
+           whole global pool, which leaks the other seat's reveals into the
+           count whenever both seats' yells are still in the pool. */
+        int n = 0;
+        for (int i = 0; i < g->n_revealed && n < max; i++) {
+            if (rb_revealed_owner_at(g, i) != pl) continue;
+            ids[n++] = g->revealed_cards[i];
         }
         return n;
     }

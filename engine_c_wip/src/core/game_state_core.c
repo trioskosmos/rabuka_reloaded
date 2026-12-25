@@ -1328,6 +1328,7 @@ void rb_game_destroy(GameState *g) {
     rb_seq_keep_drop_all(g);
     rb_all_blade_timing_clear(g);
     rb_look_reset_all();
+    rb_deck_refresh_pending_reset();
 
     /* Deferred sub-costs: owned deep clones NOT covered by rb_queue_clear. */
     for (int i = 0; i < RB_MAX_DEFERRED_COSTS; i++)

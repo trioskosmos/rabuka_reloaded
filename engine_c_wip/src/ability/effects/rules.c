@@ -2400,6 +2400,7 @@ static int r_refresh_deck(GameState *g, int pl)
     for (int i = 0; i < count; i++) p->deck.cards[p->deck.n++] = p->discard.cards[i];
     p->discard.n -= count;
     p->deck_refreshed_this_turn = 1;
+    rb_deck_refresh_mark_pending(pl);
     return count > 0;
 }
 

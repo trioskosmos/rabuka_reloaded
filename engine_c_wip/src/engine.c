@@ -2532,6 +2532,7 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
                  const uint32_t *deck1, int n1) {
      memset(g, 0, sizeof(*g));
      rb_look_reset_all();
+     rb_deck_refresh_pending_reset();
      rb_mods_init(&g->mods);
      g->winner = -1; g->turn = 1;
      g->cheer_check_base = -1;

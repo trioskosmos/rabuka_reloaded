@@ -6114,7 +6114,7 @@ void rb_resolver_handle_draw_any_number(GameState *g, const char *selected) {
     if (n > g->p[pl].deck.n) n = g->p[pl].deck.n;
     if (n > 0) {
         /* hand zone: draw n to hand */
-        int drawn = rb_draw_cards_for_player(&g->p[pl], (uint8_t)n, "deck", "hand", NULL, 0, NULL, NULL, -1);
+        int drawn = rb_draw_cards_for_player(&g->p[pl], pl, (uint8_t)n, "deck", "hand", NULL, 0, NULL, NULL, -1);
         g->last_draw_count = drawn;
         /* also push movement events for tracking */
         for (int i=0;i<drawn;i++) {
@@ -8281,14 +8281,14 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             int t = g->queue.resume_draw_target;
             int self_id = g->queue.resume_draw_self_id;
             if (t == 2) { /* both */
-                n += rb_draw_cards_for_player(&g->p[0], (uint8_t)g->queue.resume_draw_count,
+                n += rb_draw_cards_for_player(&g->p[0], 0, (uint8_t)g->queue.resume_draw_count,
                         g->queue.resume_draw_source, g->queue.resume_draw_dest,
                         g->queue.resume_draw_ctype, 0, NULL, NULL, -1);
-                n += rb_draw_cards_for_player(&g->p[1], (uint8_t)g->queue.resume_draw_count,
+                n += rb_draw_cards_for_player(&g->p[1], 1, (uint8_t)g->queue.resume_draw_count,
                         g->queue.resume_draw_source, g->queue.resume_draw_dest,
                         g->queue.resume_draw_ctype, 0, NULL, NULL, -1);
             } else {
-                n += rb_draw_cards_for_player(&g->p[t], (uint8_t)g->queue.resume_draw_count,
+                n += rb_draw_cards_for_player(&g->p[t], t, (uint8_t)g->queue.resume_draw_count,
                         g->queue.resume_draw_source, g->queue.resume_draw_dest,
                         g->queue.resume_draw_ctype, 0, NULL, NULL, self_id);
             }

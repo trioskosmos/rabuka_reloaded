@@ -982,6 +982,7 @@ void rb_player_refresh(GameState *g, int pl) {
             P->discard.n = 0;
         }
         P->deck_refreshed_this_turn = 1;
+        rb_deck_refresh_mark_pending(pl);
     }
 }
 
