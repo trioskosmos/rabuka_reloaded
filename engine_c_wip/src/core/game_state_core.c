@@ -1238,17 +1238,30 @@ void rb_game_destroy(GameState *g) {
     extern void rb_look_reset_all(void);
     extern void rb_seq_keep_drop_all(GameState *g);
     extern int  rb_seq_keep_contains(const GameState *g, const AbilityEffect *e);
+    extern int  rb_detached_trees_snapshot(const AbilityEffect **out, int cap);
+    extern void rb_detached_trees_clear(void);
+
+    /* Detached debut ability trees (engine.c rb_play_member_ex). They stay
+       alive for the duration of the match because a prompt may walk raw
+       pointers into them; this destructor releases them at match boundary. */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(const AbilityEffect *, det, 48);
+    if (!det) return;
+#else
+    const AbilityEffect *det[48];
+#endif
+    const int n_det = rb_detached_trees_snapshot(det, 48);
 
     /* Every owned effect tree root, used ONLY for containment checks while
        everything is still alive. Two kinds of owner: rb_queue_clear owns the
        queue's deep-clone arrays; rb_free_ability owns the cost/effect roots of
        every Ability decode; the remaining standalone clones are freed here. */
 #ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(const AbilityEffect *, check_roots, 320);
+    RB_TIGHT_HEAP_ARRAY(const AbilityEffect *, check_roots, 384);
     if (!check_roots) return;
-    const int check_roots_cap = 320;
+    const int check_roots_cap = 384;
 #else
-    const AbilityEffect *check_roots[320];
+    const AbilityEffect *check_roots[384];
     const int check_roots_cap = (int)(sizeof(check_roots) / sizeof(check_roots[0]));
 #endif
     int n_check_roots = 0;
@@ -1288,6 +1301,7 @@ void rb_game_destroy(GameState *g) {
             ADD_CHECK(g->gained_card_abilities[s][j].cost);
             ADD_CHECK(g->gained_card_abilities[s][j].effect);
         }
+    for (int i = 0; i < n_det; i++) ADD_CHECK(det[i]);
 #undef ADD_CHECK
 
     /* Ambiguous queue continuation roots + deferred sub-costs, captured before
@@ -1364,6 +1378,23 @@ void rb_game_destroy(GameState *g) {
        deep clones that did not alias any Ability tree). */
     for (int i = 0; i < 4; i++)
         if (!ambig_skip[i]) rb_effect_free(ambig[i]);
+
+    /* Detached debut trees: release any that no queue/keepalive owner already
+       freed (aliases are skipped by the containment check against check_roots,
+       which includes every det[] root, and against the ambig[] roots above). */
+    for (int i = 0; i < n_det; i++) {
+        const AbilityEffect *p = det[i];
+        if (!p || rb_seq_keep_contains(g, p)) continue;
+        int owned = 0;
+        for (int k = 0; k < n_check_roots; k++)
+            if (check_roots[k] != p && rb_effect_tree_contains(check_roots[k], p)) {
+                owned = 1; break;
+            }
+        for (int k = 0; k < 4; k++)
+            if (!ambig_skip[k] && ambig[k] == p) { owned = 1; break; }
+        if (!owned) rb_effect_free((AbilityEffect *)p);
+    }
+    rb_detached_trees_clear();
 
     /* GameState-owned heap buffers. snapshots came from realloc(), so it pairs
        with libc free() even under RB_NO_MALLOC; rule_log came from rb_malloc()

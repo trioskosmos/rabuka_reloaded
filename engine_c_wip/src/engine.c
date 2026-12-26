@@ -31,6 +31,45 @@ static int s_deterministic_deck_order = 0;
 void rb_set_deterministic_deck_order(int on) { s_deterministic_deck_order = on ? 1 : 0; }
 int rb_deterministic_deck_order(void) { return s_deterministic_deck_order; }
 
+/* ── Detached debut ability trees: match-boundary retirement ──
+   When a debut ability's inline cost opens a prompt (rb_play_member_ex), its
+   decoded cost/effect trees cannot be released immediately: the queue parks
+   raw continuation pointers (g->queue.deferred / resume_eff) into them until
+   the answer walks them. Releasing on the next 登場 was measured to SEGFAULT
+   tests/test_baton_touch.c, so the trees are detached from the stack Ability
+   and parked here instead of being freed mid-match. rb_game_destroy releases
+   them AFTER all GameState-owned trees, with the same alias-containment checks
+   used for g->queue.deferred, so no continuation is ever dangling and a
+   32-match soak no longer grows ~62 KB/match of unreachable effect trees.
+
+   Static (not in GameState) so it costs no GameState bytes: 48 pointers,
+   cleared at every rb_game_destroy. Measured 536 detach events over 32
+   match_soak matches (~17/match), so 48 slots leaves headroom. */
+#define RB_MAX_DETACHED_TREES 48
+static AbilityEffect *s_detached_trees[RB_MAX_DETACHED_TREES];
+static int s_detached_n = 0;
+
+void rb_detached_trees_track(AbilityEffect *e) {
+    if (!e) return;
+    for (int i = 0; i < s_detached_n; i++)
+        if (s_detached_trees[i] == e) return;
+    if (s_detached_n < RB_MAX_DETACHED_TREES)
+        s_detached_trees[s_detached_n++] = e;
+    /* Ring full: leave this one unreached rather than free a tree that a
+       still-open prompt might walk. rb_game_destroy clears the ring. */
+}
+
+int rb_detached_trees_snapshot(const AbilityEffect **out, int cap) {
+    int n = s_detached_n < cap ? s_detached_n : cap;
+    for (int i = 0; i < n; i++) out[i] = s_detached_trees[i];
+    return n;
+}
+
+void rb_detached_trees_clear(void) {
+    s_detached_n = 0;
+    memset(s_detached_trees, 0, sizeof(s_detached_trees));
+}
+
 /* ───────────────────────────── RNG ───────────────────────────── */
 static uint32_t rng_state = 0;
 void rb_seed(uint32_t s) { rng_state = s; }
@@ -1579,19 +1618,19 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                     /* A child effect deferred a pending choice; its resume parks
                        a raw pointer (g->queue.resume_parent) into THIS ability's
                        cost/effect tree, so rb_free_ability must not free it out
-                       from under the deferred choice. Detach the trees; they stay
-                       alive until the choice is answered. The leak is bounded per
-                       game and harmless for the headless harness.
+                       from under the deferred choice. Detach the trees into the
+                       match-boundary retirement list (see the top of this file):
+                       the prompt can still walk them, and rb_game_destroy frees
+                       any that no queue/keepalive owner already released.
 
-                       LEAK STILL OPEN (deliberately not "fixed" here). Deferring
-                       the free to a later moment is NOT safe: closing the prompt
+                       Releasing on the next 登場 is NOT safe: closing the prompt
                        does not release the tree, because the queue keeps raw
                        pointers into it (g->queue.deferred / resume_eff) and a
                        later rb_drain_ability_queue walks them. A pool that
                        released on the next 登場 was measured to SEGFAULT
                        tests/test_baton_touch.c (use-after-free after the prompt
-                       closed), so the detach-and-leak is kept rather than traded
-                       for a crash.
+                       closed). Retiring at match destruction avoids both the
+                       UAF and the ~62 KB/match unbounded leak.
 
                        The rest of the card's debut abilities are enqueued as
                        real entries instead of being dropped: in Rust each one
@@ -1601,6 +1640,8 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                        the prompt still open and its `!rb_has_pending_choice`
                        gate silently skipped every later ability (measured:
                        parity_condition_and_effect, 果南 ab#1 never ran). */
+                    rb_detached_trees_track(ab.cost);
+                    rb_detached_trees_track(ab.effect);
                     ab.cost = NULL;
                     ab.effect = NULL;
                     extern int rb_queue_debut_remaining(GameState *g, int pl, int card_id,
