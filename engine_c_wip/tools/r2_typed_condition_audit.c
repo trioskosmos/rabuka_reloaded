@@ -85,6 +85,44 @@ static void walk_cond(const Condition *c, int depth) {
             printf("  BAD key=%s kind=%u tag=%u\n", f->key, d->kind, v->tag);
         if (!ok) n_bad++;
 
+        /* Differential check: typed O(1) readers must agree with the old
+           tag-based getters on every decoded field. */
+        int id = 0;
+        while (id < RB_COND_FIELD_COUNT && strcmp(rb_cond_fields[id].key, f->key)) id++;
+        if (id < RB_COND_FIELD_COUNT) {
+            const char *ts = rb_cond_str(c, id);
+            const char *os = (v->tag == RB_TAG_STR) ? v->s : NULL;
+            if (ts != os && !(ts && os && !strcmp(ts, os))) {
+                if (n_bad < 30) printf("  BAD str key=%s typed='%s' old='%s'\n", f->key, ts ? ts : "(null)", os ? os : "(null)");
+                n_bad++;
+            }
+            int ti = -999, oi = -999, tb = -999, ob = -999;
+            int th = rb_cond_int(c, id, &ti), oh = 0;
+            if (v->tag == RB_TAG_I64) { oi = (int)v->i; oh = 1; }
+            else if (v->tag == RB_TAG_TRUE) { oi = 1; oh = 1; }
+            else if (v->tag == RB_TAG_FALSE) { oi = 0; oh = 1; }
+            else if (v->tag == RB_TAG_STR && v->s) { oi = atoi(v->s); oh = 1; }
+            if (th != oh || (oh && ti != oi)) {
+                if (n_bad < 30) printf("  BAD int key=%s typed=%d(h=%d) old=%d(h=%d) tag=%u\n", f->key, ti, th, oi, oh, v->tag);
+                n_bad++;
+            }
+            int bh = rb_cond_bool(c, id, &tb);
+            int boh = 0, bo = -999;
+            if (v->tag == RB_TAG_TRUE) { bo = 1; boh = 1; }
+            else if (v->tag == RB_TAG_FALSE) { bo = 0; boh = 1; }
+            else if (v->tag == RB_TAG_STR && v->s) { bo = !strcmp(v->s, "true"); boh = 1; }
+            if (bh != boh || (boh && tb != bo)) {
+                if (n_bad < 30) printf("  BAD bool key=%s typed=%d(h=%d) old=%d(h=%d) tag=%u\n", f->key, tb, bh, bo, boh, v->tag);
+                n_bad++;
+            }
+            const struct Condition *to = rb_cond_obj(c, id);
+            const struct Condition *oo = (v->tag == RB_TAG_OBJVAR) ? v->cond : NULL;
+            if (to != oo) {
+                if (n_bad < 30) printf("  BAD obj key=%s tag=%u\n", f->key, v->tag);
+                n_bad++;
+            }
+        }
+
         /* Recurse into nested conditions / effect trees. */
         if (v->tag == RB_TAG_OBJECT || v->tag == RB_TAG_OBJVAR) walk_cond(v->cond, depth + 1);
         else if (v->tag == RB_TAG_ARRAY && v->arr)

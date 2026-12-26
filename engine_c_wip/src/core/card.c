@@ -964,18 +964,19 @@ static const RbCondFieldDesc *cond_field_desc(const char *key) {
     return NULL;
 }
 void rb_cond_project_typed(Condition *c) {
-    /* Always re-project: overlays append fields to a shallow stack copy of a
-       Condition (resolver.c position_overlay / group_names), which would
-       otherwise inherit typed_valid=1 with a stale typed mirror. Once all
-       field-mutation sites call rb_cond_project_typed, this can be gated on
-       !c->typed_valid for speed. */
-    if (!c) return;
+    /* Cached projection; the only in-place field mutations are the two
+       overlays in resolver.c, which set typed_valid = 0 explicitly. */
+    if (!c || c->typed_valid) return;
     memset(&c->typed, 0, sizeof(c->typed));
+    memset(c->typed_slots, 0xFF, sizeof(c->typed_slots));
     for (uint32_t i = 0; i < c->n_fields; i++) {
         const CondField *f = &c->fields[i];
         if (!f->key) continue;
         const RbCondFieldDesc *d = cond_field_desc(f->key);
         if (!d) continue;
+        int id = (int)(d - rb_cond_fields);
+        /* First match wins, mirroring cond_find's linear scan. */
+        if (c->typed_slots[id] == 0xFFFF) c->typed_slots[id] = (uint16_t)i;
         char *slot = (char *)&c->typed + d->offset;
         const CondValue *v = &f->v;
         switch (d->kind) {
@@ -1019,6 +1020,56 @@ void rb_cond_project_typed(Condition *c) {
         }
     }
     c->typed_valid = 1;
+}
+
+/* O(1) ID-addressed condition field readers (493 migrated call sites in
+   condition.c): typed_slots[] maps a generated RbCondFieldId directly to its
+   CondValue index, so evaluator field lookup has ZERO key strcmp. The returned
+   CondValue* points into the Condition's own fields[] (stable across calls,
+   no static scratch). Values are read with their original tag semantics:
+   C's decoder stores some Rust enum/struct fields as plain strings (e.g.
+   cost_limit_operator, distinct, position), so a shape-only projection would
+   silently drop those values. The typed mirror is audited by
+   tools/r2_typed_condition_audit.c. */
+const CondValue *rb_cond_val(const Condition *c, int field_id) {
+    if (!c || field_id < 0 || field_id >= RB_COND_FIELD_COUNT) return NULL;
+    rb_cond_project_typed((Condition *)c);
+    uint16_t idx = c->typed_slots[field_id];
+    return idx == 0xFFFF ? NULL : &c->fields[idx].v;
+}
+const char *rb_cond_str(const Condition *c, int field_id) {
+    const CondValue *v = rb_cond_val(c, field_id);
+    return (v && v->tag == RB_TAG_STR) ? v->s : NULL;
+}
+int rb_cond_int(const Condition *c, int field_id, int *out) {
+    const CondValue *v = rb_cond_val(c, field_id);
+    if (!v) return 0;
+    if (v->tag == RB_TAG_I64) { if (out) *out = (int)v->i; return 1; }
+    if (v->tag == RB_TAG_TRUE) { if (out) *out = 1; return 1; }
+    if (v->tag == RB_TAG_FALSE) { if (out) *out = 0; return 1; }
+    if (v->tag == RB_TAG_STR && v->s) { if (out) *out = atoi(v->s); return 1; }
+    return 0;
+}
+int rb_cond_bool(const Condition *c, int field_id, int *out) {
+    const CondValue *v = rb_cond_val(c, field_id);
+    if (!v) return 0;
+    if (v->tag == RB_TAG_TRUE) { if (out) *out = 1; return 1; }
+    if (v->tag == RB_TAG_FALSE) { if (out) *out = 0; return 1; }
+    if (v->tag == RB_TAG_STR && v->s) { if (out) *out = (!strcmp(v->s, "true")); return 1; }
+    return 0;
+}
+const struct Condition *rb_cond_obj(const Condition *c, int field_id) {
+    const CondValue *v = rb_cond_val(c, field_id);
+    return (v && v->tag == RB_TAG_OBJVAR) ? v->cond : NULL;
+}
+RbCondVec rb_cond_vec(const Condition *c, int field_id) {
+    RbCondVec empty = { NULL, 0 };
+    const CondValue *v = rb_cond_val(c, field_id);
+    if (v && v->tag == RB_TAG_ARRAY && v->arr && v->arr_n > 0) {
+        empty.v = v->arr;
+        empty.n = v->arr_n;
+    }
+    return empty;
 }
 
 /* R2 structural equality — the Rust `Condition: PartialEq` twin used by

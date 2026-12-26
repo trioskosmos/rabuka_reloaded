@@ -65,6 +65,7 @@ typedef struct Condition {
        that produces condition_decoder_gen.rs (rb_condition_types.h). Borrowed
        views into fields[] — no extra heap ownership, no release changes. */
     RbCondCommon typed;
+    uint16_t     typed_slots[RB_COND_FIELD_COUNT]; /* field id -> fields[] index */
     uint8_t      typed_valid;
 } Condition;
 
@@ -85,6 +86,15 @@ static inline struct Condition *rb_cond_vec_cond(const RbCondVec *vec, int i) {
 /* Project fields[] into the typed mirror; called automatically by rb_cond_eval
    so synthetic and decoded conditions both get typed fields. */
 void rb_cond_project_typed(Condition *c);
+/* O(1) typed field readers — no key strcmp in evaluator hot paths.
+   ID is one of RbCondFieldId (rb_condition_types.h). */
+const char *rb_cond_str(const Condition *c, int field_id);
+int  rb_cond_int(const Condition *c, int field_id, int *out);
+int  rb_cond_bool(const Condition *c, int field_id, int *out);
+const struct Condition *rb_cond_obj(const Condition *c, int field_id);
+RbCondVec rb_cond_vec(const Condition *c, int field_id);
+/* Drop-in CondValue* view for legacy tag-based readers (no key strcmp). */
+const CondValue *rb_cond_val(const Condition *c, int field_id);
 
 /* Condition variant  Emirrors the discriminant order of the Rust
    `engine/src/core/card.rs:Condition` enum (Compound=0, Location=1, …).

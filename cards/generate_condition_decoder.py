@@ -469,6 +469,7 @@ def emit_c_condition_types(common_fields, variants):
         "cause_group_names": "Option<Box<Vec<String>>>",
         "cost_comparison": "Option<Box<Condition>>",
         "events": "Option<Box<Vec<String>>>",
+        "group": "Option<ArcStr>",
         "min_count": "Option<u8>",
         "relative_to": "Option<ArcStr>",
         "source_character": "Option<ArcStr>",

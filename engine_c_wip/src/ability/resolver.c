@@ -185,6 +185,7 @@ static const Condition *position_overlay(const AbilityEffect *eff, const Conditi
     scratch->fields[scratch->n_fields].v.tag = RB_TAG_STR;
     scratch->fields[scratch->n_fields].v.s = rb_strdup2(val);
     scratch->n_fields++;
+    scratch->typed_valid = 0; /* overlay invalidates typed projection/slots */
     *injected = 1;
     return scratch;
 }
@@ -203,6 +204,7 @@ static void overlay_release(Condition *scratch) {
     if (f->v.tag == RB_TAG_STR) free(f->v.s);
     f->key = NULL;
     memset(&f->v, 0, sizeof(f->v));
+    scratch->typed_valid = 0;
 }
 
 /* R2 condition cache: NO pointer-hash key. Rust's `condition_cache` is
@@ -847,6 +849,7 @@ int rb_can_activate_effect(const GameState *g, int actor, const AbilityEffect *e
                     tmp_cond.fields[tmp_cond.n_fields].v.tag = RB_TAG_STR;
                     tmp_cond.fields[tmp_cond.n_fields].v.s = rb_strdup2(eff_group);
                     tmp_cond.n_fields++;
+                    tmp_cond.typed_valid = 0;
                 }
             }
         }
