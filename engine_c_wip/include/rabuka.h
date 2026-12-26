@@ -1969,6 +1969,11 @@ typedef struct {
        which also describes legitimate Rust `card_id: None` standby entries
        (test_rule_9_5_3.c) -- is how the two are told apart. APPENDED. */
     int16_t is_dummy;
+    /* R3f-2: Rust `entry_trigger_moved_cards() -> Option<&[i16]>` can be
+       Some(&[]) (a recorded EMPTY trigger batch), which is terminal for
+       preceding_moved_pool_evidence (A8/D105). n_trigger_moved_cards == 0
+       alone cannot distinguish Some(empty) from None. APPENDED. */
+    uint8_t has_trigger_moved_snapshot;
 } RbQueueEntry;
 
 /* ── TriggerEvent (engine/src/ability/types.rs::TriggerEvent) ────────── */
@@ -3333,6 +3338,15 @@ typedef struct GameState {
     RbCostTx cost_tx;
     /* R3e-3: look.c transient state, formerly 16 file-static globals. */
     RbLookTx look_tx;
+    /* R3f-2: turn-wide typed movement log, Rust
+       `turn_movements: SmallVec<[MovementEvent; 8]>`
+       (core/game_state/mod.rs:419, modifiers.rs:3195). Rust clones the same
+       event into batch_movements and turn_movements; C keeps this log so
+       moved_source_new_format / tm_event_matches translate verbatim instead
+       of pooling unscoped relays. APPENDED, never inserted. */
+#define RB_MAX_TURN_MOVEMENTS 64
+    RbBatchMovement turn_movements[RB_MAX_TURN_MOVEMENTS];
+    int             n_turn_movements;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
@@ -4889,6 +4903,7 @@ int rb_entry_has_pending_choice(const GameState *g);
 const RbChoice *rb_get_pending_choice(const GameState *g);
 int rb_get_pending_choice_player_id(const GameState *g);
 const int16_t *rb_entry_trigger_moved_cards(const GameState *g, int *out_count);
+int  rb_entry_has_trigger_moved_snapshot(const GameState *g);
 int rb_entry_snapshot_last_energy_placed_by_effect(const GameState *g);
 const char *rb_entry_snapshot_last_energy_placed_by_player(const GameState *g);
 int rb_entry_snapshot_last_area_move_card_id(const GameState *g);

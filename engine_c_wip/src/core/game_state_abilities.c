@@ -2252,11 +2252,9 @@ int rb_entry_destination_copy(const GameState *g, char *buf, size_t buf_len) {
 
    The snapshot now comes straight off the entry, so the pointer is valid for
    as long as the entry is and no copy is needed. `n_trigger_moved_cards == 0`
-   is reported as NULL/0 — RbQueueEntry stores a bare count, not an
-   `Option<SmallVec>`, so "the enqueuer passed no batch" and "the enqueuer
-   passed an empty batch" are the same value here; every Rust consumer listed
-   above falls through to the live global on the empty case anyway, except
-   resource.rs:911, where the difference is a zero-card selection. */
+   is reported as NULL/0 by this accessor; callers that need Rust's
+   `Option`-distinction (`Some(&[])` terminal vs `None`) use
+   rb_entry_has_trigger_moved_snapshot (R3f-2). */
 const int16_t *rb_entry_trigger_moved_cards(const GameState *g, int *out_count) {
     if (out_count) *out_count = 0;
     if (!g || g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) return NULL;
@@ -2270,6 +2268,13 @@ const int16_t *rb_entry_trigger_moved_cards(const GameState *g, int *out_count) 
     if (n > cap) n = cap;
     if (out_count) *out_count = n;
     return e->trigger_moved_cards;
+}
+
+/* R3f-2: Rust's `game_state.entry_trigger_moved_cards().is_some()`, including
+   Some(&[]) -- an empty recorded trigger batch is terminal evidence. */
+int rb_entry_has_trigger_moved_snapshot(const GameState *g) {
+    if (!g || g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) return 0;
+    return g->queue.entries[g->queue.cur].has_trigger_moved_snapshot ? 1 : 0;
 }
 
 int rb_entry_snapshot_last_energy_placed_by_effect(const GameState *g) {
@@ -2345,6 +2350,7 @@ static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_
     if (trigger_type)
         snprintf(e->trigger, sizeof(e->trigger), "%s", trigger_type);
     e->n_trigger_moved_cards = 0;
+    e->has_trigger_moved_snapshot = (trigger_moved_cards != NULL);
     if (trigger_moved_cards && n_moved > 0) {
         int n = n_moved;
         if (n > (int)(sizeof(e->trigger_moved_cards) / sizeof(e->trigger_moved_cards[0])))
