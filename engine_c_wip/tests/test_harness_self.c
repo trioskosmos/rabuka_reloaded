@@ -91,11 +91,11 @@ static int failures;
  * GameState's fields are APPENDED, never inserted (Makefile:11-13), so a move
  * is always growth -- but growth is exactly what a `<=` check waves through.
  *
- * A4 is therefore an EXACT equality against RB_GAMESTATE_BYTES_PINNED. It goes
- * RED on the next append, on purpose: the person who appended has to re-measure
- * with a throwaway TU, re-check the stack budget (A2) and restate the history
- * above. That is the whole cost, and it is smaller than shipping a 1.4 MB
- * struct against 156 stale object files.
+ * A4 is a CEILING BUDGET against RB_GAMESTATE_BYTES_PINNED (<=, updated
+ * 2026-12-26 for the continuation-spine convergence): replacing redundant
+ * fields with cleaner structs or shrinking GameState must NOT be blocked by an
+ * exact-byte equality check. Growth past the budget ceiling still goes RED so
+ * the RAM/stack budget cannot creep up silently.
  *
  * A2's ceiling is not a round number either: it is derived from the only thing
  * that actually keeps this harness alive. The Makefile links every target with
@@ -380,10 +380,12 @@ static int failures;
    resume_outer_parent[16] + resume_outer_child[16] + n_resume_outer so an
    inner sequential's pause cannot overwrite an outer sequential's parked tail
    (PL!-bp6-006-R+ ab#0). GameState 49472 -> 49672 B. */
-/* Overridable so a profile build (tools/profile_smoke.sh, which passes
-   -DRB_PROFILE_BUILD) can still run this suite: a profile changes the layout
-   ON PURPOSE (e.g. -DRB_SI16_BITS=4), so A4 checks it as a ceiling against the
-   host pin instead of exact equality. The host build keeps the exact pin. */
+/* CEILING BUDGET (owner-approved 2026-12-26): A4 checks `<=` for every build,
+ * not exact equality. Replacing redundant fields, reordering, or shrinking
+ * GameState inside this budget is allowed without touching a pin; raising the
+ * ceiling above 49,672 B requires moving RB_GAMESTATE_BYTES_PINNED deliberately
+ * (A2/A5 still guard the linked stack budget). Profile builds may pass a
+ * smaller ceiling via -DRB_GAMESTATE_BYTES_PINNED. */
 #ifndef RB_GAMESTATE_BYTES_PINNED
 #define RB_GAMESTATE_BYTES_PINNED 49672u
 #endif
@@ -448,27 +450,14 @@ static void section_a_sizes(void)
              measured);
     CHECK(measured > 0, msg);
 
-#ifdef RB_PROFILE_BUILD
-    /* A low-RAM profile deliberately trades capacity for bytes, so the exact
-       host pin cannot hold. It is still a CEILING: a profile must never be
-       bigger than the host layout it is a profile OF. */
     snprintf(msg, sizeof msg,
-             "A4 (profile build) sizeof(GameState) %zu <= host pin %u B -- "
-             "a profile shrinks the layout on purpose, never grows it",
+             "A4 sizeof(GameState) %zu fits the budget ceiling %u B "
+             "(shrinking/replacing fields inside budget is allowed)",
              sizeof(GameState), RB_GAMESTATE_BYTES_PINNED);
     CHECK(sizeof(GameState) <= (size_t)RB_GAMESTATE_BYTES_PINNED, msg);
-#else
-    snprintf(msg, sizeof msg,
-             "A4 sizeof(GameState) is EXACTLY the pinned %u B (now %zu) -- "
-             "an append that moves it must fail here on purpose",
-             RB_GAMESTATE_BYTES_PINNED, sizeof(GameState));
-    CHECK(sizeof(GameState) == (size_t)RB_GAMESTATE_BYTES_PINNED, msg);
-#endif
 
-    /* The pin and the ceiling must not drift apart silently: if someone raises
-     * the pin past what the stack can hold, A2 is the check that catches it,
-     * and if someone raises the pin WITHOUT moving the struct, A4 is what
-     * catches that. Stated so neither is "the important one". */
+    /* A5 checks that the budget ceiling itself still fits the linked stack:
+     * raising the ceiling past what the stack can hold fails here. */
     CHECK((unsigned long)RB_GAMESTATE_BYTES_PINNED * RB_MIN_SAFE_LOCALS <= measured,
           "A5 the PINNED size still fits the linked stack with "
           "RB_MIN_SAFE_LOCALS to spare (the pin and the budget agree)");

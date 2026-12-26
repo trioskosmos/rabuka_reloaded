@@ -7,14 +7,11 @@ CFLAGS  ?= -std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated
 # rendering those bytes through code page 437/1252 as mojibake, which is what
 # made the C logs unreadable. Undefine it and you get the old console
 # behaviour back; no gate, no assertion and no other target is touched.
-# CURRENT (2026-12-26, full-match soak headroom): sizeof(GameState) =
-# 49472 B host, pinned in tests/test_harness_self.c
-# (RB_GAMESTATE_BYTES_PINNED). The history below is kept as the before/after
-# record; the numbers in it are historical.
-# sizeof(GameState) is 1109904 bytes -- MEASURED 2026-12-22 with
-# sizeof() in a throwaway TU against the current header, not estimated
-# (was 1109336 when this note was written; later appends are itemised in
-# tests/test_harness_self.c's pin history).
+# CURRENT (2026-12-26): GameState size budget ceiling is 49672 bytes, pinned
+# as a CEILING (sizeof(GameState) <= budget) in tests/test_harness_self.c A4
+# and tools/regen_check.py (RB_GAMESTATE_BYTES_PINNED). Replacing or shrinking
+# fields inside this budget is free; raising the ceiling moves the pin.
+# Historical measured size notes below are kept as the before/after record.
 # (was 1109208; +128 for RbQueueEntry.conditional_choice_effect, a pointer on
 # the 16 embedded queue entries: Rust's entry.conditional_choice Effect variant,
 # position.rs:234-236, read back at :700-719).
@@ -146,7 +143,7 @@ regen: data
 # `make regen-check` runs after any regeneration and names the number that
 # moved. It MEASURES sizeof(GameState) by compiling a throwaway TU against the
 # live header rather than trusting a comment, and it cross-checks:
-#     sizeof(GameState)          == RB_GAMESTATE_BYTES_PINNED (tests/ A4)
+#     sizeof(GameState)          <= RB_GAMESTATE_BYTES_PINNED budget ceiling (tests/ A4)
 #     RBKA_STRINGS_TABLE_LEN     == STRINGS_BYTES (this Makefile)
 #     src/abilities_strings.bin  == RBKA_STRINGS_TABLE_LEN
 #     RBKA_STRINGS_FNV count     == RBKA_NUM_STRING_OFFSETS - 1

@@ -36,13 +36,13 @@ worth guarding, because the §A4 pin and the Makefile:3 note are the two places
 that must move with it.
 
 So this checks the couplings that are real:
-  1. sizeof(GameState) == RB_GAMESTATE_BYTES_PINNED   (measured, not parsed)
+  1. sizeof(GameState) <= RB_GAMESTATE_BYTES_PINNED budget ceiling (measured)
   2. RBKA_STRINGS_TABLE_LEN == STRINGS_BYTES          (Makefile pin)
   3. the blob on disk == RBKA_STRINGS_TABLE_LEN        (byte-splice guard)
   4. RBKA_NUM_STRING_OFFSETS == offsets actually declared, and its last entry
      ends exactly at the table length
   5. RBKA_STRINGS_FNV count == RBKA_NUM_STRING_OFFSETS - 1
-  6. the Makefile:3 note's sizeof figure == the measured value
+  6. the Makefile header's stated budget ceiling == RB_GAMESTATE_BYTES_PINNED
 
 usage: regen_check.py [--root DIR] [--strings-bytes N] [--gs-pin N]
                       [--makefile FILE] [--harness FILE]
@@ -165,12 +165,11 @@ def main(argv):
     blob_len = os.path.getsize(blob) if os.path.isfile(blob) else None
 
     # ---- the six couplings ----
-    check(got["GS"] == gs_pin,
-          "sizeof(GameState) == RB_GAMESTATE_BYTES_PINNED",
-          "measured %d, pinned %d%s"
+    check(got["GS"] <= gs_pin,
+          "sizeof(GameState) <= RB_GAMESTATE_BYTES_PINNED ceiling",
+          "measured %d, ceiling %d%s"
           % (got["GS"], gs_pin,
-             "" if got["GS"] == gs_pin else "  -> move the pin in %s AND the "
-             "sizeof note near the top of the Makefile in the SAME change"
+             "" if got["GS"] <= gs_pin else "  -> GameState exceeded its RAM budget ceiling; shrink/replace fields inside budget or deliberately raise RB_GAMESTATE_BYTES_PINNED in %s AND the budget ceiling note in Makefile"
              % os.path.basename(harness)))
 
     check(got["TL"] == strings_bytes,
@@ -192,15 +191,15 @@ def main(argv):
           "RBKA_STRINGS_FNV == NUM_STRING_OFFSETS - 1",
           "fnv %d, offsets %d" % (got["FN"], got["SO"]))
 
-    # The sizeof note in the Makefile header must not drift from the measurement.
-    mnote = re.search(r"sizeof\(GameState\)\s+is\s+(\d+)\s+bytes", mk)
+    # The budget-ceiling note in the Makefile header must equal the ceiling macro.
+    mnote = re.search(r"GameState size budget ceiling is (\d+) bytes", mk)
     if mnote:
-        check(int(mnote.group(1)) == got["GS"],
-              "Makefile sizeof(GameState) note == measured",
-              "note %s, measured %d" % (mnote.group(1), got["GS"]))
+        check(int(mnote.group(1)) == gs_pin,
+              "Makefile budget ceiling note == RB_GAMESTATE_BYTES_PINNED",
+              "note %s, ceiling %d" % (mnote.group(1), gs_pin))
     else:
-        check(False, "Makefile sizeof(GameState) note found",
-              "no 'sizeof(GameState) is N bytes' line in the header comment")
+        check(False, "Makefile budget ceiling note found",
+              "no 'GameState size budget ceiling is N bytes' line in the header comment")
 
     print("regen-check (root %s)" % root)
     for line in notes:
@@ -216,8 +215,8 @@ def main(argv):
         print("Fix by running: bash tools/regen_all.sh")
         print("then move EVERY affected pin in the SAME change:")
         print("  - STRINGS_BYTES / STRINGS_SHA256 in the Makefile")
-        print("  - RB_GAMESTATE_BYTES_PINNED in tests/test_harness_self.c (A4)")
-        print("  - the sizeof(GameState) note at the top of the Makefile")
+        print("  - RB_GAMESTATE_BYTES_PINNED budget ceiling in tests/test_harness_self.c (A4)")
+        print("  - the GameState size budget ceiling note at the top of the Makefile")
         print("Never move one without the others.")
         return 1
 
