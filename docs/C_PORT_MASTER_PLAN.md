@@ -5,8 +5,8 @@ Canonical, minimal plan for shrinking the C engine (`engine_c_wip/`) to fit low-
 > **Active work order:** [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) holds the
 > biggest-targets-first sequence and current measured status. The §1 baseline
 > below is the 2026-12-25 starting point; §3 is the ordered RAM-reduction plan;
-> **§6 is the structural C-vs-Rust audit and wholesale parity-consolidation plan**
-> (why per-card fixes move 4–11 traces and which shared spines to replace first).
+> **§6 is the active Source-Fidelity Work Order** (liveness ledger + parity method);
+> §6A below holds the background structural-debt audit (§6.1–§6.5, reference only).
 
 ---
 
@@ -87,7 +87,7 @@ Recurring patterns observed across `engine_c_wip/src/` (and a few upstream parse
 
 ---
 
-## 6. Structural Debt vs. Rust: Why Per-Card Fixes Only Move 4–11 Traces
+## 6A. Structural Debt vs. Rust (Background Reference Only — Active Work Order Is §6)
 
 *(Audit of 2026-12-26 at `0272d090` (`4,647 PASS / 347 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`). Ledger entries: `COMPLAINTS.md` **C393–C395**.)*
 
@@ -177,64 +177,30 @@ Add to Rust's `canonical_lines` / `SYNC` block (`engine/tests/helpers/trace.rs:4
 
 In `trace_replay.c::load_block`, import those into `g->queue.entries[0]` + `g->queue.pending` + `entry.pending_actions` and clear `prompt_missing`. Then `A select` / `A resume` genuinely execute C's continuation and are verified by the following `S` block (never counted as pass on skipped ops). **Expect PARTIAL → DIVERGED conversions initially** — measure success by `actions_ok` and total non-PARTIAL/non-SETUP_ONLY coverage, not by expecting +400 PASS on day one. This is real engine-state import (M5 in `NEXT_WORK_HANDOFF.md`), not test-gate schema churn.
 
-### 6.6 Measured priority check (2026-12-26, `m4_kokoro` corpus) — what NOT to refactor right now
+## 6. Active Source-Fidelity Work Order (owner-approved 2026-12-26)
 
-Measured directly from `C:/Users/trios/AppData/Local/Temp/rb_trace_parity/m4_kokoro/summary.json` (`4,647 PASS / 347 DIVERGED`) and `semantic_analysis.json`:
+*§6.0–§6.5 above (under §6A) are background reference only — not the active queue. This §6 is the active parity work order.*
 
-- **The C engine's traced execution is already 98% correct at block granularity.** `actions_ok=29,547` vs `actions_fail=586` (98.05% match line-for-line on traced `A`/`R` transitions). Even **inside the 347 DIVERGED traces**, 9,477 / 10,063 action blocks (94.2%) pass, and **290 of 347 fail only 1–2 blocks** out of the whole trace (then resync and pass everything after). Only 6 traces fail ≥6 blocks.
-- **Therefore the remaining 347 are NOT substrate rot — they are ~586 local decision forks.** Rewriting the substrate underneath 29,547 working blocks carries large regression risk for small expected gains.
-- **Explicit control experiment already run:** `58105a45` fixed genuine nested-continuation stack ordering (adding `resume_outer_parent/child[16]`) + success-zone legality and gained **+10 traces**. That is strong empirical evidence that raw-pointer continuation nesting is **not** the cause of the bulk of the 347.
+**Measured baseline (`m4_kokoro`):** `4,647 PASS / 347 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`.
+**98.05% of action blocks already match Rust** (`actions_ok=29,547` vs `actions_fail=586`), and **290/347**
+diverged traces fail only 1–2 blocks before resyncing. Remaining divergences are local decision forks, not substrate rot.
 
-**Consequences — revised priority over the earlier Wave A–D draft:**
+**DO NOT do big-bang rewrites for PASS gain:**
+- Wave B/C/D continuation or choice rewrites (§6.1 `pending_actions` / Wave C, §6.3 `ChoiceResult` / Wave B, Wave D substrate) — background §6A only.
+- M5 `SYNC` queue import (§6.5) for PASS gain (converts PARTIAL into fresh DIVERGED without hidden resolution context).
+- `step_results` / `ValueRef` wiring (dead in Rust — see ledger below).
 
-1. **DO NOT run Wave C (§6.1 `pending_actions` continuation rewrite) now.** Multi-hour/day refactor of the code producing 29,547 passing blocks, with empirical prior from `58105a45` pointing at ~10–20 traces of payoff. Keep §6.1 only as background context; revisit **only** if a first-diff autopsy shows ≥25–30 traces caused by wrong-parent/wrong-tail pointer resumption.
-2. **DO NOT run Wave B (§6.3 `RbChoiceResult` API rewrite) for trace gain.** `trace_replay.c` already translates most channels, so cleanup mostly moves existing compensations. Only add `rust_kind` if needed for diagnostic clarity.
-3. **DO NOT run Wave D (§6.5 / M5 `SYNC` queue import) to improve PASS.** Prompts in those 388 `PARTIAL` traces came from **untraced fixture setup C never executed**. Even with `PJ` + `PA` import, `SYNC` lacks hidden per-resolution context (`looked_at_cards`, `previous_selected`/`reference_card` history, etc.), so many `PARTIAL` will convert to fresh `DIVERGED` (count goes UP, PASS barely moves). Treat M5 as a long-term coverage-expansion project after `DIVERGED` is low (e.g. <100), never as a parity-burn-down shortcut.
-4. **Shrink Wave A to only its 2-file filter core + measured static check:**
-   - Fix `RbCardFilter`'s multi-value `group_names` list matching and quote-aware CSV splitting + both-sides squashing in `rb_card_matches_characters` (`util.c:787-813`) and its immediate callers — **do NOT migrate all 26 `*_extra` loops across 14 files** (`PF` is only 31 first-diffs; count-only `SelectCard:N` vs `SelectCard:M` appears in **only 8 traces total**). Also audit/fix the 2 C tests pinning whole-CSV `group_names` (`misc.c:525-545`).
-   - Do **not** refactor 181 module statics blindly for parity. First run a 5-minute **order-dependence test**: replay the same cached corpus with reversed/shuffled trace order vs normal order. If <5 traces change status without code changes, cross-trace static bleed is negligible for parity — drop that work (or do it purely as RAM/hygiene).
-   - Host AST-only default (§6.4.1) is worth doing as **risk/CI hygiene** (already proven 0 per-trace diffs in T0), **not** as a trace-gain measure (it flips 0 traces by definition).
+### Liveness / do-not-touch ledger
 
-**What to do instead — bounded, falsifiable 30–90 minute policy/mechanism bets with measured upper bounds:**
-- **Mandatory pre-check (10 seconds, zero edits):** compute the candidate's **upper bound** from `summary.json` = number of `DIVERGED` traces where the target pattern is in the **first failing block** (or strongly causal before the first `Z`/`M`/`PD` diff), weighted by `actions_fail <= 2`. Report `diverged / traces` and `pass` from `feature_fail_rates` too (high lift with 300+ PASS traces = high regression risk). Never spend >2 hours on a bet with upper bound <25 unless explicitly chosen as a stepping stone. Time-box each attempt to **90 minutes**; if it doesn't cleanly beat ~10 traces net (or 0 regressions), stop and bank what works.
-- **Concrete bounded pockets measured on `m4_kokoro`:**
-  - **`SelectAutoAbility` ordering prompt is explicitly DISABLED in C** (`game_state_abilities.c:3945` comment: "`SelectAutoAbility` prompt stays disabled in `rb_process_player_abilities`" because `rb_resolver_handle_auto_ability_selection` in `choice.c` omits Rust's `process_current_ability()` call — an exported helper was added for `choice.c` and **never called**). Meanwhile C resolves auto-abilities silently in queue order where Rust prompts. Measured bound: **34 diverged traces mention `SelectAutoAbility` in diffs; 19 have expected `PD SelectAutoAbility` on first diff (16 with ≤2 failed blocks)**. Cost: 1–2 hours in `choice.c`/`ability_queue.c`/`game_state_abilities.c` mirroring `turn/actions/mod.rs:1229-1245`. Falsifiable, bounded, easy A/B.
-  - **Other measured 9–15-trace high-lift pockets** (check sub-causes on 3 examples before editing): `position_compare` 14/57 (lift 4.25), `temporal_scope` 14/58 (lift 4.17), `cost:path=discard->deck_bottom` 14/47 (lift 5.15), `reference_card` 13/35 (lift 6.42), `min_count` 7/19 (lift 6.37). Each is a single-mechanism lookup/field-plumbing fix, not a system refactor.
-  - **Avoid broad-field bets for now:** `extra_key=max` (77 diverged but **497 PASS**) and `extra_key=negation` (59 diverged, **309 PASS**) touch too many working traces — poor risk/reward until narrower sub-features are isolated.
+| Mechanism | Rust truth (file:line) | C status | Action |
+|---|---|---|---|
+| `step_results` / `ValueRef` | DEAD/write-only in Rust: 0 effect `id` fields in `abilities.json`, `ValueRef` never constructed outside `types.rs` | `types.c` `RbStepState` (~155 KB if embedded) has zero callers | **NEVER wire or embed in `GameState`. Leave dead.** |
+| `selection.moved_cards` | Live per-resolver pool (`sequential.rs` passes it to `ConditionContext`; `movement.rs:148-182` precedence: `self.moved_cards` non-empty → entry trigger `Some(empty)` is terminal → global only on `None`) | C relay is `g->resolution_moved` / `g->n_resolution_moved` (also `RbAbilityResolver.moved_cards`), but several sites read global `g->recently_moved` and `rb_entry_trigger_moved_cards` collapses `Some(empty)` to NULL | Bounded follow-up after comparison arms: check per-site, no global rewrite. |
+| `reference_card: "previous_selected"` comparison arms | LIVE in `engine/src/ability/condition/comparison.rs:101-169, 203-274` (classify order: `SelectedVsSelfProperty` and `SelectedCostBound` BEFORE `PaidCostThisTurn`; plus early-return `comparison_type=="name" && reference_card=="previous_selected"` at `:219-245` with `PreviousSelected::last_with_chosen` lockstep guard `resolver.rs:267-272` and `selection.chosen_names` pushed only on deck `is_select_action` name pick `select_card.rs:146-188`). Uses printed DB `base_heart` (count>0 intersection), printed `cost`, printed `blade` for SelectedVsSelfProperty; `effective_condition_cost` vs `count` for SelectedCostBound; `moved_cards.last()` + `selected_cards.last()` constituent match for `name`. | C `eval_comparison_inner` (`engine_c_wip/src/ability/condition.c:2124`) NEVER reads `reference_card` → falls into generic numeric path which fails OPEN (Kanan `PL!S-pb2-003-PP` wrongly grants 3 blades + cost -1; Mia `PL!N-bp3-011-R` grants 2 blades instead of 1). C also lacks `chosen_names` tracking for Q359. | **ACTIVE IMPLEMENTATION TARGET (in progress on main thread):** port the 3 arms in exact Rust order + minimal `chosen_names` constituent tracking for deck name picks. |
 
-- **T1 `uint8_t` card IDs vs parity order:** regardless of which parity strategy runs, avoid running T1 simultaneously with any continuation/choice struct change. T1 rewrites every `cid` width and `RbChoice` layout at once; keep it as its own standalone mechanical commit once parity structs are stable.
+### Method rules
 
-**Standing guardrails (apply to all work):**
-- Every commit must pass: full 5,999-trace replay (`run_rust_trace_parity.py --skip-cargo ...`) and host C gate in devkitPro MSYS2 (`bash tools/run_all_parallel.sh 4` — if a red C test pinned a known C bug, audit vs Rust and fix the test with citation in the same commit). Check `sizeof(GameState)` / RAM profile for any struct changes.
-- No loosening of `S`-block or `CHECK` comparison, no `EXPECTED_GAP`/whitelist mass additions, no big-bang `choice.c` rewrite.
-
----
-
-## 7. Source-Fidelity Work Order (Active Parity Method — owner-approved 2026-12-26)
-
-**Principle:** the goal is to rewrite the engine in C so that **C ≡ Rust by construction** on shared engine mechanisms — not to chase trace diff tags one card at a time. Trace-v2 remains the fast, authoritative referee (~30,000 full-state transitions per run, far superior to hand-porting 6,000 Rust tests), **but a trace diff tag is a symptom, not a work item.** Where C diverges, port Rust's shared helper/module faithfully and let untested cards inherit the fix.
-
-### 7.1 The 3-question shared-core audit (apply per Rust shared module, before looking at card clusters)
-1. **Struct/state present?** Does C hold Rust's runtime state for this mechanism (`step_results`, selection pool, queue entry flags, modifiers, etc.)?
-2. **Live writers AND readers?** Grep callers of every struct/function **outside the `.c` file that defines it**. Dead implementations in `types.c` count as *absent* (this audit found all `rb_step_state_*` and `rb_value_ref_*` have 0 external callers).
-3. **Guards & order match Rust 1:1?** Port Rust's exact conditions, merge semantics, and reset boundaries — do not approximate with string-keyed `extra_k` heuristics.
-
-### 7.2 First target — wire C's dead cross-step variable table (`step_results` / `ValueRef`)
-- **Rust truth:** `engine/src/ability/compound/post_step.rs:65-102` (`record_step_output`), `types.rs` `StepState`/`StepOutput`/`ValueRef`, and `sequential.rs` step loop (`id_any()`, `ref:` references, clearing boundary at top-level sequential start, `last_draw_count` reset, merge of `cards` from `selection.cards` → `moved_cards` → `looked_at_cards` → `revealed_cards`, and `value` from `last_draw_count`).
-- **C today:**
-  - `src/ability/types.c:285-345` already implements `RbStepState` (`rb_step_state_init/record/record_value/get/clear`, `rb_step_output_merge`) and `types.c` `rb_value_ref_init_*` — **zero callers outside `types.c`**.
-  - `src/ability/compound.c:484` has only a placeholder comment `/* clear step_results at top of every sequential */` above `g->last_draw_count = 0;`.
-  - Instead of `step_results`, ~31 ad-hoc string checks for `reference_card` / `previous_selected` / `previous_moved` are scattered across `ability/*.c` (`condition.c`, `ability_effects.c`, `dynamic_count.c`, `modifiers.c`, etc.).
-- **Work:** add a fixed-capacity `RbStepState` (sized within RAM budget; update `RB_GAMESTATE_BYTES_PINNED` and console `.bss`/`.data` checks) to resolution state; clear per Rust's boundary; record after each step per `record_step_output`; route `ref:` / step-id `ValueRef` and existing `reference_card` lookups to read from it **while preserving Rust's distinct `previous_selected` / `previous_moved` semantics** (do not conflate named `ref:` with movement-history sources — check each `ref` tag against Rust's `ValueRef` enum).
-- **Acceptance:** grep proves non-zero external callers for `rb_step_state_record`, `rb_step_state_clear`, and `rb_step_state_get`; `RB_GAMESTATE_BYTES_PINNED` updated deliberately; full 5,999-trace sweep gains exceed losses with 0 CRASH; C host gate `bash tools/run_all_parallel.sh 4` green (audit any red C test vs Rust before touching it).
-
-### 7.3 Next items in the source-fidelity queue (ordered by evidence so far)
-1. **`SelectAutoAbility` Rule 9.5.3.2 prompt enablement** (`turn/actions/mod.rs:1229-1245` vs `game_state_abilities.c:3935-3955,5545-5600` + `choice.c` `rb_resolver_handle_auto_ability_selection`): C explicitly disabled the prompt because `process_current_ability`-equivalent is never called after promoting the chosen entry. Wire the missing call(s) and re-enable per Rust, measuring gains vs `SelectAutoAbility`-touching traces (measured bound: 34 diverged traces mention it, 19 on first diff).
-2. **Tighten Trace-v2 blind spots in ISOLATED measurement commits (never bundled with engine gains):**
-   - `trace_replay.c::normalize_line` currently drops `TM`, `CL`, `AH`, `AP`, `PC` on **all** blocks (`:539-550`) with comments admitting C's `moved_this_turn` bitset and `CL` ledger shapes don't match Rust. Measure a strict run comparing `CL`/`AH`/`AP`/`PC` (and `TM` once C's movement ledger is a faithful port of `cards_moved_this_turn` events rather than a bitset approximation) to quantify how many of the 4,647 PASS hide ledger drift. Fix C's ledger logic in the engine (do **not** re-hide lines to keep PASS high).
-   - `normalize_line` strips `@rust_id` from `Z`/`ST`/`U`/`REV` tokens — measure an instance-exact run to expose physical-copy swaps invisible today.
-   - Keep `PD`/`PF` checks strict on non-SYNC blocks; never loosen `CHECK` or `S`-block comparison to manufacture gains.
-
-### 7.4 Standing rules for this work order
-- **Environment:** all C builds/tests in devkitPro MSYS2 (`C:/devkitPro/msys2/usr/bin/bash.exe -lc`), `bash tools/run_all_parallel.sh 4` (4 workers max), `rm -rf /tmp/rb_test_cache` after any `include/*.h` edit. Never run `cargo check`/`cargo build`; full Rust gate only if Rust sources change.
-- **Commits:** one shared mechanism per commit; commit only green milestones; commit doc updates separately from engine changes. Keep baseline comparison runs on the same C profile (`host` default matches `m4_kokoro` `4,647 PASS / 347 DIVERGED`; `--no-flat-isa` AST profile also checked when touching sequential/choice paths so AST console parity doesn't silently regress).
+1. Audit Rust source liveness first (`grep` callers + `abilities.json`); never port dead Rust scaffolding.
+2. Port shared helpers 1:1 in Rust's exact branch order (fail closed when selected/moved side is missing), never tune per-card heuristics.
+3. Verify with targeted traces first, then the full 5,999-trace sweep (default profile, compare against `4,647 PASS / 347 DIVERGED`, no PASS regressions without root-cause proof) and C host gate `bash tools/run_all_parallel.sh 4` in devkitPro MSYS2 (`C:/devkitPro/msys2/usr/bin/bash.exe -lc`, max 4 workers; clear `/tmp/rb_test_cache` after header edits). Never run `cargo check`/`cargo build`.
+4. Keep docs short: record verified file:line facts in the table above (update rows as items land; add at most 1 line per newly audited mechanism). Never let docs grow into multi-page narratives.
