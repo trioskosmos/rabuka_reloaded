@@ -41,7 +41,8 @@ typedef struct { const char *k; long nodes, slots; unsigned long variants; int p
 static KRow krows[64]; static int n_krows;
 
 static KRow *kfind(const char *k) {
-    for (int i = 0; i < n_krows; i++) if (!strcmp(krows[i].k, k)) return &krows[i];
+    for (int i = 0; i < n_krows; i++)
+        if (!strcmp(krows[i].k, k)) return &krows[i];
     krows[n_krows].k = k; krows[n_krows].present = 1; return &krows[n_krows++];
 }
 

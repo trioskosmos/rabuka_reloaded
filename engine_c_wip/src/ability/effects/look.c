@@ -2510,7 +2510,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
        is parked into g->queue.resume_eff and g_look_pending_select, which are
        read on a LATER resume -- after this frame is gone. A stack copy left
        those slots pointing at dead stack, which is the RB_MAX_ZONE=128 crash
-       (resume_eff's extra_k read as garbage). One prompt is parked at a time,
+       (resume_eff's extras read as garbage). One prompt is parked at a time,
        the same single-slot contract as the other g_look_* statics. */
     static AbilityEffect sel_override;
     if (g_look_or_answer[0]) {

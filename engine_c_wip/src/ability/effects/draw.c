@@ -163,7 +163,7 @@ static int draw_target_player(const AbilityEffect *e, int actor) {
     return actor;
 }
 
-/* Look up an extra_k/v pair by key. */
+/* Look up a typed extra field by key via the canonical seam. */
 
 /* Collect every heart colour named by the `heart_colors` extra.
  * The vm decoder stores an ARRAY extra as ONE comma-joined row
@@ -1489,7 +1489,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
    so the refresh rule 10.2 applies mid-top-up exactly as in any other draw. */
 
 /* target_count lives on the effect filter in Rust (`effect.target_count_any()`).
-   The C bytecode decoder stores unmodelled filter scalars in extra_k/extra_v, so
+   The C bytecode decoder stores unmodelled filter scalars in typed RbEffectExtras, so
    "target_count" is read from there; the decode was verified to carry it
    (RB_DUMP_ABILITY=1 on PL!N-PR-028-PR prints `extra[0]=target_count -> 5`).
    Fallback to `count` is kept for hand-built effects and stays exact for the

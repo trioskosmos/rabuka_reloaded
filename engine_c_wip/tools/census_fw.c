@@ -47,8 +47,8 @@ static int c_is_reveal(const AbilityEffect *e) {
 }
 static const char *xget(const AbilityEffect *e, const char *k) {
     if (!e) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return e->extra_v[i];
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), k)) return rb_effect_extra_value_at(e, i);
     return NULL;
 }
 
@@ -161,7 +161,8 @@ static long sc_has[64];
 static int n_sc;
 static void bump_sc(const char *v) {
     char b[48]; snprintf(b, 48, "%s", v ? v : "(null)");
-    for (int i = 0; i < n_sc; i++) if (!strcmp(sc_val[i], b)) { sc_has[i]++; return; }
+    for (int i = 0; i < n_sc; i++)
+        if (!strcmp(sc_val[i], b)) { sc_has[i]++; return; }
     if (n_sc >= 64) return;
     memcpy(sc_val[n_sc], b, 48); sc_has[n_sc] = 1; n_sc++;
 }
@@ -201,21 +202,21 @@ static int want_keys(const char *a) {
 
 static void bump_cs_other(const char *v) {
     const char *s = v ? v : "(null)";
-    for (int i = 0; i < n_cs_other; i++) if (!strcmp(cs_other_v[i], s)) return;
+    for (int i = 0; i < n_cs_other; i++)
+        if (!strcmp(cs_other_v[i], s)) return;
     if (n_cs_other < 64) { snprintf(cs_other_v[n_cs_other], 48, "%s", s); n_cs_other++; }
 }
 
 static void scan_cost(const AbilityEffect *e) {
     if (!e) return;
     n_cost_nodes++;
-    for (int i = 0; i < e->n_extra; i++) {
-        bump_ax(e->action, e->extra_k[i]);
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], "state_change"))
-            bump_sc(e->extra_v[i]);
+    for (int i = 0; i < rb_effect_extra_count(e); i++){
+        bump_ax(e->action, rb_effect_extra_key_at(e, i));
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), "state_change"))
+            bump_sc(rb_effect_extra_value_at(e, i));
     }
     if (want_keys(e->action))
-        for (int i = 0; i < e->n_extra; i++)
-            note_key(e->action, e->extra_k[i], e->extra_v[i]);
+        for (int i = 0; i < rb_effect_extra_count(e); i++)note_key(e->action, rb_effect_extra_key_at(e, i), rb_effect_extra_value_at(e, i));
     /* C3: distinct on a cost */
     if (xget(e, "distinct")) {
         n_distinct_cost++;
@@ -267,11 +268,9 @@ static void scan_cost(const AbilityEffect *e) {
 static void scan_eff(const AbilityEffect *e) {
     if (!e) return;
     n_eff_nodes++;
-    for (int i = 0; i < e->n_extra; i++)
-        bump_ax(e->action, e->extra_k[i]);
+    for (int i = 0; i < rb_effect_extra_count(e); i++)bump_ax(e->action, rb_effect_extra_key_at(e, i));
     if (want_keys(e->action))
-        for (int i = 0; i < e->n_extra; i++)
-            note_key(e->action, e->extra_k[i], e->extra_v[i]);
+        for (int i = 0; i < rb_effect_extra_count(e); i++)note_key(e->action, rb_effect_extra_key_at(e, i), rb_effect_extra_value_at(e, i));
     const char *a = e->action;
     note_ms(e);
     if (a) {

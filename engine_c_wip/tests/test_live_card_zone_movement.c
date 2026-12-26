@@ -335,7 +335,8 @@ static int count_all_cards(const GameState *state) {
         total += P->hand.n;
         total += P->deck.n;
         total += P->energy.n;
-        for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) total++;
+        for (int i = 0; i < RB_STAGE_SIZE; i++)
+            if (P->stage[i] != RB_EMPTY_SLOT) total++;
         total += P->live.n;
         total += P->success.n;
         total += P->discard.n;

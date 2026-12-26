@@ -39,8 +39,8 @@
 static const char *xget(const AbilityEffect *e, const char *k)
 {
     if (!e) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return e->extra_v[i];
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), k)) return rb_effect_extra_value_at(e, i);
     return NULL;
 }
 static int xbool(const AbilityEffect *e, const char *k)

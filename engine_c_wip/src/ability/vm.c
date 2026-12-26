@@ -1221,10 +1221,10 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                 /* Canonical name first: it is what every reader asks for. */
                 int ok = rb_effect_set_extra(e, "energy_count", buf);
                 /* Mirror onto the wire spelling when it is a different name. The
-                   mirror is best-effort: an effect already holding RB_MAX_EXTRA
-                   keys must NOT be failed here — `goto fail` would drop the whole
-                   ability over a key Rust stores in a struct field — so a full
-                   table degrades to the canonical pair that did fit. */
+                   mirror is best-effort: if the key has no typed descriptor in
+                   rb_effect_extras.h, rb_effect_set_extra returns 0 and MUST NOT
+                   fail the whole ability here — Rust stores this value in a
+                   struct field — so a miss degrades to the canonical field. */
                 if (ok && strcmp(key, "energy_count")) rb_effect_set_extra(e, key, buf);
                 if (ok) probe_keep(); else probe_drop(key, tag);
             } else probe_drop(key, tag);
@@ -3022,26 +3022,6 @@ Condition *decode_condition_direct(Rdr *r, uint8_t variant) {
 #ifdef RB_PROFILE_TIGHT
 #undef l
 #endif
-}
-
-/* ── build_filter (ported from effect_decoder_gen.rs) ──
-   Rust: builds an EffectFilter from EffectKindLocals, returns None when every
-   filter field is empty (lazy allocation). C mapping: the AbilityEffect struct
-   carries all filter fields directly (source, destination, target, card_type,
-   group_names, heart_colors, etc. decoded into extra_k/extra_v[] by
-   decode_effect_body), so there is no separate EffectFilter struct to build.
-   Returns NULL (= Rust None). The function is retained for ABI parity with the
-   Rust decoder; it is never called on the C execution path because the action
-   string (e->action) is used directly instead of EffectKind::from_action(). */
-void *build_filter(const void *ek) {
-    if (!ek) return NULL;
-    RbCardFilter *f = calloc(1, sizeof(*f));
-    if (!f) return NULL;
-    if (!rb_effect_filter_subset((const AbilityEffect *)ek, f)) {
-        free(f);
-        return NULL;
-    }
-    return f;
 }
 
 /* ── offset_of (stub) ──

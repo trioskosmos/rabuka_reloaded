@@ -211,10 +211,7 @@ static void run(const char *name, void (*fn)(void))
 
 static void set_extra(AbilityEffect *e, int i, const char *k, const char *v)
 {
-    if (i >= RB_MAX_EXTRA) return;
-    e->extra_k[i] = (char *)k;
-    e->extra_v[i] = (char *)v;
-    if (e->n_extra < i + 1) e->n_extra = i + 1;
+    rb_effect_append_extra_borrowed(e, k, v);
 }
 
 /* A hand-built 常時:〜を得る effect. `ct`/`self` are written into the fixed

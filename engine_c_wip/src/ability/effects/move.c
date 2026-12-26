@@ -106,7 +106,7 @@ int  rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int
 /* ── shared helpers (Rust twins named in the comments) ─────────────────── */
 
 /* `effect.foo_any()` — Rust reads the wire key anywhere on the effect tree's
- * own fields; the C bytecode decoder flattens them into extra_k/extra_v, so
+ * own fields; the C bytecode decoder flattens them into typed RbEffectExtras, so
  * cmf_extra IS the lookup. `optional` / `max` / `all` / `self_cost` /
  * `exclude_self` are named fields in Rust and `is_optional` here, so they need
  * their own accessors for the optional-family keys that ARE flattened. */

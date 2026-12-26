@@ -601,14 +601,13 @@ static int cost_set_extra_int(AbilityEffect *cost, const char *key, int value) {
         rb_effect_set_extra_value_borrowed(cost, slot, rb_strdup2(buf));
         return -1;
     }
-    if (rb_effect_extra_count(cost) >= RB_MAX_EXTRA) return -1;
     char *kdup = rb_strdup2(key);
     char *vdup = rb_strdup2(buf);
     if (!kdup || !vdup) { rb_free(kdup); rb_free(vdup); return -1; }
     if (!rb_effect_append_extra_borrowed(cost, kdup, vdup)) {
         rb_free(kdup); rb_free(vdup); return -1;
     }
-    return rb_effect_extra_count(cost) - 1;
+    return rb_effect_extra_slot(cost, key);
 }
 
 static void cost_clone_release(AbilityEffect *cost, int inserted_index) {

@@ -57,7 +57,7 @@ static void clone_effect_into(const AbilityEffect *src, AbilityEffect *out) {
 
    OWNERSHIP — the pool is the SINGLE owner of these structs:
      * clone_effect() is SHALLOW, so every pointer inside a copy (child[],
-       options[], extra_k[]/extra_v[], condition, …) still aliases the decoded
+       options[], extras' borrowed STR fields, condition, …) still aliases the decoded
        ability tree.  Releasing a slot is therefore a plain free() of the
        struct; rb_effect_free() would deep-free the tree the rest of the
        engine is still using.

@@ -179,9 +179,9 @@ static void walk_effect(const AbilityEffect *e, uint32_t cid, uint32_t ab, int d
     check_str("id_field", e->id_field, "effect", cid, ab, &g_bad_values, 1);
     check_str("self_target_field", e->self_target_field, "effect", cid, ab, &g_bad_values, 1);
     check_str("card_type_field", e->card_type_field, "effect", cid, ab, &g_bad_values, 1);
-    for (int i = 0; i < e->n_extra; i++) {
-        check_str(e->extra_k[i], e->extra_k[i], "extra-key", cid, ab, &g_bad_extra_keys, 0);
-        check_str(e->extra_k[i], e->extra_v[i], "extra-value", cid, ab, &g_bad_values, 1);
+    for (int i = 0; i < rb_effect_extra_count(e); i++){
+        check_str(rb_effect_extra_key_at(e, i), rb_effect_extra_key_at(e, i), "extra-key", cid, ab, &g_bad_extra_keys, 0);
+        check_str(rb_effect_extra_key_at(e, i), rb_effect_extra_value_at(e, i), "extra-value", cid, ab, &g_bad_values, 1);
     }
     walk_cond(e->condition, "condition", cid, ab, 0);
     walk_cond(e->activation_condition, "activation_condition", cid, ab, 0);

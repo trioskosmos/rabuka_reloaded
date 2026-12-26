@@ -80,7 +80,8 @@ static void hexify(const char *s, char *out, size_t out_sz)
 static int is_skewed(unsigned idx)
 {
     size_t i;
-    for (i = 0; i < N_EXCLUDED; i++) if (EXCLUDED_SKEW[i] == idx) return 1;
+    for (i = 0; i < N_EXCLUDED; i++)
+        if (EXCLUDED_SKEW[i] == idx) return 1;
     return 0;
 }
 
@@ -480,8 +481,7 @@ int main(void)
         memset(&cost, 0, sizeof cost);
         memset(items, 0, sizeof items);
         items[0].action = (char *)"pay_energy";
-        items[0].extra_k[0] = (char *)"energy_count"; items[0].extra_v[0] = (char *)"2";
-        items[0].n_extra = 1;
+        rb_effect_append_extra_borrowed(&items[0], (char *)"energy_count", (char *)"2");
         items[1].action = (char *)"move_cards";
         items[1].source = (char *)"hand";
         items[1].destination = (char *)"discard";

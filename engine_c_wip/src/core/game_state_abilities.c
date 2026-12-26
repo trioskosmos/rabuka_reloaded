@@ -4107,7 +4107,7 @@ static int pca_per_unit_reduction(int total_units, int per_unit_count, int unit_
 }
 
 /* Where a folded cost's one overwritten value lives. The clone is a stack copy
-   whose extra_k/extra_v pointers still alias the decoded ability's strings, so
+   whose borrowed STR extra still aliases the decoded ability's strings, so
    redirecting ONE pointer at a local buffer mutates only the clone and frees
    nothing. resolver.c:561-576 mallocs for the same purpose; this avoids the
    allocation and the matching release on a path that can be re-entered. */
@@ -4136,9 +4136,8 @@ static void pca_set_energy_count(AbilityEffect *cost, PcaCostOverride *ov, int v
         ov->slot = slot;
         return;
     }
-    if (rb_effect_extra_count(cost) >= RB_MAX_EXTRA) return;
     if (rb_effect_append_extra_borrowed(cost, "energy_count", ov->value))
-        ov->slot = rb_effect_extra_count(cost) - 1;
+        ov->slot = rb_effect_extra_slot(cost, "energy_count");
 }
 
 /* resolver.rs:1430-1487 apply_per_unit_cost_reduction. */
@@ -4209,7 +4208,7 @@ static int pca_cost_folded = 0;
    per-unit modify_cost applies and leaves pca_cost_folded = 0 otherwise, in
    which case the caller must pay the ORIGINAL cost.
 
-   `ov` is supplied by the CALLER because the clone's rewritten extra_v points
+   `ov` is supplied by the CALLER because the clone's borrowed extra points
    straight into ov->value: if the buffer died with this frame the clone handed
    back would dangle. */
 static AbilityEffect pca_adjusted_cost_after_modify(GameState *g,

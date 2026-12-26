@@ -1,3 +1,4 @@
+#define RB_EFFECT_EXTRAS_TABLE
 #include "rabuka.h"
 #include <stdlib.h>
 #include <string.h>
@@ -282,131 +283,200 @@ int rb_effect_tree_contains(const AbilityEffect *root, const AbilityEffect *node
     return effect_tree_contains_impl(root, node, 0);
 }
 
-/* ── AbilityEffect extras seam (R1f) ───────────────────────────────────────
-   Single home for every read/write of the decoded extras bag. Keys and values
-   are rb_strdup2-allocated and released with rb_free, matching rb_effect_free
-   / rb_effect_deep_clone. Call sites never touch extra_k/extra_v/n_extra, so
-   R1g can swap the bag for typed fields behind these functions. */
+/* ── AbilityEffect typed extras seam (R1f/R1g) ─────────────────────────────
+   Single home for every read/write of AbilityEffect.extras. R1g replaced the
+   24-pair string bag with the generated RbEffectExtras struct (one typed field
+   per key, `has` bit for None); the generated descriptor table maps key strings
+   to field offsets/types so the R1f seam API stays unchanged. STR values are
+   rb_strdup2/rb_free-owned; BOOL/INT are int32_t formatted on read. */
+static const RbExtraFieldDesc *extra_desc(const char *key) {
+    if (!key) return NULL;
+    int lo = 0, hi = RB_EX_KEY_COUNT - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) >> 1;
+        int c = strcmp(rb_extra_fields[mid].key, key);
+        if (c == 0) return &rb_extra_fields[mid];
+        if (c < 0) lo = mid + 1; else hi = mid - 1;
+    }
+    return NULL;
+}
+
+static int extra_id(const char *key) {
+    const RbExtraFieldDesc *d = extra_desc(key);
+    return d ? (int)(d - rb_extra_fields) : -1;
+}
+
+static inline int extra_has_bit(const AbilityEffect *e, int id) {
+    return (e->extras.has[id >> 3] & (uint8_t)(1u << (id & 7))) != 0;
+}
+
+static inline void extra_set_bit(AbilityEffect *e, int id, int on) {
+    uint8_t mask = (uint8_t)(1u << (id & 7));
+    if (on) e->extras.has[id >> 3] |= mask;
+    else e->extras.has[id >> 3] &= (uint8_t)~mask;
+}
+
+static inline char *extra_ptr(const AbilityEffect *e, int id) {
+    return (char *)&e->extras + rb_extra_fields[id].offset;
+}
+
+/* Small ring so two read values can coexist in one expression. */
+static char s_extra_val_buf[16][24];
+static unsigned s_extra_val_i;
+
+static const char *extra_format(int type, int32_t v) {
+    char *buf = s_extra_val_buf[s_extra_val_i++ & 15];
+    if (type == RB_EX_BOOL && v == 1) return "true";
+    if (type == RB_EX_BOOL && v == 0) return "false";
+    snprintf(buf, 24, "%d", v);
+    return buf;
+}
+
+static int extra_assign(AbilityEffect *e, int id, const char *val, int borrowed) {
+    if (!e || id < 0 || id >= RB_EX_KEY_COUNT) return 0;
+    int type = rb_extra_fields[id].type;
+    char *p = extra_ptr(e, id);
+    if (!val) { extra_set_bit(e, id, 0); return 1; }
+    if (type == RB_EX_STR) {
+        if (borrowed) {
+            *(const char **)p = val;
+        } else {
+            /* Duplicate BEFORE releasing the old value: `val` may alias it. */
+            char *dup = rb_strdup2(val);
+            if (!dup) return 0;
+            rb_free(*(char **)p);
+            *(const char **)p = dup;
+        }
+    } else if (type == RB_EX_BOOL) {
+        int32_t v = (!strcmp(val, "true") || !strcmp(val, "1")) ? 1
+                  : (!strcmp(val, "false") || !strcmp(val, "0")) ? 0
+                  : (int32_t)atoi(val);
+        *(int32_t *)p = v;
+    } else {
+        *(int32_t *)p = (int32_t)atoi(val);
+    }
+    extra_set_bit(e, id, 1);
+    return 1;
+}
+
 const char *rb_effect_extra(const AbilityEffect *e, const char *key) {
     if (!e || !key) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return e->extra_v[i];
-    return NULL;
+    int id = extra_id(key);
+    if (id < 0 || !extra_has_bit(e, id)) return NULL;
+    int type = rb_extra_fields[id].type;
+    if (type == RB_EX_STR) return *(const char * const *)extra_ptr(e, id);
+    return extra_format(type, *(const int32_t *)extra_ptr(e, id));
 }
 
 int rb_effect_has_extra(const AbilityEffect *e, const char *key) {
     if (!e || !key) return 0;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return 1;
-    return 0;
-}
-
-/* First slot whose key is in `keys` (slot order, exactly like the hand-written
-   loops this replaces: `(!strcmp(k,"a") || !strcmp(k,"b"))`). */
-static int extra_any_slot(const AbilityEffect *e, const char *const *keys, int nkeys) {
-    if (!e || !keys || nkeys <= 0) return -1;
-    for (int i = 0; i < e->n_extra; i++) {
-        if (!e->extra_k[i]) continue;
-        for (int k = 0; k < nkeys; k++)
-            if (keys[k] && !strcmp(e->extra_k[i], keys[k])) return i;
-    }
-    return -1;
+    int id = extra_id(key);
+    return id >= 0 && extra_has_bit(e, id);
 }
 
 const char *rb_effect_extra_any(const AbilityEffect *e,
                                 const char *const *keys, int nkeys) {
-    int i = extra_any_slot(e, keys, nkeys);
-    return i >= 0 ? e->extra_v[i] : NULL;
+    if (!e || !keys) return NULL;
+    for (int k = 0; k < nkeys; k++) {
+        const char *v = rb_effect_extra(e, keys[k]);
+        if (rb_effect_has_extra(e, keys[k])) return v;
+    }
+    return NULL;
 }
 
 int rb_effect_has_extra_any(const AbilityEffect *e,
                             const char *const *keys, int nkeys) {
-    return extra_any_slot(e, keys, nkeys) >= 0;
+    if (!e || !keys) return 0;
+    for (int k = 0; k < nkeys; k++)
+        if (rb_effect_has_extra(e, keys[k])) return 1;
+    return 0;
 }
 
-int rb_effect_extra_count(const AbilityEffect *e) { return e ? e->n_extra : 0; }
+int rb_effect_extra_count(const AbilityEffect *e) {
+    if (!e) return 0;
+    int n = 0;
+    for (int id = 0; id < RB_EX_KEY_COUNT; id++) n += extra_has_bit(e, id);
+    return n;
+}
+
+/* i-th present field in descriptor (alphabetical) order. */
+static int extra_nth_present(const AbilityEffect *e, int i) {
+    if (!e || i < 0) return -1;
+    for (int id = 0; id < RB_EX_KEY_COUNT; id++)
+        if (extra_has_bit(e, id) && i-- == 0) return id;
+    return -1;
+}
 
 const char *rb_effect_extra_key_at(const AbilityEffect *e, int i) {
-    return (e && i >= 0 && i < e->n_extra) ? e->extra_k[i] : NULL;
+    int id = extra_nth_present(e, i);
+    return id >= 0 ? rb_extra_fields[id].key : NULL;
 }
 
 const char *rb_effect_extra_value_at(const AbilityEffect *e, int i) {
-    return (e && i >= 0 && i < e->n_extra) ? e->extra_v[i] : NULL;
+    int id = extra_nth_present(e, i);
+    if (id < 0) return NULL;
+    int type = rb_extra_fields[id].type;
+    if (type == RB_EX_STR) return *(const char * const *)extra_ptr(e, id);
+    return extra_format(type, *(const int32_t *)extra_ptr(e, id));
 }
 
 int rb_effect_extra_slot(const AbilityEffect *e, const char *key) {
     if (!e || !key) return -1;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return i;
-    return -1;
+    int id = extra_id(key);
+    return (id >= 0 && extra_has_bit(e, id)) ? id : -1;
 }
 
-/* Borrowed pair on a shallow stack copy: key/val outlive the copy and the
-   copy is never rb_effect_free'd, so nothing is duplicated or owned. */
 int rb_effect_append_extra_borrowed(AbilityEffect *e, const char *key, const char *val) {
-    if (!e || !key || e->n_extra >= RB_MAX_EXTRA) return 0;
-    e->extra_k[e->n_extra] = (char *)key;
-    e->extra_v[e->n_extra] = (char *)val;
-    e->n_extra++;
-    return 1;
+    return extra_assign(e, extra_id(key), val, 1);
 }
 
 void rb_effect_set_extra_value_borrowed(AbilityEffect *e, int slot, const char *val) {
-    if (e && slot >= 0 && slot < e->n_extra) e->extra_v[slot] = (char *)val;
+    if (e && slot >= 0 && slot < RB_EX_KEY_COUNT) extra_assign(e, slot, val, 1);
 }
 
 void rb_effect_release_extra_slot(AbilityEffect *e, int slot) {
-    if (!e || slot < 0 || slot >= e->n_extra) return;
-    rb_free(e->extra_k[slot]);
-    rb_free(e->extra_v[slot]);
-    e->extra_k[slot] = NULL;
-    e->extra_v[slot] = NULL;
+    if (!e || slot < 0 || slot >= RB_EX_KEY_COUNT) return;
+    if (rb_extra_fields[slot].type == RB_EX_STR) {
+        char *p = extra_ptr(e, slot);
+        rb_free(*(char **)p);
+        *(const char **)p = NULL;
+    }
+    extra_set_bit(e, slot, 0);
 }
 
-/* Drop the bag's contents WITHOUT freeing them: only for a shallow stack copy
-   whose strings are owned by the effect it was copied from. */
 void rb_effect_clear_extras_shallow(AbilityEffect *e) {
-    if (e) e->n_extra = 0;
+    if (e) memset(&e->extras, 0, sizeof(e->extras));
 }
 
 int rb_effect_set_extra(AbilityEffect *e, const char *key, const char *val) {
-    if (!e || !key) return 0;
-    int i;
-    for (i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) break;
-    if (i == e->n_extra && e->n_extra >= RB_MAX_EXTRA) return 0;
-    /* Duplicate BEFORE releasing the old value: `val` may alias it. */
-    char *value = val ? rb_strdup2(val) : NULL;
-    if (val && !value) return 0;
-    if (i == e->n_extra) {
-        char *kdup = rb_strdup2(key);
-        if (!kdup) { rb_free(value); return 0; }
-        e->extra_k[i] = kdup;
-        e->n_extra++;
-    } else {
-        rb_free(e->extra_v[i]);
-    }
-    e->extra_v[i] = value;
-    return 1;
+    return extra_assign(e, extra_id(key), val, 0);
 }
 
 void rb_effect_free_extras(AbilityEffect *e) {
     if (!e) return;
-    for (int i = 0; i < e->n_extra; i++) {
-        rb_free(e->extra_k[i]);
-        rb_free(e->extra_v[i]);
-        e->extra_k[i] = NULL;
-        e->extra_v[i] = NULL;
+    for (int id = 0; id < RB_EX_KEY_COUNT; id++) {
+        if (rb_extra_fields[id].type == RB_EX_STR && extra_has_bit(e, id)) {
+            char *p = extra_ptr(e, id);
+            rb_free(*(char **)p);
+            *(const char **)p = NULL;
+        }
     }
-    e->n_extra = 0;
+    memset(&e->extras, 0, sizeof(e->extras));
 }
 
 int rb_effect_clone_extras(const AbilityEffect *src, AbilityEffect *dst) {
     if (!src || !dst) return 0;
     int n = 0;
-    for (int i = 0; i < src->n_extra && i < RB_MAX_EXTRA; i++) {
-        if (!src->extra_k[i]) continue;
-        if (!rb_effect_set_extra(dst, src->extra_k[i], src->extra_v[i])) break;
+    for (int id = 0; id < RB_EX_KEY_COUNT; id++) {
+        if (!extra_has_bit(src, id)) continue;
+        int type = rb_extra_fields[id].type;
+        const char *p = extra_ptr(src, id);
+        if (type == RB_EX_STR) {
+            if (!extra_assign(dst, id, *(const char * const *)p, 0)) break;
+        } else {
+            *(int32_t *)extra_ptr(dst, id) = *(const int32_t *)p;
+            extra_set_bit(dst, id, 1);
+        }
         n++;
     }
     return n;
@@ -587,8 +657,9 @@ AbilityEffect *rb_effect_deep_clone(const AbilityEffect *src) {
     e->condition = src->condition ? rb_condition_clone(src->condition) : NULL;
     e->result_condition = src->result_condition ? rb_condition_clone(src->result_condition) : NULL;
     e->alternative_condition = src->alternative_condition ? rb_condition_clone(src->alternative_condition) : NULL;
-    /* extras */
-    e->n_extra = 0;
+    /* extras (memcpy above copied the typed fields; clone_extras deep-copies
+       owned STR fields into the zeroed destination) */
+    memset(&e->extras, 0, sizeof(e->extras));
     rb_effect_clone_extras(src, e);
     /* children + named sub-effects (recursive) */
     e->n_child = 0;

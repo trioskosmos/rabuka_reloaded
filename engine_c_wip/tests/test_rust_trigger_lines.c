@@ -152,7 +152,8 @@ static void test_should_trigger_live_success_gates(void)
         int need[8];
         rb_effective_need_heart(&tg.state, live, need);
         int any = 0;
-        for (int k = 0; k < 8; k++) if (need[k] != 0) { any = 1; break; }
+        for (int k = 0; k < 8; k++)
+            if (need[k] != 0) { any = 1; break; }
         CHECK(!any,
               "ITEM 6: the fixture folds to an all-zero EFFECTIVE requirement, "
               "so Rust :3070-3071 is reached rather than skipped -- without this, "

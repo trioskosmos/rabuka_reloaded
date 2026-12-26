@@ -43,7 +43,7 @@ static void scenario_draw_and_score(void){
     /* The parser emits the amount as `value`; without it Rust reads 0.
      * score.rs:174 value_any().unwrap_or(0), so the extra is mandatory here. */
     AbilityEffect e={0}; e.action="modify_score";
-    e.extra_k[0]="value"; e.extra_v[0]="2"; e.n_extra=1;
+    rb_effect_append_extra_borrowed(&e, "value", "2");
     rb_execute_effect(&g,0,&e);
     CHECK(g.p[0].score==sc_before,
           "modify_score never moves player.score (score.rs:165-568 writes only "
@@ -57,8 +57,10 @@ static void scenario_live_performance(void){
     static GameState g; uint32_t d0[40],d1[40];
     uint32_t nc=rb_num_cards();
     int n0=0,n1=0;
-    for(uint32_t i=0;i<nc && n0<40;i++) if(rb_card_ability_idx(i)!=0xFFFF) d0[n0++]=i;
-    for(uint32_t i=0;i<nc && n1<40;i++) if(rb_card_ability_idx(i)!=0xFFFF) d1[n1++]=i;
+    for(uint32_t i=0;i<nc && n0<40;i++)
+        if (rb_card_ability_idx(i)!=0xFFFF) d0[n0++]=i;
+    for(uint32_t i=0;i<nc && n1<40;i++)
+        if (rb_card_ability_idx(i)!=0xFFFF) d1[n1++]=i;
     rb_seed(0xCAFE); rb_game_init(&g,d0,n0,d1,n1);
     /* force a live into P0's live zone and a stage member with hearts */
     if(g.p[0].hand.n>0){
@@ -109,7 +111,7 @@ static void scenario_condition_gate(void){
      * substitute. The effect writes a PER-CARD score modifier
      * (score.rs:520), never player.score, so that is what the gate is read on. */
     AbilityEffect e={0}; e.action="modify_score";
-    e.extra_k[0]="value"; e.extra_v[0]="5"; e.n_extra=1;
+    rb_effect_append_extra_borrowed(&e, "value", "5");
     Condition cond={0}; cond.variant=1;
     CondField *f=&cond.fields[cond.n_fields++];
     f->key="location"; f->v.tag=RB_TAG_STR; f->v.s="hand";
@@ -142,7 +144,7 @@ static void scenario_opponent_choice_condition(void){
     }
     Condition cond={0}; cond.variant=RB_COND_OPPONENT_CHOICE;
     AbilityEffect e={0}; e.action="modify_score";
-    e.extra_k[0]="value"; e.extra_v[0]="2"; e.n_extra=1;
+    rb_effect_append_extra_borrowed(&e, "value", "2");
     e.has_condition=1; e.condition=&cond;
     for(int actor=0;actor<2;actor++){
         for(int mode=0;mode<3;mode++){
@@ -182,7 +184,7 @@ static void scenario_cost_modifier(void){
        here), so without this the effect is a correct no-op. Amount travels
        in the value extra (s_value), not count. */
     strcpy(e.card_type_field,"member_card");
-    e.extra_k[0]="value"; e.extra_v[0]="1"; e.n_extra=1;
+    rb_effect_append_extra_borrowed(&e, "value", "1");
     rb_execute_effect(&g,0,&e);
     CHECK(rb_mods_get_cost(&g.mods,cid)==before+1,"modify_cost via mods");
 }
@@ -194,7 +196,7 @@ static void scenario_heart_modifier(void){
     if(g.p[0].live.n==0 && g.p[0].hand.n>0){ int c=g.p[0].hand.cards[0]; g.p[0].hand.cards[0]=g.p[0].hand.cards[g.p[0].hand.n-1]; g.p[0].hand.n--; g.p[0].live.cards[g.p[0].live.n++]=c; }
     int cid=g.p[0].live.cards[0]; if(g.p[0].live.n==0) return;
     int before=rb_mods_get_need_heart(&g.mods,cid,0);
-    AbilityEffect e={0}; e.action="modify_required_hearts"; e.count=2; e.extra_k[0]="heart_color"; e.extra_v[0]="pink"; e.extra_k[1]="operation"; e.extra_v[1]="increase"; e.n_extra=2;
+    AbilityEffect e={0}; e.action="modify_required_hearts"; e.count=2; rb_effect_append_extra_borrowed(&e, "heart_color", "pink"); rb_effect_append_extra_borrowed(&e, "operation", "increase");
     rb_execute_effect(&g,0,&e);
     CHECK(rb_mods_get_need_heart(&g.mods,cid,0)==before+2,"modify_required_hearts via need_heart mods");
 }
@@ -622,11 +624,13 @@ static void tr_card_no(int id, char *out, size_t n) {
 }
 static void tr_occ_add(int id) {
     if (id < 0) return;
-    for (int i = 0; i < tr_nocc; i++) if (tr_occ[i].id == id) return;
+    for (int i = 0; i < tr_nocc; i++)
+        if (tr_occ[i].id == id) return;
     if (tr_nocc >= TR_MAX_OCC) return;
     char no[128]; tr_card_no(id, no, sizeof no);
     int k = 0;
-    for (int i = 0; i < tr_nocc; i++) if (!strcmp(tr_occ[i].no, no)) k++;
+    for (int i = 0; i < tr_nocc; i++)
+        if (!strcmp(tr_occ[i].no, no)) k++;
     tr_occ[tr_nocc].id = id;
     snprintf(tr_occ[tr_nocc].no, sizeof tr_occ[tr_nocc].no, "%s", no);
     tr_occ[tr_nocc].k = k;
@@ -840,7 +844,8 @@ static void tr_load(TestGame *tg, char **lines, int lo, int hi) {
             int id;
             if (!tr_resolve(tg, tok[2], &id)) continue;
             int seen = 0;
-            for (int k = 0; k < ncleared; k++) if (cleared[k] == id) seen = 1;
+            for (int k = 0; k < ncleared; k++)
+                if (cleared[k] == id) seen = 1;
             if (!seen) {
                 if (ncleared < 512) cleared[ncleared++] = id;
                 rb_mods_clear_card(&tg->state.mods, id);
@@ -1006,7 +1011,7 @@ static void scenario_deferred_costs(void){
 
     AbilityEffect seq={0}; seq.action="sequential_cost"; seq.n_child=2;
     AbilityEffect en={0}; en.action="pay_energy"; en.is_optional=1;
-    en.extra_k[0]="energy_count"; en.extra_v[0]="2"; en.n_extra=1;
+    rb_effect_append_extra_borrowed(&en, "energy_count", "2");
     AbilityEffect mv={0}; mv.action="move_cards"; mv.source="hand";
     mv.destination="discard"; mv.count=1;
     seq.child[0]=&en; seq.child[1]=&mv;
@@ -1036,7 +1041,7 @@ static void scenario_deferred_costs(void){
     rb_energy_set_active_count(&g2->p[0],1);
     AbilityEffect seq2={0}; seq2.action="sequential_cost"; seq2.n_child=2;
     AbilityEffect en2={0}; en2.action="pay_energy"; en2.is_optional=1;
-    en2.extra_k[0]="energy_count"; en2.extra_v[0]="4"; en2.n_extra=1;
+    rb_effect_append_extra_borrowed(&en2, "energy_count", "4");
     AbilityEffect mv2={0}; mv2.action="move_cards"; mv2.source="hand";
     mv2.destination="discard"; mv2.count=1;
     seq2.child[0]=&en2; seq2.child[1]=&mv2;
@@ -1060,7 +1065,7 @@ static void scenario_draw_filter_guard(void){
     test_add_to_deck(&tg, test_id(&tg,"PL!-sd1-010-SD"));
     int deck_before=g->p[0].deck.n;
     AbilityEffect e={0}; e.action="draw_card"; e.count=1;
-    e.extra_k[0]="card_type"; e.extra_v[0]="live_card"; e.n_extra=1;
+    rb_effect_append_extra_borrowed(&e, "card_type", "live_card");
     int n=rb_effect_draw_card(g,0,&e,-1);
     CHECK(n==0,"filtered draw with no match draws nothing");
     CHECK(g->p[0].deck.n==deck_before,"deck unchanged after full revolution");
@@ -1107,7 +1112,7 @@ static void scenario_draw_filter_fields(void){
             AbilityEffect e={0}; e.action="draw_card"; e.count=1;
             e.distinct_flag=distinct;
             if(decoded) strcpy(e.card_type_field,"member_card");
-            else { e.extra_k[0]="card_type"; e.extra_v[0]="member_card"; e.n_extra=1; }
+            else { rb_effect_append_extra_borrowed(&e, "card_type", "member_card"); }
             int n=rb_effect_draw_card(g,0,&e,-1);
             CHECK(n==1 && g->p[0].hand.n==1 && g->p[0].hand.cards[0]==member,
                   "default-source member filter draws matching deck card");
@@ -1197,9 +1202,8 @@ static void scenario_filter_draw_distinct(void){
             AbilityEffect e={0}; e.action="draw_card"; e.count=2;
             e.source=source ? "discard" : "deck"; e.destination="hand";
             if(mode<3){
-                e.extra_k[0]="distinct";
-                e.extra_v[0]=mode==0 ? "card_name" : mode==1 ? "true" : "distinct";
-                e.n_extra=1;
+                rb_effect_append_extra_borrowed(&e, "distinct",
+                    mode==0 ? "card_name" : mode==1 ? "true" : "distinct");
             }else e.distinct_flag=1;
             int n=rb_effect_draw_card(g,0,&e,-1);
             CHECK(n==2 && g->p[0].hand.n==2,"distinct draw finds two names");

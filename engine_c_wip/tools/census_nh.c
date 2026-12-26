@@ -17,7 +17,8 @@ int main(int argc,char**argv){
         if(ab.effect&&ab.effect->action){
           const char*a=ab.effect->action;
           int found=0;
-          for(int i=0;i<nk;i++) if(!strcmp(keys[i],a)){has[i]++;found=1;break;}
+          for(int i=0;i<nk;i++)
+              if (!strcmp(keys[i],a)){has[i]++;found=1;break;}
           if(!found&&nk<512){snprintf(keys[nk],48,"%s",a);has[nk]=1;nk++;}
           if(strstr(a,"required_hearts")||strstr(a,"need_heart")){
             member++;

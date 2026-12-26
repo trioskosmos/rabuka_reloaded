@@ -178,9 +178,9 @@ static void run(const char *name, void (*fn)(void))
 static const char *ex(const AbilityEffect *e, const char *k)
 {
     if (!e) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && strcmp(e->extra_k[i], k) == 0)
-            return e->extra_v[i];
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && strcmp(rb_effect_extra_key_at(e, i), k) == 0)
+            return rb_effect_extra_value_at(e, i);
     return NULL;
 }
 
@@ -315,7 +315,7 @@ static void test_census(void)
         nodes += (unsigned long)walk_effects(a.effect, census_effect, NULL, 0);
         nodes += (unsigned long)walk_effects(a.cost, census_effect, NULL, 0);
         if (a.effect && a.effect->action && *a.effect->action) with_action++;
-        if (a.effect && a.effect->n_extra) with_extras++;
+        if (a.effect && rb_effect_extra_count(a.effect)) with_extras++;
         rb_free_ability(&a);
     }
     printf("  ability indexes: %u\n", rb_num_abilities());
@@ -531,9 +531,7 @@ static void test_card_property(void)
     AbilityEffect only;
     memset(&only, 0, sizeof(only));
     only.action = (char *)"card_count_condition";
-    only.extra_k[0] = (char *)"card_property";
-    only.extra_v[0] = (char *)"has_score_icon";
-    only.n_extra = 1;
+    rb_effect_append_extra_borrowed(&only, (char *)"card_property", (char *)"has_score_icon");
 
     RbCardFilter mf;
     memset(&mf, 0, sizeof(mf));
@@ -557,7 +555,7 @@ static void test_card_property(void)
 
     /* util.rs:1656-1661 - an unknown property string is false, so a negated
      * unknown property keeps everything. */
-    only.extra_v[0] = (char *)"not_a_real_property";
+    rb_effect_append_extra_borrowed(&only, "card_property", "not_a_real_property");
     RbCardFilter uf;
     memset(&uf, 0, sizeof(uf));
     (void)rb_effect_filter_subset(&only, &uf);
@@ -1215,13 +1213,13 @@ static void test_all_pairs_decode(void)
 }
 
 /* =====================================================================
- * ROW 13 -- the extras table cannot overflow.
+ * ROW 13 -- typed extras descriptor coverage.
  *
- * RB_MAX_EXTRA is 32 (rabuka.h:84) and effect_set_extra returns 0 when full;
- * the scalar tail then fails the whole effect. Measured over the corpus, the
- * widest decoded root carries 12 extras, so 32 is not currently a constraint --
- * but assert the headroom so a future field cannot silently start failing
- * abilities.
+ * R1g replaced the fixed 24-pair string bag with one typed field per key in
+ * include/rb_effect_extras.h (RB_EX_KEY_COUNT descriptors). A key missing from
+ * the descriptor table would be silently dropped by rb_effect_set_extra, so
+ * assert that the widest decoded root fits comfortably inside the generated
+ * schema and that the corpus keeps exercising it.
  * ===================================================================== */
 
 static void test_extras_headroom(void)
@@ -1230,16 +1228,17 @@ static void test_extras_headroom(void)
     for (uint32_t i = 0; i < rb_num_abilities(); i++) {
         Ability a;
         if (!rb_decode_ability(i, &a)) continue;
-        int m = a.effect ? a.effect->n_extra : 0;
-        if (a.cost && a.cost->n_extra > m) m = a.cost->n_extra;
+        int m = rb_effect_extra_count(a.effect);
+        int cm = rb_effect_extra_count(a.cost);
+        if (cm > m) m = cm;
         if (m > worst) worst = m;
         rb_free_ability(&a);
     }
-    printf("  widest root extras table: %d of RB_MAX_EXTRA(%d)\n",
-           worst, RB_MAX_EXTRA);
-    CHECK(worst < RB_MAX_EXTRA,
-          "the widest decoded root must leave room in the extras table "
-          "(%d of %d)", worst, RB_MAX_EXTRA);
+    printf("  widest root typed extras: %d of RB_EX_KEY_COUNT(%d)\n",
+           worst, RB_EX_KEY_COUNT);
+    CHECK(worst > 0 && worst < RB_EX_KEY_COUNT,
+          "the widest decoded root must exercise and fit the typed extras schema "
+          "(%d of %d)", worst, RB_EX_KEY_COUNT);
 }
 
 /* Row 17 (R1b): condition operator fields decode as strings (Operator::as_str,
@@ -1280,8 +1279,10 @@ static int walk_effect_cond_ops(AbilityEffect *e, int *blade_op_n, int *cost_op_
              check_cond_operator_tags(e->result_condition, blade_op_n, cost_op_n) &&
              check_cond_operator_tags(e->alternative_condition, blade_op_n, cost_op_n) &&
              check_cond_operator_tags(e->activation_condition, blade_op_n, cost_op_n);
-    for (int i = 0; i < e->n_child; i++) if (!walk_effect_cond_ops(e->child[i], blade_op_n, cost_op_n)) ok = 0;
-    for (int i = 0; i < e->n_options; i++) if (!walk_effect_cond_ops(e->options[i], blade_op_n, cost_op_n)) ok = 0;
+    for (int i = 0; i < e->n_child; i++)
+        if (!walk_effect_cond_ops(e->child[i], blade_op_n, cost_op_n)) ok = 0;
+    for (int i = 0; i < e->n_options; i++)
+        if (!walk_effect_cond_ops(e->options[i], blade_op_n, cost_op_n)) ok = 0;
     AbilityEffect *named[] = { e->primary_effect, e->alternative_effect, e->look_action,
                                e->select_action, e->followup_action, e->optional_action,
                                e->conditional_action, e->gained_effect };
@@ -1327,9 +1328,8 @@ static void test_operator_types_and_blade_split(void)
     AbilityEffect e_cur = {0};
     char *ck[] = { "blade_limit", "blade_limit_operator" };
     char *cv[] = { "4", ">=" };
-    e_cur.extra_k[0] = ck[0]; e_cur.extra_v[0] = cv[0];
-    e_cur.extra_k[1] = ck[1]; e_cur.extra_v[1] = cv[1];
-    e_cur.n_extra = 2;
+    for (int i = 0; i < 2; i++)
+        rb_effect_append_extra_borrowed(&e_cur, ck[i], cv[i]);
     RbCardFilter rf;
     rb_effect_filter_from_effect(&e_cur, &rf);
     CHECK(rf.has_blade_limit == 1 && rf.has_original_blade == 0,
@@ -1341,8 +1341,7 @@ static void test_operator_types_and_blade_split(void)
           "rb_card_matches_current_blade applies the >=4 post-filter");
 
     AbilityEffect e_orig = e_cur;
-    e_orig.extra_k[2] = (char *)"original_value"; e_orig.extra_v[2] = (char *)"true";
-    e_orig.n_extra = 3;
+    rb_effect_append_extra_borrowed(&e_orig, (char *)"original_value", (char *)"true");
     rb_effect_filter_from_effect(&e_orig, &rf);
     CHECK(rf.has_original_blade == 1 && rf.has_blade_limit == 0,
           "original_value=true blade_limit becomes original_blade_limit only");
@@ -1351,8 +1350,7 @@ static void test_operator_types_and_blade_split(void)
           "matches() checks original_blade_limit on printed blade");
 
     AbilityEffect e_grp = {0};
-    e_grp.extra_k[0] = (char *)"group_names"; e_grp.extra_v[0] = (char *)"μ's,Aqours";
-    e_grp.n_extra = 1;
+    rb_effect_append_extra_borrowed(&e_grp, (char *)"group_names", (char *)"μ's,Aqours");
     rb_effect_filter_from_effect(&e_grp, &rf);
     CHECK(rb_card_matches_filter(aqours_only, &rf) == 1 &&
           rb_card_matches_filter(mus_member, &rf) == 1,

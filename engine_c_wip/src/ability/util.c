@@ -298,7 +298,7 @@ static int str_eq_ignoring_ws(const char *a, const char *b) {
 /* ── Effect-field reader ─────────────────────────────────────────────── */
 
 /* Mirror the Rust typed getters (operation_any, location_any, heart_type_any,
-   original_count_any, original_operator_any, …) mapped to extra_k/extra_v. */
+   original_count_any, original_operator_any, …) mapped to typed RbEffectExtras. */
 
 /* ── Comparison / threshold ──────────────────────────────────────────── */
 

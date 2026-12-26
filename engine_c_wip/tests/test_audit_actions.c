@@ -199,11 +199,7 @@ static void clear_board(TestGame *tg)
 
 static void set_extra(AbilityEffect *e, const char *k, const char *v)
 {
-    if (e->n_extra >= RB_MAX_EXTRA) return;
-    e->extra_k[e->n_extra] = (char *)k;
-    e->extra_v[e->n_extra] = (char *)v;
-    e->n_extra++;
-}
+    rb_effect_append_extra_borrowed(e, k, v);}
 
 /* A minimal one-node effect tree. The vm allocates these with rb_malloc via
  * rb_decode_ability; for a hand-built probe the same allocator is used so the
@@ -676,7 +672,8 @@ static void test_count_as_multiple_weights_the_zone_count(TestGame *tg)
     CHECK(n == 2, "both cards are visible to the zone count (got %d)", n);
 
     int saw_romantic = 0;
-    for (int i = 0; i < n; i++) if (ids[i] == romantic) saw_romantic = 1;
+    for (int i = 0; i < n; i++)
+        if (ids[i] == romantic) saw_romantic = 1;
     CHECK(saw_romantic, "the count_as_multiple card is among the counted cards");
 
     /* Rust: 1 (other) + 2 (romantic) = 3, via weighted_zone_count
@@ -757,10 +754,10 @@ static void test_replacement_appear_wait_holds_the_newcomer(TestGame *tg)
             if (!rb_decode_card_ability((uint32_t)eri, i, &ab)) continue;
             if (ab.effect && ab.effect->action &&
                 !strcmp(ab.effect->action, "replacement_appear_wait")) {
-                for (int k = 0; k < ab.effect->n_extra; k++)
-                    if (ab.effect->extra_k[k] &&
-                        !strcmp(ab.effect->extra_k[k], "heart_total_limit")) {
-                        int limit = atoi(ab.effect->extra_v[k]);
+                for (int k = 0; k < rb_effect_extra_count(ab.effect); k++)
+                    if (rb_effect_extra_key_at(ab.effect, k) &&
+                        !strcmp(rb_effect_extra_key_at(ab.effect, k), "heart_total_limit")) {
+                        int limit = atoi(rb_effect_extra_value_at(ab.effect, k));
                         Card c;
                         if (rb_decode_card_by_index((uint32_t)mine, &c)) {
                             /* Rust's printed_hearts is the sum of the card's

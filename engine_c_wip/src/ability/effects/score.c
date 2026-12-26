@@ -671,9 +671,9 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
     const char *state_filter = rb_effect_extra(e, "state");
     /* score.rs:181-182 `effect.per_unit_any()` / `effect.per_unit_count_any()`
        read the FILTER struct, and the C decoder carries them as the first-class
-       AbilityEffect fields -- NOT as n_extra entries (a decoded modify_score
+       AbilityEffect fields -- NOT as extras entries (a decoded modify_score
        carries `per_unit` in extras but only `per_unit_count` in the field).
-       Reading per_unit_count out of n_extra therefore always yielded 0 and the
+       Reading per_unit_count out of the extras table therefore always yielded 0 and the
        `max(1)` clamp turned EVERY 「N枚につき」 into 「1枚につき」, so PL!SP-pb2-008-R
        (2 cards per +1) paid +1 per card and the max_repeats 2 cap hid it. */
     int per_unit = e->per_unit ? 1 : sc_is_true(rb_effect_extra(e, "per_unit"));

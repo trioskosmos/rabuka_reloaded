@@ -111,7 +111,8 @@ static int push_live(TestGame *tg, int pl, int card_id) {
 }
 
 static int bag_has(const RbBag *b, int card_id) {
-    for (int i = 0; i < b->n; i++) if (b->cards[i] == card_id) return 1;
+    for (int i = 0; i < b->n; i++)
+        if (b->cards[i] == card_id) return 1;
     return 0;
 }
 

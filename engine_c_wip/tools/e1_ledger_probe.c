@@ -86,9 +86,9 @@ int main(int argc, char **argv)
             if (!rb_decode_card_ability((uint32_t)ngr, ai, &ab)) continue;
             if (ab.effect && ab.effect->action && !strcmp(ab.effect->action, "gain_resource")) {
                 const char *res = NULL, *icon = NULL;
-                for (int k = 0; k < ab.effect->n_extra; k++) {
-                    if (ab.effect->extra_k[k] && !strcmp(ab.effect->extra_k[k], "resource")) res = ab.effect->extra_v[k];
-                    if (ab.effect->extra_k[k] && !strcmp(ab.effect->extra_k[k], "resource_icon_count")) icon = ab.effect->extra_v[k];
+                for (int k = 0; k < rb_effect_extra_count(ab.effect); k++){
+                    if (rb_effect_extra_key_at(ab.effect, k) && !strcmp(rb_effect_extra_key_at(ab.effect, k), "resource")) res = rb_effect_extra_value_at(ab.effect, k);
+                    if (rb_effect_extra_key_at(ab.effect, k) && !strcmp(rb_effect_extra_key_at(ab.effect, k), "resource_icon_count")) icon = rb_effect_extra_value_at(ab.effect, k);
                 }
                 printf("HOST_DETAIL cid=%d resource=%s count=%d resource_icon_count=%s "
                        "n_child=%d has_condition=%d\n",
@@ -131,8 +131,8 @@ int main(int argc, char **argv)
             if (ab.triggers && strstr(ab.triggers, "\xe5\xb8\xb8\xe6\x99\x82") &&
                 ab.effect && ab.effect->action && !strcmp(ab.effect->action, "gain_resource")) {
                 is_host = 1;
-                for (int k = 0; k < ab.effect->n_extra; k++) {
-                    const char *k2 = ab.effect->extra_k[k]; const char *v = ab.effect->extra_v[k];
+                for (int k = 0; k < rb_effect_extra_count(ab.effect); k++){
+                    const char *k2 = rb_effect_extra_key_at(ab.effect, k); const char *v = rb_effect_extra_value_at(ab.effect, k);
                     if (!k2) continue;
                     if (!strcmp(k2, "position")) pos = v;
                     else if (!strcmp(k2, "group_names")) grp = v;

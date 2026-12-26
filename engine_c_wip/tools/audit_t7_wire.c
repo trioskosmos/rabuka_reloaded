@@ -82,7 +82,8 @@ static int skipv(uint8_t tag){
 }
 
 static Row *find(Row *tab, int *n, const char *k) {
-    for (int i = 0; i < *n; i++) if (!strcmp(tab[i].k, k)) return &tab[i];
+    for (int i = 0; i < *n; i++)
+        if (!strcmp(tab[i].k, k)) return &tab[i];
     int at = *n; memset(&tab[at], 0, sizeof(Row));
     snprintf(tab[at].k, 64, "%s", k); (*n)++;
     return &tab[at];
@@ -123,7 +124,8 @@ static const char *C_TYPED_COND[] = {
  "values","yell_trigger","type", NULL
 };
 static int in_list(const char *const *l, const char *k){
-    for (int i = 0; l[i]; i++) if (!strcmp(l[i], k)) return 1;
+    for (int i = 0; l[i]; i++)
+        if (!strcmp(l[i], k)) return 1;
     return 0;
 }
 
@@ -333,8 +335,10 @@ int main(int argc, char **argv) {
     qsort(vals, n_vals, sizeof(Row), cmp_desc);
     for (int i = 0; i < n_vals; i++)
         printf("VAL|%s|%ld\n", vals[i].k, vals[i].nodes);
-    for (int i = 0; i < 32; i++) if (cond_var[i]) printf("CVAR|%d|%ld\n", i, cond_var[i]);
-    for (int i = 0; i < 32; i++) if (eff_var[i])  printf("EVAR|%d|%ld\n", i, eff_var[i]);
+    for (int i = 0; i < 32; i++)
+        if (cond_var[i]) printf("CVAR|%d|%ld\n", i, cond_var[i]);
+    for (int i = 0; i < 32; i++)
+        if (eff_var[i])  printf("EVAR|%d|%ld\n", i, eff_var[i]);
     printf("TE|te_has_phase=%ld|te_has_phase_target=%ld|DIVERGE_phase=%ld|DIVERGE_phase_target=%ld\n",
            te_probe[0], te_probe[1], te_probe[2], te_probe[3]);
     for (int i = 0; i < n_te_rows; i++)

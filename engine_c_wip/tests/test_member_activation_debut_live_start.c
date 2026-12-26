@@ -240,9 +240,7 @@ static    GameState state;
     state.p[0].stage[0] = 1;
     AbilityEffect effect;
     memset(&effect, 0, sizeof(effect));
-    effect.n_extra = 1;
-    effect.extra_k[0] = (char *)"suppressed_trigger";
-    effect.extra_v[0] = (char *)"live_start";
+    rb_effect_append_extra_borrowed(&effect, (char *)"suppressed_trigger", (char *)"live_start");
 
     rb_suppress_ability_trigger(&state, 0, &effect, 1);
     CHECK(rb_is_trigger_suppressed(&state, 0, "live_start"),

@@ -23,7 +23,8 @@ static long g_effects = 0, g_has_condition = 0;
 
 static void bump(Ent *m, size_t *n, size_t cap, const char *k) {
     if (!k) return;
-    for (size_t i = 0; i < *n; i++) if (!strcmp(m[i].k, k)) { m[i].c++; return; }
+    for (size_t i = 0; i < *n; i++)
+        if (!strcmp(m[i].k, k)) { m[i].c++; return; }
     if (*n >= cap) return;
     m[*n].k = xstrdup(k); m[*n].c = 1; (*n)++;
 }
@@ -34,7 +35,7 @@ static void walk(AbilityEffect *e) {
     g_effects++;
     if (e->action) bump(g_act, &g_act_n, 512, e->action);
     if (e->has_condition) g_has_condition++;
-    for (int i = 0; i < e->n_extra; i++) bump(g_extra, &g_extra_n, 512, e->extra_k[i]);
+    for (int i = 0; i < rb_effect_extra_count(e); i++)bump(g_extra, &g_extra_n, 512, rb_effect_extra_key_at(e, i));
     for (int i = 0; i < e->n_child; i++) walk(e->child[i]);
 }
 

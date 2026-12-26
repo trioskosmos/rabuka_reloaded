@@ -8,8 +8,8 @@
 
 static const char *xg(const AbilityEffect *e, const char *k) {
     if (!e) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return e->extra_v[i];
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), k)) return rb_effect_extra_value_at(e, i);
     return NULL;
 }
 static void dump(const AbilityEffect *e, int d) {
@@ -20,9 +20,9 @@ static void dump(const AbilityEffect *e, int d) {
            e->action ? e->action : "(none)", e->source ? e->source : "-",
            e->target ? e->target : "-", e->count, e->is_optional,
            e->card_type_field, e->text ? e->text : "-");
-    for (int i = 0; i < e->n_extra; i++) {
+    for (int i = 0; i < rb_effect_extra_count(e); i++){
         for (int j = 0; j <= d; j++) printf("  ");
-        printf("extra %s = %s\n", e->extra_k[i], e->extra_v[i] ? e->extra_v[i] : "(null)");
+        printf("extra %s = %s\n", rb_effect_extra_key_at(e, i), rb_effect_extra_value_at(e, i) ? rb_effect_extra_value_at(e, i) : "(null)");
     }
     for (int i = 0; i < e->n_child; i++) dump(e->child[i], d + 1);
     dump(e->primary_effect, d + 1);

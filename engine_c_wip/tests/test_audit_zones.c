@@ -1220,7 +1220,8 @@ static void test_live_score_heart_gate_matches_rust(TestGame *tg)
                   "printed need; got %d", s_ok);
             /* One heart short of its own requirement -> 0 again. */
             int short_by_one = 0, ci;
-            for (ci = 0; ci < 8; ci++) if (prov[ci] > 0) { prov[ci]--; short_by_one = 1; break; }
+            for (ci = 0; ci < 8; ci++)
+                if (prov[ci] > 0) { prov[ci]--; short_by_one = 1; break; }
             if (short_by_one) {
                 int s_short = rb_live_calculate_score(&tg->state, 0, 0, prov, 0);
                 CHECK(s_short == 0,

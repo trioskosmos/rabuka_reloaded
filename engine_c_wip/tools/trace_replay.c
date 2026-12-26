@@ -832,7 +832,8 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
 
 static int find_hand_index(const GameState *g, int pl, int cid) {
     if (pl < 0 || pl > 1) return -1;
-    for (int i = 0; i < g->p[pl].hand.n; i++) if (g->p[pl].hand.cards[i] == cid) return i;
+    for (int i = 0; i < g->p[pl].hand.n; i++)
+        if (g->p[pl].hand.cards[i] == cid) return i;
     return -1;
 }
 
@@ -1098,7 +1099,8 @@ static int is_identity_pf_for_choice(GameState *g, const RbChoice *ch, const cha
     else if (!strcmp(z, "energy_zone")) zlen = g->p[pl].energy.n;
     else if (!strcmp(z, "stage")) {
         int occ = 0;
-        for (int a = 0; a < RB_STAGE_SIZE; a++) if (g->p[pl].stage[a] >= 0) occ++;
+        for (int a = 0; a < RB_STAGE_SIZE; a++)
+            if (g->p[pl].stage[a] >= 0) occ++;
         zlen = (occ == RB_STAGE_SIZE) ? RB_STAGE_SIZE : -1;
     } else {
         RbBag *b = zone_bag(g, pl, z);

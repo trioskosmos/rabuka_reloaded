@@ -99,9 +99,9 @@ static long walk_pcad(const AbilityEffect *e, int depth) {
 }
 /* the C prompt producer's own gate: cost.c:1120 `is_from_hand && is_all` */
 static int eff_flag(const AbilityEffect *e, const char *k) {
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k) && e->extra_v[i]
-            && (!strcmp(e->extra_v[i], "true") || !strcmp(e->extra_v[i], "1"))) return 1;
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), k) && rb_effect_extra_value_at(e, i)
+            && (!strcmp(rb_effect_extra_value_at(e, i), "true") || !strcmp(rb_effect_extra_value_at(e, i), "1"))) return 1;
     return 0;
 }
 static long walk_hand_all(const AbilityEffect *c, int depth) {
@@ -219,7 +219,8 @@ int main(int argc, char **argv) {
     /* C. items 5-7: the data.c scratch layout. For every len the four
        sub-ranges must be pairwise disjoint and inside the allocation. */
     long bad = 0;
-    for (size_t len = 0; len <= 256; len++) if (!rb_card_no_scratch_layout_ok(len)) bad++;
+    for (size_t len = 0; len <= 256; len++)
+        if (!rb_card_no_scratch_layout_ok(len)) bad++;
     printf("W-C-scratch | layout_disjoint_len_0_256=%s violations=%ld "
            "scratch_bytes(len=0)=%zu (len=25)=%zu (len=63)=%zu\n",
            bad == 0 ? "YES" : "NO", bad,

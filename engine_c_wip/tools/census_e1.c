@@ -73,7 +73,8 @@ static void walk(const AbilityEffect *e, int link_kind) {
      * no matter which zone its host sits in. */
     if (cur_constant && e->action && is_e1_action(e->action)) {
         int k = -1;
-        for (int i = 0; i < 4; i++) if (!strcmp(e->action, E1ACT[i])) { k = i; break; }
+        for (int i = 0; i < 4; i++)
+            if (!strcmp(e->action, E1ACT[i])) { k = i; break; }
         if (k >= 0) {
             if (cur_member_helper) {
                 t_action[k]++;
@@ -110,9 +111,9 @@ static char ns_key[NSMAX][256];
 static int  n_ns;
 static void note_ns(const AbilityEffect *e) {
     if (!e) return;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], "non_stackable")) {
-            const char *v = e->extra_v[i] ? e->extra_v[i] : "";
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), "non_stackable")) {
+            const char *v = rb_effect_extra_value_at(e, i) ? rb_effect_extra_value_at(e, i) : "";
             if (strcmp(v, "true") && strcmp(v, "1")) { /* still record the node */
                 char tmp[256];
                 snprintf(tmp, sizeof tmp, "%s:%s [non_stackable=%s]",

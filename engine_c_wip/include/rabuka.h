@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include "rb_features.h"
+#include "rb_effect_extras.h"
 
 /* ── Tag bytes (mirror engine/src/ability/vm.rs) ── */
 #define RB_TAG_NULL      0x00
@@ -99,10 +100,10 @@ typedef enum {
 
 /* ── Ability effect tree (decoded from bytecode) ──
    Measured 2026-12-24 across all 1,143 abilities: max child = 4, max options = 3
-   (16 gives 4x headroom vs old 64); max total keys including named fields = 20
-   (24 gives headroom vs old 32). Scalar flags/counts are int16_t. */
+   (16 gives 4x headroom vs old 64). Extras are typed fields generated in
+   rb_effect_extras.h (RB_EX_KEY_COUNT descriptors); no fixed string-bag capacity
+   remains. Scalar flags/counts are int16_t. */
 #define RB_MAX_CHILD 16
-#define RB_MAX_EXTRA 24
 
 /* Operator (core/card/condition.rs:267): discriminants match Rust 1:1. */
 typedef enum {
@@ -178,8 +179,10 @@ typedef struct AbilityEffect {
     Condition *condition;/* decoded condition tree (NULL if none) */
     struct AbilityEffect *child[RB_MAX_CHILD];
     struct AbilityEffect *options[RB_MAX_CHILD];
-    char *extra_k[RB_MAX_EXTRA];
-    char *extra_v[RB_MAX_EXTRA];
+    /* R1g typed extras: one field per corpus/synthetic key (see
+       rb_effect_extras.h). The rb_effect_extra* seam in alloc.c is the ONLY
+       reader/writer; no string key/value bag remains on AbilityEffect. */
+    RbEffectExtras extras;
     /* compound sub-effects — mirror AbilityEffect::compound (ability/types.rs).
        These are decoded from their own wire keys (primary_effect / alternative_effect
        / followup_action / optional_action / conditional_action / result_condition /
@@ -210,7 +213,6 @@ typedef struct AbilityEffect {
     int16_t is_further;
     int16_t n_child;
     int16_t n_options;
-    int16_t n_extra;
     int16_t repeat_limit;                /* repeat_procedure: max ADDITIONAL iterations */
     int16_t conditional_flag;            /* effect.compound.conditional */
     int16_t conditional_negation;        /* effect.compound.conditional_negation (on_optional) */
@@ -764,13 +766,13 @@ void rb_effect_free(AbilityEffect *e);
 AbilityEffect *rb_effect_deep_clone(const AbilityEffect *e);
 void rb_free_condition(Condition *c);
 
-/* ── AbilityEffect extras seam (R1f) ───────────────────────────────────────
-   The ONLY readers/writers of the decoded extras bag (`extra_k`/`extra_v`).
-   Every lookup used to be a hand-copied `for (i < e->n_extra) strcmp` loop
-   (27 static helpers + ~50 inline loops); all of them now go through these,
-   so the bag can be replaced by typed fields (R1g) without touching a single
-   call site. Values are heap copies owned by the effect (rb_strdup2/rb_free);
-   a NULL value is a present key with no value. */
+/* ── AbilityEffect extras seam (R1f/R1g) ───────────────────────────────────
+   The ONLY readers/writers of AbilityEffect.extras (typed RbEffectExtras,
+   rb_effect_extras.h). R1f collapsed 27 duplicated static *_extra scanners and
+   ~50 inline loops onto this API; R1g replaced the string bag behind it with
+   typed fields selected by a generated key->offset descriptor table, so no
+   call site changed. STR values are heap copies (rb_strdup2/rb_free); BOOL and
+   INT values are int32_t with a `has` bit, formatted back on read. */
 const char *rb_effect_extra(const AbilityEffect *e, const char *key);
 const char *rb_effect_extra_any(const AbilityEffect *e,
                                 const char *const *keys, int nkeys);

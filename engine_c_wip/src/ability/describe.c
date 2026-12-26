@@ -155,7 +155,7 @@
  * exists when `EffectKind::from_action(action)` recognises the action AND
  * `build_filter` saw at least one non-default field; every `*_any()` getter then
  * returns None. The C decoder has no such gate: it retains every wire key in
- * `extra_k`/`extra_v` unconditionally. The getters below therefore re-apply the
+ * the typed `RbEffectExtras` struct unconditionally. The getters below therefore re-apply the
  * type-level gates Rust has, so the two agree:
  *
  *   - u8 fields (`count`, `value`, `cost_limit`, `energy_count`,

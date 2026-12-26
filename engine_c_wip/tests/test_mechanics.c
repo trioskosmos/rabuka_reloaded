@@ -41,13 +41,9 @@ static    TestGame tg;
     outer.action = "gain_ability";
     outer.text = "live total +1";
     outer.gained_effect = &inner;
-    outer.extra_k[0] = "ability_gain";
-    outer.extra_v[0] = "live total +1";
-    outer.extra_k[1] = "ability_gain_trigger";
-    outer.extra_v[1] = "常時";
-    outer.extra_k[2] = "duration";
-    outer.extra_v[2] = "live_end";
-    outer.n_extra = 3;
+    rb_effect_append_extra_borrowed(&outer, "ability_gain", "live total +1");
+    rb_effect_append_extra_borrowed(&outer, "ability_gain_trigger", "常時");
+    rb_effect_append_extra_borrowed(&outer, "duration", "live_end");
 
     rb_gain_ability(&tg.state, 0, &outer);
     CHECK(tg.state.mods.p1_constant_total_score_bonus == 1,

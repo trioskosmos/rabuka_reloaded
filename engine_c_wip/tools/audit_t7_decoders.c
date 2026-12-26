@@ -54,7 +54,8 @@ static int is_c_typed_cond(const char *k) {
 }
 
 static KeyRow *find_key(KeyRow *tab, int *n, const char *k) {
-    for (int i = 0; i < *n; i++) if (!strcmp(tab[i].k, k)) return &tab[i];
+    for (int i = 0; i < *n; i++)
+        if (!strcmp(tab[i].k, k)) return &tab[i];
     if (*n >= MAXKEYS) { fprintf(stderr, "key table full\n"); exit(2); }
     int at = *n;
     memset(&tab[at], 0, sizeof(KeyRow));
@@ -72,7 +73,8 @@ static void walk_cond(const Condition *c, int slot) {
         const CondField *f = &c->fields[i];
         if (!f->key) continue;
         int idx = -1;
-        for (int j = 0; j < n_cond_keys; j++) if (!strcmp(cond_keys[j].k, f->key)) { idx = j; break; }
+        for (int j = 0; j < n_cond_keys; j++)
+            if (!strcmp(cond_keys[j].k, f->key)) { idx = j; break; }
         if (idx < 0) idx = (int)(find_key(cond_keys, &n_cond_keys, f->key) - cond_keys);
         cond_keys[idx].nodes++;
         cond_keys[idx].in_c_typed = is_c_typed_cond(f->key);
@@ -90,7 +92,8 @@ static void walk_cond(const Condition *c, int slot) {
 }
 
 static int eff_has_extra(const AbilityEffect *e, const char *k) {
-    for (int i = 0; i < e->n_extra; i++) if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return 1;
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), k)) return 1;
     return 0;
 }
 
@@ -101,8 +104,8 @@ static void walk_eff(const AbilityEffect *e, int slot) {
     static const struct { const char *k; size_t off; } direct[] = { {0,0} };
     (void)direct;
     char keys[64][64]; int nk = 0;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && nk < 64) { snprintf(keys[nk], 64, "%s", e->extra_k[i]); nk++; }
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && nk < 64) { snprintf(keys[nk], 64, "%s", rb_effect_extra_key_at(e, i)); nk++; }
     /* struct fields the decoder sets WITHOUT an extra */
     if (e->text)                        { snprintf(keys[nk],64,"__text"); nk++; }
     if (e->count >= 0)                 { snprintf(keys[nk],64,"__count"); nk++; }
@@ -123,7 +126,8 @@ static void walk_eff(const AbilityEffect *e, int slot) {
         const char *k = keys[i];
         if (k[0] == '_') continue;    /* struct-only carrier, counted separately below */
         int idx = -1;
-        for (int j = 0; j < n_eff_keys; j++) if (!strcmp(eff_keys[j].k, k)) { idx = j; break; }
+        for (int j = 0; j < n_eff_keys; j++)
+            if (!strcmp(eff_keys[j].k, k)) { idx = j; break; }
         if (idx < 0) idx = (int)(find_key(eff_keys, &n_eff_keys, k) - eff_keys);
         eff_keys[idx].nodes++;
         eff_keys[idx].retained = 1;

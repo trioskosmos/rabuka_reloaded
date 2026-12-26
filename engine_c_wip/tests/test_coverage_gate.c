@@ -176,7 +176,8 @@ static int read_verdict(const char *path, Verdict *v)
      * in exactly the output a reader uses to find the offending file. */
     {
         const char *base = path, *q;
-        for (q = path; *q; q++) if (*q == '/') base = q + 1;
+        for (q = path; *q; q++)
+            if (*q == '/') base = q + 1;
         snprintf(v->name, sizeof v->name, "%s", base);
     }
     p = strstr(buf, "\"verdict\"");

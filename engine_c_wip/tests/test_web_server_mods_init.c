@@ -157,7 +157,8 @@ static void test_reader_takes_the_correct_arm(void) {
     CHECK(unarmed_total == armed_total && unarmed_total > 0,
           "zeroed: sparse defaults make a zeroed RbMods read the same printed hearts");
     int same = 1;
-    for (int i = 0; i < 8; i++) if (armed_out[i] != unarmed_out[i]) same = 0;
+    for (int i = 0; i < 8; i++)
+        if (armed_out[i] != unarmed_out[i]) same = 0;
     CHECK(same, "armed vs zeroed: every heart bucket agrees");
     free(armed);
     free(unarmed);

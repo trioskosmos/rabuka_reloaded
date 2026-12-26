@@ -195,10 +195,7 @@ void rb_resolver_push_verdict(GameState *g, const char *text, const char *kind, 
 
 static void set_extra(AbilityEffect *e, const char *k, const char *v)
 {
-    if (e->n_extra >= RB_MAX_EXTRA) return;
-    e->extra_k[e->n_extra] = (char *)k;
-    e->extra_v[e->n_extra] = (char *)v;
-    e->n_extra++;
+    rb_effect_append_extra_borrowed(e, k, v);;
 }
 
 /* First member card in the database that belongs to `group`.

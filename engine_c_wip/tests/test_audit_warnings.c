@@ -117,9 +117,9 @@ static void walk_discard(const Condition *c, struct DiscardCensus *k, int depth)
     }
 }
 static int eff_flag(const AbilityEffect *e, const char *k) {
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k) && e->extra_v[i]
-            && (!strcmp(e->extra_v[i], "true") || !strcmp(e->extra_v[i], "1"))) return 1;
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), k) && rb_effect_extra_value_at(e, i)
+            && (!strcmp(rb_effect_extra_value_at(e, i), "true") || !strcmp(rb_effect_extra_value_at(e, i), "1"))) return 1;
     return 0;
 }
 static long walk_hand_all(const AbilityEffect *c, int depth) {
@@ -420,7 +420,8 @@ static void row_d(void) {
            put the very cards the cost just discarded straight back into the hand
            and make the assertion below pass or fail for the wrong reason. */
 static int bag_has(const RbBag *b, int id) {
-    for (int i = 0; i < b->n; i++) if (b->cards[i] == id) return 1;
+    for (int i = 0; i < b->n; i++)
+        if (b->cards[i] == id) return 1;
     return 0;
 }
 

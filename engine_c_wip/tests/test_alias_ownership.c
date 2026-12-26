@@ -65,8 +65,8 @@ static int failures;
 static const char *extra_of(const AbilityEffect *e, const char *key)
 {
     if (!e) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return e->extra_v[i];
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), key)) return rb_effect_extra_value_at(e, i);
     return NULL;
 }
 
@@ -150,9 +150,8 @@ static void test_repark_shares_one_node_with_resume_eff(void)
     select.destination = "hand";
     select.count = 3;
     select.is_optional = 1;
-    select.extra_k[0] = "max";          select.extra_v[0] = "true";
-    select.extra_k[1] = "any_number";   select.extra_v[1] = "true";
-    select.n_extra = 2;
+    rb_effect_append_extra_borrowed(&select, "max", "true");
+    rb_effect_append_extra_borrowed(&select, "any_number", "true");
     AbilityEffect followup = {0};
     followup.action = "modify_score";
     followup.count = 3;
@@ -204,9 +203,7 @@ static void test_followup_shares_one_node_with_resume_after_look(void)
     select.action = "select_cards";
     select.destination = "hand";
     select.count = 2;
-    select.extra_k[0] = "discard_remaining";
-    select.extra_v[0] = "true";
-    select.n_extra = 1;
+    rb_effect_append_extra_borrowed(&select, "discard_remaining", "true");
     AbilityEffect followup = {0};
     followup.action = "modify_score";
     followup.count = 3;

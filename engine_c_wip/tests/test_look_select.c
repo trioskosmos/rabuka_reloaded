@@ -48,9 +48,9 @@ static int failures;
 static const char *effect_extra(const AbilityEffect *effect, const char *key)
 {
     if (!effect) return NULL;
-    for (int i = 0; i < effect->n_extra; i++)
-        if (effect->extra_k[i] && !strcmp(effect->extra_k[i], key))
-            return effect->extra_v[i];
+    for (int i = 0; i < rb_effect_extra_count(effect); i++)
+        if (rb_effect_extra_key_at(effect, i) && !strcmp(rb_effect_extra_key_at(effect, i), key))
+            return rb_effect_extra_value_at(effect, i);
     return NULL;
 }
 
@@ -155,9 +155,7 @@ static    TestGame tg;
     select.action = "select_cards";
     select.destination = "hand";
     select.count = 2;
-    select.extra_k[0] = "discard_remaining";
-    select.extra_v[0] = "true";
-    select.n_extra = 1;
+    rb_effect_append_extra_borrowed(&select, "discard_remaining", "true");
     AbilityEffect followup = {0};
     /* draw_card, not modify_score: RbPlayer.score has NO engine writer, so a
        score assertion can never observe a followup. A draw takes the deck tail

@@ -40,8 +40,8 @@ static int load_card_db(void) {
 
 static const char *effect_extra(const AbilityEffect *e, const char *key) {
     if (!e) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return e->extra_v[i];
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), key)) return rb_effect_extra_value_at(e, i);
     return NULL;
 }
 
@@ -88,7 +88,7 @@ static void test_activation_condition_decoded(void) {
     CHECK(m && !strncmp(m, "true:", 5),
           "sample ability keeps its activation-condition marker");
     /* ... and the rest of the same effect decoded too. */
-    CHECK(ab.effect->action != NULL || ab.effect->extra_k != NULL,
+    CHECK(ab.effect->action != NULL || rb_effect_extra_count(ab.effect) > 0,
           "sample activation ability still carries effect payload");
     if (ab.effect->text)
         printf("     sample ability %u activation text: %s\n", sample, ab.effect->text);

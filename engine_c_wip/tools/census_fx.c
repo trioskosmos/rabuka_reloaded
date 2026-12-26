@@ -47,7 +47,8 @@ static void copy_fixed(char *dst, size_t cap, const char *s) {
 }
 
 static PropRow *pfind(const char *k) {
-    for (int i = 0; i < n_props; i++) if (!strcmp(props[i].v, k)) return &props[i];
+    for (int i = 0; i < n_props; i++)
+        if (!strcmp(props[i].v, k)) return &props[i];
     if (n_props >= MAXPROP) return &props[MAXPROP - 1];
     copy_fixed(a_propbuf[n_props], sizeof a_propbuf[0], k);
     props[n_props].v = a_propbuf[n_props];
@@ -58,7 +59,8 @@ static int prop_mapped(const char *p) {
                  !strcmp(p,"has_all_blade")  || !strcmp(p,"has_draw_icon"));
 }
 static void note_loc(const char *l) {
-    for (int i = 0; i < n_locs; i++) if (!strcmp(a_locname[i], l)) { a_loc[i]++; return; }
+    for (int i = 0; i < n_locs; i++)
+        if (!strcmp(a_locname[i], l)) { a_loc[i]++; return; }
     if (n_locs >= 24) { a_loc[23]++; return; }
     copy_fixed(a_locbuf[n_locs], sizeof a_locbuf[0], l ? l : "(none)");
     a_locname[n_locs] = a_locbuf[n_locs];
@@ -74,7 +76,8 @@ static long b_arm_arr0_notstr, b_arm_c_loose, b_slot;
 typedef struct { const char *v; long nodes; } MvRow;
 static MvRow mvs[MAXMV]; static int n_mvs;
 static MvRow *mfind(const char *k) {
-    for (int i = 0; i < n_mvs; i++) if (!strcmp(mvs[i].v, k)) return &mvs[i];
+    for (int i = 0; i < n_mvs; i++)
+        if (!strcmp(mvs[i].v, k)) return &mvs[i];
     if (n_mvs >= MAXMV) return &mvs[MAXMV - 1];   /* bounded, never overruns */
     copy_fixed(a_mvbuf[n_mvs], sizeof a_mvbuf[0], k);
     mvs[n_mvs].v = a_mvbuf[n_mvs];
@@ -104,7 +107,8 @@ static int slot_seen[8][2200];
 /* -- D: cost extras ----------------------------------------------------- */
 static struct { const char *k; long n; } scs[MAXSC]; static int n_scs;
 static void scfind(const char *k) {
-    for (int i = 0; i < n_scs; i++) if (!strcmp(scs[i].k, k)) return;
+    for (int i = 0; i < n_scs; i++)
+        if (!strcmp(scs[i].k, k)) return;
     if (n_scs >= MAXSC) return;
     copy_fixed(a_scbuf[n_scs], sizeof a_scbuf[0], k);
     scs[n_scs].k = a_scbuf[n_scs];
@@ -252,8 +256,8 @@ static void walk_cond(const Condition *c) {
 
 /* -- D: cost extras -- */
 static const char *cost_extra(const AbilityEffect *e, const char *key) {
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return e->extra_v[i];
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), key)) return rb_effect_extra_value_at(e, i);
     return NULL;
 }
 static int ftrue_cost(const AbilityEffect *e, const char *key) {
@@ -421,13 +425,15 @@ int main(int argc, char **argv) {
     printf("F_hand_sourced_cost_nodes=%ld same_unit_name=%ld all=%ld any_number=%ld is_optional=%ld\n",
            f_hand_costs, f_hand_same_unit, f_hand_all, f_hand_any_number, f_hand_optional);
     printf("F_count_distribution:");
-    for (int i = 0; i < 8; i++) if (f_hand_cost_counts[i]) printf(" c%d=%ld", i, f_hand_cost_counts[i]);
+    for (int i = 0; i < 8; i++)
+        if (f_hand_cost_counts[i]) printf(" c%d=%ld", i, f_hand_cost_counts[i]);
     printf("\n");
     printf("=== G B3 second method: debut-triggered costs ===\n");
     printf("G_debut_abilities=%ld debut_hand_costs=%ld debut_same_unit_name=%ld debut_all=%ld debut_any_number=%ld\n",
            g_debut_abilities, g_debut_hand_costs, g_debut_same_unit, g_debut_all, g_debut_any_number);
     printf("G_debut_hand_cost_count_distribution:");
-    for (int i = 0; i < 8; i++) if (g_debut_cost_actions[i]) printf(" c%d=%ld", i, g_debut_cost_actions[i]);
+    for (int i = 0; i < 8; i++)
+        if (g_debut_cost_actions[i]) printf(" c%d=%ld", i, g_debut_cost_actions[i]);
     printf("\n");
     printf("=== H triggers.c second dispatcher ===\n");
     printf("H_whole_corpus_effect_nodes: look_at=%ld reveal=%ld reveal_per_group=%ld reveal_until_target=%ld reveal_until_live_card=%ld reveal_until_chosen_card=%ld\n",

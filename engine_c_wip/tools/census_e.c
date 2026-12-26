@@ -17,14 +17,16 @@ static int n_keys;
  * walk, so a stored char* would dangle. */
 static void bump(const char *k, long n){
     const char *kk = k ? k : "?";
-    for (int i=0;i<n_keys;i++) if(!strcmp(keystore[i],kk)){ has[i]+=n; return; }
+    for (int i=0;i<n_keys;i++)
+        if (!strcmp(keystore[i],kk)){ has[i]+=n; return; }
     if(n_keys>=MAXK) return;
     size_t l = strlen(kk); if(l>63) l=63;
     memcpy(keystore[n_keys],kk,l); keystore[n_keys][l]='\0';
     has[n_keys]=n; n_keys++;
 }
 static long cnt(const char *k){
-    for (int i=0;i<n_keys;i++) if(!strcmp(keystore[i],k)) return has[i];
+    for (int i=0;i<n_keys;i++)
+        if (!strcmp(keystore[i],k)) return has[i];
     return 0;
 }
 
@@ -38,7 +40,8 @@ static int n_actions_counted = 0;
 
 static void bump_cact(const char *k){
     const char *kk = k?k:"?";
-    for(int i=0;i<n_cact;i++) if(!strcmp(cact_keys[i],kk)){ cact_has[i]++; return; }
+    for(int i=0;i<n_cact;i++)
+        if (!strcmp(cact_keys[i],kk)){ cact_has[i]++; return; }
     if(n_cact>=MAXC) return;
     size_t l=strlen(kk); if(l>63) l=63;
     memcpy(cact_keys[n_cact],kk,l); cact_keys[n_cact][l]='\0';
@@ -75,9 +78,8 @@ static void walk_effect(const AbilityEffect *e, int depth){
         note_action(e, cur_card, cur_ability, 0, 0);
         if(!strcmp(e->action,"count_as_multiple") || !strcmp(e->action,"replacement_appear_wait")){
             printf("CENSUS-E %-24s cardid=%d card_no=%s self_target_field=%s card_type_field=%s n_child=%d n_extra=%d has_cond=%d\n",
-                   e->action, cur_cid, cur_card_no, e->self_target_field, e->card_type_field, e->n_child, e->n_extra, e->has_condition);
-            for(int i=0;i<e->n_extra;i++)
-                printf("        extra %s = %s\n", e->extra_k[i], e->extra_v[i]);
+                   e->action, cur_cid, cur_card_no, e->self_target_field, e->card_type_field, e->n_child, rb_effect_extra_count(e), e->has_condition);
+            for (int i = 0; i < rb_effect_extra_count(e); i++)printf("        extra %s = %s\n", rb_effect_extra_key_at(e, i), rb_effect_extra_value_at(e, i));
             if(e->condition){
                 printf("        condition variant=%u n_fields=%u\n", e->condition->variant, e->condition->n_fields);
                 for(uint32_t q=0;q<e->condition->n_fields;q++)
@@ -87,7 +89,7 @@ static void walk_effect(const AbilityEffect *e, int depth){
             }
         }
     }
-    for(int i=0;i<e->n_extra;i++) bump(e->extra_k[i]?e->extra_k[i]:"?",1);
+    for (int i = 0; i < rb_effect_extra_count(e); i++)bump(rb_effect_extra_key_at(e, i)?rb_effect_extra_key_at(e, i):"?",1);
     for(int i=0;i<e->n_child;i++)   walk_effect(e->child[i],depth+1);
     for(int i=0;i<e->n_options;i++) walk_effect(e->options[i],depth+1);
     walk_effect(e->primary_effect,depth+1);
@@ -109,13 +111,13 @@ static void note_action(const AbilityEffect *e, const char *cid_no, const char *
     if(strcmp(e->action,"gain_resource") && strcmp(e->action,"modify_score") &&
        strcmp(e->action,"modify_required_hearts")) return;
     printf("E1CARD %-22s %-20s action=%-24s text=%.40s", cid_no, trig, e->action, e->text?e->text:"");
-    for(int i=0;i<e->n_extra;i++){
-        const char *k = e->extra_k[i]?e->extra_k[i]:"";
+    for (int i = 0; i < rb_effect_extra_count(e); i++){
+        const char *k = rb_effect_extra_key_at(e, i)?rb_effect_extra_key_at(e, i):"";
         if(!strcmp(k,"resource")||!strcmp(k,"target")||!strcmp(k,"self_target")||
            !strcmp(k,"value")||!strcmp(k,"operation")||!strcmp(k,"heart_colors")||
            !strcmp(k,"position")||!strcmp(k,"group_names")||!strcmp(k,"non_stackable")||
            !strcmp(k,"target_name")||!strcmp(k,"card_type")||!strcmp(k,"count"))
-            printf(" %s=%s", k, e->extra_v[i]?e->extra_v[i]:"");
+            printf(" %s=%s", k, rb_effect_extra_value_at(e, i)?rb_effect_extra_value_at(e, i):"");
     }
     printf(" has_cond=%d n_child=%d\n", e->has_condition, e->n_child);
 }
@@ -129,8 +131,8 @@ static void note_action(const AbilityEffect *e, const char *cid_no, const char *
 static void report_nonstack(const AbilityEffect *e, const char *who){
     if(!e) return;
     const char *ns = NULL;
-    for(int i=0;i<e->n_extra;i++)
-        if(e->extra_k[i] && !strcmp(e->extra_k[i],"non_stackable")) ns = e->extra_v[i];
+    for (int i = 0; i < rb_effect_extra_count(e); i++)
+        if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i),"non_stackable")) ns = rb_effect_extra_value_at(e, i);
     if(ns) printf("CENSUS-NS %-16s action=%-24s value=%-6s text=%.50s\n",
                   who, e->action?e->action:"-", ns, e->text?e->text:"");
     for(int i=0;i<e->n_child;i++) report_nonstack(e->child[i],who);
@@ -158,13 +160,13 @@ static void e1_walk(const AbilityEffect *e, const char *who, int member){
        (!strcmp(e->action,"gain_resource")||!strcmp(e->action,"modify_score")||
         !strcmp(e->action,"modify_required_hearts")||!strcmp(e->action,"sequential"))){
         printf("CENSUS-E1 %-16s action=%-24s text=%.44s", who, e->action, e->text?e->text:"");
-        for(int i=0;i<e->n_extra;i++){
-            const char *k=e->extra_k[i]?e->extra_k[i]:"";
+        for (int i = 0; i < rb_effect_extra_count(e); i++){
+            const char *k=rb_effect_extra_key_at(e, i)?rb_effect_extra_key_at(e, i):"";
             if(!strcmp(k,"resource")||!strcmp(k,"target")||!strcmp(k,"self_target")||
                !strcmp(k,"value")||!strcmp(k,"operation")||!strcmp(k,"heart_colors")||
                !strcmp(k,"position")||!strcmp(k,"per_unit")||!strcmp(k,"heart_type")||
                !strcmp(k,"non_stackable")||!strcmp(k,"count")||!strcmp(k,"dynamic_count"))
-                printf(" %s=%s",k,e->extra_v[i]?e->extra_v[i]:"");
+                printf(" %s=%s",k,rb_effect_extra_value_at(e, i)?rb_effect_extra_value_at(e, i):"");
         }
         printf("\n");
         n_e1++;

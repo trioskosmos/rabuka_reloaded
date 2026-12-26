@@ -63,7 +63,8 @@ static const char *eff_get_str(const Eff *e, const char *k) {
     return NULL;
 }
 static int eff_has(const Eff *e, const char *k) {
-    for (int i = 0; i < e->n; i++) if (e->kv[i].present && !strcmp(e->kv[i].k, k)) return 1;
+    for (int i = 0; i < e->n; i++)
+        if (e->kv[i].present && !strcmp(e->kv[i].k, k)) return 1;
     return 0;
 }
 static long long eff_num(const Eff *e, const char *k, long long dflt) {
@@ -73,7 +74,8 @@ static long long eff_num(const Eff *e, const char *k, long long dflt) {
 }
 
 static void note(const char *k) {
-    for (int i = 0; i < n_rows; i++) if (!strcmp(rows[i].k, k)) {
+    for (int i = 0; i < n_rows; i++)
+        if (!strcmp(rows[i].k, k)) {
         rows[i].nodes++; if (rows[i].last_slot != cur_slot) { rows[i].last_slot = cur_slot; rows[i].abilities++; }
         return;
     }
