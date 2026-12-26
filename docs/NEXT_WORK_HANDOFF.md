@@ -2,14 +2,17 @@
 
 Active step-by-step runbook for the C port (`engine_c_wip/`). Full rationale: [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md).
 
-> **Active work (2026-12-26, HEAD `30665bdd`):** Trace-v2 Rust trace parity
-> burn-down is still the active runbook task — `4,404 PASS / 591 DIVERGED /
-> 410 PARTIAL / 594 SETUP_ONLY`, `CRASH 0` (net +161 PASS since `cfe94292`;
-> `30665bdd` ported Rust `choice_cost_branch_payable` + sequential
-> `self_pre_waited`: +2 PASS, 0 losses, `ar_mismatch` 56 -> 34). Canonical corpus
-> `traces_20261225_033515_38484`; top remaining clusters are now mostly
-> `PD none` / `PD SelectCard` prompt diffs, `Z N deck` and `M heart` state
-> mismatches (see [TRACE_V2_RECOMPUTE_AND_PRUNING.md §6](TRACE_V2_RECOMPUTE_AND_PRUNING.md)).
+> **Active work (2026-12-26, HEAD `af352d95`):** Trace-v2 Rust trace parity
+> burn-down is still the active runbook task — **`4,564 PASS / 430 DIVERGED /
+> 411 PARTIAL / 594 SETUP_ONLY`, `CRASH 0`** on the regenerated canonical corpus
+> `traces_20261226_cl` (Rust `6,532 passed, 0 failed`; `actions_fail=759`,
+> `resyncs=1556`, `ar_mismatch=32`). `ae0cc09c` preserved hidden live history
+> across fixture SYNCs, `af352d95` preserved the `TemporaryEffect` ledger
+> across SYNCs (`+5 PASS` on the old corpus), and regenerating traces with
+> the current Rust harness (`CL` hidden constant-ownership lines, `f4693b19`)
+> removed the stale-corpus `R recalc` phantom divergences (`4,415 -> 4,564`).
+> Top remaining clusters are `PD SelectCard:N`, `PD none`, `Z N deck`, `PF`,
+> and `E N N` (see [TRACE_V2_RECOMPUTE_AND_PRUNING.md §6](TRACE_V2_RECOMPUTE_AND_PRUNING.md)).
 > **Genesis ROM rebuild is DONE** (`platforms/genesis/output/rabuka_genesis.bin`,
 > 4,194,304 B, checksum `0x0C12`, stack frame audit `max=968 B / budget=1024 B`
 > after moving oversized `RbChoice`/`int[RB_MAX_ZONE]` locals under

@@ -191,24 +191,30 @@ Key Rust→C mappings established:
 
 ### 6.3 Next steps (in priority order)
 
-1. **Continue the burn-down (2026-12-26 update: `4,404 PASS / 591 DIVERGED / 410
-   PARTIAL / 594 SETUP_ONLY`, `CRASH 0`).** `30665bdd` ported Rust
+1. **Continue the burn-down (2026-12-26 update: `4,564 PASS / 430 DIVERGED /
+   411 PARTIAL / 594 SETUP_ONLY`, `CRASH 0`).** Canonical corpus is now
+   `traces_20261226_cl` (regenerated with the current Rust harness, which emits
+   `CL` hidden constant-ownership ledgers since `f4693b19`; Rust `6,532 passed,
+   0 failed`, `actions_fail=759`, `resyncs=1556`, `ar_mismatch=32`). Two
+   fixture-SYNC harness fixes landed on the prior corpus (`traces_20261225_033515_38484`):
+   `ae0cc09c` preserved snapshots + derived live history (`+6 PASS`), and
+   `af352d95` preserved the `TemporaryEffect` ledger (`+5 PASS`; fixed live_end
+   grants such as 鬼塚夏美's blade/heart being wiped by `test_game_new()` so their
+   expiry had no revert arm and left stale `M` lines into Active). Regenerating
+   with `CL` lines then raised `4,415 -> 4,564 PASS` by removing stale-corpus
+   `R recalc` phantom divergences. Earlier `30665bdd` ported Rust
    `choice_cost_branch_payable` + sequential `self_pre_waited` into
    `src/ability/cost.c` (`+2 PASS, 0 losses`, `ar_mismatch` 56 -> 34; fixed
-   `activation_refused_when_no_additional_cost_branch_is_payable`). Since v43 the mid-flight STAY item
-   was fixed; `560ef040` then added yell refresh batch / exact-empty refresh /
-   event-mask scan gate (`+7 PASS, 0 losses` over `7306160c`'s `4,395`). Top
-   current divergence field-pair clusters:
-   - 45× `expected PD none / got M blade N N` — C emits a blade modifier line
-     where Rust shows a prompt (line-shift / early constant grant). Ex:
-     `kanan_grants_only_at_exactly_two_members_not_at_one_and_not_at_three`.
-   - 40× `M heart N N N` heart modifier diff; 30× `Z N deck ...` order diff;
-     29× `expected PD none / got M heart N N N` (ex:
-     `rin_grants_heart01_while_a_lilywhite_live_is_there_and_not_for_a_member`).
-   - 26× `PD SelectCard:N vs PD none`, 26× `E N N`, 24× `PD none vs SelectCard:N`,
-     20× `M blade`, 16× `SelectAutoAbility vs PD none`, 15× `M score vs PD none`.
-   - By module: `gain` 120, `state` 45, `compound` 40, `recover` 33,
-     `look_select` 27, `draw` 26, `integration` 25, `cost_mod` 22.
+   `activation_refused_when_no_additional_cost_branch_is_payable`). Top
+   current divergence field-pair clusters on the new corpus:
+   - 29× `exp_lines=22 got_lines=21 | first field: PD SelectCard:N` (prompt
+     selection / filtered-index diffs).
+   - 20× `exp_lines=21 got_lines=21 | first field: PD none`; 19× `Z N deck ...`
+     order diff; 18× `exp_lines=21 got_lines=22 | first field: PD none`.
+   - 13× `PF N,N`, 13× `E N N`, 12× `PD SelectAutoAbility:N`, 10× `PF N`,
+     9× `PH Main N`, 7× `M score N N`, 7× `M blade N N`.
+   - By module: `gain` 54, `compound` 38, `recover` 32, `state` 32, `draw` 25,
+     `look_select` 25, `choice` 18, `trigger_paths` 16, `conditions` 13.
 2. **Genesis ROM rebuild is DONE (2026-12-26).** `platforms/genesis/output/
    rabuka_genesis.bin` (4,194,304 B, checksum `0x0C12` after the RAM-ladder
    fixes), stack frame audit `max=968 B, budget=1024 B`. Fixed two Genesis
