@@ -9,12 +9,12 @@ static int eval_all_members(const struct GameState *g, int actor, const Conditio
                             const char *loc, int infer_from_text,
                             int empty_group_list_fails, int rust_zones_only);
 static int count_surplus_heart(const struct GameState *g, int actor, const Condition *c, const char *target);
-static int eval_card_blade(const struct GameState *g, int actor, const Condition *c);
+static int eval_card_blade(const RbCondCtx *ctx, const Condition *c);
 static int count_surplus_heart(const struct GameState *g, int actor, const Condition *c, const char *target);
 static int eval_resource_count(const RbCondCtx *ctx, const Condition *c);
 static int comparison_target_count(const struct GameState *g, int actor, const Condition *c, const char *ctype);
 static int get_count_for_target(const struct GameState *g, int actor, const Condition *c, const char *target);
-static int get_count_for_condition(const struct GameState *g, int actor, const Condition *c);
+static int get_count_for_condition(const RbCondCtx *ctx, const Condition *c);
 static int card_excluded_by_character(const Card *cc, const char *name);
 static int resolve_moved_cards_source(const GameState *g, int actor, int host_cid,
                                       const Condition *c,
@@ -576,7 +576,7 @@ int rb_check_aggregate_total(const struct GameState *g, int actor, const Conditi
 static int check_aggregate_total_at(const struct GameState *g, int actor, const Condition *c,
                                     const char *loc_override);
 /* comparison.rs:409 evaluate_all_cost_comparison_condition. */
-static int eval_all_cost_comparison(const struct GameState *g, int actor, const Condition *c);
+static int eval_all_cost_comparison(const RbCondCtx *ctx, const Condition *c);
 /* util.rs:2210 compare_counts. Declared up here because eval_score
    (state.rs:1150) needs it too and the definition sits far below. */
 static int compare_counts_op(const char *op, int actual, int expected);
@@ -1769,7 +1769,9 @@ static int eval_paid_cost_this_turn(const struct GameState *g, int host_cid) {
    far AHEAD the opponent is, floored at zero, then compares with count/op. */
 /* Rule 4.7.4: "energy" means the cards in the energy zone, so each side of
    this comparison is that zone's length. */
-static int eval_relative_energy(const struct GameState *g, int actor, const Condition *c) {
+static int eval_relative_energy(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     int me = resolve_target_player(actor, c);
     int opp = me ^ 1;
     int mine = g->p[me].energy.n;
@@ -1797,7 +1799,9 @@ static int eval_activating_cost(const struct GameState *g, const Condition *c, i
    2 nodes: cards 2469-2470. "my live card whose CURRENT score exceeds its
    PRINTED one" - a `.any()`, over the LIVE zone only (SuccessLiveZone and every
    other zone answer false, `_ => Vec::new()`). */
-static int eval_original_score(const struct GameState *g, int actor, const Condition *c) {
+static int eval_original_score(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     int pl = resolve_target_player(actor, c);
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
     const RbPlayer *P = &g->p[pl];
@@ -1835,7 +1839,10 @@ static int eval_original_score(const struct GameState *g, int actor, const Condi
    AREA on the OPPONENT's stage, and the comparison is opponent-front-cost vs
    self-cost. The C hardcoded stage[1] and the printed cost, which is a
    different slot and a different quantity. */
-static int eval_front_comparison(const struct GameState *g, int actor, const Condition *c) {
+static int eval_front_comparison(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
+    (void)actor;
     int act = g->activating_card;
     if (act < 0) return 0;
     /* comparison.rs:412 `gs.resolve_target_player("self")` - the MASTER side is
@@ -1927,7 +1934,9 @@ static int cond_matches_groups_and_type(const struct GameState *g, const Conditi
    counts CARDS. `cost_total_operator` is absent from the corpus (0 nodes), so
    the operator always comes from `operator`, and the DEFAULT is "=" - not the
    ">=" compare_counts would have used. */
-static int eval_cost_total(const struct GameState *g, int actor, const Condition *c) {
+static int eval_cost_total(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     int threshold = 0; rb_cond_int(c, RB_CF_COST_TOTAL, &threshold);
     const char *op = rb_cond_str(c, RB_CF_COST_TOTAL_OPERATOR);
     if (!op) op = rb_cond_str(c, RB_CF_OPERATOR);
@@ -2049,7 +2058,9 @@ static int eval_position(const RbCondCtx *ctx, const Condition *c) {
     (variant 2 shared with comparison_condition). */
 /* Rule 2.10: a live card's score is the value it contributes when its live
    succeeds; `values` lists score values that must all be present. */
-static int eval_both_condition(const struct GameState *g, int actor, const Condition *c) {
+static int eval_both_condition(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     const CondValue *vv = rb_cond_val(c, RB_CF_VALUES);
     if (!vv || vv->tag != RB_TAG_ARRAY || vv->arr_n == 0) return 0;
     int pl = target_player_idx(actor, c);
@@ -2279,7 +2290,7 @@ static int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
     }
     /* :71-73 energy_relative. 2 nodes (card 1853). */
     if (ctype && !strcmp(ctype, "energy_relative"))
-        return eval_relative_energy(g, actor, c);
+        return eval_relative_energy(ctx, c);
     /* :74-80 comparison_type "cost" + location "activating_card". 3 nodes
        (cards 705-707). `game_state.activating_card` is the CARD, not the
        activating id, so a missing activating card falls through to the numeric
@@ -2290,10 +2301,10 @@ static int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
     }
     /* :81-85 original_value + comparison_type "score". 2 nodes (2469-2470). */
     if (cond_truthy_field(c, "original_value") && ctype && !strcmp(ctype, "score"))
-        return eval_original_score(g, actor, c);
+        return eval_original_score(ctx, c);
     /* :86-89 position == "front". 2 nodes (844-845 ab#1). */
     if (position && !strcmp(position, "front"))
-        return eval_front_comparison(g, actor, c);
+        return eval_front_comparison(ctx, c);
     /* card_count.rs:1542-1577 -- 「それらがすべて同じユニット名を持つカードの
        場合」 (PL!S-pb2-020-N): the compared quantity is the number of DISTINCT
        unit names among the PRECEDING step's moved cards; a unitless card counts
@@ -2358,7 +2369,7 @@ static int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
           !(rb_cond_val(c, RB_CF_VALUES) && rb_cond_val(c, RB_CF_VALUES)->tag == RB_TAG_ARRAY &&
             rb_cond_val(c, RB_CF_VALUES)->arr_n > 0) &&
           (!comparison_target || !strcmp(comparison_target, "self")))
-          return eval_all_cost_comparison(g, actor, c);
+          return eval_all_cost_comparison(ctx, c);
     }
     if (ctype && !strcmp(ctype, "cost") && position &&
         comparison_target && !strcmp(comparison_target, "opponent")) {
@@ -2417,7 +2428,7 @@ static int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        test and could never match. */
     if (bvals && bvals->tag == RB_TAG_ARRAY && bvals->arr_n > 0 &&
         !(ctype && !strcmp(ctype, "score")) && !rb_cond_str(c, RB_CF_OPERATOR))
-        return eval_both_condition(g, actor, c);
+        return eval_both_condition(ctx, c);
     /* hanayo: location=success_live_card_zone, card_type=live_card, count=6, operator=>=, comparison_type=score, aggregate=total
        ↁEsum of card scores in zone, not count. Mirrors engine/src/ability/condition/card.rs evaluate_comparison. */
     /* comparison.rs:302-359 -- the score comparison's LEFT operand is
@@ -2567,7 +2578,7 @@ static int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        nodes that carry both (cards 2031-2034: revealed_cards + values +
        cost_total) - Rust never reaches evaluate_cost_total for those. */
     if (rb_cond_val(c, RB_CF_COST_TOTAL) && !has_values)
-        return eval_cost_total(g, actor, c);
+        return eval_cost_total(ctx, c);
     /* comparison_target clauses never take the location route: Rust's
        numeric tail compares get_count_for_condition (self side) against
        comparison_target_count (the named seat), while eval_location would
@@ -2594,7 +2605,7 @@ static int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        which is why 「自分のステージにコスト13以上のメンバーがいる」 (cards 77-80,
        count 13 / >=) answered "1 card is not >= 13" and could never pass.
        comparison.rs:47-157 + card.rs:3974-4198. */
-    int cnt = get_count_for_condition(g, actor, c);
+    int cnt = get_count_for_condition(ctx, c);
     if (getenv("RB_MOVE_DEBUG") && !(ctype && !strcmp(ctype, "cost")))
         fprintf(stderr, "[CMP_NUM] cnt=%d op=%s thr=%d loc=%s ct=%s agg=%s",
                 cnt, rb_cond_str(c, RB_CF_OPERATOR) ? rb_cond_str(c, RB_CF_OPERATOR) : ">=",
@@ -3462,7 +3473,7 @@ static int eval_stage_members_share_heart_colour(const GameState *g, int actor,
 /* card.rs:4333 get_group_card_count. Defined at the bottom of this file with
    the rest of the card.rs count twins; declared here because
    evaluate_group_condition's tail (card.rs:1660) calls it. */
-static int get_group_card_count(const struct GameState *g, int actor, const Condition *c);
+static int get_group_card_count(const RbCondCtx *ctx, const Condition *c);
 static int count_group_cards_in_cards(const int16_t *cards, int n, const char *group_name,
                                       const char *ct, const CondValue *exc);
 static int eval_group_multi(const GameState *g, int actor, const Condition *c);
@@ -3776,7 +3787,7 @@ static int eval_group(const RbCondCtx *ctx, const Condition *c) {
        `compare_counts_op` is util.rs:2210: an operator Rust does not know
        resolves to MET, not to a `>=` comparison, so it is deliberately not
        eval_operator (whose terminal default is `actual >= threshold`). */
-    int count = get_group_card_count(g, actor, c);
+    int count = get_group_card_count(ctx, c);
     if (cond_truthy_field(c, "exclude_self") && g->activating_card >= 0) {
         const char *ctarget = rb_cond_str(c, RB_CF_TARGET); if (!ctarget) ctarget = "self";
         int cpl = target_player_idx(actor, c);
@@ -4959,7 +4970,9 @@ static int any_of_matches(const struct GameState *g, const char *ct) {
     if (!strcmp(ct, "is_main_phase"))   return g->phase==RB_PHASE_MAIN;
     return 0;
 }
-static int eval_any_of(const struct GameState *g, int actor, const Condition *c) {
+static int eval_any_of(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     (void)actor;
     const CondValue *av = get_arr(c, "any_of");
     if (!av) return 1;
@@ -5190,7 +5203,7 @@ static int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
             }
             break;
         }
-        case RB_COND_ANY_OF:              r = eval_any_of(g, actor, c); break;
+        case RB_COND_ANY_OF:              r = eval_any_of(ctx, c); break;
 case RB_COND_ALL_REVEALED: {
             /* Mirror condition.rs:653-693 evaluate_all_revealed_match_heart_color.
              * The colour is NOT read from the condition: Rust takes it from the
@@ -5804,7 +5817,9 @@ int rb_check_phase_gate(const struct GameState *g, int actor, const Condition *c
 
 /* evaluate_all_cost_comparison_condition: mirror card.rs:evaluate_all_cost_comparison_condition.
    At least one of self's stage members has effective cost satisfying operator against max opponent cost. */
-static int eval_all_cost_comparison(const struct GameState *g, int actor, const Condition *c) {
+static int eval_all_cost_comparison(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     int self_costs[RB_STAGE_SIZE], opp_costs[RB_STAGE_SIZE];
     int ns = collect_stage_costs(g, actor, self_costs);
     int no = collect_stage_costs(g, actor ^ 1, opp_costs);
@@ -6796,7 +6811,9 @@ static int cond_heart_count_at_or_all(const struct GameState *g, int pl, int col
     }
     return total;
 }
-static int get_count_for_condition(const GameState *g, int actor, const Condition *c) {
+static int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
+    const GameState *g = ctx->g;
+    int actor = ctx->actor;
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
     const char *target = rb_cond_str(c, RB_CF_TARGET);
     if (!target) target = "self";
@@ -7110,7 +7127,9 @@ static void cond_group_moved_build_filter(const Condition *c, const char *ct,
    none of which the branch-local scan had. `self.moved_cards` is always empty
    in the C (there is no ConditionContext to carry it), so the moved-source
    fallback at card.rs:4375-4384 is the only arm that can run. */
-static int get_group_card_count(const struct GameState *g, int actor, const Condition *c) {
+static int get_group_card_count(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     const char *target = rb_cond_str(c, RB_CF_TARGET); if (!target) target = "self";
     int pl = target_player_idx(actor, c);
     /* `group_names.and_then(|g| g.first())`: an ABSENT or EMPTY list is None,
@@ -7343,7 +7362,7 @@ static int eval_resource_count(const RbCondCtx *ctx, const Condition *c) {
     const GameState *g = ctx->g;
     int actor = ctx->actor;
     const char *rt = rb_cond_str(c, RB_CF_RESOURCE_TYPE);
-    if (!rt) return eval_card_blade(g, actor, c);
+    if (!rt) return eval_card_blade(ctx, c);
     int pl = target_player_idx(actor, c);
     const RbPlayer *P = &g->p[pl];
     const char *loc = rb_cond_str(c, RB_CF_LOCATION); if (!loc) loc = "stage";
@@ -7406,7 +7425,9 @@ static int eval_resource_count(const RbCondCtx *ctx, const Condition *c) {
    the ACTIVATING card; no activating card means false. The previous body
    summed the blade of every card in `location` (default stage) instead, which
    is a different set entirely. ── */
-static int eval_card_blade(const struct GameState *g, int actor, const Condition *c) {
+static int eval_card_blade(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     (void)actor;
     int ids[RB_MAX_RECENTLY_MOVED]; int n = 0;
     const char *src = rb_cond_str(c, RB_CF_SOURCE);
