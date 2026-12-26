@@ -16,3 +16,5 @@ the active path forward live in:
 | `DESIGN_AUDIT.md` | Complexity audit and J1–J4 judge verdicts; adopted sequence folded into `C_PORT_MASTER_PLAN.md`. |
 | `PARITY_HARNESS_DESIGN.md` | Legacy 8-script parity harness contract; Trace-v2 (`engine_c_wip/tools/run_rust_trace_parity.py`) is the behavioral oracle. |
 | `ULTRA_LOW_RAM_LADDER.md` | Dated hardware feasibility assessment; measured Genesis facts are in `NEXT_WORK_HANDOFF.md`. |
+| `C_PORT_DESIGN_HISTORY.md` | Full 2026-12-26 design rationale for R0–R7 ("Rust truth / Verified C confusion / Target C shape / Strangler steps"), moved verbatim out of the active master plan so active status has one source of truth. |
+| `HANDOFF_20261226.md` | Dated 2026-12-26 work order with the 4,662/332 and 4,619/375 epoch numbers and T0–T5 ranking; superseded by `../NEXT_WORK_HANDOFF.md`. |
