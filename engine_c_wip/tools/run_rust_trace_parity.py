@@ -106,7 +106,7 @@ def invoke_replay(exe: Path, files: list[Path], work_dir: Path, tag: str, extra:
                 results[parts[1]] = {"status": parts[2], **parse_kv(parts[3])}
         elif line.startswith("DIFF\t"):
             parts = line.split("\t", 2)
-            if len(parts) == 3 and len(diffs[parts[1]]) < 30:
+            if len(parts) == 3 and len(diffs[parts[1]]) < 50:
                 diffs[parts[1]].append(parts[2])
     for p in files:
         k = str(p.resolve())
@@ -347,20 +347,34 @@ def main() -> int:
         f"- Post-action blocks resynced after failure (`resyncs`): {totals['resyncs']}",
         f"- C-side CHECKs (`checks_ok` / `checks_fail`): {totals['checks_ok']} / {totals['checks_fail']}",
         "",
-        "## Top divergence clusters",
+        "## Divergence clusters",
+        "",
+        "See `## Semantic divergence analysis` below (keyed diffs grouped by "
+        "triggering op and semantic diff class) and `semantic_report.md`.",
         "",
     ]
-    for sig, cnt in summary["top_divergence_clusters"]:
-        lines.append(f"- {cnt}× `{sig}`")
-    lines += ["", "## Sample diverged traces", ""]
-    for r in by_status.get("DIVERGED", [])[:25]:
-        lines.append(f"- `{r['test']}` — actions_ok={r.get('actions_ok')} actions_fail={r.get('actions_fail')} ar_mismatch={r.get('ar_mismatch')} sync_ok={r.get('sync_ok')} sync_bad={r.get('sync_bad')} rust_failed={r['rust_failed']}")
-        for d in r["diffs"][:4]:
-            lines.append(f"    - `{d}`")
     (out_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # Semantic analysis: keyed diffs, AST feature fail rates, op/class grouping,
+    # and card + ability-index clusters (see trace_parity_analysis.py).
+    from trace_parity_analysis import write_outputs
+    analysis = write_outputs({"summary": summary, "rows": rows}, out_dir / "summary.json", out_dir)
+    summary["semantic_highlights"] = {
+        "op_counts": analysis["op_counts"],
+        "top_semantic_classes": sorted(analysis["semantic_class_counts"].items(), key=lambda kv: -kv[1])[:15],
+        "top_card_ability_clusters": [
+            [c["card_no"], c["ab_idx"], c["diverged"]]
+            for c in analysis["card_ability_clusters"][:15]
+        ],
+        "positional_shift_pairs": analysis["positional_shift_noise"]["shift_pairs"],
+    }
+    (out_dir / "summary.json").write_text(
+        json.dumps({"summary": summary, "rows": rows}, indent=2), encoding="utf-8"
+    )
 
     print(json.dumps(summary, indent=2), flush=True)
     print(f"Report: {out_dir / 'report.md'}", flush=True)
+    print(f"Semantic report: {out_dir / 'semantic_report.md'}", flush=True)
     return 0
 
 

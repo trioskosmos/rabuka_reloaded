@@ -563,6 +563,25 @@ pub fn emit_action(game: &TestGame, label: String) {
         emit_s_block(&game.trace, &lines);
         game.trace.last_fp.replace(lines);
     }
+    // One-line diagnostic breadcrumb (comment, ignored by the C replay parser):
+    // records the last active ability's card, ability index and action so
+    // `A select` / `A resume` divergences pinpoint the exact ability without
+    // manual scrolling. Uses `activating_card` before the action executes
+    // (choice_resume takes it on entry, so it is still populated here).
+    let (card_no, card_id, ab_idx) = match game.state.activating_card {
+        Some(cid) => {
+            let no = game.db.get_card(cid).map(|c| c.card_no.to_string()).unwrap_or_else(|| "-".to_string());
+            (no, cid.to_string(), game.state
+                .activating_ability_index
+                .map(|i| i.to_string())
+                .unwrap_or_else(|| "-".to_string()))
+        }
+        None => ("-".to_string(), "-".to_string(), "-".to_string()),
+    };
+    game.trace.emit(format!(
+        "# ABIL card={} id={} ab={} action={}",
+        card_no, card_id, ab_idx, label
+    ));
     game.trace.emit(label);
     game.trace.since_action.set(true);
 }

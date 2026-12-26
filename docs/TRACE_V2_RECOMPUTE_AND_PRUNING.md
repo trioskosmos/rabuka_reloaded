@@ -257,3 +257,62 @@ Key Rust→C mappings established:
      ISA lowering or Rust-on-Saturn (`wasm2c`).
 4. **Commit every green milestone.**
 
+---
+
+## 7. Semantic parity analysis (2026-12-26)
+
+`engine_c_wip/tools/trace_parity_analysis.py` is now called automatically by
+`run_rust_trace_parity.py` (and can be run standalone with
+`py -3 tools/trace_parity_analysis.py --summary <run>/summary.json --out <run>`).
+It replaces line-count clustering with four maps:
+
+1. **Keyed semantic diffs** — `trace_replay.c` qsorts canonical lines and
+   compares by index, so a missing/extra line shifts every following pair.
+   Diffing by semantic key (`Z:<seat>:<zone>`, `M:<kind>:<id>[:variant]`,
+   `PD`, `PH`, ...) over the printed line multiset cancels shift pairs and
+   yields real key/value deltas; zone deltas are classified by card-count
+   transfer (`skipped_mill`, `missing_draw`, `missing_discard`,
+   `wrong_seat_routing`, `zone_order_diff`, ...).
+2. **Ability-AST feature fail rates** across ALL 5,999 traces joined to
+   `cards/abilities.json` + `cards/cards.json` (`action`, `condition`, `cost`,
+   `dynamic_count`, `per_unit_source`, extra keys), with lift against the
+   corpus baseline (7.4% on v73i4).
+3. **Triggering op × semantic diff class** grouping (no line counts).
+4. **Card + ability-index clusters** ranked by diverged trace count, with
+   Japanese card text and parsed ability JSON, plus a highest-signal test
+   shortlist ranked by max feature lift.
+
+An env-gated one-line breadcrumb in `engine/tests/helpers/trace.rs::emit_action`
+(`# ABIL card=<card_no> id=<rust_id> ab=<idx> action=<label>`, ignored by the C
+replay parser as a comment) records the active ability before every `A` op:
+63,200 / 81,230 ops on the regenerated corpus carry an exact card+ability,
+giving 208 exact breadcrumb attributions among 375 diverged traces.
+
+**v73i4 (4,550 PASS / 444 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY):**
+236/444 first-diff blocks contained positional-shift pairs (846/3,125
+printed pairs were shift artifacts). Triggering op: `A select` 178 (40.1%),
+`A pass` 56, `A fire_idx` 56, `A resume` 54, `A play` 35, `A activate` 30,
+`R recalc` 15 — choice-answer/continuation is 52.3%. Top semantic classes:
+`prompt_mismatch` 138, `prompt_options_mismatch` 61, `reveal_mismatch` 42,
+`mod_blade_mismatch` 26, `mod_heart_mismatch` 25. Highest-lift AST features:
+`action=reveal_until_live_card` (5/6, 11.3×), `dynamic_count:own_waited_side_blade_total`
+(16/21, 10.3×), `extra_key=per_group` (7/10, 9.5×), `extra_key=delta`
+(10/15, 9.0×), `extra_key=cache` (15/30, 6.8× — `PL!-bp6-006`),
+`per_unit_source=previous_moved_cards` (17/107, 2.2×).
+
+**Other two categories (unverified tests):**
+- `PARTIAL` (411 traces, 757 blocked steps): 388 have a `SYNC` with a
+  non-`none` `PD` immediately before `A select` (264) / `A resume` (124) —
+  `SelectCard` 230, `SelectTarget` 111, `SelectAutoAbility` 41,
+  `SelectHeartColor` 6. Their prompts came from untraced fixture calls; C's
+  ability queue is not serialized in `SYNC`, so `trace_replay.c` cannot answer
+  them yet. Unlocking them requires an `R`-op / queue import, not a C rules fix.
+- `SETUP_ONLY` (594 traces): `ops=0`, `R`-ops=0 — pure helper/assertion unit
+  tests (`test_modules::gain` 53, `yell` 52, `score` 48, `energy` 32, ...)
+  with no engine transition to verify. They are honest non-coverage, not
+  hidden parity gaps.
+
+Regenerated corpus with breadcrumbs (`traces_20261226_abil`, Rust 6,532 passed):
+`4,619 PASS / 375 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`; top card+ability
+cluster `PL!-bp6-006-R＋ ab#0` (13 diverged / 8 passed).
+
