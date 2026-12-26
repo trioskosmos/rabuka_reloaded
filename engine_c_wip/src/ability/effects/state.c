@@ -1814,6 +1814,7 @@ void rb_effect_specify_heart_color(GameState *g, int actor, AbilityEffect *e, in
     if(choice){
         RbChoice *ch = &g->queue.pending;
         ch->kind = RB_CHOICE_SELECT_HEART_COLOR;
+        rb_choice_set_variant(ch, RB_CHOICE_VAR_SELECT_HEART_COLOR);
         ch->count = 1;
         ch->allow_skip = 0;
         ch->n_heart_options = 6;

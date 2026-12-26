@@ -528,17 +528,65 @@ int rb_full_choice_allow_skip(const RbFullChoice *ch) {
     return ch ? ch->allow_skip : 0;
 }
 
+/* R4: exact 7-variant Rust Choice discriminant. Legacy `RbChoice.kind` has
+   only 6 values and collapses SelectHeartType into SelectHeartColor and
+   SelectLiveSuccess into SelectAutoAbility/SelectCard; `variant` preserves
+   the 1:1 Rust shape, stamped from RbFullChoice.kind or rb_emit_choice. */
+RbChoiceVariant rb_choice_variant(const RbChoice *ch) {
+    if (!ch) return RB_CHOICE_VAR_SELECT_CARD;
+    switch (ch->kind) {
+    case RB_CHOICE_SELECT_CARD:
+        if (ch->variant == RB_CHOICE_VAR_SELECT_LIVE_SUCCESS ||
+            !strcmp(ch->target, "select_live_success"))
+            return RB_CHOICE_VAR_SELECT_LIVE_SUCCESS;
+        return RB_CHOICE_VAR_SELECT_CARD;
+    case RB_CHOICE_SELECT_POSITION:
+        return RB_CHOICE_VAR_SELECT_POSITION;
+    case RB_CHOICE_SELECT_HEART_COLOR:
+        if (ch->variant == RB_CHOICE_VAR_SELECT_HEART_TYPE)
+            return RB_CHOICE_VAR_SELECT_HEART_TYPE;
+        return RB_CHOICE_VAR_SELECT_HEART_COLOR;
+    case RB_CHOICE_SELECT_NUMBER:
+        return RB_CHOICE_VAR_SELECT_TARGET; /* choice_string */
+    case RB_CHOICE_SELECT_AUTO_ABILITY:
+        if (ch->variant == RB_CHOICE_VAR_SELECT_LIVE_SUCCESS ||
+            ch->n_auto_options == 0)
+            return RB_CHOICE_VAR_SELECT_LIVE_SUCCESS;
+        return RB_CHOICE_VAR_SELECT_AUTO_ABILITY;
+    case RB_CHOICE_SELECT_TARGET:
+    default:
+        return RB_CHOICE_VAR_SELECT_TARGET;
+    }
+}
+const char *rb_choice_variant_name(RbChoiceVariant v) {
+    switch (v) {
+    case RB_CHOICE_VAR_SELECT_CARD:         return "SelectCard";
+    case RB_CHOICE_VAR_SELECT_TARGET:       return "SelectTarget";
+    case RB_CHOICE_VAR_SELECT_POSITION:     return "SelectPosition";
+    case RB_CHOICE_VAR_SELECT_HEART_COLOR:  return "SelectHeartColor";
+    case RB_CHOICE_VAR_SELECT_HEART_TYPE:   return "SelectHeartType";
+    case RB_CHOICE_VAR_SELECT_AUTO_ABILITY: return "SelectAutoAbility";
+    case RB_CHOICE_VAR_SELECT_LIVE_SUCCESS: return "SelectLiveSuccess";
+    default:                                return "Unknown";
+    }
+}
+void rb_choice_set_variant(RbChoice *ch, uint8_t variant) {
+    if (!ch) return;
+    ch->variant = (variant >= RB_CHOICE_VAR_SELECT_CARD &&
+                   variant <= RB_CHOICE_VAR_SELECT_LIVE_SUCCESS) ? variant : 0;
+}
+
 void rb_full_choice_to_header(const RbFullChoice *src, RbChoice *dst) {
     if (!src || !dst) return;
     memset(dst, 0, sizeof(*dst));
     switch (src->kind) {
-    case RB_CC_SELECT_CARD:        dst->kind = RB_CHOICE_SELECT_CARD; break;
-    case RB_CC_SELECT_TARGET:      dst->kind = RB_CHOICE_SELECT_TARGET; break;
-    case RB_CC_SELECT_POSITION:    dst->kind = RB_CHOICE_SELECT_POSITION; break;
-    case RB_CC_SELECT_HEART_COLOR: dst->kind = RB_CHOICE_SELECT_HEART_COLOR; break;
-    case RB_CC_SELECT_HEART_TYPE:  dst->kind = RB_CHOICE_SELECT_HEART_COLOR; break;
-    case RB_CC_SELECT_AUTO_ABILITY:dst->kind = RB_CHOICE_SELECT_AUTO_ABILITY; break;
-    case RB_CC_SELECT_LIVE_SUCCESS:dst->kind = RB_CHOICE_SELECT_AUTO_ABILITY; break;
+    case RB_CC_SELECT_CARD:        dst->kind = RB_CHOICE_SELECT_CARD;        dst->variant = RB_CHOICE_VAR_SELECT_CARD; break;
+    case RB_CC_SELECT_TARGET:      dst->kind = RB_CHOICE_SELECT_TARGET;      dst->variant = RB_CHOICE_VAR_SELECT_TARGET; break;
+    case RB_CC_SELECT_POSITION:    dst->kind = RB_CHOICE_SELECT_POSITION;    dst->variant = RB_CHOICE_VAR_SELECT_POSITION; break;
+    case RB_CC_SELECT_HEART_COLOR: dst->kind = RB_CHOICE_SELECT_HEART_COLOR; dst->variant = RB_CHOICE_VAR_SELECT_HEART_COLOR; break;
+    case RB_CC_SELECT_HEART_TYPE:  dst->kind = RB_CHOICE_SELECT_HEART_COLOR; dst->variant = RB_CHOICE_VAR_SELECT_HEART_TYPE; break;
+    case RB_CC_SELECT_AUTO_ABILITY:dst->kind = RB_CHOICE_SELECT_AUTO_ABILITY;dst->variant = RB_CHOICE_VAR_SELECT_AUTO_ABILITY; break;
+    case RB_CC_SELECT_LIVE_SUCCESS:dst->kind = RB_CHOICE_SELECT_AUTO_ABILITY;dst->variant = RB_CHOICE_VAR_SELECT_LIVE_SUCCESS; break;
     }
     strncpy(dst->zone, src->zone, sizeof(dst->zone) - 1);
     strncpy(dst->card_type, src->card_type, sizeof(dst->card_type) - 1);

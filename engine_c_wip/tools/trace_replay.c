@@ -599,40 +599,16 @@ static int cmp_int(const void *a, const void *b) {
 }
 
 /* Canonical PD body matching Rust's choice_type() + pending_choice_count()
- * (engine/tests/helpers/choices.rs):
- *   - Rust's execute_select_number raises Choice::SelectTarget{target:"choice_string"}
- *     (selection.rs:161-167), never a "SelectNumber" variant. C parks it as
- *     RB_CHOICE_SELECT_NUMBER; label it by Rust's Choice variant.
- *   - C's Rule 8.4.7 live-success prompt shares RB_CHOICE_SELECT_AUTO_ABILITY
- *     with n_auto_options == 0 (match_runner.c:333-339); Rust labels it
- *     SelectLiveSuccess.
- */
+ * (engine/tests/helpers/choices.rs) via R4's exact 7-variant RbChoiceVariant. */
 static void tr2_pd_body(TestGame *tg, char *live, size_t cap) {
     if (!rb_has_pending_choice(&tg->state)) {
         snprintf(live, cap, "none");
         return;
     }
     const RbChoice *c = rb_get_pending_choice(&tg->state);
-    if (c && c->kind == RB_CHOICE_SELECT_NUMBER) {
-        snprintf(live, cap, "SelectTarget:0");
-        return;
-    }
-    if (c && c->kind == RB_CHOICE_SELECT_AUTO_ABILITY && c->n_auto_options == 0) {
-        snprintf(live, cap, "SelectLiveSuccess:0");
-        return;
-    }
-    /* rb_try_take_success_zone_choice (live.c) parks Rust's
-       Choice::SelectLiveSuccess as RB_CHOICE_SELECT_CARD with
-       target="select_live_success" so zone/target answer dispatch reaches
-       rb_handle_live_success_choice; label it by Rust's Choice variant. */
-    if (c && c->kind == RB_CHOICE_SELECT_CARD &&
-        !strcmp(c->target, "select_live_success")) {
-        snprintf(live, cap, "SelectLiveSuccess:0");
-        return;
-    }
-    const char *t = test_pending_choice_type(tg);
-    int cnt = (c && c->kind == RB_CHOICE_SELECT_CARD) ? c->count : 0;
-    snprintf(live, cap, "%s:%d", (t && *t) ? t : "Unknown", cnt);
+    RbChoiceVariant v = rb_choice_variant(c);
+    int cnt = (v == RB_CHOICE_VAR_SELECT_CARD && c) ? c->count : 0;
+    snprintf(live, cap, "%s:%d", rb_choice_variant_name(v), cnt);
 }
 
 /* Does C's live pending prompt match Rust's PD line? Used after load_block()

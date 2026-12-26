@@ -674,8 +674,8 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                park it anyway, the copy stays in the pool and seq_keep_gc()
                reclaims it once the continuation no longer points at it. */
             if(!seq_keep_reachable(g, action_to_execute)) seq_keep_release(action_to_execute);
-            if(g_cancel_remaining_commands){
-                g_cancel_remaining_commands=0;
+            if(g->queue.cancel_remaining_commands){
+                g->queue.cancel_remaining_commands=0;
                 return 1;
             } else if(action->is_optional){
                 if(rb_effect_action_type(action)==RB_ACTION_CHANGE_STATE){

@@ -1451,6 +1451,22 @@ typedef enum {
     RB_CHOICE_SELECT_AUTO_ABILITY /* auto-ability ordering */
 } RbChoiceKind;
 
+/* R4 exact Rust Choice discriminant (engine/src/ability/types.rs:94).
+   `RbChoiceKind` above is the legacy 6-kind C router surface; `variant` is
+   the 1:1 7-variant Rust shape stamped by every producer (0 = UNSET so
+   memset-zeroed legacy producers derive cleanly via rb_choice_variant).
+   Never emit a non-Rust variant. */
+typedef enum {
+    RB_CHOICE_VAR_UNSET = 0,
+    RB_CHOICE_VAR_SELECT_CARD = 1,
+    RB_CHOICE_VAR_SELECT_TARGET = 2,
+    RB_CHOICE_VAR_SELECT_POSITION = 3,
+    RB_CHOICE_VAR_SELECT_HEART_COLOR = 4,
+    RB_CHOICE_VAR_SELECT_HEART_TYPE = 5,
+    RB_CHOICE_VAR_SELECT_AUTO_ABILITY = 6,
+    RB_CHOICE_VAR_SELECT_LIVE_SUCCESS = 7
+} RbChoiceVariant;
+
 /* ── AutoAbilityOption (engine/src/ability/types.rs:313-318) ───────────────
    Rust:
        pub struct AutoAbilityOption {
@@ -1690,7 +1706,14 @@ typedef struct {
        used the literal target "deck_top_or_bottom" as both the label and the
        routing key, which contradicted Rust's label. */
     int  is_deck_placement;
+    /* R4: exact 7-variant Rust Choice discriminant. 0 = RB_CHOICE_VAR_UNSET
+       so memset-zeroed legacy choices derive cleanly from kind/target;
+       producers stamp explicitly via rb_choice_set_variant. APPENDED. */
+    uint8_t variant;
 } RbChoice;
+RbChoiceVariant rb_choice_variant(const RbChoice *ch);
+const char     *rb_choice_variant_name(RbChoiceVariant v);
+void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
 
 /* ── Queue entry (mirrors engine/src/ability/ability_queue.rs::AbilityQueueEntry) ── */
 #ifndef RB_ENTRY_PENDING_CAP
@@ -4495,6 +4518,7 @@ int       rb_has_pending_choice(const GameState *g);
 const RbChoice *rb_get_pending_choice(const GameState *g);
 int       rb_resume_with_choice(GameState *g, int selected_idx); /* 0..count-1, -1=skip */
 int       rb_resume_with_choice_indices(GameState *g, const int *indices, int n_indices);
+int       rb_provide_choice_result(GameState *g, const RbChoiceResult *cr);
 void rb_clear_pending_choice(GameState *g);
 void rb_queue_set_pending_choice(GameState *g, const RbChoice *choice);
 void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice);

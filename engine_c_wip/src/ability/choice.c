@@ -9280,6 +9280,40 @@ int rb_resume_with_choice_indices(GameState *g, const int *indices, int n_indice
     return rb_resume_with_choice_indices_internal(g, indices, n_indices);
 }
 
+/* R4a: canonical typed ChoiceResult entry point (engine/src/ability/choice/mod.rs:349).
+   Adapts into the existing resume path while R4b collapses the legacy ladder
+   into one Rust-order dispatch_choice_result. */
+int rb_provide_choice_result(GameState *g, const RbChoiceResult *cr) {
+    if (!g || !cr) return -1;
+    switch (cr->kind) {
+    case RB_CR_SKIP:
+        return rb_resume_with_choice(g, -1);
+    case RB_CR_CARD_SELECTED:
+        return rb_resume_with_choice_indices(g, cr->card_indices, cr->n_card_indices);
+    case RB_CR_AUTO_ABILITY:
+        return rb_resume_with_choice(g, cr->auto_ability_queue_index);
+    case RB_CR_LIVE_SUCCESS:
+        return rb_resume_with_choice(g, cr->live_success_card_index);
+    case RB_CR_TARGET_SELECTED:
+        return rb_resume_with_choice(g, cr->n_card_indices > 0 ? cr->card_indices[0] : atoi(cr->target));
+    case RB_CR_POSITION_SELECTED: {
+        int pos = cr->n_card_indices > 0 ? cr->card_indices[0] : -1;
+        if (pos < 0) {
+            if (!strcmp(cr->position, "left") || !strcmp(cr->position, "left_side")) pos = 0;
+            else if (!strcmp(cr->position, "center")) pos = 1;
+            else if (!strcmp(cr->position, "right") || !strcmp(cr->position, "right_side")) pos = 2;
+            else pos = atoi(cr->position);
+        }
+        return rb_resume_with_choice(g, pos);
+    }
+    case RB_CR_HEART_COLOR:
+    case RB_CR_HEART_TYPE:
+        return rb_resume_with_choice(g, cr->n_card_indices > 0 ? cr->card_indices[0] : 0);
+    default:
+        return -1;
+    }
+}
+
 /* internal: emit a choice that pauses execution. Called from engine.c handle_action. */
 void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
                     const char *zone, const char *card_type,
@@ -9314,6 +9348,7 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
     g->queue.pending.count = count > 0 ? count : 0;
     g->queue.pending.allow_skip = allow_skip;
     if (target) strncpy(g->queue.pending.target, target, sizeof(g->queue.pending.target)-1);
+    g->queue.pending.variant = (uint8_t)rb_choice_variant(&g->queue.pending);
     g->queue.has_pending = 1;
     g->queue.actor = actor;
     g->queue.deferred = NULL;
