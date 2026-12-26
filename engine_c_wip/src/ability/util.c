@@ -137,6 +137,15 @@ typedef struct {
     int   n_exclude_cards;
     char  exclude_names[8][RB_CF_STR_M];
     int   n_exclude_names;
+    /* R1c typed slices (mirror RbCardFilter): used when n > 0 in place of the
+       CSV/JSON legacy fields. */
+    RbStrIdxList characters_idx;
+    RbStrIdxList exclude_characters_idx;
+    RbStrIdxList exclude_group_names_idx;
+    RbStrIdxList name_fragments_idx;
+    RbStrIdxList ability_filter_triggers_idx;
+    RbAbBranch   or_branches_typed[4];
+    uint8_t      n_or_branches_typed;
 } LocalCardFilter;
 
 /* ── UTF-8 / normalization helpers ───────────────────────────────────── */
@@ -1956,7 +1965,12 @@ static int local_filter_matches(const LocalCardFilter *f, int card_id) {
     }
     /* util.rs:1531-1537 — the excluded list is checked unconditionally, group
        match or not, and rejects on the FIRST hit. */
-    if (local_group_csv_any(card_id, f->exclude_group_names)) return 0;
+    if (f->exclude_group_names_idx.n > 0) {
+        for (int i = 0; i < f->exclude_group_names_idx.n; i++) {
+            const char *eg = rb_get_string(f->exclude_group_names_idx.idx[i]);
+            if (eg && *eg && rb_card_matches_group_str(card_id, eg)) return 0;
+        }
+    } else if (local_group_csv_any(card_id, f->exclude_group_names)) return 0;
     if (f->has_cost_limit && !rb_card_matches_cost_limit(card_id, f->cost_limit, f->cost_op[0] ? f->cost_op : NULL))
         return 0;
     if (f->n_cost_values > 0) {
@@ -1987,7 +2001,12 @@ static int local_filter_matches(const LocalCardFilter *f, int card_id) {
     /* current_blade_limit (has_blade_limit) is NOT part of matches()
        (filter.rs:697-701, :814-832): current-blade filtering is a post-filter
        applied by callers via rb_card_matches_current_blade / rb_matching_ids_with_current_blade. */
-    if (f->has_characters) {
+    if (f->characters_idx.n > 0) {
+        const char *names[8];
+        for (int i = 0; i < f->characters_idx.n && i < 8; i++)
+            names[i] = rb_get_string(f->characters_idx.idx[i]);
+        if (!rb_card_matches_characters(card_id, names, f->characters_idx.n)) return 0;
+    } else if (f->has_characters) {
         /* Rust (util.rs:1474-1476): `characters` is a LIST matched with
            card_matches_characters (ANY entry). The producer stores the wire
            CSV verbatim (core/card.c:1089-1092) and rb_card_matches_characters
@@ -1997,7 +2016,12 @@ static int local_filter_matches(const LocalCardFilter *f, int card_id) {
         const char *names[1]; names[0] = f->characters;
         if (!rb_card_matches_characters(card_id, names, 1)) return 0;
     }
-    if (f->has_exclude_characters) {
+    if (f->exclude_characters_idx.n > 0) {
+        const char *names[8];
+        for (int i = 0; i < f->exclude_characters_idx.n && i < 8; i++)
+            names[i] = rb_get_string(f->exclude_characters_idx.idx[i]);
+        if (rb_card_matches_characters(card_id, names, f->exclude_characters_idx.n)) return 0;
+    } else if (f->has_exclude_characters) {
         /* Passes only if it does NOT match the excluded characters. */
         const char *names[1]; names[0] = f->exclude_characters;
         if (rb_card_matches_characters(card_id, names, 1)) return 0;
@@ -2053,7 +2077,12 @@ static int local_filter_matches(const LocalCardFilter *f, int card_id) {
         const char *op = f->need_heart_operator[0] ? f->need_heart_operator : ">=";
         if (!rb_compare_counts(op, total, f->need_heart_total)) return 0;
     }
-    if (f->n_name_fragments > 0) {
+    if (f->name_fragments_idx.n > 0) {
+        const char *frags[8];
+        for (int i = 0; i < f->name_fragments_idx.n && i < 8; i++)
+            frags[i] = rb_get_string(f->name_fragments_idx.idx[i]);
+        if (!rb_card_matches_name_fragments(card_id, frags, f->name_fragments_idx.n)) return 0;
+    } else if (f->n_name_fragments > 0) {
         const char *frags[8];
         for (int i = 0; i < f->n_name_fragments; i++) frags[i] = f->name_fragments[i];
         if (!rb_card_matches_name_fragments(card_id, frags, f->n_name_fragments)) return 0;
@@ -2107,15 +2136,42 @@ static int local_filter_matches(const LocalCardFilter *f, int card_id) {
        (util.rs:1621), so an undecodable card is skipped, exactly as before. */
     if (rb_decode_card_by_index((uint32_t)card_id, &filter_probe)) {
         int passes = 1;
-        if (f->ability_filter[0] &&
-            !local_card_passes_ability_filter(card_id, f->ability_filter,
-                                              (const char (*)[32])f->ability_filter_triggers,
-                                              f->n_ability_filter_triggers, 0))
-            passes = 0;
+        if (f->ability_filter[0]) {
+            if (f->ability_filter_triggers_idx.n > 0) {
+                char tbuf[8][RB_CF_TRIG_STR];
+                int tn = f->ability_filter_triggers_idx.n > 8 ? 8 : f->ability_filter_triggers_idx.n;
+                for (int i = 0; i < tn; i++) {
+                    const char *ts = rb_get_string(f->ability_filter_triggers_idx.idx[i]);
+                    snprintf(tbuf[i], sizeof tbuf[i], "%s", ts ? ts : "");
+                }
+                if (!local_card_passes_ability_filter(card_id, f->ability_filter,
+                                                      (const char (*)[32])tbuf, tn, 0))
+                    passes = 0;
+            } else if (!local_card_passes_ability_filter(card_id, f->ability_filter,
+                                                         (const char (*)[32])f->ability_filter_triggers,
+                                                         f->n_ability_filter_triggers, 0)) {
+                passes = 0;
+            }
+        }
         /* util.rs:1634-1650 — when OR branches are present they ARE the whole
            ability filter: the card passes if ANY branch matches, each branch
            judged with Unconstrained::RequireAbility. */
-        if (passes && f->n_or_ability_filters > 0) {
+        if (passes && f->n_or_branches_typed > 0) {
+            passes = 0;
+            for (int i = 0; i < f->n_or_branches_typed && !passes; i++) {
+                const RbAbBranch *br = &f->or_branches_typed[i];
+                const char *af = br->ability_filter_idx >= 0
+                    ? rb_get_string((uint32_t)br->ability_filter_idx) : "";
+                char tbuf[8][RB_CF_TRIG_STR];
+                int tn = br->triggers.n > 8 ? 8 : br->triggers.n;
+                for (int k = 0; k < tn; k++) {
+                    const char *ts = rb_get_string(br->triggers.idx[k]);
+                    snprintf(tbuf[k], sizeof tbuf[k], "%s", ts ? ts : "");
+                }
+                passes = local_card_passes_ability_filter(card_id, af ? af : "",
+                                                          (const char (*)[32])tbuf, tn, 1);
+            }
+        } else if (passes && f->n_or_ability_filters > 0) {
             passes = 0;
             for (int i = 0; i < f->n_or_ability_filters && !passes; i++) {
                 LocalOrBranch br;
@@ -2258,6 +2314,14 @@ static int local_filter_from_public(const RbCardFilter *rf, LocalCardFilter *out
     for (int i = 0; i < rf->n_exclude_names && i < 8; i++)
         strncpy(out->exclude_names[i], rf->exclude_names[i], sizeof out->exclude_names[i] - 1);
     out->n_exclude_names = rf->n_exclude_names > 8 ? 8 : rf->n_exclude_names;
+    out->characters_idx = rf->characters_idx;
+    out->exclude_characters_idx = rf->exclude_characters_idx;
+    out->exclude_group_names_idx = rf->exclude_group_names_idx;
+    out->name_fragments_idx = rf->name_fragments_idx;
+    out->ability_filter_triggers_idx = rf->ability_filter_triggers_idx;
+    out->n_or_branches_typed = rf->n_or_branches_typed > 4 ? 4 : rf->n_or_branches_typed;
+    for (int i = 0; i < out->n_or_branches_typed; i++)
+        out->or_branches_typed[i] = rf->or_branches_typed[i];
     return 1;
 }
 

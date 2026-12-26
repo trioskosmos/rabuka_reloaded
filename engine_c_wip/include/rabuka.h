@@ -152,6 +152,23 @@ typedef enum {
     RB_CORE_ZONE_COUNT
 } RbCoreZone;
 
+/* R1c: typed string-list slice — indices into the ability string table
+   (rb_get_string(idx)). Capacity 8 covers the measured corpus max 7
+   (heart_colors); group_names/characters/card_names max 3. */
+#define RB_STR_IDX_LIST_MAX 8
+typedef struct RbStrIdxList {
+    uint16_t idx[RB_STR_IDX_LIST_MAX];
+    uint8_t  n;
+} RbStrIdxList;
+
+/* R1c: typed AbilityFilterBranch (effect.rs:385): ability_filter string-table
+   index (-1 = None) + trigger string-list slice. Capacity 4 branches (corpus
+   max 2). */
+typedef struct RbAbBranch {
+    int16_t      ability_filter_idx;
+    RbStrIdxList triggers;
+} RbAbBranch;
+
 typedef struct AbilityEffect {
     char *text;
     char *action;       /* action wire string, NULL if absent */
@@ -215,6 +232,22 @@ typedef struct AbilityEffect {
     uint8_t action_type_valid;
     uint8_t source_zone_valid;
     uint8_t dest_zone_valid;
+    /* R1c typed filter list slices decoded straight from bytecode string-table
+       indices (vm.c pre-pass). Replaces CSV flattening + space/quote splitting
+       and JSON brace-slicing for the CardFilter lists. Capacities: measured
+       corpus max 7 (heart_colors), 3 (group/characters/card_names), 2
+       (cost_values, or_ability_filters); 8/4 give headroom. */
+    RbStrIdxList filter_group_names;
+    RbStrIdxList filter_exclude_group_names;
+    RbStrIdxList filter_characters;
+    RbStrIdxList filter_exclude_characters;
+    RbStrIdxList filter_card_names;
+    RbStrIdxList filter_ability_filter_triggers;
+    RbStrIdxList filter_heart_colors;
+    int16_t      filter_cost_values[8];
+    uint8_t      n_filter_cost_values;
+    RbAbBranch   filter_or_branches[4];
+    uint8_t      n_filter_or_branches;
 } AbilityEffect;
 
 /* At most RB_KW_COUNT (10) distinct keyword enum values exist; 16 keeps a
@@ -4035,6 +4068,16 @@ typedef struct {
     int   n_exclude_cards;
     char  exclude_names[8][RB_CF_STR_M];
     int   n_exclude_names;
+    /* R1c typed slices populated from AbilityEffect typed lists (card.c);
+       when a list's n > 0 the matcher uses it instead of the CSV/JSON legacy
+       field (no space splitting, no JSON re-parsing). */
+    RbStrIdxList characters_idx;
+    RbStrIdxList exclude_characters_idx;
+    RbStrIdxList exclude_group_names_idx;
+    RbStrIdxList name_fragments_idx;
+    RbStrIdxList ability_filter_triggers_idx;
+    RbAbBranch   or_branches_typed[4];
+    uint8_t      n_or_branches_typed;
 } RbCardFilter;
 
 /* ── TIGHT-only auto-freed heap temporaries (68000 stack-frame diet) ─────────

@@ -1369,6 +1369,107 @@ static void test_operator_types_and_blade_split(void)
           "rb_card_matches_characters must not clobber outer strtok state");
 }
 
+/* Row 18 (R1c): typed filter-list slices decode straight from string-table
+ * indices (no CSV space-splitting, no JSON brace-slicing). */
+static int walk_typed_lists(AbilityEffect *e, int *group2, int *spaced_group,
+                            int *chars_seen, int *branches_seen, int *bad)
+{
+    if (!e) return 1;
+    const RbStrIdxList *lists[] = {
+        &e->filter_group_names, &e->filter_exclude_group_names,
+        &e->filter_characters, &e->filter_exclude_characters,
+        &e->filter_card_names, &e->filter_ability_filter_triggers,
+        &e->filter_heart_colors
+    };
+    for (unsigned li = 0; li < sizeof(lists) / sizeof(lists[0]); li++) {
+        if (lists[li]->n > RB_STR_IDX_LIST_MAX) (*bad)++;
+        for (int i = 0; i < lists[li]->n; i++) {
+            const char *s = rb_get_string(lists[li]->idx[i]);
+            if (!s || !*s) (*bad)++;
+            if (li == 0) {
+                if (lists[li]->n >= 2) (*group2)++;
+                if (s && strchr(s, ' ')) (*spaced_group)++;
+            }
+            if (li == 2 && lists[li]->n > 0) (*chars_seen)++;
+        }
+    }
+    if (e->n_filter_cost_values > 8 || e->n_filter_or_branches > 4) (*bad)++;
+    if (e->n_filter_or_branches > 0) (*branches_seen)++;
+    for (int i = 0; i < e->n_filter_or_branches; i++) {
+        const RbAbBranch *br = &e->filter_or_branches[i];
+        if (br->ability_filter_idx >= 0 && !rb_get_string((uint32_t)br->ability_filter_idx)) (*bad)++;
+        for (int k = 0; k < br->triggers.n; k++)
+            if (!rb_get_string(br->triggers.idx[k])) (*bad)++;
+    }
+    for (int i = 0; i < e->n_child; i++) walk_typed_lists(e->child[i], group2, spaced_group, chars_seen, branches_seen, bad);
+    for (int i = 0; i < e->n_options; i++) walk_typed_lists(e->options[i], group2, spaced_group, chars_seen, branches_seen, bad);
+    AbilityEffect *named[] = { e->primary_effect, e->alternative_effect, e->look_action,
+                               e->select_action, e->followup_action, e->optional_action,
+                               e->conditional_action, e->gained_effect };
+    for (unsigned i = 0; i < sizeof(named) / sizeof(named[0]); i++)
+        walk_typed_lists(named[i], group2, spaced_group, chars_seen, branches_seen, bad);
+    return 1;
+}
+
+static void test_typed_filter_lists(void)
+{
+    current_row = "R_typed_filter_lists";
+    int group2 = 0, spaced_group = 0, chars_seen = 0, branches_seen = 0, bad = 0;
+    for (uint32_t i = 0; i < rb_num_abilities(); i++) {
+        Ability a;
+        if (!rb_decode_ability(i, &a)) continue;
+        if (a.effect) walk_typed_lists(a.effect, &group2, &spaced_group, &chars_seen, &branches_seen, &bad);
+        rb_free_ability(&a);
+    }
+    CHECK(bad == 0, "typed filter slices reference valid strings and fit capacities (%d bad)", bad);
+    CHECK(group2 > 0 && chars_seen > 0 && branches_seen > 0,
+          "corpus exercises typed lists: multi-group=%d chars=%d or-branches=%d",
+          group2, chars_seen, branches_seen);
+    CHECK(spaced_group > 0, "corpus carries spaced group names (%d) that CSV splitting would break", spaced_group);
+
+    /* Direct decode of a spaced group name through card_filter_from_effect. */
+    long found_idx = -1;
+    for (uint32_t i = 0; i < rb_num_abilities() && found_idx < 0; i++) {
+        Ability a;
+        if (!rb_decode_ability(i, &a)) continue;
+        if (a.effect && a.effect->filter_group_names.n > 0) {
+            for (int k = 0; k < a.effect->filter_group_names.n; k++) {
+                const char *g = rb_get_string(a.effect->filter_group_names.idx[k]);
+                if (g && strchr(g, ' ')) { found_idx = (long)i; break; }
+            }
+        }
+        rb_free_ability(&a);
+    }
+    CHECK(found_idx >= 0, "found a decoded effect with a spaced group name");
+    if (found_idx >= 0) {
+        Ability a;
+        memset(&a, 0, sizeof a);
+        if (rb_decode_ability((uint32_t)found_idx, &a) && a.effect) {
+            RbCardFilter rf;
+            rb_effect_filter_subset(a.effect, &rf);
+            int found_group = 0;
+            for (int gi = 0; gi < rf.n_groups; gi++)
+                if (strchr(rf.groups[gi], ' ')) found_group = 1;
+            CHECK(found_group, "groups[] keeps the spaced name intact (not split on space)");
+            int matched = 0, total = 0;
+            for (int cid = 0; cid < 3000; cid++) {
+                for (int gi = 0; gi < rf.n_groups; gi++) {
+                    if (rf.groups[gi][0] && rb_card_matches_group_str(cid, rf.groups[gi])) {
+                        total++;
+                        if (rb_card_matches_filter(cid, &rf)) matched++;
+                        break;
+                    }
+                }
+            }
+            CHECK(total > 0 && matched == total,
+                  "every card of the spaced group passes rb_card_matches_filter (%d/%d)", matched, total);
+        } else {
+            CHECK(0, "re-decode of ability %ld failed", found_idx);
+        }
+        rb_free_ability(&a);
+    }
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -1399,6 +1500,7 @@ int main(void)
     run("O_all_pairs_decode",    test_all_pairs_decode);
     run("P_extras_headroom",     test_extras_headroom);
     run("Q_operator_and_blade",  test_operator_types_and_blade_split);
+    run("R_typed_filter_lists",  test_typed_filter_lists);
 
     printf("\n=== %d ok, %d FAILED, %d crashed ===\n",
            n_ok, n_failed, n_crashed);

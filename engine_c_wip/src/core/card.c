@@ -1261,8 +1261,14 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
      * from the deduped list. */
     const char *group_names = fx_extra(e, "group_names");
     const char *exclude_gn = fx_extra(e, "exclude_group_names");
+    /* R1c typed slices (vm.c pre-pass) take precedence over CSV strings:
+       exact element lists, no comma/space splitting. */
+    int typed_group_n = e->filter_group_names.n;
+    int typed_excl_n  = e->filter_exclude_group_names.n;
     if (exclude_gn && *exclude_gn)
         card_filter_set_text(out->exclude_group_names, sizeof(out->exclude_group_names), exclude_gn);
+    if (typed_excl_n > 0)
+        out->exclude_group_names_idx = e->filter_exclude_group_names;
     /* util.rs:1864-1867 ALSO drops the INCLUSION when the two sets are equal
      * ("an inclusion and an exclusion of the SAME group set cannot both be
      * satisfied ... the exclusion is the intended reading"). MEASURED over
@@ -1296,17 +1302,44 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
      * set above, straight from the wire value - survives, which is the intended
      * reading. `has_filter` still counts exclude_group_names, so the filter is
      * still built. */
-    if (exclude_gn && *exclude_gn && group_names && !strcmp(group_names, exclude_gn))
-        group_names = NULL;
-    const char *group = group_names;
-    if (!group) group = fx_extra(e, "group");
-    if (group && *group) {
-        card_filter_set_text(out->group, sizeof(out->group), group);
-        out->has_group = 1;
+    int group_eq_excl = 0;
+    if (typed_group_n > 0 && typed_excl_n > 0) {
+        group_eq_excl = (typed_group_n == typed_excl_n);
+        for (int i = 0; group_eq_excl && i < typed_group_n; i++)
+            if (e->filter_group_names.idx[i] != e->filter_exclude_group_names.idx[i])
+                group_eq_excl = 0;
+    } else if (exclude_gn && *exclude_gn && group_names && !strcmp(group_names, exclude_gn)) {
+        group_eq_excl = 1;
     }
-    if (group_names && *group_names)
-        card_filter_list(group_names, (char *)out->groups,
-                         sizeof(out->groups[0]), 8, &out->n_groups);
+    if (group_eq_excl) { group_names = NULL; typed_group_n = 0; }
+    if (typed_group_n > 0) {
+        /* filter.rs:650-654: group = group_names.first(), groups = whole list. */
+        const char *first = rb_get_string(e->filter_group_names.idx[0]);
+        if (first && *first) {
+            card_filter_set_text(out->group, sizeof(out->group), first);
+            out->has_group = 1;
+        }
+        for (int i = 0; i < typed_group_n && i < 8; i++) {
+            const char *g = rb_get_string(e->filter_group_names.idx[i]);
+            if (g && *g) {
+                size_t len = strlen(g);
+                if (len < sizeof(out->groups[0])) {
+                    memcpy(out->groups[out->n_groups], g, len + 1);
+                    out->n_groups++;
+                }
+            }
+        }
+    } else {
+        const char *group = group_names;
+        if (!group) group = fx_extra(e, "group");
+        if (group && *group) {
+            card_filter_set_text(out->group, sizeof(out->group), group);
+            out->has_group = 1;
+        }
+        if (group_names && *group_names)
+            card_filter_list(group_names, (char *)out->groups,
+                             sizeof(out->groups[0]), 8, &out->n_groups);
+    }
     /* util.rs:1878-1879 — `cost_limit_min` / `cost_limit_max` are the card-text
      * spellings of ">=" / "<=" and are counted by has_filter (util.rs:1461-1462).
      * MEASURED: 1 node each. They are NOT folded into `cost_limit`: Rust keeps
@@ -1339,9 +1372,17 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
         card_filter_set_text(out->characters, sizeof(out->characters), characters);
         out->has_characters = 1;
     }
+    if (e->filter_characters.n > 0) {
+        out->characters_idx = e->filter_characters;
+        out->has_characters = 1;
+    }
     const char *exclude_characters = fx_extra(e, "exclude_characters");
     if (exclude_characters && *exclude_characters) {
         card_filter_set_text(out->exclude_characters, sizeof(out->exclude_characters), exclude_characters);
+        out->has_exclude_characters = 1;
+    }
+    if (e->filter_exclude_characters.n > 0) {
+        out->exclude_characters_idx = e->filter_exclude_characters;
         out->has_exclude_characters = 1;
     }
     const char *exclude_self = fx_extra(e, "exclude_self");
@@ -1362,23 +1403,40 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
                      (char *)out->ability_filter_triggers,
                      sizeof(out->ability_filter_triggers[0]), 8,
                      &out->n_ability_filter_triggers);
+    if (e->filter_ability_filter_triggers.n > 0)
+        out->ability_filter_triggers_idx = e->filter_ability_filter_triggers;
     const char *negation = fx_extra(e, "negation");
     out->negation = negation && (!strcmp(negation, "true") || strtol(negation, NULL, 10) != 0);
     const char *heart_gate = fx_extra(e, "filter_targets_by_heart_colors");
-    const char *heart_colors = fx_extra(e, "heart_colors");
-    int heart_ok = heart_colors && *heart_colors &&
-        (!gated || (heart_gate && (!strcmp(heart_gate, "true") || strtol(heart_gate, NULL, 10) != 0)));
-    if (heart_ok) {
-        const char *cursor = heart_colors;
-        while (*cursor && out->n_heart_colors < 8) {
-            while (*cursor == ',' || *cursor == ' ' || *cursor == '[' || *cursor == ']' || *cursor == '"') cursor++;
-            const char *start = cursor;
-            while (*cursor && *cursor != ',' && *cursor != ']' && *cursor != ' ') cursor++;
-            size_t len = (size_t)(cursor - start);
-            if (len && len < sizeof(out->heart_colors[0])) {
-                memcpy(out->heart_colors[out->n_heart_colors], start, len);
-                out->heart_colors[out->n_heart_colors][len] = 0;
-                out->n_heart_colors++;
+    int heart_gate_ok = !gated ||
+        (heart_gate && (!strcmp(heart_gate, "true") || strtol(heart_gate, NULL, 10) != 0));
+    if (heart_gate_ok) {
+        if (e->filter_heart_colors.n > 0) {
+            for (int i = 0; i < e->filter_heart_colors.n && out->n_heart_colors < 8; i++) {
+                const char *hc = rb_get_string(e->filter_heart_colors.idx[i]);
+                if (hc && *hc) {
+                    size_t len = strlen(hc);
+                    if (len < sizeof(out->heart_colors[0])) {
+                        memcpy(out->heart_colors[out->n_heart_colors], hc, len + 1);
+                        out->n_heart_colors++;
+                    }
+                }
+            }
+        } else {
+            const char *heart_colors = fx_extra(e, "heart_colors");
+            if (heart_colors && *heart_colors) {
+                const char *cursor = heart_colors;
+                while (*cursor && out->n_heart_colors < 8) {
+                    while (*cursor == ',' || *cursor == ' ' || *cursor == '[' || *cursor == ']' || *cursor == '"') cursor++;
+                    const char *start = cursor;
+                    while (*cursor && *cursor != ',' && *cursor != ']' && *cursor != ' ') cursor++;
+                    size_t len = (size_t)(cursor - start);
+                    if (len && len < sizeof(out->heart_colors[0])) {
+                        memcpy(out->heart_colors[out->n_heart_colors], start, len);
+                        out->heart_colors[out->n_heart_colors][len] = 0;
+                        out->n_heart_colors++;
+                    }
+                }
             }
         }
     }
@@ -1429,11 +1487,17 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
         out->has_cost_total = 1;
         card_filter_set_text(out->cost_total_op, sizeof(out->cost_total_op), fx_extra(e, "cost_total_operator"));
     }
-    const char *cost_values = fx_extra(e, "cost_values");
-    if (cost_values) card_filter_cost_values(cost_values, out->cost_values, &out->n_cost_values);
+    if (e->n_filter_cost_values > 0) {
+        for (int i = 0; i < e->n_filter_cost_values && i < 16; i++)
+            out->cost_values[out->n_cost_values++] = e->filter_cost_values[i];
+    } else {
+        const char *cost_values = fx_extra(e, "cost_values");
+        if (cost_values) card_filter_cost_values(cost_values, out->cost_values, &out->n_cost_values);
+    }
     const char *card_names = fx_extra(e, "card_names");
     if (card_names) card_filter_list(card_names, (char *)out->name_fragments,
                                      sizeof(out->name_fragments[0]), 8, &out->n_name_fragments);
+    if (e->filter_card_names.n > 0) out->name_fragments_idx = e->filter_card_names;
     const char *name_constraint = fx_extra(e, "name_constraint");
     if (name_constraint && *name_constraint && !out->n_name_fragments) {
         card_filter_set_text(out->name_fragments[0], sizeof(out->name_fragments[0]), name_constraint);
@@ -1453,6 +1517,11 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
                             out->or_ability_filters,
                             (int)(sizeof(out->or_ability_filters) / sizeof(out->or_ability_filters[0])),
                             &out->n_or_ability_filters);
+    if (e->n_filter_or_branches > 0) {
+        out->n_or_branches_typed = e->n_filter_or_branches;
+        for (int i = 0; i < e->n_filter_or_branches && i < 4; i++)
+            out->or_branches_typed[i] = e->filter_or_branches[i];
+    }
     out->distinct = rb_distinct_info_is_distinct(fx_extra(e, "distinct"));
     /* filter.rs:687-701 / effect.rs:1826-1850: blade_limit becomes
        original_blade_limit ONLY when original_value is true (handled above via

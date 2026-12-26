@@ -306,18 +306,29 @@ int rb_resolver_build_choice_select_cards(RbAbilityResolver *self, GameState *g)
        (PL!N-pb1-015-R's cost leg is `characters = 桜坂しずく`). It was not
        copied onto the choice at all, so paying 桜坂しずく's optional 2E
        deployed a `mu's` filler instead of the named one. */
-    const char *chars = choice_effect_extra(effect, "characters");
-    if (chars) {
-        const char *p = chars;
-        while (*p && choice.n_characters < (int)(sizeof(choice.characters) / sizeof(choice.characters[0]))) {
-            const char *comma = strchr(p, ',');
-            size_t len = comma ? (size_t)(comma - p) : strlen(p);
-            if (len >= sizeof(choice.characters[0])) len = sizeof(choice.characters[0]) - 1;
-            memcpy(choice.characters[choice.n_characters], p, len);
-            choice.characters[choice.n_characters][len] = '\0';
-            choice.n_characters++;
-            if (!comma) break;
-            p = comma + 1;
+    if (effect->filter_characters.n > 0) {
+        /* R1c typed string-table slice (exact names, no CSV splitting). */
+        int maxc = (int)(sizeof(choice.characters) / sizeof(choice.characters[0]));
+        for (int i = 0; i < effect->filter_characters.n && choice.n_characters < maxc; i++) {
+            const char *s = rb_get_string(effect->filter_characters.idx[i]);
+            if (s && *s)
+                snprintf(choice.characters[choice.n_characters++],
+                         sizeof choice.characters[0], "%s", s);
+        }
+    } else {
+        const char *chars = choice_effect_extra(effect, "characters");
+        if (chars) {
+            const char *p = chars;
+            while (*p && choice.n_characters < (int)(sizeof(choice.characters) / sizeof(choice.characters[0]))) {
+                const char *comma = strchr(p, ',');
+                size_t len = comma ? (size_t)(comma - p) : strlen(p);
+                if (len >= sizeof(choice.characters[0])) len = sizeof(choice.characters[0]) - 1;
+                memcpy(choice.characters[choice.n_characters], p, len);
+                choice.characters[choice.n_characters][len] = '\0';
+                choice.n_characters++;
+                if (!comma) break;
+                p = comma + 1;
+            }
         }
     }
     if (effect->target) strncpy(choice.target_player_id, effect->target, sizeof(choice.target_player_id) - 1);

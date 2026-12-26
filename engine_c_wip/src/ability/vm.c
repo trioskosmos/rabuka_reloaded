@@ -777,6 +777,77 @@ static const char *cond_field_str(const Condition *c, const char *key) {
     return NULL;
 }
 
+/* ── R1c: typed filter-list pre-pass scanners ──
+   Read a copied Rdr (never advance the caller's cursor): the legacy
+   decode_extra_value CSV/JSON path still consumes the real bytes for
+   compatibility, while these fill the typed string-table index slices /
+   numeric lists on AbilityEffect. Return 1 only when the whole value parsed
+   into the slice; on overflow or non-matching element tags the slice stays
+   empty and consumers fall back to the legacy CSV path. */
+static int scan_str_idx_list(Rdr scan, uint8_t tag, RbStrIdxList *out) {
+    out->n = 0;
+    if (tag != RB_TAG_ARRAY) return 0;
+    uint32_t n;
+    if (!rd_len(&scan, &n) || n > RB_STR_IDX_LIST_MAX) return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint8_t st;
+        if (!rd_u8(&scan, &st) || st != RB_TAG_STR) { out->n = 0; return 0; }
+        uint32_t idx;
+        if (!rd_idx(&scan, &idx)) { out->n = 0; return 0; }
+        out->idx[out->n++] = (uint16_t)idx;
+    }
+    return 1;
+}
+
+static int scan_int_list(Rdr scan, uint8_t tag, int16_t *out, uint8_t *n_out) {
+    *n_out = 0;
+    if (tag != RB_TAG_ARRAY) return 0;
+    uint32_t n;
+    if (!rd_len(&scan, &n) || n > 8) return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint8_t st;
+        if (!rd_u8(&scan, &st) || st != RB_TAG_I64) { *n_out = 0; return 0; }
+        int64_t v;
+        if (!rd_int(&scan, &v) || v < 0 || v > 255) { *n_out = 0; return 0; }
+        out[(*n_out)++] = (int16_t)v;
+    }
+    return 1;
+}
+
+static int scan_or_ability_filters(Rdr scan, uint8_t tag, RbAbBranch *out, uint8_t *n_out) {
+    *n_out = 0;
+    if (tag != RB_TAG_ARRAY) return 0;
+    uint32_t n;
+    if (!rd_len(&scan, &n) || n > 4) return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint8_t st, variant;
+        uint32_t cnt;
+        if (!rd_u8(&scan, &st) || st != RB_TAG_OBJVAR ||
+            !rd_u8(&scan, &variant) || !rd_len(&scan, &cnt)) { *n_out = 0; return 0; }
+        RbAbBranch br;
+        memset(&br, 0, sizeof br);
+        br.ability_filter_idx = -1;
+        for (uint32_t k = 0; k < cnt; k++) {
+            uint32_t kidx;
+            uint8_t vtag;
+            if (!rd_idx(&scan, &kidx) || !rd_u8(&scan, &vtag)) { *n_out = 0; return 0; }
+            const char *key = rb_get_string(kidx);
+            if (key && !strcmp(key, "ability_filter") && vtag == RB_TAG_STR) {
+                uint32_t sidx;
+                if (!rd_idx(&scan, &sidx)) { *n_out = 0; return 0; }
+                br.ability_filter_idx = (int16_t)sidx;
+            } else if (key && !strcmp(key, "ability_filter_triggers")) {
+                if (!scan_str_idx_list(scan, vtag, &br.triggers) &&
+                    !skip_value(&scan, vtag)) { *n_out = 0; return 0; }
+            } else {
+                if (!skip_value(&scan, vtag)) { *n_out = 0; return 0; }
+            }
+        }
+        out[(*n_out)++] = br;
+    }
+    return 1;
+}
+
 static AbilityEffect *decode_effect_value(Rdr *r, uint8_t tag);
 static AbilityEffect *decode_effect_body(Rdr *r) {
     uint8_t variant;
@@ -791,6 +862,27 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
         const char *key = rb_get_string(kidx);
         uint8_t tag; if (!rd_u8(r, &tag)) goto fail;
         probe_seen(key);
+        if (key) {
+            Rdr tscan = *r;
+            if (!strcmp(key, "group_names"))
+                scan_str_idx_list(tscan, tag, &e->filter_group_names);
+            else if (!strcmp(key, "exclude_group_names"))
+                scan_str_idx_list(tscan, tag, &e->filter_exclude_group_names);
+            else if (!strcmp(key, "characters"))
+                scan_str_idx_list(tscan, tag, &e->filter_characters);
+            else if (!strcmp(key, "exclude_characters"))
+                scan_str_idx_list(tscan, tag, &e->filter_exclude_characters);
+            else if (!strcmp(key, "card_names"))
+                scan_str_idx_list(tscan, tag, &e->filter_card_names);
+            else if (!strcmp(key, "ability_filter_triggers"))
+                scan_str_idx_list(tscan, tag, &e->filter_ability_filter_triggers);
+            else if (!strcmp(key, "heart_colors"))
+                scan_str_idx_list(tscan, tag, &e->filter_heart_colors);
+            else if (!strcmp(key, "cost_values"))
+                scan_int_list(tscan, tag, e->filter_cost_values, &e->n_filter_cost_values);
+            else if (!strcmp(key, "or_ability_filters"))
+                scan_or_ability_filters(tscan, tag, e->filter_or_branches, &e->n_filter_or_branches);
+        }
 
         if (key && strcmp(key, "text") == 0) {
             free(e->text); e->text = rd_string_val(r, tag); probe_keep(); continue;
@@ -1293,8 +1385,6 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             probe_keep();
             continue;
         }
-        if (key && !strcmp(key, "replacement"))
-            fprintf(stderr, "[VM_DECODE] replacement key tag=%u n_extra=%d\n", tag, e->n_extra);
         if (tag == RB_TAG_STR) {
             uint32_t idx; if (rd_idx(r, &idx)) { effect_set_extra(e, key, rb_get_string(idx)); probe_keep(); } else probe_drop(key, tag);
         } else if (tag == RB_TAG_I64) {
