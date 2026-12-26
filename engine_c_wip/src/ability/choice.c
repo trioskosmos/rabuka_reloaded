@@ -9299,38 +9299,197 @@ int rb_resume_with_choice_indices(GameState *g, const int *indices, int n_indice
     return rb_resume_with_choice_indices_internal(g, indices, n_indices);
 }
 
-/* R4a: canonical typed ChoiceResult entry point (engine/src/ability/choice/mod.rs:349).
-   Adapts into the existing resume path while R4b collapses the legacy ladder
-   into one Rust-order dispatch_choice_result. */
-int rb_provide_choice_result(GameState *g, const RbChoiceResult *cr) {
+/* R4b: translate a Rust global stage slot (0=left, 1=center, 2=right) to the
+   ordinal in ch->target's offered position CSV (turn/actions/mod.rs:1443).
+   Lives ONCE here instead of being duplicated in harnesses/trace_replay.c. */
+static int rb_choice_position_slot_to_ordinal(const RbChoice *ch, int global_slot) {
+    if (!ch || global_slot < 0 || global_slot > 2 || !ch->target[0]) return global_slot;
+    const char *want = global_slot == 0 ? "left" : (global_slot == 1 ? "center" : "right");
+    const char *p = ch->target;
+    for (int k = 0; p && *p; k++) {
+        const char *comma = strchr(p, ',');
+        int len = comma ? (int)(comma - p) : (int)strlen(p);
+        while (len > 0 && (*p == ' ' || *p == '\t')) { p++; len--; }
+        while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t')) len--;
+        char tokname[32];
+        if (len >= (int)sizeof tokname) len = (int)sizeof tokname - 1;
+        memcpy(tokname, p, (size_t)len);
+        tokname[len] = '\0';
+        if (!strcmp(tokname, "left_side")) strcpy(tokname, "left");
+        else if (!strcmp(tokname, "right_side")) strcpy(tokname, "right");
+        if (!strcmp(tokname, want)) return k;
+        if (!comma) break;
+        p = comma + 1;
+    }
+    return global_slot;
+}
+
+/* R4b: canonical two-channel ChoiceResult builder (mirror of Rust
+   engine/src/turn/actions/mod.rs::build_choice_result). Packs the 8-variant
+   RbChoiceResult directly from the pending choice's 7-variant RbChoiceVariant. */
+void rb_build_choice_result(const RbChoice *ch, int has_card_id, int card_id,
+                            const int *indices, int n_indices, RbChoiceResult *out) {
+    if (!out) return;
+    memset(out, 0, sizeof(*out));
+    if (!ch) {
+        out->kind = RB_CR_SKIP;
+        return;
+    }
+    int n_clamped = (indices && n_indices > 0) ? n_indices : 0;
+    if (n_clamped > RB_MAX_CC_CARDS) n_clamped = RB_MAX_CC_CARDS;
+    RbChoiceVariant v = rb_choice_variant(ch);
+    switch (v) {
+    case RB_CHOICE_VAR_SELECT_AUTO_ABILITY:
+        /* SelectAutoAbility ignores card_indices in Rust; card_id None -> 0. */
+        out->kind = RB_CR_AUTO_ABILITY;
+        out->auto_ability_queue_index = has_card_id ? card_id : 0;
+        return;
+    case RB_CHOICE_VAR_SELECT_LIVE_SUCCESS:
+        out->kind = RB_CR_LIVE_SUCCESS;
+        out->live_success_card_index = has_card_id ? card_id
+                                     : (n_clamped > 0 ? indices[0] : 0);
+        return;
+    case RB_CHOICE_VAR_SELECT_POSITION:
+        if (n_clamped > 0) {
+            out->kind = RB_CR_POSITION_SELECTED;
+            for (int i = 0; i < n_clamped; i++) out->card_indices[i] = indices[i];
+            out->n_card_indices = n_clamped;
+        } else if (has_card_id) {
+            if (card_id < 0) { out->kind = RB_CR_SKIP; return; }
+            out->kind = RB_CR_POSITION_SELECTED;
+            out->card_indices[0] = rb_choice_position_slot_to_ordinal(ch, card_id);
+            out->n_card_indices = 1;
+        } else {
+            out->kind = RB_CR_SKIP;
+        }
+        return;
+    case RB_CHOICE_VAR_SELECT_CARD:
+        if (n_clamped > 0) {
+            out->kind = RB_CR_CARD_SELECTED;
+            for (int i = 0; i < n_clamped; i++) out->card_indices[i] = indices[i];
+            out->n_card_indices = n_clamped;
+        } else if (has_card_id) {
+            if (card_id < 0) { out->kind = RB_CR_SKIP; return; }
+            out->kind = RB_CR_CARD_SELECTED;
+            out->card_indices[0] = card_id;
+            out->n_card_indices = 1;
+        } else {
+            out->kind = RB_CR_SKIP;
+        }
+        return;
+    case RB_CHOICE_VAR_SELECT_HEART_COLOR:
+    case RB_CHOICE_VAR_SELECT_HEART_TYPE:
+        if (n_clamped > 0) {
+            out->kind = (v == RB_CHOICE_VAR_SELECT_HEART_TYPE) ? RB_CR_HEART_TYPE : RB_CR_HEART_COLOR;
+            for (int i = 0; i < n_clamped; i++) out->card_indices[i] = indices[i];
+            out->n_card_indices = n_clamped;
+        } else if (has_card_id) {
+            if (card_id < 0) { out->kind = RB_CR_SKIP; return; }
+            out->kind = (v == RB_CHOICE_VAR_SELECT_HEART_TYPE) ? RB_CR_HEART_TYPE : RB_CR_HEART_COLOR;
+            out->card_indices[0] = card_id;
+            out->n_card_indices = 1;
+        } else {
+            out->kind = RB_CR_SKIP;
+        }
+        return;
+    case RB_CHOICE_VAR_SELECT_TARGET:
+    default:
+        if (n_clamped > 0) {
+            out->kind = RB_CR_TARGET_SELECTED;
+            for (int i = 0; i < n_clamped; i++) out->card_indices[i] = indices[i];
+            out->n_card_indices = n_clamped;
+        } else if (has_card_id) {
+            if (card_id < 0) { out->kind = RB_CR_SKIP; return; }
+            out->kind = RB_CR_TARGET_SELECTED;
+            out->card_indices[0] = card_id;
+            out->n_card_indices = 1;
+        } else {
+            out->kind = RB_CR_SKIP;
+        }
+        return;
+    }
+}
+
+/* R4b: canonical single dispatch_choice_result mirroring Rust
+   engine/src/ability/choice/result_handlers.rs:215-272 in exact arm order. */
+static int rb_dispatch_choice_result(GameState *g, const RbChoice *ch,
+                                     const RbChoiceResult *cr) {
     if (!g || !cr) return -1;
-    switch (cr->kind) {
-    case RB_CR_SKIP:
+    if (!ch) return rb_resume_with_choice(g, -1);
+    RbChoiceVariant v = rb_choice_variant(ch);
+
+    /* Arm 1: (SelectCard { count: 0, allow_skip: true }, Skip) -> any_number skip */
+    if (v == RB_CHOICE_VAR_SELECT_CARD && ch->count == 0 && ch->allow_skip &&
+        cr->kind == RB_CR_SKIP) {
         return rb_resume_with_choice(g, -1);
-    case RB_CR_CARD_SELECTED:
-        return rb_resume_with_choice_indices(g, cr->card_indices, cr->n_card_indices);
-    case RB_CR_AUTO_ABILITY:
-        return rb_resume_with_choice(g, cr->auto_ability_queue_index);
-    case RB_CR_LIVE_SUCCESS:
-        return rb_resume_with_choice(g, cr->live_success_card_index);
-    case RB_CR_TARGET_SELECTED:
-        return rb_resume_with_choice(g, cr->n_card_indices > 0 ? cr->card_indices[0] : atoi(cr->target));
-    case RB_CR_POSITION_SELECTED: {
+    }
+    /* Arm 2: (SelectTarget { target: Order, allow_skip: false }, Skip) */
+    if (v == RB_CHOICE_VAR_SELECT_TARGET && !ch->allow_skip &&
+        rb_select_target_kind_from_str(ch->target) == RB_STK_ORDER &&
+        cr->kind == RB_CR_SKIP) {
+        return rb_resume_with_choice(g, -1);
+    }
+    /* Arm 3: (SelectCard, CardSelected) */
+    if (v == RB_CHOICE_VAR_SELECT_CARD && cr->kind == RB_CR_CARD_SELECTED) {
+        if (cr->n_card_indices > 1)
+            return rb_resume_with_choice_indices(g, cr->card_indices, cr->n_card_indices);
+        return rb_resume_with_choice(g, cr->n_card_indices > 0 ? cr->card_indices[0] : -1);
+    }
+    /* Arm 4: (SelectCard | SelectTarget | SelectPosition | SelectAutoAbility, Skip) */
+    if (cr->kind == RB_CR_SKIP) {
+        return rb_resume_with_choice(g, -1);
+    }
+    /* Arm 5 & 6: (SelectTarget, TargetSelected) — AreaSelect + general */
+    if (v == RB_CHOICE_VAR_SELECT_TARGET && cr->kind == RB_CR_TARGET_SELECTED) {
+        if (cr->n_card_indices > 1)
+            return rb_resume_with_choice_indices(g, cr->card_indices, cr->n_card_indices);
+        int idx = cr->n_card_indices > 0 ? cr->card_indices[0] : atoi(cr->target);
+        return rb_resume_with_choice(g, idx);
+    }
+    /* Arm 7: (SelectPosition, PositionSelected) */
+    if (v == RB_CHOICE_VAR_SELECT_POSITION && cr->kind == RB_CR_POSITION_SELECTED) {
+        if (cr->n_card_indices > 1)
+            return rb_resume_with_choice_indices(g, cr->card_indices, cr->n_card_indices);
         int pos = cr->n_card_indices > 0 ? cr->card_indices[0] : -1;
         if (pos < 0) {
-            if (!strcmp(cr->position, "left") || !strcmp(cr->position, "left_side")) pos = 0;
-            else if (!strcmp(cr->position, "center")) pos = 1;
-            else if (!strcmp(cr->position, "right") || !strcmp(cr->position, "right_side")) pos = 2;
-            else pos = atoi(cr->position);
+            if (!strcmp(cr->position, "left") || !strcmp(cr->position, "left_side"))
+                pos = rb_choice_position_slot_to_ordinal(ch, 0);
+            else if (!strcmp(cr->position, "center"))
+                pos = rb_choice_position_slot_to_ordinal(ch, 1);
+            else if (!strcmp(cr->position, "right") || !strcmp(cr->position, "right_side"))
+                pos = rb_choice_position_slot_to_ordinal(ch, 2);
+            else
+                pos = atoi(cr->position);
         }
         return rb_resume_with_choice(g, pos);
     }
-    case RB_CR_HEART_COLOR:
-    case RB_CR_HEART_TYPE:
+    /* Arm 8: (SelectHeartColor, HeartColorSelected) */
+    if (v == RB_CHOICE_VAR_SELECT_HEART_COLOR && cr->kind == RB_CR_HEART_COLOR) {
+        if (cr->n_card_indices > 1)
+            return rb_resume_with_choice_indices(g, cr->card_indices, cr->n_card_indices);
         return rb_resume_with_choice(g, cr->n_card_indices > 0 ? cr->card_indices[0] : 0);
-    default:
-        return -1;
     }
+    /* Arm 9: (SelectHeartType, HeartTypeSelected) */
+    if (v == RB_CHOICE_VAR_SELECT_HEART_TYPE && cr->kind == RB_CR_HEART_TYPE) {
+        if (cr->n_card_indices > 1)
+            return rb_resume_with_choice_indices(g, cr->card_indices, cr->n_card_indices);
+        return rb_resume_with_choice(g, cr->n_card_indices > 0 ? cr->card_indices[0] : 0);
+    }
+    /* Arm 10: (SelectAutoAbility, AutoAbilitySelected) */
+    if (v == RB_CHOICE_VAR_SELECT_AUTO_ABILITY && cr->kind == RB_CR_AUTO_ABILITY) {
+        return rb_resume_with_choice(g, cr->auto_ability_queue_index);
+    }
+    /* Arm 11: (SelectLiveSuccess, LiveSuccessSelected) */
+    if (v == RB_CHOICE_VAR_SELECT_LIVE_SUCCESS && cr->kind == RB_CR_LIVE_SUCCESS) {
+        return rb_resume_with_choice(g, cr->live_success_card_index);
+    }
+    return -1;
+}
+
+/* R4: canonical typed ChoiceResult entry point (engine/src/ability/choice/mod.rs:349). */
+int rb_provide_choice_result(GameState *g, const RbChoiceResult *cr) {
+    if (!g || !cr) return -1;
+    return rb_dispatch_choice_result(g, rb_get_pending_choice(g), cr);
 }
 
 /* internal: emit a choice that pauses execution. Called from engine.c handle_action. */

@@ -922,87 +922,30 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
     } else if (!strcmp(tok[1], "select")) {
         int idx[64];
         int n = (nt >= 3) ? parse_int_csv(tok[2], idx, 64) : 0;
-        int r;
-        const RbChoice *ch = rb_get_pending_choice(g);
-        if (!ch) {
-            r = rb_resume_with_choice(g, -1);
-        } else if (ch->kind == RB_CHOICE_SELECT_AUTO_ABILITY && ch->n_auto_options > 0) {
-            /* Rust select_indices passes card_id=None, and build_choice_result_
-             * select_auto_ability reads ONLY card_id (unwrap_or(0)). */
-            r = rb_resume_with_choice(g, 0);
-        } else if (ch->kind == RB_CHOICE_SELECT_CARD &&
-                   !strcmp(ch->target, "select_live_success")) {
-            r = rb_resume_with_choice(g, n > 0 ? idx[0] : 0);
-        } else if (ch->kind == RB_CHOICE_SELECT_CARD) {
-            if (n > 0) r = rb_resume_with_choice_indices(g, idx, n);
-            else r = rb_resume_with_choice(g, -1);
-        } else {
-            if (n == 1) r = rb_resume_with_choice(g, idx[0]);
-            else if (n > 1) r = rb_resume_with_choice_indices(g, idx, n);
-            else r = rb_resume_with_choice(g, -1);
-        }
-        last_c_ok = (r >= 0) ? 1 : 0;
+        RbChoiceResult cr;
+        rb_build_choice_result(rb_get_pending_choice(g), 0, 0, idx, n, &cr);
+        last_c_ok = (rb_provide_choice_result(g, &cr) >= 0) ? 1 : 0;
     } else if (!strcmp(tok[1], "resume")) {
         const char *sel = nt >= 3 ? tok[2] : "-";
         const char *csv = nt >= 4 ? tok[3] : "-";
         int idx[64];
         int n = parse_int_csv(csv, idx, 64);
-        int r;
-        const RbChoice *ch = rb_get_pending_choice(g);
-        if (ch && ch->kind == RB_CHOICE_SELECT_AUTO_ABILITY && ch->n_auto_options > 0) {
-            /* SelectAutoAbility ignores card_indices in Rust; card_id None -> 0. */
-            int opt = strcmp(sel, "-") ? atoi(sel) : 0;
-            r = rb_resume_with_choice(g, opt);
-        } else if (ch && ch->kind == RB_CHOICE_SELECT_CARD &&
-                   !strcmp(ch->target, "select_live_success")) {
-            /* Rust's SelectLiveSuccess answer carries a global live-zone index
-               on the card_id channel (A resume <sel> -); C's answer path reads
-               it as the selected string for rb_handle_live_success_choice. */
-            r = rb_resume_with_choice(g, strcmp(sel, "-") ? atoi(sel) : 0);
-        } else if (n > 0) r = rb_resume_with_choice_indices(g, idx, n);
-        else if (strcmp(sel, "-")) {
-            int ans = atoi(sel);
-            /* Rust build_choice_result_select_position (turn/actions/mod.rs:1443):
-             * the card_id channel (A resume <sel> -) is the GLOBAL slot
-             * (0=left, 1=center, 2=right), while C's answer path takes an
-             * ORDINAL into the offered position CSV in ch->target (e.g.
-             * "center,right_side" when left is occupied). Translate global
-             * slot -> ordinal before calling C, or `select_option(1)` (center)
-             * lands in right_side. */
-            if (ch && ch->kind == RB_CHOICE_SELECT_POSITION && ans >= 0 && ans <= 2 &&
-                ch->target[0]) {
-                const char *want = ans == 0 ? "left" : (ans == 1 ? "center" : "right");
-                const char *p = ch->target;
-                int ord = -1;
-                for (int k = 0; p && *p; k++) {
-                    const char *comma = strchr(p, ',');
-                    int len = comma ? (int)(comma - p) : (int)strlen(p);
-                    while (len > 0 && (*p == ' ' || *p == '\t')) { p++; len--; }
-                    while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t')) len--;
-                    char tokname[32];
-                    if (len >= (int)sizeof tokname) len = (int)sizeof tokname - 1;
-                    memcpy(tokname, p, (size_t)len); tokname[len] = 0;
-                    if (!strcmp(tokname, "left_side")) strcpy(tokname, "left");
-                    else if (!strcmp(tokname, "right_side")) strcpy(tokname, "right");
-                    if (!strcmp(tokname, want)) { ord = k; break; }
-                    if (!comma) break;
-                    p = comma + 1;
-                }
-                if (ord >= 0) ans = ord;
-            }
-            r = rb_resume_with_choice(g, ans);
-        }
-        else r = rb_resume_with_choice(g, -1);
-        last_c_ok = (r >= 0) ? 1 : 0;
+        int has_sel = strcmp(sel, "-") != 0;
+        RbChoiceResult cr;
+        rb_build_choice_result(rb_get_pending_choice(g), has_sel,
+                               has_sel ? atoi(sel) : 0, idx, n, &cr);
+        last_c_ok = (rb_provide_choice_result(g, &cr) >= 0) ? 1 : 0;
     } else if (!strcmp(tok[1], "drain")) {
         /* Mirror Rust drain_auto_ability_choices: while SelectAutoAbility,
-         * answer select_indices(&[]) (decline path). */
+         * answer Skip. */
         int guard = 0;
         last_c_ok = 1;
+        RbChoiceResult skip_cr;
+        memset(&skip_cr, 0, sizeof skip_cr);
+        skip_cr.kind = RB_CR_SKIP;
         while (rb_has_pending_choice(g) && guard++ < 1000) {
-            const char *ty = test_pending_choice_type(tg);
-            if (ty && !strcmp(ty, "SelectAutoAbility")) {
-                rb_resume_with_choice(g, -1);
+            if (rb_choice_variant(rb_get_pending_choice(g)) == RB_CHOICE_VAR_SELECT_AUTO_ABILITY) {
+                rb_provide_choice_result(g, &skip_cr);
             } else break;
         }
     } else {

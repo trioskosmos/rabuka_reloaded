@@ -4528,6 +4528,8 @@ int       rb_has_pending_choice(const GameState *g);
 const RbChoice *rb_get_pending_choice(const GameState *g);
 int       rb_resume_with_choice(GameState *g, int selected_idx); /* 0..count-1, -1=skip */
 int       rb_resume_with_choice_indices(GameState *g, const int *indices, int n_indices);
+void      rb_build_choice_result(const RbChoice *ch, int has_card_id, int card_id,
+                                 const int *indices, int n_indices, RbChoiceResult *out);
 int       rb_provide_choice_result(GameState *g, const RbChoiceResult *cr);
 void rb_clear_pending_choice(GameState *g);
 void rb_queue_set_pending_choice(GameState *g, const RbChoice *choice);
