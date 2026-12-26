@@ -4100,6 +4100,10 @@ int rb_effect_value_or_count(const AbilityEffect *e, int default_value);
 
 /* Matching helpers using the RbCardFilter struct. */
 int rb_matching_ids(const RbCardFilter *f, const int *cards, int n, int *out, int max);
+int rb_card_matches_filter(int card_id, const RbCardFilter *rf);
+int rb_card_matches_current_blade(const GameState *g, int card_id, const RbCardFilter *rf);
+int rb_matching_ids_with_current_blade(const GameState *g, const RbCardFilter *rf,
+                                       const int *cards, int n, int *out, int max);
 int rb_count_matching_filter(const RbCardFilter *f, const int *cards, int n);
 int rb_matching_indices_filter(const RbCardFilter *f, const int *cards, int n, int *out_idx, int max);
 

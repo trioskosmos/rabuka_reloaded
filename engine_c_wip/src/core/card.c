@@ -1454,9 +1454,18 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
                             (int)(sizeof(out->or_ability_filters) / sizeof(out->or_ability_filters[0])),
                             &out->n_or_ability_filters);
     out->distinct = rb_distinct_info_is_distinct(fx_extra(e, "distinct"));
-    if (card_extra_int(e, "blade_limit", &out->blade_limit)) {
-        out->has_blade_limit = 1;
-        card_filter_set_text(out->blade_op, sizeof(out->blade_op), fx_extra(e, "blade_limit_operator"));
+    /* filter.rs:687-701 / effect.rs:1826-1850: blade_limit becomes
+       original_blade_limit ONLY when original_value is true (handled above via
+       has_original_blade); otherwise it is current_blade_limit, which is NOT
+       evaluated by matches() but post-filtered via rb_filter_current_blade at
+       the resource/target candidate sites. */
+    {
+        const char *ov = fx_extra(e, "original_value");
+        int is_orig = ov && (!strcmp(ov, "true") || strtol(ov, NULL, 10) != 0);
+        if (!is_orig && card_extra_int(e, "blade_limit", &out->blade_limit)) {
+            out->has_blade_limit = 1;
+            card_filter_set_text(out->blade_op, sizeof(out->blade_op), fx_extra(e, "blade_limit_operator"));
+        }
     }
     /* has_filter() — the C twin of CardFilter::has_filter (util.rs:1456-1477).
        Every term Rust lists for a field RbCardFilter actually carries is here:

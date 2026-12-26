@@ -1242,6 +1242,133 @@ static void test_extras_headroom(void)
           "(%d of %d)", worst, RB_MAX_EXTRA);
 }
 
+/* Row 17 (R1b): condition operator fields decode as strings (Operator::as_str,
+ * vm.rs read_operator_value -> get_str readers in condition.c), and blade_limit
+ * splits original_blade_limit (inside matches()) vs current_blade_limit (post-
+ * filter), with characters matching never clobbering outer strtok state. */
+static int check_cond_operator_tags(Condition *c, int *blade_op_n, int *cost_op_n)
+{
+    if (!c) return 1;
+    int ok = 1;
+    for (int i = 0; i < c->n_fields; i++) {
+        const char *k = c->fields[i].key;
+        const CondValue *v = &c->fields[i].v;
+        if (k && (!strcmp(k, "blade_limit_operator") ||
+                  !strcmp(k, "cost_limit_operator") ||
+                  !strcmp(k, "cost_total_operator") ||
+                  !strcmp(k, "cost_reference_operator"))) {
+            if (!strcmp(k, "blade_limit_operator")) (*blade_op_n)++;
+            if (!strcmp(k, "cost_limit_operator")) (*cost_op_n)++;
+            if (v->tag != RB_TAG_STR || !v->s || rb_operator_from_str(v->s) < 0) {
+                ok = 0;
+            }
+        }
+        if (v->tag == RB_TAG_OBJVAR && v->cond)
+            if (!check_cond_operator_tags(v->cond, blade_op_n, cost_op_n)) ok = 0;
+        if (v->tag == RB_TAG_ARRAY && v->arr)
+            for (uint16_t a = 0; a < v->arr_n; a++)
+                if (v->arr[a].tag == RB_TAG_OBJVAR && v->arr[a].cond)
+                    if (!check_cond_operator_tags(v->arr[a].cond, blade_op_n, cost_op_n)) ok = 0;
+    }
+    return ok;
+}
+
+static int walk_effect_cond_ops(AbilityEffect *e, int *blade_op_n, int *cost_op_n)
+{
+    if (!e) return 1;
+    int ok = check_cond_operator_tags(e->condition, blade_op_n, cost_op_n) &&
+             check_cond_operator_tags(e->result_condition, blade_op_n, cost_op_n) &&
+             check_cond_operator_tags(e->alternative_condition, blade_op_n, cost_op_n) &&
+             check_cond_operator_tags(e->activation_condition, blade_op_n, cost_op_n);
+    for (int i = 0; i < e->n_child; i++) if (!walk_effect_cond_ops(e->child[i], blade_op_n, cost_op_n)) ok = 0;
+    for (int i = 0; i < e->n_options; i++) if (!walk_effect_cond_ops(e->options[i], blade_op_n, cost_op_n)) ok = 0;
+    AbilityEffect *named[] = { e->primary_effect, e->alternative_effect, e->look_action,
+                               e->select_action, e->followup_action, e->optional_action,
+                               e->conditional_action, e->gained_effect };
+    for (unsigned i = 0; i < sizeof(named) / sizeof(named[0]); i++)
+        if (!walk_effect_cond_ops(named[i], blade_op_n, cost_op_n)) ok = 0;
+    return ok;
+}
+
+static void test_operator_types_and_blade_split(void)
+{
+    current_row = "Q_operator_types_and_blade_split";
+    int blade_op_n = 0, cost_op_n = 0, bad_conds = 0;
+    for (uint32_t i = 0; i < rb_num_abilities(); i++) {
+        Ability a;
+        if (!rb_decode_ability(i, &a)) continue;
+        if (a.effect && !walk_effect_cond_ops(a.effect, &blade_op_n, &cost_op_n)) bad_conds++;
+        rb_free_ability(&a);
+    }
+    CHECK(bad_conds == 0, "%d conditions stored *_operator as non-string or invalid", bad_conds);
+    CHECK(blade_op_n > 0 && cost_op_n > 0,
+          "corpus exercises blade_limit_operator (%d) and cost_limit_operator (%d)",
+          blade_op_n, cost_op_n);
+
+    int low_blade_member = -1, high_blade_member = -1, aqours_only = -1, mus_member = -1;
+    for (int cid = 0; cid < 3000; cid++) {
+        Card c;
+        if (!rb_decode_card_by_index((uint32_t)cid, &c)) continue;
+        int is_member = ((c.type_flags & 3u) == 0u);
+        int bl = c.blade;
+        rb_free_card(&c);
+        if (is_member) {
+            if (bl < 4 && low_blade_member < 0) low_blade_member = cid;
+            if (bl >= 4 && high_blade_member < 0) high_blade_member = cid;
+            if (mus_member < 0 && rb_card_matches_group_str(cid, "μ's")) mus_member = cid;
+            if (aqours_only < 0 && rb_card_matches_group_str(cid, "Aqours") &&
+                !rb_card_matches_group_str(cid, "μ's")) aqours_only = cid;
+        }
+    }
+    CHECK(low_blade_member >= 0 && high_blade_member >= 0 && aqours_only >= 0 && mus_member >= 0,
+          "found member probes (low=%d high=%d aqours=%d mus=%d)",
+          low_blade_member, high_blade_member, aqours_only, mus_member);
+
+    AbilityEffect e_cur = {0};
+    char *ck[] = { "blade_limit", "blade_limit_operator" };
+    char *cv[] = { "4", ">=" };
+    e_cur.extra_k[0] = ck[0]; e_cur.extra_v[0] = cv[0];
+    e_cur.extra_k[1] = ck[1]; e_cur.extra_v[1] = cv[1];
+    e_cur.n_extra = 2;
+    RbCardFilter rf;
+    rb_effect_filter_from_effect(&e_cur, &rf);
+    CHECK(rf.has_blade_limit == 1 && rf.has_original_blade == 0,
+          "non-original blade_limit becomes current_blade_limit only");
+    CHECK(rb_card_matches_filter(low_blade_member, &rf) == 1,
+          "matches() does NOT apply current_blade_limit on base blade");
+    CHECK(rb_card_matches_current_blade(NULL, low_blade_member, &rf) == 0 &&
+          rb_card_matches_current_blade(NULL, high_blade_member, &rf) == 1,
+          "rb_card_matches_current_blade applies the >=4 post-filter");
+
+    AbilityEffect e_orig = e_cur;
+    e_orig.extra_k[2] = (char *)"original_value"; e_orig.extra_v[2] = (char *)"true";
+    e_orig.n_extra = 3;
+    rb_effect_filter_from_effect(&e_orig, &rf);
+    CHECK(rf.has_original_blade == 1 && rf.has_blade_limit == 0,
+          "original_value=true blade_limit becomes original_blade_limit only");
+    CHECK(rb_card_matches_filter(low_blade_member, &rf) == 0 &&
+          rb_card_matches_filter(high_blade_member, &rf) == 1,
+          "matches() checks original_blade_limit on printed blade");
+
+    AbilityEffect e_grp = {0};
+    e_grp.extra_k[0] = (char *)"group_names"; e_grp.extra_v[0] = (char *)"μ's,Aqours";
+    e_grp.n_extra = 1;
+    rb_effect_filter_from_effect(&e_grp, &rf);
+    CHECK(rb_card_matches_filter(aqours_only, &rf) == 1 &&
+          rb_card_matches_filter(mus_member, &rf) == 1,
+          "multi-element group_names accepts EITHER group (filter.rs:210-234)");
+
+    char outer[32];
+    strcpy(outer, "alpha,beta");
+    char *t1 = strtok(outer, ",");
+    char no_match[] = "ZZZ_NO_SUCH_CHAR_ZZZ";
+    const char *names[1] = { no_match };
+    (void)rb_card_matches_characters(mus_member, names, 1);
+    char *t2 = strtok(NULL, ",");
+    CHECK(t1 && strcmp(t1, "alpha") == 0 && t2 && strcmp(t2, "beta") == 0,
+          "rb_card_matches_characters must not clobber outer strtok state");
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -1271,6 +1398,7 @@ int main(void)
     run("N_choose_target_steps", test_choose_target_player_steps);
     run("O_all_pairs_decode",    test_all_pairs_decode);
     run("P_extras_headroom",     test_extras_headroom);
+    run("Q_operator_and_blade",  test_operator_types_and_blade_split);
 
     printf("\n=== %d ok, %d FAILED, %d crashed ===\n",
            n_ok, n_failed, n_crashed);

@@ -799,13 +799,21 @@ int rb_card_matches_characters(int card_id, const char **names, int n) {
                Searching the literal "A,B,C" matched nothing: LL-bp3-001-R's
                three-character joint cost was refused, and a result_condition
                naming two characters accepted neither/both wrongly. */
-            char buf[UT_CSV_BUF];
-            strncpy(buf, names[k], sizeof buf - 1);
-            buf[sizeof buf - 1] = '\0';
-            for (char *tok = strtok(buf, ","); tok && !r; tok = strtok(NULL, ",")) {
+            /* Reentrant comma scan (no strtok state clobbering outer loops),
+               skipping empty entries like Rust's Vec<String> needles. */
+            const char *cur = names[k];
+            while (*cur && !r) {
+                const char *comma = strchr(cur, ',');
+                size_t tlen = comma ? (size_t)(comma - cur) : strlen(cur);
+                char raw[UT_CSV_BUF];
+                if (tlen >= sizeof raw) tlen = sizeof raw - 1;
+                memcpy(raw, cur, tlen);
+                raw[tlen] = '\0';
                 char norm_name[UT_CSV_BUF];
-                rb_card_normalize_name(tok, norm_name, sizeof norm_name);
-                if (strstr(p, norm_name)) r = 1;
+                rb_card_normalize_name(raw, norm_name, sizeof norm_name);
+                if (norm_name[0] && strstr(p, norm_name)) r = 1;
+                if (!comma) break;
+                cur = comma + 1;
             }
         }
     }
@@ -1976,13 +1984,9 @@ static int local_filter_matches(const LocalCardFilter *f, int card_id) {
         rb_free_card(&c);
         if (!rb_compare_counts(f->cost_total_op[0] ? f->cost_total_op : NULL, total, f->cost_total)) return 0;
     }
-    if (f->has_blade_limit) {
-        Card c;
-        if (!rb_decode_card_by_index((uint32_t)card_id, &c)) return 0;
-        int blade = c.blade;
-        rb_free_card(&c);
-        if (!rb_compare_counts(f->blade_op[0] ? f->blade_op : NULL, blade, f->blade_limit)) return 0;
-    }
+    /* current_blade_limit (has_blade_limit) is NOT part of matches()
+       (filter.rs:697-701, :814-832): current-blade filtering is a post-filter
+       applied by callers via rb_card_matches_current_blade / rb_matching_ids_with_current_blade. */
     if (f->has_characters) {
         /* Rust (util.rs:1474-1476): `characters` is a LIST matched with
            card_matches_characters (ANY entry). The producer stores the wire
@@ -2230,9 +2234,7 @@ static int local_filter_from_public(const RbCardFilter *rf, LocalCardFilter *out
                                out->has_cost_total = 1; }
     for (int i = 0; i < rf->n_cost_values && i < 16; i++) out->cost_values[i] = rf->cost_values[i];
     out->n_cost_values = rf->n_cost_values;
-    out->has_blade_limit = rf->has_blade_limit;
-    out->blade_limit = rf->blade_limit;
-    if (rf->blade_op[0]) strncpy(out->blade_op, rf->blade_op, sizeof out->blade_op - 1);
+    out->has_blade_limit = 0;  /* current-blade limit is a caller post-filter, never matches() */
     out->distinct = rf->distinct;
     if (rf->original_heart_operator[0]) {
         out->original_heart_total = rf->original_heart_total;
@@ -2346,6 +2348,43 @@ int rb_matching_ids(const RbCardFilter *rf, const int *cards, int n, int *out, i
     free(fp);
 #endif
     return m;
+}
+
+/* Single-card CardFilter::matches_card (filter.rs:578-580): printed/original
+   terms only, NO current_blade_limit (apply rb_filter_current_blade post-hoc). */
+int rb_card_matches_filter(int card_id, const RbCardFilter *rf) {
+    if (card_id < 0) return 0;
+    if (!rf || !rf->has_filter) return 1;
+    LocalCardFilter f;
+    if (!local_filter_from_public(rf, &f)) return 1;
+    return card_filter_matches_card(&f, card_id);
+}
+
+/* util::filter_current_blade (filter.rs:814-832) for one card: current blade
+   (set layer + additive modifiers via rb_effective_blade) compared with
+   blade_op (default ">="). Returns 1 when rf has no current blade bound. */
+int rb_card_matches_current_blade(const GameState *g, int card_id, const RbCardFilter *rf) {
+    if (!rf || !rf->has_blade_limit) return 1;
+    if (card_id < 0) return 0;
+    int total = 0;
+    if (g) {
+        total = rb_effective_blade(card_id, rb_modmap_val(&g->mods.blade, card_id));
+    } else {
+        Card bc;
+        if (rb_decode_card_by_index((uint32_t)card_id, &bc)) { total = bc.blade; rb_free_card(&bc); }
+    }
+    return rb_compare_counts(rf->blade_op[0] ? rf->blade_op : ">=", total, rf->blade_limit);
+}
+
+/* matching_ids + filter_current_blade post-filter (resource.rs:1910 / target.rs:356). */
+int rb_matching_ids_with_current_blade(const GameState *g, const RbCardFilter *rf,
+                                       const int *cards, int n, int *out, int max) {
+    int m = rb_matching_ids(rf, cards, n, out, max);
+    if (!rf || !rf->has_blade_limit) return m;
+    int w = 0;
+    for (int i = 0; i < m; i++)
+        if (rb_card_matches_current_blade(g, out[i], rf)) out[w++] = out[i];
+    return w;
 }
 
 /* Mirror util.rs::count_matching — count cards matching the filter. */

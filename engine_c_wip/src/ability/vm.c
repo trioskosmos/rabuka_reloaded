@@ -1609,6 +1609,15 @@ static void cond_add_str(Condition *c, const char *key, const char *val) {
     c->n_fields++;
 }
 
+/* Operator Option<Operator> -> canonical as_str() string field (or omitted when
+   None/unrecognized), matching vm.rs read_operator_value and condition.c's
+   get_str readers. Previously stored via cond_add_i64, so get_str returned NULL
+   and every comparison silently fell back to >= (or =). */
+static void cond_add_op(Condition *c, const char *key, int op) {
+    const char *s = rb_operator_to_str(op);
+    if (s) cond_add_str(c, key, s);
+}
+
 /* Helper: add an i64 field to Condition */
 static void cond_add_i64(Condition *c, const char *key, int64_t val) {
     if (!c || !key) return;
@@ -1728,7 +1737,7 @@ static void cond_copy_common(Condition *c, const ConditionLocals *l) {
     if (l->has_baton_touch_trigger) cond_add_bool(c, "baton_touch_trigger", l->baton_touch_trigger);
     if (l->has_blade_greater_than_all) cond_add_bool(c, "blade_greater_than_all", l->blade_greater_than_all);
     if (l->has_blade_limit) cond_add_i64(c, "blade_limit", l->blade_limit);
-    if (l->has_blade_limit_operator) cond_add_i64(c, "blade_limit_operator", l->blade_limit_operator);
+    if (l->has_blade_limit_operator) cond_add_op(c, "blade_limit_operator", l->blade_limit_operator);
     if (l->has_cache) cond_add_bool(c, "cache", l->cache);
     if (l->card_names && l->n_card_names > 0) cond_add_str_array(c, "card_names", l->card_names, l->n_card_names);
     if (l->card_property) cond_add_str(c, "card_property", l->card_property);
@@ -1739,7 +1748,7 @@ static void cond_copy_common(Condition *c, const ConditionLocals *l) {
     if (l->comparison_target) cond_add_str(c, "comparison_target", l->comparison_target);
     if (l->comparison_type) cond_add_str(c, "comparison_type", l->comparison_type);
     if (l->has_cost_limit) cond_add_i64(c, "cost_limit", l->cost_limit);
-    if (l->has_cost_limit_operator) cond_add_i64(c, "cost_limit_operator", l->cost_limit_operator);
+    if (l->has_cost_limit_operator) cond_add_op(c, "cost_limit_operator", l->cost_limit_operator);
     if (l->has_count) cond_add_i64(c, "count", l->count);
     if (l->has_delta) cond_add_bool(c, "delta", l->delta);
     if (l->destination) cond_add_str(c, "destination", l->destination);
@@ -1835,7 +1844,7 @@ Condition *build_comparison(const ConditionLocals *l) {
     cond_copy_common(c, l);
     if (l->values && l->n_values > 0) cond_add_u8_array(c, "values", l->values, l->n_values);
     if (l->has_cost_total) cond_add_i64(c, "cost_total", l->cost_total);
-    if (l->has_cost_total_operator) cond_add_i64(c, "cost_total_operator", l->cost_total_operator);
+    if (l->has_cost_total_operator) cond_add_op(c, "cost_total_operator", l->cost_total_operator);
     if (l->comparison_source) cond_add_str(c, "comparison_source", l->comparison_source);
     if (l->state) cond_add_str(c, "state", l->state);
     if (l->ability_filter) cond_add_str(c, "ability_filter", l->ability_filter);
@@ -1877,7 +1886,7 @@ Condition *build_appearance(const ConditionLocals *l) {
     if (l->positions_characters && l->n_positions_characters > 0)
         cond_add_str_array(c, "positions_characters", l->positions_characters, l->n_positions_characters);
     if (l->cost_reference_character) cond_add_str(c, "cost_reference_character", l->cost_reference_character);
-    if (l->has_cost_reference_operator) cond_add_i64(c, "cost_reference_operator", l->cost_reference_operator);
+    if (l->has_cost_reference_operator) cond_add_op(c, "cost_reference_operator", l->cost_reference_operator);
     if (l->appearance_source) cond_add_str(c, "appearance_source", l->appearance_source);
     return c;
 }

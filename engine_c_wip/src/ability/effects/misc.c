@@ -445,9 +445,6 @@ static int collect_stage_candidates(const GameState *g, int who,
                                     int exclude_self_id, int exclude_selected,
                                     int *out, int max){
     const RbPlayer *P=&g->p[who];
-    const char *ctype  = e->card_type_field[0] ? e->card_type_field : NULL;
-    const char *group  = eff_extra(e,"group_names");
-    const char *chars  = eff_extra(e,"characters");
     const char *pos    = eff_extra(e,"position");
     const char *timing = eff_extra(e,"timing_condition");
     int pos_idx = pos ? rb_stage_position_index(pos) : -1;
@@ -487,15 +484,19 @@ static int collect_stage_candidates(const GameState *g, int who,
        resource.rs:2033). */
     if (same_name) exclude_selected = 0;
     int n=0;
+    /* One CardFilter from effect.filter_subset() (effect.rs:1783, gated builder:
+       heart_colors are a target filter ONLY when filter_targets_by_heart_colors
+       is set — never narrow recipients by the heart color being granted).
+       Matched per candidate via rb_card_matches_filter (matches() twin) plus
+       the resource.rs:1910 / target.rs:356 current-blade post-filter. Replaces
+       hand loops that passed whole-CSV group_names/exclude_group_names to a
+       single-name matcher and bypassed RbCardFilter. */
+    RbCardFilter rf;
+    rb_effect_filter_subset(e, &rf);
     /* modifiers.rs:1814-1833 requires_under_card: keep only members that have
-       a MEMBER card underneath. There is no C field for it -- the decoder keeps
-       the wire key as a generic extra -- so it is read here, on the same slot
-       loop. */
+       a MEMBER card underneath (slot-level post-filter, not in CardFilter). */
     const char *req_under = eff_extra(e, "requires_under_card");
     int need_under = req_under && (!strcmp(req_under, "true") || !strcmp(req_under, "1"));
-    const char *cp_prop = eff_extra(e, "card_property");
-    const char *neg_prop = eff_extra(e, "negation");
-    int negate_prop = neg_prop && !strcmp(neg_prop, "true");
     for(int q=0;q<RB_STAGE_SIZE && n<max;q++){
         int cid=P->stage[q];
         if(cid==RB_EMPTY_SLOT) continue;
@@ -507,7 +508,6 @@ static int collect_stage_candidates(const GameState *g, int who,
             if(!has) continue;
         }
         if(pos_idx>=0 && pos_idx!=q) continue;
-        if(ctype && !rb_card_matches_type(cid,ctype)) continue;
         if(same_name){
             Card cc; int hit = 0;
             if (rb_decode_card_by_index((uint32_t)cid, &cc)) {
@@ -518,88 +518,8 @@ static int collect_stage_candidates(const GameState *g, int who,
             }
             if (!hit) continue;
         }
-        /* target.rs:243 `let mut prelim_filter = effect.filter_subset();` ->
-           util.rs:2022 matching_ids_filtered -> CardFilter::matches ->
-           check_group (util.rs:1484-1499), which accepts `group` (the first
-           entry) OR any of `groups` (the whole list). So Rust here really IS
-           any-of-list and a split-and-accept-any compare is the right shape --
-           but it is NOT APPLIED here, and the reason is measured, not stylistic.
-
-           util.c's rb_card_matches_group_str is a LOOSE port of util.rs's
-           card_matches_group_str for 虹ヶ咲: the whole-CSV compare below
-           matched nothing at all, so this filter read as "reject every card",
-           and two suites whose Rust expectations are REJECTIONS
-           (parity_gain_delta's kasumi_..._only_to_other_nijigasaki, and
-           parity_blades2's q271_ab0_non_niji_member_no_blade, a direct port of
-           the Rust test of the same name asserting get_blade_modifier(m) == 0)
-           were green by that accident. Switching this site to any-of-list turned
-           5 such cases RED in the file-isolated A/B. The same applies to
-           rb_misc_position_destinations below (position.rs:746-754).
-
-           score.c already carries the strict port and documents the same
-           problem at score.c:175-180. Until util.c's matcher is corrected
-           (util.c is not this change's to edit), keeping the whole-CSV compare
-           preserves the rejection these suites pin. */
-        if(group && !rb_card_matches_group_str(cid,group)) continue;
-        /* target.rs:243 prelim_filter = effect.filter_subset() -> CardFilter::
-           matches applies cost_limit / cost_limit_operator. Without it a
-           「コスト10以上の『蓮ノ空』のメンバー」 prompt offered every group
-           member (parity_blades_live_start cl1_010: a cost-5 member selected). */
-        {
-            int cl_limit = -1;
-            const char *cl_op = NULL;
-            for (int i = 0; i < e->n_extra; i++) {
-                if (!e->extra_k[i]) continue;
-                if (!strcmp(e->extra_k[i], "cost_limit")) cl_limit = atoi(e->extra_v[i]);
-                if (!strcmp(e->extra_k[i], "cost_limit_operator")) cl_op = e->extra_v[i];
-            }
-            if (cl_limit >= 0 && !rb_card_matches_cost_limit(cid, cl_limit, cl_op)) continue;
-        }
-        /* CardFilter::matches also applies the NEGATED filters (util/filter.rs):
-           exclude_group_names / exclude_characters drop a candidate that
-           matches the named set. Without this the you 4a gain
-           (「『Aqours』以外のメンバー1人に…」) treated the Aqours members as
-           eligible targets. */
-        {
-            const char *excl_group = eff_extra(e,"exclude_group_names");
-            if(excl_group && *excl_group && rb_card_matches_group_str(cid,excl_group)) continue;
-            const char *excl_chars = eff_extra(e,"exclude_characters");
-            if(excl_chars && *excl_chars){
-                const char *names[1]={excl_chars};
-                if(rb_card_matches_characters(cid,names,1)) continue;
-            }
-        }
-        if(cp_prop && *cp_prop){
-            Card c;
-            const Card *card = rb_decode_card_by_index((uint32_t)cid,&c) ? &c : NULL;
-            int passes = rb_check_card_property(cp_prop, negate_prop, card);
-            if(card) rb_free_card(&c);
-            if(!passes) continue;
-        }
-        /* target.rs:354-363 -> util::filter_current_blade (filter.rs:810-832):
-           the CURRENT blade (printed + modifiers) must satisfy blade_limit.
-           This collector never applied it, so a 「ブレード3以下のメンバー」 gain
-           landed on a 3-blade and a 2-blade member alike (parity_hearts_live_
-           start Fire Bird). */
-        {
-            int bl_limit = -1;
-            const char *bl_op = NULL;
-            for (int i = 0; i < e->n_extra; i++) {
-                if (!e->extra_k[i]) continue;
-                if (!strcmp(e->extra_k[i], "blade_limit")) bl_limit = atoi(e->extra_v[i]);
-                if (!strcmp(e->extra_k[i], "blade_limit_operator")) bl_op = e->extra_v[i];
-            }
-            if (bl_limit >= 0) {
-                Card bc; int blade = 0;
-                if (rb_decode_card_by_index((uint32_t)cid, &bc)) { blade = bc.blade; rb_free_card(&bc); }
-                blade += rb_mods_get_blade((RbMods *)&g->mods, cid);
-                if (!rb_compare_counts(bl_op, blade, bl_limit)) continue;
-            }
-        }
-        if(chars){
-            const char *names[1]={chars};
-            if(!rb_card_matches_characters(cid,names,1)) continue;
-        }
+        if(!rb_card_matches_filter(cid, &rf)) continue;
+        if(!rb_card_matches_current_blade(g, cid, &rf)) continue;
         if(timing){
             if(!strcmp(timing,"appeared_this_turn")){
                 if(!card_appeared_this_turn(g,cid)) continue;
