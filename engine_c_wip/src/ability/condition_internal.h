@@ -89,5 +89,12 @@ int comparison_self_count(const RbCondCtx *ctx,
                           const Condition *c, const char *ctype);
 int cond_ref_compare(int actual, const char *op, int expected);
 int cond_group_names_match(int card_id, const CondValue *gn);
+int baton_touch_count_for(const GameState *g, int pl);
+
+/* Movement family (condition/movement.c, Rust condition/movement.rs) */
+int eval_movement(const RbCondCtx *ctx, const Condition *c);
+const Condition *cond_group_filter_source(const Condition *nested, const Condition *outer);
+int cond_group_filter_ok(int card_id, const Condition *src);
+int card_moved_this_turn(const GameState *g, int cid);
 
 #endif /* RB_CONDITION_INTERNAL_H */
