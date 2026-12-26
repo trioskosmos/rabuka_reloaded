@@ -10,18 +10,18 @@ Canonical, current-state plan for `engine_c_wip/`. **Only current measurements a
 
 ## 1. Single Source of Truth — Measured State
 
-Last full verification before this rewrite: commit `228a9508`, parity report `report_20261227_045343` (5,999 traces, host AST-only default `-DRB_NO_FLAT_ISA`).
+Last full verification on `master`: commit `c68b5e07`, parity report `report_r3f_inline` (5,999 traces, host AST-only default `-DRB_NO_FLAT_ISA`).
 
 | Gate | Measured result |
 |---|---|
 | Full 5,999-trace parity | **4,671 PASS / 323 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY**, 0 crashes |
 | Action / sync / prompt metrics | `actions_ok=29,580`, `actions_fail=553`, `ar_mismatch=25`, `sync_ok=21,527`, `sync_bad=15`, `checks_ok=112`, `checks_fail=12`, `blocked_steps=788`, `resyncs=1,346` |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED, 0 RED / 0 INCONCLUSIVE** |
-| `make regen-check` | PASSED, `sizeof(GameState)=53,832 B <= 131,072 B` soft ceiling |
+| `make regen-check` | PASSED, `sizeof(GameState)=106,616 B <= 131,072 B` soft ceiling |
 | Rust oracle (`cargo test --tests`) | 6,532 passed, 0 failed (2026-12-26 full gate; unchanged since) |
 | Amiga ELF (dated snapshot) | `.text + .rodata` 642,472 B, `.bss` 86,296 B |
 
-**Delta vs `b05a963d` baseline (`4,662 PASS / 332 DIVERGED`, `actions_ok=29,563`, `actions_fail=570`, `resyncs=1,363`):** +9 PASS, -9 DIVERGED, **0 PASS→non-PASS regressions**, +17 `actions_ok`, -17 `actions_fail`, -17 `resyncs`.
+**Delta vs `b05a963d` baseline (`4,662 PASS / 332 DIVERGED`, `actions_ok=29,563`, `actions_fail=570`, `resyncs=1,363`):** +9 PASS, -9 DIVERGED, **0 PASS→non-PASS regressions**, +17 `actions_ok`, -17 `actions_fail`, -17 `resyncs`. R3f inline-resolver ownership (`c68b5e07`) restored this exact baseline after fixing the 4 Hazuki Ren mill-blade regressions by transferring the resolver instead of pooling evidence.
 
 ### What the non-PASS buckets actually are
 
@@ -79,6 +79,7 @@ All entries verified on `make -j4 all`, 60/60 C gate, `make regen-check`, and fu
 | **R4c-1..5** | R4c series | `RB_CHOICE_SELECT_NUMBER` deleted; dead duplicate dispatch deleted; typed `RbAnswerCtx` / `RbResumeCtx` handler families extracted from `rb_resume_with_choice_indices_impl` (~1,140 → ~590 lines) |
 | **R2d-1..7** | R2d series | Every condition evaluator and helper takes `const RbCondCtx *`; typed `RbCoreZone`/`RbOperator`; **0 `(g, actor, ...)` static helpers left in `condition.c`** |
 | **T2-1 / T2-2 / T2-3** | `cd17a763`, `dbb2974c`, `228a9508` | Looked-at reveal on every re-prompt (+4 PASS); `selected_for_current` pre-filter (+2 PASS); Rust moved-source evidence & turn-log gate (+3 PASS, **contains the R3f pooling approximation to be deleted**) |
+| **R3f (ownership half)** | `c68b5e07` | `RbResolverState` embedded inline in `RbQueueEntry` / `GameState.inline_resolver`; 0 heap `new`/`free`; `rb_resolver_handoff_to_entry` moves the unqueued resolver on all 5 entry-append sites (Rust `Option::take`); real `selection.moved_cards` + `RbCondCtx` from the resolver; 4,671 PASS / 323 DIVERGED, 0 regressions, `sizeof(GameState)=106,616 B` |
 
 ### Measured remaining legacy (2026-12-27)
 
@@ -87,7 +88,7 @@ All entries verified on `make -j4 all`, 60/60 C gate, `make regen-check`, and fu
 - Largest unsplit blobs: `choice.c` **10,108 lines**, `game_state_abilities.c` 5,658, `move.c` 5,081, `util.c` 4,217, `misc.c` 4,037, `cost.c` 3,816, `condition.c` 3,395.
 - ~20 `queue.resume_*` scratch fields + `queue.resume_mode` carry control flow Rust keeps typed on `Choice`/`ChoiceRoute`/`AwaitingChoice`.
 - Global relays substituting for Rust's lifetime-scoped state: `g->those_cards`, `g->resolution_moved`, `g->recently_moved`, `g->selected_cards`, `g->batch_movements`.
-- `RbResolverSelection.moved_cards` / `n_moved_cards` exist in `rabuka.h` with **0 real reads and 0 writes** (25 comment mentions). This is the concrete defect R3f eliminates.
+- `RbResolverSelection.moved_cards` / `n_moved_cards` now have real reads and writes on the inline per-entry resolver; `g->resolution_moved` is deleted. **`g->those_cards`, `moved_evidence_add` pooling, and C's event-bus enqueue ordering are the remaining R3f blockers** (see §4 R3f).
 
 ---
 
@@ -95,17 +96,15 @@ All entries verified on `make -j4 all`, 60/60 C gate, `make regen-check`, and fu
 
 Each is a real ownership/typed-state rewrite, **not** a patch on top of the old carrier. Each lands as a green commit verified by §5, deletes the superseded C state/helpers (grep-verified zero remaining references), and leaves **no new approximation**.
 
-### R3f (ACTIVE) — Inline per-entry resolver ownership; real moved/selected evidence; retire T2-3 pooling
+### R3f (ACTIVE) — Ownership half LANDED (`c68b5e07`); evidence half BLOCKED on event-bus order
 
-- **Rust owner:** `resolver.rs:235` (`Selection.moved_cards: SmallVec<[i16; 4]>`), `resolver.rs:681-687` (`ConditionContext::with_moved_selected_names`), `condition/mod.rs:62,149-177`, `condition/movement.rs:149-184` (`preceding_moved_pool_evidence`), `:301-399` (`moved_source_new_format`), `move/mod.rs:914` (`selection.moved_cards.extend`), `choice/{payment,mod,stage_discard,position,select_card}.rs`, `effects/move/{handlers,source}.rs`.
-- **C owner:** `include/rabuka.h` (`RbResolverSelection.moved_cards`, `RbCondCtx.moved_cards`), `ability/resolver.c` (condition gate), `ability/condition.c:2243-2341` (T2-3 pooling), `ability/effects/move.c:175-188` (`mc_sel_moved_*`), `ability/choice.c`, `ability/condition/*.c`.
-- **Rewrite (ownership first, then branch translation):**
-  1. **Embed `RbResolverState` inline in `RbQueueEntry`** and as `GameState.inline_resolver`; delete the heap pointer, `rb_resolver_state_new()` / `rb_resolver_state_free()`, and lazy allocation in `rb_cur_resolver(g)`. On first queue push, **move** `inline_resolver` into the pushed entry and reset `inline_resolver` (Rust `Option::take()` at `turn/actions/mod.rs:1705-1716,1884`). Measured sizes: `sizeof(RbResolverState)=4,088 B`, `RB_QUEUE_DEPTH=12`, projected `sizeof(GameState)≈106.7 KB <= 131,072 B` soft ceiling.
-  2. Make `RbResolverSelection.moved_cards` the single per-activation carrier with one helper (push, assign, clear, count) shared across cost payment and move/choice handlers; mirror Rust's `extend` / `= cids.into()` / `.clear()` semantics exactly, including lifetime across cost→effect and prompt round-trips. Delete `g->resolution_moved` / `n_resolution_moved` and its tombstone.
-  3. Thread `res->selection.moved_cards`, `res->selection.cards`, `res->selection.chosen_names` into `RbCondCtx` at every resolver condition gate (`resolver.c`), sequential step, and conditional/compound evaluator — no NULL-ctx fallback.
-  4. Replace the T2-3 pooling in `resolve_moved_cards_source` with Rust's verbatim `preceding_moved_pool_evidence` precedence (`ctx.moved_cards` → entry trigger snapshot `Some(empty)` terminal → global `recently_moved` only on `None`) and `moved_source_new_format` `event_cards` / `from_tm` / `result` / M1d gate. Add `self_effect_only` / `target_id` to `RbBatchMovement` if needed for exact `tm_event_matches`.
-  5. Delete `mc_sel_moved_*`'s `g->those_cards` backing, the T2-3 `moved_evidence_add` pooling helper and `[MOVED_SRC]` approximation comment.
-- **Exit:** one `RbResolverState` storage location per resolution across cost→effect and prompt round-trips; 0 heap resolver alloc/free; `RbResolverSelection.moved_cards` has real reads + writes; `resolve_moved_cards_source` contains no pooling; `ctx->moved_cards` is non-NULL at every resolver gate; 0 PASS regressions; no new global relay.
+- **Rust owner:** `resolver.rs:235` (`Selection.moved_cards: SmallVec<[i16; 4]>`), `resolver.rs:681-687` (`ConditionContext::with_moved_selected_names`), `condition/mod.rs:62,149-177`, `condition/movement.rs:20-33,149-184,301-414`, `move/mod.rs:914`, `choice/{payment,mod,stage_discard,position,select_card}.rs`, `effects/move/{handlers,source}.rs`, `turn/actions/mod.rs:1705-1716,1884`.
+- **C owner:** `include/rabuka.h` (`RbResolverSelection.moved_cards`, `RbCondCtx.moved_cards`, `RbQueueEntry.resolver`), `ability/resolver.c`, `ability/condition.c` (T2-3 pooling), `ability/effects/move.c:181-188` (`mc_sel_moved_*`), `ability/choice.c`, `ability/condition/*.c`.
+- **DONE (committed `c68b5e07`):** inline `RbResolverState` in `RbQueueEntry` + `GameState.inline_resolver`, 0 heap `new`/`free`, `rb_resolver_handoff_to_entry` called on all 5 entry-append paths (Rust `Option::take`), `selection.moved_cards` + `selection.cards` + `chosen_names` threaded into `RbCondCtx`, `g->resolution_moved` deleted, 4,671 PASS / 323 DIVERGED with 0 regressions, `sizeof(GameState)=106,616 B`.
+- **BLOCKED (feature branch `r3f-2-verbatim-moved-source`, commit `e02086ab`):** verbatim `preceding_moved_pool_evidence` + `moved_source_new_format` + `tm_event_matches` + `turn_movements[64]` log + `has_trigger_moved_snapshot` (`Some(empty)` terminal). Measured 4,670 PASS / 324 DIVERGED — **1 regression** (`hanabiko_baton_touch_replaced_triggers`).
+  - **Root cause (batched replay + Rust debug):** C's event-bus enqueue order puts Shioriko's debut (`cur=1`) ahead of the live-card watcher (`cur=2`), so C evaluates the moved-source condition on `entries[1].resolver` with `ev_n=1` while Rust evaluates it on the resolver still in scope with `event_cards=3` (`[RWC] after provide: moved_cards=[8109, 14715, 12600]`). The `g->those_cards` pooling approximation masked this ordering defect. **Do not** reintroduce pooling or add a test-specific patch.
+  - **Next real fix (before merging the branch):** thread `RbResolverState *` explicitly into condition evaluation / choice resume (Rust passes `&mut AbilityResolver`), and align C's event-bus flush timing with `provide_choice_result` so watchers are enqueued before the next queued ability starts.
+- **Exit:** verbatim `resolve_moved_cards_source` with no pooling; `mc_sel_moved_*` and `g->those_cards` backing deleted; 0 PASS regressions; no new global relay.
 
 ### R4c core — Typed `RbResumeRoute` on producers; kill `resume_mode` and answer string round-trips
 
