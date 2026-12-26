@@ -5308,6 +5308,7 @@ static int eval_condition_inner(const struct GameState *g, int actor, const Cond
    other fields are threaded here as the migration anchor. */
 int rb_cond_eval(const RbCondCtx *ctx, const Condition *c) {
     if (!ctx) return 0;
+    if (c) rb_cond_project_typed((Condition *)c);
     int saved = rb_cond_skip_phase_gate_depth;
     rb_cond_skip_phase_gate_depth = ctx->skip_phase_gate ? 1 : 0;
     int r = eval_condition_inner_host(ctx->g, ctx->actor, ctx->host_cid, c);

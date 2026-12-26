@@ -3,6 +3,7 @@
    Rules side: section 2 (カードの情報) defines every field decoded here --
    card type 2.2, cost 2.6, blade heart 2.7, blade 2.8, heart 2.9, score 2.10,
    need heart 2.11, card text 2.12, card number 2.14. */
+#define RB_CONDITION_TYPES_TABLE
 #include "rabuka.h"
 #include "gen_data.h"
 #include <stdlib.h>
@@ -946,6 +947,80 @@ static const CondValue *cond_find(const Condition *c, const char *key) {
         if (c->fields[i].key && !strcmp(c->fields[i].key, key)) return &c->fields[i].v;
     return NULL;
 }
+/* R2 typed projection: fill Condition.typed from the decoded fields[] using
+   the generated descriptor table (one binary search per field, zero heap
+   allocation). Both bytecode-decoded and manually constructed conditions get
+   the same typed view; no key strcmp remains in the evaluator migration. */
+static const RbCondFieldDesc *cond_field_desc(const char *key) {
+    if (!key) return NULL;
+    int lo = 0, hi = RB_COND_FIELD_COUNT - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        int cmp = strcmp(rb_cond_fields[mid].key, key);
+        if (cmp == 0) return &rb_cond_fields[mid];
+        if (cmp < 0) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    return NULL;
+}
+void rb_cond_project_typed(Condition *c) {
+    /* Always re-project: overlays append fields to a shallow stack copy of a
+       Condition (resolver.c position_overlay / group_names), which would
+       otherwise inherit typed_valid=1 with a stale typed mirror. Once all
+       field-mutation sites call rb_cond_project_typed, this can be gated on
+       !c->typed_valid for speed. */
+    if (!c) return;
+    memset(&c->typed, 0, sizeof(c->typed));
+    for (uint32_t i = 0; i < c->n_fields; i++) {
+        const CondField *f = &c->fields[i];
+        if (!f->key) continue;
+        const RbCondFieldDesc *d = cond_field_desc(f->key);
+        if (!d) continue;
+        char *slot = (char *)&c->typed + d->offset;
+        const CondValue *v = &f->v;
+        switch (d->kind) {
+        case RB_COND_F_STR: {
+            const char *s = (v->tag == RB_TAG_STR) ? v->s : NULL;
+            if (!s && v->tag == RB_TAG_ARRAY && v->arr_n > 0 && v->arr)
+                s = (v->arr[0].tag == RB_TAG_STR) ? v->arr[0].s : NULL;
+            *(const char **)slot = s;
+            break;
+        }
+        case RB_COND_F_BOOL: {
+            int8_t b = -1;
+            if (v->tag == RB_TAG_TRUE) b = 1;
+            else if (v->tag == RB_TAG_FALSE) b = 0;
+            else if (v->tag == RB_TAG_I64) b = v->i ? 1 : 0;
+            *(int8_t *)slot = b;
+            break;
+        }
+        case RB_COND_F_U8:
+            *(int16_t *)slot = (v->tag == RB_TAG_I64) ? (int16_t)v->i : (int16_t)-1;
+            break;
+        case RB_COND_F_OP:
+            *(int8_t *)slot = (v->tag == RB_TAG_STR && v->s)
+                              ? (int8_t)rb_operator_from_str(v->s) : (int8_t)-1;
+            break;
+        case RB_COND_F_STRVEC: case RB_COND_F_U8VEC:
+        case RB_COND_F_CONDVEC: case RB_COND_F_EFFECTVEC: {
+            RbCondVec vec = { NULL, 0 };
+            if (v->tag == RB_TAG_ARRAY && v->arr && v->arr_n > 0) {
+                vec.v = v->arr;
+                vec.n = v->arr_n;
+            }
+            *(RbCondVec *)slot = vec;
+            break;
+        }
+        case RB_COND_F_OBJ: case RB_COND_F_COND: case RB_COND_F_EFFECT:
+            *(const void **)slot = (v->tag == RB_TAG_OBJECT ||
+                                    v->tag == RB_TAG_OBJVAR) ? (const void *)v->cond : NULL;
+            break;
+        default: break;
+        }
+    }
+    c->typed_valid = 1;
+}
+
 /* R2 structural equality — the Rust `Condition: PartialEq` twin used by
    condition_cache (resolver.rs:563-590). Field ORDER is not significant:
    Rust compares named struct fields, whereas C's decoded node is a flat

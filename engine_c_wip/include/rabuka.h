@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include "rb_features.h"
 #include "rb_effect_extras.h"
+#include "rb_condition_types.h"
 
 /* ── Tag bytes (mirror engine/src/ability/vm.rs) ── */
 #define RB_TAG_NULL      0x00
@@ -60,7 +61,30 @@ typedef struct Condition {
     uint8_t   variant;             /* OBJVAR discriminant (0..19) */
     uint8_t   n_fields;
     CondField fields[RB_MAX_COND_FIELD];
+    /* R2 typed projection of fields[], generated from the same Rust schema
+       that produces condition_decoder_gen.rs (rb_condition_types.h). Borrowed
+       views into fields[] — no extra heap ownership, no release changes. */
+    RbCondCommon typed;
+    uint8_t      typed_valid;
 } Condition;
+
+/* Typed vector accessors (zero-allocation borrowed views into CondValue[]). */
+static inline const char *rb_cond_vec_str(const RbCondVec *vec, int i) {
+    return (vec && vec->v && i >= 0 && i < vec->n &&
+            vec->v[i].tag == RB_TAG_STR) ? vec->v[i].s : NULL;
+}
+static inline int rb_cond_vec_i(const RbCondVec *vec, int i) {
+    return (vec && vec->v && i >= 0 && i < vec->n &&
+            vec->v[i].tag == RB_TAG_I64) ? (int)vec->v[i].i : -1;
+}
+static inline struct Condition *rb_cond_vec_cond(const RbCondVec *vec, int i) {
+    return (vec && vec->v && i >= 0 && i < vec->n &&
+            (vec->v[i].tag == RB_TAG_OBJVAR || vec->v[i].tag == RB_TAG_OBJECT))
+           ? vec->v[i].cond : NULL;
+}
+/* Project fields[] into the typed mirror; called automatically by rb_cond_eval
+   so synthetic and decoded conditions both get typed fields. */
+void rb_cond_project_typed(Condition *c);
 
 /* Condition variant  Emirrors the discriminant order of the Rust
    `engine/src/core/card.rs:Condition` enum (Compound=0, Location=1, …).

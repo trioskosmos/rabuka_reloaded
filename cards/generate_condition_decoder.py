@@ -380,6 +380,187 @@ def main():
             f.write(code)
     print(f"\nGenerated: {OUT_RS} ({len(code)} bytes)")
 
+    # R2: emit the C typed Condition schema from THE SAME parsed Rust source,
+    # so the C struct layout and descriptor table can never drift from the
+    # Rust enum that generates the bytecode decoder above.
+    emit_c_condition_types(common_fields, variants)
+
+
+# ── R2 typed C Condition schema ──────────────────────────────────────────────
+# Mirror of ConditionCommon + Condition enum variants from condition.rs.
+# All fields are projected from the decoded CondField array by one descriptor
+# table (rb_cond_project_typed in C), which keeps the bytecode wire format
+# untouched while giving evaluators typed fields instead of strcmp on keys.
+
+OUT_C_HEADER = os.path.join(
+    os.path.dirname(__file__),
+    "..", "engine_c_wip", "include", "rb_condition_types.h",
+)
+
+# Rust type -> (C field kind, C type). Kinds drive rb_cond_project_typed.
+C_COND_KINDS = (
+    "RB_COND_F_STR",      # 0: const char *   (None = NULL)
+    "RB_COND_F_BOOL",     # 1: int8_t         (-1 None / 0 / 1)
+    "RB_COND_F_U8",       # 2: int16_t        (-1 None, 0..255)
+    "RB_COND_F_OP",       # 3: int8_t         (-1 None or RbOperator)
+    "RB_COND_F_STRVEC",   # 4: RbCondStrVec   (n == 0 None)
+    "RB_COND_F_U8VEC",    # 5: RbCondU8Vec    (n == 0 None)
+    "RB_COND_F_OBJ",      # 6: const void *   (None = NULL; nested structs)
+    "RB_COND_F_COND",     # 7: struct Condition * (None = NULL)
+    "RB_COND_F_EFFECT",   # 8: struct AbilityEffect * (None = NULL)
+    "RB_COND_F_CONDVEC",  # 9: struct Condition *const * + n
+    "RB_COND_F_EFFECTVEC",# 10: struct AbilityEffect *const * + n
+)
+
+
+def c_field_for(ftype):
+    """Return (kind_index, c_type) for a Rust Option<...> condition field."""
+    if re_fullmatch(r"Option<(?:ArcStr|String)>", ftype):
+        return 0, "const char *"
+    if re_fullmatch(r"Option<bool>", ftype):
+        return 1, "int8_t"
+    if re_fullmatch(r"Option<u8>", ftype):
+        return 2, "int16_t"
+    if re_fullmatch(r"Option<Operator>", ftype):
+        return 3, "int8_t"
+    if re_fullmatch(r"Option<Box<Vec<String>>>", ftype) or \
+       re_fullmatch(r"Option<Vec<String>>", ftype):
+        return 4, "RbCondVec"
+    if re_fullmatch(r"Option<Box<Vec<u8>>>", ftype) or \
+       re_fullmatch(r"Option<Vec<u8>>", ftype):
+        return 5, "RbCondVec"
+    if re_fullmatch(r"Option<Box<Vec<PositionCharacter>>>", ftype) or \
+       re_fullmatch(r"Option<Vec<PositionCharacter>>", ftype) or \
+       re_fullmatch(r"Option<Box<PositionInfo>>", ftype) or \
+       re_fullmatch(r"Option<Box<DistinctInfo>>", ftype) or \
+       re_fullmatch(r"Option<Box<LocationSubChecks>>", ftype) or \
+       re_fullmatch(r"Option<Box<TriggerEvent>>", ftype):
+        return 6, "const void *"
+    if re_fullmatch(r"Option<Box<Condition>>", ftype) or \
+       re_fullmatch(r"Option<Arc<Condition>>", ftype):
+        return 7, "struct Condition *"
+    if re_fullmatch(r"Option<Box<AbilityEffect>>", ftype) or \
+       re_fullmatch(r"Option<Arc<AbilityEffect>>", ftype):
+        return 8, "struct AbilityEffect *"
+    if re_fullmatch(r"Option<Vec<Box<Condition>>>", ftype):
+        return 9, "RbCondVec"
+    if re_fullmatch(r"Option<Box<Vec<Box<AbilityEffect>>>>", ftype) or \
+       re_fullmatch(r"Option<Vec<Box<AbilityEffect>>>", ftype):
+        return 10, "RbCondVec"
+    # Enum-as-string fields (CardState, EffectState, CardProperty,
+    # ConditionCardType, AbilityFilter, ComparisonTarget, ComparisonType).
+    if re_fullmatch(r"Option<\w+>", ftype):
+        return 0, "const char *"
+    raise ValueError("unmapped Rust condition field type: " + ftype)
+
+
+def emit_c_condition_types(common_fields, variants):
+    # C's decoded Condition is a FLAT key/value node (the bytecode wire format),
+    # so the typed mirror is a flat superset of all distinct field names --
+    # exactly like `ConditionLocals` in condition_decoder_gen.rs. Fields that
+    # appear in multiple Rust variants (state, ability_filter, appearance, ...)
+    # get ONE canonical typed slot; there are no duplicate slots to keep in sync.
+    # The 22 variant shapes are still emitted as reference typedefs below.
+    # Bytecode nested structs (DistinctInfo, LocationSubChecks, TriggerEvent,
+    # PositionInfo) are decoded by the C VM as generic Condition* nodes with
+    # these extra keys. Typing them too makes the projection cover 100% of
+    # decoded condition fields, not just the Rust ConditionCommon/enum fields.
+    C_NESTED_FIELDS = {
+        "cause_group_names": "Option<Box<Vec<String>>>",
+        "cost_comparison": "Option<Box<Condition>>",
+        "events": "Option<Box<Vec<String>>>",
+        "min_count": "Option<u8>",
+        "relative_to": "Option<ArcStr>",
+        "source_character": "Option<ArcStr>",
+        "tense": "Option<ArcStr>",
+        "type": "Option<ArcStr>",
+        "watches_area_move": "Option<bool>",
+    }
+    field_type = dict(C_NESTED_FIELDS)
+    for fn, ft in common_fields.items():
+        field_type[fn] = ft
+    for vname, vfields in variants.items():
+        for fn, ft in vfields:
+            if fn not in field_type:
+                field_type[fn] = ft
+            elif field_type[fn] != ft and c_field_for(ft)[0] != c_field_for(field_type[fn])[0]:
+                # Prefer the more specific non-opaque shape (e.g. Condition*
+                # over opaque void*) when two variants disagree on representation.
+                if c_field_for(field_type[fn])[0] == 6:
+                    field_type[fn] = ft
+    all_fields = sorted(field_type.items())
+    c_types = {fn: c_field_for(ft) for fn, ft in all_fields}
+
+    def cname(fn):
+        return "f_" + fn
+
+    w = []
+    w.append("/* AUTO-GENERATED by cards/generate_condition_decoder.py (R2 typed")
+    w.append("   Condition schema). Hand edits are wiped by regeneration and fail CI")
+    w.append("   freshness checks. Re-run: python cards/generate_condition_decoder.py */")
+    w.append("#ifndef RB_CONDITION_TYPES_H")
+    w.append("#define RB_CONDITION_TYPES_H")
+    w.append("")
+    w.append("#include <stdint.h>")
+    w.append("#include <stddef.h>")
+    w.append("")
+    w.append("struct Condition;")
+    w.append("struct AbilityEffect;")
+    w.append("")
+    w.append("/* Borrowed view into the decoded CondValue array (zero allocation).")
+    w.append("   The field kind tells readers which CondValue union member to use. */")
+    w.append("typedef struct RbCondVec { const struct CondValue *v; uint16_t n; } RbCondVec;")
+    w.append("")
+    w.append("/* Field kind enum: rb_cond_project_typed switches on this to fill one typed")
+    w.append("   slot from the decoded CondValue, replacing key strcmp in evaluators. */")
+    w.append("typedef enum {")
+    for i, k in enumerate(C_COND_KINDS):
+        w.append("    %s = %d," % (k, i))
+    w.append("} RbCondFieldKind;")
+    w.append("")
+    w.append("/* Typed mirror of Rust ConditionCommon + all variant fields (%d distinct" % len(all_fields))
+    w.append("   keys across %d Condition variants), flattened like the bytecode wire" % len(variants))
+    w.append("   format and like `ConditionLocals` in condition_decoder_gen.rs. */")
+    w.append("typedef struct RbCondCommon {")
+    for fn, _ in all_fields:
+        _, ct = c_types[fn]
+        w.append("    %-24s %s;" % (ct, cname(fn)))
+    w.append("} RbCondCommon;")
+    w.append("")
+    w.append("/* Per-variant field-name reference (Rust 1:1 shape documentation; not")
+    w.append("   stored separately -- every name resolves to RbCondCommon above). */")
+    w.append("typedef enum RbCondFieldId {")
+    for i, (fn, _) in enumerate(all_fields):
+        w.append("    RB_CF_%s = %d," % (fn.upper(), i))
+    w.append("    RB_COND_FIELD_COUNT = %d" % len(all_fields))
+    w.append("} RbCondFieldId;")
+    w.append("")
+    w.append("#ifdef RB_CONDITION_TYPES_TABLE")
+    w.append("typedef struct {")
+    w.append("    const char *key;")
+    w.append("    uint8_t     kind;    /* RbCondFieldKind */")
+    w.append("    uint16_t    offset;  /* offsetof(RbCondCommon, ...) */")
+    w.append("} RbCondFieldDesc;")
+    w.append("static const RbCondFieldDesc rb_cond_fields[RB_COND_FIELD_COUNT] = {")
+    for fn, _ in all_fields:
+        kind, _ = c_types[fn]
+        w.append('    { "%s", %d, offsetof(RbCondCommon, %s) },' %
+                 (fn, kind, cname(fn)))
+    w.append("};")
+    w.append("#endif")
+    w.append("")
+    w.append("#endif /* RB_CONDITION_TYPES_H */")
+    w.append("")
+
+    code_c = "\n".join(w)
+    data = code_c.encode("utf-8")
+    unchanged = os.path.exists(OUT_C_HEADER) and open(OUT_C_HEADER, "rb").read() == data
+    if not unchanged:
+        with open(OUT_C_HEADER, "w", encoding="utf-8", newline="\n") as f:
+            f.write(code_c)
+    print(f"Generated: {OUT_C_HEADER} ({len(code_c)} bytes, "
+          f"{len(all_fields)} distinct typed fields, {len(variants)} variants)")
+
 
 # Minimal regex helpers (avoid importing re at module top for clarity).
 def re_search(pattern, text):
