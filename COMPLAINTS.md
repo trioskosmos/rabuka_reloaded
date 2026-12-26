@@ -9414,6 +9414,100 @@ Fix: `.iter().rev().find(|s| s.player_id == player.id && s.turn == gs.turn_numbe
 
 ---
 
+### C388 - Trace-v2 parity exercises the host's flat_isa fast path, not the console AST executor (H)
+
+`engine_c_wip/src/core/game_state_abilities.c:4609-4622`: host builds try
+`rb_flat_isa_run()` first and fall through to `rb_execute_effect_ex()` (the
+native AST engine) only on failure; console builds define `CDI_DISC_DATA`
+(Amiga `build_amiga.sh:24`, CD-i `build_app.sh:29`), `RB_ROM_STRINGS`
+(Genesis `build_genesis.sh:31`) or `RB_NO_FLAT_ISA` (Dreamcast
+`build_dreamcast.sh:44`), which compile the branch to `if (0)` — every ability
+runs the AST path.
+
+`py -3 cards/compile_flat_isa.py --why` reports `abilities: 1143 LOWERED: 138
+(12.1%)` (2,908 B opcode ROM). `tools/run_rust_trace_parity.py::run_c_build`
+compiles `trace_replay` with default flags (flat_isa ON), so for those 138
+abilities the AST path is never executed in parity; and no parity run has been
+done with `RB_NO_FLAT_ISA`/`CDI_DISC_DATA`/`RB_ROM_STRINGS`. The only
+profile-variant check is `tools/profile_smoke.sh` with `harness_self`,
+`mechanics`, `decode_bytecode_shape` — none of which replays Rust traces.
+
+Consequence: a green Trace-v2 count describes a dispatch mix that no console
+ships. Fix: add a `--no-flat-isa` mode to `run_c_build`/`trace_replay` and run
+the 5,999-trace corpus once with `RB_NO_FLAT_ISA` to verify the console AST
+path (at minimum for the 138 lowered abilities).
+
+### C389 - CI parity gate is the 8-script legacy harness, not Trace-v2 (H)
+
+`.github/workflows/parity-tests.yml:55-70` runs only
+`bash tools/parity/run_parity.sh 01_ceremony_pass ... 08_auto_chain`. No
+workflow invokes `engine_c_wip/tools/run_rust_trace_parity.py` or records its
+status. The 375 diverged / 4,619 PASS Trace-v2 state lives only in local
+`docs/TRACE_V2_RECOMPUTE_AND_PRUNING.md` and `TEMP/rb_trace_parity/`.
+
+Consequence: CI can be fully green while 375 Trace-v2 divergences exist, and
+a C rules regression that moves that number is invisible to CI. Fix: publish
+the Trace-v2 summary as a CI artifact / ratchet (threshold on regressions,
+not a hard zero while burn-down is active).
+
+### C390 - Trace-v2 proves C ≡ Rust, not AST ≡ printed card text (M)
+
+`cards/abilities.json` holds 1,143 unique abilities extracted from 3,006 card
+texts into 244 flat bytecode keys
+(`engine/src/ability/flat_bytecode_gen.rs:15`), 51 action kinds and 24
+condition kinds. `coverage.yml` gates parser round-trip
+(`--validate-only --check`), clause linter, generated decoder freshness,
+generated `abilities_gen.rs` freshness and `test_inventory.py --check`;
+`cards/refresh.py:278-295` additionally wires the Python wire-contract tests
+that guard `ActionType::from_str` against `decode_effect_field`'s silent
+`log::error!("unknown action string ...")` fallback
+(`effect_decoder_gen.rs:53`). Those wire-contract tests are NOT in CI.
+
+None of these gates compares executed AST behavior against the Japanese rules
+text or FAQ rulings. A systematic parser misreading shared by Rust and C
+passes Trace-v2 by construction. Fix: wire the wire-contract tests into CI
+and add text/FAQ-derived oracle tests (not Rust-internal characterization
+tests) for the high-lift AST features identified by
+`trace_parity_analysis.py` (`cache`, `delta`, `reference_card`,
+`own_waited_side_blade_total`, `per_unit_source=previous_moved_cards`).
+
+### C391 - Trace-v2 canonical comparison has structural blind spots (M)
+
+`engine_c_wip/tools/trace_replay.c:537-567` (`normalize_line`) drops `CL`,
+`TM`, `AH`, `AP`, `PC` on ALL blocks and `PD`/`PF` on SYNC blocks;
+`TR2_MAX_DIFF_PER_FILE=40` (`:54`) and `budget=8` pairs per mismatch (`:1124`)
+truncate detail; `load_block` does not import C's ability queue or pending
+choice.
+
+Measured on v73i4 (`4,550 PASS / 444 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`,
+`actions_fail=800`, `resyncs=1598`, `ar_mismatch=54`, `checks_ok=102`,
+`checks_fail=22`): 388 of 411 PARTIAL traces have a `SYNC` with a non-`none`
+`PD` immediately before `A select` (264) / `A resume` (124) — `SelectCard` 230,
+`SelectTarget` 111, `SelectAutoAbility` 41, `SelectHeartColor` 6 — so C's
+choice-answer handling is never verified for them; 594 SETUP_ONLY traces have
+`ops=0` (pure helper tests). Accept/refuse and C-side CHECKs cover <0.2% of
+31,095 ops. Fix: serialize/import the pending ability queue in an `R`-op so
+blocked prompts become verified steps, and raise diff budget for diagnostics.
+
+### C392 - Ability identity is split across five namespaces with no single cross-check (M)
+
+A single ability is addressed by: `abilities.json` `unique_abilities` index
+(0..1142), Rust `card_no` + local `ability_index`, C `rust_id` (i16 instance
+id) + local `aidx`, flat_isa `global_aidx`, and `RB_GAINED_ABILITY_INDEX_BASE`
+(`game_state_abilities.c:4605-4617` resolves `(cid, aidx) -> flat_aidx`).
+Canonical trace lines mix `card_no@rust_id` tokens for `Z`/`ST`/`U` with bare
+`rust_id` for `M`/`O` (`engine/tests/helpers/trace.rs:30-35`), and `A fire_idx`
+carries `card_no@rust_id ab_idx`.
+
+Consequence: off-by-one / wrong-namespace attribution bugs are easy on both
+sides of the harness (this was hit while writing `trace_parity_analysis.py`:
+an `ab#16677` cluster was actually a `rust_id` mistaken for `ab_idx`). Fix:
+emit an explicit `ability_id` field in the trace breadcrumb and assert in
+`trace_replay.c` that `(cid, aidx) -> flat_aidx` resolves to the card's
+declared ability index.
+
+---
+
 ## Checked and clean so far
 
 
