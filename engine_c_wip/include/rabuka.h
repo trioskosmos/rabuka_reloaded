@@ -104,6 +104,54 @@ typedef enum {
 #define RB_MAX_CHILD 16
 #define RB_MAX_EXTRA 24
 
+/* Operator (core/card/condition.rs:267): discriminants match Rust 1:1. */
+typedef enum {
+    RB_OP_GE = 0,   /* ">=" */
+    RB_OP_LTE,      /* "<=" */
+    RB_OP_GT,       /* ">" */
+    RB_OP_LT,       /* "<" */
+    RB_OP_EQ        /* "=" (wire alias "==") */
+} RbOperator;
+
+/* ZoneId (core/types.rs:810): 32 variants in exact Rust discriminant order.
+   Distinct from legacy RbZoneId (29 values, different order, no StageCenter/
+   Left/Right) and RbAbilityZone; new typed fields use RbCoreZone only. */
+typedef enum {
+    RB_CORE_ZONE_STAGE = 0,
+    RB_CORE_ZONE_STAGE_CENTER,
+    RB_CORE_ZONE_STAGE_LEFT,
+    RB_CORE_ZONE_STAGE_RIGHT,
+    RB_CORE_ZONE_HAND,
+    RB_CORE_ZONE_DECK,
+    RB_CORE_ZONE_DECK_TOP,
+    RB_CORE_ZONE_DECK_BOTTOM,
+    RB_CORE_ZONE_DECK_TOP_OR_BOTTOM,
+    RB_CORE_ZONE_DISCARD,
+    RB_CORE_ZONE_WAITROOM,
+    RB_CORE_ZONE_ENERGY,
+    RB_CORE_ZONE_ENERGY_ZONE,
+    RB_CORE_ZONE_ENERGY_DECK,
+    RB_CORE_ZONE_SUCCESS_ZONE,
+    RB_CORE_ZONE_LIVE_CARD_ZONE,
+    RB_CORE_ZONE_SUCCESS_LIVE_ZONE,
+    RB_CORE_ZONE_EMPTY_AREA,
+    RB_CORE_ZONE_SAME_AREA,
+    RB_CORE_ZONE_UNDER_MEMBER,
+    RB_CORE_ZONE_LOOKED_AT,
+    RB_CORE_ZONE_LOOKED_AT_REMAINING,
+    RB_CORE_ZONE_REVEALED_CARDS,
+    RB_CORE_ZONE_SELECTED_CARDS,
+    RB_CORE_ZONE_THOSE_CARDS,
+    RB_CORE_ZONE_PRECEDING_MOVED,
+    RB_CORE_ZONE_RECENTLY_MOVED,
+    RB_CORE_ZONE_FRONT,
+    RB_CORE_ZONE_LIVE_TOTAL,
+    RB_CORE_ZONE_RESOLUTION,
+    RB_CORE_ZONE_EXCLUSION_ZONE,
+    RB_CORE_ZONE_UNKNOWN,
+    RB_CORE_ZONE_COUNT
+} RbCoreZone;
+
 typedef struct AbilityEffect {
     char *text;
     char *action;       /* action wire string, NULL if absent */
@@ -156,6 +204,17 @@ typedef struct AbilityEffect {
     char  id_field[32];                /* effect id (step output ref key) */
     char  self_target_field[8];        /* "true"/"false" */
     char  card_type_field[24];         /* member_card / live_card / energy_card */
+    /* R1 typed decode (additive; mirrors effect.rs action: ActionType and
+       source/destination: Option<ZoneId>). Decoded by vm.c alongside the
+       legacy strings; rb_effect_action_type / rb_effect_source_zone /
+       rb_effect_dest_zone fall back to the strings for stack `= {0}` literals.
+       zone_id == -1 encodes None (absent/null); >= 0 is an RbCoreZone. */
+    int16_t action_type;
+    int16_t source_zone_id;
+    int16_t dest_zone_id;
+    uint8_t action_type_valid;
+    uint8_t source_zone_valid;
+    uint8_t dest_zone_valid;
 } AbilityEffect;
 
 /* At most RB_KW_COUNT (10) distinct keyword enum values exist; 16 keeps a
@@ -966,6 +1025,41 @@ typedef enum {
      * listed source colours into heart_color (ability/effects/heart.rs:320). */
     RB_ACTION_TRANSFORM_HEART_COLORS
 } RbActionType;
+
+/* RbOperator helpers (condition.rs:267-302). */
+int rb_operator_from_str(const char *s);
+const char *rb_operator_to_str(int op);
+
+/* ZoneId helpers (core/types.rs:851-953). from_str is strict (returns -1 for
+   None, incl. "unknown"); from_source_str maps misses to RB_CORE_ZONE_UNKNOWN. */
+int rb_core_zone_from_str(const char *s);
+int rb_core_zone_from_source_str(const char *s);
+const char *rb_core_zone_to_str(int z);
+int rb_core_zone_equivalent(int a, int b);
+
+int rb_action_type_from_str(const char *s);
+
+static inline int rb_effect_action_type(const AbilityEffect *e) {
+    if (!e) return RB_ACTION_CUSTOM;
+    if (e->action_type_valid && e->action_type >= 0) return e->action_type;
+    if (e->action && e->action[0]) {
+        int t = rb_action_type_from_str(e->action);
+        if (t >= 0) return t;
+    }
+    return RB_ACTION_CUSTOM;
+}
+
+static inline int rb_effect_source_zone(const AbilityEffect *e) {
+    if (!e) return -1;
+    if (e->source_zone_valid) return e->source_zone_id;
+    return e->source ? rb_core_zone_from_source_str(e->source) : -1;
+}
+
+static inline int rb_effect_dest_zone(const AbilityEffect *e) {
+    if (!e) return -1;
+    if (e->dest_zone_valid) return e->dest_zone_id;
+    return e->destination ? rb_core_zone_from_source_str(e->destination) : -1;
+}
 
 /* Rule 9 gives the rule meaning of several of these: MOVEMENT / HAS_MOVED /
    NOT_MOVED are the 領域移動誘発 family (9.7.4), APPEARANCE is 登場 (11.5),

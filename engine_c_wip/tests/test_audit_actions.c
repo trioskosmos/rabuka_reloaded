@@ -515,6 +515,59 @@ static void test_action_type_from_str_knows_both(TestGame *tg_in)
     }
 }
 
+/* R1a: typed decode tables on AbilityEffect must cover every ordinal and
+ * mirror Rust's discriminant layout and wire round-trip contract. */
+static void test_typed_effect_enums_round_trip(TestGame *tg_in)
+{
+    (void)tg_in;
+    for (int at = 0; at <= RB_ACTION_TRANSFORM_HEART_COLORS; at++) {
+        const char *s = rb_action_type_to_str(at);
+        CHECK(s != NULL, "action_type_to_str(%d) is non-NULL", at);
+        if (!s) continue;
+        CHECK(rb_action_type_from_str(s) == at,
+              "action_type round-trip ordinal %d (%s)", at, s);
+        CHECK(rb_action_type_label(at) != NULL, "action_type_label(%d) non-NULL", at);
+    }
+    for (int z = 0; z < RB_CORE_ZONE_COUNT; z++) {
+        const char *s = rb_core_zone_to_str(z);
+        CHECK(s != NULL, "core_zone_to_str(%d) non-NULL", z);
+        if (!s) continue;
+        if (z != RB_CORE_ZONE_UNKNOWN)
+            CHECK(rb_core_zone_from_str(s) == z, "core_zone strict round-trip %d (%s)", z, s);
+        CHECK(rb_core_zone_from_source_str(s) == z, "core_zone from_source round-trip %d (%s)", z, s);
+    }
+    CHECK(RB_CORE_ZONE_UNKNOWN == 31 && RB_CORE_ZONE_COUNT == 32,
+          "RbCoreZone matches ZoneId 32-variant discriminants");
+    CHECK(rb_core_zone_from_str("center") == RB_CORE_ZONE_STAGE_CENTER &&
+          rb_core_zone_from_str("left_side") == RB_CORE_ZONE_STAGE_LEFT &&
+          rb_core_zone_from_str("right") == RB_CORE_ZONE_STAGE_RIGHT &&
+          rb_core_zone_from_str("ステージ") == RB_CORE_ZONE_STAGE &&
+          rb_core_zone_from_str("under") == RB_CORE_ZONE_UNDER_MEMBER &&
+          rb_core_zone_from_str("resolution_zone") == RB_CORE_ZONE_RESOLUTION &&
+          rb_core_zone_from_str("success_live_card_zone") == RB_CORE_ZONE_SUCCESS_LIVE_ZONE,
+          "ZoneId::from_str aliases match types.rs:853-887");
+    CHECK(rb_core_zone_from_str("unknown") == -1 &&
+          rb_core_zone_from_source_str("unknown") == RB_CORE_ZONE_UNKNOWN &&
+          rb_core_zone_from_source_str("bogus_zone") == RB_CORE_ZONE_UNKNOWN,
+          "ZoneId::from_str rejects 'unknown', from_source_str falls back to Unknown");
+    CHECK(rb_core_zone_equivalent(RB_CORE_ZONE_DISCARD, RB_CORE_ZONE_WAITROOM) &&
+          rb_core_zone_equivalent(RB_CORE_ZONE_ENERGY, RB_CORE_ZONE_ENERGY_ZONE) &&
+          !rb_core_zone_equivalent(RB_CORE_ZONE_ENERGY, RB_CORE_ZONE_ENERGY_DECK),
+          "ZoneId::equivalent pairs only (types.rs:947-953)");
+    for (int op = 0; op <= RB_OP_EQ; op++) {
+        const char *s = rb_operator_to_str(op);
+        CHECK(s && rb_operator_from_str(s) == op, "operator round-trip %d", op);
+    }
+    CHECK(rb_operator_from_str("==") == RB_OP_EQ && rb_operator_from_str("!=") == -1 &&
+          rb_parse_operator(">=") == RB_OP_GE,
+          "Operator aliases and rb_parse_operator agreement");
+
+    AbilityEffect stack_e = {0};
+    stack_e.action = "move_cards";
+    CHECK(rb_effect_action_type(&stack_e) == RB_ACTION_MOVE_CARDS,
+          "stack AbilityEffect literal falls back to action string");
+}
+
 /* RED 2. engine/src/ability/effects/target.rs:81-148 runs handle_both_targets
  * for EVERY action BEFORE dispatch (mod.rs:252), so any effect carrying
  * target="both" runs once for self and once for opponent. The C only has that
@@ -932,6 +985,11 @@ int main(void)
           "FIXED: RB_ACTION_REPLACEMENT_APPEAR_WAIT / RB_ACTION_COUNT_AS_MULTIPLE "
           "appended to RbActionType (plus GRANT_BLADE_HEART / "
           "TRANSFORM_HEART_COLORS); enums.c tables answer for every ordinal" },
+
+        { "typed_effect_enums_round_trip",
+          test_typed_effect_enums_round_trip, 0,
+          "R1a: all 70 RbActionType ordinals, 32 ZoneId variants, and 5 Operator "
+          "variants round-trip with exact Rust tables and discriminants" },
 
         { "change_state_both_targets_split_both_players",
           test_change_state_both_targets_split_both_players, 0,

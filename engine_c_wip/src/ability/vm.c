@@ -443,7 +443,7 @@ static Condition *read_condition(Rdr *r) {
 /* ── effect tree ── */
 static AbilityEffect *effect_new(void) {
     AbilityEffect *e = calloc(1, sizeof(AbilityEffect));
-    if (e) { e->count = -1; rb_ledger_effect_alloc(e); }
+    if (e) { e->count = -1; e->action_type = RB_ACTION_CUSTOM; e->source_zone_id = -1; e->dest_zone_id = -1; rb_ledger_effect_alloc(e); }
     return e;
 }
 static void effect_free(AbilityEffect *e) {
@@ -797,7 +797,14 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
         }
         if (key && (!strcmp(key, "action") || !strcmp(key, "type") ||
                     !strcmp(key, "cost_type"))) {
-            free(e->action); e->action = rd_string_val(r, tag); probe_keep(); continue;
+            free(e->action); e->action = rd_string_val(r, tag);
+            /* effect_decoder_gen.rs:12-24: empty/missing -> ActionType::default()
+               (Custom); unknown non-empty wire string leaves action at Custom
+               (Rust log::error!, not note_decode_fallback). */
+            int at = (e->action && e->action[0]) ? rb_action_type_from_str(e->action) : RB_ACTION_CUSTOM;
+            e->action_type = at >= 0 ? (int16_t)at : (int16_t)RB_ACTION_CUSTOM;
+            e->action_type_valid = 1;
+            probe_keep(); continue;
         }
         if (key && (!strcmp(key, "source") || !strcmp(key, "destination") ||
                     !strcmp(key, "target") || !strcmp(key, "zone"))) {
@@ -806,9 +813,15 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                 s && rb_zone_from_source_str(s) == RB_ZONEID_UNKNOWN) {
                 rb_note_decode_fallback(r->ability, key, s);
             }
-            if (!strcmp(key, "source") || !strcmp(key, "zone")) { free(e->source); e->source = s; }
-            else if (!strcmp(key, "destination")) { free(e->destination); e->destination = s; }
-            else { free(e->target); e->target = s; }
+            if (!strcmp(key, "source") || !strcmp(key, "zone")) {
+                free(e->source); e->source = s;
+                e->source_zone_id = (int16_t)(s ? rb_core_zone_from_source_str(s) : -1);
+                e->source_zone_valid = 1;
+            } else if (!strcmp(key, "destination")) {
+                free(e->destination); e->destination = s;
+                e->dest_zone_id = (int16_t)(s ? rb_core_zone_from_source_str(s) : -1);
+                e->dest_zone_valid = 1;
+            } else { free(e->target); e->target = s; }
             probe_keep();
             continue;
         }

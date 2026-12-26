@@ -663,15 +663,9 @@ void rb_card_normalize_name(const char *src, char *out, size_t out_sz) {
     out[w] = 0;
 }
 
-/* ── parse_operator (card.rs:2694): >=0 / <=1 / >2 / <3 / =|==4, else -1 ── */
+/* ── parse_operator (condition.rs:293): delegates to RbOperator table ── */
 int rb_parse_operator(const char *s) {
-    if (!s) return -1;
-    if (!strcmp(s, ">=")) return 0;
-    if (!strcmp(s, "<=")) return 1;
-    if (!strcmp(s, ">")) return 2;
-    if (!strcmp(s, "<")) return 3;
-    if (!strcmp(s, "=") || !strcmp(s, "==")) return 4;
-    return -1;
+    return rb_operator_from_str(s);
 }
 
 int rb_parse_operation(const char *s) {

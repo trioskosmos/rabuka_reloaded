@@ -53,6 +53,116 @@ const char *rb_target_player_as_str(int tp) {
     return rb_target_player_to_str(tp);
 }
 
+/* ── Operator helpers (core/card/condition.rs:267-302) ── */
+int rb_operator_from_str(const char *s) {
+    if (!s) return -1;
+    if (!strcmp(s, ">=")) return RB_OP_GE;
+    if (!strcmp(s, "<=")) return RB_OP_LTE;
+    if (!strcmp(s, ">")) return RB_OP_GT;
+    if (!strcmp(s, "<")) return RB_OP_LT;
+    if (!strcmp(s, "=") || !strcmp(s, "==")) return RB_OP_EQ;
+    return -1;
+}
+
+const char *rb_operator_to_str(int op) {
+    switch (op) {
+        case RB_OP_GE:  return ">=";
+        case RB_OP_LTE: return "<=";
+        case RB_OP_GT:  return ">";
+        case RB_OP_LT:  return "<";
+        case RB_OP_EQ:  return "=";
+        default:        return NULL;
+    }
+}
+
+/* ── ZoneId helpers (core/types.rs:810-953) ── */
+int rb_core_zone_from_str(const char *s) {
+    if (!s) return -1;
+    if (!strcmp(s, "stage") || !strcmp(s, "ステージ")) return RB_CORE_ZONE_STAGE;
+    if (!strcmp(s, "center")) return RB_CORE_ZONE_STAGE_CENTER;
+    if (!strcmp(s, "left") || !strcmp(s, "left_side")) return RB_CORE_ZONE_STAGE_LEFT;
+    if (!strcmp(s, "right") || !strcmp(s, "right_side")) return RB_CORE_ZONE_STAGE_RIGHT;
+    if (!strcmp(s, "hand")) return RB_CORE_ZONE_HAND;
+    if (!strcmp(s, "deck")) return RB_CORE_ZONE_DECK;
+    if (!strcmp(s, "deck_top")) return RB_CORE_ZONE_DECK_TOP;
+    if (!strcmp(s, "deck_bottom")) return RB_CORE_ZONE_DECK_BOTTOM;
+    if (!strcmp(s, "deck_top_or_bottom")) return RB_CORE_ZONE_DECK_TOP_OR_BOTTOM;
+    if (!strcmp(s, "discard")) return RB_CORE_ZONE_DISCARD;
+    if (!strcmp(s, "waitroom")) return RB_CORE_ZONE_WAITROOM;
+    if (!strcmp(s, "energy")) return RB_CORE_ZONE_ENERGY;
+    if (!strcmp(s, "energy_zone")) return RB_CORE_ZONE_ENERGY_ZONE;
+    if (!strcmp(s, "energy_deck")) return RB_CORE_ZONE_ENERGY_DECK;
+    if (!strcmp(s, "success_zone")) return RB_CORE_ZONE_SUCCESS_ZONE;
+    if (!strcmp(s, "live_card_zone")) return RB_CORE_ZONE_LIVE_CARD_ZONE;
+    if (!strcmp(s, "success_live_zone") || !strcmp(s, "success_live_card_zone")) return RB_CORE_ZONE_SUCCESS_LIVE_ZONE;
+    if (!strcmp(s, "empty_area")) return RB_CORE_ZONE_EMPTY_AREA;
+    if (!strcmp(s, "same_area")) return RB_CORE_ZONE_SAME_AREA;
+    if (!strcmp(s, "under_member") || !strcmp(s, "under")) return RB_CORE_ZONE_UNDER_MEMBER;
+    if (!strcmp(s, "looked_at")) return RB_CORE_ZONE_LOOKED_AT;
+    if (!strcmp(s, "looked_at_remaining")) return RB_CORE_ZONE_LOOKED_AT_REMAINING;
+    if (!strcmp(s, "revealed_cards")) return RB_CORE_ZONE_REVEALED_CARDS;
+    if (!strcmp(s, "selected_cards")) return RB_CORE_ZONE_SELECTED_CARDS;
+    if (!strcmp(s, "those_cards")) return RB_CORE_ZONE_THOSE_CARDS;
+    if (!strcmp(s, "preceding_moved")) return RB_CORE_ZONE_PRECEDING_MOVED;
+    if (!strcmp(s, "recently_moved")) return RB_CORE_ZONE_RECENTLY_MOVED;
+    if (!strcmp(s, "front")) return RB_CORE_ZONE_FRONT;
+    if (!strcmp(s, "live_total")) return RB_CORE_ZONE_LIVE_TOTAL;
+    if (!strcmp(s, "resolution") || !strcmp(s, "resolution_zone")) return RB_CORE_ZONE_RESOLUTION;
+    if (!strcmp(s, "exclusion_zone")) return RB_CORE_ZONE_EXCLUSION_ZONE;
+    return -1;
+}
+
+int rb_core_zone_from_source_str(const char *s) {
+    int z = rb_core_zone_from_str(s);
+    return z >= 0 ? z : RB_CORE_ZONE_UNKNOWN;
+}
+
+const char *rb_core_zone_to_str(int z) {
+    switch (z) {
+        case RB_CORE_ZONE_STAGE: return "stage";
+        case RB_CORE_ZONE_STAGE_CENTER: return "center";
+        case RB_CORE_ZONE_STAGE_LEFT: return "left";
+        case RB_CORE_ZONE_STAGE_RIGHT: return "right";
+        case RB_CORE_ZONE_HAND: return "hand";
+        case RB_CORE_ZONE_DECK: return "deck";
+        case RB_CORE_ZONE_DECK_TOP: return "deck_top";
+        case RB_CORE_ZONE_DECK_BOTTOM: return "deck_bottom";
+        case RB_CORE_ZONE_DECK_TOP_OR_BOTTOM: return "deck_top_or_bottom";
+        case RB_CORE_ZONE_DISCARD: return "discard";
+        case RB_CORE_ZONE_WAITROOM: return "waitroom";
+        case RB_CORE_ZONE_ENERGY: return "energy";
+        case RB_CORE_ZONE_ENERGY_ZONE: return "energy_zone";
+        case RB_CORE_ZONE_ENERGY_DECK: return "energy_deck";
+        case RB_CORE_ZONE_SUCCESS_ZONE: return "success_zone";
+        case RB_CORE_ZONE_LIVE_CARD_ZONE: return "live_card_zone";
+        case RB_CORE_ZONE_SUCCESS_LIVE_ZONE: return "success_live_zone";
+        case RB_CORE_ZONE_EMPTY_AREA: return "empty_area";
+        case RB_CORE_ZONE_SAME_AREA: return "same_area";
+        case RB_CORE_ZONE_UNDER_MEMBER: return "under_member";
+        case RB_CORE_ZONE_LOOKED_AT: return "looked_at";
+        case RB_CORE_ZONE_LOOKED_AT_REMAINING: return "looked_at_remaining";
+        case RB_CORE_ZONE_REVEALED_CARDS: return "revealed_cards";
+        case RB_CORE_ZONE_SELECTED_CARDS: return "selected_cards";
+        case RB_CORE_ZONE_THOSE_CARDS: return "those_cards";
+        case RB_CORE_ZONE_PRECEDING_MOVED: return "preceding_moved";
+        case RB_CORE_ZONE_RECENTLY_MOVED: return "recently_moved";
+        case RB_CORE_ZONE_FRONT: return "front";
+        case RB_CORE_ZONE_LIVE_TOTAL: return "live_total";
+        case RB_CORE_ZONE_RESOLUTION: return "resolution";
+        case RB_CORE_ZONE_EXCLUSION_ZONE: return "exclusion_zone";
+        case RB_CORE_ZONE_UNKNOWN: return "unknown";
+        default: return NULL;
+    }
+}
+
+int rb_core_zone_equivalent(int a, int b) {
+    return a == b ||
+        (a == RB_CORE_ZONE_DISCARD && b == RB_CORE_ZONE_WAITROOM) ||
+        (a == RB_CORE_ZONE_WAITROOM && b == RB_CORE_ZONE_DISCARD) ||
+        (a == RB_CORE_ZONE_ENERGY && b == RB_CORE_ZONE_ENERGY_ZONE) ||
+        (a == RB_CORE_ZONE_ENERGY_ZONE && b == RB_CORE_ZONE_ENERGY);
+}
+
 /* ── ActionType helpers ── */
 /* ActionType is the engine's action vocabulary, not the rulebook's, so only
  * the variants that name a rulebook procedure carry a rule number:
