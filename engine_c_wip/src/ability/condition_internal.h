@@ -6,6 +6,11 @@
    owns one family of variant evaluators. */
 #include "rabuka.h"
 
+/* Shared zone-kind constants (formerly file-local to condition.c). */
+enum { ZK_NONE = 0, ZK_STAGE, ZK_HAND, ZK_DISCARD, ZK_WAITROOM,
+       ZK_LIVE, ZK_SUCCESS_LIVE, ZK_ENERGY };
+const char *rb_rules_get_conditional_choice(GameState *g);
+
 /* Shared core helpers (defined in condition.c) */
 int cond_heart_colors(const Condition *c, int *out, int max);
 int card_base_has_colour(const Card *cc, int colour);
@@ -55,5 +60,34 @@ int resolve_moved_cards_source(const RbCondCtx *ctx, const Condition *c,
                                int *out_ids, int max, int *out_n);
 int resolve_target_player(int actor, const Condition *c);
 int cond_card_printed_cost(const struct GameState *g, int cid);
+
+/* Shared core helpers for the comparison module */
+const CondValue *find_val(const Condition *c, const char *key);
+int zone_kind(const char *loc);
+int cond_distinct_is_set(const Condition *c);
+const CondValue *cond_group_names(const Condition *c);
+int cond_matches_groups_and_type(const struct GameState *g, const Condition *c, int cid);
+int cond_total_effective_cost(const struct GameState *g, const int *ids, int n);
+int eval_all_cost_comparison(const RbCondCtx *ctx, const Condition *c);
+int get_count_for_condition(const RbCondCtx *ctx, const Condition *c);
+
+/* Comparison family (condition/comparison.c, Rust condition/comparison.rs) */
+int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c);
+int eval_paid_cost_this_turn(const struct GameState *g, int host_cid);
+int eval_relative_energy(const RbCondCtx *ctx, const Condition *c);
+int eval_activating_cost(const struct GameState *g, const Condition *c, int act);
+int eval_original_score(const RbCondCtx *ctx, const Condition *c);
+int eval_front_comparison(const RbCondCtx *ctx, const Condition *c);
+int eval_position_cost_count(const RbCondCtx *ctx,
+                             const Condition *c, const char *position);
+int eval_cost_total(const RbCondCtx *ctx, const Condition *c);
+int eval_highest_cost(const RbCondCtx *ctx, const Condition *c);
+int eval_position(const RbCondCtx *ctx, const Condition *c);
+int eval_both_condition(const RbCondCtx *ctx, const Condition *c);
+int comparison_default_count(const Condition *c);
+int comparison_self_count(const RbCondCtx *ctx,
+                          const Condition *c, const char *ctype);
+int cond_ref_compare(int actual, const char *op, int expected);
+int cond_group_names_match(int card_id, const CondValue *gn);
 
 #endif /* RB_CONDITION_INTERNAL_H */
