@@ -14,9 +14,19 @@
 
 411 `PARTIAL` are `SYNC`-imported prompt artifacts; 594 `SETUP_ONLY` execute zero engine steps. Neither is a C correctness target.
 
+## Main focus (owner-mandated)
+
+**One owner with one lifetime — not fixing specific tests while the code is still bad.** Every Phase 1 rewrite answers "which object owns this fact, and when does it die?" Rust's `Option<Box<AbilityResolver>>` is created once per ability resolution (`turn/actions/mod.rs:1707-1716`), moved into its queue entry (`:1884`), and taken out on resume (`:1705`), so `Selection.moved_cards` survives cost payment and prompt round-trips by construction. C must reach that same boundary through its struct layout, not through relays:
+
+- **Embed `RbResolverState` inline in `RbQueueEntry`** and as `GameState.inline_resolver`; delete the heap pointer and lazy `new`/`free`. On first queue push, **move** `inline_resolver` into that entry and reset `inline_resolver` (the C twin of `Option::take()`).
+- **Do not "simplify" back to `GameState.resolution_moved[64]`** — that global relay leaked across resolutions and forced the T2-3 `moved_evidence_add` pooling approximation. Approximation is the symptom of missing ownership.
+- Diagnose with **batched replay** (`trace_replay` takes many `.trace` paths in one process, full output to a file), then fix the shared storage/ownership mechanism and delete the superseded state. No test-specific branches.
+
+Full rationale: [C_PORT_MASTER_PLAN.md §2.1](C_PORT_MASTER_PLAN.md#21-main-focus-one-owner-with-one-lifetime-do-not-patch-tests-while-the-code-is-still-bad).
+
 ## Active queue (biggest ownership rewrites first)
 
-1. **R3f — Real per-resolver moved/selected evidence (ACTIVE).** Make `RbResolverSelection.moved_cards` the single per-activation carrier, thread it plus `selection.cards`/`chosen_names` into `RbCondCtx` at all resolver condition gates, port Rust `condition/movement.rs:149-184,301-399` verbatim, and **delete** the T2-3 pooling approximation in `condition.c:2268-2341` plus the `mc_sel_moved_*` `g->those_cards` backing and `g->resolution_moved` relay. Full file list and exit criteria: [C_PORT_MASTER_PLAN.md §4 R3f](C_PORT_MASTER_PLAN.md#r3f-active--real-per-resolver-movedselected-evidence-retire-the-t2-3-pooling).
+1. **R3f — Inline per-entry resolver ownership + real moved/selected evidence (ACTIVE).** Embed `RbResolverState` inline in `RbQueueEntry` / `GameState`, transfer `inline_resolver` into the first pushed entry (eliminating the `n_entries=0 -> n_entries=1` resolver identity switch measured by batched replay), make `RbResolverSelection.moved_cards` the single carrier, thread it plus `selection.cards`/`chosen_names` into `RbCondCtx`, port Rust `condition/movement.rs:149-184,301-399` verbatim, and **delete** the T2-3 pooling approximation plus the `mc_sel_moved_*` `g->those_cards` backing and `g->resolution_moved` relay. Full file list and exit criteria: [C_PORT_MASTER_PLAN.md §4 R3f](C_PORT_MASTER_PLAN.md#r3f-active--inline-per-entry-resolver-ownership-real-movedselected-evidence-retire-t2-3-pooling).
 2. **R4c core — Typed `RbResumeRoute`; delete `queue.resume_mode` and `snprintf("%d")` answer round-trips.**
 3. **R7b `choice.c` split — 10,108 lines → Rust-mirroring `choice_*.c` modules behind `choice_internal.h`.**
 4. **R2d tail — typed targets/zones for remaining `strcmp` in `condition/`.**

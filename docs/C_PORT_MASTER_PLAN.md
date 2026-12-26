@@ -41,6 +41,17 @@ A `.trace` file is Rust's own test run recorded by `engine/tests/helpers/trace.r
 
 **Priority:** correctness and translation-spine fidelity first; RAM compression is deferred. Trace is the **regression referee, not the architecture selector** — a refactor that keeps PASS flat or temporarily converts `PARTIAL` → `DIVERGED` is not rejected, and a hack that adds PASS by reconstructing Rust's state from a different shape is not accepted. Always measure `actions_ok`, `actions_fail`, `resyncs`, and the C host gate alongside PASS.
 
+### 2.1 Main focus: ONE owner with ONE lifetime (do not patch tests while the code is still bad)
+
+The governing question for every Phase 1 rewrite is **not** "which trace fails next?" but **"which object owns this fact, and when does it die?"** Rust encodes that in types and lifetimes: `Option<Box<AbilityResolver>>` is created once per ability resolution (`turn/actions/mod.rs:1707-1716`), moved into its queue entry (`:1884`), and taken back out on resume (`:1705`). Its `Selection.moved_cards` (`resolver.rs:235`) therefore survives cost payment, move triggers, and every prompt round-trip **by construction** — there is no second object to fall back to and no global slot to guess from.
+
+C does not have a borrow checker, so it must get the same boundary from its struct layout and ownership moves:
+
+- **Target shape:** embed `RbResolverState` **inline in `RbQueueEntry`** (and as `GameState.inline_resolver` for unqueued host entry points). No heap `RbResolverState *`, no lazy `rb_resolver_state_new()` / `rb_resolver_state_free()`. When an unqueued resolution pushes its first queue entry, **move** the inline resolver's state into that entry and reset the inline one — the C twin of `Option::take()`. From then until the entry completes, `rb_cur_resolver(g)` has exactly one storage location and one lifetime.
+- **Why not the "simpler" global relay?** Going back to `GameState.resolution_moved[64]` is *less* faithful, not less complex: it leaks across resolutions, has no death time, and forced the T2-3 pooling approximation (`moved_evidence_add` mixing `ctx->moved_cards`, `g->those_cards`, and an entry snapshot). That approximation is the symptom of missing ownership, not a fix.
+- **Why the pointer diagnostic mattered:** a batched replay showed `push ... n_entries=0 r=<inline>` followed by `read ... n_entries=1 r=<entry>` with the same `g` and `cur=0`. The hex values were irrelevant; the *identity change* proved cost and effect were running on two different resolver objects. Embedding alone does not fix that — the ownership transfer on push does.
+- **Rule:** diagnose through batched replay of a whole cluster (`trace_replay` takes many `.trace` paths in one process, with full output captured to a file), then fix the **shared storage/ownership mechanism** and delete the superseded relay. Never add a test-specific branch, pooling heuristic, or global side-slot to make a cluster green.
+
 **Anti-goals (never re-propose):**
 - No greenfield rewrite of working leaf executors (`draw`, `score`, etc.) — strangler migration behind shared seams, deleting the old path once grep proves zero callers.
 - No piecemeal `flat_isa` lowering, no Rust-on-Saturn (`wasm2c`), no C test-harness meta-gate churn.
@@ -84,16 +95,17 @@ All entries verified on `make -j4 all`, 60/60 C gate, `make regen-check`, and fu
 
 Each is a real ownership/typed-state rewrite, **not** a patch on top of the old carrier. Each lands as a green commit verified by §5, deletes the superseded C state/helpers (grep-verified zero remaining references), and leaves **no new approximation**.
 
-### R3f (ACTIVE) — Real per-resolver moved/selected evidence; retire the T2-3 pooling
+### R3f (ACTIVE) — Inline per-entry resolver ownership; real moved/selected evidence; retire T2-3 pooling
 
 - **Rust owner:** `resolver.rs:235` (`Selection.moved_cards: SmallVec<[i16; 4]>`), `resolver.rs:681-687` (`ConditionContext::with_moved_selected_names`), `condition/mod.rs:62,149-177`, `condition/movement.rs:149-184` (`preceding_moved_pool_evidence`), `:301-399` (`moved_source_new_format`), `move/mod.rs:914` (`selection.moved_cards.extend`), `choice/{payment,mod,stage_discard,position,select_card}.rs`, `effects/move/{handlers,source}.rs`.
 - **C owner:** `include/rabuka.h` (`RbResolverSelection.moved_cards`, `RbCondCtx.moved_cards`), `ability/resolver.c` (condition gate), `ability/condition.c:2243-2341` (T2-3 pooling), `ability/effects/move.c:175-188` (`mc_sel_moved_*`), `ability/choice.c`, `ability/condition/*.c`.
-- **Rewrite:**
-  1. Make `RbResolverSelection.moved_cards` the single per-activation carrier with one helper (push-dedupe, assign, clear, count) shared across cost payment and move/choice handlers; mirror Rust's `extend` / `= cids.into()` / `.clear()` semantics exactly, including lifetime across choice round-trips.
-  2. Thread `res->selection.moved_cards`, `res->selection.cards`, `res->selection.chosen_names` into `RbCondCtx` at every resolver condition gate (`resolver.c`), sequential step, and conditional/compound evaluator — no NULL-ctx fallback.
-  3. Replace the T2-3 pooling in `resolve_moved_cards_source` with Rust's verbatim `preceding_moved_pool_evidence` precedence (`ctx.moved_cards` → entry trigger snapshot `Some(empty)` terminal → global `recently_moved` only on `None`) and `moved_source_new_format` `event_cards` / `from_tm` / `result` / M1d gate. Add `self_effect_only` / `target_id` to `RbBatchMovement` if needed for exact `tm_event_matches`.
-  4. Delete `mc_sel_moved_*`'s `g->those_cards` backing, the T2-3 `moved_evidence_add` pooling helper and `[MOVED_SRC]` approximation comment, and remove `g->resolution_moved` / `n_resolution_moved` once all readers/writers migrate.
-- **Exit:** `RbResolverSelection.moved_cards` has real reads + writes; `resolve_moved_cards_source` contains no pooling; `ctx->moved_cards` is non-NULL at every resolver gate; 0 PASS regressions; no new global relay.
+- **Rewrite (ownership first, then branch translation):**
+  1. **Embed `RbResolverState` inline in `RbQueueEntry`** and as `GameState.inline_resolver`; delete the heap pointer, `rb_resolver_state_new()` / `rb_resolver_state_free()`, and lazy allocation in `rb_cur_resolver(g)`. On first queue push, **move** `inline_resolver` into the pushed entry and reset `inline_resolver` (Rust `Option::take()` at `turn/actions/mod.rs:1705-1716,1884`). Measured sizes: `sizeof(RbResolverState)=4,088 B`, `RB_QUEUE_DEPTH=12`, projected `sizeof(GameState)≈106.7 KB <= 131,072 B` soft ceiling.
+  2. Make `RbResolverSelection.moved_cards` the single per-activation carrier with one helper (push, assign, clear, count) shared across cost payment and move/choice handlers; mirror Rust's `extend` / `= cids.into()` / `.clear()` semantics exactly, including lifetime across cost→effect and prompt round-trips. Delete `g->resolution_moved` / `n_resolution_moved` and its tombstone.
+  3. Thread `res->selection.moved_cards`, `res->selection.cards`, `res->selection.chosen_names` into `RbCondCtx` at every resolver condition gate (`resolver.c`), sequential step, and conditional/compound evaluator — no NULL-ctx fallback.
+  4. Replace the T2-3 pooling in `resolve_moved_cards_source` with Rust's verbatim `preceding_moved_pool_evidence` precedence (`ctx.moved_cards` → entry trigger snapshot `Some(empty)` terminal → global `recently_moved` only on `None`) and `moved_source_new_format` `event_cards` / `from_tm` / `result` / M1d gate. Add `self_effect_only` / `target_id` to `RbBatchMovement` if needed for exact `tm_event_matches`.
+  5. Delete `mc_sel_moved_*`'s `g->those_cards` backing, the T2-3 `moved_evidence_add` pooling helper and `[MOVED_SRC]` approximation comment.
+- **Exit:** one `RbResolverState` storage location per resolution across cost→effect and prompt round-trips; 0 heap resolver alloc/free; `RbResolverSelection.moved_cards` has real reads + writes; `resolve_moved_cards_source` contains no pooling; `ctx->moved_cards` is non-NULL at every resolver gate; 0 PASS regressions; no new global relay.
 
 ### R4c core — Typed `RbResumeRoute` on producers; kill `resume_mode` and answer string round-trips
 
