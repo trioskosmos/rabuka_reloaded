@@ -21,24 +21,22 @@
 #define RB_ACTIVATING_NONE    (-1)
 #define RB_ACTIVATING_DERIVED (-1000)
 
-static int s_pending_energy_payment;
-static int s_stage_select_intent;
-
-/* Half-paid SequentialCost cursor. Rust keeps the queue entry (and its
-   cost_paid_index) alive across a mid-cost choice; C's inline activation path
-   can clear n_entries to 0 when the prompt opens (measured: [FINISH_SEQ_COST]
-   cur=0 n=0 on Eri PL!-PR-023-PR ab#1), so the outstanding sub-costs must be
-   owned here until the choice epilogue resumes them. Cleared by
-   rb_seq_cost_clear() on queue reset / new test game. */
-static AbilityEffect *s_seq_cost_resume;
-static int s_seq_cost_index;
-
-void rb_seq_cost_clear(void) {
-    if (s_seq_cost_resume) {
-        rb_effect_free(s_seq_cost_resume);
-        s_seq_cost_resume = NULL;
+/* R3e-2: all cost.c transients now live on GameState.cost_tx; no file-static
+   gameplay state remains here. */
+void rb_cost_tx_reset(GameState *g) {
+    if (!g) return;
+    if (g->cost_tx.seq_resume) rb_effect_free(g->cost_tx.seq_resume);
+    if (g->cost_tx.parked) rb_effect_free(g->cost_tx.parked);
+    memset(&g->cost_tx, 0, sizeof(g->cost_tx));
+    g->cost_tx.deferred_host = -1;
+}
+void rb_seq_cost_clear(GameState *g) {
+    if (!g) return;
+    if (g->cost_tx.seq_resume) {
+        rb_effect_free(g->cost_tx.seq_resume);
+        g->cost_tx.seq_resume = NULL;
     }
-    s_seq_cost_index = 0;
+    g->cost_tx.seq_index = 0;
 }
 
 /* ── C6: the reader `s_stage_select_intent` never had ──────────────────────
@@ -74,18 +72,19 @@ void rb_seq_cost_clear(void) {
  * can see it. Returns 1 for ChangeStateWait, which is the only intent the two
  * cost.c producers set; a producer for another intent must add its own value
  * here rather than reusing this one. */
-int rb_cost_take_stage_select_intent(void)
+int rb_cost_take_stage_select_intent(GameState *g)
 {
-    int v = s_stage_select_intent;
-    s_stage_select_intent = 0;
+    if (!g) return 0;
+    int v = g->cost_tx.stage_select_intent;
+    g->cost_tx.stage_select_intent = 0;
     return v;
 }
 
 /* Producer-side writer (Rust sets `awaiting.stage_select_intent` at the prompt
    site, energy.rs:462-463). Values are documented at the header declaration. */
-void rb_cost_set_stage_select_intent(int v)
+void rb_cost_set_stage_select_intent(GameState *g, int v)
 {
-    s_stage_select_intent = v;
+    if (g) g->cost_tx.stage_select_intent = v;
 }
 
 /* ── "the optional cost was declined" latch ──
@@ -100,7 +99,7 @@ void rb_cost_set_stage_select_intent(int v)
    in engine.c resolves the debut cost without an entry of its own — so the
    verdict vanished there and the effect ran anyway. The same latch is exposed
    through rb_cost_optional_skipped() so that loop can honour the gate. */
-static int s_cost_optional_skipped;
+/* R3e-2: s_cost_optional_skipped lives on GameState.cost_tx. */
 
 /* ── host of the in-flight deferred cost batch ──
    A SequentialCost that defers a binary leg (handlers.rs:980-984) parks a
@@ -112,16 +111,17 @@ static int s_cost_optional_skipped;
    in between), so the deferred 「このメンバーをウェイトにし」 leg still resolves
    self_cost against the member that was just placed. Capture the card when the
    batch is opened and republish it around rb_pay_deferred_costs so the C keeps
-   the same window. */
-static int s_cost_deferred_host = -1;
+   the same window. Now stored on GameState.cost_tx.deferred_host. */
 
-int rb_cost_optional_skipped(void) { return s_cost_optional_skipped; }
+int rb_cost_optional_skipped(GameState *g) {
+    return g ? g->cost_tx.optional_skipped : 0;
+}
 
 /* cost_auto_decline — the single spelling of "this optional cost resolved as a
    skip": latch it, mark the queue entry when there is one, and report success
    (Rust returns Ok(()) for a skip; it is NOT a payment failure). */
 static int cost_auto_decline(GameState *g) {
-    s_cost_optional_skipped = 1;
+    g->cost_tx.optional_skipped = 1;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         g->queue.entries[g->queue.cur].cost_paid = 1;
         g->queue.entries[g->queue.cur].optional_cost_result = 0;
@@ -608,7 +608,7 @@ static int cost_self_activating_card(const GameState *g) {
         int cid = g->queue.entries[g->queue.cur].card_id;
         if (cid >= 0) return cid;
     }
-    return s_cost_deferred_host;
+    return g->cost_tx.deferred_host;
 }
 
 static int get_change_state_candidates_for(const GameState *g, int actor,
@@ -1648,19 +1648,25 @@ static int cost_is_activation_context(GameState *g) {
     return 0;
 }
 
-/* DIAGNOSTIC: the gated cost kept alive across its prompt (see the pay path). */
-static AbilityEffect *s_cost_parked;
-/* 1 while the parked cost is a choice_condition whose option prompt is open. */
-static int s_cost_choice_armed;
+/* DIAGNOSTIC: the gated cost kept alive across its prompt (see the pay path).
+   R3e-2: stored on GameState.cost_tx.parked / choice_armed. */
 
 /* Park an optional-cost effect for the pay/skip answer. The answer path reads
    rb_entry_cost() first and falls back to this slot (see the note at
    rb_handle_optional_cost_payment's head); an effect-driven gate (a move_cards
    child of a sequential, with no cost on the entry) has nothing else to resume
    from. Exported because the producer lives in the move executor. */
-void rb_park_optional_cost(const AbilityEffect *cost) {
-    if (s_cost_parked) rb_effect_free(s_cost_parked);
-    s_cost_parked = cost ? rb_effect_deep_clone((AbilityEffect *)cost) : NULL;
+void rb_park_optional_cost(GameState *g, const AbilityEffect *cost) {
+    if (!g) return;
+    if (g->cost_tx.parked) rb_effect_free(g->cost_tx.parked);
+    g->cost_tx.parked = cost ? rb_effect_deep_clone((AbilityEffect *)cost) : NULL;
+}
+
+/* Park a cost clone on the game's cost slot (one spelling for every producer). */
+static void cost_park(GameState *g, const AbilityEffect *cost) {
+    if (!g) return;
+    if (g->cost_tx.parked) rb_effect_free(g->cost_tx.parked);
+    g->cost_tx.parked = rb_effect_deep_clone((AbilityEffect *)cost);
 }
 
 static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cost) {
@@ -1770,8 +1776,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                the move_cards gate did not, so a paid stage cost executed NOTHING
                (measured D20: [OPT_PAY] action=(null), no second [PAY_MC], the
                chosen stage member never left the stage). */
-            if (s_cost_parked) rb_effect_free(s_cost_parked);
-            s_cost_parked = rb_effect_deep_clone((AbilityEffect *)cost);
+            cost_park(g, cost);
             emit_pay_skip_gate(g, actor, cost,
                                "Put members from stage to waitroom (or skip)?",
                                1, "OptionalCost");
@@ -1804,8 +1809,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                                                const AbilityEffect *e,
                                                const char *zone_str, int count);
         if (rb_move_optional_gate_source(source)) {
-            if (s_cost_parked) rb_effect_free(s_cost_parked);
-            s_cost_parked = rb_effect_deep_clone((AbilityEffect *)cost);
+            cost_park(g, cost);
             rb_move_gate_optional_source(g, actor, cost, source, count);
             return 1;
         }
@@ -2197,8 +2201,7 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
                                             self_cost, 0, "active",
                                             pos, RB_STAGE_SIZE);
         if (n == 0) return 1;   /* no eligible targets → auto-decline */
-        if (s_cost_parked) rb_effect_free(s_cost_parked);
-        s_cost_parked = rb_effect_deep_clone((AbilityEffect *)cost);
+        cost_park(g, cost);
         emit_pay_skip_gate(g, actor, cost,
                            "Put this member to wait state", 1, "OptionalCost");
         return 1;
@@ -2272,7 +2275,7 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
         if (group_names && *group_names)
             strncpy(pending->filter_group, group_names, sizeof(pending->filter_group) - 1);
         g->queue.has_pending = 1;
-        s_stage_select_intent = 1;
+        g->cost_tx.stage_select_intent = 1;
     }
     return 1;
 }
@@ -2343,7 +2346,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                     if (host < 0 && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries &&
                         g->queue.entries[g->queue.cur].card_id >= 0)
                         host = g->queue.entries[g->queue.cur].card_id;
-                    s_cost_deferred_host = host;
+                    g->cost_tx.deferred_host = host;
                 }
                 had_binary_auto_pay = 1;
                 fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d DEFERRED\n",
@@ -2370,9 +2373,9 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                    remaining sequential legs so the choice epilogue can pay
                    them (Rust finalize_choice -> finish_sequential_cost). */
                 if (i + 1 < cost->n_child) {
-                    rb_seq_cost_clear();
-                    s_seq_cost_resume = rb_effect_deep_clone((AbilityEffect *)cost);
-                    s_seq_cost_index = i + 1;
+                    rb_seq_cost_clear(g);
+                    g->cost_tx.seq_resume = rb_effect_deep_clone((AbilityEffect *)cost);
+                    g->cost_tx.seq_index = i + 1;
                 }
                 return 1;
             }
@@ -2386,9 +2389,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
            back from gs.entry_cost() (target.rs pending_choice_cost_options);
            the inline activation path has no queue entry, so the parked clone
            is the C carrier (same keepalive purpose as the gate parks above). */
-        if (s_cost_parked) rb_effect_free(s_cost_parked);
-        s_cost_parked = rb_effect_deep_clone((AbilityEffect *)cost);
-        s_cost_choice_armed = 1;
+        { cost_park(g, cost); g->cost_tx.choice_armed = 1; }
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_2D(char, opts, 8, 128);
         if (!opts) return 0;
@@ -2497,7 +2498,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                  "エネルギーカードを選択（アクティブ: %d）完了でスキップ", active_count);
             g->queue.has_pending = 1;
             g->queue.pending.route = RB_ROUTE_OPTIONAL_COST;
-            s_pending_energy_payment = 0;
+            g->cost_tx.pending_energy_payment = 0;
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                 g->queue.entries[g->queue.cur].choice_card_no = RB_ROUTE_OPTIONAL_COST;
             cost_publish_pending(g, actor);
@@ -2518,8 +2519,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                (h_pay_energy's gate is the other emitter). Without it an accepted
                optional E never tapped energy (recover_live h_cl1002_accept:
                5 -> 5). */
-            if (s_cost_parked) rb_effect_free(s_cost_parked);
-            s_cost_parked = rb_effect_deep_clone((AbilityEffect *)cost);
+            cost_park(g, cost);
             emit_pay_skip_gate(g, actor, cost,
                                "Pay energy (or skip)?", 1, "OptionalCost");
             return 1;
@@ -2738,11 +2738,11 @@ static int pay_cost_inner(GameState *g, int actor, const AbilityEffect *cost) {
    SequentialCost yielded mid-payment, pay the outstanding sub-costs from the
    cursor; a sub-cost that opens its own prompt re-arms the cursor. */
 int rb_finish_sequential_cost(GameState *g) {
-    if (!g || !s_seq_cost_resume) return 0;
-    AbilityEffect *cost = s_seq_cost_resume;
-    int idx = s_seq_cost_index;
-    s_seq_cost_resume = NULL;
-    s_seq_cost_index = 0;
+    if (!g || !g->cost_tx.seq_resume) return 0;
+    AbilityEffect *cost = g->cost_tx.seq_resume;
+    int idx = g->cost_tx.seq_index;
+    g->cost_tx.seq_resume = NULL;
+    g->cost_tx.seq_index = 0;
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[FINISH_SEQ_COST] idx=%d n=%d\n", idx, cost->n_child);
     int actor = g->queue.actor >= 0 ? g->queue.actor : 0;
@@ -2756,16 +2756,17 @@ int rb_finish_sequential_cost(GameState *g) {
    HAND cost by ALWAYS opening a SelectCard (cost/handlers.rs:1154-1172 builds
    the choice unconditionally, no exact-count shortcut), while the shared take
    classifies a 2-of-2 hand discard as Exact and would discard silently. */
-static int s_cost_depth;
-int rb_in_cost_payment(void) { return s_cost_depth > 0; }
+int rb_in_cost_payment(GameState *g) {
+    return g && g->cost_tx.depth > 0;
+}
 /* Rule 9.4.2: paying a cost means executing the actions it names; Rule
    9.4.2.2: several actions are executed in the order the text gives them. */
 int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost) {
     if (!cost) return 1;
-    s_cost_optional_skipped = 0;
-    s_cost_depth++;
+    g->cost_tx.optional_skipped = 0;
+    g->cost_tx.depth++;
     int result = pay_cost_inner(g, actor, cost);
-    s_cost_depth--;
+    g->cost_tx.depth--;
     if (result && !g->queue.has_pending) {
         const char *pp = player_prefix(g, g->activating_card);
         const char *act_name = "";
@@ -2810,8 +2811,8 @@ int rb_pay_deferred_costs(GameState *g, int actor, const AbilityEffect *cost) {
        action that deferred it has already restored g->activating_card, while
        Rust's resolver.rs:1161 window is still open here. */
     int saved_activating = g->activating_card;
-    int host = s_cost_deferred_host;
-    s_cost_deferred_host = -1;
+    int host = g->cost_tx.deferred_host;
+    g->cost_tx.deferred_host = -1;
     if (host >= 0) g->activating_card = host;
     int result = 1;
     for (int i = 0; i < n; i++) {
@@ -2876,8 +2877,8 @@ static int cost_entry_route_is_optional(const GameState *g) {
    pay_energy (h_pay_energy, effects/misc.c) opened its gate, the player said
    yes, and no energy was ever tapped. This setter is that writer; the reader
    is the prepayment block at the top of the pay arm below. */
-void rb_cost_set_pending_energy_payment(int count) {
-    s_pending_energy_payment = count > 0 ? count : 0;
+void rb_cost_set_pending_energy_payment(GameState *g, int count) {
+    if (g) g->cost_tx.pending_energy_payment = count > 0 ? count : 0;
 }
 
 /* ── Public: rb_handle_optional_cost_payment ──
@@ -2891,13 +2892,13 @@ static int handle_optional_cost_payment_body(GameState *g, int actor,
                                              const AbilityEffect *cost, int pay);
 int rb_handle_optional_cost_payment(GameState *g, int actor, const AbilityEffect *cost, int pay) {
     AbilityEffect *parked = NULL;
-    if (s_cost_parked && !s_cost_choice_armed) {
-        parked = s_cost_parked;
-        s_cost_parked = NULL;
+    if (g && g->cost_tx.parked && !g->cost_tx.choice_armed) {
+        parked = g->cost_tx.parked;
+        g->cost_tx.parked = NULL;
     }
-    int r = handle_optional_cost_payment_body(g, actor, cost ? cost : parked, pay);
+    int rv = handle_optional_cost_payment_body(g, actor, cost ? cost : parked, pay);
     if (parked) rb_effect_free(parked);
-    return r;
+    return rv;
 }
 
 static int handle_optional_cost_payment_body(GameState *g, int actor, const AbilityEffect *cost, int pay) {
@@ -2910,9 +2911,9 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
         /* handlers.rs:1373-1394 — cost_paid=true, optional_cost_result=false,
            effect_started=false: the POST_COST optional_cost_skip_gate stops the
            resolution, so the ability's effect never starts. */
-        s_cost_optional_skipped = 1;
+        g->cost_tx.optional_skipped = 1;
         g->queue.has_pending = 0;
-        s_pending_energy_payment = 0;
+        g->cost_tx.pending_energy_payment = 0;
         /* Fallback latch for a resolution with no queue entry (inline path). */
         g->queue.last_optional_cost_result = 2;   /* declined */
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
@@ -2940,15 +2941,16 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
     }
 
     /* ── PAY path ── */
-    s_cost_optional_skipped = 0;
+    g->cost_tx.optional_skipped = 0;
     g->queue.has_pending = 0;
 
     /* Pending energy payment from any_number select */
     /* Rule 5.9 / Rule 9.4.2.3: the prepaid energy is waited only when the
        whole amount is still active; otherwise the cost settles as declined. */
-    if (s_pending_energy_payment > 0) {
-        int ep = s_pending_energy_payment;
-        s_pending_energy_payment = 0;
+    int pending_ep = g->cost_tx.pending_energy_payment;
+    g->cost_tx.pending_energy_payment = 0;
+    if (pending_ep > 0) {
+        int ep = pending_ep;
         RbPlayer *P = &g->p[actor];
         if (rb_energy_active_count(P) >= ep)
             rb_energy_pay(P, ep);
@@ -2956,7 +2958,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
             /* handlers.rs:1404-1409 — the pending energy could not be tapped,
                so the cost is effectively declined: no prompt of its own is
                opened and the resolution stops at the skip gate. */
-            s_cost_optional_skipped = 1;
+            g->cost_tx.optional_skipped = 1;
             /* handlers.rs:1433-1437: cancel_remaining_commands is raised and the
                tail is CLEARED (not executed), so the resume that follows finds
                nothing to run. The old body zeroed `pending_actions_n` by hand,
@@ -3152,7 +3154,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                     snprintf(pending->target_player_id,
                              sizeof(pending->target_player_id), "p%d", tpl + 1);
                     g->queue.has_pending = 1;
-                    s_stage_select_intent = 1;
+                    g->cost_tx.stage_select_intent = 1;
                     cost_publish_pending(g, actor);
                     return 1;
                 }
@@ -3316,7 +3318,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
 int rb_handle_pay_cost_all_discard(GameState *g, int actor, const char *selected) {
     if (!g) return 0;
     int accepted = selected && strcmp(selected, "skip_optional_cost") && strcmp(selected, "0");
-    s_cost_optional_skipped = accepted ? 0 : 1;
+    g->cost_tx.optional_skipped = accepted ? 0 : 1;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         g->queue.entries[g->queue.cur].cost_paid = 1;
         g->queue.entries[g->queue.cur].optional_cost_result = accepted ? 1 : 0;
@@ -3776,16 +3778,18 @@ static RbBag *cost_source_bag(RbPlayer *P, const char *src) {
     keeps any sub-choice it created. The C's inline activation path owns no
     entry, so pay_cost_inner parks the choice cost in s_cost_parked and arms
     s_cost_choice_armed; these two functions are the read side. */
-int rb_cost_parked_choice_available(void)
+int rb_cost_parked_choice_available(GameState *g)
 {
-    return s_cost_choice_armed && s_cost_parked && rb_effect_action_str(s_cost_parked) &&
-           rb_effect_action_type(s_cost_parked) == RB_ACTION_CHOICE_CONDITION;
+    if (!g) return 0;
+    const AbilityEffect *p = g->cost_tx.parked;
+    return g->cost_tx.choice_armed && p && rb_effect_action_str(p) &&
+           rb_effect_action_type(p) == RB_ACTION_CHOICE_CONDITION;
 }
 
 int rb_cost_pay_parked_choice(GameState *g, int idx)
 {
-    if (!g || !rb_cost_parked_choice_available()) return 0;
-    const AbilityEffect *cost = s_cost_parked;
+    if (!g || !rb_cost_parked_choice_available(g)) return 0;
+    const AbilityEffect *cost = g->cost_tx.parked;
     if (idx < 0 || idx >= cost->n_child) idx = 0;
     int actor = g->queue.actor >= 0 ? g->queue.actor : g->active;
     /* The self_cost leg of the chosen branch needs the member the ability is
@@ -3796,17 +3800,17 @@ int rb_cost_pay_parked_choice(GameState *g, int idx)
     int saved_act = g->activating_card;
     if (g->queue.resume_host >= 0) {
         g->activating_card = g->queue.resume_host;
-        s_cost_deferred_host = g->queue.resume_host;
+        g->cost_tx.deferred_host = g->queue.resume_host;
     }
     /* One shot: the option is the whole answer to this prompt. */
-    s_cost_choice_armed = 0;
+    g->cost_tx.choice_armed = 0;
     int paid = rb_pay_cost(g, actor, cost->child[idx]);
     g->activating_card = saved_act;
     /* The parked clone was this prompt's answer side; release it unless the
        payment itself re-parked a NEW one. */
-    if (s_cost_parked == cost) {
-        rb_effect_free(s_cost_parked);
-        s_cost_parked = NULL;
+    if (g->cost_tx.parked == cost) {
+        rb_effect_free(g->cost_tx.parked);
+        g->cost_tx.parked = NULL;
     }
     return paid;
 }

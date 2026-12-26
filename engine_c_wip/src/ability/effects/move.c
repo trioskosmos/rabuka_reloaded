@@ -1294,7 +1294,7 @@ int rb_move_gate_optional_source(GameState *g, int actor, const AbilityEffect *e
        [OPT_PAY] action=(null) and the move never ran (PL!HS-pb1-027-L milled 0
        where Rust mills 4). */
     {
-        extern void rb_park_optional_cost(const AbilityEffect *cost);
+        extern void rb_park_optional_cost(GameState *g, const AbilityEffect *cost);
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_COPY(AbilityEffect, committed_heap, e);
         if (!committed_heap) return 0;
@@ -1306,7 +1306,7 @@ int rb_move_gate_optional_source(GameState *g, int actor, const AbilityEffect *e
         static const char k_false[] = "false";
         { int opt_slot = rb_effect_extra_slot(&committed, "optional");
           if (opt_slot >= 0) rb_effect_set_extra_value_borrowed(&committed, opt_slot, k_false); }
-        rb_park_optional_cost(&committed);
+        rb_park_optional_cost(g, &committed);
 #ifdef RB_PROFILE_TIGHT
 #undef committed
 #endif
@@ -1339,10 +1339,10 @@ int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
        markers are excluded here. Without them a paid cost was shuffled back
        into the deck by the next auto scan (measured: parity_blades2 /
        parity_per_card hazuki deck-top-3 cost lost all three cards). */
-    extern int rb_in_cost_payment(void);
+    extern int rb_in_cost_payment(GameState *g);
     extern int rb_in_activation_cost(void);
     extern int rb_effect_exec_depth(void);
-    int track_depletion = rb_effect_exec_depth() > 0 && !rb_in_cost_payment() &&
+    int track_depletion = rb_effect_exec_depth() > 0 && !rb_in_cost_payment(g) &&
         !rb_in_activation_cost() && e && rb_effect_dest_str(e) &&
         (!strcmp(rb_effect_dest_str(e), "discard") || !strcmp(rb_effect_dest_str(e), "waitroom"));
     int deck_emptied = 0;
@@ -1409,10 +1409,10 @@ int rb_move_resolve_from_deck_bottom(GameState *g, int actor, const AbilityEffec
     /* move/source.rs:852-856: the same depletion tracking as the deck-top path
        (and the same in-cost exclusion: Rust writes the flag only from the
        EFFECT move resolver). */
-    extern int rb_in_cost_payment(void);
+    extern int rb_in_cost_payment(GameState *g);
     extern int rb_in_activation_cost(void);
     extern int rb_effect_exec_depth(void);
-    int track_depletion = rb_effect_exec_depth() > 0 && !rb_in_cost_payment() &&
+    int track_depletion = rb_effect_exec_depth() > 0 && !rb_in_cost_payment(g) &&
         !rb_in_activation_cost() && e && rb_effect_dest_str(e) &&
         (!strcmp(rb_effect_dest_str(e), "discard") || !strcmp(rb_effect_dest_str(e), "waitroom"));
     int deck_emptied = 0;
@@ -1899,10 +1899,10 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
         fprintf(stderr, "\n");
     }
     int outcome = rb_classify_selection(filtered, nf, count, is_all);
-    extern int rb_in_cost_payment(void);
+    extern int rb_in_cost_payment(GameState *g);
     fprintf(stderr, "[TAKE_ZONE] zone='%s' count=%d can_skip=%d is_all=%d n=%d nf=%d outcome=%d act=%d self_tgt=%d in_cost=%d f{ct='%s' grp='%s'(%d) cl=%d/%s(%d) excl=%d(%d) dist=%d any=%d}\n",
             zone_name, count, can_skip, is_all, n, nf, outcome, g->activating_card,
-            cmf_is_self_target(e), rb_in_cost_payment(),
+            cmf_is_self_target(e), rb_in_cost_payment(g),
             fp->card_type, fp->group, fp->has_group, fp->cost_limit, fp->cost_op, fp->has_cost_limit,
             fp->exclude_self_id, fp->has_exclude_self, fp->distinct, fp->has_filter);
 #ifdef RB_PROFILE_TIGHT
@@ -1914,14 +1914,14 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
        asserts the prompt at 2-of-2 (discard_two_niji_member_recovery_test.rs
        :28-36). The shared take would classify that as Exact and discard
        silently. */
-    extern int rb_in_cost_payment(void);
+    extern int rb_in_cost_payment(GameState *g);
     /* The inline activation wrapper runs a PLAIN move_cards cost as an
        ordinary effect (only sequential_cost goes through rb_pay_cost --
        engine.c:350-356), so the cost-depth flag misses this shape. The
        wrapper's child[0] IS the cost, so pointer identity covers it. */
     int in_activation_cost = (g->activation_act && g->activation_act->n_child >= 2 &&
                               g->activation_act->child[0] == e);
-    int force_hand_cost_prompt = is_hand && (rb_in_cost_payment() || in_activation_cost);
+    int force_hand_cost_prompt = is_hand && (rb_in_cost_payment(g) || in_activation_cost);
     switch (outcome) {
     case 1:  /* Exact */
         if (force_hand_cost_prompt && nf > 0) {
@@ -2088,7 +2088,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         extern int rb_move_ask_optional_move_gate(GameState *g, int actor, AbilityEffect *e,
                                                   const char *source_zone_str,
                                                   const char *desc_en, const char *desc_ja);
-        extern void rb_park_optional_cost(const AbilityEffect *cost);
+        extern void rb_park_optional_cost(GameState *g, const AbilityEffect *cost);
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_COPY(AbilityEffect, committed_heap, e);
         if (!committed_heap) return 0;
@@ -2100,7 +2100,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         if (rb_move_ask_optional_move_gate(g, actor, e, "energy",
                 "Move an energy card from the energy zone to the energy deck?",
                 "エネルギー置き場のエネルギーをエネルギーデッキに置きますか？")) {
-            rb_park_optional_cost(&committed);
+            rb_park_optional_cost(g, &committed);
             return 0;
         }
 #ifdef RB_PROFILE_TIGHT

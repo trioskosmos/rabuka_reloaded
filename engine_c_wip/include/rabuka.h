@@ -2655,6 +2655,18 @@ typedef struct {
 #define RB_GSC_RULE_LOG_LINE_MAX 256
 #endif
 
+typedef struct RbCostTx {
+    int pending_energy_payment;
+    int stage_select_intent;
+    AbilityEffect *seq_resume;  /* owned deep clone */
+    int seq_index;
+    int optional_skipped;
+    int deferred_host;          /* -1 = none */
+    AbilityEffect *parked;      /* owned deep clone */
+    int choice_armed;
+    int depth;
+} RbCostTx;
+
 typedef struct GameState {
      RbPlayer p[2];
      int      stage_hearts[2][8];
@@ -3274,6 +3286,11 @@ typedef struct GameState {
     int      deck_emptied_by_effect;
     /* R3: non-queued host API resolver (mutually exclusive with entry resolvers). */
     RbResolverState *inline_resolver;
+    /* R3e-2: cost.c transient state, formerly 9 file-static globals. Kept on
+       GameState (not per queue entry) because cost payment spans entry
+       transitions (inline activation -> prompt answer -> deferred batch).
+       Reset by rb_cost_tx_reset / memset + deferred_host=-1 in game init. */
+    RbCostTx cost_tx;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
@@ -4578,18 +4595,20 @@ int rb_pay_deferred_costs(GameState *g, int actor, const AbilityEffect *cost);
    the first stage-selection answer and cannot be applied twice. 1 is the only
    intent this port can express today; a producer for a second intent needs a
    second value here. */
-int rb_cost_take_stage_select_intent(void);
+int rb_cost_take_stage_select_intent(GameState *g);
 /* Producer-side writer for the same slot (Rust sets
    `awaiting.stage_select_intent` at the prompt site). Values:
      1 = ChangeStateWait (cost.c's change_state producers),
      2 = PlaceEnergyDeckUnder (effects/misc.c h_place_energy_under_member,
          Rust energy.rs:462-463). */
-void rb_cost_set_stage_select_intent(int v);
+void rb_cost_set_stage_select_intent(GameState *g, int v);
 int rb_handle_optional_cost_payment(GameState *g, int actor, const AbilityEffect *cost, int pay);
 /* Writer for the C's latch twin of Rust `awaiting.energy_payment`
    (effects/energy.rs:589, settled at cost/handlers.rs:2193-2215).
    Defined in cost.c, called from misc.c. */
-void rb_cost_set_pending_energy_payment(int count);
+void rb_cost_set_pending_energy_payment(GameState *g, int count);
+/* R3e-2: reset GameState.cost_tx (frees owned clones, deferred_host = -1). */
+void rb_cost_tx_reset(GameState *g);
 int rb_handle_pay_cost_all_discard(GameState *g, int actor, const char *selected);
 int rb_compute_play_cost(const GameState *g, int actor, int card_id, int set_override);
 /* NOT deleted, unlike its three former neighbours above: MEASURED 3 live callers,

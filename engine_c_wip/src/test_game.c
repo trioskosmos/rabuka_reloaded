@@ -131,6 +131,7 @@ int test_utf8_roundtrip(const char *path, const char *s)
 
 void test_game_new(TestGame *tg){
     memset(tg,0,sizeof(*tg));
+    tg->state.cost_tx.deferred_host = -1;
     rb_look_reset_all();
     /* Module-static deck-refresh pending flags (modifiers.c): a fresh game
        must not inherit a refresh marker from the previous fixture/trace. */
@@ -139,8 +140,7 @@ void test_game_new(TestGame *tg){
        selection.cards) is a file static; rb_queue_clear is not called here,
        so reset it explicitly to keep independent traces isolated. */
     /* R3e: reveal_picked and discard_def_reprompt now live on RbResolverState. */
-    extern void rb_seq_cost_clear(void);
-    rb_seq_cost_clear();
+    /* R3e-2: sequential-cost resume clone also lives on RbResolverState. */
     /* The rules side tables (src/ability/effects/rules.c:113) are keyed by the
        GameState POINTER, and a suite reuses one static TestGame for many
        independent cases -- so a per-turn latch such as cannot_live_players

@@ -2528,7 +2528,7 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
            dropped: PL!S-pb2-042-L paid its wait-2 cost (score leg applied) and
            waited nobody. Rust takes the intent at :2174, BEFORE any zone arm,
            so the take happens here unconditionally. */
-        int cost_intent = rb_cost_take_stage_select_intent();
+        int cost_intent = rb_cost_take_stage_select_intent(g);
         if (cost_intent && n_cards > 0) {
             for (int i = 0; i < n_cards; i++) {
                 /* Go through rb_set_orientation (not the bare mods writer):
@@ -3091,7 +3091,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
        they were misrouted as a cost payment -- paying ACTIVE energy and
        re-prompting until the zone drained (parity_bp7 wien: zone 3->3, edeck
        0->0). */
-    extern int rb_in_cost_payment(void);
+    extern int rb_in_cost_payment(GameState *g);
     /* Rust's energy cost arm (choice/select_card.rs:95-107) is gated on
        `!effect_started && zone == Energy && destination != under_member`; it
        does NOT require a "currently inside pay_cost" flag. The C added
@@ -3102,7 +3102,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
        (measured: characterization_extra natsumi_sunshine, 1 of 8).
        Keep the guard for ordinary energy moves, but also accept the prompt the
        cost itself parked (route RB_ROUTE_OPTIONAL_COST, cost.c:2133-2160). */
-    int energy_cost_prompt = rb_in_cost_payment() ||
+    int energy_cost_prompt = rb_in_cost_payment(g) ||
         g->queue.pending.route == RB_ROUTE_OPTIONAL_COST;
     if (!strcmp(zone,"energy") && !effect_started && energy_cost_prompt &&
         !(target && !strcmp(target, "energy_state_change"))) {
@@ -4710,7 +4710,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
      * Take it ONCE per call and consume it on BOTH the is_select and the plain
      * arm, since which of the two runs is a property of the ANSWER path and not
      * of the intent: Rust takes at :2174 before the `is_select_action` test. */
-    int stage_intent = rb_cost_take_stage_select_intent();
+    int stage_intent = rb_cost_take_stage_select_intent(g);
     int pl = rb_resolve_target_player(g, g->queue.pending.target_player_id[0] ?
                                       g->queue.pending.target_player_id : "self");
     if (pl < 0 || pl > 1) pl = g->queue.actor;
@@ -7065,9 +7065,9 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
        sub-choice). The cost was parked by pay_cost_inner because the inline
        activation path has no queue entry. */
     {
-        extern int rb_cost_parked_choice_available(void);
+        extern int rb_cost_parked_choice_available(GameState *g);
         extern int rb_cost_pay_parked_choice(GameState *g, int idx);
-        if (rb_cost_parked_choice_available()) {
+        if (rb_cost_parked_choice_available(g)) {
             rb_cost_pay_parked_choice(g, pick);
             /* target.rs:534-545: a sub-choice the paid branch created is
                PRESERVED, never cleared. */

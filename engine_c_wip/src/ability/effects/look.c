@@ -1683,8 +1683,8 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
        A1: no prompt from the one-card hand, then the cost total read 0). The
        same inline-activation detection as move.c's hand-cost prompt is used
        because a plain reveal cost is run as an ordinary effect. */
-    extern int rb_in_cost_payment(void);
-    int in_cost = rb_in_cost_payment() ||
+    extern int rb_in_cost_payment(GameState *g);
+    int in_cost = rb_in_cost_payment(g) ||
                   (g->activation_act && g->activation_act->n_child >= 2 &&
                    g->activation_act->child[0] == e);
     int any_cost_reveal = in_cost && e->count < 0;

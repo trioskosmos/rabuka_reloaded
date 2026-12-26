@@ -9,7 +9,7 @@
    resolution BEFORE the ability's effect. Declared here rather than in
    include/rabuka.h because the value is only meaningful to the resolver loop
    that just paid the cost. */
-int rb_cost_optional_skipped(void);
+int rb_cost_optional_skipped(GameState *g);
 /* Tails are parked via rb_queue_park_sequential_tail (declared in rabuka.h)
    into the current entry's owned pending_actions list. */
 /* core/zones.c:185 -- zones::check_effect_position, the activation_position gate. */
@@ -1492,7 +1492,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                 int cost_skipped = 0;
                 if (act_ok && ab.cost && !rb_has_pending_choice(g)) {
                     cost_ok = rb_pay_cost(g, pl, ab.cost);
-                    cost_skipped = rb_cost_optional_skipped();
+                    cost_skipped = rb_cost_optional_skipped(g);
                     if (rb_has_pending_choice(g) && ab.effect) {
                         g->queue.deferred = ab.effect;
                         g->queue.resume_host = card;
@@ -1506,8 +1506,8 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                            does (cost.c:1409-1417, move.c:1232-1241). Only for
                            the gate itself: a child prompt owns its own data. */
                         if (strstr(g->queue.pending.target, "pay_optional")) {
-                            extern void rb_park_optional_cost(const AbilityEffect *cost);
-                            rb_park_optional_cost(ab.cost);
+                            extern void rb_park_optional_cost(GameState *g, const AbilityEffect *cost);
+                            rb_park_optional_cost(g, ab.cost);
                         }
                         fprintf(stderr, "[DEBUT_COST_PENDING] card=%d deferred=%p eff=%p cur=%d n=%d state=%d\n",
                                 card, (void *)g->queue.deferred, (void *)ab.effect,
@@ -1921,7 +1921,7 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
        decline sets it, the next cost PAYMENT clears it. Sample it before
        the tree runs so only a 0->1 transition can be attributed to THIS
        activation's cost. */
-    int pre_skipped = rb_cost_optional_skipped();
+    int pre_skipped = rb_cost_optional_skipped(g);
     /* Mirror Rust resolver::resolve_ability: cost then effect are one
         ability resolution. Wrap them in a single heap effect tree so an
         optional cost that emits a pay/skip choice bridges to the effect via
@@ -2008,7 +2008,7 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
        synchronously, so a still-open prompt always means the cost has NOT
        been declined yet — recording then matches Rust recording at
        Final/finish_paid_ability once the round-trip completes. */
-    int declined = ab->cost && rb_cost_optional_skipped() && !pre_skipped;
+    int declined = ab->cost && rb_cost_optional_skipped(g) && !pre_skipped;
     if (ab->use_limit > 0 && !declined)
         rb_record_use(&g->queue, card_id, ability_index, g->turn);
     if (getenv("RB_MOVE_DEBUG"))
@@ -2480,6 +2480,7 @@ void rb_setup_game(GameState *g);
 int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
                  const uint32_t *deck1, int n1) {
      memset(g, 0, sizeof(*g));
+     rb_cost_tx_reset(g);
      rb_look_reset_all();
      rb_deck_refresh_pending_reset();
      rb_mods_init(&g->mods);

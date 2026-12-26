@@ -185,8 +185,7 @@ void rb_queue_clear(RbAbilityQueue *q) {
     q->sel_owner = -1;
     /* R3e: reveal_picked and discard_def_reprompt now live on RbResolverState,
        freed above with each entry's resolver. */
-    extern void rb_seq_cost_clear(void);
-    rb_seq_cost_clear();
+    /* R3e-2: sequential-cost resume clone also lives on RbResolverState. */
     q->choice_entry = -1;
 }
 

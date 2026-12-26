@@ -1387,6 +1387,7 @@ void rb_game_destroy(GameState *g) {
        conditional_choice_effect, pending_repeat_actions, choice_options). */
     rb_queue_clear(&g->queue);
     if (g->inline_resolver) { rb_resolver_state_free(g->inline_resolver); g->inline_resolver = NULL; }
+    rb_cost_tx_reset(g);
     for (int i = 0; i < RB_MAX_DELAYED_GAINED; i++)
         g->delayed_gained_effects[i].effect = NULL;
     g->n_delayed_gained_effects = 0;

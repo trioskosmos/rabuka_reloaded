@@ -64,7 +64,7 @@
 
 /* engine.c:12 declares this locally rather than in rabuka.h (the header is
  * not this suite's to change); cost.c:47 defines it. */
-int rb_cost_optional_skipped(void);
+int rb_cost_optional_skipped(GameState *g);
 
 /* queue accessors that exist in src/ability/ability_queue.c but are not
  * declared in rabuka.h. Signatures copied verbatim from the definitions, the
@@ -745,10 +745,10 @@ static void test_a5_stage_gate_exclude_characters(void)
                   "cost filter the optional stage gate is DECLINED and opens NO "
                   "prompt. %s ab#0 with only the excluded Fuyumari on stage must "
                   "not ask the player to sacrifice her (r=%d)", FUYU_CARD, r);
-            CHECK(rb_cost_optional_skipped() == 1,
+            CHECK(rb_cost_optional_skipped(&tg.state) == 1,
                   "the declined gate must latch optional_cost_skip so the "
                   "colon-gated EFFECT does not run (skipped=%d)",
-                  rb_cost_optional_skipped());
+                  rb_cost_optional_skipped(&tg.state));
             CHECK(test_stage_has(&tg, 1, fuyu),
                   "the excluded member must still be on stage");
             rb_free_ability(&ab);
@@ -791,7 +791,7 @@ static        TestGame tg;
             CHECK(rb_has_pending_choice(&tg.state),
                   "PAIRED POSITIVE: with one non-excluded Liella! member also on "
                   "stage the gate MUST open (eligible=1 >= count=1)");
-            CHECK(rb_cost_optional_skipped() == 0,
+            CHECK(rb_cost_optional_skipped(&tg.state) == 0,
                   "the positive gate must NOT latch a decline");
             rb_free_ability(&ab);
         }

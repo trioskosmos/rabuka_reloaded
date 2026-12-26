@@ -1673,7 +1673,7 @@ static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
         /* energy.rs:589 -- remember the amount; it is settled on the ANSWER
            (handlers.rs:2193-2215 settle_optional_energy_prepayment), because
            the gate's pay arm finds no entry cost for an effect-level step. */
-        rb_cost_set_pending_energy_payment(count);
+        rb_cost_set_pending_energy_payment(g, count);
         rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,count,1,"pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_OPTIONAL_COST);
@@ -2235,7 +2235,7 @@ static int place_energy_deck_under_member(GameState *g, int who,
                                   "Select a member to place energy underneath");
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
         g->queue.resume_eff = (AbilityEffect *)e;
-        rb_cost_set_stage_select_intent(2);
+        rb_cost_set_stage_select_intent(g, 2);
         return 1;
     }
     int idx = eligible[0];
