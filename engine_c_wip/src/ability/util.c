@@ -2193,27 +2193,10 @@ static int local_filter_matches(const LocalCardFilter *f, int card_id) {
 
 /* ── CardFilter::matches (ported) ─────────────────────────────────────── */
 
-/* Mirror util.rs::CardFilter::has_filter. util.rs:1443-1444 counts
-   or_ability_filters and card_property; the latter was already here, the former
-   was missing because no producer existed. */
-static int local_has_filter(const LocalCardFilter *f) {
-    return f->card_type[0] || f->has_group || f->has_cost_limit || f->has_characters ||
-           f->has_exclude_characters || f->n_heart_colors > 0 || f->has_need_heart_total ||
-           f->n_name_fragments > 0 || f->has_original_blade || f->ability_filter[0] ||
-           f->n_or_ability_filters > 0 ||
-           f->has_card_property || f->has_exclude_self || f->has_cost_total ||
-           f->n_cost_values > 0 || f->has_blade_limit;
-}
-
 /* Mirror util.rs::CardFilter::matches — check all present filter fields. */
 static int card_filter_matches(const LocalCardFilter *f, int card_id, int skip_empty) {
     if (skip_empty && card_id < 0) return 0;
     return local_filter_matches(f, card_id);
-}
-
-/* Public: matches() with skip_empty. */
-static int card_filter_matches_skip(const LocalCardFilter *f, int card_id, int skip_empty) {
-    return card_filter_matches(f, card_id, skip_empty);
 }
 
 /* Public: matches_card (skip_empty=0). */

@@ -282,75 +282,7 @@ void rb_effect_pipeline_free(RbEffectPipeline *p) {
     free(p);
 }
 
-/* ── StepState (types.rs:1085-1123) ─────────────────────────────────── */
-
-void rb_step_state_init(RbStepState *ss) {
-    memset(ss, 0, sizeof(*ss));
-}
-
-RbStepState *rb_step_state_new(void) {
-    RbStepState *ss = (RbStepState *)malloc(sizeof(RbStepState));
-    if (!ss) return NULL;
-    rb_step_state_init(ss);
-    return ss;
-}
-
-static RbStepResultEntry *step_state_entry(RbStepState *ss, const char *id, int create) {
-    for (int i = 0; i < ss->n_entries; i++)
-        if (!strcmp(ss->entries[i].step_id, id)) return &ss->entries[i];
-    if (!create || ss->n_entries >= RB_SS_MAX_RESULTS) return NULL;
-    RbStepResultEntry *e = &ss->entries[ss->n_entries++];
-    memset(e, 0, sizeof(*e));
-    strncpy(e->step_id, id ? id : "", sizeof(e->step_id) - 1);
-    return e;
-}
-
-void rb_step_state_record(RbStepState *ss, const char *effect_id, const RbStepOutput *output) {
-    if (!effect_id || !effect_id[0] || !output) return;
-    RbStepResultEntry *e = step_state_entry(ss, effect_id, 1);
-    if (!e) return;
-    rb_step_output_merge(&e->output, output);
-    e->has_output = 1;
-}
-
-RbStepOutput rb_step_state_get(const RbStepState *ss, const char *step_id) {
-    RbStepOutput empty;
-    memset(&empty, 0, sizeof(empty));
-    if (!ss || !step_id) return empty;
-    for (int i = 0; i < ss->n_entries; i++)
-        if (!strcmp(ss->entries[i].step_id, step_id))
-            return ss->entries[i].output;
-    return empty;
-}
-
-void rb_step_state_clear(RbStepState *ss) {
-    ss->n_entries = 0;
-    ss->last_draw_count = 0;
-}
-
-void rb_step_state_free(RbStepState *ss) {
-    if (!ss) return;
-    rb_step_state_clear(ss);
-    free(ss);
-}
-
-int rb_step_state_record_value(RbStepState *ss, const char *effect_id, int value) {
-    RbStepOutput o;
-    memset(&o, 0, sizeof(o));
-    o.has_value = 1;
-    o.value = value;
-    rb_step_state_record(ss, effect_id, &o);
-    return value;
-}
-
-int rb_step_state_record_cards(RbStepState *ss, const char *effect_id,
-                               const int *card_ids, int n) {
-    RbStepOutput o;
-    memset(&o, 0, sizeof(o));
-    for (int i = 0; i < n; i++) rb_step_output_add_card(&o, card_ids[i]);
-    rb_step_state_record(ss, effect_id, &o);
-    return n;
-}
+/* R7 tombstone: rb_step_state_* (dead, 0 callers) deleted. */
 
 /* ── AbilityError (types.rs:1128-1157) ──────────────────────────────── */
 

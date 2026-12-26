@@ -455,10 +455,6 @@ static int card_matches_filter(int card_idx, AbilityEffect *e){
 }
 
 /* ── zone helpers ── */
-static int stage_area_of(RbPlayer *P, int cid){
-    for(int q=0;q<RB_STAGE_SIZE;q++) if(P->stage[q]==cid) return q;
-    return -1;
-}
 static int find_and_remove_card(RbPlayer *P, int cid){
     for(int q=0;q<RB_STAGE_SIZE;q++) if(P->stage[q]==cid){ P->stage[q]=-1; P->stage_wait[q]=0; return 1; }
     for(int i=0;i<P->hand.n;i++) if(P->hand.cards[i]==cid){ for(int k=i;k<P->hand.n-1;k++) P->hand.cards[k]=P->hand.cards[k+1]; P->hand.n--; return 1; }

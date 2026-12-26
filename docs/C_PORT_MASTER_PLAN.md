@@ -209,7 +209,8 @@ typedef struct RbResolverState {   /* heap-allocated per entry: entry->resolver 
 
 **Exit criteria:** `move_missing.c` deleted; `rb_move_one`/`rb_move_cards` physical bag+ledger+purge mutation exists in one core function (grep zone-array write helpers outside `zones.c`/`move.c` → 0 new callers); move code reads `opts->cause` instead of `rb_in_cost_payment`/`rb_effect_exec_depth` statics.
 
-### R7 — File layout mirrors Rust modules + delete dead scaffolding
+### R7 — File layout mirrors Rust modules + delete dead scaffolding — **IN PROGRESS (R7a corpse cleanup landed)**
+- **Landed (R7a):** deleted dead `RbStepState`/`RbStepResultEntry`/`rb_step_state_*` (~155 KB struct, 0 callers), deleted 1.05 MB dead scratch directory `engine_c_wip/tools/zzout/`, and deleted 7 unused static corpse functions (`eval_condition_inner`, `stage_area_of`, `eff_int`, `cost_count_in_source`, `cost_move_from_source`, `local_has_filter`, `card_filter_matches_skip`). **Remaining (R7b):** split large files (`choice.c`, `condition.c`) along the Rust module table below once R2/R3/R4/R5/R6 remaining tails close.
 **Why last:** splitting 9.7k-line files before R1–R6 just moves string scanners around and breaks `static` helpers shared across functions. Once R1–R5 replace cross-file string bags/globals with typed helpers, files split cleanly along Rust's exact module tree so a translator opens the same-named file in both languages.
 
 **Target C ↔ Rust file map (after R7):**

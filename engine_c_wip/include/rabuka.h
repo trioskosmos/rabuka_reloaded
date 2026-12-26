@@ -2025,18 +2025,8 @@ struct RbAbilityTraceNode {
 /* ── EffectPipeline (engine/src/ability/types.rs::EffectPipeline) ────── */
 typedef struct { RbAbilityTraceNode *trace; } RbEffectPipeline;
 
-/* ── StepState (engine/src/ability/types.rs::StepState) ──────────────── */
-#define RB_SS_MAX_RESULTS 256
-typedef struct {
-    char  step_id[64];
-    RbStepOutput output;
-    int  has_output;
-} RbStepResultEntry;
-typedef struct {
-    RbStepResultEntry entries[RB_SS_MAX_RESULTS];
-    int  n_entries;
-    int  last_draw_count;
-} RbStepState;
+/* R7 tombstone: `RbStepState` / `RbStepResultEntry` / `rb_step_state_*`
+   (~155 KB struct, 0 callers in C and write-only/dead in Rust) DELETED. */
 
 /* ── Full Choice enum (RbFullChoice mirrors engine/src/ability/types.rs::Choice) ── */
 #define RB_MAX_CC_STRINGS   32
@@ -5138,14 +5128,7 @@ RbEffectPipeline *rb_effect_pipeline_new(void);
 void rb_effect_pipeline_free(RbEffectPipeline *p);
 
 /* ── types.rs: StepState ─────────────────────────────────────────────── */
-void rb_step_state_init(RbStepState *ss);
-RbStepState *rb_step_state_new(void);
-void rb_step_state_record(RbStepState *ss, const char *effect_id, const RbStepOutput *output);
-RbStepOutput rb_step_state_get(const RbStepState *ss, const char *step_id);
-void rb_step_state_clear(RbStepState *ss);
-void rb_step_state_free(RbStepState *ss);
-int rb_step_state_record_value(RbStepState *ss, const char *effect_id, int value);
-int rb_step_state_record_cards(RbStepState *ss, const char *effect_id, const int *card_ids, int n);
+/* R7 tombstone: rb_step_state_* (dead, 0 callers) deleted. */
 
 /* ── types.rs: AbilityError ──────────────────────────────────────────── */
 void rb_ability_error_format(int err, char *out, size_t out_sz,

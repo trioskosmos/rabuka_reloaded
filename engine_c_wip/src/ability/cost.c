@@ -172,11 +172,6 @@ static int eff_bool(const AbilityEffect *e, const char *k, int dflt) {
     if (!v || !*v) return dflt;
     return !strcmp(v, "true") || !strcmp(v, "1");
 }
-static int eff_int(const AbilityEffect *e, const char *k, int dflt) {
-    const char *v = rb_effect_extra(e, k);
-    if (!v || !*v) return dflt;
-    return atoi(v);
-}
 
 /* ── cost_card_type_any -- Rust `cost.card_type_any()` ────────────────────────
    `card_type` is a TYPED field, not a raw string. Rust:
@@ -3773,42 +3768,7 @@ static RbBag *cost_source_bag(RbPlayer *P, const char *src) {
     if (!strcmp(src, "energy") || !strcmp(src, "energy_zone")) return &P->energy;
     return NULL;
 }
-static int cost_count_in_source(const GameState *g, int actor, const char *src) {
-    const RbPlayer *P = &g->p[actor];
-    if (!src) return 0;
-    if (!strcmp(src, "stage")) {
-        int n = 0;
-        for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) n++;
-        return n;
-    }
-    RbBag *b = cost_source_bag((RbPlayer *)P, src);
-    return b ? b->n : 0;
-}
-static int cost_move_from_source(GameState *g, int actor, const char *src, int count) {
-    RbPlayer *P = &g->p[actor];
-    int moved = 0;
-    if (!src) return 0;
-    if (!strcmp(src, "stage")) {
-        for (int i = 0; i < RB_STAGE_SIZE && moved < count; i++) {
-            if (P->stage[i] != RB_EMPTY_SLOT) {
-                int cid = P->stage[i];
-                P->stage[i] = RB_EMPTY_SLOT; P->stage_wait[i] = 0;
-                bag_push(&P->discard, cid); moved++;
-            }
-        }
-        g->mods.last_cost_discard_count = moved;
-        return moved;
-    }
-    RbBag *b = cost_source_bag(P, src);
-    if (!b) return 0;
-    while (moved < count && b->n > 0) {
-        int cid = bag_pop(b);
-        bag_push(&P->discard, cid);
-        moved++;
-    }
-    g->mods.last_cost_discard_count = moved;
-    return moved;
-}
+/* R7: unused static helpers cost_count_in_source / cost_move_from_source deleted. */
 
 /* ?? the choice_condition cost's answer side ????????????????????????????????
     Rust: handle_choice_condition (choice/target.rs:498-557) reads the pending

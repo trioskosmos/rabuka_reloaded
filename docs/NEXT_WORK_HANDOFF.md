@@ -10,15 +10,15 @@ behavior or RAM they unlock, not chronologically. Supporting canonical docs:
 
 ---
 
-## Measured state (2026-12-26)
+## Measured state (2026-12-27, after R0–R7a translation-spine refactors)
 
 | Gate | Result |
 |---|---|
 | Rust oracle | `6,532 passed, 0 failed` (`CARGO_TARGET_DIR=C:/Users/trios/AppData/Local/Temp/rabuka_target cargo test --tests`) |
 | Host C sweep | `60 PASSED, 0 RED` (62 C-only suites after pruning 173 redundant Rust ports; `bash tools/run_all_parallel.sh 4`) |
-| Trace-v2 breadcrumb corpus (`traces_20261226_abil`) | `4,619 PASS / 375 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`, `CRASH 0` (Rust `6,532 passed`; 81,230 `# ABIL` breadcrumbs, 63,200 with exact card) |
-| Trace-v2 semantic reference (`v73i4`) | `4,550 PASS / 444 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`; 52.3% of divergences at `A select` / `A resume`; see §7 |
-| Amiga ELF | `.text + .rodata` 642,472 B; `.bss` 86,296 B; `sizeof(GameState)` 49,472 B host pin |
+| Trace-v2 breadcrumb corpus (`traces_20261226_abil`, AST-only default) | `4,662 PASS / 332 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`, `actions_ok=29,563`, `actions_fail=570`, `resyncs=1,363`, `CRASH 0` |
+| `sizeof(GameState)` | `52,488 B` measured vs `131,072 B` soft ceiling (`make regen-check` PASSED) |
+| Amiga ELF | `.text + .rodata` 642,472 B; `.bss` 86,296 B (Phase 2 RAM compression deferred until parity green) |
 | Genesis ROM | `platforms/genesis/output/rabuka_genesis.bin` 4,194,304 B, checksum `0x0C12`, stack `max=968 B / budget=1024 B` |
 
 ---
@@ -105,15 +105,23 @@ handful of shared compound-AST mechanisms**, so work is ordered by mechanism:
 see [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md#2-seven-big-refactors-r0r7) (R0–R7 translation-spine refactors, dependency order, and deletion exit criteria) and [§4](C_PORT_MASTER_PLAN.md#4-liveness--do-not-touch-ledger-audit-rust-before-porting) (liveness ledger). RAM compression is Phase 2 (deferred).
 Landmarks already landed: `reference_card` `previous_selected` arms (`d549ee09`) and single-runner `entry.pending_actions` drain (`5f967862`, `4,662 PASS / 332 DIVERGED`, `actions_ok=29,563`). What remains in sequential fidelity (`pause.rs`/`post_step.rs`/`consequence.rs`) is **R5**, not another parallel executor. M5 `SYNC` queue import stays **off** the PASS-chasing menu.
 
-## Active T2 Method — Translation-Spine Refactors (2026-12-26)
+## Active T2 Method — Translation-Spine Refactors (2026-12-27)
 
-Canonical work order: [docs/C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) §2 (R0–R7), executed in dependency order `R0 → R1 → R2 → R3 → R4 → R5 → R6 → R7` (R2/R6 parallelizable after R1 on separate files).
+Canonical work order: [docs/C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) §2 (R0–R7).
 
-- **Next up:** R0 (host `-DRB_NO_FLAT_ISA` default) then R1 (typed `ActionType`/`ZoneId`/`RbOperator` + typed `EffectFilter` fields on `AbilityEffect`, ROM string-pool slices, ONE `RbCardFilter` builder/matcher replacing the 26 `*_extra` scanners and whole-CSV `group_names` bug).
-- **Matching state:** R3 adds persistent per-entry `RbResolverState` (`entry->resolver` heap pointer) with real `selection.chosen_names` (`select_card.rs:146-188`, `resolver.rs:267-272` lockstep guard), replacing the `filtered_indices` reconstruction bridge and the stack-local `memset` `RbAbilityResolver`.
-- **NEVER wire `step_results` / `ValueRef` or `RbStepState`:** dead/write-only in Rust (0 `id` fields in `abilities.json`); C's `RbStepState` (~155 KB) has zero callers.
+- **Landed (all verified green on 60/60 C gate, `regen-check`, and full 5,999-trace parity = `4,662 PASS / 332 DIVERGED`, `actions_ok=29,563`, 0 status diffs):**
+  - **R0** (`1cd9ef47`): host AST-only default (`-DRB_NO_FLAT_ISA`).
+  - **R1** (`4bb23746`..`1144d4d1`): typed `RbActionType`/`RbOperator`/zones/filter slices, exhaustive `switch` in `executor.c`, 195-field typed `RbEffectExtras`, legacy `extra_k`/`extra_v`/`char *action`/`source`/`destination` deleted.
+  - **R2a–R2c** (`bb8c11c9`, `d62e0179`, `721a063d`): explicit `RbCondCtx` + `rb_cond_eval`, structural `rb_condition_equal` + single condition cache, generated 107-field `rb_condition_types.h`, 493 O(1) ID-addressed condition reads.
+  - **R3a–R3d** (`4cd7974d`, `ba112c44`, `420bbb24`, `232ee7a4`): persistent per-entry `RbResolverState` + `rb_cur_resolver(g)`, `selection.chosen_names` populated at deck pick (40-line `condition.c` reconstruction hack retired), `cancel_remaining_commands` + 10 file-static globals moved into `RbResolverState`.
+  - **R4a–R4b** (`06a79b7d`, `247e7bda`): 7-variant `RbChoiceVariant`, `rb_build_choice_result` + Rust-order `rb_dispatch_choice_result` + `rb_provide_choice_result`, heuristic-free `trace_replay.c` (`tr2_pd_body` + `A select`/`A resume`/`A drain`).
+  - **R5a** (`dfc3901a`): O(1) typed `executor.c`/`engine.c` dispatch & verdict check, factored `consequence.rs`/`post_step.rs` helpers in `compound.c`, `g_deferred_conditional_gate` moved into `RbResolverState.in_flight`.
+  - **R6a** (`197980e4`): merged `move_missing.c` into `move.c` across host + all 6 console builds, added `RbMoveCause`.
+  - **R7a**: deleted dead `RbStepState` (~155 KB, 0 callers), dead `tools/zzout/` (1.05 MB), and 7 unused static corpse functions.
+- **Next up:** remaining R2–R7 tails (`RbCondCtx` threading, `queue.resume_*` retirement, legacy `rb_resume_with_choice_indices_impl` collapse, single `rb_move_cards_core`, file split) and T2 parity burn-down of the 332 `DIVERGED` traces.
+- **NEVER wire `step_results` / `ValueRef`:** dead/write-only in Rust (0 `id` fields in `abilities.json`); `RbStepState` is now deleted.
 - **Rule:** trace is referee, not architecture selector — judge refactors on `actions_ok`, C gate green, and deleted duplicate mechanisms (grep-verified), never on per-card heuristics or M5 `SYNC` import for PASS gain.
-- **Gate:** targeted traces → full 5,999 sweep vs `4,647 PASS / 347 DIVERGED` (no PASS loss without root-cause proof) → MSYS2 `bash tools/run_all_parallel.sh 4` (never `cargo check`/`cargo build`).
+- **Gate:** full 5,999 sweep vs `4,662 PASS / 332 DIVERGED` (no PASS loss without root-cause proof) → MSYS2 `bash tools/run_all_parallel.sh 4` + `make regen-check` (never `cargo check`/`cargo build`).
 
 **Method for every fix (no shortcuts):** run `py -3 engine_c_wip/tools/run_rust_trace_parity.py
 --skip-cargo --trace-dir C:/Users/trios/AppData/Local/Temp/rb_trace_parity/traces_20261226_abil

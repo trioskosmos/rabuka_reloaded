@@ -9570,6 +9570,7 @@ Worst: `misc.c:525-545` explicitly documents keeping the wrong whole-CSV
 `parity_blades2`) passed by accident and fixing the matcher turned 5 cases RED.
 Rust centralizes all of this in `CardFilter::from_effect` + `matches(card, mods)`
 (`util/filter.rs`). Plan: `docs/C_PORT_MASTER_PLAN.md §2 R1`.
+- **RESOLVED (2026-12-26, R1a–R1h `4bb23746`..`1144d4d1`):** all 27 `*_extra` scanners deleted, `extra_k`/`extra_v`/`n_extra`/`RB_MAX_EXTRA` replaced by generated 195-field typed `RbEffectExtras`, `RbCardFilter` group-list/blade semantics fixed, `build_filter` dead stub deleted, `move_missing.c` merged into `move.c` (`197980e4`), 0 literal `strcmp(e->action, ...)` in `src/`.
 
 ### C395 - `ChoiceResult` two answer channels collapsed into one `int`; Rust `Choice` variant reverse-guessed (M)
 
@@ -9583,6 +9584,7 @@ overloads back to Rust's variant name for `PD`, and `exec_a` (`:915-990`) needs
 ~90 lines of channel guessing (including CSV-parsing `ch->target` to turn a
 global position slot into an ordinal into offered CSV). Plan:
 `docs/C_PORT_MASTER_PLAN.md §2 R4`.
+- **RESOLVED (2026-12-27, R4a–R4b `06a79b7d`, `247e7bda`):** 7-variant `RbChoiceVariant` stamped on `RbChoice`, two-channel `rb_build_choice_result` + Rust-order `rb_dispatch_choice_result` + `rb_provide_choice_result` landed in `choice.c`; `trace_replay.c` `tr2_pd_body` and `A select`/`A resume`/`A drain` now have zero `kind`/`target`/`n_auto_options` heuristics and zero CSV parsing (`-99` lines).
 
 ---
 

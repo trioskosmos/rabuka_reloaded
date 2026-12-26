@@ -5235,9 +5235,6 @@ case RB_COND_ALL_REVEALED: {
        why exemptions 2-4 could not exist. */
     return final_result;
 }
-static int eval_condition_inner(const struct GameState *g, int actor, const Condition *c) {
-    return eval_condition_inner_host(g, actor, -1, c);
-}
 
 /* R2 canonical evaluator: ONE entry taking an explicit RbCondCtx (mirrors
    Rust ConditionContext<'a>). `rb_cond_skip_phase_gate_depth` is still read by
