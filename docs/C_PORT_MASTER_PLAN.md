@@ -181,14 +181,14 @@ In `trace_replay.c::load_block`, import those into `g->queue.entries[0]` + `g->q
 
 *§6.0–§6.5 above (under §6A) are background reference only — not the active queue. This §6 is the active parity work order.*
 
-**Measured baseline (`m4_kokoro`):** `4,647 PASS / 347 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`.
-**98.05% of action blocks already match Rust** (`actions_ok=29,547` vs `actions_fail=586`), and **290/347**
-diverged traces fail only 1–2 blocks before resyncing. Remaining divergences are local decision forks, not substrate rot.
+**Measured baseline (`m5_reference_card`, commit `d549ee09`):** `4,659 PASS / 335 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`.
+`actions_ok=29,559` vs `actions_fail=574` (~98.1% of action blocks match); 268/335 remaining DIVERGED fail only 1–2 action blocks (`1:196, 2:72, 3-5:61, 6+:6`).
 
-**DO NOT do big-bang rewrites for PASS gain:**
-- Wave B/C/D continuation or choice rewrites (§6.1 `pending_actions` / Wave C, §6.3 `ChoiceResult` / Wave B, Wave D substrate) — background §6A only.
-- M5 `SYNC` queue import (§6.5) for PASS gain (converts PARTIAL into fresh DIVERGED without hidden resolution context).
-- `step_results` / `ValueRef` wiring (dead in Rust — see ledger below).
+**Architecture rule (owner review 2026-12-26):**
+- **Still NO:** greenfield rewrite of working state/effect/condition code, M5 `SYNC` queue import for PASS gain, `step_results`/`ValueRef` wiring, or adding *another* parallel relay field beside existing ones.
+- **Trace is the regression referee, NOT the architecture selector.** Trace replay only compares board dumps (`normalize_line` also drops `TM`/`CL`/`AH`/`AP`/`PC` and `@rust_id`; 1,005/5,999 traces are SETUP_ONLY/PARTIAL; `SYNC` imports visible zones but NOT resolver `pending_actions`/`selection` state). Picking architecture by "does it immediately add >5 PASS" pushes workers into per-trace leaf patches and forces un-Rust-like reconstruction hacks (e.g. inferring `chosen_names` from leftover `pending.filtered_indices` because C has no `chosen_names` and the exact-byte `sizeof(GameState)` pin forbids adding one).
+- **Concrete root blocker in C = dual executor + smeared lifetimes.** Rust has ONE sequential continuation mechanism: `entry.pending_actions: Vec<AbilityEffect>` + ONE loop `resume_pending_actions` (`choice/mod.rs:125`, requeues unexecuted tail on `awaiting.choice`), and lifetime-scoped `AbilityResolver` groups (`session`/`in_flight`/`awaiting`/`selection`/`carried`, `resolver.rs:66-88`). C has BOTH the C-call-stack tree walk (`compound_sequential_impl` with GC-pinned keep-alive clones) AND owned `entry.pending_actions` deep clones + `pending_actions_ran` anti-double-run flags (its own header comment admits "Rust needs no such flag because it has ONE executor") + a `RB_CONT_STACK_DEPTH` fallback stack (`resume_parent` etc.) + a 1,543-line `rb_resume_with_choice_indices_impl`. Faithful `resume_pending_actions` grafts previously REGRESSED because they ran alongside the tree walk, not instead of it.
+- **Approved-shape next refactor (needs explicit owner go-ahead; NOT Wave B/C/D wholesale replacement):** bounded strangler convergence on `choice.c`/`compound.c`/`ability_queue.c` to ONE `pending_actions` runner for sequential tails (start with `SELECT_CARD` / `LOOK_AND_SELECT` pauses: sequential stores tail and returns immediately on choice emit; resume = apply answer into ONE selection context incl. real `chosen_names`, then ONE `resume_pending_actions`; delete fallback stacks and `pending_actions_ran` as their last readers die). Lift `sizeof(GameState)` exact-byte pin in `test_harness_self.c` to a **ceiling budget** so redundant arrays/fields can be replaced in place (and update `Makefile:3`/`regen_check.py` together — clearing `/tmp/rb_test_cache` after header edits). Judge migration progress on `actions_ok` and deletion of parallel paths, with `m5_reference_card` + C gate `60/60` as regression floor once a runner cut lands.
 
 ### Liveness / do-not-touch ledger
 
