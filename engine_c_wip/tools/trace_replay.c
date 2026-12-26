@@ -208,10 +208,20 @@ static void import_cl_line(GameState *g, const char *tag, const char *s) {
     }
 }
 
-static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
+static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
+                       int preserve_live_history) {
     /* Full per-state reset (including ability queue, choice routing, mods and
      * rules side tables) WITHOUT touching the monotonic card-copy pool: all
      * rust_id -> C id assignments stay valid and distinct.
+     *
+     * Rust's fixture pokes (`game.state.player1.stage_hearts = Some(...)`,
+     * `put_on_deck_top`, etc.) emit SYNC but NEVER rebuild GameState, so
+     * `performance_snapshots` and the live-history fields derived from it
+     * survive across them. C's `test_game_new()` memsets the whole TestGame,
+     * which wiped `n_snapshots` and made every later LVD re-derive hearts from
+     * the base stage pipeline alone (losing the yell blade hearts stored in
+     * the performance snapshot). Save/restore that hidden live history on
+     * SYNC imports; RESYNCs after a divergence still reset it cleanly.
      *
      * ability_invalidations is untracked semantic state (not in canonical_lines),
      * yet Rust's GameState keeps it across fixture SYNCs. test_game_new() would
@@ -238,8 +248,60 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
         int cid = wi_ids[i];
         wi_ids[i] = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
     }
+    /* Hidden live history that Rust keeps across fixture SYNCs. All card ids
+       inside snapshots are C ids from the monotonic pool, so they stay valid
+       across load_block's state reset. */
+    RbLiveSnapshot *snap_save = tg->state.snapshots;
+    int n_snap_save = tg->state.n_snapshots, cap_snap_save = tg->state.cap_snapshots;
+    int stage_hearts_save[2][8], stage_hearts_valid_save[2];
+    int live_success_save[2], live_score_save[2], live_pre_valid_save[2];
+    RbSparseI16 live_pre_score_save[2];
+    int live_surplus_ready_save, live_victory_stage_save, live_victory_pending_save;
+    int live_batch_mode_save, p1_live_won_save, p2_live_won_save;
+    int p1_no_excess_save, p2_no_excess_save;
+    RbPerfNeedHeartUnion perf_nhm_save;
+    if (preserve_live_history) {
+        memcpy(stage_hearts_save, tg->state.stage_hearts, sizeof stage_hearts_save);
+        memcpy(stage_hearts_valid_save, tg->state.stage_hearts_valid, sizeof stage_hearts_valid_save);
+        memcpy(live_success_save, tg->state.live_success, sizeof live_success_save);
+        memcpy(live_score_save, tg->state.live_score, sizeof live_score_save);
+        memcpy(live_pre_valid_save, tg->state.live_pre_valid, sizeof live_pre_valid_save);
+        memcpy(live_pre_score_save, tg->state.live_pre_score, sizeof live_pre_score_save);
+        live_surplus_ready_save = tg->state.live_surplus_ready_this_turn;
+        live_victory_stage_save = tg->state.live_victory_stage;
+        live_victory_pending_save = tg->state.live_victory_pending;
+        live_batch_mode_save = tg->state.live_batch_mode;
+        p1_live_won_save = tg->state.p1_live_won;
+        p2_live_won_save = tg->state.p2_live_won;
+        p1_no_excess_save = tg->state.p1_live_success_no_excess;
+        p2_no_excess_save = tg->state.p2_live_success_no_excess;
+        perf_nhm_save = tg->state.perf_need_heart_union;
+    }
+    int n_snap_before = tg->state.n_snapshots;
     test_game_new(tg);
     GameState *g = &tg->state;
+    if (preserve_live_history) {
+        g->snapshots = snap_save;
+        g->n_snapshots = n_snap_save;
+        g->cap_snapshots = cap_snap_save;
+        memcpy(g->stage_hearts, stage_hearts_save, sizeof stage_hearts_save);
+        memcpy(g->stage_hearts_valid, stage_hearts_valid_save, sizeof stage_hearts_valid_save);
+        memcpy(g->live_success, live_success_save, sizeof live_success_save);
+        memcpy(g->live_score, live_score_save, sizeof live_score_save);
+        memcpy(g->live_pre_valid, live_pre_valid_save, sizeof live_pre_valid_save);
+        memcpy(g->live_pre_score, live_pre_score_save, sizeof live_pre_score_save);
+        g->live_surplus_ready_this_turn = live_surplus_ready_save;
+        g->live_victory_stage = live_victory_stage_save;
+        g->live_victory_pending = live_victory_pending_save;
+        g->live_batch_mode = live_batch_mode_save;
+        g->p1_live_won = p1_live_won_save;
+        g->p2_live_won = p2_live_won_save;
+        g->p1_live_success_no_excess = p1_no_excess_save;
+        g->p2_live_success_no_excess = p2_no_excess_save;
+        g->perf_need_heart_union = perf_nhm_save;
+    }
+    if (getenv("RB_LIVE_TRACE"))
+        fprintf(stderr, "[LOAD_BLOCK] n_snap %d -> %d\n", n_snap_before, g->n_snapshots);
     if (n_inv_save > 0) {
         g->n_ability_invalidations = n_inv_save;
         memcpy(g->ability_invalidations, inv_save,
@@ -1106,7 +1168,7 @@ static void run_trace_file(const char *path, int resync) {
                 if (*t && *t != '#') blk[nb++] = (char *)t;
             }
             if (sync_next_block) {
-                load_block(&tg, blk, nb, &st);
+                load_block(&tg, blk, nb, &st, 1);
                 compare_s_block(&tg, blk, nb, 1, 0, &st);
                 prompt_missing = !prompt_matches_live(&tg, blk, nb);
                 sync_next_block = 0;
@@ -1116,19 +1178,21 @@ static void run_trace_file(const char *path, int resync) {
                 if (poison_since_s) {
                     st.blocked_steps++;
                     /* Unexecuted op: never judge or count a pass; resync to Rust's state. */
-                    if (resync) { load_block(&tg, blk, nb, &st); st.resyncs++; prompt_missing = !prompt_matches_live(&tg, blk, nb); }
+                    if (resync) { load_block(&tg, blk, nb, &st, 0); st.resyncs++; prompt_missing = !prompt_matches_live(&tg, blk, nb); }
                 } else if (expect_block && prompt_missing) {
                     /* Rust's prompt came from an untraced fixture action imported
                      * via SYNC; C has no matching open prompt to answer. Count
                      * honestly as blocked (PARTIAL), never as C pass or C fail. */
                     st.blocked_steps++;
                     st.prompt_blocked++;
-                    if (resync) { load_block(&tg, blk, nb, &st); st.resyncs++; prompt_missing = !prompt_matches_live(&tg, blk, nb); }
+                    if (resync) { load_block(&tg, blk, nb, &st, 0); st.resyncs++; prompt_missing = !prompt_matches_live(&tg, blk, nb); }
                 } else {
                     int mismatched = compare_s_block(&tg, blk, nb, 0, expect_block, &st);
                     /* Only resync after action-block failures (an idle checkpoint that
                      * mismatches is resynced too so it cannot cascade). */
-                    if (mismatched && resync) { load_block(&tg, blk, nb, &st); st.resyncs++; }
+                    if (mismatched && resync) {
+                        load_block(&tg, blk, nb, &st, 0); st.resyncs++;
+                    }
                     if (prompt_missing) prompt_missing = !prompt_matches_live(&tg, blk, nb);
                 }
                 expect_block = 0;

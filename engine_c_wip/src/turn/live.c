@@ -2205,9 +2205,19 @@ void rb_rebuild_stage_hearts_with_yell(GameState *g) {
     int stage[2][8];
     for (int pl = 0; pl < 2; pl++) {
         rb_stage_hearts_pipeline(g, pl, stage[pl]);
+        if (getenv("RB_LIVE_TRACE"))
+            fprintf(stderr, "[REBUILD_STAGE_HEARTS] pl=%d base=[%d,%d,%d,%d,%d,%d,%d,%d] n_snap=%d\n",
+                    pl, stage[pl][0], stage[pl][1], stage[pl][2], stage[pl][3],
+                    stage[pl][4], stage[pl][5], stage[pl][6], stage[pl][7], g->n_snapshots);
         for (int i = 0; i < g->n_snapshots; i++) {
             RbLiveSnapshot *s = &g->snapshots[i];
             if (s->player != pl) continue;
+            if (getenv("RB_LIVE_TRACE"))
+                fprintf(stderr, "[REBUILD_STAGE_HEARTS] pl=%d snap=%d turn=%d yb=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
+                        pl, i, s->turn, s->yell_blade_hearts[0], s->yell_blade_hearts[1],
+                        s->yell_blade_hearts[2], s->yell_blade_hearts[3],
+                        s->yell_blade_hearts[4], s->yell_blade_hearts[5],
+                        s->yell_blade_hearts[6], s->yell_blade_hearts[7]);
             for (int c = 0; c < 8; c++) stage[pl][c] += s->yell_blade_hearts[c];
         }
     }
