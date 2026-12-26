@@ -681,7 +681,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
        decoded to: "no state change" (dispatch.rs's match is exhaustive, so this
        is unreachable there; executor.c's final else already reproduces the
        outcome for a direct rb_executor_execute call). */
-    if (rb_executor_has_executor(rb_effect_action_str(e)))
+    if (rb_executor_has_executor_type(rb_effect_action_type(e)))
         rb_executor_execute(g, actor, e, host_cid);
     s_exec_depth--;
 }

@@ -5310,7 +5310,9 @@ int rb_get_selection_indices_filter(const int *cards, int n, const RbCardFilter 
                                     int self_target_only, int activating_card,
                                     int *out_idx, int max);
 
-extern int g_deferred_conditional_gate;
+/* R5 tombstone: `g_deferred_conditional_gate` moved to
+   RbResolverState.in_flight.deferred_conditional_gate. */
+int rb_executor_has_executor_type(int at);
 
 /* ── Raw choice route (Rust `ChoiceRoute::Raw`) ─────────────────────────────
  * RbQueueEntry.choice_route_raw / has_choice_route_raw are the C home of Rust's

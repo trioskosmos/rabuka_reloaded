@@ -7431,18 +7431,14 @@ static int choice_is_committed_cost_reprompt(const RbChoice *ch)
    :5061-5062. See the note on the call site for the measurement. */
 /* Is the deferred そうした場合 gate ARMED for this answer, ignoring the answer
    itself? This is Rust's `in_flight.deferred_conditional_gate == true`. */
-static int choice_deferred_gate_armed(const RbChoice *ch, const AbilityEffect *cont)
+static int choice_deferred_gate_armed(GameState *g, const RbChoice *ch, const AbilityEffect *cont)
 {
     (void)cont;
-    if (!ch) return 0;
+    if (!g || !ch) return 0;
     if (!ch->allow_skip) return 0;              /* the arm is raised by an optional step */
-    /* Rust in_flight.deferred_conditional_gate (choice/mod.rs:375-389,
-       pause.rs:50-56): compound.c's sequential pause arm sets this carrier
-       when `conditional && action.condition.is_none() &&
-       condition_failed.is_none() && !is_opponent_action`. The old re-derivation
-       needed the raw `resume_parent` AST pointer, which the single-runner
-       convergence deleted; read the real arm instead. */
-    return g_deferred_conditional_gate ? 1 : 0;
+    /* R5: Rust in_flight.deferred_conditional_gate lives in RbResolverState.in_flight. */
+    RbResolverState *r = rb_cur_resolver(g);
+    return (r && r->in_flight.deferred_conditional_gate) ? 1 : 0;
 }
 
 /* Consume the deferred gate exactly as Rust does (choice/mod.rs:375-389):
@@ -7454,10 +7450,10 @@ static int choice_deferred_gate_armed(const RbChoice *ch, const AbilityEffect *c
 static int choice_deferred_conditional_gate(GameState *g, const RbChoice *ch,
                                             const AbilityEffect *cont, int n_indices)
 {
-    if (!choice_deferred_gate_armed(ch, cont)) return 0;
+    if (!choice_deferred_gate_armed(g, ch, cont)) return 0;
     /* Rust consumes the arm on the FIRST answer whether or not it is empty
        (choice/mod.rs:381). */
-    g_deferred_conditional_gate = 0;
+    { RbResolverState *r = rb_cur_resolver(g); if (r) r->in_flight.deferred_conditional_gate = 0; }
     int cur = g ? g->queue.cur : -1;
     RbQueueEntry *e = (g && cur >= 0 && cur < g->queue.n_entries)
                           ? &g->queue.entries[cur] : NULL;

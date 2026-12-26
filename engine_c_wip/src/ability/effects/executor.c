@@ -111,15 +111,7 @@ static const ExecutorEntry executor_table[] = {
     {"grant_blade_heart", 0}, {"transform_heart_colors", 0}
 };
 
-/* engine/src/ability/effects/executor.rs:10-18 — push_effect_verdict's
- * `matches!` structural set, verbatim. Only these six suppress the verdict
- * log entry. Note `choice` IS in the Rust set and `conditional_optional`
- * is NOT; the previous reuse of rb_executor_is_structural got both backwards
- * and additionally suppressed the verdict for six actions Rust logs. */
-static const char *const verdict_structural[] = {
-    "compound_action", "sequential", "choice", "conditional_alternative",
-    "conditional_on_result", "conditional_on_optional"
-};
+/* R5: verdict_is_structural_type below replaces the old string table. */
 
 static const ExecutorEntry *find_executor(const char *action)
 {
@@ -168,19 +160,32 @@ int rb_executor_is_structural_type(int at)
 }
 
 
-/* engine/src/ability/effects/executor.rs:10-18 */
-static int verdict_is_structural(const char *action)
+int rb_executor_has_executor_type(int at)
 {
-    if (!action) return 0;
-    for (size_t i = 0; i < sizeof(verdict_structural) / sizeof(verdict_structural[0]); i++)
-        if (strcmp(verdict_structural[i], action) == 0) return 1;
-    return 0;
+    return at >= 0 && at <= RB_ACTION_ENERGY_STATE_CHANGE;
+}
+
+/* R5: O(1) typed verdict-structural check (engine/src/ability/effects/executor.rs:10-18).
+   Only these six suppress the verdict log entry; zero strcmp in hot dispatch. */
+static int verdict_is_structural_type(int at)
+{
+    switch (at) {
+        case RB_ACTION_COMPOUND_ACTION:
+        case RB_ACTION_SEQUENTIAL:
+        case RB_ACTION_CHOICE:
+        case RB_ACTION_CONDITIONAL_ALTERNATIVE:
+        case RB_ACTION_CONDITIONAL_ON_RESULT:
+        case RB_ACTION_CONDITIONAL_ON_OPTIONAL:
+            return 1;
+        default:
+            return 0;
+    }
 }
 
 /* engine/src/ability/effects/executor.rs:9-40 */
 static void push_effect_verdict(const AbilityEffect *effect)
 {
-    if (!effect || verdict_is_structural(rb_effect_action_str(effect))) return;
+    if (!effect || verdict_is_structural_type(rb_effect_action_type(effect))) return;
     char details[128];
     /* Rust: effect.count.or(effect.value_any()) — count first, then the
      * `value` extra; an absent value yields the bare action label. */
@@ -321,7 +326,7 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
     RbAbDebug dbg;
     rb_abdebug_init(&dbg);
     rb_abdebug_effect(&dbg, effect);
-    if (!find_executor(rb_effect_action_str(effect))) {
+    if (!rb_executor_has_executor_type(rb_effect_action_type(effect))) {
         fprintf(stderr, "[EXECUTOR_MISS] action=%s\n", rb_effect_action_str(effect));
         return 0;
     }

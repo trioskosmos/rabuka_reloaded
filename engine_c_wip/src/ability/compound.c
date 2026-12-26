@@ -282,7 +282,69 @@ static void set_last_move_moved_any(GameState *g, int v) {
  * that lets compound.c's 「〜したら」 branch reach choice.c's deferred_conditional_gate
  * resolver field. While it was file-static it was WRITE-ONLY - nothing could read
  * it, so the flag never crossed and the branch never fired. */
-int g_deferred_conditional_gate = 0;
+/* R5: deferred_conditional_gate lives in RbResolverState.in_flight. */
+static void set_deferred_conditional_gate(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->in_flight.deferred_conditional_gate = (int16_t)(v ? 1 : 0);
+}
+
+static const char *eff_self_target_any(const AbilityEffect *e);
+
+/* R5: mirror engine/src/ability/compound/consequence.rs:11-31.
+   Returns 1 when the step must be skipped; always clears last_move_moved_any. */
+static int rb_compound_gate_sequential_consequence(GameState *g, const AbilityEffect *action) {
+    int is_gated = 0;
+    int at = rb_effect_action_type(action);
+    if (at == RB_ACTION_MODIFY_SCORE) {
+        is_gated = 1;
+    } else if (at == RB_ACTION_MOVE_CARDS && rb_effect_dest_zone(action) == RB_ZONE_HAND) {
+        const char *st = eff_self_target_any(action);
+        int src_discard = (rb_effect_source_zone(action) == RB_ZONE_DISCARD);
+        if (!src_discard) {
+            const char *src = rb_effect_extra(action, "source");
+            src_discard = (src && (!strcmp(src, "discard") || !strcmp(src, "waitroom")));
+        }
+        if (st && (!strcmp(st, "true") || !strcmp(st, "1")) && src_discard)
+            is_gated = 1;
+    }
+    int skip = (is_gated && last_move_moved_any(g) == 0);
+    set_last_move_moved_any(g, -1);
+    return skip;
+}
+
+/* R5: mirror engine/src/ability/compound/post_step.rs:14-61.
+   Returns 1 when the sequential loop must stop early. */
+static int rb_compound_track_sequential_post_step(GameState *g, const AbilityEffect *action,
+                                                  int conditional, int *condition_failed,
+                                                  int moved_before, int selected_before) {
+    RbResolverState *cr = rb_cur_resolver(g);
+    if (cr && cr->in_flight.cancel_remaining_commands) {
+        cr->in_flight.cancel_remaining_commands = 0;
+        return 1;
+    }
+    if (action->is_optional) {
+        if (rb_effect_action_type(action) == RB_ACTION_CHANGE_STATE)
+            return 1;
+        int was_moved = g->n_recently_moved - moved_before;
+        if (was_moved == 0) {
+            int cur = g->queue.cur;
+            if (cur >= 0 && cur < g->queue.n_entries)
+                g->queue.entries[cur].optional_cost_result = 0;
+        }
+        if (conditional && !action->has_condition && *condition_failed == -1) {
+            int was_selected = g->n_selected_cards - selected_before;
+            *condition_failed = (was_moved == 0 && was_selected == 0) ? 1 : 0;
+        }
+        return 0;
+    }
+    if (*condition_failed == -1 && !rb_has_pending_choice(g) &&
+        conditional && !action->has_condition) {
+        int was_moved = g->n_recently_moved - moved_before;
+        int was_selected = g->n_selected_cards - selected_before;
+        *condition_failed = (was_moved == 0 && was_selected == 0) ? 1 : 0;
+    }
+    return 0;
+}
 
 /* per-unit support check (mirrors matches!(action, DrawCard|GainResource|...)) */
 static int supports_per_unit(const AbilityEffect *e){
@@ -392,7 +454,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
     /* Rust's in_flight.deferred_conditional_gate is resolver-local and starts
        false for each effect; clear the queue-level carrier so an earlier
        resolution's armed gate cannot leak into this sequential. */
-    g_deferred_conditional_gate = 0;
+    set_deferred_conditional_gate(g, 0);
     /* top-level condition gate (compound.rs:116-125) */
     /* Rule 9.3.2: an effect that is invalid under the stated condition produces
        no effect (and asks for no choice). */
@@ -564,7 +626,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             }
             /* opponent spawn context */
             if(rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION || (rb_effect_extra(action,"action_by") && !strcmp(rb_effect_extra(action,"action_by"),"opponent"))){
-                g_deferred_conditional_gate = 0; /* tag spawn */
+                set_deferred_conditional_gate(g, 0); /* tag spawn */
             }
             int moved_before = g->n_recently_moved;
             int selected_before = g->n_selected_cards;
@@ -572,16 +634,11 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 fprintf(stderr, "[SEQ_STEP] rep=%d i=%d/%d action=%s host=%d pu=%d puc=%d\n",
                         rep, i, n, rb_effect_action_str(action) ? rb_effect_action_str(action) : "-", host_cid,
                         action_to_execute->per_unit, action_to_execute->per_unit_count);
-            /* gated consequence (compound.rs:405-423) */
-            int is_gated_consequence = 0;
-            if(rb_effect_action_type(action)==RB_ACTION_MODIFY_SCORE) is_gated_consequence=1;
-            else if(rb_effect_action_type(action)==RB_ACTION_MOVE_CARDS && rb_effect_dest_str(action) && !strcmp(rb_effect_dest_str(action),"hand")){
-                const char *st = eff_self_target_any(action);
-                const char *src = rb_effect_extra(action,"source");
-                if(st && (!strcmp(st,"true")||!strcmp(st,"1")) && src && (!strcmp(src,"discard")||!strcmp(src,"waitroom"))) is_gated_consequence=1;
+            /* gated consequence (consequence.rs:11-31) */
+            if (rb_compound_gate_sequential_consequence(g, action)) {
+                seq_keep_release(action_to_execute);
+                continue;
             }
-            if(is_gated_consequence && last_move_moved_any(g)==0){ set_last_move_moved_any(g,-1); seq_keep_release(action_to_execute); continue; }
-            set_last_move_moved_any(g,-1);
             /* execute — the callee may park this pointer (queue.resume_eff) and
                read it back after this frame is gone, so it must not be a stack
                address.  Unpin right before the call: from here on the pool
@@ -600,7 +657,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 int current_was_optional = action->is_optional ? 1 : 0;
                 int is_opponent_action = (rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION) || (rb_effect_extra(action,"action_by") && !strcmp(rb_effect_extra(action,"action_by"),"opponent"));
                 if(conditional && !action->has_condition && condition_failed==-1 && !is_opponent_action){
-                    g_deferred_conditional_gate = 1;
+                    set_deferred_conditional_gate(g, 1);
                 }
                 int completes_in_handler = 0;
                 if(g->queue.pending.kind==RB_CHOICE_SELECT_CARD) completes_in_handler=1;
@@ -674,30 +731,10 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                park it anyway, the copy stays in the pool and seq_keep_gc()
                reclaims it once the continuation no longer points at it. */
             if(!seq_keep_reachable(g, action_to_execute)) seq_keep_release(action_to_execute);
-            {
-                RbResolverState *cr = rb_cur_resolver(g);
-                if (cr && cr->in_flight.cancel_remaining_commands) {
-                    cr->in_flight.cancel_remaining_commands = 0;
-                    return 1;
-                }
-            }
-            if(action->is_optional){
-                if(rb_effect_action_type(action)==RB_ACTION_CHANGE_STATE){
-                    return 1;
-                }
-                int was_moved = g->n_recently_moved - moved_before;
-                if(was_moved==0){
-                    int cur=g->queue.cur;
-                    if(cur>=0&&cur<g->queue.n_entries) g->queue.entries[cur].optional_cost_result=0;
-                }
-                if(conditional && !action->has_condition && condition_failed==-1){
-                    int was_selected = g->n_selected_cards - selected_before;
-                    condition_failed = ( (g->n_recently_moved - moved_before)==0 && was_selected==0 ) ? 1 : 0;
-                }
-            } else if(condition_failed==-1 && !rb_has_pending_choice(g) && conditional && !action->has_condition){
-                int was_moved = g->n_recently_moved - moved_before;
-                int was_selected = g->n_selected_cards - selected_before;
-                condition_failed = (was_moved==0 && was_selected==0) ? 1 : 0;
+            if (rb_compound_track_sequential_post_step(g, action, conditional,
+                                                       &condition_failed,
+                                                       moved_before, selected_before)) {
+                return 1;
             }
         }
         if(repeats_remaining>0){
