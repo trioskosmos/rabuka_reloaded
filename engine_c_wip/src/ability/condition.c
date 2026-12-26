@@ -28,7 +28,7 @@ static int eval_ability_filter_with_card_check(const struct GameState *g, int ac
                                               const Condition *c, const char *filter);
 static int check_distinct_names(const struct GameState *g, int actor, const Condition *c, const char *loc);
 static int cond_distinct_is_set(const Condition *c);
-static int eval_multi_location(const struct GameState *g, int actor, int host_cid, const Condition *c);
+static int eval_multi_location(const RbCondCtx *ctx, const Condition *c);
 /* Defined further down; declared here because eval_location (Rust
    card.rs:evaluate_location_condition) calls it in the middle of its chain. */
 int rb_check_heart_colors(const struct GameState *g, int actor, const Condition *c);
@@ -597,7 +597,10 @@ static const char *resolve_target_for_scope(const Condition *c) {
    Returns -1 (Rust `None`) when the condition is not a check_self condition or
    lacks a resolvable location, so callers fall through to normal evaluation.
    Negation is NOT applied here  Ecallers own negation semantics. */
-static int eval_check_self(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_check_self(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
+    int host_cid = ctx->host_cid;
     int cs = 0;
     if (!rb_cond_bool(c, RB_CF_CHECK_SELF, &cs) || !cs) return -1;
     if (host_cid < 0) return -1;                 /* Rust: `self.activating_card_id?` */
@@ -882,7 +885,7 @@ static int eval_location(const RbCondCtx *ctx, const Condition *c) {
     int actor = ctx->actor;
     int host_cid = ctx->host_cid;
     /* Rust evaluates check_self FIRST and short-circuits on it. */
-    int cs = eval_check_self(g, actor, host_cid, c);
+    int cs = eval_check_self(ctx, c);
     if (cs >= 0) return cs;
     const char *movement_source = rb_cond_str(c, RB_CF_SOURCE);
     const char *movement_destination = rb_cond_str(c, RB_CF_DESTINATION);
@@ -1306,9 +1309,9 @@ static int eval_location(const RbCondCtx *ctx, const Condition *c) {
            plain multi-zone distinct-name clause was evaluated against
            locations[0] alone. */
         if (locs && locs->tag == RB_TAG_ARRAY && locs->arr_n >= 2)
-            return eval_multi_location(g, actor, host_cid, c);
+            return eval_multi_location(ctx, c);
         if (any_location_field && locs && locs->tag == RB_TAG_ARRAY && locs->arr_n > 0)
-            return eval_multi_location(g, actor, host_cid, c);
+            return eval_multi_location(ctx, c);
     }
     int pl = target_player_idx(actor, c);
     /* card_count.rs:520-543 -- the CROSS-POSITION pair requirement. When
@@ -1991,8 +1994,9 @@ static int eval_cost_total(const struct GameState *g, int actor, const Condition
    about the centre whether or not the condition names the centre, and ignored
    every cost modifier. Rust: the named position, the resolved target's player,
    the EFFECTIVE cost of that one card, and `.all()` over the OTHER members. */
-static int eval_highest_cost(const struct GameState *g, int actor, int host_cid, const Condition *c) {
-    (void)host_cid;
+static int eval_highest_cost(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     const char *pos = rb_cond_str(c, RB_CF_POSITION);
     if (!pos) return 0;
     int pl = resolve_target_player(actor, c);
@@ -2170,7 +2174,7 @@ static int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
     int host_cid = ctx->host_cid;
     /* Rust evaluates check_self FIRST and short-circuits on it
        (card.rs:evaluate_comparison_condition line 1). */
-    { int cs = eval_check_self(g, actor, host_cid, c); if (cs >= 0) return cs; }
+    { int cs = eval_check_self(ctx, c); if (cs >= 0) return cs; }
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
     const char *agg = rb_cond_str(c, RB_CF_AGGREGATE);
     const char *ctype = rb_cond_str(c, RB_CF_COMPARISON_TYPE);
@@ -2545,7 +2549,7 @@ static int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        reached the evaluator at all. */
     if (position && !rb_cond_val(c, RB_CF_COUNT) && !rb_cond_val(c, RB_CF_POSITION_COMPARE) &&
         !rb_cond_val(c, RB_CF_COMPARISON_TARGET)) {
-        return eval_highest_cost(g, actor, host_cid, c);
+        return eval_highest_cost(ctx, c);
     }
     /* Rust condition.rs:458-470 (route_location_condition): a distinct
        condition that names a `locations` ARRAY is the combined-zone
@@ -2554,7 +2558,7 @@ static int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
     if (cond_distinct_is_set(c)) {
         const CondValue *locs = rb_cond_val(c, RB_CF_LOCATIONS);
         if (locs && locs->tag == RB_TAG_ARRAY && locs->arr_n > 0)
-            return eval_multi_location(g, actor, host_cid, c);
+            return eval_multi_location(ctx, c);
     }
     const CondValue *vv = rb_cond_val(c, RB_CF_VALUES);
     int has_values = (vv && vv->tag == RB_TAG_ARRAY && vv->arr_n > 0);
@@ -6138,7 +6142,10 @@ static int check_distinct_names(const struct GameState *g, int actor, const Cond
 
 /* evaluate_multi_location_condition: mirror card.rs:evaluate_multi_location_condition.
    Handles conditions with multiple locations (locations array). */
-static int eval_multi_location(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_multi_location(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
+    int host_cid = ctx->host_cid;
     const CondValue *locs = rb_cond_val(c, RB_CF_LOCATIONS);
     if (!locs || locs->tag != RB_TAG_ARRAY || locs->arr_n == 0) return 0;
     const char *target = rb_cond_str(c, RB_CF_TARGET);
