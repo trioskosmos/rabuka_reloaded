@@ -27,7 +27,33 @@ Cross-references: [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) (gates & environm
 > (d) deciding which of 2–4 duplicate entry points is "the real one"?
 > If any answer is no, the shared primitive is not ported yet.
 
-**Owner priority override (2026-12-26):** correctness and shared-spine fidelity first; Phase 2 RAM compression is deferred. Trace is the **regression referee, not the architecture selector** — do not reject a refactor because it converts `PARTIAL` → `DIVERGED` or leaves `PASS` flat on day one, and do not pick a design because it adds 5 `PASS` via a reconstruction hack. Measure `actions_ok`, `actions_fail`, and C host gate alongside `PASS`.
+**Owner priority override (2026-12-26, reaffirmed 2026-12-27):** correctness and shared-spine fidelity first; Phase 2 RAM compression is deferred. Trace is the **regression referee, not the architecture selector** — do not reject a refactor because it converts `PARTIAL` → `DIVERGED` or leaves `PASS` flat on day one, and do not pick a design because it adds 5 `PASS` via a reconstruction hack. Measure `actions_ok`, `actions_fail`, and C host gate alongside `PASS`.
+
+---
+
+## 1.1 Honest Architecture Audit (2026-12-27, owner-mandated)
+
+**What a trace is, and what it is not.** A `.trace` file is Rust's own test run recorded by `engine/tests/helpers/trace.rs`: `V 2` header, `SYNC` + `S` state blocks (fixture setup or imported state), `A ...` engine actions, post-action `S` blocks (zones `Z`, stage `ST`, pending prompt `PD`, prompt options `PF`, phase `PH`, energy `E`), `AR ok/err` action results, and `CHECK` assertions. `tools/trace_replay.c` replays the `A` lines into C and diffs C's state dump against Rust's `S` block. **It is a differential oracle, not a fix list.** The correct unit of work is: pick the Rust module that owns the diverging ability's path → read Rust and C side by side → rewrite the C function to match Rust's field accesses and branch order → delete the disagreeing C workaround. Using trace PASS count as the day-to-day scoreboard leads to test-specific patches; that is not acceptable.
+
+**Current parity (`report_20261227_045343`, 5,999 traces):** `4,671 PASS / 323 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY` (+9 PASS vs the `4,662 / 332` baseline, 0 regressions).
+- **411 PARTIAL:** 411/411 contain `SYNC`, 757 `prompt_blocked`, **0 `actions_fail`, 0 `sync_bad`**. Rust's pending prompt was imported via `SYNC` without the queue serialized, so C has no live prompt to answer; the harness honestly blocks the step and resyncs. Example: `test_three_live_starts_each_order_possible` line 249 `SYNC` → `PD SelectHeartColor:0` → line 273 `A select -`. Under the owner's M5 rule (no SYNC queue import to chase PASS), these are harness artifacts, not C bugs.
+- **594 SETUP_ONLY:** 594/594 have **zero `A` ops, zero `CHECK`, zero `X`** — fixture-only traces where no engine step is ever executed. Neither group is a target for PASS gain; both are useful only as a coverage map showing which C behaviors the trace suite never exercises.
+
+**Measured legacy still in the C engine (no hand-waving):**
+- `engine_c_wip/src`: **114,571 lines / 62 files**; `engine/src/ability`: **58,351 lines / 93 files**.
+- **~1,352 `strcmp` calls** on wire strings across C ability/core files (`move.c` 165, `choice.c` 140, `condition.c` 137, `misc.c` 129, `look.c` 112, `game_state_abilities.c` 108, `state.c` 106, …).
+- Biggest unrefactored blobs: `choice.c` **10,108 lines** (Rust splits `choice/` into ~15 modules), `game_state_abilities.c` 5,658, `move.c` 5,081, `util.c` 4,217, `misc.c` 4,037, `cost.c` 3,816, `condition.c` 3,395.
+- ~20 `queue.resume_*` scratch fields + `queue.resume_mode` still carry control flow that Rust keeps typed on `Choice`/`ChoiceRoute`/`AwaitingChoice`.
+- Global relays `g->those_cards`, `g->recently_moved`, `g->selected_cards`, `g->batch_movements` substitute for Rust's lifetime-scoped `Selection.moved_cards`, `Selection.cards`, `entry.trigger_moved_cards`, and `turn_movements`.
+
+**Concrete architecture defect to eliminate first (T2-3 approximation):** `RbResolverSelection.moved_cards` / `n_moved_cards` exist in `rabuka.h` but have **0 real reads and 0 writes** (all 25 mentions are comments explaining why C uses `g->those_cards` instead). T2-3 therefore pooled `g->those_cards` + the enqueue snapshot with an M1d-exempt Snapshot leg to approximate Rust's `event_cards` (`condition/movement.rs:149-184`); snapshot-only regressed `hanabiko_baton_touch_replaced_triggers` because C's enqueue snapshot is stamped from an incomplete `recently_moved`. **That pooling is an approximation of Rust's code, not a faithful port.** The fix is R3f below: make `RbResolverSelection.moved_cards` the real carrier, align `recently_moved` / `trigger_moved_cards` with Rust's semantics, thread `RbCondCtx.moved_cards` from resolver call sites, and delete the pooling.
+
+**Phase 1B status: ~60–70% landed.** Next big rewrites, in order (each a small green commit with `make -j4 all`, 60/60 gate, `make regen-check`, full 5,999-trace parity with 0 regressions, and **no new approximations**):
+1. **R3f (ACTIVE)** — real per-resolver moved/selected evidence; retire the T2-3 pooling approximation.
+2. **R4c core** — typed `RbResumeRoute` on producers; delete `queue.resume_mode` and `snprintf("%d")` answer round-trips.
+3. **R7b `choice.c` split** — split 10,108 lines into Rust-mirroring modules (`choice_select_card.c`, `choice_position.c`, `choice_target.c`, …).
+4. **R2d tail** — typed targets/zones for the remaining `strcmp` in `condition/`.
+5. **R8 `look.c` lifecycle** — port `effects/look.rs` blind-reveal / re-prompt lifecycle as a module rewrite (the `umi_pr014_*` cluster), not a prompt patch.
 
 **Anti-goals (never re-propose):**
 - No greenfield rewrite of working leaf handlers (`draw`, `score`, etc.) — strangler migration behind shared seams, deleting the old path once grep-verified at zero callers.
