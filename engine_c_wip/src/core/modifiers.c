@@ -1571,6 +1571,29 @@ void rb_purge_revealed_snapshot(GameState *g, int card_id) {
             i++;
         }
     }
+    /* Rust abilities/mod.rs:763-767 also retains the card OUT of BOTH
+       per-seat cheer_revealed_cards buffers. The C twin stopped at
+       revealed_cards[], so a yell snapshot survived the physical transfer and
+       a later revealed-source effect / revealed_count still saw a card that
+       had already left its zone (Q125 PL!S-bp2-024-L: Rust logged
+       `[REMOVE_REVEALED_ALL] card=8109 before=7` after the hand->discard
+       move; C kept all 7). */
+    for (int seat = 0; seat < 2; seat++) {
+        int *buf = seat == 0 ? g->player1_cheer_revealed_cards
+                             : g->player2_cheer_revealed_cards;
+        int *np = seat == 0 ? &g->n_player1_cheer_revealed_cards
+                            : &g->n_player2_cheer_revealed_cards;
+        int cap = (int)(sizeof(g->player1_cheer_revealed_cards) /
+                        sizeof(g->player1_cheer_revealed_cards[0]));
+        int n = *np;
+        if (n < 0) n = 0;
+        if (n > cap) n = cap;
+        int w = 0;
+        for (int r = 0; r < n; r++) {
+            if (buf[r] != card_id) buf[w++] = buf[r];
+        }
+        *np = w;
+    }
 }
 
 /* -- remove_revealed_cost_card -- E5

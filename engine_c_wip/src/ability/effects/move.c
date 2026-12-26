@@ -3919,6 +3919,10 @@ void rb_move_execute_move_cards(GameState *g, int actor, AbilityEffect *e) {
             rb_move_place_card_under_member(g, dest_pl, cid, um_pos);
         else
             rb_place_card_in_zone(g, actor, cid, destination, -1);
+        /* move_cards.rs `_` arm -> util::move_cards -> utility.rs:244
+           gs.purge_revealed_snapshot(card_id): same physical-transfer
+           invariant as the answered-selection arm above. */
+        rb_purge_revealed_snapshot(g, cid);
         rb_mods_clear_card(&g->mods, cid);
         mc_record_movement(g, cid);
     }
@@ -4261,6 +4265,13 @@ void rb_move_execute_selected_cards_from_zone(
                 rb_move_place_card_under_member(g, pl, card_ids[i], um_pos);
             else
                 rb_place_card_in_zone(g, pl, card_ids[i], destination, -1);
+            /* handlers.rs:659-660 util::move_cards -> utility.rs:244
+               gs.purge_revealed_snapshot(card_id): the physical transfer
+               invalidates any reveal snapshot entry (yell / reveal_until /
+               cheer) for this card. Without it the Q125 hand->discard answer
+               left 7 stale yell snapshots and the next revealed-source /
+               revealed_count read saw cards that had already moved. */
+            rb_purge_revealed_snapshot(g, card_ids[i]);
             moved[nm++] = card_ids[i];
         }
     }
