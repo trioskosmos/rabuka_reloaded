@@ -689,10 +689,10 @@ g->active = g->first_attacker;
              modifiers.rs:2041  mods.opp_cause_fired_keys.clear()
                  The opponent-cause watcher dedupe is turn-scoped by Rust's own
                  comment: "a given move can arm a marked watcher once, and the
-                 set resets with the movement data". The set is still 0W/0R in
-                 the C (the live dedupe is game_state_abilities.c's turn-pruned
-                 `s_opp_cause_fired[]` side table), so these two lines are the
-                 half-port being closed, not a new behaviour. */
+                 set resets with the movement data". This clear is the lifetime
+                 of the live dedupe set (game_state_abilities.c's
+                 rb_opp_cause_fired_{contains,add} on this field), replacing
+                 the former per-(GameState*, turn) side table. */
         g->n_cards_paid_cost_this_turn = 0;
         g->n_turn_area_movements = 0;
         g->mods.n_opp_cause_fired_keys = 0;

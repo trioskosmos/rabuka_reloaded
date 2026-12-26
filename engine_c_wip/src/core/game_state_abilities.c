@@ -3489,87 +3489,36 @@ static int rb_effect_fires_on_opponent_effects(const AbilityEffect *e, int card_
    (a HashSet<u64>), cleared with the rest of the turn-scoped movement data by
    clear_card_movement_tracking (modifiers.rs:2041), and TESTED at abilities.rs:1159
    — `if self.mods.opp_cause_fired_keys.contains(&ekey) { continue; }` is the live
-   gate, pushed at :1162. So the field is NOT write-only and the C twin is worth
-   having.
+   gate, pushed at :1162.
 
-   ⛔ CORRECTION 2026-10-04 (field census). The previous text here said "C has no
-   field for the set, and include/rabuka.h is owned by another agent, so the set
-   lives here as a per-(GameState, turn) side table." The first half is FALSE:
-   `uint64_t opp_cause_fired_keys[16]` + `n_opp_cause_fired_keys` are declared in
-   include/rabuka.h (the RbMods block) and the CLEAR is already landed —
-   rb_clear_card_movement_tracking sets `g->mods.n_opp_cause_fired_keys = 0`
-   (src/core/modifiers.c, the fold of modifiers.rs:2041). The second half is true
-   only in the sense that the field is never WRITTEN.
-
-   ⛔ BLOCKED-ON: src/turn/phase.c:420 — and this is the whole blocker, and it is a
-   real, provable divergence rather than a formality. `g->turn++` happens at exactly
-   one place in the tree, phase.c:382 (the RB_PHASE_VICTORY rollover); engine.c's
-   rb_end_turn rollover was folded into it. That site calls
-   rb_clear_card_appearance_tracking(g), which does NOT touch
-   `n_opp_cause_fired_keys` — so migrating this side table onto the field would
-   leave the set alive across the rollover. The side table avoids that by keying
-   every entry on (GameState*, g->turn), and `s_movement_seq` below restarts its
-   per-move counter each turn, so migrating WITHOUT the clear produces a hard
-   suppression: the same watcher + same moved card on turn N+1 recomputes the same
-   ekey (seq restarts at 1) and `contains` returns true, so a
-   「(対戦相手のカードの効果でも発動する。)」 watcher that Rust fires on turn N+1 is
-   silently dropped for the rest of the game. Exact change: in phase.c's rollover,
-   beside the hand-rolled `g->debut_count_this_turn[0]=g->debut_count_this_turn[1]=0;`
-   and `g->position_change_occurred_this_turn=0;`, add
-   `g->mods.n_opp_cause_fired_keys = 0;` — or replace the whole hand-rolled fold with
-   rb_clear_card_movement_tracking(g), which is the exact Rust line (phases.rs:309)
-   but needs a prototype in include/rabuka.h that it does not have. Once that lands,
-   delete `s_opp_cause_fired[]`, `s_n_opp_cause_fired`, `RB_OPP_CAUSE_FIRED_CAP` and
-   RbOppCauseFired, and re-key the two helpers below on
-   g->mods.opp_cause_fired_keys[0 .. n_opp_cause_fired_keys]; the turn prune and the
-   FIFO reclaim both become unnecessary because the clear is now the lifetime. A
-   parity test for the dedupe itself (a re-scan of ONE move must not re-arm, a
-   SECOND distinct move of the same card in the same turn must) does not exist:
-   tests/test_parity_foreign_cause.c covers the hook and the hooked_by_foreign_cause
-   guard, not this set. BLOCKED-ON: tests/ — claim needed for that test.
-   The 16-slot field vs Rust's spilling SmallVec is a capacity difference, not a
-   semantic one, and is adequate for the corpus. */
-#if defined(RB_PROFILE_TIGHT)
-/* Single-GameState console profile: stale-turn entries are reclaimed on full
-   before any current-turn FIFO drop (see rb_opp_cause_fired_add). */
-#define RB_OPP_CAUSE_FIRED_CAP 64
-#else
-#define RB_OPP_CAUSE_FIRED_CAP 512
-#endif
-typedef struct { const GameState *g; int turn; uint64_t key; } RbOppCauseFired;
-static RbOppCauseFired s_opp_cause_fired[RB_OPP_CAUSE_FIRED_CAP];
-static int s_n_opp_cause_fired;
+   The former file-static `s_opp_cause_fired[512]` side table (64 under
+   RB_PROFILE_TIGHT), keyed on (GameState*, g->turn), is retired in favour of
+   that field. The rollover clear at src/turn/phase.c:698
+   (`g->mods.n_opp_cause_fired_keys = 0;`, immediately after `g->turn++` at
+   phase.c:633) and rb_game_init's GameState memset give the field the same
+   per-turn lifetime without 12 KB of process-lifetime host BSS or cross-game
+   static state. On capacity overflow (16 keys in one turn vs Rust's unbounded
+   HashSet), drop the oldest FIFO — the previous side table's full-table
+   policy. `s_movement_seq` below remains separate; see its own note. */
+#define RB_OPP_CAUSE_FIRED_CAP 16
 
 static int rb_opp_cause_fired_contains(const GameState *g, uint64_t key) {
     if (!g) return 0;
-    for (int i = 0; i < s_n_opp_cause_fired; i++)
-        if (s_opp_cause_fired[i].g == g && s_opp_cause_fired[i].turn == g->turn &&
-            s_opp_cause_fired[i].key == key)
-            return 1;
+    for (int i = 0; i < g->mods.n_opp_cause_fired_keys; i++)
+        if (g->mods.opp_cause_fired_keys[i] == key) return 1;
     return 0;
 }
 
-static void rb_opp_cause_fired_add(const GameState *g, uint64_t key) {
+static void rb_opp_cause_fired_add(GameState *g, uint64_t key) {
     if (!g || rb_opp_cause_fired_contains(g, key)) return;
-    if (s_n_opp_cause_fired >= RB_OPP_CAUSE_FIRED_CAP) {
-        /* Reclaim everything that is neither this game nor this turn. If the
-           table is still full, this game alone owns it and the turn has been
-           running a very long time: drop the oldest identity (FIFO). */
-        int w = 0;
-        for (int i = 0; i < s_n_opp_cause_fired; i++)
-            if (s_opp_cause_fired[i].g == g && s_opp_cause_fired[i].turn == g->turn)
-                s_opp_cause_fired[w++] = s_opp_cause_fired[i];
-        s_n_opp_cause_fired = w;
-        if (s_n_opp_cause_fired >= RB_OPP_CAUSE_FIRED_CAP) {
-            memmove(&s_opp_cause_fired[0], &s_opp_cause_fired[1],
-                    (RB_OPP_CAUSE_FIRED_CAP - 1) * sizeof(s_opp_cause_fired[0]));
-            s_n_opp_cause_fired = RB_OPP_CAUSE_FIRED_CAP - 1;
-        }
+    int n = g->mods.n_opp_cause_fired_keys;
+    if (n >= RB_OPP_CAUSE_FIRED_CAP) {
+        memmove(&g->mods.opp_cause_fired_keys[0], &g->mods.opp_cause_fired_keys[1],
+                (RB_OPP_CAUSE_FIRED_CAP - 1) * sizeof(g->mods.opp_cause_fired_keys[0]));
+        n = RB_OPP_CAUSE_FIRED_CAP - 1;
     }
-    s_opp_cause_fired[s_n_opp_cause_fired].g = g;
-    s_opp_cause_fired[s_n_opp_cause_fired].turn = g->turn;
-    s_opp_cause_fired[s_n_opp_cause_fired].key = key;
-    s_n_opp_cause_fired++;
+    g->mods.opp_cause_fired_keys[n] = key;
+    g->mods.n_opp_cause_fired_keys = n + 1;
 }
 
 /* movement_event_counter mirror (core/game_state/modifiers.rs:1905, field declared

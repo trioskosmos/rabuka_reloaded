@@ -1339,24 +1339,15 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
                                       and this edit also added its only
                                       WRITER (rb_record_card_movement's
                                       stage->stage arm, Rust modifiers.rs:1956).
-     :2018 mods.opp_cause_fired_keys -> LANDED, field at rabuka.h:270-271
+     :2018 mods.opp_cause_fired_keys -> LANDED, field at rabuka.h:466-467
                                       (`opp_cause_fired_keys[16]` +
-                                      `n_opp_cause_fired_keys`, documented
-                                      there as a per-MOVE scope that
-                                      g->batch_triggered_keys cannot
-                                      express). HONEST CAVEAT: the clear is
-                                      correct but INERT today, because the
-                                      live dedupe set is not this field — it
-                                      is a file-static side table
-                                      `s_opp_cause_fired[]` in
-                                      game_state_abilities.c:2081-2114, which
-                                      reproduces the same turn-scoped lifetime
-                                      by keying every entry on
-                                      (GameState*, g->turn). The 16-slot
-                                      field is still unwritten. Retiring the
-                                      side table in favour of the field is
-                                      game_state_abilities.c's change, not
-                                      this file's.
+                                      `n_opp_cause_fired_keys`). The clear
+                                      here and at phase.c:698 is live: the
+                                      former `s_opp_cause_fired[]` side table
+                                      in game_state_abilities.c was retired
+                                      in favour of this field, so it is now
+                                      both written and read by the
+                                      opponent-cause dedupe helpers.
 
    NOT cleared, matching Rust: g->recently_moved / recently_appeared.
    Call site in Rust: engine/src/turn/phases.rs:309, inside the victory /
