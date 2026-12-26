@@ -598,6 +598,17 @@ void rb_clear_live_scoped_state(GameState *g);
    live -> Active rollover expires the live-scoped and turn-scoped ones. */
 void rb_tick_gained(GameState *g){
     if (!g) return;
+    if (getenv("RB_LIVE_TRACE")) {
+        fprintf(stderr, "[TICK_GAINED] turn=%d phase=%d n_temp=%d\n",
+                g->turn, (int)g->phase, g->n_temp_effects);
+        for (int i = 0; i < g->n_temp_effects; i++) {
+            const RbTempEffect *te = &g->temp_effects[i];
+            fprintf(stderr, "[TICK_GAINED] i=%d dur=%d card=%d blade=%d heart=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
+                    i, te->dur, te->card_id, te->blade, te->heart[0], te->heart[1],
+                    te->heart[2], te->heart[3], te->heart[4], te->heart[5],
+                    te->heart[6], te->heart[7]);
+        }
+    }
     rb_check_expired_effects(g, RB_TEMP_LIVE_END);
     rb_check_expired_effects(g, RB_TEMP_TURN_END);
     /* phases.rs:769 calls clear_live_scoped_state() UNCONDITIONALLY right after

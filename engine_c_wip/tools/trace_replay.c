@@ -260,7 +260,18 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     int live_batch_mode_save, p1_live_won_save, p2_live_won_save;
     int p1_no_excess_save, p2_no_excess_save;
     RbPerfNeedHeartUnion perf_nhm_save;
+    /* TemporaryEffect ledger (Rust GameState::temporary_effects) also survives
+       fixture SYNCs. Wiping it here silently dropped live_end grants registered
+       before the SYNC (e.g. 鬼塚夏美's live-start blade/heart grant), so the
+       live-end expiry had no revert arm and the M lines lingered into Active.
+       Card ids come from the process-global monotonic copy pool, so they stay
+       valid across test_game_new() just like the snapshot card ids above. */
+    RbTempEffect temp_save[RB_MAX_TEMP_EFFECTS];
+    int n_temp_save = preserve_live_history ? tg->state.n_temp_effects : 0;
     if (preserve_live_history) {
+        if (n_temp_save > 0)
+            memcpy(temp_save, tg->state.temp_effects,
+                   (size_t)n_temp_save * sizeof(temp_save[0]));
         memcpy(stage_hearts_save, tg->state.stage_hearts, sizeof stage_hearts_save);
         memcpy(stage_hearts_valid_save, tg->state.stage_hearts_valid, sizeof stage_hearts_valid_save);
         memcpy(live_success_save, tg->state.live_success, sizeof live_success_save);
@@ -448,6 +459,10 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         } else if (!strcmp(tok[0], "CL") && nt >= 3) {
             import_cl_line(g, tok[1], tok[2]);
         }
+    }
+    if (n_temp_save > 0) {
+        g->n_temp_effects = n_temp_save;
+        memcpy(g->temp_effects, temp_save, (size_t)n_temp_save * sizeof(temp_save[0]));
     }
     /* Restore wait immunity AFTER the canonical block has been imported, so
      * the staged-member check sees the block's actual stage layout. */
