@@ -7782,6 +7782,22 @@ void rb_retire_dangling_continuation(GameState *g)
     }
 }
 
+/* Rust stage_discard.rs:677 / choice/mod.rs:263-274 vs select_card.rs:651-664.
+   An empty answer to a skippable SelectCard in discard/waitroom goes through
+   finalize_choice -> resume_pending_actions, so a sequential's remaining steps
+   still run: Ruby PL!S-pb2-018-P＋ "recover up to 2 own CYaRon! lives, then
+   opponent's" must still offer the opponent's prompt when the first is declined.
+   Hand, looked_at, revealed_cards and energy prompts keep the existing
+   drop-the-tail behavior (handle_hand_selection / handle_general_skip). */
+static int choice_empty_select_cards_drops_tail(const RbChoice *ch)
+{
+    if (!ch || !ch->allow_skip) return 0;
+    if (ch->zone[0] && strcmp(ch->zone, "discard") && strcmp(ch->zone, "waitroom"))
+        return 1;
+    if (ch->target[0] && !strcmp(ch->target, "opponent")) return 1;
+    return 0;
+}
+
 static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_indices,
                                                    int n_indices) {    if (!g || !g->queue.has_pending) return 0;
     int selected_idx = n_indices > 0 && selected_indices ? selected_indices[0] : -1;
@@ -7856,10 +7872,11 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
        the specified number is still owed -- so only a skippable SelectCard
        declines. */
     int decline = was_skip &&
-                  !(kind == RB_CHOICE_SELECT_CARD && !saved_pending.allow_skip);
+                  !(kind == RB_CHOICE_SELECT_CARD &&
+                    !choice_empty_select_cards_drops_tail(&saved_pending));
     /* Inline-path fallback latch for a following conditional_on_optional: a
-       DECLINED optional SelectCard is the "did not happen" answer (0 on the
-       entry). Set before the continuation runs so the conditional reads it. */
+       DECLINED optional hand SelectCard is the "did not happen" answer (0 on
+       the entry). Set before the continuation runs so the conditional reads it. */
     if (decline && kind == RB_CHOICE_SELECT_CARD && saved_pending.allow_skip)
         g->queue.last_optional_cost_result = 2;
 #ifdef RB_PROFILE_TIGHT
@@ -8768,8 +8785,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                change: a sequential ran on the skip and re-opened a choice). A
                mandatory SelectCard answered empty is CardSelected([]), not
                Skip (see the `decline` note above), so allow_skip is the test. */
-            if (was_skip && saved_pending.allow_skip) {
-                /* Rust handle_general_skip (result_handlers.rs:93-101) TAKEs and
+            if (was_skip && choice_empty_select_cards_drops_tail(&saved_pending)) {
+                /* Rust select_card.rs:651-664 hand-zone empty answer TAKEs and
                    DROPS the parked pending actions on a skippable SelectCard
                    answered with nothing, then resume_execution runs with an
                    EMPTY continuation. The C has a second route for the same
