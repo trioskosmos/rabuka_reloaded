@@ -377,18 +377,11 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
 /* ── effect-level count resolution ────────────────────────────────────── */
 
 /* Look up an extra_kv pair by key in an AbilityEffect. */
-static const char *dc_extra(const AbilityEffect *e, const char *key)
-{
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key))
-            return e->extra_v[i];
-    return NULL;
-}
 
 /* Parse an extra_kv value as a base-10 integer; returns 0 on missing/invalid. */
 static int dc_extra_int(const AbilityEffect *e, const char *key)
 {
-    const char *v = dc_extra(e, key);
+    const char *v = rb_effect_extra(e, key);
     if (!v) return 0;
     char *end = NULL;
     long val = strtol(v, &end, 10);
@@ -671,10 +664,10 @@ static int dc_count_filtered(int *ids, int n, const RbCardFilter *f,
 static int dc_per_unit_units(const struct GameState *g, int pl, int host_cid,
                              const AbilityEffect *e, const char *card_type)
 {
-    const char *put = dc_extra(e, "per_unit_type");
-    const char *loc = dc_extra(e, "location");
-    const char *heart_colors = dc_extra(e, "heart_colors");
-    const char *state_filter = dc_extra(e, "state");
+    const char *put = rb_effect_extra(e, "per_unit_type");
+    const char *loc = rb_effect_extra(e, "location");
+    const char *heart_colors = rb_effect_extra(e, "heart_colors");
+    const char *state_filter = rb_effect_extra(e, "state");
 
     /* look.rs:978 `util::CardFilter::from_effect(effect)` — the FULL filter,
        not the minimal subset. card.c's builder keeps group_names whole, so the
@@ -751,7 +744,7 @@ static int dc_per_unit_units(const struct GameState *g, int pl, int host_cid,
            つき」 must not count the activator herself; counting her made the
            look 2 + 2 per other member and made it fire with none). */
         {
-            const char *xs = dc_extra(e, "exclude_self");
+            const char *xs = rb_effect_extra(e, "exclude_self");
             if (xs && (!strcmp(xs, "true") || !strcmp(xs, "1")) &&
                 g->activating_card >= 0) {
                 int kept = 0;
@@ -811,30 +804,30 @@ static int dc_per_unit_units(const struct GameState *g, int pl, int host_cid,
 int rb_effect_has_dynamic_count(const AbilityEffect *e)
 {
     if (!e) return 0;
-    return dc_extra(e, "reference") || dc_extra(e, "base_reference") ||
-           dc_extra(e, "count_type");
+    return rb_effect_extra(e, "reference") || rb_effect_extra(e, "base_reference") ||
+           rb_effect_extra(e, "count_type");
 }
 
 int rb_effect_count(const struct GameState *g, int actor, int host_cid, const AbilityEffect *e,
                      int last_draw_count)
 {
     if (!e) return 0;
-    const char *reference = dc_extra(e, "reference");
-    const char *base_reference = dc_extra(e, "base_reference");
-    const char *count_type = dc_extra(e, "count_type");
+    const char *reference = rb_effect_extra(e, "reference");
+    const char *base_reference = rb_effect_extra(e, "base_reference");
+    const char *count_type = rb_effect_extra(e, "count_type");
     int has_dynamic = reference || base_reference || count_type;
     int dynamic_count = -1;
     if (has_dynamic) {
-        const char *calculation = dc_extra(e, "calculation");
+        const char *calculation = rb_effect_extra(e, "calculation");
         int calc_value = dc_extra_int(e, "calculation_value");
-        const char *on_p1 = dc_extra(e, "owner_on_p1");
+        const char *on_p1 = rb_effect_extra(e, "owner_on_p1");
         int owner_on_p1 = (on_p1 && !strcmp(on_p1, "true")) ? 1 : 0;
         /* deck.rs:94-109 -- the Rust resolver hands GameState::resolve_dynamic_count
            its TRANSIENT step context, not wire data:
                moved_cards    = &self.selection.moved_cards
                selected_cards = &self.selection.cards
            Neither is a wire key: 0 of the 47 dynamic_count objects in
-           cards/abilities.json carry `moved` or `selected`, so the dc_extra()
+           cards/abilities.json carry `moved` or `selected`, so the rb_effect_extra()
            reads this used to make were always 0 and `selected_card_score`
            (dynamic_count.rs:28-38) could never see a card. The C keeps both
            transients on the GameState — `resolution_moved` is the C carrier of
@@ -862,12 +855,12 @@ int rb_effect_count(const struct GameState *g, int actor, int host_cid, const Ab
     /* `per_unit` is a first-class decoded field (types.rs per_unit_any); the
        extra is only the fallback for an effect synthesised outside the decoder,
        matching the field-first order score.c:509 and triggers.c:714 use. */
-    const char *per_unit = dc_extra(e, "per_unit");
+    const char *per_unit = rb_effect_extra(e, "per_unit");
     int is_per_unit = e->per_unit ? 1
                    : (per_unit && (!strcmp(per_unit, "true") || !strcmp(per_unit, "1")));
     if (is_per_unit) {
         const char *card_type = e->card_type_field[0] ? e->card_type_field
-                                                       : dc_extra(e, "card_type");
+                                                       : rb_effect_extra(e, "card_type");
         int units = dc_per_unit_units(g, actor, host_cid, e, card_type);
         if (units < 0) units = 0;
         /* look.rs:990 `base_count * per_mult` — resolve_per_unit_count returns

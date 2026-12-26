@@ -188,31 +188,24 @@ void rb_rules_forget(GameState *g)
    1. Small local helpers
    ========================================================================== */
 
-static const char *r_extra(const AbilityEffect *e, const char *key)
-{
-    if (!e) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return e->extra_v[i];
-    return NULL;
-}
 
 static int r_extra_int(const AbilityEffect *e, const char *key, int dflt)
 {
-    const char *v = r_extra(e, key);
+    const char *v = rb_effect_extra(e, key);
     return v ? atoi(v) : dflt;
 }
 
 static int r_extra_bool(const AbilityEffect *e, const char *key, int dflt)
 {
-    const char *v = r_extra(e, key);
+    const char *v = rb_effect_extra(e, key);
     if (!v) return dflt;
     return (!strcmp(v, "true") || !strcmp(v, "1"));
 }
 
 static const char *r_either(const AbilityEffect *e, const char *a, const char *b)
 {
-    const char *v = r_extra(e, a);
-    return v ? v : r_extra(e, b);
+    const char *v = rb_effect_extra(e, a);
+    return v ? v : rb_effect_extra(e, b);
 }
 
 static int r_is_true(const char *v)
@@ -325,10 +318,10 @@ static int r_exclude_heart_colors(const AbilityEffect *e, char out[8][24])
     return r_split(rb_effect_exclude_heart_colors_any(e), &out[0][0], 24, 8);
 }
 
-static int r_has_groups(const AbilityEffect *e)      { const char *v = r_extra(e, "group_names");            return v && *v; }
-static int r_has_exclude_groups(const AbilityEffect *e) { const char *v = r_extra(e, "exclude_group_names"); return v && *v; }
-static int r_has_characters(const AbilityEffect *e)  { const char *v = r_extra(e, "characters");             return v && *v; }
-static int r_has_exclude_characters(const AbilityEffect *e) { const char *v = r_extra(e, "exclude_characters"); return v && *v; }
+static int r_has_groups(const AbilityEffect *e)      { const char *v = rb_effect_extra(e, "group_names");            return v && *v; }
+static int r_has_exclude_groups(const AbilityEffect *e) { const char *v = rb_effect_extra(e, "exclude_group_names"); return v && *v; }
+static int r_has_characters(const AbilityEffect *e)  { const char *v = rb_effect_extra(e, "characters");             return v && *v; }
+static int r_has_exclude_characters(const AbilityEffect *e) { const char *v = rb_effect_extra(e, "exclude_characters"); return v && *v; }
 static int r_filter_applies(const AbilityEffect *e)
 {
     return r_has_groups(e) || r_has_exclude_groups(e) ||
@@ -344,7 +337,7 @@ static int r_distinct(const AbilityEffect *e)
      *     CardName  ->  [serde(rename = "card_name")]
      *     True      ->  [serde(rename = "true")]
      *     Distinct  ->  [serde(rename = "distinct")]
-     * The old body was the one-liner `r_is_true(r_extra(e, "distinct"))`, which
+     * The old body was the one-liner `r_is_true(rb_effect_extra(e, "distinct"))`, which
      * matches only a bare boolean true/1 -- so `distinct: "card_name"`, the
      * spelling the ENTIRE corpus uses (48 of the 53 nodes carrying the key), read
      * as NOT distinct. FIXED: route it through r_distinct_type, the enum reader,
@@ -385,7 +378,7 @@ static RbDistinctType r_distinct_type(const AbilityEffect *e)
      * made it reportable twice. NO PARITY TEST IS POSSIBLE for it: the function
      * is `static` and nothing on this corpus can reach it, so any test written
      * against it would be vacuous. That is a VERIFIED-NOOP: 0, not an omission. */
-    const char *d = r_extra(e, "distinct");
+    const char *d = rb_effect_extra(e, "distinct");
     if (!d) return RB_DISTINCT_NONE;
     if (!strcmp(d, "card_name")) return RB_DISTINCT_CARDNAME;
     if (!strcmp(d, "true"))     return RB_DISTINCT_TRUE;
@@ -423,7 +416,7 @@ static int r_card_property(const AbilityEffect *e, int card_id)
 {
     Card c;
     if (!rb_decode_card_by_index((uint32_t)card_id, &c)) return 0;
-    int r = rb_check_card_property(r_extra(e, "property"),
+    int r = rb_check_card_property(rb_effect_extra(e, "property"),
                                    r_extra_bool(e, "property_negation", 0), &c);
     rb_free_card(&c);
     return r;
@@ -450,9 +443,9 @@ static void r_per_unit_filter(const AbilityEffect *e, int exclude_self,
                               RbRulesPerUnitFilter *f)
 {
     memset(f, 0, sizeof(*f));
-    f->group = r_has_groups(e) ? r_extra(e, "group_names") : NULL;
+    f->group = r_has_groups(e) ? rb_effect_extra(e, "group_names") : NULL;
     f->distinct_names = r_distinct(e);
-    f->timing_condition = r_extra(e, "timing_condition");
+    f->timing_condition = rb_effect_extra(e, "timing_condition");
     f->exclude_heart_colors_n = r_exclude_heart_colors(e, f->exclude_heart_colors);
     f->exclude_self = exclude_self;
 }
@@ -542,8 +535,8 @@ static void r_original_score_filter(const AbilityEffect *e, RbRulesOriginalScore
 {
     memset(f, 0, sizeof(*f));
     f->enabled = r_extra_bool(e, "original_value", 0);
-    f->count = r_extra(e, "original_value") ? atoi(r_extra(e, "original_value")) : -1;
-    f->operator = r_extra(e, "original_operator");
+    f->count = rb_effect_extra(e, "original_value") ? atoi(rb_effect_extra(e, "original_value")) : -1;
+    f->operator = rb_effect_extra(e, "original_operator");
 }
 
 static int r_original_score_accepts(const RbRulesOriginalScore *f, int card_id)
@@ -647,7 +640,7 @@ static int r_per_unit_units(GameState *g, int actor, const AbilityEffect *e, int
     RbCardFilter cf;
 #endif
     int has_cf = rb_effect_filter_subset(e, &cf) && cf.has_filter;
-    const char *state = r_extra(e, "state");
+    const char *state = rb_effect_extra(e, "state");
 
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, survivors, RB_MAX_ZONE);
@@ -716,12 +709,12 @@ int rb_rules_execute_modify_required_hearts(GameState *g, int actor,
 {
     if (!g || !e) return 0;
     const char *operation      = r_either(e, "operation", "effect_type");
-    const char *exclude_card_type = r_extra(e, "exclude_card_type");
+    const char *exclude_card_type = rb_effect_extra(e, "exclude_card_type");
     const char *target = rb_effect_target_name(e);
     int self_target = r_self_target(e);
     int n = 0;
 
-    if (r_is_true(r_extra(e, "reduce_required_hearts"))) {
+    if (r_is_true(rb_effect_extra(e, "reduce_required_hearts"))) {
         /* required_hearts.rs:50-74 */
         r_log_effect(g, actor, "log_reduce_required_hearts", "%s",
                      operation ? operation : "(unset)");
@@ -1112,7 +1105,7 @@ void rb_rules_execute_modify_cost(GameState *g, int actor, const AbilityEffect *
     RbRulesState *st = rb_rules_state(g);
     const char *operation = r_either(e, "operation", "effect_type");
     if (!operation) operation = "add";
-    const char *duration = r_extra(e, "duration");
+    const char *duration = rb_effect_extra(e, "duration");
     int value = r_value_or_count(e, 0);
     if (r_extra_bool(e, "per_unit", 0) || e->per_unit)
         value *= r_per_unit_units(g, actor, e, NULL);
@@ -1120,7 +1113,7 @@ void rb_rules_execute_modify_cost(GameState *g, int actor, const AbilityEffect *
 
     int pl = r_player(actor, rb_effect_target_name(e));
     const char *source = e->source;
-    const char *location = r_extra(e, "location");
+    const char *location = rb_effect_extra(e, "location");
     int is_hand_cost = (source && !strcmp(source, "hand")) ||
                        (location && !strcmp(location, "hand")) ||
                        (location && !strcmp(location, "deck") &&
@@ -1204,7 +1197,7 @@ void rb_rules_execute_activation_cost(GameState *g, int actor, const AbilityEffe
     /* Rust pushes the temporary effect for EVERY target, not only self/opponent. */
     char desc[96];
     snprintf(desc, sizeof(desc), "Modify activation cost by %s %d", operation, value);
-    rb_util_push_temporary_effect(g, prohibition, r_extra(e, "duration"), target, desc);
+    rb_util_push_temporary_effect(g, prohibition, rb_effect_extra(e, "duration"), target, desc);
 }
 
 /* cost.rs:361 execute_set_cost_to_use */
@@ -1309,8 +1302,8 @@ int rb_rules_implicit_heart_target(GameState *g, const AbilityEffect *e,
         int card_id = p->stage[stage_idx];
         return (card_id != RB_EMPTY_SLOT) ? card_id : -1;
     }
-    int unqualified_self = (r_extra(e, "target_count") == NULL) &&
-                           ((r_extra(e, "exclude_self") == NULL) ||
+    int unqualified_self = (rb_effect_extra(e, "target_count") == NULL) &&
+                           ((rb_effect_extra(e, "exclude_self") == NULL) ||
                             !strcmp(rb_effect_target_name(e), "self"));
     if (!(unqualified_self ||
           rb_rules_is_broadly_self(e, is_self_target, activating_card_id)))
@@ -1336,7 +1329,7 @@ int rb_rules_try_create_target_selection_choice(GameState *g, int actor,
     if (is_self_target) return 0;
     if (per_unit) return 0;
     if (kind_other) return 0;                              /* ResourceKind::Other */
-    if (!(n_selected_for_current == 0 || r_extra(e, "distinct") != NULL)) return 0;
+    if (!(n_selected_for_current == 0 || rb_effect_extra(e, "distinct") != NULL)) return 0;
 
     RbRulesState *st = rb_rules_state(g);
     int pl = r_player(actor, target);
@@ -1356,8 +1349,8 @@ int rb_rules_try_create_target_selection_choice(GameState *g, int actor,
     prelim.exclude_self_id = exclude_self_id;
     prelim.has_exclude_self = exclude_self_id >= 0;
 
-    int excl_by_moved = r_extra(e, "exclude_by_name_source") &&
-                        !strcmp(r_extra(e, "exclude_by_name_source"), "preceding_moved") &&
+    int excl_by_moved = rb_effect_extra(e, "exclude_by_name_source") &&
+                        !strcmp(rb_effect_extra(e, "exclude_by_name_source"), "preceding_moved") &&
                         n_preceding_moved > 0;
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, cands, RB_MAX_ZONE);
@@ -1425,8 +1418,8 @@ int rb_rules_try_create_target_selection_choice(GameState *g, int actor,
     }
 
     /* group_reference == "same_group_name" */
-    if (r_extra(e, "group_reference") &&
-        !strcmp(r_extra(e, "group_reference"), "same_group_name") &&
+    if (rb_effect_extra(e, "group_reference") &&
+        !strcmp(rb_effect_extra(e, "group_reference"), "same_group_name") &&
         st->n_moved_cards > 0 && st->moved_cards[0] >= 0) {
         const char *group = rb_card_group_name(st->moved_cards[0]);
         if (group && *group) {
@@ -1470,13 +1463,8 @@ int rb_rules_try_create_target_selection_choice(GameState *g, int actor,
 
     AbilityEffect *saved = rb_effect_deep_clone(e);
     if (saved) {
-        for (int i = 0; i < saved->n_extra; i++) {
-            if (saved->extra_k[i] && !strcmp(saved->extra_k[i], "target_count")) {
-                free(saved->extra_v[i]);
-                saved->extra_v[i] = NULL;
-                break;
-            }
-        }
+        if (rb_effect_has_extra(saved, "target_count"))
+            rb_effect_set_extra(saved, "target_count", NULL);
         st->count_at_save = st->n_selected_cards;
         r_push_pending_front(g, saved);
         rb_effect_free(saved);
@@ -1496,9 +1484,9 @@ int rb_rules_try_create_target_selection_choice(GameState *g, int actor,
     ch.allow_skip = 0;
     if (*e->card_type_field)
         snprintf(ch.card_type, sizeof(ch.card_type), "%s", e->card_type_field);
-    if (r_extra(e, "group"))
-        snprintf(ch.filter_group, sizeof(ch.filter_group), "%s", r_extra(e, "group"));
-    ch.n_characters = r_split(r_extra(e, "characters"), &ch.characters[0][0], 32, 16);
+    if (rb_effect_extra(e, "group"))
+        snprintf(ch.filter_group, sizeof(ch.filter_group), "%s", rb_effect_extra(e, "group"));
+    ch.n_characters = r_split(rb_effect_extra(e, "characters"), &ch.characters[0][0], 32, 16);
     for (int i = 0; i < n_f && i < RB_MAX_ZONE; i++) ch.filtered_indices[i] = filtered[i];
     ch.n_filtered_indices = n_f;
     snprintf(ch.target_player_id, sizeof(ch.target_player_id), "%s", target);
@@ -1846,7 +1834,7 @@ void rb_rules_execute_choose_target_player(GameState *g, int actor,
     char opts[16][64];
 #endif
     int n = 0;
-    const char *src = r_extra(e, "choice_options");
+    const char *src = rb_effect_extra(e, "choice_options");
     if (src) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_2D(char, tmp, 16, 64);
@@ -1904,7 +1892,7 @@ void rb_rules_execute_select_effect(GameState *g, int actor, const AbilityEffect
     int has_heart_colors = n_hcs > 0;
 
     if ((!e->source || !*e->source) && !has_heart_colors &&
-        !r_extra(e, "or_card_types") && !r_has_characters(e) && !r_has_groups(e)) {
+        !rb_effect_extra(e, "or_card_types") && !r_has_characters(e) && !r_has_groups(e)) {
         rb_rules_execute_area_select(g, actor, e);
         return;
     }
@@ -1949,7 +1937,7 @@ int rb_rules_per_card_choice_repeats(GameState *g, int actor, const AbilityEffec
     rb_effect_filter_subset(e, &cf);
     int qualifying = rb_resolve_per_unit_count(g, pl, zone, cf.card_type,
                                                cf.has_group ? cf.group : NULL,
-                                               r_extra(e, "state"),
+                                               rb_effect_extra(e, "state"),
                                                g->activating_card);
 #ifdef RB_PROFILE_TIGHT
 #undef cf
@@ -1980,9 +1968,9 @@ int rb_rules_execute_choice(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return 0;
     RbRulesState *st = rb_rules_state(g);
-    const char *choice_options = r_extra(e, "choice_options");
-    const char *choice_type    = r_extra(e, "choice_type");
-    const char *choice_maker   = r_extra(e, "choice_maker");
+    const char *choice_options = rb_effect_extra(e, "choice_options");
+    const char *choice_type    = rb_effect_extra(e, "choice_type");
+    const char *choice_maker   = rb_effect_extra(e, "choice_maker");
     int n_options = 0;
     const AbilityEffect *options[RB_MAX_CHILD];
     for (int i = 0; i < e->n_options && i < RB_MAX_CHILD; i++)
@@ -2035,7 +2023,7 @@ return 1;
     for (int i = 0; i < n_options; i++)
         if (options[i] && r_has_groups(options[i])) { options_have_own_groups = 1; break; }
     int should_propagate_group = r_has_groups(e) &&
-                                 r_extra(e, "alternative_count_type") == NULL &&
+                                 rb_effect_extra(e, "alternative_count_type") == NULL &&
                                  e->alternative_condition == NULL &&
                                  !options_have_own_groups &&
                                  !(e->text && strstr(e->text, "につき"));
@@ -2045,14 +2033,9 @@ return 1;
         for (int i = 0; i < n_options; i++) {
             propagated[i] = rb_effect_deep_clone(options[i]);
             if (propagated[i] && !r_has_groups(propagated[i])) {
-                for (int k = 0; k < propagated[i]->n_extra; k++) {
-                    if (propagated[i]->extra_k[k] &&
-                        !strcmp(propagated[i]->extra_k[k], "group_names")) {
-                        free(propagated[i]->extra_v[k]);
-                        propagated[i]->extra_v[k] = rb_strdup2(r_extra(e, "group_names"));
-                        break;
-                    }
-                }
+                if (rb_effect_has_extra(propagated[i], "group_names"))
+                    rb_effect_set_extra(propagated[i], "group_names",
+                                        rb_effect_extra(e, "group_names"));
             }
             n_prop++;
         }
@@ -2098,7 +2081,7 @@ return 1;
     if (n_options > 0) {
         char desc[128] = {0};
         for (int i = 0; i < n_options; i++) {
-            const char *ans = r_extra(options[i], "answers");
+            const char *ans = rb_effect_extra(options[i], "answers");
             char one[64];
             if (ans && *ans) snprintf(one, sizeof(one), "%s", ans);
             else if (options[i]->text) snprintf(one, sizeof(one), "%s", options[i]->text);
@@ -2480,7 +2463,7 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
         count = total_cost / divisor;
         int cap = rb_effect_repeat_limit_any(e);
         if (cap > 0 && count > cap) count = cap;
-    } else if (r_extra(e, "dynamic_count")) {
+    } else if (rb_effect_extra(e, "dynamic_count")) {
         count = rb_effect_count(g, actor, g->activating_card, e, 0);
     } else {
         count = r_count_or(e, 1);
@@ -2628,9 +2611,9 @@ void rb_rules_execute_modify_yell_count(GameState *g, int actor, const AbilityEf
 int rb_rules_register_replacement_effect(GameState *g, const AbilityEffect *e)
 {
     if (!g || !e) return 0;
-    const char *effect_type = r_extra(e, "effect_type");
+    const char *effect_type = rb_effect_extra(e, "effect_type");
     if (!effect_type || strcmp(effect_type, "replacement")) return 0;
-    const char *original_event = r_extra(e, "replaces_event");
+    const char *original_event = rb_effect_extra(e, "replaces_event");
     int is_choice_based = r_extra_bool(e, "choice_based", 0);
     int card_id = g->activating_card >= 0 ? g->activating_card : -1;
     /* FirstAttackerNormal -> p1, everything else -> p2 (replacement.rs:118-123). */
@@ -2812,9 +2795,9 @@ void rb_rules_record_wait_immune_by_effect(GameState *g, const AbilityEffect *e)
     int owner_pl = rb_resolve_master_id(g);
     if (owner_pl < 0 || owner_pl > 1) owner_pl = 0;
     char groups[8][64];
-    int n_groups = r_split(r_extra(e, "group_names"), &groups[0][0], 64, 8);
+    int n_groups = r_split(rb_effect_extra(e, "group_names"), &groups[0][0], 64, 8);
     const char *ct = e->card_type_field;
-    int blade_limit = r_extra(e, "blade_limit") ? atoi(r_extra(e, "blade_limit"))
+    int blade_limit = rb_effect_extra(e, "blade_limit") ? atoi(rb_effect_extra(e, "blade_limit"))
                                                 : 255;
     const char *blade_op = r_either(e, "blade_limit_operator", "operator");
     int original_blade = r_extra_bool(e, "original_value", 0);
@@ -2890,10 +2873,10 @@ void rb_rules_record_constant_wait_immune(GameState *g, const AbilityEffect *e,
     int owner_pl = rb_owner_of_card(g, host_cid);
     if (owner_pl < 0 || owner_pl > 1) owner_pl = 0;
     int narrowing =
-        (r_extra(e, "group_names") != NULL) ||
-        (r_extra(e, "cost_limit") != NULL) ||
-        (r_extra(e, "blade_limit") != NULL) ||
-        (r_extra(e, "characters") != NULL);
+        (rb_effect_extra(e, "group_names") != NULL) ||
+        (rb_effect_extra(e, "cost_limit") != NULL) ||
+        (rb_effect_extra(e, "blade_limit") != NULL) ||
+        (rb_effect_extra(e, "characters") != NULL);
     int protected_ids[RB_STAGE_SIZE];
     int n_protected = 0;
     if (narrowing) {

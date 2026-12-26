@@ -130,18 +130,10 @@ int rb_looked_at_pool(int pl, int *out_ids, int max)
     return n;
 }
 
-static const char *look_extra(const AbilityEffect *effect, const char *key)
-{
-    if (!effect || !key) return NULL;
-    for (int i = 0; i < effect->n_extra; i++)
-        if (effect->extra_k[i] && !strcmp(effect->extra_k[i], key))
-            return effect->extra_v[i];
-    return NULL;
-}
 
 static int look_bool(const AbilityEffect *effect, const char *key)
 {
-    const char *value = look_extra(effect, key);
+    const char *value = rb_effect_extra(effect, key);
     return value && (!strcmp(value, "true") || !strcmp(value, "1"));
 }
 
@@ -357,10 +349,10 @@ static char g_look_select_remainder[2][32];
 static void look_capture_select_facts(int owner, const AbilityEffect *sel)
 {
     if (owner < 0 || owner >= 2) return;
-    const char *dr = look_extra(sel, "discard_remaining");
+    const char *dr = rb_effect_extra(sel, "discard_remaining");
     g_look_select_discard[owner] =
         dr ? (!strcmp(dr, "true") || !strcmp(dr, "1")) : -1;
-    const char *rd = look_extra(sel, "remainder_destination");
+    const char *rd = rb_effect_extra(sel, "remainder_destination");
     snprintf(g_look_select_remainder[owner],
              sizeof g_look_select_remainder[owner], "%s", rd ? rd : "");
 }
@@ -498,7 +490,7 @@ static int look_split_list(const char *value, const char **out, int max, char *b
 static int look_or_card_types(const AbilityEffect *effect, const char **out, int max,
                               char *buffer, size_t cap)
 {
-    return look_split_list(look_extra(effect, "or_card_types"), out, max, buffer, cap);
+    return look_split_list(rb_effect_extra(effect, "or_card_types"), out, max, buffer, cap);
 }
 
 /* look.rs::filter_select_candidates (look.rs:443-465) — the card-type plus
@@ -507,8 +499,8 @@ static int look_or_card_types(const AbilityEffect *effect, const char **out, int
 static int look_reveal_candidate_ok(const AbilityEffect *effect, int cid, const char *card_type)
 {
     if (card_type && *card_type && !rb_card_matches_type(cid, card_type)) return 0;
-    const char *heart = look_extra(effect, "heart_colors");
-    if (!heart) heart = look_extra(effect, "heart_color");
+    const char *heart = rb_effect_extra(effect, "heart_colors");
+    if (!heart) heart = rb_effect_extra(effect, "heart_color");
     if (!heart || !*heart) return 1;
     const char *colors[8];
     char buffer[192];
@@ -609,7 +601,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
     LookPool *lp=&g_look[who];
     const char *zone = lp->n>0 ? "looked_at" : (e->source ? e->source : "hand");
     const char *ctype=NULL;
-    for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"card_type")) ctype=e->extra_v[i];
+    { const char *rb_xv = rb_effect_extra(e, "card_type"); if (rb_effect_has_extra(e, "card_type")) ctype=rb_xv; }
     int cnt=e->count>=0?e->count:1;
     /* Rust execute_select (look.rs:761-798) with source="revealed_cards":
        the candidate pool is gs.revealed_cards, narrowed by the effect's
@@ -645,7 +637,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
             g->queue.pending.filtered_indices[i] = matching[i];
         g->queue.pending.filter_group[0] = 0;
         g->queue.pending.filter_heart = -1;
-        const char *grp = look_extra(e, "group_names");
+        const char *grp = rb_effect_extra(e, "group_names");
         if (grp) snprintf(g->queue.pending.filter_group,
                           sizeof(g->queue.pending.filter_group), "%s", grp);
         strncpy(g->queue.resume_filter_group, g->queue.pending.filter_group,
@@ -680,10 +672,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
        card pick). Rust's execute_select_cards has no such branch, so the
        looked_at matching / clamping below deliberately does not apply here. */
     int has_heart_color = 0;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && (!strcmp(e->extra_k[i], "heart_color") ||
-                              !strcmp(e->extra_k[i], "heart_colors")))
-            has_heart_color = 1;
+    { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"heart_color", "heart_colors"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"heart_color", "heart_colors"}, 2)) has_heart_color = 1; }
     if (!has_heart_color) {
         /* look.rs:753-820 — keep every looked-at card, but restrict the
            selectable indices to those passing the filter, and clamp the
@@ -714,7 +703,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
            every card. */
         g->queue.pending.filter_group[0] = 0;
         g->queue.pending.filter_heart = -1;
-        const char *grp = look_extra(e, "group_names");
+        const char *grp = rb_effect_extra(e, "group_names");
         if (grp) snprintf(g->queue.pending.filter_group,
                           sizeof(g->queue.pending.filter_group), "%s", grp);
         strncpy(g->queue.resume_filter_group, g->queue.pending.filter_group,
@@ -739,20 +728,18 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         group and/or heart color so a host UI / test picks a legal card. */
     g->queue.pending.filter_group[0] = 0;
     g->queue.pending.filter_heart = -1;
-    for(int i=0;i<e->n_extra;i++){
-        if(e->extra_k[i] && !strcmp(e->extra_k[i],"group_names") && e->extra_v[i])
-            strncpy(g->queue.pending.filter_group, e->extra_v[i], sizeof(g->queue.pending.filter_group)-1);
-        else if(e->extra_k[i] && !strcmp(e->extra_k[i],"heart_colors") && e->extra_v[i]){
-            const char *hc=e->extra_v[i];
-            int col=-1;
-            if(!strcmp(hc,"pink")||!strcmp(hc,"heart00")) col=0;
-            else if(!strcmp(hc,"red")) col=1; else if(!strcmp(hc,"yellow")) col=2;
-            else if(!strcmp(hc,"green")) col=3; else if(!strcmp(hc,"blue")) col=4;
-            else if(!strcmp(hc,"purple")) col=5; else if(!strcmp(hc,"orange")) col=6;
-            else if(!strcmp(hc,"all")) col=7;
-            g->queue.pending.filter_heart = col;
-        }
-    }
+    { const char *v = rb_effect_extra(e, "group_names");
+      if (v) strncpy(g->queue.pending.filter_group, v, sizeof(g->queue.pending.filter_group)-1); }
+    { const char *hc = rb_effect_extra(e, "heart_colors");
+      if (hc) {
+          int col=-1;
+          if(!strcmp(hc,"pink")||!strcmp(hc,"heart00")) col=0;
+          else if(!strcmp(hc,"red")) col=1; else if(!strcmp(hc,"yellow")) col=2;
+          else if(!strcmp(hc,"green")) col=3; else if(!strcmp(hc,"blue")) col=4;
+          else if(!strcmp(hc,"purple")) col=5; else if(!strcmp(hc,"orange")) col=6;
+          else if(!strcmp(hc,"all")) col=7;
+          g->queue.pending.filter_heart = col;
+      } }
     /* snapshot the filter so rb_look_resume can validate after the pending choice is cleared */
     strncpy(g->queue.resume_filter_group, g->queue.pending.filter_group, sizeof(g->queue.resume_filter_group)-1);
     g->queue.resume_filter_heart = g->queue.pending.filter_heart;
@@ -763,21 +750,18 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         siblings (the gain) run after the choice resolves — NOT the card-select
         look/keep path (mode 2). */
     g->queue.selected_heart_color = -1;
-    for (int i = 0; i < e->n_extra; i++) {
-        if (e->extra_k[i] && (!strcmp(e->extra_k[i], "heart_color") ||
-                              !strcmp(e->extra_k[i], "heart_colors")) && e->extra_v[i]) {
+    { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"heart_color", "heart_colors"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"heart_color", "heart_colors"}, 2) && rb_xv) {
             int col = -1;
-            if (!strcmp(e->extra_v[i], "pink") || !strcmp(e->extra_v[i], "heart00")) col = 0;
-            else if (!strcmp(e->extra_v[i], "red") || !strcmp(e->extra_v[i], "heart01")) col = 1;
-            else if (!strcmp(e->extra_v[i], "yellow") || !strcmp(e->extra_v[i], "heart02")) col = 2;
-            else if (!strcmp(e->extra_v[i], "green") || !strcmp(e->extra_v[i], "heart03")) col = 3;
-            else if (!strcmp(e->extra_v[i], "blue") || !strcmp(e->extra_v[i], "heart04")) col = 4;
-            else if (!strcmp(e->extra_v[i], "purple") || !strcmp(e->extra_v[i], "heart05")) col = 5;
-            else if (!strcmp(e->extra_v[i], "orange") || !strcmp(e->extra_v[i], "heart06")) col = 6;
-            else if (!strcmp(e->extra_v[i], "all") || !strcmp(e->extra_v[i], "heart07") || !strcmp(e->extra_v[i], "b_all")) col = 7;
+            if (!strcmp(rb_xv, "pink") || !strcmp(rb_xv, "heart00")) col = 0;
+            else if (!strcmp(rb_xv, "red") || !strcmp(rb_xv, "heart01")) col = 1;
+            else if (!strcmp(rb_xv, "yellow") || !strcmp(rb_xv, "heart02")) col = 2;
+            else if (!strcmp(rb_xv, "green") || !strcmp(rb_xv, "heart03")) col = 3;
+            else if (!strcmp(rb_xv, "blue") || !strcmp(rb_xv, "heart04")) col = 4;
+            else if (!strcmp(rb_xv, "purple") || !strcmp(rb_xv, "heart05")) col = 5;
+            else if (!strcmp(rb_xv, "orange") || !strcmp(rb_xv, "heart06")) col = 6;
+            else if (!strcmp(rb_xv, "all") || !strcmp(rb_xv, "heart07") || !strcmp(rb_xv, "b_all")) col = 7;
             if (col >= 0) g->queue.selected_heart_color = col;
-        }
-    }
+        } }
     g->queue.resume_mode = 0; g->queue.resume_is_select = 0;
     g->queue.resume_eff = e; g->queue.resume_actor = actor; g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
 }
@@ -931,25 +915,25 @@ static void look_emit_pool_choice(GameState *g, int owner, const AbilityEffect *
     g->queue.pending.n_filtered_indices = n_filtered;
     for (int i = 0; i < n_filtered; i++)
         g->queue.pending.filtered_indices[i] = filtered[i];
-    const char *group = look_extra(sel, "group_names");
-    if (!group) group = look_extra(sel, "group");
+    const char *group = rb_effect_extra(sel, "group_names");
+    if (!group) group = rb_effect_extra(sel, "group");
     g->queue.pending.filter_group[0] = 0;
     g->queue.resume_filter_group[0] = 0;
     if (group) {
         snprintf(g->queue.pending.filter_group, sizeof(g->queue.pending.filter_group), "%s", group);
         snprintf(g->queue.resume_filter_group, sizeof(g->queue.resume_filter_group), "%s", group);
     }
-    const char *heart = look_extra(sel, "heart_colors");
-    if (!heart) heart = look_extra(sel, "heart_color");
+    const char *heart = rb_effect_extra(sel, "heart_colors");
+    if (!heart) heart = rb_effect_extra(sel, "heart_color");
     int heart_color = -1;
     if (heart && *heart && !strchr(heart, ',')) heart_color = rb_parse_heart_color(heart);
     g->queue.pending.filter_heart = heart_color;
     g->queue.resume_filter_heart = heart_color;
-    const char *cost_limit = look_extra(sel, "cost_limit");
+    const char *cost_limit = rb_effect_extra(sel, "cost_limit");
     if (cost_limit) {
         g->queue.pending.cost_limit = atoi(cost_limit);
-        const char *operator_text = look_extra(sel, "cost_limit_operator");
-        if (!operator_text) operator_text = look_extra(sel, "operation");
+        const char *operator_text = rb_effect_extra(sel, "cost_limit_operator");
+        if (!operator_text) operator_text = rb_effect_extra(sel, "operation");
         if (operator_text)
             snprintf(g->queue.pending.cost_limit_op,
                      sizeof(g->queue.pending.cost_limit_op), "%s", operator_text);
@@ -1198,7 +1182,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
         selected[n_selected++] = cid;
     }
     if (is_select && g_look_pool_select_offered && g_look_pending_select) {
-        const char *mpg_text = look_extra(g_look_pending_select, "per_group_count");
+        const char *mpg_text = rb_effect_extra(g_look_pending_select, "per_group_count");
         if (mpg_text && *mpg_text && !look_per_group_ok(selected, n_selected, atoi(mpg_text))) {
             /* The whole answer is rejected and NOTHING moves: the pool and every
                card stay where the look put them, and the ability terminates
@@ -1310,8 +1294,8 @@ pool->n = 0;
     {
         const AbilityEffect *ord_sel =
             (is_select && g_look_pool_select_offered) ? g_look_pending_select : NULL;
-        const char *po = ord_sel ? look_extra(ord_sel, "placement_order") : NULL;
-        if (!po && g->queue.resume_eff) po = look_extra(g->queue.resume_eff, "placement_order");
+        const char *po = ord_sel ? rb_effect_extra(ord_sel, "placement_order") : NULL;
+        if (!po && g->queue.resume_eff) po = rb_effect_extra(g->queue.resume_eff, "placement_order");
         int is_deck_dest = destination &&
                            (!strcmp(destination, "deck_top") ||
                             !strcmp(destination, "deck") ||
@@ -1490,9 +1474,9 @@ void rb_look_resume(GameState *g, int actor, int selected_idx, const char *desti
     int discard_remaining = -1;
     const char *remainder = NULL;
     if (g && g->queue.resume_eff) {
-        const char *value = look_extra(g->queue.resume_eff, "discard_remaining");
+        const char *value = rb_effect_extra(g->queue.resume_eff, "discard_remaining");
         if (value) discard_remaining = !strcmp(value, "true") || !strcmp(value, "1");
-        remainder = look_extra(g->queue.resume_eff, "remainder_destination");
+        remainder = rb_effect_extra(g->queue.resume_eff, "remainder_destination");
     }
     int index = selected_idx;
     rb_look_resume_indices(g, owner, &index, selected_idx < 0 ? 0 : 1,
@@ -1601,7 +1585,7 @@ void rb_effect_reveal_until_chosen_card(GameState *g, int actor, AbilityEffect *
     /* vm.c:1098-1112 — `card_type` is stored in the STRUCT FIELD and the branch
        `continue`s, so it is NEVER in the extras table (MEASURED 0 of 1221
        effect nodes across 1074 abilities carry it as an extra). A bare
-       look_extra(e,"card_type") is therefore permanently NULL. Rust reads the
+       rb_effect_extra(e,"card_type") is therefore permanently NULL. Rust reads the
        typed `effect.card_type_any()`; the field-first-with-fallback idiom is the
        shape draw.c:444 and look.c:976 already use. */
     const char *card_type = look_filter_card_type(e);
@@ -1624,8 +1608,8 @@ void rb_effect_reveal_until_target(GameState *g, int actor, AbilityEffect *e)
             look_filter_card_type(e) ? look_filter_card_type(e) : "-",
             g_look_or_answer[0] ? g_look_or_answer : "-",
             card_type ? card_type : "-");
-    const char *cost_limit = look_extra(e, "cost_limit");
-    const char *cost_operator = look_extra(e, "cost_limit_operator");
+    const char *cost_limit = rb_effect_extra(e, "cost_limit");
+    const char *cost_operator = rb_effect_extra(e, "cost_limit_operator");
     g_reveal_ctype = card_type ? card_type : "live_card";
     g_reveal_cost_limit = cost_limit ? atoi(cost_limit) : -1;
     g_reveal_cost_op = cost_operator;
@@ -1680,7 +1664,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     RbPlayer *player = &g->p[who];
     const char *source = e->source && *e->source ? e->source : "hand";
     const char *card_type = e->card_type_field[0] ? e->card_type_field
-                                                  : look_extra(e, "card_type");
+                                                  : rb_effect_extra(e, "card_type");
     if (!card_type && g_look_or_answer[0]) card_type = g_look_or_answer;
     int any_number = look_bool(e, "any_number");
     int is_max = look_bool(e, "max");
@@ -1736,7 +1720,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
            reveals the OPPONENT's and YOU pick -- so re-stamp here, the same
            pattern misc.c's choice_maker uses. */
         {
-            const char *picker = look_extra(e, "picker");
+            const char *picker = rb_effect_extra(e, "picker");
             if (picker && *picker) {
                 /* `actor` is the ability owner, so the picker's SEAT is decided
                    the way mod.rs:378-383 decides it: opponent -> the other seat,
@@ -1754,18 +1738,18 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
                             actor, picker, seat + 1, g->queue.cur, g->queue.n_entries);
             }
         }
-        const char *cost_limit = look_extra(e, "cost_limit");
+        const char *cost_limit = rb_effect_extra(e, "cost_limit");
         if (cost_limit) {
             g->queue.pending.cost_limit = atoi(cost_limit);
-            const char *op = look_extra(e, "cost_limit_operator");
-            if (!op) op = look_extra(e, "operation");
+            const char *op = rb_effect_extra(e, "cost_limit_operator");
+            if (!op) op = rb_effect_extra(e, "operation");
             if (op) snprintf(g->queue.pending.cost_limit_op,
                              sizeof(g->queue.pending.cost_limit_op), "%s", op);
         }
-        const char *group = look_extra(e, "group_names");
+        const char *group = rb_effect_extra(e, "group_names");
         if (group) snprintf(g->queue.pending.filter_group,
                             sizeof(g->queue.pending.filter_group), "%s", group);
-        const char *characters = look_extra(e, "characters");
+        const char *characters = rb_effect_extra(e, "characters");
         if (characters) {
             const char *names[8];
             char buffer[256];
@@ -1803,8 +1787,8 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
         if (multi) {
             int cl = -1;
             const char *clop = NULL;
-            const char *clstr = look_extra(e, "cost_limit");
-            if (clstr) { cl = atoi(clstr); clop = look_extra(e, "cost_limit_operator"); }
+            const char *clstr = rb_effect_extra(e, "cost_limit");
+            if (clstr) { cl = atoi(clstr); clop = rb_effect_extra(e, "cost_limit_operator"); }
             int scanned[RB_MAX_ZONE]; int ns = 0;
             int match = -1;
             for (int i = 0; i < player->deck.n && ns < RB_MAX_ZONE; i++) {
@@ -1925,7 +1909,7 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
         int nt = look_or_card_types(e, types, 8, tbuf, sizeof tbuf);
         fprintf(stderr, "[OR_GATE] action=%s nt=%d raw='%s'\n",
                 e->action ? e->action : "-", nt,
-                look_extra(e, "or_card_types") ? look_extra(e, "or_card_types") : "-");
+                rb_effect_extra(e, "or_card_types") ? rb_effect_extra(e, "or_card_types") : "-");
         if (nt > 0) {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
@@ -1953,7 +1937,7 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
     }
     const char *source = e->source ? e->source : "hand";
     const char *card_type = e->card_type_field[0] ? e->card_type_field
-                                                  : look_extra(e, "card_type");
+                                                  : rb_effect_extra(e, "card_type");
     if (!card_type && g_look_or_answer[0]) card_type = g_look_or_answer;
     int count = e->count >= 0 ? e->count : 1;
     int is_optional = e->is_optional ? 1 : 0;
@@ -2009,7 +1993,7 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
        "heart00 only" and rejects every card). */
     g->queue.pending.filter_group[0] = 0;
     g->queue.pending.filter_heart = -1;
-    const char *grp = look_extra(e, "group_names");
+    const char *grp = rb_effect_extra(e, "group_names");
     if (grp) snprintf(g->queue.pending.filter_group,
                       sizeof(g->queue.pending.filter_group), "%s", grp);
     strncpy(g->queue.resume_filter_group, g->queue.pending.filter_group,
@@ -2027,7 +2011,7 @@ static const char *look_filter_card_type(const AbilityEffect *effect)
 {
     if (!effect) return NULL;
     if (effect->card_type_field[0]) return effect->card_type_field;
-    return look_extra(effect, "card_type");
+    return rb_effect_extra(effect, "card_type");
 }
 
 /* ── CardFilter parity helpers (util.rs::CardFilter) ──────────────────────
@@ -2264,12 +2248,12 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
        rejected centrally. The list is taken out of the filter and decided here.
        util.rs:1500-1506 exclude_group_names has no member at all and is counted
        by has_filter (util.rs:1429), so it is decided here too. */
-    const char *group = look_extra(effect, "group_names");
-    if (!group) group = look_extra(effect, "group");
+    const char *group = rb_effect_extra(effect, "group_names");
+    if (!group) group = rb_effect_extra(effect, "group");
     f.group[0] = '\0';
     f.has_group = 0;
     if (group && *group && !look_group_list_matches(cid, group)) return 0;
-    const char *exclude_group = look_extra(effect, "exclude_group_names");
+    const char *exclude_group = rb_effect_extra(effect, "exclude_group_names");
     if (exclude_group && *exclude_group && look_group_list_matches(cid, exclude_group)) return 0;
 
     /* util.rs:1836 heart_colors reaches CardFilter ungated; card.c:867-869 puts
@@ -2280,8 +2264,8 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
        `heart_color_count` (util.rs:1838) come from the builder and are evaluated
        by the matcher (util.c:1371-1400), which is where the per-colour
        threshold twin of the deleted look_heart_count_for_threshold now lives. */
-    const char *heart = look_extra(effect, "heart_colors");
-    if (!heart) heart = look_extra(effect, "heart_color");
+    const char *heart = rb_effect_extra(effect, "heart_colors");
+    if (!heart) heart = rb_effect_extra(effect, "heart_color");
     f.n_heart_colors = 0;
     if (heart && *heart) {
         const char *colors[8];
@@ -2304,7 +2288,7 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
        comma-joined string and util.c:1356-1358 wraps it as a single name, so a
        multi-name card could never match it centrally. */
     f.has_characters = 0;
-    const char *characters = look_extra(effect, "characters");
+    const char *characters = rb_effect_extra(effect, "characters");
     if (characters && *characters) {
         const char *names[8];
 #ifdef RB_PROFILE_TIGHT
@@ -2330,7 +2314,7 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
        is a JSON array of branches (util.rs:1881) that RbCardFilter does not
        carry and the central matcher has no term for — util.rs:1443 counts it in
        has_filter — so it is still the only place in the engine that honours it. */
-    const char *ability_filter = look_extra(effect, "ability_filter");
+    const char *ability_filter = rb_effect_extra(effect, "ability_filter");
     if (ability_filter && *ability_filter) {
         const char *triggers[4];
 #ifdef RB_PROFILE_TIGHT
@@ -2340,7 +2324,7 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
         char trigger_store[4][48];
 #endif
         int n_triggers = 0;
-        const char *trig_list = look_extra(effect, "ability_filter_triggers");
+        const char *trig_list = rb_effect_extra(effect, "ability_filter_triggers");
         if (trig_list && *trig_list) {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(char, buffer, 128);
@@ -2381,7 +2365,7 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
 #else
     LookAbilityBranch branches[8];
 #endif
-    int n_branches = look_parse_or_ability_filters(look_extra(effect, "or_ability_filters"),
+    int n_branches = look_parse_or_ability_filters(rb_effect_extra(effect, "or_ability_filters"),
                                                    branches, 8);
     if (n_branches > 0) {
         int passes = 0;
@@ -2396,9 +2380,9 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
        filter, and `negation` inverts it. card.c:908-911 populates the member and
        util.c:42-46 reads it, both behind RB_CARD_FILTER_CARD_PROPERTY, which no
        build defines; the test therefore still lives here. */
-    const char *card_property = look_extra(effect, "card_property");
+    const char *card_property = rb_effect_extra(effect, "card_property");
     if (card_property && *card_property) {
-        const char *negation = look_extra(effect, "negation");
+        const char *negation = rb_effect_extra(effect, "negation");
         int negate = negation && (!strcmp(negation, "true") || strtol(negation, NULL, 10) != 0);
         Card c;
         const Card *cp = rb_decode_card_by_index((uint32_t)cid, &c) ? &c : NULL;
@@ -2572,16 +2556,16 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     g->queue.pending.n_filtered_indices = n_filtered;
     for (int i = 0; i < n_filtered; i++)
         g->queue.pending.filtered_indices[i] = filtered[i];
-    const char *group = look_extra(select_action, "group_names");
-    if (!group) group = look_extra(select_action, "group");
+    const char *group = rb_effect_extra(select_action, "group_names");
+    if (!group) group = rb_effect_extra(select_action, "group");
     g->queue.pending.filter_group[0] = 0;
     g->queue.resume_filter_group[0] = 0;
     if (group) {
         snprintf(g->queue.pending.filter_group, sizeof(g->queue.pending.filter_group), "%s", group);
         snprintf(g->queue.resume_filter_group, sizeof(g->queue.resume_filter_group), "%s", group);
     }
-    const char *heart = look_extra(select_action, "heart_colors");
-    if (!heart) heart = look_extra(select_action, "heart_color");
+    const char *heart = rb_effect_extra(select_action, "heart_colors");
+    if (!heart) heart = rb_effect_extra(select_action, "heart_color");
     /* A flat RbChoice can only carry ONE heart colour. `heart_colors` on the
        wire is a LIST ("heart02,heart04,heart05"), and rb_parse_heart_color on
        the joined string matches nothing and returns heart00 — which then read as
@@ -2592,11 +2576,11 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     if (heart && *heart && !strchr(heart, ',')) heart_color = rb_parse_heart_color(heart);
     g->queue.pending.filter_heart = heart_color;
     g->queue.resume_filter_heart = heart_color;
-    const char *cost_limit = look_extra(select_action, "cost_limit");
+    const char *cost_limit = rb_effect_extra(select_action, "cost_limit");
     if (cost_limit) {
         g->queue.pending.cost_limit = atoi(cost_limit);
-        const char *operator_text = look_extra(select_action, "cost_limit_operator");
-        if (!operator_text) operator_text = look_extra(select_action, "operation");
+        const char *operator_text = rb_effect_extra(select_action, "cost_limit_operator");
+        if (!operator_text) operator_text = rb_effect_extra(select_action, "operation");
         if (operator_text)
             snprintf(g->queue.pending.cost_limit_op,
                      sizeof(g->queue.pending.cost_limit_op), "%s", operator_text);

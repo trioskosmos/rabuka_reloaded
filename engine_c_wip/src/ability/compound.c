@@ -30,20 +30,7 @@ int  rb_queue_ensure_current_entry(GameState *g, const char *player_id);
 int rb_cost_energy_count_any(const AbilityEffect *e);
 
 /* extra_kv reader (mirrors effect.*_any() / compound field lookups) */
-static const char *eff_extra(const AbilityEffect *e, const char *key) {
-    if (!e || !key) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return e->extra_v[i];
-    return NULL;
-}
 /* write extra_kv (adds or replaces) */
-static void eff_set_extra(AbilityEffect *e, const char *key, const char *val) {
-    if (!e || !key) return;
-    for (int i = 0; i < e->n_extra; i++) if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) {
-        free(e->extra_v[i]); e->extra_v[i] = rb_strdup2(val); return;
-    }
-    if (e->n_extra < RB_MAX_EXTRA) { e->extra_k[e->n_extra]=rb_strdup2(key); e->extra_v[e->n_extra]=rb_strdup2(val); e->n_extra++; }
-}
 /* shallow clone helper (mirrors Rust action.clone()) — writes into the caller's
    slot instead of returning the 488-byte AbilityEffect by value, which kept a
    hidden return temp on the stack of every inlined caller. */
@@ -375,24 +362,24 @@ static int supports_self(const AbilityEffect *e){
 static const char *eff_self_target_any(const AbilityEffect *e){
     if(!e) return NULL;
     if(e->self_target_field[0]) return e->self_target_field;
-    return eff_extra(e,"self_target");
+    return rb_effect_extra(e,"self_target");
 }
 static const char *eff_card_type_any(const AbilityEffect *e){
     if(!e) return NULL;
     if(e->card_type_field[0]) return e->card_type_field;
-    return eff_extra(e,"card_type");
+    return rb_effect_extra(e,"card_type");
 }
 static const char *eff_per_unit_type_any(const AbilityEffect *e){
-    return eff_extra(e,"per_unit_type");
+    return rb_effect_extra(e,"per_unit_type");
 }
 static const char *eff_card_names_any(const AbilityEffect *e){
-    return eff_extra(e,"card_names");
+    return rb_effect_extra(e,"card_names");
 }
 /* distinct flag */
 static int eff_distinct_any(const AbilityEffect *e){
     if(!e) return 0;
     if(e->distinct_flag) return 1;
-    const char *v=eff_extra(e,"distinct");
+    const char *v=rb_effect_extra(e,"distinct");
     return v && strcmp(v,"false")!=0 && strcmp(v,"0")!=0;
 }
 
@@ -550,8 +537,8 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             action_to_execute->condition = NULL;
             /* per_unit inheritance */
             if(supports_per_unit(action)){
-                const char *pu = eff_extra(action_to_execute,"per_unit");
-                const char *eff_pu = eff_extra(eff,"per_unit");
+                const char *pu = rb_effect_extra(action_to_execute,"per_unit");
+                const char *eff_pu = rb_effect_extra(eff,"per_unit");
                 /* per_unit is decoded into the STRUCT FIELD (vm.c:1178-1200),
                    not the extras table, so the extra-only read never inherited
                    it: DISTORTION's per-unit sequential left its two
@@ -559,22 +546,22 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                    read as 1, 0 read as 1). Rust reads the typed
                    `per_unit_any()` (sequential.rs:163-165). */
                 if((!pu||!*pu) && ((eff_pu && *eff_pu) || eff->per_unit)){
-                    if(eff_pu && *eff_pu) eff_set_extra(action_to_execute,"per_unit",eff_pu);
+                    if(eff_pu && *eff_pu) rb_effect_set_extra(action_to_execute,"per_unit",eff_pu);
                     if(eff->per_unit) action_to_execute->per_unit = eff->per_unit;
                     if(getenv("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[PU_INH] act=%s pu_in=%s eff_pu=%s eff_field=%d -> %d\n",
                                 action->action ? action->action : "-", pu ? pu : "-",
                                 eff_pu ? eff_pu : "-", eff->per_unit, action_to_execute->per_unit);
                 }
-                const char *puc = eff_extra(action_to_execute,"per_unit_count");
-                const char *eff_puc = eff_extra(eff,"per_unit_count");
-                if((!puc||!*puc) && eff_puc && *eff_puc) eff_set_extra(action_to_execute,"per_unit_count",eff_puc);
+                const char *puc = rb_effect_extra(action_to_execute,"per_unit_count");
+                const char *eff_puc = rb_effect_extra(eff,"per_unit_count");
+                if((!puc||!*puc) && eff_puc && *eff_puc) rb_effect_set_extra(action_to_execute,"per_unit_count",eff_puc);
                 if(!action_to_execute->per_unit_count && eff->per_unit_count) action_to_execute->per_unit_count = eff->per_unit_count;
                 const char *put = eff_per_unit_type_any(action_to_execute);
                 const char *eff_put = eff_per_unit_type_any(eff);
-                if((!put||!*put) && eff_put && *eff_put) eff_set_extra(action_to_execute,"per_unit_type",eff_put);
+                if((!put||!*put) && eff_put && *eff_put) rb_effect_set_extra(action_to_execute,"per_unit_type",eff_put);
                 if(rb_effect_action_type(action)==RB_ACTION_MODIFY_REQUIRED_HEARTS && !eff_distinct_any(action_to_execute)){
-                    if(eff_distinct_any(eff)) eff_set_extra(action_to_execute,"distinct","true");
+                    if(eff_distinct_any(eff)) rb_effect_set_extra(action_to_execute,"distinct","true");
                     /* `distinct` is decoded into the STRUCT FIELD (vm.c:1178-
                        1200); the handler reads the field first (score.c:is_
                        distinct), so the extra alone left the dedupe off and a
@@ -603,17 +590,17 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 }
                 if(inheritable && supports_self(action)){
                     const char *eff_st = eff_self_target_any(eff);
-                    if(eff_st && *eff_st) eff_set_extra(action_to_execute,"self_target",eff_st);
+                    if(eff_st && *eff_st) rb_effect_set_extra(action_to_execute,"self_target",eff_st);
                     else if(i>0){
                         const char *first_st = eff_self_target_any(repeat_actions[0]);
-                        if(first_st && *first_st) eff_set_extra(action_to_execute,"self_target",first_st);
+                        if(first_st && *first_st) rb_effect_set_extra(action_to_execute,"self_target",first_st);
                     }
                 }
             }
             /* card_names inheritance */
             const char *a_cn = eff_card_names_any(action_to_execute);
             const char *e_cn = eff_card_names_any(eff);
-            if((!a_cn||!*a_cn) && e_cn && *e_cn) eff_set_extra(action_to_execute,"card_names",e_cn);
+            if((!a_cn||!*a_cn) && e_cn && *e_cn) rb_effect_set_extra(action_to_execute,"card_names",e_cn);
             /* sequential.rs:300-323 — the parent's group_names names the
                PER-UNIT DRAW clause's unit group (「ほかの『CYaRon！』のメンバー
                1人につき、カードを引く」). DrawCard steps ONLY: the draw
@@ -627,16 +614,16 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                C's GroupedStageMembers arm was inert and counted all 3 stage
                members (7x chika_pb2_010_* PF 0,1 cluster). */
             if(rb_effect_action_type(action)==RB_ACTION_DRAW_CARD){
-                const char *a_pu = eff_extra(action_to_execute,"per_unit");
+                const char *a_pu = rb_effect_extra(action_to_execute,"per_unit");
                 int pu_on = action_to_execute->per_unit ||
                             (a_pu && (!strcmp(a_pu,"true") || !strcmp(a_pu,"1")));
-                const char *a_gn = eff_extra(action_to_execute,"group_names");
-                const char *e_gn = eff_extra(eff,"group_names");
+                const char *a_gn = rb_effect_extra(action_to_execute,"group_names");
+                const char *e_gn = rb_effect_extra(eff,"group_names");
                 if(pu_on && (!a_gn || !*a_gn) && e_gn && *e_gn)
-                    eff_set_extra(action_to_execute,"group_names",e_gn);
+                    rb_effect_set_extra(action_to_execute,"group_names",e_gn);
             }
             /* opponent spawn context */
-            if(rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION || (eff_extra(action,"action_by") && !strcmp(eff_extra(action,"action_by"),"opponent"))){
+            if(rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION || (rb_effect_extra(action,"action_by") && !strcmp(rb_effect_extra(action,"action_by"),"opponent"))){
                 g_deferred_conditional_gate = 0; /* tag spawn */
             }
             int moved_before = g->n_recently_moved;
@@ -650,7 +637,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             if(rb_effect_action_type(action)==RB_ACTION_MODIFY_SCORE) is_gated_consequence=1;
             else if(rb_effect_action_type(action)==RB_ACTION_MOVE_CARDS && action->destination && !strcmp(action->destination,"hand")){
                 const char *st = eff_self_target_any(action);
-                const char *src = eff_extra(action,"source");
+                const char *src = rb_effect_extra(action,"source");
                 if(st && (!strcmp(st,"true")||!strcmp(st,"1")) && src && (!strcmp(src,"discard")||!strcmp(src,"waitroom"))) is_gated_consequence=1;
             }
             if(is_gated_consequence && g_last_move_moved_any==0){ g_last_move_moved_any=-1; seq_keep_release(action_to_execute); continue; }
@@ -671,7 +658,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             }
             if(rb_has_pending_choice(g)){
                 int current_was_optional = action->is_optional ? 1 : 0;
-                int is_opponent_action = (rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION) || (eff_extra(action,"action_by") && !strcmp(eff_extra(action,"action_by"),"opponent"));
+                int is_opponent_action = (rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION) || (rb_effect_extra(action,"action_by") && !strcmp(rb_effect_extra(action,"action_by"),"opponent"));
                 if(conditional && !action->has_condition && condition_failed==-1 && !is_opponent_action){
                     g_deferred_conditional_gate = 1;
                 }

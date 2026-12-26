@@ -168,19 +168,13 @@ void rb_record_cost_paid(GameState *g) {
 }
 
 /* ── effect-field helpers (mirrors AbilityEffect::*_any() getters) ── */
-static const char *eff_extra(const AbilityEffect *e, const char *k) {
-    if (!e || !k) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return e->extra_v[i];
-    return NULL;
-}
 static int eff_bool(const AbilityEffect *e, const char *k, int dflt) {
-    const char *v = eff_extra(e, k);
+    const char *v = rb_effect_extra(e, k);
     if (!v || !*v) return dflt;
     return !strcmp(v, "true") || !strcmp(v, "1");
 }
 static int eff_int(const AbilityEffect *e, const char *k, int dflt) {
-    const char *v = eff_extra(e, k);
+    const char *v = rb_effect_extra(e, k);
     if (!v || !*v) return dflt;
     return atoi(v);
 }
@@ -196,7 +190,7 @@ static int eff_int(const AbilityEffect *e, const char *k, int dflt) {
      "energy_card" -- byte-for-byte what `card_type_field` already holds.
 
    THE BUG THIS REPLACES: all TEN cost handlers in this file read
-   `eff_extra(<cost>, "card_type")`, and vm.c's decode arm for `card_type`
+   `rb_effect_extra(<cost>, "card_type")`, and vm.c's decode arm for `card_type`
    (vm.c:1098-1112) `continue`s after writing the STRUCT FIELD, so the extras
    table never holds a `card_type` at all. Measured with the engine's own
    decoder over the whole corpus: `extra_present = 0` at all three of the sites
@@ -232,7 +226,7 @@ static const char *cost_card_type_any(const AbilityEffect *e) {
            Some(DistinctType::CardName) | Some(DistinctType::True)
                                     | Some(DistinctType::Distinct)) */
 static RbDistinctType cost_distinct_type(const AbilityEffect *e) {
-    const char *d = e ? eff_extra(e, "distinct") : NULL;
+    const char *d = e ? rb_effect_extra(e, "distinct") : NULL;
     if (!d) return RB_DISTINCT_NONE;
     if (!strcmp(d, "card_name")) return RB_DISTINCT_CARDNAME;
     if (!strcmp(d, "true"))     return RB_DISTINCT_TRUE;
@@ -314,8 +308,8 @@ static int cost_dedupe_indices_by_name(const RbPlayer *P, const int *idx, int n,
    ship `energy`, and reading only "energy_count" silently paid 0 energy. */
 int rb_cost_energy_count_any(const AbilityEffect *e) {
     if (!e) return -1;
-    const char *v = eff_extra(e, "energy_count");
-    if (!v || !*v) v = eff_extra(e, "energy");
+    const char *v = rb_effect_extra(e, "energy_count");
+    if (!v || !*v) v = rb_effect_extra(e, "energy");
     if (!v || !*v) return -1;
     return atoi(v);
 }
@@ -363,11 +357,11 @@ static int cost_is_custom_under_member(const AbilityEffect *e) {
 static int has_skip_prompt(const AbilityEffect *cost) {
     if (!cost) return 0;
     if (cost_is_energy(cost)) {
-        const char *any = eff_extra(cost, "any_number");
+        const char *any = rb_effect_extra(cost, "any_number");
         return !(any && !strcmp(any, "true"));
     }
     if (cost_is_change_state(cost)) {
-        const char *sc = eff_extra(cost, "self_cost");
+        const char *sc = rb_effect_extra(cost, "self_cost");
         return sc && !strcmp(sc, "true");
     }
     return 0;
@@ -557,13 +551,13 @@ static void cost_filter_desc(const AbilityEffect *cost, int ja, char *out, size_
                  ja ? cost_card_type_label_ja(ct) : cost_card_type_label(ct));
         np++;
     }
-    const char *groups = eff_extra(cost, "group_names");
+    const char *groups = rb_effect_extra(cost, "group_names");
     if (groups && *groups && np < 8) { cost_join_csv(parts[np], sizeof parts[0], groups, " / "); if (parts[np][0]) np++; }
-    const char *chars = eff_extra(cost, "characters");
+    const char *chars = rb_effect_extra(cost, "characters");
     if (chars && *chars && np < 8) { cost_join_csv(parts[np], sizeof parts[0], chars, " / "); if (parts[np][0]) np++; }
-    const char *limit = eff_extra(cost, "cost_limit");
+    const char *limit = rb_effect_extra(cost, "cost_limit");
     if (limit && *limit && np < 8) {
-        const char *op = eff_extra(cost, "cost_limit_operator");
+        const char *op = rb_effect_extra(cost, "cost_limit_operator");
         if (ja) snprintf(parts[np], sizeof parts[0], "コスト%s %s", cost_op_word(op, 1), limit);
         else    snprintf(parts[np], sizeof parts[0], "cost %s %s", cost_op_word(op, 0), limit);
         np++;
@@ -978,7 +972,7 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
                C's loop below also pops from the end, so build the prompt pool
                from the tail in descending index order. */
             {
-                const char *po = eff_extra(cost, "placement_order");
+                const char *po = rb_effect_extra(cost, "placement_order");
                 int any_num = eff_bool(cost, "any_number", 0);
                 int deck_dst = !strcmp(dst, "deck") || !strcmp(dst, "deck_top") ||
                                !strcmp(dst, "deck_bottom");
@@ -994,9 +988,7 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
                     memset(&view, 0, sizeof(view));
                     view.source = (char *)"discard";
                     view.destination = (char *)dst;
-                    view.extra_k[0] = (char *)"placement_order";
-                    view.extra_v[0] = (char *)"any_order";
-                    view.n_extra = 1;
+                    rb_effect_append_extra_borrowed(&view, "placement_order", "any_order");
                     extern int rb_move_maybe_prompt_deck_order(GameState *g, int actor,
                                                                const AbilityEffect *e,
                                                                const int *taken,
@@ -1195,7 +1187,7 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         if (getenv("RB_MOVE_DEBUG")) {
             fprintf(stderr, "[COST_LEAF] actor=%d target='%s' tpl=%d act_card=%d src='%s' count=%d n_cards=%d available=%d chars='%s'",
                     actor, target, tpl, activating_card, src, count, n_cards, available,
-                    eff_extra(cost, "characters") ? eff_extra(cost, "characters") : "-");
+                    rb_effect_extra(cost, "characters") ? rb_effect_extra(cost, "characters") : "-");
             for (int ci = 0; ci < n_cards; ci++)
                 fprintf(stderr, " %d:%d", cards[ci],
                         cost_count_matching(&f, &cards[ci], 1));
@@ -1219,12 +1211,12 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         return 1;
     }
     if (cost_is_change_state(cost)) {
-        const char *sc = eff_extra(cost, "state_change");
+        const char *sc = rb_effect_extra(cost, "state_change");
         if (sc && !strcmp(sc, "wait")) {
             const char *target = cost->target ? cost->target : "self";
             int exclude_self = eff_bool(cost, "exclude_self", 0);
             const char *card_type = cost_card_type_any(cost);
-            const char *group_names = eff_extra(cost, "group_names");
+            const char *group_names = rb_effect_extra(cost, "group_names");
             int self_cost = eff_bool(cost, "self_cost", 0);
             int pos[RB_STAGE_SIZE];
             /* handlers.rs:65/207 -- get_change_state_candidates resolves
@@ -1299,7 +1291,7 @@ static int choice_cost_branch_payable(const GameState *g,
     if (!g || !branch) return 1;
     const char *a = branch->action;
     if (a && !strcmp(a, "change_state")) {
-        const char *sc = eff_extra(branch, "state_change");
+        const char *sc = rb_effect_extra(branch, "state_change");
         if (sc && !strcmp(sc, "wait")) {
             if (eff_bool(branch, "self_cost", 0)) {
                 if (activating_card < 0 || activating_card >= RB_MAX_CARD_IDS) return 0;
@@ -1311,7 +1303,7 @@ static int choice_cost_branch_payable(const GameState *g,
             int exclude_self = eff_bool(branch, "exclude_self", 0) || self_pre_waited;
             int pos[RB_STAGE_SIZE];
             int n = get_change_state_candidates_for(
-                g, ctpl, target, cost_card_type_any(branch), eff_extra(branch, "group_names"),
+                g, ctpl, target, cost_card_type_any(branch), rb_effect_extra(branch, "group_names"),
                 exclude_self, 0, 1, "active", activating_card, pos, RB_STAGE_SIZE);
             int is_exact = !eff_bool(branch, "max", 0) && !eff_bool(branch, "any_number", 0);
             int count = branch->count > 0 ? branch->count : 1;
@@ -1359,7 +1351,7 @@ static int validate_mandatory_cost_inner(const GameState *g, int actor,
                                                pre_waited))
                 return 0;
             if (sub && sub->action && rb_effect_action_type(sub) == RB_ACTION_CHANGE_STATE) {
-                const char *sc = eff_extra(sub, "state_change");
+                const char *sc = rb_effect_extra(sub, "state_change");
                 if (sc && !strcmp(sc, "wait") && eff_bool(sub, "self_cost", 0))
                     pre_waited = 1;
             }
@@ -1584,13 +1576,13 @@ static int check_zone_cost_availability(GameState *g, int actor,
     filter.card_type[0] = '\0';
     if (card_type && *card_type)
         strncpy(filter.card_type, card_type, sizeof(filter.card_type) - 1);
-    const char *cost_limit = eff_extra(cost, "cost_limit");
+    const char *cost_limit = rb_effect_extra(cost, "cost_limit");
     filter.has_cost_limit = 0;
     filter.cost_limit = 0;
     if (cost_limit && *cost_limit) {
         filter.has_cost_limit = 1;
         filter.cost_limit = atoi(cost_limit);
-        const char *op = eff_extra(cost, "cost_limit_operator");
+        const char *op = rb_effect_extra(cost, "cost_limit_operator");
         if (op && *op) {
             strncpy(filter.cost_op, op, sizeof(filter.cost_op) - 1);
             filter.cost_op[sizeof(filter.cost_op) - 1] = '\0';
@@ -1867,8 +1859,8 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
     /* From hand with filtering. A mandatory self-discard never reaches here
        (handlers.rs:800-812) — it is paid directly below. */
     if (is_from_hand && !hand_self_cost) {
-        int is_same_group_name = eff_extra(cost, "group_reference") &&
-                                  !strcmp(eff_extra(cost, "group_reference"), "same_group_name");
+        int is_same_group_name = rb_effect_extra(cost, "group_reference") &&
+                                  !strcmp(rb_effect_extra(cost, "group_reference"), "same_group_name");
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, matching_indices, RB_MAX_HAND);
         if (!matching_indices) return 0;
@@ -1916,16 +1908,16 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                 }
             }
         } else {
-            const char *cost_limit = eff_extra(cost, "cost_limit");
-            const char *group_names_cost = eff_extra(cost, "group_names");
-            const char *chars = eff_extra(cost, "characters");
+            const char *cost_limit = rb_effect_extra(cost, "cost_limit");
+            const char *group_names_cost = rb_effect_extra(cost, "group_names");
+            const char *chars = rb_effect_extra(cost, "characters");
             /* handlers.rs:423-425 hands the filter the LIMIT and the
                OPERATOR, and util::card_matches_cost_limit defaults to `<=`
                (util.rs). The C compared `c.cost != atoi(cost_limit)`, i.e. an
                implicit `=`, so 「コスト4以下」 only ever accepted a card whose
                printed cost was exactly 4 and rejected every cheaper card. */
-            const char *cost_limit_op = eff_extra(cost, "cost_limit_operator");
-            if (!cost_limit_op || !*cost_limit_op) cost_limit_op = eff_extra(cost, "operator");
+            const char *cost_limit_op = rb_effect_extra(cost, "cost_limit_operator");
+            if (!cost_limit_op || !*cost_limit_op) cost_limit_op = rb_effect_extra(cost, "operator");
             for (int i = 0; i < P->hand.n && n_matching < RB_MAX_HAND; i++) {
                 int cid = P->hand.cards[i];
                 int match = 1;
@@ -2082,7 +2074,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                 pending->filtered_indices[i] = matching_indices[i];
             pending->n_filtered_indices = n_matching;
         }
-        const char *group_names_cost = eff_extra(cost, "group_names");
+        const char *group_names_cost = rb_effect_extra(cost, "group_names");
         if (group_names_cost && *group_names_cost)
             strncpy(pending->filter_group, group_names_cost, sizeof(pending->filter_group) - 1);
         /* handlers.rs:596-613 hands the cost's own filter to the choice. The
@@ -2093,15 +2085,15 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
            「コスト4以下」 or 「〜のカード」 at all: an over-cost card stayed
            selectable and a card the cost filter rejects was accepted. */
         {
-            const char *cl = eff_extra(cost, "cost_limit");
+            const char *cl = rb_effect_extra(cost, "cost_limit");
             if (cl && *cl) {
                 pending->cost_limit = atoi(cl);
-                const char *op = eff_extra(cost, "cost_limit_operator");
-                if (!op) op = eff_extra(cost, "operation");
+                const char *op = rb_effect_extra(cost, "cost_limit_operator");
+                if (!op) op = rb_effect_extra(cost, "operation");
                 if (op && *op)
                     strncpy(pending->cost_limit_op, op, sizeof(pending->cost_limit_op) - 1);
             }
-            const char *chars = eff_extra(cost, "characters");
+            const char *chars = rb_effect_extra(cost, "characters");
             if (chars && *chars) {
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_ARRAY(char, cbuf, 256);
@@ -2190,14 +2182,14 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
 /* ── pay_cost_change_state ── */
 static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *cost) {
     g->n_last_cost_waited_members = 0;
-    const char *sc = eff_extra(cost, "state_change");
+    const char *sc = rb_effect_extra(cost, "state_change");
     const char *state_change = sc ? sc : "";
     const char *target = cost->target ? cost->target : "self";
     int optional = cost->is_optional;
     int count = cost->count > 0 ? cost->count : 1;
     int exclude_self = eff_bool(cost, "exclude_self", 0);
     const char *card_type = cost_card_type_any(cost);
-    const char *group_names = eff_extra(cost, "group_names");
+    const char *group_names = rb_effect_extra(cost, "group_names");
     int self_cost = eff_bool(cost, "self_cost", 0);
     int tp = rb_resolve_target_player(g, target);
     int tpl = (tp >= 0) ? tp : actor;
@@ -2588,8 +2580,8 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
         int has_cost_values = 0;
         int vals[16], nvals = 0;
         if (!strcmp(source, "hand")) {
-            const char *cost_values = eff_extra(cost, "cost_values");
-            const char *group_names_cost = eff_extra(cost, "group_names");
+            const char *cost_values = rb_effect_extra(cost, "cost_values");
+            const char *group_names_cost = rb_effect_extra(cost, "group_names");
             has_cost_values = cost_values && *cost_values;
             if (has_cost_values) {
                 char vbuf[256];
@@ -2715,7 +2707,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                 sizeof(pending->description) - 1);
         if (card_type && *card_type)
             strncpy(pending->card_type, card_type, sizeof(pending->card_type) - 1);
-        const char *group_names_cost = eff_extra(cost, "group_names");
+        const char *group_names_cost = rb_effect_extra(cost, "group_names");
         if (group_names_cost && *group_names_cost)
             strncpy(pending->filter_group, group_names_cost, sizeof(pending->filter_group) - 1);
         /* handlers.rs:1306 -- the printed 「コスト10か20」 values ride the choice
@@ -3082,7 +3074,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
            wait, the wait was never recorded in last_cost_waited_members, and
            the 「これによりウェイト状態になった」 gains that read that list
            (effects/ability_ops.rs:127-129) had nothing to bind to. */
-        const char *cs_state = eff_extra(cost, "state_change");
+        const char *cs_state = rb_effect_extra(cost, "state_change");
         fprintf(stderr, "[OPT_WAIT] cs_state='%s' self_cost=%d activating=%d\n",
                 cs_state ? cs_state : "-", eff_bool(cost, "self_cost", 0),
                 g->activating_card);
@@ -3126,7 +3118,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                 int ccount = rb_effect_count_or(cost, 1);
                 int exclude_self = eff_bool(cost, "exclude_self", 0);
                 const char *c_card_type = cost_card_type_any(cost);
-                const char *c_groups = eff_extra(cost, "group_names");
+                const char *c_groups = rb_effect_extra(cost, "group_names");
                 int pos[RB_STAGE_SIZE];
                 int n = get_change_state_candidates(g, tpl, tgt, c_card_type,
                                                     c_groups, exclude_self,
@@ -3200,9 +3192,8 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                (effects/misc.c); point it at a false literal if present, so the
                committed payment cannot re-open the gate it just answered. */
             static const char k_false[] = "false";
-            for (int i = 0; i < committed.n_extra; i++)
-                if (committed.extra_k[i] && !strcmp(committed.extra_k[i], "optional"))
-                    committed.extra_v[i] = (char *)k_false;
+            { int opt_slot = rb_effect_extra_slot(&committed, "optional");
+              if (opt_slot >= 0) rb_effect_set_extra_value_borrowed(&committed, opt_slot, k_false); }
             if (!pay_cost_move_cards(g, actor, &committed)) return 0;
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
                 g->queue.entries[g->queue.cur].cost_paid = 1;
@@ -3220,7 +3211,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
         if (cost_is_sequential(cost)) {
             for (int i = 0; i < cost->n_child; i++) {
                 const AbilityEffect *sub = cost->child[i];
-                const char *sc = sub ? eff_extra(sub, "state_change") : NULL;
+                const char *sc = sub ? rb_effect_extra(sub, "state_change") : NULL;
                 if (sub && sc && !strcmp(sc, "wait") && eff_bool(sub, "self_cost", 0)) {
                     int self_id = g->activating_card;
                     if (self_id >= 0)
@@ -3448,14 +3439,8 @@ int rb_pay_cost_change_state(GameState *g, int actor, const AbilityEffect *cost,
    cost to determine the total cost of playing the card (multiple reductions
    may be applied in any order). */
 
-static const char *cr_eff_extra(const AbilityEffect *e, const char *k) {
-    if (!e) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return e->extra_v[i];
-    return NULL;
-}
 static int cr_eff_int(const AbilityEffect *e, const char *k, int dflt) {
-    const char *v = cr_eff_extra(e, k);
+    const char *v = rb_effect_extra(e, k);
     if (!v || !*v) return dflt;
     return atoi(v);
 }
@@ -3464,8 +3449,8 @@ static const AbilityEffect *cr_find_modify_cost(const AbilityEffect *e,
                                                 const char *op, const char *loc) {
     if (!e) return NULL;
     if (rb_effect_action_type(e) == RB_ACTION_MODIFY_COST) {
-        const char *eop = cr_eff_extra(e, "operation");
-        const char *eloc = cr_eff_extra(e, "location");
+        const char *eop = rb_effect_extra(e, "operation");
+        const char *eloc = rb_effect_extra(e, "location");
         if ((!op || (eop && !strcmp(eop, op))) &&
             (!loc || (eloc && !strcmp(eloc, loc))))
             return e;
@@ -3496,14 +3481,14 @@ static int cr_reduction_matches(const GameState *g, int actor,
     if (!cr_condition_allows(g, actor, card_id, e)) return 0;
     /* util.rs:193-200 play_cost_reduction_matches — `gn.first()` gates the
        single group name. Whole-CSV compare admitted no card at all. */
-    const char *gn = cr_eff_extra(e, "group_names");
+    const char *gn = rb_effect_extra(e, "group_names");
     if (gn && !card_matches_group_name_first(card_id, gn)) return 0;
-    const char *limit = cr_eff_extra(e, "cost_limit");
+    const char *limit = rb_effect_extra(e, "cost_limit");
     if (limit && card->cost != atoi(limit)) return 0;
     if (!rb_cost_threshold_met(card, e)) return 0;
     const char *ct = cost_card_type_any(e);
     if (ct && strcmp(ct, "member_card") != 0) return 0;
-    const char *af = cr_eff_extra(e, "ability_filter");
+    const char *af = rb_effect_extra(e, "ability_filter");
     if (af && !strcmp(af, "no_ability") && rb_card_num_abilities((uint32_t)card_id) > 0)
         return 0;
     return 1;
@@ -3516,7 +3501,7 @@ static int cr_reduction_matches(const GameState *g, int actor,
 static int cr_per_unit(const AbilityEffect *e) {
     if (!e) return 0;
     if (e->per_unit) return 1;
-    const char *v = cr_eff_extra(e, "per_unit");
+    const char *v = rb_effect_extra(e, "per_unit");
     return v && !strcmp(v, "true");
 }
 
@@ -3525,8 +3510,8 @@ static int cr_per_unit_reduction(const AbilityEffect *e, const GameState *g,
     /* Rust util.rs:156-158: per_unit_location_any().or(location_any())
        — NOT per_unit_type, which names the grouping unit (枚 / group_name /
        unit) and is never a zone. */
-    const char *pul  = cr_eff_extra(e, "per_unit_location");
-    const char *loc  = cr_eff_extra(e, "location");
+    const char *pul  = rb_effect_extra(e, "per_unit_location");
+    const char *loc  = rb_effect_extra(e, "location");
     const char *zone = pul ? pul : (loc ? loc : "hand");
     int raw_count;
     char gbuf[128];
@@ -3534,8 +3519,8 @@ static int cr_per_unit_reduction(const AbilityEffect *e, const GameState *g,
        test on the whole list (`group_names_any().is_some()`), but the stage
        scan that follows is filtered by `effect.group_name()` = `.first()`. The
        C passed the joined CSV to the single-token matcher. */
-    if (!strcmp(zone, "stage") && cr_eff_extra(e, "group_names")) {
-        const char *gn = cr_eff_extra(e, "group_names");
+    if (!strcmp(zone, "stage") && rb_effect_extra(e, "group_names")) {
+        const char *gn = rb_effect_extra(e, "group_names");
         const RbPlayer *P = &g->p[actor];
         int n = 0;
         for (int s = 0; s < RB_STAGE_SIZE; s++) {
@@ -3548,7 +3533,7 @@ static int cr_per_unit_reduction(const AbilityEffect *e, const GameState *g,
         raw_count = hand_count;
     }
     int per_unit_count = e->per_unit_count > 0 ? e->per_unit_count : 1;
-    const char *ex = cr_eff_extra(e, "exclude_self");
+    const char *ex = rb_effect_extra(e, "exclude_self");
     int exclude_self = ex && !strcmp(ex, "true");
     int effective = exclude_self ? (raw_count > 0 ? raw_count - 1 : 0) : raw_count;
     int value = cr_eff_int(e, "value", 1);
@@ -3569,8 +3554,8 @@ static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int tar
                               const Card *target_card, const GameState *g,
                               int actor, int hand_count, int hand_guard) {
     if (!eff || rb_effect_action_type(eff) != RB_ACTION_MODIFY_COST) return -1;
-    const char *op  = cr_eff_extra(eff, "operation");
-    const char *loc = cr_eff_extra(eff, "location");
+    const char *op  = rb_effect_extra(eff, "operation");
+    const char *loc = rb_effect_extra(eff, "location");
     if (!(op && !strcmp(op, "subtract"))) return -1;
     if (!(loc && !strcmp(loc, "hand"))) return -1;
     /* util/cost.rs:117-128 self_effect_zone_ok -- a self-targeting effect acts
@@ -3584,10 +3569,10 @@ static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int tar
     {
         int self_t = (eff->self_target_field[0] &&
                       !strcmp(eff->self_target_field, "true"));
-        const char *stx = cr_eff_extra(eff, "self_target");
+        const char *stx = rb_effect_extra(eff, "self_target");
         if (!eff->self_target_field[0] && stx && !strcmp(stx, "true")) self_t = 1;
         if (self_t) {
-            const char *src = cr_eff_extra(eff, "source");
+            const char *src = rb_effect_extra(eff, "source");
             const char *owner_zone = hand_guard ? "stage" : "success_live_card_zone";
             if (src && strcmp(src, owner_zone)) return -1;
         }
@@ -3608,7 +3593,7 @@ static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int tar
     {
         const char *st = cond_get_state(eff->condition);
         if (st && !strcmp(st, "wait")) {
-            const char *groups = cr_eff_extra(eff, "group_names");
+            const char *groups = rb_effect_extra(eff, "group_names");
             const RbPlayer *St = &g->p[actor];
             int met = 0;
             for (int s = 0; s < RB_STAGE_SIZE; s++) {
@@ -3642,14 +3627,14 @@ static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int tar
        `card_matches_any_group(card_db, target_id, gns)` (util.rs:799), NOT
        `group_name()`. A split-and-accept-any compare, so 「『A』と『B』の」 auras
        reach a card in either group. The joined CSV matched neither. */
-    const char *gn = cr_eff_extra(eff, "group_names");
+    const char *gn = rb_effect_extra(eff, "group_names");
     if (gn && !card_matches_any_group(target_id, gn)) return -1;
-    const char *limit = cr_eff_extra(eff, "cost_limit");
+    const char *limit = rb_effect_extra(eff, "cost_limit");
     if (limit && target_card->cost != atoi(limit)) return -1;
     if (!rb_cost_threshold_met(target_card, eff)) return -1;
     const char *ct = cost_card_type_any(eff);
     if (ct && strcmp(ct, "member_card") != 0) return -1;
-    const char *af = cr_eff_extra(eff, "ability_filter");
+    const char *af = rb_effect_extra(eff, "ability_filter");
     if (af && !strcmp(af, "no_ability") &&
         rb_card_num_abilities((uint32_t)target_id) > 0)
         return -1;

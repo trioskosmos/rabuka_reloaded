@@ -4,15 +4,6 @@
 #include <stdio.h>
 #include <string.h>
 
-static const char *effect_extra(const AbilityEffect *effect, const char *key)
-{
-    if (!effect || !key) return NULL;
-    for (int i = 0; i < effect->n_extra; i++) {
-        if (effect->extra_k[i] && strcmp(effect->extra_k[i], key) == 0)
-            return effect->extra_v[i];
-    }
-    return NULL;
-}
 
 /* `self_target` reaches the effect through ONE of two decoder routes: the
    string-tagged wire key is copied into `self_target_field` (vm.c), while the
@@ -24,7 +15,7 @@ static int effect_is_self_target(const AbilityEffect *effect)
     if (!effect) return 0;
     if (effect->self_target_field[0] && !strcmp(effect->self_target_field, "true"))
         return 1;
-    const char *v = effect_extra(effect, "self_target");
+    const char *v = rb_effect_extra(effect, "self_target");
     return v && (!strcmp(v, "true") || !strcmp(v, "1"));
 }
 
@@ -117,25 +108,25 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
      * string. Never reintroduce the `[0]` here. */
     fprintf(stderr, "[DBG_GAIN] actor=%d host=%d act_card=%d act=%s ag=%s gat=%s ge=%s ge_act=%s ge_tgt=%s ge_cnt=%d src=%s ct=%s gn=%s self_tgt=%s nsel=%d cond=%d\n",
             actor, host_cid, g->activating_card, effect->action?effect->action:"-",
-            effect_extra(effect,"ability_gain")?:"-",
-            effect_extra(effect,"ability_gain_trigger")?:"-",
+            rb_effect_extra(effect,"ability_gain")?:"-",
+            rb_effect_extra(effect,"ability_gain_trigger")?:"-",
             effect->gained_effect?"yes":"no",
             (effect->gained_effect&&effect->gained_effect->action)?effect->gained_effect->action:"-",
             (effect->gained_effect&&effect->gained_effect->target)?effect->gained_effect->target:"-",
             effect->gained_effect?effect->gained_effect->count:-99,
             effect->source?effect->source:"-", effect->card_type_field,
-            effect_extra(effect,"group_names")?:"-",
+            rb_effect_extra(effect,"group_names")?:"-",
             effect->self_target_field,
             g->n_selected_cards, effect->has_condition);
     if (effect->gained_effect) {
         const AbilityEffect *gi = effect->gained_effect;
         fprintf(stderr, "[DBG_GAIN_INNER] count=%d target=%s action=%s value=%s nex=%d\n",
                 gi->count, gi->target?gi->target:"-", gi->action?gi->action:"-",
-                effect_extra(gi, "value")?:"-", gi->n_extra);
-        for (int i = 0; i < gi->n_extra; i++)
+                rb_effect_extra(gi, "value")?:"-", rb_effect_extra_count(gi));
+        for (int i = 0; i < rb_effect_extra_count(gi); i++)
             fprintf(stderr, "[DBG_GAIN_INNER_KV] %s = %s\n",
-                    gi->extra_k[i]?gi->extra_k[i]:"-",
-                    gi->extra_v[i]?gi->extra_v[i]:"-");
+                    rb_effect_extra_key_at(gi, i)?rb_effect_extra_key_at(gi, i):"-",
+                    rb_effect_extra_value_at(gi, i)?rb_effect_extra_value_at(gi, i):"-");
     }
     /* ability_ops.rs:57-65 — `gained_names_stage_members`: when the GRANTED
        ability text itself names stage members (「自分のステージにいる『μ's』の
@@ -144,7 +135,7 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
        real subject is the activating card, so NO stage-member prompt may open.
        Without this gate PL!-pb2-005-PP's debut raised a phantom SelectCard:1
        (PF 1,2, target='gain_ability_targets') and granted nothing. */
-    const char *gained_text = effect_extra(effect, "ability_gain");
+    const char *gained_text = rb_effect_extra(effect, "ability_gain");
     int gained_names_stage_members = gained_text &&
         strstr(gained_text, "\xE3\x82\xB9\xE3\x83\x86\xE3\x83\xBC\xE3\x82\xB8") &&
         strstr(gained_text, "\xE3\x83\xA1\xE3\x83\xB3\xE3\x83\x90\xE3\x83\xBC");
@@ -152,7 +143,7 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
         effect->source && strcmp(effect->source, "stage") == 0 &&
         effect->card_type_field[0] && !strcmp(effect->card_type_field, "member_card") &&
         g->n_selected_cards == 0) {
-        const char *group = effect_extra(effect, "group_names");
+        const char *group = rb_effect_extra(effect, "group_names");
         if (group && *group) {
             int target_player = effect->target && !strcmp(effect->target, "opponent")
                                 ? actor ^ 1 : actor;
@@ -217,7 +208,7 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
     int targets[RB_MAX_RECENTLY_MOVED];
 #endif
     int target_count = 0;
-    const char *picker = effect_extra(effect, "picker");
+    const char *picker = rb_effect_extra(effect, "picker");
     if (picker && !strcmp(picker, "most_hearts") && g->n_selected_cards == 0) {
         /* ability_ops.rs:120-143 -- recipients are selected by a PROPERTY over
            both stages (strict maximum, a tie yields none), not by a zone or a
@@ -229,8 +220,8 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
     } else if (g->n_selected_cards > 0) {
         for (int i = 0; i < g->n_selected_cards && target_count < RB_MAX_RECENTLY_MOVED; i++)
             targets[target_count++] = g->selected_cards[i];
-    } else if (effect_extra(effect, "anaphora") &&
-               !strcmp(effect_extra(effect, "anaphora"), "cost_waited") &&
+    } else if (rb_effect_extra(effect, "anaphora") &&
+               !strcmp(rb_effect_extra(effect, "anaphora"), "cost_waited") &&
                g->n_last_cost_waited_members > 0) {
         for (int i = 0; i < g->n_last_cost_waited_members && target_count < RB_MAX_RECENTLY_MOVED; i++)
             targets[target_count++] = g->last_cost_waited_members[i];
@@ -239,7 +230,7 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
         if (activating >= 0) targets[target_count++] = activating;
     }
 
-    const char *text = effect_extra(effect, "ability_gain");
+    const char *text = rb_effect_extra(effect, "ability_gain");
     if (!text || !*text) text = effect->text;
     if (!text) text = "";
     for (int i = 0; i < target_count; i++) {
@@ -295,8 +286,8 @@ int rb_translated_execute_activate_ability(GameState *g, int actor,
                                              AbilityEffect *effect, int host_cid)
 {
     if (!g || !effect) return 0;
-    const char *source_card = effect_extra(effect, "source_card");
-    const char *target_trigger = effect_extra(effect, "target_trigger");
+    const char *source_card = rb_effect_extra(effect, "source_card");
+    const char *target_trigger = rb_effect_extra(effect, "target_trigger");
     /* ability_ops.rs:396-399 / :478-630 — 「その【登場】能力をコストを支払わずに
        発動させる」: fire the most recently gained <target_trigger> ability on
        the activating (gaining) member, marked cost_waived so its cost is
@@ -374,17 +365,17 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
      * `[0]`. Printing `[0]` handed printf an int and it dereferenced the byte
      * as a pointer ('m' -> address 0x6d -> access violation). */
     fprintf(stderr, "[DBG_INVAL] actor=%d act=%d tt=%s dur=%s tgt=%s ct=%s gn=%s self=%s n_sel=%d\n",
-            actor, g->activating_card, effect_extra(effect,"target_trigger")?:"-",
-            effect_extra(effect,"duration")?:"-", effect->target?effect->target:"-",
+            actor, g->activating_card, rb_effect_extra(effect,"target_trigger")?:"-",
+            rb_effect_extra(effect,"duration")?:"-", effect->target?effect->target:"-",
             effect->card_type_field,
-            effect_extra(effect,"group_names")?:"-",
+            rb_effect_extra(effect,"group_names")?:"-",
             effect->self_target_field, g->n_selected_cards);
-    const char *trigger = effect_extra(effect, "target_trigger");
+    const char *trigger = rb_effect_extra(effect, "target_trigger");
     if (!trigger || !*trigger) return 0;
     /* Rust (ability_effects.rs:242-251) runs the duration code through
      * util::parse_duration and REFUSES an unsupported one; an absent duration
      * code means Duration::Permanent. */
-    const char *duration = effect_extra(effect, "duration");
+    const char *duration = rb_effect_extra(effect, "duration");
     if (duration && *duration && !rb_parse_duration(duration)) return 0;
     if (!duration || !*duration) duration = "permanent";
     const char *target = effect->target ? effect->target : "self";
@@ -392,8 +383,8 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
     if (target_player < 0 || target_player > 1) target_player = actor;
     const char *card_type = effect->card_type_field[0]
                             ? effect->card_type_field
-                            : effect_extra(effect, "card_type");
-    const char *group = effect_extra(effect, "group_names");
+                            : rb_effect_extra(effect, "card_type");
+    const char *group = rb_effect_extra(effect, "group_names");
 
     if (effect_is_self_target(effect)) {
         int card_id = g->activating_card;
@@ -486,7 +477,7 @@ int rb_translated_execute_suppress_ability_trigger(GameState *g, int actor,
                                                     AbilityEffect *effect)
 {
     if (!g || !effect) return 0;
-    const char *trigger = effect_extra(effect, "suppressed_trigger");
+    const char *trigger = rb_effect_extra(effect, "suppressed_trigger");
     rb_suppress_ability_trigger(g, actor, effect, g->activating_card);
     char text[128];
     snprintf(text, sizeof(text), "[[log_suppress_ability:trigger=%s]]",
@@ -504,7 +495,7 @@ int rb_translated_execute_suppress_ability_trigger(GameState *g, int actor,
  * absent -- both spellings the decoder can produce. */
 static int ae_all_regions_any(const AbilityEffect *effect)
 {
-    const char *v = effect_extra(effect, "all_regions");
+    const char *v = rb_effect_extra(effect, "all_regions");
     return v && (!strcmp(v, "true") || !strcmp(v, "1"));
 }
 
@@ -667,12 +658,12 @@ int rb_ability_gain_from_source_core(GameState *g, int actor,
 
     const char *card_type = effect->card_type_field[0]
                             ? effect->card_type_field
-                            : effect_extra(effect, "card_type");
-    const char *cost_limit_text = effect_extra(effect, "cost_limit");
+                            : rb_effect_extra(effect, "card_type");
+    const char *cost_limit_text = rb_effect_extra(effect, "cost_limit");
     int cost_limit = cost_limit_text ? atoi(cost_limit_text) : -1;
-    const char *cost_op = effect_extra(effect, "cost_limit_operator");
-    const char *group = effect_extra(effect, "group_names");
-    const char *trigger_filter = effect_extra(effect, "trigger_filter");
+    const char *cost_op = rb_effect_extra(effect, "cost_limit_operator");
+    const char *group = rb_effect_extra(effect, "group_names");
+    const char *trigger_filter = rb_effect_extra(effect, "trigger_filter");
     int copied = 0;
     RbBag *under = &g->p[owner].under_cards[area];
     for (int i = 0; i < under->n; i++) {

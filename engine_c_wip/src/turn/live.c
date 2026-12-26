@@ -1898,22 +1898,18 @@ static const char* get_success_replacement_info(const GameState *g, int card_id)
             rb_free_ability(&ab);
             continue;
         }
-        for(int i=0;i<e->n_extra;i++){
-            if(e->extra_k[i] && !strcmp(e->extra_k[i],"group_names") && e->extra_v[i] && e->extra_v[i][0]){
-                strncpy(group_buf, e->extra_v[i], sizeof(group_buf)-1);
+        { const char *rb_xv = rb_effect_extra(e, "group_names"); if (rb_effect_has_extra(e, "group_names") && rb_xv && rb_xv[0]) {
+                strncpy(group_buf, rb_xv, sizeof(group_buf)-1);
                 group_buf[sizeof(group_buf)-1]=0;
                 rb_free_ability(&ab);
                 return group_buf;
-            }
-        }
-        for(int i=0;i<alt->n_extra;i++){
-            if(alt->extra_k[i] && !strcmp(alt->extra_k[i],"group_names") && alt->extra_v[i] && alt->extra_v[i][0]){
-                strncpy(group_buf, alt->extra_v[i], sizeof(group_buf)-1);
+            } }
+        { const char *rb_xv = rb_effect_extra(alt, "group_names"); if (rb_effect_has_extra(alt, "group_names") && rb_xv && rb_xv[0]) {
+                strncpy(group_buf, rb_xv, sizeof(group_buf)-1);
                 group_buf[sizeof(group_buf)-1]=0;
                 rb_free_ability(&ab);
                 return group_buf;
-            }
-        }
+            } }
         rb_free_ability(&ab);
     }
     return NULL;

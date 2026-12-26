@@ -167,14 +167,6 @@ int rb_executor_is_structural_type(int at)
     }
 }
 
-static const char *effect_extra(const AbilityEffect *effect, const char *key)
-{
-    if (!effect || !key) return NULL;
-    for (int i = 0; i < effect->n_extra; i++)
-        if (effect->extra_k[i] && strcmp(effect->extra_k[i], key) == 0)
-            return effect->extra_v[i];
-    return NULL;
-}
 
 /* engine/src/ability/effects/executor.rs:10-18 */
 static int verdict_is_structural(const char *action)
@@ -192,7 +184,7 @@ static void push_effect_verdict(const AbilityEffect *effect)
     char details[128];
     /* Rust: effect.count.or(effect.value_any()) — count first, then the
      * `value` extra; an absent value yields the bare action label. */
-    const char *value_text = effect->count >= 0 ? NULL : effect_extra(effect, "value");
+    const char *value_text = effect->count >= 0 ? NULL : rb_effect_extra(effect, "value");
     if (effect->count >= 0)
         snprintf(details, sizeof(details), "%s %d", effect->action, effect->count);
     else if (value_text && *value_text)
@@ -271,8 +263,8 @@ static int execute_modify_required_hearts_global(GameState *g, int actor,
 {
     const char *colors[8];
     int n_colors = 0;
-    const char *csv = effect_extra(effect, "heart_colors");
-    if (!csv) csv = effect_extra(effect, "heart_color");
+    const char *csv = rb_effect_extra(effect, "heart_colors");
+    if (!csv) csv = rb_effect_extra(effect, "heart_color");
     if (csv) {
         char buffer[256];
         snprintf(buffer, sizeof(buffer), "%s", csv);
@@ -283,9 +275,9 @@ static int execute_modify_required_hearts_global(GameState *g, int actor,
         }
     }
     int value = effect->count >= 0 ? effect->count : 1;
-    const char *value_text = effect_extra(effect, "value");
+    const char *value_text = rb_effect_extra(effect, "value");
     if (value_text) value = atoi(value_text);
-    const char *operation = effect_extra(effect, "operation");
+    const char *operation = rb_effect_extra(effect, "operation");
     if (!operation) operation = "increase";
     rb_execute_modify_required_hearts_standard(g, actor, operation, value,
                                                 colors, n_colors,
@@ -604,7 +596,7 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
         break;
     }
     case RB_ACTION_MODIFY_YELL_SOURCE: {
-        const char *source = effect_extra(effect, "yell_source");
+        const char *source = rb_effect_extra(effect, "yell_source");
         if (!source) source = effect->source;
         int target = rb_target_player_index(effect->target, actor == 0 ? "p1" : "p2");
         if (target < 0) target = actor;

@@ -454,7 +454,7 @@ static void effect_free(AbilityEffect *e) {
     rb_free_condition(e->condition);
     for (int i = 0; i < e->n_child; i++) effect_free(e->child[i]);
     for (int i = 0; i < e->n_options; i++) effect_free(e->options[i]);
-    for (int i = 0; i < e->n_extra; i++) { free(e->extra_k[i]); free(e->extra_v[i]); }
+    rb_effect_free_extras(e);
     effect_free(e->primary_effect);
     effect_free(e->alternative_effect);
     effect_free(e->look_action);
@@ -473,23 +473,6 @@ static void effect_free(AbilityEffect *e) {
 static int effect_add_child(AbilityEffect *e, AbilityEffect *c) {
     if (!e || !c || e->n_child >= RB_MAX_CHILD) { effect_free(c); return 0; }
     e->child[e->n_child++] = c; return 1;
-}
-static int effect_set_extra(AbilityEffect *e, const char *k, const char *v) {
-    if (!e || !k) return 0;
-    int i;
-    for (i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) break;
-    if (i == RB_MAX_EXTRA) return 0;
-    char *value = v ? rb_strdup(v) : NULL;
-    if (v && !value) return 0;
-    if (i == e->n_extra) {
-        char *key = rb_strdup(k);
-        if (!key) { free(value); return 0; }
-        e->extra_k[i] = key;
-        e->n_extra++;
-    } else free(e->extra_v[i]);
-    e->extra_v[i] = value;
-    return 1;
 }
 /* ── nested-object field readers (mirror the BcReader::*_value family) ─────
  *
@@ -563,14 +546,14 @@ static int read_named_object(Rdr *r, uint8_t tag,
         else if (vtag == RB_TAG_FALSE)   { value = "false"; }
         else { if (!skip_value(r, vtag)) return 0; continue; }
         if (!value) continue;
-        effect_set_extra(e, k, value);
+        rb_effect_set_extra(e, k, value);
         /* `dynamic_count`'s wire key is "type" but the Rust struct member is
          * count_type, and dynamic_count.c:252 reads dc_extra(e, "count_type").
          * Publishing the struct name as well is what makes that lookup live;
          * without it the Option<String> field decoded in Rust is unreachable
          * in C even once the tag matches. */
         if (rename_key && !strcmp(k, rename_key))
-            effect_set_extra(e, "count_type", value);
+            rb_effect_set_extra(e, "count_type", value);
     }
     return 1;
 }
@@ -605,7 +588,7 @@ static int effect_decode_placement_order(AbilityEffect *e, Rdr *r, uint8_t tag)
     if (tag != RB_TAG_STR) return skip_value(r, tag);
     uint32_t idx;
     if (!rd_idx(r, &idx)) return 0;
-    effect_set_extra(e, "placement_order", rb_get_string(idx));
+    rb_effect_set_extra(e, "placement_order", rb_get_string(idx));
     return 1;
 }
 
@@ -630,10 +613,10 @@ static int effect_decode_position_object(AbilityEffect *e, Rdr *r, uint8_t tag)
         const char *k = rb_get_string(kidx);
         if (k && !strcmp(k, "position") && vtag == RB_TAG_STR) {
             uint32_t sidx; if (!rd_idx(r, &sidx)) return 0;
-            effect_set_extra(e, "position", rb_get_string(sidx));
+            rb_effect_set_extra(e, "position", rb_get_string(sidx));
         } else if (k && !strcmp(k, "target") && vtag == RB_TAG_STR) {
             uint32_t sidx; if (!rd_idx(r, &sidx)) return 0;
-            effect_set_extra(e, "position_target", rb_get_string(sidx));
+            rb_effect_set_extra(e, "position_target", rb_get_string(sidx));
         } else if (!skip_value(r, vtag)) {
             return 0;
         }
@@ -657,7 +640,7 @@ static int effect_decode_position_object(AbilityEffect *e, Rdr *r, uint8_t tag)
  * The live producer is the main decoder's generic scalar-extras arm at
  * vm.c:1168-1190, which handles every tag this function's
  * `decode_extra_value` handled and MORE:
- *     TAG_STR  (vm.c:1169-1170) -> effect_set_extra(e, key, rb_get_string(idx))
+ *     TAG_STR  (vm.c:1169-1170) -> rb_effect_set_extra(e, key, rb_get_string(idx))
  *     TAG_I64  (vm.c:1171-1172) -> stringified into a 24-byte buffer
  *     TAG_TRUE (vm.c:1173-1174) / TAG_FALSE (vm.c:1175-1176) -> "true"/"false"
  *     TAG_ARRAY(vm.c:1177-1186) -> decode_extra_value + effect_set_extra,
@@ -975,7 +958,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                     else
                         snprintf(marker, sizeof(marker), "true:%s",
                                  cond_variant_name(c->variant));
-                    effect_set_extra(e, key, marker);
+                    rb_effect_set_extra(e, key, marker);
                     /* Retain the decoded tree itself; the marker above is a
                        convenience, not the gate. Guard the (theoretically
                        impossible) duplicate key so nothing leaks. */
@@ -1045,7 +1028,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             if (!strcmp(key, "conditional") && b) e->conditional_flag = 1;
             if (!strcmp(key, "conditional_negation") && b) e->conditional_negation = 1;
             if (!strcmp(key, "is_further") && b) e->is_further = 1;
-            effect_set_extra(e, key, sv);
+            rb_effect_set_extra(e, key, sv);
             probe_keep();
             continue;
         }
@@ -1184,9 +1167,9 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                struct field first and only then the extra "repeat_limit" -- sees
                the limit whichever name the card used. */
             if (buf[0]) {
-                if (!effect_set_extra(e, "repeat_limit", buf)) goto fail;
+                if (!rb_effect_set_extra(e, "repeat_limit", buf)) goto fail;
                 if (strcmp(key, "repeat_limit") &&
-                    !effect_set_extra(e, key, buf)) goto fail;
+                    !rb_effect_set_extra(e, key, buf)) goto fail;
                 probe_keep();
             }
             continue;
@@ -1236,13 +1219,13 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             }
             if (buf[0]) {
                 /* Canonical name first: it is what every reader asks for. */
-                int ok = effect_set_extra(e, "energy_count", buf);
+                int ok = rb_effect_set_extra(e, "energy_count", buf);
                 /* Mirror onto the wire spelling when it is a different name. The
                    mirror is best-effort: an effect already holding RB_MAX_EXTRA
                    keys must NOT be failed here — `goto fail` would drop the whole
                    ability over a key Rust stores in a struct field — so a full
                    table degrades to the canonical pair that did fit. */
-                if (ok && strcmp(key, "energy_count")) effect_set_extra(e, key, buf);
+                if (ok && strcmp(key, "energy_count")) rb_effect_set_extra(e, key, buf);
                 if (ok) probe_keep(); else probe_drop(key, tag);
             } else probe_drop(key, tag);
             continue;
@@ -1338,7 +1321,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                filled only for TAG_STR and was therefore dead for all card data. */
             const char *sv = tag == RB_TAG_TRUE ? "true" : "false";
             strncpy(e->self_target_field, sv, 7); e->self_target_field[7] = 0;
-            effect_set_extra(e, key, sv);
+            rb_effect_set_extra(e, key, sv);
             probe_keep();
             continue;
         }
@@ -1374,7 +1357,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                         !strcmp(sv, "distinct"));
             } else { skip_value(r, tag); probe_drop(key, tag); continue; }
             if (have) { if (is_per_unit) e->per_unit = flag; else e->distinct_flag = flag; }
-            if (sv) effect_set_extra(e, key, sv);
+            if (sv) rb_effect_set_extra(e, key, sv);
             if (sv) probe_keep(); else probe_drop(key, tag);
             continue;
         }
@@ -1386,13 +1369,13 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             continue;
         }
         if (tag == RB_TAG_STR) {
-            uint32_t idx; if (rd_idx(r, &idx)) { effect_set_extra(e, key, rb_get_string(idx)); probe_keep(); } else probe_drop(key, tag);
+            uint32_t idx; if (rd_idx(r, &idx)) { rb_effect_set_extra(e, key, rb_get_string(idx)); probe_keep(); } else probe_drop(key, tag);
         } else if (tag == RB_TAG_I64) {
-            int64_t v; if (rd_int(r, &v)) { char buf[24]; snprintf(buf,sizeof(buf),"%lld",(long long)v); effect_set_extra(e, key, buf); probe_keep(); } else probe_drop(key, tag);
+            int64_t v; if (rd_int(r, &v)) { char buf[24]; snprintf(buf,sizeof(buf),"%lld",(long long)v); rb_effect_set_extra(e, key, buf); probe_keep(); } else probe_drop(key, tag);
         } else if (tag == RB_TAG_TRUE) {
-            effect_set_extra(e, key, "true"); probe_keep();
+            rb_effect_set_extra(e, key, "true"); probe_keep();
         } else if (tag == RB_TAG_FALSE) {
-            effect_set_extra(e, key, "false"); probe_keep();
+            rb_effect_set_extra(e, key, "false"); probe_keep();
         } else if (tag == RB_TAG_ARRAY) {
             char *value = decode_extra_value(r, tag);
             if (!value) return NULL;
@@ -1400,9 +1383,9 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                (2.1.1.1 coloured icons, 2.1.1.2 colourless, 2.1.1.3 all-colour).
                The mirror below stores a single-colour list under the singular
                key as well, because some readers ask for `heart_color`. */
-            int ok = effect_set_extra(e, key, value);
+            int ok = rb_effect_set_extra(e, key, value);
             if (ok && key && !strcmp(key, "heart_colors") && !strchr(value, ',')) {
-                ok = effect_set_extra(e, "heart_color", value);
+                ok = rb_effect_set_extra(e, "heart_color", value);
             }
             free(value);
             if (ok) probe_keep(); else probe_drop(key, tag);

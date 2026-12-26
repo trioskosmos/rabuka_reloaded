@@ -282,6 +282,135 @@ int rb_effect_tree_contains(const AbilityEffect *root, const AbilityEffect *node
     return effect_tree_contains_impl(root, node, 0);
 }
 
+/* ── AbilityEffect extras seam (R1f) ───────────────────────────────────────
+   Single home for every read/write of the decoded extras bag. Keys and values
+   are rb_strdup2-allocated and released with rb_free, matching rb_effect_free
+   / rb_effect_deep_clone. Call sites never touch extra_k/extra_v/n_extra, so
+   R1g can swap the bag for typed fields behind these functions. */
+const char *rb_effect_extra(const AbilityEffect *e, const char *key) {
+    if (!e || !key) return NULL;
+    for (int i = 0; i < e->n_extra; i++)
+        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return e->extra_v[i];
+    return NULL;
+}
+
+int rb_effect_has_extra(const AbilityEffect *e, const char *key) {
+    if (!e || !key) return 0;
+    for (int i = 0; i < e->n_extra; i++)
+        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return 1;
+    return 0;
+}
+
+/* First slot whose key is in `keys` (slot order, exactly like the hand-written
+   loops this replaces: `(!strcmp(k,"a") || !strcmp(k,"b"))`). */
+static int extra_any_slot(const AbilityEffect *e, const char *const *keys, int nkeys) {
+    if (!e || !keys || nkeys <= 0) return -1;
+    for (int i = 0; i < e->n_extra; i++) {
+        if (!e->extra_k[i]) continue;
+        for (int k = 0; k < nkeys; k++)
+            if (keys[k] && !strcmp(e->extra_k[i], keys[k])) return i;
+    }
+    return -1;
+}
+
+const char *rb_effect_extra_any(const AbilityEffect *e,
+                                const char *const *keys, int nkeys) {
+    int i = extra_any_slot(e, keys, nkeys);
+    return i >= 0 ? e->extra_v[i] : NULL;
+}
+
+int rb_effect_has_extra_any(const AbilityEffect *e,
+                            const char *const *keys, int nkeys) {
+    return extra_any_slot(e, keys, nkeys) >= 0;
+}
+
+int rb_effect_extra_count(const AbilityEffect *e) { return e ? e->n_extra : 0; }
+
+const char *rb_effect_extra_key_at(const AbilityEffect *e, int i) {
+    return (e && i >= 0 && i < e->n_extra) ? e->extra_k[i] : NULL;
+}
+
+const char *rb_effect_extra_value_at(const AbilityEffect *e, int i) {
+    return (e && i >= 0 && i < e->n_extra) ? e->extra_v[i] : NULL;
+}
+
+int rb_effect_extra_slot(const AbilityEffect *e, const char *key) {
+    if (!e || !key) return -1;
+    for (int i = 0; i < e->n_extra; i++)
+        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return i;
+    return -1;
+}
+
+/* Borrowed pair on a shallow stack copy: key/val outlive the copy and the
+   copy is never rb_effect_free'd, so nothing is duplicated or owned. */
+int rb_effect_append_extra_borrowed(AbilityEffect *e, const char *key, const char *val) {
+    if (!e || !key || e->n_extra >= RB_MAX_EXTRA) return 0;
+    e->extra_k[e->n_extra] = (char *)key;
+    e->extra_v[e->n_extra] = (char *)val;
+    e->n_extra++;
+    return 1;
+}
+
+void rb_effect_set_extra_value_borrowed(AbilityEffect *e, int slot, const char *val) {
+    if (e && slot >= 0 && slot < e->n_extra) e->extra_v[slot] = (char *)val;
+}
+
+void rb_effect_release_extra_slot(AbilityEffect *e, int slot) {
+    if (!e || slot < 0 || slot >= e->n_extra) return;
+    rb_free(e->extra_k[slot]);
+    rb_free(e->extra_v[slot]);
+    e->extra_k[slot] = NULL;
+    e->extra_v[slot] = NULL;
+}
+
+/* Drop the bag's contents WITHOUT freeing them: only for a shallow stack copy
+   whose strings are owned by the effect it was copied from. */
+void rb_effect_clear_extras_shallow(AbilityEffect *e) {
+    if (e) e->n_extra = 0;
+}
+
+int rb_effect_set_extra(AbilityEffect *e, const char *key, const char *val) {
+    if (!e || !key) return 0;
+    int i;
+    for (i = 0; i < e->n_extra; i++)
+        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) break;
+    if (i == e->n_extra && e->n_extra >= RB_MAX_EXTRA) return 0;
+    /* Duplicate BEFORE releasing the old value: `val` may alias it. */
+    char *value = val ? rb_strdup2(val) : NULL;
+    if (val && !value) return 0;
+    if (i == e->n_extra) {
+        char *kdup = rb_strdup2(key);
+        if (!kdup) { rb_free(value); return 0; }
+        e->extra_k[i] = kdup;
+        e->n_extra++;
+    } else {
+        rb_free(e->extra_v[i]);
+    }
+    e->extra_v[i] = value;
+    return 1;
+}
+
+void rb_effect_free_extras(AbilityEffect *e) {
+    if (!e) return;
+    for (int i = 0; i < e->n_extra; i++) {
+        rb_free(e->extra_k[i]);
+        rb_free(e->extra_v[i]);
+        e->extra_k[i] = NULL;
+        e->extra_v[i] = NULL;
+    }
+    e->n_extra = 0;
+}
+
+int rb_effect_clone_extras(const AbilityEffect *src, AbilityEffect *dst) {
+    if (!src || !dst) return 0;
+    int n = 0;
+    for (int i = 0; i < src->n_extra && i < RB_MAX_EXTRA; i++) {
+        if (!src->extra_k[i]) continue;
+        if (!rb_effect_set_extra(dst, src->extra_k[i], src->extra_v[i])) break;
+        n++;
+    }
+    return n;
+}
 
 void rb_effect_free(AbilityEffect *e) {
     if (!e) return;
@@ -291,7 +420,7 @@ void rb_effect_free(AbilityEffect *e) {
     rb_free_condition(e->condition);
     for (int i = 0; i < e->n_child; i++) rb_effect_free(e->child[i]);
     for (int i = 0; i < e->n_options; i++) rb_effect_free(e->options[i]);
-    for (int i = 0; i < e->n_extra; i++) { rb_free(e->extra_k[i]); rb_free(e->extra_v[i]); }
+    rb_effect_free_extras(e);
     rb_effect_free(e->primary_effect);
     rb_effect_free(e->alternative_effect);
     rb_effect_free(e->look_action);
@@ -460,12 +589,7 @@ AbilityEffect *rb_effect_deep_clone(const AbilityEffect *src) {
     e->alternative_condition = src->alternative_condition ? rb_condition_clone(src->alternative_condition) : NULL;
     /* extras */
     e->n_extra = 0;
-    for (int i = 0; i < src->n_extra && i < RB_MAX_EXTRA; i++) {
-        e->extra_k[i] = rb_strdup_heap(src->extra_k[i]);
-        e->extra_v[i] = rb_strdup_heap(src->extra_v[i]);
-        if (!e->extra_k[i]) break;
-        e->n_extra++;
-    }
+    rb_effect_clone_extras(src, e);
     /* children + named sub-effects (recursive) */
     e->n_child = 0;
     for (int i = 0; i < src->n_child && i < RB_MAX_CHILD; i++) {

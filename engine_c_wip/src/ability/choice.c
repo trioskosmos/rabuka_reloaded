@@ -126,21 +126,13 @@ int rb_compound_route_conditional_branch(const AbilityEffect *effect)
     return -1;
 }
 
-static const char *choice_effect_extra(const AbilityEffect *effect, const char *key){
-    if (!effect) return NULL;
-    for (int i = 0; i < effect->n_extra; i++)
-        if (effect->extra_k[i] && strcmp(effect->extra_k[i], key) == 0)
-            return effect->extra_v[i];
-    return NULL;
-}
 
 /* Defined at choice.c:5390; used by the energy cost re-prompt (choice.c:2800)
    to read the cost's `max` cap. */
-static const char *choice_eff_extra(const AbilityEffect *e, const char *k);
 
 int rb_effect_answers_any(const AbilityEffect *effect)
 {
-    const char *value = choice_effect_extra(effect, "answers_any");
+    const char *value = rb_effect_extra(effect, "answers_any");
     if (value) return strcmp(value, "false") != 0 && strcmp(value, "0") != 0;
     return effect && effect->alternative_condition != NULL;
 }
@@ -189,13 +181,13 @@ static int choice_card_matches_group_csv(int card_id, const char *group_csv)
 
 int rb_effect_resource_on_select(const AbilityEffect *effect)
 {
-    const char *resource = choice_effect_extra(effect, "resource");
+    const char *resource = rb_effect_extra(effect, "resource");
     return resource && *resource;
 }
 
 int rb_effect_alternative_count_type_any(const AbilityEffect *effect)
 {
-    const char *kind = choice_effect_extra(effect, "alternative_count_type");
+    const char *kind = rb_effect_extra(effect, "alternative_count_type");
     return kind && strcmp(kind, "any_number") == 0;
 }
 
@@ -298,7 +290,7 @@ int rb_resolver_build_choice_select_cards(RbAbilityResolver *self, GameState *g)
        ONE exact token (rb_card_matches_group_str, util.c:339) matched nothing
        at all, the candidate set came back empty, no prompt was raised and the
        effect silently no-opped. */
-    const char *group = choice_effect_extra(effect, "group_names");
+    const char *group = rb_effect_extra(effect, "group_names");
     if (group) strncpy(choice.filter_group, group, sizeof(choice.filter_group) - 1);
     /* The name filter. Rust carries it as `characters` on the Choice
        (move/selection.rs:38, fed from filter_from_parts_full, util.rs:535);
@@ -316,7 +308,7 @@ int rb_resolver_build_choice_select_cards(RbAbilityResolver *self, GameState *g)
                          sizeof choice.characters[0], "%s", s);
         }
     } else {
-        const char *chars = choice_effect_extra(effect, "characters");
+        const char *chars = rb_effect_extra(effect, "characters");
         if (chars) {
             const char *p = chars;
             while (*p && choice.n_characters < (int)(sizeof(choice.characters) / sizeof(choice.characters[0]))) {
@@ -1370,7 +1362,7 @@ int rb_resolver_build_reprompt_full(RbAbilityResolver *self, GameState *g, const
 /* extra-flag reader with the same "true"/"1" spelling cost.c's eff_bool uses */
 static int choice_cost_flag(const AbilityEffect *e, const char *key, int dflt)
 {
-    const char *v = choice_effect_extra(e, key);
+    const char *v = rb_effect_extra(e, key);
     if (!v || !*v) return dflt;
     return !strcmp(v, "true") || !strcmp(v, "1");
 }
@@ -3135,7 +3127,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             extern int rb_cost_energy_count_any(const AbilityEffect *e);
             const AbilityEffect *ecap = rb_entry_cost(g);
             int cap_left = 0x7fffffff;
-            const char *maxv = ecap ? choice_eff_extra(ecap, "max") : NULL;
+            const char *maxv = ecap ? rb_effect_extra(ecap, "max") : NULL;
             if (maxv && (!strcmp(maxv, "true") || !strcmp(maxv, "1")))
                 cap_left = rb_cost_energy_count_any(ecap) - g->mods.last_cost_energy_count;
             if (!was_skip && energy_left>0 && cap_left>0) {
@@ -4363,7 +4355,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
        whose card_type was empty discarded the non-matching cards the effect
        wanted to keep (Q251 mixed pool: the [Score] live left the pool). */
     const char *dr_text = g->queue.resume_eff
-                              ? choice_effect_extra(g->queue.resume_eff, "discard_remaining")
+                              ? rb_effect_extra(g->queue.resume_eff, "discard_remaining")
                               : NULL;
     int discard_remaining = dr_text
                                 ? (!strcmp(dr_text, "true") || !strcmp(dr_text, "1"))
@@ -4666,12 +4658,7 @@ static int stage_publish_selected(GameState *g, int cid) {
    faithful C equivalent of `saved.set_target_count(None)`. */
 static void stage_saved_effect_clear_target_count(AbilityEffect *e) {
     if (!e) return;
-    for (int i = 0; i < e->n_extra; i++) {
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], "target_count") && e->extra_v[i]) {
-            rb_free(e->extra_v[i]);
-            e->extra_v[i] = NULL;
-        }
-    }
+    if (rb_effect_has_extra(e, "target_count")) rb_effect_set_extra(e, "target_count", NULL);
 }
 
 void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
@@ -5094,7 +5081,7 @@ static const char *choice_effect_state_change(GameState *g)
 {
     if (g->queue.resume_move_state[0]) return g->queue.resume_move_state;
     const char *sc = NULL;
-    if (g->queue.resume_eff) sc = choice_effect_extra(g->queue.resume_eff, "state_change");
+    if (g->queue.resume_eff) sc = rb_effect_extra(g->queue.resume_eff, "state_change");
     if (sc && sc[0])
         strncpy(g->queue.resume_move_state, sc, sizeof(g->queue.resume_move_state) - 1);
     return sc;
@@ -5185,9 +5172,7 @@ static int choice_discard_maybe_prompt_deck_order(RbAbilityResolver *self,
     memset(&order_view, 0, sizeof(order_view));
     order_view.source = (char *)"discard";
     order_view.destination = (char *)dst;
-    order_view.extra_k[0] = (char *)"placement_order";
-    order_view.extra_v[0] = (char *)"any_order";
-    order_view.n_extra = 1;
+    rb_effect_append_extra_borrowed(&order_view, "placement_order", "any_order");
     /* The C helper's relay-source removal only covers selected_cards /
        those_cards / recently_moved / preceding_moved, so "discard" leaves the
        cards in the waitroom until we remove them here (Rust :482). */
@@ -5924,11 +5909,8 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
             if (selected->destination)
                 strncpy(g->queue.resume_move_destination, selected->destination,
                         sizeof(g->queue.resume_move_destination) - 1);
-            for (int i = 0; i < selected->n_extra; i++) {
-                if (selected->extra_k[i] && !strcmp(selected->extra_k[i], "state_change"))
-                    strncpy(g->queue.resume_move_state, selected->extra_v[i],
-                            sizeof(g->queue.resume_move_state) - 1);
-            }
+            { const char *rb_xv = rb_effect_extra(selected, "state_change"); if (rb_effect_has_extra(selected, "state_change")) strncpy(g->queue.resume_move_state, rb_xv,
+                            sizeof(g->queue.resume_move_state) - 1); }
             /* Only when the prompt's own producer has not parked one: the
                executed option may have raised a prompt that already set its
                host (h6: the SelectPosition producer set 3008, this line
@@ -6376,18 +6358,11 @@ void rb_resolver_handle_order_selection(GameState *g, const char *selected) {
 /* The C's extra_kv accessor for the fields this handler reads (Rust's
    AbilityEffect::position_any / exclude_position_any are getters over the same
    kv list). */
-static const char *choice_eff_extra(const AbilityEffect *e, const char *k)
-{
-    if (!e || !k) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return e->extra_v[i];
-    return NULL;
-}
 
 /* The flag encoding of an extra (misc.c extra_true: "true" or "1"). */
 static int choice_extra_true(const AbilityEffect *e, const char *k)
 {
-    const char *v = choice_eff_extra(e, k);
+    const char *v = rb_effect_extra(e, k);
     return v && (!strcmp(v, "true") || !strcmp(v, "1"));
 }
 
@@ -6541,7 +6516,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
            (choice/position.rs:27), NOT the parked resume_eff, which is
            already cleared by answer time. */
         const AbilityEffect *entry_eff = rb_entry_effect(g);
-        const char *fixed_dest = choice_eff_extra(entry_eff, "position");
+        const char *fixed_dest = rb_effect_extra(entry_eff, "position");
         if (!fixed_dest) fixed_dest = route_fixed;   /* misc.c route tail */
         if (getenv("RB_POS_DEBUG"))
             fprintf(stderr, "[WAS_SEL] entry_eff=%p action=%s fixed=%s sel_area=%d sel=%s cur=%d n=%d cid=%d aidx=%d act=%d\n",
@@ -6658,11 +6633,9 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                destination computation reads. */
             AbilityEffect eff_tmp;
             memset(&eff_tmp, 0, sizeof eff_tmp);
-            if (g->queue.pending.filter_group[0]) {
-                eff_tmp.extra_k[0] = "group_names";
-                eff_tmp.extra_v[0] = g->queue.pending.filter_group;
-                eff_tmp.n_extra = 1;
-            }
+            if (g->queue.pending.filter_group[0])
+                rb_effect_append_extra_borrowed(&eff_tmp, "group_names",
+                                                g->queue.pending.filter_group);
             const AbilityEffect *plan_eff = entry_eff ? entry_eff : &eff_tmp;
             if (s_pos_plan_n == 0) {
                 /* position.rs:336-357: one entry per stage SLOT. */
@@ -7990,8 +7963,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
     } else if (mode == 2) {
         const char *dest = eff ? eff->destination : NULL;
-        const char *remainder = eff ? choice_effect_extra(eff, "remainder_destination") : NULL;
-        const char *discard_text = eff ? choice_effect_extra(eff, "discard_remaining") : NULL;
+        const char *remainder = eff ? rb_effect_extra(eff, "remainder_destination") : NULL;
+        const char *discard_text = eff ? rb_effect_extra(eff, "discard_remaining") : NULL;
         int discard_remaining = discard_text
                                     ? (!strcmp(discard_text, "true") || !strcmp(discard_text, "1"))
                                     : -1;

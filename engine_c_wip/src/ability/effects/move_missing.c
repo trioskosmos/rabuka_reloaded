@@ -42,7 +42,6 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
 int rb_move_optional_gate_source(const char *zone_str);
 int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
                                         int count, int *out_ids, int max);
-static const char *cmf_extra(const AbilityEffect *e, const char *k);
 static int extra_true(const AbilityEffect *e, const char *k);
 void rb_move_execute_move_cards_both(GameState *g, int actor, AbilityEffect *e);
 
@@ -114,7 +113,7 @@ static int move_port_same_area(GameState *g, int pl, int cid, int area) {
 /* Rule 4.8.2: the main deck's order is managed, so a position is an index into
    that order. */
 static int cmf_effect_deck_pos(const AbilityEffect *e) {
-    const char *v = cmf_extra(e, "position");
+    const char *v = rb_effect_extra(e, "position");
     if (!v || !*v) return -1;
     for (const char *p = v; *p; p++)
         if (*p < '0' || *p > '9') return -1;
@@ -126,7 +125,7 @@ static int cmf_effect_deck_pos(const AbilityEffect *e) {
 
 /* Rust move_cards.rs:2030-2031 — effect.distinct_any() is a dedupe variant. */
 static int cmf_distinct_dedupe(const AbilityEffect *e) {
-    const char *v = cmf_extra(e, "distinct");
+    const char *v = rb_effect_extra(e, "distinct");
     if (!v) return 0;
     return !strcmp(v, "card_name") || !strcmp(v, "true") || !strcmp(v, "distinct");
 }
@@ -215,13 +214,13 @@ int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect
     if (getenv("RB_MOVE_DEBUG") && e)
         fprintf(stderr, "[ORDER_PROMPT] n_taken=%d dest=%s src=%s po=%s\n", n_taken,
                 e->destination ? e->destination : "-", e->source ? e->source : "-",
-                cmf_extra(e, "placement_order") ? cmf_extra(e, "placement_order") : "-");
+                rb_effect_extra(e, "placement_order") ? rb_effect_extra(e, "placement_order") : "-");
     if (!g || !e || !taken) return 0;
     if (n_taken <= 1) return 0;              /* `taken.len() > 1` */
     if (!cmf_zone_is_deck_dest(e->destination)) return 0;
     const char *source = (e->source && e->source[0]) ? e->source : "";
     if (!cmf_zone_is_order_eligible_source(source, e)) return 0;
-    const char *po = cmf_extra(e, "placement_order");
+    const char *po = rb_effect_extra(e, "placement_order");
     if (!po || strcmp(po, "any_order") != 0) return 0;
     /* `order_pool.reverse()` for a Hand source (Rust mod.rs:1906-1908). */
     extern void rb_order_prompt_set_to_bottom(int v);
@@ -405,7 +404,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
                           !strcmp(source, "recently_moved") ||
                           !strcmp(source, "preceding_moved") ||
                           !strcmp(source, "revealed_cards");
-    const char *state = cmf_extra(e, "state_change");
+    const char *state = rb_effect_extra(e, "state_change");
     int is_max = extra_true(e, "max");
     int allow_occupied = extra_true(e, "allow_occupied_stage");
     int under_self = extra_true(e, "under_self");
@@ -595,9 +594,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
     int nm = 0;
     int n = rb_looked_at_pool(pl, cards, RB_MAX_ZONE);
     int is_all = e->count < 0;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], "all") && e->extra_v[i])
-            is_all |= !strcmp(e->extra_v[i], "true") || !strcmp(e->extra_v[i], "1");
+    { const char *rb_xv = rb_effect_extra(e, "all"); if (rb_effect_has_extra(e, "all") && rb_xv) is_all |= !strcmp(rb_xv, "true") || !strcmp(rb_xv, "1"); }
     for (int i = 0; i < n; i++)
         if (rb_move_looked_at_matches(g, cards[i], e)) matching[nm++] = cards[i];
     fprintf(stderr, "[LOOKED_MOVE] pool=%d match=%d count=%d all=%d dest='%s' ct='%s' first=%d\n",
@@ -624,10 +621,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
             snprintf(g->queue.pending.card_type, sizeof(g->queue.pending.card_type), "%s", e->card_type_field);
         g->queue.pending.cost_limit = rb_move_resolve_cost_limit_reference(g, e);
         snprintf(g->queue.pending.cost_limit_op, sizeof(g->queue.pending.cost_limit_op), "<=");
-        for (int i = 0; i < e->n_extra; i++)
-            if (e->extra_k[i] && e->extra_v[i] &&
-                (!strcmp(e->extra_k[i], "cost_limit_operator") || !strcmp(e->extra_k[i], "cost_operator")))
-                snprintf(g->queue.pending.cost_limit_op, sizeof(g->queue.pending.cost_limit_op), "%s", e->extra_v[i]);
+        { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"cost_limit_operator", "cost_operator"}, 2); if ((rb_xv != NULL)) snprintf(g->queue.pending.cost_limit_op, sizeof(g->queue.pending.cost_limit_op), "%s", rb_xv); }
         snprintf(g->queue.pending.target_player_id, sizeof(g->queue.pending.target_player_id), "%s", pl ? "p2" : "p1");
         g->n_recently_moved = 0;
         g->n_those_cards = 0;
@@ -645,15 +639,9 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
     return taken;
 }
 
-static const char *cmf_extra(const AbilityEffect *e, const char *k) {
-    if (!e || !k) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return e->extra_v[i];
-    return NULL;
-}
 
 static int extra_true(const AbilityEffect *e, const char *k) {
-    const char *v = cmf_extra(e, k);
+    const char *v = rb_effect_extra(e, k);
     return v && (!strcmp(v, "true") || !strcmp(v, "1"));
 }
 

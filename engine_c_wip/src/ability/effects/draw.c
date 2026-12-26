@@ -164,12 +164,6 @@ static int draw_target_player(const AbilityEffect *e, int actor) {
 }
 
 /* Look up an extra_k/v pair by key. */
-static const char *draw_extra(const AbilityEffect *e, const char *k) {
-    if (!e) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return e->extra_v[i];
-    return NULL;
-}
 
 /* Collect every heart colour named by the `heart_colors` extra.
  * The vm decoder stores an ARRAY extra as ONE comma-joined row
@@ -184,10 +178,12 @@ static const char *draw_extra(const AbilityEffect *e, const char *k) {
 static int draw_heart_colors(const AbilityEffect *e, char out[][24], int max) {
     int n = 0;
     if (!e) return 0;
-    for (int i = 0; i < e->n_extra && n < max; i++) {
-        if (!e->extra_k[i] || strcmp(e->extra_k[i], "heart_colors") || !e->extra_v[i])
+    for (int i = 0; i < rb_effect_extra_count(e) && n < max; i++) {
+        const char *key = rb_effect_extra_key_at(e, i);
+        const char *val = rb_effect_extra_value_at(e, i);
+        if (!key || strcmp(key, "heart_colors") || !val)
             continue;
-        const char *p = e->extra_v[i];
+        const char *p = val;
         while (*p && n < max) {
             const char *comma = strchr(p, ',');
             size_t len = comma ? (size_t)(comma - p) : strlen(p);
@@ -548,28 +544,15 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
     const char *per_unit_type = NULL, *per_unit_source = NULL;
     const char *source = e->source, *destination = e->destination;
     const char *card_type = e->card_type_field[0] ? e->card_type_field : NULL;
-    for (int i = 0; i < e->n_extra; i++) {
-        const char *k = e->extra_k[i], *v = e->extra_v[i];
-        if (!k) continue;
-        if (!strcmp(k, "any_number") && v && !strcmp(v, "true"))
-            is_any_number = 1;
-        else if (!strcmp(k, "self_target") && v && !strcmp(v, "true"))
-            is_self_target = 1;
-        else if (!strcmp(k, "per_unit") && v && !strcmp(v, "true"))
-            per_unit = 1;
-        else if (!strcmp(k, "per_unit_count") && v)
-            per_unit_count = atoi(v);
-        else if (!strcmp(k, "per_unit_type"))
-            per_unit_type = v;
-        else if (!strcmp(k, "per_unit_source"))
-            per_unit_source = v;
-        else if (!strcmp(k, "source"))
-            source = v;
-        else if (!strcmp(k, "destination"))
-            destination = v;
-        else if (!strcmp(k, "card_type"))
-            card_type = v;
-    }
+    { const char *v = rb_effect_extra(e, "any_number"); if (v && !strcmp(v, "true")) is_any_number = 1; }
+    { const char *v = rb_effect_extra(e, "self_target"); if (v && !strcmp(v, "true")) is_self_target = 1; }
+    { const char *v = rb_effect_extra(e, "per_unit"); if (v && !strcmp(v, "true")) per_unit = 1; }
+    { const char *v = rb_effect_extra(e, "per_unit_count"); if (v) per_unit_count = atoi(v); }
+    if (rb_effect_has_extra(e, "per_unit_type")) per_unit_type = rb_effect_extra(e, "per_unit_type");
+    if (rb_effect_has_extra(e, "per_unit_source")) per_unit_source = rb_effect_extra(e, "per_unit_source");
+    if (rb_effect_has_extra(e, "source")) source = rb_effect_extra(e, "source");
+    if (rb_effect_has_extra(e, "destination")) destination = rb_effect_extra(e, "destination");
+    if (rb_effect_has_extra(e, "card_type")) card_type = rb_effect_extra(e, "card_type");
     /* data.c:968 — the decoded field `per_unit_count` is NEVER written to
        extras (vm.c stores it in e->per_unit_count), so the extra reader above
        alone always leaves pc=1. Rust's per_unit_count_any() reads the typed
@@ -658,7 +641,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
             int pu_target = actor;
             RbPlayer *resolved = rb_resolve_target_player_mut(g, e->target);
             if (resolved) pu_target = (int)(resolved - g->p);
-            const char *pu_group = draw_extra(e, "group_names");
+            const char *pu_group = rb_effect_extra(e, "group_names");
             if (per_unit_type && (!strcmp(per_unit_type, "member") ||
                                   !strcmp(per_unit_type, "members")) &&
                 pu_group && pu_group[0]) {
@@ -681,9 +664,9 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
                     *comma = '\0';
                     gp = comma + 1;
                 }
-                const char *ex = draw_extra(e, "exclude_self");
+                const char *ex = rb_effect_extra(e, "exclude_self");
                 int excl = ex && !strcmp(ex, "true");
-                const char *state = draw_extra(e, "state");
+                const char *state = rb_effect_extra(e, "state");
                 int n = 0;
                 for (int s = 0; s < RB_STAGE_SIZE; s++) {
                     int cid = g->p[pu_target].stage[s];
@@ -700,7 +683,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
                 multiplier = n;
             } else {
                 multiplier = draw_per_unit_multiplier(g, &g->p[pu_target], per_unit_type,
-                                                      draw_extra(e, "state"), pu_group);
+                                                      rb_effect_extra(e, "state"), pu_group);
             }
         }
         /* deck.rs:32-41 scale_per_unit_draw_count: `discard` and `energy` are
@@ -774,7 +757,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
         return 0;
     }
 
-    const char *distinct = draw_extra(e, "distinct");
+    const char *distinct = rb_effect_extra(e, "distinct");
     int dedupe = e->distinct_flag || (distinct &&
         (!strcmp(distinct, "card_name") || !strcmp(distinct, "true") ||
          !strcmp(distinct, "distinct")));
@@ -893,7 +876,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     if (!g || !e) return;
     fprintf(stderr, "[SEL_ENTER] action=%s src=%s or_ct='%s' ctype_field='%s' host=%d entries=%d cur=%d epid='%s' ecpid='%s'\n",
             e->action ? e->action : "-", e->source ? e->source : "-",
-            draw_extra(e, "or_card_types") ? draw_extra(e, "or_card_types") : "-",
+            rb_effect_extra(e, "or_card_types") ? rb_effect_extra(e, "or_card_types") : "-",
             e->card_type_field[0] ? e->card_type_field : "-", host_cid,
             g->queue.n_entries, g->queue.cur,
             (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].player_id : "?",
@@ -906,8 +889,8 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     /* Rust selection.rs:45 `effect.source_any()` reads the DECODED `source`
        FIELD, not an extras-table row. vm.c:728-739 is the only writer and it
        consumes `source`/`zone`/`destination`/`target` by assigning the struct
-       field, so `draw_extra(e, "source")` is ALWAYS NULL -- the old
-       `... : draw_extra(e, "source")` fallback was dead code that could only
+       field, so `rb_effect_extra(e, "source")` is ALWAYS NULL -- the old
+       `... : rb_effect_extra(e, "source")` fallback was dead code that could only
        ever yield NULL. Measured corpus-wide: 39 of 73 select nodes carry
        `source` in the struct field and 0 in the extras table. Every such node
        therefore took the area_select arm at draw.c:672 instead of
@@ -915,9 +898,9 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        `count`/`card_type`/`condition`/`zone`: none are ever written to the
        extras table, so an extras read of them is permanently NULL. */
     const char *src   = (e->source && *e->source) ? e->source : NULL;
-    const char *or_ct = draw_extra(e, "or_card_types");
-    const char *chars = draw_extra(e, "characters");
-    const char *group = draw_extra(e, "group_names");
+    const char *or_ct = rb_effect_extra(e, "or_card_types");
+    const char *chars = rb_effect_extra(e, "characters");
+    const char *group = rb_effect_extra(e, "group_names");
     /* `card_type` is a TYPED field (vm.c:1120-1134), NOT an extras row: that
        branch `continue`s before the scalar tail, so the extras table never
        holds a `card_type` at all (measured: 0 of 2230 effects). Rust reads
@@ -985,7 +968,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
         return;
     }
     /* C6 keep-N-shuffle-rest */
-    if (draw_extra(e, "keep_shuffle_under")) {
+    if (rb_effect_extra(e, "keep_shuffle_under")) {
         rb_effect_both_hand_keep_shuffle_under(g, actor, e, host_cid);
         return;
     }
@@ -1016,7 +999,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        offered exactly one card even with ZERO waited opponent members.
        Rust then clamps: clamp_select_count (look.rs:617-629) returns None for
        a zero count, so NOTHING is offered and nothing moves. */
-    if (e->count < 0 && (draw_extra(e, "reference") || draw_extra(e, "count_type")))
+    if (e->count < 0 && (rb_effect_extra(e, "reference") || rb_effect_extra(e, "count_type")))
         cnt = rb_effect_count(g, actor, host_cid, e, 0);
     if (cnt <= 0) return;
     /* Rust's invariant: execute_effect always runs attached to a queue entry
@@ -1082,7 +1065,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             /* look.rs:767-780: distinct-by-card-name dedupes the filtered pool
                by normalized name, keeping the first occurrence. Q359 then
                expands deck distinct-name selects to constituent granularity. */
-            const char *distinct_str = draw_extra(e, "distinct");
+            const char *distinct_str = rb_effect_extra(e, "distinct");
             if (rb_distinct_info_is_distinct(distinct_str) && nm > 0) {
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_ARRAY(int, qbuf_heap, RB_MAX_ZONE);
@@ -1106,7 +1089,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
                is g->selected_cards). Without it the SECOND Dazzling Game select
                re-offered the first pick, so the exclude_selected step could
                never pick the other Liella! member (parity_wave1a E3). */
-            const char *excl_sel = draw_extra(e, "exclude_selected");
+            const char *excl_sel = rb_effect_extra(e, "exclude_selected");
             if (excl_sel && (!strcmp(excl_sel, "true") || !strcmp(excl_sel, "1"))) {
                 int w = 0;
                 for (int i = 0; i < nm; i++) {
@@ -1129,9 +1112,9 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
            every Aqours live (or, with a card_type filter, the wrong set).
            Rule 4.10.1: the success live card zone holds the live cards that
            succeeded during the game. */
-        if (draw_extra(e, "same_name_from_success_zone") &&
-            (!strcmp(draw_extra(e, "same_name_from_success_zone"), "true") ||
-             !strcmp(draw_extra(e, "same_name_from_success_zone"), "1"))) {
+        if (rb_effect_extra(e, "same_name_from_success_zone") &&
+            (!strcmp(rb_effect_extra(e, "same_name_from_success_zone"), "true") ||
+             !strcmp(rb_effect_extra(e, "same_name_from_success_zone"), "1"))) {
             /* 48 KB scratch, HEAP and allocated once (2026-12-23 RAM audit):
                as a local it made rb_effect_select_effect's measured frame
                53 880 B, above the Dreamcast's whole 32 KiB KOS main-thread
@@ -1206,7 +1189,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             if (getenv("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[SEL_EMPTY] src=%s cnt=%d zn=%d group=%s ct=%s distinct=%s\n",
                         src ? src : "-", cnt, zn, group ? group : "-", ctype ? ctype : "-",
-                        draw_extra(e, "distinct") ? draw_extra(e, "distinct") : "-");
+                        rb_effect_extra(e, "distinct") ? rb_effect_extra(e, "distinct") : "-");
             return;
         }
         if (getenv("RB_MOVE_DEBUG"))
@@ -1223,7 +1206,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
            stage select (2 discarded, 1 eligible member) never prompted and the
            following blade gain had no selection. */
         {
-            const char *dist = draw_extra(e, "distinct");
+            const char *dist = rb_effect_extra(e, "distinct");
             int distinct_sel = e->distinct_flag ||
                 (dist && strcmp(dist, "false") != 0 && strcmp(dist, "0") != 0);
             if (nm < cnt && distinct_sel) return;
@@ -1513,7 +1496,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
    card DB: every draw_until_count effect in cards/abilities.json (lines
    2791-2795 and 10523-10528) carries count == target_count. */
 static int draw_until_target_count(const AbilityEffect *e) {
-    const char *tc = draw_extra(e, "target_count");
+    const char *tc = rb_effect_extra(e, "target_count");
     if (tc) return atoi(tc);
     return e->count > 0 ? e->count : 0;  /* decoder-gap fallback, see above */
 }
@@ -1643,8 +1626,8 @@ void rb_effect_select_number(GameState *g, int actor, AbilityEffect *e) {
     g->queue.resume_eff = e;
     g->queue.resume_actor = actor;
     g->queue.resume_host = g->activating_card >= 0 ? g->activating_card : g->queue.resume_host;
-    const char *hc = draw_extra(e, "heart_color");
-    if (!hc) hc = draw_extra(e, "heart_colors");
+    const char *hc = rb_effect_extra(e, "heart_color");
+    if (!hc) hc = rb_effect_extra(e, "heart_colors");
     g->queue.selected_heart_color = (int)rb_parse_heart_color(hc ? hc : "pink");
     char desc[160];
     snprintf(desc, sizeof(desc), "Choose a number: 1..%d, 67", max_cost);
@@ -1703,10 +1686,10 @@ int rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
                                 const char **heart_colors, int n_colors,
                                 int heart_selection) {
     if (strcmp(resource, "heart") != 0 && strcmp(resource, "ハート") != 0) return -1;
-    if (n_colors == 0 && !heart_selection && draw_extra(e, "heart_type") == NULL) return -1;
+    if (n_colors == 0 && !heart_selection && rb_effect_extra(e, "heart_type") == NULL) return -1;
     const char *colors[8];
     int nc = 0;
-    const char *ht = draw_extra(e, "heart_type");
+    const char *ht = rb_effect_extra(e, "heart_type");
     if (ht) colors[nc++] = ht;
     else for (int i = 0; i < n_colors && nc < 8; i++) colors[nc++] = heart_colors[i];
     if (nc == 0) {

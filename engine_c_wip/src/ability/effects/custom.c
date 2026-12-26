@@ -87,12 +87,6 @@ void rb_effect_free(AbilityEffect *e);
 
 /* Value of extra key `k`, or NULL (mirrors the private helpers of misc.rs that
    the other two copies of this function each carry their own of). */
-static const char *custom_extra(const AbilityEffect *e, const char *k) {
-    if (!e) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return e->extra_v[i];
-    return NULL;
-}
 
 /* dispatch.rs:278-284 — "<player_prefix> <activating card name>: [[log_custom_effect]]"
    util.rs:490-502 player_prefix: the activating card's owner (searched across
@@ -285,7 +279,7 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
      *    looked_at -> deck_top (dispatch.rs:245-256). */
     /* Rule 9.2.1.1: the routed move_cards is a 単発効果, which executes its
        indicated instruction once (9.8.1). */
-    const char *order = custom_extra(effect, "placement_order");
+    const char *order = rb_effect_extra(effect, "placement_order");
     if (order && !strcmp(order, "any_order")) {
         /* `let mut routed = effect.clone();` -- the FULL effect, so the routed
            move_cards keeps count and every selection filter. Held in the
@@ -306,7 +300,7 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
      *    (dispatch.rs:259-274). */
     /* Rule 9.2.1.2 / 9.9.1.2: a duration marks this as a 継続効果; the gained
        ability is applied in the ability-grant layer of 9.9.1. */
-    const char *duration = custom_extra(effect, "duration");
+    const char *duration = rb_effect_extra(effect, "duration");
     if (duration && *duration) {
         /* Rust passes `text` explicitly; rb_gain_ability reads it off the effect,
            so put the resolved text on the clone rather than duplicating the

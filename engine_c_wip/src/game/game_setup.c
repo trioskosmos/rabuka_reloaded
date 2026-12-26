@@ -296,12 +296,6 @@ const char *rb_setup_deck_build_status_str(int status);
  * rb_setup_live_card_set_max.
 
 /* AbilityEffect extra-string getter (card.rs filter_str_getter!). */
-static const char *setup_effect_extra(const AbilityEffect *e, const char *key) {
-    if (!e || !key) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return e->extra_v[i];
-    return NULL;
-}
 
 /* Is the game still running? Rust tests `game_result != GameResult::Ongoing`
  * (game_setup.rs:384, :436). The C port spells "ongoing" as winner == -1
@@ -1174,8 +1168,8 @@ static int setup_cost_energy_total(const AbilityEffect *e) {
     if (!e) return 0;
     if (rb_effect_action_type(e) == RB_ACTION_PAY_ENERGY) {
         int printed = e->count < 0 ? 0 : rb_saturate_u8(e->count);
-        const char *energy = setup_effect_extra(e, "energy_count");
-        if (!energy || !*energy) energy = setup_effect_extra(e, "energy");
+        const char *energy = rb_effect_extra(e, "energy_count");
+        if (!energy || !*energy) energy = rb_effect_extra(e, "energy");
         if (energy && *energy) {
             char *end = NULL;
             long value = strtol(energy, &end, 10);
@@ -1320,7 +1314,7 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
             else if (!setup_ability_activation_gate_holds(g, pl, &ab, card_id)) { offer = 0; reject = "gate"; }
             else if (!rb_check_trigger_position(ab.triggers, slot)) { offer = 0; reject = "trigger_position"; }
             else if (!rb_check_effect_position(
-                         setup_effect_extra(ab.effect, "activation_position"), slot)) { offer = 0; reject = "effect_position"; }
+                         rb_effect_extra(ab.effect, "activation_position"), slot)) { offer = 0; reject = "effect_position"; }
             else if (setup_ability_activates_from_discard(&ab)) { offer = 0; reject = "from_discard"; }
             else if (ab.use_limit >= 0 &&
                      rb_resolver_use_limit_reached(g, card_id, ability_index, ab.use_limit))

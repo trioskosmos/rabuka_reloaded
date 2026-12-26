@@ -163,7 +163,6 @@ int rb_setup_live_card_candidates(const GameState *g, RbSetupHandCandidate *out,
    second performance → live victory determination. */
 
 /* Defined at phase.c:735; activate_wait_members below needs it first. */
-static const char *ptc_effect_extra(const AbilityEffect *e, const char *key);
 
 /* DEFECT FIX — the missing `constant_cannot_activate_members` filter.
  *
@@ -210,10 +209,10 @@ static int has_constant_cannot_activate(int card_id) {
         int keep = 0;
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
             ab.effect->action && rb_effect_action_type(ab.effect) == RB_ACTION_RESTRICTION) {
-            const char *rt = ptc_effect_extra(ab.effect, "restriction_type");
-            if (!rt) rt = ptc_effect_extra(ab.effect, "type");
+            const char *rt = rb_effect_extra(ab.effect, "restriction_type");
+            if (!rt) rt = rb_effect_extra(ab.effect, "type");
             const char *tg = ab.effect->target;
-            if (!tg) tg = ptc_effect_extra(ab.effect, "target");
+            if (!tg) tg = rb_effect_extra(ab.effect, "target");
             if (rt && !strcmp(rt, "cannot_activate") &&
                 (!tg || !strcmp(tg, "self")))
                 keep = 1;
@@ -1291,15 +1290,9 @@ int rb_resolve_rps_if_both_chosen(GameState *g) {
 /* Name buffer per character slot (Rust: Vec<String>, unbounded). */
 #define RB_PTC_NAME_MAX 64
 
-static const char *ptc_effect_extra(const AbilityEffect *e, const char *key) {
-    if (!e || !key) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return e->extra_v[i];
-    return NULL;
-}
 
 static int ptc_effect_extra_int(const AbilityEffect *e, const char *key, int def) {
-    const char *v = ptc_effect_extra(e, key);
+    const char *v = rb_effect_extra(e, key);
     if (!v || !*v) return def;
     char *end = NULL;
     long n = strtol(v, &end, 10);
@@ -1310,7 +1303,7 @@ static int ptc_effect_extra_int(const AbilityEffect *e, const char *key, int def
 /* Rust: effect.<flag>_any().unwrap_or(false) — a wire boolean that may also be
    spelled as the string "true" (the C decoder stringifies booleans). */
 static int ptc_effect_flag(const AbilityEffect *e, const char *key) {
-    const char *v = ptc_effect_extra(e, key);
+    const char *v = rb_effect_extra(e, key);
     if (!v) {
         /* dedicated struct fields the C decoder fills directly */
         if (!strcmp(key, "optional"))     return e->is_optional;
@@ -1567,10 +1560,10 @@ int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amoun
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
             ab.effect->action && rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
             const AbilityEffect *e = ab.effect;
-            const char *op = ptc_effect_extra(e, "operation");
+            const char *op = rb_effect_extra(e, "operation");
             const char *txt = e->text ? e->text : "";
             int is_pt = strstr(txt, "プレイする際") || strstr(txt, "プレイに際し");
-            int has_value = ptc_effect_extra(e, "value") != NULL;
+            int has_value = rb_effect_extra(e, "value") != NULL;
             if (op && !strcmp(op, "subtract") && is_pt &&
                 strstr(txt, "そうしたとき") && has_value && e->condition) {
                 const Condition *c = e->condition;
@@ -1663,10 +1656,10 @@ static int ptc_find_alt_cost_ability(int card_id, char names[][RB_PTC_NAME_MAX],
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
             ab.effect->action && rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
             const AbilityEffect *e = ab.effect;
-            const char *op = ptc_effect_extra(e, "operation");
-            const char *loc = ptc_effect_extra(e, "location");
-            const char *chars = ptc_effect_extra(e, "characters");
-            int has_value = ptc_effect_extra(e, "value") != NULL;
+            const char *op = rb_effect_extra(e, "operation");
+            const char *loc = rb_effect_extra(e, "location");
+            const char *chars = rb_effect_extra(e, "characters");
+            int has_value = rb_effect_extra(e, "value") != NULL;
             if (has_value && op && !strcmp(op, "set") &&
                 loc && !strcmp(loc, "hand") && ptc_effect_flag(e, "optional") &&
                 chars) {

@@ -444,11 +444,6 @@ static int card_is_member(Card *c) {
 }
 
 /* ───────────────────────────── extra-field lookup ───────────────────────────── */
-static const char *extra(AbilityEffect *e, const char *k) {
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], k)) return e->extra_v[i];
-    return NULL;
-}
 /* ── TOMBSTONE (2026-10-04). `heart_color_of` REMOVED.
  *
  * A dead, GLOBAL (no `static`, so it was a real defined symbol in every object
@@ -475,15 +470,15 @@ static const char *extra(AbilityEffect *e, const char *k) {
  * unreachable at the same time -- which is exactly the profile that hides a bug
  * until the day someone adds a card.
  *
- * The removed body, for the record (it read `extra(e, "heart_color")`, then
- * `extra(e, "target")`, then fell back to the caller's default, and mapped
+ * The removed body, for the record (it read `rb_effect_extra(e, "heart_color")`, then
+ * `rb_effect_extra(e, "target")`, then fell back to the caller's default, and mapped
  * pink/heart00..orange/heart06, all/heart07/b_all, draw, score, plus a
  * generic "heartNN" arm for NN = 00..07 that was already unreachable because
  * every NN had an explicit arm above it):
  *
  *     int heart_color_of(AbilityEffect *e, int dflt) {
- *         const char *h = extra(e, "heart_color");
- *         if (!h) h = extra(e, "target");
+ *         const char *h = rb_effect_extra(e, "heart_color");
+ *         if (!h) h = rb_effect_extra(e, "target");
  *         if (!h) return dflt;
  *         if (!strcmp(h, "pink")    || !strcmp(h, "heart00")) return RB_HEART_PINK;
  *         ...
@@ -723,13 +718,11 @@ static int effect_has_restriction(const AbilityEffect *e, const char *restrictio
     if (!e) return 0;
     /* Direct restriction effect on this node. */
     const char *rt = NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], "restriction_type")) { rt = e->extra_v[i]; break; }
+    { const char *rb_xv = rb_effect_extra(e, "restriction_type"); if (rb_effect_has_extra(e, "restriction_type")) { rt = rb_xv; } }
     if (rt && !strcmp(rt, restriction)) {
         /* exclude_group_names: a member of any excluded group is NOT protected. */
         const char *ex = NULL;
-        for (int i = 0; i < e->n_extra; i++)
-            if (e->extra_k[i] && !strcmp(e->extra_k[i], "exclude_group_names")) { ex = e->extra_v[i]; break; }
+        { const char *rb_xv = rb_effect_extra(e, "exclude_group_names"); if (rb_effect_has_extra(e, "exclude_group_names")) { ex = rb_xv; } }
         if (ex && *ex) {
             if (ex && *ex && rb_card_matches_group_str(incoming_cid, ex)) return 0;
         }
@@ -1484,10 +1477,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                     for (int s = 0; s < RB_STAGE_SIZE; s++)
                         if (P->stage[s] == card) { area = s; break; }
                     const char *ap = NULL;
-                    for (int k = 0; k < ab.effect->n_extra; k++)
-                        if (ab.effect->extra_k[k] && ab.effect->extra_v[k] &&
-                            !strcmp(ab.effect->extra_k[k], "activation_position"))
-                            ap = ab.effect->extra_v[k];
+                    { const char *rb_xv = rb_effect_extra(ab.effect, "activation_position"); if ((rb_xv != NULL)) ap = rb_xv; }
                     if (ap && area >= 0 && !rb_check_effect_position(ap, area)) {
                         rb_free_ability(&ab);
                         continue;
@@ -2120,10 +2110,7 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
                 for (int s = 0; s < RB_STAGE_SIZE; s++)
                     if (g->p[pl].stage[s] == card_id) { area = s; break; }
                 const char *ap = NULL;
-                for (int k = 0; ab.effect && k < ab.effect->n_extra; k++)
-                    if (ab.effect->extra_k[k] && ab.effect->extra_v[k] &&
-                        !strcmp(ab.effect->extra_k[k], "activation_position"))
-                        ap = ab.effect->extra_v[k];
+                { const char *rb_xv = rb_effect_extra(ab.effect, "activation_position"); if ((rb_xv != NULL)) ap = rb_xv; }
                 if (ap && area >= 0 && !rb_check_effect_position(ap, area)) continue;
             }
             /* USE LIMIT — turn/actions/mod.rs:519-528 (handle_use_ability) with

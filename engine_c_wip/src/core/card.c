@@ -904,17 +904,11 @@ int rb_ability_has_trigger(const Ability *a, RbTriggerKind kind) {
    Rule 9.6.2.3.3: baton touch is sending the member in the chosen area to the
    waitroom instead of waiting energy, lowering the cost by that member's cost
    (9.6.2.3.3.1 names the 'baton touch' event); this restriction forbids it. ── */
-static const char *fx_extra(const AbilityEffect *e, const char *key) {
-    if (!e || !key) return NULL;
-    for (int i = 0; i < e->n_extra; i++)
-        if (e->extra_k[i] && !strcmp(e->extra_k[i], key)) return e->extra_v[i];
-    return NULL;
-}
 static int fx_blocks_baton(const AbilityEffect *e, int incoming) {
     if (!e) return 0;
-    const char *rt = fx_extra(e, "restriction_type");
+    const char *rt = rb_effect_extra(e, "restriction_type");
     if (rt && !strcmp(rt, "cannot_baton_touch")) {
-        const char *ex = fx_extra(e, "exclude_group_names");
+        const char *ex = rb_effect_extra(e, "exclude_group_names");
         if (ex && *ex && rb_card_matches_group_str((uint32_t)incoming, ex)) return 0;
         return 1;
     }
@@ -991,18 +985,18 @@ int rb_condition_get_distinct(const Condition *c) {
     return 0;
 }
 const char *rb_effect_position_any(const AbilityEffect *e) {
-    return fx_extra(e, "position");
+    return rb_effect_extra(e, "position");
 }
 
 const char *rb_effect_exclude_heart_colors_any(const AbilityEffect *e) {
-    return fx_extra(e, "exclude_heart_colors");
+    return rb_effect_extra(e, "exclude_heart_colors");
 }
 const char *rb_effect_heart_colors_any(const AbilityEffect *e) {
-    const char *value = fx_extra(e, "heart_colors");
-    return value ? value : fx_extra(e, "heart_color");
+    const char *value = rb_effect_extra(e, "heart_colors");
+    return value ? value : rb_effect_extra(e, "heart_color");
 }
 const char *rb_effect_per_unit_heart_colors_any(const AbilityEffect *e) {
-    return fx_extra(e, "per_unit_heart_colors");
+    return rb_effect_extra(e, "per_unit_heart_colors");
 }
 int rb_effect_options_any(const AbilityEffect *e, const AbilityEffect **out, int max) {
     if (!e || e->n_options <= 0) return 0;
@@ -1016,7 +1010,7 @@ int rb_effect_options_any(const AbilityEffect *e, const AbilityEffect **out, int
 int rb_effect_repeat_limit_any(const AbilityEffect *e) {
     if (!e) return -1;
     if (e->repeat_limit > 0) return e->repeat_limit;
-    const char *value = fx_extra(e, "repeat_limit");
+    const char *value = rb_effect_extra(e, "repeat_limit");
     if (!value || !*value) return -1;
     char *end = NULL;
     long parsed = strtol(value, &end, 10);
@@ -1026,23 +1020,23 @@ int rb_effect_repeat_limit_any(const AbilityEffect *e) {
 const char *rb_effect_destination_any(const AbilityEffect *e) {
     if (!e) return NULL;
     if (e->destination && *e->destination) return e->destination;
-    return fx_extra(e, "destination");
+    return rb_effect_extra(e, "destination");
 }
 int rb_effect_is_under_self(const AbilityEffect *e) {
-    const char *value = fx_extra(e, "under_self");
+    const char *value = rb_effect_extra(e, "under_self");
     return value && (!strcmp(value, "true") || strtol(value, NULL, 10) != 0);
 }
 const char *rb_effect_action_by_any(const AbilityEffect *e) {
-    return fx_extra(e, "action_by");
+    return rb_effect_extra(e, "action_by");
 }
 const char *rb_effect_action_by(const AbilityEffect *e) {
     return rb_effect_action_by_any(e);
 }
 const char *rb_effect_picker_any(const AbilityEffect *e) {
-    return fx_extra(e, "picker");
+    return rb_effect_extra(e, "picker");
 }
 int rb_effect_non_stackable_any(const AbilityEffect *e, int *out) {
-    const char *value = fx_extra(e, "non_stackable");
+    const char *value = rb_effect_extra(e, "non_stackable");
     if (out) *out = value && (!strcmp(value, "true") || strtol(value, NULL, 10) != 0);
     return value != NULL;
 }
@@ -1139,7 +1133,7 @@ const char *rb_effect_target_name(const AbilityEffect *e) {
 const char *rb_effect_source_or(const AbilityEffect *e, const char *default_source) {
     if (e && e->source && *e->source) return e->source;
     if (e) {
-        const char *source = fx_extra(e, "source");
+        const char *source = rb_effect_extra(e, "source");
         if (source && *source) return source;
     }
     return default_source;
@@ -1150,7 +1144,7 @@ int rb_effect_count_or(const AbilityEffect *e, int default_count) {
 }
 
 static int card_extra_int(const AbilityEffect *e, const char *key, int *out) {
-    const char *v = fx_extra(e, key);
+    const char *v = rb_effect_extra(e, key);
     if (!v || !*v) return 0;
     char *end;
     long parsed = strtol(v, &end, 10);
@@ -1213,7 +1207,7 @@ static void card_filter_or_branches(const char *src, char dst[][RB_CF_OR_STR], i
    literal "true"/"false" (or an integer), which is the same decoding
    card_filter_from_effect already applies to exclude_self and negation. */
 static int card_extra_bool(const AbilityEffect *e, const char *key) {
-    const char *v = fx_extra(e, key);
+    const char *v = rb_effect_extra(e, key);
     return v && (!strcmp(v, "true") || strtol(v, NULL, 10) != 0);
 }
 
@@ -1239,7 +1233,7 @@ static void card_filter_cost_values(const char *src, int dst[16], int *count) {
  * the subset reading; the ungated reading is rb_effect_filter_from_effect. */
 static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, int gated) {
     if (!e || !out) return;
-    const char *card_type = e->card_type_field[0] ? e->card_type_field : fx_extra(e, "card_type");
+    const char *card_type = e->card_type_field[0] ? e->card_type_field : rb_effect_extra(e, "card_type");
     card_filter_set_text(out->card_type, sizeof(out->card_type), card_type);
     /* ── group_names / exclude_group_names / groups[] ─────────────────────────
      * util.rs:1840 + :1863-1867 + :1870-1874. Three fields, one input.
@@ -1260,8 +1254,8 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
      * `group` is `.first()` and `groups` is the WHOLE list (util.rs:1870-1874);
      * util.c's matcher splits `group` and `.any()`s `groups`, so both are fed
      * from the deduped list. */
-    const char *group_names = fx_extra(e, "group_names");
-    const char *exclude_gn = fx_extra(e, "exclude_group_names");
+    const char *group_names = rb_effect_extra(e, "group_names");
+    const char *exclude_gn = rb_effect_extra(e, "exclude_group_names");
     /* R1c typed slices (vm.c pre-pass) take precedence over CSV strings:
        exact element lists, no comma/space splitting. */
     int typed_group_n = e->filter_group_names.n;
@@ -1278,7 +1272,7 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
      * PL!HS-bp5-004-{AR,P,R}, ab#0), and its two lists are byte-equal AND equal
      * after whitespace removal and NFKC (micro-sign) folding. 4 abilities carry
      * exclude_group_names at all, and 0 nodes carry a bare `group` key, so the
-     * fx_extra(e, "group") fallback below is dead on this corpus.
+     * rb_effect_extra(e, "group") fallback below is dead on this corpus.
      *
      * `excluded_matches` (core/card.rs:894) DOC/BODY CONTRADICTION, ADJUDICATED
      * 2026-10-04: the BODY is authoritative and this line lands against it.
@@ -1332,7 +1326,7 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
         }
     } else {
         const char *group = group_names;
-        if (!group) group = fx_extra(e, "group");
+        if (!group) group = rb_effect_extra(e, "group");
         if (group && *group) {
             card_filter_set_text(out->group, sizeof(out->group), group);
             out->has_group = 1;
@@ -1359,16 +1353,16 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
      * belt-and-braces here, but it is written unconditionally to keep the
      * presence flag total. */
     if (card_extra_int(e, "heart_total_limit", &out->original_heart_total)) {
-        const char *oht_op = fx_extra(e, "heart_total_operator");
+        const char *oht_op = rb_effect_extra(e, "heart_total_operator");
         card_filter_set_text(out->original_heart_operator, sizeof(out->original_heart_operator),
                              (oht_op && *oht_op) ? oht_op : "<=");
     }
     if (card_extra_int(e, "cost_limit", &out->cost_limit)) {
         out->has_cost_limit = 1;
-        card_filter_set_text(out->cost_op, sizeof(out->cost_op), fx_extra(e, "cost_limit_operator"));
-        if (!out->cost_op[0]) card_filter_set_text(out->cost_op, sizeof(out->cost_op), fx_extra(e, "operator"));
+        card_filter_set_text(out->cost_op, sizeof(out->cost_op), rb_effect_extra(e, "cost_limit_operator"));
+        if (!out->cost_op[0]) card_filter_set_text(out->cost_op, sizeof(out->cost_op), rb_effect_extra(e, "operator"));
     }
-    const char *characters = fx_extra(e, "characters");
+    const char *characters = rb_effect_extra(e, "characters");
     if (characters && *characters) {
         card_filter_set_text(out->characters, sizeof(out->characters), characters);
         out->has_characters = 1;
@@ -1377,7 +1371,7 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
         out->characters_idx = e->filter_characters;
         out->has_characters = 1;
     }
-    const char *exclude_characters = fx_extra(e, "exclude_characters");
+    const char *exclude_characters = rb_effect_extra(e, "exclude_characters");
     if (exclude_characters && *exclude_characters) {
         card_filter_set_text(out->exclude_characters, sizeof(out->exclude_characters), exclude_characters);
         out->has_exclude_characters = 1;
@@ -1386,12 +1380,12 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
         out->exclude_characters_idx = e->filter_exclude_characters;
         out->has_exclude_characters = 1;
     }
-    const char *exclude_self = fx_extra(e, "exclude_self");
+    const char *exclude_self = rb_effect_extra(e, "exclude_self");
     if (exclude_self && (!strcmp(exclude_self, "true") || strtol(exclude_self, NULL, 10) != 0)) {
         out->exclude_self_id = -1;
         out->has_exclude_self = 1;
     }
-    const char *ability_filter = fx_extra(e, "ability_filter");
+    const char *ability_filter = rb_effect_extra(e, "ability_filter");
     if (ability_filter && *ability_filter) card_filter_set_text(out->ability_filter, sizeof(out->ability_filter), ability_filter);
     /* util.rs:1880 `ability_filter_triggers: effect.ability_filter_triggers_any()`.
        Rust models it as `Option<Vec<String>>`; the bytecode decoder flattens the
@@ -1400,15 +1394,15 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
        counts this field in `has_filter()`, and util.c:1396-1414 keys the whole
        no_ability_type / has_ability_type verdict off it — with the list at 0
        both collapsed to "unconstrained", i.e. they filtered nothing. */
-    card_filter_list(fx_extra(e, "ability_filter_triggers"),
+    card_filter_list(rb_effect_extra(e, "ability_filter_triggers"),
                      (char *)out->ability_filter_triggers,
                      sizeof(out->ability_filter_triggers[0]), 8,
                      &out->n_ability_filter_triggers);
     if (e->filter_ability_filter_triggers.n > 0)
         out->ability_filter_triggers_idx = e->filter_ability_filter_triggers;
-    const char *negation = fx_extra(e, "negation");
+    const char *negation = rb_effect_extra(e, "negation");
     out->negation = negation && (!strcmp(negation, "true") || strtol(negation, NULL, 10) != 0);
-    const char *heart_gate = fx_extra(e, "filter_targets_by_heart_colors");
+    const char *heart_gate = rb_effect_extra(e, "filter_targets_by_heart_colors");
     int heart_gate_ok = !gated ||
         (heart_gate && (!strcmp(heart_gate, "true") || strtol(heart_gate, NULL, 10) != 0));
     if (heart_gate_ok) {
@@ -1424,7 +1418,7 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
                 }
             }
         } else {
-            const char *heart_colors = fx_extra(e, "heart_colors");
+            const char *heart_colors = rb_effect_extra(e, "heart_colors");
             if (heart_colors && *heart_colors) {
                 const char *cursor = heart_colors;
                 while (*cursor && out->n_heart_colors < 8) {
@@ -1455,9 +1449,9 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
        :124-138 and effects/move.c:759-760 were each patching these in AFTER
        this function, which is the same drift class as the look.c copy. */
     card_filter_set_text(out->need_heart_operator, sizeof(out->need_heart_operator),
-                         fx_extra(e, "need_heart_operator"));
+                         rb_effect_extra(e, "need_heart_operator"));
     card_filter_set_text(out->need_heart_color, sizeof(out->need_heart_color),
-                         fx_extra(e, "need_heart_color"));
+                         rb_effect_extra(e, "need_heart_color"));
     if (card_extra_int(e, "need_heart_total", &out->need_heart_total))
         out->has_need_heart_total = 1;
     /* util.rs:1818 / :1882 `card_property: effect.card_property_any()`, read by
@@ -1473,33 +1467,33 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
        neither does the C port now. util.c's RF_CARD_PROPERTY went the same way;
        see that file for the matcher side. */
     card_filter_set_text(out->card_property, sizeof(out->card_property),
-                         fx_extra(e, "card_property"));
+                         rb_effect_extra(e, "card_property"));
     if (card_extra_int(e, "original_blade_limit", &out->original_blade_limit)) {
         out->has_original_blade = 1;
-        card_filter_set_text(out->original_blade_op, sizeof(out->original_blade_op), fx_extra(e, "original_blade_operator"));
+        card_filter_set_text(out->original_blade_op, sizeof(out->original_blade_op), rb_effect_extra(e, "original_blade_operator"));
     } else if (card_extra_int(e, "blade_limit", &out->original_blade_limit)) {
-        const char *original = fx_extra(e, "original_value");
+        const char *original = rb_effect_extra(e, "original_value");
         if (original && (!strcmp(original, "true") || strtol(original, NULL, 10) != 0)) {
             out->has_original_blade = 1;
-            card_filter_set_text(out->original_blade_op, sizeof(out->original_blade_op), fx_extra(e, "blade_limit_operator"));
+            card_filter_set_text(out->original_blade_op, sizeof(out->original_blade_op), rb_effect_extra(e, "blade_limit_operator"));
         }
     }
     if (card_extra_int(e, "cost_total", &out->cost_total)) {
         out->has_cost_total = 1;
-        card_filter_set_text(out->cost_total_op, sizeof(out->cost_total_op), fx_extra(e, "cost_total_operator"));
+        card_filter_set_text(out->cost_total_op, sizeof(out->cost_total_op), rb_effect_extra(e, "cost_total_operator"));
     }
     if (e->n_filter_cost_values > 0) {
         for (int i = 0; i < e->n_filter_cost_values && i < 16; i++)
             out->cost_values[out->n_cost_values++] = e->filter_cost_values[i];
     } else {
-        const char *cost_values = fx_extra(e, "cost_values");
+        const char *cost_values = rb_effect_extra(e, "cost_values");
         if (cost_values) card_filter_cost_values(cost_values, out->cost_values, &out->n_cost_values);
     }
-    const char *card_names = fx_extra(e, "card_names");
+    const char *card_names = rb_effect_extra(e, "card_names");
     if (card_names) card_filter_list(card_names, (char *)out->name_fragments,
                                      sizeof(out->name_fragments[0]), 8, &out->n_name_fragments);
     if (e->filter_card_names.n > 0) out->name_fragments_idx = e->filter_card_names;
-    const char *name_constraint = fx_extra(e, "name_constraint");
+    const char *name_constraint = rb_effect_extra(e, "name_constraint");
     if (name_constraint && *name_constraint && !out->n_name_fragments) {
         card_filter_set_text(out->name_fragments[0], sizeof(out->name_fragments[0]), name_constraint);
         out->n_name_fragments = 1;
@@ -1514,7 +1508,7 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
        keeps ONE branch object verbatim, '{' through the first '}', which is the
        close of the nested "$fields" object and therefore the end of every field
        a branch owns. util.c's matcher reads the two keys out of each slot. */
-    card_filter_or_branches(fx_extra(e, "or_ability_filters"),
+    card_filter_or_branches(rb_effect_extra(e, "or_ability_filters"),
                             out->or_ability_filters,
                             (int)(sizeof(out->or_ability_filters) / sizeof(out->or_ability_filters[0])),
                             &out->n_or_ability_filters);
@@ -1523,18 +1517,18 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
         for (int i = 0; i < e->n_filter_or_branches && i < 4; i++)
             out->or_branches_typed[i] = e->filter_or_branches[i];
     }
-    out->distinct = rb_distinct_info_is_distinct(fx_extra(e, "distinct"));
+    out->distinct = rb_distinct_info_is_distinct(rb_effect_extra(e, "distinct"));
     /* filter.rs:687-701 / effect.rs:1826-1850: blade_limit becomes
        original_blade_limit ONLY when original_value is true (handled above via
        has_original_blade); otherwise it is current_blade_limit, which is NOT
        evaluated by matches() but post-filtered via rb_filter_current_blade at
        the resource/target candidate sites. */
     {
-        const char *ov = fx_extra(e, "original_value");
+        const char *ov = rb_effect_extra(e, "original_value");
         int is_orig = ov && (!strcmp(ov, "true") || strtol(ov, NULL, 10) != 0);
         if (!is_orig && card_extra_int(e, "blade_limit", &out->blade_limit)) {
             out->has_blade_limit = 1;
-            card_filter_set_text(out->blade_op, sizeof(out->blade_op), fx_extra(e, "blade_limit_operator"));
+            card_filter_set_text(out->blade_op, sizeof(out->blade_op), rb_effect_extra(e, "blade_limit_operator"));
         }
     }
     /* has_filter() — the C twin of CardFilter::has_filter (util.rs:1456-1477).
@@ -1640,11 +1634,8 @@ int rb_card_fires_on_opponent_effects(int card_id) {
         for (int e = 0; e < 2 && !fires; e++) {
             const AbilityEffect *fx = e == 0 ? ab.effect : ab.cost;
             if (!fx) continue;
-            for (int k = 0; k < fx->n_extra && !fires; k++)
-                if (fx->extra_k[k] && fx->extra_v[k]
-                    && !strcmp(fx->extra_k[k], "fires_on_opponent_effects")
-                    && !strcmp(fx->extra_v[k], "true"))
-                    fires = 1;
+            { const char *rb_xv = rb_effect_extra(fx, "fires_on_opponent_effects"); if ((rb_xv != NULL)
+                    && !strcmp(rb_xv, "true")) fires = 1; }
         }
         rb_free_ability(&ab);
         if (fires) return 1;
@@ -1658,8 +1649,8 @@ static int effect_energy_total(const AbilityEffect *e, int groups_on_stage) {
     if (!e) return 0;
     if (rb_effect_action_type(e) == RB_ACTION_PAY_ENERGY) {
         int printed = e->count < 0 ? 0 : rb_saturate_u8(e->count);
-        const char *energy = fx_extra(e, "energy_count");
-        if (!energy || !*energy) energy = fx_extra(e, "energy");
+        const char *energy = rb_effect_extra(e, "energy_count");
+        if (!energy || !*energy) energy = rb_effect_extra(e, "energy");
         if (energy && *energy) {
             char *end;
             long value = strtol(energy, &end, 10);

@@ -764,6 +764,34 @@ void rb_effect_free(AbilityEffect *e);
 AbilityEffect *rb_effect_deep_clone(const AbilityEffect *e);
 void rb_free_condition(Condition *c);
 
+/* ── AbilityEffect extras seam (R1f) ───────────────────────────────────────
+   The ONLY readers/writers of the decoded extras bag (`extra_k`/`extra_v`).
+   Every lookup used to be a hand-copied `for (i < e->n_extra) strcmp` loop
+   (27 static helpers + ~50 inline loops); all of them now go through these,
+   so the bag can be replaced by typed fields (R1g) without touching a single
+   call site. Values are heap copies owned by the effect (rb_strdup2/rb_free);
+   a NULL value is a present key with no value. */
+const char *rb_effect_extra(const AbilityEffect *e, const char *key);
+const char *rb_effect_extra_any(const AbilityEffect *e,
+                                const char *const *keys, int nkeys);
+int  rb_effect_has_extra(const AbilityEffect *e, const char *key);
+int  rb_effect_has_extra_any(const AbilityEffect *e,
+                             const char *const *keys, int nkeys);
+int  rb_effect_set_extra(AbilityEffect *e, const char *key, const char *val);
+void rb_effect_free_extras(AbilityEffect *e);
+int  rb_effect_clone_extras(const AbilityEffect *src, AbilityEffect *dst);
+int  rb_effect_extra_count(const AbilityEffect *e);
+const char *rb_effect_extra_key_at(const AbilityEffect *e, int i);
+const char *rb_effect_extra_value_at(const AbilityEffect *e, int i);
+/* Shallow-stack-clone primitives (resolver.c cost fold, pca fold, triggers.c
+   inherited wrapper, move.c filter view, literal `view` structs): a stack copy
+   whose extras BORROW the original effect's strings and is never freed. */
+int  rb_effect_extra_slot(const AbilityEffect *e, const char *key);
+int  rb_effect_append_extra_borrowed(AbilityEffect *e, const char *key, const char *val);
+void rb_effect_set_extra_value_borrowed(AbilityEffect *e, int slot, const char *val);
+void rb_effect_release_extra_slot(AbilityEffect *e, int slot);
+void rb_effect_clear_extras_shallow(AbilityEffect *e);
+
 /* ── Trigger system (mirrors engine/src/triggers.rs) ── */
 /* Rule 9.1.1 splits abilities into 起動能力 (ACTIVATION, 9.1.1.1), 自動能力
    (AUTO, 9.1.1.2) and 常時能力 (CONSTANT, 9.1.1.3); DEBUT / LIVE_START /
