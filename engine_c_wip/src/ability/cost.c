@@ -1287,24 +1287,100 @@ static int validate_cost(const GameState *g, int actor, const AbilityEffect *cos
      engine/src/game/game_setup.rs:2295  (discard 起動 offer)
      engine/src/turn/actions/mod.rs:559   (activate_ability, before the card
                                           leaves hand) */
+/* ── choice_cost_branch_payable (handlers.rs:568-649, D40) ──────────────────
+   Whether one branch of a `choice_condition` cost can actually be paid now.
+   Shared by validation (refuse when NO branch is payable, Rule 9.4.2.3) and
+   prompt creation (offer only payable branches). Unknown shapes default to
+   payable, matching Rust's conservative fallback. */
+static int choice_cost_branch_payable(const GameState *g,
+                                      const AbilityEffect *branch,
+                                      int activating_card, int self_pre_waited) {
+    if (!g || !branch) return 1;
+    const char *a = branch->action;
+    if (a && !strcmp(a, "change_state")) {
+        const char *sc = eff_extra(branch, "state_change");
+        if (sc && !strcmp(sc, "wait")) {
+            if (eff_bool(branch, "self_cost", 0)) {
+                if (activating_card < 0 || activating_card >= RB_MAX_CARD_IDS) return 0;
+                const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, activating_card);
+                return !(ori && !strcmp(ori, "wait"));
+            }
+            const char *target = branch->target ? branch->target : "self";
+            int ctpl = cost_resolve_player_seat(g, target, activating_card, -1);
+            int exclude_self = eff_bool(branch, "exclude_self", 0) || self_pre_waited;
+            int pos[RB_STAGE_SIZE];
+            int n = get_change_state_candidates_for(
+                g, ctpl, target, cost_card_type_any(branch), eff_extra(branch, "group_names"),
+                exclude_self, 0, 1, "active", activating_card, pos, RB_STAGE_SIZE);
+            int is_exact = !eff_bool(branch, "max", 0) && !eff_bool(branch, "any_number", 0);
+            int count = branch->count > 0 ? branch->count : 1;
+            return is_exact ? (n >= count) : (n > 0);
+        }
+        return 1;
+    }
+    if (a && !strcmp(a, "move_cards")) {
+        const char *src = branch->source ? branch->source : "";
+        if (strcmp(src, "hand")) return 1;
+        int count = branch->count > 0 ? branch->count : 1;
+        const char *target = branch->target ? branch->target : "self";
+        int tpl = cost_resolve_player_seat(g, target, activating_card, -1);
+        int n_cards = 0;
+        const int16_t *cards = cost_zone_cards(&g->p[tpl], "hand", &n_cards);
+        return cards && n_cards >= count;
+    }
+    if (a && !strcmp(a, "pay_energy")) {
+        int energy = eff_energy_count(branch, 0);
+        if (energy < 0) energy = 0;
+        const char *target = branch->target ? branch->target : "self";
+        int tpl = cost_resolve_player_seat(g, target, activating_card, -1);
+        return rb_energy_active_count(&g->p[tpl]) >= energy;
+    }
+    return 1;
+}
+
 /* Rule 9.4.2.3 / Q56: a mandatory cost that cannot be paid in full refuses
-   the activation outright instead of fizzling after a partial payment. */
-static int validate_mandatory_cost(const GameState *g, int actor,
-                                   const AbilityEffect *cost,
-                                   int activating_card) {
+   the activation outright instead of fizzling after a partial payment.
+   `self_pre_waited` mirrors handlers.rs:672-704: an earlier leg of an enclosing
+   sequential cost that waits the activating member removes it from the
+   candidate pool of a later group-wait choice branch (PL!-pb2-012-P＋). */
+static int validate_mandatory_cost_inner(const GameState *g, int actor,
+                                         const AbilityEffect *cost,
+                                         int activating_card, int self_pre_waited) {
     if (!cost) return 1;
     if (cost->is_optional || eff_bool(cost, "any_number", 0) ||
         eff_bool(cost, "max", 0))
         return 1;
     if (cost_is_sequential(cost)) {
-        for (int i = 0; i < cost->n_child; i++)
-            if (!validate_mandatory_cost(g, actor, cost->child[i], activating_card))
+        int pre_waited = self_pre_waited;
+        for (int i = 0; i < cost->n_child; i++) {
+            const AbilityEffect *sub = cost->child[i];
+            if (!validate_mandatory_cost_inner(g, actor, sub, activating_card,
+                                               pre_waited))
                 return 0;
+            if (sub && sub->action && !strcmp(sub->action, "change_state")) {
+                const char *sc = eff_extra(sub, "state_change");
+                if (sc && !strcmp(sc, "wait") && eff_bool(sub, "self_cost", 0))
+                    pre_waited = 1;
+            }
+        }
         return 1;
     }
-    if (cost->action && !strcmp(cost->action, "choice_condition")) return 1;
+    if (cost->action && !strcmp(cost->action, "choice_condition")) {
+        if (cost->n_child <= 0) return 1;
+        for (int i = 0; i < cost->n_child; i++)
+            if (choice_cost_branch_payable(g, cost->child[i], activating_card,
+                                           self_pre_waited))
+                return 1;
+        return 0;
+    }
     if (cost_is_energy(cost)) return 1;
     return validate_leaf_cost_for(g, actor, cost, activating_card);
+}
+
+static int validate_mandatory_cost(const GameState *g, int actor,
+                                   const AbilityEffect *cost,
+                                   int activating_card) {
+    return validate_mandatory_cost_inner(g, actor, cost, activating_card, 0);
 }
 
 /* handlers.rs `check_mandatory_activation_cost` -- the ENERGY gate that
