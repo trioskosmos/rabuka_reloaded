@@ -87,6 +87,18 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
                                     const int *moved_cards, int n_moved,
                                     const char *destination, const char *source,
                                     const char *state_change, const char *target);
+/* R6b: the ONE physical-transfer + post-transfer invariant core. */
+static int move_port_remove_any(GameState *g, int pl, int cid);
+static void rb_move_cards_core(GameState *g, int actor,
+                               const int *moved_cards, int n_moved,
+                               const char *destination, const char *source,
+                               const char *state_change, const char *target,
+                               RbMoveCause cause, int trigger_auto);
+static int rb_move_cards_core_transfer(GameState *g, int actor, int pl,
+                                       const int *ids, int n,
+                                       const char *source, const char *destination,
+                                       const char *state_change, const char *target,
+                                       RbMoveCause cause, int trigger_auto);
 void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
                                      const char *target, const char *source);
 int rb_move_execute_stage_placement_choices(GameState *g, int actor,
@@ -478,19 +490,9 @@ static int card_matches_filter(int card_idx, AbilityEffect *e){
 #endif
 }
 
-/* ── zone helpers ── */
-static int find_and_remove_card(RbPlayer *P, int cid){
-    for(int q=0;q<RB_STAGE_SIZE;q++) if(P->stage[q]==cid){ P->stage[q]=-1; P->stage_wait[q]=0; return 1; }
-    for(int i=0;i<P->hand.n;i++) if(P->hand.cards[i]==cid){ for(int k=i;k<P->hand.n-1;k++) P->hand.cards[k]=P->hand.cards[k+1]; P->hand.n--; return 1; }
-    for(int i=0;i<P->deck.n;i++) if(P->deck.cards[i]==cid){ for(int k=i;k<P->deck.n-1;k++) P->deck.cards[k]=P->deck.cards[k+1]; P->deck.n--; return 1; }
-    for(int i=0;i<P->discard.n;i++) if(P->discard.cards[i]==cid){ for(int k=i;k<P->discard.n-1;k++) P->discard.cards[k]=P->discard.cards[k+1]; P->discard.n--; return 1; }
-    for(int i=0;i<P->energy.n;i++) if(P->energy.cards[i]==cid){ rb_energy_remove_at(P, i); return 1; }
-    for(int i=0;i<P->live.n;i++) if(P->live.cards[i]==cid){ for(int k=i;k<P->live.n-1;k++) P->live.cards[k]=P->live.cards[k+1]; P->live.n--; return 1; }
-    for(int i=0;i<P->success.n;i++) if(P->success.cards[i]==cid){ for(int k=i;k<P->success.n-1;k++) P->success.cards[k]=P->success.cards[k+1]; P->success.n--; return 1; }
-    return 0;
-}
-
 /* ── drain_under_cards_to_energy_zone ── */
+/* R6b: the old `find_and_remove_card` duplicate of move_port_remove_any is
+   gone; physical zone removal is single-sourced in move_port_remove_any. */
 /* `limit` = max cards to drain (Rust move_cards.rs:1523-1540 drain_limit:
  * the printed count caps the drain, `all` drains everything, -1 = everything).
  * The public rb_drain_under_cards_to_energy_zone keeps its old signature and
@@ -3320,6 +3322,68 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
     }
 }
 
+/* ── rb_move_cards_core ──
+ * R6b: the single post-transfer invariant core for every physical move in
+ * this translation unit. A path supplies the cards it actually placed (and
+ * its own placement ladder when stage/deck/top-or-bottom choice is needed);
+ * this core owns the invariants that MUST hold regardless of which path did
+ * the transfer:
+ *   1. reveal-snapshot purge (util.rs:244 `gs.purge_revealed_snapshot`),
+ *      skipped when the source IS revealed_cards (those ids were never
+ *      snapshots of a physical card elsewhere);
+ *   2. mods clear (rule 4.1.4) + gained-ability clear, orientation /
+ *      active-energy bump, resolver-local moved_cards, movement events,
+ *      constants recalc and stage debut — all via the single
+ *      rb_move_finalize_card_movement (Rust move/mod.rs:2490-2572);
+ *   3. movement-triggered 自動 watchers over the recorded batch.
+ * `cause` is the typed R6b-1 classification (EFFECT / COST / RULE); R6b-3
+ * moves deck_emptied_by_effect here for RB_MOVE_CAUSE_EFFECT only. */
+static void rb_move_cards_core(GameState *g, int actor,
+                               const int *moved_cards, int n_moved,
+                               const char *destination, const char *source,
+                               const char *state_change, const char *target,
+                               RbMoveCause cause, int trigger_auto) {
+    if (!g || !moved_cards || n_moved <= 0) return;
+    (void)cause;
+    if (!source || strcmp(source, "revealed_cards") != 0)
+        for (int i = 0; i < n_moved; i++)
+            rb_purge_revealed_snapshot(g, moved_cards[i]);
+    rb_move_finalize_card_movement(g, actor, moved_cards, n_moved,
+                                   destination, source, state_change, target);
+    if (trigger_auto)
+        rb_trigger_auto_abilities_for_movement(g, actor);
+}
+
+/* The plain zone-transfer twin for paths with no placement ladder of their
+   own (short move_cards, Flat ISA natives): remove each id from its current
+   zone, place it in `destination`, then hand the batch to the core. */
+static int rb_move_cards_core_transfer(GameState *g, int actor, int pl,
+                                       const int *ids, int n,
+                                       const char *source, const char *destination,
+                                       const char *state_change, const char *target,
+                                       RbMoveCause cause, int trigger_auto) {
+    if (!g || !ids || n <= 0 || !destination) return 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, moved, RB_MAX_ZONE);
+    if (!moved) return 0;
+#else
+    int moved[RB_MAX_ZONE];
+#endif
+    int dest_under = !strcmp(destination, "under_member");
+    int um_pos = dest_under ? rb_move_under_member_pos(g, pl) : -1;
+    int nm = 0;
+    for (int i = 0; i < n && nm < RB_MAX_ZONE; i++) {
+        int cid = ids[i];
+        move_port_remove_any(g, pl, cid);
+        if (dest_under) rb_move_place_card_under_member(g, pl, cid, um_pos);
+        else rb_place_card_in_zone(g, pl, cid, destination, -1);
+        moved[nm++] = cid;
+    }
+    rb_move_cards_core(g, actor, moved, nm, destination, source,
+                       state_change, target, cause, trigger_auto);
+    return nm;
+}
+
 /* ── fire_debut_side_effects ── */
 void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
                                       const char *target, const char *source) {
@@ -3895,64 +3959,16 @@ void rb_move_execute_move_cards(GameState *g, int actor, AbilityEffect *e) {
                                                count, out_ids, RB_MAX_ZONE);
     if (n <= 0) return;
 
-    RbPlayer *P = use_p2 ? &g->p[1] : &g->p[actor];
-    /* move_cards.rs:2023 resolves pos_to_use ONCE and place_taken_cards
-       (:2335-2343) then hands the same area to every card of the batch. */
+    /* move_cards.rs:2023 resolves the destination seat ONCE; the core owns
+       the physical transfer, reveal purge, mods clear, moved_cards, movement
+       events, recalc, debut side effects and movement-triggered 自動 watchers. */
     int dest_pl = use_p2 ? 1 : actor;
-    int dest_is_under_member = destination && !strcmp(destination, "under_member");
-    int um_pos = dest_is_under_member ? rb_move_under_member_pos(g, dest_pl) : -1;
     /* move/mod.rs:1954-1960 -- place_taken_cards drops the reveal provenance of
      * every card in the batch BEFORE any of them is placed. */
     place_taken_drop_reveal_provenance(g, out_ids, n);
-    /* Rule 5.4.1: a 'place' instruction moves the card to the named zone --
-       the under_member / generic-zone placement below is that move. */
-    for (int i = 0; i < n; i++) {
-        int cid = out_ids[i];
-        find_and_remove_card(P, cid);
-        /* util.rs:2341-2359 has a real Zone::UnderMember arm; the C twin
-           (util.c:836) does not, so route the placement here instead of
-           through rb_place_card_in_zone, which would drop the card. Note
-           um_pos == -1 is still a valid under_member landing: the helper
-           then falls back to center -> left -> right -> waitroom. */
-        if (dest_is_under_member)
-            rb_move_place_card_under_member(g, dest_pl, cid, um_pos);
-        else
-            rb_place_card_in_zone(g, actor, cid, destination, -1);
-        /* move_cards.rs `_` arm -> util::move_cards -> utility.rs:244
-           gs.purge_revealed_snapshot(card_id): same physical-transfer
-           invariant as the answered-selection arm above. */
-        rb_purge_revealed_snapshot(g, cid);
-        rb_mods_clear_card(&g->mods, cid);
-        mc_record_movement(g, cid);
-    }
-    rb_recalc_constants(g);
-    if (destination && !strcmp(destination, "stage")) {
-        for (int i = 0; i < n; i++) {
-            /* Only a card that ACTUALLY reached a stage slot debuts. A full
-               stage parks the card in the waitroom (util.rs:2363-2367), and
-               Rust's placement arm fires the debut per PLACED card
-               (move/mod.rs:2566-2571, Zone::Stage only). */
-            int on_stage = 0;
-            for (int s = 0; s < RB_STAGE_SIZE && !on_stage; s++)
-                if (g->p[dest_pl].stage[s] == out_ids[i]) on_stage = 1;
-            if (on_stage)
-                /* The source is the move's own origin (move/mod.rs:974-975),
-                   so an appearance_source gate sees "discard" for a revival
-                   out of the waitroom instead of "no source recorded". */
-                rb_move_fire_debut_side_effects(g, actor, out_ids[i],
-                                                e->target ? e->target : "self",
-                                                source);
-        }
-    }
-    /* Movement-triggered 自動 watchers (ren ab#1: 「カードが控え室に置かれたとき」
-       optional recovery over the just-milled cards). Rust fires these from
-       the movement paths (position.rs trigger_auto_abilities_for_movement_
-       current); the C scan existed with ZERO engine callers, so cost mills
-       never armed their watchers. The _current wrapper no-ops outside an
-       active queue entry -- exactly the direct-activation cost path -- so
-       call the actor form directly; batch-key dedupe keeps the later TAS
-       scan from double-enqueueing. */
-    rb_trigger_auto_abilities_for_movement(g, actor);
+    rb_move_cards_core_transfer(g, actor, dest_pl, out_ids, n, source,
+                                destination, NULL, e->target,
+                                mc_effect_move_cause(g, e), 1);
 }
 
 /* ── execute_move_cards_both ──
@@ -4548,10 +4564,8 @@ int rb_flat_native_move(GameState *g, int actor, int host_cid,
             int ids[RB_MAX_ZONE];
 #endif
             int nm = rb_move_resolve_from_energy_deck(g, pl, m->count, ids, RB_MAX_ZONE);
-            for (int i = 0; i < nm; i++)
-                rb_place_card_in_zone(g, pl, ids[i], dst, -1);
-            if (nm > 0)
-                rb_move_finalize_card_movement(g, pl, ids, nm, dst, src, st_str, "self");
+            rb_move_cards_core_transfer(g, pl, pl, ids, nm, src, dst, st_str,
+                                        "self", RB_MOVE_CAUSE_EFFECT, 0);
         }
         return 1;
     }
@@ -4605,10 +4619,8 @@ int rb_flat_native_move(GameState *g, int actor, int host_cid,
 #endif
                 for (int i = 0; i < nf; i++) moved[i] = cards[filtered[i]];
                 rb_zone_remove_at_indices(g, pl, src, filtered, nf);
-                for (int i = 0; i < nf; i++)
-                    rb_place_card_in_zone(g, pl, moved[i], dst, -1);
-                if (nf > 0)
-                    rb_move_finalize_card_movement(g, pl, moved, nf, dst, src, st_str, "self");
+                rb_move_cards_core_transfer(g, pl, pl, moved, nf, src, dst, st_str,
+                                            "self", RB_MOVE_CAUSE_EFFECT, 0);
                 return 1;
             }
         } else if (outcome == 2) {
@@ -4682,10 +4694,9 @@ void rb_flat_native_move_resume(GameState *g, int actor,
     }
     if (nm <= 0) return;
     rb_zone_remove_at_indices(g, pl, src, idxs, nm);
-    for (int i = 0; i < nm; i++)
-        rb_place_card_in_zone(g, pl, moved[i], dst, -1);
-    rb_move_finalize_card_movement(g, pl, moved, nm, dst, src,
-                                   flat_state_str(m->state_change), "self");
+    rb_move_cards_core_transfer(g, pl, pl, moved, nm, src, dst,
+                                flat_state_str(m->state_change), "self",
+                                RB_MOVE_CAUSE_EFFECT, 0);
 }
 
 /* ============================================================================
@@ -4990,16 +5001,12 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
                                   !strcmp(source, "those_cards") ? "discard" : source, -1);
             continue;
         }
-        rb_mods_clear_card(&g->mods, cid);
-        if (strcmp(source, "revealed_cards") != 0)
-            rb_purge_revealed_snapshot(g, cid);
         moved[nm++] = cid;
     }
-    if (nm > 0)
-        rb_move_finalize_card_movement(g, actor, moved, nm, destination, source,
-                                       state, e->target);
-    if (nm > 0)
-        rb_trigger_auto_abilities_for_movement(g, actor);
+    /* The core owns reveal purge, mods/gained-ability clear, moved_cards,
+       movement events, recalc, debut side effects and the 自動 watcher scan. */
+    rb_move_cards_core(g, actor, moved, nm, destination, source, state,
+                       e->target, mc_effect_move_cause(g, e), 1);
 }
 
 int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, int use_p2,
