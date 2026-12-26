@@ -2,6 +2,10 @@
 
 Canonical, minimal plan for shrinking the C engine (`engine_c_wip/`) to fit low-RAM consoles (Amiga 500 512 KB–1 MB, CD-i 1 MB, Saturn, Genesis 64 KB RAM / 4 MB ROM) while keeping full Rust parity.
 
+> **Active work order:** [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) holds the
+> biggest-targets-first sequence and current measured status. The §1 baseline
+> below is the 2026-12-25 starting point; §3 is the ordered RAM-reduction plan.
+
 ---
 
 ## 1. Current Baseline (2026-12-25)
@@ -47,7 +51,13 @@ Execute in order. Every step deletes bloat and produces an immediate, measured R
 ### Step 3 — Shrink `.text` for RAM-loaded consoles (Amiga 500 / CD-i, `645 KB → ~200–250 KB`)
 1. Gate all `fprintf(stderr, ...)` and `getenv("RB_*")` debug logging behind `#ifdef RB_DEBUG_LOG`.
 2. Build console targets with `-Os -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0 -ffunction-sections -fdata-sections -Wl,--gc-sections`.
-3. Remove `flat_isa.c` / `flat_isa_gen.*` (do not maintain a second half-lowered interpreter) and instead replace string-keyed `extra_k[]`/`extra_v[]` `strcmp` lookups in the one C engine with `uint8_t` enums.
+3. **Do NOT delete `flat_isa` as a RAM saving:** it is already compiled out of
+   all console builds (`RB_NO_FLAT_ISA` / `CDI_DISC_DATA` / `RB_ROM_STRINGS`),
+   so deleting it only changes host parity (138 lowered abilities out of 1,143;
+   1,005 sentinels fall through to the AST executor). Instead replace
+   string-keyed `extra_k[]`/`extra_v[]` `strcmp` lookups in the one C engine
+   with `uint8_t` enums. The real host/console split is tracked as C388 in
+   `COMPLAINTS.md` and addressed by `--no-flat-isa` parity verification.
 
 ### Step 4 — Trace-v2 Parity Burn-Down
 Run `py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --build-c --trace-dir C:\Users\trios\AppData\Local\Temp\rb_trace_parity\traces_det_a --limit 0 --out C:\Users\trios\AppData\Local\Temp\rb_trace_parity\run_latest` and burn down the largest `DIVERGED` clusters against Rust.

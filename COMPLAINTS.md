@@ -645,7 +645,7 @@ points readers at `research/gba_homebrew`, which does not exist.
 
 ### C40 - The C port is 64/181 suites green and still the Jaguar deliverable (M)
 
-`engine_c_wip/PORT_STATUS.md:10-14` (written 2026-12-16) records:
+`docs/archive/PORT_STATUS.md:10-14` (written 2026-12-16) records:
 
 | Gate | State |
 |---|---|
@@ -753,7 +753,7 @@ exit 2
 `cards/build/abilities_gen.rs` does not exist; the canonical generated file is
 now `engine/src/ability/abilities_gen.rs` (exists). `docs/TECH_DEBT.md:421`
 records the old duplicate write, and `engine_c_wip/tools/regen_all.sh:97` is the
-only remaining producer of the old path. `engine_c_wip/PORT_STATUS.md:33`
+only remaining producer of the old path. `docs/archive/PORT_STATUS.md:33`
 claims "`verify_artifacts.py` passes", which is no longer true on this tree.
 `cards/ability_extraction/PARSER_NOTES.md:166-172` still says the C port
 consumes `cards/build/abilities_gen.rs`.
@@ -834,7 +834,7 @@ verifier wants.)
 
 ### C49 - PORT_STATUS cites suite names that do not exist (L)
 
-`engine_c_wip/PORT_STATUS.md:199-205` refers to `cce_gaps` and
+`docs/archive/PORT_STATUS.md:199-205` refers to `cce_gaps` and
 `hearts_live_start`. `make t T=cce_gaps` answers:
 
 ```
@@ -9436,6 +9436,14 @@ Consequence: a green Trace-v2 count describes a dispatch mix that no console
 ships. Fix: add a `--no-flat-isa` mode to `run_c_build`/`trace_replay` and run
 the 5,999-trace corpus once with `RB_NO_FLAT_ISA` to verify the console AST
 path (at minimum for the 138 lowered abilities).
+
+**RESOLVED (2026-12-26):** `run_rust_trace_parity.py --no-flat-isa` builds an
+isolated `-DRB_NO_FLAT_ISA` copy (`nm -u` confirms zero `rb_flat_isa_run`
+references in `game_state_abilities.o`) and replayed all 5,999 traces with
+exact metric-for-metric and per-trace status identity to the host profile
+(`4,619 PASS / 375 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`, `CRASH 0`,
+0 per-trace status differences; `docs/TRACE_V2_RECOMPUTE_AND_PRUNING.md §8`).
+The remaining action is CI coverage of the `--no-flat-isa` profile (C389).
 
 ### C389 - CI parity gate is the 8-script legacy harness, not Trace-v2 (H)
 

@@ -1,34 +1,133 @@
-# Next Work Handoff
+# Next Work Handoff — active path forward (biggest targets first)
 
-Active step-by-step runbook for the C port (`engine_c_wip/`). Full rationale: [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md).
+**This is the single active work order.** It ranks targets by how much real
+behavior or RAM they unlock, not chronologically. Supporting canonical docs:
 
-> **Active work (2026-12-26, HEAD `f757967b`):** Trace-v2 Rust trace parity
-> burn-down is still the active runbook task — **`4,619 PASS / 375 DIVERGED /
-> 411 PARTIAL / 594 SETUP_ONLY`, `CRASH 0`** on the regenerated canonical corpus
-> `traces_20261226_ah` (Rust `6,532 passed, 0 failed`; `actions_fail=627`,
-> `resyncs=1420`, `ar_mismatch=26`, `checks_ok=107`, `checks_fail=17`). Six
-> green milestone commits since `1783415f` (`+29 PASS, 0 losses`, `+55` from
-> `d20cd6a4`'s `4,564`): `55d7ee96` Q359 deck distinct-name choice pool (`+6`),
-> `985bd7d1` capped optional `pay_energy` + `paid_energy` per-unit (`+7`),
-> `a6c20c88` Rust draw per-unit `energy`/`discard` reservoir scaling (`+5`),
-> `c87e80c5` post-move hand reprompt `filtered_indices` (`+5`), `bbfce1ce`
-> clear choice state before any-number skip continuation (`+1`), and
-> `f757967b` parent `group_names` inheritance on per-unit draw steps (`+5`,
-> all 5 Chika `PL!S-pb2-010` traces). Top remaining clusters are `PD SelectCard:N`,
-> `PD none`, `PD SelectAutoAbility:N`, `E N N`, `Z N deck`, and `M score N N`
-> (see [TRACE_V2_RECOMPUTE_AND_PRUNING.md §6](TRACE_V2_RECOMPUTE_AND_PRUNING.md)).
-> **Genesis ROM rebuild is DONE** (`platforms/genesis/output/rabuka_genesis.bin`,
-> 4,194,304 B, checksum `0x0C12`, stack frame audit `max=968 B / budget=1024 B`
-> after moving oversized `RbChoice`/`int[RB_MAX_ZONE]` locals under
-> `RB_PROFILE_TIGHT` heap macros).
-> **RAM-ladder Task 1 is DONE** (`3db16540`, `2b12bdbe`): `RbModMap` 16 -> 32
-> slots fixes the `FATAL: RbModMap full (cap 16)` abort in 32-match `match_soak`
-> (`RB_GAMESTATE_BYTES_PINNED` = `49472`); detached debut ability trees are now
-> retired at `rb_game_destroy`, cutting inter-match heap growth by ~90%
-> (+195 KB over 31 matches, flat from M30 onward; was +1,850 KB / ~62 KB per
-> match). `bash tools/run_all_parallel.sh 4 --only-soak` is green (2/2), full
-> host C gate `60 PASSED, 0 RED`. The remaining RAM-ladder tasks below are the
-> owner-set priorities.
+- [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) — RAM-reduction design & GBA blueprint
+- [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md) — Trace-v2 oracle contract, burn-down ledger, §7 semantic analysis
+- [FINDINGS.md](FINDINGS.md) — Rust defect ledger; `COMPLAINTS.md` — C/architecture complaint ledger (`C388`–`C392` are the current structural findings)
+- [README.md](README.md) — full doc index (`docs/archive/` holds superseded history)
+
+---
+
+## Measured state (2026-12-26)
+
+| Gate | Result |
+|---|---|
+| Rust oracle | `6,532 passed, 0 failed` (`CARGO_TARGET_DIR=C:/Users/trios/AppData/Local/Temp/rabuka_target cargo test --tests`) |
+| Host C sweep | `60 PASSED, 0 RED` (62 C-only suites after pruning 173 redundant Rust ports; `bash tools/run_all_parallel.sh 4`) |
+| Trace-v2 breadcrumb corpus (`traces_20261226_abil`) | `4,619 PASS / 375 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`, `CRASH 0` (Rust `6,532 passed`; 81,230 `# ABIL` breadcrumbs, 63,200 with exact card) |
+| Trace-v2 semantic reference (`v73i4`) | `4,550 PASS / 444 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`; 52.3% of divergences at `A select` / `A resume`; see §7 |
+| Amiga ELF | `.text + .rodata` 642,472 B; `.bss` 86,296 B; `sizeof(GameState)` 49,472 B host pin |
+| Genesis ROM | `platforms/genesis/output/rabuka_genesis.bin` 4,194,304 B, checksum `0x0C12`, stack `max=968 B / budget=1024 B` |
+
+---
+
+## Ranked targets (start at T0, do not jump ahead)
+
+### T0 — Verify the console AST executor on the full Trace-v2 corpus (`C388`, H) — DONE
+
+**Result (2026-12-26):** `run_rust_trace_parity.py --no-flat-isa` builds an
+isolated `-DRB_NO_FLAT_ISA` copy (`nm -u` confirms zero `rb_flat_isa_run`
+references in `game_state_abilities.o`) and replays all 5,999 traces.
+**Exact metric-for-metric and per-trace status identity with the host profile:**
+`4,619 PASS / 375 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`, `CRASH 0`,
+`actions_ok=29505`, `actions_fail=628`, `ar_mismatch=26`, `resyncs=1421`,
+`blocked_steps=788`, `checks_ok=107`, `checks_fail=17`; 0 per-trace status
+differences. Run: `C:/Users/trios/AppData/Local/Temp/rb_trace_parity/run_no_flat_isa_20261226`
+(`summary.json`, `semantic_report.md`). The 138 lowered abilities therefore
+produce identical state to the AST executor; the console dispatch mix is now
+verified. Next: add `--no-flat-isa` to CI alongside T3.
+
+**Why first:** This was the largest blind spot in the entire parity claim. Host
+builds try `rb_flat_isa_run()` first (`src/core/game_state_abilities.c:4609-4622`)
+and fall through to `rb_execute_effect_ex()` only on failure. Console builds
+(Amiga/CD-i `CDI_DISC_DATA`, Genesis `RB_ROM_STRINGS`, Dreamcast
+`RB_NO_FLAT_ISA`) compile that branch to `if (0)` — **every ability runs the AST
+engine**. `cards/compile_flat_isa.py --why` reports `1143` abilities,
+`LOWERED: 138 (12.1%)` (2,908 B opcode ROM), `1,005` sentinels. The 4,619 PASS
+number therefore certifies a dispatch mix that no console ships.
+
+**Work:** Add a `--no-flat-isa` mode to `run_rust_trace_parity.py::run_c_build`
+that builds the C library with `-DRB_NO_FLAT_ISA` into a separate cache (so the
+normal host cache is untouched), then replay the existing corpus
+`--skip-cargo --trace-dir C:/Users/trios/AppData/Local/Temp/rb_trace_parity/traces_20261226_abil`.
+Compare PASS/DIVERGED/PARTIAL against the baseline and run
+`trace_parity_analysis.py` on the result.
+
+**Exit criteria:** A published `no_flat_isa` summary + semantic report; every
+regression vs baseline is either fixed or classified as a pre-existing AST bug
+with its card+ability cluster. Do not change C rules in this step unless a
+regression is a clear `flat_isa` vs AST divergence.
+
+### T1 — Match-local `uint8_t` card IDs + numeric `RbChoice` (owner-set RAM ladder Task 3)
+
+**Why second:** This is the owner's #3 RAM target and the one that makes Genesis
+(64 KB RAM / 4 MB ROM XIP) feasible with all 1,143 abilities. Tasks 1 and 2 are
+already done (`rb_game_destroy`, 16 KB LRU / deck-only `cards.bin`).
+
+**Work:** Map the ≤144 match cards to `uint8_t 0..191` via
+`uint16_t match_template[192]`, shrink every zone array 4×, retire
+`RB_MAX_CARD_IDS 4096` (`include/rabuka.h:220`), and remove
+`char description[512]` / `description_en[512]` / `description_ja[512]` from
+`RbChoice` (host `RB_CHOICE_DESC_MAX 512`; 128 under EMBEDDED) in favor of
+numeric enums + ROM IDs formatted at the UI boundary. `[4096]` static tables
+`g_card_alias_plus_one`, `g_ident_n`, `s_str_cache`, `s_opp_cause_fired`,
+`s_score_current` are already gone (`5213051f` was the last one).
+
+**Exit criteria:** Amiga `.bss` measurably below 86,296 B, `sizeof(GameState)`
+pin updated in `tests/test_harness_self.c`, `bash tools/run_all_parallel.sh 4`
+green, Trace-v2 no regressions.
+
+### T2 — Burn down the 375 `DIVERGED` using the semantic front page
+
+**Why third:** With T0's console profile known, the semantic analyzer's ranked
+fix shortlist is the fastest path to real rules parity. On the breadcrumb
+corpus, C-file impact is `choice.c` 285, `ability_queue.c` 271, `modifiers.c`
+76, `util.c` 76, `effects/move.c` 55, `effects/draw.c` 55; top cluster
+`PL!-bp6-006-R＋ ab#0` (13 diverged / 8 passed, `extra_key=cache`). Highest-lift
+features on v73i4: `action=reveal_until_live_card` 11.3×,
+`dynamic_count:own_waited_side_blade_total` 10.3×, `extra_key=per_group` 9.5×,
+`extra_key=delta` 9.0×, `extra_key=cache` 6.8×.
+
+**Work:** Run `py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo
+--trace-dir <dir> --out <run>` then read `<run>/semantic_report.md` starting at
+`THESE ARE THE PROBLEMS — ranked fix shortlist`. Port the exact Rust function
+to its C twin (mapping table in `TRACE_V2_RECOMPUTE_AND_PRUNING.md §6.2`),
+sweep all traces, check `git diff` gains vs regressions, run the host sweep,
+commit each green milestone.
+
+**Also unlock the 411 `PARTIAL`:** 388 have a `SYNC` with a non-`none` `PD`
+immediately before `A select` (264) / `A resume` (124) — their prompts came
+from untraced fixture calls, and C's ability queue is not serialized in
+`SYNC`. Add an `R`-op / queue import in `trace_replay.c` (`C391`) so those
+become verified steps. The 594 `SETUP_ONLY` (`ops=0`) are honest non-coverage,
+not hidden gaps.
+
+### T3 — Make Trace-v2 a real CI gate (`C389`, H)
+
+**Why fourth:** `.github/workflows/parity-tests.yml` runs only the legacy
+8-script harness (`01_ceremony_pass`..`08_auto_chain`), so CI is green while
+375 Trace-v2 divergences exist. Publish Trace-v2 `summary.json` +
+`semantic_report.md` as CI artifacts and add a regression ratchet (block on
+increasing DIVERGED / CRASH, not on the residual burn-down count).
+
+### T4 — Oracle truth above the AST (`C390`, M)
+
+**Why fifth:** Trace-v2 proves C ≡ Rust, not AST ≡ printed Japanese card text.
+Wire `cards/refresh.py`'s Python wire-contract tests into CI (currently ungated)
+so `decode_effect_field`'s silent `unknown action string` fallback cannot hide
+a new action, and add text/FAQ-derived oracle tests for the high-lift AST
+features named in T2.
+
+### T5 — Ability identity cross-check (`C392`, M)
+
+**Why last:** One ability is addressed by five namespaces (`unique_abilities`
+index, Rust `card_no`+`ability_index`, C `rust_id`+`aidx`, flat_isa
+`global_aidx`, `RB_GAINED_ABILITY_INDEX_BASE`). Emit an explicit `ability_id`
+in the trace breadcrumb and assert in `trace_replay.c` that `(cid, aidx)` maps
+to the card's declared ability index. Prevents attribution errors like the
+`ab#16677` rust_id/ability_index mix-up.
 
 ---
 
@@ -39,6 +138,7 @@ Active step-by-step runbook for the C port (`engine_c_wip/`). Full rationale: [C
    C:/devkitPro/msys2/usr/bin/bash.exe -lc 'cd /c/Users/trios/OneDrive/Documents/rabuka_reloaded/engine_c_wip && make -j6 all && bash tools/run_all_parallel.sh 4'
    ```
    Keep parallel workers at `4` (6+ can hit Cygwin fork exhaustion). Never run `make`/`cc` from bare PowerShell or Git Bash.
+   C exes need `cygwin1.dll` (`C:\devkitPro\msys2\usr\bin` on `PATH`). MSYS2 `/tmp` = `C:\devkitPro\msys2\tmp`.
 2. **After editing any `engine_c_wip/include/*.h`:** run `rm -rf /tmp/rb_test_cache` inside MSYS2 before running tests.
 3. **Rust gate (full, unfiltered, never `cargo check`/`cargo build`):**
    ```powershell
@@ -46,29 +146,18 @@ Active step-by-step runbook for the C port (`engine_c_wip/`). Full rationale: [C
    cd engine; cargo test --tests
    ```
 4. **Python:** `py -3` from PowerShell, `python3` inside MSYS2.
-5. **Commit every green milestone** (`228 PASSED, 5 pre-existing reds`).
+5. **Commit every green milestone.**
 
 ---
 
-## Next Tasks (In Order)
+## RAM ladder — completed steps (do not redo)
 
-### Task 1: `rb_game_destroy(GameState *g)` (stops 409 KB heap leak) — DONE
-- **Files:** `engine_c_wip/include/rabuka.h`, `src/core/game_state_core.c`, `src/engine.c`, `tests/test_harness_self.c`, `Makefile`.
-- **Done (`3db16540`, `2b12bdbe`):** destructor frees all GameState-owned roots; `RB_MODMAP_BITS` 4 -> 5 (31 keys, `need_heart` overflow in full matches); `rb_play_member_ex` detaches prompt-open debut trees into a 48-slot registry retired by `rb_game_destroy`.
-- **Verified:** 32-match `match_soak` passes 32/32 (`--only-soak` 2/2), tracker post-destroy heap grows +195 KB over 31 matches (flat from M30 onward, ~90% below the previous +1,850 KB), full host C gate `60 PASSED, 0 RED`, parity unchanged at `4,402 PASS`. Residual ~195 KB is bounded one-time caches (`rb_count_distinct_member_name_units` 32 KB + condition/clone pools), not per-match growth.
+- **Task 1 `rb_game_destroy()` — DONE** (`3db16540`, `2b12bdbe`): destructor frees all GameState-owned roots; `RB_MODMAP_BITS` 4 → 5 (31 keys, `need_heart` overflow in full matches); detached debut ability trees retired at match boundary. 32-match `match_soak` passes 32/32; inter-match heap growth +195 KB over 31 matches (flat from M30 onward, ~90% below the previous +1,850 KB). `RB_GAMESTATE_BYTES_PINNED` = `49472`.
+- **Task 2 16 KB LRU / deck-only `cards.bin` — DONE** (`CDI_DISC_DATA`, `src/core/data.c`): packed offset tables (`s_card_str_tab`, `s_card_rec_tab`) + 3 open fds resident; 64-slot × 48 B record LRU, 12-slot × 768 B string ring, 16-slot × 384 B bytecode LRU; transient 16 KB scan buffer freed before return. `bash platforms/amiga/build_amiga.sh` builds cleanly.
+- **Task 4 debug bloat — RE-SCOPED / DONE for console profiles:** `RB_PROFILE_EMBEDDED` → `RB_FEAT_STDIO=0` / `RB_FEAT_DEBUG_TRACE=0`; zero undefined `fprintf`/`getenv` in the Amiga ELF; `-Os -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0` already in `build_amiga.sh`. `flat_isa` must **not** be deleted (see T0); it is already excluded from console builds.
 
-### Task 2: Replace 729 KB `cards.bin` RAM load with 16 KB LRU cache (or deck-only load) — DONE (already landed)
-- **File:** `engine_c_wip/src/core/data.c` (`rb_load_cdi` / `rb_card_record`).
-- **Verified 2026-12-26:** `CDI_DISC_DATA` already keeps only packed offset tables (`s_card_str_tab`, `s_card_rec_tab`) + 3 open fds resident; card records stream through a 64-slot × 48 B LRU (`s_rec_cache`), strings through a 12-slot × 768 B ring, ability bytecode through a 16-slot × 384 B LRU (`s_bc_cache`). `rb_load_cdi()` uses a transient 16 KB scan buffer + growable offset table (~30 KB), both freed before return. `bash platforms/amiga/build_amiga.sh` builds cleanly.
+## Explicit Anti-Goals (Do Not Re-Propose)
 
-### Task 3: Match-local `uint8_t` card IDs + strip UI strings from `RbChoice` — PARTIAL
-- **Work:**
-  - Map the ≤144 match cards to `uint8_t` `0..191` via `uint16_t match_template[192]`, shrinking zone arrays 4× and deleting `[4096]` static `.bss` tables (`g_card_alias_plus_one`, `g_ident_n`, `s_opp_cause_fired`, `s_str_cache`).
-  - Remove `char description[512]` / `description_en[512]` / `description_ja[512]` from `RbChoice` in `GameState`; format choice text at the UI layer only.
-- **Verified 2026-12-26:** `g_card_alias_plus_one`, `g_ident_n`, `s_str_cache`, and `s_score_current` are already gone from current sources. `5213051f` retired the last `[512]` static side table `s_opp_cause_fired[512]` (64 TIGHT) by migrating the opponent-cause dedupe onto `g->mods.opp_cause_fired_keys` (12,288 B host BSS, 1,028 B Amiga BSS saved; parity-neutral, gate 60 PASSED, soak 2/2). Amiga `.bss` is now **86,296 B** (33,116 B global `g`, 9,216 B `s_str_cache`, 6,144 B `s_bc_cache`, 5,632 B `opts`).
-- **Remaining:** `RB_MAX_CARD_IDS 4096` in `include/rabuka.h:220` and `RbChoice` description buffers (host `RB_CHOICE_DESC_MAX 512`; 128 under EMBEDDED).
-
-### Task 4: Strip `.text` debug bloat & remove dual-engine `flat_isa` — RE-SCOPED
-- **Verified 2026-12-26:** debug `fprintf`/`getenv` are ALREADY folded out in both console profiles via `-DRB_PROFILE_EMBEDDED` -> `RB_FEAT_STDIO=0` / `RB_FEAT_DEBUG_TRACE=0` (`include/rb_features.h:205-235`); `m68k-amiga-elf-nm -u` shows **zero** undefined `fprintf`/`printf`/`getenv` in the Amiga ELF, and `-Os -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0` is already in `build_amiga.sh`.
-- **Corrected:** `flat_isa` is NOT a redundant second engine — `src/core/generated/flat_isa_gen.h` lowers **all 1,143 abilities** and `rb_flat_isa_run` is the authoritative host executor (`game_state_abilities.c:4617`), already excluded from console builds via `RB_NO_FLAT_ISA` / `CDI_DISC_DATA` / `RB_ROM_STRINGS`. Deleting it would forfeit host parity; do not attempt.
-- **Measured Amiga ELF:** `.text 595,540` + `.rodata 46,932` = **642,472 B** across 2,252 functions (top 40 = 28.8%); this is genuine gameplay code, not debug bloat. The `< 300 KB` target cannot be reached by debug stripping alone; it requires either ROM-backed/overlay execution or a data-driven ability rewrite (out of scope for the current RAM-ladder).
+- **No piecemeal Flat ISA lowering** (20 abilities at a time): saves 0 B RAM and 0 B `.text` until 1,143/1,143 are done, and duplicates the TCG rules engine.
+- **No Rust-on-Saturn (`wasm2c`)**: Saturn uses native C.
+- **No C test-harness meta-gate work** (`WIFSIGNALED` plumbing, `verdicts/*.json` schema churn, `EXPECTED_GAP` mass burn-down).

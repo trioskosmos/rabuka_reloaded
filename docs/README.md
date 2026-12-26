@@ -1,22 +1,24 @@
 # Documentation Index
 
-Keep this directory lean. Closed audits, old sweeps, and superseded plans belong in git history, not as permanent markdown bloat.
+Keep this directory lean. **Active work order:** [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) (biggest targets first). Closed audits, old sweeps, and superseded plans are in [archive/](archive/README.md) or git history, not as permanent markdown bloat.
 
 ## Active Docs
 
 | Area | Document |
 |---|---|
-| **C port runbook (next tasks)** | [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) |
+| **Active path forward (biggest targets first)** | [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) |
 | **C port master plan & code health** | [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) |
-| **Rust/C Trace-v2 oracle contract** | [PARITY_HARNESS_DESIGN.md](PARITY_HARNESS_DESIGN.md) |
-| **CD-i playable port status** | [CDI_PLAYABLE_STATUS.md](CDI_PLAYABLE_STATUS.md) |
+| **Rust/C Trace-v2 oracle, semantic analysis & burn-down** | [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md) |
+| **Open defect ledgers** | [FINDINGS.md](FINDINGS.md) (Rust), [COMPLAINTS.md](../COMPLAINTS.md) (C/architecture) |
+| **CD-i playable port (dated snapshot, 2026-12-24)** | [CDI_PLAYABLE_STATUS.md](CDI_PLAYABLE_STATUS.md) |
 | **ML / bot training handoff** | [HANDOFF_ML.md](../HANDOFF_ML.md) |
-| **Open defect ledger** | [FINDINGS.md](FINDINGS.md) |
 | **Adding a card expansion** | [ADDING_AN_EXPANSION.md](ADDING_AN_EXPANSION.md) |
 | **Web multiplayer architecture** | [WEB_MULTIPLAYER_ARCHITECTURE.md](WEB_MULTIPLAYER_ARCHITECTURE.md) |
 | **QR deck sharing spec** | [QR_DECK_SHARING.md](QR_DECK_SHARING.md) |
 | **Writing engine tests** | [engine/tests/WRITING_TESTS.md](../engine/tests/WRITING_TESTS.md) |
+| **C test tiers & tooling** | [engine_c_wip/TESTING.md](../engine_c_wip/TESTING.md) |
 | **Console port notes** | `platforms/gba/output/GBA_PORT_NOTES.md`, `docs/3ds/VISUAL_DESIGN.md` |
+| **Superseded / historical docs** | [archive/README.md](archive/README.md) |
 
 ## Auto-Generated (Do Not Hand-Edit)
 

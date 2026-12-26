@@ -249,9 +249,12 @@ Key Rust→C mappings established:
      `RB_MAX_CARD_IDS 4096` and `RbChoice` description buffers.
    - Task 4 RE-SCOPED: debug `fprintf`/`getenv` are already folded out by
      `RB_PROFILE_EMBEDDED` (`RB_FEAT_STDIO=0`, `RB_FEAT_DEBUG_TRACE=0`; zero
-     undefined `fprintf`/`getenv` in the Amiga ELF). `flat_isa` lowers **all
-     1,143 abilities** and is the authoritative host executor, excluded from
-     console builds — deleting it would forfeit host parity. Amiga
+     undefined `fprintf`/`getenv` in the Amiga ELF). `flat_isa` emits a
+     1,143-entry opcode index in which **138 abilities (12.1%) are lowered**;
+     the other 1,005 carry the `0xFFFF` sentinel and fall through to
+     `rb_execute_effect_ex()`. It is already excluded from console builds
+     (`RB_NO_FLAT_ISA` / `CDI_DISC_DATA` / `RB_ROM_STRINGS`), so removing it
+     would change host parity without saving console RAM. Amiga
      `.text + .rodata` = 642,472 B of genuine gameplay code; `< 300 KB` is not
      reachable by debug stripping. Do **not** spend cycles on piecemeal Flat
      ISA lowering or Rust-on-Saturn (`wasm2c`).
@@ -323,4 +326,27 @@ printed pairs were shift artifacts). Triggering op: `A select` 178 (40.1%),
 Regenerated corpus with breadcrumbs (`traces_20261226_abil`, Rust 6,532 passed):
 `4,619 PASS / 375 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`; top card+ability
 cluster `PL!-bp6-006-R＋ ab#0` (13 diverged / 8 passed).
+
+## 8. Console AST executor profile (`--no-flat-isa`, C388 verified 2026-12-26)
+
+`run_rust_trace_parity.py --no-flat-isa` copies the C sources to an isolated
+tree and builds with `-DRB_NO_FLAT_ISA`, so `rb_flat_isa_run()` is compiled out
+of `game_state_abilities.c` (verified: `nm -u` shows zero `rb_flat_isa_run`
+references in that object), matching the console dispatch path exactly while
+leaving the host `.o` cache untouched. Output goes to a separate
+`rb_test_cache_no_flat_isa` cache and records `c_profile` in `summary.json`.
+
+Full replay of `traces_20261226_abil` (5,999 traces) under both profiles:
+
+| Profile | PASS | DIVERGED | PARTIAL | SETUP_ONLY | CRASH | actions_ok | actions_fail | resyncs | blocked_steps |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| host (`flat_isa` fast path) | 4,619 | 375 | 411 | 594 | 0 | 29,505 | 628 | 1,421 | 788 |
+| console (`RB_NO_FLAT_ISA`) | 4,619 | 375 | 411 | 594 | 0 | 29,505 | 628 | 1,421 | 788 |
+
+**0 per-trace status differences.** The 138 lowered abilities in `flat_isa_gen.h`
+(1,005 of 1,143 are `0xFFFF` sentinels falling through to the AST) produce
+identical state to the AST executor on this corpus. Report:
+`C:/Users/trios/AppData/Local/Temp/rb_trace_parity/run_no_flat_isa_20261226`.
+This closes C388's measurement gap; adding `--no-flat-isa` to CI remains part
+of C389 (see `NEXT_WORK_HANDOFF.md` T3).
 

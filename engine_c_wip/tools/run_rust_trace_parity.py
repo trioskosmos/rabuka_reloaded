@@ -41,6 +41,7 @@ C_DIR = REPO / "engine_c_wip"
 MSYS_BASH = Path(r"C:\devkitPro\msys2\usr\bin\bash.exe")
 MSYS_BIN = Path(r"C:\devkitPro\msys2\usr\bin")
 MSYS_TMP_CACHE = Path(r"C:\devkitPro\msys2\tmp\rb_test_cache")
+MSYS_TMP_CACHE_NO_FLAT_ISA = Path(r"C:\devkitPro\msys2\tmp\rb_test_cache_no_flat_isa")
 DEFAULT_CARGO_TARGET = Path(os.environ.get("TEMP", r"C:\Users\trios\AppData\Local\Temp")) / "rabuka_target"
 
 
@@ -51,23 +52,56 @@ def win_to_msys(p: Path) -> str:
     return s
 
 
-def run_c_build(log_path: Path) -> None:
-    """Build C library + shared DLL + trace_replay inside MSYS2 login shell."""
-    cmd = (
-        "set -e; "
-        "cd /c/Users/trios/OneDrive/Documents/rabuka_reloaded/engine_c_wip; "
-        "make -j6 all; "
-        f'CACHE_DIR="{win_to_msys(MSYS_TMP_CACHE)}"; CACHE_WIN=$(cygpath -m "$CACHE_DIR"); '
-        'mkdir -p "$CACHE_DIR"; '
+def run_c_build(log_path: Path, no_flat_isa: bool = False) -> None:
+    """Build C library + shared DLL + trace_replay inside MSYS2 login shell.
+
+    With ``no_flat_isa=True`` the engine is copied to an isolated temp tree and
+    compiled with ``-DRB_NO_FLAT_ISA`` (the exact console AST-executor dispatch
+    path), so the host workspace .o files and host cache are never disturbed.
+    """
+    cache = MSYS_TMP_CACHE_NO_FLAT_ISA if no_flat_isa else MSYS_TMP_CACHE
+    objs = (
         'OBJS=$(ls src/ability/*.o src/ability/effects/*.o src/core/*.o src/core/generated/*.o '
         'src/game/*.o src/turn/*.o src/*.o 2>/dev/null | grep -v "src/main\\.o$"); '
-        'need=0; if [ ! -f "$CACHE_DIR/rabuka.dll" ] || [ ! -f "$CACHE_DIR/librabuka.a" ]; then need=1; '
-        'else for o in $OBJS; do if [ "$o" -nt "$CACHE_DIR/rabuka.dll" ]; then need=1; break; fi; done; fi; '
-        'if [ "$need" = "1" ]; then cc -shared -o "$CACHE_WIN/rabuka.dll" $OBJS '
-        '-Wl,--out-implib,"$CACHE_WIN/librabuka.a" -Wl,--export-all-symbols; fi; '
+    )
+    dll = (
+        'cc -shared -o "$CACHE_WIN/rabuka.dll" $OBJS '
+        '-Wl,--out-implib,"$CACHE_WIN/librabuka.a" -Wl,--export-all-symbols'
+    )
+    replay = (
         'cc -std=c11 -O1 -Wall -Iinclude -Isrc -Isrc/core/generated tools/trace_replay.c '
         '-Wl,--stack,33554432 -o "$CACHE_WIN/trace_replay.exe" "$CACHE_WIN/librabuka.a"'
     )
+    cache_setup = (
+        f'CACHE_DIR="{win_to_msys(cache)}"; CACHE_WIN=$(cygpath -m "$CACHE_DIR"); '
+        'mkdir -p "$CACHE_DIR"; '
+    )
+    if no_flat_isa:
+        src_tree = win_to_msys(C_DIR)
+        iso_tree = win_to_msys(cache.parent / "rb_no_flat_isa_src")
+        cmd = (
+            "set -e; "
+            f'SRC="{src_tree}"; TMP="{iso_tree}"; '
+            'rm -rf "$TMP"; mkdir -p "$TMP"; '
+            'cd "$SRC"; '
+            "tar -cf - --exclude='*.o' --exclude='*.exe' --exclude='*.log' "
+            "--exclude='verdicts' src include tools Makefile | (cd \"$TMP\" && tar -xf -); "
+            'cd "$TMP"; '
+            'CFLAGS="-std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated -DRB_NO_FLAT_ISA"; '
+            'make -j6 all CFLAGS="$CFLAGS"; '
+            + cache_setup + objs + dll + "; " + replay
+        )
+    else:
+        cmd = (
+            "set -e; "
+            f"cd {win_to_msys(C_DIR)}; "
+            "make -j6 all; "
+            + cache_setup + objs +
+            'need=0; if [ ! -f "$CACHE_DIR/rabuka.dll" ] || [ ! -f "$CACHE_DIR/librabuka.a" ]; then need=1; '
+            'else for o in $OBJS; do if [ "$o" -nt "$CACHE_DIR/rabuka.dll" ]; then need=1; break; fi; done; fi; '
+            f'if [ "$need" = "1" ]; then {dll}; fi; '
+            + replay
+        )
     with log_path.open("wb") as f:
         r = subprocess.run([str(MSYS_BASH), "-lc", cmd], stdout=f, stderr=subprocess.STDOUT)
     if r.returncode != 0:
@@ -167,6 +201,8 @@ def main() -> int:
     ap.add_argument("--skip-cargo", action="store_true", help="Replay existing traces in --trace-dir.")
     ap.add_argument("--build-c", action="store_true", help="Force rebuild of C lib/DLL/trace_replay.")
     ap.add_argument("--no-resync", action="store_true", help="Do not resync C after a failed action block.")
+    ap.add_argument("--no-flat-isa", action="store_true",
+                    help="Build C with -DRB_NO_FLAT_ISA in an isolated tree (console AST executor path).")
     ap.add_argument("--cargo-timeout", type=int, default=3600)
     args = ap.parse_args()
 
@@ -182,11 +218,14 @@ def main() -> int:
     work_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Build C replayer (always build on first run so source edits take effect).
-    exe = MSYS_TMP_CACHE / "trace_replay.exe"
-    if args.build_c or not exe.exists() or (C_DIR / "tools" / "trace_replay.c").stat().st_mtime > exe.stat().st_mtime:
-        print("Building C library/DLL/trace_replay in MSYS2...", flush=True)
-        run_c_build(work_dir / "c_build.log")
-    exe = MSYS_TMP_CACHE / "trace_replay.exe"
+    cache = MSYS_TMP_CACHE_NO_FLAT_ISA if args.no_flat_isa else MSYS_TMP_CACHE
+    exe = cache / "trace_replay.exe"
+    if (args.build_c or args.no_flat_isa or not exe.exists()
+            or (C_DIR / "tools" / "trace_replay.c").stat().st_mtime > exe.stat().st_mtime):
+        label = " (RB_NO_FLAT_ISA / console AST path)" if args.no_flat_isa else ""
+        print(f"Building C library/DLL/trace_replay in MSYS2{label}...", flush=True)
+        run_c_build(work_dir / "c_build.log", no_flat_isa=args.no_flat_isa)
+    exe = cache / "trace_replay.exe"
     if not exe.exists():
         raise SystemExit(f"trace_replay.exe not found at {exe}")
 
@@ -294,6 +333,7 @@ def main() -> int:
         clusters[sig] += 1
 
     summary = {
+        "c_profile": "RB_NO_FLAT_ISA (console AST path)" if args.no_flat_isa else "host (flat_isa fast path)",
         "trace_dir": str(trace_dir),
         "total_trace_files_produced": total_files,
         "replayed": len(files),

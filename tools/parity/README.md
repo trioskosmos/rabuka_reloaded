@@ -1,7 +1,10 @@
 # Parity corpus (ENGINE_STRATEGY §5.2)
 
-Scripts and decks for the Rust/C differential oracle. The contract is
-`docs/PARITY_HARNESS_DESIGN.md`; the differ is `tools/parity_harness.py`.
+Scripts and decks for the **legacy 8-script** Rust/C differential oracle. The
+contract is archived at `docs/archive/PARITY_HARNESS_DESIGN.md`; the differ is
+`tools/parity_harness.py`. The behavioral oracle is Trace-v2
+(`engine_c_wip/tools/run_rust_trace_parity.py`), documented in
+`docs/TRACE_V2_RECOMPUTE_AND_PRUNING.md`.
 
 ```
 tools/parity/
@@ -23,7 +26,7 @@ Gated in CI (must diff identical): `01_ceremony_pass`, `02_two_plays`,
 `03_live_turn` (`live_mirror`), `04_select_card`, `05_stage_position`,
 `06_optional_cost` (these three on `choice_mirror`), `07_payment`
 (`payment_mirror`) and `08_auto_chain` (`auto_mirror`). See
-`docs/PARITY_HARNESS_DESIGN.md` section 10 for the divergences each one closed.
+`docs/archive/PARITY_HARNESS_DESIGN.md` section 10 for the divergences each one closed.
 
 Exit code 0 means both dumps are identical (`parity_harness: N records
 identical`); 1 prints the first diverging field; 2 means a malformed dump.

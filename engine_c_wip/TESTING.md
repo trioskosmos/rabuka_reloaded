@@ -53,7 +53,7 @@ Why the split:
   asserted a phantom cost aura Rust removed in the PLT fix). Trace-v2 replays
   Rust's own current tests (including the `R recalc` op for direct
   `recalculate_constants()` calls) and is immune to that drift. See
-  `docs/TRACE_V2_RECOMPUTE_AND_PRUNING.md`. The 62 remaining suites test C-only
+  `docs/TRACE_V2_RECOMPUTE_AND_PRUNING.md`. Use `4` workers on this host (6+ can hit Cygwin fork exhaustion). The 62 remaining suites test C-only
   soundness that Trace-v2 cannot see: card census/destruction, soak stability,
   decoder/VM, allocator, RAM footprint, harness struct layout, platform glue.
 

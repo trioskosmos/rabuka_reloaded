@@ -7,7 +7,7 @@
 
 Status: working notes, 2026-12-23. The repository-specific numbers are
 MEASURED and their detail lives in `engine_c_wip/docs/RAM_AUDIT_2026-12-23.md`,
-`engine_c_wip/LOWRAM_PROFILE.md` and `docs/ENGINE_STRATEGY.md`. The general
+`docs/archive/LOWRAM_PROFILE.md` and `docs/archive/ULTRA_LOW_RAM_LADDER.md`. The general
 catalog is distilled engineering practice, not a claim of fresh web research:
 use it as a checklist, then measure in the target tree.
 
