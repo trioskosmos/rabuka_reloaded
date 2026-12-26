@@ -55,9 +55,11 @@ def win_to_msys(p: Path) -> str:
 def run_c_build(log_path: Path, no_flat_isa: bool = False) -> None:
     """Build C library + shared DLL + trace_replay inside MSYS2 login shell.
 
+    Host default CFLAGS in Makefile already define ``-DRB_NO_FLAT_ISA`` (R0:
+    console AST executor everywhere; ``make WITH_FLAT_ISA=1`` opts out).
     With ``no_flat_isa=True`` the engine is copied to an isolated temp tree and
-    compiled with ``-DRB_NO_FLAT_ISA`` (the exact console AST-executor dispatch
-    path), so the host workspace .o files and host cache are never disturbed.
+    compiled with explicit ``-DRB_NO_FLAT_ISA``, leaving host workspace .o
+    files and host cache untouched.
     """
     cache = MSYS_TMP_CACHE_NO_FLAT_ISA if no_flat_isa else MSYS_TMP_CACHE
     objs = (
@@ -202,7 +204,7 @@ def main() -> int:
     ap.add_argument("--build-c", action="store_true", help="Force rebuild of C lib/DLL/trace_replay.")
     ap.add_argument("--no-resync", action="store_true", help="Do not resync C after a failed action block.")
     ap.add_argument("--no-flat-isa", action="store_true",
-                    help="Build C with -DRB_NO_FLAT_ISA in an isolated tree (console AST executor path).")
+                    help="Build C with -DRB_NO_FLAT_ISA in an isolated tree (host default is already -DRB_NO_FLAT_ISA since R0).")
     ap.add_argument("--cargo-timeout", type=int, default=3600)
     args = ap.parse_args()
 
@@ -333,7 +335,7 @@ def main() -> int:
         clusters[sig] += 1
 
     summary = {
-        "c_profile": "RB_NO_FLAT_ISA (console AST path)" if args.no_flat_isa else "host (flat_isa fast path)",
+        "c_profile": "RB_NO_FLAT_ISA (isolated console AST path)" if args.no_flat_isa else "host (AST only, RB_NO_FLAT_ISA default)",
         "trace_dir": str(trace_dir),
         "total_trace_files_produced": total_files,
         "replayed": len(files),

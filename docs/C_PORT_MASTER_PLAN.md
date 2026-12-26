@@ -44,7 +44,8 @@ Cross-references: [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) (gates & environm
 - R6 depends only on R1's `RbCardFilter`; it can run after R2 if M2/M4 movement clusters are the focus.
 - Each refactor lands in **2–5 small commits**, green on §5 gates at every commit. Old fields are deleted **only** after grep proves zero writers/readers (mark tombstones in `rabuka.h` so nobody re-adds them).
 
-### R0 — One engine on host (`AST` only) + one ability-id check (small, do first)
+### R0 — One engine on host (`AST` only) + one ability-id check — **LANDED** (2026-12-26)
+- Host `Makefile` `CFLAGS` now defaults to `-DRB_NO_FLAT_ISA` (`make WITH_FLAT_ISA=1` or explicit `CFLAGS=` opts out); `.o` rules depend on `Makefile` so flag edits rebuild objects. Host default sweep on `traces_20261226_abil` matches baseline exactly (`4,662 PASS / 332 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`, `actions_ok=29,563`, `actions_fail=570`, `resyncs=1,363`), C gate `60 PASSED, 0 RED`, `regen-check` green, `nm -u` shows zero `rb_flat_isa_run` refs. `trace_replay.c` `fire_idx`/`activate_idx` cross-check printed vs `RB_GAINED_ABILITY_INDEX_BASE` (10,000) namespaces on stderr (verified the lone `ab_idx=10000` trace hit was a legitimate gained slot 0).
 - **C confusion today:** host runs `rb_flat_isa_run()` first and falls back to AST (`src/core/game_state_abilities.c`), so host C tests/parity exercise a dispatch mix no console ships (all consoles define `CDI_DISC_DATA`/`RB_ROM_STRINGS`/`RB_NO_FLAT_ISA`). T0 already proved AST-only is metric- and per-trace-identical across all 5,999 traces. Ability identity spans 5 namespaces (`unique_abilities` index, `card_no`+`ability_index`, `rust_id`+`aidx`, `global_aidx`, `RB_GAINED_ABILITY_INDEX_BASE`; `COMPLAINTS.md` C392).
 - **Change:**
   1. Compile host library, C test suites, and `trace_replay` with `-DRB_NO_FLAT_ISA` by default (`Makefile` default flag; keep `--with-flat-isa` opt-in escape hatch until C389 CI ratchet lands).

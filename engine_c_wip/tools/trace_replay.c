@@ -87,6 +87,30 @@ static char last_a[TR2_LINE] = "(initial)";
 static char last_xspec[TR2_LINE] = "";
 static int last_c_ok = 1;
 static int verbose_flag = 0;
+/* C392 / R0 cross-check: trace ab_idx is the card's LOCAL declared ability index
+ * (0..rb_card_num_abilities-1), never a rust_id, global_aidx, or unique_abilities
+ * index. Non-fatal diagnostic on stderr so canonical stdout is untouched and
+ * pre-existing traces keep their verdicts while misuse is counted/visible. */
+static int s_ability_slot_oob = 0;
+static void check_declared_ability_slot(int cid, int ab_idx, const char *raw_tok,
+                                        const char *op) {
+    if (ab_idx >= RB_GAINED_ABILITY_INDEX_BASE) {
+        /* Gained namespace: RB_GAINED_ABILITY_INDEX_BASE + gained_idx. */
+        int gidx = ab_idx - RB_GAINED_ABILITY_INDEX_BASE;
+        if (gidx >= RB_GAINED_PER_SLOT) {
+            s_ability_slot_oob++;
+            fprintf(stderr, "[ABILITY_SLOT_OOB] op=%s tok=%s cid=%d ns=gained ab_idx=%d gidx=%d max_gained=%d\n",
+                    op, raw_tok ? raw_tok : "?", cid, ab_idx, gidx, RB_GAINED_PER_SLOT);
+        }
+        return;
+    }
+    int nab = rb_card_num_abilities((uint32_t)cid);
+    if (ab_idx >= nab) {
+        s_ability_slot_oob++;
+        fprintf(stderr, "[ABILITY_SLOT_OOB] op=%s tok=%s cid=%d ns=printed ab_idx=%d declared_n=%d\n",
+                op, raw_tok ? raw_tok : "?", cid, ab_idx, nab);
+    }
+}
 
 static void reset_maps(void) {
     for (int i = 0; i < TR2_MAX_RUST_ID; i++) c_of_rust[i] = -1;
@@ -878,6 +902,7 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
             cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
         }
         if (cid < 0 || ab_idx < 0) { *handled = 0; return; }
+        check_declared_ability_slot(cid, ab_idx, tok[2], "fire_idx");
         last_c_ok = test_fire_trigger_at_index(tg, cid, ab_idx) ? 1 : 0;
     } else if (!strcmp(tok[1], "activate_idx")) {
         /* A activate_idx <card_id> <ability_index> <seat> — Rust
@@ -887,6 +912,7 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
         int rid = atoi(tok[2]), ab_idx = atoi(tok[3]), seat = atoi(tok[4]);
         int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
         if (cid < 0 || ab_idx < 0 || seat < 0 || seat > 1) { *handled = 0; return; }
+        check_declared_ability_slot(cid, ab_idx, tok[2], "activate_idx");
         g->active = seat;
         RbSetupAction a;
         memset(&a, 0, sizeof a);
@@ -1393,5 +1419,7 @@ int main(int argc, char **argv) {
         return 3;
     }
     for (int i = 0; i < npaths; i++) run_trace_file(paths[i], resync);
+    if (s_ability_slot_oob)
+        fprintf(stderr, "[ABILITY_SLOT_OOB_TOTAL] count=%d traces=%d\n", s_ability_slot_oob, npaths);
     return 0;
 }

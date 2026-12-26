@@ -1,5 +1,18 @@
 CC      ?= gcc
-CFLAGS  ?= -std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated
+# Host default is the single AST executor (RB_NO_FLAT_ISA), identical to every
+# console build (C388 / C_PORT_MASTER_PLAN.md §2 R0; T0 proved metric- and
+# per-trace-identical results). Opt back into legacy flat_isa with:
+#   make WITH_FLAT_ISA=1   (or pass an explicit CFLAGS=... on the command line,
+#   which overrides CFLAGS ?= and therefore also omits -DRB_NO_FLAT_ISA).
+# flat_isa.c / flat_isa_gen.c stay in SRC for shared helpers/headers; their
+# rb_flat_isa_run entry is bypassed at runtime under RB_NO_FLAT_ISA.
+WITH_FLAT_ISA ?= 0
+ifeq ($(WITH_FLAT_ISA),1)
+HOST_AST_ONLY_CFLAGS :=
+else
+HOST_AST_ONLY_CFLAGS := -DRB_NO_FLAT_ISA
+endif
+CFLAGS  ?= -std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated $(HOST_AST_ONLY_CFLAGS)
 # RB_HARNESS_WIN32 gates ONE thing and one thing only: the Windows console
 # code-page fix in src/test_game.c's test_output_utf8_init(). A redirected
 # stream was already byte-exact UTF-8 (measured 2026-10-05), so this changes
@@ -638,7 +651,9 @@ suite-count:
 $(TARGET): $(OBJ)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ)
 
-src/%.o: src/%.c $(wildcard include/*.h) src/core/generated/gen_data.h
+# Depend on Makefile too: CFLAGS changes in Makefile (e.g. default RB_NO_FLAT_ISA
+# or WITH_FLAT_ISA=1) must rebuild existing .o files instead of linking stale ones.
+src/%.o: src/%.c Makefile $(wildcard include/*.h) src/core/generated/gen_data.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 test: $(TARGET)_generated $(TARGET)_replay $(TARGET)_live_allocator $(TARGET)_look_select $(TARGET)_deck_builder $(TARGET)_deck_parser $(TARGET)_decode_fallback $(TARGET)_state_effects $(TARGET)_ability_effects
