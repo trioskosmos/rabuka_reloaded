@@ -11,11 +11,11 @@ Cross-references: [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) (gates & environm
 
 ## 1. Baseline, Priority & the Translation Test
 
-**Measured baseline (2026-12-26, after `5f967862` single-runner convergence):**
-- Trace-v2 (5,999 traces): `4,662 PASS / 332 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`, `actions_ok=29,563` / `actions_fail=570`, `resyncs=1,363`, 0 crashes. (`--no-flat-isa` is metric- and trace-identical; see R0.)
+**Measured baseline (2026-12-27, after `b05a963d` R0–R7a):**
+- Trace-v2 (5,999 traces, AST-only default): `4,662 PASS / 332 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`, `actions_ok=29,563` / `actions_fail=570`, `resyncs=1,363`, 0 crashes.
 - C host gate: `60 PASSED, 0 RED` (`bash tools/run_all_parallel.sh 4` in devkitPro MSYS2).
-- Rust oracle: `cargo test --tests` (last full runs `6,529`–`6,532 passed, 0 failed`).
-- `sizeof(GameState)` is a **soft ceiling of 131,072 B** (`tests/test_harness_self.c`), currently ~49.5 KB. Spend budget on real per-entry resolver state freely.
+- Rust oracle: `cargo test --tests` (`6,532 passed, 0 failed`).
+- `sizeof(GameState)` is a **soft ceiling of 131,072 B** (`tests/test_harness_self.c`), currently **52,488 B** (`make regen-check` PASSED). Spend budget on real per-entry resolver state freely.
 
 **Why C diverges even though every action exists:** all 51 corpus action kinds have C arms and 79–98% family pass rates (`NEXT_WORK_HANDOFF.md` T2). Divergences concentrate in **choice/prompt lifecycle (53% of divergences), sequential/compound cross-step state, and shared filter/condition/movement primitives**. Root cause: Rust stores each fact **once, in a typed field or enum, on a lifetime-scoped struct**. C re-encoded those facts as `char *` wire strings, CSV `extra_v[]` bags, ~20 `queue.resume_*` scratch fields, a stack-local resolver that gets `memset` per call, and overloaded `target` strings — then patched the seams per card.
 
@@ -39,10 +39,15 @@ Cross-references: [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) (gates & environm
 
 ## 2. Seven Big Refactors (R0–R7)
 
-**Execution order:** `R0 → R1 (incl. filter primitive) → R2 (conditions) → R3 (per-entry resolver) → R4 (choice + ChoiceResult) → R5 (execute_effect + sequential/pause pipeline) → R6 (move/zone primitive) → R7 (file split & corpse cleanup)`.
-- R2 can run immediately after R1 (parallel with R3 if separate threads; keep single-thread on `choice.c`/`rabuka.h` to avoid rebase churn).
-- R6 depends only on R1's `RbCardFilter`; it can run after R2 if M2/M4 movement clusters are the focus.
-- Each refactor lands in **2–5 small commits**, green on §5 gates at every commit. Old fields are deleted **only** after grep proves zero writers/readers (mark tombstones in `rabuka.h` so nobody re-adds them).
+**Execution order:**
+- **Phase 1A (LANDED, `1cd9ef47`..`b05a963d`):** `R0` (AST-only host), `R1a–R1h` (typed `AbilityEffect` + `RbEffectExtras` + `RbCardFilter`), `R2a–R2c` (`RbCondCtx` + structural cache + 493 O(1) condition reads), `R3a–R3d` (`RbResolverState` + `chosen_names` + 10 statics moved), `R4a–R4b` (7-variant `RbChoiceVariant` + `rb_build_choice_result` + `rb_dispatch_choice_result` + heuristic-free `trace_replay.c`), `R5a` (O(1) executor/verdict + `consequence.rs`/`post_step.rs` + `deferred_conditional_gate`), `R6a` (`move_missing.c` merged into `move.c` + `RbMoveCause`), `R7a` (`RbStepState` + `tools/zzout/` + 7 unused statics deleted).
+- **Phase 1B (ACTIVE — finish structural tails BEFORE T2 parity burn-down; 2026-12-27 owner decision):** Rust is already cleanly refactored into small typed modules, while >55% of the remaining 332 divergences live inside the unrefactored `choice.c`/`look.c`/`move.c` tails. Finish these 5 steps first so every T2 fix is a clean 1:1 translation instead of another workaround on legacy scaffolding:
+  1. **R3e** — Move remaining mutable gameplay statics in `choice.c` (`s_order_*`, `s_reveal_picked`, `s_discard_def_reprompt`), `cost.c` (`s_pending_energy_payment`, `s_stage_select_intent`, `s_seq_cost_index`, `s_cost_*`), and `look.c` (`g_look[2]`, `g_look_*`) into `RbResolverState` / `GameState` with one reset path (`rb_reset_transients`).
+  2. **R4c** — Gut `rb_resume_with_choice_indices_impl`: route `rb_dispatch_choice_result` directly to typed choice handlers (`SelectCard`/`SelectTarget`/`SelectPosition`/`SelectHeart*`/`SelectAutoAbility`/`SelectLiveSuccess`), retire `resume_mode`/`queue.resume_*`/`snprintf("%d")` answer round-trips, delete `RB_CHOICE_SELECT_NUMBER`.
+  3. **R2d** — Thread `const RbCondCtx *ctx` through `condition.c` internals and migrate value-string `strcmp`s (zones/targets/operators) to typed enums.
+  4. **R6b** — Unify physical zone transfer + `moved_cards` + reveal purge + `mods` clear + `deck_emptied_by_effect` (`RB_MOVE_CAUSE_EFFECT` only) into one `rb_move_cards_core(..., RbMoveCause)` in `move.c`; retire `s_activation_cost_depth`/`rb_effect_exec_depth` guessing.
+  5. **R7b** — Split `choice.c` (~9.8k lines) and `condition.c` (~7.4k lines) into Rust-mirroring module files (`choice_select_card.c`, `choice_position.c`, `choice_target.c`, `condition_*.c`).
+- Each step lands in **small green commits**, verified on `make -j4 all`, `bash tools/run_all_parallel.sh 4` (60/60), `make regen-check`, and full 5,999-trace parity (0 regressions). Old fields are deleted **only** after grep proves zero writers/readers (mark tombstones in `rabuka.h`).
 
 ### R0 — One engine on host (`AST` only) + one ability-id check — **LANDED** (2026-12-26)
 - Host `Makefile` `CFLAGS` now defaults to `-DRB_NO_FLAT_ISA` (`make WITH_FLAT_ISA=1` or explicit `CFLAGS=` opts out); `.o` rules depend on `Makefile` so flag edits rebuild objects. Host default sweep on `traces_20261226_abil` matches baseline exactly (`4,662 PASS / 332 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`, `actions_ok=29,563`, `actions_fail=570`, `resyncs=1,363`), C gate `60 PASSED, 0 RED`, `regen-check` green, `nm -u` shows zero `rb_flat_isa_run` refs. `trace_replay.c` `fire_idx`/`activate_idx` cross-check printed vs `RB_GAINED_ABILITY_INDEX_BASE` (10,000) namespaces on stderr (verified the lone `ab_idx=10000` trace hit was a legitimate gained slot 0).

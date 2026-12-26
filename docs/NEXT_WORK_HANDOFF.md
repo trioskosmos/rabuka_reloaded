@@ -118,7 +118,13 @@ Canonical work order: [docs/C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) §2 (R
   - **R5a** (`dfc3901a`): O(1) typed `executor.c`/`engine.c` dispatch & verdict check, factored `consequence.rs`/`post_step.rs` helpers in `compound.c`, `g_deferred_conditional_gate` moved into `RbResolverState.in_flight`.
   - **R6a** (`197980e4`): merged `move_missing.c` into `move.c` across host + all 6 console builds, added `RbMoveCause`.
   - **R7a**: deleted dead `RbStepState` (~155 KB, 0 callers), dead `tools/zzout/` (1.05 MB), and 7 unused static corpse functions.
-- **Next up:** remaining R2–R7 tails (`RbCondCtx` threading, `queue.resume_*` retirement, legacy `rb_resume_with_choice_indices_impl` collapse, single `rb_move_cards_core`, file split) and T2 parity burn-down of the 332 `DIVERGED` traces.
+- **Active next queue — Phase 1B structural completion BEFORE T2 parity burn-down (2026-12-27 owner decision):** Rust is already refactored into clean modules while >55% of the remaining 332 divergences sit inside the remaining `choice.c`/`look.c`/`move.c` scaffolding. Finish these 5 steps in order so T2 fixes are clean 1:1 translations:
+  1. **R3e:** move remaining `choice.c` (`s_order_*`, `s_reveal_picked`, `s_discard_def_reprompt`), `cost.c` (`s_cost_*`, `s_stage_select_intent`, `s_pending_energy_payment`), and `look.c` (`g_look[2]`, `g_look_*`) statics into `RbResolverState`/`GameState`.
+  2. **R4c:** gut `rb_resume_with_choice_indices_impl` (retire `resume_mode`, `queue.resume_*`, `snprintf("%d")` answer round-trips, `RB_CHOICE_SELECT_NUMBER`) so `rb_dispatch_choice_result` calls typed handlers directly.
+  3. **R2d:** thread `const RbCondCtx *ctx` through `condition.c` internals + value-enum reads.
+  4. **R6b:** unify physical transfer + reveal purge + `mods` clear + `deck_emptied_by_effect` into one `rb_move_cards_core(..., RbMoveCause)`.
+  5. **R7b:** split `choice.c` and `condition.c` into Rust-mirroring module files.
+  Then burn down the 332 `DIVERGED` traces cleanly against the refactored C spine.
 - **NEVER wire `step_results` / `ValueRef`:** dead/write-only in Rust (0 `id` fields in `abilities.json`); `RbStepState` is now deleted.
 - **Rule:** trace is referee, not architecture selector — judge refactors on `actions_ok`, C gate green, and deleted duplicate mechanisms (grep-verified), never on per-card heuristics or M5 `SYNC` import for PASS gain.
 - **Gate:** full 5,999 sweep vs `4,662 PASS / 332 DIVERGED` (no PASS loss without root-cause proof) → MSYS2 `bash tools/run_all_parallel.sh 4` + `make regen-check` (never `cargo check`/`cargo build`).
