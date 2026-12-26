@@ -84,6 +84,46 @@ ZONE_TRANSFER_LABELS = {
     ("energy_deck", "energy"): "missing_energy_supply",
 }
 
+# Heuristic pointers from semantic class / op / AST feature to the C files
+# that own the suspected missing or wrong arm (paths relative to engine_c_wip/).
+# These are triage pointers, not proof of the exact defective function.
+HANDLER_RULES = [
+    (lambda cls, op, feats: cls in ("prompt_mismatch", "prompt_options_mismatch")
+     or op in ("A select", "A resume"),
+     ["src/ability/choice.c", "src/ability/ability_queue.c"]),
+    (lambda cls, op, feats: cls.startswith("zone_transfer") or cls == "zone_order_diff",
+     ["src/ability/effects/move.c", "src/ability/effects/draw.c", "src/core/zones.c"]),
+    (lambda cls, op, feats: cls == "reveal_mismatch",
+     ["src/ability/effects/look.c", "src/ability/util.c"]),
+    (lambda cls, op, feats: cls.startswith("mod_") or op == "R recalc",
+     ["src/core/modifiers.c"]),
+    (lambda cls, op, feats: cls == "energy_mismatch",
+     ["src/ability/cost.c", "src/ability/effects/ability_effects.c"]),
+    (lambda cls, op, feats: cls in ("stage_mismatch", "phase_mismatch", "orientation_mismatch"),
+     ["src/ability/effects/state.c", "src/turn/phase.c"]),
+    (lambda cls, op, feats: cls in ("ar_mismatch", "check_fail"),
+     ["src/ability/choice.c", "src/core/game_state_abilities.c"]),
+    (lambda cls, op, feats: any(f.startswith("dynamic_count=") or f.startswith("per_unit")
+                                or f.startswith("per_unit_source=") for f in feats),
+     ["src/ability/dynamic_count.c", "src/ability/util.c"]),
+    (lambda cls, op, feats: any(f.startswith("condition=") or f.startswith("condition:")
+                                for f in feats),
+     ["src/ability/condition.c"]),
+    (lambda cls, op, feats: any(f.startswith("action=sequential") for f in feats),
+     ["src/ability/compound.c"]),
+]
+
+
+def suggest_handlers(op: str, cls: str, feats: set[str]) -> list[str]:
+    out: list[str] = []
+    for pred, files in HANDLER_RULES:
+        if pred(cls, op, feats):
+            for f in files:
+                if f not in out:
+                    out.append(f)
+    return out[:4]
+
+
 KNOWN_AST_KEYS = {
     "text", "action", "actions", "count", "card_type", "target", "source",
     "destination", "full_text", "triggerless_text", "card_count", "cards",
@@ -501,7 +541,7 @@ def attribute_op(op: str, diffs: list[str], lines: list[str], id_to_card: dict[i
     blob = "\n".join(diffs)
     m = DIRECT_CARD_RE.search(blob)
     if m:
-        return m.group(1), int(m.group(2)), "fire_idx"
+        return m.group(1), int(m.group(3)), "fire_idx"
 
     # Exact breadcrumb emitted right before the failing op (full action string).
     if op_full and op_full in crumbs:
@@ -570,6 +610,8 @@ def analyze(summary: dict, trace_reader=read_trace, corpus: AbilityCorpus | None
     op_class_counts = collections.Counter()
     class_counts = collections.Counter()
     class_details: dict[str, list[str]] = collections.defaultdict(list)
+    handler_counts: dict[str, int] = collections.Counter()
+    problem_rows: list[dict] = []
     total_pairs = total_shift_pairs = 0
     first_positional_noise = 0
 
@@ -579,6 +621,9 @@ def analyze(summary: dict, trace_reader=read_trace, corpus: AbilityCorpus | None
     )
     feature_hits: dict[str, list[int]] = collections.defaultdict(lambda: [0, 0, 0, 0, 0])
     cluster_examples: dict[tuple[str | None, int | None], list[str]] = collections.defaultdict(list)
+    cluster_ops: dict[tuple[str | None, int | None], collections.Counter] = collections.defaultdict(collections.Counter)
+    cluster_classes: dict[tuple[str | None, int | None], collections.Counter] = collections.defaultdict(collections.Counter)
+    cluster_features: dict[tuple[str | None, int | None], set[str]] = collections.defaultdict(set)
 
     # Unverified-category diagnostics (PARTIAL / SETUP_ONLY).
     partial_pd = collections.Counter()
@@ -715,6 +760,15 @@ def analyze(summary: dict, trace_reader=read_trace, corpus: AbilityCorpus | None
             key = (cn, ab if ab is not None else None)
             card_stats[key]["sources"][src] += 1
             cluster_examples[key].append(test_name)
+            cluster_ops[key][op] += 1
+            cluster_classes[key][primary] += 1
+            cluster_features[key].update(feats)
+        problem_rows.append({
+            "op": op, "class": primary, "card_no": cn, "ab_idx": ab,
+            "test": test_name, "handlers": [], "feats": feats,
+            "detail": first["details"][0] if first and first["details"] else "",
+            "actions_fail": r.get("actions_fail", 0),
+        })
 
     # Feature fail-rate ranking across ALL traced abilities (PASS + DIVERGED).
     baseline = len(diverged) / max(1, len(rows))
@@ -743,6 +797,53 @@ def analyze(summary: dict, trace_reader=read_trace, corpus: AbilityCorpus | None
     # Rank diverged tests by the highest-lift ability feature they exercise:
     # those tests give the most signal per fix when burning down C handlers.
     feat_lift = {f["feature"]: f["lift"] for f in feature_stats}
+    feat_counts = {f["feature"]: f["diverged"] for f in feature_stats}
+    # Only high-lift AST features drive feature-specific handler pointers; a
+    # common feature with ~1× lift would otherwise implicate every C file.
+    for pr in problem_rows:
+        strong = {f for f in pr["feats"] if feat_lift.get(f, 0.0) >= 2.0}
+        pr["handlers"] = suggest_handlers(pr["op"], pr["class"], strong)
+        for h in pr["handlers"]:
+            handler_counts[h] += 1
+
+    # Single "oh, these are the problems" shortlist: group diverged traces by
+    # (triggering op, semantic class, attributed card+ability) and attach the
+    # highest-lift AST feature and likely C handler files.
+    prob_groups: dict[tuple, dict] = collections.defaultdict(
+        lambda: {"count": 0, "tests": [], "details": [], "handlers": collections.Counter()}
+    )
+    for pr in problem_rows:
+        card_key = (pr["card_no"], pr["ab_idx"]) if pr["card_no"] else None
+        gk = (pr["op"], pr["class"], card_key)
+        g = prob_groups[gk]
+        g["count"] += 1
+        if len(g["tests"]) < 3:
+            g["tests"].append(pr["test"])
+        if pr["detail"] and len(g["details"]) < 2 and pr["detail"] not in g["details"]:
+            g["details"].append(pr["detail"])
+        for h in pr["handlers"]:
+            g["handlers"][h] += 1
+    top_problems = []
+    for (op, cls, card_key), g in prob_groups.items():
+        fset = cluster_features.get(card_key, set()) if card_key else set()
+        ranked_feats = sorted(fset, key=lambda f: (-feat_lift.get(f, 0.0), -feat_counts.get(f, 0)))
+        top_feat = ranked_feats[0] if ranked_feats else None
+        cn, ab = card_key if card_key else (None, None)
+        top_problems.append({
+            "op": op, "semantic_class": cls,
+            "card_no": cn, "ab_idx": ab,
+            "card_name": corpus.card_name.get(cn, "") if cn else "",
+            "diverged": g["count"],
+            "share": round(g["count"] / max(1, len(diverged)), 4),
+            "top_feature": top_feat,
+            "feature_lift": feat_lift.get(top_feat, 0.0) if top_feat else 0.0,
+            "handlers": [h for h, _ in g["handlers"].most_common(3)],
+            "symptom": "; ".join(g["details"]),
+            "example_tests": g["tests"],
+            "card_text": corpus.text_for(cn, ab) if cn else "",
+        })
+    top_problems.sort(key=lambda x: (-x["diverged"], -x["feature_lift"], x["semantic_class"]))
+
     prioritized_tests = []
     for r in diverged:
         fset = set()
@@ -776,15 +877,27 @@ def analyze(summary: dict, trace_reader=read_trace, corpus: AbilityCorpus | None
             continue
         u = corpus.ast_for(cn, ab)
         ast = {k: v for k, v in u.items() if k in ("triggers", "use_limit", "is_null", "cost", "effect")} if u else {}
+        ckey = (cn, ab)
+        cf = cluster_features.get(ckey, set())
+        top_feat = sorted(cf, key=lambda f: (-feat_lift.get(f, 0.0), -feat_counts.get(f, 0)))[0] if cf else None
         clusters.append({
             "card_no": cn, "ab_idx": ab, "card_name": corpus.card_name.get(cn, ""),
             "diverged": s["diverged"], "pass": s["pass"], "partial": s["partial"],
             "setup_only": s["setup_only"],
             "fail_rate": round(s["diverged"] / max(1, s["diverged"] + s["pass"]), 4),
             "attribution": dict(s["sources"]),
+            "top_op": cluster_ops[ckey].most_common(1)[0][0] if cluster_ops[ckey] else "",
+            "top_class": cluster_classes[ckey].most_common(1)[0][0] if cluster_classes[ckey] else "",
+            "top_feature": top_feat,
+            "feature_lift": feat_lift.get(top_feat, 0.0) if top_feat else 0.0,
+            "handlers": suggest_handlers(
+                cluster_ops[ckey].most_common(1)[0][0] if cluster_ops[ckey] else "",
+                cluster_classes[ckey].most_common(1)[0][0] if cluster_classes[ckey] else "",
+                {f for f in cf if feat_lift.get(f, 0.0) >= 2.0},
+            ),
             "text": corpus.text_for(cn, ab),
             "ast": ast,
-            "sample_tests": cluster_examples.get((cn, ab), [])[:3],
+            "sample_tests": cluster_examples.get(ckey, [])[:3],
         })
     clusters.sort(key=lambda x: (-x["diverged"], -x["fail_rate"], x["card_no"]))
 
@@ -802,6 +915,8 @@ def analyze(summary: dict, trace_reader=read_trace, corpus: AbilityCorpus | None
         "semantic_class_counts": dict(class_counts),
         "op_by_class_counts": {f"{op}|{cls}": n for (op, cls), n in op_class_counts.most_common()},
         "semantic_class_examples": dict(class_details),
+        "handler_counts": dict(handler_counts),
+        "top_problems": top_problems[:30],
         "feature_fail_rates": feature_stats,
         "card_ability_clusters": clusters,
         "prioritized_tests": prioritized_tests[:50],
@@ -815,6 +930,18 @@ def analyze(summary: dict, trace_reader=read_trace, corpus: AbilityCorpus | None
             "setup_only_with_recalc_op": setup_recalc_tests,
         },
     }
+
+
+def compact_ast(ast: dict, max_chars: int = 650) -> str:
+    """Compact parsed ability JSON (drop repeated text fields) for the report."""
+    def strip(o):
+        if isinstance(o, dict):
+            return {k: strip(v) for k, v in o.items() if k != "text"}
+        if isinstance(o, list):
+            return [strip(v) for v in o]
+        return o
+    s = json.dumps(strip(ast), ensure_ascii=False, separators=(",", ":"))
+    return s if len(s) <= max_chars else s[:max_chars] + "..."
 
 
 def render_markdown(analysis: dict, out_dir: Path) -> str:
@@ -833,7 +960,30 @@ def render_markdown(analysis: dict, out_dir: Path) -> str:
         f"{noise['first_diff_blocks_with_shift_pairs']}/{noise['first_diff_blocks_total']} "
         f"first-diff blocks had shifted index pairs; "
         f"{noise['shift_pairs']}/{noise['pairs_total']} printed pairs were shift artifacts.",
-        "", "### Triggering op (first failing block)", "",
+        "", "### THESE ARE THE PROBLEMS — ranked fix shortlist", "",
+        "Each row joins the failing op, keyed semantic symptom, attributed card+ability, "
+        "highest-lift AST feature, and heuristic C handler files (relative to `engine_c_wip/`).",
+        "",
+    ]
+    for i, p in enumerate(analysis.get("top_problems", [])[:15], 1):
+        card = f"{p['card_no']} ab#{p['ab_idx']} ({p['card_name']})" if p["card_no"] else "(no active ability)"
+        feat = f"`{p['top_feature']}` ({p['feature_lift']:.1f}×)" if p["top_feature"] else "-"
+        handlers = ", ".join(f"`{h}`" for h in p["handlers"]) or "-"
+        symptom = p["symptom"][:140] or "-"
+        lines.append(
+            f"{i}. **{p['diverged']} traces ({p['share']:.1%}) — `{p['op']}` → `{p['semantic_class']}`** "
+            f"· {card} · feature {feat} · C: {handlers}"
+        )
+        lines.append(f"    - Symptom: `{symptom}`")
+        if p["example_tests"]:
+            lines.append(f"    - Example: `{p['example_tests'][0]}`")
+    lines += [
+        "", "### Likely C handler files (heuristic pointers by diverged trace count)", "",
+        "| C file | Diverged traces |", "|---|---:|",
+    ]
+    for h, n in sorted(analysis.get("handler_counts", {}).items(), key=lambda kv: -kv[1])[:12]:
+        lines.append(f"| `{h}` | {n} |")
+    lines += ["", "### Triggering op (first failing block)", "",
         "| Op | Diverged | Share |", "|---|---:|---:|",
     ]
     for op, n in sorted(analysis["op_counts"].items(), key=lambda kv: -kv[1]):
@@ -872,18 +1022,20 @@ def render_markdown(analysis: dict, out_dir: Path) -> str:
                      f"{f['fail_rate']:.1%} | {f['lift']:.1f}× | {tops} |")
 
     lines += ["", "### Diverged card + ability-index clusters", "",
-              "Ranked by diverged trace count. `text` is the parsed card ability text; "
-              "`ast` is the parsed JSON from `cards/abilities.json`.", ""]
-    for c in analysis["card_ability_clusters"][:30]:
+              "Ranked by diverged trace count; each shows its dominant op / semantic class, "
+              "card text and compact parsed JSON (full AST in `semantic_analysis.json`).", ""]
+    for c in analysis["card_ability_clusters"][:20]:
         ab_s = f"ab#{c['ab_idx']}" if c["ab_idx"] is not None else "ab#?"
+        feat = f"`{c['top_feature']}` ({c['feature_lift']:.1f}×)" if c.get("top_feature") else "-"
+        handlers = ", ".join(f"`{h}`" for h in c.get("handlers", [])) or "-"
         lines.append(f"#### {c['card_no']} ({c['card_name']}) {ab_s} — "
-                     f"{c['diverged']} diverged / {c['pass']} passed "
-                     f"({c['fail_rate']:.0%} fail), attribution={c['attribution']}")
+                     f"{c['diverged']} diverged / {c['pass']} passed ({c['fail_rate']:.0%} fail) "
+                     f"· `{c.get('top_op')}` → `{c.get('top_class')}`")
+        lines.append(f"- Signal: {feat} · C: {handlers}")
         if c["text"]:
-            lines.append(f"- Card text: {c['text']}")
+            lines.append(f"- Card text: {c['text'][:220]}")
         if c["ast"]:
-            ast_json = json.dumps(c["ast"], ensure_ascii=False, separators=(",", ":"))
-            lines.append(f"- Parsed JSON: `{ast_json}`")
+            lines.append(f"- Parsed JSON: `{compact_ast(c['ast'])}`")
         if c["sample_tests"]:
             lines.append(f"- Example: `{c['sample_tests'][0]}`")
         lines.append("")

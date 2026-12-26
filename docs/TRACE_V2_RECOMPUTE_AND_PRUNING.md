@@ -279,8 +279,16 @@ It replaces line-count clustering with four maps:
    corpus baseline (7.4% on v73i4).
 3. **Triggering op × semantic diff class** grouping (no line counts).
 4. **Card + ability-index clusters** ranked by diverged trace count, with
-   Japanese card text and parsed ability JSON, plus a highest-signal test
-   shortlist ranked by max feature lift.
+   Japanese card text and compact parsed ability JSON, plus a highest-signal
+   test shortlist ranked by max feature lift.
+
+The report opens with **"THESE ARE THE PROBLEMS — ranked fix shortlist"**:
+each row joins triggering op, keyed semantic symptom, attributed card+ability,
+highest-lift AST feature, and heuristic C handler file pointers (e.g.
+`src/ability/choice.c`, `src/ability/effects/look.c`, `src/core/modifiers.c`,
+`src/ability/dynamic_count.c`), followed by a C-file impact table. On the
+breadcrumb corpus, 285/375 diverged traces point at `choice.c`, 76 at
+`modifiers.c`, 55 at `effects/move.c`, 55 at `effects/draw.c`.
 
 An env-gated one-line breadcrumb in `engine/tests/helpers/trace.rs::emit_action`
 (`# ABIL card=<card_no> id=<rust_id> ab=<idx> action=<label>`, ignored by the C
