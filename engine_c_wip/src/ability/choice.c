@@ -1162,97 +1162,6 @@ static void choice_store_area_select(RbAbilityResolver *self, GameState *g,
     }
 }
 
-/* --- provide_choice_result (choice.rs:267) : dispatch pending choice --- */
-int rb_resolver_provide_choice_result(GameState *g, int selected_idx) {
-    if (!g || !g->queue.has_pending) return 0;
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbAbilityResolver, self_heap);
-    if (!self_heap) return 0;
-#define self (*self_heap)
-#else
-    RbAbilityResolver self;
-#endif
-    memset(&self, 0, sizeof(self));
-    self.gs = g; self.actor = g->queue.actor; self.host_cid = g->queue.resume_host;
-    self.pending_choice = g->queue.pending;
-    self.has_pending_choice = 1;
-    int kind = g->queue.pending.kind;
-    int count = g->queue.pending.count;
-    int allow_skip = g->queue.pending.allow_skip;
-    int was_skip = selected_idx < 0;
-    if (was_skip && g->queue.pending.actor == 1)
-        g->opponent_choice_declined = 1;
-    char selbuf[32]; const char *selstr = NULL;
-    if (!was_skip) { snprintf(selbuf,sizeof(selbuf),"%d",selected_idx); selstr=selbuf; }
-    /* Rust match: (Some(SelectCard), CardSelected) => handle_select_card */
-    if (kind == RB_CHOICE_SELECT_CARD && !was_skip) {
-        return rb_resolver_handle_select_card(&self, g, selstr);
-    }
-    if (kind == RB_CHOICE_SELECT_CARD && was_skip) {
-        if (count==0 && allow_skip) {
-            /* any_number re-prompt skip: cards already moved — resume pending
-               (Rule 9.6.3.1.1: the 「〜まで」 shape ranges from 0, so a skip is
-               a legal completion of the prompt.) */
-            return rb_resolver_clear_choice_state_and_resume(&self);
-        }
-        /* Rust: (Some(SelectCard), Skip) => take_pending_actions, clear, resume_execution */
-        rb_queue_take_pending_actions(g);
-        rb_resolver_clear_choice_state(&self);
-        rb_resolver_resume_execution(&self);
-        return 1;
-    }
-    if (kind == RB_CHOICE_SELECT_TARGET && was_skip) {
-        /* choice.rs:81-83 -- the interrupted step is marked started; the entry
-           survives until the resolver completes it (parity_queue_resume
-           test_skip_chain_does_not_grow_the_queue asserts both). */
-        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
-            g->queue.entries[g->queue.cur].effect_started = 1;
-        rb_queue_take_pending_actions(g);
-        rb_resolver_clear_choice_state(&self);
-        rb_resolver_resume_execution(&self);
-        return 1;
-    }
-    if (kind == RB_CHOICE_SELECT_TARGET && !was_skip) {
-        const char *tgt = g->queue.pending.target[0] ? g->queue.pending.target : "";
-        if (!strcmp(tgt,"area_select") || strstr(tgt,"area_select")) {
-            /* The index is resolved against the offered list, not against the
-               absolute area order: execute_area_select (selection.rs:182-193)
-               omits the activating member's own area, so on a centre host
-               option 1 is "right", not "center". The old fixed 0/1/2 mapping
-               read straight off the answer index. */
-            choice_store_area_select(&self, g, selstr);
-            rb_resolver_clear_choice_state(&self);
-            rb_resolver_resume_pending_actions(&self);
-            return 1;
-        }
-        rb_resolver_handle_select_target(&self, g, tgt, selstr);
-        return 1;
-    }
-    if (kind == RB_CHOICE_SELECT_POSITION && !was_skip) {
-        /* Rust: handle_select_position */
-        rb_resolver_handle_position_change_choice(&self, g, g->queue.pending.target, selstr);
-        return 1;
-    }
-    if (kind == RB_CHOICE_SELECT_HEART_COLOR && !was_skip) {
-        const char *cols[1]={selstr};
-        if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[HEART_ANS] selstr='%s' n_opts=%d\n",
-                    selstr ? selstr : "(null)", g->queue.pending.n_heart_options);
-        rb_resolver_handle_heart_selection(&self, g, 1, cols, 1);
-        return 1;
-    }
-    if (kind == RB_CHOICE_SELECT_AUTO_ABILITY && !was_skip) {
-        rb_resolver_handle_auto_ability_selection(g, atoi(selstr));
-        return 1;
-    }
-    /* fallback: delegate to real engine */
-    rb_resume_with_choice(g, selected_idx);
-    return 1;
-#ifdef RB_PROFILE_TIGHT
-#undef self
-#endif
-}
-
 /* ===== choice.rs handle_* methods (mirror AbilityResolver handlers) =====
    Each handler resolves the selected index/string against the pending choice,
    applies the real engine mutation via rb_* helpers, records the chosen target
@@ -8897,7 +8806,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                                                  selected_idx, cont, cont_from);
             break;
         case RB_CHOICE_SELECT_AUTO_ABILITY:
-            rb_resolver_handle_auto_ability_selection(g, selected ? atoi(selected) : -1);
+            rb_resolver_handle_auto_ability_selection(g, was_skip ? -1 : selected_idx);
             break;
         default:
             if (!was_skip && def) {
