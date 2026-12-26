@@ -268,12 +268,17 @@ static inline int rb_modifier_total(RbModifierEntry e) { return (int)e.set + (in
    Sizing (2026-12-23): measured peak occupancy across the whole gate + soak
    corpus is 6 entries in any RbModMap and 12 in any RbSparseI16 (a board has
    at most 3 stage + 3 live + 3 success cards, plus the odd hand/deck watcher),
-   RbSparseI16 uses 32 (2^5, 37.5% load, >2.5x the peak). RbModMap followed it
-   to 16 slots (2^4, 37.5% load at the peak, >2.6x) from 64: the insert guard
-   already refuses at cap-1, and 48 slots x 6 B x 5 maps is -1440 B. (It was
-   128 slots for both; a later sweep re-measured need_heart at 10.) */
+   RbSparseI16 uses 32 (2^5, 37.5% load, >2.5x the peak). RbModMap was lowered
+   to 16 slots (2^4) alongside it from 64, based on the short-trace gate + soak
+   corpus (peak 6). Long AI-vs-AI matches (tests/test_match_soak.c, 32 matches)
+   exceed that: a single 始まりは君の空 (PL!SP-sd2-023-P) modify_required_hearts
+   sub-action sets 4 heart colors on 4 cards and drove need_heart to >=15 keys,
+   aborting with `FATAL: RbModMap full (cap 16, key 25062)`. 32 slots (2^5,
+   max 31 keys) restores headroom for full matches at +480 B of GameState;
+   re-measure before lowering it again. (It was 128 slots for both; a later
+   sweep re-measured need_heart at 10 on short traces.) */
 #ifndef RB_MODMAP_BITS
-#define RB_MODMAP_BITS 4
+#define RB_MODMAP_BITS 5
 #endif
 #define RB_MODMAP_CAP (1u << RB_MODMAP_BITS)
 #ifndef RB_SI16_BITS

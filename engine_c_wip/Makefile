@@ -7,8 +7,8 @@ CFLAGS  ?= -std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated
 # rendering those bytes through code page 437/1252 as mojibake, which is what
 # made the C logs unreadable. Undefine it and you get the old console
 # behaviour back; no gate, no assertion and no other target is touched.
-# CURRENT (2026-12-23, RAM audit D/measured peaks): sizeof(GameState) =
-# 48696 B host, pinned in tests/test_harness_self.c
+# CURRENT (2026-12-26, full-match soak headroom): sizeof(GameState) =
+# 49472 B host, pinned in tests/test_harness_self.c
 # (RB_GAMESTATE_BYTES_PINNED). The history below is kept as the before/after
 # record; the numbers in it are historical.
 # sizeof(GameState) is 1109904 bytes -- MEASURED 2026-12-22 with

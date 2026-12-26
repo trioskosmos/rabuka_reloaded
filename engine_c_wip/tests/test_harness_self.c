@@ -370,13 +370,18 @@ static int failures;
    2026-12-24 (state-change window from/to, +128 B): trigger_instance_count
    (trigger.rs:524-535) counts matching from->to transitions in the
    recently_state_changed window; the window carries a signed char from/to
-   per entry beside the card id; GameState 48864 -> 48992 B. */
+   per entry beside the card id; GameState 48864 -> 48992 B.
+   2026-12-26 (RbModMap 16 -> 32 slots, +480 B): 32-match AI-vs-AI soak
+   (tests/test_match_soak.c) drives need_heart past the 15-key insert guard
+   (FATAL: RbModMap full (cap 16, key 25062) from PL!SP-sd2-023-P's
+   modify_required_hearts). 5 maps x 16 extra slots x 6 B; GameState 48992 ->
+   49472 B. */
 /* Overridable so a profile build (tools/profile_smoke.sh, which passes
    -DRB_PROFILE_BUILD) can still run this suite: a profile changes the layout
    ON PURPOSE (e.g. -DRB_SI16_BITS=4), so A4 checks it as a ceiling against the
    host pin instead of exact equality. The host build keeps the exact pin. */
 #ifndef RB_GAMESTATE_BYTES_PINNED
-#define RB_GAMESTATE_BYTES_PINNED 48992u
+#define RB_GAMESTATE_BYTES_PINNED 49472u
 #endif
 #define RB_MIN_SAFE_LOCALS         14
 
