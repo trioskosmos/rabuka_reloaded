@@ -375,13 +375,17 @@ static int failures;
    (tests/test_match_soak.c) drives need_heart past the 15-key insert guard
    (FATAL: RbModMap full (cap 16, key 25062) from PL!SP-sd2-023-P's
    modify_required_hearts). 5 maps x 16 extra slots x 6 B; GameState 48992 ->
-   49472 B. */
+   49472 B.
+   2026-12-26 (nested continuation stack, +200 B): RbAbilityQueue gains
+   resume_outer_parent[16] + resume_outer_child[16] + n_resume_outer so an
+   inner sequential's pause cannot overwrite an outer sequential's parked tail
+   (PL!-bp6-006-R+ ab#0). GameState 49472 -> 49672 B. */
 /* Overridable so a profile build (tools/profile_smoke.sh, which passes
    -DRB_PROFILE_BUILD) can still run this suite: a profile changes the layout
    ON PURPOSE (e.g. -DRB_SI16_BITS=4), so A4 checks it as a ceiling against the
    host pin instead of exact equality. The host build keeps the exact pin. */
 #ifndef RB_GAMESTATE_BYTES_PINNED
-#define RB_GAMESTATE_BYTES_PINNED 49472u
+#define RB_GAMESTATE_BYTES_PINNED 49672u
 #endif
 #define RB_MIN_SAFE_LOCALS         14
 

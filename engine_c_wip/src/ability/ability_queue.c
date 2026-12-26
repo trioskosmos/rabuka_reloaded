@@ -698,6 +698,49 @@ int rb_queue_ensure_current_entry(GameState *g, const char *player_id) {
     return queue_mint_dummy_entry(g, player_id);
 }
 
+/* Park a continuation in the single resume_parent/resume_child slot WITHOUT
+   losing an outer continuation already parked there. Rust's pending_actions is
+   a flat list so an inner sequential's pause simply appends after the outer
+   tail; the C's single slot used to overwrite the outer pointer, dropping the
+   outer sequential's remaining siblings (measured PL!-bp6-006-R+ ab#0: the
+   followup sequential paused on select_cards and the outer trailing
+   move_cards never ran). Push the displaced outer pair onto the nested stack;
+   rb_resolver_continue_siblings pops and resumes it when the inner walk
+   completes. Dedupe a repeat park of the identical (parent, child) pair. */
+void rb_queue_park_continuation(GameState *g, const AbilityEffect *eff, int child,
+                                int tail_owned)
+{
+    if (!g) return;
+    RbAbilityQueue *q = &g->queue;
+    if (q->resume_parent && q->resume_parent != eff &&
+        !q->resume_parent_tail_owned) {
+        int dup = q->n_resume_outer > 0 &&
+                  q->resume_outer_parent[q->n_resume_outer - 1] == q->resume_parent &&
+                  q->resume_outer_child[q->n_resume_outer - 1] == q->resume_child;
+        if (!dup && q->n_resume_outer < RB_CONT_STACK_DEPTH) {
+            q->resume_outer_parent[q->n_resume_outer] = q->resume_parent;
+            q->resume_outer_child[q->n_resume_outer] = q->resume_child;
+            q->n_resume_outer++;
+        }
+    }
+    q->resume_parent = eff;
+    q->resume_child = child;
+    q->resume_parent_tail_owned = tail_owned;
+}
+
+int rb_queue_pop_continuation(GameState *g, const AbilityEffect **eff, int *child)
+{
+    if (!g || !eff || !child) return 0;
+    RbAbilityQueue *q = &g->queue;
+    if (q->n_resume_outer <= 0) return 0;
+    q->n_resume_outer--;
+    *eff = q->resume_outer_parent[q->n_resume_outer];
+    *child = q->resume_outer_child[q->n_resume_outer];
+    q->resume_outer_parent[q->n_resume_outer] = NULL;
+    q->resume_outer_child[q->n_resume_outer] = -1;
+    return 1;
+}
+
 /* Resolver-owned Selection: load entry `idx`'s selection into the working pool,
    storing the previously loaded entry's pool first. idx = -1 loads an empty
    pool (the batch-end state). Rust's Selection is a field of the resolver that

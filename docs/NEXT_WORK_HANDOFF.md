@@ -79,30 +79,37 @@ numeric enums + ROM IDs formatted at the UI boundary. `[4096]` static tables
 pin updated in `tests/test_harness_self.c`, `bash tools/run_all_parallel.sh 4`
 green, Trace-v2 no regressions.
 
-### T2 — Burn down the 375 `DIVERGED` using the semantic front page
+### T2 — Burn down the 375 `DIVERGED` by shared mechanism, target 0
 
 **Why third:** With T0's console profile known, the semantic analyzer's ranked
-fix shortlist is the fastest path to real rules parity. On the breadcrumb
-corpus, C-file impact is `choice.c` 285, `ability_queue.c` 271, `modifiers.c`
-76, `util.c` 76, `effects/move.c` 55, `effects/draw.c` 55; top cluster
-`PL!-bp6-006-R＋ ab#0` (13 diverged / 8 passed, `extra_key=cache`). Highest-lift
-features on v73i4: `action=reveal_until_live_card` 11.3×,
-`dynamic_count:own_waited_side_blade_total` 10.3×, `extra_key=per_group` 9.5×,
-`extra_key=delta` 9.0×, `extra_key=cache` 6.8×.
+fix shortlist is the fastest path to real rules parity. **Concentration audit
+(2026-12-26, `run_no_flat_isa_20261226`):** there is *no* whole action family
+absent from C — all 51 action kinds in `cards/abilities.json` have C executor
+arms (`executor.c` has 75 `strcmp(action, …)` branches), 0 decode fallbacks,
+and every action family succeeds on 79–98% of its traces (worst populous
+family `reduce_live_card_set_limit` 6/29 = 20.7%; baseline 6.2%). Only 2
+features with ≥3 traces are ≥75% broken. The 375 divergences spread across
+159 card+ability clusters (top 10 = 61/375 = 16%), so per-card whack-a-mole
+will not converge. They concentrate into **one weak shared subsystem plus a
+handful of shared compound-AST mechanisms**, so work is ordered by mechanism:
 
-**Work:** Run `py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo
---trace-dir <dir> --out <run>` then read `<run>/semantic_report.md` starting at
-`THESE ARE THE PROBLEMS — ranked fix shortlist`. Port the exact Rust function
-to its C twin (mapping table in `TRACE_V2_RECOMPUTE_AND_PRUNING.md §6.2`),
-sweep all traces, check `git diff` gains vs regressions, run the host sweep,
-commit each green milestone.
+| Order | Mechanism | Evidence | C files |
+|---|---|---|---|
+| **M4** (quick wins, 100%-fail small families) | `restriction`; `reveal_until_live_card` (5/6, 13.3×); `per_group`/`per_group_count` (7/10, 11.2×); `all_moved_heart_colors_included` (4/5, 12.8×) | `PL!S-bp2-024-L` 7/7, `PL!N-bp1-011` 5/6, `PL!SP-bp5-007` 7/10, `PL!N-bp8-028-L` 4/5 | `effects/rules.c`, `effects/look.c`, `choice.c`, `dynamic_count.c`, `modifiers.c` |
+| **M1** (largest shared subsystem) | Choice / prompt / `REV` (`g->revealed_cards`) lifecycle | `prompt_mismatch` 120 + `reveal_mismatch` 42 + `prompt_options_mismatch` 38 = **200/375 (53.3%)**; `A select`/`A resume`/`A pass` = 248/375 (66%); `choice.c` 285, `ability_queue.c` 271 | `choice.c`, `ability_queue.c`, `effects/look.c`, `core/game_state_core.c` |
+| **M2** | `conditional_on_result` / `result_condition` / `primary_effect` / `cache` | 36 traces at 2.5×; `extra_key=cache` 15/30 (8.0×), top cluster `PL!-bp6-006-R＋ ab#0` 13/21 | `ability/compound.c`, `ability/condition.c`, `choice.c`, `effects/look.c` |
+| **M3** | Cross-step `reference_card` (`previous_selected`, `previous_moved_card`), `preceding_moved`, `dynamic_count` | `reference_card` 13/35 (5.9×), `own_waited_side_blade_total` + `blade_limit_from_activating_member` 9/21 (6.9×) | `core/modifiers.c`, `ability/dynamic_count.c`, `ability/util.c`, `ability/condition.c` |
+| **M5** | Unlock the 411 `PARTIAL` via ability-queue import | 388 have a `SYNC` with non-`none` `PD` before `A select` (264) / `A resume` (124) — prompts from untraced fixture calls, C's queue not serialized in `SYNC` | `tools/trace_replay.c` (`C391`) |
 
-**Also unlock the 411 `PARTIAL`:** 388 have a `SYNC` with a non-`none` `PD`
-immediately before `A select` (264) / `A resume` (124) — their prompts came
-from untraced fixture calls, and C's ability queue is not serialized in
-`SYNC`. Add an `R`-op / queue import in `trace_replay.c` (`C391`) so those
-become verified steps. The 594 `SETUP_ONLY` (`ops=0`) are honest non-coverage,
-not hidden gaps.
+**Method for every fix (no shortcuts):** run `py -3 engine_c_wip/tools/run_rust_trace_parity.py
+--skip-cargo --trace-dir C:/Users/trios/AppData/Local/Temp/rb_trace_parity/traces_20261226_abil
+--out <run>`; read `<run>/semantic_report.md` + the failing trace's Rust test
+and exact Rust function; port the missing arm/guard into the C twin (mapping
+table in `TRACE_V2_RECOMPUTE_AND_PRUNING.md §6.2`); re-sweep all 5,999 traces
+and check gains vs regressions; run `bash tools/run_all_parallel.sh 4`
+(`60 PASSED, 0 RED`); commit each green milestone. **Exit criterion: 0
+DIVERGED, 0 CRASH, 0 newly blocked steps.** The 594 `SETUP_ONLY` (`ops=0`)
+are honest non-coverage, not hidden gaps.
 
 ### T3 — Make Trace-v2 a real CI gate (`C389`, H)
 
@@ -152,7 +159,7 @@ to the card's declared ability index. Prevents attribution errors like the
 
 ## RAM ladder — completed steps (do not redo)
 
-- **Task 1 `rb_game_destroy()` — DONE** (`3db16540`, `2b12bdbe`): destructor frees all GameState-owned roots; `RB_MODMAP_BITS` 4 → 5 (31 keys, `need_heart` overflow in full matches); detached debut ability trees retired at match boundary. 32-match `match_soak` passes 32/32; inter-match heap growth +195 KB over 31 matches (flat from M30 onward, ~90% below the previous +1,850 KB). `RB_GAMESTATE_BYTES_PINNED` = `49472`.
+- **Task 1 `rb_game_destroy()` — DONE** (`3db16540`, `2b12bdbe`): destructor frees all GameState-owned roots; `RB_MODMAP_BITS` 4 → 5 (31 keys, `need_heart` overflow in full matches); detached debut ability trees retired at match boundary. 32-match `match_soak` passes 32/32; inter-match heap growth +195 KB over 31 matches (flat from M30 onward, ~90% below the previous +1,850 KB). `RB_GAMESTATE_BYTES_PINNED` = `49672`.
 - **Task 2 16 KB LRU / deck-only `cards.bin` — DONE** (`CDI_DISC_DATA`, `src/core/data.c`): packed offset tables (`s_card_str_tab`, `s_card_rec_tab`) + 3 open fds resident; 64-slot × 48 B record LRU, 12-slot × 768 B string ring, 16-slot × 384 B bytecode LRU; transient 16 KB scan buffer freed before return. `bash platforms/amiga/build_amiga.sh` builds cleanly.
 - **Task 4 debug bloat — RE-SCOPED / DONE for console profiles:** `RB_PROFILE_EMBEDDED` → `RB_FEAT_STDIO=0` / `RB_FEAT_DEBUG_TRACE=0`; zero undefined `fprintf`/`getenv` in the Amiga ELF; `-Os -DRB_FEAT_DESC_TEXT=0 -DRB_FEAT_RULE_LOG=0` already in `build_amiga.sh`. `flat_isa` must **not** be deleted (see T0); it is already excluded from console builds.
 

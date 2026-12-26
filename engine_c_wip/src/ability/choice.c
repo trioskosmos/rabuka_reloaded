@@ -1474,6 +1474,8 @@ static void choice_stop_decline_drop_continuation(GameState *g)
     if (!g) return;
     g->queue.resume_parent = NULL;
     g->queue.resume_child = -1;
+    g->queue.resume_parent_tail_owned = 0;
+    g->queue.n_resume_outer = 0;
     g->queue.deferred = NULL;
 }
 
@@ -7439,6 +7441,7 @@ void rb_resolver_continue_siblings_cf(GameState *g, int actor, int host,
                    where move_cards re-opened its hand selection after the
                    multi-index handler had already applied the picks. */
                 g->queue.resume_parent = NULL;
+                g->queue.resume_parent_tail_owned = 0;
                 g->activating_card = saved_act;
                 return;
             }
@@ -7479,38 +7482,45 @@ void rb_resolver_continue_siblings_cf(GameState *g, int actor, int host,
        self_target filter (move.c:1483-1484) had no activating card to match.
        Restore it for the walk and put it back afterwards. */
     int saved_act = g->activating_card;
-    for (int j = cont_from; j < cont->n_child; j++) {
-        if (rb_has_pending_choice(g)) break;
-        fprintf(stderr, "[CONT_SIB] run j=%d action='%s'\n", j,
-                cont->child[j] && cont->child[j]->action ? cont->child[j]->action : "-");
-        /* Park the continuation ON the step about to run, exactly as
-           engine.c:281-287 parks it when a step stalls. Without this the
-           fallback walk restarts at the same `cont_from` after every answer,
-           so a step that raises a prompt is re-entered forever. Rust consumes
-           the parked tail from the front (compound/pause.rs:120-129
-           `save_remaining_actions`), so an answered step is never re-run. */
-        g->queue.resume_child = j;
-        g->activating_card = host;
-        rb_execute_effect_ex(g, actor, cont->child[j], host);
-        g->activating_card = saved_act;
-    }
-    /* The walk is COMPLETE when every remaining child ran without opening a new
-       prompt. Rust's pending_actions is an owned list consumed from the front
-       (compound/pause.rs:116 save_remaining_actions, then
-       choice/mod.rs:125-126 resume_pending_actions -> queue.rs:920
-       take_pending_actions, which EMPTIES it): once the last child is done the
-       list is empty and the entry cannot reach the old continuation again. The
-       C's single slot is a raw pointer kept alive by activation_keepalive,
-       which the answer tail frees (choice.c:7423-7430) -- leaving
-       resume_parent dangling for the NEXT prompt's answer, which then read
-       cont->action on freed memory (parity_yell
-       order_mixed_deck_daisuki_first_then_dia: SIGSEGV in
-       choice_deferred_conditional_gate). Clearing on completion models the
-       empty list; a walk interrupted by a prompt keeps the pointer (resume_child
-       is the cursor). */
-    if (!rb_has_pending_choice(g)) {
-        g->queue.resume_parent = NULL;
-        g->queue.resume_child = -1;
+    for (;;) {
+        for (int j = cont_from; j < cont->n_child; j++) {
+            if (rb_has_pending_choice(g)) break;
+            fprintf(stderr, "[CONT_SIB] run j=%d action='%s'\n", j,
+                    cont->child[j] && cont->child[j]->action ? cont->child[j]->action : "-");
+            /* Park the continuation ON the step about to run, exactly as
+               engine.c:281-287 parks it when a step stalls. Without this the
+               fallback walk restarts at the same `cont_from` after every answer,
+               so a step that raises a prompt is re-entered forever. Rust consumes
+               the parked tail from the front (compound/pause.rs:120-129
+               `save_remaining_actions`), so an answered step is never re-run. */
+            g->queue.resume_child = j;
+            g->activating_card = host;
+            rb_execute_effect_ex(g, actor, cont->child[j], host);
+            g->activating_card = saved_act;
+        }
+        if (rb_has_pending_choice(g)) return;
+        /* Inner continuation finished with no prompt outstanding: resume the
+           outer sequential whose park was displaced by the inner one (see
+           rb_queue_park_continuation). Rust's flat pending_actions list has
+           already appended the inner tail before the outer tail; popping here
+           reproduces that order. When the stack is empty the walk is COMPLETE:
+           clear the slot exactly as before. */
+        const AbilityEffect *outer = NULL;
+        int outer_child = -1;
+        if (!rb_queue_pop_continuation(g, &outer, &outer_child)) {
+            g->queue.resume_parent = NULL;
+            g->queue.resume_child = -1;
+            g->queue.resume_parent_tail_owned = 0;
+            return;
+        }
+        fprintf(stderr, "[CONT_SIB] resume outer=%p child=%d action='%s'\n",
+                (void *)outer, outer_child,
+                outer && outer->action ? outer->action : "-");
+        cont = outer;
+        cont_from = outer_child + 1;
+        g->queue.resume_parent = outer;
+        g->queue.resume_child = outer_child;
+        g->queue.resume_parent_tail_owned = 0;
     }
 }
 
@@ -7790,6 +7800,8 @@ void rb_retire_dangling_continuation(GameState *g)
                     g->activation_keepalive_valid);
         g->queue.resume_parent = NULL;
         g->queue.resume_child = -1;
+        g->queue.resume_parent_tail_owned = 0;
+        g->queue.n_resume_outer = 0;
     }
 }
 
@@ -8896,6 +8908,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                         g->queue.last_optional_cost_result = 0;  /* consumed: do not leak into a later gate */
                         g->queue.resume_parent = NULL;
                         g->queue.resume_child = -1;
+                        g->queue.resume_parent_tail_owned = 0;
+                        g->queue.n_resume_outer = 0;
                         rb_resolver_clear_choice_state_and_resume(&self);
                         goto choice_resume_tail;
                     }
@@ -9098,6 +9112,7 @@ choice_resume_tail:
          * continuation that really lives inside a tree being freed is cleared,
          * so a slot owned by anything else keeps its meaning. */
         rb_retire_dangling_continuation(g);
+        g->queue.n_resume_outer = 0;
         if (g->activation_keepalive_valid) {
             fprintf(stderr, "MARK:free_keepalive pending=%d\n", g->queue.has_pending);
             fflush(stderr);

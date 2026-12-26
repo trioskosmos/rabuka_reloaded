@@ -725,11 +725,18 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                             rb_queue_extend_repeat_actions(g, repeat_actions, n);
                     }
                 }
+                int tail_owned = 0;
                 if(n_remaining>0){
+                    int cur0 = g->queue.cur;
+                    int before = (cur0 >= 0 && cur0 < g->queue.n_entries)
+                                     ? g->queue.entries[cur0].pending_actions_n : -1;
                     int saved_opt = remaining_buf[0]->is_optional;
                     remaining_buf[0]->is_optional = 0;
                     save_remaining(g, remaining_buf, n_remaining);
                     remaining_buf[0]->is_optional = saved_opt;
+                    int after = (cur0 >= 0 && cur0 < g->queue.n_entries)
+                                    ? g->queue.entries[cur0].pending_actions_n : -1;
+                    tail_owned = (before >= 0 && after > before);
                 }
                 /* park resume parent/child (mirrors choice resume). The HOST
                    is only filled when the prompt producer left none: a move
@@ -738,8 +745,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                    and overwriting it here made the answer place the ABILITY's
                    host instead of the taken card (measured sd1_009: taken 3008,
                    capture host=3007, the card never reached the deck). */
-                g->queue.resume_parent = eff;
-                g->queue.resume_child = i;
+                rb_queue_park_continuation(g, eff, i, tail_owned);
                 if (getenv("RB_TRACE_PARK")) {
                     int pool = -1;
                     for (int k = 0; k < g_seq_keep_n; k++)

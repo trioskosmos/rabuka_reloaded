@@ -1793,10 +1793,17 @@ int rb_try_take_success_zone_choice(GameState *g, int won, int must_skip,
     int filtered[RB_MAX_ZONE];
     int n_filtered = 0;
     for(int i=0;i<cards_count && n_filtered<RB_MAX_ZONE;i++){
-        if(rb_can_place_card_in_zone(g, cards[i], "success_live_zone"))
+        /* resolution.rs:1604-1611 — options require BOTH is_live() and
+           can_place_card_in_zone(), and options.len() <= 1 means NO choice is
+           raised (the single legal card is placed directly by the caller).
+           Raising a prompt with only one legal option desynchronised the
+           answer channel from Rust's SelectLiveSuccess, leaving REV and the
+           live zone stranded on Q125 (PL!S-bp2-024-L). */
+        if(rb_card_is_live(cards[i]) &&
+           rb_can_place_card_in_zone(g, cards[i], "success_live_zone"))
             filtered[n_filtered++] = i;
     }
-    if(n_filtered == 0) return 0;
+    if(n_filtered <= 1) return 0;
     rb_emit_choice(g, player_pl, RB_CHOICE_SELECT_CARD, "live_card_zone", "live_card",
                    1, 0, "select_live_success");
     /* live.rs:1570-1579 is TWO statements and the second is the load-bearing one:
@@ -2477,6 +2484,7 @@ static void rb_set_recently_moved_batch(GameState *g, const int *cards, int n) {
     g->n_recently_moved = 0;
     for (int i = 0; i < k; i++) g->recently_moved[g->n_recently_moved++] = cards[i];
 }
+static int rb_first_placeable_index(GameState *g, const RbPlayer *P);
 
 void rb_move_live_to_success_and_handle_wins(GameState *g) {
     if (!g) return;
@@ -2501,11 +2509,13 @@ void rb_move_live_to_success_and_handle_wins(GameState *g) {
     for (int pl = 0; pl < 2; pl++) {
         int won = pl == 0 ? g->p1_live_won : g->p2_live_won;
         int must_skip = pl == 0 ? p1_must_skip : p2_must_skip;
-        int cid = g->p[pl].live.n > 0 ? g->p[pl].live.cards[g->p[pl].live.n - 1] : -1;
-        int can_place = cid >= 0 && rb_can_place_card_in_zone(g, cid, "success_live_zone");
-        fprintf(stderr, "[LIVE_SUCCESS_RESULT] pl=%d won=%d must_skip=%d card=%d can_place=%d live=%d\n",
-                pl, won, must_skip, cid, can_place, g->p[pl].live.n);
-        rb_process_player_live_result(g, pl, won, must_skip, can_place);
+        /* resolution.rs:1720-1725 first_placeable_index -> process_player_live_result:
+           pick the FIRST live+placeable card, not the last slot's card. */
+        int place_idx = rb_first_placeable_index(g, &g->p[pl]);
+        int cid = place_idx >= 0 ? g->p[pl].live.cards[place_idx] : -1;
+        fprintf(stderr, "[LIVE_SUCCESS_RESULT] pl=%d won=%d must_skip=%d card=%d place_idx=%d live=%d\n",
+                pl, won, must_skip, cid, place_idx, g->p[pl].live.n);
+        rb_process_player_live_result(g, pl, won, must_skip, place_idx);
     }
     /* live.rs:1594-1603 — publish the waitroom batch and re-scan both seats.
          if !moved_to_waitroom.is_empty() {
@@ -2608,21 +2618,35 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
         return;
     }
     int card_id = P->live.cards[selected_index];
-    int can_place = rb_can_place_card_in_zone(g, card_id, "success_live_zone");
+    /* resolution.rs:1976-1984 — placeable needs BOTH is_live() and
+       can_place_card_in_zone(). When false, Rust still removes the card from
+       the live zone, sends it to the waitroom, sweeps the remaining live zone
+       and runs cleanup_and_trigger_post_live_placement_autos (which clears
+       revealed_cards); an early return here stranded the pending choice, the
+       live zone and the REV pool on Q125 (PL!S-bp2-024-L). */
+    int can_place = rb_card_is_live(card_id)
+                    && rb_can_place_card_in_zone(g, card_id, "success_live_zone");
     fprintf(stderr, "[LIVE_SUCCESS_CHOICE] pl=%d index=%d card=%d can_place=%d live=%d\n",
             pl, selected_index, card_id, can_place, P->live.n);
-    if (!can_place) return;
+    int moved_cards[RB_MAX_ZONE];
+    int n_moved = 0;
     for (int i = selected_index; i < P->live.n - 1; i++)
         P->live.cards[i] = P->live.cards[i + 1];
     P->live.n--;
-    if (P->success.n < RB_MAX_ZONE) rb_success_add(P, card_id);
-    else rb_waitroom_add(P, card_id);
+    if (can_place) {
+        if (P->success.n < RB_MAX_ZONE) rb_success_add(P, card_id);
+        else rb_waitroom_add(P, card_id);
+    } else {
+        rb_waitroom_add(P, card_id);
+    }
+    moved_cards[n_moved++] = card_id;
     while (P->live.n > 0) {
         int cid = P->live.cards[0];
         for (int i = 0; i < P->live.n - 1; i++)
             P->live.cards[i] = P->live.cards[i + 1];
         P->live.n--;
         rb_waitroom_add(P, cid);
+        if (n_moved < RB_MAX_ZONE) moved_cards[n_moved++] = cid;
     }
     /* actions/mod.rs:963-972 + resolution.rs:1786 — cleanup_and_trigger_post_live_
        placement_autos clears the reveal pool BEFORE flushing the pure-push event
@@ -2633,9 +2657,27 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
     if (can_place) rb_dispatch_placed_in_success_zone(g, card_id, pl);
     /* live.rs:1814 */
     rb_check_victory_condition(g);
+    /* resolution.rs:2020-2039 — terminal placement sweeps the other player's
+       live zone to their waitroom. */
+    if (rb_gsc_game_has_ended(g)) {
+        RbPlayer *other = &g->p[1 - pl];
+        while (other->live.n > 0) {
+            int cid = other->live.cards[0];
+            for (int i = 0; i < other->live.n - 1; i++)
+                other->live.cards[i] = other->live.cards[i + 1];
+            other->live.n--;
+            rb_waitroom_add(other, cid);
+        }
+    }
     /* actions/mod.rs:963-972 — cleanup_and_trigger_post_live_placement_autos
-       drains the pure-push event before the answer returns. */
-    if (can_place && !rb_gsc_game_has_ended(g)) rb_process_pending_auto_abilities(g);
+       records the typed moved batch, scans triggers for both seats and drains
+       the pure-push event before the answer returns. */
+    if (!rb_gsc_game_has_ended(g)) {
+        rb_set_recently_moved_batch(g, moved_cards, n_moved);
+        rb_trigger_auto_abilities_for_player(g, 0);
+        rb_trigger_auto_abilities_for_player(g, 1);
+        rb_process_pending_auto_abilities(g);
+    }
 }
 
 /* Mirror live.rs::resolve_live_success_extras' per-seat block
@@ -2903,15 +2945,30 @@ void rb_execute_live_victory_determination(GameState *g) {
 /* Rule 8.4.7: the winner places one live card in the success zone; 8.4.8: the
    remaining live cards go to the waitroom. Q125: a printed 常時 cannot_place
    restriction still forbids the success-zone placement. */
-void rb_process_player_live_result(GameState *g, int pl, int won, int must_skip, int can_place) {
+/* resolution.rs:1570-1592 first_placeable_index — first card in the live zone
+   that is BOTH a live card and legally placeable in success_live_card_zone.
+   Returns -1 when none qualifies (then the whole zone goes to the waitroom). */
+static int rb_first_placeable_index(GameState *g, const RbPlayer *P) {
+    if (!g || !P) return -1;
+    for (int i = 0; i < P->live.n; i++) {
+        int cid = P->live.cards[i];
+        if (cid >= 0 && rb_card_is_live(cid) &&
+            rb_can_place_card_in_zone(g, cid, "success_live_zone"))
+            return i;
+    }
+    return -1;
+}
+
+void rb_process_player_live_result(GameState *g, int pl, int won, int must_skip, int place_idx) {
     if (!g || pl < 0 || pl > 1) return;
     RbPlayer *P = &g->p[pl];
     int card_count = rb_live_len(P);
-    if (won && !must_skip && card_count > 0) {
-        int card_id = P->live.cards[0];
-        for (int k = 0; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
+    if (won && !must_skip && card_count > 0 &&
+        place_idx >= 0 && place_idx < P->live.n) {
+        int card_id = P->live.cards[place_idx];
+        for (int k = place_idx; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
         P->live.n--;
-        if (can_place && P->success.n < RB_MAX_ZONE) {
+        if (P->success.n < RB_MAX_ZONE) {
             rb_success_add(P, card_id);
             /* live/resolution.rs:1751, :1760 — flush_events() runs AFTER both
                seats' process_player_live_result, so the placed card is already

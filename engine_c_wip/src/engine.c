@@ -689,8 +689,6 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                     int parked = ((is_choice || is_gate || is_activation_cost) &&
                                   g->queue.resume_parent == entry_park);
                     if (parked) {
-                        g->queue.resume_parent = e;
-                        g->queue.resume_child = i;
                         if (getenv("RB_TRACE_PARK"))
                             fprintf(stderr, "[PARK_SET] site=engine.c:420 p=%p child=%d of=%d action='%s' keep=%p keepv=%d\n",
                                     (void *)e, i, e->n_child,
@@ -729,6 +727,9 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                                             ? g->queue.entries[g->queue.cur].pending_actions_n : 0;
                     rb_queue_extend_pending_actions(g, e->child + i + 1,
                                                     e->n_child - i - 1);
+                    int tail_owned = (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries &&
+                                      g->queue.entries[g->queue.cur].pending_actions_n > n_park_before);
+                    if (parked) rb_queue_park_continuation(g, e, i, tail_owned);
                     /* These siblings are executed by the single-slot
                        continuation walk (rb_resolver_continue_siblings), so a
                        flag-aware resume must release them instead of running

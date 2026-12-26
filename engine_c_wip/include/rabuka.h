@@ -1751,6 +1751,16 @@ typedef struct RbChoiceBuilder {
 #ifndef RB_MAX_DEFERRED_COSTS
 #define RB_MAX_DEFERRED_COSTS 16
 #endif
+/* Nested continuation stack depth. The C parks a paused sequential's tail in a
+   single `resume_parent`/`resume_child` slot; when an inner sequential pauses
+   while an outer one is still parked, the outer slot would be overwritten and
+   its remaining siblings lost (measured PL!-bp6-006-R+ ab#0: the followup
+   sequential's pause dropped the outer sequential's trailing move_cards).
+   Rust keeps a flat pending_actions list, so nesting is unbounded there; 16
+   covers the deepest nested compound shapes in the corpus with headroom. */
+#ifndef RB_CONT_STACK_DEPTH
+#define RB_CONT_STACK_DEPTH 16
+#endif
 
 typedef struct {
     RbChoice pending;
@@ -1880,6 +1890,18 @@ typedef struct {
        APPENDED. */
     int sel_owner;      /* entry index, or -1 */
     int choice_entry;   /* entry that raised the pending choice, or -1 */
+    /* Nested continuation stack (APPENDED). When a deeper sequential parks its
+       own continuation while `resume_parent` still holds an outer one, the
+       outer (parent, child) pair is pushed here and resumed after the inner
+       walk finishes. See rb_queue_park_continuation / rb_queue_pop_continuation. */
+    const AbilityEffect *resume_outer_parent[RB_CONT_STACK_DEPTH];
+    int resume_outer_child[RB_CONT_STACK_DEPTH];
+    int n_resume_outer;
+    /* 1 when the current `resume_parent`'s remaining tail was already stored as
+       owned deep clones in the entry's pending_actions list (save_remaining
+       succeeded). Such a continuation is resumed by the OWNED batch, so it must
+       not also be pushed onto the fallback continuation stack. */
+    int resume_parent_tail_owned;
 } RbAbilityQueue;
 
 /* rb_queue_push_with_trigger and rb_queue_save_pending_actions: DECLARATIONS
@@ -1907,6 +1929,9 @@ typedef struct {
  *     `pending_actions.extend(actions)` at queue.rs:546. The count-only signature
  *     cannot name WHICH effects to append, so no site needs it. */
 int  rb_queue_push(RbAbilityQueue *q, int card_id, int ability_idx);
+void rb_queue_park_continuation(struct GameState *g, const AbilityEffect *eff, int child,
+                                int tail_owned);
+int  rb_queue_pop_continuation(struct GameState *g, const AbilityEffect **eff, int *child);
 void rb_queue_set_entry_trigger(struct GameState *g, int entry_index, const char *trigger,
                                 const int *moved_cards, int n_moved);
 void rb_queue_clear(RbAbilityQueue *q);
@@ -3462,7 +3487,7 @@ void rb_apply_deferred_reyell(GameState *g);
 void rb_execute_live_victory_determination(GameState *g);
 void rb_move_live_to_success_and_handle_wins(GameState *g);
 void rb_handle_live_success_choice(GameState *g, int pl, int selected_index);
-void rb_process_player_live_result(GameState *g, int pl, int won, int must_skip, int can_place);
+void rb_process_player_live_result(GameState *g, int pl, int won, int must_skip, int place_idx);
 /* ── live.rs standalone helpers (ported) ── */
 /* Mirror live.rs::blade_color_to_heart: map a set_blade_type blade color to the
     heart color its icons become (colored 1..6 → same index; All → icon_all idx 7).

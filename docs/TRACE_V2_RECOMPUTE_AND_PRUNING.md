@@ -234,7 +234,7 @@ Key Rust→C mappings established:
    (see `NEXT_WORK_HANDOFF.md` + `C_PORT_MASTER_PLAN.md`, owner-set 2026-12-25):
    - `rb_game_destroy()` + full-match soak: `RbModMap` 16 -> 32 slots (fixes
      `FATAL: RbModMap full (cap 16, key 25062)` from `PL!SP-sd2-023-P`),
-     `RB_GAMESTATE_BYTES_PINNED` = `49472`, and detached debut ability trees
+     `RB_GAMESTATE_BYTES_PINNED` = `49672`, and detached debut ability trees
      retired at match boundary (`rb_play_member_ex` -> `rb_game_destroy`),
      cutting inter-match heap growth ~90% (+195 KB over 31 matches, flat from
      M30 onward; was +1,850 KB). `--only-soak` 2/2 PASS, host C gate

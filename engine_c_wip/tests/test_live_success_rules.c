@@ -37,8 +37,16 @@ static void run_performance(TestGame *tg) {
     if (!test_has_pending_choice(tg) && tg->state.p[0].live.n > 0) {
         int p1 = 0, p2 = 0;
         rb_determine_live_winners(&tg->state, &p1, &p2);
-        rb_process_player_live_result(&tg->state, 0, p1, 0, p1);
-        rb_process_player_live_result(&tg->state, 1, p2, 0, p2);
+        for (int pl = 0; pl < 2; pl++) {
+            int won = pl == 0 ? p1 : p2;
+            int idx = -1;
+            if (won && tg->state.p[pl].live.n > 0 &&
+                rb_card_is_live(tg->state.p[pl].live.cards[0]) &&
+                rb_can_place_card_in_zone(&tg->state, tg->state.p[pl].live.cards[0],
+                                          "success_live_zone"))
+                idx = 0;
+            rb_process_player_live_result(&tg->state, pl, won, 0, idx);
+        }
     }
 }
 
@@ -155,13 +163,11 @@ static    TestGame tg;
 
     rb_move_live_to_success_and_handle_wins(&tg.state);
 
+    /* Rust resolution.rs:1621-1632 — build_success_zone_choice returns None
+       when <=1 card is placeable, so NO choice is raised; the caller places
+       the single legal live card directly and sweeps the restricted one. */
     const RbChoice *choice = rb_get_pending_choice(&tg.state);
-    CHECK(choice != NULL, "winner chooses among multiple live cards");
-    CHECK(choice && choice->n_filtered_indices == 1,
-          "success choice excludes the restricted live card");
-    CHECK(choice && choice->n_filtered_indices == 1 && choice->filtered_indices[0] == 1,
-          "success choice maps to the legal live card");
-    if (choice) test_resume_choice(&tg, 0);
+    CHECK(choice == NULL, "one placeable live card raises no success choice");
 
     CHECK_EQ(tg.state.p[0].success.n, 1, "legal live reaches the success zone");
     CHECK(tg.state.p[0].success.n == 1 && tg.state.p[0].success.cards[0] == legal,
@@ -201,14 +207,12 @@ static    TestGame tg;
 
     rb_move_live_to_success_and_handle_wins(&tg.state);
     const RbChoice *choice = rb_get_pending_choice(&tg.state);
-    CHECK(choice && choice->actor == 0, "first winner receives the success choice");
-    if (choice) test_resume_choice(&tg, 0);
+    CHECK(choice == NULL, "one legal live per winner raises no success choice");
 
     tg.state.live_victory_stage = 3;
     rb_execute_live_victory_determination(&tg.state);
     choice = rb_get_pending_choice(&tg.state);
-    CHECK(choice && choice->actor == 1, "victory resume offers the second winner choice");
-    if (choice) test_resume_choice(&tg, 0);
+    CHECK(choice == NULL, "victory resume needs no second winner choice");
     rb_execute_live_victory_determination(&tg.state);
 
     CHECK_EQ(tg.state.p[0].success.n, 1, "first winner places one legal live");
