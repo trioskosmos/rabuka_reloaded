@@ -126,13 +126,18 @@ static int card_moved_this_turn(const GameState *g, int cid) {
     return rb_moved_this_turn_get(g, cid);
 }
 static int eval_operator(int actual, const char *op, int threshold) {
-    if (!op) op = ">=";
-    if (!strcmp(op, ">=")) return actual >= threshold;
-    if (!strcmp(op, ">"))  return actual >  threshold;
-    if (!strcmp(op, "<=")) return actual <= threshold;
-    if (!strcmp(op, "<"))  return actual <  threshold;
-    if (!strcmp(op, "=") || !strcmp(op, "==") || !strcmp(op, "eq")) return actual == threshold;
-    if (!strcmp(op, "!=") || !strcmp(op, "ne")) return actual != threshold;
+    /* R2d-3: typed Operator parse (core/card/condition.rs:267). */
+    switch (rb_operator_from_str(op)) {
+        case RB_OP_GE:  return actual >= threshold;
+        case RB_OP_GT:  return actual >  threshold;
+        case RB_OP_LTE: return actual <= threshold;
+        case RB_OP_LT:  return actual <  threshold;
+        case RB_OP_EQ:  return actual == threshold;
+        default: break;
+    }
+    /* Legacy condition-only aliases outside Rust's Operator::from_str. */
+    if (op && !strcmp(op, "eq")) return actual == threshold;
+    if (op && (!strcmp(op, "!=") || !strcmp(op, "ne"))) return actual != threshold;
     return actual >= threshold;
 }
 
@@ -151,22 +156,36 @@ static int target_player_idx(int actor, const Condition *c) {
 static int count_in_zone(const struct GameState *g, int pl, const char *loc) {
     if (!loc) return 0;
     const RbPlayer *P = &g->p[pl];
-    if (!strcmp(loc, "hand")) return P->hand.n;
-    if (!strcmp(loc, "stage")) {
-        int cnt = 0; for (int i=0;i<RB_STAGE_SIZE;i++) if (P->stage[i]!=RB_EMPTY_SLOT) cnt++;
-        return cnt;
+    /* R2d-3: parse the zone name ONCE into Rust's typed ZoneId
+       (core/types.rs:810, rb_core_zone_from_str) and switch on it instead of
+       re-running a strcmp chain per zone. */
+    switch (rb_core_zone_from_str(loc)) {
+        case RB_CORE_ZONE_HAND: return P->hand.n;
+        case RB_CORE_ZONE_STAGE: {
+            int cnt = 0; for (int i=0;i<RB_STAGE_SIZE;i++) if (P->stage[i]!=RB_EMPTY_SLOT) cnt++;
+            return cnt;
+        }
+        case RB_CORE_ZONE_DECK:
+        case RB_CORE_ZONE_DECK_TOP:
+        case RB_CORE_ZONE_DECK_BOTTOM: return P->deck.n;
+        case RB_CORE_ZONE_DISCARD:
+        case RB_CORE_ZONE_WAITROOM: return P->discard.n;
+        case RB_CORE_ZONE_ENERGY:
+        case RB_CORE_ZONE_ENERGY_ZONE: return P->energy.n;
+        case RB_CORE_ZONE_LIVE_CARD_ZONE: return P->live.n;
+        case RB_CORE_ZONE_SUCCESS_ZONE:
+        case RB_CORE_ZONE_SUCCESS_LIVE_ZONE: return P->success.n;
+        case RB_CORE_ZONE_RESOLUTION: return g->resolution.n;
+        case RB_CORE_ZONE_REVEALED_CARDS: return g->n_revealed;
+        case RB_CORE_ZONE_EMPTY_AREA: {
+            int e=0; for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==RB_EMPTY_SLOT) e++;
+            return e;
+        }
+        default: break;
     }
-    if (!strcmp(loc, "deck")||!strcmp(loc,"deck_top")||!strcmp(loc,"deck_bottom")) return P->deck.n;
-    if (!strcmp(loc, "discard")||!strcmp(loc,"waitroom")) return P->discard.n;
-    if (!strcmp(loc, "energy")||!strcmp(loc,"energy_zone")) return P->energy.n;
-    if (!strcmp(loc, "live_card_zone")||!strcmp(loc,"live")) return P->live.n;
-    if (!strcmp(loc, "success")||!strcmp(loc,"success_zone")||!strcmp(loc,"success_live_zone")||!strcmp(loc,"success_live_card_zone")) return P->success.n;
-    if (!strcmp(loc, "resolution")||!strcmp(loc,"resolution_zone")) return g->resolution.n;
-    if (!strcmp(loc, "revealed_cards")) return g->n_revealed;
-    if (!strcmp(loc, "empty_area")) {
-        int e=0; for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==RB_EMPTY_SLOT) e++;
-        return e;
-    }
+    /* Legacy condition-only spellings outside Rust's ZoneId table. */
+    if (!strcmp(loc, "live")) return P->live.n;
+    if (!strcmp(loc, "success")) return P->success.n;
     return 0;
 }
 /* Mirror engine/src/ability/util.rs:zone_cards  Eresolve a named zone to its
@@ -184,44 +203,74 @@ static int zone_ids(const struct GameState *g, int pl, const char *loc, int *out
     const RbPlayer *P = &g->p[pl];
     int n = 0;
 #define RB_ZPUSH(id) do { int _z=(id); if (n < max && _z != RB_EMPTY_SLOT) out[n++] = _z; } while (0)
-    if (!strcmp(loc, "stage")) {
-        for (int i=0;i<RB_STAGE_SIZE;i++) RB_ZPUSH(P->stage[i]);
-    } else if (!strcmp(loc, "center")) {
-        RB_ZPUSH(P->stage[1]);
-    } else if (!strcmp(loc, "left") || !strcmp(loc, "left_side")) {
-        RB_ZPUSH(P->stage[0]);
-    } else if (!strcmp(loc, "right") || !strcmp(loc, "right_side")) {
-        RB_ZPUSH(P->stage[2]);
-    } else if (!strcmp(loc, "hand")) {
-        for (int i=0;i<P->hand.n;i++) RB_ZPUSH(P->hand.cards[i]);
-    } else if (!strcmp(loc, "energy_deck")) {
-        /* Rust Zone::from_str("energy_deck") is the ENERGY deck, a different
-           bag from the main deck (Player.energy_deck). Folding it into
-           P->deck made every "the card is in the energy deck" check read the
-           wrong zone (measured: parity_jidou_watch2 A2's energy-return leg). */
-        for (int i=0;i<P->energy_deck.n;i++) RB_ZPUSH(P->energy_deck.cards[i]);
-    } else if (!strcmp(loc, "deck") || !strcmp(loc, "deck_top") ||
-               !strcmp(loc, "deck_bottom")) {
-        for (int i=0;i<P->deck.n;i++) RB_ZPUSH(P->deck.cards[i]);
-    } else if (!strcmp(loc, "discard") || !strcmp(loc, "waitroom")) {
-        for (int i=0;i<P->discard.n;i++) RB_ZPUSH(P->discard.cards[i]);
-    } else if (!strcmp(loc, "energy") || !strcmp(loc, "energy_zone")) {
-        for (int i=0;i<P->energy.n;i++) RB_ZPUSH(P->energy.cards[i]);
-    } else if (!strcmp(loc, "live_card_zone") || !strcmp(loc, "live")) {
-        for (int i=0;i<P->live.n;i++) RB_ZPUSH(P->live.cards[i]);
-    } else if (!strcmp(loc, "success_live_zone") || !strcmp(loc, "success_live_card_zone") ||
-               !strcmp(loc, "success_zone") || !strcmp(loc, "success")) {
-        for (int i=0;i<P->success.n;i++) RB_ZPUSH(P->success.cards[i]);
-    } else if (!strcmp(loc, "under_member") || !strcmp(loc, "under")) {
-        for (int s=0;s<RB_STAGE_SIZE;s++)
-            for (int i=0;i<P->under_cards[s].n;i++) RB_ZPUSH(P->under_cards[s].cards[i]);
-    } else if (!strcmp(loc, "revealed_cards")) {
-        for (int i=0;i<g->n_revealed;i++) RB_ZPUSH(g->revealed_cards[i]);
-    } else if (!strcmp(loc, "resolution") || !strcmp(loc, "resolution_zone")) {
-        for (int i=0;i<g->resolution.n;i++) RB_ZPUSH(g->resolution.cards[i]);
-    } else if (!strcmp(loc, "recently_moved") || !strcmp(loc, "preceding_moved") ||
-               !strcmp(loc, "those_cards") || !strcmp(loc, "selected_cards")) {
-        for (int i=0;i<g->n_recently_moved;i++) RB_ZPUSH(g->recently_moved[i]);
+    /* R2d-3: one typed ZoneId parse + switch (Rust core/types.rs:810). */
+    switch (rb_core_zone_from_str(loc)) {
+        case RB_CORE_ZONE_STAGE:
+            for (int i=0;i<RB_STAGE_SIZE;i++) RB_ZPUSH(P->stage[i]);
+            break;
+        case RB_CORE_ZONE_STAGE_CENTER:
+            RB_ZPUSH(P->stage[1]);
+            break;
+        case RB_CORE_ZONE_STAGE_LEFT:
+            RB_ZPUSH(P->stage[0]);
+            break;
+        case RB_CORE_ZONE_STAGE_RIGHT:
+            RB_ZPUSH(P->stage[2]);
+            break;
+        case RB_CORE_ZONE_HAND:
+            for (int i=0;i<P->hand.n;i++) RB_ZPUSH(P->hand.cards[i]);
+            break;
+        case RB_CORE_ZONE_ENERGY_DECK:
+            /* Rust Zone::from_str("energy_deck") is the ENERGY deck, a different
+               bag from the main deck (Player.energy_deck). Folding it into
+               P->deck made every "the card is in the energy deck" check read the
+               wrong zone (measured: parity_jidou_watch2 A2's energy-return leg). */
+            for (int i=0;i<P->energy_deck.n;i++) RB_ZPUSH(P->energy_deck.cards[i]);
+            break;
+        case RB_CORE_ZONE_DECK:
+        case RB_CORE_ZONE_DECK_TOP:
+        case RB_CORE_ZONE_DECK_BOTTOM:
+            for (int i=0;i<P->deck.n;i++) RB_ZPUSH(P->deck.cards[i]);
+            break;
+        case RB_CORE_ZONE_DISCARD:
+        case RB_CORE_ZONE_WAITROOM:
+            for (int i=0;i<P->discard.n;i++) RB_ZPUSH(P->discard.cards[i]);
+            break;
+        case RB_CORE_ZONE_ENERGY:
+        case RB_CORE_ZONE_ENERGY_ZONE:
+            for (int i=0;i<P->energy.n;i++) RB_ZPUSH(P->energy.cards[i]);
+            break;
+        case RB_CORE_ZONE_LIVE_CARD_ZONE:
+            for (int i=0;i<P->live.n;i++) RB_ZPUSH(P->live.cards[i]);
+            break;
+        case RB_CORE_ZONE_SUCCESS_ZONE:
+        case RB_CORE_ZONE_SUCCESS_LIVE_ZONE:
+            for (int i=0;i<P->success.n;i++) RB_ZPUSH(P->success.cards[i]);
+            break;
+        case RB_CORE_ZONE_UNDER_MEMBER:
+            for (int s=0;s<RB_STAGE_SIZE;s++)
+                for (int i=0;i<P->under_cards[s].n;i++) RB_ZPUSH(P->under_cards[s].cards[i]);
+            break;
+        case RB_CORE_ZONE_REVEALED_CARDS:
+            for (int i=0;i<g->n_revealed;i++) RB_ZPUSH(g->revealed_cards[i]);
+            break;
+        case RB_CORE_ZONE_RESOLUTION:
+            for (int i=0;i<g->resolution.n;i++) RB_ZPUSH(g->resolution.cards[i]);
+            break;
+        case RB_CORE_ZONE_RECENTLY_MOVED:
+        case RB_CORE_ZONE_PRECEDING_MOVED:
+        case RB_CORE_ZONE_THOSE_CARDS:
+        case RB_CORE_ZONE_SELECTED_CARDS:
+            for (int i=0;i<g->n_recently_moved;i++) RB_ZPUSH(g->recently_moved[i]);
+            break;
+        default:
+            /* Legacy condition-only spellings outside Rust's ZoneId table. */
+            if (!strcmp(loc, "live")) {
+                for (int i=0;i<P->live.n;i++) RB_ZPUSH(P->live.cards[i]);
+            } else if (!strcmp(loc, "success")) {
+                for (int i=0;i<P->success.n;i++) RB_ZPUSH(P->success.cards[i]);
+            }
+            break;
     }
     /* Unknown / non-zone marker strings resolve to the empty slice, exactly as
        Rust's `None => &[]` / `_ => &[]` arms do. */
@@ -238,16 +287,19 @@ static int zone_ids(const struct GameState *g, int pl, const char *loc, int *out
 enum { ZK_NONE = 0, ZK_STAGE, ZK_HAND, ZK_DISCARD, ZK_WAITROOM,
        ZK_LIVE, ZK_SUCCESS_LIVE, ZK_ENERGY };
 static int zone_kind(const char *loc) {
-    if (!loc) return ZK_NONE;
-    if (!strcmp(loc, "stage")) return ZK_STAGE;
-    if (!strcmp(loc, "hand")) return ZK_HAND;
-    if (!strcmp(loc, "discard")) return ZK_DISCARD;
-    if (!strcmp(loc, "waitroom")) return ZK_WAITROOM;
-    if (!strcmp(loc, "live_card_zone")) return ZK_LIVE;
-    if (!strcmp(loc, "success_live_zone") || !strcmp(loc, "success_live_card_zone"))
-        return ZK_SUCCESS_LIVE;
-    if (!strcmp(loc, "energy") || !strcmp(loc, "energy_zone")) return ZK_ENERGY;
-    return ZK_NONE;
+    /* R2d-3: typed ZoneId parse; ZK_* keeps the seven-variant match of
+       get_group_card_count (card.rs:4409-4432). */
+    switch (rb_core_zone_from_str(loc)) {
+        case RB_CORE_ZONE_STAGE: return ZK_STAGE;
+        case RB_CORE_ZONE_HAND: return ZK_HAND;
+        case RB_CORE_ZONE_DISCARD: return ZK_DISCARD;
+        case RB_CORE_ZONE_WAITROOM: return ZK_WAITROOM;
+        case RB_CORE_ZONE_LIVE_CARD_ZONE: return ZK_LIVE;
+        case RB_CORE_ZONE_SUCCESS_LIVE_ZONE: return ZK_SUCCESS_LIVE;
+        case RB_CORE_ZONE_ENERGY:
+        case RB_CORE_ZONE_ENERGY_ZONE: return ZK_ENERGY;
+        default: return ZK_NONE;
+    }
 }
 static int count_distinct_in_zone(const struct GameState *g, int pl, const char *loc) {
     if (!loc) return 0;
