@@ -129,7 +129,6 @@ static void entry_clear_pending_actions(RbQueueEntry *e) {
             rb_effect_free(e->pending_actions[i]);
             e->pending_actions[i] = NULL;
         }
-        e->pending_actions_ran[i] = 0;
     }
     e->pending_actions_n = 0;
     /* The entry owns its conditional_choice effect clone (see the field's
@@ -142,6 +141,13 @@ static void entry_clear_pending_actions(RbQueueEntry *e) {
 
 void rb_queue_clear(RbAbilityQueue *q) {
     if (!q) return;
+    for (int i = 0; i < RB_PAUSED_KEEP_CAP; i++) {
+        if (q->paused_cmd_keep[i]) {
+            rb_effect_free(q->paused_cmd_keep[i]);
+            q->paused_cmd_keep[i] = NULL;
+        }
+    }
+    q->n_paused_cmd_keep = 0;
     for (int i = 0; i < RB_QUEUE_DEPTH; i++)
         entry_clear_pending_actions(&q->entries[i]);
     for (int i = 0; i < RB_ENTRY_PENDING_CAP; i++) {
@@ -698,47 +704,37 @@ int rb_queue_ensure_current_entry(GameState *g, const char *player_id) {
     return queue_mint_dummy_entry(g, player_id);
 }
 
-/* Park a continuation in the single resume_parent/resume_child slot WITHOUT
-   losing an outer continuation already parked there. Rust's pending_actions is
-   a flat list so an inner sequential's pause simply appends after the outer
-   tail; the C's single slot used to overwrite the outer pointer, dropping the
-   outer sequential's remaining siblings (measured PL!-bp6-006-R+ ab#0: the
-   followup sequential paused on select_cards and the outer trailing
-   move_cards never ran). Push the displaced outer pair onto the nested stack;
-   rb_resolver_continue_siblings pops and resumes it when the inner walk
-   completes. Dedupe a repeat park of the identical (parent, child) pair. */
-void rb_queue_park_continuation(GameState *g, const AbilityEffect *eff, int child,
-                                int tail_owned)
-{
-    if (!g) return;
-    RbAbilityQueue *q = &g->queue;
-    if (q->resume_parent && q->resume_parent != eff &&
-        !q->resume_parent_tail_owned) {
-        int dup = q->n_resume_outer > 0 &&
-                  q->resume_outer_parent[q->n_resume_outer - 1] == q->resume_parent &&
-                  q->resume_outer_child[q->n_resume_outer - 1] == q->resume_child;
-        if (!dup && q->n_resume_outer < RB_CONT_STACK_DEPTH) {
-            q->resume_outer_parent[q->n_resume_outer] = q->resume_parent;
-            q->resume_outer_child[q->n_resume_outer] = q->resume_child;
-            q->n_resume_outer++;
-        }
-    }
-    q->resume_parent = eff;
-    q->resume_child = child;
-    q->resume_parent_tail_owned = tail_owned;
+/* TOMBSTONE (2026-12-26 single-runner convergence): rb_queue_park_continuation
+   and rb_queue_pop_continuation DELETED. The raw AST parent/child pointer slot,
+   its nested pointer stack, and the flag-guarded tree walk are gone; the sole
+   continuation value list is entry.pending_actions, drained by
+   rb_queue_resume_pending_actions. */
+
+/* The entry whose owned pending_actions list a resume must drain and extend.
+   The open (or just-answered) prompt's owner entry wins over a moved `cur`. */
+static int pending_owner_index(const GameState *g) {
+    if (!g) return -1;
+    int ce = g->queue.choice_entry;
+    if (ce >= 0 && ce < g->queue.n_entries &&
+        g->queue.entries[ce].pending_actions_n > 0) return ce;
+    int cur = g->queue.cur;
+    if (cur >= 0 && cur < g->queue.n_entries) return cur;
+    return -1;
 }
 
-int rb_queue_pop_continuation(GameState *g, const AbilityEffect **eff, int *child)
-{
-    if (!g || !eff || !child) return 0;
-    RbAbilityQueue *q = &g->queue;
-    if (q->n_resume_outer <= 0) return 0;
-    q->n_resume_outer--;
-    *eff = q->resume_outer_parent[q->n_resume_outer];
-    *child = q->resume_outer_child[q->n_resume_outer];
-    q->resume_outer_parent[q->n_resume_outer] = NULL;
-    q->resume_outer_child[q->n_resume_outer] = -1;
-    return 1;
+/* Plain Vec extend (queue.rs:546) into a specific entry, deep-cloning each
+   non-NULL action. Returns number actually appended. */
+static int entry_extend_pending_clones(RbQueueEntry *e, AbilityEffect *const *actions, int count) {
+    if (!e || !actions || count <= 0) return 0;
+    int added = 0;
+    for (int i = 0; i < count && e->pending_actions_n < RB_ENTRY_PENDING_CAP; i++) {
+        if (!actions[i]) continue;
+        AbilityEffect *owned = rb_effect_deep_clone(actions[i]);
+        if (!owned) continue;   /* OOM: keep the count honest */
+        e->pending_actions[e->pending_actions_n++] = owned;
+        added++;
+    }
+    return added;
 }
 
 /* Resolver-owned Selection: load entry `idx`'s selection into the working pool,
@@ -1173,10 +1169,31 @@ void rb_queue_set_current_entry(GameState *g, int absolute) {
     must continue the effect, never restart it. */
 
 int rb_queue_has_pending_actions(const GameState *g) {
-    if (!g) return 0;
+    int idx = pending_owner_index(g);
+    if (idx < 0 || idx >= g->queue.n_entries) return 0;
+    return g->queue.entries[idx].pending_actions_n > 0;
+}
+
+/* Park an unexecuted sequential tail as owned values on the current entry
+   (Rust pause.rs `save_remaining_actions` -> queue.rs `save_pending_actions`).
+   Extends whatever inner frames already parked during unwinding, yielding
+   [inner..., outer...] in entry.pending_actions. Mints the C dummy current
+   entry on the inline path when none exists so the value list always owns the
+   continuation and no raw AST pointer walk is needed. */
+int rb_queue_park_sequential_tail(GameState *g, AbilityEffect *const *actions, int count) {
+    if (!g || !actions || count <= 0) return 0;
     int cur = g->queue.cur;
-    if (cur < 0 || cur >= g->queue.n_entries) return 0;
-    return g->queue.entries[cur].pending_actions_n > 0;
+    if (cur < 0 || cur >= g->queue.n_entries) {
+        const char *pid = NULL;
+        char pbuf[4];
+        if (g->queue.actor == 0 || g->queue.actor == 1) {
+            snprintf(pbuf, sizeof pbuf, "p%d", g->queue.actor + 1);
+            pid = pbuf;
+        }
+        if (!rb_queue_ensure_current_entry(g, pid)) return 0;
+        cur = g->queue.cur;
+    }
+    return entry_extend_pending_clones(&g->queue.entries[cur], actions, count);
 }
 
 /* APPEND owned deep clones of `actions` to the current entry's pending list.
@@ -1229,37 +1246,13 @@ static int pend_same_identity(const AbilityEffect *a, const AbilityEffect *b) {
     if (a->count != b->count) return 0;
     return 1;
 }
-/* Mark pending_actions[from..] as ALREADY RUN by the tree. Used by the park
-   sites whose siblings the single-slot continuation walk will execute anyway
-   (engine.c pre-order, compound.c save_remaining): a flag-aware resume must
-   not execute them a second time. Genuinely unrun parks (the both-target
-   split's opponent leg) keep ran=0 and ARE executed. */
-void rb_queue_mark_pending_ran_from(GameState *g, int from) {
-    if (!g) return;
-    int cur = g->queue.cur;
-    if (cur < 0 || cur >= g->queue.n_entries) return;
-    RbQueueEntry *e = &g->queue.entries[cur];
-    for (int i = from; i < e->pending_actions_n && i < RB_ENTRY_PENDING_CAP; i++)
-        e->pending_actions_ran[i] = 1;
-}
-
 void rb_queue_extend_pending_actions(GameState *g, AbilityEffect *const *actions, int count) {
     if (!g || !actions || count <= 0) return;
     int cur = g->queue.cur;
     if (cur < 0 || cur >= g->queue.n_entries) return;
-    RbQueueEntry *e = &g->queue.entries[cur];
     /* queue.rs:909-917 save_pending_actions is a PLAIN Vec extend -- no
-       identity dedupe. The dedupe was papering over a double-park; it was
-       measured 2026-12-19 as parity_queue_resume -2 / parity_sequential +10.
-       Re-measured in the mirror now that the sequential H unit is green:
-       parity_queue_resume 7 -> 5 and parity_sequential stays green. */
-    for (int i = 0; i < count && e->pending_actions_n < RB_ENTRY_PENDING_CAP; i++) {
-        if (!actions[i]) continue;
-        AbilityEffect *owned = rb_effect_deep_clone(actions[i]);
-        if (!owned) continue;              /* OOM: keep the count honest */
-        e->pending_actions_ran[e->pending_actions_n] = 0;
-        e->pending_actions[e->pending_actions_n++] = owned;
-    }
+       identity dedupe. Every slot appended here is UNEXECUTED work. */
+    entry_extend_pending_clones(&g->queue.entries[cur], actions, count);
 }
 
 /* Replace the current entry's pending list with deep clones of `actions`
@@ -1367,22 +1360,14 @@ void rb_queue_set_pending_actions(GameState *g, int count) {
     caller is told only about the `max_out` it can actually hold. */
 int rb_queue_take_pending_actions_owned(GameState *g, AbilityEffect **out, int max_out) {
     if (!g || !out || max_out <= 0) return 0;
-    int cur = g->queue.cur;
+    int cur = pending_owner_index(g);
     if (cur < 0 || cur >= g->queue.n_entries) return 0;
     RbQueueEntry *e = &g->queue.entries[cur];
     int n = e->pending_actions_n;
     if (n > RB_ENTRY_PENDING_CAP) n = RB_ENTRY_PENDING_CAP;
     int taken = 0;
     for (int i = 0; i < n && taken < max_out; i++) {
-        /* MEASURED 2026-12-20: skipping ran-flagged actions here is WRONG --
-           parity_sequential 18 -> 37, parity_cce_gaps 35 -> 52,
-           parity_mill_deck 26 -> 31, plus under_member / blades2 /
-           realcard_walkthrough going red. The flags are set optimistically
-           ("the tree will execute this tail") and the tree does NOT always do
-           so, so the batch must still run. Reverted; the double-park itself
-           stays the open item. */
         out[taken] = e->pending_actions[i];
-        e->pending_actions_ran[i] = 0;
         e->pending_actions[i] = NULL;
         taken++;
     }
@@ -1449,7 +1434,6 @@ void rb_queue_adopt_pending_action(GameState *g, AbilityEffect *next) {
     if (cur < 0 || cur >= g->queue.n_entries) { rb_effect_free(next); return; }
     RbQueueEntry *e = &g->queue.entries[cur];
     entry_clear_pending_actions(e);
-    e->pending_actions_ran[0] = 0;
     e->pending_actions[e->pending_actions_n++] = next;
 }
 
@@ -1472,10 +1456,8 @@ int rb_queue_drop_pending_action_like(GameState *g, const AbilityEffect *like) {
         rb_effect_free(e->pending_actions[i]);
         for (int k = i + 1; k < e->pending_actions_n; k++) {
             e->pending_actions[k - 1] = e->pending_actions[k];
-            e->pending_actions_ran[k - 1] = e->pending_actions_ran[k];
         }
         e->pending_actions[e->pending_actions_n - 1] = NULL;
-        e->pending_actions_ran[e->pending_actions_n - 1] = 0;
         e->pending_actions_n--;
         return 1;
     }
@@ -1496,140 +1478,147 @@ void rb_queue_repark_pending_actions(GameState *g, AbilityEffect *const *actions
     rb_queue_extend_pending_actions(g, actions + from, count - from);
 }
 
-/* Execute parked pending actions one at a time (choice.rs:75-113): stops and
-    leaves the remainder parked as soon as executing one creates a new pending
-    choice; clears the batch when all consumed. Returns number executed. */
-static int queue_resume_pending_actions_at(GameState *g, int cur, int follow_current) {
-    if (!g) return 0;
-    if (cur < 0 || cur >= g->queue.n_entries) return 0;
-    RbQueueEntry *e = &g->queue.entries[cur];
-    /* `g->queue.actor` is the seat that has to ANSWER the prompt (rabuka.h,
-       RbChoice.actor), which is the OPPONENT whenever an opponent is asked to
-       pick -- e.g. change_state target=opponent routes the stage selection to
-       them. The parked actions belong to the ability, so they must run as the
-       seat that OWNS the entry. choice.c:5501-5506 derives entry_actor for the
-       same reason; measured: parity_under_member energy_under_original_blade_
-       limit_multiple_candidates_selects_one re-entered change_state with
-       actor=1, scanned the wrong stage and waited nobody. */
-    int actor = (g->queue.actor >= 0) ? g->queue.actor : g->active;
-    {
-        const char *pid = e->player_id;
-        if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
-            actor = pid[1] - '1';
-    }
-    int host = g->queue.resume_host;
-    /* Same rule as rb_resolver_continue_siblings_cf: the resolver owns the
-       activating card across a prompt (resolver.rs:1317), and the entry is the
-       surviving carrier when the parked host was lost. */
-    if (host < 0 && e->card_id >= 0) host = e->card_id;
-    int executed = 0;
-    while (e->pending_actions_n > 0 && !rb_has_pending_choice(g)) {
-        /* The tail is compacted down over the slot being consumed, and the
-           vacated high slot is NULLed. The old body left the popped pointer
-           duplicated in the slot above, so the entry held one owned effect in two
-           slots: entry_clear_pending_actions and any later take would each reach
-           it, and the shift dropped the count without releasing it. */
-        AbilityEffect *cmd = e->pending_actions[0];
-        int already_ran = e->pending_actions_ran[0];
-        for (int i = 1; i < e->pending_actions_n; i++) {
-            e->pending_actions[i - 1] = e->pending_actions[i];
-            e->pending_actions_ran[i - 1] = e->pending_actions_ran[i];
+/* Release interrupted pending_actions clones held while their prompt was open.
+   Call ONLY when no choice is pending. */
+void rb_queue_reap_paused_keep(GameState *g) {
+    if (!g) return;
+    for (int i = 0; i < RB_PAUSED_KEEP_CAP; i++) {
+        if (g->queue.paused_cmd_keep[i]) {
+            rb_effect_free(g->queue.paused_cmd_keep[i]);
+            g->queue.paused_cmd_keep[i] = NULL;
         }
-        e->pending_actions[e->pending_actions_n - 1] = NULL;
-        e->pending_actions_ran[e->pending_actions_n - 1] = 0;
-        e->pending_actions_n--;
-        if (!cmd) continue;   /* unreachable under the ownership invariant */
-        /* Per-action run state: the sequential tree already executed this
-           logical action, so running the parked clone would double-count it
-           (the measured +8 cce_gaps / +7 parity_sequential of the blanket
-           execute). Release it and move on. */
-        if (already_ran) { rb_effect_free(cmd); continue; }
+    }
+    g->queue.n_paused_cmd_keep = 0;
+}
+
+static void queue_keep_paused_cmd(GameState *g, AbilityEffect *cmd) {
+    if (!cmd) return;
+    if (g->queue.n_paused_cmd_keep < RB_PAUSED_KEEP_CAP) {
+        g->queue.paused_cmd_keep[g->queue.n_paused_cmd_keep++] = cmd;
+        return;
+    }
+    /* 16 nested open prompts in one resolution is far beyond corpus depth;
+       if ever full, prefer a bounded leak over dangling a live prompt. */
+}
+
+/* The ONE pending_actions drain — faithful port of
+   engine/src/ability/choice/mod.rs:125-179 `resume_pending_actions` with
+   `requeue_remaining_after_choice` (:95-123):
+     - take_pending_actions moves the batch out to a local array so the entry's
+       Vec starts empty;
+     - execute each command in order via rb_execute_effect_ex;
+     - if a new choice opens, the inner frames have already appended THEIR tail
+       to entry.pending_actions during unwinding; append our outer remainder
+       AFTER it -> [inner..., outer...], stripping conditions whose discriminant
+       matches the interrupted effect's condition, stamp effect_started = true,
+       and return without touching anything else;
+     - cancel_remaining_commands after a step drops the rest of the batch;
+     - every consumed command is owned here and freed exactly once (or held in
+       paused_cmd_keep while the prompt it raised is open). */
+static int queue_resume_pending_actions_at(GameState *g, int req_idx,
+                                           int actor_ov, int host_ov) {
+    if (!g || rb_has_pending_choice(g)) return 0;
+    int idx = (req_idx >= 0 && req_idx < g->queue.n_entries)
+                  ? req_idx : pending_owner_index(g);
+    if (idx < 0 || idx >= g->queue.n_entries) return 0;
+
+    RbQueueEntry *e = &g->queue.entries[idx];
+    AbilityEffect *batch[RB_ENTRY_PENDING_CAP];
+    int n_batch = 0;
+    for (int i = 0; i < e->pending_actions_n && i < RB_ENTRY_PENDING_CAP; i++) {
+        if (e->pending_actions[i]) batch[n_batch++] = e->pending_actions[i];
+        e->pending_actions[i] = NULL;
+    }
+    for (int i = e->pending_actions_n; i < RB_ENTRY_PENDING_CAP; i++)
+        e->pending_actions[i] = NULL;
+    e->pending_actions_n = 0;
+    if (n_batch == 0) return 0;
+
+    int actor = (g->queue.actor >= 0) ? g->queue.actor : g->active;
+    const char *pid = e->player_id;
+    if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
+        actor = pid[1] - '1';
+    else if (actor_ov >= 0 && actor_ov <= 1)
+        actor = actor_ov;
+
+    int host = (host_ov >= 0) ? host_ov : g->queue.resume_host;
+    if (host < 0 && e->card_id >= 0) host = e->card_id;
+    int saved_act = g->activating_card;
+    if (host >= 0 && saved_act <= 0) g->activating_card = host;
+
+    int executed = 0;
+    for (int i = 0; i < n_batch; i++) {
+        AbilityEffect *cmd = batch[i];
+        batch[i] = NULL;
+        if (!cmd) continue;
         if (g->queue.cancel_remaining_commands) {
             g->queue.cancel_remaining_commands = 0;
-            if (getenv("RB_MOVE_DEBUG"))
-                fprintf(stderr, "[CANCEL_CONSUME] queue_resume action=%s\n",
-                        cmd->action ? cmd->action : "-");
             rb_effect_free(cmd);
+            for (int k = i + 1; k < n_batch; k++) { rb_effect_free(batch[k]); batch[k] = NULL; }
             break;
         }
-        /* `e` is a pointer INTO the entries array, and the executed effect may
-           re-enter the queue (a sub-prompt's answer path can clear or compact it).
-           Re-derive the entry after every execution so effect_started below is
-           written to the entry that is still current, not through a stale
-           pointer. Rust has no equivalent hazard: `entries` is a Vec whose
-           borrows the resolver cannot invalidate mid-resolution. */
         rb_execute_effect_ex(g, actor, cmd, host);
-        /* LIFETIME FIX (2nd instance of the use-after-free class fixed in
-           pca_resolve_entry, game_state_abilities.c). `cmd` is an OWNED deep
-           clone (this file's invariant, header :27-45), so releasing it here is
-           not a leak — but it is the ONLY thing keeping its subtree alive, and
-           the execution above may have parked a pointer INTO that subtree as
-           `g->queue.resume_eff` (the producers in look.c / draw.c / move.c /
-           move_missing.c / misc.c / state.c / ability_effects.c all assign the
-           node they are executing) or as look.c's file-static
-           `g_look_pending_select`. The prompt is answered AFTER this function
-           returns, and every answer-path reader dereferences those aliases
-           again, so an unconditional release here dangles them one prompt deep.
+        executed++;
 
-           MEASURED (probe over all 24 suites, counting only the cases where the
-           freed tree CONTAINS the parked resume_eff and a prompt is open):
-           2 hits, both in parity_queue_resume — the suite that exists to test
-           this park/resume protocol — and 0 in the other 23.
+        if (rb_has_pending_choice(g)) {
+            /* requeue_remaining_after_choice: inner remainder is already in
+               entry.pending_actions; append outer remainder after it. */
+            int ei = (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
+                         ? g->queue.choice_entry
+                         : ((idx < g->queue.n_entries) ? idx : g->queue.cur);
+            if (ei >= 0 && ei < g->queue.n_entries) {
+                RbQueueEntry *eo = &g->queue.entries[ei];
+                for (int k = i + 1; k < n_batch; k++) {
+                    AbilityEffect *rem = batch[k];
+                    batch[k] = NULL;
+                    if (!rem) continue;
+                    AbilityEffect tmp;
+                    AbilityEffect *src = rem;
+                    if (cmd->has_condition && cmd->condition &&
+                        rem->has_condition && rem->condition &&
+                        rem->condition->variant == cmd->condition->variant) {
+                        tmp = *rem;
+                        tmp.has_condition = 0;
+                        tmp.condition = NULL;
+                        src = &tmp;
+                    }
+                    entry_extend_pending_clones(eo, &src, 1);
+                    rb_effect_free(rem);
+                }
+                eo->effect_started = 1;
+            } else {
+                for (int k = i + 1; k < n_batch; k++) {
+                    rb_effect_free(batch[k]); batch[k] = NULL;
+                }
+            }
+            queue_keep_paused_cmd(g, cmd);
+            break;
+        }
 
-           RUST'S MODEL. resume_pending_actions (engine/src/ability/choice.rs:
-           117-136) returns Ok(()) at :130 on the interrupted step, dropping the
-           local `pending` Vec — but nothing aliases into it: Rust's
-           `in_flight.spawn_context.target` is `effect.target.clone()`
-           (choice.rs:120, an owned String) and the remaining tail is COPIED
-           back into the queue by requeue_remaining_after_choice (choice.rs:87-
-           105). So Rust's drop is safe and the C's has to be deferred. The
-           deferral slot is the same one rb_drain_keep_alive (:1323) and
-           pca_resolve_entry use, and choice.c:5641-5648 drains it when the
-           prompt closes.
-
-           The transfer is TOTAL (see rb_drain_keep_alive's note at :1316-1322):
-           the slot is zeroed first and `cmd` is NULLed, so the
-           rb_effect_free(cmd) below cannot touch the transferred subtree and
-           every node still has exactly one owner. When the slot is ALREADY
-           taken, cmd is released as before — the tree then leaks rather than
-           dangling, which is the strictly safer of the two outcomes and the
-           same bounded-by-nesting-depth residual engine.c:1132-1135 documents
-           for the nested-activation case.
-
-           MEASURED effect: no suite's verdict changes (parity_queue_resume 5,
-           parity_cce_gaps 82, parity_under_member 81, parity_look_per_card 65,
-           parity_sequential 142, parity_search_reorder 97,
-           parity_small_clusters 101 — identical before and after), which is the
-           required property for a memory fix: it removes undefined behaviour
-           without reshaping any assertion. */
-        if (rb_has_pending_choice(g) && !g->activation_keepalive_valid) {
-            memset(&g->activation_keepalive, 0, sizeof(g->activation_keepalive));
-            g->activation_keepalive.effect = cmd;
-            g->activation_keepalive_valid = 1;
-            cmd = NULL;
+        if (g->queue.cancel_remaining_commands) {
+            g->queue.cancel_remaining_commands = 0;
+            rb_effect_free(cmd);
+            for (int k = i + 1; k < n_batch; k++) { rb_effect_free(batch[k]); batch[k] = NULL; }
+            break;
         }
         rb_effect_free(cmd);
-        executed++;
-        int c2 = follow_current ? g->queue.cur : cur;
-        if (c2 >= 0 && c2 < g->queue.n_entries) e = &g->queue.entries[c2];
-        if (rb_has_pending_choice(g)) {
-            e->effect_started = 1;   /* Rust: entry.effect_started = true (choice.rs:81-83) */
-            break;
-        }
     }
+    g->activating_card = saved_act;
+    if (!rb_has_pending_choice(g))
+        rb_queue_reap_paused_keep(g);
     return executed;
 }
 
-/* The prompt's OWNER entry can differ from `cur` while the prompt is open
-   (`choice_entry` at pause; measured: a formation prompt owns entry 0 while the
-   watchers it enqueued make cur=1). Running the owner's parked tail is Rust's
-   `resume_pending_actions` on the resolver's own entry. */
 int rb_queue_resume_pending_actions_for(GameState *g, int entry_idx) {
-    return queue_resume_pending_actions_at(g, entry_idx, 0);
+    return queue_resume_pending_actions_at(g, entry_idx, -1, -1);
+}
+
+int rb_queue_resume_pending_actions_for_owner(GameState *g, int actor, int host) {
+    return queue_resume_pending_actions_at(g, -1, actor, host);
 }
 
 int rb_queue_resume_pending_actions(GameState *g) {
-    return queue_resume_pending_actions_at(g, g ? g->queue.cur : -1, 1);
+    return queue_resume_pending_actions_at(g, -1, -1, -1);
 }
 
 /* ==========================================================================
@@ -2239,7 +2228,14 @@ int rb_drain_ability_queue(GameState *g) {
                resume_parent continuation a cost's own sequential parked), so
                the tree moves to the keep-alive until the prompt closes. */
             rb_drain_keep_alive(g, &ab);
-            g->activating_card = saved_activating;
+            /* resolver.rs:1317 publishes `gs.activating_card = activating_card`
+               for the WHOLE cost-then-effect resolution and clears it only in
+               finish_ability_resolution (:1247). A cost prompt does NOT finish
+               the resolution, so do NOT restore `saved_activating` here: the
+               resumed effect still needs THIS entry's card for `exclude_self`,
+               `self_cost` and stage-swap cause attribution. Restoring the prior
+               entry's id made Yoshiko's stage move exclude its target instead
+               of itself. */
             memset(&ab, 0, sizeof(ab));
             rb_free_ability(&ab);   /* local owns nothing: the transfer above was total */
             g->queue.cur = i;

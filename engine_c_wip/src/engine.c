@@ -10,12 +10,8 @@
    include/rabuka.h because the value is only meaningful to the resolver loop
    that just paid the cost. */
 int rb_cost_optional_skipped(void);
-/* ability_queue.c:944 -- entry.pending_actions.extend (Rust queue.rs:521).
-   Declared here like the latch above; it is consumed by the park block below. */
-void rb_queue_extend_pending_actions(GameState *g, AbilityEffect *const *actions, int count);
-/* ability_queue.c -- mark the just-extended tail as already run by the
-   continuation walk (see the park block below). */
-void rb_queue_mark_pending_ran_from(GameState *g, int from);
+/* Tails are parked via rb_queue_park_sequential_tail (declared in rabuka.h)
+   into the current entry's owned pending_actions list. */
 /* core/zones.c:185 -- zones::check_effect_position, the activation_position gate. */
 int rb_check_effect_position(const char *effect_pos, int card_position);
 /* core/zones.c:1051 -- Player::remove_member_from_stage_with_recycling. Not in
@@ -558,15 +554,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
        got card_id -1 and placed nothing. Rust publishes activating_card once
        per resolution, not per nested effect call. */
     if (!rb_has_pending_choice(g)) g->queue.resume_host = host_cid;
-    /* Park guard (see the resume_parent block below). The continuation parked by
-        a DEEPER frame of this same effect tree must survive the return path here,
-        so remember what resume_parent held when this frame was entered: if a
-        descendant changed it, this frame is NOT the innermost one and must not
-        claim the park. Comparing against the entry value (rather than testing
-        `resume_parent != NULL`) is what makes this safe: rb_clear_pending_choice
-        does not clear resume_parent, so a stale pointer from an ALREADY-ANSWERED
-        prompt would otherwise suppress a legitimate park forever. */
-    const AbilityEffect *entry_park = g->queue.resume_parent;
+    /* Single-runner convergence (2026-12-26): no raw resume_parent park guard. */
     /* Bound recursion: a deeply-nested effect tree (or a chain of ability effects
         that move/activate members) can recurse through this fn and overflow the
         stack. Headless caps the depth; effects past the cap are skipped (the same
@@ -652,93 +640,22 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                 s_activation_cost_depth--;
         }
         if (rb_has_pending_choice(g)) {
-                /* A child emitted a pending choice and stalled this effect chain.
-                   Stash the parent + child index + host so the resume can run the
-                   remaining sibling effects (e.g. the gain_resource that follows a
-                   paid optional cost, or the heart grant that follows a
-                   choice/select_number/select_cards prompt). Mirrors Rust's
-                   pending_actions park + resume_pending_actions. */
-                AbilityEffect *ch = e->child[i];
-                if (ch && ch->action) {
-                    int is_gate = ch->is_optional &&
-                        (!strcmp(ch->action, "pay_energy") || !strcmp(ch->action, "pay_cost") ||
-                         !strcmp(ch->action, "activation_cost") || !strcmp(ch->action, "pay_optional_cost") ||
-                         !strcmp(ch->action, "draw") || !strcmp(ch->action, "draw_card") ||
-                         !strcmp(ch->action, "draw_until_count"));
-                    int is_choice = (!strcmp(ch->action, "choice") ||
-                                      !strcmp(ch->action, "select_number") ||
-                                      !strcmp(ch->action, "select_cards") ||
-                                      !strcmp(ch->action, "select") ||
-                                      !strcmp(ch->action, "look_and_select"));
-                    /* The INLINE activation wrapper (engine.c:1241-1255) is an
-                       actionless parent holding [cost, effect]. A MANDATORY cost
-                       leg that opens a prompt (place_energy_under_member,
-                       move_cards, change_state, ...) is neither a "choice" nor
-                       an OPTIONAL gate, so nothing parked and the effect after
-                       the cost was simply lost once the prompt was answered
-                       (measured: parity_under_member energy_under_original_
-                       blade_limit_* never waits anyone, and
-                       activation_paid_under_energy_recovers_exact_nijigasaki_
-                       live never recovers the live). Rust keeps the whole
-                       resolution in pending_actions and resumes both halves
-                       (resolver.rs:1592-1607 + choice/result_handlers skip
-                       arms), so the wrapper's cost child must park here too. */
-                    int is_activation_cost = (!e->action && i == 0 &&
-                                              e->n_child >= 2 &&
-                                              g->activation_act == e);
-                    int parked = ((is_choice || is_gate || is_activation_cost) &&
-                                  g->queue.resume_parent == entry_park);
-                    if (parked) {
-                        if (getenv("RB_TRACE_PARK"))
-                            fprintf(stderr, "[PARK_SET] site=engine.c:420 p=%p child=%d of=%d action='%s' keep=%p keepv=%d\n",
-                                    (void *)e, i, e->n_child,
-                                    e->action ? e->action : "-",
-                                    (void *)g->activation_keepalive.effect,
-                                    g->activation_keepalive_valid);
-                        /* Same rule as the entry publish above: an outer
-                           frame returning from a prompt-raising call must not
-                           overwrite the host the PROMPT's producer parked.
-                           Measured h6: the SelectPosition producer set 3008,
-                           the outer park rewrote it to -1, and the answer
-                           placed nothing. */
-                        if (!rb_has_pending_choice(g) || g->queue.resume_host < 0)
-                            g->queue.resume_host = host_cid;
-                    }
-                    /* Inline-activation remainder cursor: armed when the
-                       wrapper stalls. When the wrapper owns the single slot the
-                       cont walk covers the remainder; when a deeper frame owns
-                       it, the answer tail runs it through this cursor
-                       (choice.c). MEASURED: letting the wrapper skip the slot
-                       entirely regressed parity_under_member 37 -> 42, so the
-                       slot is kept and the cursor is the second chance only. */
-                    if (is_activation_cost)
-                        g->activation_next_child = parked ? e->n_child : i + 1;
-                    /* compound/pause.rs `save_remaining_actions` ->
-                       queue.rs:521 `entry.pending_actions.extend(remaining)`:
-                       EVERY stalled frame extends the entry's OWNED list with
-                       its remaining siblings. The recursion appends inner
-                       before outer, which is Rust's order (each pause saves as
-                       it unwinds), and rb_resolver_continue_siblings consumes
-                       this list BEFORE the single-slot `cont` walk. The single
-                       slot above is kept for the arms that still read it, but
-                       the list is what makes the parked tail complete instead
-                       of one frame deep. */
-                    int n_park_before = (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
-                                            ? g->queue.entries[g->queue.cur].pending_actions_n : 0;
-                    rb_queue_extend_pending_actions(g, e->child + i + 1,
-                                                    e->n_child - i - 1);
-                    int tail_owned = (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries &&
-                                      g->queue.entries[g->queue.cur].pending_actions_n > n_park_before);
-                    if (parked) rb_queue_park_continuation(g, e, i, tail_owned);
-                    /* These siblings are executed by the single-slot
-                       continuation walk (rb_resolver_continue_siblings), so a
-                       flag-aware resume must release them instead of running
-                       them again. */
-                    rb_queue_mark_pending_ran_from(g, n_park_before);
-                }
-                s_exec_depth--;
-                return;
-            }
+            /* Single-runner convergence: every stalled non-structural wrapper
+               extends the current entry's OWNED pending_actions with its
+               unexecuted remaining siblings as deep clones (including the
+               actionless inline-activation wrapper's [cost, effect] effect
+               half). Unwinding appends inner frames' tails before outer ones,
+               yielding Rust's [inner..., outer...] order, and the sole drain
+               (rb_queue_resume_pending_actions) executes them. No raw AST
+               resume_parent walk and no activation_next_child cursor run them
+               a second time. */
+            if (e->n_child - i - 1 > 0)
+                rb_queue_park_sequential_tail(g, e->child + i + 1,
+                                              e->n_child - i - 1);
+            if (g->queue.resume_host < 0) g->queue.resume_host = host_cid;
+            s_exec_depth--;
+            return;
+        }
     }
     if (!e->action) { s_exec_depth--; return; }
     if (e->action && !strcmp(e->action, "draw_until_count"))
@@ -2032,10 +1949,8 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
     AbilityEffect *saved_act_slot = g->activation_act;
     Ability saved_keepalive = g->activation_keepalive;
     int saved_keepalive_valid = g->activation_keepalive_valid;
-    int saved_next_child = g->activation_next_child;
     rb_activate_act_depth++;
     g->activation_act = act;
-    g->activation_next_child = -1;
     g->activation_keepalive = *ab;
     g->activation_keepalive_valid = 1;
     g->n_recently_moved = 0;
@@ -2062,11 +1977,8 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
          n_child and letting rb_free_ability walk the keepalive is the
          total, single-owner release: each of cost, effect and act is
          freed exactly once. */
-        /* Retire a continuation parked into the trees released below before
-         * they are freed -- the same dangling-slot hazard the answer tail
-         * documents (choice.c rb_retire_dangling_continuation). */
-        extern void rb_retire_dangling_continuation(GameState *g);
-        rb_retire_dangling_continuation(g);
+        /* Raw AST continuation slots deleted: tails live in pending_actions
+           as owned deep clones, so freeing keepalive trees cannot dangle them. */
         act->n_child = 0;
         rb_free_ability(&g->activation_keepalive);
         g->activation_keepalive_valid = 0;
@@ -2081,7 +1993,6 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
         g->activation_act = saved_act_slot;
         g->activation_keepalive = saved_keepalive;
         g->activation_keepalive_valid = saved_keepalive_valid;
-        g->activation_next_child = saved_next_child;
     }
     /* Prompt still open: THIS pair stays published and choice.c owns its
        release; the saved (outer) pair is NOT restored, or choice.c's tail
@@ -2113,7 +2024,15 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
         fprintf(stderr, "[USE_REC_E] g=%p q=%p turn=%d q_turn=%d n_uses=%d rec=%d\n",
                 (void *)g, (void *)&g->queue, g->turn, g->queue.use_turn,
                 g->queue.n_uses, rb_use_count(&g->queue, card_id, ability_index, g->turn));
-    g->activating_card = saved_act;
+    /* resolver.rs:548-550 / :1161 publishes `activating_card = card_id` before
+       ANY cost logic and clears it only in finish_ability_resolution (:1091);
+       a cost prompt is a PAUSE of this resolution, not its end. Restoring
+       `saved_act` while a choice is still open left the stale PREVIOUS ability's
+       card in `activating_card` when the cost answer resumed this effect, so
+       `exclude_self` excluded the target instead of the activator (measured:
+       Yoshiko declined-discard trace moved herself off stage rather than the
+       source member). Same guard as engine.c:1589. */
+    if (!rb_has_pending_choice(g)) g->activating_card = saved_act;
     /* 1 = the activation ran. 0 = refused by the mandatory-cost gate above,
      * which is Rust's `?` at actions/mod.rs:559-563: the caller must then NOT
      * count the ability as matched, so rb_activate_card neither reports success

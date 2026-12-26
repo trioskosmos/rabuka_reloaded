@@ -1495,16 +1495,13 @@ typedef struct {
     char choice_route_raw[64];
     int16_t has_choice_route_raw;
     int16_t pending_actions_n;
-    /* owned pending-action snapshots (mirrors Rust entry.pending_actions):
-        deep-cloned AbilityEffect trees parked across a pause, executed by
-        rb_queue_resume_pending_actions, freed on entry clear. */
+    /* owned pending-action list (mirrors Rust entry.pending_actions):
+       UNEXECUTED deep-cloned AbilityEffect values parked on a sequential pause,
+       consumed ONLY by rb_queue_resume_pending_actions (choice/mod.rs:125).
+       TOMBSTONE (2026-12-26 single-runner convergence): `pending_actions_ran`
+       deleted — parked clones ARE the continuation now, never mirror copies of
+       a parallel tree walk, so an anti-double-run flag is meaningless. */
     AbilityEffect *pending_actions[RB_ENTRY_PENDING_CAP];
-    /* Per-slot run state, PARALLEL to pending_actions: 0 = parked and NOT yet
-       executed, 1 = the tree path already executed this logical action (Rust
-       needs no such flag because it has ONE executor; in the C the sequential
-       walk can run an effect while its parked clone still exists). Maintained
-       at every site that mutates pending_actions/n. */
-    unsigned char pending_actions_ran[RB_ENTRY_PENDING_CAP];
     int16_t has_pending_choice;
     /* TOMBSTONE (2026-12-23 RAM audit): `RbChoice pending_choice` (Rust's
        entry.pending_choice) lived here and was 0W/0R in the C tree — the only
@@ -1758,8 +1755,8 @@ typedef struct RbChoiceBuilder {
    sequential's pause dropped the outer sequential's trailing move_cards).
    Rust keeps a flat pending_actions list, so nesting is unbounded there; 16
    covers the deepest nested compound shapes in the corpus with headroom. */
-#ifndef RB_CONT_STACK_DEPTH
-#define RB_CONT_STACK_DEPTH 16
+#ifndef RB_PAUSED_KEEP_CAP
+#define RB_PAUSED_KEEP_CAP 16
 #endif
 
 typedef struct {
@@ -1811,11 +1808,10 @@ typedef struct {
     int      resume_filter_heart;
     int      resume_look_owner;
     AbilityEffect *resume_after_look;
-    /* optional-cost continuation: when an optional pay_energy/cost gate emits a
-       choice, the executing effect's parent + the index of that gate are stashed
-       here so the resume can run the ability's remaining sibling effects. */
-    const AbilityEffect *resume_parent;
-    int      resume_child;
+    /* TOMBSTONE (2026-12-26 single-runner convergence): raw AST pointer
+       continuation `resume_parent` / `resume_child` DELETED. Sequential and
+       wrapper tails park as owned values in entry.pending_actions and resume
+       through rb_queue_resume_pending_actions alone. */
     /* heart-color choice result (mirrors Rust execute_choice → conditional_choice =
         Str(color) consumed by execute_gain_resource). Set when a select/choice with a
         heart_color extra is answered; the following gain_resource reads it. -1 = none. */
@@ -1890,18 +1886,15 @@ typedef struct {
        APPENDED. */
     int sel_owner;      /* entry index, or -1 */
     int choice_entry;   /* entry that raised the pending choice, or -1 */
-    /* Nested continuation stack (APPENDED). When a deeper sequential parks its
-       own continuation while `resume_parent` still holds an outer one, the
-       outer (parent, child) pair is pushed here and resumed after the inner
-       walk finishes. See rb_queue_park_continuation / rb_queue_pop_continuation. */
-    const AbilityEffect *resume_outer_parent[RB_CONT_STACK_DEPTH];
-    int resume_outer_child[RB_CONT_STACK_DEPTH];
-    int n_resume_outer;
-    /* 1 when the current `resume_parent`'s remaining tail was already stored as
-       owned deep clones in the entry's pending_actions list (save_remaining
-       succeeded). Such a continuation is resumed by the OWNED batch, so it must
-       not also be pushed onto the fallback continuation stack. */
-    int resume_parent_tail_owned;
+    /* Nested pointer-stack `resume_outer_parent`/`resume_outer_child`/
+       `n_resume_outer`/`resume_parent_tail_owned` DELETED 2026-12-26 (flat
+       `entry.pending_actions` values give [inner..., outer...] order with no
+       stack). `paused_cmd_keep` holds only interrupted pending_actions
+       clones whose subtree a live prompt's resume_eff still references, so
+       freeing the local batch cannot dangle them. Freed on prompt close and
+       by rb_queue_clear. */
+    AbilityEffect *paused_cmd_keep[RB_PAUSED_KEEP_CAP];
+    int n_paused_cmd_keep;
 } RbAbilityQueue;
 
 /* rb_queue_push_with_trigger and rb_queue_save_pending_actions: DECLARATIONS
@@ -1929,9 +1922,6 @@ typedef struct {
  *     `pending_actions.extend(actions)` at queue.rs:546. The count-only signature
  *     cannot name WHICH effects to append, so no site needs it. */
 int  rb_queue_push(RbAbilityQueue *q, int card_id, int ability_idx);
-void rb_queue_park_continuation(struct GameState *g, const AbilityEffect *eff, int child,
-                                int tail_owned);
-int  rb_queue_pop_continuation(struct GameState *g, const AbilityEffect **eff, int *child);
 void rb_queue_set_entry_trigger(struct GameState *g, int entry_index, const char *trigger,
                                 const int *moved_cards, int n_moved);
 void rb_queue_clear(RbAbilityQueue *q);
@@ -2887,13 +2877,9 @@ typedef struct GameState {
    `sizeof(GameState)` and nothing else -- no later field shifts. The pin in
    tests/test_harness_self.c section A4 and the Makefile:3 figure moved in the
    same change (measured, not estimated). */
-    /* Inline-activation continuation cursor (engine.c park block): the next
-       child index of `activation_act` that still has to run after an answered
-       prompt, or -1 when the wrapper has no pending remainder. The inline path
-       creates no queue entry, so the entry's owned pending-action list has no
-       owner there; this cursor is the wrapper's own remainder across the
-       prompt (the tree survives in activation_keepalive). */
-    int      activation_next_child;
+    /* TOMBSTONE (2026-12-26 single-runner convergence): `activation_next_child`
+       DELETED. Inline activation tails now park as owned deep clones in
+       entry.pending_actions just like queue-driven abilities. */
     /* Per-resolution Selection.moved_cards accumulator. Rust gives every
        ability resolution a fresh Selection (resolver.rs:235) and appends every
        card the resolution moves (move placement, discard-selection transfer);
@@ -3053,6 +3039,9 @@ int rb_queue_has_pending_actions(const GameState *g);
 void rb_queue_set_pending_actions(GameState *g, int count);
 void rb_queue_store_pending_actions(GameState *g, AbilityEffect *const *actions, int count);
 int rb_queue_resume_pending_actions(GameState *g);
+int rb_queue_resume_pending_actions_for_owner(GameState *g, int actor, int host);
+void rb_queue_reap_paused_keep(GameState *g);
+int rb_queue_park_sequential_tail(GameState *g, AbilityEffect *const *actions, int count);
 int rb_queue_take_pending_actions(GameState *g);
 void rb_resume_position_change(GameState *g, int actor, const AbilityEffect *e, int host_cid, int selected_idx);
 

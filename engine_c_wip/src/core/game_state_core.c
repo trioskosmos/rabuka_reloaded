@@ -1352,7 +1352,6 @@ void rb_game_destroy(GameState *g) {
     if (g->activation_keepalive_valid) rb_free_ability(&g->activation_keepalive);
     g->activation_keepalive_valid = 0;
     g->activation_act = NULL;
-    g->activation_next_child = -1;
     if (g->cont_keepalive_valid) rb_free_ability(&g->cont_keepalive);
     g->cont_keepalive_valid = 0;
     for (int i = 0; i < RB_ENTRY_KEEPALIVE_SLOTS; i++) {

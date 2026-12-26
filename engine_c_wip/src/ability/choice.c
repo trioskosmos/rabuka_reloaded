@@ -750,28 +750,10 @@ int rb_resolver_resume_pending_actions(RbAbilityResolver *self) {
        rb_queue_resume_pending_actions is therefore NOT called from this site; it
        is not left orphaned — ability_queue.c owns the queue-side re-park and it
        is the right tool only for a batch that genuinely has not been run. */
-    if (getenv("RB_TRACE_PENDING")) {
-        int cur3 = gs->queue.cur;
-        RbQueueEntry *en3 = (cur3 >= 0 && cur3 < gs->queue.n_entries)
-                                ? &gs->queue.entries[cur3] : NULL;
-        fprintf(stderr, "[PENDING_TAKE] n=%d:", en3 ? en3->pending_actions_n : -1);
-        if (en3) for (int i = 0; i < en3->pending_actions_n; i++) {
-            AbilityEffect *p = en3->pending_actions[i];
-            fprintf(stderr, " [%d]%s(t=%s,c=%d,ran=%d)", i,
-                    p && p->action ? p->action : "-",
-                    p && p->target ? p->target : "-", p ? p->count : 0,
-                    en3->pending_actions_ran[i]);
-        }
-        fprintf(stderr, "\n");
-    }
-    /* Flag-aware batch execution: rb_queue_resume_pending_actions runs only the
-       actions the tree has NOT already executed (pending_actions_ran == 0) and
-       stops at the first new choice, leaving the remainder parked -- Rust's
-       requeue_remaining_after_choice shape (choice.rs:87-105). The former body
-       took and FREED the whole batch, so a deferred arm (the both-target
-       split's opponent leg) could never run. The park sites that the
-       single-slot continuation walk owns are marked ran=1 (engine.c,
-       compound.c save_remaining), so this does not double-execute them. */
+    /* Single-runner convergence (2026-12-26): every entry.pending_actions slot
+       is an UNEXECUTED owned clone, so the one drain runs them all in order and
+       stops at the first new choice, requeueing the outer remainder after any
+       inner remainder ([inner..., outer...]). No ran flags, no tree walk. */
     int n_pending = rb_queue_resume_pending_actions(gs);
     if (self->has_pending_choice || rb_has_pending_choice(gs)) {
         if (gs->queue.cur >= 0 && gs->queue.cur < gs->queue.n_entries) {
@@ -1083,7 +1065,7 @@ static void choice_apply_position_destination(GameState *g, int actor,
    A node that already carries a destination is skipped: it does not consume
    `selection.area` (position.rs:447-454 tests the field before the
    destination arm, and only the destination-less step reads it). */
-static const AbilityEffect *choice_next_position_change(const AbilityEffect *cont,
+static __attribute__((unused)) const AbilityEffect *choice_next_position_change(const AbilityEffect *cont,
                                                          int from)
 {
     if (!cont) return NULL;
@@ -1146,8 +1128,29 @@ static void choice_store_area_select(RbAbilityResolver *self, GameState *g,
        (measured B_real_swap: 2<->1 then 1<->2 undid the swap). */
     choice_apply_position_destination(g, pl, activating,
                                       choice_area_index_from_answer(area));
-    const AbilityEffect *owner = choice_next_position_change(g->queue.resume_parent,
-                                                            g->queue.resume_child + 1);
+    /* Find the next destination-less position_change in the parked owned tail
+       (Rust position.rs:446-452 consumes selection.area in the next
+       destination-less position_change). The tail lives in pending_actions as
+       owned deep clones now, so s_selection_area_step is an ARMING flag only
+       (h_execute_position_change consumes the armed area on the next generic
+       this_member position_change rather than comparing AST pointers). */
+    const AbilityEffect *owner = NULL;
+    {
+        int ce = g->queue.cur;
+        if (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
+            ce = g->queue.choice_entry;
+        if (ce >= 0 && ce < g->queue.n_entries) {
+            RbQueueEntry *en = &g->queue.entries[ce];
+            for (int k = 0; k < en->pending_actions_n; k++) {
+                AbilityEffect *pa = en->pending_actions[k];
+                if (pa && pa->action && !strcmp(pa->action, "position_change") &&
+                    !(pa->destination && pa->destination[0])) {
+                    owner = pa;
+                    break;
+                }
+            }
+        }
+    }
     if (owner) {
         choice_set_selection_area(area);
         s_selection_area_step = owner;
@@ -1472,11 +1475,22 @@ the entry's OWN `pending_actions` (queue.rs:532-536 `set_pending_actions`
 static void choice_stop_decline_drop_continuation(GameState *g)
 {
     if (!g) return;
-    g->queue.resume_parent = NULL;
-    g->queue.resume_child = -1;
-    g->queue.resume_parent_tail_owned = 0;
-    g->queue.n_resume_outer = 0;
     g->queue.deferred = NULL;
+    /* Rust skip_optional_cost (handlers.rs:2184) `entry.pending_actions.clear()`:
+       now that sequential/wrapper tails live ONLY in entry.pending_actions (the
+       raw resume_parent slot is deleted), the stop must clear those owned
+       clones or choice_resume_tail's single-runner drain would replay them. */
+    for (int pass = 0; pass < 2; pass++) {
+        int idx = (pass == 0) ? g->queue.cur : g->queue.choice_entry;
+        if (idx >= 0 && idx < g->queue.n_entries) {
+            RbQueueEntry *e = &g->queue.entries[idx];
+            for (int k = 0; k < e->pending_actions_n; k++) {
+                rb_effect_free(e->pending_actions[k]);
+                e->pending_actions[k] = NULL;
+            }
+            e->pending_actions_n = 0;
+        }
+    }
 }
 
 /* Record a pay/skip DECLINE on the ability's queue entry, exactly as
@@ -4178,14 +4192,27 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
        selected_cards only when the effect actually reads that zone. */
     const AbilityEffect *selected_effect = g->queue.resume_eff;
     if (!selected_effect) selected_effect = rb_entry_effect(g);
-    if (!selected_effect && g->queue.resume_parent) {
-        /* The inline activation path has no entry, and resume_eff is cleared by
-           the resume before dispatch (choice.c, the clear block near the top of
-           rb_resume_with_choice_indices_internal). The parked continuation still
-           names the sibling that will consume the reveal, so resolve it there. */
-        int next = g->queue.resume_child + 1;
-        if (next >= 0 && next < g->queue.resume_parent->n_child)
-            selected_effect = g->queue.resume_parent->child[next];
+    if (!selected_effect) {
+        /* No resume_eff / entry effect (inline or dummy-entry path): the effect
+           that consumes the reveal is parked as an owned clone in
+           pending_actions (e.g. wrapper [cost, effect] or sequential tail).
+           Those clones stay owned by the entry until the drain below runs. */
+        int pe = (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
+                     ? g->queue.choice_entry : g->queue.cur;
+        if (pe >= 0 && pe < g->queue.n_entries) {
+            RbQueueEntry *en = &g->queue.entries[pe];
+            const AbilityEffect *first = NULL;
+            for (int k = 0; k < en->pending_actions_n; k++) {
+                AbilityEffect *pa = en->pending_actions[k];
+                if (!pa) continue;
+                if (!first) first = pa;
+                if (choice_effect_uses_selected_cards(pa)) {
+                    selected_effect = pa;
+                    break;
+                }
+            }
+            if (!selected_effect) selected_effect = first;
+        }
     }
     fprintf(stderr, "[REVEAL_PUB] eff=%p action=%s src=%s uses=%d n_revealed=%d\n",
             (void *)selected_effect,
@@ -7324,204 +7351,25 @@ void rb_resolver_continue_siblings(GameState *g, int actor, int host,
     rb_resolver_continue_siblings_cf(g, actor, host, cont, cont_from, -1);
 }
 
-/* Continue any remaining sibling effects of the parent ability after a choice
-    resolves (mirrors Rust's parent-effect child continuation in provide_choice_result).
-
-    TWO PATHS, NEVER BOTH. The remaining steps of a multi-step ability are
-    reachable twice: as the entry's OWNED deep clones, and through the parked
-    `cont` parent tree. Running both executes every remaining step twice.
-
-    1. OWNED PATH — the normal case. A queue entry exists, so the entry owns
-       deep clones of the tail (compound.c `save_remaining` mirrors
-       compound/pause.rs:120-129 `save_remaining_actions`, which lands in
-       (queue.rs:539-545 `save_pending_actions`, the one the T4-8 row is about). Rust consumes
-       that list in exactly one place — `resume_pending_actions` (choice.rs:108-126)
-       — so the C equivalent lives here too. Take the batch, run it in order,
-       free each node as it is consumed, and re-park whatever a sub-prompt
-       interrupts (choice.rs:84-106 `requeue_remaining_after_choice`).
-    2. FALLBACK — the inline 登場 path only. engine.c detaches ab.cost / ab.effect
-       and keeps that tree alive for the frame, but there is no entry to own a
-       clone of the tail, so walking `cont` is the only handle on the remaining
-       siblings. Guarded by the has_pending test above, so the two never run
-       over the same nodes. */
+/* Continue remaining sibling effects after a choice resolves.
+   SINGLE RUNNER (2026-12-26): all sequential and wrapper tails are parked as
+   owned deep clones in entry.pending_actions; there is NO raw AST `cont`
+   fallback walk, NO outer-continuation pointer stack, and NO parallel owned[]
+   loop. Delegate to the one drain (rb_queue_resume_pending_actions_for_owner,
+   which wraps queue_resume_pending_actions_at -> rb_execute_effect_ex), then
+   feed a pending repeat prompt if the batch finished cleanly. `cont`,
+   `cont_from` and `initial_condition_failed` are retained only in the signature
+   so existing callers compile unchanged. */
 void rb_resolver_continue_siblings_cf(GameState *g, int actor, int host,
                                       const AbilityEffect *cont, int cont_from,
                                       int initial_condition_failed) {
-    if (rb_queue_has_pending_actions(g)) {
-        AbilityEffect *owned[RB_ENTRY_PENDING_CAP];
-        int n = rb_queue_take_pending_actions_owned(g, owned, RB_ENTRY_PENDING_CAP);
-        /* resolver.rs:1317 publishes `gs.activating_card = activating_card` for
-           the WHOLE resolution and only clears it when the resolution ends. The
-           C restores it when the activation frame unwinds, so a resumed owned
-           batch used to run with a STALE value: measured in parity_zone_source
-           B_mixed_pick_live, [DBG_GAIN] act_card=0 in the resumed instance while
-           every inline instance read 398 -- so the gained 常時 registered on
-           card 0 and the stage constant scan never counted it (p1=0). The
-           fallback walk below already publishes per child (:5690-5692); the
-           owned batch needs the same publication around the whole run. */
-        int saved_act = g->activating_card;
-        /* Do NOT clobber a preserved activating card with the prompt host.
-           The host can be a card the LAST prompt was about (the deploy-position
-           prompt's resume_host is the member being placed, 3007), while
-           activating_card is the resolution's own card (近江彼方, 3006) and is
-           what change_state's self-target reads (change_state.rs:294-295). The
-           condition of the same owned step still evaluates against `host`
-           below, which is correct: a moved-card condition is about the moved
-           card (movement.rs:549-551). MEASURED: with the host clobbering it,
-           the blade-heart condition's change_state waited the deployed member;
-           Rust deployed_member_blade_heart_wait_test.rs:38-53 waits KANATA. */
-        if (host >= 0 && saved_act <= 0) g->activating_card = host;
-        /* The compound `conditional` gate, carried across the batch exactly like
-           compound.c's synchronous loop carries it: once a step of a conditional
-           sequential produced NO move and NO selection, later steps without a
-           condition of their own do not run (Rust sequential.rs). `initial` is
-           the verdict of the prompt just ANSWERED (the caller knows whether its
-           answer yielded anything). Without this a resumed batch ran the
-           optional pay_energy after a FAILED select (measured:
-           parity_choice_routing t_q214_empty_waitroom). */
-        int conditional = cont && cont->conditional_flag;
-        int condition_failed = initial_condition_failed;
-        for (int i = 0; i < n; i++) {
-            if (!owned[i]) continue;
-            /* choice/mod.rs:142-143 -- `if self.in_flight.cancel_remaining_commands
-               { self.in_flight.cancel_remaining_commands = false; return Ok(()); }`
-               is checked after EVERY executed pending command. Its only writers are
-               the insufficient-optional-energy arms (effects/energy.rs:583 and
-               cost/handlers.rs:2207), whose whole point is that the rest of the
-               sequence does NOT run. Without this test the owned tail ran anyway
-               (measured: PL!N-bp5-003-R recovered the live card after declining or
-               failing to afford the score payment). */
-            if (g->queue.cancel_remaining_commands) {
-                g->queue.cancel_remaining_commands = 0;
-                if (getenv("RB_MOVE_DEBUG"))
-                    fprintf(stderr, "[CANCEL_CONSUME] cont_sib action=%s\n",
-                            owned[i]->action ? owned[i]->action : "-");
-                for (int k = i; k < n; k++) rb_effect_free(owned[k]);
-                return;
-            }
-            int has_cond = owned[i]->has_condition;
-            if (conditional && condition_failed == 1 && !has_cond) {
-                rb_effect_free(owned[i]);
-                continue;
-            }
-            int moved_before = g->n_recently_moved;
-            int sel_before = g->n_selected_cards;
-            int is_draw_step = owned[i]->action &&
-                (!strcmp(owned[i]->action,"draw_card") || !strcmp(owned[i]->action,"draw") ||
-                 !strcmp(owned[i]->action,"draw_until_count"));
-            fprintf(stderr, "[OWNED] i=%d action='%s' condflag=%d cf=%d\n", i,
-                    owned[i]->action ? owned[i]->action : "-", conditional, condition_failed);
-            rb_execute_effect_ex(g, actor, owned[i], host);
-            rb_effect_free(owned[i]);        /* ownership came to us; we release it */
-            if (conditional && !has_cond && condition_failed == -1 &&
-                !rb_has_pending_choice(g)) {
-                int moved = g->n_recently_moved - moved_before;
-                int sel = g->n_selected_cards - sel_before;
-                int drew = is_draw_step && g->last_draw_count > 0;
-                if (getenv("RB_MOVE_DEBUG"))
-                    fprintf(stderr, "[OWNED_COND] moved=%d sel=%d drew=%d last=%d is_draw=%d\n",
-                            moved, sel, drew, g->last_draw_count, is_draw_step);
-                condition_failed = (moved == 0 && sel == 0 && !drew) ? 1 : 0;
-            }
-            if (rb_has_pending_choice(g)) {
-                /* choice.rs:114-119: park the rest back and stamp effect_started
-                   (choice.rs:81-83 writes the same flag on the same event).
-                   rb_queue_repark_pending_actions EXTENDS with deep clones
-                   (ability_queue.c:468, and its own comment says so), exactly
-                   like Rust's `queued.extend(remaining.to_vec())` — so this loop
-                   still owns the originals and must release them itself. */
-                rb_queue_repark_pending_actions(g, owned + i + 1, n - i - 1, 0);
-                for (int k = i + 1; k < n; k++) rb_effect_free(owned[k]);
-                if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
-                    g->queue.entries[g->queue.cur].effect_started = 1;
-                /* The owned batch WAS the remaining siblings (save_remaining
-                   appended every stalled frame's tail). Walking the
-                   single-slot continuation after the answer would run them a
-                   SECOND time: measured in parity_realcard_walkthrough D2,
-                   where move_cards re-opened its hand selection after the
-                   multi-index handler had already applied the picks. */
-                g->queue.resume_parent = NULL;
-                g->queue.resume_parent_tail_owned = 0;
-                g->activating_card = saved_act;
-                return;
-            }
-        }
+    (void)cont; (void)cont_from; (void)initial_condition_failed;
+    if (!g || rb_has_pending_choice(g)) return;
+    int n_run = 0;
+    if (rb_queue_has_pending_actions(g))
+        n_run = rb_queue_resume_pending_actions_for_owner(g, actor, host);
+    if (n_run > 0 && !rb_has_pending_choice(g))
         rb_queue_feed_repeat(g, actor);
-        g->activating_card = saved_act;
-        return;                              /* tail consumed; do NOT fall through */
-    }
-    fprintf(stderr, "[CONT_SIB] cont=%p from=%d n_child=%d host=%d act=%d condflag=%d keep_eff=%p keep_valid=%d\n",
-            (void *)cont, cont_from, cont ? cont->n_child : -1, host, g->activating_card,
-            cont ? cont->conditional_flag : -1,
-            (void *)g->activation_keepalive.effect, g->activation_keepalive_valid);
-    if (!cont) return;
-    /* Name a released continuation before walking it. A freed parent keeps its
-       bytes until something recycles them, so the walk otherwise executed
-       whatever the heap left behind (measured: parity_draw_flat, n_child read as
-       2213168 after the 32nd child). The ledger records top-level frees with the
-       freer's return address; an implausible n_child is corrupt even when the
-       ring has wrapped. */
-    {
-        int freed_n = -1;
-        const void *freed_at = rb_ledger_freed_site(cont, &freed_n);
-        const void *freed_owner = rb_ledger_freed_owner(cont);
-        int implausible = cont->n_child < 0 || cont->n_child > RB_MAX_CHILD;
-        if (freed_at || implausible) {
-            fprintf(stderr, "[CONT_UAF] cont=%p n_child=%d freed_at=%p freed_n_child=%d owner=%p is_keepalive=%d from=%d\n",
-                    (void *)cont, cont->n_child, freed_at, freed_n, freed_owner,
-                    freed_owner == (const void *)&g->activation_keepalive, cont_from);
-            if (freed_at || implausible) return;
-        }
-    }
-    /* Rust publishes `gs.activating_card = activating_card` for the WHOLE
-       resolution (resolver.rs:1317) and only clears it when resolution ends.
-       The C restores it when the activation frame unwinds (engine.c:1271,
-       game_state_abilities.c:3092), so by the time this continuation runs the
-       card identity is gone and every self-referencing step reads -1: measured
-       kasumi Q63 as `[MCARD] source='discard' dest='stage' ... n=0` -- the
-       self_target filter (move.c:1483-1484) had no activating card to match.
-       Restore it for the walk and put it back afterwards. */
-    int saved_act = g->activating_card;
-    for (;;) {
-        for (int j = cont_from; j < cont->n_child; j++) {
-            if (rb_has_pending_choice(g)) break;
-            fprintf(stderr, "[CONT_SIB] run j=%d action='%s'\n", j,
-                    cont->child[j] && cont->child[j]->action ? cont->child[j]->action : "-");
-            /* Park the continuation ON the step about to run, exactly as
-               engine.c:281-287 parks it when a step stalls. Without this the
-               fallback walk restarts at the same `cont_from` after every answer,
-               so a step that raises a prompt is re-entered forever. Rust consumes
-               the parked tail from the front (compound/pause.rs:120-129
-               `save_remaining_actions`), so an answered step is never re-run. */
-            g->queue.resume_child = j;
-            g->activating_card = host;
-            rb_execute_effect_ex(g, actor, cont->child[j], host);
-            g->activating_card = saved_act;
-        }
-        if (rb_has_pending_choice(g)) return;
-        /* Inner continuation finished with no prompt outstanding: resume the
-           outer sequential whose park was displaced by the inner one (see
-           rb_queue_park_continuation). Rust's flat pending_actions list has
-           already appended the inner tail before the outer tail; popping here
-           reproduces that order. When the stack is empty the walk is COMPLETE:
-           clear the slot exactly as before. */
-        const AbilityEffect *outer = NULL;
-        int outer_child = -1;
-        if (!rb_queue_pop_continuation(g, &outer, &outer_child)) {
-            g->queue.resume_parent = NULL;
-            g->queue.resume_child = -1;
-            g->queue.resume_parent_tail_owned = 0;
-            return;
-        }
-        fprintf(stderr, "[CONT_SIB] resume outer=%p child=%d action='%s'\n",
-                (void *)outer, outer_child,
-                outer && outer->action ? outer->action : "-");
-        cont = outer;
-        cont_from = outer_child + 1;
-        g->queue.resume_parent = outer;
-        g->queue.resume_child = outer_child;
-        g->queue.resume_parent_tail_owned = 0;
-    }
 }
 
 /* Did the answer being applied decline the ability's COST?
@@ -7593,11 +7441,16 @@ static int choice_is_committed_cost_reprompt(const RbChoice *ch)
    itself? This is Rust's `in_flight.deferred_conditional_gate == true`. */
 static int choice_deferred_gate_armed(const RbChoice *ch, const AbilityEffect *cont)
 {
+    (void)cont;
     if (!ch) return 0;
     if (!ch->allow_skip) return 0;              /* the arm is raised by an optional step */
-    if (!cont || !cont->action) return 0;
-    if (strcmp(cont->action, "sequential") != 0) return 0;
-    return cont->conditional_flag ? 1 : 0;
+    /* Rust in_flight.deferred_conditional_gate (choice/mod.rs:375-389,
+       pause.rs:50-56): compound.c's sequential pause arm sets this carrier
+       when `conditional && action.condition.is_none() &&
+       condition_failed.is_none() && !is_opponent_action`. The old re-derivation
+       needed the raw `resume_parent` AST pointer, which the single-runner
+       convergence deleted; read the real arm instead. */
+    return g_deferred_conditional_gate ? 1 : 0;
 }
 
 /* Consume the deferred gate exactly as Rust does (choice/mod.rs:375-389):
@@ -7610,6 +7463,9 @@ static int choice_deferred_conditional_gate(GameState *g, const RbChoice *ch,
                                             const AbilityEffect *cont, int n_indices)
 {
     if (!choice_deferred_gate_armed(ch, cont)) return 0;
+    /* Rust consumes the arm on the FIRST answer whether or not it is empty
+       (choice/mod.rs:381). */
+    g_deferred_conditional_gate = 0;
     int cur = g ? g->queue.cur : -1;
     RbQueueEntry *e = (g && cur >= 0 && cur < g->queue.n_entries)
                           ? &g->queue.entries[cur] : NULL;
@@ -7782,28 +7638,8 @@ extern void rb_batch_end_cleanup(GameState *g);
  *
  * Declared locally in engine.c, which has the second release site (the inline
  * activation teardown), the way this tree declares cross-TU helpers. */
-void rb_retire_dangling_continuation(GameState *g)
-{
-    if (!g) return;
-    extern int rb_effect_tree_contains(const AbilityEffect *root, const AbilityEffect *node);
-    const AbilityEffect *cont = g->queue.resume_parent;
-    if (!cont) return;
-    if (rb_effect_tree_contains(g->activation_keepalive.cost, cont) ||
-        rb_effect_tree_contains(g->activation_keepalive.effect, cont) ||
-        rb_effect_tree_contains(g->activation_act, cont) ||
-        rb_effect_tree_contains(g->cont_keepalive.cost, cont) ||
-        rb_effect_tree_contains(g->cont_keepalive.effect, cont)) {
-        if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[CONT_RETIRE] cont=%p child=%d keep_eff=%p keepv=%d\n",
-                    (void *)cont, g->queue.resume_child,
-                    (void *)g->activation_keepalive.effect,
-                    g->activation_keepalive_valid);
-        g->queue.resume_parent = NULL;
-        g->queue.resume_child = -1;
-        g->queue.resume_parent_tail_owned = 0;
-        g->queue.n_resume_outer = 0;
-    }
-}
+/* rb_retire_dangling_continuation DELETED: no raw resume_parent slot remains;
+   pending_actions holds owned deep clones independent of keepalive trees. */
 
 /* Rust stage_discard.rs:677 / choice/mod.rs:263-274 vs select_card.rs:651-664.
    An empty answer to a skippable SelectCard in discard/waitroom goes through
@@ -7849,8 +7685,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     fprintf(stderr, "[RESUME_CAPTURE] def=%p target=%p eff=%p host=%d rmode=%d cur=%d n=%d state=%d pending=%d\n",
             (void *)def, (void *)target_selection_eff, (void *)eff, host, mode,
             g->queue.cur, g->queue.n_entries, g->queue.state, g->queue.has_pending);
-    const AbilityEffect *cont = g->queue.resume_parent;
-    int cont_from = g->queue.resume_child + 1;
+    const AbilityEffect *cont = NULL; /* raw resume_parent slot deleted */
+    int cont_from = 0;
     int was_skip = (selected_idx < 0);
     if (was_skip && g->queue.pending.actor == 1)
         g->opponent_choice_declined = 1;
@@ -8183,9 +8019,20 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             g->queue.state = RB_QUEUE_IDLE;
             return -1;
         }
+        /* Rust result_handlers.rs:41-65 / select_card.rs:651-664: a skippable
+           SelectCard answered with nothing is a decline -- handle_general_skip
+           TAKEs and DROPS entry.pending_actions, then clears choice state and
+           resumes with an EMPTY continuation. In the old dual-runner C this arm
+           was harmless because save_remaining marked the owned tail `ran=1`;
+           once the single pending_actions runner made those clones live, this
+           arm re-ran the entire tail after a decline (live_start_skip_topdeck_
+           grants_no_hearts, niko paying-the-offer, declined topdeck blade). */
+        int skip_drops_tail = was_skip && choice_empty_select_cards_drops_tail(&saved_pending);
+        if (skip_drops_tail)
+            rb_queue_take_pending_actions(g);
         AbilityEffect *after_look = g->queue.resume_after_look;
         g->queue.resume_after_look = NULL;
-        if (after_look && !rb_has_pending_choice(g))
+        if (after_look && !rb_has_pending_choice(g) && !skip_drops_tail)
             rb_execute_effect_ex(g, actor, after_look, host);
         /* ONE consumer for the parked tail (choice/mod.rs:125-179): this arm
            ends the answer, so a batch parked by the next sequential step has no
@@ -8193,7 +8040,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
            fallback double-ran in T1). When the answered select yielded
            NOTHING, a conditional sequential's later steps must not run --
            pass that verdict in. */
-        if (!rb_has_pending_choice(g) && rb_queue_has_pending_actions(g))
+        if (!skip_drops_tail && !rb_has_pending_choice(g) && rb_queue_has_pending_actions(g))
             /* entry_actor (the ABILITY owner), not the answering seat: the
                parked tail belongs to the ability. With the opponent seated for
                Q118's second pick, `actor` is p2 and the following move
@@ -8496,23 +8343,42 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                         (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].optional_cost_result : -99,
                         rb_queue_has_pending_actions(g));
             }
-            int took = rb_queue_take_pending_actions(g);
+            /* select_card.rs:651-665 — on an allow_skip hand selection with empty
+               indices, Rust sets entry.optional_cost_result = Some(false) and
+               drops pending_actions ONLY for non-opponent actions. An opponent
+               action (e.g. 「相手は手札を1枚控え室に置いてもよい」 declined) KEEPS
+               pending_actions so the sibling conditional_on_optional runs via
+               resume_pending_actions with optional_cost_result == Some(false)
+               (routing to its penalty / conditional branch). Previously this
+               arm dropped the owned tail unconditionally and relied on the
+               raw AST `cont` walk to re-run it. */
+            /* Rust select_card.rs:651 is inside handle_hand_selection, reached
+               ONLY from ZoneId::Hand (select_card.rs:116-119). A stage/waitroom
+               prompt with target_player_id="opponent" (e.g. Niko's 「相手の
+               メンバーをアクティブにする」 pay-offer) is NOT an opponent action
+               in that sense: declining its member pick must drop the tail
+               (draw_card) just like any other skippable SelectCard. */
+            int is_opp_act = saved_pending.zone[0] &&
+                             !strcmp(saved_pending.zone, "hand") &&
+                             saved_pending.target_player_id[0] &&
+                             !strcmp(saved_pending.target_player_id, "opponent");
+            if (saved_pending.allow_skip && !cost_prompt) {
+                int oi = (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
+                             ? g->queue.choice_entry : g->queue.cur;
+                if (oi >= 0 && oi < g->queue.n_entries)
+                    g->queue.entries[oi].optional_cost_result = 0;
+            }
+            int took = 0;
+            if (!is_opp_act)
+                took = rb_queue_take_pending_actions(g);
             rb_resolver_clear_choice_state(&self);
-            /* Rust handle_general_skip (result_handlers.rs:79-87) is
-               take_pending_actions -> clear_choice_state -> resume_execution,
-               and the resume now has an EMPTY pending list, so the OWNED tail
-               is gone. The C `cont` is a second view of that same tail; walking
-               it after the take re-ran re_yell/perform_yell on a declined
-               optional discard (daisuki_skip_discard_no_re_yell: got 1
-               expected 0). Keep the walk only when there was no owned batch --
-               the inline entrance path has no entry to own one
-               (compound.c save_remaining), so there `cont` is the only handle
-               on the remainder. `run_def` stays m48's rule: re-apply `def` only
-               for a cost prompt (or a moved resolution), never for an
-               effect-phase skip (result_handlers.rs:93-101 drops it). */
-            if (!stop && took == 0)
+            if (is_opp_act) {
+                if (!rb_has_pending_choice(g) && rb_queue_has_pending_actions(g))
+                    rb_resolver_continue_siblings(g, actor, host, NULL, 0);
+            } else if (!stop && took == 0) {
                 choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from,
                                                 cost_prompt || g->n_resolution_moved > 0);
+            }
             rb_resolver_resume_execution(&self);
             goto choice_resume_tail;
         }
@@ -8906,10 +8772,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                         /* optional_cost_skip_gate: the resolution stops here. */
                         rb_queue_take_pending_actions(g);
                         g->queue.last_optional_cost_result = 0;  /* consumed: do not leak into a later gate */
-                        g->queue.resume_parent = NULL;
-                        g->queue.resume_child = -1;
-                        g->queue.resume_parent_tail_owned = 0;
-                        g->queue.n_resume_outer = 0;
                         rb_resolver_clear_choice_state_and_resume(&self);
                         goto choice_resume_tail;
                     }
@@ -9066,38 +8928,18 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         }
     }
 choice_resume_tail:
-    /* Inline-activation remainder (see the cursor note in engine.c's park
-       block): when the activation wrapper lost the single resume slot to a
-       deeper frame, the children after the stalled one -- the effect half of
-       [cost, effect] -- are still owed. The cursor is armed only by the
-       wrapper's own stall, so this is inert for every other answer, and it
-       only runs when no deeper continuation left a prompt open. */
-    if (!rb_has_pending_choice(g) && g->activation_act &&
-        g->activation_next_child >= 0 &&
-        g->activation_next_child < g->activation_act->n_child) {
-        AbilityEffect *act = g->activation_act;
-        fprintf(stderr, "[ACT_TAIL] act=%p next=%d n_child=%d\n",
-                (void *)act, g->activation_next_child, act->n_child);
-        int owner = g->activating_card >= 0
-                        ? rb_owner_of_card(g, g->activating_card) : g->active;
-        if (owner < 0 || owner > 1) owner = g->active;
-        int host = g->activating_card;
-        for (int j = g->activation_next_child; j < act->n_child; j++) {
-            g->activation_next_child = j + 1;
-            rb_execute_effect_ex(g, owner, act->child[j], host);
-            if (rb_has_pending_choice(g)) break;
-        }
-    }
-    /* continue resolving any queued trigger/auto abilities. The mode switch above
-        set state = RB_QUEUE_RESOLVING, which makes rb_drain_ability_queue a no-op
-        (re-entrancy guard). Normalize the state so this top-level drain actually
-        runs: if a choice is still pending we must yield to the host; otherwise we
-        drop back to IDLE and drain the queued auto/trigger abilities now
-        (mirrors Rust provide_choice_result → resume_execution → drain). */
-    fprintf(stderr, "[CHOICE_RESUME_END] pending=%d state=%d options=%d reprompt=%d pend_act=%d rp=%p\n",
+    /* ONE guarded pending_actions drain before the keepalive trees are freed:
+       if any answer arm left unexecuted sequential/wrapper tail parked with no
+       prompt open, run it through the single runner now (inline activation
+       tails live there too, so the old activation_next_child cursor is gone).
+       Idempotent because the runner detaches the batch and requeues on pause. */
+    if (!rb_has_pending_choice(g) && rb_queue_has_pending_actions(g))
+        rb_queue_resume_pending_actions(g);
+    if (!rb_has_pending_choice(g))
+        rb_queue_reap_paused_keep(g);
+    fprintf(stderr, "[CHOICE_RESUME_END] pending=%d state=%d options=%d reprompt=%d pend_act=%d\n",
             rb_has_pending_choice(g), g->queue.state, g->queue.choice_options_n,
-            g->queue.choice_reprompt_pending, rb_queue_has_pending_actions(g),
-            (void *)g->queue.resume_parent);
+            g->queue.choice_reprompt_pending, rb_queue_has_pending_actions(g));
     if (rb_has_pending_choice(g)) {
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
     } else {
@@ -9105,14 +8947,8 @@ choice_resume_tail:
         if (getenv("RB_DRAIN_TRACE"))
             fprintf(stderr, "[TAIL_ENTER] cur=%d n=%d state=%d\n",
                     g->queue.cur, g->queue.n_entries, g->queue.state);
-        /* The resolution is complete and the keepalive trees below are about to
-         * be released. A continuation parked INTO one of them (queue.resume_parent
-         * is a raw pointer -- Rust's is an owned Arc) must be retired FIRST, or
-         * the next prompt's answer reads cont->action on freed memory. Only a
-         * continuation that really lives inside a tree being freed is cleared,
-         * so a slot owned by anything else keeps its meaning. */
-        rb_retire_dangling_continuation(g);
-        g->queue.n_resume_outer = 0;
+        if (!rb_has_pending_choice(g))
+            rb_queue_reap_paused_keep(g);
         if (g->activation_keepalive_valid) {
             fprintf(stderr, "MARK:free_keepalive pending=%d\n", g->queue.has_pending);
             fflush(stderr);
@@ -9704,17 +9540,6 @@ void rb_resolver_handle_energy_zone_selection(GameState *g, int actor, const int
 void rb_resolver_handle_number_selection(GameState *g, int selected)
 {
     if (!g) return;
-    /* W4 (-Wdiscarded-qualifiers). `RbQueueState::resume_parent` is
-       `const AbilityEffect *` (rabuka.h:1200), so `AbilityEffect *parent =
-       g->queue.resume_parent` threw the const away. Nothing in the body WRITES
-       through it -- `parent` is only tested for NULL and forwarded to
-       rb_resolver_continue_siblings -- so carrying the const is correct and
-       costs nothing. Verified, not assumed: the callee takes the same const
-       pointer, so no cast is needed at the call site either. */
-    const AbilityEffect *parent = g->queue.resume_parent;
-    int child = g->queue.resume_child;
-    int actor = g->queue.resume_actor >= 0 ? g->queue.resume_actor : g->queue.actor;
-    int host = g->queue.resume_host;
     g->queue.choice_result = selected;
     /* The prompt's options are 1..=max_cost then 67 (draw.rs
        execute_select_number: index i < max_cost names i+1), and Rust stores the
@@ -9736,8 +9561,8 @@ void rb_resolver_handle_number_selection(GameState *g, int selected)
     g->queue.resume_mode = 0;
     g->queue.state = RB_QUEUE_RESOLVING;
     rb_queue_resume_pending_actions(g);
-    if (!rb_has_pending_choice(g) && parent && child >= 0)
-        rb_resolver_continue_siblings(g, actor, host, parent, child + 1);
+    if (!rb_has_pending_choice(g))
+        rb_queue_reap_paused_keep(g);
     if (!rb_has_pending_choice(g)) {
         g->queue.state = RB_QUEUE_IDLE;
         rb_drain_ability_queue(g);

@@ -2917,7 +2917,10 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
            THIS step (rb_selection_area_step); consuming it here just retires
            the stale answer so the step does not move the member a second time. */
         char stored_area[16];
-        if (rb_selection_area_step() == e &&
+        /* pending_actions holds deep clones, so s_selection_area_step is an
+           arming flag (non-NULL) consumed by this next destination-less
+           position_change rather than matched by AST node pointer identity. */
+        if (rb_selection_area_step() != NULL &&
             rb_selection_area_take(stored_area, sizeof stored_area))
             return 1;
         /* position.rs:468-471 — same empty-list early return, ahead of the

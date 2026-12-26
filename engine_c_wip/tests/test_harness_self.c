@@ -380,14 +380,16 @@ static int failures;
    resume_outer_parent[16] + resume_outer_child[16] + n_resume_outer so an
    inner sequential's pause cannot overwrite an outer sequential's parked tail
    (PL!-bp6-006-R+ ab#0). GameState 49472 -> 49672 B. */
-/* CEILING BUDGET (owner-approved 2026-12-26): A4 checks `<=` for every build,
- * not exact equality. Replacing redundant fields, reordering, or shrinking
- * GameState inside this budget is allowed without touching a pin; raising the
- * ceiling above 49,672 B requires moving RB_GAMESTATE_BYTES_PINNED deliberately
- * (A2/A5 still guard the linked stack budget). Profile builds may pass a
+/* CEILING BUDGET (owner override 2026-12-26: CORRECTNESS FIRST, RAM COMPRESSION
+ * DEFERRED): A4 checks `<=`, not exact equality. The ceiling was raised from
+ * 49,672 B to 131,072 B so the shared spine can hold faithful per-entry resolver
+ * state, real selection.chosen_names, explicit choice channels, and owned
+ * continuations instead of reconstruction hacks. This is a runaway-allocation
+ * guard, not a compression target: §3's low-RAM work resumes once parity is
+ * green. A2/A5 still guard the linked stack budget; profile builds may pass a
  * smaller ceiling via -DRB_GAMESTATE_BYTES_PINNED. */
 #ifndef RB_GAMESTATE_BYTES_PINNED
-#define RB_GAMESTATE_BYTES_PINNED 49672u
+#define RB_GAMESTATE_BYTES_PINNED 131072u
 #endif
 #define RB_MIN_SAFE_LOCALS         14
 

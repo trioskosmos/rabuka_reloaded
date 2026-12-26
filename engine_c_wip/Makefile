@@ -7,10 +7,11 @@ CFLAGS  ?= -std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated
 # rendering those bytes through code page 437/1252 as mojibake, which is what
 # made the C logs unreadable. Undefine it and you get the old console
 # behaviour back; no gate, no assertion and no other target is touched.
-# CURRENT (2026-12-26): GameState size budget ceiling is 49672 bytes, pinned
-# as a CEILING (sizeof(GameState) <= budget) in tests/test_harness_self.c A4
-# and tools/regen_check.py (RB_GAMESTATE_BYTES_PINNED). Replacing or shrinking
-# fields inside this budget is free; raising the ceiling moves the pin.
+# CURRENT (2026-12-26, owner correctness-first override): GameState size budget ceiling is 131072 bytes,
+# pinned as a CEILING (sizeof(GameState) <= budget) in
+# tests/test_harness_self.c A4 and tools/regen_check.py (RB_GAMESTATE_BYTES_PINNED).
+# Raised from 49672 B as a runaway-allocation guard only; RAM compression is
+# deferred until Rust parity is green (docs/C_PORT_MASTER_PLAN.md §6).
 # Historical measured size notes below are kept as the before/after record.
 # (was 1109208; +128 for RbQueueEntry.conditional_choice_effect, a pointer on
 # the 16 embedded queue entries: Rust's entry.conditional_choice Effect variant,

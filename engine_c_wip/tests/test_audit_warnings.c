@@ -234,8 +234,6 @@ static void row_b(void) {
     /* W4: a number answer records the value, clears the prompt and leaves the
        queue idle. Called with no prompt open, which is the shape the const
        change cannot alter but which would catch a mangled local. */
-    tg.state.queue.resume_parent = NULL;
-    tg.state.queue.resume_child = -1;
     rb_resolver_handle_number_selection(&tg.state, 7);
     ckeq(tg.state.queue.choice_result, 7, "B4 number selection records the answer");
     ck(!rb_has_pending_choice(&tg.state), "B5 number selection leaves no prompt", "");

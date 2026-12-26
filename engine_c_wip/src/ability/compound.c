@@ -392,7 +392,10 @@ static int eff_distinct_any(const AbilityEffect *e){
     return v && strcmp(v,"false")!=0 && strcmp(v,"0")!=0;
 }
 
-/* save_remaining — mirrors compound.rs inner fn: extend queue pending_actions */
+/* save_remaining — mirrors compound/pause.rs:17-26 save_remaining_actions:
+   extend current entry's owned pending_actions with UNEXECUTED tail clones.
+   The sequential returns immediately afterwards and never walks this tail
+   again; the single runner rb_queue_resume_pending_actions consumes it. */
 static void save_remaining(GameState *g, AbilityEffect **remaining, int n_remaining){
     if(!g||!remaining||n_remaining<=0) return;
     if(getenv("RB_TRACE_PENDING")) {
@@ -404,35 +407,7 @@ static void save_remaining(GameState *g, AbilityEffect **remaining, int n_remain
                     remaining[i] ? remaining[i]->count : 0);
         fprintf(stderr, "\n");
     }
-    if(rb_ability_debug_enabled()) {
-        /* log::debug!("[SAVE_REMAINING] count={} actions={:?}", remaining.len(), ...) */
-    }
-    /* ability_queue.rs:521 `entry.pending_actions = remaining.clone()` — Rust
-       CLONES the tail into the entry's owned Vec. The C used to bump
-       pending_actions_n by n_remaining and drop `remaining` on the floor,
-       which left pen_n = 2 with two NULL slots: at resume time there was
-       nothing owned to run, so every multi-step ability silently lost the
-       steps after the one that opened the prompt.
-
-       The pointers in `remaining` are the compound.c sequential-step pool
-       copies (shallow, aliasing the decoded ability tree) and are owned by
-       that pool — hence clone, never adopt. rb_queue_extend_pending_actions
-       EXTENDS rather than replaces, preserving the accumulate semantics the
-       count bump had, and hands the entry a deep clone it owns outright, so
-       the continuation no longer depends on the source tree outliving this
-       frame. */
-    int n_before_park = 0;
-    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
-        n_before_park = g->queue.entries[g->queue.cur].pending_actions_n;
-    rb_queue_extend_pending_actions(g, remaining, n_remaining);
-    /* These tail clones MIRROR tree nodes the sequential walk still executes
-       itself, so they are ALREADY RUN: the resume must release them, not
-       re-run them (that is the measured double-count). Slots appended above. */
-    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
-        RbQueueEntry *en = &g->queue.entries[g->queue.cur];
-        for (int i = n_before_park; i < en->pending_actions_n; i++)
-            en->pending_actions_ran[i] = 1;
-    }
+    rb_queue_park_sequential_tail(g, remaining, n_remaining);
 }
 
 /* public save_remaining by count (header ABI) */
@@ -483,6 +458,10 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
     }
     /* clear step_results at top of every sequential */
     g->last_draw_count = 0;
+    /* Rust's in_flight.deferred_conditional_gate is resolver-local and starts
+       false for each effect; clear the queue-level carrier so an earlier
+       resolution's armed gate cannot leak into this sequential. */
+    g_deferred_conditional_gate = 0;
     /* top-level condition gate (compound.rs:116-125) */
     /* Rule 9.3.2: an effect that is invalid under the stated condition produces
        no effect (and asks for no choice). */
@@ -695,25 +674,41 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 int completes_in_handler = 0;
                 if(g->queue.pending.kind==RB_CHOICE_SELECT_CARD) completes_in_handler=1;
                 if(g->queue.pending.kind==RB_CHOICE_SELECT_TARGET && !strcmp(g->queue.pending.target,"position|destination")) completes_in_handler=1;
+                /* pause.rs:70-102 — shallow stack copies of repeat_actions so
+                   optional and AllRevealedMatchHeartColor condition edits NEVER
+                   touch the decoded AST; save_remaining deep-clones into the
+                   entry's owned pending_actions list and this loop returns. */
+                AbilityEffect rem_storage[RB_MAX_CHILD];
                 AbilityEffect *remaining_buf[RB_MAX_CHILD];
                 int n_remaining=0;
-                if(current_was_optional && i+1 < n && !is_opponent_action && !completes_in_handler){
-                    for(int k=i;k<n;k++) remaining_buf[n_remaining++]= (AbilityEffect*)repeat_actions[k];
-                    /* Clear the flag for the CLONE only, not the decoded tree:
-                       save_remaining deep-clones the tail, so the temporary
-                       mutation cannot escape. Rust pause.rs:75-79 clones and
-                       make_mut's, leaving the original optional; mutating the
-                       tree here made every later iteration's step
-                       non-optional (no prompt). */
-                } else {
-                    for(int k=i+1;k<n;k++) remaining_buf[n_remaining++]= (AbilityEffect*)repeat_actions[k];
+                int start_k = (current_was_optional && i+1 < n && !is_opponent_action && !completes_in_handler)
+                                  ? i : (i + 1);
+                for(int k=start_k;k<n && n_remaining<RB_MAX_CHILD;k++){
+                    rem_storage[n_remaining] = *repeat_actions[k];
+                    remaining_buf[n_remaining] = &rem_storage[n_remaining];
+                    n_remaining++;
                 }
-                if(condition_failed==0){
+                /* Clear is_optional ONLY on the re-parked current optional step
+                   (remaining[0] when start_k == i), never on the next sibling
+                   unconditionally. */
+                if(n_remaining>0 && start_k==i)
+                    remaining_buf[0]->is_optional = 0;
+                /* pause.rs:84-101 runs this when Rust's condition_failed ==
+                   Some(false) ("the conditional's earlier step did NOT happen").
+                   C's local enum is -1 none / 0 passed / 1 FAILED, so Rust's
+                   Some(false) is `condition_failed == 1` here -- NOT 0. With
+                   the inverted test, PL!S-bp3-021-L's declined optional
+                   recovery kept its AlwaysTrue-conditioned gain_resource and
+                   granted a blade on a decline. */
+                if(condition_failed==1){
                     int w=0;
-                    for(int k=0;k<n_remaining;k++) if(!(remaining_buf[k]->has_condition && remaining_buf[k]->condition && cond_is_always_true(remaining_buf[k]->condition))) remaining_buf[w++]=remaining_buf[k];
+                    for(int k=0;k<n_remaining;k++) {
+                        if(remaining_buf[k]->has_condition && remaining_buf[k]->condition &&
+                           cond_is_always_true(remaining_buf[k]->condition)) continue;
+                        remaining_buf[w] = remaining_buf[k];
+                        w++;
+                    }
                     n_remaining=w;
-                }
-                if(condition_failed==0){
                     for(int k=0;k<n_remaining;k++) if(remaining_buf[k]->has_condition && remaining_buf[k]->condition && cond_is_all_revealed(remaining_buf[k]->condition)){
                         remaining_buf[k]->has_condition=0; remaining_buf[k]->condition=NULL;
                     }
@@ -725,27 +720,9 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                             rb_queue_extend_repeat_actions(g, repeat_actions, n);
                     }
                 }
-                int tail_owned = 0;
                 if(n_remaining>0){
-                    int cur0 = g->queue.cur;
-                    int before = (cur0 >= 0 && cur0 < g->queue.n_entries)
-                                     ? g->queue.entries[cur0].pending_actions_n : -1;
-                    int saved_opt = remaining_buf[0]->is_optional;
-                    remaining_buf[0]->is_optional = 0;
                     save_remaining(g, remaining_buf, n_remaining);
-                    remaining_buf[0]->is_optional = saved_opt;
-                    int after = (cur0 >= 0 && cur0 < g->queue.n_entries)
-                                    ? g->queue.entries[cur0].pending_actions_n : -1;
-                    tail_owned = (before >= 0 && after > before);
                 }
-                /* park resume parent/child (mirrors choice resume). The HOST
-                   is only filled when the prompt producer left none: a move
-                   that raised a position prompt parks its own card in
-                   resume_host (move.c:2536 rb_move_prompt_deck_top_or_bottom),
-                   and overwriting it here made the answer place the ABILITY's
-                   host instead of the taken card (measured sd1_009: taken 3008,
-                   capture host=3007, the card never reached the deck). */
-                rb_queue_park_continuation(g, eff, i, tail_owned);
                 if (getenv("RB_TRACE_PARK")) {
                     int pool = -1;
                     for (int k = 0; k < g_seq_keep_n; k++)
