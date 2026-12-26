@@ -1570,8 +1570,9 @@ static int queue_resume_pending_actions_at(GameState *g, int req_idx,
         AbilityEffect *cmd = batch[i];
         batch[i] = NULL;
         if (!cmd) continue;
-        if (g->queue.cancel_remaining_commands) {
-            g->queue.cancel_remaining_commands = 0;
+        RbResolverState *cr = rb_cur_resolver(g);
+        if (cr && cr->in_flight.cancel_remaining_commands) {
+            cr->in_flight.cancel_remaining_commands = 0;
             rb_effect_free(cmd);
             for (int k = i + 1; k < n_batch; k++) { rb_effect_free(batch[k]); batch[k] = NULL; }
             break;
@@ -1614,8 +1615,9 @@ static int queue_resume_pending_actions_at(GameState *g, int req_idx,
             break;
         }
 
-        if (g->queue.cancel_remaining_commands) {
-            g->queue.cancel_remaining_commands = 0;
+        cr = rb_cur_resolver(g);
+        if (cr && cr->in_flight.cancel_remaining_commands) {
+            cr->in_flight.cancel_remaining_commands = 0;
             rb_effect_free(cmd);
             for (int k = i + 1; k < n_batch; k++) { rb_effect_free(batch[k]); batch[k] = NULL; }
             break;

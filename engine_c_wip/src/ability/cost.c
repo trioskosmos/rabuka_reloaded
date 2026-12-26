@@ -23,7 +23,6 @@
 
 static int s_pending_energy_payment;
 static int s_stage_select_intent;
-static int s_conditional_choice;
 
 /* Half-paid SequentialCost cursor. Rust keeps the queue entry (and its
    cost_paid_index) alive across a mid-cost choice; C's inline activation path
@@ -2970,7 +2969,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                ownership contract (ability_queue.c:18-45) admits exactly three
                release paths and a raw field write is none of them. */
             cost_drop_pending_actions(g);
-            g->queue.cancel_remaining_commands = 1;
+            { RbResolverState *cr = rb_cur_resolver(g); if (cr) cr->in_flight.cancel_remaining_commands = 1; }
             return cost_arm_resume(g);
         }
     }

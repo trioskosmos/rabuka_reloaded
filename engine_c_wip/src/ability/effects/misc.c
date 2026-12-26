@@ -1666,7 +1666,7 @@ static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
                commands and clear the parked batch, so neither a gate nor the
                rest of the sequence runs (the old body returned 1 and the owned
                tail -- the gated move -- still executed). */
-            g->queue.cancel_remaining_commands = 1;
+            { RbResolverState *cr = rb_cur_resolver(g); if (cr) cr->in_flight.cancel_remaining_commands = 1; }
             rb_queue_take_pending_actions(g);
             return 1;
         }
@@ -2490,8 +2490,7 @@ static int position_destination_prompt(GameState *g, int actor, const AbilityEff
 }
 
 /* Declared by choice.c (the resolver-owned selection.area). */
-int rb_selection_area_take(char *out, size_t outsz);
-const AbilityEffect *rb_selection_area_step(void);
+/* rb_selection_area_take / rb_selection_area_step declared in rabuka.h (R3d). */
 
 /* Rule 11.11: position change moves a member to another area; 11.11.2: if the
    destination already holds a member, the two exchange areas. */
@@ -2834,8 +2833,8 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         /* pending_actions holds deep clones, so s_selection_area_step is an
            arming flag (non-NULL) consumed by this next destination-less
            position_change rather than matched by AST node pointer identity. */
-        if (rb_selection_area_step() != NULL &&
-            rb_selection_area_take(stored_area, sizeof stored_area))
+        if (rb_selection_area_step(g) != NULL &&
+            rb_selection_area_take(g, stored_area, sizeof stored_area))
             return 1;
         /* position.rs:468-471 — same empty-list early return, ahead of the
            activating card's position lookup. */

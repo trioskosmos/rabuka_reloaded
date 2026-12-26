@@ -1752,6 +1752,8 @@ typedef struct RbResolverSession {
     int16_t cost_paid;
 } RbResolverSession;
 
+typedef struct { int member_id; int dest_area; int from_area; } RbFormationSlot;
+
 typedef struct RbResolverInFlight {
     uint8_t context_tag; /* 0 None, 1 SingleEffect, 2 LookAndSelect, 3 MoveCardsPosition */
     int16_t card_id;
@@ -1762,6 +1764,7 @@ typedef struct RbResolverInFlight {
     int16_t cancel_remaining_commands;
     int16_t sub_choice_created;
     int     spawn_target;
+    int8_t  discard_order_any;
 } RbResolverInFlight;
 
 typedef struct RbResolverAwaiting {
@@ -1782,12 +1785,16 @@ typedef struct RbResolverSelection {
     int16_t changed_state_members[RB_RESOLVER_SEL_CAP];
     int16_t n_changed_state_members;
     int     area;
+    char    area_name[16];
+    int8_t  has_area;
+    const AbilityEffect *area_step;
 } RbResolverSelection;
 
 typedef struct RbResolverCarried {
     int8_t  last_move_moved_any; /* -1 none, 0 false, 1 true */
     int     last_action_result;
-    int16_t formation_plan[RB_STAGE_SIZE];
+    RbFormationSlot formation_plan[RB_STAGE_SIZE];
+    int16_t same_unit_paid;
     int16_t n_formation_plan;
     int     looked_at_origin;
     int     looked_at_deck_position;
@@ -2193,9 +2200,8 @@ typedef struct {
     int choice_reprompt_pending;
     char resume_move_destination[32];
     char resume_move_state[16];
-    /* Rust resolver.cancel_remaining_commands: set when a failed deferred cost
-       must discard the parked batch. */
-    int cancel_remaining_commands;
+    /* R3d tombstone: `cancel_remaining_commands` moved to
+       RbResolverState.in_flight.cancel_remaining_commands. */
     /* Rust resolver.carried.last_action_result: the (action, succeeded) pair a
        leaf effect publishes for the following `action_success_condition`
        (「これにより無効にした場合」). Encoded 0 = unset, 1 = the referenced
@@ -4904,7 +4910,7 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
 /* Formation-change plan entry — mirrors AbilityResolver.formation_plan
    ((member_id, destination) pairs collected while the player assigns areas).
    dest_area < 0 means "not assigned yet". */
-typedef struct { int member_id; int dest_area; int from_area; } RbFormationSlot;
+/* RbFormationSlot defined above RbResolverState (R3d). */
 /* Mirror misc.rs::compute_valid_position_destinations — writes the valid stage
    area indices (0 left / 1 center / 2 right) into out_areas; returns the count. */
 int rb_misc_position_destinations(const GameState *g, int actor, const AbilityEffect *e,
@@ -4924,7 +4930,9 @@ int rb_position_change_with_destination(GameState *g, int actor, const AbilityEf
 /* selection.area (Rust ability/choice/position.rs:445-452): the area a prior
    area_select answer stored, taken (and cleared) by the position_change step
    that consumes it. Returns 1 when an area was pending. */
-int rb_choice_take_selection_area(char *out, size_t outsz);
+int rb_selection_area_take(GameState *g, char *out, size_t outsz);
+const AbilityEffect *rb_selection_area_step(GameState *g);
+void rb_choice_set_discard_order_any(GameState *g, int v);
 
 /* ── types.rs: ArcStr serialize/deserialize ──
      Mirrors ArcStr serde impl (C strings are already owned heap values). */

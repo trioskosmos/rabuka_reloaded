@@ -967,42 +967,41 @@ void rb_resolver_reveal_selected_looked_at(GameState *g, const int *indices, int
       that is false on every prompt, and the prompt was re-raised forever.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* `self.selection.area` (choice.rs:3214 / position.rs:448-450). */
-static char s_selection_area[16];
-static int  s_has_selection_area;
-/* The one continuation step allowed to consume the area above, when the answer
-   site already applied it (see choice_store_area_select). */
-static const AbilityEffect *s_selection_area_step;
-static void choice_set_selection_area(const char *area)
+/* R3d: `self.selection.area` lives in RbResolverState.selection (choice.rs:3214 /
+   position.rs:448-450), no file-static globals. */
+static void choice_set_selection_area(GameState *g, const char *area)
 {
-    if (!area) return;
-    strncpy(s_selection_area, area, sizeof(s_selection_area) - 1);
-    s_selection_area[sizeof(s_selection_area) - 1] = '\0';
-    s_has_selection_area = 1;
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r || !area) return;
+    strncpy(r->selection.area_name, area, sizeof(r->selection.area_name) - 1);
+    r->selection.area_name[sizeof(r->selection.area_name) - 1] = '\0';
+    r->selection.has_area = 1;
 }
 /* position.rs:450 — consuming the area clears it, so a later position change
    does not reuse a stale answer. Returns 1 when an area was pending.
    Public: h_execute_position_change (misc.c) is the frame that mirrors
    position.rs:446-452, taking the area inside the step itself. */
-int rb_selection_area_take(char *out, size_t outsz)
+int rb_selection_area_take(GameState *g, char *out, size_t outsz)
 {
-    if (!s_has_selection_area) return 0;
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r || !r->selection.has_area) return 0;
     if (out && outsz) {
-        strncpy(out, s_selection_area, outsz - 1);
+        strncpy(out, r->selection.area_name, outsz - 1);
         out[outsz - 1] = '\0';
     }
-    s_selection_area[0] = '\0';
-    s_has_selection_area = 0;
-    s_selection_area_step = NULL;
+    r->selection.area_name[0] = '\0';
+    r->selection.has_area = 0;
+    r->selection.area_step = NULL;
     return 1;
 }
 
 /* The step the stored area belongs to (choice_store_area_select). Only that
    exact continuation node may consume it: the answer site already applied the
    swap, so a DIFFERENT later position_change must run its own move normally. */
-const AbilityEffect *rb_selection_area_step(void)
+const AbilityEffect *rb_selection_area_step(GameState *g)
 {
-    return s_selection_area_step;
+    RbResolverState *r = rb_cur_resolver(g);
+    return r ? r->selection.area_step : NULL;
 }
 
 /* The answer to a position prompt is an area INDEX in the C (see
@@ -1120,7 +1119,7 @@ static void choice_store_area_select(RbAbilityResolver *self, GameState *g,
     if (self) {
         self->selected_area = (!strcmp(area, "center") ? 1 : (!strcmp(area, "right") ? 2 : 0));
     }
-    choice_set_selection_area(area);
+    choice_set_selection_area(g, area);
     /* result_handlers.rs:124-126 stores the area and resumes. Rust's
        consuming half is position.rs:446-452 INSIDE the next destination-less
        position_change, but the C's continuation often starts PAST the step that
@@ -1156,10 +1155,10 @@ static void choice_store_area_select(RbAbilityResolver *self, GameState *g,
         }
     }
     if (owner) {
-        choice_set_selection_area(area);
-        s_selection_area_step = owner;
+        choice_set_selection_area(g, area);
+        { RbResolverState *r = rb_cur_resolver(g); if (r) r->selection.area_step = owner; }
     } else {
-        rb_selection_area_take(NULL, 0);
+        rb_selection_area_take(g, NULL, 0);
     }
 }
 
@@ -2628,20 +2627,19 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
  * that accumulator: keyed to the queue entry, so a second ability paying its
  * own cost starts from zero. Every terminal exit out of the hand-cost block
  * resets it. */
-static int s_same_unit_entry = -1;
-static int s_same_unit_paid;
-
-static int same_unit_paid_count(int entry, int added)
+/* R3d: per-entry same-unit cost accumulator lives in RbResolverState.carried. */
+static int same_unit_paid_count(GameState *g, int added)
 {
-    if (entry != s_same_unit_entry) { s_same_unit_entry = entry; s_same_unit_paid = 0; }
-    s_same_unit_paid += added;
-    return s_same_unit_paid;
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return added;
+    r->carried.same_unit_paid = (int16_t)(r->carried.same_unit_paid + added);
+    return r->carried.same_unit_paid;
 }
 
-static void same_unit_paid_reset(void)
+static void same_unit_paid_reset(GameState *g)
 {
-    s_same_unit_entry = -1;
-    s_same_unit_paid = 0;
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->carried.same_unit_paid = 0;
 }
 
 int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const char *selected) {
@@ -2875,7 +2873,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 }
             }
             self->pending_choice = (RbChoice){0};
-            same_unit_paid_reset();
+            same_unit_paid_reset(g);
             return rb_resolver_clear_choice_state_and_resume(self);
         }
         /* choice.rs:817-865 — same-unit remainder re-prompt. Rust puts this arm
@@ -2897,7 +2895,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 int total_needed = rb_effect_count_or(cost, 1);   /* choice.rs:820 */
                 /* choice.rs:821 total_moved = self.selection.moved_cards.len().
                  * NOT self->n_moved_cards: that is 0 on every answer. */
-                int total_moved = same_unit_paid_count(cur, moved_now);
+                int total_moved = same_unit_paid_count(g, moved_now);
                 if (total_moved < total_needed) {                  /* choice.rs:822 */
                     int remaining = total_needed - total_moved;
                     /* choice.rs:828-832 — the unit comes from the FIRST card paid,
@@ -2938,7 +2936,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                          * opening a prompt over an empty pool. */
                         g->mods.last_cost_discard_count = self->n_moved_cards;
                         if (cur >= 0) g->queue.entries[cur].cost_paid = 1;
-                        same_unit_paid_reset();
+                        same_unit_paid_reset(g);
                         return rb_resolver_clear_choice_state_and_resume(self);
                     }
 #ifdef RB_PROFILE_TIGHT
@@ -2971,7 +2969,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 if (cur>=0) g->queue.entries[cur].cost_paid=1;
                 memset(&g->queue.pending,0,sizeof(g->queue.pending));
                 g->queue.has_pending=0;
-                same_unit_paid_reset();
+                same_unit_paid_reset(g);
                 return rb_resolver_clear_choice_state_and_resume(self);
             }
             if (hand_n > 0) {
@@ -3019,7 +3017,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         if (cost_count > 0 && self->n_moved_cards < cost_count) {
             int remaining = cost_count - self->n_moved_cards;
             int hand_n = g->p[actor].hand.n;
-            if (hand_n == 0) { same_unit_paid_reset(); return -1; } /* cannot pay */
+            if (hand_n == 0) { same_unit_paid_reset(g); return -1; } /* cannot pay */
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(char, en, 64);
             RB_TIGHT_HEAP_ARRAY(char, ja, 64);
@@ -3083,7 +3081,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
            Rule 9.4.2.2: a cost made of several actions is paid in text order,
            so the deferred binary steps settle after the committed part. */
         rb_pay_deferred_costs(g, actor, NULL);
-        same_unit_paid_reset();
+        same_unit_paid_reset(g);
         return rb_resolver_clear_choice_state_and_resume(self);
     }
 
@@ -5157,14 +5155,18 @@ static int choice_discard_pick_legal(const RbChoice *ch, int cid)
    the is_select_action cost path (riko pb2-002), where Rust accumulates picks
    and writes them one at a time, so taken.len() never exceeds 1 and no order
    prompt is raised even though the cost carries placement_order=any_order. */
-static int s_choice_discard_order_any;
-void rb_choice_set_discard_order_any(int v) { s_choice_discard_order_any = v ? 1 : 0; }
+/* R3d: discard_order_any lives in RbResolverState.in_flight. */
+void rb_choice_set_discard_order_any(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->in_flight.discard_order_any = v ? 1 : 0;
+}
 
 static int choice_discard_maybe_prompt_deck_order(RbAbilityResolver *self,
                                                   GameState *g, int seat,
                                                   const int *picked, int n_picked,
                                                   const char *dst) {
-    if (!g || !dst || n_picked <= 1 || !s_choice_discard_order_any) return 0;
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!g || !dst || n_picked <= 1 || !r || !r->in_flight.discard_order_any) return 0;
     extern int rb_move_maybe_prompt_deck_order(GameState *g, int actor,
                                                const AbilityEffect *e,
                                                const int *taken, int n_taken);
@@ -6373,9 +6375,11 @@ static int choice_extra_true(const AbilityEffect *e, const char *k)
    AbilityResolver.carried.formation_plan (choice/position.rs:157-247,
    position.rs:833-955). Indexed by stage SLOT: slot identity is what a
    formation change permutes, so two slots holding one id stay distinct. */
-static RbFormationSlot s_pos_plan[RB_STAGE_SIZE];
-static int s_pos_plan_n;
-static void pos_formation_reset(void) { s_pos_plan_n = 0; }
+/* R3d: formation plan lives in RbResolverState.carried.formation_plan. */
+static void pos_formation_reset(GameState *g) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->carried.n_formation_plan = 0;
+}
 
 /* Stamp a position route on the entry that OWNS the open prompt. `cur` can
    have advanced past it (the watchers a formation enqueues), and the answer
@@ -6403,7 +6407,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
     /* "skip" selection: clear formation plan and pending actions
        (choice/position.rs:17-26). */
     if (!strcmp(sel, "skip")) {
-        pos_formation_reset();
+        pos_formation_reset(g);
         rb_queue_set_pending_actions(g, 0);
         rb_resolver_clear_choice_state_and_resume(self);
         return 0;
@@ -6510,7 +6514,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
        Now either use a fixed destination or ask for destination
        (choice/position.rs:81-153). */
     if (was_select) {
-        pos_formation_reset();   /* a new prompt chain starts here */
+        pos_formation_reset(g);   /* a new prompt chain starts here */
         int actor = g->queue.actor;
         /* The effect the prompt belongs to: Rust reads gs.entry_effect()
            (choice/position.rs:27), NOT the parked resume_eff, which is
@@ -6637,45 +6641,49 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                 rb_effect_append_extra_borrowed(&eff_tmp, "group_names",
                                                 g->queue.pending.filter_group);
             const AbilityEffect *plan_eff = entry_eff ? entry_eff : &eff_tmp;
-            if (s_pos_plan_n == 0) {
+            RbResolverState *fres = rb_cur_resolver(g);
+            RbFormationSlot *pos_plan = fres ? fres->carried.formation_plan : NULL;
+            if (!pos_plan) return 0;
+            if (fres->carried.n_formation_plan == 0) {
                 /* position.rs:336-357: one entry per stage SLOT. */
                 for (int i = 0; i < RB_STAGE_SIZE; i++) {
-                    s_pos_plan[i].member_id = g->p[pl].stage[i];
-                    s_pos_plan[i].dest_area = -1;
-                    s_pos_plan[i].from_area = i;
+                    pos_plan[i].member_id = g->p[pl].stage[i];
+                    pos_plan[i].dest_area = -1;
+                    pos_plan[i].from_area = i;
                 }
-                s_pos_plan_n = RB_STAGE_SIZE;
+                fres->carried.n_formation_plan = RB_STAGE_SIZE;
             }
+            int pos_plan_n = fres->carried.n_formation_plan;
             /* choice/position.rs:171-182: first EMPTY entry whose member id
                matches (slot-identity round trip), then the id-only fallback for
                a re-prompt of an assigned slot. */
             int idx = -1;
-            for (int i = 0; i < s_pos_plan_n; i++)
-                if (s_pos_plan[i].member_id == tail_id && s_pos_plan[i].dest_area < 0) { idx = i; break; }
+            for (int i = 0; i < pos_plan_n; i++)
+                if (pos_plan[i].member_id == tail_id && pos_plan[i].dest_area < 0) { idx = i; break; }
             if (idx < 0)
-                for (int i = 0; i < s_pos_plan_n; i++)
-                    if (s_pos_plan[i].member_id == tail_id) { idx = i; break; }
+                for (int i = 0; i < pos_plan_n; i++)
+                    if (pos_plan[i].member_id == tail_id) { idx = i; break; }
             if (idx >= 0 && sel_area >= 0 && sel_area < RB_STAGE_SIZE)
-                s_pos_plan[idx].dest_area = sel_area;
+                pos_plan[idx].dest_area = sel_area;
             if (getenv("RB_POS_DEBUG"))
                 fprintf(stderr, "[FORM_PLAN] tail=%d idx=%d dest=%d plan=[%d:%d %d:%d %d:%d]\n",
                         tail_id, idx, sel_area,
-                        s_pos_plan[0].member_id, s_pos_plan[0].dest_area,
-                        s_pos_plan[1].member_id, s_pos_plan[1].dest_area,
-                        s_pos_plan[2].member_id, s_pos_plan[2].dest_area);
+                        pos_plan[0].member_id, pos_plan[0].dest_area,
+                        pos_plan[1].member_id, pos_plan[1].dest_area,
+                        pos_plan[2].member_id, pos_plan[2].dest_area);
 
             int next = -1;   /* choice/position.rs:185-189 */
-            for (int i = 0; i < s_pos_plan_n; i++)
-                if (s_pos_plan[i].member_id >= 0 && s_pos_plan[i].dest_area < 0) { next = i; break; }
+            for (int i = 0; i < pos_plan_n; i++)
+                if (pos_plan[i].member_id >= 0 && pos_plan[i].dest_area < 0) { next = i; break; }
             if (next >= 0) {
                 int areas[RB_STAGE_SIZE];
                 int na = rb_misc_position_destinations(g, pl, plan_eff, g->activating_card,
-                                                       s_pos_plan, s_pos_plan_n,
+                                                       pos_plan, pos_plan_n,
                                                        areas, RB_STAGE_SIZE);
                 if (na > 0) {   /* choice/position.rs:206-238 */
                     char raw2[80];
                     snprintf(raw2, sizeof raw2, "position_change:%s:%d",
-                             target_str, s_pos_plan[next].member_id);
+                             target_str, pos_plan[next].member_id);
                     pos_set_route(g, raw2);
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_VAR(RbChoice, ch2_heap);
@@ -6709,8 +6717,8 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
             }
             /* All assigned, or no legal destination left for the next member:
                apply the batch (choice/position.rs:208-212 / :239-245). */
-            rb_misc_finalize_formation_change(g, pl, s_pos_plan, s_pos_plan_n);
-            pos_formation_reset();
+            rb_misc_finalize_formation_change(g, pl, pos_plan, pos_plan_n);
+            pos_formation_reset(g);
             rb_trigger_auto_abilities_for_movement_current(g);
             /* The primary's pause parked the conditional's `finish` (the
                result-condition + followup) as an owned pending action
@@ -6776,13 +6784,13 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         /* position.rs:1090-1092 — the flag and the two follow-ups are set by
            rb_resume_position_change itself (state.c:1489-1503). */
         char pending_area[16];
-        int had_area = rb_selection_area_take(pending_area, sizeof(pending_area));
+        int had_area = rb_selection_area_take(g, pending_area, sizeof(pending_area));
         (void)had_area;
         choice_apply_position_destination(g, pl, g->queue.resume_host, dst_idx);
     }
     /* choice.rs:3214 — the stored area is spent. */
-    rb_selection_area_take(NULL, 0);
-    pos_formation_reset();   /* a non-formation answer ends any stale chain */
+    rb_selection_area_take(g, NULL, 0);
+    pos_formation_reset(g);   /* a non-formation answer ends any stale chain */
     rb_resolver_clear_choice_state_and_resume(self);
     return 0;
 }
@@ -9340,7 +9348,7 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
     if (g->queue.state == RB_QUEUE_AWAITING_CHOICE && !g->queue.has_pending)
         g->queue.state = RB_QUEUE_IDLE;
     memset(&g->queue.pending, 0, sizeof(g->queue.pending));
-    s_choice_discard_order_any = 0;
+    rb_choice_set_discard_order_any(g, 0);
     g->queue.pending.kind = kind;
     if (zone) strncpy(g->queue.pending.zone, zone, sizeof(g->queue.pending.zone)-1);
     if (card_type) strncpy(g->queue.pending.card_type, card_type, sizeof(g->queue.pending.card_type)-1);

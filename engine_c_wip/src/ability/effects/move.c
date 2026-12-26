@@ -798,8 +798,7 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
                `any_number` exclusion matches the is_select_action cost path:
                picks accumulate and are written one at a time, so
                maybe_prompt_deck_order never sees taken.len() > 1. */
-            extern void rb_choice_set_discard_order_any(int v);
-            rb_choice_set_discard_order_any(
+            rb_choice_set_discard_order_any(g,
                 !strcmp(zone, "discard") && g->queue.resume_move_order_any &&
                 !cmf_extra_true(e, "any_number"));
         }
