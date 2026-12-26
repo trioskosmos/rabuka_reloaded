@@ -97,4 +97,19 @@ const Condition *cond_group_filter_source(const Condition *nested, const Conditi
 int cond_group_filter_ok(int card_id, const Condition *src);
 int card_moved_this_turn(const GameState *g, int cid);
 
+/* Shared card/group helpers (defined in condition.c) */
+int blade_grant_orange(const struct GameState *g, int pl, int cid, const Card *cc);
+int card_excluded_by_character(const Card *cc, const char *name);
+int count_group_cards_in_cards(const int16_t *cards, int n, const char *group_name,
+                               const char *ct, const CondValue *exc);
+int get_group_card_count(const RbCondCtx *ctx, const Condition *c);
+int phase_in_live(const struct GameState *g);
+
+/* Group / appearance family (condition/group_appearance.c) */
+int eval_stage_members_share_heart_colour(const RbCondCtx *ctx, const Condition *c);
+int eval_group(const RbCondCtx *ctx, const Condition *c);
+int eval_group_multi(const RbCondCtx *ctx, const Condition *c);
+int eval_appearance_stage(const RbCondCtx *ctx, const Condition *c, int pl);
+int eval_appearance(const RbCondCtx *ctx, const Condition *c);
+
 #endif /* RB_CONDITION_INTERNAL_H */
