@@ -2049,7 +2049,8 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
 #endif
             snprintf(en, 96, "Select more card(s) from hand (or skip to finish)");
             snprintf(ja, 96, "手札からさらに選択（スキップで終了）");
-            /* choice.rs:1409-1420 `fi`: the still-legal, not-yet-picked positions. */
+            /* select_card.rs:1409-1420 `fi`: the still-legal positions in the
+               POST-MOVE hand, not the pre-move `ids[]` snapshot. */
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, avail, RB_MAX_ZONE);
             if (!avail) return 1;
@@ -2057,11 +2058,13 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
             int avail[RB_MAX_ZONE];
 #endif
             int avail_n = 0;
-            for (int i = 0; i < n_ids; i++) {
-                if (!choice_discard_pick_legal(ch, ids[i])) continue;
+            int now_n = rb_zone_cards(g, pick_pl, "hand", ids, RB_MAX_ZONE);
+            for (int i = 0; i < now_n; i++) {
+                int cid = ids[i];
+                if (!choice_discard_pick_legal(ch, cid)) continue;
                 int dup = 0;
                 for (int j = 0; j < self->n_selected_cards; j++)
-                    if (self->selected_cards[j] == ids[i]) { dup = 1; break; }
+                    if (self->selected_cards[j] == cid) { dup = 1; break; }
                 if (!dup && avail_n < RB_MAX_ZONE) avail[avail_n++] = i;
             }
             choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, avail, avail_n);
@@ -3754,8 +3757,11 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
            (parity_draw_flat mirakura_discard_then_draws_count_plus_one asserts
            the re-ask, card_ability_test.rs:399-419). */
         {
-            /* choice.rs:1396-1426 build_reprompt(.., count=0, allow_skip=true,
-               fi = the hand positions still passing the prompt's filter). */
+            /* select_card.rs:554-569 `fi`: the reprompt's candidate positions
+               are read from the POST-MOVE hand, not from the pre-move `ids[]`
+               snapshot. Discarding hand[0] shifts the survivor to index 0, so
+               reusing the old positions emitted PF 1 where Rust emitted PF 0
+               (q241 hand_discard_batch_*, 9x PH Main N cluster). */
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, out_heap, RB_MAX_ZONE);
             if (!out_heap) return 0;
@@ -3764,16 +3770,14 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             int out[RB_MAX_ZONE];
 #endif
             int out_n = 0;
-            for (int i = 0; i < n; i++) {
-                if (!choice_discard_pick_legal(&g->queue.pending, ids[i])) continue;
+            int now_n = rb_zone_cards(g, hand_seat, "hand", ids, RB_MAX_ZONE);
+            for (int i = 0; i < now_n; i++) {
+                int cid = ids[i];
+                if (!choice_discard_pick_legal(&g->queue.pending, cid)) continue;
                 int dup = 0;
                 for (int j = 0; j < self->n_selected_cards; j++)
-                    if (self->selected_cards[j] == ids[i]) { dup = 1; break; }
-                if (dup) continue;
-                int in_hand = 0;
-                for (int k = 0; k < g->p[hand_seat].hand.n; k++)
-                    if (g->p[hand_seat].hand.cards[k] == ids[i]) { in_hand = 1; break; }
-                if (in_hand && out_n < RB_MAX_ZONE) out[out_n++] = i;
+                    if (self->selected_cards[j] == cid) { dup = 1; break; }
+                if (!dup && out_n < RB_MAX_ZONE) out[out_n++] = i;
             }
             char en[96]; char ja[96];
             snprintf(en, sizeof(en), "Select more card(s) from hand (or skip to finish)");
