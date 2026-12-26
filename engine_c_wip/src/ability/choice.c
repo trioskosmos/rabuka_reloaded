@@ -562,9 +562,9 @@ void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameS
        returned; refresh its carried 「last move moved」 verdict so the gated
        consequence after the move (compound.rs:405-423) still runs. */
     {
-        extern void rb_compound_note_last_move_moved(int moved_any);
-        rb_compound_note_last_move_moved(g->n_recently_moved > 0 ||
-                                         self->n_moved_cards > 0);
+        extern void rb_compound_note_last_move_moved(GameState *g, int moved_any);
+        rb_compound_note_last_move_moved(g, g->n_recently_moved > 0 ||
+                                            self->n_moved_cards > 0);
     }
     /* handlers.rs:485 -- the order prompt is a SUB-CHOICE: `sub_choice_created`
        makes finalize_choice preserve it instead of clearing the pending choice

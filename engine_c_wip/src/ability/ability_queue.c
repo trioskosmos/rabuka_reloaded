@@ -491,9 +491,8 @@ void rb_queue_complete_current(GameState *g) {
     }
     g->queue.state = RB_QUEUE_IDLE;
     g->queue.cur++;
-    /* compound.c's carried.last_move_moved_any is per-RESOLUTION in Rust
-       (resolver.rs:328); the C static must not outlive the entry. */
-    { extern void rb_compound_reset_carried(void); rb_compound_reset_carried(); }
+    /* R3b: carried.last_move_moved_any now lives on the per-entry
+       RbResolverState, which dies with that entry -- no global reset needed. */
 }
 
 /* ==========================================================================

@@ -257,28 +257,32 @@ static int cond_is_all_revealed(const Condition *c) {
    rb_store_condition_verdict and rb_condition_equal directly (no pointer-hash
    key, no duplicate copies). */
 
-/* ── resolver transient statics (mirror AbilityResolver fields not in GameState) ── */
-static int g_last_move_moved_any = -1; /* -1 none, 0 false, 1 true (set by move_cards.rs) */
-/* Rust keeps this on the RESOLVER (resolver.rs:328 carried.last_move_moved_any),
-   whose lifetime is one resolution; the C's file static outlived it, so a
-   resolution that ended right after a move gated the FIRST consequence of the
-   next one (measured: parity_cost_and_effect H1 modify_score skipped after G).
-   The queue's entry completion is the C's resolution boundary. */
-void rb_compound_reset_carried(void) { g_last_move_moved_any = -1; }
+/* ── carried resolver state (R3b) ──
+   Rust keeps last_move_moved_any on AbilityResolver.carried
+   (resolver.rs:328), whose lifetime is one resolution. It now lives on the
+   per-entry RbResolverState (rb_cur_resolver(g)->carried), so it can never
+   outlive the entry and bleed into the next match or trace. */
 /* A move answered out of a prompt completes AFTER compound.c's step loop
    returned, so its carried 「last move moved」 verdict has to be refreshed by
    the answer path. Without it the gated consequence that follows
    (compound.rs:405-423) reads the pre-answer 0 and is skipped. */
-void rb_compound_note_last_move_moved(int moved_any) {
-    g_last_move_moved_any = moved_any ? 1 : 0;
+void rb_compound_note_last_move_moved(GameState *g, int moved_any) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->carried.last_move_moved_any = moved_any ? 1 : 0;
+}
+static int last_move_moved_any(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->carried.last_move_moved_any : -1;
+}
+static void set_last_move_moved_any(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->carried.last_move_moved_any = (int8_t)v;
 }
 /* Non-static: declared in include/rabuka.h. This flag is the queue-level carrier
  * that lets compound.c's 「〜したら」 branch reach choice.c's deferred_conditional_gate
  * resolver field. While it was file-static it was WRITE-ONLY - nothing could read
  * it, so the flag never crossed and the branch never fired. */
 int g_deferred_conditional_gate = 0;
-static int g_cancel_remaining_commands = 0;
-static int g_ability_debug_seq = 0;
 
 /* per-unit support check (mirrors matches!(action, DrawCard|GainResource|...)) */
 static int supports_per_unit(const AbilityEffect *e){
@@ -576,8 +580,8 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 const char *src = rb_effect_extra(action,"source");
                 if(st && (!strcmp(st,"true")||!strcmp(st,"1")) && src && (!strcmp(src,"discard")||!strcmp(src,"waitroom"))) is_gated_consequence=1;
             }
-            if(is_gated_consequence && g_last_move_moved_any==0){ g_last_move_moved_any=-1; seq_keep_release(action_to_execute); continue; }
-            g_last_move_moved_any=-1;
+            if(is_gated_consequence && last_move_moved_any(g)==0){ set_last_move_moved_any(g,-1); seq_keep_release(action_to_execute); continue; }
+            set_last_move_moved_any(g,-1);
             /* execute — the callee may park this pointer (queue.resume_eff) and
                read it back after this frame is gone, so it must not be a stack
                address.  Unpin right before the call: from here on the pool
@@ -585,7 +589,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             seq_keep_unpin(action_to_execute);
             rb_execute_effect_ex(g,actor,action_to_execute,host_cid);
             /* update last_move_moved_any from moved delta (move_cards sets it; we approximate) */
-            if(g->n_recently_moved > moved_before) g_last_move_moved_any=1; else if(rb_effect_action_type(action)==RB_ACTION_MOVE_CARDS) g_last_move_moved_any=0;
+            if(g->n_recently_moved > moved_before) set_last_move_moved_any(g,1); else if(rb_effect_action_type(action)==RB_ACTION_MOVE_CARDS) set_last_move_moved_any(g,0);
             /* record step output under id (compound.rs:439-469) */
             if(action->id_field[0]){
                 /* mirror StepOutput merge: prioritize selected > moved > looked_at > revealed; value=last_draw_count */
@@ -706,7 +710,6 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
         }
     }
     (void)conditional;
-    (void)g_ability_debug_seq;
     return 1;
 }
 
