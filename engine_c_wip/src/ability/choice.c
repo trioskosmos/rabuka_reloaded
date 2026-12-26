@@ -8510,9 +8510,19 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             fprintf(stderr, "[ANY_SKIP] def=%p is_cost=%d cont=%p cont_from=%d stop=%d pend_act=%d\n",
                     (void *)def, is_cost, (void *)cont, cont_from, stop_dbg,
                     rb_queue_has_pending_actions(g));
+            /* result_handlers.rs:67-73 handle_any_number_skip ->
+               clear_choice_state_and_resume (choice/mod.rs:504-507): clear
+               choice state FIRST, then resume_pending_actions. In C's inline
+               debut path the deferred `def` IS that pending tail; running it
+               before clear_choice_state let rb_clear_pending_choice wipe the
+               freshly emitted follow-up prompt (kanan_bp5_003_debut_discard_
+               recover_aqours_lives: expected PD SelectCard:1 / PF 0,1, got
+               PD none). */
+            publish_selected_cards(&self);
+            rb_resolver_clear_choice_state(&self);
             if (!stop_dbg)
                 choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from, 1);
-            rb_resolver_clear_choice_state_and_resume(&self);
+            rb_drain_ability_queue(g);
             goto choice_resume_tail;
         }
         /* W2 (-Waddress). "discard your entire hand" optional cost.
