@@ -63,7 +63,8 @@ def run_c_build(log_path: Path, no_flat_isa: bool = False) -> None:
     """
     cache = MSYS_TMP_CACHE_NO_FLAT_ISA if no_flat_isa else MSYS_TMP_CACHE
     objs = (
-        'OBJS=$(ls src/ability/*.o src/ability/effects/*.o src/core/*.o src/core/generated/*.o '
+        'OBJS=$(ls src/ability/*.o src/ability/condition/*.o src/ability/choice/*.o '
+        'src/ability/effects/*.o src/core/*.o src/core/generated/*.o '
         'src/game/*.o src/turn/*.o src/*.o 2>/dev/null | grep -v "src/main\\.o$"); '
     )
     dll = (
