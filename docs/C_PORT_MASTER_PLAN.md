@@ -4,7 +4,9 @@ Canonical, minimal plan for shrinking the C engine (`engine_c_wip/`) to fit low-
 
 > **Active work order:** [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) holds the
 > biggest-targets-first sequence and current measured status. The §1 baseline
-> below is the 2026-12-25 starting point; §3 is the ordered RAM-reduction plan.
+> below is the 2026-12-25 starting point; §3 is the ordered RAM-reduction plan;
+> **§6 is the structural C-vs-Rust audit and wholesale parity-consolidation plan**
+> (why per-card fixes move 4–11 traces and which shared spines to replace first).
 
 ---
 
@@ -60,7 +62,7 @@ Execute in order. Every step deletes bloat and produces an immediate, measured R
    `COMPLAINTS.md` and addressed by `--no-flat-isa` parity verification.
 
 ### Step 4 — Trace-v2 Parity Burn-Down
-Run `py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --build-c --trace-dir C:\Users\trios\AppData\Local\Temp\rb_trace_parity\traces_det_a --limit 0 --out C:\Users\trios\AppData\Local\Temp\rb_trace_parity\run_latest` and burn down the largest `DIVERGED` clusters against Rust.
+Run `py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --build-c --trace-dir C:\Users\trios\AppData\Local\Temp\rb_trace_parity\traces_det_a --limit 0 --out C:\Users\trios\AppData\Local\Temp\rb_trace_parity\run_latest` and burn down the largest `DIVERGED` clusters against Rust. **Before grinding the thin card+ability tail (159 clusters, 90 singletons), apply §6's shared-spine consolidations** — per-cluster patches keep hitting the same un-unified helpers.
 
 ---
 
@@ -76,10 +78,116 @@ Run `py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --build-c --
 
 Recurring patterns observed across `engine_c_wip/src/` (and a few upstream parser quirks) to clean up opportunistically during maintenance:
 
-1. **Linear `extra_k[]`/`extra_v[]` `strcmp` scans & duplicated helpers:** `s_eff_extra` (`state.c`), `draw_extra` (`draw.c`), `eff_extra` (`misc.c`), `cmf_extra` (`move.c`), `look_extra` (`look.c`), and `choice_eff_extra` (`choice.c`) are 6 copies of the same linear string-map scan, repeatedly parsing `"true"`/`"1"` booleans and bilingual strings (`"purple"` vs `"紫ブレード"`).
+1. **Linear `extra_k[]`/`extra_v[]` `strcmp` scans & duplicated helpers:** there are **26 separate static definitions** of the same `*_extra(const AbilityEffect *, const char *key)` linear string-map scan across the tree (`choice_effect_extra` + `choice_eff_extra` in `choice.c`, three in `cost.c`, separate copies in `move.c` and `move_missing.c`, etc. — full list in §6.2), repeatedly parsing `"true"`/`"1"` booleans and bilingual strings (`"purple"` vs `"紫ブレード"`). See §6.2 for the consolidation plan.
 2. **Unconditional card decode + `snprintf` for disabled logs:** handlers (e.g. `state.c:rb_effect_set_blade_type`) decode full `Card` structs just to format `rule_log` strings, and hundreds of `fprintf(stderr, ...)` / `getenv("RB_*")` debug blocks compile into release builds.
 3. **Oversized `RB_MAX_ZONE` (512) stack/heap scratch buffers:** functions declare `int zids[RB_MAX_ZONE]` (2 KB each) even when scanning 3-slot zones (`stage`, `success`), and `draw.c:941` permanently leaks a 48 KB static `unit_names[RB_MAX_ZONE][96]` allocation for a zone capped at 3 cards.
 4. **String-tagged runtime dispatch:** temporary-effect expiry checks `strncmp(effect_type, "set_blade_type:", 15)` (`util.c:3643`) and choice reprompts inspect English `description` substrings (`CHOICE_COST_REPROMPT_TAG`) even where numeric enums already exist.
 5. **Global mutable selection/resume side-channels:** `g->selected_cards[]`, `g->queue.resume_mode`, and `keepalive` rings substitute for per-entry state, making nested/interleaved triggers fragile and requiring deep-cloning `AbilityEffect` trees.
 6. **Upstream parser text/alias bloat (`abilities.json`):** `sequential` steps duplicate the full Japanese `text` on every child node, and fields mix aliases (`"discard"`/`"waitroom"`, `"energy"`/`"energy_zone"`, `"purple"`/`"黄ブレード"`). Normalizing at compile time removes runtime alias checks in both engines.
+
+---
+
+## 6. Structural Debt vs. Rust: Why Per-Card Fixes Only Move 4–11 Traces
+
+*(Audit of 2026-12-26 at `0272d090` (`4,647 PASS / 347 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY`). Ledger entries: `COMPLAINTS.md` **C393–C395**.)*
+
+### 6.0 Verdict — is Rust poorly architected, and do we need a big-bang C rewrite?
+
+**Neither.** Rust's core runtime architecture is sound and is already proven in 256 KB EWRAM on GBA with all 1,143 abilities. C's parity grind is self-inflicted: the C port translated Rust's top-level effect/choice functions family-by-family while **stubbing, collapsing, or locally re-implementing the shared primitives those functions depend on** (`CardFilter`, per-entry `AbilityResolver` state, `pending_actions` continuation values, and `ChoiceResult`'s two channels).
+
+- **Rust is NOT the main bottleneck.** Rust has real but local warts (`ChoiceRoute::Raw(String)` string routes in `types.rs:55-62`, an oversized `SelectCard` enum variant, deep-cloning `AbilityEffect` lists on pause, `resolver.rs` at 1,893 lines). Those do **not** cause cross-mechanism divergence: in Rust, a sequential tail, a filter, and a choice answer each have **one canonical representation**.
+- **RAM scarcity did not force C's sprawl.** C flattened per-entry resolver state into shared `GameState` globals, raw AST pointers, and string/CSV bags under the belief that Rust's model is too heavy for consoles. §2 already refutes that for GBA (256 KB EWRAM running Rust's actual `Vec<AbilityEffect>` + per-entry `Box<AbilityResolver>` model). Ironically, C's "low-RAM" shortcuts cost **more** code (9,874-line `choice.c`, 26 duplicate `*_extra` helpers, a manual GC pin pool) and large inline buffers (`RbChoice` ~3.6 KB, `char description[512]` strings).
+- **Do NOT do a big-bang rewrite of C.** 4,647 traces currently PASS: `choice.c`, `move.c`, `condition.c`, etc. encode thousands of correct rules edge cases. Throwing them away forfeits those passes and stalls parity for weeks.
+- **Do medium-sized, strangler-style spine refactors of C.** Replace one shared primitive at a time behind a single chokepoint, migrate producers/callers incrementally with the 5,999-trace sweep + C host gate green after each commit, and **delete the old mechanism once its call-site count reaches zero** (verified by grep, the same discipline used for the `rabuka.h` RAM tombstones). The goal is to make whole divergence classes impossible by construction, not to patch their 50th symptom.
+
+### 6.1 Spine 1 — Continuation state: 3 competing models → one owned `pending_actions` value list (C393)
+
+**What C does today (three overlapping mechanisms):**
+1. **Raw AST pointer continuations:** `resume_parent` / `resume_child` (`rabuka.h:1817-1818`) plus the `resume_outer_parent[16]` / `resume_outer_child[16]` stack added in `58105a45` (`rabuka.h:1897-1898`). Hard depth-16 ceiling; pointers point into decoded AST trees whose lifetimes are not owned by the pointer holder (see lifetime hazard comments at `engine.c:1620-1629`).
+2. **Owned deep-clone list (parallel path):** queue-entry `pending_actions[]` + parallel `pending_actions_ran[]` run flags (`rabuka.h:1497-1507`), with its own ownership contract and `rb_ledger_effect_alloc/freed` tracking.
+3. **Shared mode + scratch globals:** `resume_mode` (0..4) plus ~40 `resume_*` fields on `GameState::queue` (`rabuka.h:1773-1880`: `resume_eff`, `deferred`, `resume_after_look`, `target_selection_eff`, `resume_draw_*`, `resume_move_*`, etc.). `resume_host` is overloaded for activating card, placed card, and fallback identity — `choice.c:9405-9435` documents three separate wrong-seat/wrong-card bugs from callers guessing its meaning.
+
+**Cost of that choice:**
+- To stop raw pointers from dangling across nested re-entry and queue drains, C runs a **manual garbage-collection pin table** `g_seq_keep[64]` with `pinned`/`stale`/`frame` slots and `seq_keep_reachable()` (`compound.c:100-125`).
+- Continuation state **is not a value**, so `SYNC` / `load_block` in `trace_replay.c` cannot import it. That is the root reason behind the 411 `PARTIAL` (`trace_replay.c:1263` blocks `expect_block && prompt_missing` whenever `SYNC` left a non-`none` `PD`), the 6 remaining `pending expected SelectCard` check failures, and ~1,379 resyncs (extends C391).
+- Sequential pause logic itself is duplicated: `engine.c:538-750` (`rb_execute_effect_ex` pre-order child walk + `entry_park` guard + `resume_parent` save), `compound.c` (`g_seq_keep` sequential loop), and `ability_queue.c` (`rb_queue_resume_pending_actions`).
+
+**Rust's canonical shape:**
+- `entry.pending_actions: Vec<AbilityEffect>` on the queue entry (`queue.rs:149`), drained by **`resume_pending_actions` (`choice/mod.rs:125-179`, ~55 lines)**: loop over `pending`; run `execute_effect`; if a new choice opens, call `requeue_remaining_after_choice`.
+- **Nesting without a pointer stack:** `requeue_remaining_after_choice` (`choice/mod.rs:95-121`) takes whatever the inner step already parked in `pending_actions` (`[A2, A3]`) and appends the outer loop's remainder (`[B, C]`), yielding `[A2, A3, B, C]`. Inner remainder always runs before outer tail; nesting depth is unbounded; there are **zero raw AST continuation pointers** and nothing for a GC pin table to protect.
+
+**Wholesale refactor (strangler, 3–4 commits):**
+1. Port `requeue_remaining_after_choice` + Rust `pause.rs` semantics into ONE canonical C drain loop (`rb_queue_resume_pending_actions` reshaped as an exact twin of `choice/mod.rs:125-179`). Store continuation elements as owned `AbilityEffect` values in fixed per-entry pool/arena slots (no heap `Vec` growth on consoles; size the pool from measured peak `pending_actions` across the corpus, using `engine.c`'s existing peak-telemetry infrastructure).
+2. Convert sequential/compound/look/conditional tails to park into `entry.pending_actions` **instead of** setting `resume_parent`/`resume_child`. Migrate family-by-family (`sequential`/`conditional` first, then `look`, `position_change`, cost tails). After each family, grep that no producer in that family still writes `resume_parent`/`resume_child`.
+3. Once `resume_parent`/`resume_child`/`resume_outer_*` have zero writers, **delete** them along with `g_seq_keep` and the obsolete `resume_*` scratch fields (most of which exist only to patch around non-value continuations). Shrinks both `.text` and `sizeof(GameState)`.
+
+### 6.2 Spine 2 — Filters: 26 duplicate `extra` readers + ad-hoc CSV matching → one `RbCardFilter` matcher (C394)
+
+**Measured sprawl:**
+- **2,977 `strcmp` calls** in `engine_c_wip/src/` (**2,402** in `src/ability/`), **191 `n_extra` sites**, and **48 non-reentrant `strtok` calls** (global-cursor state clobbered if any predicate/helper called inside a token loop calls `strtok` again).
+- **26 static definitions** of the same linear `extra_k` lookup helper (`choice_effect_extra` at `choice.c:129`, `choice_eff_extra` at `choice.c:6341`, `eff_extra` at `compound.c:33`, `cost.c:171`, `cr_eff_extra` at `cost.c:3450`, `d_extra` at `describe.c:372`, `dc_extra` at `dynamic_count.c:380`, `gain_extra` at `ability.c:387`, `effect_extra` at `ability_effects.c:7` and `executor.c:144`, `custom_extra` at `custom.c:90`, `draw_extra` at `draw.c:167`, `look_extra` at `look.c:133`, `misc.c` `eff_extra` at `:54`, `cmf_extra` at `move.c:227` and `move_missing.c:648`, `r_extra` at `rules.c:191`, `sc_extra` at `score.c:35`, `s_eff_extra` at `state.c:2491`, `resolver.c` `eff_extra` at `:94`, `util.c` `eff_extra` at `:293`, `fx_extra` at `core/card.c:912`, `cost_extra` at `modifiers.c:2176`, `setup_effect_extra` at `game_setup.c:299`, `ptc_effect_extra` at `phase.c:1294`, `cextra` at `triggers.c:1113`).
+- Values in `extra_v[]` are heap strings (`vm.c` `rb_strdup`) with ad-hoc ownership: e.g. `choice.c:4631-4633` frees/replaces `e->extra_v[i]` in place, while `cost.c:3204` writes `(char *)k_false` (a string literal cast to `char *`) into `committed.extra_v[i]` — an immediate `free()`/double-free hazard if a shallow copy of `committed` is cleaned up.
+- Because fields are in string `extra` bags rather than typed filter structs, callers hand-scan for whichever keys they remember: `collect_stage_candidates` (`misc.c:443-620`) manually scans `extra_k` for `cost_limit` (`:549-555`) and `blade_limit` (`:587-592`) via `atoi`/`strcmp`, uses loose whole-CSV `rb_card_matches_group_str` for `group_names`, and calls `rb_card_matches_characters` for `characters` — partially bypassing the existing `RbCardFilter` (`rb_effect_filter_subset` / `rb_count_matching_filter`) that it *does* use 50 lines away in `calculate_gain_multiplier` (`misc.c:640-643`).
+- `RbCardFilter` is itself bypassed elsewhere because its list handling is wrong (`group_names` compared as one whole CSV string — documented at `dynamic_count.c:409` and `ability_effects.c:628`); `build_filter` (`vm.c:2938`) is a dead ABI stub. Even `decode_extra_value` (`vm.c:204-241`) comma-joins string arrays and quotes tokens containing `,` or `"`, while `rb_card_matches_characters` (`util.c:805`) splits with plain `strtok(buf, ",")` (ignoring CSV quotes).
+- **The 60-suite C gate actively blocks fixing this:** `misc.c:525-545` documents keeping a known-wrong whole-CSV `group_names` comparison because legacy C tests (`parity_gain_delta`, `parity_blades2`) were green by accident and fixing the matcher turned 5 cases RED in isolated A/B.
+
+**Rust's canonical shape:**
+- One `CardFilter<'a>` + `CardFilter::from_effect` + `matches(card)` / `matches_with_mods(card, mods)` (`engine/src/ability/util/filter.rs`). Fields are typed lists (`groups: Option<&[String]>`, `characters: Option<&Vec<String>>`, `exclude_group_names`, etc.), not CSV strings.
+- `characters` match (`predicates.rs:859-878`) splits `card.name_key` on `&` and uses `part.contains(cn)` with needles pre-squashed by `parser_utils.squash_name_needles` at generation time — no runtime whitespace mismatch (`"唐 可可"` vs `"唐可可"`) and no separator-spanning false match.
+- Printed vs current cost is an **explicit parameter** (`mods: Option<&Modifiers>`), encoding Q298/Q304 in one place rather than being re-decided at 20 call sites.
+
+**Wholesale refactor (2–3 commits):**
+1. Fix `RbCardFilter` itself: store/compare `group_names` and `exclude_group_names` as multi-element lists (match any-of-list like Rust `check_group`), split `characters`/`exclude_characters` on commas respecting quotes and squash **both** card-name parts and needles (or store squashed `name_key` parts once per card at load), and encode `cost_mode` (`printed` vs `current`) + `original_value` explicitly on `RbCardFilter`.
+2. Route **all** card-filtering entry points through `rb_card_matches_filter(g, cid, &f, mode)` and `rb_collect_matching(g, pool, n, &f, out)`: start with `collect_stage_candidates` (`misc.c`), `move.c`'s candidate collectors, `look.c`, `state.c`, `dynamic_count.c`, and `choice.c`'s candidate filter blocks, deleting their local `cost_limit`/`blade_limit`/`group`/`characters` loops. Replace all `strtok` uses with cursor-based scanning.
+3. When legacy C tests go RED because they pinned the C bug: **audit each red test against Rust's behavior on the same input and fix the test in the same commit** with a comment citing the Rust file/line. Never leave a shared primitive broken to protect an accidental green.
+4. Later (optional code-size/RAM cleanup): promote the most-used `extra_k` keys to typed fields on `AbilityEffect` (or `uint8_t` key enums at decode time per Step 3 item 3) and collapse the 26 `*_extra` readers into one `rb_effect_extra` function.
+
+### 6.3 Spine 3 — `Choice` identity & `ChoiceResult` channels: collapsed `int` API → explicit two-channel struct (C395)
+
+**What C does today:**
+- C overloads `RbChoice.kind` + `target` strings to stand for different Rust `Choice` variants. The parity harness must **reverse-engineer** which Rust variant C meant (`trace_replay.c:586-610`, `tr2_pd_body`): `RB_CHOICE_SELECT_NUMBER` → `SelectTarget:0`, `RB_CHOICE_SELECT_AUTO_ABILITY` with `n_auto_options==0` → `SelectLiveSuccess:0`, `RB_CHOICE_SELECT_CARD` with `target=="select_live_success"` → `SelectLiveSuccess:0`. Answer code in `trace_replay.c` and `choice.c` repeats the same `kind`/`target` heuristics.
+- Rust answers carry **two separate optional channels** (`ChoiceResult` in `turn/actions/mod.rs:1443-1520`): `card_id: Option<i16>` and `card_indices: Option<SmallVec>`, with variant-specific precedence (position reads `card_indices` as an ordinal into the offered CSV; generated position actions read global slot `0/1/2` on `card_id`; `SelectAutoAbility` reads only `card_id`; `SelectLiveSuccess` uses global slot on `card_id`).
+- C collapses this into `rb_resume_with_choice(g, int selected_idx)` and `rb_resume_with_choice_indices(g, idx, n)`. Consequently `trace_replay.c:915-990` (`exec_a` `A select`/`A resume`) contains ~90 lines of channel guessing — including parsing `ch->target` CSV (`left,center,right`, plus `left_side` aliases) to translate a global slot into an ordinal — and engine callers must guess the same encodings.
+
+**Wholesale refactor (1–2 commits):**
+1. Add an explicit `rb_choice_type_t rust_kind` (or `uint8_t`) to `RbChoice`, 1:1 with Rust's `Choice` variants, **assigned at prompt creation** — `tr2_pd_body`, `exec_a`, and `test_pending_choice_type` read `rust_kind` directly and the heuristic reverse-mapping blocks are deleted.
+2. Add `typedef struct { int card_id; int n_indices; int indices[64]; } RbChoiceResult` (`card_id < 0` = `None`, `n_indices < 0` = `None` channel absent) and **one** `rb_provide_choice_result(GameState *g, const RbChoiceResult *cr)` implementing Rust's `build_choice_result_*` channel precedence. Keep `rb_resume_with_choice(g, int)` as a thin wrapper during migration, then migrate engine callers and shrink `trace_replay.c` `A select`/`A resume` to pure struct packing (`sel` → `card_id`, `csv` → `card_indices`). This directly reduces `prompt_mismatch` (119) / `PF` noise and eliminates a whole family of wrong-channel answer bugs.
+
+### 6.4 Parallel engines, movement twins, and module globals
+
+1. **AST-only on host too (`flat_isa` retirement from active builds):**
+   - T0 proved AST (`RB_NO_FLAT_ISA`) produces **metric-for-metric and per-trace identical results** to host's hybrid `flat_isa`+AST dispatch across all 5,999 traces (`docs/NEXT_WORK_HANDOFF.md` T0). All 138 lowered abilities equal AST.
+   - Every console build already compiles `flat_isa` out (`CDI_DISC_DATA`, `RB_ROM_STRINGS`, `RB_NO_FLAT_ISA`).
+   - Yet host runs `flat_isa` first (`game_state_abilities.c:4609-4622`), which keeps `compile_flat_isa.py`, `flat_isa_gen.c`, `global_aidx`, and the five-namespace ability-identity ambiguity (`C392`) alive in host debugging. Step 3 item 3 already rejects deleting `flat_isa` *as a RAM saving* — the point here is different: **running host AST-only removes a dispatch dimension from bug reports** at zero console cost. Build host lib/test targets with `-DRB_NO_FLAT_ISA` (or `-DRB_HOST_AST_ONLY` wired to the same branch) and treat `flat_isa` as frozen legacy code (do not maintain it; only remove source files once CI covers `--no-flat-isa` — C389).
+2. **One `move_cards` primitive; merge movement twins:**
+   - Reveal-snapshot purge (`6a8dd5fd`) had to be patched into **two** C `move_cards` twins, and only landed after 6 traces failed. `move.c` (4,692 lines) and `move_missing.c` (736 lines) split `move_cards` logic and duplicate `cmf_extra` (`move.c:227` vs `move_missing.c:648`).
+   - Route every card zone transfer through one physical primitive (single place that updates bags, purges reveal snapshots, updates movement ledgers/`n_recently_moved`, and emits movement events). Merge `move_missing.c` into `move.c` and delete its duplicate helpers. Same rule for target/candidate collection (one pool builder per zone, filtered by `RbCardFilter`, never a bespoke loop per action file).
+3. **Eliminate/centralize the 181 file-scope mutable `static` globals:**
+   - Counted `^static` non-const non-function declarations across `src/*.c`: **181** (e.g. `s_pos_plan`/`s_pos_plan_n`, `s_order_cards`/`s_order_n`, `s_discard_def_reprompt`, `s_selection_area` in `choice.c`; `s_cost_parked`, `s_seq_cost_resume`, `s_pending_energy_payment` in `cost.c`; `g_current_ability`, `g_activating_card_id` in `resolver.c`; `g_cancel_remaining_commands` in `compound.c`; `s_deck_refresh_pending` in `modifiers.c`).
+   - Because they live outside `GameState`, `SYNC` does not serialize them and `test_game_new()` / `rb_game_init()` only reset them if someone remembered to wire a manual reset (already caused the `s_deck_refresh_pending` "passes standalone, fails in batch" regression on 2026-12-26).
+   - **Fix:** move gameplay-meaningful globals into a single `RbEngineTransients` sub-struct inside `GameState` (so `test_game_new`/`memset`-style init and `rb_game_destroy` cover them automatically), and provide one `rb_reset_transients(GameState*)` for genuine module-static remainders, called from `rb_game_init`, `test_game_new`, and `load_block` (on every `SYNC` and resync). That eliminates cross-trace bleed and phantom singleton clusters.
+
+### 6.5 How consolidation unlocks M5 (411 `PARTIAL`) cleanly — not by loosening the gate
+
+Once Spine 1 (`pending_actions` as values on an entry) and Spine 3 (explicit `rust_kind` + two-channel `ChoiceResult`) exist, C's open prompt + continuation are **serializable values** — which they are not today.
+
+Add to Rust's `canonical_lines` / `SYNC` block (`engine/tests/helpers/trace.rs:475-525`, already emitting `PD`/`PF`):
+- `PJ <json>`: `state.get_pending_choice_json()` (**already implemented**, used at `trace.rs:501`) plus `choice_card_no` route and entry flags (`cost_paid`, `effect_started`, `optional_cost_result`, `activating_card`).
+- `PA <hex-or-base64>`: `entry.pending_actions` encoded in the **existing `TAG_OBJECT_VARIANT` tagged-tree bytecode format** produced by `cards/compile_abilities.py` (the exact format `vm.c` already decodes). Strings can reference inline UTF-8 or appended string entries via a small self-contained slice decoder in `vm.c` — no new C AST parser needed.
+
+In `trace_replay.c::load_block`, import those into `g->queue.entries[0]` + `g->queue.pending` + `entry.pending_actions` and clear `prompt_missing`. Then `A select` / `A resume` genuinely execute C's continuation and are verified by the following `S` block (never counted as pass on skipped ops). **Expect PARTIAL → DIVERGED conversions initially** — measure success by `actions_ok` and total non-PARTIAL/non-SETUP_ONLY coverage, not by expecting +400 PASS on day one. This is real engine-state import (M5 in `NEXT_WORK_HANDOFF.md`), not test-gate schema churn.
+
+### 6.6 Recommended sequencing vs. RAM ladder T1 (`uint8_t` IDs)
+
+**Recommended order (parity velocity + RAM compatibility):**
+1. **Wave A (days, mechanical, low blast radius):** `RbCardFilter` canonicalization + call-site migration (§6.2); centralize/reset module statics on `GameState`/`SYNC` (§6.4.3); host AST-only default (§6.4.1); replace `strtok`. Expect immediate gains across `mod_heart`/`mod_blade`/filter-driven `PD` clusters (including the Tiny Stars `characters` class at the shared-matcher level) and smaller `.text` for RAM-loaded Amiga/CD-i.
+2. **Wave B (1–2 commits):** `RbChoice.rust_kind` enum + two-channel `RbChoiceResult` / `rb_provide_choice_result` (§6.3).
+3. **Wave C (the core M1 refactor, 3–4 commits):** value-based `entry.pending_actions` single drain loop (§6.1); retire raw-pointer continuation stack and `g_seq_keep` once writers hit zero.
+4. **Wave D (M5 harness import):** `PJ` + `PA` `SYNC` serialization (§6.5), converting 411 `PARTIAL` into genuinely executed traces.
+5. **T1 `uint8_t` card IDs + `RbChoice` string removal LAST among these:** T1 rewrites every `cid` array width and `RbChoice` field simultaneously. Doing T1 mid-continuation-refactor forces rebuilding `RbChoice`/queue layouts twice and layers ID-mapping noise (`c_of_rust`/`rust_of_c`) on top of prompt/continuation debugging. Waves A–C **already help T1**: deleting `resume_*` scratch fields, `g_seq_keep` pointers, and duplicate code shrinks `GameState` and `.text`, and removing stringly `Choice`/`extra` dispatch aligns directly with T1's numeric-enum goal.
+
+**Standing guardrails for every wave:**
+- Every commit must pass: full 5,999-trace replay (`run_rust_trace_parity.py --skip-cargo ...`), host C gate in devkitPro MSYS2 (`bash tools/run_all_parallel.sh 4` — with Rust-vs-C-pinned test conflicts resolved by audit as in §6.2, never silently ignored), and `sizeof(GameState)` / RAM profile checks for console builds.
+- No loosening of `S`-block or `CHECK` comparison, no `EXPECTED_GAP`/whitelist mass additions, no big-bang `choice.c` rewrite.
+- Track deletion progress with grep counts (writers of `resume_parent`, `g_seq_keep` size, `extra_k` manual `strcmp` loops, `strtok` count, `static` global count) so each refactor **provably removes the old mechanism** rather than adding a fourth one alongside the first three.
 

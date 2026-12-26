@@ -9514,6 +9514,70 @@ emit an explicit `ability_id` field in the trace breadcrumb and assert in
 `trace_replay.c` that `(cid, aidx) -> flat_aidx` resolves to the card's
 declared ability index.
 
+### C393 - C keeps three competing continuation models that cannot be serialized or safely freed (H)
+
+C pauses ability execution through three overlapping mechanisms simultaneously:
+(1) raw AST pointers `resume_parent`/`resume_child` (`rabuka.h:1817-1818`) plus
+`resume_outer_parent[16]`/`resume_outer_child[16]` (`rabuka.h:1897-1898`), capped
+at depth 16; (2) queue-entry `pending_actions[]` deep clones plus parallel
+`pending_actions_ran[]` flags (`rabuka.h:1497-1507`); and (3) `resume_mode` plus
+~40 `resume_*` scratch fields on `GameState::queue` (`rabuka.h:1773-1880`) where
+`resume_host` is overloaded for several meanings (`choice.c:9405-9435` documents
+three wrong-card/wrong-seat bugs from guessing it).
+
+To stop raw AST pointers from dangling across re-entrant sequential drains, C
+maintains a manual garbage-collection pin pool `g_seq_keep[64]` with
+`pinned`/`stale`/`frame` flags (`compound.c:100-125`), alongside the
+`rb_ledger_effect_*` ownership ledger. Because continuation state is a web of
+pointers and globals rather than a value, `trace_replay.c::load_block` cannot
+import Rust's queue on `SYNC` (the structural cause of C391's 411 PARTIAL and
+the ~1,379 resyncs that leave `prompt_missing` set).
+
+Rust has ONE mechanism: `entry.pending_actions: Vec<AbilityEffect>` plus the
+~55-line `resume_pending_actions` (`choice/mod.rs:125-179`), where
+`requeue_remaining_after_choice` (`choice/mod.rs:95-121`) merges `[inner tail...,
+outer tail...]` as plain values (unbounded nesting, zero raw AST pointers).
+Full strangler migration plan: `docs/C_PORT_MASTER_PLAN.md §6.1`. Also 181
+file-scope non-const `static` globals outside `GameState` (e.g. `s_cost_parked`,
+`s_pos_plan`, `g_current_ability`) escape `SYNC` import and `test_game_new`
+resets, causing cross-trace bleed (`C_PORT_MASTER_PLAN.md §6.4.3`).
+
+### C394 - Filtering is re-implemented via 26 `extra_k` string scanners and C-only tests pin a known bug (H)
+
+`engine_c_wip/src` has 2,977 `strcmp` calls (2,402 in `src/ability/`), 191
+`n_extra` sites, 48 non-reentrant `strtok` calls, and **26 separate static
+definitions** of the same linear `*_extra(const AbilityEffect *, const char *)`
+lookup (`choice.c` has two, `cost.c` has three, `move.c` and `move_missing.c`
+each define `cmf_extra`). Filter fields live as CSV strings in `extra_v[]` with
+inconsistent ownership (`cost.c:3204` casts string literal `k_false` to
+`char *` into `extra_v[i]`).
+
+`RbCardFilter` (`rb_effect_filter_subset`/`rb_count_matching_filter`) exists but
+is bypassed in candidate collectors (`collect_stage_candidates` `misc.c:443-620`
+hand-loops `extra_k` for `cost_limit`/`blade_limit` via `atoi` and uses loose
+whole-CSV `rb_card_matches_group_str`) because `RbCardFilter` itself compares
+multi-value `group_names` as one CSV string (`dynamic_count.c:409`,
+`ability_effects.c:628`). `build_filter` (`vm.c:2938`) is a dead stub.
+
+Worst: `misc.c:525-545` explicitly documents keeping the wrong whole-CSV
+`group_names` comparison because legacy C tests (`parity_gain_delta`,
+`parity_blades2`) passed by accident and fixing the matcher turned 5 cases RED.
+Rust centralizes all of this in `CardFilter::from_effect` + `matches(card, mods)`
+(`util/filter.rs`). Plan: `docs/C_PORT_MASTER_PLAN.md §6.2`.
+
+### C395 - `ChoiceResult` two answer channels collapsed into one `int`; Rust `Choice` variant reverse-guessed (M)
+
+Rust's choice answer has two independent optional channels (`card_id: Option<i16>`,
+`card_indices: Option<SmallVec>`) with variant-specific precedence
+(`turn/actions/mod.rs:1443-1520`). C collapses them into
+`rb_resume_with_choice(g, int)` / `rb_resume_with_choice_indices(g, idx, n)` and
+overloads `RbChoice.kind` + `target` strings for distinct Rust `Choice` variants.
+`trace_replay.c::tr2_pd_body` (`:586-610`) has to heuristically reverse-map C's
+overloads back to Rust's variant name for `PD`, and `exec_a` (`:915-990`) needs
+~90 lines of channel guessing (including CSV-parsing `ch->target` to turn a
+global position slot into an ordinal into offered CSV). Plan:
+`docs/C_PORT_MASTER_PLAN.md §6.3`.
+
 ---
 
 ## Checked and clean so far

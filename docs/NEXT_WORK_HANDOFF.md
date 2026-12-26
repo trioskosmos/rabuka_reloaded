@@ -101,6 +101,14 @@ handful of shared compound-AST mechanisms**, so work is ordered by mechanism:
 | **M3** | Cross-step `reference_card` (`previous_selected`, `previous_moved_card`), `preceding_moved`, `dynamic_count` | `reference_card` 13/35 (5.9×), `own_waited_side_blade_total` + `blade_limit_from_activating_member` 9/21 (6.9×) | `core/modifiers.c`, `ability/dynamic_count.c`, `ability/util.c`, `ability/condition.c` |
 | **M5** | Unlock the 411 `PARTIAL` via ability-queue import | 388 have a `SYNC` with non-`none` `PD` before `A select` (264) / `A resume` (124) — prompts from untraced fixture calls, C's queue not serialized in `SYNC` | `tools/trace_replay.c` (`C391`) |
 
+**Structural prerequisite / spine refactor (2026-12-26 audit — read before grinding M1–M3 clusters):**
+per-cluster patches keep hitting un-unified C primitives (3 competing continuation
+models, 26 `extra_k` scanners + a bypassed `RbCardFilter`, collapsed `ChoiceResult`
+channels, 181 module globals). See [C_PORT_MASTER_PLAN.md §6](C_PORT_MASTER_PLAN.md#6-structural-debt-vs-rust-why-per-card-fixes-only-move-4-11-traces)
+and `COMPLAINTS.md` C393–C395 for the strangler-style consolidation plan (Waves A–D)
+and its sequencing trade-off against T1 (`uint8_t` card IDs). Consolidation deletes
+mechanisms rather than adding parallel paths; run it as gated commits within T2.
+
 **Method for every fix (no shortcuts):** run `py -3 engine_c_wip/tools/run_rust_trace_parity.py
 --skip-cargo --trace-dir C:/Users/trios/AppData/Local/Temp/rb_trace_parity/traces_20261226_abil
 --out <run>`; read `<run>/semantic_report.md` + the failing trace's Rust test
