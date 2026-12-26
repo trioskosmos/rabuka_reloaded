@@ -666,7 +666,13 @@ static int calculate_gain_multiplier(const GameState *g, int who,
     if(zone && (!strcmp(zone,"card") || !strcmp(zone,"hand"))) zone = "hand";
     int matching=0;
     int helper_units = -1;   /* >= 0: matching already went through the divisor */
-    if(zone && !strcmp(zone,"つ")) matching = g->p[who].energy_active;
+    /* per_unit.rs:518-524 PaidEnergy + resource.rs:1251/402: 「支払ったEに
+       つき」 counts EVERY energy tapped in the current cost step, accumulated
+       across one-by-one capped/any-number re-prompts in
+       mods.last_cost_energy_count. Falling into the generic zone tally gave a
+       constant 1 no matter how many energy were paid (PL!SP-bp4-022-N). */
+    if(zone && !strcmp(zone,"paid_energy")) matching = g->mods.last_cost_energy_count;
+    else if(zone && !strcmp(zone,"つ")) matching = g->p[who].energy_active;
     else if(zone && strcmp(zone,"under_member") && strcmp(zone,"discard") &&
             strcmp(zone,"waitroom") && strcmp(zone,"waitroom_card") &&
             strcmp(zone,"energy_deck")){

@@ -3110,12 +3110,19 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             if (!was_skip && energy_left>0 && cap_left>0) {
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_ARRAY(char, en, 80);
-                if (!en) return 1;
+                RB_TIGHT_HEAP_ARRAY(int, efi, RB_MAX_ZONE);
+                if (!en || !efi) return 1;
                 snprintf(en,80,"Select energy card to pay (active: %d). Skip when done",energy_left);
 #else
                 char en[80]; snprintf(en,sizeof(en),"Select energy card to pay (active: %d). Skip when done",energy_left);
+                int efi[RB_MAX_ZONE];
 #endif
-                choice_build_reprompt(g, actor, "energy", 0, en, en, 1, NULL,0);
+                /* payment.rs:420-441 — the reprompt carries the same active
+                   energy prefix (0..energy_left) as the original cost menu. */
+                int n_efi = energy_left > RB_MAX_ZONE ? RB_MAX_ZONE : energy_left;
+                if (n_efi < 0) n_efi = 0;
+                for (int i = 0; i < n_efi; i++) efi[i] = i;
+                choice_build_reprompt(g, actor, "energy", 0, en, en, 1, efi, n_efi);
                 /* Keep the COST route on the re-prompt: payment.rs re-enters
                    handle_energy_cost_payment for every further payment while
                    entry_cost() is still set, and the C's guard recognises that

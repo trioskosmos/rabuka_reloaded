@@ -2471,16 +2471,20 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
         const char *target = cost->target ? cost->target : "self";
         int optional = cost->is_optional;
         int any_number = eff_bool(cost, "any_number", 0);
+        /* handlers.rs:1811-1822 — 「EをNつまで支払ってもよい」 (max: true,
+           capped) is routed through the same one-by-one active-energy menu as
+           any_number, not through the pay/skip gate that can only tap one. */
+        int capped = eff_bool(cost, "max", 0);
         int tp = rb_resolve_target_player(g, target);
         int tpl = (tp >= 0) ? tp : actor;
         RbPlayer *P = &g->p[tpl];
         int is_activation = cost_is_activation_context(g);
 
-        /* any_number: show active energy for selection */
-        if (any_number && (optional || !is_activation)) {
+        /* any_number / capped: show active energy for selection */
+        if ((any_number || capped) && (optional || !is_activation)) {
             int active_count = rb_energy_active_count(P);
             if (active_count == 0) {
-                /* handlers.rs:1078-1089 — no active energy, treat as skip. */
+                /* handlers.rs:1765-1777 — no active energy, treat as skip. */
                 return cost_auto_decline(g);
             }
             RbChoice *pending = &g->queue.pending;
@@ -2490,6 +2494,12 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
             pending->count = 0;
             pending->allow_skip = 1;
             pending->route = RB_ROUTE_OPTIONAL_COST;
+            /* handlers.rs:1781,1796 — util::active_energy_indices(player) is
+               the active prefix 0..active_count; waited tail is never offerable. */
+            if (active_count > RB_MAX_ZONE) active_count = RB_MAX_ZONE;
+            for (int i = 0; i < active_count; i++)
+                pending->filtered_indices[i] = (int16_t)i;
+            pending->n_filtered_indices = active_count;
             char desc[128];
             snprintf(desc, sizeof(desc),
                      "Select energy card to pay (active: %d). Skip when done",
