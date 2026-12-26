@@ -19,7 +19,7 @@ for s in $SUITES; do
   fi
   rm -f "rb_engine_t_$s"
   cc -std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated \
-     -Wl,--stack,33554432 -o "rb_engine_t_$s" $(ls src/ability/*.o src/ability/effects/*.o src/core/*.o src/core/generated/*.o src/game/*.o src/turn/*.o src/*.o 2>/dev/null | grep -v 'src/main.o') "tests/test_$s.c" >"$OUT/$s.build" 2>&1
+     -Wl,--stack,33554432 -o "rb_engine_t_$s" $(ls src/ability/*.o src/ability/condition/*.o src/ability/choice/*.o src/ability/effects/*.o src/core/*.o src/core/generated/*.o src/game/*.o src/turn/*.o src/*.o 2>/dev/null | grep -v 'src/main.o') "tests/test_$s.c" >"$OUT/$s.build" 2>&1
   bc=$?
   if [ $bc -ne 0 ]; then
     echo "$s|BUILD_RED|0|0|0"

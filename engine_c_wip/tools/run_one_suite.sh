@@ -125,7 +125,7 @@ fi
 
 # The engine shared image must exist (direct invocation without the driver).
 if [ ! -f "$CACHE_DIR/librabuka.a" ] || [ ! -f "$CACHE_DIR/rabuka.dll" ]; then
-    OBJS=$(ls src/ability/*.o src/ability/effects/*.o src/core/*.o \
+    OBJS=$(ls src/ability/*.o src/ability/condition/*.o src/ability/choice/*.o src/ability/effects/*.o src/core/*.o \
         src/core/generated/*.o src/game/*.o src/turn/*.o src/*.o \
         2>/dev/null | grep -v 'src/main\.o$')
     mkdir -p "$CACHE_DIR"

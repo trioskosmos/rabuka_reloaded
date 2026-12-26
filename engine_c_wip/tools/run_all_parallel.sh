@@ -82,7 +82,8 @@ mkdir -p "$CACHE_DIR"
 CACHE_WIN=$(cygpath -m "$CACHE_DIR" 2>/dev/null || echo "$CACHE_DIR")
 DLL="$CACHE_DIR/rabuka.dll"
 IMPLIB="$CACHE_DIR/librabuka.a"
-OBJS=$(ls src/ability/*.o src/ability/effects/*.o src/core/*.o \
+OBJS=$(ls src/ability/*.o src/ability/condition/*.o src/ability/choice/*.o \
+    src/ability/effects/*.o src/core/*.o \
     src/core/generated/*.o src/game/*.o src/turn/*.o src/*.o \
     2>/dev/null | grep -v 'src/main\.o$')
 

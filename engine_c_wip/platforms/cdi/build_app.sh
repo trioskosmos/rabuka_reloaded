@@ -39,7 +39,7 @@ CFLAGS="-std=gnu11 -Os -flto=auto -m68000 -fomit-frame-pointer \
 # per-bank OS-9 F$Load ceiling), so bytecode_blob.c / gen_data.c / gen_data_rom.c
 # / bytecode_data.c / abilities_gen.c are omitted and gen_data_cdi.c is linked.
 SRCS="src/ability/enums.c src/ability/types.c src/ability/vm.c \
- src/ability/condition.c src/ability/choice.c src/ability/ability_queue.c \
+ src/ability/condition.c src/ability/condition/location.c src/ability/choice.c src/ability/ability_queue.c \
  src/ability/dynamic_count.c src/ability/util.c src/ability/cost.c \
  src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c \
  src/ability/effects/ability_effects.c src/ability/effects/custom.c \

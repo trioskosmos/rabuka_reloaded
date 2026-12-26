@@ -60,7 +60,7 @@ cd "$TREE"
 CF="-std=gnu11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated"
 make CFLAGS="$CF" >/dev/null 2>&1 || { echo "BUILD FAILED"; exit 1; }
 
-LIB=$(ls src/ability/*.o src/ability/effects/*.o src/game/*.o src/core/*.o \
+LIB=$(ls src/ability/*.o src/ability/condition/*.o src/ability/choice/*.o src/ability/effects/*.o src/game/*.o src/core/*.o \
           src/core/generated/*.o src/turn/*.o src/*.o 2>/dev/null | grep -v 'src/main.o')
 RC=0
 for t in "${TESTS[@]}"; do
